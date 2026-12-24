@@ -70,13 +70,15 @@ PARTLY_CALLED = {
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A198, 0xA1CE78, 0xA1CEE4, 0xA1CF8C, 0xA1D094, 0xA1D12C)},
     # what a sensor's own and a player tell a zone, a base's zone and a trap (sensors.rs, zones.rs, trap.rs)
     **{table: (0x2C, 0x30, 0x38, 0x3C, 0x40, 0x44) for table in (0xA0B8A4, 0xA165CC, 0xA0B93C, 0xA1668C, 0xA1478C)},
-    0xA045AC: (0x2C, 0x30, 0x3C), **{table: (0x34, 0x38) for table in (0x9FB3DC, 0xA10B24)},
+    0xA0B8F8: (0,), 0xA16620: (0,), 0xA045AC: (0x2C, 0x30, 0x3C), **{table: (0x34, 0x38) for table in (0x9FB3DC, 0xA10B24)},
     # an anomaly and its containers (anomalies.rs), and who counts the players where one comes back (respawn.rs)
-    0xA169CC: (0x28, 0x2C, 0x30, 0x3C), 0xA0B31C: (0, 4), 0xA16C64: (0, 4), 0xA12D24: (0x2C, 0x30),
+    0xA169CC: (0x28, 0x2C, 0x30, 0x3C), 0xA16A18: (0,), 0xA0B31C: (0, 4), 0xA16C64: (0, 4), 0xA12D24: (0x2C, 0x30),
     # what a carrier does with a battery: all but the clips and how one is destroyed; and what only the battery itself asked of
     # it, its body into the world and out of it, and into its container (battery.rs)
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28, 0x2C) for table in (0xA1BF84, 0xA1BFE8)},
     0xA1BFB8: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28), 0xA042AC: (0xAC, 0xB0, 0xB8),
+    # what a hit and a gun tell a player of themselves (player_events.rs)
+    0x9FB35C: (0x40,), 0x9FB3CC: (4,), 0xA10B18: (4,),
 }
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
@@ -103,6 +105,7 @@ PROVED_ALONE = {
     0x7F4A0: "it comes into the physics world", 0x7F520: "and out of it",
     0x2E53B0: "a body is saved", 0x2E5340: "whom it tells is forgotten", 0x2E5480: "and it is loaded",
     0x329310: "a player's stamina is saved", 0x329400: "and loaded",
+    0x2D7800: "a shot", 0x2DA170: "a death",
     0x2FE360: "what a player carries is saved", 0x2FE550: "and loaded",
 }
 
@@ -173,9 +176,11 @@ class Reach:
                 if (to := re.fullmatch(r"(?:call|j\w+|loop\w*)(?: (?:near|short|dword))* 0x([0-9a-f]+)", what))]
         near = [(at, target) for at, target in near if in_regions(target)]
         asked = {t for _, t in near + far} | {v for _, v in named} | {n for n in self.names if in_regions(n)}
+        inside = {va for low, high in self.replaced if high for va in range(low // 16 * 16 + 16, high, 16)}
         self.functions = sorted({low for low, _ in REGIONS} | {
             va for (_, before), (va, what) in zip(self.instructions, self.instructions[1:])
-            if va % 16 == 0 and what != "int3" and (before == "int3" or va in asked and re.match(r"ret|jmp", before))})
+            if va % 16 == 0 and what != "int3" and va not in inside
+            and (before == "int3" or va in asked and re.match(r"ret|jmp", before))})
         starts = set(self.functions)
         branches = near + [(at, target) for at, target in far if target in starts and self._real(at)]
         self.references = defaultdict(list)

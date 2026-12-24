@@ -139,9 +139,26 @@ pub fn once_more(damage: f32, most: f32) -> Option<Counted> {
     Some(Counted { damage, most: damage + most })
 }
 
+/// How much of all the pain that somebody bears, `most`, the last hits of a shooter on them did, with one that did `pain` more.
+pub fn gathered(before: f32, pain: f32, most: f32) -> f32 {
+    let share = 1.0 / most * pain + before;
+    if 0.0 >= share {
+        0.0
+    } else if 1.0 >= share {
+        share
+    } else {
+        1.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hits_gather_to_all_there_is() {
+        assert_eq!([gathered(0.25, 25.0, 100.0), gathered(0.9, 25.0, 100.0), gathered(0.1, -25.0, 100.0)], [0.5, 1.0, 0.0]);
+    }
 
     #[test]
     fn invulnerability_fades_after_its_time() {

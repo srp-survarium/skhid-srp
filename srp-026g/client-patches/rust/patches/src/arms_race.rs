@@ -16,7 +16,7 @@
 //!   it is pending again before the switch looks (nothing puts it away); a drop (death, leaving, a
 //!   load's put-away) is taken out of the world at once. In the world it is the carrier's, as a
 //!   native battery mode's (the inventory's `m_carried_item` and the battery's own state).
-//! - **The kill** (`player.killed_event`, simulation: once a death in every game, again at a
+//! - **The kill** (player_events.rs, simulation: once a death in every game, again at a
 //!   rollback's step, none at a world's load): an [`Event::Kill`] of the killer, the victim and what
 //!   killed (the ladder's gun by its dict id, a battery strike, anything else), only in play.
 //! - **The rung's gun** (patch 85's machinery, `weapon_pickup`'s ladder part): a ladder gun past
@@ -46,7 +46,7 @@ use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::world::{GameWorld, Player, WorldKey};
 use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit,
-                    Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
+                    Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread, player_events};
 
 /// What the rule of class 482 plays, decided at the options' read (patch 142's goal): Catch the
 /// Artifact's (mode 19, patch 270) or Arms Race's with the match's ladder.
@@ -225,19 +225,17 @@ fn weapon_of(ladder: &Ladder, killing: Killing) -> Weapon {
     }
 }
 
-/// `player.killed_event` (generate_killed_event, after the ragdoll's and Scavenger's): a kill in
+/// A death (player_events.rs): a kill in
 /// play is the rule's event. Its actions are the state itself: a place's hands follow its rung,
 /// and the end is the outcome the server reads.
-pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Some((world, _)) = playing(thread) else { return Flow::Continue };
-    let Some(kill) = native::kill(ctx) else { return Flow::Continue };
+pub fn on_killed(kill: &player_events::Kill<'_>) {
+    let thread = kill.victim().thread();
+    let Some((world, _)) = playing(thread) else { return };
+    let Some(kill) = native::Kill::of(kill) else { return };
     if !matches!(world.clock(kill.time), Some(MatchClock::Playing { .. })) {
-        return Flow::Continue;
+        return;
     }
-    let (Some(killer), Some(victim)) = (Place::new(kill.killer), Place::new(kill.victim)) else {
-        return Flow::Continue;
-    };
+    let (Some(killer), Some(victim)) = (Place::new(kill.killer), Place::new(kill.victim)) else { return };
     let key = world.key();
     RACE.with(thread, |race| {
         let Some(race) = race.as_mut().filter(|race| race.world == Some(key)) else { return };
@@ -254,7 +252,6 @@ pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
                         Piece::Text(" at "), Piece::Dec(kill.time), Piece::Text(" ms")]);
         }
     });
-    Flow::Continue
 }
 
 // ---- the hud ---------------------------------------------------------------------

@@ -5,10 +5,5 @@ name = "hit_marker_walls"
 patch = 167
 
 [[hook]]
-site = "damage_collector.hit"
-handler = "on_hit"
-order = 0
-
-[[hook]]
 site = "damage_collector.draw"
 handler = "on_draw"

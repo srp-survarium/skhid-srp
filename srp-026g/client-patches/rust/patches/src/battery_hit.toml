@@ -34,10 +34,3 @@ only = { user = "NONE" }
 site = "gun.melee_falloff_user"
 handler = "on_melee_falloff_user"
 only = { user = "NONE" }
-
-# the kill feed: a kill by a strike shows the battery's icon in the weapon's
-# place (the hud movie's CombatLogBatteryIcon); the hud alone reads it
-[[hook]]
-site = "kill_feed.weapon_icon"
-handler = "on_kill_feed_icon"
-order = 0

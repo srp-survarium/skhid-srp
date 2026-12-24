@@ -24,9 +24,3 @@ handler = "on_tank_unmade"
 [[hook]]
 site = "technical.battery_take"
 handler = "on_battery_take"
-
-# Scavenger: after the ragdoll's death (order 1).
-[[hook]]
-site = "player.killed_event"
-handler = "on_killed"
-order = 2

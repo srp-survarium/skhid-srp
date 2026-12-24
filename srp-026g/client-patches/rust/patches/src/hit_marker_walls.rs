@@ -22,9 +22,9 @@
 
 use game_core::hit::HitKind;
 
-use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorId, Pierce, Through};
+use crate::vostok::hit_marker::{self, BulletKey, Collected, CollectorHit, CollectorId, Pierce, Through};
 use crate::vostok::types::Place;
-use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, NoExit, Thread};
+use crate::vostok::{Context, Flow, GameCell, HitMarkerWallsOnDrawExit, Thread};
 
 /// The walled bullets and the made hits kept: a bullet hits in the step it
 /// pierced or soon after, a re-simulation goes back a fraction of a second,
@@ -107,19 +107,14 @@ pub fn on_pierced(thread: &Thread, pierce: Pierce) {
     }
 }
 
-/// A bullet's hit written into its shooter's collector (`damage_collector.hit`).
+/// A bullet's hit written into its shooter's collector (player_events.rs).
 /// One made before is a re-simulation's: the hud already drew it.
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(hit) = hit_marker::collector_hit(ctx) {
-        let thread = ctx.thread();
-        let made = (hit.bullet, hit.collected);
-        if !MADE.insert(thread, made) {
-            return Flow::Continue;
-        }
-        let walled = WALLED.holds(thread, hit.bullet);
-        MARKS[hit.shooter.index()].update(thread, |mark| Some(Mark::after_hit(mark, hit.collected, walled)));
+pub fn on_hit(thread: &Thread, hit: &CollectorHit) {
+    if !MADE.insert(thread, (hit.bullet, hit.collected)) {
+        return;
     }
-    Flow::Continue
+    let walled = WALLED.holds(thread, hit.bullet);
+    MARKS[hit.shooter.index()].update(thread, |mark| Some(Mark::after_hit(mark, hit.collected, walled)));
 }
 
 /// draw_damage_collector with a changed collector, its copy taken

@@ -1,18 +1,14 @@
 //! Patch 279, Arms Race (docs/notes/arms-race.md, "The rule in the world"): the game's side of a
-//! kill as the rule hears it. What generate_killed_event's frame says at `player.killed_event`
-//! (0x2DA3DF): the victim's and the killer's places and what killed (the bullet's gun by its dict
+//! kill as the rule hears it: the victim's and the killer's places and what killed (the bullet's gun by its dict
 //! id, or a battery strike). And the battery's way into the hands (the place's own battery made
 //! the pending object, tick_active_object's asks answered for it, a dropped one taken out of the
 //! world). Nothing here keeps state.
 
-use super::context::Context;
+use super::player_events;
 use super::world::{Player, read};
 use crate::raw;
 
-/// The killer byte of a kill with no killer (an anomaly, a fall's own).
-const NO_PLACE: u8 = 0xFF;
-
-/// What made a kill, as the frame shows it.
+/// What made a kill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Killing {
     /// A bullet of a gun (a shot or a stock strike), by the gun's dict id.
@@ -23,7 +19,7 @@ pub enum Killing {
     Other,
 }
 
-/// A kill at `player.killed_event`.
+/// A kill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Kill {
     pub killer: u8,
@@ -33,26 +29,22 @@ pub struct Kill {
     pub time: u32,
 }
 
-/// The kill generate_killed_event is reporting, if it has a killer.
-pub fn kill(ctx: &Context<'_>) -> Option<Kill> {
-    use raw::site::player_killed_event as site;
-    // SAFETY: generate_killed_event's live victim and frame, on its thread; EBP keeps the bullet (0 when none)
-    // alive through dispatch. Its original argument slot has since been reused for a headshot flag.
-    unsafe {
-        let (victim, frame) = (site::victim(ctx)?, site::frame(ctx)?);
-        let killer = read(frame.killer());
-        if killer == NO_PLACE {
-            return None;
-        }
-        let killing = match site::bullet(ctx) {
-            None => Killing::Other,
-            Some(bullet) if super::battery_hit::struck_by_battery(bullet) => Killing::BatteryStrike,
-            Some(bullet) => bullet
-                .weapon_item()
-                .and_then(|item| item.entry())
-                .map_or(Killing::Other, |entry| Killing::Gun(read(entry.dict_id()))),
+impl Kill {
+    /// None for a death that is nobody's doing (an anomaly's, a fall's).
+    pub fn of(kill: &player_events::Kill<'_>) -> Option<Kill> {
+        let killer = kill.by?.place;
+        // SAFETY: the bullet that killed is alive as long as the kill, on the match's own thread, and its item with it.
+        let killing = unsafe {
+            match kill.bullet {
+                None => Killing::Other,
+                Some(bullet) if super::battery_hit::struck_by_battery(bullet) => Killing::BatteryStrike,
+                Some(bullet) => bullet
+                    .weapon_item()
+                    .and_then(|item| item.entry())
+                    .map_or(Killing::Other, |entry| Killing::Gun(read(entry.dict_id()))),
+            }
         };
-        Some(Kill { killer, victim: read(victim.place()), killing, time: read(frame.time()) })
+        Some(Kill { killer, victim: kill.victim.place(), killing, time: kill.now.0 })
     }
 }
 

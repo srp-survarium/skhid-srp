@@ -19,24 +19,24 @@
 //! A fourth thing the game counts nowhere: the ticks a live player has a
 //! weapon in its hands, read at `base_player::tick`.
 //!
-//! The game's records take any place and kit byte; only a place of the 20
-//! and a kit of the 3 is a count of a record's, and only those are read here.
+//! The events come from player_events.rs, where the statistics are told of them.
 
 use core::marker::PhantomData;
 
+use game_core::statistics::Cell;
 use srp_validate::Place;
 use srp_validate::world::{Decimetres, DictId, Killing};
 
-use super::context::Context;
 use super::hook::Thread;
 use super::inventory::SLOTS;
-use super::world::{Player, floats, read};
+use super::match_statistics as statistics;
+use super::player_events;
+use super::world::{Player, player_of, read};
 use crate::raw;
 
 /// The places a statistics has records of, and a world's statistics hold
 /// whatever the match's count is (patch 505).
 pub const PLACES: usize = 20;
-const KITS: u8 = 3;
 
 /// Which shared statistics: its address (an id, never read through).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,99 +127,61 @@ pub struct Kill {
 pub struct Killed {
     pub of: Statistics,
     /// The victim's count of event 2.
-    pub death: Option<Death>,
+    pub death: Death,
     /// The killer's of event 0 (and 15).
     pub kill: Option<Kill>,
 }
 
 impl Killed {
     /// # Safety
-    /// `handler` is alive on the hook's thread, and `frame` on_player_killed's
-    /// 17 arguments: the two positions are float3s of the caller's (the
-    /// victim's transform, a copy of the killer's on its stack).
-    pub(super) unsafe fn of(handler: raw::BaseGameStatisticsHandler, frame: raw::PlayerKilledFrame) -> Killed {
+    /// `handler` is a live match's, on its own thread, and `told` what it was told of a death in it.
+    pub(super) unsafe fn of(handler: raw::BaseGameStatisticsHandler, told: &statistics::Death) -> Killed {
         // SAFETY: the caller's.
         unsafe {
             let shared = handler.shared();
-            let (killer, victim) = (read(frame.killer()), read(frame.victim()));
-            let by_a_kit = read(frame.killer_kit()) < KITS;
-            let death = Place::new(victim).filter(|_| read(frame.victim_kit()) < KITS).map(|place| Death {
-                place,
-                weapon: victim_player(handler, place.index()).and_then(|player| in_hands(player)),
+            let place = |cell: Cell| Place::new(cell.place.get()).expect("weapon statistics: a place of a match");
+            let of = told.of.place.index();
+            let death = Death {
+                place: place(told.of),
+                weapon: handler.core().and_then(|core| player_of(core, of)).and_then(|player| in_hands(player)),
                 dealt: srp_validate::world::Death {
-                    killer: Place::new(killer).filter(|_| by_a_kit),
-                    headshot: read(frame.headshot()) != 0,
-                    melee: read(frame.melee()) != 0,
-                    grenade: of_grenades(read(frame.category())),
+                    killer: told.by.map(place),
+                    headshot: told.headshot,
+                    melee: told.melee,
+                    grenade: told.source.is_some_and(|source| of_grenades(source.category)),
                 },
-            });
-            let enemy = killer != victim && by_a_kit;
-            let kill = place(killer).zip(place(victim)).filter(|_| enemy).and_then(|(by, of)| {
+            };
+            let by = told.by.map(|by| by.place.index());
+            let kill = by.filter(|&by| by != of && team(shared, by) != team(shared, of)).map(|place| {
                 // A bullet's two counts, as the kill feed reads them (patch 67): its changes of
                 // course, one a pierce and one a bounce, and of them its bounces. Not the stock's.
-                let (changes, bounces) = frame
-                    .bullet()
-                    .filter(|_| read(frame.melee()) == 0)
+                let (changes, bounces) = told
+                    .bullet
+                    .filter(|_| !told.melee)
                     .map_or((0, 0), |bullet| (read(bullet.segment()), u32::from(read(bullet.ricochets()))));
-                (team(shared, by)? != team(shared, of)?).then(|| Kill {
-                    place: by,
-                    weapon: DictId::new(read(frame.dict_id())),
+                Kill {
+                    place,
+                    weapon: told.source.and_then(|source| DictId::new(source.dict_id)),
                     killing: Killing {
-                        headshot: read(frame.headshot()) != 0,
+                        headshot: told.headshot,
                         through_cover: changes > bounces,
                         ricochet: bounces > 0,
-                        distance: distance(frame.killer_position(), frame.victim_position()),
+                        distance: told.from.and_then(|from| distance(from, told.at)),
                     },
-                })
+                }
             });
             Killed { of: Statistics::of(shared), death, kill }
         }
     }
 }
 
-/// `place`'s player in the handler's match, as generate_killed_event finds
-/// the killer's (0x2DA183..0x2DA19F): the place's kit's.
-///
-/// # Safety
-/// `handler` is alive on the hook's thread.
-unsafe fn victim_player(handler: raw::BaseGameStatisticsHandler, place: usize) -> Option<raw::Player> {
-    // SAFETY: the handler's world core and its places' vector, the place
-    // bounded by the vector's end before its entry is read, its kit by the
-    // entry's three players.
-    unsafe {
-        let core = handler.core()?;
-        let (first, end) = (core.places()?, core.places_end()?);
-        if end.index_from(first)? <= place {
-            return None;
-        }
-        let entry = first.at(place);
-        let kit = read(entry.kit());
-        (kit < KITS).then(|| entry.kits().at(usize::from(kit)).player())?
-    }
-}
-
-/// Between two float3s, in metres (the game's positions are metres:
-/// fall_damage.md's heights and its gravity of 9.8). None without a killer's
-/// position: generate_killed_event gives zeros for a place with no player
-/// (0x2DA28E).
-///
-/// # Safety
-/// Each pointer is null or a float3 alive for the hook.
-unsafe fn distance(killer: *mut f32, victim: *mut f32) -> Option<Decimetres> {
-    if killer.is_null() || victim.is_null() {
-        return None;
-    }
-    // SAFETY: the caller's.
-    let (from, to): ([f32; 3], [f32; 3]) = unsafe { (floats(killer), floats(victim)) };
-    if from == [0.0; 3] {
-        return None;
-    }
+/// Between two places in the world, whose positions are in metres.
+fn distance(from: [f32; 3], to: [f32; 3]) -> Option<Decimetres> {
     let d = [from[0] - to[0], from[1] - to[1], from[2] - to[2]];
     Decimetres::of_metres(ragdoll::math::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))
 }
 
-/// A hit that took health is reported, at `weapon_stats.hit`: what the
-/// attacker's place counts of it.
+/// A hit did something to a player: what the attacker's place counts of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
     pub of: Statistics,
@@ -235,38 +197,27 @@ pub struct Hit {
 impl Hit {
     /// None for a hit no place made on a place of another team, and where
     /// the match has no statistics.
-    pub fn at(ctx: &Context<'_>) -> Option<Hit> {
-        use raw::site::weapon_stats_hit as site;
-        // SAFETY: the context is this site's: the victim, the attacker's
-        // player and the bullet (each alive or 0) and generate_hit_event's
-        // frame, on the game's thread; the bullet's weapon item is the one
-        // the function itself reads the slot of (0x2D9F97).
+    pub fn of(hit: &player_events::Hit<'_>) -> Option<Hit> {
+        // SAFETY: a live player of a match and the bullet that hit them, on the match's own thread.
         unsafe {
-            let frame = site::frame(ctx)?;
-            let shared = site::victim(ctx)?.world_core()?.statistics()?.shared();
-            let by = place(read(frame.attacker()))?;
-            let victim = place(site::victim_place(ctx) as u8)?;
-            if team(shared, by)? == team(shared, victim)? {
+            let shared = hit.victim.this.world_core()?.statistics()?.shared();
+            let by = place(hit.by?.place)?;
+            if team(shared, by)? == team(shared, place(hit.victim.place())?)? {
                 return None;
             }
-            // The kit the handler is given: the attacker's player's, 0 with none (0x2DA127).
-            let kit = site::attacker(ctx).map_or(0, |player| read(player.kit()));
-            let weapon = site::bullet(ctx)
-                .and_then(|bullet| bullet.weapon_item())
-                .and_then(|item| item.entry())
-                .and_then(|entry| DictId::new(read(entry.dict_id())));
+            let entry = hit.bullet.and_then(|bullet| bullet.weapon_item()).and_then(|item| item.entry());
             Some(Hit {
                 of: Statistics::of(shared),
                 place: by,
-                weapon,
-                counted: kit < KITS && read(frame.counted()) != 0 && read(frame.melee()) == 0,
-                pain: read(frame.pain()),
+                weapon: entry.and_then(|entry| DictId::new(read(entry.dict_id()))),
+                counted: hit.first && !hit.is_melee(),
+                pain: hit.pain,
             })
         }
     }
 }
 
-/// A weapon fired, at `weapon_stats.fired`.
+/// A weapon fired.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fired {
     pub of: Statistics,
@@ -278,19 +229,15 @@ pub struct Fired {
 
 impl Fired {
     /// None where the match has no statistics.
-    pub fn at(ctx: &Context<'_>) -> Option<Fired> {
-        use raw::site::weapon_stats_fired as site;
-        // SAFETY: the context is this site's: on_fire's player (its +110h
-        // interface in ESI) and its argument, on the game's thread.
+    pub fn of(shot: &player_events::Shot<'_>) -> Option<Fired> {
+        let player = shot.player.this;
+        // SAFETY: a live player on the match's own thread.
         unsafe {
-            let player = site::user(ctx)?.player();
-            let shared = player.world_core()?.statistics()?.shared();
-            let by = place(read(player.place())).filter(|_| read(player.kit()) < KITS)?;
             Some(Fired {
-                of: Statistics::of(shared),
-                place: by,
+                of: Statistics::of(player.world_core()?.statistics()?.shared()),
+                place: place(read(player.place()))?,
                 weapon: in_hands(player),
-                count: read(site::frame(ctx)?.count()),
+                count: shot.pellets,
             })
         }
     }

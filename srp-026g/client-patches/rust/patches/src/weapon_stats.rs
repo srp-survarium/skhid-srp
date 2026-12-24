@@ -31,7 +31,7 @@ use srp_validate::world::{death_block, Counted, Deaths, PlaceWeapons, Weapons};
 
 use crate::vostok::weapon_stats::{Fired, Held, Hit, Killed, Loading, Saving, Statistics, PLACES};
 use crate::vostok::world::Player;
-use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
+use crate::vostok::{Lock, Thread, player_events};
 
 /// Whether the live statistics' events are counted per weapon too.
 enum Counting {
@@ -75,12 +75,10 @@ impl Counting {
             }
             Event::Killed(Killed { of, death, kill }) => {
                 let Some((places, deaths)) = self.tables(of) else { return };
-                if let Some(death) = death {
-                    if let Some(place) = places.get_mut(death.place.index()) {
-                        place.count(death.weapon, |counts| counts.death());
-                    }
-                    deaths.count(death.place, death.dealt);
+                if let Some(place) = places.get_mut(death.place.index()) {
+                    place.count(death.weapon, |counts| counts.death());
                 }
+                deaths.count(death.place, death.dealt);
                 if let Some((kill, place)) = kill.and_then(|kill| Some((kill, places.get_mut(kill.place)?))) {
                     place.count(kill.weapon, |counts| counts.kill(kill.killing));
                 }
@@ -148,26 +146,23 @@ fn tell(thread: &Thread, event: Event<'_>) {
     COUNTING.with(thread, |counting| counting.apply(event));
 }
 
-fn apply(ctx: &Context<'_>, event: Option<Event<'_>>) -> Flow<NoExit> {
-    if let Some(event) = event {
-        tell(ctx.thread(), event);
-    }
-    Flow::Continue
-}
-
 /// A kill, before the statistics count it.
 pub fn killed(thread: &Thread, killed: Killed) {
     tell(thread, Event::Killed(killed));
 }
 
-/// generate_hit_event, before the handler's on_player_damaged.
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Hit::at(ctx).map(Event::Hit))
+/// A hit on a player, before the statistics count it.
+pub fn on_hit(hit: &player_events::Hit<'_>) {
+    if let Some(counted) = Hit::of(hit) {
+        tell(hit.thread(), Event::Hit(counted));
+    }
 }
 
-/// on_fire, before the handler's on_player_weapon_firing.
-pub fn on_fired(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Fired::at(ctx).map(Event::Fired))
+/// A shot, before the statistics count it.
+pub fn on_fired(shot: &player_events::Shot<'_>) {
+    if let Some(fired) = Fired::of(shot) {
+        tell(shot.player.thread(), Event::Fired(fired));
+    }
 }
 
 /// A tick of whatever a live player holds.
@@ -235,7 +230,7 @@ mod tests {
     fn killed(victim: u8, in_hands: u16, killer: Option<(usize, u16, bool, f32)>) -> Event<'static> {
         Event::Killed(Killed {
             of: MATCH,
-            death: Some(Death {
+            death: Death {
                 place: Place::new(victim).unwrap(),
                 weapon: DictId::new(in_hands),
                 dealt: srp_validate::world::Death {
@@ -243,7 +238,7 @@ mod tests {
                     headshot: killer.is_some_and(|(_, _, headshot, _)| headshot),
                     ..Default::default()
                 },
-            }),
+            },
             kill: killer.map(|(place, weapon, headshot, metres)| Kill {
                 place,
                 weapon: DictId::new(weapon),

@@ -69,13 +69,6 @@ fn step(ctx: &Context<'_>, event: Event) -> Feed {
     feed
 }
 
-/// generate_killed_event filling its event (`kill_feed.weapon_icon`): the
-/// victim's life with it.
-pub fn on_kill_event(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    world_event::note_life(ctx);
-    Flow::Continue
-}
-
 /// on_player_killed's start (`kill_feed.line`): a death shown already adds
 /// no line.
 pub fn on_line(ctx: &mut Context<'_>) -> Flow<KillFeedOnceOnLineExit> {

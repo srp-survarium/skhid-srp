@@ -50,7 +50,7 @@ use crate::vostok::baker::revision;
 use crate::vostok::bullet_manager::InAir;
 use crate::vostok::clock::FileTime;
 use crate::vostok::files::{File, tick_count};
-use crate::vostok::hit_marker;
+use crate::vostok::hit_marker::{self, CollectorHit};
 use crate::vostok::log::{Piece::{Dec, Hex, Text}, line};
 use crate::vostok::packet_recovery::Connection;
 use crate::vostok::perf::Presenter;
@@ -762,13 +762,10 @@ pub fn emitted(thread: &Thread, bullet: InAir) {
     }
 }
 
-/// A bullet's hit into its shooter's collector (`damage_collector.hit`).
-pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(hit) = hit_marker::collector_hit(ctx) {
-        let (victim, time) = (hit.collected.victim(), hit.collected.time());
-        hit_registration::step(ctx.thread(), Event::Hit { shooter: hit.shooter, victim, time });
-    }
-    Flow::Continue
+/// A bullet's hit into its shooter's collector (player_events.rs).
+pub fn on_hit(thread: &Thread, hit: &CollectorHit) {
+    let (victim, time) = (hit.collected.victim(), hit.collected.time());
+    hit_registration::step(thread, Event::Hit { shooter: hit.shooter, victim, time });
 }
 
 /// A hit event the hud's walker handed (`hud.world_event_hit`): counted when sealed.

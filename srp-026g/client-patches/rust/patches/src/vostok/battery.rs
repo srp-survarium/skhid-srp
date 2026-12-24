@@ -27,6 +27,7 @@ use super::saving::Saving;
 use super::ticks::{self, TickList};
 use super::usables::Usable;
 use super::world::{floats, read, write_floats};
+use super::world_event;
 use crate::frame::{GameMatrix, flip, moved, then, to_physics, turned_about_y};
 use crate::raw::{self, image, site};
 
@@ -50,7 +51,6 @@ const NOWHERE: u8 = 0xFF;
 /// The rule's event of a container's batteries, as the game counts a rule's events.
 const CONTAINER_CHANGED: u32 = 2;
 /// The world's event of a battery.
-const BATTERY_EVENT: u32 = 1;
 
 /// What somebody did with a battery, as the world's events and the statistics have it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,16 +313,14 @@ impl<'t> Battery<'t> {
 
     /// The world tells of what `user` does with it: when it is done, `what` it was.
     fn told(&self, user: raw::Player, what: impl FnOnce() -> Deed) {
-        // SAFETY: `of`'s contract; the event is the world's own, new, and is filed once.
+        let deed = what();
+        // SAFETY: `of`'s contract.
         unsafe {
             let core = self.rule().core().expect("battery: its rule's world");
-            let event = raw::engine_world_event_new(Some(core.world_events())).expect("battery: an event");
-            event.time().write(read(user.time()));
-            event.kind().write(BATTERY_EVENT);
-            event.carrier().write(read(user.place()));
-            let deed = what();
-            event.deed().write(deed as u8);
-            raw::engine_world_event_file(Some(event), Some(core));
+            world_event::file(core, GameTime(read(user.time())), world_event::Kind::VictoryItemUser, |event| {
+                event.carrier().write(read(user.place()));
+                event.deed().write(deed as u8);
+            });
             self.count(user, deed);
         }
     }

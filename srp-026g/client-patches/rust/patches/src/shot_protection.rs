@@ -10,12 +10,11 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::protection::Protection;
-use crate::vostok::{Context, Flow, NoExit};
+use crate::vostok::world::Player;
 
-/// on_fire: a gun's shot (`weapon_stats.fired`, after patch 165's count).
-pub fn on_fired(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(protection) = Protection::of_shooter(ctx) {
+/// A gun's shot (player_events.rs, after patch 165's count).
+pub fn on_fired(player: &Player<'_>) {
+    if let Some(protection) = Protection::of_player(player) {
         protection.end();
     }
-    Flow::Continue
 }

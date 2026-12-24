@@ -544,8 +544,8 @@ Patches:
   srp_microphone_use, Apply's in user.cfg);
 - the kill feed shows a kill through a wall, by a ricochet and by pain (patch 67,
   with the late join; docs/notes/kill-feed-icons.md). kill_feed_026g.asm
-  (the arena's block kill_feed.code): generate_killed_event (0x2DA170, at
-  0x2DA3D1) writes after the event's cause icon a byte of flags, for a
+  (the arena's block kill_feed.code): the kill's event (patch 521) has
+  after its cause icon a byte of flags, for a
   bullet and someone else the killer (the cause icon not 3), 0.69d0's
   penetration_icon and ricochet_icon rules: 4 when it ricocheted (its
   reflections +88h not 0), else 1 when it went through something first
@@ -2751,13 +2751,10 @@ VOICE_ACTION_OLD = struct.pack("<5I", 0x9FDDF8, 0x37, 5, 0, 0x9FDDF4)
 
 # The kill feed's wall, ricochet and pain icons (patch 67, README; client_patch.md
 # section 3.55; the rules: ../docs/notes/kill-feed-icons.md):
-# kill_feed_026g.asm in the arena's block kill_feed.code (ARENA below), two
-# entries called in place of the site's instructions (INLINE), and one load
+# a kill's event has the flags byte (+5) from player_events.rs (patch 521);
+# kill_feed_026g.asm in the arena's block kill_feed.code (ARENA below), an
+# entry called in place of the site's instructions (INLINE), and one load
 # widened:
-# - generate_killed_event 0x2DA170, `mov [eax+4],bl / mov edx,[esi+120h]` at
-#   0x2DA3D1 (eax = the event's node, esi = the victim, ebp = the bullet or
-#   0): kill_feed_event writes the cause icon and the flags byte (+5), and
-#   edx as the site did;
 # - the hud's event handler 0x23B5F0, `movzx edx,byte [edi+4]` at 0x23B6F0
 #   (the fifth argument of on_player_killed): the word, the flags its second
 #   byte (KILL_FEED_ARGUMENT);
@@ -2766,7 +2763,6 @@ VOICE_ACTION_OLD = struct.pack("<5I", 0x9FDDF8, 0x37, 5, 0, 0x9FDDF4)
 #   ricochet_icon and pain_icon and does the two moves.
 # No base relocation is under a site and no branch aims inside one.
 KILL_FEED_HOOKS = (
-    (0x2DA3D1, bytes.fromhex("885804" "8b9620010000"), "kill_feed_event", 0xE8),   # the event's cause icon
     (0x23814F, bytes.fromhex("8b542430" "8b4c242c"), "kill_feed_row", 0xE8),       # before mastery_icon
 )
 KILL_FEED_ARGUMENT = (0x23B6F0, bytes.fromhex("0fb65704"), bytes.fromhex("0fb75704"))

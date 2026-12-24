@@ -3,16 +3,6 @@
 # and weapon, and who killed whom, beside the statistics and saved after them
 # in the world (docs/notes/kill_weapon.md). The sites are sites_026g.tsv's; the logic is
 # weapon_stats.rs, which the statistics (patch 505) tell of a kill, of a world and
-# of a new match.
+# of a new match, and player_events.rs (patch 521) of a hit and a shot.
 name = "weapon_stats"
 patch = 165
-
-[[hook]]
-site = "weapon_stats.hit"
-handler = "on_hit"
-
-# shared with patch 179 (after this one)
-[[hook]]
-site = "weapon_stats.fired"
-handler = "on_fired"
-order = 0

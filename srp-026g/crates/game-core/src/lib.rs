@@ -23,7 +23,7 @@
 //! - [`posture`]: how a player stands, moves and jumps, [`pace`]: how fast, [`landing`]: what a fall does;
 //! - [`walk`]: how a body goes along with its clips, [`hands`]: which gun the keys ask for;
 //! - [`statistics`]: what each place of a match did, and its score;
-//! - [`kills`]: whose kill a death is;
+//! - [`kills`]: whose kill a death is, and how it came about;
 //! - [`respawn`]: when and where a player comes back;
 //! - [`tickets`]: Team Deathmatch;
 //! - [`grenade`]: a grenade from its pin to its blast, [`trap`]: a booby trap from its laying to its end;

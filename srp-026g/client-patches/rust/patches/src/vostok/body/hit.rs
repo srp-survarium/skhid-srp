@@ -22,9 +22,9 @@ use crate::vostok::inventory::KitSlots;
 use crate::vostok::melee::DealingHit;
 use crate::vostok::modifiers::KitModifiers;
 use crate::vostok::player_input::slot_of;
-use crate::vostok::world::{floats, read, write_floats};
-use crate::vostok::{artefact_skills, medical, srp_modifiers, stamina, technical, technical_smoke, zones};
-use crate::{breath_hit, drug_interrupt, hand_kill};
+use crate::vostok::world::{Player, floats, read, write_floats};
+use crate::vostok::{artefact_skills, medical, player_events, srp_modifiers, stamina, technical, technical_smoke, zones};
+use crate::{breath_hit, drug_interrupt, hand_kill, player_events as events};
 
 /// The attacker of a hit that nobody dealt.
 const NOBODY: u8 = 0xFF;
@@ -395,7 +395,11 @@ struct Victim<'t> {
     thread: &'t Thread,
 }
 
-impl Victim<'_> {
+impl<'t> Victim<'t> {
+    fn player(self) -> Player<'t> {
+        Player { this: self.raw, thread: self.thread }
+    }
+
     /// A hit on a player who lives and is vulnerable.
     fn hit(self, hit: Hit) {
         // SAFETY: a player the game deals a hit to is live, and so is what the hit names.
@@ -406,10 +410,6 @@ impl Victim<'_> {
             let body = Body::of(self.raw.damage_model(), self.thread);
             if body.invulnerable() >= 1.0 {
                 return;
-            }
-            let mut before = [0.0; u8::MAX as usize];
-            for (before, part) in before.iter_mut().zip(body.parts()) {
-                *before = part.health().now;
             }
             let pain = body.part(c"pain".as_ptr().cast());
             let pain_before = pain.health().now;
@@ -425,20 +425,8 @@ impl Victim<'_> {
             self.stop(hit, bullet.filter(|_| first));
             self.tell_zones(read(hit.raw.damage()));
 
-            let lost = before.iter().zip(body.parts()).fold(0.0, |most, (before, part)| {
-                let lost = before - part.health().now;
-                if most > lost { most } else { lost }
-            });
-            raw::engine_tell_hit(
-                Some(self.raw),
-                hit.now.0,
-                u32::from(hit.attacker()),
-                u32::from(read(self.raw.place())),
-                lost,
-                pain_before - pain.health().now,
-                bullet,
-                u32::from(first),
-            );
+            let lost = pain_before - pain.health().now;
+            events::hit(&player_events::Hit::new(self.player(), hit.now, hit.attacker(), lost, bullet, first));
             if read(self.raw.pending_death()) != 0 {
                 self.die(hit, bullet);
             }
@@ -493,14 +481,8 @@ impl Victim<'_> {
             event.handle().killer().write(hit.attacker());
             event.handle().victim().write(read(self.raw.place()));
             raw::engine_rules_on_event(self.raw.world_core(), KILLED, Some(event.handle()));
-            raw::engine_tell_killed(
-                Some(self.raw),
-                hit.now.0,
-                u32::from(hit.attacker()),
-                hit.name(),
-                hit.item(),
-                bullet,
-            );
+            let (player, item) = (self.player(), hit.item());
+            events::killed(&player_events::Kill::new(player, hit.now, hit.attacker(), hit.name(), item, bullet));
         }
     }
 }

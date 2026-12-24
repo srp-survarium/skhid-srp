@@ -11,10 +11,11 @@ use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
 use super::deliveries::Deliveries;
 use super::freeze;
+use super::hook::Thread;
 use super::parse::Reader;
 use super::saving::Saving;
 use super::weapon_stats::{Killed, Loading, Saving as SavingWeapons, Statistics, of_grenades};
-use super::world::read;
+use super::world::{floats, read};
 use crate::raw::{self, site};
 use crate::weapon_stats;
 
@@ -313,25 +314,141 @@ fn weak(core: raw::CoreWorld) -> [bool; Place::COUNT] {
     weak
 }
 
+/// What somebody died of, as its dictionary has it.
+#[derive(Clone, Copy)]
+pub(super) struct Source {
+    pub(super) dict_id: u16,
+    pub(super) category: u8,
+}
+
+impl Source {
+    /// # Safety
+    /// `entry` is a live dictionary's.
+    pub(super) unsafe fn of(entry: raw::ItemEntry) -> Source {
+        // SAFETY: the caller's.
+        unsafe { Source { dict_id: read(entry.dict_id()), category: read(entry.category()) } }
+    }
+}
+
+/// What the statistics are told of a death.
+pub(super) struct Death {
+    pub(super) now: GameTime,
+    /// Whose doing it is, if anybody's.
+    pub(super) by: Option<Cell>,
+    pub(super) of: Cell,
+    pub(super) headshot: bool,
+    pub(super) melee: bool,
+    /// Who died had a battery.
+    pub(super) carrier: bool,
+    pub(super) source: Option<Source>,
+    pub(super) bullet: Option<raw::Bullet>,
+    /// Where whose doing it is stands, if they are there, and where who died does.
+    pub(super) from: Option<[f32; 3]>,
+    pub(super) at: [f32; 3],
+}
+
+impl Death {
+    /// # Safety
+    /// `told` are on_player_killed's arguments: a bullet that lives, and two positions of its caller's.
+    unsafe fn told(told: raw::PlayerKilledFrame) -> Death {
+        // SAFETY: the caller's. Zeros are the position of nobody.
+        unsafe {
+            Death {
+                now: GameTime(read(told.time())),
+                by: cell_or(read(told.killer()), read(told.killer_kit())),
+                of: cell(read(told.victim()), read(told.victim_kit())),
+                headshot: read(told.headshot()) != 0,
+                melee: read(told.melee()) != 0,
+                carrier: read(told.carrier()) != 0,
+                source: Some(Source { dict_id: read(told.dict_id()), category: read(told.category()) }),
+                bullet: told.bullet(),
+                from: Some(floats(told.killer_position())).filter(|from| *from != [0.0; 3]),
+                at: floats(told.victim_position()),
+            }
+        }
+    }
+}
+
+/// The statistics of a match; none before it and after it.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+unsafe fn in_core(core: raw::CoreWorld) -> Option<Kept> {
+    // SAFETY: the caller's.
+    unsafe { core.statistics().map(|handler| Kept::told(Some(handler))) }
+}
+
+impl Kept {
+    fn killed(mut self, thread: &Thread, told: &Death) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            weapon_stats::killed(thread, Killed::of(self.handler, told));
+            let kill = Kill {
+                now: told.now,
+                by: told.by,
+                of: told.of,
+                headshot: told.headshot,
+                melee: told.melee,
+                grenade: told.source.is_some_and(|source| of_grenades(source.category)),
+                carrier: told.carrier,
+                weak: weak(self.handler.core().expect("statistics: a match's core")),
+            };
+            rule::killed(&mut self, &kill);
+        }
+    }
+}
+
+/// A player died.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+pub(super) unsafe fn count_kill(core: raw::CoreWorld, thread: &Thread, death: &Death) {
+    // SAFETY: the caller's.
+    if let Some(kept) = unsafe { in_core(core) } {
+        kept.killed(thread, death);
+    }
+}
+
+/// A hit took health; `first`, of a bullet that hit nobody before.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+pub(super) unsafe fn count_hit(core: raw::CoreWorld, by: Option<Cell>, of: Place, first: bool, melee: bool) {
+    // SAFETY: the caller's.
+    if let Some(mut kept) = unsafe { in_core(core) } {
+        rule::hit(&mut kept, by, of, first, melee);
+    }
+}
+
+/// A place did damage to another.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+pub(super) unsafe fn count_damage(core: raw::CoreWorld, by: Cell, of: Place, amount: f32) {
+    // SAFETY: the caller's.
+    if let Some(mut kept) = unsafe { in_core(core) } {
+        rule::hurt(&mut kept, Some(by), of, amount);
+    }
+}
+
+/// Bullets were fired.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+pub(super) unsafe fn count_shot(core: raw::CoreWorld, by: Cell, bullets: u16) {
+    // SAFETY: the caller's.
+    if let Some(kept) = unsafe { in_core(core) } {
+        kept.add(by, Event::BulletFire, bullets);
+    }
+}
+
 /// A player died.
 pub fn killed(ctx: &mut Context<'_>) {
     use site::statistics_killed as at;
     // SAFETY: at on_player_killed's start ECX is the handler, and its 17 arguments are on the stack.
     unsafe {
-        let mut kept = Kept::told(at::handler(ctx));
         let told = at::arguments(ctx).expect("statistics: on_player_killed's arguments");
-        weapon_stats::killed(ctx.thread(), Killed::of(kept.handler, told));
-        let kill = Kill {
-            now: GameTime(read(told.time())),
-            by: cell_or(read(told.killer()), read(told.killer_kit())),
-            of: cell(read(told.victim()), read(told.victim_kit())),
-            headshot: read(told.headshot()) != 0,
-            melee: read(told.melee()) != 0,
-            grenade: of_grenades(read(told.category())),
-            carrier: read(told.carrier()) != 0,
-            weak: weak(kept.handler.core().expect("statistics: a match's core")),
-        };
-        rule::killed(&mut kept, &kill);
+        Kept::told(at::handler(ctx)).killed(ctx.thread(), &Death::told(told));
     }
 }
 
@@ -407,11 +524,9 @@ pub fn forget_damage(ctx: &mut Context<'_>) {
 /// # Safety
 /// `core` is a live match's, on its own thread.
 pub(super) unsafe fn forget_damage_to(core: raw::CoreWorld, place: u8) {
-    // SAFETY: the caller's; before a match and after it nothing is counted.
-    unsafe {
-        if let Some(handler) = core.statistics() {
-            Kept::told(Some(handler)).forget_damage_to(place);
-        }
+    // SAFETY: the caller's.
+    if let Some(kept) = unsafe { in_core(core) } {
+        kept.forget_damage_to(place);
     }
 }
 

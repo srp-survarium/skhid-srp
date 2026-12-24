@@ -276,6 +276,7 @@ survarium::inventory	artefact_slot_count	0x16C	u8	number of artefact containers
 survarium::item	references	0xD0	u32	resource reference count; inventory set/remove retain/release
 survarium::item	inventory	0x250	ptr<survarium::inventory>	owning inventory; item virtual +28h changes it
 survarium::item	inventory_slot	0x254	u32	slot in owning inventory; 23 when absent
+survarium::item	icon	0x224	u8	its config's combat_log_icon: how the kill feed draws it (0x2DA376)
 survarium::artefact	id	0x27E	u8	anomaly registry ID serialized by inventory; 255 absent
 survarium::artefact	state	0x280	u32	native artefact state; 3 passive, 4 active
 survarium::image	weapon_vtable	0xA04174	u32	client weapon active interface; constructor 0x243640
@@ -1957,12 +1958,18 @@ survarium::player_killed_frame	victim	0x24	u8	9th: the victim's place ([victim+1
 survarium::player_killed_frame	victim_position	0x28	ptr<f32>	10th: the victim's position, its transform's +30h in place (lea edx,[esi+43Ch], 0x2DA438)
 survarium::player_killed_frame	victim_kit	0x30	u8	12th: the victim's kit ([victim+115h], 0x2DA427)
 survarium::player_killed_frame	headshot	0x38	u8	14th: not 0 for a headshot (the byte generate_killed_event keeps at its [esp+54h], 0x2DA30F; on_player_killed's event 15)
-survarium::hit_event_frame	attacker	0x24	u8	generate_hit_event's 2nd argument by the site's ESP at 0x2DA10C: the attacker's place, 0FFh none (pushed for the handler at 0x2DA15B)
-survarium::hit_event_frame	pain	0x30	f32	its 5th argument: the pain the victim lost in the hit, which the damage record adds for the attacker (movss xmm0,[esp+30h] 0x2DA0C6, the handler's slot +18h, 0x2F58E0)
-survarium::hit_event_frame	melee	0x34	u8	the hit is the gun's own stock: [bullet+40h] == weapon+53Ch (set on every path, 0x2DA016, 0x2DA032, 0x2DA038); on_player_damaged counts no hit then
-survarium::hit_event_frame	counted	0x38	u8	its 7th argument: the flag on_player_damaged needs to count the hit (0x2F5493)
-survarium::on_fire_frame	count	0x14	u16	on_fire's argument by the site's ESP at 0x2D7843: the bullets fired (instant_fire's pellet count), whose low word on_player_weapon_firing adds to event 22 (0x2F5519)
 survarium::fire_user	player	-0x110	obj<survarium::player>	the player it is the +110h interface of (vtable 0xA10B1C; on_fire 0x2D7816: lea ebp,[esi-110h])
+survarium::fired_arguments	pellets	0x4	u16	by ESP at the start of base_player::on_fire 0x2D7800: how many bullets the shot was, whose low word event 22 counts (0x2F5519)
+survarium::hit_event_arguments	time	0x4	u32	by ESP at the start of player::generate_hit_event 0x1F3C70: ms
+survarium::hit_event_arguments	attacker	0x8	u8	by ESP at 0x1F3C70: whose doing it is, their place, 0FFh nobody's
+survarium::hit_event_arguments	pain	0x14	f32	by ESP at 0x1F3C70: the pain that whom it hit lost
+survarium::hit_event_arguments	bullet	0x18	ptr<survarium::bullet>	by ESP at 0x1F3C70: the bullet, or 0
+survarium::hit_event_arguments	first	0x1C	u8	by ESP at 0x1F3C70: whether the bullet did nothing to anybody before, which on_player_damaged needs to count the hit (0x2F5493)
+survarium::killed_event_arguments	time	0x4	u32	by ESP at the start of generate_killed_event 0x2DA170: ms
+survarium::killed_event_arguments	killer	0x8	u8	by ESP at 0x2DA170: whose doing it is, their place, 0FFh nobody's
+survarium::killed_event_arguments	bone	0xC	ptr<u8>	by ESP at 0x2DA170: the name of the part of the body that was hit (0x2DA2DF)
+survarium::killed_event_arguments	source	0x10	ptr<survarium::item>	by ESP at 0x2DA170: the item it was done with (hit +40h; a grenade's own stack), or 0
+survarium::killed_event_arguments	bullet	0x14	ptr<survarium::bullet>	by ESP at 0x2DA170: the bullet, or 0
 survarium::player_killed_frame	melee	0x3C	u8	15th: the kill is by the gun's own stock ([bullet+40h] == weapon+53Ch, 0x2DA2CD..0x2DA2D7)
 survarium::player_killed_frame	bullet	0x44	ptr<survarium::bullet>	17th: the killing bullet or 0 (push ebp 0x2DA416: generate_killed_event's 5th argument, hit_impl's [ebp-4])
 survarium::bullet	ricochets	0x88	u8	m_ricochet_count: the times it bounced, at most 2 (try_reflect 0x32DE40: cmp byte [ebx+88h],2 at 0x32DE4D, inc at 0x32E33A after its change_trajectory; the constructor's 0, 0x32BB21); +84h counts both changes of course (change_trajectory 0x32EE20, called by try_pierce 0x32DE2C and try_reflect 0x32E335 alone), so +84h less this is its pierces
@@ -2030,7 +2037,8 @@ vostok::resources::queries_result	sound	0x12C	ptr<vostok::sound::sound_emitter>	
 survarium::bullet	born	0x5C	u32	m_born_time_in_ms: the time it was fired (emit_bullet's time, the constructor 0x32BAF5; the stats' on_player_damaged gets it, 0x2DA164), moved on by change_trajectory at every pierce and ricochet (add [esi+5Ch], 0x32EE7E): the current segment's start: no key of the bullet (its id is)
 survarium::damage_collector	victim	0x0	u8	the inflicted_damage_collector's place of the player its last hits went into, 0FFh none: player::generate_hit_event writes it (0x1F3D62; a hit on another player resets it first, 0x1F3CFD), player::tick resets it some time after the last (0x246F2F); draw_damage_collector shows a change of it or of +8 (0x238243)
 survarium::damage_collector	time	0x4	u32	the time of its last hit (generate_hit_event's 1st argument, 0x1F3D5F), which player::tick ages (0x246F1E)
-survarium::collector_hit_frame	attacker	0x18	u32	player::generate_hit_event's 2nd argument (entry ESP+8) by the ESP of a site after its four pushes and the base's call (0x1F3C7E..0x1F3CA3, ESP entry - 10h): the shooter's place, whose player's collector it writes (get_player 0x1F3CC7)
+survarium::damage_collector	fraction	0x8	f32	how much of all the pain that player bears the hits took, 0 to 1 (0x1F3D45)
+survarium::player	damage_collector	0xF534	obj<survarium::damage_collector>	what their last hits on one player did, for the mark on their sight (0x1F3CCF)
 survarium::player_params_modifiers_container	technical_ranks	0xBC	f32	modifier 47 spot_enemy_traps (no getter call; its name only in the two name tables, refs 0x928504 and 0x9C9CA4; no kit-stride read of its offset; neither the stock resources.db nor the server game data names it): the technical tree's packed skills; technical-skills.md
 survarium::player_profile	items	0x1568	obj<survarium::item_record>	the profile's items, 0B4h each: a kit slot's item index is into them (apply_kit_parameter 0x2F76C3: lea eax,[edx*0B4h+ebp+1568h])
 survarium::profile_kit_record	slots	0x40	obj<survarium::kit_slots>	apply_kit_parameter's EBX, profile +58h + kit x 704h (0x2F7676): its 23 slot words at +40h (0x2F76A6 reads [ebx+slot*4+40h])
@@ -2063,9 +2071,6 @@ survarium::grenade_slot	grenade	0x0	ptr<survarium::grenade_core>	one grenade obj
 survarium::grenade_slot	size	0x4	size	a pointer
 survarium::grenade_core	explode_time	0x14C	u32	m_explode_time_ms, absolute; -1 not armed (arm 0x303B94, disarm 0x303D3B; saved)
 survarium::hit_info	item	0x40	ptr<survarium::item>	the item the hit came from (hit_info ctor's tenth argument): a grenade's stack, a trap's set
-survarium::killed_event_frame	time	0x44	u32	generate_killed_event's first argument by ESP at 0x2DA3DF: the hit's time (0x2DA3AD reads it there)
-survarium::killed_event_frame	killer	0x48	u8	its second: the killer's place, 0FFh none (0x2DA3B4)
-survarium::killed_event_frame	source	0x50	ptr<survarium::item>	its fourth: the item the kill came from (hit +40h; a grenade's own stack)
 survarium::image	trap_set_vtable	0xA044D4	u32	the game's booby_trap_set vtable (client class; technical-skills.md)
 survarium::image	trap_set_core_vtable	0xA14414	u32	booby_trap_set_core's vtable (ctor 0x305950); its +64h answers no grenade set
 survarium::item	trap_set	0x0	obj<survarium::booby_trap_set>	itself as a trap stack: only when its vtable is one of the two trap set vtables, which the reader checks first
@@ -2799,6 +2804,12 @@ survarium::world_event	hit_shooter	0x0	u8	a hit event's (type 2) shooter's place
 survarium::world_event	hit_victim	0x1	u8	a hit event's victim's place (hit_impl 0x2DA073; the hud's on_world_event draws where the local player is hit from when it is his, 0x23B661)
 survarium::world_event	bullet	0x4	u32	a hit event's bullet's id (the bullet's +4, hit_impl 0x2DA07A..0x2DA088), 0FFFFFFFFh without a bullet
 survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; process_world_events' sealing compares it, 0x1FB692)
+survarium::world_event	from	0xC	f32	a hit event's: where its shooter stood, a float3 (0x2DA09A)
+survarium::world_event	at_once	0x28	u8	whether the hud is told of it before its time can no longer change (0x1FB6A0): a hit (0x2DA066)
+survarium::world_event	killer	0x1	u8	a kill event's: whose doing it is, their place, 0FFh nobody's (0x2DA3CB)
+survarium::world_event	icon	0x2	u8	a kill event's: what it was done with, a frame of the kill feed's (0x2DA3CE)
+survarium::world_event	cause	0x4	u8	a kill event's: 1 a headshot, 3 nobody else's doing, else 0 (0x2DA3D1)
+survarium::world_event	marks	0x5	u8	ours (patch 67): a kill event's wall 1, pain 2, ricochet 4, which kill_feed_026g.asm shows
 survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
 survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)
 survarium::player_input_node	newer	0x0	ptr<survarium::player_input_node>	the next newer node of the place's list, 0 at the newest (snap_input walks it from the list's oldest, 0x2D4EC5; the local path links a new node here, 0x1FB409)
@@ -3388,6 +3399,7 @@ survarium::user_animations	sprints	0x468	u32	of its clips those of a sprint, by 
 survarium::breath_state	user	0x1C	ptr<survarium::player>	who breathes (set_user 0x2E2A09)
 survarium::player	jump	0x338	u32	the jump they are in, 0 none (jump 0x2D792B; ended at a landing 0x3373AF and a death 0x2E346B)
 survarium::ammo_data	pellets	0x44	u8	the ammo config's data.buck_shot: how many bullets a shot is (instant_fire 0x2E2467)
+survarium::ammo_data	icon	0x50	u8	its config's combat_log_icon: how the kill feed draws what it was shot with, 0 as its item says (0x2DA361)
 vostok::animation::animation_callback_params	clip	0x4	u32	the clip it is of: an address, compared only (0x2E25EA)
 vostok::animation::animation_callback_params	stop	0x24	u8	set by who hears it and leaves the channel (0x2E2617)
 vostok::animation::animation_callback_params	again	0x23	u8	set by who hears that a clip is over: it goes round once more (a shooting gun's, 0x30EAAA)

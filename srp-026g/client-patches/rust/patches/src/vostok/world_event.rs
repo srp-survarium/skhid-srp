@@ -12,13 +12,14 @@ use crate::raw;
 
 /// A world event's type (+18h).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
 pub enum Kind {
-    /// generate_killed_event (0x2DA3A8).
-    Kill,
-    /// A victory item's (a battery's) user (0x300B4A, 0x301004).
-    VictoryItemUser,
-    /// generate_hit_event (0x2DA054).
-    Hit,
+    /// A player died (player_events.rs).
+    Kill = 0,
+    /// Somebody did something with a battery (battery.rs).
+    VictoryItemUser = 1,
+    /// A player was hit (player_events.rs).
+    Hit = 2,
 }
 
 impl Kind {
@@ -59,19 +60,19 @@ pub struct Death {
     pub life: Life,
 }
 
-/// Writes the victim's life into the kill event generate_killed_event is
-/// filling (`kill_feed.weapon_icon`), for the kill feed's line to name its
-/// death.
-pub fn note_life(ctx: &Context<'_>) {
-    use raw::site::kill_feed_weapon_icon as site;
-    // SAFETY: the site's EAX, the event new_world_event just made (its +8
-    // zeroed, nothing of the game's reads it), and ESI, its victim, both
-    // alive while generate_killed_event runs, on its thread.
-    let (Some(event), Some(victim)) = (unsafe { site::event(ctx) }, unsafe { site::victim(ctx) }) else { return };
-    // SAFETY: as above: the victim's spawn time.
-    let life = unsafe { read(victim.spawned()) };
-    // SAFETY: as above: the event's own +8, ours.
-    unsafe { event.life().write_volatile(life) };
+/// Files what happened in `core`'s world at `now`: `tell` writes what is its kind's own.
+///
+/// # Safety
+/// `core` is a live match's, on its own thread.
+pub(super) unsafe fn file(core: raw::CoreWorld, now: engine_math::GameTime, kind: Kind, tell: impl FnOnce(raw::WorldEvent)) {
+    // SAFETY: the caller's; the event is the world's own, new, and is filed once.
+    unsafe {
+        let event = raw::engine_world_event_new(Some(core.world_events())).expect("world event: room for one");
+        event.time().write(now.0);
+        event.kind().write(kind as u32);
+        tell(event);
+        raw::engine_world_event_file(Some(event), Some(core));
+    }
 }
 
 /// The death the kill event at the kill feed's line names (`kill_feed.line`);
@@ -80,8 +81,8 @@ pub fn line_death(ctx: &Context<'_>) -> Option<Death> {
     // SAFETY: the site's EDI, the kill event on_world_event hands the line, a
     // node of the world's list, alive while the walker walks it.
     let event = unsafe { raw::site::kill_feed_line::event(ctx) }?;
-    // SAFETY: as above: its type, its victim's place and the life
-    // note_life wrote with it.
+    // SAFETY: as above: its type, its victim's place and the life that
+    // ended (player_events.rs).
     let (kind, place, life) = unsafe { (read(event.kind()), read(event.victim()), read(event.life())) };
     if Kind::parse(kind) != Some(Kind::Kill) {
         return None;

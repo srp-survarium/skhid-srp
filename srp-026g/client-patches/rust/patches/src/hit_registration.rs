@@ -7,7 +7,7 @@
 //!   (patch 496), one a fire time (a shotgun's pellets share it; a
 //!   re-simulated tick emits the same shot at the same time again);
 //! - a hit: the player's bullet writing into its collector
-//!   (`damage_collector.hit`), by victim and time (a re-simulation writes the
+//!   (player_events.rs), by victim and time (a re-simulation writes the
 //!   same again);
 //! - a marker: patch 167's draw of the changed collector when it did not keep
 //!   it quiet (`hit_marker_walls::on_draw`): it shows the hits of its victim

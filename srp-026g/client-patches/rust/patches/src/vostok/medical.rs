@@ -164,7 +164,7 @@ impl<'t> Player<'t> {
         // SAFETY: alive is the borrowed player's serialized simulation state.
         unsafe { *self.at.alive() != 0 }
     }
-    fn pool(self, name: &CStr) -> Option<raw::MedicalPool> {
+    pub(super) fn pool(self, name: &CStr) -> Option<raw::MedicalPool> {
         let name = name.as_ptr().cast::<u8>();
         // SAFETY: lookup borrows the model and the NUL-terminated name.
         unsafe { raw::engine_find_pool(Some(self.damage()?.pools()), &name) }

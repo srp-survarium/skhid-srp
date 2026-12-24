@@ -9,6 +9,7 @@ use super::hook::Thread;
 use super::item;
 use super::melee::{Dealer, DealingHit};
 use super::oxygen_tank::Tank;
+use super::player_events;
 use super::sync::Lock;
 use super::world::read;
 use crate::raw;
@@ -480,9 +481,6 @@ pub(super) unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
     }
 }
 
-/// A place byte's "none".
-const NO_PLACE: u8 = 0xFF;
-
 /// Blast Drill (404) where a hit's damage is final before armour (after the medical tree's
 /// Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate
 /// does [`Skills::friendly_blast`] of its damage to a victim with the skill. Enemies' grenades and
@@ -531,27 +529,23 @@ pub(super) unsafe fn bear_trap(pool: raw::MedicalPool, hit: raw::HitInfo) -> boo
     }
 }
 
-/// Scavenger (443) at a kill (`player.killed_event`): a kill by the killer's own grenade (the kill's
+/// Scavenger (443) at a kill: one by the killer's own grenade (the kill's
 /// source is the killer's stack) gives its stack one unit back, for an enemy only. The objects go
 /// by the count (pull_pin arms grenades[count] after taking the unit), so the unit comes back only
 /// when grenades[count] is free: never armed or spent and out of the world, or the very grenade
 /// exploding at the kill's time. Otherwise (another of its grenades still live) no unit.
-pub fn scavenger(ctx: &Context<'_>) {
-    use raw::site::player_killed_event as site;
-    // SAFETY: generate_killed_event's live victim and frame; the source item and its inventory,
-    // the killer from the roster (held for the hook); the stack's own objects.
+pub fn scavenger(kill: &player_events::Kill<'_>) {
+    let (victim, thread) = (kill.victim.this, kill.victim.thread);
+    let Some(by) = kill.by.filter(|by| by.place != kill.victim.place()) else { return };
+    // SAFETY: a death's live victim; the source item and its inventory, the killer from the roster (held here); the
+    // stack's own objects.
     unsafe {
-        let (Some(victim), Some(frame)) = (site::victim(ctx), site::frame(ctx)) else { return };
-        let killer_place = read(frame.killer());
-        if killer_place == NO_PLACE || killer_place == read(victim.place()) {
-            return;
-        }
-        let Some(set) = frame.source().and_then(|item| grenade_set(item)) else { return };
+        let Some(set) = kill.source.and_then(|item| grenade_set(item)) else { return };
         let Some(inventory) = set.item().inventory() else { return };
         let Some(holder) = inventory.holder() else { return };
         let thrower = holder.player();
-        let victim_view = super::medical::Player::new(ctx.thread(), victim);
-        let Some(killer) = victim_view.at_place(ctx.thread(), killer_place) else { return };
+        let victim_view = super::medical::Player::new(thread, victim);
+        let Some(killer) = victim_view.at_place(thread, by.place) else { return };
         if killer.get().get() != thrower || victim_view.ally(killer.get()) || !skills(thrower).scavenger() {
             return;
         }
@@ -563,7 +557,7 @@ pub fn scavenger(ctx: &Context<'_>) {
         }
         let Some(next) = first.at(usize::from(count)).grenade() else { return };
         let explode_time = read(next.explode_time());
-        let free = (next.flies_in().is_none() && explode_time == u32::MAX) || explode_time == read(frame.time());
+        let free = (next.flies_in().is_none() && explode_time == u32::MAX) || explode_time == kill.now.0;
         if free {
             *set.amount() = count + 1;
             *inventory.weight_dirty() = 1;

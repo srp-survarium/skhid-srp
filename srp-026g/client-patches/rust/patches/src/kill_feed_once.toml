@@ -4,13 +4,6 @@
 name = "kill_feed_once"
 patch = 281
 
-# generate_killed_event filling its event: the victim's life written with it
-# (after battery_hit's icon, which reads only the bullet)
-[[hook]]
-site = "kill_feed.weapon_icon"
-handler = "on_kill_event"
-order = 1
-
 # on_player_killed's start: a death the feed shows already adds no line
 [[hook]]
 site = "kill_feed.line"

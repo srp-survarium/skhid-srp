@@ -2,9 +2,8 @@
 //! (docs/notes/hit-marker-walls.md):
 //!
 //! - a bullet's flight (patch 495) once it went through what it met;
-//! - `damage_collector.hit`: player::generate_hit_event writing a bullet's
-//!   hit into its shooter's inflicted_damage_collector, world state every
-//!   game computes;
+//! - a bullet's hit gone into its shooter's inflicted_damage_collector, world
+//!   state every game computes (player_events.rs);
 //! - `damage_collector.draw`: draw_damage_collector once the drawn player's
 //!   collector changed and it took its copy, before it shows the marker
 //!   (`root.crosshair_enemy_hit(fraction, 200, false)`); `quiet` skips that.
@@ -135,7 +134,7 @@ unsafe fn collected(collector: raw::DamageCollector) -> Collected {
     }
 }
 
-/// A bullet's hit gone into its shooter's collector (`damage_collector.hit`).
+/// A bullet's hit gone into its shooter's collector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CollectorHit {
     pub shooter: Place,
@@ -143,16 +142,14 @@ pub struct CollectorHit {
     pub bullet: BulletKey,
 }
 
-/// The hit at `damage_collector.hit`.
-pub fn collector_hit(ctx: &Context<'_>) -> Option<CollectorHit> {
-    use raw::site::damage_collector_hit as site;
-    // SAFETY: the context is this site's: generate_hit_event's arguments,
-    // the shooter's collector and the bullet, alive while it runs, on its
-    // thread.
-    unsafe {
-        let shooter = Place::new(read(site::frame(ctx)?.attacker()))?;
-        Some(CollectorHit { shooter, collected: collected(site::collector(ctx)?), bullet: BulletKey::of(site::bullet(ctx)?) })
-    }
+/// The hit of `bullet` that `collector`, of the player at `shooter`, just gathered.
+///
+/// # Safety
+/// `collector` and `bullet` are alive on this hook's thread.
+pub(super) unsafe fn collector_hit(collector: raw::DamageCollector, shooter: u8, bullet: raw::Bullet) -> Option<CollectorHit> {
+    let shooter = Place::new(shooter.into())?;
+    // SAFETY: the caller's.
+    unsafe { Some(CollectorHit { shooter, collected: collected(collector), bullet: BulletKey::of(bullet) }) }
 }
 
 /// What the drawn collector shows, at `damage_collector.draw` (it changed,

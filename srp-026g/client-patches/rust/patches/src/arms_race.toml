@@ -6,12 +6,6 @@
 name = "arms_race"
 patch = 279
 
-# the kill: after the ragdoll's (1) and Scavenger's (2)
-[[hook]]
-site = "player.killed_event"
-handler = "on_killed"
-order = 3
-
 # the hud: the rung and the rungs, the end's message; told again at a
 # match's start (the welcome: mode_welcome)
 [[hook]]

@@ -12,9 +12,8 @@ use core::marker::PhantomData;
 
 use engine_math::GameTime;
 
-use super::context::Context;
 use super::hook::Thread;
-use super::world::read;
+use super::world::{Player, read};
 use crate::raw;
 
 /// m_invulnerability_time_in_ms for no protection.
@@ -27,12 +26,10 @@ pub struct Protection<'h> {
 }
 
 impl<'h> Protection<'h> {
-    /// The shooter's, at `weapon_stats.fired` (base_player::on_fire, which
-    /// instant_fire calls for every shot of a gun).
-    pub fn of_shooter(ctx: &'h Context<'_>) -> Option<Protection<'h>> {
-        // SAFETY: the context is this site's: on_fire's player (its +110h
-        // interface in ESI), alive with the gun it fires.
-        let model = unsafe { raw::site::weapon_stats_fired::user(ctx)?.player().damage_model()? };
+    /// A player's.
+    pub fn of_player(player: &Player<'h>) -> Option<Protection<'h>> {
+        // SAFETY: a live player.
+        let model = unsafe { player.this.damage_model()? };
         Some(Protection { model, thread: PhantomData })
     }
 

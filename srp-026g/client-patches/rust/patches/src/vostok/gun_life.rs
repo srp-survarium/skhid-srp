@@ -16,11 +16,12 @@ use super::gun::{InHand, NO_SPRINT, broken_arms, load as load_gun, make, rounds,
 use super::hearing::{self, Hearer};
 use super::modifiers::KitModifiers;
 use super::parse::Reader;
+use super::player_events::Shot;
 use super::saving::Saving;
-use super::world::{floats, read};
+use super::world::{Player, floats, read};
 use super::{breath, flamethrower, item, loop_audio, mechanism, recoil, second_sight, spread, walker};
 use crate::raw::{self, site};
-use crate::second_sights;
+use crate::{player_events, second_sights};
 
 /// A gun's shell flies out: the game has a listener for it that does nothing.
 const SHELL: &CStr = c"shell_extraction";
@@ -129,7 +130,7 @@ impl InHand<'_> {
             raw::engine_gun_flash(Some(weapon), Some(event));
             crate::recoil::shoot(thread, recoil::Shooting::of(weapon, thread, now));
             spread::fire(weapon, thread, now);
-            raw::engine_has_fired(weapon.initiator(), pellets.into());
+            player_events::fired(&Shot { player: Player { this: self.user, thread }, pellets: pellets.into() });
             let item = weapon.item();
             item.condition().write(worn(read(item.condition()), read(item.degrade_per_use())));
         }

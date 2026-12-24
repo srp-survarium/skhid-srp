@@ -41,9 +41,12 @@ use ::ragdoll::ragdoll::{Cause, GunShape, HeadwearShape, Knock, Level, Off, Skel
 use ::ragdoll::shot::{Hit, Recent, Shot, ShotKey, ShotLog, impulse, knocked_back};
 use ::ragdoll::skeleton::{BONE_COUNT, BONES, PARTS, Part};
 
+use game_core::kills::Cause as DeathCause;
+
 use crate::srp_modifiers::SrpModifier;
 use crate::vostok::bullet::BulletRay;
 use crate::vostok::draw::{self, DrawnBones};
+use crate::vostok::player_events::Kill;
 use crate::vostok::trace::{self, TraceFile};
 use crate::vostok::world::{BodyId, GameWorld, Held, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
                            WorldKey};
@@ -458,16 +461,15 @@ fn pushed(living: &Living, client: &NetworkClient<'_>) -> Hit {
     Hit { impulse: knocked_back(hit.impulse, blow, kit), ..hit }
 }
 
-/// Record the native death event without changing simulation state.
-pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((place, life, hit)) = headwear::killed(ctx) {
-        STATE.with(ctx.thread(), |state| {
-            if let Some(death) = state.deaths.get_mut(usize::from(place)) {
-                *death = Some((life, hit));
-            }
-        });
-    }
-    Flow::Continue
+/// A death is remembered: whether it was a headshot.
+pub fn on_killed(kill: &Kill<'_>) {
+    let victim = kill.victim();
+    let hit = if kill.cause() == DeathCause::Headshot { headwear::FatalHit::Headshot } else { headwear::FatalHit::Other };
+    STATE.with(victim.thread(), |state| {
+        if let Some(death) = state.deaths.get_mut(usize::from(victim.place())) {
+            *death = Some((DeathKey(victim.spawned()), hit));
+        }
+    });
 }
 
 /// The step: once a frame on the logic thread, after the simulation's move.

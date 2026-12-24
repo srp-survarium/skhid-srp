@@ -3,6 +3,7 @@
 //! `technical-skills` crate, which srp shares.
 #![forbid(unsafe_code)]
 
+use crate::vostok::player_events::Kill;
 use crate::vostok::{
     Context, Flow, NoExit,
     technical::{self, KitParameter},
@@ -54,7 +55,6 @@ pub fn on_battery_take(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Scavenger (443): a grenade kill gives the grenade back.
-pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::scavenger(ctx);
-    Flow::Continue
+pub fn on_killed(kill: &Kill<'_>) {
+    technical::scavenger(kill);
 }
