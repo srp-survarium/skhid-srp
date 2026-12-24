@@ -18,7 +18,11 @@ package
       private static const FRAMES_BEFORE_A_LOOK:int = 2;
       // Texts whose middles are nearer than this stand on one line of a talk.
       private static const LINE_APART:Number = 12;
-      private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_border_faction:"Settlers"};
+      private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_border_faction:"Settlers",
+         st_srp_hud_talk_use:"E",st_srp_hud_talk_choose:"choose",st_srp_hud_talk_wheel:"wheel",
+         st_srp_hud_talk_move:"move",st_srp_hud_talk_next:"next",st_srp_hud_brief_where:"Where",
+         st_srp_hud_brief_who:"Who",st_srp_hud_brief_time:"Time",st_srp_hud_brief_pay:"Pay",
+         st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -102,6 +106,15 @@ package
                break;
             case "chat":
                _hud.focus_chat(rest == "open");
+               break;
+            case "turn":
+               _hud.mission_talk_turn(int(rest));
+               break;
+            case "pick":
+               _hud.mission_talk_pick(int(rest));
+               break;
+            case "take":
+               _hud.mission_talk_take();
                break;
             case "players":
                _hud.update_players(players(rest));

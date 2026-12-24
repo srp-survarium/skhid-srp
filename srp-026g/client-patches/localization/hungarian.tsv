@@ -4425,6 +4425,12 @@ st_srp_hud_black_market_faction	Feketepiac
 st_srp_hud_blackout_intro	Blackout: vigyél akkumulátorokat a csapatod készülékéhez. A beleélés érdekében nincs HUD és találatjelzés. Tartsd nyomva a Tabot: lőszer, életerő, csevegés; halál után felszerelésválasztás.
 st_srp_hud_blackout_start	Blackout\nVigyél akkumulátorokat a csapatod készülékéhez.\nA HUD és a találatjelzések rejtve vannak. Tartsd nyomva a Tabot a lőszer és az életerő megtekintéséhez.
 st_srp_hud_border_faction	Peremvidéki telepesek
+st_srp_hud_brief_pay	Fizetség
+st_srp_hud_brief_pay_value	%1$s ezüst a végén
+st_srp_hud_brief_time	Idő
+st_srp_hud_brief_time_value	legfeljebb %1$s perc
+st_srp_hud_brief_where	Hol
+st_srp_hud_brief_who	Ki
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
 st_srp_hud_faction_wars_attack	Támadás
 st_srp_hud_faction_wars_start	Frakcióháborúk\nVigyél akkumulátorokat a csapatod készülékéhez.\nAz egyenruhájukról ismerheted fel a társaidat. Nincsenek csapattársjelölők.
@@ -4470,6 +4476,11 @@ st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Legrosszabb %3$s mp alatt: %1$s FPS, képkocka %2$s ms
 st_srp_hud_renaissance_faction	Az Újjászületés Hadserege
 st_srp_hud_scavengers_faction	Guberálók
+st_srp_hud_talk_choose	választás
+st_srp_hud_talk_move	sor
+st_srp_hud_talk_next	tovább
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	görgő
 st_srp_hud_unmute	Némítás feloldása
 st_srp_hud_unmuted	Némítás feloldva
 st_srp_hud_voice_mute	Hang némítása
