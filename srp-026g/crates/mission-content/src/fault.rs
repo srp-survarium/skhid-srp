@@ -4,9 +4,9 @@ use crate::check::Misuse;
 use crate::condition::Mismatch;
 use crate::files::Filing;
 use crate::format::NoFormat;
-use crate::head::Unfit;
 use crate::kdl::Slip;
 use crate::names::Naming;
+use crate::unfit::Unfit;
 
 /// What is wrong in a file, and in which of its lines.
 #[derive(Clone, Debug, PartialEq)]

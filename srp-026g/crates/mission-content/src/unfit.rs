@@ -1,0 +1,121 @@
+use std::fmt;
+
+use mission::words::PostKind;
+use mission::{Fact, Humans, Name};
+
+/// What the lists allow and a mission cannot be.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unfit {
+    Humans(Humans),
+    FactBounds(Fact),
+    FactStart(Fact),
+    /// The option does not give an alias that another option of its variant gives.
+    LacksAlias {
+        option: Name,
+        alias: Name,
+    },
+    /// An alias that this option or another variant has given already, at the line `first`.
+    AliasTwice {
+        alias: Name,
+        first: u32,
+    },
+    /// A profile that is copied, over its bases, from itself.
+    BaseOfItself(Name),
+    /// A kind of person whose group would be fighting from the beginning.
+    StartsRaised,
+    /// Something else than a circle round a point or a polygon of three corners or more.
+    Ground,
+    /// An area that no height is inside of.
+    Heights {
+        low: f64,
+        high: f64,
+    },
+    /// `either-way=` on a route that goes there and back.
+    EitherWayBack,
+    Fork {
+        ways: usize,
+    },
+    /// A route that leads nowhere else than to its first stop.
+    FewStops,
+    /// A mark behind the end of its motion, or in one that does not say how long it is.
+    Mark,
+    /// A post of this kind without the place it needs, or with another.
+    PostPlace(PostKind),
+    /// `min-distance=` at a point where nobody appears.
+    DistanceOfNoEntry,
+}
+
+impl fmt::Display for Unfit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unfit::Humans(Humans { least, most }) => {
+                write!(
+                    f,
+                    "humans {least} {most}: one to three players, the least first"
+                )
+            }
+            Unfit::FactBounds(Fact { name, min, max, .. }) => {
+                write!(
+                    f,
+                    "the fact '{name}': its least ({min}) is above its most ({max})"
+                )
+            }
+            Unfit::FactStart(Fact {
+                name,
+                start,
+                min,
+                max,
+            }) => {
+                write!(
+                    f,
+                    "the fact '{name}' starts at {start}, outside its range {min} to {max}"
+                )
+            }
+            Unfit::LacksAlias { option, alias } => {
+                write!(
+                    f,
+                    "the option '{option}' does not give the alias '{alias}', and another option of its variant does"
+                )
+            }
+            Unfit::AliasTwice { alias, first } => {
+                write!(
+                    f,
+                    "the alias '{alias}' is given twice (first at line {first}): once in each option of one variant"
+                )
+            }
+            Unfit::BaseOfItself(name) => {
+                write!(f, "the profile '{name}' is its own base")
+            }
+            Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
+            Unfit::Ground => f.write_str(
+                "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
+            ),
+            Unfit::Heights { low, high } => write!(
+                f,
+                "nobody is ever inside: low={low} is not under high={high}"
+            ),
+            Unfit::EitherWayBack => f.write_str(
+                "a there-and-back route (loop=#false) goes one way: either-way= is for one that goes round",
+            ),
+            Unfit::Fork { ways } => {
+                write!(f, "a fork has two or three ways, this one has {ways}")
+            }
+            Unfit::FewStops => {
+                f.write_str("a route has two stops or more, whichever ways its forks take")
+            }
+            Unfit::Mark => f.write_str(
+                "the mark lies inside the motion: it needs length=, and is not after it",
+            ),
+            Unfit::PostPlace(PostKind::Inside) => {
+                f.write_str("the holder of an 'inside' post has no body: it has no at= and no route=")
+            }
+            Unfit::PostPlace(PostKind::Walk) => {
+                f.write_str("a man walks a 'walk' post: it has route= and no at=")
+            }
+            Unfit::PostPlace(_) => f.write_str("a man stays at this post: it has at= and no route="),
+            Unfit::DistanceOfNoEntry => {
+                f.write_str("min-distance= is for a point where a body may appear: entry=#true")
+            }
+        }
+    }
+}

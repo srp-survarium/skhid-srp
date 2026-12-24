@@ -4,30 +4,11 @@
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 
 use mission::{Alias, Choice, Distances, Fact, Head, Humans, Name, Variant};
 
-use crate::Fault;
 use crate::read::{Given, Lines};
-
-/// What the lists allow and a mission cannot be.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unfit {
-    Humans(Humans),
-    FactBounds(Fact),
-    FactStart(Fact),
-    /// The option does not give an alias that another option of its variant gives.
-    LacksAlias {
-        option: Name,
-        alias: Name,
-    },
-    /// An alias that this option or another variant has given already, at the line `first`.
-    AliasTwice {
-        alias: Name,
-        first: u32,
-    },
-}
+use crate::{Fault, Unfit};
 
 /// The most players a mission has places for.
 const MOST_HUMANS: i64 = 3;
@@ -151,47 +132,5 @@ fn variant(line: Given) -> Variant {
     Variant {
         name: line.one("id"),
         options: line.block().all("option").map(choice).collect(),
-    }
-}
-
-impl fmt::Display for Unfit {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Unfit::Humans(Humans { least, most }) => {
-                write!(
-                    f,
-                    "humans {least} {most}: one to three players, the least first"
-                )
-            }
-            Unfit::FactBounds(Fact { name, min, max, .. }) => {
-                write!(
-                    f,
-                    "the fact '{name}': its least ({min}) is above its most ({max})"
-                )
-            }
-            Unfit::FactStart(Fact {
-                name,
-                start,
-                min,
-                max,
-            }) => {
-                write!(
-                    f,
-                    "the fact '{name}' starts at {start}, outside its range {min} to {max}"
-                )
-            }
-            Unfit::LacksAlias { option, alias } => {
-                write!(
-                    f,
-                    "the option '{option}' does not give the alias '{alias}', and another option of its variant does"
-                )
-            }
-            Unfit::AliasTwice { alias, first } => {
-                write!(
-                    f,
-                    "the alias '{alias}' is given twice (first at line {first}): once in each option of one variant"
-                )
-            }
-        }
     }
 }

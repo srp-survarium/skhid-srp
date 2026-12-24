@@ -1,0 +1,171 @@
+//! What a checked value is read as.
+
+use mission::words::{
+    Alarm, Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PostKind, PropKind, Rest, Role,
+    SkillFrom, Word,
+};
+use mission::{Degrees, Metres, Name, Seconds, Span};
+
+use crate::forms::Shape;
+use crate::kdl::{Number, Value, plain_number};
+use crate::lists::{Kind, Unit};
+
+/// A type that a value is read as.
+pub(crate) trait Read: Sized {
+    /// Whether every value of this kind can be read so.
+    fn reads(kind: &Kind) -> bool;
+    /// None for a value of another kind.
+    fn read(value: &Value) -> Option<Self>;
+}
+
+impl Read for Name {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::New(_) | Kind::NameOf(_))
+    }
+
+    fn read(value: &Value) -> Option<Name> {
+        word(value).and_then(Name::new)
+    }
+}
+
+impl Read for String {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Text | Kind::Quoted | Kind::Game(_))
+    }
+
+    fn read(value: &Value) -> Option<String> {
+        text(value).map(str::to_owned)
+    }
+}
+
+/// Names in one text.
+impl Read for Vec<Name> {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Names(kind) if Name::reads(kind))
+    }
+
+    fn read(value: &Value) -> Option<Vec<Name>> {
+        text(value)?.split_whitespace().map(Name::new).collect()
+    }
+}
+
+/// Names of the game's data in one text.
+impl Read for Vec<String> {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Names(kind) if matches!(**kind, Kind::Game(_)))
+    }
+
+    fn read(value: &Value) -> Option<Vec<String>> {
+        let names = text(value)?.split_whitespace();
+        Some(names.map(str::to_owned).collect())
+    }
+}
+
+impl Read for bool {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Bool
+    }
+
+    fn read(value: &Value) -> Option<bool> {
+        match value {
+            Value::Bool(bool) => Some(*bool),
+            _ => None,
+        }
+    }
+}
+
+impl Read for Shape {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Word("shape")
+    }
+
+    fn read(value: &Value) -> Option<Shape> {
+        word(value).and_then(Shape::of)
+    }
+}
+
+impl Read for i64 {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Number(Unit::Whole, _))
+    }
+
+    fn read(value: &Value) -> Option<i64> {
+        match value {
+            Value::Number(Number::Whole(whole)) => Some(*whole),
+            _ => None,
+        }
+    }
+}
+
+impl Read for Span {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Span
+    }
+
+    fn read(value: &Value) -> Option<Span> {
+        let numbers = text(value)?.split_whitespace().map(plain_number);
+        match numbers.collect::<Option<Vec<_>>>()?.as_slice() {
+            [low, high] => Some(Span {
+                low: low.get(),
+                high: high.get(),
+            }),
+            _ => None,
+        }
+    }
+}
+
+fn text(value: &Value) -> Option<&str> {
+    match value {
+        Value::Text(text) => Some(text),
+        _ => None,
+    }
+}
+
+fn word(value: &Value) -> Option<&str> {
+    match value {
+        Value::Word(word) => Some(word),
+        _ => None,
+    }
+}
+
+macro_rules! read_numbers {
+    ($($unit:ident as $type:ty = $make:expr;)*) => {
+        $(impl Read for $type {
+            fn reads(kind: &Kind) -> bool {
+                matches!(kind, Kind::Number(Unit::$unit, _))
+            }
+
+            fn read(value: &Value) -> Option<$type> {
+                match value {
+                    Value::Number(number) => Some($make(number.get())),
+                    _ => None,
+                }
+            }
+        })*
+    };
+}
+
+read_numbers! {
+    Plain as f64 = f64::from;
+    Seconds as Seconds = Seconds;
+    Metres as Metres = Metres;
+    Degrees as Degrees = Degrees;
+}
+
+macro_rules! read_words {
+    ($($list:ident)*) => {
+        $(impl Read for $list {
+            fn reads(kind: &Kind) -> bool {
+                *kind == Kind::Word($list::LIST)
+            }
+
+            fn read(value: &Value) -> Option<$list> {
+                word(value).and_then($list::of)
+            }
+        })*
+    };
+}
+
+read_words! {
+    Alarm Armour Bark Base BodyPart Bracket Gun OpensFire PostKind PropKind Rest Role SkillFrom
+}

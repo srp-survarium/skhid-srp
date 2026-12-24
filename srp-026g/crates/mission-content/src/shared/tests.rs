@@ -1,0 +1,478 @@
+use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
+use mission::shared::{
+    Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Look, Pastime, Profile, Prop,
+    ShownName, Skill, SmallAct,
+};
+use mission::words::{
+    Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
+};
+use mission::{Metres, Mission, Name, Seconds, Shared, Span};
+
+use crate::files::tests::{Game, files, said};
+use crate::files::{Texts, read};
+use crate::read::asked;
+
+const FACTIONS: &str = "format 1
+faction loners emblem=\"loner\" dress=\"loner\" voice=\"loner\"
+faction none
+";
+const PROPS: &str = "format 1
+prop bottle hand model=\"bottle\" lies=\"bottle\"
+prop jars find model=\"bottle\"
+";
+const LOOKS: &str = "format 1
+name villager \"Villager\" faction=loners
+look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" grenades=3
+look plain faction=loners role=rusher
+";
+const PROFILES: &str = "format 1
+profile man {
+    skill mid from=dial
+    senses sight=70
+    alertness notice=0.7 starts=wary
+    fight leave-post=40 run-to-alarm=#true fire=free keep-behind=#true chosen-last=#true spots=#true unnoticed=#true grenade-first=#true
+    follow near=4 far=9 wait-beyond=25 ahead=15
+    calm pace=1.5 stop=\"4 15\" turn=0.9
+}
+profile guide base=man {
+    follow near=6
+}
+profile lookout base=guide {
+    senses sight=90
+    alertness starts=calm
+}
+profile nobody {
+}
+";
+const DIFFICULTIES: &str = "format 1
+difficulty normal {
+    enemies skill=mid notice=1.0 count=1.5
+    humans respawn=10
+}
+";
+const PASTIMES: &str = "format 1
+pastime talk men=\"2 4\" lasts=\"40 120\" {
+    each pose=sit gun=down holding=bottle
+    talk every=\"6 14\" gesture=wave
+    act look every=\"5 9\"
+    act sit_down every=\"15 30\"
+    line kind=chat
+}
+pastime rest men=\"2 2\" lasts=\"5 5.5\" {
+}
+";
+const MOTIONS: &str = "format 1
+pose stand
+pose sit clip=\"sit_idle\" base=crouch for=stand on=seat gun=hidden height=\"0.38 0.56\" room=0.75 in=sit_down out=look alarm=look
+gesture wave clip=\"sit_idle\" length=6 body=whole
+gesture nod length=1.2
+act look
+act sit_down clip=\"sit_down\" length=3.5 mark=2 from=stand to=sit gun=ready
+work mend clip=\"sit_idle\" round=5.2 base=crouch apart=0.6 usual=#true
+work stir clip=\"sit_idle\" round=3 apart=0.5
+pair delivery clip=\"sit_idle\" second=\"sit_down\" length=4.5 mark=2.5 apart=1 aside=0.5 usual=#true
+pair pass clip=\"sit_idle\" second=\"sit_down\" length=6 mark=2.7 apart=1
+opening pull clip=\"sit_idle\" length=1.6 mark=0.9 gun=down usual=#true
+opening push clip=\"sit_idle\" length=1.6 mark=0.9
+";
+
+/// The small mission with these shared files.
+fn texts() -> Texts {
+    let mut texts = files();
+    for (path, text) in [
+        ("shared/factions.kdl", FACTIONS),
+        ("shared/props.kdl", PROPS),
+        ("shared/looks.kdl", LOOKS),
+        ("shared/profiles.kdl", PROFILES),
+        ("shared/difficulty.kdl", DIFFICULTIES),
+        ("shared/pastimes.kdl", PASTIMES),
+        ("shared/motions.kdl", MOTIONS),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    texts
+}
+
+fn shared() -> Shared {
+    let mission: Mission = read(&texts(), "first", &Game).unwrap();
+    mission.shared
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+fn text(text: &str) -> String {
+    text.to_owned()
+}
+
+fn span(low: f64, high: f64) -> Span {
+    Span { low, high }
+}
+
+#[test]
+fn everything_the_lists_have_for_the_shared_files_is_read() {
+    shared();
+    for block in [
+        "factions",
+        "props",
+        "looks",
+        "profiles",
+        "difficulties",
+        "pastimes",
+        "motions",
+    ] {
+        // The format is read before the lines are.
+        assert_eq!(asked::missed(block), [format!("{block}: format")]);
+    }
+}
+
+#[test]
+fn people_are_read_with_what_they_look_like() {
+    let shared = shared();
+    let loner = || Some(text("loner"));
+    assert_eq!(
+        shared.factions,
+        [
+            (
+                name("loners"),
+                Faction {
+                    emblem: loner(),
+                    dress: loner(),
+                    voice: loner()
+                }
+            ),
+            (
+                name("none"),
+                Faction {
+                    emblem: None,
+                    dress: None,
+                    voice: None
+                }
+            ),
+        ]
+        .into()
+    );
+    let villager = ShownName {
+        shown: text("Villager"),
+        faction: name("loners"),
+    };
+    assert_eq!(shared.shown_names, [(name("villager"), villager)].into());
+    let plain = Look {
+        faction: name("loners"),
+        role: Role::Rusher,
+        tier_up: 0,
+        armour: None,
+        mask: None,
+        wears: vec![],
+        grenades: None,
+    };
+    let villager = Look {
+        role: Role::Camper,
+        tier_up: 1,
+        armour: Some(Armour::Heavy),
+        mask: Some(false),
+        wears: vec![text("Pack-01"), text("Pack-01")],
+        grenades: Some(3),
+        ..plain.clone()
+    };
+    assert_eq!(
+        shared.looks,
+        [(name("villager"), villager), (name("plain"), plain)].into()
+    );
+    let prop = |kind, lies| Prop {
+        kind,
+        model: text("bottle"),
+        lies,
+    };
+    assert_eq!(
+        shared.props,
+        [
+            (name("bottle"), prop(PropKind::Hand, Some(text("bottle")))),
+            (name("jars"), prop(PropKind::Find, None)),
+        ]
+        .into()
+    );
+}
+
+#[test]
+fn a_profile_has_the_lines_of_its_bases_save_its_own() {
+    let profiles = shared().profiles;
+    let man = Profile {
+        skill: Some(Skill {
+            bracket: Bracket::Mid,
+            from: Some(SkillFrom::Dial),
+        }),
+        sight: Some(Metres(70.0)),
+        notice: Some(0.7),
+        starts_wary: true,
+        fight: Fight {
+            leave_post: Some(Metres(40.0)),
+            run_to_alarm: true,
+            fire: Some(OpensFire::Free),
+            keep_behind: true,
+            chosen_last: true,
+            spots: true,
+            unnoticed: true,
+            grenade_first: true,
+        },
+        follow: Follow {
+            near: Some(Metres(4.0)),
+            far: Some(Metres(9.0)),
+            wait_beyond: Some(Metres(25.0)),
+            ahead: Some(Metres(15.0)),
+        },
+        calm: Calm {
+            metres_per_second: Some(1.5),
+            stop: Some(span(4.0, 15.0)),
+            turn: Some(0.9),
+        },
+    };
+    // A line of its own is taken whole: nothing of the base's line is left in it.
+    let guide = Profile {
+        follow: Follow {
+            near: Some(Metres(6.0)),
+            ..Follow::default()
+        },
+        ..man.clone()
+    };
+    let lookout = Profile {
+        sight: Some(Metres(90.0)),
+        notice: None,
+        starts_wary: false,
+        ..guide.clone()
+    };
+    let nobody = Profile {
+        skill: None,
+        sight: None,
+        notice: None,
+        starts_wary: false,
+        fight: Fight::default(),
+        follow: Follow::default(),
+        calm: Calm::default(),
+    };
+    let expected = [
+        (name("man"), man),
+        (name("guide"), guide),
+        (name("lookout"), lookout),
+        (name("nobody"), nobody),
+    ];
+    assert_eq!(profiles, expected.into());
+}
+
+#[test]
+fn a_profile_is_not_its_own_base_and_starts_no_fight() {
+    let with = |old: &str, new: &str| {
+        let mut texts = texts();
+        let profiles = texts.get_mut("shared/profiles.kdl").unwrap();
+        assert_eq!(profiles.matches(old).count(), 1);
+        *profiles = profiles.replace(old, new);
+        said(&texts)
+    };
+    let own_base =
+        |line, name| format!("shared/profiles.kdl:{line}: the profile '{name}' is its own base");
+    assert_eq!(
+        with("profile man {", "profile man base=lookout {"),
+        [
+            own_base(2, "man"),
+            own_base(10, "guide"),
+            own_base(13, "lookout")
+        ]
+    );
+    assert_eq!(
+        with("profile nobody {", "profile nobody base=nobody {"),
+        [own_base(17, "nobody")]
+    );
+    // One whose base is its own base is not told for it.
+    assert_eq!(
+        with(
+            "profile nobody {",
+            "profile nobody base=nobody {\n}\nprofile heir base=nobody {"
+        ),
+        [own_base(17, "nobody")]
+    );
+    assert_eq!(
+        with("starts=calm", "starts=fighting"),
+        ["shared/profiles.kdl:15: a group starts calm or wary, never fighting"]
+    );
+}
+
+#[test]
+fn a_level_has_its_numbers() {
+    let normal = Difficulty {
+        skill: Bracket::Mid,
+        notice: 1.0,
+        count: 1.5,
+        respawn: Seconds(10.0),
+    };
+    assert_eq!(shared().difficulties, [(name("normal"), normal)].into());
+}
+
+#[test]
+fn a_pastime_says_what_calm_men_do() {
+    let act = |act, low, high| SmallAct {
+        act: name(act),
+        every: span(low, high),
+    };
+    let talk = Pastime {
+        men: span(2.0, 4.0),
+        lasts: span(40.0, 120.0),
+        each: Some(Bearing {
+            pose: name("sit"),
+            gun: Some(Gun::Down),
+            holding: Some(name("bottle")),
+        }),
+        talk: Some(Chat {
+            every: span(6.0, 14.0),
+            gesture: Some(name("wave")),
+        }),
+        acts: vec![act("look", 5.0, 9.0), act("sit_down", 15.0, 30.0)],
+        line: Some(Bark::Chat),
+    };
+    let rest = Pastime {
+        men: span(2.0, 2.0),
+        lasts: span(5.0, 5.5),
+        each: None,
+        talk: None,
+        acts: vec![],
+        line: None,
+    };
+    assert_eq!(
+        shared().pastimes,
+        [(name("talk"), talk), (name("rest"), rest)].into()
+    );
+}
+
+#[test]
+fn a_mark_lies_inside_its_motion() {
+    for (line, old, new) in [
+        (7, "length=3.5 mark=2", "length=3.5 mark=3.6"),
+        (7, "length=3.5 mark=2", "mark=2"),
+        (10, "length=4.5 mark=2.5", "length=4.5 mark=5"),
+        (12, "mark=0.9 gun=down", "mark=2 gun=down"),
+    ] {
+        let mut texts = texts();
+        let motions = texts.get_mut("shared/motions.kdl").unwrap();
+        assert_eq!(motions.matches(old).count(), 1, "{old}");
+        *motions = motions.replace(old, new);
+        let told = "the mark lies inside the motion: it needs length=, and is not after it";
+        assert_eq!(said(&texts), [format!("shared/motions.kdl:{line}: {told}")]);
+    }
+    let mut texts = texts();
+    let motions = texts.get_mut("shared/motions.kdl").unwrap();
+    *motions = motions.replace("length=3.5 mark=2", "length=3.5 mark=3.5");
+    assert_eq!(said(&texts), [""; 0]);
+}
+
+#[test]
+fn every_kind_of_motion_is_read() {
+    let motions = shared().motions;
+    let idle = || text("sit_idle");
+    let stand = Pose {
+        clip: None,
+        base: Base::Stand,
+        stands_for: None,
+        on: None,
+        gun: None,
+        height: None,
+        room: None,
+        into: None,
+        out: None,
+        alarm: None,
+    };
+    let sit = Pose {
+        clip: Some(idle()),
+        base: Base::Crouch,
+        stands_for: Some(name("stand")),
+        on: Some(Rest::Seat),
+        gun: Some(Gun::Hidden),
+        height: Some(span(0.38, 0.56)),
+        room: Some(Metres(0.75)),
+        into: Some(name("sit_down")),
+        out: Some(name("look")),
+        alarm: Some(name("look")),
+    };
+    assert_eq!(
+        motions.poses,
+        [(name("stand"), stand), (name("sit"), sit)].into()
+    );
+    let gesture = |clip, length, body| Gesture {
+        clip,
+        length: Seconds(length),
+        body,
+    };
+    assert_eq!(
+        motions.gestures,
+        [
+            (name("wave"), gesture(Some(idle()), 6.0, BodyPart::Whole)),
+            (name("nod"), gesture(None, 1.2, BodyPart::Arms)),
+        ]
+        .into()
+    );
+    let look = Act {
+        clip: None,
+        length: None,
+        mark: None,
+        from: None,
+        to: None,
+        gun: None,
+    };
+    let sit_down = Act {
+        clip: Some(text("sit_down")),
+        length: Some(Seconds(3.5)),
+        mark: Some(Seconds(2.0)),
+        from: Some(name("stand")),
+        to: Some(name("sit")),
+        gun: Some(Gun::Ready),
+    };
+    assert_eq!(
+        motions.acts,
+        [(name("look"), look), (name("sit_down"), sit_down)].into()
+    );
+    let work = |round, base, apart, usual| Work {
+        clip: idle(),
+        round: Seconds(round),
+        base,
+        apart: Metres(apart),
+        usual,
+    };
+    assert_eq!(
+        motions.works,
+        [
+            (name("mend"), work(5.2, Base::Crouch, 0.6, true)),
+            (name("stir"), work(3.0, Base::Stand, 0.5, false)),
+        ]
+        .into()
+    );
+    let pair = |length, mark, aside, usual| Pair {
+        clips: [idle(), text("sit_down")],
+        length: Seconds(length),
+        mark: Seconds(mark),
+        apart: Metres(1.0),
+        aside: Metres(aside),
+        usual,
+    };
+    assert_eq!(
+        motions.pairs,
+        [
+            (name("delivery"), pair(4.5, 2.5, 0.5, true)),
+            (name("pass"), pair(6.0, 2.7, 0.0, false)),
+        ]
+        .into()
+    );
+    let opening = |gun, usual| Opening {
+        clip: idle(),
+        length: Seconds(1.6),
+        mark: Seconds(0.9),
+        gun,
+        usual,
+    };
+    assert_eq!(
+        motions.openings,
+        [
+            (name("pull"), opening(Some(Gun::Down), true)),
+            (name("push"), opening(None, false)),
+        ]
+        .into()
+    );
+}

@@ -1,0 +1,178 @@
+//! The places of a map that its missions can name.
+
+use std::collections::BTreeMap;
+
+use crate::words::{Gun, PostKind, Rest};
+use crate::{Degrees, Metres, Name, Span};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Map {
+    pub points: BTreeMap<Name, Point>,
+    /// The points at which players come back.
+    pub respawn_groups: BTreeMap<Name, Vec<Name>>,
+    /// The points of the ammo crates.
+    pub crates: BTreeMap<Name, Name>,
+    pub cameras: BTreeMap<Name, Camera>,
+    pub areas: BTreeMap<Name, Area>,
+    pub routes: BTreeMap<Name, Route>,
+    pub sites: BTreeMap<Name, Site>,
+}
+
+/// In metres: `x` is east, `y` is up, `z` is north.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Position {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Point {
+    pub position: Position,
+    pub yaw: Option<Degrees>,
+    /// A body may appear here.
+    pub entry: Option<Entry>,
+    /// A man can sit here, or stand at a table.
+    pub seat: Option<Seat>,
+}
+
+/// Where a body may appear while no player sees it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Entry {
+    /// No player may be nearer; None: as for every entry.
+    pub min_distance: Option<Metres>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seat {
+    /// Of the seat, or of the table's top.
+    pub height: Metres,
+    pub kind: Rest,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub position: Position,
+    pub field_of_view: Option<Degrees>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Area {
+    pub ground: Ground,
+    /// The heights between which somebody is inside; None: without an end.
+    pub low: Option<f64>,
+    pub high: Option<f64>,
+}
+
+/// An area from above.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ground {
+    Circle {
+        at: Name,
+        r: Metres,
+    },
+    /// Three corners or more, as `x` and `z`.
+    Polygon(Vec<[f64; 2]>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Route {
+    pub round: Round,
+    /// The route that a wary group walks instead.
+    pub when_wary: Option<Name>,
+    pub way: Vec<Leg>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// Always the same way round.
+    OneWay,
+    /// Each round is drawn the one way or the other.
+    EitherWay,
+    ThereAndBack,
+}
+
+/// A part of a route.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Leg {
+    Stop(Stop),
+    /// One of these ways is drawn at each pass, never the same twice in a row.
+    Fork(BTreeMap<Name, Vec<Stop>>),
+}
+
+/// What a man does on his way at a point.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stop {
+    pub at: Name,
+    /// In seconds; None: he walks on.
+    pub wait: Option<Span>,
+    pub look: Vec<Name>,
+    pub pose: Option<Name>,
+    pub gun: Option<Gun>,
+    pub act: Option<Name>,
+    /// He and men of his side who are near come together for a few words.
+    pub meet: bool,
+}
+
+/// A camp, or another place where people have posts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Site {
+    pub center: Name,
+    /// As the file orders them.
+    pub posts: Vec<Post>,
+    pub gatherings: BTreeMap<Name, Gathering>,
+    pub reliefs: Vec<Relief>,
+    pub radio: Option<Name>,
+    pub alarm: Option<Name>,
+    /// Where its people may get a body.
+    pub entries: Vec<Name>,
+    pub when_wary: Option<WhenWary>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Post {
+    pub name: Name,
+    pub kind: PostKind,
+    /// The free post with the highest is taken first.
+    pub priority: i64,
+    pub place: PostPlace,
+    pub look: Vec<Name>,
+    pub face: Option<Name>,
+    /// The free room behind the man.
+    pub behind: Option<Metres>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PostPlace {
+    Point(Name),
+    Route(Name),
+    /// Its holder has no body.
+    Inside,
+}
+
+/// The men at these posts do one of these pastimes together, then another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gathering {
+    pub posts: Vec<Name>,
+    pub pastimes: Vec<Name>,
+}
+
+/// So often another man takes over the post.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Relief {
+    pub post: Name,
+    /// In seconds.
+    pub every: Span,
+}
+
+/// What changes at a site after an alarm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WhenWary {
+    /// Posts that stay manned.
+    pub keep: Vec<Name>,
+    /// Posts that are manned only then.
+    pub man: Vec<Name>,
+    pub leave: Vec<Name>,
+    pub pairs: bool,
+    pub boss_inside: bool,
+}
