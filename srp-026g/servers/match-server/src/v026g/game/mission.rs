@@ -14,7 +14,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use super::{Game, RELAY_TAKEN_MS, Settings, TICK_MS};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
-use crate::v026g::missions::{Bodies, Entry, Field, bots, comes_to, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, Ways, bots, comes_to, life_at};
 use crate::v026g::range_targets::{Body, Shown};
 use crate::v026g::registry::Formed;
 
@@ -30,6 +30,8 @@ pub(super) struct People {
     /// Whether the story cannot do without him: the cast says so, or the story has brought him.
     needed: Vec<bool>,
     commanded: Commanded,
+    /// The waves that the story has sent and that do not come yet.
+    sent: Vec<Sent>,
     /// The newest world, until it has been looked at.
     news: Option<News>,
     sight: Sight,
@@ -44,13 +46,23 @@ enum Came {
     /// He came in at this time.
     In(u32),
     /// The story has asked for him, or what his games were sent for his entry got lost. He comes by an entry that no
-    /// player sees, and looks for one until this time.
+    /// player sees, and looks for one until this time: a man of a wave among those of his wave at first.
     Looks { until: u32 },
 }
 
 /// In milliseconds. A man who looks for an entry unseen for so long and finds none does not come; one whom the story
 /// needs takes any point of the map that no player sees, however long that lasts.
 const LOOKS_FOR_AN_ENTRY: u32 = 60_000;
+
+/// A wave that comes at a time of the match.
+struct Sent {
+    at: u32,
+    men: Vec<usize>,
+    /// The entries that the story names for it, the first of them first.
+    from: Vec<Name>,
+    /// So long, in milliseconds, only those will do.
+    entry_wait: u32,
+}
 
 /// Whether no game can change any more what it played at the time `at`, in a world of the time `now`.
 fn is_settled(at: u32, now: u32) -> bool {
@@ -139,6 +151,7 @@ impl People {
             came: vec![Came::No; needed.len()],
             needed,
             commanded: Commanded::default(),
+            sent: Vec::new(),
             mission,
             bodies,
             at_once,
@@ -164,11 +177,34 @@ impl People {
         let all = self.mission.cast.men();
         for &man in men {
             let points = comes_to(&self.mission, &all[man], at);
-            if self.bodies.bring(man, points.to_vec()) {
-                log::info!("The story brings the mission's man {man} at {time} ms: he waits for an entry");
-                self.needed[man] = true;
-                self.came[man] = Came::Looks { until: time + LOOKS_FOR_AN_ENTRY };
+            let until = time + LOOKS_FOR_AN_ENTRY;
+            self.looks_for_an_entry(man, points.to_vec(), Ways::Entries, until, time);
+        }
+    }
+
+    /// The story sends a wave. Its men are on their way from now on, and those who have come already do not come again.
+    fn send(&mut self, wave: Sent) {
+        for &man in &wave.men {
+            self.bodies.call(man);
+        }
+        self.sent.push(wave);
+    }
+
+    /// Each man of the waves whose time has come, by `now`, looks for one of his wave's entries.
+    fn waves_come(&mut self, now: u32) {
+        let due: Vec<Sent> = self.sent.extract_if(.., |wave| wave.at <= now).collect();
+        for Sent { at, men, from, entry_wait } in due {
+            for man in men {
+                self.looks_for_an_entry(man, from.clone(), Ways::AsNamed, at + entry_wait, at);
             }
+        }
+    }
+
+    fn looks_for_an_entry(&mut self, man: usize, at: Vec<Name>, ways: Ways, until: u32, time: u32) {
+        if self.bodies.bring(man, at, ways) {
+            log::info!("The story brings the mission's man {man} at {time} ms: he waits for an entry");
+            self.needed[man] = true;
+            self.came[man] = Came::Looks { until };
         }
     }
 
@@ -184,6 +220,7 @@ impl People {
     fn round(&mut self, present: &[bool], enters: u32) -> (Vec<Command>, Vec<Entry>) {
         let mut again = Vec::new();
         let mut entries = std::mem::take(&mut self.at_once);
+        self.waves_come(enters);
         if let Some(news) = self.news.take() {
             self.see_who_came(&news);
             self.see_the_dead(&news);
@@ -211,13 +248,19 @@ impl People {
                     self.commanded.forget(self.places[man]);
                 }
                 Came::Looks { until } if news.time > until => {
-                    *came = Came::No;
-                    if self.needed[man] {
+                    let has_named_entries = self.bodies.ways(man) == Some(Ways::AsNamed);
+                    if has_named_entries {
+                        log::info!("The mission's man {man} finds none of his wave's entries unseen: he comes by any");
+                        self.bodies.open(man, Ways::Entries);
+                        *came = Came::Looks { until: news.time + LOOKS_FOR_AN_ENTRY };
+                    } else if self.needed[man] {
                         log::error!("The mission's man {man} finds no entry unseen: he comes at any point that is");
-                        self.bodies.open_every_way(man);
+                        self.bodies.open(man, Ways::AnyPoint);
+                        *came = Came::No;
                     } else {
                         log::error!("The mission's man {man} found no entry unseen: he does not come");
                         self.bodies.gone(man);
+                        *came = Came::No;
                     }
                 }
                 Came::No | Came::Told(_) | Came::In(_) | Came::Looks { .. } => {}

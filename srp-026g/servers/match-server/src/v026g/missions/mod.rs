@@ -31,6 +31,6 @@ pub mod watch;
 pub use bodies::{Bodies, Entry, Presence};
 pub use cast::comes_to;
 pub use crowd::{Crowd, Somebody};
-pub use entries::Field;
+pub use entries::{Field, Ways};
 pub use folder::{Missions, OnMap, Refused};
 pub use tables::life_at;

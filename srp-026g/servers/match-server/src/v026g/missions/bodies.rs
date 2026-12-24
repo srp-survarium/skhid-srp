@@ -100,15 +100,19 @@ impl Bodies {
         }
     }
 
-    /// The story wants him at one of these points. Gives whether he comes for it: whoever has a body or waits for one
-    /// goes on as he does, and nobody gets a second one.
-    pub fn bring(&mut self, man: usize, at: Vec<Name>) -> bool {
-        let is_out = matches!(self.bodies[man], Body::Out(_));
+    /// The story has asked for him, and he may come later.
+    pub fn call(&mut self, man: usize) {
         if self.presence(man) == Presence::Awaited {
             self.called.insert(man);
         }
+    }
+
+    /// The story wants him at one of these points, or else by one of these ways. Gives whether he comes for it: whoever
+    /// has a body or waits for one goes on as he does, and nobody gets a second one.
+    pub fn bring(&mut self, man: usize, at: Vec<Name>, ways: Ways) -> bool {
+        let is_out = matches!(self.bodies[man], Body::Out(_));
+        self.call(man);
         if is_out {
-            let ways = Ways::Entries;
             self.bodies[man] = Body::Wanted { at, ways };
         }
         is_out
@@ -133,10 +137,18 @@ impl Bodies {
         }
     }
 
-    /// He may come at any point of the map: he has found no entry for too long.
-    pub fn open_every_way(&mut self, man: usize) {
+    /// By which ways he may come who waits to come where the story wants him. None: he does not wait for that.
+    pub fn ways(&self, man: usize) -> Option<Ways> {
+        match self.bodies[man] {
+            Body::Wanted { ways, .. } => Some(ways),
+            Body::Out(_) | Body::Behind { .. } | Body::In { .. } | Body::Gone => None,
+        }
+    }
+
+    /// He has found no entry for too long: he may come by these ways now.
+    pub fn open(&mut self, man: usize, new: Ways) {
         if let Body::Wanted { ways, .. } = &mut self.bodies[man] {
-            *ways = Ways::AnyPoint;
+            *ways = new;
         }
     }
 
@@ -341,7 +353,7 @@ mod tests {
     #[test]
     fn whom_the_story_wants_comes_by_the_same_rule() {
         let mut play = Play::begin();
-        assert!(play.bodies.bring(0, vec![name("log")]));
+        assert!(play.bodies.bring(0, vec![name("log")], Ways::Entries));
         assert!(play.bodies.is_anybody_waiting());
         play.seen = vec!["log"];
         assert_eq!(play.round(), NOBODY, "the bridge is no entry");
@@ -355,7 +367,7 @@ mod tests {
         let mut play = Play::begin();
         let baker = |play: &Play| play.bodies.presence(0);
         assert_eq!(baker(&play), Presence::Awaited);
-        play.bodies.bring(0, vec![name("log")]);
+        play.bodies.bring(0, vec![name("log")], Ways::Entries);
         assert_eq!(baker(&play), Presence::Coming);
         assert_eq!(play.round(), [at(0, "log")]);
         assert_eq!(baker(&play), Presence::Coming, "he may still get lost");
@@ -387,7 +399,7 @@ mod tests {
         herd.expect("the herd of the barn").people = vec![man];
         let (mut bodies, _) = Bodies::begin(&mission.draw(&mut |_| 0));
         assert!(bodies.out().any(|out| out == (4, Out::Inside)));
-        assert!(bodies.bring(4, vec![name("log")]));
+        assert!(bodies.bring(4, vec![name("log")], Ways::Entries));
         assert_eq!(bodies.presence(4), Presence::Alive);
     }
 
@@ -407,7 +419,7 @@ mod tests {
         let mut play = Play::begin();
         play.bodies.gone(0);
         for man in 0..4 {
-            assert!(!play.bodies.bring(man, vec![name("log")]), "man {man}");
+            assert!(!play.bodies.bring(man, vec![name("log")], Ways::Entries), "man {man}");
         }
         assert_eq!(play.round(), NOBODY);
     }
