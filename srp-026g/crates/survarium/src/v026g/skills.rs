@@ -80,6 +80,9 @@ pub const MODIFIER_NAMES: [&str; MODIFIERS] = [
     "stamina_spending_speed_skill",
 ];
 
+/// A part of the mode's seconds that a dead player waits longer, or shorter, by index ([`MODIFIER_NAMES`]).
+pub const RESPAWN_TIME: usize = 60;
+
 /// The modifiers that open or close a kit's slots, by index
 /// ([`MODIFIER_NAMES`]; `loadouts::KitLayout`).
 pub mod slot_modifier {
