@@ -87,10 +87,7 @@ USAGE (this script never touches the source exe):
     (checked in; STATE is 0xE20 of the late join's state page, checked)
     (checked in). The commit_suicide key is the Rust patch suicide_key, in
     the arena's block patches.code (rust/patches, hooks_026g.py, link_026g.py;
-    docs/notes/rust_patches.md). A spot's hit on a battery's body comes from
-    spot_026g.asm:
-        nasm -f bin -DCAVE=0xA4257C0 spot_026g.asm -o spot_026g.section.bin
-    (checked in). The camera on the death screen comes from death_camera_026g.asm,
+    docs/notes/rust_patches.md). The camera on the death screen comes from death_camera_026g.asm,
     the first page of the code section `.srpc`, on the page after the late
     join's state page:
         nasm -f bin -DCAVE=0xA429000 -DSTATE=0xA428E60 -DLOOK=0xA425D40 -DLOOK_STATE=0xA428E20 -DDRAG_END=0xA425A98 death_camera_026g.asm -o death_camera_026g.section.bin
@@ -405,11 +402,10 @@ Patches:
   with the late join, client_patch.md section 3.35, docs/notes/spotting.md):
   base_player::apply_new_input (0x2D86E0) set the spotter's
   m_time_left_to_try_spot_in_ms (+34Ch) to 3000 at every spot, hit or miss
-  (0x2D87C1); it is set to 0, so the next press spots again. A ray hit on a
-  battery's rigid body (group 0A18h) found neither a player nor a geometry
-  through its owner (victory_item_core+58h, vtable 0xA13EEC) and spotted
-  nothing; 0x2D8A0F jumps to spot_026g.asm at 0x7C0 of `.srp`, which spots
-  the battery through its spottable interface (+54h), as its use box does;
+  (0x2D87C1), and a ray hit on a battery's rigid body found neither a player
+  nor a geometry through its owner (victory_item+58h) and spotted nothing.
+  An input is applied in Rust (patch 488, vostok/player_input.rs), which has
+  no wait and asks a hit's owner for a battery too;
 - a baked camouflage/decal texture that is no longer in the baker's list
   is baked again instead of stopping the game (patch 35, with the late
   join, client_patch.md section 3.33). The baker keeps a list of the
@@ -654,7 +650,7 @@ Patches:
   (patch 499, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
   bytes saved and loaded;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 522 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 533 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   in patch 489 now; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -1781,35 +1777,6 @@ STAGE_FOCUS = (0x771FED,
                # jz 0x77201B / cmp ecx,17h / jge 0x77201B / null: jmp short 0x772031 / 7 nop
                bytes.fromhex("85c0" "7421" "8b48ec" "85c9" "7503" "8b48e8" "83e1fe" "7412" "89c8" "8b4814" "8b493c"
                              "83f912" "740e" "83f917" "7d09" "eb1d") + b"\x90" * 7)
-
-# Spotting (patch 38, README; client_patch.md section 3.35; the rules:
-# ../docs/notes/spotting.md). base_player::apply_new_input (0x2D86E0): an
-# input with bit 28 (the spot key going down, 0x2421A6) and the spotter's
-# m_time_left_to_try_spot_in_ms (+34Ch) at 0 casts a 100 m ray (0xA710D0)
-# from the eye and spots the first spottable hit before a walkable and
-# hittable stop. The field became 3000 at every attempt, hit or miss
-# (0x2D87C1), and the player's tick counts it down (0x2DAB44, to 0 at the
-# least); a spawn sets it to 0 (0x2DAE6B) and the snapshot keeps it
-# (base_player::serialize 0x2DB34D, read back at 0x2DB95C). SPOT_COOLDOWN
-# puts 0 there: the field is 0 at every tick, in every game, and in every
-# snapshot. A number, not an address: no base relocation under it.
-# The walk asks a spottable hit's owner (+0Ch of the hit object) for a
-# player (slot 2) and then for a geometry (slot 1, at 0x2D8A0F). A
-# battery's rigid body (group 0A18h, 0x301CF5) has the owner
-# victory_item_core+58h, vtable 0xA13EEC (written by the two constructors
-# alone, 0x30011D and 0x3004EA), whose slots 1 and 2 return 0; its use box
-# answers through slot 1. SPOT_HOOK jumps to spot_026g.asm at SPOT_OFFSET
-# of `.srp` (after the shared upgrades' code, before the pickup code): for
-# that owner it spots the battery through its spottable interface at +54h
-# (vtable 0xA13EE0: set_spotted 0x301C40, can_be_spotted_by 0x301CA0) and
-# ends the walk as a spotted target does (0x2D888F); any other owner goes
-# on to 0x2D8A14 as before. No base relocation under the site.
-SPOT_COOLDOWN = (0x2D87C1, bytes.fromhex("c7874c030000b80b0000"), bytes.fromhex("c7874c03000000000000"))
-SPOT_OFFSET = 0x7C0
-SPOT_VA = SECTION_VA + SPOT_OFFSET
-SPOT_HOOK = (0x2D8A0F, bytes.fromhex("8b0e8b490c"), 0, 0xE9)
-SPOT_OWNER_VTABLE = 0xA13EEC                  # victory_item_core at +58h: its rigid body's owner
-SPOT_EXITS = (0x2D888F, 0x2D8A8F, 0x2D8A14)   # spotted; not spotted, the next hit; the original
 
 # A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
 # grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
@@ -2968,7 +2935,6 @@ GRAPHICS_DATA = ((0xA74358, struct.pack("<I", 0xA06268), struct.pack("<I", 0xA06
                  (0xA70368, struct.pack("<I", 3), struct.pack("<I", 1)))     # Ultra preset: Shaders High
 
 
-
 def weapon_camo_va(late_join):
     """Where `.srpw` is: the page after the death camera's, `.srpc`'s first."""
     return death_camera_va(late_join) + DEATH_CAMERA_SIZE
@@ -3117,8 +3083,7 @@ INSTALLS = {
     0x275589: (CALLEE, "`83 46 01`'s detach: detach_first", None, None),
     0x27534D: (CALLEE, "process_detach_upgrade's find_if: find_host", None, None),
     READ_ORDER_VA: (ENTRY, "hdd_manager_sorting_predicate, in place: read_order", None, None),
-    # patch 38, 44, 45, 47, 48
-    0x2D8A0F: (JUMP, "the spot's owner: spot", None, None),
+    # patch 44, 45, 47, 48
     0x24B0D2: (INLINE, "the weapon's model ready: weapon_ready", None, None),
     0x284020: (INLINE, "the lobby camera's tick: tick", None, None),
     0x247576: (INLINE, "mt_draw's culled player: cull", None, None),
@@ -4614,8 +4579,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         for site in SOUND_POOLS + ITEM_CONFIG_ARENAS:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
-        patch(data, *SPOT_COOLDOWN)
-        sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
         # An address of .rdata for another: its relocation stays.
         patch(data, *GRENADE_CCD)
         for site in MOUSE_BUTTONS:
@@ -4858,8 +4821,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sys.exit("the patches' mount keeps more state than the late join's page has")
         shared_upgrades = open(shared_upgrades_bin(), "rb").read()
         if MOUNT_PATCHES_OFFSET + len(mount_patches) > SHARED_UPGRADES_OFFSET \
-                or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET:
-            sys.exit("the patches' mount, the shared upgrades' code and the spot code do not fit")
+                or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > WARMUP_KEYS_OFFSET:
+            sys.exit("the patches' mount, the shared upgrades' code and the warmup keys do not fit")
         if any(shared_upgrades[at:at + len(first)] != first for at, first in SHARED_UPGRADES_ENTRIES.items()):
             sys.exit("shared_upgrades_026g.section.bin: its entries are not where patch_026g.py calls them")
         for va, expected, offset, opcode in SHARED_UPGRADES_HOOKS:
@@ -4979,25 +4942,11 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         patch(data, va, expected, hook_bytes(camo_va, va, expected, offset, opcode))
         if neutralize_relocs(data, [(va, va + len(expected))]):
             sys.exit("a base relocation under the weapon camouflage's hook")
-        spot = open(spot_bin(), "rb").read()
-        if SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET or SPOT_OFFSET + len(spot) > WARMUP_KEYS_OFFSET:
-            sys.exit("the shared upgrades' code, the spot code and the warmup keys do not fit")
-        # It begins `mov ecx,[esi]; mov ecx,[ecx+0Ch]` (the five bytes it
-        # replaces) and leaves by its three jumps.
-        exits = [SPOT_VA + at + 5 + struct.unpack_from("<i", spot, at + 1)[0]
-                 for at in range(len(spot) - 4) if spot[at] == 0xE9]
-        if spot[:5] != SPOT_HOOK[1] or exits != list(SPOT_EXITS):
-            sys.exit(f"spot_026g.section.bin was assembled for another address: -DCAVE={SPOT_VA:#x}")
-        va, expected, offset, opcode = SPOT_HOOK
-        patch(data, va, expected, hook_bytes(SPOT_VA, va, expected, offset, opcode))
-        if neutralize_relocs(data, [(va, va + len(expected))]):
-            sys.exit("a base relocation under the spot's hook")
 
     if mode == "section":
         if late_join is not None:
             cave = cave + b"\xCC" * (MOUNT_PATCHES_OFFSET - len(cave)) + mount_patches
             cave = cave + b"\xCC" * (SHARED_UPGRADES_OFFSET - len(cave)) + shared_upgrades
-            cave = cave + b"\xCC" * (SPOT_OFFSET - len(cave)) + spot
             cave = cave + b"\xCC" * (WARMUP_KEYS_OFFSET - len(cave)) + warmup_keys
             cave = cave + b"\xCC" * (SEEK_CLEAR_OFFSET - len(cave)) + seek_clear
             cave = cave + b"\xCC" * (WARMUP_LIMITS_OFFSET - len(cave)) + warmup_limits
@@ -5234,10 +5183,6 @@ def mount_patches_bin():
 
 def weapon_camo_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "weapon_camo_026g.section.bin")
-
-
-def spot_bin():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "spot_026g.section.bin")
 
 
 def forward_scroll_bin():

@@ -29,8 +29,8 @@ STEPS, TICKS, STANDS, APPLIES, HANDS, LANDS = 0x2DA9A0, 0x2DAA60, 0x2D93A0, 0x2D
 #: how fast is too fast to land, and up to where it does nothing; so much to each leg; how fast they went
 FATAL, HARMLESS, HURTS, HOW_FAST = 0x30C, 0x310, 0x314, 0x334
 # a player's, past what the checks before this one have
-PLACE, OWNER, RECEIVER, CORE, USED, SPAWNED, INPUT, JUMP, DYING, CHOOSES, SPOTTED, SPOTS_IN, PHYSICS, WHERE, FEET, EYE, YAW, HIT_MODEL, AIR, \
-    WHEN_MOVED = 0x114, 0x110, 0x118, 0x120, 0x134, 0x328, 0x32C, 0x338, 0x33D, 0x33E, 0x348, 0x34C, 0x350, 0x40C, 0x43C, 0x44C, 0x490, \
+PLACE, OWNER, RECEIVER, CORE, USED, SPAWNED, INPUT, JUMP, DYING, CHOOSES, SPOTTED, PHYSICS, WHERE, FEET, EYE, YAW, HIT_MODEL, AIR, \
+    WHEN_MOVED = 0x114, 0x110, 0x118, 0x120, 0x134, 0x328, 0x32C, 0x338, 0x33D, 0x33E, 0x348, 0x350, 0x40C, 0x43C, 0x44C, 0x490, \
     0x498, 0x304, 0xF270
 PLAYER_SIZE = 0x760
 #: a match's: the inputs of each place, a list the oldest of which is its second word; how far it has been
@@ -62,6 +62,13 @@ TAKES, STAYS, GOES = range(3)
 #: where the original writes how fast they are, and what does it instead: only at the end of a tick
 SAYS_HOW_FAST, SAID, OF_A_TICK = 0x2D9541, bytes.fromhex("D944240C D99B34030000"), calls.FRAME - 0x20
 
+#: what the original asks of a hit that no player is behind, and what does it instead: a battery is spotted by its body too
+#: (patch 38, docs/notes/spotting.md); and how long one waits to spot again, where we have no wait
+NOT_A_PLAYER, ASKS_MORE, WAITS, WAIT, NO_WAIT = 0x2D8A0F, bytes.fromhex("8B0E 8B490C"), 0x2D87C1, *(
+    bytes.fromhex("C7874C030000") + struct.pack("<I", ms) for ms in (3000, 0))
+#: the vtables of a battery's body's owner, in a client and in what both of its classes are
+BODIES = 0xA043DC, 0xA13EEC
+
 #: the methods of the things that are stand-ins, the last of the program: a slot's place, and by whom it is done
 TABLES = {
     "a player": {0x40: "counted", 0x44: APPLIES, 0x48: TICKS, 0x4C: "dies"},
@@ -69,7 +76,7 @@ TABLES = {
     "who is hit": {0x20: hit.PART},
     "a world": {0x3C: "moves", 0x4C: "looks_along"},
     "what is met": {0: "its_group"},
-    "whose it is": {4: "its_geometry", 8: "their_player"},
+    "whose it is": {4: "its_geometry", 8: "their_player", 0x10: "no_battery"},
     "who is spotted": {0: "is_spotted", 4: "can_be"},
     "what is used": {0x30: "can_be", 0x38: "is_used_on", 0x3C: "is_used", 0x40: "is_used_no_more"},
     "who carries": {4: "puts_down"},
@@ -95,6 +102,10 @@ def says(name, number, *what, takes=0, then=""):
     arg = lambda one: f"[edx + {4 * one + 4}]" if isinstance(one, int) else one
     return f"{name}:\n    mov edx, esp\n    log {number}, {', '.join(map(arg, what))}\n{then}    ret {takes}\n"
 
+
+#: how large the code is that spots batteries, and where: before the tables
+BATTERY_SIZE = 64
+SPOTS_BATTERIES = min(OF.values()) - BATTERY_SIZE
 
 ASM = body.logs(LOG_SIZE) + f"""
 rows:                                   ; the 16 floats at eax
@@ -250,6 +261,8 @@ its_geometry: mov eax, [ecx + 4]
     ret
 their_player: mov eax, [ecx + 8]
     ret
+no_battery: xor eax, eax
+    ret
 can_be: mov eax, [ecx + 4]
     ret 4
 is_used_on:                             ; ecx: a thing; (its user, when, what they look at)
@@ -299,7 +312,28 @@ asked: mov eax, [{MAY} + eax * 4]
     says("looks_up", 24, "ecx", 0, takes=4), says("is_theirs", 25, "ecx", 0, takes=4), says("is_made_ready", 26, "ecx"),
     says("is_taken", 27, "ecx", 0, takes=4), says("is_put_away", 28, "ecx", 0, takes=4), says("goes_on", 29, "ecx", 0, takes=4),
     says("is_held", 30, "ecx"),
-)) + f"times {min(OF.values()) - calls.DATA} - ($ - $$) db 0\n" + "".join(
+)) + f"""times {SPOTS_BATTERIES - calls.DATA} - ($ - $$) db 0
+spots_batteries:                        ; esi: what is met; edi: who looks
+    mov ecx, [esi]
+    mov ecx, [ecx + 12]
+    cmp dword [ecx], {BODIES[0]:#x}
+    je .is
+    cmp dword [ecx], {BODIES[1]:#x}
+    je .is
+    jmp {NOT_A_PLAYER + len(ASKS_MORE):#x}
+.is: lea esi, [ecx - 4]
+    push edi
+    mov ecx, esi
+    call can_be
+    test al, al
+    jz .not
+    push edi
+    mov ecx, esi
+    call is_spotted
+    jmp 0x2D888F
+.not: jmp 0x2D8A8F
+    times {BATTERY_SIZE} - ($ - spots_batteries) db 0
+""" + "".join(
     "    dd " + ", ".join(str(slots.get(4 * n, "nothing")) for n in range(WORDS[name])) + "\n" for name, slots in TABLES.items()) + f"""
     cmp byte [ebp + 16], 0              ; the original's of a step after the bodies went: whether it ends a tick
     je .part
@@ -409,10 +443,10 @@ class Living(Moving):
                for _ in range(rng.choice((0, 1, 2, 4)))]
         return self.program.put(word(len(met)) + b"".join(met))
 
-    def thing_met(self, group, geometry=0, player=0):
+    def thing_met(self, group, geometry=0, player=0, whose=0):
         put = self.program.put
-        belongs = put(word(OF["whose it is"]) + word(geometry) + word(player))
-        return put(word(OF["what is met"]) + word(0xAB0000 | group) + word(0) + word(belongs))
+        whose = whose or put(word(OF["whose it is"]) + word(geometry) + word(player))
+        return put(word(OF["what is met"]) + word(0xAB0000 | group) + word(0) + word(whose))
 
     def things_to_spot(self):
         """Players and other things that one spots, that nobody spots any more, and what hides them."""
@@ -420,8 +454,10 @@ class Living(Moving):
         someone = [put(word(OF["who is spotted"]) + word(0xAB00 | seen)) for seen in (0, 1, 1)]
         player = put(bytes(0x11C) + word(OF["who is spotted"]) + word(rng.choice((0xAB00, 0xAB01))))
         whom = lambda one: put(word(0) + word(one))
+        battery = put(bytes(0x54) + word(OF["who is spotted"]) + word(rng.choice(BODIES)))
         return [self.thing_met(SPOTTABLE, player=player), self.thing_met(SPOTTABLE), self.thing_met(SPOTTABLE | rng.choice(HIDES)),
                 *(self.thing_met(SPOTTABLE, geometry=whom(one)) for one in rng.sample((*someone, 0), 2)),
+                self.thing_met(SPOTTABLE | HIDES[1], whose=battery + 0x58),
                 *(self.thing_met(group) for group in HIDES), self.thing_met(rng.choice((10, 0x10)))]
 
     def things_to_use(self):
@@ -462,7 +498,7 @@ class Living(Moving):
                 (player + HELD, held()), (player + HELD, held()), (player + WANTED, held()), (player + WANTED, held()),
                 (self.moves + NOW, rng.choice(STATES)), (self.moves + NOW, STATES[2]), (self.moves + NOW, STATES[2]),
                 (player + ALIVE, rng.choice((0, 1, 1, 0x101, 0x10001))), (player + USED, rng.choice((0, *self.used))),
-                (player + SPOTTED, rng.choice((0, 40, 50, 5000))), (player + SPOTS_IN, rng.choice((0, 0, 40, 50, 5000))),
+                (player + SPOTTED, rng.choice((0, 40, 50, 5000))),
                 (player + JUMP, rng.randrange(13)), (self.controller + JUMPS, rng.choice((0, 1))), (self.controller + JUMPS, 1),
                 (self.controller + CROUCHES, sum(rng.choice((0, 1)) << 8 * n for n in range(3))), (self.controller + CROUCHES, 0x10100),
                 (self.wounds + posture.BROKEN, rng.randrange(3) | rng.randrange(3) << 8), (player + HOW_FAST, struct.unpack("<I", floats(rng.choice((0, 0.0005, 2))))[0]),
@@ -596,7 +632,8 @@ CHECK = Check(
         0x2D8B30, 0x2D8B7E, 0x2D9095, 0x2D93EC,                           # whoever lets a tree of clips go last: never a tick
         0x2D913A, 0x2D952F, 0x2D963A,                                     # a step of more than 2^31 ms
     )),
-    patched=((SAYS_HOW_FAST, SAID, b"\xE9" + struct.pack("<i", OF_A_TICK - SAYS_HOW_FAST - 5) + b"\x90" * 5),),
+    patched=((SAYS_HOW_FAST, SAID, b"\xE9" + struct.pack("<i", OF_A_TICK - SAYS_HOW_FAST - 5) + b"\x90" * 5),
+             (WAITS, WAIT, NO_WAIT), (NOT_A_PLAYER, ASKS_MORE, b"\xE9" + struct.pack("<i", SPOTS_BATTERIES - NOT_A_PLAYER - 5))),
     setup=posture.CHECK.setup + body.empty_log(LOG_SIZE) + "    mov dword [0x870114], enters\n    mov dword [0x8700CC], leaves\n"
     + "".join(stands_in(at, by) for at, by in INSTEAD.items())
     + "".join(f"    mov dword [{table + at:#x}], {by}\n" for table in (OF_A_GUN, OF_A_BATTERY) for at, by in HOLDS.items()),

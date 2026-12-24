@@ -189,8 +189,6 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/file_check.rs`, `src/file_check.toml` | Patch 218 checks archive indexes, map vegetation and sampled character appearance files. The match server writes discrepancies to `logs/resources.log`. See [file checks](../docs/notes/file-check.md). |
 | `rust/patches/src/vostok/`, `engine_026g.tsv` + `fields_026g.tsv` + `sites_026g.tsv` -> `raw_026g.rs` (`engine_026g.py`, at every build) | The framework: `raw` (generated: a typed handle per kind with its fields, the functions typed by them, each site's typed registers), `vostok` (the safe API over those handles and the hook system), the patch modules. `docs/notes/rust_patches.md` |
 | `sites_026g.tsv` | The game sites the Rust patches hook, by name: each a VA, a kind (call/splice/...), the callee it uses and a short note. A patch names a site; the addresses live here, not in the patch (`docs/notes/rust_patches.md`, "The design principle") |
-| `spot_026g.asm`, `spot_026g.section.bin` | The source of patch 38's code (a spot's hit on a battery's body spots the battery) and that code assembled for 0x7C0 of `.srp`, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
-| `check_spot_026g.py` | Runs the original's and patch 38's input apply (the spot and its wait, the player's tick's countdown) with the game's own spottable code of players and batteries on made-up ray hits (needs Unicorn) |
 | `artefacts_026g.asm`, `check_artefacts_026g.py` | Patch 54: a Spring's passive and active take aim time from its config and its active takes the bullets' slow away, a Lifebone's active fills every body part's pool, one press fires every ready artefact of its kind; the arena's block `artefacts.code` (linked by `link_026g.py`) has Spring's loader and Onyx's pop-up, the rest is Rust since patches 502 and 503; its check runs all of it on made-up artefacts through the game's own entries (needs Unicorn) |
 | `check_artefact_glow_026g.py` | No patch: the artefacts' first-person glow is the content pack `artefact-glow` (`../scripts/artefact-glow/make_pack.py`, `../docs/notes/artefacts.md`). Runs the game's own effect code, in the original and the build: the particle cook's `view` (0x25A86F) on the pack's composite, the first- and third-person presenters' constructors (their particle presenters' views 0 and 1), the particle presenter's handler 0x2AC400 (an activation plays an effect only in the presenters of its view), the whole chain from player::set_effect_presenter and game_effect_player's dispatch 0x2DE3A0 and the artefact's effect calculator 0x313640 (the effect ends when the artefact is no longer active) (needs Unicorn) |
 | `rust/patches/src/blackout.rs`, `src/blackout.toml`, `check_blackout_026g.py` | Patch 65 (a prototype): Blackout, a battery match with no interface, the teammates' markers kept and their names on Tab, the player's input on Tab as in every mode: five `lohook`s at sites of its own (`sites_026g.tsv`); its check runs each from the game's code before the site on made-up objects, the original beside (needs Unicorn) |
@@ -2610,16 +2608,16 @@ ends the walk. Two faults made a spot of a battery fail:
   bit in the walk's mask, and the floor behind it then ended the walk
   before the use box.
 
-**The patch.** Only in the builds with the late join. The wait's immediate
-at 0x2D87C1 becomes 0 (two bytes): the field is 0 at every tick, so every
-press spots, and every snapshot saves 0 (the countdown 0x2DAB44 keeps 0, a
-spawn sets 0). And 0x2D8A0F, where the walk asks the owner for a geometry,
-jumps to `spot_026g.asm` (50 bytes at `.srp`+7C0h, after the shared
-upgrades' code, before the pickup code): for a battery's body owner it asks
-the battery's spottable interface (+54h, vtable 0xA13EE0) and spots it as
-the use box's path does (can_be_spotted_by 0x301CA0, set_spotted 0x301C40:
-the spotter's team bit into +1A4h, event 4 to the match statistics) and
-ends the walk; any other owner goes on as before.
+**The patch.** Until patch 488 it was native: the wait's immediate became 0,
+and at 0x2D8A0F a jump asked the hit's owner whether it is a battery's, by its
+vtable, 0xA13EEC. That is `victory_item_core`'s; the batteries of a client are
+`victory_item`s, whose constructor (0x2463E0) puts 0xA043DC there. So the wait
+was gone, but a battery's body never spotted it in a match. An input is applied
+in Rust now (patch 488, `rust/patches/src/vostok/player_input.rs`): there is no
+wait, nothing reads or writes the field (+34Ch, which a world still saves, as
+0), and a hit no player is behind asks its owner for a battery as a blast does
+(slot +10h), then for a geometry. A battery is spotted through its spottable
+interface (+54h) as its use box spots it, and the walk ends.
 
 **Pressing again.** A spot of a battery one's team already sees sets no
 new bit and raises the statistics' event again, as the stock game did after
@@ -2633,18 +2631,10 @@ player's spot): a game with it and one without part at the first spot
 revision, and `../crates/session/src/v026g/simulation_changes.tsv` has its
 `next` row. `../docs/notes/client_patch.md` section 3.35 has the proof.
 
-Checked: `selftest_026g.py` check 38 (and check 15's layout of `.srp`'s
-first page); `check_spot_026g.py` runs the original's and the build's input
-apply on made-up hits with the game's own spottable code: a miss and the
-next press, one press held, a press every tick, a battery's body alone, the
-body before the floor and the use box, the use box alone and first, the
-other team's bit, a battery already spotted, a wall before it, an enemy, a
-teammate (alone and before an enemy), a wall before an enemy, a spottable
-hit with no owner behind it; the wait is 0 after every tick in the build.
-Against the build of `main` 7cb1e45, the default build differs in the two
-bytes at file 0x2C7BC7, the five of the hook at file 0x2C7E0F, the 50 bytes
-of code at file 0xC4B1C0 and the PE checksum, and in nothing else (compared
-byte by byte). **Not run in a game.**
+Checked: `check_player_tick_026g.py` (`tools/check player-tick`) gives players
+who look for others a battery's body of either class among what their ray
+meets, against the original with both rules put into it. **The battery's body
+was not tried in a game.**
 
 ### 39. The Tab list shows the places in the match, none whose player left (the next release's revision)
 

@@ -357,16 +357,15 @@ impl<'t> Ticked<'t> {
         }
     }
 
-    /// The effects on their screen go on, and what waits, waits less.
+    /// The effects on their screen go on, and others see them marked for less.
     pub fn wait(&self) {
         let player = self.player.this;
         // SAFETY: as above.
         unsafe {
             raw::engine_effects_tick(Some(player.effects()), self.now.0);
             raw::engine_effects_update(Some(player.effects()));
-            for waits in [player.spotted_time(), player.spot_wait()] {
-                waits.write(read(waits).saturating_sub(self.elapsed));
-            }
+            let marked = player.spotted_time();
+            marked.write(read(marked).saturating_sub(self.elapsed));
         }
     }
 }

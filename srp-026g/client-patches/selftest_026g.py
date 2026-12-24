@@ -275,13 +275,6 @@ def test_bins():
           f"{os.path.basename(P.death_camera_bin())} is current ({len(fresh)} bytes)")
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "out.bin")
-        subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.SPOT_VA:#x}",
-                        os.path.join(HERE, "spot_026g.asm"), "-o", out], check=True, timeout=60)
-        fresh = open(out, "rb").read()
-    check(fresh == open(P.spot_bin(), "rb").read(),
-          f"{os.path.basename(P.spot_bin())} is current ({len(fresh)} bytes)")
-    with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "out.bin")
         subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.SHARED_UPGRADES_VA:#x}",
                         os.path.join(HERE, "shared_upgrades_026g.asm"), "-o", out], check=True, timeout=60)
         fresh = open(out, "rb").read()
@@ -1953,27 +1946,6 @@ def test_kill_feed(original, image, before):
           "CombatLogWallIcon, CombatLogRicochetIcon and CombatLogPainIcon)")
 
 
-def test_spot(original, image, before):
-    """Check 38: spotting (patch 38, SPOT_*): the code begins with the
-    instructions its jump replaced, leaves only to SPOT_EXITS and holds one
-    absolute value. check_spot_026g.py runs the input apply with the game's
-    own spottable code on made-up hits."""
-    va, old, _, _ = P.SPOT_HOOK
-    code = open(P.spot_bin(), "rb").read()
-    listing = [row for row in ndisasm(code, P.SPOT_VA) if row[2] != "int3"]
-    inside = lambda target: P.SPOT_VA <= target < P.SPOT_VA + len(code)
-    targets = {branch_target(text) for _, _, text in listing if branch_target(text) is not None}
-    starts = {address for address, _, _ in listing}
-    texts = [text for _, _, text in listing]
-    replaced = [text for _, _, text in ndisasm(old, va)]
-    absolute = [text for text in texts if re.search(r"0x[0-9a-f]{5,}", text) and branch_target(text) is None]
-    check({t for t in targets if not inside(t)} == set(P.SPOT_EXITS) and all(t in starts for t in targets if inside(t))
-          and texts[:len(replaced)] == replaced and absolute == [f"cmp dword [ecx],{P.SPOT_OWNER_VTABLE:#x}"]
-          and set(code[listing[-1][0] - P.SPOT_VA + 5:]) <= {0xCC},
-          "the code begins with the instructions it replaces, leaves only to SPOT_EXITS, holds one absolute value "
-          f"({P.SPOT_OWNER_VTABLE:#x}), every branch inside lands on an instruction, int3 after it")
-
-
 def imports(image):
     """{IAT slot VA: (dll, function)} of the import table and the delay-load
     table (its addresses are VAs in this exe)."""
@@ -2993,11 +2965,9 @@ def test_late_join(original, without, server, source):
     warmup_keys = open(P.warmup_keys_bin(), "rb").read()
     # The first page's pieces, in order, none overlapping the next.
     shared = open(P.shared_upgrades_bin(), "rb").read()
-    spot = open(P.spot_bin(), "rb").read()
     pieces = [(0, len(first_page), "the build without the late join's first page"),
               (P.MOUNT_PATCHES_OFFSET, len(mount_patches), "the patches' mount"),
               (P.SHARED_UPGRADES_OFFSET, len(shared), "the shared upgrades' code"),
-              (P.SPOT_OFFSET, len(spot), "the spot code"),
               (P.WARMUP_KEYS_OFFSET, len(warmup_keys), "the warmup keys"),
               (P.SEEK_CLEAR_OFFSET, len(seek), "the seek code"),
               (P.WARMUP_LIMITS_OFFSET, len(warmup_limits), "the warmup camera's limits"),
@@ -3018,9 +2988,7 @@ def test_late_join(original, without, server, source):
           and body[P.MOUNT_PATCHES_OFFSET:P.MOUNT_PATCHES_OFFSET + len(mount_patches)] == mount_patches
           and set(body[P.MOUNT_PATCHES_OFFSET + len(mount_patches):P.SHARED_UPGRADES_OFFSET]) <= {0xCC}
           and body[P.SHARED_UPGRADES_OFFSET:P.SHARED_UPGRADES_OFFSET + len(shared)] == shared
-          and set(body[P.SHARED_UPGRADES_OFFSET + len(shared):P.SPOT_OFFSET]) <= {0xCC}
-          and body[P.SPOT_OFFSET:P.SPOT_OFFSET + len(spot)] == spot
-          and set(body[P.SPOT_OFFSET + len(spot):P.WARMUP_KEYS_OFFSET]) <= {0xCC}
+          and set(body[P.SHARED_UPGRADES_OFFSET + len(shared):P.WARMUP_KEYS_OFFSET]) <= {0xCC}
           and body[P.WARMUP_KEYS_OFFSET:P.WARMUP_KEYS_OFFSET + len(warmup_keys)] == warmup_keys
           and set(body[P.WARMUP_KEYS_OFFSET + len(warmup_keys):P.SEEK_CLEAR_OFFSET]) <= {0xCC}
           and body[P.SEEK_CLEAR_OFFSET:P.SEEK_CLEAR_OFFSET + len(seek)] == seek
@@ -3043,7 +3011,7 @@ def test_late_join(original, without, server, source):
           and set(body[P.WEAPON_PREVIEW_OFFSET + len(weapon_preview):]) <= {0xCC},
           f"its first page is the build's without the late join ({len(first_page)} bytes, then int3) with the "
           f"patches' mount at +{P.MOUNT_PATCHES_OFFSET:#x} (the replay link code's old place before it is int3), "
-          f"the shared upgrades' code at +{P.SHARED_UPGRADES_OFFSET:#x}, the spot code at +{P.SPOT_OFFSET:#x}, "
+          f"the shared upgrades' code at +{P.SHARED_UPGRADES_OFFSET:#x}, "
           f"the warmup keys at +{P.WARMUP_KEYS_OFFSET:#x}, the seek "
           f"code at +{P.SEEK_CLEAR_OFFSET:#x}, the warmup camera's limits at +{P.WARMUP_LIMITS_OFFSET:#x}, the forward effect's scrolling at +{P.FORWARD_SCROLL_OFFSET:#x}, "
           f"the weapon preview's draw at +{P.WEAPON_DRAW_OFFSET:#x}, the warmup look at +{P.WARMUP_LOOK_OFFSET:#x}, "
@@ -3164,7 +3132,6 @@ def test_late_join(original, without, server, source):
     test_rust_hooks(original, image, before)
     test_rust_code(original, image, before)
     test_tab_list(original, image, before)
-    test_spot(original, image, before)
     test_artefacts(original, image, before)
     test_match_keys(original, image, before)
     test_hide_ui(original, image, before)

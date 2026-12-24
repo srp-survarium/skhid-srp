@@ -33,10 +33,8 @@ const GRENADES: core::ops::RangeInclusive<u32> = 13..=18;
 /// How many keys there are for what is at hand.
 const AT_HAND: u32 = 6;
 
-/// How far one spots others, in metres,
+/// How far one spots others, in metres.
 const SPOTS_TO: f32 = 100.0;
-/// and how long it is until one does again, in ms.
-const SPOTS_EVERY: u32 = 3000;
 /// What the ray asks for them by.
 const SPOTTER: u32 = 0xFFFF;
 const SPOTTED: u32 = 0x80A;
@@ -159,16 +157,15 @@ impl<'t> Applied<'t> {
         unsafe { self.player.this.inventory() }.expect("input: what they have")
     }
 
-    /// Who looks for others marks the first they see.
+    /// Who looks for others marks the first they see, at every press of the key (docs/notes/spotting.md).
     pub fn spot(&self) {
         let player = self.player.this;
         // SAFETY: a live player in a physics world, on the thread that ticks them; what the ray meets lives while it is asked,
         // and so does who is behind it.
         unsafe {
-            if !self.player.keys().hold(Keys::SPOT) || read(player.spot_wait()) != 0 {
+            if !self.player.keys().hold(Keys::SPOT) {
                 return;
             }
-            player.spot_wait().write(SPOTS_EVERY);
             let (world, eye) = (player.physics_world().expect("input: a world to look at"), player.eye());
             let (from, along) = (floats(eye.add(12)), floats(eye.add(8)));
             let mut met = 0;
@@ -218,7 +215,7 @@ impl<'t> Applied<'t> {
     }
 }
 
-/// Whom, or what, a ray met, if it is one to spot.
+/// Whom, or what, a ray met, if it is one to spot: a player, a battery by its body, or what a shape in the world stands for.
 ///
 /// # Safety
 /// `object` is alive.
@@ -228,7 +225,10 @@ unsafe fn spottable(object: raw::HitObject) -> Option<raw::Spottable> {
         let user = object.user().expect("input: whose the ray met");
         match raw::engine_collision_owner(Some(user.owner())) {
             Some(player) => Some(player.spottable()),
-            None => use_scan::first_of(user, raw::image::SPOTTABLE_CAST, |slot| slot.spottable()),
+            None => match raw::engine_hit_victory_item(Some(user)) {
+                Some(battery) => Some(battery.spottable()),
+                None => use_scan::first_of(user, raw::image::SPOTTABLE_CAST, |slot| slot.spottable()),
+            },
         }
     }
 }
