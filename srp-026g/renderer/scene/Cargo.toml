@@ -1,0 +1,17 @@
+[package]
+name = "scene"
+version.workspace = true
+edition.workspace = true
+description = "What a still map is, in memory, the way a frame reads it: built from the game's files, without a graphics card"
+
+[lints]
+workspace = true
+
+[dependencies]
+game-files = { path = "../../crates/game-files" }
+thiserror.workspace = true
+
+[dev-dependencies]
+# Writes the configs of the generated maps.
+binary-config-parser = { path = "../../crates/binary-config-parser" }
+proptest.workspace = true

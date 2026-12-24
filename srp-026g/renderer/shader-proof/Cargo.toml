@@ -8,7 +8,7 @@ description = "Holds the renderer's WGSL to the programs that the game shipped, 
 workspace = true
 
 [dependencies]
-anyhow = "1.0"
+anyhow.workspace = true
 game-files = { path = "../../crates/game-files" }
 pollster = "0.4"
 programs = { path = "../programs" }
