@@ -557,7 +557,7 @@ impl Controller {
                     WallNormal::FaceMadeHorizontal => match world.face_normal(hit.met) {
                         Some(normal) => {
                             let face = if normal.dot(hit.normal) < 0.0 { -normal } else { normal };
-                            normalized_safe(Vec3::new(face.x, face.y - face.y, face.z), n)
+                            normalized_safe(Vec3::new(face.x, 0.0, face.z), n)
                         }
                         // A primitive has no face: the contact's own normal stays.
                         None => n,
