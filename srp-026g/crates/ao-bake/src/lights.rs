@@ -1535,6 +1535,60 @@ pub(crate) mod tests {
         object("environment_probe", name, x, &rest)
     }
 
+    /// The other lights' tests share this module's reading of the exe; this one's numbers come from the exe and its
+    /// programs alone.
+    #[test]
+    fn a_light_reaches_as_far_as_the_exe_and_its_programs_have_it() {
+        let rows = include_str!("../testdata/light-shapes.tsv").lines();
+        for row in rows.filter(|row| !row.starts_with('#')) {
+            let fields: Vec<_> = row.split('\t').collect();
+            let float = |at: usize| ConfigValue::Float(fields[at].parse().unwrap());
+            let flag = |at: usize| ConfigValue::Boolean(fields[at] == "1");
+            let three = |at: usize| -> [f32; 3] {
+                let numbers = fields[at].split(' ').map(|number| number.parse().unwrap());
+                numbers.collect::<Vec<_>>().try_into().unwrap()
+            };
+            let object = table(&[
+                ("geometry", ConfigValue::Integer(fields[2].parse().unwrap())),
+                ("rotation", ConfigValue::Float3(three(3))),
+                ("scale", ConfigValue::Float3(three(4))),
+                ("position", ConfigValue::Float3(three(5))),
+                ("radius", float(6)),
+                ("probe_side_width", float(7)),
+                ("side_width", float(7)),
+                ("attenuation_power", float(8)),
+                ("dot_normal", flag(9)),
+                ("smart_attenuation", flag(10)),
+                ("enabled", ConfigValue::Boolean(true)),
+                ("affect_diffuse", ConfigValue::Boolean(true)),
+                ("diffuse_multiplier", ConfigValue::Integer(1)),
+                ("texture", string("grey")),
+                ("color", ConfigValue::Integer(0)),
+                ("intensity", ConfigValue::Integer(1)),
+            ]);
+            let on = surface(three(11), three(12));
+            let share = match fields[1] {
+                "probes" => {
+                    assert_eq!(undrawn(&object).unwrap(), None, "{}", fields[0]);
+                    let grey = |_: &str| Ok(Some(crate::probes::tests::grey()));
+                    let probe = probe(&object, String::new(), &PROGRAMS, 1.0, &mut { grey });
+                    probe.unwrap().alpha(&on)
+                }
+                _ => ambient(&object, &PROGRAMS).unwrap().shape.share(&on),
+            };
+            let expected: f32 = fields[13].parse().unwrap();
+            assert!((share - expected).abs() < 2e-4, "{share} for {row}");
+        }
+    }
+
+    const PROGRAMS: Programs = Programs {
+        point: Diffuse::V026g,
+        spot: Diffuse::V026g,
+        facing_069: false,
+        tiers_069: false,
+        sum: Sum::Plain,
+    };
+
     /// One project with an environment, `objects` and the fixtures of `lamps`.
     fn project(objects: Vec<(String, ConfigValue)>, lamps: ConfigValue) -> Result<Lights, Error> {
         let mut all = vec![(
@@ -1560,14 +1614,7 @@ pub(crate) mod tests {
             ("client_objects", ConfigValue::Named(all)),
             ("srp_lamps", table(&[("lamps", lamps)])),
         ]);
-        let programs = Programs {
-            point: Diffuse::V026g,
-            spot: Diffuse::V026g,
-            facing_069: false,
-            tiers_069: false,
-            sum: Sum::Plain,
-        };
-        parse(&config, &programs, |path| {
+        parse(&config, &PROGRAMS, |path| {
             Ok((path == "textures/grey_diffuse.dds").then(crate::probes::tests::grey))
         })
     }

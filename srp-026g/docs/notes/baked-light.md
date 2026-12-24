@@ -15,8 +15,31 @@ the lamps; the sun in the composition. On 0.11e's weathers the sun and the rest 
 0.001 of the base there, up to 5 % beyond the range; the module follows ours.
 
 **Checked.** The sm_4 code of the mounted programs, run step by step on the processor with the constants the exe sends, against
-the module (2026-12-23): the ambient sum at 400 points of Vector `level_07/day_4` and 400 of `v011w_level_03_evn/evening_4`,
-half of them in a probe's edge, and the unshadowed lamps at 341 places in reach. No difference reaches 0.1 %.
+the module: the ambient sum at 400 points of Vector `level_07/day_4` and 400 of `v011w_level_03_evn/evening_4`, half of them in a
+probe's edge (2026-12-24, no difference reaches 0.01 %), and the unshadowed lamps at 341 places in reach (2026-12-23, none 0.1 %).
+
+**How far a probe and an ambient light reach.** R is `radius`, w `probe_side_width` or `side_width`, d the distance from its place,
+s(a, b, x) the smoothstep. The game adds one chance of 0 to 0.1 m a light to R wherever it stands.
+
+| | drawn as | its share of a point |
+|---|---|---|
+| ball probe (`geometry` 0) | the ball of 180 triangles, **of radius R** | 1 - s(R - w - 0.05, 0.98 R, d) |
+| box probe | the box of its object's matrix, half lengths h | product over the axes of 1 - s(abs(h - w), h, abs(x)); `smart_attenuation`: `Volume::alpha` |
+| ambient light, ball | the ball of radius R | (1 - min(1, (d / 0.98 R)^2))^`attenuation_power`, by `Facing` |
+| ambient light, box | the box of its object's matrix | the box probe's with w / h, by its normal: `Shape::share` |
+
+- **A ball's soft edge is drawn, all of it.** Its last 2 % lie under the flat faces of the mesh, where the share is under 0.02. A side wider than the
+  radius only means that the light falls off from the middle on: it is drawn too (Vector's `door(6)`: R 3.1, w 3.7).
+- *A fault this had until 2026-12-24.* The ball was taken for one of radius R - w, so its light was cut off hard where the fade begins, and a
+  probe with w over R for empty. The reason was [esp+54h] at 0x180BE6: three arguments lie on the stack there, so it is the outer radius
+  (`tools/re-kit/v026g/abi_inputs.tsv`). It touched only what reads the lights (`--light`): 34 of Vector's probes and 7 of the Radar's evening.
+- *What says so now.* `client-patches/check_light_shapes_026g.py` runs the exe's own code from an object's fields to the draw (`insert`, `set_properties`, the
+  loop) for four probes and five ambient lights of the two maps and reads the mesh's matrix and the programs' constants. The game's
+  programs, run on those constants, make the shares in `crates/ao-bake/testdata/light-shapes.tsv`, which
+  `a_light_reaches_as_far_as_the_exe_and_its_programs_have_it` holds the module to. The check of the whole sum gave the programs constants and a mesh by our own
+  reading until then, so it could not see the fault.
+- *Not from the exe's run:* the way from an object's `rotation` to its matrix (`load_transform`, 0x2A61F0) is read; the models stand by the same one.
+- The module leaves an ambient ball's mesh out: at most 0.02 of the light too much, in the last 3 % of its radius.
 
 **What the probes' cubes hold.**
 
