@@ -120,6 +120,8 @@ pub mod shot_protection;
 pub mod entry_kit;
 // patch 425: what a place left behind when its player went is in the world until he is back
 pub mod departed;
+// patch 604: a bullet meets a falling battery where it is, in every game alike
+pub mod battery_box;
 // patch 417: the TOZ and MP-27M double-barrels fire both shells on one shoot event
 pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
