@@ -44,12 +44,11 @@ use survarium::v026g::lobby::rooms::rules;
 
 /// A stand-in's leave goes once every game simulating has reported a tick
 /// at or past its entry (it played the entry). A game that has not this
-/// long after the entry is started anew from a world of a game that played
-/// it (a resync), and the leave goes without waiting for it: sent to a game
-/// that has not played the entry, the leave would be dropped (`leave_match`
-/// 0x2D1B4B..0x2D1B9D), the stand-in left in that game alone and its
-/// hashes wrong from then on. A game being resynced gets the entry and the
-/// leave with its replay, as any roster change of its time out.
+/// long after the entry is started anew from another's world, of the
+/// leave's tick or later (`reentry::start_past`), and the leave goes: sent
+/// to a game that has not played the entry, the leave would be dropped
+/// (`leave_match` 0x2D1B4B..0x2D1B9D), the stand-in left in that game alone
+/// and its hashes wrong from then on.
 const STAND_IN_LEAVE_CAP: Duration = Duration::from_secs(2);
 
 /// A place the server entered so that the clients start the countdown.
@@ -88,10 +87,10 @@ impl Game {
     }
 
     /// The place stands in now: entered, its leave not sent yet. A game of
-    /// it that connects meanwhile is held before its start (`start_sync`):
-    /// its player enters after the stand-in's leave, from a world after
-    /// it; never a second time while the stand-in is in, nor taken out by
-    /// the stand-in's leave.
+    /// it that loads meanwhile is held before its start (`reentry`): its
+    /// player enters once the others have played the stand-in's leave, from
+    /// a world after it; never a second time while the stand-in is in, nor
+    /// taken out by the stand-in's leave.
     pub(super) fn stands_in(&self, index: usize) -> bool {
         self.stand_ins
             .iter()
@@ -221,6 +220,16 @@ impl Game {
         chosen.sort_unstable();
         let last = self.events.iter().map(|(at, _, _)| *at).max().unwrap_or(0);
         let at = grid_up(clock + ROSTER_LEAD_MS).max(last + TICK_MS);
+        // A place left just now stands in once every game has played that
+        // leave: before, the entry would be dropped (`reentry`), and the
+        // games would not count it.
+        if let Some(left_at) = chosen.iter().filter_map(|&index| self.last_leave(index)).max() {
+            let behind = self.not_played(left_at);
+            let waited = Duration::from_millis(u64::from(clock.saturating_sub(left_at)));
+            if !behind.is_empty() && !self.enter_past(&behind, waited, at, now) {
+                return;
+            }
+        }
         log::info!(
             "Match {:#x}: {entered} of the {needed} places the clients' start needs are in \
              ({} v {} players; {}); places {chosen:?} stand in at {at} ms, and the countdown \
@@ -263,28 +272,16 @@ impl Game {
             if stand_in.left_at.is_some() || clock <= stand_in.entered_at {
                 continue;
             }
-            // A game reports the hash of a tick it played (its event
-            // horizon's, behind its present).
-            let behind: Vec<usize> = (0..self.peers.len())
-                .filter(|&index| {
-                    !self.is_bot(index)
-                        && self.peers[index].as_ref().is_some_and(|peer| {
-                            peer.stage == Stage::Live
-                                && peer
-                                    .reported_tick
-                                    .is_none_or(|tick| tick < stand_in.entered_at)
-                        })
-                })
-                .collect();
-            if !behind.is_empty() {
-                if now.saturating_duration_since(stand_in.since) < STAND_IN_LEAVE_CAP {
-                    continue;
-                }
-                for index in behind {
-                    self.resync_behind_stand_in(index, stand_in, now);
-                }
-            }
             let at = grid_up(clock + ROSTER_LEAD_MS);
+            let behind = self.not_played(stand_in.entered_at);
+            if !behind.is_empty()
+                && now.saturating_duration_since(stand_in.since) < STAND_IN_LEAVE_CAP
+            {
+                continue;
+            }
+            for index in behind {
+                self.start_past(index, at, &format!("place {}'s stand-in entry", stand_in.index), now);
+            }
             self.stand_ins[which].left_at = Some(at);
             self.roster_change(Some(stand_in.index), stand_in.index, false, at, now);
             log::info!(
@@ -293,40 +290,6 @@ impl Game {
                 stand_in.index,
                 stand_in.entered_at
             );
-            // Its own game, loaded while the stand-in was in and held
-            // (`stands_in`), and back in the match: it enters for the
-            // others first (`enter_early`), after the leave.
-            let index = stand_in.index;
-            let held = self.peers[index].as_ref().is_some_and(|peer| {
-                peer.resources_loaded
-                    && peer.entered_early.is_none()
-                    && matches!(peer.stage, Stage::WaitingSnapshot { entering: true, .. })
-            });
-            if held && self.returns(index) {
-                self.enter_early(index, now);
-            }
         }
-    }
-
-    /// A game that has not played a stand-in's entry [`STAND_IN_LEAVE_CAP`]
-    /// after it (a stalled game: its window not active, its machine
-    /// hanging) is started anew from a world of the others, as for a
-    /// game out of step: the stand-in's leave would be dropped by it.
-    fn resync_behind_stand_in(&mut self, index: usize, stand_in: StandIn, now: Instant) {
-        let Some(peer) = self.peers[index].as_mut() else {
-            return;
-        };
-        log::warn!(
-            "Match {:#x}: player {index} has reported no tick past place {}'s stand-in entry at \
-             {} ms in {} s (its last {:?}); resynced, so that it takes the stand-in's leave",
-            self.id,
-            stand_in.index,
-            stand_in.entered_at,
-            STAND_IN_LEAVE_CAP.as_secs(),
-            peer.reported_tick
-        );
-        peer.last_resync = Some(now);
-        peer.resyncs += 1;
-        self.start_sync(index, false, now);
     }
 }

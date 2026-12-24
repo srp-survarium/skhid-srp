@@ -128,7 +128,7 @@ fn on_a_releases_data_every_version_is_played_with_bots() {
     for pin in [Some(1234), None] {
         let (mut world, alice) = lobby();
         let pool = (0..world.core.room_entries().len()).fold(PoolPick::default(), PoolPick::with);
-        let create = RoomCreate { pin, kind: PrivateKind::WithBots { size: 8 }, pool };
+        let create = RoomCreate { pin, kind: PrivateKind::WithBots { size: 8, version: None }, pool };
         let key: u32 = header(&create_in_one(&mut world, alice, &create.text())[0])[KEY].parse().unwrap();
         a_room_plays_all(&mut world, alice, (key, 0), |world, player| {
             sent_to_match(&press_start(world, player)).expect("a match").0

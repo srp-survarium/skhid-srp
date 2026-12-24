@@ -357,6 +357,47 @@ pub fn entered(ctx: &Context<'_>) -> Option<srp_validate::Place> {
     srp_validate::Place::new(unsafe { read(raw::site::respawn_entered::frame(ctx)?.place()) })
 }
 
+/// A place's kits, and so the values of a kit choice.
+const KITS: usize = 3;
+/// A place's kit choices are fewer than this: its list's nodes come from a pool of 128.
+const MOST_CHOICES: usize = 256;
+
+/// At `respawn.entered`: the kit the place chose last becomes its next one, which the tick's spawn
+/// takes (0x316DDA). The choice is the newest of its list at or before the entry that names a kit
+/// it has; its own tick (apply_profile_input 0x321790) reads the same list by the same rule, but
+/// only after the respawn rule, and not while the place is out of the match. With no such choice
+/// the next kit stays. The kit taken, if any.
+pub fn take_chosen_kit(ctx: &Context<'_>) -> Option<u8> {
+    use raw::site::respawn_entered as site;
+    let place = usize::from(entered(ctx)?.get());
+    // SAFETY: the entry's live rule and its core; the core's places vector, bounded by its end; the
+    // place's list, its nodes linked from the newest and live with the core; the place's kit
+    // players. The one store is the place's next kit, on the simulation's thread.
+    unsafe {
+        let now = read(site::frame(ctx)?.time());
+        let core = site::rule(ctx)?.core()?;
+        let (first, end) = core.places().zip(core.places_end())?;
+        if place >= end.index_from(first)? {
+            return None;
+        }
+        let entry = first.at(place);
+        let mut node = core.kit_choices()?.at(place).newest();
+        for _ in 0..MOST_CHOICES {
+            let choice = node?;
+            let kit = read(choice.value());
+            if read(choice.time()) <= now
+                && usize::from(kit) < KITS
+                && entry.kits().at(usize::from(kit)).player().is_some()
+            {
+                entry.next_kit().write(kit);
+                return Some(kit);
+            }
+            node = choice.older();
+        }
+        None
+    }
+}
+
 /// A non-negative, finite duration from the signed integer config format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ProtectionMillis(u32);

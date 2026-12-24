@@ -8,7 +8,7 @@
 //!   skill's order, `kd_low < kd_high`: [`Tuning::validate`]) is refused whole. A knob set to its default is no change
 //!   kept, and "Reset to defaults" takes a group's changes, or all of them, back out.
 //! - The changes are a JSON merge patch over the file, kept in `SRP_BOT_ADMIN_TUNING` (written at each change, read
-//!   when the server starts; unset: in memory only). Each change is audited: the log, and a line of JSON in the file
+//!   when the server starts; unset: in memory only), those of [`SINCE_115`] in a file beside it. Each change is audited: the log, and a line of JSON in the file
 //!   beside it (`<name>.audit.jsonl`: when, from which address, the knob, old and new), the latest shown on the page.
 //! - A changes file that cannot be used at the start (not JSON, a knob not listed or out of its limits, not fitting the
 //!   tuning) is left out and said: the matches run on the tuning file alone and the next change writes it again. It is
@@ -50,6 +50,9 @@ use crate::v026g::bots::switch_log::bytes_sha;
 
 /// Where the admin page's changes are kept.
 const CHANGES_ENV: &str = "SRP_BOT_ADMIN_TUNING";
+/// The knobs revision 114 does not know. It leaves a whole changes file out for one of them, so theirs is a file of its own: a server
+/// put back to that revision keeps every other change.
+const SINCE_115: [&str; 2] = ["skill.lone_held_low", "skill.lone_held_high"];
 /// The changes the page shows, the newest first.
 const AUDIT_SHOWN: usize = 50;
 
@@ -85,8 +88,8 @@ impl Group {
                 uk: "Влучання за постріл на навичці 1, за класом зброї",
             },
             Group::Balance => Text {
-                en: "Self-balancing (the bots' K/D against humans, and the score)",
-                uk: "Самобалансування (K/D ботів проти людей і рахунок)",
+                en: "Self-balancing (the bots' K/D against humans, the held time in Catch the Artifact, and the score)",
+                uk: "Самобалансування (K/D ботів проти людей, час утримання в режимі «Злови артефакт» і рахунок)",
             },
             Group::Sight => Text {
                 en: "What the bots see",
@@ -447,7 +450,7 @@ fn edits(old: &Tuning, new: &Tuning) -> Vec<Edit> {
 
 /// The skill's 0 to 1.
 const SHARE: Unit = Unit::Number { min: 0.0, max: 1.0 };
-/// A K/D.
+/// A K/D, or a bot's held time over a human's.
 const KD: Unit = Unit::Number { min: 0.1, max: 10.0 };
 /// What the score gives a skill or takes from it, at most.
 const SCORE_PART: Unit = Unit::Number { min: 0.0, max: 0.5 };
@@ -590,6 +593,28 @@ const KNOBS: &[Knob] = &[
         },
         unit: KD,
         read: |t| f64::from(t.skill.lone_kd_high),
+    },
+    Knob {
+        key: "skill.lone_held_low",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "In Catch the Artifact, the bots get better while the best bot's held time over the best human's is under",
+            uk: "У режимі «Злови артефакт» боти кращають, поки час утримання найкращого бота до часу найкращої людини нижче",
+        },
+        unit: KD,
+        read: |t| f64::from(t.skill.lone_held_low),
+    },
+    Knob {
+        key: "skill.lone_held_high",
+        group: Group::Balance,
+        set: Set::Page,
+        label: Text {
+            en: "In Catch the Artifact, the bots get worse while the best bot's held time over the best human's is over (1 or more)",
+            uk: "У режимі «Злови артефакт» боти слабшають, поки час утримання найкращого бота до часу найкращої людини вище (1 або більше)",
+        },
+        unit: KD,
+        read: |t| f64::from(t.skill.lone_held_high),
     },
     Knob {
         key: "skill.score.behind_gain",
@@ -736,8 +761,15 @@ fn bytes_of(patch: &serde_json::Value) -> Vec<u8> {
     bytes
 }
 
-/// The changes kept at `path` (none if there is no file): only knobs the page sets, each within its limits.
+/// The changes kept for `path`: its own and those of [`SINCE_115`] beside it.
 fn read_changes(path: &Path) -> Result<Changes, String> {
+    let mut changes = read_file(path)?;
+    changes.extend(read_file(&since_115_path(path))?);
+    Ok(changes)
+}
+
+/// The changes in the file `path` (none if there is no file): only knobs the page sets, each within its limits.
+fn read_file(path: &Path) -> Result<Changes, String> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Changes::new()),
@@ -771,12 +803,17 @@ fn leaves_of<'a>(value: &'a serde_json::Value, at: String, out: &mut Vec<(String
     }
 }
 
-/// `changes` written to `path` whole: to a file beside it (the same file system), synced, then put in its place, so a
-/// crash leaves the old file or the new one, never a part.
+/// `changes` written for `path`: those of [`SINCE_115`] to the file beside it.
 fn write_changes(path: &Path, changes: &Changes, file: &Tuning) -> Result<(), String> {
-    write_whole(path, &bytes_of(&patch_of(changes, file))).map_err(|e| format!("{}: {e}", path.display()))
+    let (since_115, known): (Changes, Changes) = changes.clone().into_iter().partition(|(key, _)| SINCE_115.contains(key));
+    for (path, changes) in [(since_115_path(path), since_115), (path.to_owned(), known)] {
+        write_whole(&path, &bytes_of(&patch_of(&changes, file))).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
 }
 
+/// `bytes` written to `path` whole: to a file beside it (the same file system), synced, then put in its place, so a crash leaves
+/// the old file or the new one, never a part.
 fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let next = path.with_extension("json.new");
     let mut file = std::fs::File::create(&next)?;
@@ -788,6 +825,11 @@ fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         let _ = dir.sync_all();
     }
     Ok(())
+}
+
+/// The file of [`SINCE_115`]'s changes beside the changes file.
+fn since_115_path(changes: &Path) -> PathBuf {
+    changes.with_extension("since-115.json")
 }
 
 /// The audit's file beside the changes file.
@@ -1243,14 +1285,47 @@ mod tests {
     /// by itself.
     #[test]
     fn the_page_sets_the_balance_of_two_teams_and_of_single_players_apart() {
+        use crate::v026g::bots::objective::DialReads;
         use survarium::v026g::maps::Sides;
         let live = LiveTuning::default();
-        let bands = || [Sides::Teams, Sides::Own].map(|shape| live.for_match().tuning().skill.kd_band(shape));
+        let bands = || [Sides::Teams, Sides::Own].map(|shape| live.for_match().tuning().skill.dial_band(DialReads::Duels(shape)));
         assert_eq!(bands(), [(0.67, 1.5), (0.5, 0.77)]);
         set(&live, &[("skill.lone_kd_low", "0.4"), ("skill.lone_kd_high", "0.6")]).unwrap();
         assert_eq!(bands(), [(0.67, 1.5), (0.4, 0.6)]);
         set(&live, &[("skill.kd_low", "0.8")]).unwrap();
         assert_eq!(bands(), [(0.8, 1.5), (0.4, 0.6)]);
+    }
+
+    /// The held time's band is set for Catch the Artifact alone, and not to a high end under 1: a human who leads never gets easier
+    /// bots.
+    #[test]
+    fn the_page_sets_the_balance_by_the_held_time() {
+        use crate::v026g::bots::objective::DialReads;
+        let live = LiveTuning::default();
+        let band = || live.for_match().tuning().skill.dial_band(DialReads::HeldTime);
+        assert_eq!(band(), (0.9, 1.6));
+        set(&live, &[("skill.lone_held_low", "0.7"), ("skill.lone_held_high", "1")]).unwrap();
+        assert_eq!(band(), (0.7, 1.0));
+        assert!(set(&live, &[("skill.lone_held_high", "0.9")]).unwrap_err().contains("skill.lone_held_*"));
+        assert_eq!(band(), (0.7, 1.0));
+    }
+
+    /// The changes file names no knob revision 114 does not know: that revision would leave the whole file out. A server started
+    /// anew has both files' changes.
+    #[test]
+    fn a_server_of_revision_114_keeps_the_changes_it_knows() {
+        let dir = dir("since-115");
+        let path = dir.join("admin.json");
+        let start = || LiveTuning::new(LoadedTuning::default(), Some(path.clone()));
+        set(&start(), &[("skill.lone_kd_high", "0.7"), ("skill.lone_held_low", "0.8")]).unwrap();
+        let known: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(known, serde_json::json!({"skill": {"lone_kd_high": 0.7}}));
+        let again = start();
+        let skill = &again.for_match().tuning().skill.clone();
+        assert_eq!((skill.lone_kd_high, skill.lone_held_low), (0.7, 0.8));
+        again.reset(None, "a test").unwrap();
+        assert_eq!(read_changes(&path), Ok(Changes::new()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// How much longer a man behind leaves takes to be noticed is set from the next match on, 0 (leaves hide nobody) to 4 s.
@@ -1295,6 +1370,7 @@ mod tests {
     /// takes the cut a tenth over it down with it.
     #[test]
     fn the_score_moves_a_skill_within_the_brackets_the_page_sets() {
+        use crate::v026g::bots::objective::DialReads;
         use crate::v026g::bots::signals::Skill;
         use survarium::v026g::loadouts::BotTier;
         use survarium::v026g::maps::Sides;
@@ -1304,7 +1380,7 @@ mod tests {
             let loaded = live.for_match();
             let tuning = &loaded.tuning().skill;
             for (skill, behind) in [(start, start_behind), (ceiling, ceiling_behind)] {
-                let mut dial = Skill::new(tuning, tier, Sides::Teams);
+                let mut dial = Skill::new(tuning, tier, DialReads::Duels(Sides::Teams));
                 assert_eq!((dial.skill, tuning.of_tier(tier).max), (start, ceiling), "{tier:?}");
                 dial.skill = skill;
                 let is = |part: f32, aim: f32, tactics: f32| {

@@ -4,7 +4,7 @@ use mapdata::Vec3;
 
 use crate::v026g::drive::key;
 use super::super::arc;
-use super::super::know::Source;
+use super::super::know::{Source, TeamKnowledge};
 use super::super::rng::Rng;
 use super::super::signals::{TacticsSkill, mix};
 use super::super::tuning::{AimTuning, CombatTuning};
@@ -54,7 +54,7 @@ pub(super) struct Throw {
 }
 
 /// [measure] Where a throw's place came from: an enemy seen holding an
-/// angle (`Reflex::held`) or one sensed staying at a spot (`Reflex::camps`).
+/// angle (`Reflex::held`) or one staying at a spot, sensed (`Reflex::camps`) or shown by every map (`TeamKnowledge::marked_stay`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum PlaceSource {
     Held,
@@ -120,6 +120,11 @@ impl Reflex {
     /// the blast ("holds a grenade back at (x, y, z): teammate <place>").
     pub(crate) fn take_throw_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.grenades.throw_notes)
+    }
+
+    /// [play 20] The place of the grenade let go since the last call.
+    pub(crate) fn take_let_go(&mut self) -> Option<Vec3> {
+        self.grenades.let_go_at.take()
     }
 
     /// Squad frag execute order at `at` until `until`: bypasses roll lockout and selects `PlaceSource::Order` (`chance = 1.0`).
@@ -208,11 +213,11 @@ impl Reflex {
     pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, rng: &mut Rng) {
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
-        if self.hands_broken(look.now) || look.me.carrying.is_some() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
+        if self.hands_broken(look.now) || look.me.carried.hands_full() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
             log::trace!(
                 "reflex: grenade_roll skipped (hands_broken={}, carrying={}, smoke_throw={}, busy={})",
                 self.hands_broken(look.now),
-                look.me.carrying.is_some(),
+                look.me.carried.hands_full(),
                 self.smoke.smoke_throw.is_some(),
                 look.now < self.gun.busy_until
             );
@@ -285,11 +290,15 @@ impl Reflex {
             .looks.held
             .iter()
             .map(|(_, at, _)| (*at, PlaceSource::Held));
+        // A man whom every map shows staying camps there; one man, one place, so not where the senses have him camping too.
+        let stay = team.and_then(TeamKnowledge::marked_stay);
         let camps = self
             .looks.camps
             .iter()
-            .filter(|camp| camp.last >= camp.since + c.camp_ms)
-            .map(|camp| (camp.at, PlaceSource::Camp));
+            .filter(|camp| camp.last >= camp.since + c.camp_ms && stay.is_none_or(|stay| stay.who != camp.who))
+            .map(|camp| camp.at)
+            .chain(stay.map(|stay| stay.at))
+            .map(|at| (at, PlaceSource::Camp));
         // A teammate near the place or on his way there: no throw to weigh
         // (the blast is weighed, once the chance has said yes).
         let friend_near = |at: Vec3| friend_in_blast(me, view, at, c).is_some();
@@ -754,10 +763,10 @@ impl Reflex {
         let TickView { me, view, memory, now } = look;
         self.shots.held_ms = 0;
         self.gating.gates.bits |= gate::THROW;
-        if me.carrying.is_some() || (self.hands_broken(now) && throw.pressed.is_none()) {
+        if me.carried.hands_full() || (self.hands_broken(now) && throw.pressed.is_none()) {
             log::debug!(
                 "reflex: cancelling frag throw (carrying={}, hands_broken={})",
-                me.carrying.is_some(),
+                me.carried.hands_full(),
                 self.hands_broken(now)
             );
             self.grenades.throw = None;
@@ -910,6 +919,7 @@ impl Reflex {
                     if !matches!(throw.pick, ArcPick::Away { .. }) {
                         self.grenades.flushed_frag = Some((throw.spot, throw.at, blast));
                     }
+                    self.grenades.let_go_at = Some(throw.at);
                     self.grenades.thrown += 1;
                     self.grenades.grenade_stats.nth[(self.grenades.thrown as usize - 1).min(2)] += 1;
                     self.grenades.grenade_stats.thrown_from[throw.source.index()] += 1;

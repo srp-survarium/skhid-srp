@@ -21,15 +21,15 @@
 //!   [`players_in`]): one against one and two against one say nothing of
 //!   how sides should be made.
 //! - **A match that is being played** counts a third thing for the side
-//!   that leads: its lead ([`Weights::lead`]), a battery or a ticket being
-//!   a part of a player. A player who joins such a match goes to the side
+//!   that leads: its lead ([`Weights::lead`]), a battery, a ticket or an
+//!   Artifact Hunt's point being a part of a player. A player who joins such a match goes to the side
 //!   with fewer players; of two alike in that, to the side it played on in
 //!   that match before, then to the one that counts for less
 //!   (`crate::matchmaking_policy::place_joiner`).
 //!   [`Weights::expected`] is the chance the whole count gives a side; the
 //!   lobby writes it in its log each minute, to be fitted again.
 
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{MapMode, RuleMode};
 use survarium::v026g::match_msgs::rules::DRAW;
 
 use crate::Strength;
@@ -185,6 +185,10 @@ pub fn changes_by_share(players: &[(u8, Balance, f64)], winner: u8) -> Vec<i32> 
         .collect()
 }
 
+/// The batteries that won the matches [`Weights::battery_lead`] was fitted
+/// on ([`Weights::default`]): what its share of a match is read from.
+const FITTED_GOAL: f64 = 10.0;
+
 /// What a player is worth to a side when the sides are made, beside its
 /// K/D (`super::level_stats`), in K/Ds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -194,7 +198,9 @@ pub struct Weights {
     /// 0: only the K/Ds are made even.
     pub player: f64,
     /// A battery of lead in a match being played (modes 2 and 3), in
-    /// players: what the side that leads counts for more.
+    /// players: what the side that leads counts for more. A battery is a
+    /// tenth of the goal; a point of an Artifact Hunt counts by its share
+    /// of that map's goal ([`Self::lead`]).
     pub battery_lead: f64,
     /// The same for a ticket of lead in a Team Deathmatch, and for a point
     /// of lead in Research (mode 5: points of 100 too).
@@ -227,14 +233,16 @@ impl Weights {
         Strength::of_kd(self.player)
     }
 
-    /// What each side's lead counts for in a match of `game_mode` that
-    /// stands at `points` (batteries home, tickets left, or Research's
-    /// points): nothing for the side that trails.
-    pub fn lead(&self, game_mode: RuleMode, points: [u16; 2]) -> [Strength; 2] {
-        let each = if matches!(game_mode, RuleMode::TeamDeathmatch | RuleMode::Research) {
-            self.ticket_lead
-        } else {
-            self.battery_lead
+    /// What each side's lead counts for in a match on `map` that stands at
+    /// `points` (batteries home, tickets left, Research's points, or
+    /// artefacts delivered): nothing for the side that trails.
+    pub fn lead(&self, map: &MapMode, points: [u16; 2]) -> [Strength; 2] {
+        let each = match (map.mode.rules(), map.artefact_hunt) {
+            // A point's part of its goal against a battery's of ten: one
+            // artefact of 5 is worth two batteries.
+            (_, Some(hunt)) => self.battery_lead * FITTED_GOAL / f64::from(hunt.goal()),
+            (RuleMode::TeamDeathmatch | RuleMode::Research, None) => self.ticket_lead,
+            (_, None) => self.battery_lead,
         };
         let ahead = |side: usize| {
             let lead = f64::from(points[side].saturating_sub(points[1 - side]));
@@ -257,6 +265,9 @@ impl Weights {
 
 #[cfg(test)]
 mod tests {
+    use survarium::v026g::maps::fixtures::{self, AddedMap};
+    use survarium::v026g::maps::{self, GameMode};
+
     use super::*;
 
     fn new() -> Balance {
@@ -362,6 +373,17 @@ mod tests {
         assert_eq!(players_in(&[]), 0);
     }
 
+    /// A map of the test data in `mode`.
+    fn played(mode: GameMode) -> &'static MapMode {
+        maps::playable_in(mode).next().unwrap_or_else(|| panic!("no map of {mode:?}"))
+    }
+
+    /// `map` as the data has it once a patch adds it.
+    fn added(map: &AddedMap) -> MapMode {
+        let table = fixtures::table_of(&fixtures::with_map(map)).unwrap();
+        *table.iter().find(|row| row.id == map.id).unwrap()
+    }
+
     fn milli(each: [i64; 2]) -> [Strength; 2] {
         each.map(Strength::from_milli)
     }
@@ -370,26 +392,43 @@ mod tests {
     fn a_lead_counts_for_the_side_that_has_it() {
         let weights = Weights::default();
         // Batteries: 0.55 of a player each, a player being one K/D.
-        assert_eq!(weights.lead(RuleMode::Batteries, [5, 3]), milli([1100, 0]));
-        assert_eq!(
-            weights.lead(RuleMode::TimedBatteries, [0, 5]),
-            milli([0, 2750])
-        );
-        assert_eq!(weights.lead(RuleMode::Batteries, [4, 4]), milli([0, 0]));
+        let batteries = played(GameMode::Batteries);
+        assert_eq!(weights.lead(batteries, [5, 3]), milli([1100, 0]));
+        assert_eq!(weights.lead(played(GameMode::TimedBatteries), [0, 5]), milli([0, 2750]));
+        assert_eq!(weights.lead(batteries, [4, 4]), milli([0, 0]));
         // Tickets: a fifth of a player.
-        assert_eq!(
-            weights.lead(RuleMode::TeamDeathmatch, [80, 93]),
-            milli([0, 2600])
-        );
+        assert_eq!(weights.lead(played(GameMode::TeamDeathmatch), [80, 93]), milli([0, 2600]));
         // Research's points as tickets.
-        assert_eq!(weights.lead(RuleMode::Research, [93, 80]), milli([2600, 0]));
+        let research = added(&AddedMap::level_12_research());
+        assert_eq!(weights.lead(&research, [93, 80]), milli([2600, 0]));
         // With no weight for a player there is no lead to count.
         let none = Weights {
             player: 0.0,
             ..weights
         };
-        assert_eq!(none.lead(RuleMode::Batteries, [9, 0]), milli([0, 0]));
+        assert_eq!(none.lead(batteries, [9, 0]), milli([0, 0]));
         assert_eq!(none.expected(Strength::from_milli(5000)), 0.5);
+    }
+
+    #[test]
+    fn an_artefact_counts_by_its_share_of_the_hunts_goal() {
+        let weights = Weights::default();
+        let hunt = added(&AddedMap::level_12_artefact_hunt());
+        let goal = u16::from(hunt.artefact_hunt.expect("its rule's parameters").goal());
+        assert_eq!(goal, 5);
+        // A lead of one of 5 is a lead of two batteries of 10, and the whole
+        // goal the whole goal.
+        let batteries = played(GameMode::Batteries);
+        assert_eq!(weights.lead(&hunt, [1, 2]), weights.lead(batteries, [2, 4]));
+        assert_eq!(weights.lead(&hunt, [goal, 0]), weights.lead(batteries, [10, 0]));
+        // No other map of the data counts its lead by its goal.
+        for map in maps::playable().filter(|map| map.artefact_hunt.is_none()) {
+            let each = match map.mode.rules() {
+                RuleMode::TeamDeathmatch | RuleMode::Research => 200,
+                _ => 550,
+            };
+            assert_eq!(weights.lead(map, [4, 1]), milli([3 * each, 0]), "{}", map.id);
+        }
     }
 
     #[test]

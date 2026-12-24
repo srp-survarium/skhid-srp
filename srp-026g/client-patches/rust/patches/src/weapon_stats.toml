@@ -20,21 +20,27 @@ site = "weapon_stats.fired"
 handler = "on_fired"
 order = 0
 
+# shared with patch 425, whose block comes after these
 [[hook]]
 site = "weapon_stats.save"
 handler = "on_save"
+order = 0
 
+# after patch 425, which reads its block there: this takes the reader's bytes
 [[hook]]
 site = "weapon_stats.load"
 handler = "on_load"
+order = 1
 
 [[hook]]
 site = "weapon_stats.reset"
 handler = "on_reset"
+order = 0
 
 [[hook]]
 site = "weapon_stats.made"
 handler = "on_made"
+order = 0
 
 # base_player::tick: the weapon a live player holds, a tick. After the other
 # patches of the site (92, 109, 111): Resonance's re-selection first.

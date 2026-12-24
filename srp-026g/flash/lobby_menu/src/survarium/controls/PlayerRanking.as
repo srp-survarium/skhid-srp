@@ -18,7 +18,6 @@ package survarium.controls
    import survarium.char.PlayerSkills;
    import survarium.data.LocalizationData;
    import survarium.face.FaceChoice;
-   import survarium.gsearch.MatchMakingSettings;
    import survarium.player.LocalPlayerProfile;
    import survarium.range.RangeLaunch;
    import survarium.rooms.RoomsWindow;
@@ -188,10 +187,6 @@ package survarium.controls
             return;
          }
          if(NotificationListScrollContent.replayTake(players))
-         {
-            return;
-         }
-         if(MatchMakingSettings.pvbTake(players))
          {
             return;
          }

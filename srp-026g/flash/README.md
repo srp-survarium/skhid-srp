@@ -52,7 +52,7 @@ ordinary source (the owner, 2026-10-21: no decompilation matching needed now).
   channel, a code of the server, a sound, a cursor, a key) is a static constant. The groups are
   enum-like classes in each movie's `survarium/constants` (the lobby: `ItemCategory`,
   `SuperCategory`, `ItemPlace`, `ProfileSlot`, `ModifierType`, `Faction`, `ChatChannel`,
-  `NotificationType`, `ClanState`, `RoomCode`, `PvbCode`, ...), each with where its values come
+  `NotificationType`, `ClanState`, `RoomCode`, ...), each with where its values come
   from. Numbers of one class only (a wire offset, a text table's index) are constants of that class.
   A meaning that could not be established is named by its use and says so. Geometry, colours,
   timings, timeline frames and arithmetic stay literal.

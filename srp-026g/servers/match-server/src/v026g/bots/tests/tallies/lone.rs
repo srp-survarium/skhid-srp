@@ -147,6 +147,10 @@ pub(crate) struct LoneCell<'a> {
     pub(crate) roles: Vec<&'static str>,
     /// What every side's state holds at the match's end, bytes, where it was measured.
     pub(crate) side_state_bytes: Option<usize>,
+    /// The holds of the artefact as the bots' own log has them (`holds::Holds::json`); null in the other modes.
+    pub(crate) holds: Option<serde_json::Value>,
+    /// The place of the stand-in who takes the artefact to a corner and stays there (`standin_holder.rs`).
+    pub(crate) holder: Option<Place>,
 }
 
 impl LoneTally {
@@ -263,7 +267,7 @@ impl LoneTally {
 
     /// The line's object.
     pub(crate) fn json(&self, game: &Game, cell: &LoneCell<'_>) -> serde_json::Value {
-        let LoneCell { ref map, seed, arms, twist, played_s, seats, ref roles, side_state_bytes } = *cell;
+        let LoneCell { ref map, seed, arms, twist, played_s, seats, ref roles, side_state_bytes, ref holds, holder } = *cell;
         let lone = game.lone.as_ref().expect("a match of lone players");
         let seconds = |ticks: u32| (f64::from(ticks) * f64::from(TICK_MS) / 100.0).round() / 10.0;
         let crews = seats.iter().map(|seat| seat.crew.index() + 1).max().unwrap_or(0);
@@ -310,7 +314,7 @@ impl LoneTally {
         };
         serde_json::json!({
             "map": map, "seed": seed, "places": seats.len(), "arms": arms, "twist": twist, "played_s": played_s,
-            "ended_by": if lone.won.is_some() { "goal" } else { "clock" }, "goal": goal, "catch": catch, "race": race,
+            "ended_by": if lone.won.is_some() { "goal" } else { "clock" }, "goal": goal, "catch": catch, "race": race, "holds": holds, "holder": holder,
             "commander_passes_max": self.commander_passes_max, "searches_under_way_max": self.searches_under_way_max,
             "side_state_bytes": side_state_bytes, "dial": self.dial.as_ref().map(DialTally::json),
             "by_crew": by_crew, "by_place": by_place, "human": self.human_json(game, seats.len()),

@@ -1690,11 +1690,13 @@ chmod +x "$T/bin/srp-build-maps-reuse"
 mkdir -p "$T/rb-data/mapdata"
 echo 'map a' >"$T/rb-data/mapdata/level_08_day_2.mapdata"
 echo 'map b' >"$T/rb-data/mapdata/level_08_day_4.mapdata"
+# Artifact Hunt's, whose mode is no number.
+echo 'map c' >"$T/rb-data/mapdata/level_08_day_ah.mapdata"
 grep '^#' "$here/bot-data.tsv" >"$T/rb-list.tsv"
 rb_env=$T/rb-release.env
 sed "s|^SKHID_BOT_DATA_LIST=.*|SKHID_BOT_DATA_LIST=$T/rb-list.tsv|" "$T/release.env" >"$rb_env"
 rb_list() { SKHID_RELEASE_ENV=$rb_env SKHID_BOT_DATA_LIST=$T/rb-list.tsv "$here/bot-data" "$@" 2>&1; }
-rb_out=$(rb_list add "$T/rb-data" mapdata/level_08_day_2.mapdata mapdata/level_08_day_4.mapdata) || fail "bot-data add: $rb_out"
+rb_out=$(rb_list add "$T/rb-data" mapdata/level_08_day_2.mapdata mapdata/level_08_day_4.mapdata mapdata/level_08_day_ah.mapdata) || fail "bot-data add: $rb_out"
 echo 'server data' >"$T/rb-game.db"
 rb_build() {
     SKHID_RELEASE_ENV=$rb_env SKHID_BOT_DATA_LIST=$T/rb-list.tsv SRP_GAME_DATA=$T/rb-game.db SRP_BUILD_MAPS_BIN=$T/bin/srp-build-maps-reuse \
@@ -1704,8 +1706,8 @@ rb_built_rows() { awk -F '\t' '$1 ~ /^mapdata\/built\// {print $1}' "$T/rb-list.
 rb_out=$(rb_build) || fail "build-bot-maps (no previous build): $rb_out"
 check "build-bot-maps: no mapdata/built: nothing to reuse" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=unset"
 check "build-bot-maps: ... says so" has "$rb_out" "no previous build to reuse"
-check "build-bot-maps: ... every file built" has "$rb_out" "reuse: 0 grid file(s) taken and read back, 6 built"
-check "build-bot-maps: ... the 6 listed" test "$(rb_built_rows | wc -l)" = 6
+check "build-bot-maps: ... every file built" has "$rb_out" "reuse: 0 grid file(s) taken and read back, 9 built"
+check "build-bot-maps: ... the 9 listed" test "$(rb_built_rows | wc -l)" = 9
 first=$(rb_built_rows)
 # An old key's file beside them (not asked for), and map b's file changed.
 echo 'an old key' >"$T/rb-data/mapdata/built/grid-0000000000000000.bin"
@@ -1715,17 +1717,37 @@ sleep 1 # the second moves the first's mapdata/built aside, by the second
 rb_out=$(rb_build) || fail "build-bot-maps (reuse): $rb_out"
 check "build-bot-maps: reuses the previous mapdata/built" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE=$T/rb-data/mapdata/built"
 check "build-bot-maps: ... says so" has "$rb_out" "reusing the files of $T/rb-data/mapdata/built whose names this build asks for"
-check "build-bot-maps: ... map a's grid taken, map b's and the sight trees and tactics built" has "$rb_out" "reuse: 1 grid file(s) taken and read back, 5 built"
-check "build-bot-maps: ... the new folder holds the 6 asked names, not the old key's file" \
+check "build-bot-maps: ... map a's and map c's grids taken, map b's and the sight trees and tactics built" has "$rb_out" "reuse: 2 grid file(s) taken and read back, 7 built"
+check "build-bot-maps: ... the new folder holds the 9 asked names, not the old key's file" \
     test "$(find "$T/rb-data/mapdata/built" -mindepth 1 -printf 'mapdata/built/%f\n' | sort)" = "$(rb_built_rows)"
-check "build-bot-maps: ... the list keeps map a's rows, drops map b's old ones" \
-    test "$(comm -12 <(printf '%s\n' "$first") <(rb_built_rows) | wc -l)" = 3
+check "build-bot-maps: ... the list keeps map a's and map c's rows, drops map b's old ones" \
+    test "$(comm -12 <(printf '%s\n' "$first") <(rb_built_rows) | wc -l)" = 6
 aside=$(find "$T/rb-data/mapdata" -maxdepth 1 -name 'built.2*' | head -n 1)
-check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(find "$aside" -mindepth 1 | wc -l)" = 7
+check "build-bot-maps: ... the previous folder moved aside whole (nothing deleted)" test "$(find "$aside" -mindepth 1 | wc -l)" = 10
 sleep 1
 rb_out=$(SRP_BUILD_MAPS_REUSE='' rb_build) || fail "build-bot-maps SRP_BUILD_MAPS_REUSE='': $rb_out"
-check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$rb_out" "reuse: 0 grid file(s) taken and read back, 6 built"
+check "build-bot-maps: SRP_BUILD_MAPS_REUSE empty: every file built" has "$rb_out" "reuse: 0 grid file(s) taken and read back, 9 built"
 check "build-bot-maps: ... passed on empty" test "$(tail -n 1 "$T/reuse.args")" = "SRP_BUILD_MAPS_REUSE="
+# A map file whose name does not say which map it is stops the build and both
+# checks, by the row's name; the list's other rows are no maps and are passed over.
+echo 'map d' >"$T/rb-data/mapdata/level_08_day.mapdata"
+rb_out=$(rb_list add "$T/rb-data" mapdata/level_08_day.mapdata) || fail "bot-data add: $rb_out"
+rb_rows=$(rb_built_rows)
+if rb_out=$(rb_build); then fail "build-bot-maps: a map file with an unreadable name: built ($rb_out)"; else
+    check "build-bot-maps: a map file with an unreadable name is refused" has "$rb_out" "mapdata/level_08_day.mapdata: its name is no <level>_<weather>_<mode>.mapdata"
+fi
+check "build-bot-maps: ... nothing built, the list as it was" test "$(rb_built_rows)" = "$rb_rows"
+offered_maps() { # <lib.sh's check> <row>...
+    bash -c '. "$1/lib.sh"; maps_check=$2 data=$3; shift 3; BD_PATH=("$@")
+        case $maps_check in read_offered_maps) read_offered_maps && echo "${OFFERED_PROJECTS[*]}" ;; *) "$maps_check" true maps "$data" "$data.log" ;; esac' _ "$here" "$1" "$T/rb-game.db" "${@:2}" 2>&1
+}
+check "the offered maps: a mode of letters is read, rows that are no maps are passed over" \
+    test "$(offered_maps read_offered_maps mapdata/bot-routes.json mapdata/level_08_day_ah.mapdata mapdata/built/grid-0.bin mapdata/level_08_day_2.mapdata)" = "level_08/day_ah level_08/day_2"
+for maps_check in read_offered_maps bot_maps_built_check pvb_volume_check; do
+    if rb_out=$(offered_maps "$maps_check" mapdata/level_08_day_2.mapdata mapdata/level_08_day.mapdata); then fail "$maps_check: a map file with an unreadable name: passed ($rb_out)"; else
+        check "$maps_check: a map file with an unreadable name is refused" has "$rb_out" "mapdata/level_08_day.mapdata: its name is no <level>_<weather>_<mode>.mapdata"
+    fi
+done
 check "release: the maintenance ended with the restart" test ! -e "$T/state/maint"
 check "release: took the lock on the jump host" grep -q "^ssh jump mkdir $T/lock" "$T/args"
 check "release: ... and freed it" test ! -e "$T/lock"
@@ -2698,6 +2720,18 @@ check "release --dry-run: ... and the record it would make writes 15 for \`next\
 sed -i '/^next\t/d' "$sim"
 commit "the rule, not yet"
 expect_refused "rollback refuses what is not a release folder" "not the name of a release folder" "$here/rollback" "../etc"
+# Rolled back again with today's srp.db, whose tables are at a newer step: it
+# says which script takes the step back, and the same rollback then works.
+echo "ERROR srp: cannot load the 0.26g accounts: the database is version 40, newer than this srp knows (39); run a newer srp or restore a backup" >"$T/refuse-start"
+out=$(yes_to "$here/rollback" --keep-db "$D_FOLDER" || true)
+rm -f "$T/refuse-start"
+check "rollback --keep-db: a newer step of srp.db: names both steps" has "$out" "its tables are at step 40, and the srp from before knows 39"
+check "rollback --keep-db: ... the script that takes it back, on the volume's srp.db" has "$out" "python3 db-back-to-39.py $T/volume/srp.db "
+check "rollback --keep-db: ... which the repository has" test -f "$here/db-back-to-39.py"
+check "rollback --keep-db: ... not to roll forward" bash -c "! grep -q 'roll forward' <<<\"\$1\"" _ "$out"
+check "rollback --keep-db: ... srp26 stopped, not looping" test "$(cat "$T/docker/state")" = stopped
+out=$(yes_to "$here/rollback" --keep-db "$D_FOLDER") || fail "rollback --keep-db after the step back: $out"
+check "rollback --keep-db: ... and the same rollback again, after it, is up" grep -qx rolled-back "$(folder 14 d)/state"
 # Rolled back again while players own items the old data lacks: no loop, the
 # advice to roll forward, and the way back to the release.
 echo "ERROR srp: cannot load the 0.26g accounts: the kept accounts name what the server's game data (x) lacks; item 14" >"$T/refuse-start"

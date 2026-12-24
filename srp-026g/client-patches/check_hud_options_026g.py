@@ -760,10 +760,11 @@ def key_bindings(stock, ours, expect):
     # the three voice keys side by side by their reach: Talk nearby (37h), Talk on team radio (47h), Talk to all (5Bh)
     actions = [int(row.split("\t")[1]) for row in rows]
     voice = actions.index(0x37) if 0x37 in actions else -1
-    # The previous reticle action (0x61) follows next (0x5C).
-    hotkeys = actions.index(0x5A) + 1
+    # after the sight switch (5Ah) the six reticle keys, the previous one (61h) beside the next; after Reload (27h)
+    # patch 420's pump and wind key (62h)
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 69 and actions[hotkeys:hotkeys + 6] == [0x5C, 0x61, 0x5D, 0x5E, 0x5F, 0x60]
+           and len(rows) == 70 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 7] == [0x5C, 0x61, *range(0x5D, 0x61)]
+           and actions[actions.index(0x27) + 1] == 0x62
            and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
            f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
@@ -841,7 +842,9 @@ def main():
     _, _, again = ours.start()
     again_nodes = [node for node in registered(ours, again, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     expect(again_nodes == nodes, "configs.start again: each registered once")
-    expect(ours.calls_made == [offline, offline], f"configs.start again reads only the offline flag ({ours.calls_made})")
+    # patch 389's handler at the same site looks for the offline launcher's mark, once a start
+    expect(ours.calls_made == [offline, offline],
+           f"configs.start opens no file; the offline launcher's mark is read, at each start ({ours.calls_made})")
 
     value = {name: variables[name][3] for name in SETTINGS}
     for name, node in zip(names, nodes):

@@ -395,9 +395,9 @@ impl Tracker {
                 continue;
             }
             // A thrower dead with the grenade still in his hand: it goes off there ([`Phase::InDeadHand`]).
-            if matches!(grenade.phase, Phase::Pressed { .. }) && !self.places.get(grenade.by).is_some_and(|s| s.alive) {
+            if matches!(grenade.phase, Phase::Pressed { .. }) && !self.places.get(grenade.by).is_some_and(|s| s.lives_since(grenade.press)) {
                 self.throws.died_throwing += 1;
-                if let Some(at) = self.last_feet(grenade.by) {
+                if let Some(at) = self.fell_at(grenade.by) {
                     grenade.phase = Phase::InDeadHand { died: clock, at };
                     kept.push(grenade);
                 }
@@ -412,7 +412,7 @@ impl Tracker {
                 match self.launch_of(grenade.by, grenade.grenade, launched - grenade.press, world) {
                     Launch::Dead => {
                         self.throws.died_throwing += 1;
-                        if let Some(at) = self.last_feet(grenade.by) {
+                        if let Some(at) = self.fell_at(grenade.by) {
                             grenade.phase = Phase::InDeadHand { died: clock, at };
                             kept.push(grenade);
                         }
@@ -463,8 +463,8 @@ impl Tracker {
                 .map(|release| arc::launch_at_with(throw.press.0, release.0, throw_mod))
                 .filter(|&launch| launch < pours.0);
             // A thrower dead with the pin out: the smoke goes off in his hand ([`super::smoke::Placed::DeadHand`]).
-            if !self.places.get(throw.by).is_some_and(|s| s.alive) {
-                match self.last_feet(throw.by) {
+            if !self.places.get(throw.by).is_some_and(|s| s.lives_since(throw.press.0)) {
+                match self.fell_at(throw.by) {
                     Some(at) => {
                         let mut cloud =
                             throw.cloud_at(at, |rest| world.and_then(|world| super::super::smoke::floor_under(&world.sight, rest)));
@@ -558,6 +558,11 @@ impl Tracker {
             }
         }
         self.smoke_throws = kept;
+    }
+
+    /// Where `by` fell, who died since his press ([`PlaceState::lives_since`]), alive again or not.
+    fn fell_at(&self, by: Place) -> Option<Vec3> {
+        self.places.get(by).and_then(|state| state.fallen()).map(|(_, feet)| feet)
     }
 
     /// Where `by`'s body was last placed: its reckoning while alive, where it fell once dead (the body's `last_alive`).

@@ -16,6 +16,7 @@ package
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
    import flash.system.LoaderContext;
+   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.ui.Keyboard;
@@ -30,22 +31,34 @@ package
    // - the owner of an open room: no Start, no move (its countdown starts it, its sides drawn);
    // - the owner of a private room playing its match: no Start, no move;
    // - a move told (the next state's `A;<sides>`): the member in the other column;
-   // - a private room's info line has no "N v N" and no max level, an open room's has both;
-   // - the list (`S1;L`): a private room's row has no max level, nor its facts beside the list;
-   //   an open room's has both;
-   // - the create window (New room): Team size and Max level shown; a PIN typed hides both, and
-   //   clearing it shows them again; "With bots" always there, and with it on the modes and maps
-   //   the server's bots play none of unticked, greyed and out of the pool's count;
+   // - a private room's info line has no size ("8 vs 8") and no max level, an open room's has both, the
+   //   size in the list's words in every language;
+   // - the list (`S1;L`): each room under its part's head (open rooms, with bots, with a PIN); what
+   //   its match is and who may join it (newcomers in the match, or the next one); a private
+   //   room's facts beside the list have no max level, an open room's do;
+   // - the create window (New room): it opens with bots at the server's first size, or as the
+   //   player's last room; with bots the modes and maps they play none of are greyed and out of
+   //   the maps' count; "Only" leaves one mode; the weathers' heads tick a column; what a room
+   //   still needs is said beside Create and Play now; "Only"'s tip covers nothing of its button;
+   //   the versions' list closes on a press anywhere else;
+   // - a press acts once, whether the game gives it to the control or to the window's content, and on
+   //   what is drawn there, never on a row scrolled out of its box (checkPresses);
+   // - all of it from the server's own rows too (server_rows.tsv), and a text for each reason of 18 to
+   //   22 in every language;
    // - squads (docs/notes/squads.md, the owner's of 2026-10-31): a pair both in the room shows
    //   the match's squad icon (its frame by the pair's number) after each name, ours green and
    //   another's tan, in the room's view and the list's side panel; every name keeps its place
-   //   with and without the icons; every language's texts fit with them (checkFit);
+   //   with and without the icons; every language's texts fit with them (checkFit), and what stands
+   //   side by side stands on one row by its letters (RowMeasure);
    // - a squad's soldier (in a squad, not its leader): the list's Join and New room greyed, its
    //   commander's not (it goes into no room on its own; the server refuses it too); the top bar's
    //   Play says "IN SQUAD" for the soldier, whole in every language, and PLAY for its leader.
    // - a room with bots with or without a PIN (the owner's of 2026-12-07): private either way
-   //   (Start, moves), "BOT" or "BOT · PIN" in the list and on its info line, a PIN field to join
-   //   it only with one; with bots the create window's PIN may stay empty;
+   //   (Start, moves), "BOT" or "BOT · PIN" on its info line, a PIN field to join it only with
+   //   one; with bots the create window's PIN may stay empty;
+   // - the match settings' "Player vs Bots": a line under PvP, whole in every language; a press opens
+   //   the create window with bots chosen, whatever the last room was; greyed, its reason in its
+   //   tip, for whom no room can be made and while matches with bots are off;
    // - a drop card (`matchTakesDropCard`): a private room's match takes none, a room with bots'
    //   (its `B` row) and an open room's do (docs/notes/drop_cards.md).
    // Prints "ROOMS ..." lines (trace) and ends with "ROOMS RESULT pass" or "ROOMS RESULT fail: ...".
@@ -60,6 +73,7 @@ package
       private var Win:*;
 
       private var win:Sprite;
+      private var rowMeasure:RowMeasure;
 
       private var failures:Array = [];
 
@@ -111,6 +125,8 @@ package
          if(loaderInfo.parameters.cards == "1")
          {
             checkCardsAt();
+            checkCreateAt();
+            checkPresses();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
             return;
          }
@@ -135,6 +151,12 @@ package
          catch(err:Error)
          {
             finish("fail: " + step + ": " + err);
+            return;
+         }
+         if(loaderInfo.parameters.players == "asks")
+         {
+            checkAsks();
+            finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
             return;
          }
          // 5 members; the asker the first (the owner) or the second.
@@ -169,23 +191,28 @@ package
          // open room of max level 1; the private one chosen (the first). Then an open room alone
          // under the same key, chosen too.
          tell(["S1;N;0;0;0"]);
+         checkList("list, as it opens", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
+            {"Bob": "part_open", "Alice": "part_pin"}, true);
+         // The first room shown was chosen; the first of every list from here on is.
+         selectRow("1001");
          checkList("list, private chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;1;Alice;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
-            "PIN · Alice", false, "Bob", true, false);
+            {"Bob": "part_open", "Alice": "part_pin"}, false);
          checkChatKeys();
-         checkList("list, open chosen", ["S1;L;1;0","1001;2;5;6;1;0;0;0;0;Bob;0;11"], null, false, "Bob", true, true);
-         // A private room with bots and no PIN (`pin` 2, the owner's of 2026-12-07: "BOT * PIN or
-         // just BOT"): BOT, no PIN field to join it; with a PIN (`pin` 3): BOT · PIN and its field.
-         checkList("list, bots room chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;2;Carol;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
-            "BOT · Carol", false, "Bob", true, false);
+         checkList("list, open chosen", ["S1;L;1;0","1001;2;5;6;1;0;0;0;0;Bob;0;11"], {"Bob": "part_open"}, true);
+         // A private room with bots and no PIN (`pin` 2): with the bots' rooms, no PIN field to join
+         // it; with a PIN (`pin` 3): with the PINs', and its field.
+         checkList("list, bots room chosen", ["S1;L;2;0","1001;2;0;8;3;0;0;0;2;Carol;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
+            {"Bob": "part_open", "Carol": "part_bots"}, false);
          if(pinField() != null)
             failures.push("list, bots room without a PIN: a PIN field");
-         checkList("list, bots room with a PIN chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;3;Carol;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
-            "BOT · PIN · Carol", false, "Bob", true, false);
+         checkList("list, bots room with a PIN chosen", ["S1;L;2;0","1001;2;0;8;3;0;0;0;3;Carol;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
+            {"Bob": "part_open", "Carol": "part_pin"}, false);
          if(pinField() == null)
             failures.push("list, bots room with a PIN: no PIN field");
          // A `pin` field of no kind known: a PIN room's, never joined without its PIN.
          checkList("list, unknown kind chosen", ["S1;L;2;0","1001;2;0;10;3;0;0;0;7;Dave;0;17","1002;2;5;6;1;0;0;0;0;Bob;0;11"],
-            "PIN · Dave", false, "Bob", true, false);
+            {"Bob": "part_open", "Dave": "part_pin"}, false);
+         checkNewcomers();
          checkSideStable();
          checkRoomView();
          checkShownOnly();
@@ -196,6 +223,7 @@ package
          checkSquads();
          checkSoldier();
          checkInSquad();
+         checkBotsLine();
          checkPistols();
          checkFit();
          checkBigPool();
@@ -257,7 +285,7 @@ package
 
       // A pool of 256 entries at most (every playable map: 219 in the live data): a create's one
       // text (RoomsWire.createText, the server's RoomCreate) of a 219-entry pool, every third entry
-      // out, 10 v 10 with bots, read back entry by entry as the server reads it (its test has the same text: "S1C;B0042;6b",
+      // out, 8 v 8 with bots, read back entry by entry as the server reads it (its test has the same text: "S1C;B0042;6b",
       // 55 hex digits); and the window told 200 entries, a room's vote drawn with them.
       private function checkBigPool() : void
       {
@@ -268,13 +296,13 @@ package
          for(i = 0; i < count; i++)
             if(i % 3 != 0)
                picked.push(i);
-         var text:String = Wire.createText("0042", true, 10, picked);
+         var text:String = Wire.createText("0042", true, 8, 0, picked);
          var bad:Array = [];
          var head:String = "S1C;B0042;";
-         if(text.indexOf(head) != 0 || text.length != head.length + 55 + 3 || text.indexOf("S1C;B0042;6b") != 0
-            || text.substr(-3) != ";10")
+         if(text.indexOf(head) != 0 || text.length != head.length + 55 + 2 || text.indexOf("S1C;B0042;6b") != 0
+            || text.substr(-2) != ";8")
             bad.push("text " + text.substr(0, 20) + "... of " + text.length);
-         var pool:String = text.substr(head.length, text.length - head.length - 3);
+         var pool:String = text.substr(head.length, text.length - head.length - 2);
          for(i = 0; i < Wire.POOL_BITS; i++)
          {
             var k:int = i >> 2;
@@ -282,8 +310,10 @@ package
             if(((nibble >> (i & 3)) & 1) != (i < count && i % 3 != 0 ? 1 : 0))
                bad.push("entry " + i);
          }
-         if(Wire.createText("1234", false, 0, [0]) != "S1C;P1234;1")
-            bad.push("one entry: " + Wire.createText("1234", false, 0, [0]));
+         // Players alone name no size and no version; with bots the version is named when chosen.
+         for each(var want:Array in [["1234", false, 0, 0, "S1C;P1234;1"], ["", true, 8, 0, "S1C;B;1;8"], ["", true, 8, 20, "S1C;B;1;8;20"]])
+            if(Wire.createText(want[0], want[1], want[2], want[3], [0]) != want[4])
+               bad.push(want[4] + ": " + Wire.createText(want[0], want[1], want[2], want[3], [0]));
          if(Wire.POOL_BITS < count || bad.length != 0)
             failures.push("a 219-entry pool's create: " + Wire.POOL_BITS + " bits, wrong: " + bad.slice(0, 5).join(", "));
          trace("ROOMS a 219-entry pool: one create request of " + text.length + " characters, every entry read back: "
@@ -391,7 +421,7 @@ package
                   var b:Rectangle = boxes[i];
                   var hit:Sprite = cells[i];
                   checkEmblems(hit, s[5] != selectedFactionWars ? [] : i == 2 ? [1,4] : i == 7 ? [3,2] : [], bad);
-                  if(hit.name != String(i) || hit.mouseChildren || !hit.hasEventListener(MouseEvent.CLICK)
+                  if(hit.name != String(i) || hit.mouseChildren || !hit.buttonMode
                      || !hit.hitTestPoint(b.x + b.width / 2, b.y + b.height / 2, true))
                      bad.push("wrong click target on card " + i);
                   if(i % 4 != 0 && b.left <= boxes[i - 1].right)
@@ -475,6 +505,9 @@ package
       // text must fit with this much of its width to spare.
       private static const FIT_MARGIN:Number = 0.05;
 
+      // Why the server makes no room or no match, by its code, with the numbers it tells (the largest).
+      private static const REASONS:Array = [[8, null], [9, null], [18, "X;99;99"], [19, null], [20, "X;3599;0"], [21, null], [22, "X;19;20"]];
+
       // Every language (the dictionaries' texts, as the exe gives them): the list, a room in each
       // of its phases and hints, and the create window, each text on its line where it is drawn,
       // none running into another on the same line and none cut at its field's end. Prints a
@@ -487,10 +520,11 @@ package
          {
             var say:Object = HarnessText.DATA[language];
             Loc.setData(say);
-            // The pool the cards and rows name: long map names, the longest weather, every mode (the
-            // create window's ticks).
-            tell(["S1;M;9;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
-               "5;12;7;1;8;0","6;300;1;1;13;0","7;710;1;1;21;0","8;301;1;1;12;0"]);
+            // The pool the cards and rows name: long map names, the longest weather (on the one map
+            // that has it), every mode (the create window's ticks), all with bots; a size whose match
+            // takes newcomers and one whose does not.
+            tell(["S1;M;9;0;6.8;8;6;10","0;61;8;5;2;0;1","1;62;13;1;3;1;1","2;63;12;3;6;0;1","3;117;1;1;4;0;1","4;184;8;1;5;0;1",
+               "5;12;7;1;8;0;1","6;300;1;1;13;0;1","7;710;1;1;21;0;1","8;301;1;1;12;0;1"]);
             var states:Array = [
                ["private, owner", 1001, true, true, 0, "01010", 0, []],
                ["private, member", 1002, true, false, 0, "01010", 0, []],
@@ -511,18 +545,41 @@ package
                tellRoom(s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
                misses = misses.concat(overlaps(language + ", " + s[0]));
             }
+            for each(var reason:Array in REASONS)
+            {
+               tellRoom(1001, true, true, 0, "01010", 0, reason[1] != null ? [reason[1]] : [], null, 5, reason[0]);
+               misses = misses.concat(overlaps(language + ", private, not started " + reason[0]));
+               tellRoom(1003, false, false, 3, null, 0, reason[1] != null ? [reason[1]] : [], null, 5, reason[0]);
+               misses = misses.concat(overlaps(language + ", open, not started " + reason[0]));
+            }
+            // An open room of 10 a side (tellRoom) says so as the list and the create window do.
+            var shown:Array = [];
+            walk(win,[],shown,0,0,[]);
+            if(!shown.some(function(t:Object, ... rest):Boolean { return t.text.indexOf(teamSize(language, 10)) >= 0; }))
+               failures.push(language + ": the room does not say \"" + teamSize(language, 10) + "\"");
             // Out of the room: the list (a room in its match, any max level; one voting; a private one;
             // two mixed rooms, the longest players and free places a row shows: "11 (+5) / 16", 13 open).
             tell(["S1;N;0;0;0"]);
-            tell(["S1;L;5;0","1001;15;0;10;20;2;754;61;0;Bob;0;0","1002;15;15;10;3;3;12;62;0;Carol;0;17","1003;10;0;10;5;0;0;63;1;Erin;0;15",
-               "1004;14;15;8;11;2;905;61;0;Level 3;5;0","1005;9;10;8;3;3;11;62;0;Level 2;7;13"]);
+            tell(["S1;L;7;0","1001;15;0;10;20;2;754;61;0;Bob;0;0","1002;15;15;10;3;3;12;62;0;Carol;0;17","1003;10;0;10;5;0;0;63;1;Erin;0;15",
+               "1004;14;15;8;11;2;905;61;0;Level 3;5;0","1005;9;10;8;3;3;11;62;0;Level 2;7;13",
+               "1006;9;0;8;11;2;905;710;2;Dave;5;5;;0","1007;9;0;8;2;2;905;12;3;Alice;8;8;10;8"]);
             misses = misses.concat(overlaps(language + ", list"));
             // A full room's queue, ours: its Join is Leave queue.
             tell(["S1;L;1;0","1001;2;15;8;16;0;0;0;0;Bob;0;0"]);
             selectRow("1001");
             tell(["S1;N;0;1001;1"]);
             misses = misses.concat(overlaps(language + ", list, queued"));
+            if(createText(say.st_srp_rooms_in_queue + ": 1 · Bob") == null)
+               failures.push(language + ": the list does not say our place in a room's queue");
             tell(["S1;N;0;0;0"]);
+            // Whatever the server refuses is said over the table (RoomCode, 2 to 22), in place of the queue
+            // and for a time after: last of the list, and forgotten at the offers' Play.
+            for(var code:int = 2; code <= 22; code++)
+            {
+               var numbers:Array = REASONS.filter(function(reason:Array, ... rest):Boolean { return reason[0] == code && reason[1] != null; });
+               tell(["S1;N;" + code + ";0;0"].concat(numbers.length != 0 ? [numbers[0][1]] : []));
+               misses = misses.concat(overlaps(language + ", list, refused " + code));
+            }
             // The preset offer's three first buttons beside Switch and enter: Queue (Play that would
             // queue), Enter anyway, Exit (a full room's Queue, gear over its max).
             var offers:Array = [["st_srp_rooms_queue", "S1;O;1002;2;2;10;15;10;1", null],
@@ -555,24 +612,44 @@ package
                {
                   var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
                   b.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+                  // with bots, as it opens
                   misses = misses.concat(overlaps(language + ", create"));
-                  // a tick for each mode of the pool, in RoomsCreate.MODE_ORDER (named by its mode),
-                  // before the pool's tiles (named by their levels)
-                  var ticks:Array = [];
-                  findRows(win, ticks);
+                  pressNamed("bots:6");
+                  misses = misses.concat(overlaps(language + ", create, 6 vs 6"));
+                  // its versions' list lies over the rows above it: only what it cuts, and its own rows
+                  pressNamed("versions:open");
+                  misses = misses.concat(overlaps(language + ", create, versions").filter(function(text:String, ... rest):Boolean
+                  {
+                     return text.indexOf(" cut: ") >= 0 || text.indexOf("the middle of its box version") >= 0;
+                  }));
+                  pressNamed("versions:open");
+                  pressNamed("maps:none");
+                  misses = misses.concat(overlaps(language + ", create, no map"));
+                  pressNamed("modes:none");
+                  misses = misses.concat(overlaps(language + ", create, no mode"));
+                  pressNamed("modes:all");
+                  pressNamed("maps:all");
+                  for each(var refused:Array in REASONS)
+                  {
+                     tell(["S1;N;" + refused[0] + ";0;0"].concat(refused[1] != null ? [refused[1]] : []));
+                     misses = misses.concat(overlaps(language + ", create, refused " + refused[0]));
+                  }
+                  pressNamed("bots:0");
+                  misses = misses.concat(overlaps(language + ", create, no bots"));
+                  // a row for each mode of the pool, in Modes.tsv's order, all above the window's
+                  // foot (its Create button; the window here is as low as it gets, RoomsWindow.MIN_H)
+                  var ticks:Array = named(win, /^mode:/);
                   var modes:Array = [];
                   for each(var tick:* in ticks)
-                     modes.push(tick.name);
-                  if(modes.slice(0, 9).join() != "2,3,6,21,4,5,12,8,13")
-                     failures.push(language + ": the create window's mode ticks " + modes.join());
-                  // the nine of them above the window's foot (its Create button, in the same box; the
-                  // window here is as low as it gets, RoomsWindow.MIN_H)
+                     modes.push(tick.name.substr(5));
+                  if(modes.join() != "2,3,6,21,4,5,12,8,13")
+                     failures.push(language + ": the create window's modes " + modes.join());
                   var formButtons:Array = [];
                   walk(win,[],[],0,0,formButtons);
                   for each(var foot:* in formButtons)
-                     if(foot.label == say.st_srp_rooms_create && ticks.length >= 9 && (foot.parent != ticks[8].parent
-                        || ticks[8].y + ticks[8].getBounds(ticks[8]).bottom > foot.y))
-                        failures.push(language + ": the create window's last mode tick reaches its foot");
+                     if(foot.label == say.st_srp_rooms_create && (foot.parent != ticks[ticks.length - 1].parent
+                        || ticks[ticks.length - 1].y + ticks[ticks.length - 1].height > foot.y))
+                        failures.push(language + ": the create window's last mode reaches its foot");
                }
          }
          Loc.setData(HarnessText.DATA.english);
@@ -585,12 +662,12 @@ package
 
       // The window told room `key`'s state: its cards, five members (the asker the first when it
       // is the owner, else the second, its kit or gear unfit by `fit`), the teams and `extra` rows.
-      // `cards`: its `C` rows (none: four on maps 61, 62, 63 and 184).
+      // `cards`: its `C` rows (none: four on maps 61, 62, 63 and 184); `code`: why its match did not start.
       private function tellRoom(key:int, pin:Boolean, owner:Boolean, phase:int, teams:String, fit:int, extra:Array,
-         cards:Array = null, members:int = 5) : void
+         cards:Array = null, members:int = 5, code:int = 0) : void
       {
          var size:int = members == 16 ? 8 : 10;
-         var names:Array = [["S1","R",key,15,pin ? 0 : 15,size,30,phase,754,owner ? 1 : 0,cards == null ? 5 : cards.length,members,key,pin ? 1 : 0,63,pin ? 1 : 2,0].join(";")];
+         var names:Array = [["S1","R",key,15,pin ? 0 : 15,size,30,phase,754,owner ? 1 : 0,cards == null ? 5 : cards.length,members,key,pin ? 1 : 0,63,pin ? 1 : 2,code].join(";")];
          names = names.concat(cards != null ? cards : ["C;0;61;2;1","C;1;62;1;0","C;2;63;0;0","C;3;184;0;0;18"]);
          for(var i:int = 0; i < members; i++)
          {
@@ -743,7 +820,7 @@ package
          findRows(win, rows);
          for each(var row:Sprite in rows)
             if(row.name == "1003")
-               row.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               row.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
          var members:Function = function(marks:Array):Array
          {
             var names:Array = ["S1;G;1003;5"];
@@ -864,6 +941,85 @@ package
          trace("ROOMS Play: " + said.join(", "));
       }
 
+      // The match settings' "Player vs Bots" (survarium.gsearch.MatchMakingSettings): its place, its
+      // text in every language, what a press opens after a last room of either kind, and who may not.
+      private function checkBotsLine() : void
+      {
+         var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+         var Info:Object = domain.getDefinition("survarium.controls.PlayerInfo");
+         var Loc:Object = domain.getDefinition("survarium.data.LocalizationData");
+         // Made and laid out before its texts come, as in the game.
+         Loc.setData(null);
+         var settings:* = new (domain.getDefinition("SrvTopMenuContainer") as Class)().matchSettings;
+         settings.dispatchEvent(new Event(Event.RENDER));
+         var line:* = settings.getChildByName("botsGame");
+         if(line == null)
+         {
+            failures.push("match settings: no Player vs Bots");
+            return;
+         }
+         var btn:* = line.checkBoxTrainingBattle;
+         var order:Array = [settings.pvpGame, line, settings.freeGame, settings.clanGame, settings.trainingGame];
+         for(var i:int = 1; i < order.length; i++)
+            if(order[i].y != int(order[i - 1].y + order[i - 1].sectionBack.height))
+               failures.push("match settings: line " + i + " at " + order[i].y + ", not under the one before it");
+         var said:Array = [];
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            Loc.setData(HarnessText.DATA[language]);
+            settings.updateBots();
+            btn.validateNow();
+            var field:TextField = btn.textField as TextField;
+            // The field is drawn narrower than it is, by its own scale (its button's undoes it).
+            var room:Number = field.width / field.scaleX - 4;
+            said.push(language + " " + btn.label + " " + Math.round(field.textWidth) + "/" + Math.round(room));
+            if(btn.label != String(HarnessText.DATA[language].st_srp_pvb_title).toUpperCase() || field.textWidth * (1 + FIT_MARGIN) > room)
+               failures.push("match settings, " + language + ": \"" + btn.label + "\" is not whole");
+         }
+         Loc.setData(HarnessText.DATA.english);
+         trace("ROOMS match settings: " + said.join(", "));
+         var ButtonEvent:Class = domain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
+         var press:Function = function():void
+         {
+            Object(win).show(false);
+            settings.updateBots();
+            btn.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         };
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         for each(var last:Array in [["players alone", "S1;F;1;8;1;0;30;;0042", 8], ["bots, 6 a side", "S1;F;1;8;1;0;30;;;6;0", 6]])
+         {
+            tell([last[1], "E;0;3"]);
+            press();
+            if(!win.visible)
+               failures.push("match settings: a press opens no rooms window");
+            createForm("Player vs Bots, last room of " + last[0], last[2], 0, "2 / 2", null);
+         }
+         Info.isInSquad = true;
+         Info.commander = false;
+         press();
+         trace("ROOMS match settings, a soldier: " + (btn.enabled ? "lit" : "greyed") + ", \"" + btn.data.name + "\"");
+         if(btn.enabled || win.visible || String(HarnessText.DATA.english.st_srp_rooms_code_17).indexOf(btn.data.name) != 0)
+            failures.push("match settings: Player vs Bots for a soldier");
+         Info.isInSquad = false;
+         Info.commander = true;
+         settings.updateBots();
+         if(!btn.enabled || btn.data.name != HarnessText.DATA.english.st_srp_pvb_hint)
+            failures.push("match settings: Player vs Bots greyed after the squad");
+         // Matches with bots off: no map of the list is theirs.
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;0", "1;117;2;1;4;0;0"]);
+         btn.enabled = true;
+         Object(win).show(false);
+         btn.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
+         trace("ROOMS match settings, bots off: " + (btn.enabled ? "lit" : "greyed") + ", \"" + btn.data.name + "\"");
+         if(btn.enabled || win.visible || btn.data.name != HarnessText.DATA.english.st_srp_pvb_off)
+            failures.push("match settings: Player vs Bots with bots off");
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         settings.updateBots();
+         if(!btn.enabled)
+            failures.push("match settings: Player vs Bots greyed after bots are on");
+         Object(win).show(true);
+      }
+
       // The list's rows (their sprites are named by their rooms' keys).
       private static function findRows(at:DisplayObject, rows:Array) : void
       {
@@ -897,12 +1053,17 @@ package
 
       // What `what` shows: every shown text's drawn extent (its alignment in its field, the margin
       // added), a single-line one cut at its field's end, and any two on one line that meet; every
-      // button's label cut (cutButtons).
+      // button's label cut (cutButtons); what is off its row (RowMeasure).
       private function overlaps(what:String) : Array
       {
          var texts:Array = [];
          walk(win,[],texts,0,0,[]);
-         var misses:Array = cutButtons(what);
+         if(rowMeasure == null)
+            rowMeasure = new RowMeasure(loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsLook") as Class);
+         var misses:Array = cutButtons(what).concat(rowMeasure.off(win).map(function(off:String, ... rest):String
+         {
+            return what + ": " + off;
+         }));
          var spans:Array = [];
          for each(var t:Object in texts)
          {
@@ -1103,7 +1264,7 @@ package
          findRows(win, rows);
          for each(var row:Sprite in rows)
             if(row.name == key)
-               row.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
+               row.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN));
       }
 
       // The window's button labelled `label` pressed.
@@ -1328,69 +1489,79 @@ package
          return true;
       }
 
-      // The texts of the row of the list whose name is `name`: its cells, drawn in the row's own
-      // sprite (the chosen room's name beside the list is not in one).
-      private static function rowOf(texts:Array, name:String) : Array
+      // The row of the list whose room is `name`: its cells' texts and its sprite's place in the
+      // window (the chosen room's name beside the list is in no row).
+      private static function rowOf(texts:Array, name:String) : Object
       {
-         var at:* = null;
          for each(var t:Object in texts)
          {
-            if(t.text == name && t.parent is Sprite && Sprite(t.parent).buttonMode)
-            {
-               at = t.parent;
-            }
+            if(t.text != name || !(t.parent is Sprite) || !Sprite(t.parent).buttonMode)
+               continue;
+            var cells:Array = [];
+            for each(var u:Object in texts)
+               if(u.parent == t.parent)
+                  cells.push(u.text);
+            return {"cells": cells, "y": t.y - t.field.y};
          }
-         var row:Array = [];
-         for each(var u:Object in texts)
-         {
-            if(at != null && u.parent == at)
-            {
-               row.push(u.text);
-            }
-         }
-         return row;
+         return null;
       }
 
-      // The list told `names`: the private room's row (`pinName`) without a max level, the
-      // open room's row (`openName`, max level 5) with one, and the chosen room's facts with a
-      // "Max level" when `factsMax`.
-      private function checkList(what:String, names:Array, pinName:String, pinMax:Boolean, openName:String,
-         openMax:Boolean, factsMax:Boolean) : void
+      // The list told `names`: each room of `parts` (its name to its part's text) under that
+      // part's head, the last head above it, and the chosen room's facts with a "Max level" when
+      // `factsMax`.
+      private function checkList(what:String, names:Array, parts:Object, factsMax:Boolean) : void
       {
          if(!tell(names))
          {
             return;
          }
+         var say:Object = HarnessText.DATA.english;
          var texts:Array = [];
          walk(win,[],texts,0,0,[]);
-         var all:Array = texts.map(function(t:Object, ... rest):String
+         var said:Array = [];
+         for(var name:String in parts)
          {
-            return t.text;
-         });
-         var hasMax:Function = function(row:Array):Boolean
-         {
-            return row[2] == "Any" || row[2] == "1";
-         };
-         var pinRow:Array = pinName != null ? rowOf(texts,pinName) : [];
-         var openRow:Array = rowOf(texts,openName);
-         trace("ROOMS " + what + ": private row [" + pinRow.join(", ") + "], open row [" + openRow.join(", ") + "], facts "
-            + (all.indexOf("Max level") >= 0 ? "with" : "without") + " Max level");
-         if(pinName != null && pinRow.length == 0)
-         {
-            failures.push(what + ": no row " + pinName);
+            var row:Object = rowOf(texts,name);
+            var head:Object = null;
+            for each(var t:Object in texts)
+               if([say.st_srp_rooms_part_open, say.st_srp_rooms_part_bots, say.st_srp_rooms_part_pin].indexOf(t.text) >= 0
+                  && row != null && t.y < row.y && (head == null || t.y > head.y))
+                  head = t;
+            said.push((head != null ? head.text : "no head") + " [" + (row != null ? row.cells.join(", ") : "no row") + "]");
+            if(head == null || head.text != say["st_srp_rooms_" + parts[name]])
+               failures.push(what + ": " + name + " under " + (head != null ? head.text : "no head"));
          }
-         if(pinName != null && hasMax(pinRow) != pinMax)
-         {
-            failures.push(what + ": private row's max level " + (pinMax ? "missing" : "shown"));
-         }
-         if(openRow.length == 0 || hasMax(openRow) != openMax)
-         {
-            failures.push(what + ": open row's max level " + (openMax ? "missing" : "shown"));
-         }
-         if((all.indexOf("Max level") >= 0) != factsMax)
+         var facts:Boolean = createText(say.st_srp_rooms_max) != null;
+         trace("ROOMS " + what + ": " + said.join(", ") + ", facts " + (facts ? "with" : "without") + " Max level");
+         if(facts != factsMax)
          {
             failures.push(what + ": the facts' Max level " + (factsMax ? "missing" : "shown"));
          }
+      }
+
+      // What a row says of a newcomer, by its last field (`to play`: how many would play if they came
+      // now): free places in the match, or the next match where it takes members and none of them
+      // now; a full room neither. A server without the field: its free places.
+      private function checkNewcomers() : void
+      {
+         var rows:Array = [["Mid", "8;3;2;905;61;2;Mid;13;13;;4", "4 open"], ["Next", "8;3;2;905;61;2;Next;13;13;;0", "joins next match"],
+            ["Full", "8;16;2;905;61;0;Full;0;0;;0", "0 open"], ["Old", "8;3;2;905;61;0;Old;13;5", "5 open"],
+            ["Alone", "8;2;2;905;61;2;Alone;8;8;10;8", "8 open"]];
+         tell(["S1;L;" + rows.length + ";0"].concat(rows.map(function(row:Array, i:int, ... rest):String
+         {
+            return (1001 + i) + ";2;15;" + row[1];
+         })));
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var said:Array = [];
+         for each(var want:Array in rows)
+         {
+            var row:Object = rowOf(texts, want[0]);
+            said.push(row != null ? row.cells.join(", ") : "no row");
+            if(row == null || row.cells.indexOf(want[2]) < 0)
+               failures.push("newcomers: " + want[0] + " without \"" + want[2] + "\"");
+         }
+         trace("ROOMS newcomers: [" + said.join("], [") + "]");
       }
 
       // The room's own view (the owner's of 2026-10-29): a vote card's mode tag as wide as its name,
@@ -1540,113 +1711,677 @@ package
                + ", middle 0x" + uint(now.middle).toString(16) + ", named " + now.named + ", mode " + now.moded + ")");
       }
 
-      // Only private rooms can be made: no public sliders, and Create
-      // needs exactly four PIN digits without disturbing input focus.
-      private function checkCreate() : void
+      // The create window laid out as the game's, after checkCardsAt: "Only"'s tip opens beside its
+      // button and inside the window, in every language.
+      private function checkCreateAt() : void
       {
-         tell(["S1;M;1;0", "0;61;1;0;1;0"]);
+         var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+         var Loc:Object = domain.getDefinition("survarium.data.LocalizationData");
+         var tips:Sprite = new Sprite();
+         domain.getDefinition("scaleform.clik.controls.ToolTip").tipContainer = tips;
+         addChild(tips);
+         Loc.setData(HarnessText.DATA.english);
+         Object(win).show(true);
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton(HarnessText.DATA.english.st_srp_rooms_new))
+            return;
+         win["layout"]();
+         var widest:int = 0;
+         for each(var language:String in HarnessText.LANGUAGES)
+         {
+            Loc.setData(HarnessText.DATA[language]);
+            // Drawn anew by a press on the choice it has.
+            pressNamed("bots:8");
+            var only:Sprite = named(win, /^only:4$/)[0];
+            var tip:* = Sprite(only.getChildAt(only.numChildren - 1)).getChildAt(0);
+            tip.showNow();
+            var button:Rectangle = only.getBounds(this);
+            var at:Rectangle = tips.numChildren == 1 ? tips.getChildAt(0).getBounds(this) : new Rectangle();
+            widest = Math.max(widest, at.width);
+            if(at.width < 20 || button.width < 20 || at.intersects(button) || !win.getBounds(this).containsRect(at))
+               failures.push("create, " + language + ": Only's tip at " + at + ", its button " + button);
+            tip.hideNow();
+         }
+         trace("ROOMS create: Only's tip beside its button, up to " + widest + " wide");
+         removeChild(tips);
+         Loc.setData(HarnessText.DATA.english);
+      }
+
+      // A press as the game may give it, with the window laid out as the game's: the button going down, then the click that
+      // ends it, each to the content or to the control there by then (the press may have drawn it anew). Ruffle gives both to
+      // the control, so the events are sent here.
+      private static const DELIVERIES:Array = [["content", "control"], ["content", "content"], ["control", "control"]];
+
+      // The names of what is drawn to be pressed; a room's row is named by its key.
+      private static const PRESSED:RegExp = /^((bots|modes?|only|onlyMap|versions?|maps?|weather|tile|scroll):|\d+$)/;
+
+      private function get content() : DisplayObjectContainer
+      {
+         return win.getChildAt(1) as DisplayObjectContainer;
+      }
+
+      private function pressAt(at:Point, delivery:Array) : void
+      {
+         sendMouse(delivery[0], at, [MouseEvent.MOUSE_DOWN]);
+         sendMouse(delivery[1], at, [MouseEvent.MOUSE_UP, MouseEvent.CLICK]);
+      }
+
+      private function sendMouse(receiver:String, at:Point, events:Array) : void
+      {
+         var to:DisplayObject = receiver == "control" ? controlAt(at) : null;
+         if(to == null)
+            to = content;
+         var here:Point = to.globalToLocal(at);
+         for each(var event:String in events)
+            to.dispatchEvent(new MouseEvent(event,true,false,here.x,here.y));
+      }
+
+      private function pressMiddle(name:String, delivery:Array) : void
+      {
+         var found:Array = named(win, new RegExp("^" + name + "$"));
+         if(found.length == 1)
+            pressAt(middle(found[0]), delivery);
+         else
+            failures.push("a press on " + name + ": " + found.length + " drawn");
+      }
+
+      private function middle(control:DisplayObject) : Point
+      {
+         var at:Rectangle = control.getBounds(stage);
+         return new Point(at.x + at.width / 2, at.y + at.height / 2);
+      }
+
+      // The window's named control drawn at a point of the stage, the last one there; a button of the game's hears the
+      // mouse from its first frame on.
+      private function controlAt(at:Point) : DisplayObject
+      {
+         var found:DisplayObject = null;
+         for each(var control:DisplayObject in named(win, PRESSED))
+            if(control.getBounds(stage).containsPoint(at) && showsAt(control, at))
+               found = control;
+         if(found != null && "label" in found)
+            Object(found).validateNow();
+         return found;
+      }
+
+      // Not a row of a scrolled box where its mask hides it.
+      private function showsAt(control:DisplayObject, at:Point) : Boolean
+      {
+         for(var up:DisplayObject = control; up != null && up != win; up = up.parent)
+            if(up.mask != null && !up.mask.getBounds(stage).containsPoint(at))
+               return false;
+         return true;
+      }
+
+      private function mapsCounted() : String
+      {
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         for each(var t:Object in texts)
+            if(String(t.text).indexOf("MAPS: ") == 0)
+               return String(t.text).substr(6);
+         return "none";
+      }
+
+      private function checkPresses() : void
+      {
+         pressEveryMap();
+         pressHiddenRows();
+         pressScrollBar();
+         pressVersions();
+         pressBesideVersions();
+         ownPresses("create");
+         pressListRoom();
+         pressButton("Back");
+         ownPresses("list");
+         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;8","C;1;117;1;0;4"]);
+         ownPresses("vote");
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         ownPresses("room");
+      }
+
+      // The create window anew, over these maps of the server's.
+      private function openCreate(pool:Array) : void
+      {
+         tell(["S1;M;" + pool.length + ";0;6.8;8;6.8;10"].concat(pool));
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton("Back") || !pressButton(HarnessText.DATA.english.st_srp_rooms_new))
+            failures.push("presses: the create window does not open");
+      }
+
+      // Each press acts once, whoever gets it: none of the maps, one picture alone, a weather, a map's name (out, then in),
+      // a map alone, a mode (out, then in).
+      private function pressEveryMap() : void
+      {
+         var pool:Array = [];
+         for each(var level:int in [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 25, 26, 29, 31, 32])
+            for each(var weather:int in [1, 3, 2])
+               pool.push([pool.length, 60 + pool.length, level, weather, 4, 0, 1].join(";"));
+         openCreate(pool);
+         for each(var delivery:Array in DELIVERIES)
+            pressSteps(delivery, [["maps:none", "0 / 48"], ["tile:2_3", "1 / 48"], ["tile:2_3", "0 / 48"], ["tile:2_3", "1 / 48"],
+               ["weather:1", "17 / 48"], ["map:2", "15 / 48"], ["map:2", "18 / 48"], ["onlyMap:3", "3 / 48"], ["map:3", "0 / 48"],
+               ["onlyMap:3", "3 / 48"], ["mode:4", "0 / 0"], ["mode:4", "3 / 48"], ["maps:all", "48 / 48"]]);
+      }
+
+      // Presses each [name, the maps counted after it]; `before` each one, when given, the control it follows on.
+      private function pressSteps(delivery:Array, steps:Array, before:String = null) : void
+      {
+         var got:Array = [];
+         for each(var step:Array in steps)
+         {
+            if(before != null)
+               pressMiddle(before, delivery);
+            pressMiddle(step[0], delivery);
+            var counted:String = mapsCounted();
+            got.push(step[0] + " " + counted);
+            if(counted != step[1])
+               failures.push("a press given to the " + delivery.join(", its click to the ") + ": " + step[0] + " leaves " + counted + ", not " + step[1]);
+         }
+         trace("ROOMS presses, down to the " + delivery[0] + ", the click to the " + delivery[1] + ": " + got.join(", "));
+      }
+
+      // Scrolled row by row: a weather's head takes its own press, not a picture hidden behind it; the foot's strip and
+      // the header none for a hidden row.
+      private function pressHiddenRows() : void
+      {
+         pressNamed("maps:none");
+         var over:int = 0;
+         var strayed:Array = [];
+         for(var turn:int = 0; turn < 12; turn++)
+         {
+            for each(var head:String in ["weather:1", "weather:2"])
+            {
+               var at:Point = middle(named(win, new RegExp("^" + head + "$"))[0]);
+               for each(var row:DisplayObject in named(win, /^(tile|map|onlyMap):/))
+                  if(row.getBounds(stage).containsPoint(at))
+                     over++;
+               pressAt(at, DELIVERIES[0]);
+               var on:String = mapsCounted();
+               pressAt(at, DELIVERIES[0]);
+               if(on != "16 / 48" || mapsCounted() != "0 / 48")
+                  strayed.push(head + " after " + turn + " turns: " + on + ", " + mapsCounted());
+            }
+            for each(var hidden:DisplayObject in named(win, /^(tile|map|onlyMap):/))
+            {
+               var where:Point = middle(hidden);
+               if(hidden.stage == null || controlAt(where) != null || !win.getBounds(stage).containsPoint(where) || onButton(where))
+                  continue;
+               over++;
+               pressAt(where, DELIVERIES[1]);
+               if(mapsCounted() != "0 / 48")
+               {
+                  strayed.push(hidden.name + " hidden after " + turn + " turns: " + mapsCounted());
+                  pressNamed("maps:none");
+               }
+            }
+            win.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,-1));
+         }
+         trace("ROOMS presses over " + over + " hidden rows: " + (strayed.length == 0 ? "none taken by them" : strayed.slice(0, 4).join("; ")));
+         if(over < 20 || strayed.length != 0)
+            failures.push("a scrolled-out row: " + over + " pressed over, " + strayed.length + " taken: " + strayed.slice(0, 4).join("; "));
+      }
+
+      private function onButton(at:Point) : Boolean
+      {
          var buttons:Array = [];
          walk(win,[],[],0,0,buttons);
-         var press:* = null;
-         for each(var b:* in buttons)
-         {
-            if(b.label == "Private room")
+         return buttons.some(function(b:DisplayObject, ... rest):Boolean { return b.getBounds(stage).containsPoint(at); });
+      }
+
+      // The bar's thumb, dragged from a press the content got, let go anywhere.
+      private function pressScrollBar() : void
+      {
+         var before:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         sendMouse("content", middle(named(win, /^scroll:thumb$/)[0]), [MouseEvent.MOUSE_DOWN]);
+         var dragged:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true));
+         var after:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         trace("ROOMS presses, the scroll bar: " + (dragged ? "dragged" : "not dragged") + (after ? ", never let go" : ""));
+         if(before || !dragged || after)
+            failures.push("the scroll bar's thumb: listened before " + before + ", dragged " + dragged + ", after " + after);
+      }
+
+      // The versions' list opened and one chosen: its box names it, the list is gone and no map is touched.
+      private function pressVersions() : void
+      {
+         openCreate(["0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         var chosen:Array = [];
+         for each(var delivery:Array in DELIVERIES)
+            for each(var version:Array in [["version:9", "FFA: Racket"], ["version:0", HarnessText.DATA.english.st_srp_rooms_version_any]])
             {
-               press = b;
+               pressMiddle("versions:open", delivery);
+               var open:int = named(win, /^version:/).length;
+               pressMiddle(version[0], delivery);
+               var shown:Array = [];
+               walk(named(win, /^versions:open$/)[0], [], shown, 0);
+               chosen.push(shown[0].text);
+               if(open != 9 || shown[0].text != version[1] || named(win, /^version:/).length != 0 || mapsCounted() != "2 / 2")
+                  failures.push("a press on " + version[0] + " given to the " + delivery.join() + ": " + open + " listed, then \"" + shown[0].text
+                     + "\", " + named(win, /^version:/).length + " still listed, maps " + mapsCounted());
             }
-         }
-         if(press == null)
+         trace("ROOMS presses, a version: " + chosen.join(", "));
+      }
+
+      // Beside the open list a press closes it and is still the press of what it is on.
+      private function pressBesideVersions() : void
+      {
+         for each(var delivery:Array in DELIVERIES)
          {
-            failures.push("create: no New room button");
+            pressSteps(delivery, [["tile:1_1", "1 / 2"], ["maps:all", "2 / 2"], ["weather:1", "0 / 2"], ["maps:all", "2 / 2"],
+               ["maps:none", "0 / 2"], ["map:2", "1 / 2"], ["maps:all", "2 / 2"]], "versions:open");
+            if(named(win, /^version:/).length != 0)
+               failures.push("a press beside the open versions, given to the " + delivery.join() + ", leaves them open");
+         }
+      }
+
+      // A room of the list, chosen by one press, joined by two: without its PIN that is refused in words.
+      private function pressListRoom() : void
+      {
+         for each(var delivery:Array in DELIVERIES)
+         {
+            pressButton("Back");
+            tell(["S1;L;1;0", "1001;15;0;8;1;0;0;61;1;Alice;0;0;0;0"]);
+            var joins:Array = [];
+            for(var press:int = 0; press < 2; press++)
+            {
+               pressMiddle("1001", delivery);
+               joins.push(createText(HarnessText.DATA.english.st_srp_rooms_pin_4_digits) != null);
+            }
+            trace("ROOMS presses, a room of the list, given to the " + delivery.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
+            if(joins[0] || !joins[1])
+               failures.push("a room of the list pressed, given to the " + delivery.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
+            // Out of the create window again the list asks for no PIN.
+            pressButton(HarnessText.DATA.english.st_srp_rooms_new);
+         }
+      }
+
+      // A control that hears the mouse by itself is made past the one place for it (survarium.rooms.Presses): none does but
+      // the game's own buttons and tips.
+      private function ownPresses(view:String) : void
+      {
+         var own:Array = [];
+         var ToolTip:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.controls.ToolTip") as Class;
+         var look:Function = function(at:DisplayObjectContainer):void
+         {
+            for(var i:int = 0; i < at.numChildren; i++)
+            {
+               var part:DisplayObject = at.getChildAt(i);
+               if("label" in part || part is ToolTip)
+                  continue;
+               if(part.hasEventListener(MouseEvent.MOUSE_DOWN) || part.hasEventListener(MouseEvent.CLICK))
+                  own.push(part.name);
+               if(part is DisplayObjectContainer)
+                  look(DisplayObjectContainer(part));
+            }
+         };
+         look(content);
+         if(own.length != 0)
+            failures.push(view + ": controls with a press of their own: " + own.join(", "));
+      }
+
+      // The room window as a player with no last room opens it, and what each choice does.
+      private function checkCreate() : void
+      {
+         // Blackout on level 1 (the bots play it), Team Deathmatch on level 2 in the evening (they do not).
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;219;1;1;6;0;1", "1;120;2;3;4;0;0"]);
+         if(!pressButton(HarnessText.DATA.english.st_srp_rooms_new))
             return;
-         }
-         try
-         {
-            var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
-            press.dispatchEvent(new ButtonEvent(ButtonEvent["CLICK"]));
-         }
-         catch(err:Error)
-         {
-            failures.push("create: New room: " + err.message);
-            return;
-         }
-         createShows("create, empty PIN",false);
-         typePin("1");
-         createShows("create, short PIN",false);
+         // With bots at the server's first size: ready to be made, no PIN needed.
+         createForm("create, as it opens", 8, 2, "1 / 1", null);
+         pressNamed("bots:6");
+         createForm("create, 6 vs 6", 6, 2, "1 / 1", null);
+         typePin("12");
+         createForm("create, with bots, a short PIN", 6, 2, "1 / 1", "st_srp_rooms_pin_4_digits");
          typePin("1234");
-         createShows("create, PIN typed",true);
+         createForm("create, with bots, a PIN", 6, 2, "1 / 1", null);
+         // Players alone: every mode and map, a PIN needed.
+         pressNamed("bots:0");
+         createForm("create, no bots, a PIN", 0, 0, "2 / 2", null);
          typePin("");
-         createShows("create, PIN cleared",false);
+         createForm("create, no bots, no PIN", 0, 0, "2 / 2", "st_srp_rooms_need_pin");
+         typePin("1234");
+         // "Only" a mode: the maps it is not played on are greyed; the mode off again: none left.
+         pressNamed("only:4");
+         createForm("create, only Team Deathmatch", 0, 1, "1 / 1", null);
+         pressNamed("mode:4");
+         createForm("create, no mode", 0, 2, "0 / 0", "st_srp_rooms_need_mode");
+         pressNamed("modes:all");
+         createForm("create, every mode", 0, 0, "2 / 2", null);
+         // The maps: one picture, a map's whole row, a weather's column, all of them.
+         pressNamed("tile:1_1");
+         createForm("create, a picture out", 0, 0, "1 / 2", null);
+         pressNamed("map:2");
+         createForm("create, no map", 0, 0, "0 / 2", "st_srp_rooms_need_map");
+         pressNamed("weather:3");
+         createForm("create, the evenings", 0, 0, "1 / 2", null);
+         pressNamed("weather:3");
+         createForm("create, no evening", 0, 0, "0 / 2", "st_srp_rooms_need_map");
+         pressNamed("maps:all");
+         createForm("create, every map", 0, 0, "2 / 2", null);
          Object(win).show(false);
          if(stage.focus != null && win.contains(stage.focus))
             failures.push("hidden room still owns text focus");
          Object(win).show(true);
-         trace("ROOMS PIN focus released before removal, restored after redraw, released on hide");
-         checkCreateBots();
+         checkVersions();
+         checkLastRoom();
+         checkReasons();
+         checkServerRows();
       }
 
-      // A private room with bots (the owner's of 2026-11-05): "With bots" always there; turned
-      // on, the modes and maps the bots play none of are unticked, greyed and out of the pool's
-      // count, and its team sizes are shown under it (the owner's of 2026-11-29: 10 v 10 too);
-      // turned off, they are back to choose, still unticked, and no size is shown.
-      private function checkCreateBots() : void
+      // What each reason of the server's says, with the numbers its rows carry (server_rows.tsv).
+      private static const SERVER_REASONS:Object = {
+         "18": "The most bot matches at a time are already running (5/5), try again in a minute",
+         "19": "Bots cannot play this map now. Pick another.",
+         "20": "Inactive in a bot match. New room with bots in 4:05.",
+         "21": "The match could not be made. Try again.",
+         "22": "Can play now: 1, needed: 2."
+      };
+
+      // The rows the server writes itself (server_rows.tsv: a test of survarium holds the file to them), read by
+      // the window: the pool's sizes and how many play a free-for-all; the last
+      // room's bots and version; why no match started, beside Create and in the room, whose cards and
+      // members are read past the reason's numbers; whom a match in the list takes.
+      private function checkServerRows() : void
       {
-         if(createText("With bots") == null)
-            failures.push("create: no With bots with no bots' map");
-         tell(["S1;M;2;0;6.8.10;8", "0;219;1;1;6;0;1", "1;120;2;1;4;0;0"]);
-         var toggle:Object = createText("With bots");
-         if(toggle == null)
+         var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
+         var Loc:Object = domain.getDefinition("survarium.data.LocalizationData");
+         var Text:Object = domain.getDefinition("survarium.rooms.RoomsText");
+         var say:Object = HarnessText.DATA.english;
+         var rows:Object = ServerRows.ROWS;
+         var opened:Function = function(form:String):void
          {
-            failures.push("create: no With bots for a bots' map");
-            return;
+            Win.take(rows["out.0"]);
+            tell(["S1;L;0;0"]);
+            Win.take(rows[form]);
+            pressButton(say.st_srp_rooms_new);
+         };
+         Win.take(rows["pool"]);
+         tell(["S1;F;0;8;1;0;30;;;0;0", "E;0;31"]);
+         tell(["S1;L;0;0"]);
+         pressButton(say.st_srp_rooms_new);
+         createForm("server's rows, no last room", 8, 1, "2 / 2", null);
+         var sizes:Array = named(win, /^bots:/).map(function(box:Sprite, ... rest):String { return box.name; });
+         if(sizes.join() != "bots:0,bots:6,bots:8" || createText("10 players") == null)
+            failures.push("server's rows: the pool's sizes read as " + sizes.join() + ", a free-for-all's 10 players " + (createText("10 players") != null));
+         pressButton("Back");
+         opened("form.bots");
+         createForm("server's rows, last room with bots", 6, 1, "1 / 2", null);
+         var version:Array = [];
+         walk(named(win, /^versions:open$/)[0], [], version, 0);
+         if(pinField().text != "0042" || version[0].text != Text.modeName(18))
+            failures.push("server's rows, last room with bots: PIN " + pinField().text + ", version " + version[0].text);
+         pressButton("Back");
+         opened("form.players");
+         createForm("server's rows, last room of players alone", 0, 0, "2 / 2", "st_srp_rooms_need_pin");
+         pressButton("Back");
+         // Nothing missing: a reason is said beside Create.
+         opened("form.bots");
+         var said:Array = [];
+         for(var code:int = 18; code <= 22; code++)
+         {
+            Win.take(rows["out." + code]);
+            var out:Boolean = createText(SERVER_REASONS[code]) != null;
+            Win.take(rows["in.0"]);
+            Win.take(rows["in." + code]);
+            var cards:Array = [];
+            voteCards(win, cards);
+            var inside:Boolean = createText(SERVER_REASONS[code]) != null;
+            var members:Boolean = createText("Bob") != null && createText("Carol") != null;
+            said.push(code + (out ? " said" : " not said") + " beside Create," + (inside ? " said" : " not said") + " in the room, " + cards.length + " cards");
+            if(!out || !inside || cards.length != 4 || !members)
+               failures.push("server's rows, reason " + said[said.length - 1] + (members ? "" : ", no Bob or Carol"));
+            Win.take(rows["out.0"]);
+            tell(["S1;L;0;0"]);
+            pressButton(say.st_srp_rooms_new);
+            // Its numbers, in every language.
+            var numbers:Array = rows["out." + code].length > 1 ? String(rows["out." + code][1].nickname).split(";") : ["X", "0", "0"];
+            for each(var language:String in HarnessText.LANGUAGES)
+            {
+               Loc.setData(HarnessText.DATA[language]);
+               var text:String = Text.codeText(code, int(numbers[1]), int(numbers[2]));
+               if(text.length < 5 || text.indexOf("#") >= 0 || text.indexOf("%") >= 0 || language != "english" && text == SERVER_REASONS[code])
+                  failures.push("reason " + code + ", " + language + ": \"" + text + "\"");
+            }
+            Loc.setData(say);
          }
-         createGreyed("create, without bots", 0, "2 / 2");
-         toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-         // Team Deathmatch's row and level 2's map: the bots play neither.
-         createGreyed("create, with bots", 2, "1 / 1");
-         var blackout:Object = createText("Protective Device: blackout");
-         if(blackout == null || blackout.parent.alpha < 1)
-            failures.push("create, with bots: Blackout must be selectable");
-         var sizes:Array = ["6 vs 6", "8 vs 8", "10 vs 10"].filter(function(s:String, i:int, a:Array):Boolean
+         trace("ROOMS server's rows, reasons: " + said.join("; "));
+         pressButton("Back");
+         Win.take(rows["list"]);
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         var takes:Array = [rowOf(texts, "Alice"), rowOf(texts, "Dave")].map(function(row:Object, ... rest):String
          {
-            return createText(s) != null;
+            return row != null ? row.cells.join(", ") : "no row";
          });
-         if(sizes.length != 3)
-            failures.push("create, with bots: team sizes shown " + sizes.join(", "));
-         else
-            createText("10 vs 10").parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-         // With bots the PIN may stay empty (the owner's of 2026-12-07): Create on with none, off
-         // with a PIN of fewer than 4 digits, on with 4.
-         typePin("");
-         createShows("create, Blackout with bots, no PIN", true);
-         typePin("12");
-         createShows("create, with bots, short PIN", false);
-         typePin("1234");
-         createShows("create, with bots, PIN typed", true);
-         typePin("");
-         toggle = createText("With bots");
-         if(toggle != null)
-            toggle.parent.dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-         createGreyed("create, bots off again", 0, "1 / 2");
-         createShows("create, bots off again, no PIN", false);
-         if(createText("10 vs 10") != null)
-            failures.push("create, bots off again: team sizes still shown");
-         trace("ROOMS create with bots: toggle, unticked and greyed modes and maps, its team sizes");
-         checkPretypedPin();
+         trace("ROOMS server's rows, the list: [" + takes.join("], [") + "]");
+         if(takes[0].indexOf("4 open") < 0 || takes[1].indexOf("joins next match") < 0)
+            failures.push("server's rows, the list: " + takes.join("; "));
       }
 
-      // The last room's PIN pretyped (the owner's of 2026-11-19): the form's last field in the
-      // field, Create on; a press on the field puts the caret after its digits. A form without
-      // one (a server of before): the field empty.
-      private function checkPretypedPin() : void
+      // Why no room or no match was made is told once: said beside Create, or in the room, and still
+      // there at the next states; gone once the room starts its match.
+      private function checkReasons() : void
       {
-         tell(["S1;F;1;8;1;0;30;;0042", "E;0;3"]);
-         if(!pressButton("Back") || !pressButton("Private room"))
+         var shows:Function = function(what:String, text:String, want:Boolean):void
+         {
+            if((createText(text) != null) != want)
+               failures.push(what + (want ? ": does not say \"" : ": still says \"") + text + "\"");
+         };
+         var pause:String = "Inactive in a bot match. New room with bots in 4:05.";
+         var limit:String = "The most bot matches at a time are already running (5/5), try again in a minute";
+         tell(["S1;M;1;0;6.8;8;6.8;10", "0;61;1;1;8;0;1"]);
+         tell(["S1;N;0;0;0"]);
+         if(!pressButton("Back") || !pressButton(HarnessText.DATA.english.st_srp_rooms_new))
             return;
+         tell(["S1;N;20;0;0", "X;245;0"]);
+         shows("create refused", pause, true);
+         tell(["S1;N;0;0;0"]);
+         shows("create refused, the next state", pause, true);
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         shows("in a room made after it", pause, false);
+         tellRoom(1001, true, true, 0, "01010", 0, ["X;5;5"], null, 5, 18);
+         shows("a match not started", limit, true);
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         shows("a match not started, the next state", limit, true);
+         tellRoom(1001, true, true, 2, "01010", 0, []);
+         shows("the match started", limit, false);
+         // An open room tries again after its countdown: told in its vote.
+         tellRoom(1003, false, false, 3, null, 0, ["X;5;5"], null, 5, 18);
+         shows("an open room's match not started, its vote", limit, true);
+         tell(["S1;N;0;0;0"]);
+         shows("out of the room", limit, false);
+         trace("ROOMS reasons: beside Create and in the room, kept over the next state");
+      }
+
+      // What the window asks the server for (the test copy records its ExternalInterface calls):
+      // Create the room as chosen, Play now its Start too, once, when the room is there; none for a
+      // room refused, or for one made by Create after it.
+      private function checkAsks() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
+         // The create a test of survarium reads as this room.
+         var room:String = "find_players " + ServerRows.ROWS["create"][0].nickname;
+         var start:String = "request_players_range " + loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsWire").START + " 1";
+         Object(win).show(true);
+         // Opened before the server's pool is in: nothing to choose yet, then as any first room.
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton(say.st_srp_rooms_new))
+            return;
+         createForm("create, no pool yet", 0, 0, "0 / 0", "st_srp_pvb_checking");
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         createForm("create, opened before the pool", 8, 0, "2 / 2", null);
+         if(!pressButton("Back"))
+            return;
+         for each(var step:Array in [["Create", say.st_srp_rooms_create, false, [room]], ["Play now", say.st_srp_rooms_play_now, false, [room, start]],
+            ["Play now, refused", say.st_srp_rooms_play_now, true, [room]], ["Create after it", say.st_srp_rooms_create, false, [room]]])
+         {
+            tell(["S1;N;0;0;0"]);
+            tell(["S1;L;0;0"]);
+            if(!pressButton(say.st_srp_rooms_new))
+               return;
+            // One mode of the two, in one version.
+            pressNamed("only:8");
+            pressNamed("versions:open");
+            pressNamed("version:20");
+            asked.length = 0;
+            pressButton(step[1]);
+            // The room's state comes again and again while it waits.
+            tell(step[2] ? ["S1;N;6;0;0"] : ["S1;N;0;0;0"]);
+            for(var again:int = 0; again < 2; again++)
+               tellRoom(1001, true, true, 0, "01010", 0, ["B"]);
+            var said:Array = asked.filter(function(call:String, ... rest):Boolean
+            {
+               return call.indexOf("find_players") == 0 || call == start;
+            });
+            trace("ROOMS " + step[0] + " asks: " + said.join(", "));
+            if(said.join() != step[3].join())
+               failures.push(step[0] + " asks \"" + said.join() + "\", not \"" + step[3].join() + "\"");
+         }
+         // A vote and the owner's move of a member: asked once a press.
+         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;8","C;1;117;1;0;4"]);
+         var cards:Array = [];
+         voteCards(win, cards);
+         askedOnce(asked, "a vote", cards[1], wire("VOTE") + 1, wire("VOTE") + 2);
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         askedOnce(asked, "a member's move", named(win, /^»0$/)[0], wire("MOVE"), wire("MOVE") + wire("MEMBERS_MAX") * wire("KICK_CHECKS"));
+         checkStays();
+      }
+
+      // One whole press on `control` asks the server once for a start from `least` to `most`.
+      private function askedOnce(asked:Array, what:String, control:DisplayObject, least:int, most:int) : void
+      {
+         asked.length = 0;
+         if(control != null)
+            for each(var event:String in [MouseEvent.MOUSE_DOWN, MouseEvent.MOUSE_UP, MouseEvent.CLICK])
+               control.dispatchEvent(new MouseEvent(event));
+         var said:Array = asked.filter(function(call:String, ... rest):Boolean
+         {
+            var start:int = int(call.split(" ")[1]);
+            return start >= least && start < most;
+         });
+         trace("ROOMS " + what + " asks: " + said.join(", "));
+         if(said.length != 1)
+            failures.push(what + " asks " + said.length + " times: " + said.join(", "));
+      }
+
+      // New room, or the match settings' line, pressed in a room or in the queue of one takes nothing away before Create or Play
+      // now: nothing is asked but how things stand, and the window stays through the next states. A
+      // create refused in a room is over: a room made by hand later is not started for it.
+      private function checkStays() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         var fromList:Function = function():void
+         {
+            pressButton(say.st_srp_rooms_new);
+         };
+         stays("New room in a room", function():void { tellRoom(1001, true, true, 0, "01010", 0, []); }, function():void
+         {
+            pressNamed("allRooms");
+            fromList();
+         });
+         stays("New room in a queue", function():void { tell(["S1;N;0;1003;2"]); }, function():void
+         {
+            tell(["S1;L;0;0"]);
+            fromList();
+         });
+         var line:Function = function():void
+         {
+            Object(win).newRoomWithBots();
+         };
+         stays("Player vs Bots in a room", function():void { tellRoom(1001, true, true, 0, "01010", 0, []); }, line);
+         stays("Player vs Bots in an open room", function():void { tellRoom(1003, false, false, 0, null, 0, []); }, line);
+         stays("Player vs Bots in a queue", function():void { tell(["S1;N;0;1003;2"]); }, line);
+         var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         pressNamed("allRooms");
+         fromList();
+         pressButton(say.st_srp_rooms_play_now);
+         tellRoom(1001, true, true, 0, "01010", 0, [], null, 5, 5);
+         asked.length = 0;
+         tellRoom(1002, true, true, 0, "01010", 0, ["B"]);
+         if(asked.join().indexOf("request_players_range " + wire("START")) >= 0)
+            failures.push("a create refused in a room starts the next room's match");
+         tell(["S1;N;0;0;0"]);
+      }
+
+      private function wire(name:String) : int
+      {
+         return loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsWire")[name];
+      }
+
+      private function stays(what:String, where:Function, open:Function) : void
+      {
+         var asked:Array = loader.contentLoaderInfo.applicationDomain.getDefinition("HarnessExternal").calls;
+         tell(["S1;N;0;0;0"]);
+         where();
+         asked.length = 0;
+         open();
+         where();
+         where();
+         var looks:Array = ["sound_play "];
+         for each(var name:String in ["STATE", "LIST", "POOL", "SETTINGS", "FRIEND_ROOMS"])
+            looks.push("request_players_range " + wire(name) + " ");
+         var said:Array = asked.filter(function(call:String, ... rest):Boolean
+         {
+            return !looks.some(function(look:String, ... more):Boolean { return call.indexOf(look) == 0; });
+         });
+         trace("ROOMS " + what + ": asks " + asked.join(", "));
+         if(said.length != 0 || named(win, /^bots:8$/).length != 1)
+            failures.push(what + ": asks " + said.join() + ", " + named(win, /^bots:8$/).length + " window");
+         tell(["S1;N;0;0;0"]);
+      }
+
+      // A free-for-all's version, with bots only: a list of its own, any first; the one chosen stays
+      // through the choices round it.
+      private function checkVersions() : void
+      {
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         var shown:Function = function():String
+         {
+            var box:Array = named(win, /^versions:open$/);
+            if(box.length != 1)
+               return null;
+            var texts:Array = [];
+            walk(box[0], [], texts, 0);
+            return texts[0].text;
+         };
+         if(shown() != null)
+            failures.push("create, no bots: a free-for-all's version is asked");
+         pressNamed("bots:8");
+         var first:String = shown();
+         pressNamed("versions:open");
+         var all:Array = [];
+         for each(var row:Sprite in named(win, /^version:/))
+            all.push(row.name.substr(8));
+         pressNamed("version:20");
+         pressNamed("bots:6");
+         var chosen:String = shown();
+         trace("ROOMS create, free-for-all versions " + all.join() + ": " + first + ", then " + chosen);
+         // One roulette of the three, 16 as the server keeps it.
+         if(first != "Any" || all.sort(Array.NUMERIC).join() != "0,8,9,10,11,16,18,19,20"
+            || chosen != loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsText").modeName(20))
+            failures.push("create: free-for-all versions " + all.join() + ", " + first + ", then " + chosen);
+         if(named(win, /^version:/).length != 0)
+            failures.push("create: the versions' list stays open");
+         // No map of the pool has it: the server refuses the pool, and the window says why.
+         tell(["S1;N;8;0;0"]);
+         if(createText(HarnessText.DATA.english.st_srp_rooms_version_no_map) == null)
+            failures.push("create: a version no chosen map has is refused without a word");
+      }
+
+      // The window opened as the player's last room (`S1;F`): its PIN pretyped, a press on the field
+      // putting the caret after its digits; its bots and its free-for-all's version. A server
+      // without these two fields: a room of players alone. No last room: with bots.
+      private function checkLastRoom() : void
+      {
+         openedAs("last room, players alone", "S1;F;1;8;1;0;30;;0042", 0, "0042", null);
          var field:TextField = pinField();
-         if(field == null || field.text != "0042")
-            failures.push("create: PIN not pretyped (" + (field != null ? field.text : "no field") + ")");
-         createShows("create, PIN pretyped",true);
          if(field != null)
          {
             field.setSelection(0,0);
@@ -1655,36 +2390,106 @@ package
             if(field.selectionBeginIndex != 4 || field.selectionEndIndex != 4)
                failures.push("create: a press on the PIN puts the caret at " + field.selectionBeginIndex + ", not after its digits");
          }
-         tell(["S1;F;1;8;1;0;30;", "E;0;3"]);
-         if(!pressButton("Back") || !pressButton("Private room"))
-            return;
-         field = pinField();
-         if(field == null || field.text != "")
-            failures.push("create: a form without a PIN typed " + (field != null ? field.text : "no field"));
-         createShows("create, no PIN kept",false);
-         trace("ROOMS create: last PIN pretyped, caret after it on a press, empty without one");
-         // A map only an open room's card shows (checkShownOnly): no tile, out of the pool's count.
+         openedAs("last room, players alone, no PIN kept", "S1;F;1;8;1;0;30;", 0, "", "st_srp_rooms_need_pin");
+         openedAs("last room, with bots", "S1;F;1;8;1;0;30;;;6;20", 6, "", null);
+         openedAs("last room, a size no longer offered", "S1;F;1;8;1;0;30;;;10;0", 8, "", null);
+         openedAs("no last room", "S1;F;0;8;1;0;30;", 8, "", null);
+         // Matches with bots off: no map of theirs, so no size to choose, whatever the last room was.
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;0", "1;117;2;1;4;0;0"]);
+         openedAs("last room, with bots, now off", "S1;F;1;8;1;0;30;;0042;6;0", 0, "0042", null);
+         if(named(win, /^bots:/).length != 1)
+            failures.push("create, bots off: " + named(win, /^bots:/).length + " choices of bots, not 1");
+         // A map only an open room's card shows (checkShownOnly): no row, out of the maps' count.
          tell(["S1;M;3;0", "0;61;1;1;2;0;0;1", "1;117;2;1;4;0;0;1", "2;43;16;1;8;0;0;0"]);
-         createGreyed("create, a map only shown", 0, "2 / 2");
-         if(createText("Military Warehouses") != null)
-            failures.push("create: a map only shown has a tile");
-         trace("ROOMS create: a map only shown has no tile");
-         // Military Warehouses offered (the server's since 2026-11-27: a private room plays its
-         // free-for-all plain, the owner: "fine for pub lobbies, not for private ones"): its tile,
-         // in the pool's count.
+         if(named(win, /^map:/).length != 2)
+            failures.push("create: a map only shown has a row");
+         // The same map offered (the server's since 2026-11-27: a private room plays its
+         // free-for-all plain): its row.
          tell(["S1;M;3;0", "0;61;1;1;2;0;0;1", "1;117;2;1;4;0;0;1", "2;43;16;1;8;0;0;1"]);
+         if(named(win, /^map:/).length != 3 || createText("Military Warehouses") == null)
+            failures.push("create: Military Warehouses offered has no row");
+      }
+
+      private function openedAs(what:String, form:String, bots:int, pin:String, missing:String) : void
+      {
+         tell([form, "E;0;3"]);
+         if(!pressButton("Back") || !pressButton(HarnessText.DATA.english.st_srp_rooms_new))
+            return;
+         createForm(what, bots, 0, "2 / 2", missing);
+         var field:TextField = pinField();
+         if(field == null || field.text != pin)
+            failures.push(what + ": PIN \"" + (field != null ? field.text : "no field") + "\", not \"" + pin + "\"");
+      }
+
+      // The room window as drawn: the bots' size chosen (0: none), `greyed` lines (a mode, a map), the
+      // maps' count, and what the room still needs (a text's key, null for nothing: Create lit, Play
+      // now too with bots).
+      private function createForm(what:String, bots:int, greyed:int, maps:String, missing:String) : void
+      {
          var texts:Array = [];
-         walk(win,[],texts,0,0,[]);
-         var tile:Boolean = false;
-         var counted:Boolean = false;
+         var buttons:Array = [];
+         walk(win,[],texts,0,0,buttons);
+         var chosen:Array = [];
+         for each(var box:Sprite in named(win, /^bots:/))
+         {
+            var label:Array = [];
+            walk(box, [], label, 0);
+            if(label[0].field.textColor == 0xFFFFFF)
+               chosen.push(box.name.substr(5));
+         }
+         var grey:int = 0;
+         var counted:String = "";
          for each(var t:Object in texts)
          {
-            tile = tile || String(t.text).indexOf("Military") == 0;
-            counted = counted || /: \d+ \/ 3$/.test(String(t.text));
+            if(t.parent.alpha < 1)
+               grey++;
+            if(String(t.text).indexOf("MAPS: ") == 0)
+               counted = String(t.text).substr(6);
          }
-         if(!tile || !counted)
-            failures.push("create: Military Warehouses offered: tile " + tile + ", in the pool's count " + counted);
-         trace("ROOMS create: Military Warehouses offered has its tile: " + (tile && counted ? "yes" : "no"));
+         var lit:Array = [];
+         for each(var b:* in buttons)
+            if(["Create", "Play now"].indexOf(b.label) >= 0)
+               lit.push(b.label + (b.enabled ? "" : " greyed"));
+         var want:Array = [];
+         for each(var button:String in bots != 0 ? ["Create", "Play now"] : ["Create"])
+            want.push(button + (missing != null ? " greyed" : ""));
+         trace("ROOMS " + what + ": bots " + chosen.join() + ", maps " + counted + ", " + grey + " greyed, " + lit.join(", "));
+         if(chosen.join() != String(bots))
+            failures.push(what + ": bots " + chosen.join() + ", not " + bots);
+         if(grey != greyed || counted != maps)
+            failures.push(what + ": " + grey + " greyed lines, not " + greyed + "; maps " + counted + ", not " + maps);
+         if(lit.join() != want.join())
+            failures.push(what + ": " + lit.join() + ", not " + want.join());
+         if(missing != null && createText(HarnessText.DATA.english[missing]) == null)
+            failures.push(what + ": does not say \"" + HarnessText.DATA.english[missing] + "\"");
+      }
+
+      // The window's drawn controls named so, in the order drawn.
+      private static function named(at:DisplayObjectContainer, name:RegExp) : Array
+      {
+         var found:Array = [];
+         for(var i:int = 0; i < at.numChildren; i++)
+         {
+            var child:DisplayObject = at.getChildAt(i);
+            if(name.test(child.name))
+               found.push(child);
+            else if(child is DisplayObjectContainer)
+               found = found.concat(named(DisplayObjectContainer(child), name));
+         }
+         return found;
+      }
+
+      // Presses the window's control of that name: a button of the game's, or a drawn one.
+      private function pressNamed(name:String) : void
+      {
+         var found:Array = named(win, new RegExp("^" + name + "$"));
+         if(found.length != 1)
+         {
+            failures.push("create: " + found.length + " controls " + name);
+            return;
+         }
+         var ButtonEvent:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("scaleform.clik.events.ButtonEvent") as Class;
+         found[0].dispatchEvent("label" in found[0] ? new ButtonEvent(ButtonEvent["CLICK"]) : new MouseEvent(MouseEvent.MOUSE_DOWN));
       }
 
       // Presses the window's button labelled `label`.
@@ -1749,6 +2554,12 @@ package
          return null;
       }
 
+      // Two teams of `size` each, in a language's words ("8 vs 8").
+      private static function teamSize(language:String, size:int) : String
+      {
+         return HarnessText.DATA[language].st_srp_pvb_team_size.replace("%1$s", size).replace("%2$s", size);
+      }
+
       // The create window's text `text`, if it shows it.
       private function createText(text:String) : Object
       {
@@ -1758,26 +2569,6 @@ package
             if(t.text == text)
                return t;
          return null;
-      }
-
-      // The create window shows `count` greyed lines (a mode, a map) and the pool's count `pool`.
-      private function createGreyed(what:String, count:int, pool:String) : void
-      {
-         var texts:Array = [];
-         walk(win,[],texts,0,0,[]);
-         var greyed:int = 0;
-         var counted:Boolean = false;
-         for each(var t:Object in texts)
-         {
-            if(t.parent != null && t.parent.alpha < 1)
-               greyed++;
-            if(String(t.text).indexOf(": " + pool) > 0)
-               counted = true;
-         }
-         if(greyed != count)
-            failures.push(what + ": " + greyed + " greyed lines, not " + count);
-         if(!counted)
-            failures.push(what + ": the pool does not count " + pool);
       }
 
       // The create window's PIN field (its one input) given `pin`, as typed.
@@ -1813,36 +2604,6 @@ package
             }
          }
          failures.push("create: no PIN field");
-      }
-
-      private function createShows(what:String, enabled:Boolean) : void
-      {
-         var texts:Array = [];
-         var buttons:Array = [];
-         walk(win,[],texts,0,0,buttons);
-         var all:Array = texts.map(function(t:Object, ... rest):String
-         {
-            return t.text;
-         });
-         var sliders:Array = ["TEAM SIZE","PLAYERS TO START","MAX LEVEL","TIME TO START"].filter(function(label:String, ... rest):Boolean
-         {
-            return all.indexOf(label) >= 0;
-         });
-         trace("ROOMS " + what + ": sliders [" + sliders.join(", ") + "]");
-         if(sliders.length != 0)
-         {
-            failures.push(what + ": sliders [" + sliders.join(", ") + "]");
-         }
-         var found:Boolean = false;
-         for each(var b:* in buttons)
-            if(b.label == "Create")
-            {
-               found = true;
-               if(b.enabled != enabled)
-                  failures.push(what + ": Create enabled=" + b.enabled);
-            }
-         if(!found)
-            failures.push(what + ": no Create button");
       }
 
       // The window told a state of room `key`; its buttons and texts read back: what it says of
@@ -1945,9 +2706,9 @@ package
          {
             failures.push(what + ": no info line");
          }
-         if((info.indexOf(" v ") >= 0) != sizes)
+         if((info.indexOf(teamSize("english", size)) >= 0) != sizes)
          {
-            failures.push(what + ": N v N " + (sizes ? "missing" : "shown"));
+            failures.push(what + ": its size " + (sizes ? "missing" : "shown"));
          }
          // Its marks: BOT with a `B` row, PIN with the head's `pin`.
          var bots:Boolean = extra != null && extra.indexOf("B") >= 0;

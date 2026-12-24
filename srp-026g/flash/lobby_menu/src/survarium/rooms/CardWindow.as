@@ -4,8 +4,6 @@ package survarium.rooms
    import flash.display.DisplayObjectContainer;
    import flash.display.Shape;
    import flash.display.Sprite;
-   import flash.events.Event;
-   import flash.events.MouseEvent;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.utils.getDefinitionByName;
@@ -15,9 +13,7 @@ package survarium.rooms
    // lobby window (LobbyWindow) and the faces' window (FaceWindow). A title over the cards in rows
    // (a shorter last row centred); a card is its picture over the whole card and its name in white
    // on a band of black at 0.62 along its bottom; the marked card framed gold (3 px), the others
-   // 1 px, as a vote card is. A press on a card is `pressed(card)`, the card's index: given to the
-   // card itself (its click) or to the window, which Scaleform does, and RoomsLook.route takes it
-   // to the card under it, as in the rooms window.
+   // 1 px, as a vote card is. A press on a card is `pressed(card)`, the card's index (Presses).
    //
    // Its button toggles it (`toggle`): opened in the middle of the lobby, a modal (Esc closes it,
    // Modals); `close` takes it down. One card window is open at a time: opening one closes the
@@ -36,10 +32,6 @@ package survarium.rooms
       // The card window its button opened (null: none).
       private static var _open:CardWindow;
 
-      private var _font:String;
-
-      private var _bold:Object;
-
       private var _cardW:int;
 
       private var _cardH:int;
@@ -48,7 +40,6 @@ package survarium.rooms
 
       private var _nameSize:int;
 
-      // Made again with the cards: its routes are theirs.
       private var _look:RoomsLook;
 
       private var _title:TextField;
@@ -66,13 +57,11 @@ package survarium.rooms
       {
          super();
          var font:TextFormat = gameFont();
-         this._font = font.font;
-         this._bold = font.bold;
+         this._look = new RoomsLook(this,this,font.font,font.bold);
          this._cardW = cardW;
          this._cardH = cardH;
          this._bandH = bandH;
          this._nameSize = nameSize;
-         addEventListener(MouseEvent.MOUSE_DOWN,this.onDown);
       }
 
       // The font of the bottom bar's tabs (the game's own), as the rooms window's.
@@ -93,7 +82,7 @@ package survarium.rooms
          }
          this._frames = [];
          this._names = [];
-         this._look = new RoomsLook(this,this,this._font,this._bold);
+         this._look.presses.clear();
          var count:int = pictures.length;
          columns = Math.max(1,columns);
          var rows:int = Math.max(1,Math.ceil(count / columns));
@@ -127,11 +116,8 @@ package survarium.rooms
             cell.addChild(frame);
             this._frames.push(frame);
             this._names.push(this._look.text(cell,"",12,this._cardH - this._bandH + NAME_TOP,this._cardW - 24,this._nameSize,0xFFFFFF));
-            cell.buttonMode = true;
-            cell.mouseChildren = false;
             cell.name = String(i);
-            cell.addEventListener(MouseEvent.CLICK,this.onCard,false,0,true);
-            this._look.route(cell,this.onRouted);
+            this._look.presses.add(cell,this.onCard);
             addChild(cell);
          }
          this.redraw();
@@ -234,25 +220,7 @@ package survarium.rooms
          return parent != null;
       }
 
-      private function onDown(e:MouseEvent) : void
-      {
-         if(this._look != null)
-         {
-            this._look.onContentDown(e);
-         }
-      }
-
-      private function onCard(e:Event) : void
-      {
-         this.press(e.currentTarget as DisplayObject);
-      }
-
-      private function onRouted(control:DisplayObject, e:MouseEvent) : void
-      {
-         this.press(control);
-      }
-
-      private function press(card:DisplayObject) : void
+      private function onCard(card:Sprite) : void
       {
          RoomsLook.clickSound();
          this.pressed(int(card.name));

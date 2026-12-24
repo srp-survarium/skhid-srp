@@ -298,6 +298,7 @@ mod tests {
             deaths,
             longest_killstreak: 0,
             kit_changes: 0,
+            round_starts: 0,
             supplies: None,
             weapons: Vec::new(),
             held: None,

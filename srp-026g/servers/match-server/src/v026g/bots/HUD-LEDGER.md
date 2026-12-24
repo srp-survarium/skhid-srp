@@ -5,7 +5,7 @@ Blackout deliberately keeps all Batteries inputs for bots (owner, 2026-12-16).
 The visibility notes below describe the player's HUD (`docs/notes/blackout.md`).
 A match where every player is alone (`Mode::Lone`: the free-for-alls, Catch the Artifact, Arms Race) hides the elements that are a
 team's; each says so below, and the bots get nothing instead. Tests hold what the server answers there of the score, the items and
-the clock: `a_lone_mode_answers_every_question` (`objective.rs`), `a_side_reads_the_standing_as_its_own` (`view/tests.rs`).
+the clock: `a_lone_mode_answers_every_question` (`objective/tests.rs`), `a_side_reads_the_standing_as_its_own` (`view/tests.rs`).
 
 Each entry: where the input comes from (the `MatchView` or knowledge field), where it enters the bots' knowledge or
 decisions, and its main readers. Functions, not line numbers.
@@ -24,7 +24,8 @@ The score bar: batteries home, or tickets, by team. Blackout hides it. A lone mo
 - `ObjectiveMap::tickets` → the self-kill check (`think.rs`).
 - `ContainerView::batteries` (the score as counts per container) → `push::Stock::of`, the commander's push targets,
   GuardLead, LateDenial, Raid, Sneak, the container smoke (`think.rs`), `batteries_unaccounted` (`plays/mod.rs`).
-- `Standing::may_respawn` (whether a side has tickets left; a lone side always) → `ObjectiveMap::may_respawn`, `ObjectiveMap::enemy_spent`
+- `Standing::may_respawn` (whether a side has tickets left; a lone side always) → `ObjectiveMap::may_respawn`, `ObjectiveMap::last_stand`,
+  `ObjectiveMap::enemy_back_at`
   → the commander's strike, Retreat's `entry_below`, the reflex's paired finish, Hunt, the enemy respawn guess
   (`view.rs`). A human keeps only their own side's respawn screen.
 
@@ -144,21 +145,55 @@ Never how many enemies are inside, nor who. A lone mode hides it: no lone rule h
 
 ## `ArtefactOnMap`
 
-Catch the Artifact: the artefact on every player's corner minimap and Tab map all match long (`docs/notes/catch-the-battery.md`,
-"Always on the map"): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
+Catch the Artifact, and Artifact Hunt while a round is played and the artefact has appeared: the artefact on every player's corner
+minimap and Tab map (`docs/notes/catch-the-battery.md`, "Always on the map"; `docs/notes/artefact_hunt.md`): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
 carries it, seen or not. The maps show no height. Of the carrier's dot a bot takes the place across and guesses the floor; where the
 artefact lies it takes with its height (a player who knows the map's places reads the floor).
 
 - `view::LoneShown::of` (`view/lone.rs`), from the world's rule at the boundary (`game/driven.rs` `world_facts`, the map's
-  `MapMode::catch_battery`) → `WorldFacts::lone` → `MatchView::standing` (`Standing::Lone`, `LoneShown::Catch`: `ArtefactShown`). A
-  world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
-- `Standing::artefact_carrier` → `know::carrier_dot` (`know/minimap.rs`): at each think the carrier's place as a percept of
-  `Source::Hud`, for every other side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
-  Its height is the floor there nearest to where the bot last had him; with nothing known, the lowest; not one it has in sight
-  without him.
+  `MapMode::catch_battery`) → `WorldFacts::lone` → `MatchView::standing` (`Standing::Lone`, `LoneShown::Catch`), read by
+  `MatchView::artefact` (`view/artefact.rs`, `ArtefactOnMap`: none while it is not in the world), which does not say of which mode it
+  is. A world tells it, so a take or a drop is known to the bots up to a world's gap (about 2 s) after the players' own HUDs show it.
+- `MatchView::artefact_carrier` → `know::Marked` (`know/marked.rs`), a side's own record of him, read at every world whether its bot
+  lives or not: his dots, whether he stays where he is or comes no nearer to his base, which the maps show too (`Memo::way_home_m`: by the
+  way from his dot), and his height as the side knows it. That is where the artefact lay when he took it, then where the side's bot saw or heard him, and from there
+  the nearest floor at his dot; not one the bot has had in sight without him for as long as it takes to notice a man. Asked by
+  `TeamKnowledge::stays`; `TeamKnowledge::marked_stay` → a place the grenade roll weighs (`reflex/grenade.rs`), and
+  `TeamKnowledge::stay_of` → the place Prowl and Intercept come at (`plays/at_stay.rs`: a floor that sees it, and the view held on it over
+  the last of the walk). A look at a place where a man is expected, never the gun's aim. `TeamKnowledge::shown_at` → `think.rs`: a man seen
+  about where the map shows him is noticed as soon as one who moves (`know/noticing.rs`).
+- Artifact Hunt: `MatchView::artefact_carrier` → `plays::intercept` (who carries it home; where he is, from the dot below), and
+  `HuntMap::carrier_term` (how much slower the artefact makes him, the same for all) → `plays::Ctx::carrier_mps`, the forecast of when he
+  gets where, and of the bot's own way home.
+- Artifact Hunt: `MatchView::hunt`'s carrier → `PlaceView::carried` (`Carried::Artefact`, `view/carriers.rs` `carried_by`) → every
+  question of his hands, his legs and his part in the objective (`body::Carried`, `ObjectiveMap::carries` and beside it), and the
+  reckoned body's speed (`BodyTrack::set_carried`; the term is the map's, `HuntMap::carrier_term`).
+- `TeamKnowledge::carrier_dot` (`know/minimap.rs`): at each think the dot, on that floor, as a percept of `Source::Hud`, for every other
+  side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
-- `ArtefactShown::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends);
-  `Standing::artefact_carrier` → `plays::evade` (the bot has it itself).
+- `ArtefactOnMap::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends, and by `TakeRule` from where the
+  mode's own rule takes it); `MatchView::artefact_carrier` → `plays::evade` (the bot has it itself, where holding it wins).
+- What a new world shows of it (`ArtefactOnMap::news`: it appeared, was taken, fell, is gone) → `Bots::facts`: the commander of a side with
+  jobs about it (`ObjectiveMap::jobs`) gives them at its next poll.
+- `RoundShown::of_hunt` (`view/hunt.rs`), from the HUD the rule's own crate makes of the world's rule (`game/driven.rs` `HuntWorld`, the
+  map's `MapMode::artefact_hunt`) → `WorldFacts::hunt` → `MatchView::hunt`, read by `MatchView::artefact` as Catch the Artifact's is.
+
+## `HuntRounds`
+
+Artifact Hunt, for both teams alike: whether a round is played, the time to the next respawn wave beside the match time, "Round restarts
+in", the fade, the countdown and whether it counts to sudden death, and sudden death's own clock.
+Never when the artefact will appear, nor where: that is on no screen. A lone mode has no rounds.
+
+- `RoundShown::of_hunt` → `MatchView::hunt` (`view/rounds.rs`, `RoundShown`): the rule's state stops at the boundary.
+- `MatchView::play_now` → `PlayNow::Held` through the fade and the countdown: the bots rest while a player's own game takes no input;
+  `MatchView::held_at` → the same for the step an input is made for.
+- `RoundShown::placed_anew_by` → `Bots::round_began`: everyone stands at a spawn point, which each player sees as the picture comes back.
+- `RoundShown::sudden_death_left_ms` → `MatchView::time_left_s`: sudden death's clock, which the screen shows in place of the match's from
+  the countdown to it on; and `MatchView::sudden_death` → `ObjectiveMap::may_respawn` and `ObjectiveMap::last_stand`.
+- `MatchView::round_clock` → `ObjectiveMap::enemy_back_at` (the wave the clock counted to when an enemy died).
+- The goal beside the score → `ModeRules::rounds_to_win` → `ObjectiveMap::score_gap_full_at`; the bases, which the maps show → `plays::Ctx::home_of`,
+  and `MatchView::put_by` → `plays::bring` (where the bot's own carrier puts the artefact in, by the mode's own rule).
+- The rounds won by team → `WorldFacts::points` → `MatchView::standing` (`Standing::Teams`), as the other modes' points.
 
 ## `HeldTimes`
 
@@ -172,7 +207,7 @@ Catch the Artifact: each player's held time, m:ss, on the Tab list, and the goal
 Arms Race: each player's kills that counted for the ladder, on the Tab list: every gun climbed, he has the battery in his hands.
 
 - `LoneShown::Race` (`ladder_kills`) → `ObjectiveMap::progress` → `ObjectiveMap::quarry` (a body with the battery), and
-  `PlaceView::carrying` of such a body (`view.rs`: the battery is seen in his hands, as a carrier's is) → every reader of a
+  `PlaceView::carried` of such a body (`view.rs`: the battery is seen in his hands, as a carrier's is) → every reader of a
   battery in the hands (the keep-off of its strike, `carrier_strike.rs`; the bot's own fire, sprint and items), and
   → `ObjectiveMap::wins_by_strike` → `plays::strike` and `drive::strike` (it goes for a strike), `drive::carrier_keep` (the
   others keep farther from it).

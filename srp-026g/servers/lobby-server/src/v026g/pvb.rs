@@ -62,7 +62,7 @@
 //! |---|---|---|---|
 //! | `SRP_PVB` | on | `off`: the mode is not offered | the lobby, the match server |
 //! | `SRP_PVB_MAX_MATCHES` | 5 | the most matches against bots at once (private rooms' with bots too, `rooms`), 1 to 20; the match server keeps up to that many bots' maps in memory | the lobby, the match server |
-//! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`, `10`); Free for All's sizes (`pvb/ffa_sizes`, players in all) are not cut | the lobby |
+//! | `SRP_PVB_MAX_TEAM_SIZE` | 8 | upper cap on players per side offered for Player vs Bots (and private rooms with bots), filtering `rooms.options`'s `pvb/sizes` (`6`, `8`); Free for All's sizes (`pvb/ffa_sizes`, players in all) are not cut | the lobby |
 //! | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | what the rusher bots of tiers 9-10 and 13-15 wear: the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` / `helmet` (the SPAS-12 with slugs / buckshot and the SMG kit's helmet); one word for both tiers or `9-10=alt,13-15=smg`; a kit whose items the game data lacks is the old kit (`loadouts::RusherKit`) | the lobby |
 //! | `SRP_PVB_STALL_S` | 60 | a match whose only player uploads no world it is asked for this long is over, 10 to 3600 | the match server |
 //! | `SRP_PVB_WORLD_MS` | 2000 | while the bots play, a world is asked for this often, ms, 250 to 2000 (client-test plays: denser worlds in the recording) | the match server |
@@ -123,8 +123,8 @@ pub struct Config {
     /// rusher bots of each tier wear; `SRP_PVB_MASKS` (default `top`; `off`): whether every bot wears the respirator
     /// the top players of its tier wear.
     pub rusher_kits: RusherKits,
-    /// The maps rooms with bots may hold ([`bot_maps`]), each kind of room its own of them
-    /// ([`Self::bot_maps_ready`]); none with the mode off.
+    /// The maps rooms with bots may hold: those the match server has the files of ([`Self::with_built`]), none before it
+    /// named them. Each kind of room its own of them, and none with the mode off ([`Self::bot_maps_ready`]).
     pub bot_maps: Vec<MapId>,
     /// [A197] Which maps have the bots' built files ([`MapFiles`]): only those are offered or played against bots.
     pub map_files: MapFiles,
@@ -256,11 +256,6 @@ impl Config {
                     false
                 }
             };
-        let dir = std::env::var("SRP_MAPDATA_DIR").ok();
-        let dir = dir
-            .as_deref()
-            .map(str::trim)
-            .filter(|dir| !dir.is_empty() && !dir.eq_ignore_ascii_case("off"));
         let max_team_size = parse_max_team_size(std::env::var("SRP_PVB_MAX_TEAM_SIZE").ok().as_deref());
         let afk_cooldown =
             parse_afk_cooldown(std::env::var("SRP_PVB_AFK_COOLDOWN_S").ok().as_deref());
@@ -271,25 +266,20 @@ impl Config {
             max_team_size,
             afk_cooldown,
             rusher_kits,
-            bot_maps: match (enabled, dir) {
-                (true, Some(dir)) => bot_maps(offered_maps(), std::path::Path::new(dir)),
-                _ => Vec::new(),
-            },
             // [A197] None named until the match server's store names them (`srp`, [`Config::with_built`]).
+            bot_maps: Vec::new(),
             map_files: MapFiles::Checked(BuiltMaps::default()),
         };
         if config.enabled {
             log::info!(
                 "Player vs Bots is on: equipment level {} at most, {} matches at once, max team \
-                 size {} ({:?}), AFK cooldown {} s, rusher kits {:?}; \
-                 {} maps for rooms with bots",
+                 size {} ({:?}), AFK cooldown {} s, rusher kits {:?}",
                 config.max_gear,
                 config.max_matches,
                 config.max_team_size,
                 config.sizes(),
                 config.afk_cooldown.as_secs(),
-                config.rusher_kits,
-                config.bot_maps.len()
+                config.rusher_kits
             );
         }
         config
@@ -338,16 +328,11 @@ impl Config {
 
 impl Config {
     /// [A197] With the bots' built files `built` (`srp` names them through the match server's store at its start): the maps
-    /// against bots, offered and in rooms, are those whose files are there. Logs the maps offered and, as ERROR, each map
-    /// left out with the file it lacks.
+    /// against bots, offered and in rooms, are those whose files are there, in the folder the match server reads.
+    /// Logs the maps offered and, as ERROR, each map left out with the file it lacks.
     pub fn with_built(self, built: BuiltMaps) -> Self {
         let map_files = MapFiles::Checked(built);
-        let bot_maps: Vec<MapId> = self
-            .bot_maps
-            .iter()
-            .copied()
-            .filter(|&id| maps::map_mode(id).is_some_and(|map| is_offered(map) && map_files.ready(map).is_ok()))
-            .collect();
+        let bot_maps: Vec<MapId> = offered_maps().filter(|map| map_files.ready(map).is_ok()).map(|map| map.id).collect();
         if self.enabled {
             let mut offered = Vec::new();
             for map in offered_maps().filter(|map| map.is_playable()) {
@@ -363,7 +348,29 @@ impl Config {
                 bot_maps.len()
             );
         }
-        Self { bot_maps, map_files, ..self }
+        let config = Self { bot_maps, map_files, ..self };
+        if config.enabled
+            && let Some(note) = left_out_note(&fit_menu(config.menu_rows(EquipmentLevel::Three.cap(), 0)).left_out)
+        {
+            log::error!("Player vs Bots: {note}");
+        }
+        config
+    }
+
+    /// The rows of every map the menu of a player whose matches are of `max_level` offers, in the menu's order: the
+    /// modes of two teams first, as before the free-for-all. `free` is [`PvbMap::free`].
+    fn menu_rows(&self, max_level: u8, free: u32) -> Vec<PvbMap> {
+        let row = |map: MatchMap| {
+            let MapMode { id, level, weather, .. } = *map.map();
+            let plays = menu_plays(map, max_level)?;
+            Some(PvbMap { map_id: id, level, weather, free, plays })
+        };
+        let (mut maps, lone): (Vec<PvbMap>, Vec<PvbMap>) = menu_maps()
+            .filter(|map| self.map_files.ready(map.map()).is_ok())
+            .filter_map(row)
+            .partition(|map| matches!(map.plays, PvbPlays::Teams(_)));
+        maps.extend(lone);
+        maps
     }
 
     /// [A197] The maps a room whose bots are from one of `places` may hold now: [`Self::bot_maps`] restricted to the maps
@@ -405,6 +412,65 @@ fn is_offered(map: &MapMode) -> bool {
 /// The maps Player vs Bots offers, whether their bots' built files are there or not.
 fn menu_maps() -> impl Iterator<Item = MatchMap> {
     session::v026g::pvb::maps(BotsFrom::Play).iter().filter_map(|&id| MatchMap::of(id))
+}
+
+/// The rows of the menu, those a status has room for and the rest ([`fit_menu`]), each in the menu's order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Menu {
+    kept: Vec<PvbMap>,
+    left_out: Vec<PvbMap>,
+}
+
+/// `rows` as a status can hold them ([`lobby::PVB_MAP_ROWS`]). Of too many the newest are left out, so that none a player
+/// knows goes for a new one: the maps of the mode added last ([`session::v026g::pvb::added`]), of a mode the rain before
+/// the evening before the day, of those the last.
+fn fit_menu(rows: Vec<PvbMap>) -> Menu {
+    let mut oldest_first: Vec<usize> = (0..rows.len()).collect();
+    // Stable: of rows alike the first stays.
+    oldest_first.sort_by_key(|&at| {
+        let row = &rows[at];
+        (session::v026g::pvb::added(mode_of(row)), maps::weather::list_place(row.weather))
+    });
+    let mut kept = vec![false; rows.len()];
+    for &at in oldest_first.iter().take(lobby::PVB_MAP_ROWS) {
+        kept[at] = true;
+    }
+    let mut menu = Menu::default();
+    for (row, kept) in rows.into_iter().zip(kept) {
+        let part = if kept { &mut menu.kept } else { &mut menu.left_out };
+        part.push(row);
+    }
+    menu
+}
+
+/// The mode of a row's map.
+fn mode_of(row: &PvbMap) -> maps::GameMode {
+    match row.plays {
+        PvbPlays::Teams(mode) => mode,
+        PvbPlays::Versions(_) => maps::GameMode::FreeForAll,
+    }
+}
+
+/// What the log says of the rows [`fit_menu`] left out: how many, and of which modes. `None`: every row fits.
+fn left_out_note(left_out: &[PvbMap]) -> Option<String> {
+    if left_out.is_empty() {
+        return None;
+    }
+    let mut by_mode: Vec<(maps::GameMode, usize)> = Vec::new();
+    for mode in left_out.iter().map(mode_of) {
+        match by_mode.iter_mut().find(|(each, _)| *each == mode) {
+            Some((_, count)) => *count += 1,
+            None => by_mode.push((mode, 1)),
+        }
+    }
+    let modes: Vec<String> = by_mode.iter().map(|(mode, count)| format!("{count} of {mode:?}")).collect();
+    Some(format!(
+        "the menu holds {} maps and {} are offered: {} left out, {}",
+        lobby::PVB_MAP_ROWS,
+        lobby::PVB_MAP_ROWS + left_out.len(),
+        left_out.len(),
+        modes.join(", ")
+    ))
 }
 
 /// The room level of a match against bots, which its player makes alone: the cap of an open room of its equipment
@@ -636,18 +702,8 @@ impl Core<'_> {
             0
         };
         let sizes = self.settings.pvb.offer();
-        let max_level = room_level(numbers.gear);
-        let row = |map: MatchMap| {
-            let MapMode { id, level, weather, .. } = *map.map();
-            let plays = menu_plays(map, max_level)?;
-            Some(PvbMap { map_id: id, level, weather, free, plays })
-        };
-        // The modes of two teams first, in the menu's order of before the free-for-all.
-        let (mut maps, lone): (Vec<PvbMap>, Vec<PvbMap>) = menu_maps()
-            .filter(|map| self.settings.pvb.map_files.ready(map.map()).is_ok())
-            .filter_map(row)
-            .partition(|map| matches!(map.plays, PvbPlays::Teams(_)));
-        maps.extend(lone);
+        // What is left out was said at the start ([`Config::with_built`]).
+        let maps = fit_menu(self.settings.pvb.menu_rows(room_level(numbers.gear), free)).kept;
         let status = PvbStatus { code, numbers, sizes, default_map: DEFAULT_MAP };
         log::debug!(
             "{}: vs bots status: code {} ({}), gear {} of {}, {} of {} bot matches",
@@ -892,6 +948,13 @@ mod tests {
                 }
             }
         }
+        // Artifact Hunt: the same levels, by day alone, where the data has it (the tests' data has no pack of it).
+        let hunt = |map: &MapMode| map.mode == maps::GameMode::ArtefactHunt;
+        let hunt_here = |map: &MapMode| hunt(map) && map.level <= 8 && map.weather == maps::weather::DAY;
+        for map in maps::playable().filter(|map| hunt_here(map)) {
+            assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
+            expected += 1;
+        }
         let london = |map: &MapMode| {
             map.project.starts_with("v032a_level_09/") || map.project.starts_with("v044a_level_09/")
         };
@@ -902,7 +965,7 @@ mod tests {
         let alone_here = |map: &MapMode| sized && alone(map) && (map.level <= 8 || map.is_stalker());
         for map in maps::playable().filter(|map| {
             alone_here(map)
-                || (!alone(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
+                || (!alone(map) && !hunt(map) && (matches!(map.level, 12 | 25 | 31) || london(map)) && bots_play(map.mode))
         }) {
             assert!(seen.contains(&(map.level, map.mode, map.weather)), "missing {}", map.id);
             expected += 1;
@@ -921,6 +984,7 @@ mod tests {
             if matches!(map.level, 13 | 88)
                 || !bots_play(map.mode)
                 || (alone(map) && !alone_here(map))
+                || (hunt(map) && !hunt_here(map))
                 || ((extended || matches!(map.level, 9 | 32)) && map.level > 8 && !london(map))
             {
                 assert!(!MAPS.contains(&map.id), "{} is offered", map.id);
@@ -957,6 +1021,11 @@ mod tests {
         };
         assert_eq!(versions_on("v010b_cs_mp_military_1/day_8"), without(&[Version::Plain]));
         assert_eq!(versions_on("v010b_cop_close_combat/day_8"), without(&[Version::CatchTheBattery, Version::ArmsRace]));
+        // Artifact Hunt on the eight original levels by day, each with a bot project of its own.
+        let hunt: Vec<&MapMode> = offered_maps().filter(|map| map.mode == maps::GameMode::ArtefactHunt).collect();
+        let levels: Vec<_> = hunt.iter().map(|map| (map.level, map.weather)).collect();
+        assert_eq!(levels, (1..=8).map(|level| (level, maps::weather::DAY)).collect::<Vec<_>>());
+        assert!(hunt.iter().all(|map| bot_project(map) == map.project));
         // Timed batteries and Research on the eight original levels in all three weathers.
         for (mode, days) in [
             (maps::GameMode::TimedBatteries, [62, 68, 74, 80, 86, 92, 98, 104]),
@@ -976,13 +1045,65 @@ mod tests {
         }
     }
 
+    /// `count` rows of maps of two teams in `mode`: levels from 1, each by day, in the evening and in the rain.
+    fn rows_of(mode: maps::GameMode, count: usize) -> impl Iterator<Item = PvbMap> {
+        let weathers = [maps::weather::DAY, maps::weather::EVENING, maps::weather::RAIN];
+        (0..count).map(move |at| PvbMap {
+            map_id: MapId::new(at as u16 + 1),
+            level: (at / 3) as u8 + 1,
+            weather: weathers[at % 3],
+            free: 1,
+            plays: PvbPlays::Teams(mode),
+        })
+    }
+
+    /// A menu of as many maps as a status holds is whole; one of more loses the newest, and the log's note names them.
+    #[test]
+    fn a_menu_too_long_leaves_out_the_newest_maps_and_says_which() {
+        use maps::GameMode::{ArtefactHunt, FreezeTag, TeamDeathmatch};
+        let known = |count: usize| rows_of(TeamDeathmatch, count);
+        let menu = fit_menu(known(254).collect());
+        assert_eq!((menu.kept.len(), menu.left_out.len()), (254, 0));
+        assert_eq!(left_out_note(&menu.left_out), None);
+        // The bots' table has no Freeze Tag: it is newer than every mode there, wherever its rows stand. Of the modes
+        // there Artifact Hunt is the newest.
+        assert_eq!(session::v026g::pvb::added(FreezeTag), BOT_PLAYS.len());
+        assert_eq!(session::v026g::pvb::added(ArtefactHunt), BOT_PLAYS.len() - 1);
+        let menu = fit_menu(rows_of(FreezeTag, 1).chain(known(254)).collect());
+        assert_eq!(menu.kept, known(254).collect::<Vec<_>>());
+        assert_eq!(
+            left_out_note(&menu.left_out).as_deref(),
+            Some("the menu holds 254 maps and 255 are offered: 1 left out, 1 of FreezeTag")
+        );
+        // Of a mode the rain goes first, then the evening, the last level's before the others': the day stays longest.
+        let menu = fit_menu(rows_of(ArtefactHunt, 9).chain(known(250)).collect());
+        let left: Vec<(u8, u8)> = menu.left_out.iter().map(|row| (row.level, row.weather)).collect();
+        let (evening, rain) = (maps::weather::EVENING, maps::weather::RAIN);
+        assert_eq!(left, [(1, rain), (2, evening), (2, rain), (3, evening), (3, rain)]);
+        assert_eq!(menu.kept.len(), 254);
+        // More modes than one.
+        let menu = fit_menu(known(260).chain(rows_of(ArtefactHunt, 2)).collect());
+        assert_eq!(
+            left_out_note(&menu.left_out).as_deref(),
+            Some("the menu holds 254 maps and 262 are offered: 8 left out, 6 of TeamDeathmatch, 2 of ArtefactHunt")
+        );
+    }
+
+    /// The menu of the game data in use fits, and is the offer's own order.
+    #[test]
+    fn the_menu_of_the_data_is_whole() {
+        let rows = Config::default().menu_rows(15, 0);
+        assert!(!rows.is_empty());
+        assert_eq!(fit_menu(rows.clone()), Menu { kept: rows, left_out: Vec::new() });
+    }
+
     /// What Player vs Bots offers: the team sizes cut by the cap on a side's players as before
     /// (and never empty), Free for All's as the game data has them whatever the cap.
     #[test]
     fn the_cap_cuts_team_sizes_and_no_free_for_all_size() {
         use survarium::v026g::lobby::rooms::FfaSizes;
         let ffa = FfaSizes::new(vec![8, 10], 10).ok();
-        for (cap, team_sizes, team_default) in [(8, vec![6, 8], 8), (10, vec![6, 8, 10], 8), (6, vec![6], 6), (4, vec![6], 6)] {
+        for (cap, team_sizes, team_default) in [(8, vec![6, 8], 8), (10, vec![6, 8], 8), (6, vec![6], 6), (4, vec![6], 6)] {
             let config = Config { max_team_size: cap, ..Config::default() };
             assert_eq!(config.offer(), SizeOffer { team_sizes, team_default, ffa: ffa.clone() }, "cap {cap}");
         }
@@ -1241,6 +1362,27 @@ mod tests {
         }
     }
 
+    /// Rooms with bots hold every offered map whose files the match server named, and none before that. Offline such a room
+    /// is the one way to a bots' match.
+    #[test]
+    fn rooms_with_bots_hold_the_maps_the_match_server_has_the_files_of() {
+        let dir = std::env::temp_dir().join(format!("srp-bot-rooms-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = ["grid", "sight", "tactics"].map(|name| format!("{name}-0.bin"));
+        for name in &names {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        let project = bot_project(maps::map_mode(DEFAULT_MAP).unwrap());
+        let built = BuiltMaps { dir: Some(dir.clone()), files: vec![(project.to_owned(), Ok(names))] };
+        let config = Config::default();
+        assert!(config.bot_maps_ready(EVERYWHERE).is_empty());
+        let ready = config.with_built(built).bot_maps_ready(EVERYWHERE);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let expected: Vec<MapId> = offered_maps().filter(|map| bot_project(map) == project).map(|map| map.id).collect();
+        assert!(expected.contains(&DEFAULT_MAP));
+        assert_eq!(ready, expected);
+    }
+
     /// Only listed timed batteries layouts can be played with bots, even with files for all of them.
     #[test]
     fn the_bots_play_the_offered_timed_batteries_maps() {
@@ -1268,24 +1410,25 @@ mod tests {
         assert_eq!(config.bot_maps_ready(EVERYWHERE), offered);
     }
 
-    /// Artifact Hunt is none of the bots' modes: a map of it with a bots' map
-    /// file is still not theirs. Research is, since they play it.
+    /// Freeze Tag is none of the bots' modes: a map of it with a bots' map
+    /// file is still not theirs. Research and Artifact Hunt are, since they play them.
     #[test]
-    fn the_bots_play_no_artefact_hunt() {
-        let dir = std::env::temp_dir().join(format!("srp-bot-maps-hunt-{}", std::process::id()));
+    fn the_bots_play_artefact_hunt_and_no_freeze_tag() {
+        let dir = std::env::temp_dir().join(format!("srp-bot-maps-freeze-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let tdm = offered_maps()
             .find(|map| map.mode == maps::GameMode::TeamDeathmatch)
             .unwrap();
         std::fs::write(dir.join(mapdata::format::file_name(tdm.project)), b"").unwrap();
-        let hunt = MapMode {
-            mode: maps::GameMode::ArtefactHunt,
+        let freeze = MapMode {
+            mode: maps::GameMode::FreezeTag,
             ..*tdm
         };
-        let found = bot_maps([tdm, &hunt].into_iter(), &dir);
+        let found = bot_maps([tdm, &freeze].into_iter(), &dir);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, [tdm.id]);
-        assert!(bots_play(maps::GameMode::Research) && !bots_play(maps::GameMode::ArtefactHunt));
+        assert!(bots_play(maps::GameMode::Research) && bots_play(maps::GameMode::ArtefactHunt));
+        assert!(!bots_play(maps::GameMode::FreezeTag));
     }
 
     /// The rusher kit setting: the owner's kits (`alt` at 9-10, `smg` at 13-15, the top players' respirator) unless set, `control`

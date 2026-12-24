@@ -1,4 +1,5 @@
-//! Catch the Artifact: carry the artefact and stay alive (`docs/notes/catch-the-battery.md`).
+//! Carry the artefact and stay alive, in a mode won by holding it (`ObjectiveMap::prize_is_held`): Catch the Artifact
+//! (`docs/notes/catch-the-battery.md`).
 //!
 //! The carrier's dot is on everyone's map, so he cannot hide and does not try to: he keeps moving, from one place far from
 //! everyone he knows of to the next. He keeps his gun and his sprint, so the reflex fights whoever he meets; the play only says
@@ -68,11 +69,11 @@ pub(super) const PLAY: Play = Play {
 
 /// Whether this bot has the artefact, as every map shows it.
 pub(super) fn carries(cx: &Ctx) -> bool {
-    cx.view.standing.artefact_carrier() == Some(cx.me.place)
+    cx.view.artefact_carrier() == Some(cx.me.place)
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.num(n::ON) > 0.0 && carries(cx) {
+    if cx.num(n::ON) > 0.0 && cx.view.objective().prize_is_held() && carries(cx) {
         out.extend(cx.candidate(PlayKind::Evade, TargetRef::None, None));
     }
 }

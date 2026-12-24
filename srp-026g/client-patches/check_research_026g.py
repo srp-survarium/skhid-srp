@@ -243,6 +243,7 @@ def world(run):
     for i in range(20):
         player, profile = run.allocate(PLAYER), run.allocate(PROFILE)
         run.word(places + 0x30 * i, player)
+        run.word(player + 0xD0, 1)      # the place's reference: core_active_player adds one, its caller gives it back
         run.word(player + 0x6B8, profile)
         run.word(profile + 0x45EC, i % 2)
         run.emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))

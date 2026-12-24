@@ -4,7 +4,8 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactShown, LoneShown, Place};
+use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundClock, RoundShown};
+use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
 use super::super::side::{Side, Team};
@@ -131,10 +132,8 @@ pub(crate) struct PlaceView {
     pub(crate) kills: u32,
     pub(crate) deaths: u32,
     pub(crate) streak: u32,
-    /// The battery in its hands, by its number: in a team mode its place in [`MatchView::batteries`]; in Arms Race the place's own
-    /// number, for every place has a battery there and no list holds them. None for Catch the Artifact's carrier, who has his gun in
-    /// them ([`Standing::artefact_carrier`]).
-    pub(crate) carrying: Option<usize>,
+    /// What it has taken up.
+    pub(crate) carried: Carried,
     /// The time of the world (or input) the body was last put right by.
     pub(crate) seen_at: u32,
     /// For a player: how late his inputs reach the server, ms (a running
@@ -385,22 +384,13 @@ impl Standing {
         }
     }
 
-    /// Who carries Catch the Artifact's artefact, if anyone does: his dot is on everyone's maps.
-    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
-        match self {
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Carried { by }, .. }) => Some(*by),
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Lying { .. }, .. }) => None,
-            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
-        }
-    }
-
     /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
-    /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
-    /// a team mode, whose carriers are [`PlaceView::carrying`].
+    /// ([`ArtefactOnMap::carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
+    /// a team mode, whose carriers are [`PlaceView::carried`]'s.
     pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
         match self {
             Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
-            Self::Lone(LoneShown::Catch { .. }) => self.artefact_carrier() == Some(place),
+            Self::Lone(LoneShown::Catch { artefact, .. }) => artefact.and_then(ArtefactOnMap::carrier) == Some(place),
             Self::Lone(shown @ LoneShown::Race { .. }) => shown.battery_in_hands(place),
         }
     }
@@ -457,6 +447,8 @@ pub(crate) struct MatchView {
     /// Research: what the HUD shows of the units, the same for both teams but for each team's own roster
     /// ([`super::UnitsShown`]); `None` outside Research or before a world said.
     pub(crate) research: Option<super::UnitsShown>,
+    /// Artifact Hunt: the map's numbers, its round and its artefact as both teams' screens show them; `None` in another mode.
+    pub(crate) hunt: Option<HuntShown>,
     /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
     /// than version 9), so every station may be.
     pub(crate) stations_in_play: Option<StationsInPlay>,
@@ -476,6 +468,56 @@ impl MatchView {
     /// The questions about what this match is won by.
     pub(crate) fn objective(&self) -> ObjectiveMap {
         self.mode.objective()
+    }
+
+    /// What puts the mode's artefact into `team`'s base, which the maps show; none in a mode that brings it to no base.
+    pub(crate) fn put_by(&self, team: Team) -> Option<PutRule> {
+        self.hunt.map(|hunt| hunt.map.put_by(team))
+    }
+
+    /// The places where Artifact Hunt's artefact appears; none in another mode.
+    pub(crate) fn hunt_places(&self) -> Vec<Vec3> {
+        self.hunt.map_or_else(Vec::new, |hunt| hunt.map.take_rule().places())
+    }
+
+    /// The mode's artefact while everyone's maps show it: Catch the Artifact's or Artifact Hunt's. None in a mode without one, and while
+    /// it is on no map.
+    pub(crate) fn artefact(&self) -> Option<ArtefactOnMap> {
+        match self.standing {
+            Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
+            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
+            Standing::Teams { .. } => self.hunt.and_then(|hunt| hunt.round.artefact()),
+        }
+    }
+
+    /// Whether the games take the players' input at this moment ([`PlayNow`]). `match_runs`: the game's time rule runs
+    /// ([`super::Clock::match_runs`]).
+    pub(crate) fn play_now(&self, match_runs: bool) -> PlayNow {
+        super::rounds::play_now(match_runs, self.hunt.as_ref().map(|hunt| &hunt.round), self.clock)
+    }
+
+    /// Whether the players are held at `step`, match ms ([`RoundShown::held_at`]). A bot's input is asked about for the step it is made for,
+    /// which lies ahead of the view's moment: one made just before a fade is for a step inside it.
+    pub(crate) fn held_at(&self, step: u32) -> bool {
+        self.hunt.is_some_and(|hunt| hunt.round.held_at(step))
+    }
+
+    /// Whether who falls now, or in the round this countdown counts to, is out for good: sudden death's rule, in a mode of rounds.
+    pub(crate) fn sudden_death(&self) -> bool {
+        self.hunt.is_some_and(|hunt| hunt.round.sudden_death_left_ms(self.clock).is_some())
+    }
+
+    /// The clock of the round that is played; none before the first, between two and after the last, and in a mode without rounds.
+    pub(crate) fn round_clock(&self) -> Option<RoundClock> {
+        match self.hunt?.round {
+            RoundShown::Play { clock, .. } => Some(clock),
+            RoundShown::NotBegun | RoundShown::Restart(_) | RoundShown::Over => None,
+        }
+    }
+
+    /// Who has the mode's artefact ([`Self::artefact`]), if anyone.
+    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
+        self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
     /// The living players of `side` ([`Self::enemies_of`]: not of it).

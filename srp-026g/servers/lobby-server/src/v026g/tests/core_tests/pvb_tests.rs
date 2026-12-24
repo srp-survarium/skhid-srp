@@ -853,7 +853,7 @@ fn the_bots_of_a_match_are_made_with_their_drawn_faces() {
 }
 
 #[test]
-fn max_team_size_caps_offered_sizes_and_allows_override() {
+fn max_team_size_cuts_the_offered_sizes_and_adds_none() {
     use crate::v026g::pvb::{DEFAULT_MAX_TEAM_SIZE, parse_max_team_size};
 
     // Env parser: default 8, valid positive numbers kept, invalid/zero falls back to 8.
@@ -865,7 +865,7 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     assert_eq!(parse_max_team_size(Some("0")), DEFAULT_MAX_TEAM_SIZE);
     assert_eq!(parse_max_team_size(Some("abc")), DEFAULT_MAX_TEAM_SIZE);
 
-    // Default cap (8): offers 6 and 8, refuses 10 with UnknownChoice (code 10).
+    // Default cap (8): offers 6 and 8, refuses 10, which is no size any more, with UnknownChoice (code 10).
     let mut world = world_with(5);
     let alice = world.connect("Alice");
     let (header, _) = status(&mut world, alice);
@@ -873,17 +873,14 @@ fn max_team_size_caps_offered_sizes_and_allows_override() {
     assert_eq!(choose(&mut world, alice, 10, MapId::new(61)), "B2;no;10;0;15;0;5");
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
 
-    // Override to 10: offers 6, 8, 10 and accepts 10 v 10.
+    // A cap of 10, as a server may still have it, cuts nothing and brings 10 back to nobody.
     world.core.settings.pvb.max_team_size = 10;
     let (header, _) = status(&mut world, alice);
-    assert_eq!(header, "B1;0;0;15;6.8.10;8;61;0;5;8.10;10");
-    let (ticket, _) = play_vs_bots(&mut world, alice, 10, MapId::new(117));
-    let made = world.host.made.locked();
-    let (_, setup) = made.iter().find(|(id, _)| *id == ticket).unwrap();
-    assert_eq!(setup.players.len(), 20);
-    drop(made);
+    assert_eq!(header, "B1;0;0;15;6.8;8;61;0;5;8.10;10");
+    assert_eq!(choose(&mut world, alice, 10, MapId::new(61)), "B2;no;10;0;15;0;5");
+    play_vs_bots(&mut world, alice, 8, MapId::new(117));
 
-    // Tight cap (6): offers only 6, clamps default_size from 8 to 6, refuses 8 and 10.
+    // Tight cap (6): offers only 6, clamps default_size from 8 to 6, refuses 8.
     world.core.settings.pvb.max_team_size = 6;
     let bob = world.connect("Bob");
     let (header, _) = status(&mut world, bob);

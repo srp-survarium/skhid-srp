@@ -64,7 +64,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> O
                 bots.facts(facts);
             }
         }
-        let now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&now, &bots.match_wide_tuning().kin, Some(world));
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
@@ -75,7 +75,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> O
             bot.playing.intent = Intent { fire: false, exact_arrive_m: Some(0.3), ..Intent::to(goal, pace).within(0.0) };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

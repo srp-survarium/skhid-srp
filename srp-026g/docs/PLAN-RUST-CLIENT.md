@@ -289,6 +289,11 @@ in the December 9 work log.
 
 ## Work packages and status
 
+Code status, checked 2026-12-23: the T1 to T3 crates and hooks described here as installed
+(`client-runtime`, `net-protocol`, the `pp_rust_*` entries) are **not on main**. They are in the
+snapshot commit `50defd1f46`, and a later subset on `feat/direct-paths-exe`. Bringing them back
+is stage 0 of [the engine plan](PLAN-RUST-ENGINE.md), which also covers everything after T8.
+
 Separate startup fix (2026-11-03): the Rust `startup_memory` hook retries
 failed resource reservations through the native allocator. Implemented,
 host/native tested, and allocation-tested under Wine 9.0 (both prefix modes),

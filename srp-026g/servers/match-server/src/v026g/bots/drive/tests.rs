@@ -6,6 +6,8 @@ use super::unstick_keys::unstick_replay;
 use super::walk_end::TIGHT_ARRIVE_MIN_M;
 use super::*;
 use super::super::World;
+use crate::v026g::bots::body::Carried;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::side_states::SideState;
 use crate::v026g::bots::signals::LifeSkill;
@@ -208,6 +210,7 @@ fn the_fight_stand_gives_way_to_objective_work() {
     assert!(!Gates::stand_yields(&stand, &walk, Some(PlayKind::Flank)), "a fight play's route: the stand holds");
     assert!(Gates::stand_yields(&stand, &walk, Some(PlayKind::Collect)), "a take's walk in, along its path");
     assert!(Gates::stand_yields(&stand, &walk, Some(PlayKind::Intercept)), "the walk that cuts a thief off");
+    assert!(Gates::stand_yields(&stand, &walk, Some(PlayKind::Bring)), "the way home of a carrier who can shoot");
     assert!(Gates::stand_yields(&stand, &walk.looking(Look::Use(Vec3::new(8.0, 0.5, 0.0))), None));
     assert!(Gates::stand_yields(&stand, &walk.into_base(), None));
     assert!(Gates::stand_yields(&stand, &Intent { straight: true, ..walk }, None));
@@ -250,7 +253,7 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -810,6 +813,30 @@ fn bot_new_life_resets_nav_and_lip_state() {
     assert!(bot.freeing.unstick.is_none());
 }
 
+/// A body goes as any other could unless the client lets it no sprint or a hurt leg slows it.
+#[test]
+fn a_carrier_a_hurt_leg_and_a_fresh_hit_are_not_at_full_pace() {
+    use super::super::legs::LegDamage;
+    use super::super::pools::LimbMax;
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let me = on_the_slab(50.0, 0.0, 3.5);
+    let now = 10_000;
+    let hurt = |legs: [f32; 2], hit: u32| motor::Hurt::of(legs.map(Some), LimbMax::NATIVE, hit, now);
+    let of = |me: &PlaceView, hurt: motor::Hurt| {
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        bot.hits.hurt = hurt;
+        super::gait::full_pace(&bot, me, now)
+    };
+    assert!(of(&me, hurt([0.5, 0.5], 0)));
+    for carried in [Carried::Battery(0), Carried::Artefact] {
+        assert!(!of(&PlaceView { carried, ..me.clone() }, hurt([0.5, 0.5], 0)), "{carried:?} lets it no sprint");
+    }
+    assert!(!of(&me, hurt([0.5, 0.05], 0)), "a hurt leg slows it");
+    assert!(!of(&me, hurt([0.5, 0.5], 0).with_leg_damage(LegDamage::One { until: now + 1_000 })), "a leg wound lets it no sprint");
+    assert!(!of(&me, hurt([0.5, 0.5], now - 100)), "a hit's stagger");
+    assert!(of(&me, hurt([0.5, 0.5], now - motor::STAGGER_SPRINT_MS)), "over");
+}
+
 /// [fix-lip] The guard leaves a carried route jump (the carry's keys are the client's, `JumpCarry::hold`); the same walk at the
 /// same rim, not carried, is still held.
 #[test]
@@ -1093,8 +1120,12 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     assert!(run(&mut fresh, &me, &other, true, 5_000)[0]);
     assert_eq!(fresh.playing.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
     // A carrier: no press (and no ray).
-    let carrier = PlaceView { carrying: Some(0), ..me.clone() };
+    let carrier = PlaceView { carried: Carried::Battery(0), ..me.clone() };
     assert_eq!(run(&mut fresh, &carrier, &asks, true, 6_000), [false; 6]);
+    // The artefact's carrier has his hands free: he presses as one who carries nothing.
+    let armed = PlaceView { carried: Carried::Artefact, ..me.clone() };
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    assert_eq!(run(&mut bot, &armed, &asks, true, 6_000), [true, false, true, false, true, false]);
     // A press the tick's keys lost (the escape's strip) is not kept as one.
     let mut stripped = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let pressed = press_on_meet(&mut stripped, &me, me.eye(), &asks, true, &s.tactics, 7_000);
@@ -1109,7 +1140,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
 fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
     use crate::v026g::bots::kin::yaw_of;
     use crate::v026g::bots::objective::LoneMode;
-    use crate::v026g::bots::view::{LoneShown, Mode};
+    use crate::v026g::bots::view::{Mode, TakeRule};
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let mut s = crate::v026g::bots::plays::tests::Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
     let at = Vec3::new(25.0, 0.13, 12.0);
@@ -1123,7 +1154,7 @@ fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
         }
         me
     };
-    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Artefact { at, rule: LoneShown::rule_for_test(), margin_m: 0.0 });
+    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Press { press: plays::press::PressFor::Take { at, rule: TakeRule::for_test() }, margin_m: 0.0 });
     let presses = |bot: &mut Bot, me: &PlaceView, using: bool| -> Vec<bool> {
         (0..4)
             .map(|tick| {
@@ -1159,6 +1190,25 @@ fn a_use_takes_the_view_when_in_reach_and_the_reflex_holds_none_for_a_grenade() 
     assert!(!Gates::using(&look(near), eye, true));
     assert!(!Gates::using(&look(far), eye, false));
     assert!(!Gates::using(&Intent::stay(), eye, false));
+}
+
+/// A walking body keeps its view on a place where it expects a man; any other place it looks at is a glance off its course.
+#[test]
+fn a_watched_place_keeps_a_walking_bodys_view() {
+    use view_schedule::{Ask, Take, View};
+    let at = Vec3::new(5.0, 0.0, 5.0);
+    let ticks_looked = |look| {
+        let mut view = View::default();
+        let looks = (0..100u32).filter(|tick| {
+            let ask = Ask { look: true, urgent: is_look_urgent(false, &reflex::Override::default(), false, false, look), walking: true };
+            let (next, take) = view.step(ask, tick * 100);
+            view = next;
+            take == Take::Look
+        });
+        looks.count()
+    };
+    assert_eq!(ticks_looked(Look::Watch(at)), 100);
+    assert!(ticks_looked(Look::At(at)) < 50, "{}", ticks_looked(Look::At(at)));
 }
 
 #[test]
@@ -1643,14 +1693,15 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
         reason: "test",
     });
     let me = PlaceView { feet, ..on_the_slab(feet.x, 0.0, 0.0) };
+    let tick = DriveTick { me: &me, tactics: &tactics, tuning: &tuning, time: now };
+    let view = MatchView { mode: Mode::Teams(TeamMode::Batteries), ..MatchView::for_test(now, vec![me.clone()]) };
     let (route, refused) = apply_own_trap_checked(
         &mut bot,
-        &me,
-        &tactics,
+        tick,
+        &view,
         goal,
         false,
         traps::OwnTrapRoute::Refused { keeps_contact: false },
-        now,
     );
     assert!(route.is_none());
     assert!(refused);
@@ -1663,44 +1714,47 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
     let mut contact_bot = Bot::new(1, 9, Side::FIRST, None, &tuning);
     let (route, refused) = apply_own_trap_checked(
         &mut contact_bot,
-        &me,
-        &tactics,
+        tick,
+        &view,
         goal,
         false,
         traps::OwnTrapRoute::Refused { keeps_contact: true },
-        now,
     );
     assert!(route.is_none());
     assert!(refused);
     assert_eq!(contact_bot.routing.no_ways.held(), Some((goal, now + traps::REFUSED_HOLD_MS)));
     assert!(contact_bot.routing.no_ways.unreachable.is_empty(), "contact-clear route waits for REFUSED_HOLD_MS");
 
-    // Objective / Collect / Carrier: backs off OWN_TRAP_NO_WAY_MS to stop replan spin,
-    // but never records unreachable or team-wide no_way_to.
-    let mut carrier_bot = Bot::new(1, 10, Side::FIRST, None, &tuning);
-    carrier_bot.playing.assignment = Some(super::team::Assignment {
-        kind: plays::PlayKind::Collect,
-        target: plays::TargetRef::Battery(1),
-        slot: None,
-        score: 1.0,
-        since: 1_000,
-        reason: "test",
-    });
-    let carrier_me = PlaceView { carrying: Some(1), ..me };
-    let (route, refused) = apply_own_trap_checked(
-        &mut carrier_bot,
-        &carrier_me,
-        &tactics,
-        goal,
-        true,
-        traps::OwnTrapRoute::Refused { keeps_contact: false },
-        now,
-    );
-    assert!(route.is_none());
-    assert!(refused);
-    assert_eq!(carrier_bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
-    assert!(carrier_bot.routing.no_ways.proven_no_ways().is_empty());
-    assert!(carrier_bot.routing.no_ways.unreachable.is_empty(), "never mark Collect/Carrier goals unreachable");
+    // A walk that is the objective's own, by the walk's word, by its play (Collect) or by what the body carries: backs off
+    // OWN_TRAP_NO_WAY_MS to stop replan spin, but never records unreachable or team-wide no_way_to.
+    let carrier = PlaceView { carried: Carried::Battery(1), ..me.clone() };
+    for (body, kind, objective) in [
+        (&me, plays::PlayKind::Crossfire, true),
+        (&me, plays::PlayKind::Collect, false),
+        (&carrier, plays::PlayKind::Crossfire, false),
+    ] {
+        let mut bot = Bot::new(1, 10, Side::FIRST, None, &tuning);
+        bot.playing.assignment = Some(super::team::Assignment {
+            kind,
+            target: plays::TargetRef::None,
+            slot: None,
+            score: 1.0,
+            since: 1_000,
+            reason: "test",
+        });
+        let (route, refused) = apply_own_trap_checked(
+            &mut bot,
+            DriveTick { me: body, ..tick },
+            &view,
+            goal,
+            objective,
+            traps::OwnTrapRoute::Refused { keeps_contact: false },
+        );
+        assert!(route.is_none() && refused);
+        assert_eq!(bot.routing.no_ways.held(), Some((goal, now + traps::OWN_TRAP_NO_WAY_MS)));
+        assert!(bot.routing.no_ways.proven_no_ways().is_empty());
+        assert!(bot.routing.no_ways.unreachable.is_empty(), "{kind:?}, {:?}, {objective}: no goal of the objective's is unreachable", body.carried);
+    }
 }
 
 #[test]

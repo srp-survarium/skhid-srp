@@ -9,6 +9,42 @@ release that made it what it is now.
 
 ---
 
+## 24 Dec, 12:53 — Artifact Hunt with bots, and a new window for making a room (update required)
+
+<!-- Revision 115 (026g-rev115), released 2026-12-24 12:53 UTC. -->
+
+Start the game through the launcher: it downloads the update (about 132 MB).
+
+### Artifact Hunt with bots
+- **You can play Artifact Hunt with bots now**: in New room with bots chosen, in the bot votes of public rooms and in offline mode.
+- **Eight maps, all by day**: Rudnya, School, Vostok Radar Station, Chemical Plant, Tarakanovsky Fort, Mamayev Kurgan, Vector Laboratory and Cologne.
+- The teams are full from the start, 6 vs 6 or 8 vs 8. You can join a room's match while it is played: a bot leaves for you, never the one with the artifact.
+- **How the bots play:**
+  - Until the artifact appears, they fight for the ground where it can appear. Then one or two of them go for it, not all.
+  - A bot with the artifact carries it straight home and shoots back on the way. Like you, it is slower with it and can't sprint. Bots of its team go with whoever carries it, ahead and behind, and with you too when you have it.
+  - When you carry it for the other team, several bots go for you, at every equipment level. They don't run after you: each heads for another place on your way home, to be there before you.
+  - If you keep the artifact and don't bring it home, bots come to where you are.
+  - In sudden death nobody comes back, and the bots of both teams go after those who are left.
+- A public room's vote draws its four maps with bots from eight modes now, not seven, so each of the other modes comes up a little less often.
+
+### Rooms
+- **New window for making a room:** choose bots, modes, maps and weather in one place, then press **Play now** to start the match at once. It opens the way you left it last time.
+- **Player vs Bots** in the match settings now opens this window with bots already chosen. The old menu is gone. A free-for-all with bots is always for 10 players.
+- **Rooms with bots are 6 vs 6 or 8 vs 8**, and the teams are full from the start. 10 vs 10 with bots is no longer offered.
+- **You can join a room with bots in the middle of its match:** you take the place of a bot. If you want to play alone or with friends only, set a PIN.
+- **Level rooms:** a match with bots now starts at 8 vs 8.
+- **The list of rooms** has three parts: open rooms, rooms with bots and rooms with a PIN. It shows how many places are free, and whether you join now or in the next match.
+- If a match can't start, the room now tells you why.
+
+### Other changes
+- **Catch the Artifact:** bots now put more pressure on a player who stays in one place with the artifact, and pick it up in more places. They no longer get easier while a player is leading.
+- **Coming back into a match:** when a player left a match and came back, the match could stop and jump for others who had joined in the meantime. Fixed.
+- **Settings, Bindings:** "Previous reticle" and "Pump / Wind Weapon" now stand with the other weapon keys, under Combat.
+
+### Offline mode
+- **You start a match with bots in the new window here too:** New room, bots, Play now.
+- **To play against bots offline, leave the launcher open** after it says the game is up to date: it then downloads the bots' files (about 726 MB, almost all of it for Artifact Hunt's maps). The first 13 MB of them are needed for every map: until they are in, there are no matches against bots offline. You can press PLAY at any time; the download goes on the next time you start the launcher.
+
 ## 23 Dec, 07:38 — Free for All with bots on four more maps (update required)
 
 <!-- Revision 114 (026g-rev114), released 2026-12-23 07:38 UTC. -->

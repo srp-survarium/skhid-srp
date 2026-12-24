@@ -30,7 +30,8 @@
 //! (`SRP_MAPDATA_KEEP`) and builds one map at a time. A match holds its
 //! map by its `Arc`; one dropped from the store while a match still has
 //! it is taken back without a new build. A file that is missing or fails
-//! to load is reported once and stays absent until the server restarts.
+//! to load, a load that panics too, is reported once and stays absent until
+//! the server restarts.
 //!
 //! At most [`AT_ONCE`] maps are in memory (`SRP_MAPDATA_AT_ONCE`; the host
 //! has room for one: `player_bots_mapdata.md`, "On host-like limits"). A
@@ -46,6 +47,7 @@ mod relabel;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
@@ -54,6 +56,7 @@ use mapdata::{RayTree, WalkGrid, World};
 
 use super::tactics::TacticsBase;
 use super::tuning::{GridTuning, Tuning};
+use crate::v026g::server::panic_message;
 
 use build_map::BuildFail;
 pub use build_map::Made;
@@ -291,6 +294,7 @@ impl fmt::Debug for MapState {
 /// outside the tests).
 #[cfg(test)]
 mod stage {
+    use std::cell::Cell;
     use std::collections::HashMap;
     use std::sync::Mutex;
     use std::thread::ThreadId;
@@ -298,6 +302,14 @@ mod stage {
 
     type Where = HashMap<ThreadId, (&'static str, &'static str, Instant)>;
     static NOW: Mutex<Option<Where>> = Mutex::new(None);
+    thread_local! {
+        /// The step this build thread panics at.
+        static PANIC_AT: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn panic_at(step: Option<&'static str>) {
+        PANIC_AT.set(step);
+    }
 
     fn put(step: Option<&'static str>, detail: &'static str) {
         let mut now = NOW.lock().unwrap_or_else(|p| p.into_inner());
@@ -309,6 +321,7 @@ mod stage {
     /// The build thread begins `step`.
     pub(super) fn set(step: &'static str) {
         put(Some(step), "");
+        assert_ne!(PANIC_AT.get(), Some(step), "a test's panic");
     }
 
     /// It is in `detail` of its step (reading, building or writing a built file).
@@ -372,6 +385,9 @@ pub struct Maps {
     /// The build threads, to say in a test what one that does not finish is doing.
     #[cfg(test)]
     builders: Mutex<HashMap<String, std::thread::JoinHandle<()>>>,
+    /// The step the next load panics at ([`Self::panic_in_the_next_load`]).
+    #[cfg(test)]
+    panic_at: Mutex<Option<&'static str>>,
 }
 
 #[derive(Default)]
@@ -395,7 +411,8 @@ struct Cache {
 }
 
 enum Entry {
-    Loading,
+    /// Since the use of the store ([`Cache::clock`]) that began it: this load and no later one of the map ([`LoadingEntry`]).
+    Loading { since: u64 },
     Ready {
         base: Arc<TacticsBase>,
         used: u64,
@@ -476,7 +493,15 @@ impl Maps {
             builds: Arc::default(),
             #[cfg(test)]
             builders: Mutex::default(),
+            #[cfg(test)]
+            panic_at: Mutex::default(),
         })
+    }
+
+    /// The next map this store loads panics as it begins `step` ([`stage::set`]).
+    #[cfg(test)]
+    pub(in crate::v026g) fn panic_in_the_next_load(&self, step: &'static str) {
+        *self.panic_at.lock().unwrap_or_else(|p| p.into_inner()) = Some(step);
     }
 
     pub(crate) fn dir(&self) -> Option<&Path> {
@@ -570,7 +595,7 @@ impl Maps {
         cache.clock += 1;
         let clock = cache.clock;
         let revived = match cache.entries.get_mut(project) {
-            Some(Entry::Loading) => return MapState::Loading,
+            Some(Entry::Loading { .. }) => return MapState::Loading,
             Some(Entry::Failed(reason)) => return MapState::Absent(reason.clone()),
             // Not kept: files put in since are read at the next ask (the lobby checks them live too).
             Some(Entry::NotPrebuilt(reason)) => {
@@ -613,65 +638,75 @@ impl Maps {
                 .insert(project.to_owned(), Entry::Failed(reason.clone()));
             return MapState::Absent(reason);
         }
-        cache.entries.insert(project.to_owned(), Entry::Loading);
+        cache.entries.insert(project.to_owned(), Entry::Loading { since: clock });
         drop(cache);
-        self.spawn_build(project, path);
+        self.spawn_build(project, path, clock);
         MapState::Loading
     }
 
-    fn spawn_build(&self, project: &str, path: PathBuf) {
+    fn spawn_build(&self, project: &str, path: PathBuf, since: u64) {
         let (cache, builds) = (self.cache.clone(), self.builds.clone());
         let (keep, name) = (self.keep, project.to_owned());
         let (built, rules, at_load, grid_memo) = (self.built.clone(), self.rules.clone(), self.at_load, self.grid_memo.clone());
-        let spawned = std::thread::Builder::new()
-            .name(format!("map {project}"))
-            .spawn(move || {
-                lower_loader_priority();
-                let result = {
-                    let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
-                    build(&path, built.as_deref(), at_load, &cache, &rules, grid_memo.as_ref())
-                };
-                stage::set("putting the map in the store");
-                let mut cache = lock(&cache);
-                match result {
-                    Ok((base, built)) => {
-                        log::info!(
-                            "Bot map {name} ready in {:.2} s ({}), {} MB with its tactics",
-                            built.seconds,
-                            built.how(),
-                            (world_bytes(&base.world) + base.memory_bytes()) >> 20
-                        );
-                        log_removed_floors(&name, &base.world.grid);
-                        // [R83] Its rim jumps aimed off the line (debug; read or built).
-                        let aimed = base.world.grid.off_links().iter().filter(|l| !l.aim.is_straight()).count();
-                        log::info!("Bot map {name} grid: {aimed} rim jumps pressed aimed off the line");
-                        // [S7] Its crouched walks and, of them, the crouched climbs (debug).
-                        let grid = &base.world.grid;
-                        log::info!(
-                            "Bot map {name} grid: {} crouched walk links, {} of them crouched climbs (rising over {} m)",
-                            grid.walk_crouched_count(),
-                            grid.crouch_climb_count(),
-                            mapdata::grid::controlled::CUT_RISE_M
-                        );
-                        cache.made.insert(name.clone(), built.made());
-                        if let Some(run) = built.memo {
-                            cache.memo.insert(name.clone(), run);
-                        }
-                        cache.insert_ready(&name, Arc::new(base), keep);
+        let entry = LoadingEntry { cache: self.cache.clone(), name: project.to_owned(), since };
+        #[cfg(test)]
+        let panic_at = self.panic_at.lock().unwrap_or_else(|p| p.into_inner()).take();
+        let load = move || {
+            #[cfg(test)]
+            stage::panic_at(panic_at);
+            lower_loader_priority();
+            let result = {
+                let _turn = builds.lock().unwrap_or_else(|p| p.into_inner());
+                build(&path, built.as_deref(), at_load, &cache, &rules, grid_memo.as_ref())
+            };
+            stage::set("putting the map in the store");
+            let mut cache = lock(&cache);
+            stage::set("the map's entry in the store");
+            match result {
+                Ok((base, built)) => {
+                    log::info!(
+                        "Bot map {name} ready in {:.2} s ({}), {} MB with its tactics",
+                        built.seconds,
+                        built.how(),
+                        (world_bytes(&base.world) + base.memory_bytes()) >> 20
+                    );
+                    log_removed_floors(&name, &base.world.grid);
+                    // [R83] Its rim jumps aimed off the line (debug; read or built).
+                    let aimed = base.world.grid.off_links().iter().filter(|l| !l.aim.is_straight()).count();
+                    log::info!("Bot map {name} grid: {aimed} rim jumps pressed aimed off the line");
+                    // [S7] Its crouched walks and, of them, the crouched climbs (debug).
+                    let grid = &base.world.grid;
+                    log::info!(
+                        "Bot map {name} grid: {} crouched walk links, {} of them crouched climbs (rising over {} m)",
+                        grid.walk_crouched_count(),
+                        grid.crouch_climb_count(),
+                        mapdata::grid::controlled::CUT_RISE_M
+                    );
+                    cache.made.insert(name.clone(), built.made());
+                    if let Some(run) = built.memo {
+                        cache.memo.insert(name.clone(), run);
                     }
-                    Err(BuildFail::Failed(reason)) => {
-                        log::warn!("Bot map {name}: {reason}; bots on it keep their script");
-                        cache.entries.insert(name, Entry::Failed(reason));
-                    }
-                    Err(BuildFail::NotPrebuilt(reason)) => {
-                        log::error!("{}", not_prebuilt_line(&name, &reason));
-                        cache.entries.insert(name, Entry::NotPrebuilt(reason));
-                    }
+                    cache.insert_ready(&name, Arc::new(base), keep);
                 }
-                // Return temporary loader buffers and any evicted map's pages to the OS
-                // before exposing `Ready` so the build thread finishes cleanly.
-                mapdata::trim_freed_memory();
-            });
+                Err(BuildFail::Failed(reason)) => {
+                    log::warn!("Bot map {name}: {reason}; bots on it keep their script");
+                    cache.entries.insert(name, Entry::Failed(reason));
+                }
+                Err(BuildFail::Panicked(reason)) => {
+                    log::error!("Bot map {name}: {reason}; bots on it keep their script");
+                    cache.entries.insert(name, Entry::Failed(reason));
+                }
+                Err(BuildFail::NotPrebuilt(reason)) => {
+                    log::error!("{}", not_prebuilt_line(&name, &reason));
+                    cache.entries.insert(name, Entry::NotPrebuilt(reason));
+                }
+            }
+            stage::set("handing back the memory");
+            // Return temporary loader buffers and any evicted map's pages to the OS
+            // before exposing `Ready` so the build thread finishes cleanly.
+            mapdata::trim_freed_memory();
+        };
+        let spawned = std::thread::Builder::new().name(format!("map {project}")).spawn(move || entry.filled_by(load));
         #[cfg(test)]
         let spawned = spawned.map(|handle| {
             self.builders
@@ -685,6 +720,32 @@ impl Maps {
             lock(&self.cache)
                 .entries
                 .insert(project.to_owned(), Entry::Failed(reason));
+        }
+    }
+}
+
+/// The [`Entry::Loading`] a load's thread fills. The whole of that thread is [`Self::filled_by`], so its entry does not say
+/// "loading" once the thread has ended, however it did: a match whose bots wait for their map would wait for good.
+struct LoadingEntry {
+    cache: Arc<Mutex<Cache>>,
+    name: String,
+    since: u64,
+}
+
+impl LoadingEntry {
+    /// Runs `load`, which puts the map or why there is none in the store. If it panics instead, the map is absent with the
+    /// panic's text. By then every lock `load` held is free, and what it has put in the store stays.
+    fn filled_by(self, load: impl FnOnce()) {
+        let Err(panic) = catch_unwind(AssertUnwindSafe(load)) else {
+            return;
+        };
+        let reason = format!("its load panicked: {}", panic_message(&*panic));
+        log::error!("Bot map {}: {reason}; bots on it keep their script", self.name);
+        let mut cache = lock(&self.cache);
+        if let Some(entry) = cache.entries.get_mut(&self.name)
+            && matches!(entry, Entry::Loading { since } if *since == self.since)
+        {
+            *entry = Entry::Failed(reason);
         }
     }
 }
@@ -733,7 +794,7 @@ impl Cache {
             .iter()
             .filter(|(name, _)| name.as_str() != project)
             .filter(|(_, entry)| match entry {
-                Entry::Loading => true,
+                Entry::Loading { .. } => true,
                 Entry::Ready { base, .. } => {
                     Arc::strong_count(base) > 1 || Arc::strong_count(&base.world) > 1
                 }

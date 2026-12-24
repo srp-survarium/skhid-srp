@@ -279,7 +279,7 @@ fn reference_replay() {
                     controller: None,
                     gates: None,
                     jump: None,
-                    carrying: None,
+                    carried: None,
                 },
             })
         })

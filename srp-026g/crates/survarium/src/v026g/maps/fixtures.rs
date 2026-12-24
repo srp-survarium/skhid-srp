@@ -198,6 +198,7 @@ pub fn artefact_hunt_mode() -> Vec<(String, ConfigValue)> {
                     ConfigValue::Named(vec![
                         ("drop_lift".into(), ConfigValue::Float(0.13)),
                         ("usable_radius".into(), ConfigValue::Float(0.3)),
+                        ("movement_speed_modifier".into(), ConfigValue::Float(-0.2)),
                     ]),
                 ),
             ]),

@@ -20,6 +20,8 @@ use crate::v026g::LiveView;
 mod alone_with_bots;
 mod every_version;
 mod free_for_all;
+mod made_with_bots;
+mod not_started;
 mod scaling;
 mod squads;
 mod standing_bots;
@@ -172,8 +174,8 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
 
     let list = rows(&mut world, bob, ROOMS_LIST, 32);
     assert_eq!(list[0], "S1;L;1;0");
-    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free.
-    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11"));
+    // No vote yet: no map (the start would draw one); no bots, 11 of its 12 places free, 11 who would play now.
+    assert_eq!(list[1], format!("{key};6;0;6;1;0;0;0;0;Alice;0;11;;11"));
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
     assert_eq!(header(&joined)[MEMBERS], "2");
     assert_eq!(header(&joined)[OWNER], "0", "Bob does not own it");
@@ -2922,53 +2924,6 @@ fn blackout_is_a_mode_of_the_standard_pool() {
     assert_eq!(setup.played.mode(), maps::GameMode::Blackout);
 }
 
-/// The owner's of 2026-11-05 ("i wish matches were always 8vs8"): a room
-/// with bots takes 8 a team, its match takes no late joiner (told it is
-/// full), and its next match puts the newcomer in a bot's place, 8 v 8.
-#[test]
-fn a_rooms_match_with_bots_is_always_8_v_8() {
-    use survarium::v026g::lobby::rooms::ROOM_CREATE_BOTS;
-
-    let mut world = World::new();
-    let bot_maps: Vec<MapId> = world
-        .core
-        .room_entries()
-        .iter()
-        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
-        .map(|entry| entry.map_id)
-        .collect();
-    world.core.settings.pvb.enabled = true;
-    world.core.settings.pvb.bot_maps = bot_maps;
-    let alice = world.connect("Alice");
-    rows(&mut world, alice, ROOM_PIN_BASE + 1234, 1);
-    let made = rows(&mut world, alice, ROOM_CREATE_BOTS, 1);
-    let key: u32 = header(&made)[KEY].parse().unwrap();
-    world.take(alice);
-    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("a match");
-    world.host.admitting.locked().insert(ticket);
-    let bob = world.connect("Bob");
-    rows(&mut world, bob, ROOM_PIN_BASE + 1234, 1);
-    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
-    world.advance(Duration::from_secs(20));
-    assert!(sent_to_match(&world.take(bob)).is_none(), "no late joiner");
-    let waiting = state(&mut world, bob);
-    assert!(waiting.iter().any(|row| row == "J;-1;4"), "told it is full: {waiting:?}");
-    world.end_match(ticket, 0);
-    world.advance(Duration::from_secs(2));
-    world.take(alice);
-    world.take(bob);
-    assert!(sent_to_match(&press_start(&mut world, alice)).is_some());
-    assert!(sent_to_match(&world.take(bob)).is_some(), "bob plays the next match");
-    let setup = world.host.made.locked().last().unwrap().1.clone();
-    for side in [0, 1] {
-        let on = setup.players.iter().filter(|player| player.profile.team == side).count();
-        assert_eq!(on, 8, "team {side}");
-    }
-    // A team takes 8: the owner moves nobody onto a full one.
-    let room = world.core.rooms.get(key).unwrap();
-    assert_eq!(room.spec.size, 8);
-}
-
 /// The owner's of 2026-11-09: "strong people being split always evenly". A
 /// strong late joiner goes to the side with fewer strong players, though
 /// the other side counts for less: at 2 v 2, team 0 one strong (2.5) and
@@ -3086,7 +3041,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
         room.spec.door,
         session::v026g::rooms::Door::Private {
             pin: Some(42),
-            players: survarium::v026g::lobby::rooms::Players::Humans,
+            players: session::v026g::rooms::PrivatePlayers::Humans,
         }
     );
     assert_eq!(form(&mut world, alice).0[5], "0042");
@@ -3112,35 +3067,29 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
         pin: Some(7),
-        kind: PrivateKind::WithBots { size: 10 },
+        kind: PrivateKind::WithBots { size: 8, version: None },
         pool,
     };
-    // Default SRP_PVB_MAX_TEAM_SIZE=8 refuses 10 v 10 bot rooms too.
-    assert_eq!(
-        create_in_one(&mut world, carol, &with_bots.text()),
-        [["S1;N;8;0;0"]]
-    );
-    // Raising max_team_size to 10 allows 10 v 10 bot rooms; bots fill each team to it.
+    // A size Play vs Bots does not offer: refused (code 8), no room. 10 was one until 2026-12-23, and a server's cap may
+    // still be 10: an older movie that asks for it is refused the same way.
     world.core.settings.pvb.max_team_size = 10;
+    for size in [7, 10] {
+        let asked = RoomCreate { kind: PrivateKind::WithBots { size, version: None }, ..with_bots };
+        assert_eq!(create_in_one(&mut world, carol, &asked.text()), [["S1;N;8;0;0"]], "{size} v {size}");
+        assert!(world.core.rooms.of(world.ids[carol].0).is_none());
+    }
     let answers = create_in_one(&mut world, carol, &with_bots.text());
     let key: u32 = header(&answers[0])[KEY].parse().unwrap();
     let room = world.core.rooms.get(key).unwrap();
     assert!(room.with_bots());
     assert_eq!(room.pool, bot_maps);
-    assert_eq!(room.spec.size, 10);
+    assert_eq!(room.spec.size, 8);
     sent_to_match(&press_start(&mut world, carol)).expect("a match");
     let setup = world.host.made.locked().last().unwrap().1.clone();
     for side in [0, 1] {
         let on = setup.players.iter().filter(|player| player.profile.team == side).count();
-        assert_eq!(on, 10, "team {side}");
+        assert_eq!(on, 8, "team {side}");
     }
-    // A size Play vs Bots does not offer: refused (code 8), no room.
-    let dave = world.connect("Dave");
-    let seven = RoomCreate {
-        kind: PrivateKind::WithBots { size: 7 },
-        ..with_bots
-    };
-    assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
 }
 
 /// The owner's of 2026-12-07 ("allow with bots rooms without pins", "BOT * PIN or just BOT
@@ -3176,10 +3125,10 @@ fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
         .parse()
         .unwrap();
     let bob = world.connect("Bob");
-    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8 });
+    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8, version: None });
     let bots_pin: u32 = bots_pin[KEY].parse().unwrap();
     let carol = world.connect("Carol");
-    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8 });
+    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8, version: None });
     // Its state: no PIN in its head, its `B` row, its owner's teams (`A`).
     assert_eq!(open[13], "0", "{open:?}");
     let open: u32 = open[KEY].parse().unwrap();
@@ -3244,7 +3193,7 @@ fn private_bot_room_selects_mode(mode: maps::GameMode) {
     let alice = world.connect("Alice");
     let create = RoomCreate {
         pin: None,
-        kind: PrivateKind::WithBots { size: 6 },
+        kind: PrivateKind::WithBots { size: 6, version: None },
         pool: PoolPick::default().with(index),
     };
     let answers = create_in_one(&mut world, alice, &create.text());
@@ -3316,7 +3265,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     for bad_id in [unbuilt, unoffered] {
         let create = RoomCreate {
             pin: Some(1111),
-            kind: PrivateKind::WithBots { size: 8 },
+            kind: PrivateKind::WithBots { size: 8, version: None },
             pool: PoolPick::default().with(index_of(bad_id)),
         };
         assert_eq!(
@@ -3334,7 +3283,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     // The mixed pool keeps the three supported modes.
     let mixed = RoomCreate {
         pin: Some(2222),
-        kind: PrivateKind::WithBots { size: 8 },
+        kind: PrivateKind::WithBots { size: 8, version: None },
         pool: [bat_id, tdm_id, unbuilt, blackout, evening, unoffered]
             .into_iter()
             .fold(PoolPick::default(), |pick, id| pick.with(index_of(id))),

@@ -21,8 +21,6 @@ package
     // (label_teamA/B) and no team score. The order is the server's: kills, then the score, then
     // fewer deaths, then the place in the match (the order its rows come in). Then Team Deathmatch,
     // 10 a side: each side in its column, the names and the score back, no standings.
-    // Player vs Bots too (the match settings panel, SrvTopMatchSelection, told the server's status
-    // rows). Blackout, Faction Wars and free for all each get their own label and map ids.
     // Ends showing the 10 player free for all for check.sh's screenshot, after a Team Deathmatch
     // one. Prints "RESULTS ..." lines and "RESULTS RESULT pass" or "RESULTS RESULT fail: ...".
     public class FfaResultsHarness extends Sprite
@@ -33,7 +31,6 @@ package
         private var loader:Loader = new Loader();
         private var domain:ApplicationDomain;
         private var results:*;
-        private var settings:*;
         private var frames:int = 0;
 
         public function FfaResultsHarness()
@@ -58,21 +55,11 @@ package
             try
             {
                 domain = loader.contentLoaderInfo.applicationDomain;
-                // The levels the bot menu names (Maps, movie.json `derived`, which a check's build is
-                // given empty): Rudnya's and School's rows as srp-lobby-tables makes them of the game data.
-                domain.getDefinition("survarium.rooms.Maps").maps.push(
-                    {level: 1, weather: 1, name: "st_level_01_name", loading: 0},
-                    {level: 2, weather: 1, name: "st_level_02_name", loading: 1});
                 domain.getDefinition("MainScene").layout = make("scaleform.clik.layout.Layout");
                 domain.getDefinition("survarium.controls.PlayerInfo").nickname = "Me";
                 graphics.beginFill(0x1C2023);
                 graphics.drawRect(0, 0, 1280, 720);
                 graphics.endFill();
-                // The match settings panel, off the screen: it sets itself up at its first render,
-                // and takes its texts only after that (as in the game, where they come later).
-                settings = make("SrvTopMatchSelection");
-                settings.x = 1400;
-                addChild(settings);
                 addEventListener(Event.ENTER_FRAME, tick);
             }
             catch (err:Error)
@@ -101,7 +88,6 @@ package
                 }
                 if (frames == 25)
                 {
-                    bots();
                     sizes();
                     order();
                     updates();
@@ -123,101 +109,6 @@ package
                 trace("RESULTS RESULT fail: " + error.message);
                 removeEventListener(Event.ENTER_FRAME, tick);
             }
-        }
-
-        // The Player vs Bots menus of the match settings panel (its size, mode and map lists, in
-        // the order it adds them), each row "<label>=<id>".
-        private function botMenus():Array
-        {
-            var box:DisplayObjectContainer = settings.getChildByName("pvbGame") as DisplayObjectContainer;
-            require(box != null, "the match settings panel has its Player vs Bots section");
-            var Menu:Class = domain.getDefinition("scaleform.clik.controls.DropdownMenu") as Class;
-            var out:Array = [];
-            for (var i:int = 0; i < box.numChildren; ++i)
-            {
-                var menu:* = box.getChildAt(i);
-                if (!(menu is Menu)) continue;
-                var rows:Array = [];
-                for (var r:int = 0; r < menu.dataProvider.length; ++r)
-                    rows.push(menu.dataProvider[r].label + "=" + menu.dataProvider[r].id);
-                out.push({menu: menu, rows: rows.join(", ")});
-            }
-            require(out.length == 3, "the Player vs Bots section's three menus, " + out.length);
-            return out;
-        }
-
-        // The B1 status and map rows, with optional weather after the free count.
-        // The bot modes, two weathers and synthetic free for all rows.
-        private function bots():void
-        {
-            var rows:Array = [];
-            var sent:Array = ["B1;0;3;5;3.4.5;4;61;0;5", "61;1;2;1", "67;2;2;1", "69;2;2;1;3", "117;1;4;1", "118;1;4;1;3", "119;1;4;1;2", "120;2;4;1", "121;2;4;1;3", "122;2;4;1;2",
-                "123;3;4;1", "124;3;4;1;3", "125;3;4;1;2", "126;4;4;1", "127;4;4;1;3", "128;4;4;1;2", "129;5;4;1", "130;5;4;1;3", "131;5;4;1;2",
-                "132;6;4;1", "133;6;4;1;3", "134;6;4;1;2", "135;7;4;1", "136;7;4;1;3", "137;7;4;1;2",
-                "138;8;4;1", "139;8;4;1;3", "140;8;4;1;5",
-                "287;33;4;1", "273;33;4;1;3", "275;33;4;1;2",
-                "207;12;4;1", "283;12;4;1;3", "285;12;4;1;2",
-                "176;25;4;1", "4;25;4;1;3", "2;25;4;1;2",
-                "267;31;4;1", "271;31;4;1;3", "269;31;4;1;2",
-                "219;1;6;1", "222;2;6;1", "223;2;6;1;3",
-                "724;1;21;1", "727;2;21;1", "728;2;21;1;3",
-                "12;1;" + FREE_FOR_ALL + ";1", "15;2;" + FREE_FOR_ALL + ";1"];
-            for (var i:int = 0; i < sent.length; ++i)
-                rows.push({nickname: sent[i], place: 2050000000 + i, ranking: 0, ranking_diff: 0});
-            require(domain.getDefinition("survarium.gsearch.MatchMakingSettings").pvbTake(rows), "the status taken");
-            var menus:Array = botMenus();
-            var modes:Array = String(menus[1].rows).split(", ");
-            require(modes.length == 5 && modes[0].split("=")[1] == "2" && modes[1].split("=")[1] == "4"
-                && modes[2] == "Protective Device: blackout=6"
-                && modes[3] == "Protective Device: Faction Wars=21"
-                && modes[4] == "Free for all=" + FREE_FOR_ALL, "the bot modes: " + menus[1].rows);
-            require(menus[2].rows == "Rudnya=61, School=67, School · evening=69", "the bot maps of the first mode: " + menus[2].rows);
-            // Choose School in the evening, then keep both choices in Blackout.
-            var ListEvent:Class = domain.getDefinition("scaleform.clik.events.ListEvent") as Class;
-            menus[2].menu.selectedIndex = 2;
-            menus[2].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 2));
-            menus[1].menu.selectedIndex = 2;
-            menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 2));
-            menus = botMenus();
-            require(menus[2].rows == "Rudnya=219, School=222, School · evening=223" && menus[2].menu.selectedIndex == 2,
-                "the Blackout map selection: " + menus[2].rows);
-            menus[1].menu.selectedIndex = 3;
-            menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 3));
-            menus = botMenus();
-            menus[1].menu.validateNow();
-            var modeLabel:TextField = menus[1].menu.textField;
-            require(modeLabel.text == "Protective Device: Faction Wars" &&
-                (modeLabel.textWidth + 4) * modeLabel.scaleX <= modeLabel.width + 0.1,
-                "selected Faction Wars label: " + modeLabel.text + " width " + modeLabel.textWidth + " in " + modeLabel.width);
-            require(menus[2].rows == "Rudnya=724, School=727, School · evening=728" && menus[2].menu.selectedIndex == 2,
-                "the Faction Wars map selection: " + menus[2].rows);
-            menus[1].menu.selectedIndex = 4;
-            menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 4));
-            menus = botMenus();
-            require(menus[2].rows == "Rudnya=12, School=15" && menus[2].menu.selectedIndex == 1, "day fallback in free for all: " + menus[2].rows);
-            trace("RESULTS Player vs Bots: modes " + menus[1].rows + "; free for all's maps " + menus[2].rows);
-
-            // The longest list must scroll as far as the last weather.
-            menus[1].menu.selectedIndex = 1;
-            menus[1].menu.dispatchEvent(new ListEvent(ListEvent["INDEX_CHANGE"], true, false, 1));
-            var mapMenu:* = botMenus()[2].menu;
-            require(mapMenu.dataProvider.length == 36 && mapMenu.menuRowCount == 8, "all weather rows in a short list");
-            mapMenu.open();
-            var popups:* = domain.getDefinition("scaleform.clik.managers.PopUpManager");
-            var host:* = popups.layer || mapMenu.stage;
-            var canvas:* = host.getChildAt(host.numChildren - 1);
-            var list:* = canvas.getChildAt(canvas.numChildren - 1);
-            list.validateNow();
-            require(list.scrollBar != null, "the bot map menu has a scrollbar");
-            list.scrollPosition = 28;
-            list.validateNow();
-            require(list.scrollPosition == 28 && list.dataProvider[23].label.indexOf("before rain") >= 0
-                && list.dataProvider[26].id == 275 && list.dataProvider[26].label.indexOf("rain") >= 0
-                && list.dataProvider[29].id == 285 && list.dataProvider[29].label.indexOf("rain") >= 0
-                && list.dataProvider[32].id == 2 && list.dataProvider[32].label.indexOf("rain") >= 0
-                && list.dataProvider[35].id == 269 && list.dataProvider[35].label.indexOf("rain") >= 0,
-                "the last weather of School and Chemical Plant v0.21 is reachable");
-            mapMenu.close();
         }
 
         // A free for all's rows: `count` players, A, B, C... by standing (A the most kills), the

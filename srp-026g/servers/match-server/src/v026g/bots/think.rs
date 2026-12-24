@@ -1,6 +1,6 @@
 use super::{
-    Arc, BatteryState, Bot, BotFacts, Bots, Clock, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
-    Percept, Place, PlaceView, PlayKind, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, Tracker,
+    Arc, BatteryState, Bot, BotFacts, Bots, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
+    Percept, Place, PlaceView, PlayKind, PlayNow, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, Tracker,
     Tuning, Vec3, aimpoint, cheats, goal_shut, key, know, nav_log, plays, reflex, sense, signals, stuck, threat,
     trap_react, traps, unreachable, view, walks_crossing,
 };
@@ -12,7 +12,7 @@ use super::commander::Wake;
 use super::side::Side;
 use super::side_states::SideState;
 use know::noticing::{self, GivenAway, Look};
-use know::{LookOutcome, Miss};
+use know::{LookOutcome, Miss, TeamKnowledge};
 use smoke_uses::smoke_uses;
 use tick::TickCtx;
 use tick_encode::encode;
@@ -92,14 +92,17 @@ impl Bots {
         ));
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
-        let mut sensed = sense(&due, bot, &self.sides.side(slot).features.threat.deaths, rays);
+        let mut sensed = sense(&due, bot, self.sides.side(slot), rays);
         sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
         let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);
         let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons, rays), view, bot.place);
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
-        remember(&due, bot, &percepts);
+        remember(&due, bot, &state.knowledge, &percepts);
+        if let Some(at_stay) = bot.playing.running.as_ref().and_then(plays::Running::at_stay) {
+            bot.features.memory.at_stay = Some(Box::new(at_stay.clone()));
+        }
         // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
         let body = match bot.side {
             Side::Lone(_) => {
@@ -114,7 +117,7 @@ impl Bots {
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).
         let pick = match self.tracker.shot_reach_of(bot.place) {
-            Some(reach_m) if me.carrying.is_none() => {
+            Some(reach_m) if !me.carried.hands_full() => {
                 let window = tuning.aim.combat.sights_up;
                 let corners: Vec<Vec3> = bot.routing.route.as_ref().map_or_else(Vec::new, |(route, _)| {
                     route.points().iter().skip(route.segment() + 1).take(reflex::SIGHTS_CORNERS).map(|point| point.at).collect()
@@ -137,6 +140,9 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        if let Some(at) = bot.reflex.take_let_go() {
+            self.features.holds.grenade(bot.place, at);
+        }
         self_kill(&due, bot, body, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
             bot.set_intent(Intent::stay());
@@ -161,7 +167,7 @@ impl Bots {
             return;
         };
         // [traps] A bot that carries traps may start to put one down.
-        traps::think(bot, &due, state, others_standing, notes);
+        traps::think(bot, &due, &self.memo, state, others_standing, notes);
         // [trap_react] A trap that is not the team's: a chance to notice it.
         trap_react::think(bot, &due, state);
         if self.trace.enabled() && now >= bot.logs.last_trace + tuning.think.trace_every_ms {
@@ -186,7 +192,7 @@ impl Bots {
     pub(super) fn ticks(
         &mut self,
         index: usize,
-        clock: &Clock,
+        play: PlayNow,
         view: &MatchView,
         made: &mut Vec<Made>,
     ) {
@@ -206,11 +212,11 @@ impl Bots {
         let searching = &mut self.features.searching;
         // [press forecast] One forecast of a press a poll for the match's bots, and its learned links (`body::PressMatch`).
         let press = &mut self.features.press;
-        press.token.begin(clock.clock);
+        press.token.begin(view.clock);
         let mut ctx = TickCtx {
             state: self.sides.of_mut(side),
             tuning: &tuning,
-            clock,
+            play,
             view,
             tracker: &mut self.tracker,
             tactics: &self.tactics,
@@ -221,8 +227,8 @@ impl Bots {
             jump_test: &mut self.jump_test,
             made,
         };
-        for time in bot.encoder.ticks(clock.clock, entered + START_AFTER_MS) {
-            bench!(bot.bench.driven_at(clock.clock));
+        for time in bot.encoder.ticks(view.clock, entered + START_AFTER_MS) {
+            bench!(bot.bench.driven_at(view.clock));
             let reckoned = ctx.reckon(bot, time);
             let decision = ctx.drive(bot, time, &reckoned);
             // [A318] The route points each decided tick, folded per side: the stand-in camper's and the bots' (a bench line).
@@ -273,11 +279,11 @@ fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
 }
 
 /// One look at `enemy`, some part of whom shows to the bot, for the leaves between them ([`Memory::notices`]): how much of him they
-/// hide, how long he takes to be noticed in the open, and what gives him away. `deaths`: the bot's team's of the last seconds.
+/// hide, how long he takes to be noticed in the open, and what gives him away.
 fn look_through_leaves(
     due: &Due,
     (reflex, skill): (&reflex::Reflex, f32),
-    deaths: &[threat::Death],
+    state: &SideState,
     enemy: &PlaceView,
     percept: &Percept,
 ) -> Look {
@@ -289,32 +295,33 @@ fn look_through_leaves(
     let plainly = (enemy.feet - me.feet).length() <= noticing::NEAR_M
         || reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
         || shot && sense::aims_at(enemy, me.chest(), noticing::AIMED_DEG);
+    let expected = state.knowledge.shown_at(enemy.place, percept.at);
     // The kill feed tells a death with the next world, up to about a second after it.
-    let killed = || deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
+    let killed = || state.features.threat.deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
     Look {
         who: enemy.place,
         at: percept.at,
         time: percept.time,
         hidden: noticing::asked(|| tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())),
-        open_ms: open_notice_ms(due, skill, percept),
+        open_ms: open_notice_ms(due, skill, percept.at, percept.busy || expected),
         given_away: match (plainly, shot || killed()) {
             (true, _) => GivenAway::Plainly,
             (false, true) => GivenAway::ByAShot,
             (false, false) => GivenAway::Not,
         },
+        expected,
         fired,
     }
 }
 
-/// How long the man of `percept` takes to be noticed in the open, ms.
-fn open_notice_ms(due: &Due, skill: f32, percept: &Percept) -> u32 {
+/// How long a man at `at` takes to be noticed in the open, ms; `told`: he moves or shoots, or the bot expects him there.
+fn open_notice_ms(due: &Due, skill: f32, at: Vec3, told: bool) -> u32 {
     let factor = signals::mix(due.tuning.aim.notice, skill);
-    sense::notice_ms(&due.tuning.sense, percept.at.distance_xz(due.me.feet), percept.busy, factor)
+    sense::notice_ms(&due.tuning.sense, at.distance_xz(due.me.feet), told, factor)
 }
 
-/// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing. `deaths`: the bot's team's of the last
-/// seconds ([`look_through_leaves`]).
-fn sense(due: &Due, bot: &mut Bot, deaths: &[threat::Death], rays: &mut RayBudget) -> Sensed {
+/// The senses: sight (the order turns each think, so no enemy waits long for a ray), hearing. `state`: the bot's side's.
+fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> Sensed {
     let Due {
         now,
         view,
@@ -341,7 +348,7 @@ fn sense(due: &Due, bot: &mut Bot, deaths: &[threat::Death], rays: &mut RayBudge
         bot.sensing.heard_until,
         &order,
         |enemy, percept| {
-            leaves_s <= 0.0 || bot.memory.notices(&look_through_leaves(due, (&bot.reflex, bot.skill), deaths, enemy, percept), now, leaves_s)
+            leaves_s <= 0.0 || bot.memory.notices(&look_through_leaves(due, (&bot.reflex, bot.skill), state, enemy, percept), now, leaves_s)
         },
         rays,
         &mut bot.rng,
@@ -538,7 +545,7 @@ fn share(
         // An enemy seen carrying one of the mode's batteries (it is in his hands).
         if percept.source == Source::Seen
             && view.objective().has_items()
-            && let Some(battery) = view.place(percept.who).and_then(|p| p.carrying)
+            && let Some(battery) = view.place(percept.who).and_then(|p| p.carried.battery())
         {
             state
                 .knowledge
@@ -555,7 +562,9 @@ fn share(
         quiet,
         &mut bot.rng,
     ));
-    percepts.extend(know::carrier_dot(view, me, &bot.memory, tactics, |at| man_in_sight(due, at, rays)));
+    let notice_ms = |at| open_notice_ms(due, bot.skill, at, true);
+    let dot = state.knowledge.carrier_dot(view, me, tactics, &percepts, |at| man_in_sight(due, at, rays), notice_ms);
+    percepts.extend(dot);
     // An enemy carrier's place, first-hand or the thief cheat's (a
     // callout is a teammate's own): whether he stays put (Intercept's
     // camping carrier). For `Source::Heard`, only update when the team
@@ -656,13 +665,13 @@ fn sense_batteries(
 }
 
 /// The memory takes the percepts, each after its notice time.
-fn remember(due: &Due, bot: &mut Bot, percepts: &[Percept]) {
+fn remember(due: &Due, bot: &mut Bot, knowledge: &TeamKnowledge, percepts: &[Percept]) {
     let Due { now, tuning, .. } = *due;
     let skill = bot.skill;
     bot.memory.update(
         percepts,
         now,
-        |p: &Percept| open_notice_ms(due, skill, p),
+        |p: &Percept| open_notice_ms(due, skill, p.at, p.busy || knowledge.shown_at(p.who, p.at)),
         tuning.cheats.forget_ms.max(tuning.sense.forget_ms),
         tuning.sense.drop_ms,
     );
@@ -964,10 +973,11 @@ fn body_seen(tracker: &Tracker, place: Place) -> Option<stuck::BodySeen> {
     Some(stuck::BodySeen { feet, world_ms: fix.time, beside })
 }
 
-/// Whether the bot has been in a run of Prowl since its last think, its keys going to the game: a blind stop (`UnstickTuning::blind_stop_ms`)
-/// takes the walk keys its drive holds.
+/// Whether the bot has meant to get on in a run of Prowl since its last think, its keys going to the game: a blind stop
+/// (`UnstickTuning::blind_stop_ms`) takes the walk keys its drive holds.
 fn prowls(bot: &Bot) -> bool {
-    bot.clocks.blind_since.is_none() && bot.intent_is_current() && bot.playing.running.as_ref().is_some_and(|running| running.kind() == PlayKind::Prowl)
+    let means_to = matches!(&bot.playing.running, Some(plays::Running::Prowl(run)) if run.means_to_walk());
+    bot.clocks.blind_since.is_none() && bot.intent_is_current() && means_to
 }
 
 /// The last resort ([`stuck::SelfKill`]): a bot with nothing left to try, 60 s on, in no fight and carrying nothing, kills itself
@@ -1006,6 +1016,7 @@ fn self_kill(due: &Due, bot: &mut Bot, body: Option<stuck::BodySeen>, memo: &pla
         match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
         carrying: view.objective().carries(me),
         tickets: view.objective().tickets(view, bot.side),
+        comes_back: view.objective().may_respawn(view, bot.side),
         since_last_ms: bot.freeing.self_killed_at.map(|at| now.saturating_sub(at)),
         team_last_minute: ground.self_kills.len() as u32,
     };
@@ -1170,6 +1181,7 @@ fn decide(
             weapon: bot.weapon(weapons, tuning),
             map_side: bot.map_side,
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
+            slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
             partner: bot.playing.partner,
             paired: bot.playing.paired,
@@ -1177,10 +1189,12 @@ fn decide(
             pools: bot.features.stock.pools,
             zone_armour: &bot.features.crossing.armour,
             no_way_to: &no_way_to,
+            own_no_way_to: &no_way_to,
             no_way: bot.routing.no_ways.held(),
             set_aside: &bot.features.memory.set_aside,
             failed_stands: &bot.features.memory.failed_stands,
             prowling: &bot.features.memory.prowling,
+            at_stay: bot.features.memory.at_stay.as_deref(),
             use_pressed: bot.playing.use_pressed,
             dry: bot.reflex.dry(),
             hit: bot.reflex.last_hit(),
@@ -1201,6 +1215,7 @@ fn decide(
         memo,
         lines: Default::default(),
         offers: Default::default(),
+        grab: Default::default(),
     };
     let mut rng = bot.rng.clone();
     bench!(super::hold_trace::at(me.feet));
@@ -1284,10 +1299,10 @@ fn decide(
         // Its goal one its own search proved no way to lately: the play
         // is left, set aside while the proof holds, for the commander to
         // choose again (not stood at the goal, searched every 500 ms).
-        Step::Continue(intent) if goal_shut(&intent, me, &no_way_to, now) => {
+        Step::Continue(intent) if goal_shut(&intent, me, view.objective(), &no_way_to, now) => {
             // [bot traps] Set aside while the proof holds, or only while its cool-down does when that alone shut it.
             let until = match intent.go {
-                Go::To { at, .. } if !goal_shut(&intent, me, bot.routing.no_ways.proven_no_ways(), now) => bot.routing.no_ways.unreachable.until(at, now),
+                Go::To { at, .. } if !goal_shut(&intent, me, view.objective(), bot.routing.no_ways.proven_no_ways(), now) => bot.routing.no_ways.unreachable.until(at, now),
                 _ => None,
             }
             .unwrap_or(now + NO_WAY_KEEP_MS);
@@ -1343,17 +1358,11 @@ fn decide(
             state.clock.wake(Wake::At(now));
         }
         Step::Failed(why) => {
+            // What it proved out of reach is left as long as a goal no way leads to; another only if the play was quick to fail.
             if let Some(a) = bot.playing.assignment.as_ref()
-                && (now < a.since + plays::QUICK_FAIL_MS || plays::collect::fails_aside(why))
+                && let Some(keep) = plays::left_ms(why).or_else(|| (now < a.since + plays::QUICK_FAIL_MS).then_some(plays::SET_ASIDE_MS))
             {
                 bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
-                // A battery proved out of reach is left as long as a goal no
-                // way leads to.
-                let keep = if plays::collect::fails_aside(why) {
-                    NO_WAY_KEEP_MS
-                } else {
-                    plays::SET_ASIDE_MS
-                };
                 bot.features.memory.set_aside.push((a.kind, a.target, now + keep));
             }
             // [A394] Failed Collect plays count toward the team's memory, except personal
@@ -1440,6 +1449,7 @@ mod phase_tests {
     use super::smoke_uses::sniper_eyes;
     use super::*;
 
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};
     use crate::v026g::bots::leaves::Leaves;
     use crate::v026g::bots::side::{Side, Team};
@@ -1475,7 +1485,7 @@ mod phase_tests {
         me: PlaceView,
         him: PlaceView,
         shots: Vec<u32>,
-        deaths: Vec<threat::Death>,
+        state: SideState,
     }
 
     impl BeforeLeaves {
@@ -1490,7 +1500,7 @@ mod phase_tests {
                 me: PlaceView { feet: here, yaw: super::super::geom::yaw_to(here, there), ..us() },
                 him: PlaceView { feet: there, yaw: super::super::geom::yaw_to(there, here) + 0.5, ..enemy(1, 0) },
                 shots: Vec::new(),
-                deaths: Vec::new(),
+                state: SideState::fresh(Side::FIRST),
             };
             before.hide(share);
             before
@@ -1509,15 +1519,15 @@ mod phase_tests {
 
         /// The think at `now`: how the bot sensed him in it, if at all.
         fn think(&mut self, now: u32) -> Option<Source> {
-            let Self { tactics, tuning, bot, me, him, shots, deaths } = self;
+            let Self { tactics, tuning, bot, me, him, shots, state } = self;
             let mut view = view_at(now, vec![me.clone(), him.clone()]);
             let shot = |&time: &u32| view::Sound { from: 1, kind: view::SoundKind::Shot, at: him.feet, time, reach_m: None };
             view.sounds = shots.iter().filter(|&&time| time <= now && now - time <= 3_000).map(shot).collect();
             bot.memory.set_next_think(now + 300);
             bot.memory.set_sight_window(know::SightWindow::of(&tuning.sense, &tuning.cheats));
             let due = Due { now, view: &view, me, tactics, tuning };
-            let sensed = sense(&due, bot, deaths, &mut RayBudget::new(50));
-            remember(&due, bot, &sensed.percepts);
+            let sensed = sense(&due, bot, state, &mut RayBudget::new(50));
+            remember(&due, bot, &state.knowledge, &sensed.percepts);
             assert!(sensed.percepts.iter().all(|p| p.who == 1));
             sensed.percepts.iter().map(|p| p.source).find(|&s| s == Source::Seen).or(sensed.percepts.first().map(|p| p.source))
         }
@@ -1533,8 +1543,16 @@ mod phase_tests {
         fn open_ms(&self) -> u32 {
             let view = view_at(5_000, vec![self.me.clone(), self.him.clone()]);
             let due = Due { now: 5_000, view: &view, me: &self.me, tactics: &self.tactics, tuning: &self.tuning };
-            let percept = Percept { who: 1, at: self.him.feet, error_m: 0.0, time: 5_000, source: Source::Seen, busy: false };
-            open_notice_ms(&due, self.bot.skill, &percept)
+            open_notice_ms(&due, self.bot.skill, self.him.feet, false)
+        }
+
+        /// Every map shows him `off_m` from where he is and `up_m` over it: Catch the Artifact's holder.
+        fn on_every_map(&mut self, off_m: f32, up_m: f32) {
+            use crate::v026g::bots::view::{ArtefactOnMap, LoneShown, Standing};
+            let shown = PlaceView { feet: self.him.feet + Vec3::new(0.0, up_m, off_m), ..self.him.clone() };
+            let standing = Standing::Lone(LoneShown::catch_for_test(Some(ArtefactOnMap::Carried { by: 1 }), &[]));
+            let view = MatchView { standing, ..view_at(5_000, vec![self.me.clone(), shown]) };
+            self.state.knowledge.mark(self.me.side, view.artefact(), &view, 5_000);
         }
     }
 
@@ -1582,12 +1600,34 @@ mod phase_tests {
         shooting.shots = (0..20).map(|k| 5_000 + k * 500).collect();
         let (_, shooting) = shooting.noticed_after();
         let mut killing = BeforeLeaves::new(0.7);
-        killing.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(1), time: 5_000 + k * 500 }).collect();
+        killing.state.features.threat.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(1), time: 5_000 + k * 500 }).collect();
         assert_eq!(killing.noticed_after().1, shooting, "a mate's death is his shot");
         assert!(quiet.abs_diff(shooting).abs_diff(2_000) <= 2, "half of 4 s less: {shooting} of {quiet}");
         let mut others = BeforeLeaves::new(0.7);
-        others.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(3), time: 5_000 + k * 500 }).collect();
+        others.state.features.threat.deaths = (0..20).map(|k| threat::Death { victim: 2, killer: Some(3), time: 5_000 + k * 500 }).collect();
         assert_eq!(others.noticed_after().1, quiet, "another's kills are nothing of his");
+    }
+
+    /// A man about where every map shows him is expected: noticed as soon as one who moves, whatever floor the map's reader has him on,
+    /// and the leaves' part of it halved, as where the bot heard him. One eight metres and more off his dot is any man.
+    #[test]
+    fn a_man_where_the_map_shows_him_is_expected() {
+        let open_ms = BeforeLeaves::new(0.0).open_ms();
+        let moving_ms = (open_ms as f32 * Tuning::default().sense.notice_moving) as u32;
+        let noticed = |hidden: f32, off_m: f32, up_m: f32| {
+            let mut him = BeforeLeaves::new(hidden);
+            him.on_every_map(off_m, up_m);
+            him.noticed_after().1
+        };
+        assert!(noticed(0.0, 0.0, 0.0).abs_diff(moving_ms) <= 1 && moving_ms < open_ms, "{} and {open_ms}", noticed(0.0, 0.0, 0.0));
+        assert_eq!(noticed(0.0, 7.0, 3.0), noticed(0.0, 0.0, 0.0), "a storey off");
+        assert_eq!(noticed(0.0, 9.0, 0.0), open_ms);
+        assert!(noticed(0.595, 0.0, 0.0).abs_diff(moving_ms + 2_950 / 2) <= 2, "{}", noticed(0.595, 0.0, 0.0));
+        // A sound of his just before changes nothing of it.
+        let mut heard = BeforeLeaves::new(0.0);
+        heard.on_every_map(0.0, 0.0);
+        heard.bot.memory.update(&[Percept { who: 1, at: heard.him.feet, error_m: 1.0, time: 4_900, source: Source::Heard, busy: false }], 4_900, |_| 0, 3_000, 20_000);
+        assert_eq!(heard.noticed_after().1, noticed(0.0, 0.0, 0.0));
     }
 
     /// One look at him in the open is no noticing: when leaves hide him before the plain delay is over his sight ends, and the log
@@ -1641,7 +1681,7 @@ mod phase_tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
@@ -1840,6 +1880,25 @@ mod phase_tests {
             crouch_eyes[0].y
         );
         // Open field with an outranging sniper seeing the bot directly: smoke_uses must NOT self-cancel.
+        assert_eq!(
+            smokes_at_a_sniper(TeamMode::Batteries, Carried::Nothing),
+            1,
+            "open-ground AntiSniper smoke should start instead of self-cancelling"
+        );
+    }
+
+    /// The artefact leaves its carrier's hands free, and he throws no smoke all the same. His mate with nothing throws his.
+    #[test]
+    fn the_artefacts_carrier_throws_no_smoke() {
+        assert_eq!(smokes_at_a_sniper(TeamMode::ArtefactHunt, Carried::Nothing), 1);
+        assert_eq!(smokes_at_a_sniper(TeamMode::ArtefactHunt, Carried::Artefact), 0);
+    }
+
+    /// The smokes a bot with one in its kit begins in a match of `mode` against a crouched sniper who outranges it and sees it on open ground,
+    /// with `carried` in hand by then.
+    fn smokes_at_a_sniper(mode: TeamMode, carried: Carried) -> u32 {
+        let me_feet = Vec3::new(15.0, 0.0, 30.0);
+        let sniper_at = Vec3::new(65.0, 0.0, 30.0);
         let tactics = super::super::tactics::Tactics::new(super::super::tactics::tests::field(), 1.0);
         let (mut bot, mut tuning) = bot(Some(0), 2_000);
         tuning.skill.tactics = None;
@@ -1849,7 +1908,8 @@ mod phase_tests {
         let mut sniper = enemy(1, 0);
         sniper.feet = sniper_at;
         sniper.keys = key::CROUCH;
-        let view = view_at(2_000, vec![me.clone(), sniper]);
+        let mut view = view_at(2_000, vec![me.clone(), sniper]);
+        view.mode = Mode::Teams(mode);
         let weapons = [Some(reflex::WeaponKind::Smg), Some(reflex::WeaponKind::Sniper)];
         let sit = reflex::Situation {
             tactics: Some(&tactics),
@@ -1876,6 +1936,8 @@ mod phase_tests {
             bot.reflex.think_with(&me, &sit, &bot.memory, t, &tuning.aim, 0.5, &mut bot.rng);
         }
         assert_eq!(bot.reflex.outranged_by().map(|o| o.crouched), Some(true));
+        me.carried = carried;
+        view.places[0].carried = carried;
         let due = Due {
             now: 2_000,
             view: &view,
@@ -1886,11 +1948,7 @@ mod phase_tests {
         let mut knowledge = know::TeamKnowledge::default();
         let mut notes = Vec::new();
         smoke_uses(&due, &mut bot, &mut knowledge, &mut notes);
-        assert_eq!(
-            bot.reflex.sniper_smokes(),
-            1,
-            "open-ground AntiSniper smoke should start instead of self-cancelling"
-        );
+        bot.reflex.sniper_smokes()
     }
 
     #[test]
@@ -2435,7 +2493,7 @@ mod phase_tests {
         let tracker = view::Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![]);
         let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let mut rays = sense::RayBudget::new(50);
-        let sensed = sense(&due, &mut bot, &[], &mut rays);
+        let sensed = sense(&due, &mut bot, &state, &mut rays);
         assert_eq!(sensed.vulnerable.len(), 1, "only <= 9 m PinPull triggers fair cue: {:?}", sensed.vulnerable);
         assert_eq!(sensed.vulnerable[0].who, 1);
         assert_eq!(sensed.vulnerable[0].ready_at, 5_000 + tuning.sense.callout_ms);

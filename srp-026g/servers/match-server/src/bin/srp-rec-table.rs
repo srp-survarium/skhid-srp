@@ -344,7 +344,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// [TL2] The `carried_id` cell of a block: `state` none where its state did not read, else the id of the battery it carries in
-/// the active-objects table (`m_carried_item`, the id the server's bots compare: `game/driven.rs`, `Holding::Battery`), if any.
+/// the active-objects table (`m_carried_item`, the id the server's bots compare: `game/driven.rs`, `carried_by`), if any.
 /// The id; `-` for a state read with no battery; empty where the state did not read.
 fn carried_id_cell(state: Option<Option<u8>>) -> String {
     match state {

@@ -15,7 +15,9 @@ use super::way_out::EscapeScratch;
 use super::way_out::STEP_OUT_CANDIDATES;
 use super::way_out::mild;
 use super::*;
-use mapdata::{MapData, RayTree, Spawn, WalkGrid};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, OnceLock};
+use mapdata::{MapData, RayTree, Spawn, Triangle, WalkGrid};
 
 use crate::v026g::bots::body::tests::{floor, wall_x};
 
@@ -32,19 +34,46 @@ pub(crate) fn field_with(edit: impl FnOnce(&mut MapData)) -> Arc<World> {
 }
 
 /// [`field_with`] with `solids` (more triangles) in its geometry.
-pub(crate) fn field_with_solids(
-    solids: &[mapdata::Triangle],
-    edit: impl FnOnce(&mut MapData),
-) -> Arc<World> {
+pub(crate) fn field_with_solids(solids: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+    static GRIDS: LazyLock<MadeOnce> = LazyLock::new(MadeOnce::default);
+    let triangles = field_triangles(solids);
+    field_on(GRIDS.get(&triangles, |grid| grid), &triangles, edit)
+}
+
+/// [`field_with_solids`] with a grid that keeps the walkers' level, as every map's does (`mapdata::GridExtras::apply`): the use of an
+/// artefact asks it (`WalkGrid::walkers_level_along`).
+pub(crate) fn field_with_level(solids: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+    static GRIDS: LazyLock<MadeOnce> = LazyLock::new(MadeOnce::default);
+    let triangles = field_triangles(solids);
+    field_on(GRIDS.get(&triangles, |grid| grid.with_client_walker(&triangles)), &triangles, edit)
+}
+
+/// The field's ground and wall, and `solids`.
+fn field_triangles(solids: &[Triangle]) -> Vec<Triangle> {
     let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
     triangles.extend(wall_x(40.0, 0.0, 25.0));
     triangles.extend_from_slice(solids);
-    let grid = WalkGrid::build(
-        &triangles,
-        [0.0, 0.0, 80.0, 40.0],
-        0.25,
-        mapdata::Body::default(),
-    );
+    triangles
+}
+
+/// The field's walk grids by their geometry ([`mapdata::grid_key`]), each made once for all the tests of a run: one takes a hundred seconds
+/// of processor time, and hundreds of tests stand on the same.
+#[derive(Default)]
+struct MadeOnce(Mutex<HashMap<u64, Arc<OnceLock<Arc<WalkGrid>>>>>);
+
+impl MadeOnce {
+    /// The grid of `triangles`, finished by `finish`, which is the same for every grid kept here.
+    fn get(&self, triangles: &[Triangle], finish: impl FnOnce(WalkGrid) -> WalkGrid) -> Arc<WalkGrid> {
+        let (area, cell, body) = ([0.0, 0.0, 80.0, 40.0], 0.25, mapdata::Body::default());
+        let key = mapdata::grid_key(triangles, area, cell, body, &[]);
+        // The list is free again while a grid is made: others are made beside it.
+        let grid = self.0.lock().expect("no test fails while it has the list").entry(key).or_default().clone();
+        grid.get_or_init(|| finish(WalkGrid::build(triangles, area, cell, body)).into()).clone()
+    }
+}
+
+/// The field on `grid`, which is made of `triangles`.
+fn field_on(grid: Arc<WalkGrid>, triangles: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
     let spawn = |team: i32, x: f32, z: f32| Spawn {
         position: Vec3::new(x, 0.0, z),
         rotation: Vec3::ZERO,
@@ -63,8 +92,19 @@ pub(crate) fn field_with_solids(
         ..MapData::default()
     };
     edit(&mut map);
-    let sight = RayTree::build(&triangles);
-    Arc::new(World::assemble(map, grid.into(), sight.into()))
+    Arc::new(World::assemble(map, grid, RayTree::build(triangles).into()))
+}
+
+/// The walkers' level is a wall they bump into, and nothing that only bullets meet.
+#[test]
+fn the_walkers_level_has_none_of_what_only_bullets_meet() {
+    let field = Arc::try_unwrap(field_with_level(&wall_x(20.0, 10.0, 20.0), |_| {})).ok().expect("a new world");
+    let bush = RayTree::build(&wall_x(20.0, 25.0, 35.0));
+    let world = World::assemble(field.map, field.grid, bush.into());
+    let along = |z: f32| world.grid.walkers_level_along(Vec3::new(18.0, 1.0, z), Vec3::new(1.0, 0.0, 0.0), 3.0);
+    assert!(along(15.0).is_some_and(|m| (m - 2.0).abs() < 0.01), "{:?}", along(15.0));
+    assert!(world.sight.ray_hits(Vec3::new(18.0, 1.0, 30.0), Vec3::new(1.0, 0.0, 0.0), 3.0) && along(30.0).is_none(), "{:?}", along(30.0));
+    assert_eq!(world.grid.walkers_level_along(Vec3::new(18.0, 1.0, 15.0), Vec3::new(1.0, 0.0, 0.0), 1.5), None, "out of reach");
 }
 
 /// An edit of [`field_with`] for a match where every player is alone: the two teams' spawn points are solo points.
@@ -76,14 +116,11 @@ pub(crate) fn solo_points(map: &mut MapData) {
 
 /// [`field_with_solids`] with the grid's table of open sides (`kin::Edge::ClientWalksOff`, at the support
 /// [`crate::v026g::bots::body::SUPPORT_M`]).
-pub(crate) fn field_with_open_sides(solids: &[mapdata::Triangle]) -> Arc<World> {
-    let base = field_with_solids(solids, |_| {});
-    let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
-    triangles.extend(wall_x(40.0, 0.0, 25.0));
-    triangles.extend_from_slice(solids);
-    let grid = WalkGrid::build(&triangles, [0.0, 0.0, 80.0, 40.0], 0.25, mapdata::Body::default())
-        .with_open_sides(&triangles, crate::v026g::bots::body::SUPPORT_M);
-    Arc::new(World::assemble(base.map.clone(), grid.into(), base.sight.clone()))
+pub(crate) fn field_with_open_sides(solids: &[Triangle]) -> Arc<World> {
+    static GRIDS: LazyLock<MadeOnce> = LazyLock::new(MadeOnce::default);
+    let triangles = field_triangles(solids);
+    let open = |grid: WalkGrid| grid.with_open_sides(&triangles, crate::v026g::bots::body::SUPPORT_M);
+    field_on(GRIDS.get(&triangles, open), &triangles, |_| {})
 }
 
 /// [`MILD_HIT_PS`] is of a body's health, `[0, 1]`: a zone that kills

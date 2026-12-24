@@ -13,6 +13,7 @@ use super::take::FAILED_KEEP_MS;
 use super::take_block::NO_WAY_HOME_KEPT;
 use super::ways::{APPROACH_DETOUR, APPROACH_GOAL_M, APPROACH_MAX_WP, is_forward_approach};
 use super::zone_wait::{Gate, ZONE_WAIT_OVER};
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::crossing::START_HEALTH;
 use crate::v026g::bots::side::{Side, Team};
 use crate::v026g::bots::tactics::Access;
@@ -354,7 +355,7 @@ fn a_look_at_a_spot_in_zones_goes_to_the_crossings_dry_edge() {
 fn a_carrier_in_a_zone_on_all_match_walks_out_by_a_crossing() {
     let mut s = with_hurting(4.0, 0.01);
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0)).carrying = Some(0);
+    s.bot(0, 0, Vec3::new(25.0, 0.0, 32.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     let mut rng = Rng::new(1);
@@ -372,7 +373,7 @@ fn a_carrier_in_a_zone_on_all_match_walks_out_by_a_crossing() {
     assert!(matches!(intent.go, Go::To { at, .. } if at.distance_xz(edge) > 1.0), "{intent:?}");
     s.crossing = None;
     // Out: home by the route as ever.
-    s.bot(0, 0, edge).carrying = Some(0);
+    s.bot(0, 0, edge).carried = Carried::Battery(0);
     let intent = intent_of(step(&mut state, target, &s.cx(0), &mut rng));
     assert!(!intent.straight, "{intent:?}");
 }
@@ -1574,7 +1575,7 @@ fn a_load_in_polls_makes_the_entries_the_load_made_at_once() {
         hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
     };
     let asks = [(None, rule), (Some(std::sync::Arc::new(ZoneArmour::of_items([1u16]))), rule)];
-    let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 50, straight_checks: 1 };
+    let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 50, straight_checks: 1, artefact_floors: 3 };
     let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &asks, budget, |_, _| {});
     assert_eq!(counts.entries.stands, 1, "{counts:?}");
     assert!(counts.entries.searches > 0, "{counts:?}");
@@ -1665,7 +1666,7 @@ fn an_entry_search_in_slices_is_the_whole_search() {
     for pops in [1u64, 7, 100, 1_000] {
         // Kept steps for every other budget (made by the first), new ones for the first: both give the whole search's way.
         let mut steps = EntrySteps::new(from, goal, Some(0), ENTRY_WITHIN_M);
-        let mut search = EntrySearch::begin(&s.tactics, &mut steps);
+        let mut search = EntrySearch::asked(&s.tactics, goal, Some(0));
         let mut runs = 0;
         let sliced = loop {
             runs += 1;
@@ -1696,6 +1697,33 @@ fn an_entry_search_in_slices_is_the_whole_search() {
     assert_eq!((counts.sliced, counts.bound), (1, 0), "{counts:?}");
     assert_eq!(counts.waited_polls, polls, "{counts:?}");
     assert!(counts.runs > 1, "{counts:?}");
+}
+
+/// A team that asks at once for the ways to a dozen stands in a zone has them searched one after another: a poll begins no search that it
+/// has no pops left for, so the floors where a search starts are looked for once for each, and every way is the whole search's.
+#[test]
+fn entry_searches_asked_at_once_begin_one_after_another() {
+    let at = Vec3::new(25.0, 0.0, 32.0);
+    let s = wide_toxic_zone(at);
+    let hurt = crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38);
+    let rule = memo::RoutedRule { hurt };
+    let stands: Vec<Vec3> = (0..6).map(|k| at + Vec3::new(k as f32 * 0.5 - 1.0, 0.0, 0.0)).collect();
+    let kept = memo::Memo::default();
+    kept.new_poll(Some(&s.tactics), 7);
+    memo::entry_steps_counts::take();
+    let ask = |stand: &Vec3| kept.crossing_ask(&s.tactics, *stand, Some(0), 0.0, None, rule);
+    assert!(stands.iter().all(|stand| ask(stand) == CrossingAsk::Pending));
+    assert_eq!(memo::entry_steps_counts::take(), (0, 1), "one begun");
+    let mut polls = 0;
+    while stands.iter().any(|stand| ask(stand) == CrossingAsk::Pending) {
+        kept.new_poll(Some(&s.tactics), 1_000);
+        polls += 1;
+        assert!(polls < 1_000_000, "it ends");
+    }
+    assert_eq!(memo::entry_steps_counts::take().1, stands.len() as u64 - 1, "each begun once");
+    for stand in &stands {
+        assert_eq!(ask(stand), CrossingAsk::Known(routed_crossing_to(&s.tactics, *stand, Some(0), 0.0, None, rule)), "{stand:?}");
+    }
 }
 
 /// The real maps (private files; `SRP_MAPDATA_DIR`; `ZONES_TUNING` a merge patch file over the defaults, none: the
@@ -3226,7 +3254,7 @@ fn a_carrier_goes_home_by_a_human_route_clear_of_known_danger() {
             ..Default::default()
         }]);
         s.battery(BatteryState::Carried(Some(0)));
-        s.bot(0, 0, Vec3::new(30.0, 0.0, 12.0)).carrying = Some(0);
+        s.bot(0, 0, Vec3::new(30.0, 0.0, 12.0)).carried = Carried::Battery(0);
         if enemy {
             // By the straight way to the container at (12, 30).
             s.enemy(1, 1, Vec3::new(24.0, 0.0, 19.0), Some(Source::Seen));
@@ -3304,7 +3332,7 @@ fn way_home_widens_reach_and_detour_for_steal_flank_escape_routes() {
             ..Default::default()
         }]);
         s.battery(BatteryState::Carried(Some(0)));
-        s.bot(0, 0, Vec3::new(56.0, 0.0, 30.0)).carrying = Some(0);
+        s.bot(0, 0, Vec3::new(56.0, 0.0, 30.0)).carried = Carried::Battery(0);
         if enemy {
             s.enemy(1, 1, Vec3::new(34.0, 0.0, 30.0), Some(Source::Seen));
         }
@@ -3337,7 +3365,7 @@ fn a_hurt_carrier_among_enemies_keeps_bringing_it_home() {
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.battery(BatteryState::Carried(Some(0)));
     let me = s.bot(0, 0, Vec3::new(40.0, 0.0, 25.0));
-    me.carrying = Some(0);
+    me.carried = Carried::Battery(0);
     me.health = 0.1;
     s.bot(2, 0, Vec3::new(36.0, 0.0, 22.0));
     let around = [
@@ -3381,7 +3409,7 @@ fn a_hurt_carrier_among_enemies_keeps_bringing_it_home() {
 fn a_put_in_waits_for_a_world_after_its_use_and_ends_as_the_battery_did() {
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, Vec3::new(12.0, 0.0, 31.0)).carrying = Some(0);
+    s.bot(0, 0, Vec3::new(12.0, 0.0, 31.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     let mut rng = Rng::new(1);
     let mut state = start(target, &s.cx(0), &mut rng);
@@ -3414,7 +3442,7 @@ fn a_put_in_waits_for_a_world_after_its_use_and_ends_as_the_battery_did() {
         Step::Failed("could not put it in")
     );
     // Not carrying any more: in, or another believed to carry it.
-    s.view.places[0].carrying = None;
+    s.view.places[0].carried = Carried::Nothing;
     for (battery, why) in [
         (BatteryState::Home(0), "put it in"),
         (BatteryState::Carried(Some(3)), "someone else carries it"),
@@ -3485,7 +3513,7 @@ fn face_use_box(s: &mut Scenario) {
 fn a_put_in_presses_once_the_view_is_on_the_box() {
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, Vec3::new(12.0, 0.0, 31.0)).carrying = Some(0);
+    s.bot(0, 0, Vec3::new(12.0, 0.0, 31.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     let mut rng = Rng::new(1);
     let mut state = start(target, &s.cx(0), &mut rng);
@@ -3551,7 +3579,7 @@ fn a_carrier_with_no_way_home_waits_a_bound_and_lets_go_and_a_way_found_puts_it_
         1.0,
     );
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, home + Vec3::new(30.0, 0.0, 0.0)).carrying = Some(0);
+    s.bot(0, 0, home + Vec3::new(30.0, 0.0, 0.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     let mut rng = Rng::new(1);
@@ -3613,7 +3641,7 @@ fn a_proof_ten_seconds_old_strands_a_carrier_only_without_the_gate_wait() {
         1.0,
     );
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, home + Vec3::new(30.0, 0.0, 0.0)).carrying = Some(0);
+    s.bot(0, 0, home + Vec3::new(30.0, 0.0, 0.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     s.tuning.unstick.home_no_way_ms = Some(20_000);
@@ -3682,7 +3710,7 @@ fn a_carrier_whose_way_home_is_a_gate_waits_for_the_schedule_not_the_bound() {
     };
     s.tactics = gate(40_000);
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, Vec3::new(52.0, 0.0, 12.0)).carrying = Some(0);
+    s.bot(0, 0, Vec3::new(52.0, 0.0, 12.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     s.tuning.unstick.home_no_way_ms = Some(20_000);
@@ -3771,7 +3799,7 @@ fn a_put_in_walks_to_a_stand_of_the_games_use_test_and_gives_one_up() {
         1.0,
     );
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, home + Vec3::new(1.0, 0.0, 0.0)).carrying = Some(0);
+    s.bot(0, 0, home + Vec3::new(1.0, 0.0, 0.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     s.current = Some((PlayKind::Collect, target, s.view.clock));
     let mut rng = Rng::new(1);
@@ -4021,7 +4049,7 @@ fn a_carrier_whose_escape_gave_up_lets_go_and_may_fire() {
     use crate::v026g::bots::escape::Trapped;
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, Vec3::new(50.0, 0.0, 32.0)).carrying = Some(0);
+    s.bot(0, 0, Vec3::new(50.0, 0.0, 32.0)).carried = Carried::Battery(0);
     let target = TargetRef::Battery(0);
     let mut rng = Rng::new(1);
     let since = s.view.clock;
@@ -4066,7 +4094,7 @@ fn a_carrier_whose_escape_gave_up_lets_go_and_may_fire() {
         "{intent:?}"
     );
     s.view.batteries[0] = BatteryState::Free(Vec3::new(50.0, 0.0, 32.0));
-    s.view.places[0].carrying = None;
+    s.view.places[0].carried = Carried::Nothing;
     assert_eq!(
         step(&mut state, target, &s.cx(0), &mut rng),
         Step::Done("trapped: let go of it")
@@ -4527,7 +4555,7 @@ fn carrier_collect_ignores_set_aside_exempts_give_up_s_and_checks_put_in_vertica
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let target = TargetRef::Battery(0);
     s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
-    s.view.places[0].carrying = Some(0);
+    s.view.places[0].carried = Carried::Battery(0);
     // Set Collect on battery 0 aside for this bot: carrier must STILL emit Rank::Alarm.
     let aside = [(PlayKind::Collect, target, s.view.clock + 10_000)];
     let mut cx = s.cx(0);
@@ -4582,7 +4610,7 @@ fn stranded_let_go_returns_failed_no_way_home_from_it() {
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let target = TargetRef::Battery(0);
     s.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
-    s.view.places[0].carrying = None;
+    s.view.places[0].carried = Carried::Nothing;
     let mut rng = Rng::new(3);
     let mut state = State::LetGo { pressed: 1_000, why: LetGoWhy::Stranded };
     assert_eq!(
@@ -4637,7 +4665,7 @@ fn carrier_with_trapped_home_uses_alternate_clear_use_stand_instead_of_stranding
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let home = s.view.container_of(Team::First).expect("team 0 container").at;
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, home + Vec3::new(10.0, 0.0, 0.0)).carrying = Some(0);
+    s.bot(0, 0, home + Vec3::new(10.0, 0.0, 0.0)).carried = Carried::Battery(0);
     // Own trap sits 0.75 m east of container, blocking direct `home` (recorded in `no_way_to`).
     let trap_at = home + Vec3::new(0.75, 0.0, 0.0);
     s.team.trapping.traps.promise(2, trap_at, s.view.clock);
@@ -4700,7 +4728,7 @@ fn a_carrier_with_no_way_to_the_containers_floor_puts_in_from_a_stand_in_a_line(
     let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
     let home = s.view.container_of(Team::First).expect("team 0 container").at;
     s.battery(BatteryState::Carried(Some(0)));
-    s.bot(0, 0, home + Vec3::new(3.0, 0.0, 0.0)).carrying = Some(0);
+    s.bot(0, 0, home + Vec3::new(3.0, 0.0, 0.0)).carried = Carried::Battery(0);
     s.tuning.unstick.home_no_way_ms = Some(20_000);
     let target = TargetRef::Battery(0);
     let mut rng = Rng::new(1);
