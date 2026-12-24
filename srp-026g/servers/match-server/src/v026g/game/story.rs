@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use ::mission::map::Position;
 use ::mission::story::Deed;
-use ::mission::{Drawn, Mission};
+use ::mission::{Drawn, Mission, Name};
 use mission_rule::Verdict;
 use srp_validate::panel::Line;
 

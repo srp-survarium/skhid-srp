@@ -17,6 +17,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
 
+use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
@@ -411,8 +412,10 @@ impl People {
             if !place_of(group[0].0).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
             }
-            let there = numbers().filter(|&man| self.is_free(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place)));
-            let Some(moved) = self.standing.guards.take_places(&mission, &mut self.standing.holders, group[0].1.group, there.collect()) else {
+            let is_there = |&man: &usize| self.is_free(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place));
+            let there: Vec<usize> = numbers().filter(is_there).collect();
+            let Standing { guards, holders, .. } = &mut self.standing;
+            let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {
                 continue;
             };
             for &man in &moved {
