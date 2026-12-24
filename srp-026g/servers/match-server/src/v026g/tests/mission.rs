@@ -75,6 +75,14 @@ fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
     mission
 }
 
+/// The mission with men who all begin calm. Many of the kept mission's are on guard from the start.
+fn with_calm_men(mut mission: Mission) -> Mission {
+    for profile in mission.shared.profiles.values_mut() {
+        profile.starts_wary = false;
+    }
+    mission
+}
+
 /// What the story does once this happens.
 fn once(happening: Happening, steps: Vec<Step>) -> Rule {
     Rule { line: 1, on: Event::Happening(happening), prompt: None, only_if: None, fires: Fires::Once, steps }
@@ -479,11 +487,8 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
-    let mut mission = with_a_patrol(1);
+    let mut mission = with_calm_men(with_a_patrol(1));
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
-    for profile in mission.shared.profiles.values_mut() {
-        profile.starts_wary = false;
-    }
     let mut bench = patrol_bench(mission, open_floor());
     show(&mut bench, 0, None);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
@@ -528,10 +533,7 @@ fn a_patrol_on_guard_walks_its_other_route() {
 /// The herdsman at the bridge asks the man of the patrol, who is 30 m away, every 10 s. When that one is dead he hears no answer.
 #[test]
 fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
-    let mut mission = with_a_patrol(1);
-    for profile in mission.shared.profiles.values_mut() {
-        profile.starts_wary = false;
-    }
+    let mut mission = with_calm_men(with_a_patrol(1));
     let groups = &mut mission.cast.groups;
     let walker = groups[&name("villagers")].people.iter().find(|people| matches!(people, People::Unnamed { .. })).cloned();
     groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
@@ -563,7 +565,7 @@ fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
 /// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire. The number of the first among the mission's
 /// people.
 fn with_two_at_the_lodge() -> (Mission, usize) {
-    let mut mission = with_a_patrol(1);
+    let mut mission = with_calm_men(with_a_patrol(1));
     let villagers = &mission.cast.groups[&name("villagers")].people;
     let two = villagers.iter().find_map(|people| match people {
         People::Unnamed { person, .. } => Some(People::Unnamed { count: 2, per_player: None, person: person.clone() }),
@@ -1230,7 +1232,8 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     bench.assert_no_faults();
 }
 
-/// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on.
+/// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on. The
+/// patrol's other stop, the log, lies far enough from the bridge to be walked to.
 #[test]
 fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
     let kept = ::mission::kept_mission();
@@ -1240,7 +1243,9 @@ fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
     let first = Character { starts: None, needed: None, ..weaver.clone() };
     let mate = People::Unnamed { count: 1, per_player: None, person: person.clone() };
     let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow { who: Who::Humans, listens: true } };
-    let mission = with_rules(with_a_patrol_of(vec![People::Character(first), mate]), vec![at_the_bridge(vec![Step::Deed(goes)])]);
+    let patrol = with_calm_men(with_a_patrol_of(vec![People::Character(first), mate]));
+    let mut mission = with_rules(patrol, vec![at_the_bridge(vec![Step::Deed(goes)])]);
+    mission.map.points.get_mut(&name("log")).expect("a log").position = Position { x: 5.0, y: 0.0, z: 15.0 };
     let mut bench = patrol_bench(mission, open_floor());
     let (first, mate, far) = (2, 3, [-20.0, 0.0, 20.0]);
     let_the_first_go_on(&mut bench);
@@ -1253,6 +1258,7 @@ fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
     bench.run(2_000);
     show(&mut bench, 0, Some(far));
     show(&mut bench, first, Some(far));
+    show(&mut bench, mate.into(), Some(bridge()));
     // Longer than he stands at any stop.
     bench.run(12_000);
     let [x, y, z] = bridge().map(f64::from);
