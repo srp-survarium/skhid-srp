@@ -331,7 +331,7 @@ mod tests {
     fn a_run_of_commands_leaves_the_worlds_it_says() {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, Fault::Decided(Verdict::Won)]);
+        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, Fault::Decided(Verdict::Won), Fault::NoBody]);
     }
 
     #[test]

@@ -31,6 +31,11 @@ pub fn running(thread: &Thread) -> bool {
     MISSION.with(thread, |mission| mission.is_some())
 }
 
+/// Whether the one who lives at `place` is a body of a mission that walks calmly.
+pub fn calm(thread: &Thread, place: Place) -> bool {
+    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.calm(place)))
+}
+
 /// process_static_match_info after its deserialize.
 pub fn on_static_info(ctx: &mut Context<'_>) -> Flow<NoExit> {
     options_read(ctx, OptionsRead::at_static_info(ctx))
@@ -144,6 +149,7 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::Dropped => "a command began before the one coming was whole",
         Fault::DataWithoutCode => "data with no command coming",
         Fault::NoCommand => "a code with data that are no command",
+        Fault::NoBody => "calm for a place that is no body",
         Fault::Decided(_) => "another verdict than the one that stands",
     }
 }

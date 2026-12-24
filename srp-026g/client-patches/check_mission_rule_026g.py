@@ -311,7 +311,7 @@ def the_kept_run(exe, plain):
     print(f"ok: {sum(map(len, LANES.values()))} values on lanes {sorted(LANES)}, all but place 0 out of the match: after "
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
-              "lane 0: another verdict than the one that stands"]
+              "lane 0: another verdict than the one that stands", "lane 2: calm for a place that is no body"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
 
@@ -436,7 +436,7 @@ def each_life_begins_as_commanded(exe):
     run = read_run("lives.txt")
     rules, start = rules_of(run), mission(3, 3)
     # By the tick, for each place that enters in it: the rows that the last command for the place named.
-    begins = {500: {1: (0, 0), 2: (1, 1)}, 1100: {2: (2, 2)}, 1300: {1: (1, 0)}, 1900: {1: (0, 1)}}
+    begins = {500: {1: (0, 0), 2: (1, 1)}, 1100: {2: (2, 2)}, 1300: {1: (1, 0)}, 1900: {1: (0, 1)}, 2700: {1: (0, 1)}}
     stays, comes_in = games = [Game(exe, *start) for _ in range(2)]
     for game in games:
         game.lanes({**lanes_of(run), 1: [(450, 2)]})     # place 1 chooses a kit, which is not its character's

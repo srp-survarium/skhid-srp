@@ -35,11 +35,14 @@ pub enum Code {
     Spawn(Bits<SPAWN_CODE_BITS>),
     /// [`Command::End`](crate::Command::End).
     End,
+    /// [`Command::Calm`](crate::Command::Calm).
+    Calm,
 }
 
 const SPAWN: u8 = 0x08;
 const AFTER_SPAWN: u8 = SPAWN + (1 << SPAWN_CODE_BITS);
 const END: u8 = 0x10;
+const CALM: u8 = 0x13;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -48,6 +51,7 @@ pub(crate) const DATA_BITS: u32 = 6;
 const SPAWN_CODE_BITS: u32 = 3;
 const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
+const CALM_DATA: u8 = 1;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
@@ -59,6 +63,7 @@ impl Code {
         match self {
             Code::Spawn(_) => SPAWN_DATA,
             Code::End => END_DATA,
+            Code::Calm => CALM_DATA,
         }
     }
 }
@@ -71,6 +76,7 @@ impl Value {
                 Some(Value::Code(Code::Spawn(Bits::low(u32::from(byte - SPAWN)))))
             }
             END => Some(Value::Code(Code::End)),
+            CALM => Some(Value::Code(Code::Calm)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -80,6 +86,7 @@ impl Value {
         match self {
             Value::Code(Code::Spawn(high)) => SPAWN + high.get(),
             Value::Code(Code::End) => END,
+            Value::Code(Code::Calm) => CALM,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

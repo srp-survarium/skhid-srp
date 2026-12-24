@@ -22,6 +22,8 @@ pub(crate) struct Body {
     pub(crate) life: Life,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
+    /// It walks calmly in the life it lives or, while it is held, in its next.
+    pub(crate) calm: bool,
 }
 
 /// What a lane has brought.
@@ -85,6 +87,8 @@ pub enum Fault {
     DataWithoutCode,
     /// The code and its data are no command.
     NoCommand,
+    /// Calm, for a place that is no body.
+    NoBody,
     /// Another verdict than the one that stands.
     Decided(Verdict),
 }
@@ -135,9 +139,17 @@ impl State {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
             Command::Spawn { place, life } => {
-                let body = &mut self.bodies[usize::from(place.get())];
-                let held = body.is_some_and(|body| body.held);
-                *body = Some(Body { life, held });
+                self.bodies[usize::from(place.get())]
+                    .get_or_insert(Body {
+                        life,
+                        held: false,
+                        calm: false,
+                    })
+                    .life = life;
+            }
+            Command::Calm { place, calm } => {
+                let body = self.bodies[usize::from(place.get())].as_mut();
+                body.ok_or(Fault::NoBody)?.calm = calm;
             }
             Command::End(verdict) => match self.verdict {
                 Some(stands) if stands != verdict => return Err(Fault::Decided(stands)),
@@ -147,11 +159,13 @@ impl State {
         Ok(command)
     }
 
-    /// Whoever lived at `place` died. A body stays dead until the server lets it enter again; a
-    /// player comes back by the game's own rule.
+    /// Whoever lived at `place` died. A body stays dead until the server lets it enter again, and its
+    /// next life is a calm one only if the server says so anew; a player comes back by the game's own
+    /// rule.
     pub fn died(&mut self, place: Place) {
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;
+            body.calm = false;
         }
     }
 
@@ -165,6 +179,11 @@ impl State {
     /// Whether `place` is a body that died and must not come back by itself.
     pub fn held(&self, place: Place) -> bool {
         self.body(place).is_some_and(|body| body.held)
+    }
+
+    /// Whether `place` is a body that is not dead and walks calmly.
+    pub fn calm(&self, place: Place) -> bool {
+        self.body(place).is_some_and(|body| body.calm && !body.held)
     }
 
     /// Where a life of `place` begins, and as whom; none for a player's place, whose spawn is the

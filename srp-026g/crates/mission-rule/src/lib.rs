@@ -3,7 +3,7 @@
 //!
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
-//! body stays dead, how the mission ended, and the command each lane is in the middle of. All of it
+//! body stays dead, who walks calmly, how the mission ended, and the command each lane is in the middle of. All of it
 //! is in the world, so a game that is set right, rolls back or comes back misses nothing.
 //!
 //! What a life's two rows mean, where and as whom, stands in the match's tables ([`Tables`]), which

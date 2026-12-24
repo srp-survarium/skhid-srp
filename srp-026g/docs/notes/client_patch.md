@@ -7139,7 +7139,10 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **How many lists.** One for each of the match's places and no more: `resize` 0x2D4050 makes the core's two vectors of
   lists (+2FCCh, +89D8h) as long as its places. The room for the others is there and never written, so the reader
   stops at the vector's end.
-- **What the server never sends** (data with no command, a command broken off, another verdict) is the crate's to
+- **Who walks calmly** is a mark of a body's life: the server sets it and takes it back, a death ends it. This patch
+  keeps it and answers for it (`mission_rule::calm`); what a calm man plays is `calm_walk.md`'s.
+- **What the server never sends** (data with no command, a command broken off, calm for a place that is no body,
+  another verdict) is the crate's to
   refuse, alike in every game; this patch puts a line into the log, at most one a second.
 - **A body's life** begins in the same hook, after the tick's commands and before the tick reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
