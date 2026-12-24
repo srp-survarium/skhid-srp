@@ -564,20 +564,22 @@ package
                "1004;14;15;8;11;2;905;61;0;Level 3;5;0","1005;9;10;8;3;3;11;62;0;Level 2;7;13",
                "1006;9;0;8;11;2;905;710;2;Dave;5;5;;0","1007;9;0;8;2;2;905;12;3;Alice;8;8;10;8"]);
             misses = misses.concat(overlaps(language + ", list"));
-            // Whatever the server refuses is said over the table (RoomCode, 2 to 22).
+            // A full room's queue, ours: its Join is Leave queue.
+            tell(["S1;L;1;0","1001;2;15;8;16;0;0;0;0;Bob;0;0"]);
+            selectRow("1001");
+            tell(["S1;N;0;1001;1"]);
+            misses = misses.concat(overlaps(language + ", list, queued"));
+            if(createText(say.st_srp_rooms_in_queue + ": 1 · Bob") == null)
+               failures.push(language + ": the list does not say our place in a room's queue");
+            tell(["S1;N;0;0;0"]);
+            // Whatever the server refuses is said over the table (RoomCode, 2 to 22), in place of the queue
+            // and for a time after: last of the list, and forgotten at the offers' Play.
             for(var code:int = 2; code <= 22; code++)
             {
                var numbers:Array = REASONS.filter(function(reason:Array, ... rest):Boolean { return reason[0] == code && reason[1] != null; });
                tell(["S1;N;" + code + ";0;0"].concat(numbers.length != 0 ? [numbers[0][1]] : []));
                misses = misses.concat(overlaps(language + ", list, refused " + code));
             }
-            tell(["S1;N;0;0;0"]);
-            // A full room's queue, ours: its Join is Leave queue.
-            tell(["S1;L;1;0","1001;2;15;8;16;0;0;0;0;Bob;0;0"]);
-            selectRow("1001");
-            tell(["S1;N;0;1001;1"]);
-            misses = misses.concat(overlaps(language + ", list, queued"));
-            tell(["S1;N;0;0;0"]);
             // The preset offer's three first buttons beside Switch and enter: Queue (Play that would
             // queue), Enter anyway, Exit (a full room's Queue, gear over its max).
             var offers:Array = [["st_srp_rooms_queue", "S1;O;1002;2;2;10;15;10;1", null],
