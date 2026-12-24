@@ -119,9 +119,6 @@ OWN_CHECKS = {
                    "it never writes; check_artefact_keeper_026g.py runs it after the game's own "
                    "inventory::deserialize and asserts a mended current kit keeps its loaded +180h/+184h",
     (0x38CD22, 7): "FSM null-state guard owns no serialized bytes; check_deserialize_guards_026g.py",
-    (0x2F7D5B, 17): "Patch 372 skips a redundant dictionary lookup before each dynamic item dword. "
-                    "check_profile_dynamic_026g.py compares the reader cursor and all fixture memory "
-                    "with stock for 0, 1, 7 and 69 items. The reader and record layout are unchanged.",
     (0x2D2770, 8): "sync.world_load (patch 210, the sync log): game_world_core::deserialize's entry reads its "
                    "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
                    "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "

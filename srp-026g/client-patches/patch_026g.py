@@ -2894,18 +2894,6 @@ MAP_ID_READERS = tuple(
     for va, modrm in ((0x234CFD, 0xB8), (0x27AFA7, 0xBE), (0x27BC26, 0x8E),
                       (0x27BE8B, 0x96), (0x2A3603, 0xB8), (0x2D01F3, 0xB8)))
 
-# A world's load without the items dictionary (patch 372, README "A world's load without the items
-# dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
-# every world load) looked each item of the profile up in the dictionary (item_by_id 0x1F0090, a binary
-# search over entries of 928 bytes) for its is_stack (+22Ah), and both arms of that test read the same
-# dword: the compare at 0x2F7D65 has no jump after it. The push, the dictionary's load, the call and the
-# compare are jumped over (item_by_id pops its own argument); the loop reads the same dwords into the
-# same items. For an id the dictionary lacks item_by_id returned null and that compare's read of 22Ah
-# stopped the game; serialize_dynamic's same lookup (0x2F7CE0, its compare a live one) still stops it at
-# the world's next save. The loop's one branch target is 0x2F7D57. No relocation is under the site.
-PROFILE_DYNAMIC_LOOKUP = (0x2F7D5B, bytes.fromhex("50" "8b442418" "e82b83efff" "80b82a02000000"),
-                          bytes.fromhex("eb0f") + b"\x90" * 15)
-
 # The Graphics rows' choices (patch 344, README "Graphics rows: Lighting and Shaders"; docs/notes/graphics-options.md).
 # Lighting offers Low, Medium, High: nothing tells r_lighting_quality 3 from 2 (its readers compare `>= 2`,
 # options::use_ssr 0x3CD460; render_cc_u32::fill_macro 0x3CD320 gives 1, 2 and 3 the one permutation 3).
@@ -5007,9 +4995,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
                     sys.exit("a base relocation under a reader of the options' map")
-                patch(data, *PROFILE_DYNAMIC_LOOKUP)
-                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in (PROFILE_DYNAMIC_LOOKUP,)]):
-                    sys.exit("a base relocation under the profile's dictionary lookup")
                 for change in VORBIS_WORD_EDITS:
                     patch(data, *change)
                 for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + ANISOTROPY_LIST:

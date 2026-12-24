@@ -10313,24 +10313,15 @@ test read the same dword into the same field, so the compare (0x2F7D65) has no j
 lookup decides nothing. In a rev87 replay of 16 players it was 9 to 11 samples a run, about 0.01 ms a
 frame (#3693).
 
-**The patch** (`PROFILE_DYNAMIC_LOOKUP`, 17 bytes at 0x2F7D5B): a jump over the `push`, the
-dictionary's load, the call and the compare. `item_by_id` pops its own argument, so the stack is as
-it was; the loop reads the same dwords into the same items and moves the reader as before. The call
-no longer changes EDX, which the caller writes before it reads (0x2DB4E5, 0x2DB519). Nothing a match
-computes.
+**The patch** (Rust since patch 520, `vostok/player_state.rs`): a player's load reads the
+same dwords into the same items and looks nothing up, nor does their save. Nothing a match computes.
 
 **An id the dictionary lacks.** `item_by_id` then writes "There is no dictionary item with id[%u]"
-and returns null, and the original's compare read 22Ah: the game stopped at 0x2F7D65. The build
-loads that world. `serialize_dynamic` (0x2F7CC0) makes the same lookup for a compare that is live
-(it names the saved field) with the same null read (0x2F7CE5), at each state `tick_events` saves
-(0x2D230A, 0x2D244D): such a profile still stops the game, at the world's next save and not at its
-load. A profile's ids are not in a world; they are the static info's, which the server makes from
+and returns null, and the original's compare read 22Ah: the game stopped at 0x2F7D65. Ours loads that
+world. A profile's ids are not in a world; they are the static info's, which the server makes from
 the same game data.
 
-`check_profile_dynamic_026g.py` (`tools/check profile-dynamic`) runs the function in the original
-and the build over profiles of 0, 1, 7 and 69 items: the same memory, registers (but EDX) and
-flags, a lookup an item in the original and none in the build; and over an id the dictionary
-lacks: the original's null read, the build's load. Not played.
+`check_player_life_026g.py` (`tools/check player-life`) loads whole players in both exes.
 
 ## No Scaleform AMP server (patch 376, unreleased)
 
