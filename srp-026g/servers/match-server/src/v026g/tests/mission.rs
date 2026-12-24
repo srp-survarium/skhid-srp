@@ -169,8 +169,8 @@ fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
     bench.assert_no_faults();
 }
 
-/// Time passes in a match whose places from `first_body` on are bodies. A body that is in a match without a life ends the
-/// game that has it so. So after every step a game that has been told to let one in was told his whole life before.
+/// Time passes in a match whose places from `first_body` on are bodies. A game that has a body in its match without a
+/// life ends. So after every step a game that has been told to let one in was told the whole of its life before.
 fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
     for _ in 0..ms.div_ceil(5) {
         bench.step(5);

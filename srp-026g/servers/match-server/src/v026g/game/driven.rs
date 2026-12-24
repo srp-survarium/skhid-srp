@@ -991,7 +991,7 @@ impl Game {
             ServerPlaces::Targets => PlaceDriver::Target,
             ServerPlaces::Bodies => {
                 let point = points.next().flatten();
-                PlaceDriver::Body(point.and_then(|point| mission::life_of(formed, index, point)))
+                PlaceDriver::Body(point.and_then(|point| super::mission::life_of(formed, index, point)))
             }
         };
         let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
