@@ -593,6 +593,13 @@ impl Tracker {
         self.places.get(place).map(|state| &state.body)
     }
 
+    /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
+    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.body_mut().tell_calm(from, calm);
+        }
+    }
+
     /// The other place whose last world shows it alive nearest to `feet` on the same floor (within a storey's
     /// step): how far in the plane, metres, and whether it is a friend of `place` or an enemy. Enemies block a
     /// body in the game, friends pass through it (the J0 bodies files).

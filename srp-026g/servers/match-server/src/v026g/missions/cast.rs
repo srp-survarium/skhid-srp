@@ -67,17 +67,22 @@ fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
 /// The post that each of the mission's people holds while his group's site is calm, in the order of its match's bodies.
 /// Whoever the story brings has none.
 pub fn posts_held(mission: &Mission) -> Vec<Option<&Post>> {
+    by_group(mission, |life, there| match life {
+        Some(Routine::Site(site)) => held(&mission.map.sites[site], there),
+        Some(Routine::Patrol(_)) | None => Vec::new(),
+    })
+}
+
+/// What the life of each man's group has for him, in the order of the match's bodies. `of_life` says it for those of a group who are
+/// there when the mission begins; nobody else has a part in it.
+fn by_group<'a, T: 'a>(mission: &'a Mission, of_life: impl Fn(Option<&'a Routine>, &[&Numbered<'a>]) -> Vec<Option<T>>) -> Vec<Option<T>> {
     let men: Vec<Numbered> = mission.cast.men().into_iter().enumerate().collect();
     let groups = men.chunk_by(|(_, man), (_, next)| man.group == next.group);
-    let of_group = |men: &[Numbered<'_>]| {
+    let of_group = |men: &[Numbered<'a>]| {
         let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
-        let held = match mission.cast.groups[men[0].1.group].life.as_ref() {
-            Some(Routine::Site(site)) => held(&mission.map.sites[site], &there),
-            Some(Routine::Patrol(_)) | None => Vec::new(),
-        };
-        let mut held = held.into_iter();
-        let posts = men.iter().map(|man| if is_there(&man) { held.next().flatten() } else { None });
-        posts.collect::<Vec<_>>()
+        let mut his = of_life(mission.cast.groups[men[0].1.group].life.as_ref(), &there).into_iter();
+        let his = men.iter().map(|man| if is_there(&man) { his.next().flatten() } else { None });
+        his.collect::<Vec<_>>()
     };
     groups.flat_map(of_group).collect()
 }
@@ -104,6 +109,16 @@ pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>
             slice::from_ref(first_stop(map, &patrol.route))
         }
         (None, None, None) => &[],
+    }
+}
+
+/// The place to which a man goes whom the story brings: the one that it names, or else where he belongs. None: he belongs
+/// nowhere, and stays where he came in.
+pub fn goes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>) -> Option<&'a Name> {
+    match at {
+        Some(Arrival::Point(point)) => Some(point),
+        Some(Arrival::Site(site)) => Some(&mission.map.sites[site].center),
+        None => belongs_at(mission, man),
     }
 }
 
@@ -148,15 +163,37 @@ fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[&Numbered]) -> Vec<Begins<'
 /// One behind the other, past those who have a start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let (stop, gap) = (first_stop(map, &patrol.route), gap(patrol));
-    let mut last = None;
-    let begins = men.iter().map(|(number, man)| {
-        let before = match own_start(man) {
-            Some(_) => None,
-            None => last.replace(*number),
-        };
-        before.map_or(Begins::At(stop), |man| Begins::Behind { man, stop, gap })
+    let begins = walkers(patrol, men).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
+        Some(man) => Begins::Behind { man, stop, gap },
+        None => Begins::At(stop),
     });
     begins.collect()
+}
+
+/// A man who walks with his patrol.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Walker<'a> {
+    pub patrol: &'a Patrol,
+    /// The man before him, by his number in the mission's list.
+    pub behind: Option<usize>,
+}
+
+/// For each of these men of the patrol. None: he has a start of his own, and does not walk with the others.
+fn walkers<'a>(patrol: &'a Patrol, men: &[&Numbered]) -> Vec<Option<Walker<'a>>> {
+    let mut last = None;
+    let walkers = men.iter().map(|(number, man)| match own_start(man) {
+        Some(_) => None,
+        None => Some(Walker { patrol, behind: last.replace(*number) }),
+    });
+    walkers.collect()
+}
+
+/// The mission's people who walk with a patrol while nothing is wrong, in the order of its match's bodies.
+pub fn on_patrol(mission: &Mission) -> Vec<Option<Walker<'_>>> {
+    by_group(mission, |life, there| match life {
+        Some(Routine::Patrol(patrol)) => walkers(patrol, there),
+        Some(Routine::Site(_)) | None => Vec::new(),
+    })
 }
 
 /// How far the men of a patrol walk behind each other, in metres; for two side by side: how far apart. One whose file
@@ -270,6 +307,28 @@ pub(super) mod tests {
         let villagers = mission.cast.groups.get_mut(&name("villagers"));
         villagers.expect("villagers").life = None;
         assert_eq!(begin(&mission), ["Awaited", "NoPlace", "NoPlace", "log"]);
+    }
+
+    /// The bakery is where the baker's own line has him, and the villager after him belongs to no place without his route.
+    #[test]
+    fn whoever_is_brought_goes_to_the_place_that_the_story_names_and_else_where_he_belongs() {
+        let mut mission = with_a_herd(1);
+        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+        lodge.center = name("log");
+        lodge.entries = vec![name("bridge")];
+        let goes = |mission: &Mission, man: usize, at: Option<Arrival>| {
+            let men = mission.cast.men();
+            goes_to(mission, &men[man], at.as_ref()).map(Name::to_string)
+        };
+        let bakery = mission.cast.men()[0].character.expect("the baker");
+        let bakery = bakery.starts.as_ref().expect("his line").at.to_string();
+        let to = |point: &str| Some(point.to_owned());
+        assert_eq!(goes(&mission, 0, Some(Arrival::Point(name("tree_1")))), to("tree_1"));
+        assert_eq!(goes(&mission, 0, Some(Arrival::Site(name("lodge")))), to("log"));
+        assert_eq!(goes(&mission, 0, None), Some(bakery));
+        let villagers = mission.cast.groups.get_mut(&name("villagers"));
+        villagers.expect("villagers").life = None;
+        assert_eq!(goes(&mission, 1, None), None);
     }
 
     /// Where the man of this number comes in if the story brings him.

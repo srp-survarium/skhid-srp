@@ -1036,6 +1036,12 @@ impl Game {
             .is_some_and(|walkers| walkers.bots.has_map())
     }
 
+    /// The men of a mission's groups go by their alarm from now on, for the tests.
+    #[cfg(test)]
+    pub(crate) fn bots_keep_watch(&mut self) {
+        self.walkers.as_mut().expect("the server's bots").bots.keep_watch_as_usual();
+    }
+
     /// TEST ONLY: how the bots' map is handed to them from now on ([`Handover`]).
     #[cfg(test)]
     pub(crate) fn set_bots_handover(&mut self, handover: Handover) {
@@ -1629,6 +1635,7 @@ impl Game {
         let entry_now = now + started.elapsed();
         if may_enter {
             self.let_people_in(entry_now);
+            self.tell_who_is_calm(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

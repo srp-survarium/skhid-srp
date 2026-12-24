@@ -5,6 +5,7 @@ mod commands;
 use std::sync::Arc;
 use std::time::Instant;
 
+use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::Vec3;
 use mission_rule::{Command, Life, State, Value};
@@ -15,7 +16,7 @@ use commands::{Commanded, lane_of, named, settled};
 
 use super::{Game, Settings, TICK_MS};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{Bodies, Entry, Field, News, Stands, Wave, bots, comes_to, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, News, Stands, Wave, bots, comes_to, goes_to, life_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -101,23 +102,30 @@ impl People {
         });
     }
 
-    /// The story wants these men in the match from this time on, at this place or where each of them belongs. Nothing
-    /// changes for one who has a body already, waits for one or is dead.
+    /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
+    /// come in there unseen comes in elsewhere and goes there. Nothing changes for one who has a body already, waits for
+    /// one or is dead.
     pub(super) fn bring(&mut self, men: &[usize], at: Option<&Arrival>, time: u32) {
         let all = self.mission.cast.men();
         for &man in men {
             let points = comes_to(&self.mission, &all[man], at);
-            if self.bodies.bring(man, points.to_vec(), time) {
+            let goes_to = goes_to(&self.mission, &all[man], at);
+            if self.bodies.bring(man, points.to_vec(), goes_to.cloned(), time) {
                 log::info!("The story brings the mission's man {man} at {time} ms: he waits for an entry");
             }
         }
     }
 
     /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
-    /// `entry_wait` by any other too. A wave comes once.
-    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, time: u32) {
+    /// `entry_wait` by any other too. Its men go to the point where its `order` has them stay, or stay where they come in. A
+    /// wave comes once.
+    pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, order: Option<&Order>, time: u32) {
         let due = time.saturating_add(after.map_or(0, millis));
-        let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait) };
+        let goes_to = match order {
+            Some(Order::Stay(point)) => Some(point.clone()),
+            Some(Order::Follow(_)) | None => None,
+        };
+        let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait), goes_to };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.bodies.send(man, &its_way, due) {
@@ -136,6 +144,12 @@ impl People {
         self.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
     }
 
+    /// Whether the games have the body of this place, or were told to let it in.
+    fn has_body(&self, place: usize) -> bool {
+        let man = self.places.iter().position(|&of| of == place);
+        man.is_some_and(|man| self.bodies.has_body(man))
+    }
+
     /// What is commanded again now, and who comes in, to stand there at the time `enters`. `present`: by the match's
     /// places, whether somebody has entered there and not left.
     fn round(&mut self, present: &[bool], enters: u32) -> (Vec<Command>, Vec<Entry>) {
@@ -143,13 +157,13 @@ impl People {
         let mut entries = self.bodies.first(enters);
         self.bodies.waves_come(enters);
         if let Some(news) = self.news.take() {
-            let lost = self.bodies.hear(&News {
+            let given_up = self.bodies.hear(&News {
                 time: news.time,
                 settled: settled(news.time),
                 men: self.places.iter().map(|&place| news.stands(place)).collect(),
             });
-            // Each is given a new life, and what is left of his old one would only hold it up.
-            for man in lost {
+            // Whoever comes again is given a new life, and what is left of his old one would only hold it up.
+            for man in given_up {
                 self.commanded.forget(self.places[man]);
             }
             if let Some(rule) = &news.rule {
@@ -232,7 +246,8 @@ impl Game {
             let enters = self.roster_change(None, place, true, has_life, now);
             people.bodies.enters(man, enters);
             if let Some(walkers) = self.walkers.as_mut() {
-                walkers.bots.give_post(place, Some(bots::post(&people.mission, man, &at)));
+                let sent_to = people.bodies.goes_to(man);
+                walkers.bots.give_duty(place, Some(bots::duty(&people.mission, &people.places, man, sent_to, &at)));
             }
             log::info!(
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
@@ -240,6 +255,29 @@ impl Game {
             );
         }
         self.people = Some(people);
+    }
+
+    /// Tells the games which of a mission's men goes calmly from now on and which no more, and the server's own reckoning of them the
+    /// same, for the tick in which the games have it.
+    pub(super) fn tell_who_is_calm(&mut self, now: Instant) {
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        let mut news = self.walkers.as_ref().map(|walkers| walkers.bots.calm_to_tell()).unwrap_or_default();
+        news.retain(|&(place, _)| people.has_body(place));
+        for (place, calm) in news {
+            let after = self.command(&mut people, Command::Calm { place: named(place), calm }, now);
+            if let Some(walkers) = self.walkers.as_mut() {
+                walkers.bots.tell_calm(place, after - TICK_MS, calm);
+            }
+        }
+        self.people = Some(people);
+    }
+
+    /// For the tests: what the story does with a `bring`.
+    #[cfg(test)]
+    pub(crate) fn story_brings(&mut self, men: &[usize], at: &Arrival, time: u32) {
+        self.people.as_mut().expect("a mission has people").bring(men, Some(at), time);
     }
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.

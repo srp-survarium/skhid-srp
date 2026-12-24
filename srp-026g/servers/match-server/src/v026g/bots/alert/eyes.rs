@@ -16,6 +16,11 @@ pub(crate) struct Kind {
     pub(crate) notice: Positive,
 }
 
+impl Kind {
+    /// One without numbers of his own.
+    pub(crate) const ANY_MAN: Self = Self { ahead_m: None, notice: Positive::of(1.0) };
+}
+
 /// How somebody is to be seen: his stance, and what he does in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Figure {
@@ -83,7 +88,6 @@ impl Eyes {
 mod tests {
     use super::*;
 
-    const ANY_MAN: Kind = Kind { ahead_m: None, notice: Positive::of(1.0) };
     const NORMAL: Positive = Positive::of(1.0);
 
     const fn figure(stance: Stance, act: Act) -> Figure {
@@ -101,7 +105,7 @@ mod tests {
 
     #[test]
     fn a_calm_man_is_sure_as_the_design_has_it() {
-        let calm = eyes(Alert::Calm, &ANY_MAN, NORMAL);
+        let calm = eyes(Alert::Calm, &Kind::ANY_MAN, NORMAL);
         // How far off he is, and how far the man sees in that direction: 70 m ahead, 40 m at 30 degrees and 20 m at 50.
         for (away_m, sees_m, walking, creeping, crouching) in [
             (5.0, 70.0, 5.0, 7.0, 11.0),
@@ -123,15 +127,15 @@ mod tests {
     #[test]
     fn what_shows_more_and_a_man_who_is_uneasy_take_less_time() {
         let upright = |act| figure(Stance::Upright, act);
-        let calm = eyes(Alert::Calm, &ANY_MAN, NORMAL);
+        let calm = eyes(Alert::Calm, &Kind::ANY_MAN, NORMAL);
         assert_eq!([Act::Fires, Act::Sprints, Act::Walks, Act::KeepsStill].map(|act| tenths(&calm, 1.0, upright(act))), [11.0, 18.0, 35.0, 53.0]);
-        let careless = Kind { notice: Positive::of(2.0), ..ANY_MAN };
+        let careless = Kind { notice: Positive::of(2.0), ..Kind::ANY_MAN };
         for (level, kind, notice, time) in [
-            (Alert::Suspicious, ANY_MAN, 1.0, 21.0),
-            (Alert::Looking, ANY_MAN, 1.0, 21.0),
-            (Alert::Wary, ANY_MAN, 1.0, 18.0),
+            (Alert::Suspicious, Kind::ANY_MAN, 1.0, 21.0),
+            (Alert::Looking, Kind::ANY_MAN, 1.0, 21.0),
+            (Alert::Wary, Kind::ANY_MAN, 1.0, 18.0),
             (Alert::Calm, careless, 1.0, 70.0),
-            (Alert::Calm, ANY_MAN, 0.75, 26.0),
+            (Alert::Calm, Kind::ANY_MAN, 0.75, 26.0),
         ] {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
@@ -140,12 +144,12 @@ mod tests {
 
     #[test]
     fn unease_and_a_lookouts_eyes_reach_farther_each_in_its_own_direction() {
-        let lookout = Kind { ahead_m: Some(Metres::of(90.0)), ..ANY_MAN };
+        let lookout = Kind { ahead_m: Some(Metres::of(90.0)), ..Kind::ANY_MAN };
         let reach = |level, kind| Eyes::of(level, &kind, NORMAL, &EyesTuning::default()).map(|eyes| (eyes.ahead_m.get(), eyes.edge_m.get()));
-        assert_eq!(reach(Alert::Calm, ANY_MAN), Some((70.0, 15.0)));
+        assert_eq!(reach(Alert::Calm, Kind::ANY_MAN), Some((70.0, 15.0)));
         assert_eq!(reach(Alert::Calm, lookout), Some((90.0, 15.0)));
         for level in [Alert::Wary, Alert::Suspicious, Alert::Looking] {
-            assert_eq!(reach(level, ANY_MAN), Some((70.0, 25.0)), "{level:?}");
+            assert_eq!(reach(level, Kind::ANY_MAN), Some((70.0, 25.0)), "{level:?}");
         }
         assert_eq!([Alert::Searching, Alert::Fighting].map(|level| reach(level, lookout)), [None; 2]);
     }

@@ -425,15 +425,14 @@ impl BodyTrack {
         (self.level() - self.stagger.share(time)).max(0.0)
     }
 
-    /// A mission's rule calls him calm, or no more, from the tick at `from` on, with a pistol in his hands or another weapon: to be
-    /// said before that tick is decided. Whether he is calm then, and what the games are to be told: never with a pistol, for the calm
-    /// clips' arms are a rifle's, and his left arm would fold back at the elbow.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nobody calls a man calm yet"))]
-    #[must_use = "the games have to be told the same"]
-    pub(crate) fn tell_calm(&mut self, from: u32, calm: bool, holds_pistol: bool) -> bool {
-        let calm = calm && !holds_pistol;
+    /// The games have been told that he goes calmly, or no more, from the tick at `from` on: to be said before that tick is decided.
+    pub(crate) fn tell_calm(&mut self, from: u32, calm: bool) {
         self.told_calm.tell(from, calm);
-        calm
+    }
+
+    /// Whether the last that the games were told of him is that he goes calmly.
+    pub(crate) fn is_told_calm(&self) -> bool {
+        self.told_calm.last()
     }
 
     /// [A318] Whether a jump the body presses next would go ([`JumpGate`]): a bot's own reckoning sets it before each tick.

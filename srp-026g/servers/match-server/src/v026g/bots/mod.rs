@@ -46,7 +46,7 @@ macro_rules! bench {
 pub(super) mod accuracy;
 mod aim_settle;
 mod aimpoint;
-#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "a mission's men step it, and the bots play no mission"))]
+#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "what a mission's men make of a body, an order or the bell is not told them yet"))]
 mod alert;
 pub mod anomalies;
 mod apart;
@@ -248,7 +248,9 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
+pub(super) use plays::duty::Duty;
 use plays::goals::goal_shut;
+pub(super) use plays::round::{Behind, Leg, Round, Stop};
 pub(super) use plays::sentry::Post;
 use reflex::Reflex;
 use rng::Rng;

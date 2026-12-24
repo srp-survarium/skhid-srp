@@ -2,10 +2,11 @@ use super::{
     BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Source, Vec3, WorldFacts,
     death_log, know, plays, threat, view,
 };
+use super::alert::Shot;
 use super::objective::DialReads;
 use super::side::Scope;
 use super::signals::Gain;
-use super::view::ArtefactOnMap;
+use super::view::{ArtefactOnMap, Sound, SoundKind};
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
 /// recent, ms.
@@ -23,6 +24,17 @@ const THEFT_RING_M: f32 = 4.0;
 const THEFT_RING_MS: u32 = 20_000;
 
 const THEFT_LOOK_KEEP_MS: u32 = 30_000;
+
+/// Whoever dies to a gun does so at most this long after its shot, ms.
+const SHOT_KILLS_WITHIN_MS: u32 = 1_000;
+
+/// What everybody could hear of a death at this time at the hands of `killers`.
+fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> Shot {
+    let is_of_it = |sound: &&Sound| {
+        sound.kind == SoundKind::Shot && killers.contains(&sound.from) && died.checked_sub(sound.time).is_some_and(|ago| ago <= SHOT_KILLS_WITHIN_MS)
+    };
+    if view.sounds.iter().filter(is_of_it).any(|sound| !sound.is_quiet_shot()) { Shot::Loud } else { Shot::Quiet }
+}
 
 impl Bots {
     /// The rest of a trusted world: deaths become danger spots and duels,
@@ -137,6 +149,13 @@ impl Bots {
             let team_told = team.filter(|&team| self.sides.state(team).knowledge.reach(know::Word::Death, a.feet) == know::Reach::Scope);
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
+            // A mission's group does not have it from the feed: his mates have to hear or see it.
+            if let Some(team) = team
+                && let Some(watch) = self.sides.state_mut(team).features.alert.as_mut()
+                && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
+            {
+                watch.falls(a.place, death.at, death.time, shot_heard(hands.places(), death.time, &after));
+            }
             let foe = |killer: &Place| after.place(*killer).is_some_and(|p| after.is_foe(side, p));
             let killers: Vec<Place> = hands.places().iter().copied().filter(foe).collect();
             let hands_of: Vec<Scope> = killers.iter().filter_map(|&killer| after.place(killer)).map(view::PlaceView::scope).collect();
@@ -541,7 +560,7 @@ impl Bots {
             }
         };
         for bot in self.bots_of(scope) {
-            if let Some(track) = bot.memory.tracks().iter().find(|t| t.who == who)
+            if let Some(track) = bot.told().iter().find(|t| t.who == who)
                 && let Some((at, sensed)) = track.own
             {
                 let killer = killers.contains(&bot.place) && track.source == Source::Seen;

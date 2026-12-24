@@ -49,6 +49,24 @@ impl Default for HearingTuning {
     }
 }
 
+/// How a man finds a mate who lies dead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct BodiesTuning {
+    /// A man who lies there does not move, so he is seen no farther off than this...
+    pub(crate) seen_m: Metres,
+    /// ...or than this, if leaves and grass hide so much of him.
+    pub(crate) seen_in_grass_m: Metres,
+    /// A share of him.
+    pub(crate) grass_hides: Positive,
+}
+
+impl Default for BodiesTuning {
+    fn default() -> Self {
+        Self { seen_m: Metres::of(15.0), seen_in_grass_m: Metres::of(3.0), grass_hides: Positive::of(0.7) }
+    }
+}
+
 /// How a man who neither searches nor fights sees, and how soon he is sure of somebody.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -101,6 +119,14 @@ pub(crate) struct LevelTimes {
     pub(crate) startle_s: Positive,
     /// He searches for this long after he last knew of an enemy.
     pub(crate) search_s: Positive,
+    /// A factor on every time he needs to be sure of somebody.
+    pub(crate) notice: Positive,
+}
+
+#[cfg(test)]
+impl LevelTimes {
+    /// Those of the design's middle level.
+    pub(crate) const NORMAL: Self = Self { startle_s: Positive::of(2.0), search_s: Positive::of(30.0), notice: Positive::of(1.0) };
 }
 
 /// The longest that a man left alone may take to be at his post again, seconds: a player waits for it.
@@ -111,6 +137,7 @@ const BACK_WITHIN_S: f32 = 60.0;
 pub(crate) struct AlertTuning {
     pub(crate) hears: HearingTuning,
     pub(crate) eyes: EyesTuning,
+    pub(crate) bodies: BodiesTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -142,6 +169,7 @@ impl Default for AlertTuning {
         Self {
             hears: HearingTuning::default(),
             eyes: EyesTuning::default(),
+            bodies: BodiesTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),
@@ -205,7 +233,7 @@ mod tests {
     #[test]
     fn a_level_whose_times_no_man_can_go_by_is_refused() {
         for (startle, search, taken) in [(7.9, 52.0, true), (8.0, 52.0, false), (2.0, 2.0, false), (2.0, 52.1, false)] {
-            let level = LevelTimes { startle_s: Positive::of(startle), search_s: Positive::of(search) };
+            let level = LevelTimes { startle_s: Positive::of(startle), search_s: Positive::of(search), ..LevelTimes::NORMAL };
             assert_eq!(AlertTuning::default().takes(&level).is_ok(), taken, "{level:?}");
         }
     }

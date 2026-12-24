@@ -49,6 +49,17 @@ pub(crate) enum Tell {
     Told,
 }
 
+/// What a man does with his gun by what he thinks is going on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gun {
+    /// He aims at nobody and fires at nobody, whatever he sees: he goes by his post, or looks at a thing.
+    Down,
+    /// He turns with it to his enemy. A player sees it, and can still stop him.
+    ComesUp,
+    /// He fights as every bot does.
+    Free,
+}
+
 /// All that can happen to a man.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Event {
@@ -122,6 +133,14 @@ impl Awareness {
             Self::Looking { .. } => Alert::Looking,
             Self::Searching { .. } => Alert::Searching,
             Self::Fighting { .. } => Alert::Fighting,
+        }
+    }
+
+    pub(crate) fn gun(&self) -> Gun {
+        match self {
+            Self::AtPost { .. } | Self::Suspicious { .. } | Self::Looking { .. } => Gun::Down,
+            Self::Searching { tell: Tell::Startled { .. }, .. } | Self::Fighting { tell: Tell::Startled { .. }, .. } => Gun::ComesUp,
+            Self::Searching { tell: Tell::Told, .. } | Self::Fighting { tell: Tell::Told, .. } => Gun::Free,
         }
     }
 

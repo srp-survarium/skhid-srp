@@ -90,6 +90,16 @@ pub(crate) struct Sound {
     pub(crate) reach_m: Option<f32>,
 }
 
+/// The game ends the shot of a gun with a silencer before this, metres; any other is heard from more than twice as far.
+const QUIET_WITHIN_M: f32 = 100.0;
+
+impl Sound {
+    /// A shot of a gun with a silencer, as far as the shooter's gun is known.
+    pub(crate) fn is_quiet_shot(&self) -> bool {
+        self.kind == SoundKind::Shot && self.reach_m.is_some_and(|reach| reach < QUIET_WITHIN_M)
+    }
+}
+
 /// A death seen in a world's statistics: who, where last reckoned, when.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Death {

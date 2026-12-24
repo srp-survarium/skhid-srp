@@ -415,10 +415,14 @@ impl MeasuredError {
 const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::SPRINT;
 
 impl Estimate {
+    /// Whether he is told to be calm ([`BodyTrack::tell_calm`]).
+    pub(super) fn is_calm(&self) -> bool {
+        self.calm.is_told()
+    }
+
     /// Whether a man who goes calmly has to let the forward key go now, for a point so many metres
     /// straight ahead: he comes to stand up to a step beside it, if it is as far as he needs to stop
     /// ([`calm_walk::Gait::lets_go`]). None for one who does not go calmly.
-    #[cfg_attr(not(test), expect(dead_code, reason = "no way of a bot is a calm one yet"))]
     pub(super) fn lets_go(&self, ahead: f32) -> Option<bool> {
         self.calm.lets_go(ahead)
     }

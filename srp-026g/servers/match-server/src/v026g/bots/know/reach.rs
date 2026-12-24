@@ -16,6 +16,8 @@ pub(crate) enum Word {
     Death,
     /// He was hit, and from that way.
     ShotFrom,
+    /// What a man of a mission's group calls out (`alert::Call`).
+    Call,
 }
 
 /// Who hears a word.
@@ -65,7 +67,7 @@ impl Telling {
         match (self, word) {
             (Self::Radio, _) => Reach::Scope,
             (Self::Voice { .. }, Word::Callout | Word::Death) => Reach::Nobody,
-            (Self::Voice { shout_m }, Word::ShotFrom) => Reach::Shout { from, within_m: shout_m },
+            (Self::Voice { shout_m }, Word::ShotFrom | Word::Call) => Reach::Shout { from, within_m: shout_m },
         }
     }
 }

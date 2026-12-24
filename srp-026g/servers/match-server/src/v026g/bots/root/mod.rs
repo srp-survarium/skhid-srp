@@ -2,6 +2,7 @@
 //! a type: a file says what one part of the match tells the bots, or asks of them.
 
 mod bot;
+mod calm;
 #[cfg(test)]
 mod live_vision_tests;
 mod map_load;

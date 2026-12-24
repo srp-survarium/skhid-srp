@@ -1,0 +1,337 @@
+//! A man of a mission's group makes something of what he senses (`alert.rs`): this stage of a think turns it into what the machine
+//! knows ([`Event`]), and hands on to his group what he calls out. Here is also what is kept of it from one think to the next, by each
+//! man ([`BotState`]) and by his group ([`Watch`]).
+
+mod fallen;
+
+use mapdata::Vec3;
+
+use super::super::alert::{
+    Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+};
+use super::super::features::{Feature, Life};
+use super::super::geom::{view_dir, yaw_to};
+use super::super::know::{Percept, Source, Word};
+use super::super::plays::duty::Duty;
+use super::super::plays::look_into::THERE_M;
+use super::super::side_states::SideState;
+use super::super::tuning::{AlertTuning, Metres};
+#[cfg(test)]
+use super::super::alert::Known;
+#[cfg(test)]
+use super::super::tuning::LevelTimes;
+use super::super::view::{Place, PlaceView, SoundKind};
+use super::super::Bot;
+use super::Due;
+
+/// A bot's part.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct BotState {
+    /// None for a bot that goes by no alarm: he aims and fires whenever he can.
+    man: Option<Man>,
+    /// How many of his group's calls there were when he last listened.
+    listened: usize,
+    /// The last hit that he has made something of, by its time.
+    felt: Option<u32>,
+    /// Of how many of the dead of his group he had news when he last listened.
+    knew_of: usize,
+    /// What his group sends him to look into, until his next think.
+    sent: Option<Sign>,
+}
+
+/// A group's part.
+#[derive(Clone, Debug)]
+pub(crate) struct Watch {
+    group: Group,
+    numbers: Numbers,
+    /// All that its men have called out in the match, in order.
+    calls: Vec<Said>,
+    /// Its men who died, in order.
+    fallen: Vec<fallen::Fallen>,
+}
+
+/// A call, and where the man stood who made it.
+#[derive(Clone, Copy, Debug)]
+struct Said {
+    by: Place,
+    from: Vec3,
+    call: Call,
+}
+
+impl Feature for BotState {
+    /// He goes back to his post, and learns there what his group knows. What it said before is said.
+    fn new_life(&mut self, _life: &Life) {
+        let Self { man, listened: _, felt: _, knew_of: _, sent } = self;
+        *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
+        *sent = None;
+    }
+}
+
+impl BotState {
+    /// A man of a group, calm.
+    pub(crate) fn on_guard() -> Self {
+        Self { man: Some(Man::at_post(Guard::Calm)), ..Self::default() }
+    }
+
+    /// What he does with his gun now.
+    pub(crate) fn gun(&self) -> Gun {
+        self.man.as_ref().map_or(Gun::Free, |man| man.awareness().gun())
+    }
+
+    /// How worried he is. None for a bot that goes by no alarm.
+    pub(crate) fn level(&self) -> Option<mission::words::Alert> {
+        self.man.as_ref().map(Man::level)
+    }
+
+    /// Whether his mates know what he knows. In a side of today every bot's do.
+    pub(crate) fn has_told(&self) -> bool {
+        self.gun() == Gun::Free
+    }
+
+    /// His group sends him to look into this.
+    #[cfg_attr(not(test), expect(dead_code, reason = "no group picks a man to go yet"))]
+    pub(crate) fn send(&mut self, sign: Sign) {
+        self.sent = Some(sign);
+    }
+
+    /// What he has stopped his duty for.
+    pub(crate) fn errand(&self) -> Option<Errand> {
+        self.man.as_ref().and_then(|man| man.awareness().errand())
+    }
+
+    /// `duty`, if he keeps it now: he leaves it for an errand and for a fight.
+    pub(crate) fn keeps<'a>(&self, duty: Option<&'a Duty>) -> Option<&'a Duty> {
+        let has_time = self.man.is_none() || (self.gun() == Gun::Down && self.errand().is_none());
+        duty.filter(|_| has_time)
+    }
+
+    /// Whether he has come to the place that he goes to look at.
+    fn arrives(&self, me: &PlaceView) -> bool {
+        matches!(self.errand(), Some(Errand::GoesTo(at)) if me.feet.distance_xz(at) <= THERE_M)
+    }
+
+    /// What his mates have called out since he last listened.
+    fn listens<'a>(&mut self, watch: &'a Watch, me: Place) -> impl Iterator<Item = &'a Said> + use<'a> {
+        let news = &watch.calls[self.listened..];
+        self.listened = watch.calls.len();
+        news.iter().filter(move |said| said.by != me)
+    }
+
+    /// He goes through `events`, which have happened to him since his last think. What he calls out, his group knows.
+    fn goes_through(&mut self, events: Vec<Event>, now: Time, me: &PlaceView, watch: &mut Watch) {
+        let Some(mut man) = self.man.take() else {
+            return;
+        };
+        for event in events.into_iter().chain([Event::Quiet]) {
+            let calls;
+            (man, calls) = man.step(now, event, &watch.numbers);
+            for call in calls {
+                watch.calls.push(Said { by: me.place, from: me.feet, call });
+                watch.group.step(now, GroupEvent::Called { by: me.place, call }, &watch.numbers);
+            }
+        }
+        self.man = Some(man);
+    }
+}
+
+impl Watch {
+    /// What the group knows of this man of its own.
+    #[cfg(test)]
+    pub(crate) fn known(&self, man: Place) -> Option<Known> {
+        self.group.known(man)
+    }
+
+    /// Of a group with these men, calm.
+    pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers) -> Self {
+        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new() }
+    }
+}
+
+/// How the bot sees while it neither searches nor fights; none if it does, or is no man of a group: then it senses as every bot does.
+pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
+    let (man, watch) = bot.features.alert.man.as_ref().zip(state.features.alert.as_ref())?;
+    Eyes::of(man.level(), &Kind::ANY_MAN, watch.numbers.notice, &tuning.eyes)
+}
+
+#[cfg(test)]
+impl Watch {
+    /// Of a group with these men, by the times of the design's middle level.
+    pub(super) fn for_test(men: impl IntoIterator<Item = Place>) -> Self {
+        Self::new(men, Numbers::of(&AlertTuning::default(), &LevelTimes::NORMAL).expect("times to go by"))
+    }
+}
+
+/// What has happened to the bot since its last think, and what it makes of that. `percepts`: what it has sensed itself. Nothing for a bot
+/// that is no man of a group.
+pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &[Percept]) {
+    let Due { now, view, me, tuning, .. } = *due;
+    let eyes = eyes(bot, state, &tuning.alert);
+    let SideState { knowledge, features, .. } = state;
+    let Some(watch) = features.alert.as_mut() else {
+        return;
+    };
+    let time = Time::of_clock(now);
+    let calls = bot.features.alert.listens(watch, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
+    let mut events: Vec<Event> = calls.map(|said| Event::Heard { by: said.by, call: said.call }).collect();
+    events.push(Event::Group(watch.group.guard()));
+    events.extend(fallen::events(due, eyes.as_ref(), watch, &mut bot.features.alert.knew_of));
+    if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
+        bot.features.alert.felt = Some(hit);
+        events.push(Event::Enemy(hit_from(bot, me)));
+    }
+    let sure_of = |percept: &&Percept| percept.source == Source::Seen && bot.memory.seen(percept.who, now, view.clock).is_some();
+    let seen: Vec<Event> = percepts.iter().filter(sure_of).map(|percept| Event::Enemy(Where::At(percept.at))).collect();
+    let sees_an_enemy = !seen.is_empty();
+    events.extend(seen);
+    let heard = percepts.iter().filter(|percept| percept.source == Source::Heard);
+    events.extend(heard.map(|percept| Event::Sign(sign_of(due, percept))));
+    let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
+    events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
+    events.extend(bot.features.alert.sent.take().map(Event::Sent));
+    if bot.features.alert.arrives(me) {
+        events.push(Event::Arrived);
+    }
+    bot.features.alert.goes_through(events, time, me, watch);
+    let is_known = sees_an_enemy && bot.features.alert.gun() == Gun::Free;
+    let of_the_group = if is_known { GroupEvent::EnemyAbout } else { GroupEvent::Quiet };
+    watch.group.step(time, of_the_group, &watch.numbers);
+}
+
+/// Where the bot's last hit came from, as it makes it out. It looks on the way it looked if it cannot tell.
+fn hit_from(bot: &Bot, me: &PlaceView) -> Where {
+    match bot.reflex.hit_from() {
+        Some((_, Some(bearing))) => Where::Towards(Bearing(bearing)),
+        Some((at, None)) => Where::At(at),
+        None => Where::Towards(Bearing(me.yaw)),
+    }
+}
+
+/// What the bot has heard of an enemy.
+fn sign_of(due: &Due, percept: &Percept) -> Sign {
+    let kind = heard(due, percept);
+    // A shot from far away he hears, and sees nobody: he has the way that it came from.
+    let at = if kind == SignKind::ShotAt { Where::Towards(Bearing(yaw_to(due.me.feet, percept.at))) } else { Where::At(percept.at) };
+    Sign { kind, at, time: Time::of_clock(due.now) }
+}
+
+fn heard(due: &Due, percept: &Percept) -> SignKind {
+    let Due { view, me, tuning, .. } = *due;
+    let sound = view.sounds.iter().find(|sound| sound.from == percept.who && sound.time == percept.time);
+    SignKind::Heard(match sound.map(|sound| sound.kind) {
+        Some(SoundKind::Shot) if sound.is_some_and(|sound| !sound.is_quiet_shot()) => {
+            let passes = view.place(percept.who).and_then(|shooter| passes(due, shooter));
+            return SignKind::of_bang(Metres::of((percept.at - me.feet).length()), passes, &tuning.alert.hears);
+        }
+        Some(SoundKind::Shot) => Noise::QuietShot,
+        Some(SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull) => Noise::Handling,
+        Some(SoundKind::Use) => Noise::Use,
+        Some(SoundKind::Sprint | SoundKind::Jump) => Noise::Run,
+        Some(SoundKind::Trap) => Noise::TrapSnap,
+        None if view.place(percept.who).is_some_and(PlaceView::crouched) => Noise::CrouchedStep,
+        None => Noise::Step,
+    })
+}
+
+/// How near to the bot a bullet comes that `shooter` fires now. None: it goes another way, or a wall stops it before.
+fn passes(due: &Due, shooter: &PlaceView) -> Option<Metres> {
+    let (from, way) = (shooter.eye(), view_dir(shooter.yaw, shooter.pitch));
+    let ahead = (due.me.chest() - from).dot(way);
+    let nearest = from + way * ahead;
+    let comes = ahead > 0.0 && due.tactics.world.sight.visible(from, nearest);
+    comes.then(|| Metres::of((due.me.chest() - nearest).length()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::objective::{Mode, TeamMode};
+    use super::super::super::plays::tests::Scenario;
+    use super::super::super::plays::sentry::Post;
+    use super::super::super::side::Side;
+    use super::super::super::tuning::Tuning;
+    use super::super::super::view::Sound;
+    use super::*;
+
+    /// The two men of a group, and what stands with it.
+    struct Pair {
+        men: [(BotState, PlaceView); 2],
+        watch: Watch,
+    }
+
+    impl Pair {
+        fn on_guard() -> Self {
+            let man = |place: Place| (BotState::on_guard(), PlaceView::for_test(place, Side::party(1), Vec3::ZERO));
+            Self { men: [0, 1].map(man), watch: Watch::for_test([0, 1]) }
+        }
+
+        /// What this man does with his gun after `events` at `s` seconds, and whether he keeps his post.
+        fn gets(&mut self, man: Place, s: f32, events: Vec<Event>) -> (Gun, bool) {
+            let (state, me) = &mut self.men[man];
+            state.goes_through(events, Time::of_clock((s * 1000.0) as u32), me, &mut self.watch);
+            (state.gun(), keeps_post(state))
+        }
+
+        fn hears(&mut self, man: Place) -> Vec<Place> {
+            self.men[man].0.listens(&self.watch, man).map(|said| said.by).collect()
+        }
+    }
+
+    fn keeps_post(state: &BotState) -> bool {
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new() }))).is_some()
+    }
+
+    const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));
+
+    /// He has two seconds in which his gun comes up, a fight that ends 8 s after he saw the enemy, and a search of 30 s.
+    #[test]
+    fn a_man_leaves_his_post_for_an_enemy_and_is_back_at_it_after_the_search() {
+        let mut pair = Pair::on_guard();
+        assert_eq!(pair.gets(0, 1.0, vec![]), (Gun::Down, true));
+        assert_eq!(pair.gets(0, 2.0, vec![ENEMY]), (Gun::ComesUp, false));
+        assert_eq!(pair.gets(0, 3.9, vec![]), (Gun::ComesUp, false));
+        assert_eq!(pair.gets(0, 4.0, vec![]), (Gun::Free, false));
+        assert_eq!(pair.gets(0, 39.9, vec![]), (Gun::Free, false));
+        assert_eq!(pair.gets(0, 40.0, vec![]), (Gun::Down, true));
+    }
+
+    #[test]
+    fn a_call_is_heard_once_and_not_by_him_who_made_it() {
+        let mut pair = Pair::on_guard();
+        pair.gets(0, 2.0, vec![ENEMY]);
+        assert!([0, 1].iter().all(|&man| pair.hears(man).is_empty()), "he has not told yet");
+        pair.gets(0, 4.0, vec![]);
+        assert!(pair.hears(0).is_empty());
+        assert_eq!(pair.hears(1), [0]);
+        assert!(pair.hears(1).is_empty());
+    }
+
+    #[test]
+    fn a_bot_of_no_group_fires_when_it_can_and_its_post_is_its_own() {
+        let bot = BotState::default();
+        assert_eq!((bot.gun(), keeps_post(&bot)), (Gun::Free, true));
+    }
+
+    /// A rifle 65 m away, past the wall, whose shooter looks so many metres beside the man; and one behind the wall.
+    #[test]
+    fn a_shot_from_far_away_that_passes_close_by_was_meant_for_him() {
+        let stands = Vec3::new(10.0, 0.0, 32.0);
+        for (from, beside_m, kind) in [
+            (Vec3::new(75.0, 0.0, 32.0), 0.0, SignKind::ShotAt),
+            (Vec3::new(75.0, 0.0, 32.0), 7.0, SignKind::ShotAt),
+            (Vec3::new(75.0, 0.0, 32.0), 14.0, SignKind::FarBang),
+            (Vec3::new(75.0, 0.0, 10.0), 0.0, SignKind::FarBang),
+        ] {
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            s.bot(0, 0, stands);
+            s.human(1, 1, from).yaw = yaw_to(from, stands + Vec3::new(0.0, 0.0, beside_m));
+            s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: from, time: 1_000, reach_m: Some(240.0) });
+            let due = Due { now: 1_100, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
+            let percept = Percept { who: 1, at: from, error_m: 2.0, source: Source::Heard, time: 1_000, busy: false };
+            let sign = sign_of(&due, &percept);
+            assert_eq!(sign.kind, kind, "{beside_m} m beside him, from {from:?}");
+            match sign.at {
+                Where::Towards(Bearing(yaw)) => assert!(kind == SignKind::ShotAt && (yaw - yaw_to(stands, from)).abs() < 1e-3),
+                Where::At(at) => assert!(kind != SignKind::ShotAt && at == from),
+            }
+        }
+    }
+}

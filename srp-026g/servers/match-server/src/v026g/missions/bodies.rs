@@ -62,6 +62,8 @@ struct Member {
     is_from_the_start: bool,
     /// The story cannot do without him: the cast says so, or the story has brought him.
     is_needed: bool,
+    /// The point to which the story sends him, wherever he comes in. None: it names none.
+    goes_to: Option<Name>,
 }
 
 /// The times are the match's, in milliseconds.
@@ -92,6 +94,8 @@ pub struct Wave {
     pub from: Vec<Name>,
     /// So long only those will do, in milliseconds.
     pub entry_wait: u32,
+    /// The point to which it is sent. None: its men stay where they come in.
+    pub goes_to: Option<Name>,
 }
 
 /// Where a man may come in besides the points where he is wanted.
@@ -115,6 +119,7 @@ impl Bodies {
         let members = men.map(|(man, begins)| Member {
             is_from_the_start: !matches!(begins, Begins::Out(Out::Awaited | Out::NoPlace)),
             is_needed: man.character.is_some_and(|own| own.needed.is_some()),
+            goes_to: None,
             state: match begins {
                 Begins::At(point) => State::First { at: point.clone() },
                 Begins::Behind { man, stop, gap } => State::Behind {
@@ -141,13 +146,15 @@ impl Bodies {
         self.0[man].presence()
     }
 
-    /// The story wants him at one of these points from this time on. Gives whether he comes for it: whoever has a body or
-    /// waits for one goes on as he does, and nobody gets a second one.
-    pub fn bring(&mut self, man: usize, at: Vec<Name>, time: u32) -> bool {
+    /// The story wants him from this time on: he comes in at one of these points or as near as he may, and goes to the one
+    /// that it names. Gives whether he comes for it: whoever has a body or waits for one goes on as he does, and nobody
+    /// gets a second one.
+    pub fn bring(&mut self, man: usize, at: Vec<Name>, goes_to: Option<Name>, time: u32) -> bool {
         let member = &mut self.0[man];
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
             member.is_needed = true;
+            member.goes_to = goes_to;
             member.state = State::looks(at, time);
         }
         is_out
@@ -160,6 +167,7 @@ impl Bodies {
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
             member.is_needed = true;
+            member.goes_to = wave.goes_to.clone();
             member.state = State::Sent {
                 due,
                 wave: wave.clone(),
@@ -183,14 +191,21 @@ impl Bodies {
         }
     }
 
-    /// Takes what a world shows. Gives the men who were let in and whom the match does not have: they come again.
+    /// Takes what a world shows. Gives the men whose lives are over by it: whoever was let in and is not in the match, who
+    /// comes again, and whoever has died.
     pub fn hear(&mut self, news: &News) -> Vec<usize> {
-        let mut lost = Vec::new();
-        for (man, member) in self.0.iter_mut().enumerate() {
-            let is_lost = member.hears(man, news.men[man], news);
-            lost.extend(is_lost.then_some(man));
-        }
-        lost
+        let members = self.0.iter_mut().enumerate();
+        let over = members.filter_map(|(man, member)| {
+            let had_body = member.has_body();
+            member.hears(man, news.men[man], news);
+            (had_body && !member.has_body()).then_some(man)
+        });
+        over.collect()
+    }
+
+    /// Whether the match has him, or its games were told to let him in.
+    pub fn has_body(&self, man: usize) -> bool {
+        self.0[man].has_body()
     }
 
     /// Who stands somewhere when the match begins: they come in at once, for no player is about yet.
@@ -226,6 +241,11 @@ impl Bodies {
         if let State::Told { time, .. } = &mut self.0[man].state {
             *time = at;
         }
+    }
+
+    /// The point to which the story sends him. None: it names none.
+    pub fn goes_to(&self, man: usize) -> Option<&Name> {
+        self.0[man].goes_to.as_ref()
     }
 
     /// The match has no life for him.
@@ -299,10 +319,12 @@ impl Member {
         }
     }
 
-    /// Gives whether he was let in and got lost on the way. He is given a new life then.
-    fn hears(&mut self, man: usize, stands: Stands, news: &News) -> bool {
+    fn has_body(&self) -> bool {
+        matches!(self.state, State::Told { .. } | State::In { .. })
+    }
+
+    fn hears(&mut self, man: usize, stands: Stands, news: &News) {
         let is_settled = |time| news.settled.is_some_and(|settled| time <= settled);
-        let mut is_lost = false;
         match &self.state {
             State::Told { at, time } if stands != Stands::Nowhere => {
                 self.state = State::In {
@@ -313,7 +335,6 @@ impl Member {
             State::Told { at, time } if is_settled(*time) => {
                 log::warn!("The mission's man {man} was to enter at {time} ms and did not: he comes again");
                 self.state = State::looks(vec![at.clone()], news.time);
-                is_lost = true;
             }
             State::Looks {
                 at,
@@ -342,7 +363,6 @@ impl Member {
         if matches!(self.state, State::In { since, .. } if news.time > since && stands == Stands::Dead) {
             self.state = State::Dead;
         }
-        is_lost
     }
 }
 
@@ -463,7 +483,7 @@ mod tests {
             self.men[man] = Stands::At(Position { x, ..from });
         }
 
-        /// A world comes `ms` after the last one. Gives who got lost.
+        /// A world comes `ms` after the last one. Gives whose lives are over by it.
         fn hear(&mut self, ms: u32) -> Vec<usize> {
             self.now += ms;
             self.bodies.hear(&News {
@@ -476,7 +496,7 @@ mod tests {
         /// The next world shows him dead.
         fn kill(&mut self, man: usize) {
             self.men[man] = Stands::Dead;
-            assert_eq!(self.hear(1_000), NO_MAN);
+            assert_eq!(self.hear(1_000), [man]);
         }
 
         /// What told the games to let him in got lost.
@@ -562,7 +582,7 @@ mod tests {
     #[test]
     fn whom_the_story_wants_comes_by_the_same_rule() {
         let mut play = Play::begin();
-        assert!(play.bodies.bring(0, vec![name("log")], play.now));
+        assert!(play.bodies.bring(0, vec![name("log")], None, play.now));
         assert!(play.bodies.is_anybody_waiting());
         play.seen = vec!["log"];
         assert_eq!(play.round(), NOBODY, "the bridge is no entry");
@@ -571,12 +591,27 @@ mod tests {
         assert_eq!(play.round(), NOBODY);
     }
 
+    /// The bridge is seen, so he comes in at the log. He gets lost there and comes in once more.
+    #[test]
+    fn where_a_man_comes_in_changes_nothing_of_where_the_story_wants_him() {
+        let mut play = Play::begin();
+        let bridge = || name("bridge");
+        play.bodies.bring(0, vec![bridge()], Some(bridge()), play.now);
+        play.seen = vec!["bridge"];
+        assert_eq!(play.round(), [at(0, "log")]);
+        assert_eq!(play.bodies.goes_to(0), Some(&bridge()));
+        play.lose(0);
+        assert_eq!(play.round(), [at(0, "log")]);
+        assert_eq!(play.bodies.goes_to(0), Some(&bridge()));
+        assert_eq!(play.bodies.goes_to(1), None, "the story has nothing to do with him");
+    }
+
     #[test]
     fn whoever_the_story_brings_lives_once_the_match_has_him() {
         let mut play = Play::begin();
         let baker = |play: &Play| play.bodies.presence(0);
         assert_eq!(baker(&play), Presence::Awaited);
-        play.bodies.bring(0, vec![name("log")], play.now);
+        play.bodies.bring(0, vec![name("log")], None, play.now);
         assert_eq!(baker(&play), Presence::Coming);
         assert_eq!(play.round(), [at(0, "log")]);
         assert_eq!(baker(&play), Presence::Coming, "he may still get lost");
@@ -605,7 +640,7 @@ mod tests {
     #[test]
     fn a_man_is_lost_when_no_game_can_have_him_any_more_and_never_dead_before_he_came() {
         let mut play = Play::begin();
-        play.bodies.bring(0, vec![name("log")], play.now);
+        play.bodies.bring(0, vec![name("log")], None, play.now);
         assert_eq!(play.round(), [at(0, "log")]);
         play.bodies.enters(0, 2_000);
         play.men[0] = Stands::Dead;
@@ -613,7 +648,7 @@ mod tests {
         assert_eq!(play.bodies.presence(0), Presence::Alive, "his old body");
 
         let mut play = Play::begin();
-        play.bodies.bring(0, vec![name("log")], play.now);
+        play.bodies.bring(0, vec![name("log")], None, play.now);
         play.round();
         play.bodies.enters(0, 2_000);
         play.men[0] = Stands::Nowhere;
@@ -629,7 +664,7 @@ mod tests {
     fn whoever_finds_no_entry_for_a_minute_never_comes_unless_the_story_needs_him() {
         let mut play = Play::begin();
         play.lose(1);
-        play.bodies.bring(0, vec![name("log")], play.now);
+        play.bodies.bring(0, vec![name("log")], None, play.now);
         play.seen = vec!["bridge", "log"];
         play.hear(60_000);
         assert_eq!(play.round(), NOBODY);
@@ -652,6 +687,7 @@ mod tests {
         let wave = Wave {
             from: vec![name("bridge"), name("log")],
             entry_wait: 20_000,
+            goes_to: None,
         };
         let due = play.now + 5_000;
         assert!(play.bodies.send(0, &wave, due));
@@ -672,9 +708,10 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait }, play.now);
+        play.bodies.send(0, &Wave { from, entry_wait, goes_to: Some(name("room")) }, play.now);
         play.bodies.waves_come(play.now);
         assert_eq!(play.round(), [at(0, "log")]);
+        assert_eq!(play.bodies.goes_to(0), Some(&name("room")));
     }
 
     #[test]
@@ -685,7 +722,7 @@ mod tests {
         herd.expect("the herd of the barn").people = vec![man];
         let mut bodies = Bodies::begin(&drawn(mission));
         assert!(bodies.out().any(|out| out == (4, Out::Inside)));
-        assert!(bodies.bring(4, vec![name("log")], 0));
+        assert!(bodies.bring(4, vec![name("log")], None, 0));
         assert_eq!(bodies.presence(4), Presence::Alive);
     }
 
@@ -706,7 +743,7 @@ mod tests {
         play.bodies.refuse(0);
         play.kill(4);
         for man in 0..5 {
-            let is_brought = play.bodies.bring(man, vec![name("log")], play.now);
+            let is_brought = play.bodies.bring(man, vec![name("log")], None, play.now);
             assert!(!is_brought, "man {man}");
         }
         assert_eq!(play.round(), NOBODY);

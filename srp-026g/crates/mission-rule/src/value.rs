@@ -39,6 +39,8 @@ pub enum Code {
     LayTrap,
     /// [`Command::TakeTrap`](crate::Command::TakeTrap).
     TakeTrap,
+    /// [`Command::Calm`](crate::Command::Calm).
+    Calm,
 }
 
 const SPAWN: u8 = 0x08;
@@ -46,6 +48,7 @@ const AFTER_SPAWN: u8 = SPAWN + (1 << SPAWN_CODE_BITS);
 const END: u8 = 0x10;
 const LAY_TRAP: u8 = 0x11;
 const TAKE_TRAP: u8 = 0x12;
+const CALM: u8 = 0x13;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
@@ -55,6 +58,7 @@ const SPAWN_CODE_BITS: u32 = 3;
 pub(crate) const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
 const TRAP_DATA: u8 = 1;
+const CALM_DATA: u8 = 1;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
@@ -67,6 +71,7 @@ impl Code {
             Code::Spawn(_) => SPAWN_DATA,
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
+            Code::Calm => CALM_DATA,
         }
     }
 }
@@ -81,6 +86,7 @@ impl Value {
             END => Some(Value::Code(Code::End)),
             LAY_TRAP => Some(Value::Code(Code::LayTrap)),
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
+            CALM => Some(Value::Code(Code::Calm)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -92,6 +98,7 @@ impl Value {
             Value::Code(Code::End) => END,
             Value::Code(Code::LayTrap) => LAY_TRAP,
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
+            Value::Code(Code::Calm) => CALM,
             Value::Data(bits) => DATA + bits.get(),
         }
     }
