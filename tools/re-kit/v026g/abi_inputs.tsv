@@ -9040,3 +9040,12 @@ va	name	location	role	basis
 0x0008b2a0	btRigidBody::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	ECX	the sensor (a ghost)	observed
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	entry ESP+4	flags: bit 0, the memory is freed too	observed
+0x00019770	boost::function0::operator() [descriptive]	EAX	the event: a boost::function<void ()>	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	EAX	the base value, a u32	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	ESI	the modifier	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	entry ESP+4	the modifiers container	observed
+0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	entry ESP+8	the weight, a float	observed
+0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	EAX	the modifiers container	observed
+0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
+0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
+0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed

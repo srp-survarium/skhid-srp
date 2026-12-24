@@ -978,11 +978,10 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   shared). A carrier shares only its own copies that count for it (its fifth gives nothing to
   anyone).
 - Where (patch 109, read where the passive is applied, nothing kept):
-  - Spring: `artefact.own_modifier` (apply_modifier 0x2D5B0C, before it sums the index's list)
-    and `artefact.own_modifiers` (apply_modifiers' loop 0x2D5C46): for a list of a Spring's
-    lists with more than 4 nodes, the kit being a match player's current one with a Spring past
-    the 4, the list's sum without that Spring's passive nodes (+340h, +350h, +3D8h), in the list's
-    order as the game sums it (value + sum), given at the loop's end: 5 Springs give exactly 4's.
+  - Spring: `own_modifier`, asked by the kit's modifiers (patch 479, `vostok::modifiers`) for the
+    sum of a list: for a list of a Spring's lists, the kit being a match player's current one with
+    a Spring past the 4, the sum without that Spring's passive nodes (+340h, +350h, +3D8h), in the
+    list's order (value + sum): 5 Springs give exactly 4's.
   - Onyx: `artefact.own_onyx` (protect's start 0x312BF0): an Onyx in its passive past the 4
     of its holder (its inventory's) returns at its `ret 0Ch`, the hit as it was.
   - Larkspur (Lifebone): `artefact.own_lifebone` (regeneration_modifier's start 0x312590, ECX
@@ -1072,11 +1071,11 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   skills before its distance). Not cached across calls: a carrier moves, dies or changes an
   artefact's state between two getter calls of one tick, and each call must see the world as the
   game has it then.
-- Spring: the getters' sites `artefact.shared_modifier` (0x2D5AE6, apply_modifier after it reads
-  the kit's own float) and `artefact.shared_modifiers` (0x2D5C18, apply_modifiers' loop) add, for
+- Spring: `shared_modifier`, asked by the kit's modifiers (patch 479, `vostok::modifiers`) with the
+  kit's own float of an index, adds, for
   an index of Spring's lists (4, 49, 3, 19, 42, 13), the shared copies' node values of that
   index (the passive's +340h, +350h, +3D8h; the active's +360h, +370h, +380h, +3B8h, +3C8h,
-  +3E8h) to the float, so the native's node sum and rule follow. The kit is a player's when it
+  +3E8h) to the float, so the node sum and the rule follow. The kit is a player's when it
   is the current kit of one of the match's players: the match is the engine world's
   (0x1F1D310) game's embedded game world (+18h)'s match (+4D4Ch), live or replay alike, none
   in the lobby.
@@ -1197,13 +1196,9 @@ bytes (and updating each player's length) reproduced the original replay
 world at both ticks. Removing the replay's six extra roster-object bytes at
 25.400 s then reproduced the live majority world, CRC `40854459`.
 
-## Cost of the getter and regeneration hooks
+## Cost of the regeneration hooks
 
-The weighted getter's list sort at 0x2D5C32 can overwrite EAX. At 0x2D5C46
-the list in EDI still belongs to the container in EBX. The generated index
-filter uses those registers on both paths. Only the six Spring lists enter
-the existing handler. The handler still decides how wear and the cap affect
-the sum. A hidden set of leg quarters no longer requests three copy counts.
+A hidden set of leg quarters no longer requests three copy counts.
 
 The logic thread calls damage_model::update at 0x2DAAF3. Between its first
 pool lookup at 0x2E504E and its single exit at 0x2E5068 it walks one player's

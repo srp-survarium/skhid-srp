@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Patch 477 (the Rust world_things over crates/physics): the shapes, bodies and sensors of a physics world as they are
-made, changed and ended, of the original exe and of the built one, on this machine's CPU (native_run_026g.py):
+made, changed and ended, of the original exe and of the built one, on this machine's CPU (calls_026g.py):
 
     python check_world_things_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
@@ -16,23 +16,18 @@ it reads. A word the original left as it was is not compared: nobody can have re
 
 How a mesh and a compound are found by a ray or a sweep: check_object_queries_026g.py, which makes them the same way.
 
-Then the check is checked: each sum and each product of the original's own code (TURNED) made another one, one at a time;
-the share of them that is told from the original must not fall."""
-import argparse
+The check itself is checked too: each sum, product and branch of the original's own code made another one (calls_026g.py)."""
 import random
 import struct
-import sys
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
-from pathlib import Path
 
+import calls_026g as calls
 import check_object_queries_026g as queries
 import check_walk_step_026g as walk
 import laid_world_026g as laid
 import made_shapes_026g as made_shapes
-import native_run_026g as native
-import patch_026g as patch
-from check_object_queries_026g import DATA, floats4, transform
+from calls_026g import COPY, COPY_AT, COPY_AT_AT, ROOM, TAKE, Check, Program
+from check_object_queries_026g import floats4, transform
 
 shapes = queries.shapes
 MAKE_BOX, MAKE_CYLINDER, MAKE_CAPSULE, MAKE_BALL = 0xA96D0, 0xA9D40, 0xA5E20, 0x74210
@@ -44,8 +39,6 @@ BODY_METHODS = 0x9E40B8
 END_WALKER, START_WALKER, ON_GROUND, END_JUMP, PUT_WALKER = 0x7B600, 0x7F310, 0x7EF90, 0x7F050, 0x7F6D0
 WHERE_WALKER, SAVE_WALKER, LOAD_WALKER = 0x7F5C0, 0x7F7F0, 0x7FB10
 
-#: what a word is left at that nobody wrote
-UNTOUCHED = 0xABABABAB
 #: by what a dump is of, the words of it that are an exe's own
 OWN = {
     "shape": (),
@@ -70,22 +63,9 @@ OWN = {
 BYTE = "body", 0x1D8
 CHILD = made_shapes.CHILD_SIZE
 
-OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 48, 0x50, 0xF00, 0x1800, 0x2700, 0x1000
-FRAME_SIZE = LEFT + LEFT_SIZE
-FRAME, ROOM, ROOM_SIZE = DATA + 0x2000, DATA + 0x8000, 0x80000
-ARGS, RESULT = 7, 0x40
-#: what an op does: calls; calls what answers with a float; copies words; copies them from where a pointer leads, or a
-#: pointer in what it leads to; takes memory
-CALL, ASK, COPY, COPY_AT, COPY_AT_AT, TAKE = 1, 2, 3, 4, 5, 6
+# --- the program: what Bullet and its owner ask of the game's memory, which rows of calls ask too
 
-CODE = f"""
-bits 32
-org {DATA}
-frame equ {FRAME}
-    push ebp
-    push ebx
-    push esi
-    push edi
+SETUP = f"""
     mov dword [{queries.SSE2_FLAG}], 1
     mov dword [0xA7AAF0], take
     mov dword [0xA7AAF4], give
@@ -93,98 +73,8 @@ frame equ {FRAME}
     mov dword [{laid.PROCESS_HEAP}], nothing
     mov dword [{laid.HEAP_FREE}], heap_free
     mov dword [{walk.ALLOCATOR}], allocator
-{"".join(f"    mov dword [{at}], __float32__({value})" + chr(10) for at, value in walk.SETTINGS.items())}    mov dword [top], {ROOM}
-    mov ebp, frame
-.op:
-    mov eax, [ebp]
-    jmp [.does + eax * 4]
-align 4
-.does: dd .done, .call, .ask, .copy, .copy_at, .copy_at_at, .room
-.room:
-    mov ecx, [ebp + 12]
-    call bump
-    mov [ebp + {RESULT}], eax
-    jmp .next
-.call:
-    call called
-    mov [ebp + {RESULT}], eax
-    jmp .next
-.ask:
-    call called
-    fstp dword [ebp + {RESULT}]
-    jmp .next
-.copy_at_at:                            ; from [[eax] + edx]
-    mov esi, [ebp + 8]
-    mov esi, [esi]
-    add esi, [ebp + 16]
-    mov esi, [esi]
-    jmp .copies
-.copy_at:                               ; from [eax]
-    mov esi, [ebp + 8]
-    mov esi, [esi]
-    jmp .copies
-.copy:                                  ; ecx words from esi to edi
-    mov esi, [ebp + 20]
-.copies:
-    mov ecx, [ebp + 12]
-    mov edi, [ebp + 24]
-    rep movsd
-.next:
-    add ebp, {OP_SIZE}
-    jmp .op
-.done:
-    pop edi
-    pop esi
-    pop ebx
-    pop ebp
-    ret
-called:
-    mov [stack], esp
-    mov ecx, [ebp + 32]
-.push:
-    dec ecx
-    js .go
-    push dword [ebp + 36 + ecx * 4]
-    jmp .push
-.go:
-    movss xmm2, [ebp + 28]
-    mov eax, [ebp + 8]
-    mov ecx, [ebp + 12]
-    mov edx, [ebp + 16]
-    mov esi, [ebp + 20]
-    mov edi, [ebp + 24]
-    call [ebp + 4]
-    mov esp, [stack]
-    ret
-take:                                   ; Bullet's allocator: (bytes, alignment)
-    mov ecx, [esp + 4]
-bump:
-    mov eax, [top]
-    add ecx, 15
-    and ecx, -16
-    add ecx, eax
-    cmp ecx, {ROOM + ROOM_SIZE}
-    ja full
-    mov [top], ecx
-    push edi                            ; nobody wrote in it yet
-    mov edi, eax
-    push eax
-    sub ecx, eax
-    shr ecx, 2
-    mov eax, {UNTOUCHED:#x}
-    rep stosd
-    pop eax
-    pop edi
-nothing:
-    ret
-full: ud2
-give:                                   ; what is freed is written over: nobody reads it any more
-    mov eax, [esp + 4]
-    test eax, eax
-    jz nothing
-    mov dword [eax], 0xDDDDDDDD
-    mov dword [eax + 4], 0xDDDDDDDD
-    ret
+{"".join(f"    mov dword [{at}], __float32__({value})" + chr(10) for at, value in walk.SETTINGS.items())}"""
+EXTRA = """
 heap_alloc:                             ; (heap, flags, bytes)
     mov ecx, [esp + 12]
     call bump
@@ -195,8 +85,6 @@ heap_free:
     add esp, 4
     ret 12
 align 4
-top: dd 0
-stack: dd 0
 allocator: dd .class
 .class: times 4 dd 0
     dd .take
@@ -212,49 +100,6 @@ allocator: dd .class
     add esp, 4
     ret 16
 """
-
-
-class Program:
-    """The calls of one case, and the things they are about."""
-
-    def __init__(self, what):
-        self.what, self.ops, self.things, self.left, self.compared = what, [], b"", 0, []
-
-    def put(self, made, size=0):
-        """Room for a thing, with what it holds at first."""
-        at = FRAME + THINGS + len(self.things)
-        self.things += made + struct.pack("<I", UNTOUCHED) * (max(size - len(made), 0) // 4)
-        self.things += b"\xAB" * (-len(self.things) % 16)
-        assert len(self.things) <= THINGS_SIZE
-        return at
-
-    def op(self, kind, fn=0, args=(), eax=0, ecx=0, edx=0, esi=0, edi=0, xmm2=0.0):
-        assert len(self.ops) < OPS - 1 and len(args) <= ARGS
-        self.ops.append(struct.pack("<7IfI", kind, fn, eax, ecx, edx, esi, edi, xmm2, len(args))
-                        + b"".join(struct.pack("<f" if isinstance(arg, float) else "<I", arg) for arg in args).ljust(4 * ARGS, b"\0")
-                        + struct.pack("<4I", *(UNTOUCHED,) * 4))
-        return FRAME + (len(self.ops) - 1) * OP_SIZE + RESULT
-
-    def call(self, fn, *args, **held):
-        return self.op(CALL, fn, args, **held)
-
-    def gives(self, result, what):
-        """The call must answer this very thing."""
-        self.compared.append((result - FRAME, 4, "vector", f"{what}'s address"))
-
-    def ask(self, fn, what, **held):
-        self.gives(self.op(ASK, fn, **held), what)
-
-    def dump(self, of, what, size, kind=COPY, **source):
-        """Keeps what a thing is now."""
-        self.op(kind, ecx=size // 4, edi=FRAME + LEFT + self.left, **source)
-        self.compared.append((LEFT + self.left, size, of, what))
-        self.left += size
-        assert self.left <= LEFT_SIZE
-
-    def frame(self):
-        made = b"".join(self.ops).ljust(THINGS, b"\0") + self.things.ljust(THINGS_SIZE, b"\0")
-        return made + struct.pack("<I", UNTOUCHED) * (LEFT_SIZE // 4)
 
 
 # --- the cases
@@ -495,132 +340,19 @@ KINDS = ((of_a_primitive, 0.3), (of_a_compound, 0.3), (of_a_mesh, 0.05), (of_a_b
          (of_a_walker, 0.13))
 
 
-# --- the runs
+# --- the check
 
-def words(program, frame):
-    """{(what, where in it): the word} of what is compared."""
-    out = {}
-    for n, (at, size, of, what) in enumerate(program.compared):
-        step = CHILD if of == "child" else size
-        for k in range(0, size, 4):
-            if k % step not in OWN[of]:
-                out[n, what, k], = struct.unpack_from("<B" if (of, k) == BYTE else "<I", frame, at + k)
-    return out
-
-
-def difference(program, one, other):
-    """The first word that differs: (what, where, the original's, the built one's)."""
-    ours = words(program, other)
-    for (n, what, at), value in words(program, one).items():
-        # an address in the memory each exe hands out is another in each
-        if value not in (UNTOUCHED, ours[n, what, at]) and not all(ROOM <= v < ROOM + ROOM_SIZE for v in (value, ours[n, what, at])):
-            return what, at, value, ours[n, what, at]
-    return None
-
-
-GROUP = 500
-
-
-def make(seed, group):
-    rng, memory = random.Random(f"{seed} {group}"), queries.Memory(CODE, FRAME - DATA)
-    memory.end = ROOM + ROOM_SIZE
-    makers, shares = zip(*KINDS)
-    programs = [rng.choices(makers, shares)[0](rng) for _ in range(GROUP)]
-    return programs, native.Job(DATA, (), DATA, bytes(memory.data[:memory.end - DATA]), FRAME, [p.frame() for p in programs])
-
-
-def check(seed, group, original, built):
-    programs, job = make(seed, group)
-    runner, lines = native.Runner(), []
-    seen = {}
-    for n, (program, (a, left_a), (b, left_b)) in enumerate(zip(programs, runner.run(original, job), runner.run(built, job))):
-        seen[program.what] = seen.get(program.what, 0) + 1
-        found = difference(program, a, b)
-        if not native.keeps(left_a, 0) or not native.keeps(left_b, 0):
-            found = "the registers", 0, 0, 0
-        if found:
-            what, at, was, now = found
-            as_float = lambda v: struct.unpack("<f", struct.pack("<I", v))[0]
-            lines.append(f"  FAIL case {group}/{n}, {program.what}: {what} +{at:X}h is {now:#x} ({as_float(now):.8g}), "
-                         f"the original's {was:#x} ({as_float(was):.8g})")
-    return seen, lines
-
-
-#: the original's code that the built exe does without: its sums and products
-TURNED = ((0xA96D0, 0xA97A3), (0xA97B0, 0xA9A30), (0xA9BE0, 0xA9CC8), (0xA9D40, 0xA9E24), (0xA5E20, 0xA5E8C), (0x8DEF0, 0x8DF50),
-          (0x8A3E0, 0x8A61E), (0x8A620, 0x8A6EE), (0x8AC50, 0x8AD90), (0x8AD90, 0x8B0F0), (0x8B6B0, 0x8BA88),
-          (0x8C2E0, 0x8C688), (0xC0560, 0xC0689), (0x7EF90, 0x7F045), (0x7F050, 0x7F0F1), (0x7F5C0, 0x7F6CD), (0x7F6D0, 0x7F7A4))
 #: those of a walker's that change nothing while up is (0, 1, 0): with a 0 of it, or a normal's part and its 1
 UPRIGHT = {0x7EFCE, 0x7EFDE, 0x7F009, 0x7F019, 0x7F029, 0x7F085, 0x7F08D, 0x7F09D, 0x7F0B3, 0x7F66F, 0x7F677, 0x7F680, 0x7F69E,
            0x7F721, 0x7F729, 0x7F732, 0x7F750}
-#: addss and subss, mulss and minss
-OTHERS = {0x58: 0x5C, 0x5C: 0x58, 0x59: 0x5D}
-#: how many of them are told, at least
-TOLD = 0.97
 
-
-def turns(original):
-    out = []
-    for start, end in TURNED:
-        code = original[patch.file_offset(start):patch.file_offset(end)]
-        for at in range(len(code) - 4):
-            if code[at] == 0xF3 and code[at + 1] == 0x0F and code[at + 2] in OTHERS and start + at not in UPRIGHT:
-                was = code[at:at + 3]
-                out.append((start + at, was.hex(), bytes((0xF3, 0x0F, OTHERS[was[2]])).hex()))
-    return out
-
-
-def told(seed, original, some):
-    """Which of `some` turns are told."""
-    programs, job = make(seed, "turns")
-    runner, out = native.Runner(), []
-    expected = runner.run(original, job)
-    for one in some:
-        try:
-            got = runner.run(queries.turned(original, *one), job)
-        except RuntimeError:
-            out.append(one[0])
-            continue
-        if any(difference(program, a, b) for program, (a, _), (b, _) in zip(programs, expected, got)):
-            out.append(one[0])
-    return out
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("original", type=Path)
-    parser.add_argument("--patched", type=Path)
-    parser.add_argument("--cases", type=int, default=20_000)
-    parser.add_argument("--seed", type=int, default=477)
-    args = parser.parse_args()
-    original = args.original.read_bytes()
-    if args.patched:
-        built = args.patched.read_bytes()
-    else:
-        section, late_join = (Path(p).read_bytes() for p in (patch.default_bin("section"), patch.late_join_bin()))
-        built = bytes(patch.build(original, "section", section, None, late_join)[0])
-    assert built[patch.file_offset(MAKE_BODY)] == 0xE9, "the built exe makes its bodies as the original"
-    groups = range((args.cases + GROUP - 1) // GROUP)
-    every = turns(original)
-    with ProcessPoolExecutor(4) as pool:
-        done = list(pool.map(check, *zip(*((args.seed, group, original, built) for group in groups))))
-        parts = [every[n::8] for n in range(8)]
-        found = {va for part in pool.map(told, [args.seed] * 8, [original] * 8, parts) for va in part}
-    seen, lines = {}, []
-    for counts, failed in done:
-        lines += failed
-        for what, count in counts.items():
-            seen[what] = seen.get(what, 0) + count
-    print(", ".join(f"{count} of {what}" for what, count in sorted(seen.items())))
-    print("\n".join(lines[:40]))
-    share = len(found) / len(every)
-    missed = [f"{va:X}" for va, _, _ in every if va not in found]
-    print(f"{'' if share >= TOLD else 'FAIL: only '}{len(found)} of {len(every)} sums and products of the original's, turned one at "
-          f"a time, are told; not {', '.join(missed)}")
-    if lines or share < TOLD:
-        sys.exit(f"{len(lines)} cases differ" if lines else 1)
-    print("ok: the built exe's shapes, bodies, sensors and walkers are the original's, bit for bit")
+CHECK = Check(
+    kinds=KINDS, own=OWN, parts={"child": CHILD}, bytes=(BYTE,), setup=SETUP, extra=EXTRA, entry=MAKE_BODY,
+    ported=((0xA96D0, 0xA97A3), (0xA97B0, 0xA9A30), (0xA9BE0, 0xA9CC8), (0xA9D40, 0xA9E24), (0xA5E20, 0xA5E8C), (0x8DEF0, 0x8DF50),
+            (0x8A3E0, 0x8A61E), (0x8A620, 0x8A6EE), (0x8AC50, 0x8AD90), (0x8AD90, 0x8B0F0), (0x8B6B0, 0x8BA88),
+            (0x8C2E0, 0x8C688), (0xC0560, 0xC0689), (0x7EF90, 0x7F045), (0x7F050, 0x7F0F1), (0x7F5C0, 0x7F6CD), (0x7F6D0, 0x7F7A4)),
+    untold=frozenset(UPRIGHT), told=0.96)
 
 
 if __name__ == "__main__":
-    main()
+    calls.main(CHECK, __doc__, 477, "the built exe's shapes, bodies, sensors and walkers are the original's")

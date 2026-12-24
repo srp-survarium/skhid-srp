@@ -5,8 +5,8 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{
-    ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
-    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, ArtefactSkillsOnTrapContactExit,
+    ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit,
+    ArtefactSkillsOnOwnOnyxExit, ArtefactSkillsOnTrapContactExit,
     Context, Flow, NoExit, artefact_skills, carry_runtime,
     side::{PlayerRecords, Slot},
 };
@@ -511,12 +511,9 @@ impl Room {
 }
 
 /// The kit lists a Spring's nodes are in (the loader 0x33ACF0 and patch 54): movement 4, aim
-/// time 49, stamina regeneration 3 and spending 19, stopping power 42, reload 13. The getters'
-/// other indices have nothing shared.
+/// time 49, stamina regeneration 3 and spending 19, stopping power 42, reload 13. The other
+/// lists have nothing shared.
 pub const SPRING_LISTS: [u32; 6] = [4, 49, 3, 19, 42, 13];
-/// The lists the getter sites call their handlers for: the Springs', and
-/// Artifact Hunt's carrier's (patch 171: 2 health regeneration, 4 movement).
-pub const HOOKED_LISTS: [u32; 7] = [4, 49, 3, 19, 42, 13, 2];
 
 /// The set scales what the copy has left. Wear and restoration themselves
 /// stay in the copy's original units, including when it changes hands.
@@ -768,21 +765,6 @@ pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Resonance and Cascade at apply_modifier (0x2D5AE6): XMM0 the kit's own float of an index,
-/// to which the shared Springs' nodes of that list are added.
-pub fn on_shared_modifier(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_modifier(ctx);
-    crate::artefact_hunt::shared_modifier(ctx);
-    Flow::Continue
-}
-
-/// The same in apply_modifiers' loop (0x2D5C18), for each of its indices.
-pub fn on_shared_modifiers(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_modifiers(ctx);
-    crate::artefact_hunt::shared_modifiers(ctx);
-    Flow::Continue
-}
-
 /// Resonance and Cascade before a part's protectors (0x32A020): the shared Onyx.
 pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_protection(ctx);
@@ -839,17 +821,6 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_fire(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::fire(ctx);
     Flow::Continue
-}
-
-/// The own cap at apply_modifier's list sum (0x2D5B0C): the player's own Springs past the 4 that
-/// count add none of their passive's nodes (the loop's sum given at its end, `Summed`).
-pub fn on_own_modifier(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnModifierExit> {
-    if artefact_skills::own_modifier(ctx) { Flow::Exit(ArtefactSkillsOnOwnModifierExit::Summed) } else { Flow::Continue }
-}
-
-/// The same in apply_modifiers' loop (0x2D5C46), for each of its indices.
-pub fn on_own_modifiers(ctx: &mut Context<'_>, index: u32) -> Flow<ArtefactSkillsOnOwnModifiersExit> {
-    if artefact_skills::own_modifiers(ctx, index) { Flow::Exit(ArtefactSkillsOnOwnModifiersExit::Summed) } else { Flow::Continue }
 }
 
 /// The own cap at an Onyx's protect (0x312BF0): a passive Onyx past the 4 that count for its

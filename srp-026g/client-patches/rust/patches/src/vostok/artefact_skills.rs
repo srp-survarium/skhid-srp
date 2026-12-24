@@ -839,38 +839,10 @@ fn own_springs(thread: &Thread, list: raw::ModifierList, index: u32) -> Option<f
     }))
 }
 
-/// apply_modifier before its list's sum (0x2D5B0C, EDI the list of the index ESI): the sum
-/// without the own Springs past the 4 that count, none when nothing is left out.
-pub fn own_modifier(ctx: &mut Context<'_>) -> bool {
-    use raw::site::artefact_own_modifier as site;
-    // SAFETY: the getter's own registers.
-    let (list, index) = unsafe { (site::list(ctx), site::index(ctx)) };
-    if !SPRING_LISTS.contains(&index) {
-        return false;
-    }
-    let Some(sum) = list.and_then(|list| own_springs(ctx.thread(), list, index)) else {
-        return false;
-    };
-    // The loop's end as the game's: EAX its last node's next (0), XMM1 the sum, XMM2 the 0.
-    ctx.set_reg(Reg::Eax, 0);
-    ctx.set_xmm_f32(1, sum);
-    ctx.set_xmm_f32(2, 0.0);
-    true
-}
-
-/// apply_modifiers' loop before one index's sum (0x2D5C46, EBX the kit's modifiers, EDI the list
-/// of one of their indices): the same, XMM2 the sum. `index` is the Spring index whose list EDI
-/// is, found by the entry (EAX is no longer it on the path through the sort 0x2D59C0), which
-/// leaves a list of no Spring index to the game.
-pub fn own_modifiers(ctx: &mut Context<'_>, index: u32) -> bool {
-    use raw::site::artefact_own_modifiers as site;
-    // SAFETY: the getter's own register: the list of `index` in the live kit's modifiers.
-    let list = unsafe { site::list(ctx) }.expect("the entry found the list among the kit's");
-    let Some(sum) = own_springs(ctx.thread(), list, index) else {
-        return false;
-    };
-    ctx.set_xmm_f32(2, sum);
-    true
+/// What a kit's list of the modifier `kind` comes to without the own Springs past the 4 that count, none when nothing is
+/// left out.
+pub fn own_modifier(thread: &Thread, list: raw::ModifierList, kind: u32) -> Option<f32> {
+    if SPRING_LISTS.contains(&kind) { own_springs(thread, list, kind) } else { None }
 }
 
 /// What the shared Springs' nodes add to the kit list `index` of `modifiers`, when the kit is
@@ -883,18 +855,12 @@ fn shared_springs(thread: &Thread, modifiers: raw::PlayerParamsModifiersContaine
     Some(actives.iter().fold(passive, |sum, spring| sum + spring_nodes(thread, spring, Phase::Active, index)))
 }
 
-/// Resonance and Cascade at a kit modifier's own float (XMM0): the shared Springs' nodes of its
-/// list.
-fn add_shared_springs(ctx: &mut Context<'_>, modifiers: Option<raw::PlayerParamsModifiersContainer>, index: u32) {
-    if !SPRING_LISTS.contains(&index) {
-        return;
+/// Resonance and Cascade: what the shared Springs add to a kit's own number of the modifier `kind`.
+pub fn shared_modifier(thread: &Thread, modifiers: raw::PlayerParamsModifiersContainer, kind: u32) -> Option<f32> {
+    if !SPRING_LISTS.contains(&kind) {
+        return None;
     }
-    let Some(sum) = modifiers.and_then(|modifiers| shared_springs(ctx.thread(), modifiers, index)) else {
-        return;
-    };
-    if sum != 0.0 {
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) + sum);
-    }
+    shared_springs(thread, modifiers, kind).filter(|&sum| sum != 0.0)
 }
 
 /// A player at its tick before its animations (base_player::tick, battery.carrier_tick
@@ -956,22 +922,6 @@ pub fn loaded_movement(ctx: &Context<'_>) -> Option<(Key, Option<SharedSpringMov
     let (at, reader) = unsafe { (raw::site::carry_load::player(ctx), raw::site::carry_load::reader(ctx)?) };
     let value = carry_runtime::read_bytes(reader).and_then(SharedSpringMovement::decode);
     Some((super::world::Player::of(ctx, at)?.carry_key()?, value))
-}
-
-/// apply_modifier (0x2D5AE6): EAX the kit's modifiers, ESI the index.
-pub fn shared_modifier(ctx: &mut Context<'_>) {
-    use raw::site::artefact_shared_modifier as site;
-    // SAFETY: the getter's own registers.
-    let (modifiers, index) = unsafe { (site::modifiers(ctx), site::index(ctx)) };
-    add_shared_springs(ctx, modifiers, index);
-}
-
-/// apply_modifiers' loop (0x2D5C18): EBX the kit's modifiers, EAX the index.
-pub fn shared_modifiers(ctx: &mut Context<'_>) {
-    use raw::site::artefact_shared_modifiers as site;
-    // SAFETY: the getter's own registers.
-    let (modifiers, index) = unsafe { (site::modifiers(ctx), site::index(ctx)) };
-    add_shared_springs(ctx, modifiers, index);
 }
 
 /// What a shared Onyx's `phase` does to a hit of `kind` on the part named `part`: none when it

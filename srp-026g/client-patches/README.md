@@ -248,6 +248,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/world_contents.rs`, `src/world_contents.toml`, `src/vostok/contents.rs`, `srp-026g/crates/physics` (`space.rs`, `box_tree.rs`), `sites_026g.tsv` (`physics.make` to `physics.sensor_asks_anew`, `physics.bounds`), `laid_world_026g.py`, `check_world_contents_026g.py` | Patch 476: what is in the physics world is kept by Rust, in place of Bullet's collision world: who joins, leaves and moves, and what a sensor's box meets; and how far the level reaches, past which a bullet ends (docs/notes/bullet_bounds.md). A simulation change. The same section; checked by `tools/check world-contents` |
 | `rust/patches/src/world_things.rs`, `src/world_things.toml`, `src/vostok/making.rs`, `src/vostok/bodies.rs`, `srp-026g/crates/physics` (`primitive.rs`, `compound.rs`, `mesh_tree.rs`, `body.rs`), `sites_026g.tsv` (`physics.make_box` to `physics.end_sensor`), `made_shapes_026g.py`, `check_world_things_026g.py` | Patch 477: shapes, bodies and sensors are made, changed and ended by Rust, in place of Bullet's constructors, their trees and its math behind them. The same section; checked by `tools/check world-things` |
 | `rust/patches/src/walker.rs`, `src/walker.toml`, `src/vostok/walker.rs`, `src/vostok/controller.rs`, `srp-026g/crates/physics` (`controller.rs`), `sites_026g.tsv` (`walker.*`) | Patch 478: a player's or a bot's controller between its steps is Rust: made, started anew, put in the world and in its place, asked where it is and whether it stands on ground, saved and loaded. The same section; checked by `tools/check world-things` and `tools/check physics-tick` |
+| `rust/patches/src/modifiers.rs`, `src/modifiers.toml`, `src/vostok/modifiers.rs`, `rust/patches/src/stamina.rs`, `src/stamina.toml`, `src/vostok/stamina.rs`, `srp-026g/crates/game-core`, `calls_026g.py`, `check_player_numbers_026g.py`, `sites_026g.tsv` (`modifiers.*`, `stamina.*`) | Patches 479 and 480: a kit's modifiers (what skills, worn items, artefacts and drugs change of a player) and a player's stamina are Rust, the rules in `game-core`, their numbers still where the game keeps them. `docs/PLAN-RUST-ENGINE.md`, part 2a; checked by `tools/check player-numbers` |
 | `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -5977,9 +5978,8 @@ Cascade (bit 8) shares their actives and Rattle with teammates within 6 m at act
 existing saved places follow the recipients until expiry. Rattle II follows the carrier's skill.
 At most 4 copies of each kind count, the recipient's own first. Coil uses the same 6 m rule
 to extend the area of one pulse. Sponge has no shared activation.
-The Springs' nodes at the two getters (`artefact.shared_modifier`
-0x2D5AE6, `artefact.shared_modifiers` 0x2D5C18; the kit's player found in the match of the engine
-world's game's world), the Onyx before a part's protectors (`artefact.shared_protection`
+The Springs' nodes in a kit's modifiers (`shared_modifier`, asked by patch 479's getter; the kit's
+player found in the match of the engine world's game's world), the Onyx before a part's protectors (`artefact.shared_protection`
 0x32A020), the Lifebones at a part's regeneration tick (`medical.regenerate`, before patch 94's);
 Every kind's activation (its glow on the recipients for the active's length, a Lifebone's heal) is
 patch 94's Medic (`share_active`, every kind since the owner's rev51 games, before a Lifebone's only),
@@ -5991,10 +5991,9 @@ each place's last 64 ticks' sums are kept, so a re-simulated tick answers as at 
 At most 4 copies of a kind count for a player, own copies included (the owner, 2026-11-07; the
 stock game sums every carried copy's passive): of a player's own copies of a kind in their passive
 or active, in container order, the first 4 count, the one count the sharing's room and the leg
-quarters use (`vostok::artefact_skills::own`). One past them gives no passive: the getters' list
-sums (`artefact.own_modifier` 0x2D5B0C, `artefact.own_modifiers` 0x2D5C46) leave out its passive
-nodes (+340h, +350h, +3D8h), summing the list's other nodes as the game does and going on at the
-loop's end; an Onyx's protect in its passive returns (`artefact.own_onyx` 0x312BF0, `ret 0Ch`);
+quarters use (`vostok::artefact_skills::own`). One past them gives no passive: the lists' sums
+(`own_modifier`, asked by patch 479's getter) leave out its passive
+nodes (+340h, +350h, +3D8h); an Onyx's protect in its passive returns (`artefact.own_onyx` 0x312BF0, `ret 0Ch`);
 a Lifebone's regeneration modifier returns (`artefact.own_lifebone` 0x312590, ECX the Lifebone,
 `ret 8`). Nor its active: patch 54's `ready` (artefacts_026g.asm) asks the entry `artefact.fire`
 (cdecl: the copy, its fires pushed 1, made 0 for one past the 4), so a press fires at most the 4
@@ -7367,7 +7366,7 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   order 1, before the medical tree's clamp) a kit whose worn slots hold an oxygen tank (item config
   `data.type` 1) gets a pocket or a pocket size a rank (2 at most). srp's kit layout counts the same.
 - Steady Breath (403) at `technical.breath_vibration` (0x31D95B) and `technical.dispersion`
-  (0x2E1DBE), Deep Breaths (431) at `medical.sprint` (order 2), while the player's oxygen tank
+  (0x2E1DBE), Deep Breaths (431) in the stamina's tick (patch 480), while the player's oxygen tank
   (vtable 0xA1C874) is on.
 - Oxygen Rush (442, Last Gasp until 2026-11-22): `technical.tank_spent` (0x33E661, ECX the air
   left, EAX the ms the tick spent) counts the tank's use without a break (`technical_skills::TankUse`,

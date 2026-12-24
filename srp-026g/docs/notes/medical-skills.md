@@ -470,8 +470,8 @@ without altering global modifier 33.
 
 The combo skills' sites (sites_026g.tsv; fields_026g.tsv rows):
 
-- Numb Legs: `medical.sprint`, 0x329AAD in player_stamina::sprint, XMM0 the sprint
-  cost a second after modifiers 19 and 67, before the elapsed-time multiply. The
+- Numb Legs: `medical::sprint`, asked by the stamina's tick (patch 480, `vostok::stamina`) for the
+  sprint's cost a second after modifiers 19 and 67, before the elapsed-time multiply. The
   stamina is embedded at base_player+6C0h (ctor 0x2D6E5C, tick 0x2D8FBC): field
   `player_stamina.player` at -6C0h.
 - Take Cover: `medical.medicine_heal`, 0x33D948 in medkit::tick, XMM0 the amount of

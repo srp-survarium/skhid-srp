@@ -3364,3 +3364,7 @@ va	status	ref_021d	name
 0x000a6510	reviewed		btGhostObject::~btGhostObject
 0x00357370	reviewed		vostok::physics::bt_dynamic_rigid_body::apply_impulse
 0x00356f80	reviewed		btRigidBody::setLinearFactor
+0x00019770	observed		boost::function0::operator() [descriptive]
+0x002d5b80	observed		survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]
+0x002d5cd0	observed		survarium::player_params_modifiers_container::has_modifier [descriptive]
+0x002d5d00	reviewed		vostok::intrusive_list::unlink

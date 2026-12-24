@@ -82,11 +82,6 @@ handler = "on_effect_clock"
 order = 1
 
 [[hook]]
-site = "medical.sprint"
-handler = "on_sprint"
-order = 1
-
-[[hook]]
 site = "medical.medicine_heal"
 handler = "on_medicine_heal"
 
