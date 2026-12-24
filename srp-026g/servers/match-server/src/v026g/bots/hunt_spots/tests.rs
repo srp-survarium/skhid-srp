@@ -274,6 +274,51 @@ fn strenuous_links_line(tactics: &Tactics) -> String {
     format!("{count} of {} links too much for the carrier, listed in {listed_ms:.2} ms, joined in {joined_ms:.2} ms", grid.off_links().len())
 }
 
+/// How far a carrier goes home from each place for each side, over everything that a body without a sprint is routed over and then off what is
+/// too much for him (`path::strenuous_links`), of which the way over everything takes those named: from the first stand that a route leads home
+/// from, at a match's start; out of zones that the stand lies in, from the first floor off them. Where no way is left he takes the last resort,
+/// after a search over so many floors as the line says, each time he looks for a way.
+fn ways_round_lines(tactics: &Tactics, rule: TakeRule) -> Vec<String> {
+    use crate::v026g::bots::tactics::Access;
+    use crate::v026g::bots::{RouteFilter, nav_log, path};
+    let everything = RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M));
+    let too_much = std::sync::Arc::new(path::strenuous_links(&tactics.world.grid));
+    let his = everything.clone().shutting_strenuous_links(Some(too_much.clone()));
+    let taken_by = |route: &path::Route| {
+        let steps = route.points().windows(2).filter(|step| too_much.shut_walk_is(step[0].node, step[1].node));
+        steps.map(|step| format!("{} to {}", nav_log::at(step[0].at), nav_log::at(step[1].at))).collect::<Vec<_>>().join(", ")
+    };
+    let places = rule.places().into_iter().enumerate();
+    let asked = places.flat_map(|(k, at)| TEAMS.map(|team| (k, Spot::of(tactics, PressFor::Take { at, rule }), team)));
+    asked
+        .map(|(k, place, team)| {
+            let (put, side) = (rule.put_by(team).expect("a base"), Some(PutRule::side_of(team)));
+            let ground = base_ground(tactics, put, &stands_for(tactics, PressFor::Put(put))).expect("ground at the base");
+            let way_and_floors = |from: Vec3, filter: &RouteFilter| {
+                let (access, mut left) = (Access { time: 0, side, objective: false }, usize::MAX);
+                let ends = tactics.route_endpoints(from, ground);
+                let route = ends.and_then(|(from, home)| tactics.start_route(from, home, access, filter, &mut left).ok()?);
+                (route, usize::MAX - left)
+            };
+            let grid = &tactics.world.grid;
+            let no_zone_on = |at: Vec3| grid.locate(at, 0.1).is_some_and(|floor| tactics.allowed(floor, 0, side, false));
+            let mut starts = place.open_to(tactics, team).filter_map(|(_, stand)| {
+                let way = tactics.carrier_static_way(stand.feet, ground, side, true)??;
+                way.iter().copied().find(|&at| no_zone_on(at))
+            });
+            let from = starts.find_map(|from| Some((from, way_and_floors(from, &everything).0?)));
+            let name = format!("place {k}, side {}: ", team.index());
+            let Some((from, way)) = from else { return name + "no route home from it" };
+            let (all, taken) = (way.length(), taken_by(&way));
+            let round = match way_and_floors(from, &his) {
+                (Some(round), _) => format!("{:.0} m ({:+.0} %)", round.length(), (round.length() / all - 1.0) * 100.0),
+                (None, floors) => format!("NONE, told by {floors} floors,"),
+            };
+            format!("{name}home in {all:.0} m, {round} off what is too much for its carrier: {taken}")
+        })
+        .collect()
+}
+
 /// The check over the built maps ([`each_built_map`]): prints each map's report, and fails for a map that is no map for the bots.
 ///
 /// ```text
@@ -287,10 +332,13 @@ fn real_hunt_maps() {
     each_built_map(|map, rule, tactics| {
         let began = std::time::Instant::now();
         let pace = HuntMap::of_map(map).expect("the mode's numbers").carrier_pace();
-        let answer = tactics.and_then(|tactics| Ok((super::check(&tactics, rule, pace)?, strenuous_links_line(&tactics))));
+        let answer = tactics.and_then(|tactics| {
+            let report = super::check(&tactics, rule, pace)?;
+            Ok([report, vec![strenuous_links_line(&tactics)], ways_round_lines(&tactics, rule)].concat())
+        });
         println!("{} (map {}), in {:.1} s:", map.project, map.id, began.elapsed().as_secs_f32());
         match answer {
-            Ok((report, jumps)) => report.iter().chain([&jumps]).for_each(|line| println!("  {line}")),
+            Ok(report) => report.iter().for_each(|line| println!("  {line}")),
             Err(why) => {
                 println!("  WRONG: {}", why.replace("; ", "\n    "));
                 wrong.push(map.project);
