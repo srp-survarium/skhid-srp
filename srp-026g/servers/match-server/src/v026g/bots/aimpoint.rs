@@ -53,7 +53,7 @@ use mapdata::{RayTree, Vec3, World};
 
 use super::kin::{forward, yaw_of};
 use super::smoke::Veil;
-use super::tuning::{CoverRule, SmokeTuning};
+use super::tuning::{CoverRule, Parts, SmokeTuning};
 use super::view::{MatchView, Place, PlaceView};
 
 /// A target's parts are looked at again after this, ms.
@@ -241,6 +241,14 @@ impl Part {
         Part::Shins,
     ];
 
+    /// The parts a look tries for a man of whom `parts` have to show, in the sight's order.
+    fn to_look_at(parts: Parts) -> &'static [Part] {
+        match parts {
+            Parts::All => &Self::SIGHT_ORDER,
+            Parts::ChestAndHead => &[Part::Chest, Part::Head],
+        }
+    }
+
     /// Height of the point over the feet, standing or crouched, metres (a leg part: the mean of the two legs').
     #[cfg(test)]
     pub(super) fn height(self, crouched: bool) -> f32 {
@@ -369,10 +377,11 @@ pub(super) enum PartsLook {
     Hidden,
 }
 
-/// [`any_part_visible`] through `veil`: a part the smoke hides is not looked at (no ray, nothing taken from
-/// `budget`); the others as [`shows`] looks at them, in the same order with the same budget. With
+/// [`any_part_visible`] of `parts`, through `veil`: a part the smoke hides is not looked at (no ray, nothing taken from
+/// `budget`); the others as [`shows`] looks at them, in the same order with the same budget. With [`Parts::All`] and
 /// [`Veil::Clear`] the rays and the answer are [`any_part_visible`]'s.
 pub(super) fn look_parts(
+    parts: Parts,
     eye: Vec3,
     body: &PlaceView,
     sight: &RayTree,
@@ -381,7 +390,7 @@ pub(super) fn look_parts(
 ) -> PartsLook {
     let at = BodyAt::of(body);
     let mut smoke = false;
-    for part in Part::SIGHT_ORDER {
+    for part in Part::to_look_at(parts) {
         let point = part.point_at(at, eye);
         if veil.hides(eye, point) {
             smoke = true;

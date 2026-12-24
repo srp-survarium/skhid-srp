@@ -98,7 +98,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### Senses and knowledge
 
-- `sense.rs`: what a bot sees and hears at a think: the only way enemy facts reach it besides callouts and cheats.
+- `sense.rs`: what a bot sees and hears at a think: the only way enemy facts reach it besides callouts and cheats. How far its senses reach is one value, `Senses`.
 - `cheats.rs`: the small cheats, all here; they give only `Source::Cheat` percepts, which the motor cannot aim at.
 - `know.rs`: what a team knows (`TeamKnowledge`), and the names other files use of `know/`. Every enemy fact carries the sense it came by.
 - `know/`: parts split out of `know.rs`: `know/memory.rs` (what one bot knows of each enemy: `Source`, `Memory`), `know/noticing.rs` (how long it takes to notice a man whom leaves hide, and when it loses him: `Noticing`), `know/lanes.rs` (each enemy human's lanes: `HumanLanes`), `know/region_field.rs` (the danger of the map's regions), `know/units.rs` (the team's belief of Research's units: `UnitBeliefs`, an attack on one of ours), `know/minimap.rs` (the dot of Catch the Artifact's carrier, a percept for every player), `know/marked.rs` (that carrier as a side knows him, read at every world: `Marked`; the one rule of when a man stays where he is: `Trail`; its tests `know/marked/tests.rs`); `know/tests.rs` holds the unit tests.
