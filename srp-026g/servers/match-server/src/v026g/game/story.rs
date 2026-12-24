@@ -195,7 +195,7 @@ impl Game {
         if let Some(man) = people.never_comes() {
             return Err(Unplayable::NeverComes(man));
         }
-        let reckoned = reckoned(&walkers.bots.view(&clock), |place| people.stance(place));
+        let reckoned = reckoned(&walkers.bots.view(&clock), |place| people.lies(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let dues = story.look(time, &reckoned, |man| people.presence(man), &done, &is_clear);

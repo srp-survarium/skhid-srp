@@ -745,6 +745,26 @@ mod tests {
         assert!(line.contains("killer standing, 0.5 m/s, "), "{line}");
     }
 
+    /// A mission's fallen player is not alive to the bots, and alive again once helped up, without a new entry: a second
+    /// fall is a death of its own.
+    #[test]
+    fn a_man_who_falls_twice_in_one_life_is_booked_twice() {
+        let mut bots = two_bots();
+        let mut world = |time, alive, deaths: &[(Place, Option<Place>)]| {
+            bots.fixed(0, body(time, 5.0, 0.0, true), Some(1.0));
+            bots.fixed(1, body(time, 25.0, 0.0, alive), Some(1.0));
+            let fallen = u32::try_from(deaths.len()).expect("few");
+            let kills = Some(table_of(2, deaths));
+            bots.facts(WorldFacts { kills, ..stats(time, vec![(fallen, 0, 0), (0, fallen, 0)]) })
+        };
+        let once = [(1, Some(0))];
+        let twice = [(1, Some(0)); 2];
+        world(1_000, true, &[]);
+        death_line(&world(2_000, false, &once), 1);
+        world(3_000, true, &once);
+        death_line(&world(4_000, false, &twice), 1);
+    }
+
     /// [TR1] A killer that died in the world that shows its kill (live, 74 records in nine matches): its spot and speed are
     /// those of its last alive world, so the range is the real 20 m, not the 5 m from the victim to the map's origin.
     #[test]
