@@ -63,12 +63,12 @@
 //! there (HoldExit and Crossfire with no spot) restarted them now and then.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef, Vec3,
     considerations,
 };
 use super::goals::Headway;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::routes::RouteRole;
+use crate::v026g::bots::routes::{HumanRoute, RouteRole};
 use crate::v026g::bots::side::Side;
 
 /// Maximum vertical gap (m) for a position to count as on the same floor as a
@@ -376,18 +376,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
         .map(|r| task.value(r) * r.lives as f32)
         .sum::<f32>()
         / lives;
-    let routes: Vec<Vec<Vec3>> = all
-        .iter()
-        .map(|route| {
-            route
-                .points
-                .iter()
-                .copied()
-                .filter(|&p| cx.tactics.fine_goal(p, cx.now, Some(side)))
-                .collect()
-        })
-        .map(|points| as_far_as_the_ground(points, &ground))
-        .collect();
+    let routes: Vec<Vec<Vec3>> = all.iter().map(|route| points_to_walk(cx.tactics, route, (cx.now, side), &ground)).collect();
     // How wide a route swings off the straight line from its first point
     // to its last (for the sneaky).
     let width = |points: &[Vec3]| -> f32 {
@@ -547,6 +536,12 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
         super::super::pair_counts::joined_elsewhere();
     }
     Some((points[first..].to_vec(), index))
+}
+
+/// The points of `route` that a bot of `side` walks by at `now`: those where a goal may be, as far as the artefact's ground.
+fn points_to_walk(tactics: &Tactics, route: &HumanRoute, (now, side): (u32, i32), places: &[Vec3]) -> Vec<Vec3> {
+    let fine = route.points.iter().copied().filter(|&point| tactics.fine_goal(point, now, Some(side)));
+    as_far_as_the_ground(fine.collect(), places)
 }
 
 /// Within this of a place where the artefact may appear is on its ground, metres across. People who await it are a median 23 m from the
@@ -786,7 +781,6 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::DangerSpot;
     use crate::v026g::bots::know::Source;
-    use crate::v026g::bots::routes::HumanRoute;
     use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
     use crate::v026g::bots::side::TEAMS;
     use crate::v026g::bots::view::HuntMap;
@@ -916,19 +910,18 @@ mod tests {
             tactics.set_routes(table.for_map(map.level, Mode::Teams(TeamMode::ArtefactHunt).routes_of()));
             for side in [0, 1] {
                 let spawn = tactics.spawns.of_side(Some(side)).next().expect("a spawn").position;
-                let routes: Vec<Vec<Vec3>> = tactics.routes_of(side).map(|route| route.points.clone()).collect();
-                let to_ground = routes.iter().map(|points| as_far_as_the_ground(points.clone(), &rule.places())).filter(|points| !points.is_empty());
-                let ways: Vec<bool> = to_ground
-                    .map(|points| way_through(&tactics, &std::iter::once(spawn).chain(points).collect::<Vec<_>>(), &|_| true).is_some())
-                    .collect();
-                let walked = ways.iter().filter(|&&walked| walked).count();
-                println!("{} side {side}: {} routes, {} come to the ground, {walked} have a way", map.project, routes.len(), ways.len());
-                if walked == 0 || walked < ways.len() {
-                    wrong.push((map.project, side));
+                let walks = tactics.routes_of(side).map(|route| points_to_walk(&tactics, route, (0, side), &rule.places()));
+                let to_ground: Vec<Vec<Vec3>> =
+                    walks.filter(|points| !points.is_empty()).map(|points| [&[spawn][..], &points[..]].concat()).collect();
+                println!("{} side {side}: {} of {} routes come to the ground", map.project, to_ground.len(), tactics.routes_of(side).count());
+                let legs = to_ground.iter().flat_map(|stops| stops.windows(2));
+                let shut: Vec<&[Vec3]> = legs.filter(|leg| way_through(&tactics, leg, &|_| true).is_none()).collect();
+                if to_ground.is_empty() || !shut.is_empty() {
+                    wrong.push((map.project, side, shut.concat()));
                 }
             }
         });
-        assert!(wrong.is_empty(), "{wrong:?}");
+        assert!(wrong.is_empty(), "no way from a point to the next: {wrong:#?}");
     }
 
     #[test]
