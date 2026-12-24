@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::LazyLock;
 
-pub use kind::{Kind, Range, Thing, Unit};
+pub use kind::{Kind, Range, THING, Thing, Unit};
 pub use rows::BadRow;
 
 /// The lists this crate is built with.
@@ -112,14 +112,14 @@ pub enum Times {
     Any,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Block {
     None,
     /// May be left out.
     May(&'static str),
     Must(&'static str),
-    /// Names of things of this kind, each on a line of its own.
-    Names(Thing),
+    /// Names of this kind, each on a line of its own.
+    Names(Kind),
 }
 
 /// One value of a line, or one named value. No line gives two of its slots one name.
@@ -190,6 +190,10 @@ pub struct Column {
 }
 
 impl Lists {
+    pub fn files(&self) -> &[File] {
+        &self.files
+    }
+
     /// The kind of the file at `path`, from the missions' folder.
     pub fn file(&self, path: &str) -> Option<&File> {
         self.files.iter().find(|file| fits(file.path, path))

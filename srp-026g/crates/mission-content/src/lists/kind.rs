@@ -38,6 +38,9 @@ pub enum Kind {
     DeadEnd,
 }
 
+/// Before the name of a thing that stands for the place where it is.
+pub const THING: &str = "thing:";
+
 /// What a name can be the name of, as the lists call it: `point`, `stage`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Thing(pub &'static str);
@@ -61,6 +64,55 @@ pub struct Range {
 }
 
 impl Kind {
+    /// The kinds of things whose names may stand here; empty for a value that is no name. A place may also be
+    /// [`THING`] and the name of a thing.
+    pub fn things(&self) -> &[Thing] {
+        match self {
+            Kind::NameOf(things) => things,
+            Kind::Counted => &[Thing("fact")],
+            Kind::Who => &[Thing("character"), Thing("group"), Thing("side")],
+            Kind::Actor => &[Thing("character")],
+            Kind::Place => &[Thing("point"), Thing("character"), Thing("crate")],
+            Kind::Speaker => &[Thing("faction")],
+            Kind::DeadEnd => &[Thing("stage")],
+            Kind::Names(kind) => kind.things(),
+            Kind::New(_)
+            | Kind::Word(_)
+            | Kind::Game(_)
+            | Kind::Text
+            | Kind::Quoted
+            | Kind::Number(..)
+            | Kind::Span
+            | Kind::Bool
+            | Kind::Flag
+            | Kind::Condition => &[],
+        }
+    }
+
+    /// The words of the language that may stand here in place of a name.
+    pub fn words(&self) -> &'static [&'static str] {
+        match self {
+            Kind::Who => &["humans"],
+            Kind::Actor => &["radio"],
+            Kind::Place => &["nearest-human"],
+            Kind::Speaker => &["friend"],
+            Kind::DeadEnd => &["restart", "fail"],
+            Kind::Names(kind) => kind.words(),
+            Kind::New(_)
+            | Kind::NameOf(_)
+            | Kind::Word(_)
+            | Kind::Game(_)
+            | Kind::Text
+            | Kind::Quoted
+            | Kind::Number(..)
+            | Kind::Span
+            | Kind::Bool
+            | Kind::Flag
+            | Kind::Condition
+            | Kind::Counted => &[],
+        }
+    }
+
     /// As `schema.txt` writes it; a word that is nothing else is a kind of thing.
     pub(super) fn read(written: &'static str) -> Option<Kind> {
         if let Some((outer, inner)) = written

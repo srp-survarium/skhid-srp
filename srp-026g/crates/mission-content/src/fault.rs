@@ -1,9 +1,11 @@
 use std::fmt;
 
 use crate::check::Misuse;
+use crate::files::Filing;
 use crate::format::NoFormat;
 use crate::kdl::Slip;
 use crate::mission::Unfit;
+use crate::names::Naming;
 
 /// What is wrong in a file, and in which of its lines.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,7 +19,9 @@ pub struct Fault {
 pub enum What {
     Slip(Slip),
     NoFormat(NoFormat),
+    Filing(Filing),
     Misuse(Misuse),
+    Naming(Naming),
     Unfit(Unfit),
 }
 
@@ -40,7 +44,9 @@ impl fmt::Display for What {
         match self {
             What::Slip(slip) => slip.fmt(f),
             What::NoFormat(no_format) => no_format.fmt(f),
+            What::Filing(filing) => filing.fmt(f),
             What::Misuse(misuse) => misuse.fmt(f),
+            What::Naming(naming) => naming.fmt(f),
             What::Unfit(unfit) => unfit.fmt(f),
         }
     }
@@ -55,6 +61,18 @@ impl From<Slip> for What {
 impl From<NoFormat> for What {
     fn from(no_format: NoFormat) -> What {
         What::NoFormat(no_format)
+    }
+}
+
+impl From<Filing> for What {
+    fn from(filing: Filing) -> What {
+        What::Filing(filing)
+    }
+}
+
+impl From<Naming> for What {
+    fn from(naming: Naming) -> What {
+        What::Naming(naming)
     }
 }
 

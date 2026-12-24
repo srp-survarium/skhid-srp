@@ -5,10 +5,9 @@ mod tests;
 
 use std::fmt;
 
-use crate::check::check;
 use crate::forms::Format;
-use crate::read::Given;
-use crate::{Fault, Metres, Name, Seconds, format, kdl};
+use crate::read::{Given, Lines};
+use crate::{Fault, Metres, Name, Seconds};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mission {
@@ -96,17 +95,12 @@ pub enum Unfit {
     FactStart(Fact),
 }
 
-/// What the lists call the lines of this file.
-const FILE: &str = "mission-file";
-
 /// The most players a mission has places for.
 const MOST_HUMANS: i64 = 3;
 
-/// The head in the text of a `mission.kdl`.
-pub fn read(text: &str) -> Result<Mission, Vec<Fault>> {
-    let nodes = kdl::read(text)?;
-    let format = format::read(&nodes).map_err(|fault| vec![fault])?;
-    let mission = check(&nodes, FILE, format, 1)?.once("mission");
+/// The head in the lines of a `mission.kdl` of this `format`.
+pub(crate) fn read(file: Lines, format: Format) -> Result<Mission, Vec<Fault>> {
+    let mission = file.once("mission");
     let block = mission.block();
 
     let mut faults = Vec::new();

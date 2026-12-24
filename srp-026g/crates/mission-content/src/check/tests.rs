@@ -5,7 +5,7 @@ use crate::kdl;
 /// What the check says of the lines of a `block`.
 fn said(block: &'static str, format: Format, lines: &str) -> Vec<String> {
     let nodes = kdl::read(lines).unwrap_or_else(|faults| panic!("{faults:?}"));
-    let faults = check(&nodes, block, format, 0).err().unwrap_or_default();
+    let faults = check(nodes, block, format).err().unwrap_or_default();
     faults.iter().map(|fault| fault.in_file("a")).collect()
 }
 
