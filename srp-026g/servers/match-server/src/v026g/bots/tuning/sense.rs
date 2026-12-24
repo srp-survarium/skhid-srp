@@ -28,6 +28,17 @@ impl Default for ShotRanges {
     }
 }
 
+/// What of a man has to show for a bot to see him.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Parts {
+    /// Any part of his body: a shin beside a crate gives him away.
+    #[default]
+    All,
+    /// His chest or his head: he can judge for himself whether his cover hides them.
+    ChestAndHead,
+}
+
 /// The most [`SenseTuning::leaves_s`] may be, seconds.
 pub(super) const LEAVES_S_MOST: f32 = 4.0;
 
@@ -46,6 +57,10 @@ pub(crate) struct SenseTuning {
     pub(crate) touch_m: f32,
     /// Farther than this nothing is seen, metres.
     pub(crate) sight_m: f32,
+    /// The same at the edge of the view; the range falls evenly from straight ahead to there. Equal to `sight_m`: as far to the sides
+    /// as ahead.
+    pub(crate) edge_m: f32,
+    pub(crate) parts: Parts,
     /// The noticing delay, ms: near and far (it grows with distance up to
     /// `notice_far_m`), and the share of it left for an enemy who moves or
     /// fires.
@@ -129,10 +144,13 @@ pub(crate) struct SenseTuning {
 
 impl Default for SenseTuning {
     fn default() -> Self {
+        let sight_m = 150.0;
         Self {
             view_deg: 90.0,
             touch_m: 2.0,
-            sight_m: 150.0,
+            sight_m,
+            edge_m: sight_m,
+            parts: Parts::default(),
             notice_near_ms: 200,
             notice_far_ms: 500,
             notice_far_m: 60.0,
@@ -221,6 +239,10 @@ impl Check for SenseTuning {
         check(
             self.view_deg > 0.0 && self.view_deg <= 360.0,
             "sense.view_deg",
+        )?;
+        check(
+            self.edge_m > 0.0 && self.edge_m <= self.sight_m,
+            "sense.edge_m (at most sense.sight_m)",
         )?;
         check(
             self.notice_near_ms <= self.notice_far_ms,
