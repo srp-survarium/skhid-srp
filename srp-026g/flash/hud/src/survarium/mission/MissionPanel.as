@@ -15,13 +15,26 @@ package survarium.mission
       // The game's calls (a harness puts its own).
       public var call:Function = ExternalInterface.call;
 
+      private var _goal:MissionGoal;
       private var _caption:MissionCaption;
+      private var _clock:MissionClock;
+      // The maps the goal's pin stands on.
+      private var _maps:Array;
+      // The goal told last, so that a line sent again does not show it anew.
+      private var _task:int = 0;
+      private var _line:String = "";
 
-      public function MissionPanel(letters:TextField)
+      public function MissionPanel(letters:TextField, clock:TextField, maps:Array)
       {
          mouseEnabled = mouseChildren = false;
-         _caption = new MissionCaption(new MissionLetters(letters));
+         var look:MissionLetters = new MissionLetters(letters);
+         _goal = new MissionGoal(look);
+         _caption = new MissionCaption(look);
+         _clock = new MissionClock(clock);
+         _maps = maps;
+         addChild(_goal);
          addChild(_caption);
+         addChild(_clock);
       }
 
       // A line of the match server.
@@ -43,9 +56,45 @@ package survarium.mission
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
+      public function setGoal(task:int, line:String, pin:MissionPin) : void
+      {
+         pinOnMaps(pin);
+         if(task == _task && line == _line)
+         {
+            return;
+         }
+         _task = task;
+         _line = line;
+         _goal.setGoal(line,getTimer());
+         follow();
+      }
+
+      public function runClock(seconds:int) : void
+      {
+         _clock.run(seconds * 1000,getTimer());
+         follow();
+      }
+
+      public function stopClock() : void
+      {
+         _clock.stop();
+      }
+
+      public function hint(text:String, seconds:int) : void
+      {
+         _goal.setHint(text,seconds * 1000,getTimer());
+         follow();
+      }
+
       public function say(name:String, words:String, seconds:int) : void
       {
          _caption.say(name,words,seconds * 1000,getTimer());
+         follow();
+      }
+
+      public function set tabHeld(value:Boolean) : void
+      {
+         _goal.recalled = value;
          follow();
       }
 
@@ -56,20 +105,39 @@ package survarium.mission
 
       public function place(screenWidth:Number, screenHeight:Number) : void
       {
+         _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
+         _clock.place(screenWidth);
       }
 
       // A new match.
       public function reset() : void
       {
+         _line = "";
+         _goal.recalled = false;
+         _goal.clear();
          _caption.clear();
+         _clock.stop();
+         pinOnMaps(MissionPin.NONE);
          follow();
+      }
+
+      private function pinOnMaps(pin:MissionPin) : void
+      {
+         for each(var map:Object in _maps)
+         {
+            map.missionPin = pin;
+         }
       }
 
       // Each frame while something of the panel runs out; none otherwise.
       private function follow(event:Event = null) : void
       {
-         if(_caption.draw(getTimer()))
+         var now:int = getTimer();
+         var running:Boolean = _goal.draw(now);
+         running = _caption.draw(now) || running;
+         running = _clock.draw(now) || running;
+         if(running)
          {
             addEventListener(Event.ENTER_FRAME,this.follow);
          }

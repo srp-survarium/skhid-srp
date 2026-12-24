@@ -28,6 +28,8 @@ package survarium.mission
       private var _name:TextField;
       private var _words:TextField;
       private var _span:MissionSpan = MissionSpan.OVER;
+      // How strongly it shows now: written again only when that changes.
+      private var _strength:Number = 0;
       private var _overChat:Boolean = false;
       private var _screenWidth:Number = 0;
       private var _screenHeight:Number = 0;
@@ -72,9 +74,14 @@ package survarium.mission
       // The frame at `now`; false once the caption is gone.
       public function draw(now:int) : Boolean
       {
-         alpha = _span.strength(now);
-         visible = alpha > 0;
-         return visible;
+         var strength:Number = _span.strength(now);
+         if(strength != _strength)
+         {
+            _strength = strength;
+            alpha = strength;
+            visible = strength > 0;
+         }
+         return strength > 0;
       }
 
       private function lay() : void
