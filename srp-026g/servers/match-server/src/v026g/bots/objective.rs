@@ -8,8 +8,8 @@
 //!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
 //! - **How far** each place of a lone mode has come to its goal: [`ObjectiveMap::progress`], and whom its rule makes worth
 //!   more than a kill: [`ObjectiveMap::quarry`].
-//! - **Where** it is: [`ObjectiveMap::home_spots`]. Whether the prize is to be held and not brought anywhere:
-//!   [`ObjectiveMap::prize_is_held`].
+//! - **Where** it is: [`ObjectiveMap::home_spots`], and what a side brings it home to: [`ObjectiveMap::home`]. Whether the prize is to
+//!   be held and not brought anywhere: [`ObjectiveMap::prize_is_held`].
 //! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
 //!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
 //!   [`ObjectiveMap::escorted`]
@@ -491,6 +491,13 @@ impl From<Mode> for ModeRules {
     }
 }
 
+/// The kind of place a side brings the mode's item to ([`ObjectiveMap::home`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Home {
+    /// Its container.
+    Container,
+}
+
 /// What the HUD shows of the objective's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ObjectiveClock {
@@ -547,6 +554,15 @@ impl ObjectiveMap {
                 RespawnKind::WhileTickets => view.standing.may_respawn(side),
             },
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => true,
+        }
+    }
+
+    /// What a side brings the mode's item home to: the plays that go with a carrier or against one are offered where there is a
+    /// home (`plays::Ctx::homes` finds each side's). None where nothing is brought home.
+    pub(super) fn home(self) -> Option<Home> {
+        match self.mode {
+            Mode::Teams(mode) => mode.shape().items.map(|_| Home::Container),
+            Mode::Lone(_) => None,
         }
     }
 
@@ -1184,6 +1200,10 @@ mod tests {
             let hauls = matches!(mode, Mode::Teams(TeamMode::Batteries) | Mode::Teams(TeamMode::TimedBatteries));
             let objective = mode.objective();
             assert_eq!(objective.has_items(), hauls, "{mode:?}");
+            assert_eq!(objective.home(), hauls.then_some(Home::Container), "{mode:?}");
+            let homes = [Side::FIRST, Side::SECOND].map(|side| s.cx(0).home_of(side));
+            let containers = [0, 1].map(|n| s.view.containers.get(n).map(|c| c.at).filter(|_| hauls));
+            assert_eq!(homes, containers, "{mode:?}");
             assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");
             assert!(!objective.carries(&s.view.places[1]), "{mode:?}");
             assert_eq!(objective.own_actors(&s.view, Side::FIRST).count(), usize::from(hauls), "{mode:?}");

@@ -134,6 +134,14 @@ struct Carry {
     carrier: Option<Place>,
 }
 
+/// One battery an enemy carries, as this bot may know it ([`Ctx::enemy_carries`]).
+struct EnemyCarry<'a> {
+    battery: usize,
+    carry: Carry,
+    /// The theft of ours it came by, if a recent one did ([`n::THEFT_RECENT_S`]).
+    theft: Option<&'a Theft>,
+}
+
 impl Ctx<'_> {
     fn intercept_is_enemy(&self, place: Place) -> bool {
         self.view
@@ -153,6 +161,27 @@ impl Ctx<'_> {
             self.lines.push(super::super::nav_log::Kind::Carry, Some(key), super::super::nav_log::hidden_carry_line(battery, carrier));
         }
         known.then_some(carrier)
+    }
+
+    /// What the enemies carry home: each battery carried by no mate, its carrier only as the team knows him ([Gap 2]).
+    fn enemy_carries(&self) -> impl Iterator<Item = EnemyCarry<'_>> {
+        let recent = (self.num(n::THEFT_RECENT_S) * 1000.0) as u32;
+        self.view.batteries.iter().enumerate().filter_map(move |(battery, state)| {
+            let BatteryState::Carried(carrier) = *state else {
+                return None;
+            };
+            if carrier.is_some_and(|p| !self.intercept_is_enemy(p)) {
+                return None;
+            }
+            let carry = Carry { carrier: self.intercept_known_carrier(battery, carrier) };
+            let theft = self
+                .team
+                .stolen.thefts
+                .iter()
+                .filter(|t| t.battery == battery && t.time + recent >= self.now)
+                .max_by_key(|t| t.time);
+            Some(EnemyCarry { battery, carry, theft })
+        })
     }
 
     /// The theft a theft spot stands for: the newest there whose battery an enemy (or no one the bot knows) still carries.
@@ -214,17 +243,12 @@ impl Ctx<'_> {
         0
     }
 
-    /// His container: his team's, else the one not ours.
+    /// Where he brings it: his side's home; a thief's nobody knows, the home that is not ours.
     fn intercept_home(&self, carry: &Carry) -> Option<Vec3> {
-        let side = carry
-            .carrier
-            .and_then(|p| self.view.place(p))
-            .map(|p| p.side);
-        self.view
-            .containers
-            .iter()
-            .find(|c| side.map_or(!c.is_of(self.me.side), |side| c.is_of(side)))
-            .map(|c| c.at)
+        match carry.carrier.and_then(|p| self.view.place(p)) {
+            Some(him) => self.home_of(him.side),
+            None => self.homes().find(|&(whose, _)| whose != self.me.side).map(|(_, at)| at),
+        }
     }
 
     /// Whether a run at `target` would fail at its first step, as
@@ -313,11 +337,10 @@ impl Ctx<'_> {
         ) else {
             return false;
         };
-        let (Some(ours), Some(his)) = (self.own_container(), self.intercept_home(carry))
+        let (Some(ours), Some(his)) = (self.home_of(self.me.side), self.intercept_home(carry))
         else {
             return false;
         };
-        let ours = ours.at;
         let (dx, dz) = (his.x - ours.x, his.z - ours.z);
         let length = dx * dx + dz * dz;
         length >= 1.0 && ((at.x - ours.x) * dx + (at.z - ours.z) * dz) / length >= num(n::CAMP_HALF)
@@ -429,10 +452,9 @@ impl Ctx<'_> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
+    if cx.view.objective().home().is_none() || cx.view.objective().carries(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
         return;
     }
-    let recent = (cx.num(n::THEFT_RECENT_S) * 1000.0) as u32;
     let running = match cx.bot.current {
         Some((PlayKind::Intercept, target, _)) => Some(target),
         _ => None,
@@ -446,26 +468,12 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             })
             .filter(|candidate| !candidate.score.is_zero())
     };
-    for (battery, state) in cx.view.batteries.iter().enumerate() {
-        let BatteryState::Carried(carrier) = *state else {
-            continue;
-        };
-        if carrier.is_some_and(|p| !cx.intercept_is_enemy(p)) {
-            continue;
-        }
-        // [Gap 2] An enemy carrier only as the team knows him; else the theft's spot.
-        let carrier = cx.intercept_known_carrier(battery, carrier);
-        let theft = cx
-            .team
-            .stolen.thefts
-            .iter()
-            .filter(|t| t.battery == battery && t.time + recent >= cx.now)
-            .max_by_key(|t| t.time);
+    for EnemyCarry { battery, carry, theft } in cx.enemy_carries() {
         let key = battery as u32 * 2;
         // A camping carrier: no alarm, no commitment, a pair sent.
         let camp_cut = cx.num(n::CAMP_CUT);
         let camp_pair = cx.num(n::CAMP_PAIR) >= 0.5;
-        let camping = (camp_cut < 1.0 || camp_pair) && cx.intercept_camping(&Carry { carrier });
+        let camping = (camp_cut < 1.0 || camp_pair) && cx.intercept_camping(&carry);
         let cut = if camping { camp_cut } else { 1.0 };
         // Its running intercept of this carry, committed: kept at its
         // target (a theft's spot does not turn into his place and back) in
@@ -485,7 +493,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             continue;
         }
         // His place if known, else the theft's spot.
-        let target = match carrier.filter(|&p| cx.known_place(p).is_some()) {
+        let target = match carry.carrier.filter(|&p| cx.known_place(p).is_some()) {
             Some(p) => TargetRef::Place(p),
             None => match theft {
                 Some(theft) => TargetRef::Point(theft.at),

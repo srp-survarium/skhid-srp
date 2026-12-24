@@ -77,6 +77,7 @@ use serde::{Deserialize, Serialize};
 use super::curve::{self, Explain, Input, Score};
 use super::fairness;
 use super::know::{Memory, Source, TeamKnowledge, Track};
+use super::objective::Home;
 use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
@@ -914,6 +915,20 @@ impl Ctx<'_> {
     /// The container of the bot's team; a player alone has none.
     fn own_container(&self) -> Option<&ContainerView> {
         self.view.container_of(self.me.side.team()?)
+    }
+
+    /// Each side's home, where the mode's item is brought (`ObjectiveMap::home`); none where nothing is.
+    fn homes(&self) -> impl Iterator<Item = (Side, Vec3)> {
+        let containers: &[ContainerView] = match self.view.objective().home() {
+            Some(Home::Container) => &self.view.containers,
+            None => &[],
+        };
+        containers.iter().map(|container| (Side::Team(container.team), container.at))
+    }
+
+    /// `side`'s home ([`Self::homes`]).
+    pub(super) fn home_of(&self, side: Side) -> Option<Vec3> {
+        self.homes().find(|&(whose, _)| whose == side).map(|(_, at)| at)
     }
 
     /// The other map side.
