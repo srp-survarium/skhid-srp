@@ -334,6 +334,12 @@ impl File {
         })
     }
 
+    /// Its name without what stands behind the point.
+    pub fn stem(&self) -> &str {
+        let name = self.path.rsplit('/').next().unwrap_or(&self.path);
+        name.split('.').next().unwrap_or(name)
+    }
+
     pub fn fault(&self, line: u32, what: impl Into<What>) -> FileFault {
         self.with(Fault::new(line, what))
     }

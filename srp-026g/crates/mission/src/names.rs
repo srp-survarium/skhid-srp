@@ -124,7 +124,7 @@ impl<T: Asks> Asks for Vec<T> {
     }
 }
 
-impl<T: Asks> Asks for BTreeMap<Name, T> {
+impl<K, T: Asks> Asks for BTreeMap<K, T> {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         self.values_mut().for_each(|part| part.asks(each));
     }
@@ -206,6 +206,7 @@ impl Mission {
             stages,
             talks,
             trials: _,
+            translations: _,
         } = self;
         let motions = &shared.motions;
         let facts = head.facts.iter().map(|fact| &fact.name);
@@ -278,6 +279,7 @@ impl Asks for Mission {
             stages,
             talks,
             trials,
+            translations,
         } = self;
         head.asks(each);
         shared.asks(each);
@@ -287,6 +289,7 @@ impl Asks for Mission {
         stages.asks(each);
         talks.asks(each);
         trials.asks(each);
+        translations.asks(each);
     }
 }
 

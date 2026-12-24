@@ -8,6 +8,7 @@ pub mod cast;
 pub mod condition;
 mod hash;
 mod head;
+mod language;
 pub mod map;
 pub mod motions;
 mod name;
@@ -25,6 +26,7 @@ pub mod words;
 pub use cast::Cast;
 pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
+pub use language::Language;
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
@@ -51,4 +53,7 @@ pub struct Mission {
     pub stages: BTreeMap<Name, story::Stage>,
     pub talks: BTreeMap<Name, talk::Talk>,
     pub trials: BTreeMap<Name, trial::Trial>,
+    /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
+    /// tables. One that is not here is read in English.
+    pub translations: BTreeMap<Language, BTreeMap<String, Text>>,
 }

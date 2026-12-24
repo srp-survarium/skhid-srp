@@ -6,7 +6,7 @@ mod tests;
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
-use crate::{Fault, GameData, Unfit, cast, map, rules, shared, story, talk, trial};
+use crate::{GameData, cast, map, rules, shared, story, talk, translations, trial};
 
 /// The kinds of file whose lines are not compiled yet.
 const NOT_YET: [&str; 6] = [
@@ -36,6 +36,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         stages: story::stages(&mut definitions),
         talks: talk::read(&mut definitions),
         trials: trial::read(&mut definitions),
+        translations: translations::read(&mut definitions),
     };
     for block in NOT_YET {
         definitions.files(block, |reader, lines| {
@@ -44,9 +45,6 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
             }
         });
     }
-    definitions.files("text", |reader, _| {
-        reader.fault(Fault::new(1, Unfit::NotYet("table text".to_owned())));
-    });
     definitions.finish()?;
     Ok(mission)
 }

@@ -1,8 +1,8 @@
 {
-  "form": 7,
-  "hash": "6c63ce307dbec35492210b378dd027417ef8a91d2e399d420d9f018cf4f82b8f",
+  "form": 8,
+  "hash": "5cdb55c440b922a9e6cc3e7aee131de5935518bee9822281fb3edb0b4ca6d7f0",
   "mission": {
-    "sources": "19a5360bab9056ba0e775af1fc8432423eebe5259b3eedfe79e671a111046253",
+    "sources": "327108bea936b773c58002cc72c1b5b99da687070e608afeccaa5896f575469b",
     "head": {
       "name": "first",
       "version": 1,
@@ -1448,6 +1448,11 @@
             "within": null
           }
         ]
+      }
+    },
+    "translations": {
+      "de": {
+        "First": "Erste"
       }
     }
   }

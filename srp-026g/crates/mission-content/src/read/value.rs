@@ -8,7 +8,7 @@ use mission::words::{
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::Shape;
+use crate::forms::{Shape, TextState};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -130,6 +130,16 @@ impl Read for Shape {
 
     fn read(value: &Value) -> Option<Shape> {
         word(value).and_then(Shape::of)
+    }
+}
+
+impl Read for TextState {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Word("text-state")
+    }
+
+    fn read(value: &Value) -> Option<TextState> {
+        word(value).and_then(TextState::of)
     }
 }
 

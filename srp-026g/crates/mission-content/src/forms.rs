@@ -100,6 +100,11 @@ forms! {
         Kill = "kill", KillHumans = "kill-humans", Hurt = "hurt", Disconnect = "disconnect",
     }
 
+    /// What a translation is worth.
+    TextState in Words("text-state") {
+        New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
+    }
+
     /// What an area looks like from above.
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",

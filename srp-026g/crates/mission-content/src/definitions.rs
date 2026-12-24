@@ -33,12 +33,21 @@ impl<'a> Definitions<'a> {
         block: &str,
         read: impl Fn(&mut Reader<'a>, Lines<'a>) -> T,
     ) -> Vec<T> {
+        self.each_file(block, |reader, file| read(reader, file.checked.lines()))
+    }
+
+    /// The same for files that say something by their names, too.
+    pub fn each_file<T>(
+        &mut self,
+        block: &str,
+        read: impl Fn(&mut Reader<'a>, &'a File) -> T,
+    ) -> Vec<T> {
         let files = self.files.iter();
         let files = files.filter(|file| file.checked.block() == block);
         let mut all = Vec::new();
         for file in files {
             let mut reader = Reader::new(Seen::new(self.names, &file.layer));
-            all.push(read(&mut reader, file.checked.lines()));
+            all.push(read(&mut reader, file));
             let faults = reader.finish().into_iter();
             self.faults.extend(faults.map(|fault| file.with(fault)));
         }

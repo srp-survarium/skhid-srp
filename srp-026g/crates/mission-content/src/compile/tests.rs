@@ -5,7 +5,7 @@ use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
-use crate::{FileFault, cast, compile, map, shared, story, talk, trial};
+use crate::{FileFault, cast, compile, map, shared, story, talk, translations, trial};
 
 /// The small mission without what cannot be compiled yet.
 fn texts() -> Texts {
@@ -114,27 +114,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     }
 }
 
-#[test]
-fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
-    let mut texts = texts();
-    let lines = "english\tstate\ttext\tnote\nHm.\tnew\nGo on.\tnew\n";
-    for (path, text) in [
-        ("first/text/uk.tsv", lines),
-        ("shared/text/uk.tsv", lines),
-        (
-            "first_steps/text/uk.tsv",
-            "of another mission; it is not read",
-        ),
-    ] {
-        texts.insert(path.to_owned(), text.to_owned());
-    }
-    let told = [
-        "shared/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
-        "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
-    ];
-    assert_eq!(compiled(&texts), Err(told.map(str::to_owned).to_vec()));
-}
-
 /// A mission with everything that can be compiled, out of the files that the readers' own tests read.
 fn full_texts() -> Texts {
     let mut texts = files();
@@ -170,6 +149,7 @@ fn full_texts() -> Texts {
         ("first/stages/crossing.kdl", story::tests::STAGE),
         ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
+        ("first/text/de.tsv", translations::tests::TABLE),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }

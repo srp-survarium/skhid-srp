@@ -13,6 +13,7 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod together;
+mod translations;
 mod traps;
 mod treats;
 mod unused;
@@ -28,6 +29,7 @@ pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
+pub use translations::TranslationSlip;
 pub use traps::TrapSlip;
 pub use treats::TreatSlip;
 pub use uses::UseSlip;
@@ -61,6 +63,7 @@ pub enum Breach {
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),
+    Translation(TranslationSlip),
     /// Letters in a line for players that the match screen's font does not have.
     NoLetters(Vec<char>),
     /// Something that is only there to be named, and that nothing names.
@@ -86,6 +89,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(treats::faults(sources));
     faults.extend(traps::faults(sources));
     faults.extend(no_letters(sources, game));
+    faults.extend(translations::faults(sources, game));
     faults.extend(unused::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
@@ -102,18 +106,19 @@ fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.files() {
         for (line, text) in shown_texts(file) {
-            let forms = forms(&text).concat();
-            let letters = forms.chars();
-            let lacking: BTreeSet<char> = letters
-                .filter(|letter| game.width(*letter).is_none())
-                .collect();
-            if !lacking.is_empty() {
-                let lacking = lacking.into_iter().collect();
-                faults.push(file.fault(line, Breach::NoLetters(lacking)));
-            }
+            faults.extend(lacks_letters(&text, game).map(|breach| file.fault(line, breach)));
         }
     }
     faults
+}
+
+fn lacks_letters(text: &Text, game: &dyn GameData) -> Option<Breach> {
+    let forms = forms(text).concat();
+    let lacking: BTreeSet<char> = forms
+        .chars()
+        .filter(|letter| game.width(*letter).is_none())
+        .collect();
+    (!lacking.is_empty()).then(|| Breach::NoLetters(lacking.into_iter().collect()))
 }
 
 /// The lines in a file that players read, each with its place in it.
@@ -153,6 +158,7 @@ impl fmt::Display for Breach {
             Breach::Use(slip) => slip.fmt(f),
             Breach::Treat(slip) => slip.fmt(f),
             Breach::Trap(slip) => slip.fmt(f),
+            Breach::Translation(slip) => slip.fmt(f),
             Breach::NoLetters(letters) => {
                 let letters: Vec<String> =
                     letters.iter().map(|letter| format!("{letter:?}")).collect();
