@@ -986,7 +986,7 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
 #[test]
 fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     let who = || Who::Character(name("weaver"));
-    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow(Who::Humans) });
+    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
     let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
     let goes_back = once(uses, vec![Step::Deed(Deed::Release(who()))]);
     let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them]), goes_back]);
@@ -1024,7 +1024,7 @@ fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
     };
     let first = Character { starts: None, needed: None, ..weaver.clone() };
     let mate = People::Unnamed { count: 1, per_player: None, person: person.clone() };
-    let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow(Who::Humans) };
+    let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow { who: Who::Humans, listens: true } };
     let mission = with_rules(with_a_patrol_of(vec![People::Character(first), mate]), vec![at_the_bridge(vec![Step::Deed(goes)])]);
     let mut bench = patrol_bench(mission, open_floor());
     let (first, mate, far) = (2, 3, [-20.0, 0.0, 20.0]);

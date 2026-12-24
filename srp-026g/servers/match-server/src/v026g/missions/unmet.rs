@@ -137,6 +137,7 @@ fn in_happening(happening: &Happening) -> Option<&'static str> {
         Happening::Enter(_) | Happening::Use { .. } => None,
         Happening::Seen(_) => Some("seen"),
         Happening::Done(_) => Some("done"),
+        Happening::Arrived { .. } => Some("arrived"),
     }
 }
 
@@ -207,8 +208,9 @@ fn in_step(step: &Step) -> Option<&'static str> {
 /// A man goes with the players, and with nobody else yet.
 fn in_order(order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Follow(Who::Humans) => None,
-        Order::Follow(Who::Character(_) | Who::Company(_)) => Some("follow <who is no player>"),
+        Order::Stay(_) | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
+        Order::Walk { .. } => Some("walk"),
     }
 }
 
@@ -357,9 +359,10 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
-        assert_eq!(wave(Some(Order::Follow(Who::Humans))), None);
+        let follow = |who| Order::Follow { who, listens: true };
+        assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
-        assert_eq!(wave(Some(Order::Follow(baker))), Some("follow <who is no player>"));
+        assert_eq!(wave(Some(follow(baker))), Some("follow <who is no player>"));
     }
 
     #[test]

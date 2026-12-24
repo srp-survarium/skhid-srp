@@ -31,6 +31,8 @@ pub(crate) enum Unfit {
         low: f64,
         high: f64,
     },
+    /// This word of `walk` speaks of those whom he takes along, and it takes nobody.
+    NobodyLed(&'static str),
     /// `either-way=` on a route that goes there and back.
     EitherWayBack,
     Fork {
@@ -122,6 +124,7 @@ impl fmt::Display for Unfit {
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
             ),
+            Unfit::NobodyLed(word) => write!(f, "{word}= says something about those whom he takes along: it needs with="),
             Unfit::Heights { low, high } => write!(
                 f,
                 "nobody is ever inside: low={low} is not under high={high}"

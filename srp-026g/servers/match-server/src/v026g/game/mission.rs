@@ -233,7 +233,7 @@ impl People {
         let world = self.sight.map();
         let map = &self.mission.map;
         let sent_to = match &self.orders[man] {
-            Some(Order::Follow(_)) => {
+            Some(Order::Follow { .. }) => {
                 self.posts[man] = None;
                 return Duty::Follow(bots::follow(&self.mission, man));
             }
