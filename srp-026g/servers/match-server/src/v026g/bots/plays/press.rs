@@ -115,7 +115,7 @@ impl Stand {
 
 /// The map's floors from which USE does `press`. No lip: the drive ends no walk there (`path::off_lip`). By another part than its middle only
 /// where no floor gives the middle, and through zones only where nothing else leads to it. Of those through zones one of each neighbourhood,
-/// for each is priced for each kit (`Ctx::bears_walk_through`). For every bot (`Memo::press_stands`).
+/// for each is priced for each kit (`Ctx::walk_through`). For every bot (`Memo::press_stands`).
 pub(in super::super) fn stands_for(tactics: &Tactics, press: PressFor) -> Vec<Stand> {
     let mut build = StandsBuild::begin(tactics, press);
     build.look(tactics, u64::MAX);

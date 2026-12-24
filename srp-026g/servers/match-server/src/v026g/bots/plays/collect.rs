@@ -40,6 +40,7 @@ use mapdata::{UsePose, UseStand};
 
 pub(super) use carry::WalkIn;
 pub(in super::super) use carry::HealthyMan;
+pub(super) use crossing::WalkThrough;
 use carry::{NO_WAY_HOME_FROM_IT, Strand};
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;

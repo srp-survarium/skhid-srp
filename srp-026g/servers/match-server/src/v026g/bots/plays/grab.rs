@@ -16,7 +16,7 @@
 //! - **The stand** ([`super::press`], [`Approach`]): a floor from which the rule takes it (it may lie on a shelf, on a crate no way leads onto,
 //!   or at the foot of a platform) and to which this bot can go. Once all have failed twice the play fails.
 //! - **Through a zone** that is on all match, where nothing else leads to it: at the price a battery there is taken at, the walk in and out
-//!   with no stay ([`Ctx::bears_walk_through`]), and the way home with it where it is brought home ([`Ctx::bears_carry_home`]). Asked again at
+//!   with no stay ([`Ctx::walk_through`]), and the way home with it where it is brought home ([`Ctx::bears_carry_home`]). Asked again at
 //!   each think on the way: who has lost too much for it leaves it to a mate.
 //! - **Why not** ([`Refusal`]): the test that kept the play from the bot, for the log's line about an artefact that nobody is offered
 //!   (`holds`).

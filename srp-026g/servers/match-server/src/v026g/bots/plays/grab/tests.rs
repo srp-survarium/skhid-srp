@@ -271,10 +271,11 @@ fn a_team_sends_for_it_who_bears_the_way_home_through_the_zone() {
     assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Failed(_)));
 }
 
-/// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables),
-/// for each side from its spawn, in each of the bots' kits: a man in full health goes where the map build's check says that he does. One who has
-/// four tenths of every pool goes there only in a suit through which the zones take nothing, and after his medkit and his antitoxin wherever the
-/// man in full health does. Prints in how many kits each goes.
+/// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables), and
+/// of the points in `SRP_HUNT_LIES` (`x,y,z`, `;`-joined: where a match's artefact lay) those that do. For each side from its spawn, in each of
+/// the bots' kits: a man in full health goes where the map build's check says that he does. One who has four tenths of every pool goes there only
+/// in a suit through which the zones take nothing, and after his medkit and his antitoxin wherever the man in full health does. Prints in how
+/// many kits each goes, and for a kit that keeps the man in full health away the walk in to each stand.
 #[test]
 #[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_places_in_zones() {
@@ -292,6 +293,13 @@ fn real_places_in_zones() {
     for item in ITEMS.iter().filter(|item| matches!(item.drug, Drug::Medkit | Drug::Antitoxin)) {
         item.treats.iter().chain(item.also).for_each(|&(pool, amount)| mended.add(pool, amount));
     }
+    let lies = std::env::var("SRP_HUNT_LIES").unwrap_or_default();
+    let lies = lies.split(';').filter(|point| !point.is_empty()).map(|point| {
+        let axes: Vec<f32> = point.split(',').map(|axis| axis.trim().parse().expect("a number")).collect();
+        let &[x, y, z] = &axes[..] else { panic!("{point}: not x,y,z") };
+        Vec3::new(x, y, z)
+    });
+    let lies: Vec<Vec3> = lies.collect();
     each_built_map(|map, rule, tactics| {
         let kits = bots_armours();
         let mut s = hunt(1);
@@ -299,7 +307,7 @@ fn real_places_in_zones() {
         s.tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
         s.memo = Default::default();
         s.view.hunt.as_mut().expect("the hunt's field has its picture").map = HuntMap::of_map(map).expect("the mode's numbers");
-        for (k, at) in rule.places().into_iter().enumerate() {
+        for (k, at) in rule.places().into_iter().chain(lies.iter().copied()).enumerate() {
             let stands = stands_for(&s.tactics, PressFor::Take { at, rule });
             if !stands.iter().any(|stand| stand.through_zones) {
                 continue;
@@ -325,6 +333,11 @@ fn real_places_in_zones() {
                         s.tactics.hazards.cost_per_s(floor, Some(kit)).most() == 0.0
                     });
                     assert_eq!(goes, [fetches, fetches && unharmed, fetches], "{name}, kit {n}: in full health, hurt, mended");
+                    if !fetches {
+                        let cx = s.cx(0);
+                        let walk = |feet| cx.memo.crossing_ask(cx.tactics, feet, s.side, 0.0, Some(kit), cx.rules());
+                        println!("{name}, kit {n} stays away: {:?}", stands.iter().map(|stand| walk(stand.feet)).collect::<Vec<_>>());
+                    }
                     kits_of.iter_mut().zip(goes).for_each(|(count, goes)| *count += usize::from(goes));
                 }
                 let [healthy, hurt, mended] = kits_of;
@@ -357,6 +370,10 @@ fn through_a_zone_on_all_match_it_is_gone_for_at_a_price() {
     ] {
         assert_eq!(score(&in_zone(max_hit, health, feet)).is_some(), goes, "a hit of {max_hit}, health {health}, at {feet:?}");
     }
+    let s = in_zone(1.0, 1.0, outside);
+    let cx = s.cx(0);
+    let why = lying(&cx).and_then(|lying| offer(&cx, lying, need(&cx)).err()).expect("a refusal").to_string();
+    assert!(why.contains("a walk through zones too dear") && !why.contains("too dear 0"), "{why}");
     let s = in_zone(0.01, 1.0, outside);
     let mut state = start(TargetRef::Point(AT), &s.cx(0), &mut Rng::new(5));
     let did = step(&mut state, TargetRef::Point(AT), &s.cx(0), &mut Rng::new(5));

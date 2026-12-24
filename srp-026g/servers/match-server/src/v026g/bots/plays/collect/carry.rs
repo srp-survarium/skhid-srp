@@ -129,7 +129,7 @@ pub(in super::super::super) struct HealthyMan<'a> {
 
 impl HealthyMan<'_> {
     /// Whether he fetches the artefact from `stand` in zones that are on all match and comes `home` with it: what a bot asks before it goes in
-    /// ([`Ctx::bears_walk_through`], [`Ctx::bears_carry_home`]).
+    /// ([`Ctx::walk_through`], [`Ctx::bears_carry_home`]).
     pub(in super::super::super) fn fetches(&self, memo: &Memo, tactics: &Tactics, stand: Vec3, home: Vec3, side: Option<i32>) -> bool {
         let budget = Budget::of_bot(BODY_MAX, None, self.armour);
         let (rules, rows) = (RoutedRule::of(&self.tuning.hazard, tactics.world.grid.body().radius), zone_spend_rows(self.tuning));

@@ -337,6 +337,18 @@ pub(crate) enum CrossingAsk {
     Pending,
 }
 
+/// What a bot is told of a walk through the zones on all match to a stand and out again ([`Ctx::walk_through`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum WalkThrough {
+    Borne,
+    /// It takes more than the bot spends on it.
+    TooDear,
+    /// No way over the zones' floors leads there.
+    NoWay,
+    /// Its price waits for a later poll ([`memo::Memo::crossing_in_turn`]).
+    Unpriced,
+}
+
 impl CrossingAsk {
     /// The answer, none while it is not known yet.
     pub(crate) fn answer(self) -> Option<Crossing> {
@@ -573,19 +585,22 @@ impl Ctx<'_> {
 
     /// Whether this bot walks through the zones on all match to `stand`, which needs a crossing, and out again, with no stay there: a
     /// take that is one press. In there already it goes on for as long as the way out leaves it [`Self::zone_give_up_left`].
-    /// Not yet while its price waits for a later poll ([`Memo::crossing_in_turn`]).
-    pub(in super::super) fn bears_walk_through(&self, stand: Vec3) -> bool {
-        let crossing = counted_for(self.me.side, || {
+    pub(in super::super) fn walk_through(&self, stand: Vec3) -> WalkThrough {
+        let asked = counted_for(self.me.side, || {
             self.memo.crossing_in_turn(self.tactics, stand, self.bot.map_side, 0.0, self.zone_armour(), self.rules())
         });
-        crossing.answer().is_some_and(|crossing| {
-            let budget = self.budget();
-            if self.in_fixed_zone() {
-                budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())
-            } else {
-                crossing.bears_stay(&budget, 0.0, self.zone_spend())
-            }
-        })
+        let crossing = match asked {
+            CrossingAsk::Known(Some(crossing)) => crossing,
+            CrossingAsk::Known(None) => return WalkThrough::NoWay,
+            CrossingAsk::Pending => return WalkThrough::Unpriced,
+        };
+        let budget = self.budget();
+        let borne = if self.in_fixed_zone() {
+            budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())
+        } else {
+            crossing.bears_stay(&budget, 0.0, self.zone_spend())
+        };
+        if borne { WalkThrough::Borne } else { WalkThrough::TooDear }
     }
 
     /// Whether this bot stands in a zone that is on all match.

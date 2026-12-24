@@ -7,7 +7,7 @@
 //!   as it comes within reach, at a run; it never stands for it unless that failed. It reckons its own place between two worlds, so it presses
 //!   only once the view would do it from a little beside that place too.
 
-use super::collect::WalkIn;
+use super::collect::{WalkIn, WalkThrough};
 use super::grab::n;
 use super::press::{AT_STAND_M, PressFor, Stand};
 use super::{Ctx, Intent, Look, Pace, UseOn, goals};
@@ -16,6 +16,9 @@ use super::{Ctx, Intent, Look, Pace, UseOn, goals};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in super::super) struct ShutStands {
     zone: u32,
+    too_dear: u32,
+    no_way_through: u32,
+    unpriced: u32,
     way_home: u32,
     no_way_ever: u32,
     own_proof: u32,
@@ -29,6 +32,9 @@ impl ShutStands {
         match closed {
             None => return true,
             Some(Closed::Zone) => self.zone += 1,
+            Some(Closed::TooDear) => self.too_dear += 1,
+            Some(Closed::NoWayThrough) => self.no_way_through += 1,
+            Some(Closed::Unpriced) => self.unpriced += 1,
             Some(Closed::WayHome) => self.way_home += 1,
             Some(Closed::NoWayEver) => self.no_way_ever += 1,
             Some(Closed::OwnProof) => self.own_proof += 1,
@@ -47,8 +53,9 @@ impl ShutStands {
 
 impl std::fmt::Display for ShutStands {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { zone, way_home, no_way_ever, own_proof, crews_proof, no_route } = self;
-        write!(f, "zones {zone}, zones on the way home {way_home}, no way ever {no_way_ever}, ")?;
+        let Self { zone, too_dear, no_way_through, unpriced, way_home, no_way_ever, own_proof, crews_proof, no_route } = self;
+        write!(f, "zones {zone}, a walk through zones too dear {too_dear}, none found {no_way_through}, not priced yet {unpriced}, ")?;
+        write!(f, "zones on the way home {way_home}, no way ever {no_way_ever}, ")?;
         write!(f, "no way by its own search {own_proof}, by its crew's {crews_proof}, no route {no_route}")
     }
 }
@@ -62,9 +69,14 @@ fn open_stands<'a>(cx: &'a Ctx, press: PressFor) -> impl Iterator<Item = Stand> 
 /// What keeps a bot from a stand now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Closed {
-    /// A zone is on there as it comes, or its floor is no floor for it. Or only a walk through a zone leads there and it is more than
-    /// the bot bears, or not priced yet ([`Ctx::bears_walk_through`]).
+    /// A zone is on there as it comes, or its floor is no floor for it.
     Zone,
+    /// Only a walk through zones that are on all match leads there, and it is more than the bot bears ([`Ctx::walk_through`]).
+    TooDear,
+    /// Only such a walk would lead there, and none was found.
+    NoWayThrough,
+    /// Such a walk leads there, and has no price yet.
+    Unpriced,
     /// It bears that walk, and not the way home from there with the artefact, or that way is not searched yet ([`bears_home`]).
     WayHome,
     /// The floors have no way there for it, whatever a search found ([`Ctx::reachable`]).
@@ -80,19 +92,25 @@ enum Closed {
 
 /// What keeps this bot from `stand`, one for `press`, now; none: it can go there. The cheapest test first.
 fn closed(cx: &Ctx, press: PressFor, stand: &Stand) -> Option<Closed> {
-    let (feet, floor) = (stand.feet, cx.tactics.world.grid.locate(stand.feet, 0.1));
-    let open = if stand.through_zones {
-        cx.bears_walk_through(feet)
-    } else {
-        floor.is_some_and(|floor| cx.tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false))
-    };
-    if !open {
-        Some(Closed::Zone)
-    } else if !bears_home(cx, press, stand, &mut None) {
-        Some(Closed::WayHome)
-    } else {
-        no_way(cx, stand).or_else(|| cx.search_refuses(feet, true).then_some(Closed::NoRoute))
+    zone_shuts(cx, stand)
+        .or_else(|| (!bears_home(cx, press, stand, &mut None)).then_some(Closed::WayHome))
+        .or_else(|| no_way(cx, stand))
+        .or_else(|| cx.search_refuses(stand.feet, true).then_some(Closed::NoRoute))
+}
+
+/// What the zones there say against this bot's walk in to `stand`.
+fn zone_shuts(cx: &Ctx, stand: &Stand) -> Option<Closed> {
+    if stand.through_zones {
+        return match cx.walk_through(stand.feet) {
+            WalkThrough::Borne => None,
+            WalkThrough::TooDear => Some(Closed::TooDear),
+            WalkThrough::NoWay => Some(Closed::NoWayThrough),
+            WalkThrough::Unpriced => Some(Closed::Unpriced),
+        };
     }
+    let floor = cx.tactics.world.grid.locate(stand.feet, 0.1);
+    let open = floor.is_some_and(|floor| cx.tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false));
+    (!open).then_some(Closed::Zone)
 }
 
 /// Whether this bot, once it has done `press` at `stand`, bears its way on: with the artefact taken in zones that are on all match, the way home
