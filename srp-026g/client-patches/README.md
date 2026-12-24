@@ -11069,3 +11069,24 @@ without the notes keeps none, so recorded matches play as they did, and
 core's whole entry and leave and the statistics' whole save and load, in the
 original and the build). See
 [the note](../docs/notes/client_patch.md#3159-what-a-place-had-left-when-its-player-went-patch-425).
+
+## A bullet at a falling battery (patch 604, unreleased)
+
+A bullet's ray asks the physics world for a body's box first, and the body itself
+only if it meets the box. A battery's box follows it in the battery's own tick,
+which comes after the bullets have flown: they met the box of a tick ago. How far
+that box reaches past the battery is no part of a world. In a game that has played
+on it is 5 cm wider on every side than in one that has just loaded one. So a bullet
+that passed within those 5 cm of a falling battery hit it in one game and flew by in
+another, and the games parted.
+
+`rust/patches/src/battery_box.toml` binds the start of the bullets' tick
+(`bullet_manager.tick`, 0x321D10). In a step in which bullets move, the box of every
+battery in the world is brought up to date there, with the game's own function
+(0x750F0). Each game's box then holds the whole battery, however wide it is, and only
+the battery decides.
+
+Bullets at a falling battery can end otherwise than before, so
+`simulation_changes.tsv` has a row. Checked: `tools/check battery-box` (Unicorn: the
+start of the bullets' tick in the original and the build). See
+[the note](../docs/notes/client_patch.md#3161-a-bullet-at-a-falling-battery-patch-604).
