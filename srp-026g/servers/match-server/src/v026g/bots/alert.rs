@@ -19,7 +19,7 @@ use mapdata::Vec3;
 
 use super::tuning::{AlertTuning, Difficulty, Positive};
 
-pub(crate) use awareness::{Awareness, Event, LookPhase};
+pub(crate) use awareness::{Awareness, Event, LookPhase, Order};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use signs::{News, Sign, SignKind, Sound, Strength};
 

@@ -193,7 +193,11 @@ fn a_man_who_is_hit_knows_the_way_it_came_from_until_he_sees_who_did_it() {
 
 #[test]
 fn an_alarm_that_reaches_a_man_ends_his_two_seconds() {
-    let alarms = [Event::Sign(sign(SignKind::NearBang, 1.0))];
+    let alarms = [
+        Event::Heard { by: MATE, call: trouble(News::Enemy, place(9.0)) },
+        Event::Bell(place(9.0)),
+        Event::Sign(sign(SignKind::NearBang, 1.0)),
+    ];
     for alarm in alarms {
         for (first, news) in [(Event::Enemy(place(0.0)), News::Enemy), (Event::Sign(sign(SignKind::ShotAt, 0.0)), News::ShotAt)] {
             let mut man = Man::calm();
@@ -232,6 +236,68 @@ fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
     // Whom nobody sends stands there no longer than a man who is only suspicious.
     assert_eq!(stays.gets(5.0, Event::Quiet), []);
     assert_eq!(stays.is.level(), Wary);
+}
+
+#[test]
+fn a_call_moves_its_hearer() {
+    let looks = Call::Look(sign(SignKind::Heard(Sound::Step), 0.0));
+    let calls = [
+        (looks, [Suspicious, Suspicious, Suspicious, Looking, Searching, Fighting]),
+        (trouble(News::Body(OTHER_MATE), place(0.0)), [Searching, Searching, Searching, Searching, Searching, Fighting]),
+        (trouble(News::Enemy, place(0.0)), [Searching, Searching, Searching, Searching, Searching, Fighting]),
+    ];
+    for (call, to) in calls {
+        for (from, to) in [Calm, Wary, Suspicious, Looking, Searching, Fighting].into_iter().zip(to) {
+            let mut man = Man::at(from);
+            man.gets(1.0, Event::Heard { by: MATE, call });
+            assert_eq!(man.is.level(), to, "{call:?} to a man who is {from:?}");
+        }
+    }
+}
+
+#[test]
+fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing() {
+    let step = sign(SignKind::Heard(Sound::Step), 0.0);
+    let mut man = Man::calm();
+    man.gets(0.0, Event::Sign(step));
+    man.gets(0.0, Event::Heard { by: MATE, call: Call::Look(step) });
+    assert_eq!(man.level_at(52.9), Suspicious);
+    assert_eq!(man.level_at(53.0), Calm, "his mate never came back");
+    man.gets(9.0, Event::Heard { by: OTHER_MATE, call: Call::Nothing(step) });
+    assert_eq!(man.is.level(), Suspicious, "another man's word");
+    man.gets(10.0, Event::Heard { by: MATE, call: Call::Nothing(step) });
+    assert_eq!(man.is.level(), Calm);
+}
+
+#[test]
+fn an_order_sets_the_level_a_man_starts_from_but_takes_nobody_out_of_a_fight() {
+    for (order, to) in [(Order::Against(place(9.0)), Searching), (Order::Hold, Wary), (Order::LieInWait, Calm)] {
+        for from in [Calm, Wary, Suspicious, Looking, Searching] {
+            let mut man = Man::at(from);
+            man.gets(1.0, Event::Order(order));
+            assert_eq!(man.is.level(), to, "{order:?} to a man who is {from:?}");
+        }
+        let mut man = Man::at(Fighting);
+        man.gets(1.0, Event::Order(order));
+        assert_eq!(man.is.level(), Fighting, "{order:?}");
+        // What he has not told yet he tells before he goes.
+        let mut man = Man::calm();
+        man.senses(0.0, SignKind::ShotAt);
+        assert_eq!(man.gets(1.0, Event::Order(order)), [trouble(News::ShotAt, place(0.0))]);
+    }
+}
+
+#[test]
+fn a_man_is_never_less_watchful_than_his_group() {
+    let wary = Guard::WARY_FOR_GOOD;
+    for level in [Calm, Wary, Suspicious, Looking, Searching, Fighting] {
+        let mut man = Man::at(level);
+        man.gets(1.0, Event::Group(wary));
+        assert_eq!(man.is.level(), level.max(Wary));
+        assert_eq!(man.level_at(100_000.0), Wary, "afterwards, from {level:?}");
+        man.gets(1.0, Event::Group(Guard::Calm));
+        assert_eq!(man.is.level(), level.max(Wary), "a group that calms down leaves him as he is");
+    }
 }
 
 /// What a man's senses, his group and his legs bring him, one thing every few seconds at the most.
@@ -322,6 +388,22 @@ fn a_man_left_alone_is_at_his_post_within_a_minute() {
             }
             let level = man.level_at(last + 60.0);
             assert!(level <= Wary, "{difficulty:?}, {seed}: still {level:?}");
+        }
+    }
+}
+
+#[test]
+fn nobody_who_hears_a_call_gets_above_the_man_who_calls() {
+    for seed in 0..2_000 {
+        let (mut caller, mut hearer) = (Man::calm(), Man::calm());
+        for (s, event) in made_up_events(seed).take(20) {
+            for call in caller.gets(s, event) {
+                // Who has found nothing says so as he stops looking.
+                let from = if matches!(call, Call::Nothing(_)) { Looking } else { caller.is.level() };
+                let before = hearer.level_at(s);
+                hearer.gets(s, Event::Heard { by: MATE, call });
+                assert!(hearer.is.level() <= before.max(from), "{seed}: {call:?} by one who is {from:?}: {:?}", hearer.is.level());
+            }
         }
     }
 }

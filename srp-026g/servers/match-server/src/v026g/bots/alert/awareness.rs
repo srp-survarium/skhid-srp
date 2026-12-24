@@ -1,9 +1,10 @@
 //! One man's awareness ([`Awareness`]) and what moves it ([`Event`]), in one function ([`Awareness::step`]).
 //!
-//! Up is fast. Down goes by the clock, each level at its own time.
+//! Up is fast. Down goes by the clock, each level at its own time, or by a mate's word or an order.
 
 use mission::words::Alert;
 
+use super::super::view::Place;
 use super::{Call, Guard, News, Numbers, Sign, Strength, Time, Trouble, Until, Where};
 
 /// What a man himself thinks is going on: one level, with what that level needs and nothing else.
@@ -16,13 +17,21 @@ pub(crate) enum Awareness {
         stirred: Option<Time>,
     },
     /// He has stopped and faces something. `guard`, here and below: what he goes back to.
-    Suspicious { of: Sign, since: Time, guard: Guard },
+    Suspicious { of: Cause, since: Time, guard: Guard },
     /// He looks into a sign.
     Looking { into: Sign, phase: LookPhase, since: Time, guard: Guard },
     /// He believes that an enemy is about.
     Searching { round: Where, since: Time, tell: Tell },
     /// `contact`: when he last sensed the enemy.
     Fighting { enemy: Where, contact: Time, tell: Tell },
+}
+
+/// What a suspicious man faces.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Cause {
+    Sign(Sign),
+    /// This mate has said that he goes to look into something.
+    Mate(Place),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,10 +59,27 @@ pub(crate) enum Event {
     Sign(Sign),
     /// He is sure of an enemy, who is there; or he was hit, from that way.
     Enemy(Where),
+    /// A mate's call that reached him.
+    Heard { by: Place, call: Call },
+    /// The bell of the site, and the place it is rung for.
+    Bell(Where),
+    /// His group is now at least so watchful.
+    Group(Guard),
     /// His group sends him to look into this.
     Sent(Sign),
     /// He is at the place he went to look at.
     Arrived,
+    Order(Order),
+}
+
+/// An order of the story that says how alert a man starts on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Order {
+    /// Attack, hunt, spring the ambush, come in as a wave.
+    Against(Where),
+    /// Hold or guard a place after an alarm.
+    Hold,
+    LieInWait,
 }
 
 impl Awareness {
@@ -80,8 +106,12 @@ impl Awareness {
             Event::Quiet => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
+            Event::Heard { by, call } => step.hears(man, by, call),
+            Event::Bell(at) => step.alarmed(man, at),
+            Event::Group(guard) => man.at_least(guard),
             Event::Sent(sign) => step.sent(man, sign),
             Event::Arrived => step.arrives(man),
+            Event::Order(order) => step.ordered(man, order),
         };
         (man, step.calls)
     }
@@ -128,8 +158,12 @@ impl Step<'_> {
             Awareness::AtPost { guard: Guard::Wary { until: Until::At(due) }, stirred } => {
                 Next { due, man: Awareness::AtPost { guard: Guard::Calm, stirred }, call: None }
             }
-            Awareness::Suspicious { since, guard, .. } => {
+            Awareness::Suspicious { of: Cause::Sign(_), since, guard } => {
                 Next { due: since.after(n.faces), man: Awareness::AtPost { guard, stirred: Some(since) }, call: None }
+            }
+            // He waits for his mate's word as long as a look can take.
+            Awareness::Suspicious { of: Cause::Mate(_), since, guard } => {
+                Next { due: since.after(n.walk + n.look), man: Awareness::at_post(guard), call: None }
             }
             Awareness::Looking { into, phase, since, guard } => {
                 let (due, call) = match phase {
@@ -170,14 +204,17 @@ impl Step<'_> {
         let soon_after = |first: Time| self.now < first.after(self.numbers.second_sign);
         match man {
             Awareness::AtPost { stirred, .. } if stirred.is_some_and(soon_after) => self.looks_into(man, sign),
-            Awareness::AtPost { guard, .. } => Awareness::Suspicious { of: sign, since: self.now, guard },
+            Awareness::AtPost { guard, .. } | Awareness::Suspicious { of: Cause::Mate(_), guard, .. } => {
+                Awareness::Suspicious { of: Cause::Sign(sign), since: self.now, guard }
+            }
             // Steps come one after another. Until he has turned to the first of them they are one sign.
-            Awareness::Suspicious { since, guard, .. } if self.now < since.after(self.numbers.turn) => {
-                Awareness::Suspicious { of: sign, since, guard }
+            Awareness::Suspicious { of: Cause::Sign(_), since, guard } if self.now < since.after(self.numbers.turn) => {
+                Awareness::Suspicious { of: Cause::Sign(sign), since, guard }
             }
-            Awareness::Suspicious { .. } | Awareness::Looking { .. } | Awareness::Searching { .. } | Awareness::Fighting { .. } => {
-                self.looks_into(man, sign)
-            }
+            Awareness::Suspicious { of: Cause::Sign(_), .. }
+            | Awareness::Looking { .. }
+            | Awareness::Searching { .. }
+            | Awareness::Fighting { .. } => self.looks_into(man, sign),
         }
     }
 
@@ -267,6 +304,35 @@ impl Step<'_> {
         Tell::Told
     }
 
+    fn hears(&mut self, man: Awareness, by: Place, call: Call) -> Awareness {
+        match call {
+            Call::Look(_) => self.watches(man, by),
+            Call::Nothing(_) => match man {
+                Awareness::Suspicious { of: Cause::Mate(mate), guard, .. } if mate == by => Awareness::at_post(guard),
+                Awareness::AtPost { .. }
+                | Awareness::Suspicious { .. }
+                | Awareness::Looking { .. }
+                | Awareness::Searching { .. }
+                | Awareness::Fighting { .. } => man,
+            },
+            Call::Trouble(trouble) => self.alarmed(man, trouble.at),
+        }
+    }
+
+    /// A mate goes to look. Whoever is not on his own way to something watches him.
+    fn watches(&self, man: Awareness, mate: Place) -> Awareness {
+        match man {
+            Awareness::AtPost { guard, .. }
+            | Awareness::Suspicious { guard, .. }
+            | Awareness::Looking { phase: LookPhase::Facing, guard, .. } => {
+                Awareness::Suspicious { of: Cause::Mate(mate), since: self.now, guard }
+            }
+            Awareness::Looking { phase: LookPhase::Going | LookPhase::There, .. }
+            | Awareness::Searching { .. }
+            | Awareness::Fighting { .. } => man,
+        }
+    }
+
     fn sent(&mut self, man: Awareness, sign: Sign) -> Awareness {
         match man {
             Awareness::AtPost { guard, .. } | Awareness::Suspicious { guard, .. } | Awareness::Looking { guard, .. } => {
@@ -287,6 +353,22 @@ impl Step<'_> {
             | Awareness::Looking { phase: LookPhase::Facing | LookPhase::There, .. }
             | Awareness::Searching { .. }
             | Awareness::Fighting { .. } => man,
+        }
+    }
+
+    /// No order takes a man out of a fight.
+    fn ordered(&mut self, man: Awareness, order: Order) -> Awareness {
+        match man {
+            Awareness::Fighting { .. } => return man,
+            Awareness::Searching { tell, .. } => {
+                self.speaks(tell);
+            }
+            Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {}
+        }
+        match order {
+            Order::Against(at) => Awareness::Searching { round: at, since: self.now, tell: Tell::Told },
+            Order::Hold => Awareness::at_post(Guard::WARY_FOR_GOOD),
+            Order::LieInWait => Awareness::at_post(Guard::Calm),
         }
     }
 }
