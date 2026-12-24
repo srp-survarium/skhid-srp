@@ -36,7 +36,6 @@ pub(crate) struct Lists {
     events: BTreeMap<&'static str, Event>,
     readings: BTreeMap<&'static str, Reading>,
     words: BTreeMap<&'static str, Vec<Word>>,
-    tables: BTreeMap<&'static str, Vec<Column>>,
 }
 
 /// Whether anything is built for a form.
@@ -62,9 +61,12 @@ pub(crate) struct File {
 pub(crate) enum Holds {
     /// Lines, those of this block.
     Lines(&'static str),
-    /// Rows of cells, with the columns of this table.
+    /// Rows of cells, each of them the one line of the block that is called like this table.
     Table(&'static str),
 }
+
+/// The word of the line that a row of a table is.
+pub(crate) const ROW: &str = "row";
 
 /// A line of a block.
 #[derive(Clone, Debug, PartialEq)]
@@ -200,14 +202,6 @@ pub(crate) struct Word {
     pub state: State,
 }
 
-/// A column of a table.
-#[derive(Debug, PartialEq)]
-pub(crate) struct Column {
-    pub name: &'static str,
-    pub state: State,
-    pub kind: Kind,
-}
-
 impl Lists {
     #[cfg(test)]
     pub fn files(&self) -> &[File] {
@@ -222,6 +216,11 @@ impl Lists {
     /// The lines of a file or a block that the lists name.
     pub fn block(&self, name: &str) -> &[Line] {
         &self.blocks[name]
+    }
+
+    /// What a row of this `table` is: its columns are the named values.
+    pub fn row(&self, table: &str) -> &Line {
+        &self.block(table)[0]
     }
 
     pub fn event(&self, name: &str) -> Option<&Event> {
@@ -250,13 +249,12 @@ impl Lists {
         self.blocks.values().flatten()
     }
 
-    /// The kind of every value that a line, an event, a reading or a table takes.
+    /// The kind of every value that a line, an event or a reading takes.
     pub fn kinds(&self) -> impl Iterator<Item = &Kind> {
         let lines = self.lines().flat_map(Line::kinds);
         let events = self.events().flat_map(|event| event.line.kinds());
         let readings = self.readings.values().flat_map(|reading| &reading.of);
-        let columns = self.tables.values().flatten().map(|column| &column.kind);
-        lines.chain(events).chain(readings).chain(columns)
+        lines.chain(events).chain(readings)
     }
 }
 

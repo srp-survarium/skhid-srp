@@ -8,13 +8,14 @@ use std::fmt;
 use std::ops::Deref;
 
 use crate::names::Asks;
-use crate::{Choice, Mission, Name, Variant};
+use crate::{Choice, ForMatch, Mission, Name, Variant};
 
 /// A mission as one match plays it. Each alias in it has become the name of the thing that it stands for with the options
 /// drawn, so whoever plays it meets none.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
     mission: Mission,
+    level: Name,
     /// The option of each variant.
     options: BTreeMap<Name, Name>,
 }
@@ -23,7 +24,7 @@ pub struct Drawn {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotDrawn(pub Name);
 
-impl Mission {
+impl ForMatch {
     /// Draws an option of each variant, each as often as its weight says. `below` gives a number from 0 up to the one it is
     /// given, which it leaves out.
     pub fn draw(self, below: &mut dyn FnMut(i64) -> i64) -> Drawn {
@@ -52,7 +53,8 @@ impl Mission {
 }
 
 impl Drawn {
-    fn of(mut mission: Mission, options: BTreeMap<Name, Name>) -> Drawn {
+    fn of(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
+        let ForMatch { mut mission, level } = mission;
         let mut things = BTreeMap::new();
         for variant in &mut mission.head.variants {
             for option in &mut variant.options {
@@ -68,7 +70,16 @@ impl Drawn {
                 name.clone_from(thing);
             }
         });
-        Drawn { mission, options }
+        Drawn {
+            mission,
+            level,
+            options,
+        }
+    }
+
+    /// The level that the match is played at.
+    pub fn level(&self) -> &Name {
+        &self.level
     }
 
     /// Whether this option of the variant was drawn.

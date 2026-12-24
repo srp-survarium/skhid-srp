@@ -6,11 +6,11 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
-use mission::{Name, Speaker, Text};
+use mission::{Name, Seconds, Speaker, Spot, Text};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
-use crate::forms::{EventKind, OrderKind, StepKind};
+use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
@@ -95,8 +95,14 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }
         EventKind::Use => {
             reader.not_yet_values(line, &["motion", "needs"]);
+            let spot = reader.one(line, "use");
+            if let Spot::Crate(_) = spot {
+                let form = Unfit::NotYet("on use=<crate>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
             Event::Happening(Happening::Use {
-                spot: reader.one(line, "use"),
+                spot,
                 hold: line.at_most_one("hold"),
             })
         }
@@ -188,6 +194,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             order: order(reader, line)?,
         }),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Wave => Step::Deed(wave(reader, line)?),
         StepKind::Checkpoint
         | StepKind::EndFight
         | StepKind::Track
@@ -200,7 +207,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Sound
         | StepKind::Blast
         | StepKind::Switch
-        | StepKind::Wave
         | StepKind::Dismiss
         | StepKind::Kill
         | StepKind::Spring
@@ -233,6 +239,37 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             reader.not_yet(line);
             return None;
         }
+    })
+}
+
+/// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
+const ENTRY_WAIT: f64 = 20.0;
+
+/// Every man of a wave has a body of his own in the match, so the director has nothing to choose and no wait for a free
+/// body arises: `wait-at-most=` is read and kept by nothing.
+fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
+    if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
+        let form = Unfit::NotYet("wave timing=paced".to_owned());
+        reader.fault(Fault::new(line.node.line, form));
+    }
+    reader.not_yet_values(line, &["times", "every"]);
+    let _: Option<Seconds> = line.at_most_one("wait-at-most");
+    let order = match line.block().at_most_once("order") {
+        Some(own) => Some(order(reader, own)?),
+        None => None,
+    };
+    Some(Deed::Wave {
+        // `Mission::number_waves` gives it its number.
+        wave: 0,
+        group: reader.one(line, "g"),
+        from: line.one("from"),
+        after: line.at_most_one("after"),
+        entry_wait: line
+            .at_most_one("entry-wait")
+            .unwrap_or(Seconds(ENTRY_WAIT)),
+        order,
+        count: line.one("count"),
+        per_player: line.at_most_one("per-player"),
     })
 }
 

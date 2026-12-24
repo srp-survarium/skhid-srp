@@ -4,6 +4,7 @@ mod candidates;
 mod clock;
 mod comeback;
 mod lone_traps;
+mod outing;
 mod partners;
 mod preempt;
 mod research_plan;
@@ -137,6 +138,8 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::With(Has::Base), |pass| pass.stage_swing()),
     (Runs::With(Has::Base), |pass| pass.stage_research_plan()),
     (Runs::With(Has::Base), |pass| pass.stage_unit_answers()),
+    // Who of a mission's group goes to look, before the plays are offered.
+    (Runs::With(Has::Mates), |pass| pass.stage_outing()),
     (Runs::With(Has::Itself), |pass| pass.stage_candidates()),
     (Runs::With(Has::Base), |pass| pass.stage_comeback()),
     // Who leaves a quiet post for a mate's fight.
@@ -155,7 +158,7 @@ impl CommanderPass<'_> {
     fn known_enemies(&self) -> Vec<(Place, Vec3)> {
         let mut known: Vec<(Place, Vec3, u32)> = Vec::new();
         for bot in self.bots.iter() {
-            for t in bot.memory.tracks() {
+            for t in bot.told() {
                 if let Some((at, time)) = t.own {
                     match known.iter_mut().find(|k| k.0 == t.who) {
                         Some(k) if k.2 < time => *k = (t.who, at, time),
@@ -294,7 +297,8 @@ fn bot_facts<'a>(
         current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
         slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
         last_ran: &bot.playing.last_ran,
-        post: bot.playing.post.as_ref(),
+        duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+        errand: bot.features.alert.errand(),
         partner: bot.playing.partner,
         paired: bot.playing.paired,
         pantry: &bot.features.stock.pantry,
@@ -733,7 +737,7 @@ fn update_suspended(
 fn sensed_defenders_near(bots: &ScopeBots<'_>, target_at: Vec3, now: u32) -> Vec<Vec3> {
     let mut defenders: Vec<(Place, Vec3, u32)> = Vec::new();
     for bot in bots.iter() {
-        for t in bot.memory.tracks() {
+        for t in bot.told() {
             let Some((at, sensed)) = t.own else {
                 continue;
             };
@@ -1646,7 +1650,7 @@ mod tests {
             assert_eq!(runs, at != lone_traps, "stage {at}");
         }
         let alone: Vec<usize> = of(Side::Lone(3)).into_iter().enumerate().filter(|&(_, runs)| runs).map(|(at, _)| at).collect();
-        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 18, 21]);
+        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 19, 22]);
     }
 
     /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no

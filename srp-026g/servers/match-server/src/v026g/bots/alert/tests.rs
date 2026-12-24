@@ -13,11 +13,11 @@ const OTHER_MATE: usize = 4;
 
 /// The times of three levels.
 const EASY: LevelTimes = level_times(3.0, 20.0);
-pub(super) const NORMAL: LevelTimes = level_times(2.0, 30.0);
+pub(super) const NORMAL: LevelTimes = LevelTimes::NORMAL;
 const HARD: LevelTimes = level_times(1.2, 45.0);
 
 const fn level_times(startle_s: f32, search_s: f32) -> LevelTimes {
-    LevelTimes { startle_s: Positive::of(startle_s), search_s: Positive::of(search_s) }
+    LevelTimes { startle_s: Positive::of(startle_s), search_s: Positive::of(search_s), ..LevelTimes::NORMAL }
 }
 
 pub(super) fn numbers(level: LevelTimes) -> Numbers {
@@ -372,6 +372,39 @@ fn a_man_misses_each_mate_who_went() {
     assert_eq!(man.gets(75.0, Event::Quiet), [trouble(News::Missed(5), place(10.0))], "who has told says it at once");
 }
 
+/// A mate is told to go where he looks. Once he says that he goes, or that something else calls him, nobody misses him for it.
+#[test]
+fn a_mate_who_is_told_to_go_and_does_not_set_out_is_missed() {
+    let step = sign(SignKind::Heard(Noise::Step), 0.0);
+    let sent = Event::MateSent { mate: MATE, stands: place(9.0) };
+    let missed = trouble(News::Missed(MATE), place(9.0));
+    for (answer, calls) in [(None, vec![missed]), (Some(Call::Look(step)), vec![]), (Some(Call::BreaksOff), vec![])] {
+        let mut man = Soldier::calm();
+        man.gets(0.0, Event::Sign(step));
+        // Told once more, he has no more time for it.
+        man.gets(0.5, sent);
+        man.gets(1.5, sent);
+        if let Some(call) = answer {
+            man.gets(2.0, Event::Heard { by: MATE, call });
+        }
+        assert_eq!(man.gets(7.4, Event::Quiet), [], "{answer:?}");
+        assert_eq!(man.gets(7.5, Event::Quiet), calls, "{answer:?}");
+    }
+}
+
+/// Whoever is after an enemy already answers him who sent him, and goes nowhere. He holds his tongue while his gun comes up.
+#[test]
+fn a_man_who_cannot_go_says_so() {
+    let step = Event::Sent(sign(SignKind::Heard(Noise::Step), 1.0));
+    for level in [Searching, Fighting] {
+        let mut man = Soldier::at(level);
+        assert_eq!((man.gets(1.0, step), man.is.level()), (vec![Call::BreaksOff], level));
+    }
+    let mut startled = Soldier::calm();
+    startled.gets(0.0, Event::Enemy(place(9.0)));
+    assert_eq!(startled.gets(1.0, step), []);
+}
+
 #[test]
 fn a_man_who_searches_or_fights_says_that_a_mate_is_missing_and_goes_on() {
     for (event, level) in [(Event::Enemy(place(50.0)), Fighting), (Event::Bell(place(50.0)), Searching)] {
@@ -402,6 +435,35 @@ fn nobody_waits_for_a_mate_who_is_known_to_be_gone_or_calls_out() {
         assert_eq!(man.gets(100.0, Event::Quiet), [], "{event:?}");
         assert!(man.is.level() <= Wary, "{event:?}");
     }
+}
+
+/// It strikes him 5 s later, however little he thought of it until then, unless he learns before what became of his mate.
+#[test]
+fn a_man_misses_the_mate_beside_him_who_does_not_answer() {
+    let silent = Event::Silent { mate: MATE, at: place(9.0) };
+    let mut man = Soldier::calm();
+    for s in 100..150 {
+        assert_eq!(man.gets(s as f32 / 10.0, silent), []);
+    }
+    assert_eq!((man.level_at(14.9), man.level_at(15.0)), (Calm, Searching));
+    assert_eq!((man.gets(16.9, silent), man.gets(17.0, silent)), (vec![], vec![trouble(News::Missed(MATE), place(9.0))]));
+    assert_eq!(man.gets(25.0, Event::Quiet), [], "he has said it");
+    for learns in [Event::Dead(MATE), Event::Heard { by: OTHER_MATE, call: trouble(News::Missed(MATE), place(50.0)) }] {
+        let mut man = Soldier::calm();
+        man.gets(10.0, silent);
+        man.gets(12.0, learns);
+        man.gets(16.0, Event::Quiet);
+        assert_eq!(man.gets(20.0, Event::Quiet), [], "{learns:?}");
+    }
+}
+
+/// He went to look and was struck down beside the man who watched him go.
+#[test]
+fn a_mate_is_missed_once() {
+    let mut man = whose_mate_is_gone();
+    man.gets(9.0, Event::Silent { mate: MATE, at: place(2.0) });
+    let calls: Vec<Call> = (10..150).flat_map(|s| man.gets(s as f32, Event::Quiet)).collect();
+    assert_eq!(calls, [trouble(News::Missed(MATE), place(2.0))]);
 }
 
 #[test]
@@ -474,10 +536,11 @@ fn made_up_events(seed: u64) -> impl Iterator<Item = (f32, Event)> {
         let sensed = sign(kinds[rng.below(kinds.len())], s);
         Some((
             s,
-            match rng.below(8) {
+            match rng.below(9) {
                 0 => Event::Enemy(place(s)),
                 1 => Event::Sent(sensed),
                 2 => Event::Arrived,
+                3 => Event::Silent { mate: OTHER_MATE, at: place(s) },
                 _ => Event::Sign(sensed),
             },
         ))
@@ -547,11 +610,16 @@ fn a_man_left_alone_is_at_his_post_within_a_minute() {
     }
 }
 
+/// The caller thinks so often that he is still what he was when he called.
 #[test]
 fn nobody_who_hears_a_call_gets_above_the_man_who_calls() {
-    for seed in 0..2_000 {
+    for seed in 0..500 {
         let (mut caller, mut hearer) = (Soldier::calm(), Soldier::calm());
-        for (s, event) in made_up_events(seed).take(20) {
+        let mut events = made_up_events(seed).take(20).peekable();
+        for tick in 0.. {
+            let s = tick as f32 * THINK_S;
+            let Some(&(due, _)) = events.peek() else { break };
+            let event = if due <= s { events.next().map_or(Event::Quiet, |(_, event)| event) } else { Event::Quiet };
             for call in caller.gets(s, event) {
                 // Who has found nothing says so as he stops looking.
                 let from = if matches!(call, Call::Nothing(_)) { Looking } else { caller.is.level() };

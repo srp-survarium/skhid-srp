@@ -11073,9 +11073,10 @@ original and the build). See
 ## A mission's rule (patch 600, unreleased)
 
 A mission is a mode of its own (number 200) with none of the engine's mode rules:
-its options carry its tables of points, characters and own traps (`mission_rule::Tables`, from the
-tag 14 on), by which the game knows it. The match server tells its story and commands the
-games: where and as whom a body's next life begins, how the mission ended. The
+its options carry its tables, by which the game knows it: which places are bodies, its
+points, its characters and its own traps (`mission_rule::Tables`, from the tag 14 on). The
+match server tells its story and commands the games: where and as whom a body's next life
+begins, which traps are laid, how the mission ended. The
 games keep what they were told in the crate `mission-rule`'s state, which is part
 of the mission's world, so a rollback, a resync and a late joiner have it.
 
@@ -11087,13 +11088,23 @@ is the crate's step. The game's check of a world (patch 87) asks for the state i
 a mission's world and refuses it in any other.
 
 Each life of a body begins where its place's last command said: at a point of the
-match's own, looking the point's way, in the kit of its character. The players'
-spawns are the game's own.
+match's own, looking the point's way, in the kit of its character. A body that
+died stays dead until the server lets its place enter the match again; the rule
+hears of the kill and of the entry where the respawn rule does (`respawn.event`,
+0x316AA0; `respawn.entered`, 0x316BC0). The players' lives are the game's own.
 
-No death and no end of a match reads the state. No other match is touched, and
+No body comes into the match without a whole life. Where the game plays an entry
+(`world_core.place_enters`, 0x2D1EF0) or a leave (`world_core.place_leaves`,
+0x2D2040), the patch asks the rule first, and a place whose command lost a value
+stays out. The event stays in the game's list, so a value that still comes takes
+the game back to before the entry, and the body comes in at its tick as in every
+other game.
+
+No end of a match reads the state. No other match is touched, and
 `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
-(Unicorn: the options' read, the respawn rule's whole tick, spawn, save and load
-and both loads of a world, in the original and the build). See
+(Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,
+save and load and both loads of a world, and the core's whole way of a match with
+late and lost messages, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
 
 ## The mission panel's link (patch 601, unreleased)
@@ -11126,7 +11137,8 @@ Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the
 ### A mission's own traps
 
 `rust/patches/src/mission_traps.rs` makes a set of 24 in no one's pocket when a mission's world starts, puts it into the
-world and lays and takes away what patch 600's rule says. Where a trap lies and which of the mission's sides it lets pass
+world and lays and takes away what patch 600's rule says. A game that cannot make the set leaves the match once its
+level is loaded, as by its player's own leave (patch 120), and the log says why. Where a trap lies and which of the mission's sides it lets pass
 stand in the match's options. No other match makes the set.
 
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
@@ -11145,3 +11157,58 @@ draws the pin (`root.mission_pin`). It fades while the player aims, as Research'
 Presentation only: nothing the game simulates or hashes changes. Checked: `tools/check
 mission-pin-native` (Unicorn: both sites in the original and the build) and `tools/check mission-pin`
 (Ruffle: the movie). See [the note](../docs/notes/mission_panel.md).
+
+## The clips of a calm man (patch 607, unreleased)
+
+A body of a mission can walk calmly, and its clips for that are a list of their own,
+`gameplay/srp/calm_walk.user_animations`, which no weapon names. In a mission the
+world of the match asks for it in its own query, after its rules and players
+(`pvp_match_core_cook::translate_query` 0x2CC270), and registers its clips right
+after the rules' (`on_subresources_loaded` 0x2CBC60), so every game of the match
+gives a clip the same number. A game whose files have not got the list, or one of
+its clips, says so in its log and leaves the match once its level is loaded; one that
+plays a recording stops. No other match is touched.
+
+Checked: `tools/check calm-clips` (Unicorn: the cook's requests and what it does with
+the answer, in the original and the build). See
+[the note](../docs/notes/client_patch.md#3162-the-clips-of-a-calm-man-patch-607).
+
+## How a calm man stands and walks (patch 606, unreleased)
+
+A man of a mission whom the match server's rule calls calm (patch 600) stands and walks with
+the clips of the calm list (patch 607), at about 1.5 m/s with his own weapon lowered: he stands,
+sets off, walks and stops. With his sights up, firing, crouched, sprinting or going another way
+than straight ahead he moves as any man.
+
+`rust/patches/src/calm_walk.toml` binds the two places where the game has picked a man's movement
+clips (0x335A87, 0x335F4B), the two where their request is filled in (0x335B80, 0x3360A9), and the
+player's tick, which asks for a new pick when a clip of a moment is nearly over or the rule's word
+has changed. Which clip it is, is the crate `calm-walk`'s, which the match server's model of a body
+asks too. The patch keeps no state: what a man plays is read from his tree of clips, which every
+world has.
+
+In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
+`tools/check calm-walk-pick` (Unicorn: the game's own makers of both requests and the player's tick,
+in the original and the build). See
+[the note](../docs/notes/client_patch.md#3163-how-a-calm-man-stands-and-walks-patch-606).
+
+## A bullet at a falling battery (patch 604, unreleased)
+
+A bullet's ray asks the physics world for a body's box first, and the body itself
+only if it meets the box. A battery's box follows it in the battery's own tick,
+which comes after the bullets have flown: they met the box of a tick ago. How far
+that box reaches past the battery is no part of a world. In a game that has played
+on it is 5 cm wider on every side than in one that has just loaded one. So a bullet
+that passed within those 5 cm of a falling battery hit it in one game and flew by in
+another, and the games parted.
+
+`rust/patches/src/battery_box.toml` binds the start of the bullets' tick
+(`bullet_manager.tick`, 0x321D10). In a step in which bullets move, the box of every
+battery in the world is brought up to date there, with the game's own function
+(0x750F0). Each game's box then holds the whole battery, however wide it is, and only
+the battery decides.
+
+Bullets at a falling battery can end otherwise than before, so
+`simulation_changes.tsv` has a row. Checked: `tools/check battery-box` (Unicorn: the
+start of the bullets' tick in the original and the build). See
+[the note](../docs/notes/client_patch.md#3161-a-bullet-at-a-falling-battery-patch-604).

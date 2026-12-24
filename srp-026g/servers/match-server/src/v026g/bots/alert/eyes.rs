@@ -3,17 +3,73 @@
 
 use std::time::Duration;
 
-use mission::words::Alert;
+use mission::words::{Alert, Bracket};
 
-use super::super::tuning::{EyesTuning, Metres, Positive};
+use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
 
-/// The numbers that an author may give a kind of man.
+/// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
+/// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ManSkill {
+    pub(crate) bracket: SkillBracket,
+    pub(crate) dialled: bool,
+}
+
+/// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Kind {
     /// How far he sees straight ahead; none: as far as any man.
     pub(crate) ahead_m: Option<Metres>,
     /// A factor on every time he needs to be sure.
     pub(crate) notice: Positive,
+    /// His group is on guard from the beginning.
+    pub(crate) starts_wary: bool,
+    /// How well he fights; none: as the bots of his side.
+    pub(crate) skill: Option<ManSkill>,
+    /// How long a turn takes him while he is calm, seconds; none: as any man.
+    pub(crate) calm_turn_s: Option<Positive>,
+}
+
+impl Kind {
+    /// One of whom nothing is said.
+    pub(crate) const ANY_MAN: Self =
+        Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
+
+    /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
+    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Result<Self, String> {
+        let ahead_m = sight_m.map(|metres| Metres::try_from(metres as f32)).transpose();
+        let notice = notice.map(|factor| Positive::try_from(factor as f32)).transpose();
+        Ok(Self {
+            ahead_m: ahead_m.map_err(|why| format!("how far he sees: {why}"))?,
+            notice: notice.map_err(|why| format!("notice: {why}"))?.unwrap_or(Self::ANY_MAN.notice),
+            starts_wary,
+            ..Self::ANY_MAN
+        })
+    }
+
+    /// He fights in `bracket`; `dialled`: the mission's dial moves him inside it.
+    pub(crate) fn fighting_in(mut self, bracket: Bracket, dialled: bool) -> Self {
+        let bracket = match bracket {
+            Bracket::Low => SkillBracket::Low,
+            Bracket::Mid => SkillBracket::Mid,
+            Bracket::High => SkillBracket::High,
+        };
+        self.skill = Some(ManSkill { bracket, dialled });
+        self
+    }
+
+    /// A turn takes him `seconds` while he is calm; an error as for [`Self::said`].
+    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Result<Self, String> {
+        let turn = seconds.map(|seconds| Positive::try_from(seconds as f32)).transpose();
+        self.calm_turn_s = turn.map_err(|why| format!("a calm turn: {why}"))?;
+        Ok(self)
+    }
+}
+
+impl Default for Kind {
+    fn default() -> Self {
+        Self::ANY_MAN
+    }
 }
 
 /// How somebody is to be seen: his stance, and what he does in it.
@@ -83,7 +139,6 @@ impl Eyes {
 mod tests {
     use super::*;
 
-    const ANY_MAN: Kind = Kind { ahead_m: None, notice: Positive::of(1.0) };
     const NORMAL: Positive = Positive::of(1.0);
 
     const fn figure(stance: Stance, act: Act) -> Figure {
@@ -101,7 +156,7 @@ mod tests {
 
     #[test]
     fn a_calm_man_is_sure_as_the_design_has_it() {
-        let calm = eyes(Alert::Calm, &ANY_MAN, NORMAL);
+        let calm = eyes(Alert::Calm, &Kind::ANY_MAN, NORMAL);
         // How far off he is, and how far the man sees in that direction: 70 m ahead, 40 m at 30 degrees and 20 m at 50.
         for (away_m, sees_m, walking, creeping, crouching) in [
             (5.0, 70.0, 5.0, 7.0, 11.0),
@@ -123,15 +178,15 @@ mod tests {
     #[test]
     fn what_shows_more_and_a_man_who_is_uneasy_take_less_time() {
         let upright = |act| figure(Stance::Upright, act);
-        let calm = eyes(Alert::Calm, &ANY_MAN, NORMAL);
+        let calm = eyes(Alert::Calm, &Kind::ANY_MAN, NORMAL);
         assert_eq!([Act::Fires, Act::Sprints, Act::Walks, Act::KeepsStill].map(|act| tenths(&calm, 1.0, upright(act))), [11.0, 18.0, 35.0, 53.0]);
-        let careless = Kind { notice: Positive::of(2.0), ..ANY_MAN };
+        let careless = Kind { notice: Positive::of(2.0), ..Kind::ANY_MAN };
         for (level, kind, notice, time) in [
-            (Alert::Suspicious, ANY_MAN, 1.0, 21.0),
-            (Alert::Looking, ANY_MAN, 1.0, 21.0),
-            (Alert::Wary, ANY_MAN, 1.0, 18.0),
+            (Alert::Suspicious, Kind::ANY_MAN, 1.0, 21.0),
+            (Alert::Looking, Kind::ANY_MAN, 1.0, 21.0),
+            (Alert::Wary, Kind::ANY_MAN, 1.0, 18.0),
             (Alert::Calm, careless, 1.0, 70.0),
-            (Alert::Calm, ANY_MAN, 0.75, 26.0),
+            (Alert::Calm, Kind::ANY_MAN, 0.75, 26.0),
         ] {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
@@ -140,12 +195,12 @@ mod tests {
 
     #[test]
     fn unease_and_a_lookouts_eyes_reach_farther_each_in_its_own_direction() {
-        let lookout = Kind { ahead_m: Some(Metres::of(90.0)), ..ANY_MAN };
+        let lookout = Kind { ahead_m: Some(Metres::of(90.0)), ..Kind::ANY_MAN };
         let reach = |level, kind| Eyes::of(level, &kind, NORMAL, &EyesTuning::default()).map(|eyes| (eyes.ahead_m.get(), eyes.edge_m.get()));
-        assert_eq!(reach(Alert::Calm, ANY_MAN), Some((70.0, 15.0)));
+        assert_eq!(reach(Alert::Calm, Kind::ANY_MAN), Some((70.0, 15.0)));
         assert_eq!(reach(Alert::Calm, lookout), Some((90.0, 15.0)));
         for level in [Alert::Wary, Alert::Suspicious, Alert::Looking] {
-            assert_eq!(reach(level, ANY_MAN), Some((70.0, 25.0)), "{level:?}");
+            assert_eq!(reach(level, Kind::ANY_MAN), Some((70.0, 25.0)), "{level:?}");
         }
         assert_eq!([Alert::Searching, Alert::Fighting].map(|level| reach(level, lookout)), [None; 2]);
     }

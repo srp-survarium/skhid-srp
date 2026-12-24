@@ -11,7 +11,9 @@ const REACH: f64 = 1.8;
 const NEAR: f64 = 0.4;
 /// A point lies on a floor, which would stand in the way itself. So the clear line goes to a place so many metres over it.
 const OVER_A_POINT: f64 = 0.3;
-/// The parts of a man, by their heights over his feet: together he is looked at from his shins to his head.
+/// The parts of a man, by their heights over his feet: together he is looked at from his shins to his head. With [`NEAR`]
+/// round each they leave no gap between them; whether any bit of him can be seen is another question
+/// ([`super::super::unseen`]).
 const PARTS: [f64; 4] = [0.4, 0.8, 1.2, 1.6];
 
 #[derive(Clone, Copy, Debug)]

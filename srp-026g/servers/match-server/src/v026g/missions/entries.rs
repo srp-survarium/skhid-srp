@@ -27,6 +27,8 @@ pub struct Field<'a> {
 /// Where somebody may come in besides the points where he is wanted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ways {
+    /// Nowhere: he takes the first of those points that lets him in.
+    AsNamed,
     Entries,
     AnyPoint,
 }
@@ -42,12 +44,17 @@ impl Field<'_> {
         is_taken: &dyn Fn(&Name) -> bool,
     ) -> Option<&Name> {
         let points = &self.map.points;
+        let is_open = |(name, point): &(&Name, &Point)| !is_taken(name) && self.is_unseen(point);
+        if ways == Ways::AsNamed {
+            let mut named = wanted.iter().filter_map(|name| points.get_key_value(name));
+            return named.find(is_open).map(|(name, _)| name);
+        }
         let goals: Vec<Position> = match wanted {
             [] => self.players.clone(),
             _ => wanted.iter().map(|name| points[name].position).collect(),
         };
         let away = |point: &Point| {
-            let ways = goals.iter().map(|&goal| distance(point.position, goal));
+            let ways = goals.iter().map(|&goal| point.position.distance(goal));
             ways.fold(f64::INFINITY, f64::min)
         };
         let is_way = |point: &Point| ways == Ways::AnyPoint || point.entry.is_some();
@@ -56,24 +63,16 @@ impl Field<'_> {
         let mut places: Vec<(&Name, &Point)> = places.collect();
         places.sort_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
         let mut places = places.into_iter();
-        places
-            .find(|(name, point)| !is_taken(name) && self.is_unseen(point))
-            .map(|(name, _)| name)
+        places.find(is_open).map(|(name, _)| name)
     }
 
     fn is_unseen(&self, point: &Point) -> bool {
         let own = point.entry.and_then(|entry| entry.min_distance);
         let far_enough = own.map_or(FAR_ENOUGH, |metres| metres.0);
         self.players.iter().all(|&player| {
-            distance(player, point.position) >= far_enough && !(self.sees)(player, point.position)
+            player.distance(point.position) >= far_enough && !(self.sees)(player, point.position)
         })
     }
-}
-
-/// In metres, with the height counted.
-pub fn distance(from: Position, to: Position) -> f64 {
-    let level = (to.x - from.x).hypot(to.z - from.z);
-    level.hypot(to.y - from.y)
 }
 
 #[cfg(test)]
@@ -108,7 +107,7 @@ mod tests {
         let cellar = Entry {
             min_distance: Some(Metres(12.0)),
         };
-        let mut map = mission_content::kept_mission().map;
+        let mut map = mission::kept_mission().map;
         map.points = [
             (name("gate"), point(0.0, None)),
             (name("barn"), point(40.0, Some(any))),
@@ -177,6 +176,26 @@ mod tests {
         assert_eq!(wanted(NOWHERE).as_deref(), Some("gate"));
         assert_eq!(wanted(0.0..=10.0).as_deref(), Some("mill"));
         assert_eq!(wanted(100.0..=100.0).as_deref(), Some("gate"));
+    }
+
+    /// The mill is named first and is the farther one from the player. The barn is an entry that nobody named.
+    #[test]
+    fn a_man_who_may_come_only_as_named_takes_the_first_point_that_lets_him_in() {
+        let map = road();
+        let named = ["mill", "gate"].map(name);
+        let comes_in = |players: &[f64], in_sight: RangeInclusive<f64>| {
+            let field = Field {
+                map: &map,
+                players: players.iter().copied().map(at).collect(),
+                sees: &|_, man| in_sight.contains(&man.x),
+                men: Vec::new(),
+            };
+            let entry = field.entry_for(&named, Ways::AsNamed, &|_| false);
+            entry.map(Name::to_string)
+        };
+        assert_eq!(comes_in(&[-60.0], NOWHERE).as_deref(), Some("mill"));
+        assert_eq!(comes_in(&[-60.0], 100.0..=100.0).as_deref(), Some("gate"));
+        assert_eq!(comes_in(&[-60.0, 90.0], 0.0..=0.0), None, "the barn is free");
     }
 
     #[test]

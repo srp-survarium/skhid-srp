@@ -11,7 +11,7 @@ mod tests;
 
 pub use naming::Naming;
 pub(crate) use seen::{Found, Seen};
-pub(crate) use stands::Stands;
+pub(crate) use stands::{IfDead, Stands};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;

@@ -44,6 +44,8 @@ pub(super) enum Stage {
     Apart,
     /// The queue behind a teammate.
     Queue,
+    /// A calm man's straight walk, and the key let go for his stop.
+    Calm,
     /// The lip guard's swap or brake.
     LipGuard,
     /// The own-trap guard.
@@ -76,6 +78,7 @@ impl Stage {
         Stage::SideStep,
         Stage::Apart,
         Stage::Queue,
+        Stage::Calm,
         Stage::LipGuard,
         Stage::OwnTrap,
         Stage::Stance,
@@ -96,6 +99,7 @@ impl Stage {
             Stage::SideStep => "side step",
             Stage::Apart => "apart",
             Stage::Queue => "queue",
+            Stage::Calm => "calm",
             Stage::LipGuard => "lip guard",
             Stage::OwnTrap => "own trap",
             Stage::Stance => "stance",

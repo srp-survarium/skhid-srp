@@ -7,8 +7,12 @@
 pub mod cast;
 pub mod condition;
 mod drawn;
+mod for_match;
 mod hash;
 mod head;
+#[cfg(any(test, feature = "test-support"))]
+mod kept;
+mod language;
 pub mod map;
 pub mod motions;
 mod name;
@@ -19,14 +23,20 @@ pub mod story;
 mod subject;
 pub mod talk;
 pub mod text;
+pub mod things;
 pub mod trial;
 mod units;
+mod waves;
 pub mod words;
 
 pub use cast::Cast;
 pub use drawn::{Drawn, NotDrawn};
+pub use for_match::{ForMatch, NotOffered};
 pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
+#[cfg(any(test, feature = "test-support"))]
+pub use kept::{KEPT_MISSION, kept_mission};
+pub use language::Language;
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
@@ -49,8 +59,12 @@ pub struct Mission {
     pub shared: Shared,
     pub map: Map,
     pub cast: Cast,
+    pub traps: BTreeMap<Name, things::Trap>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     pub talks: BTreeMap<Name, talk::Talk>,
     pub trials: BTreeMap<Name, trial::Trial>,
+    /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
+    /// tables. One that is not here is read in English.
+    pub translations: BTreeMap<Language, BTreeMap<String, Text>>,
 }

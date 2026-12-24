@@ -7,6 +7,7 @@ mod scope_bots;
 
 use std::sync::Arc;
 
+use super::alert::ManSkill;
 use super::cheats::CheatClock;
 use super::commander::{CommanderClock, Wake};
 use super::features::SideFeatures;
@@ -92,7 +93,7 @@ impl SideState {
             trap_lanes: _,
             // The caller's: whether the side opens again is the match's to say.
             clock: _,
-            features: SideFeatures { lanes, threat, traps: _ },
+            features: SideFeatures { alert: _, lanes, threat, traps: _ },
             suspended,
         } = self;
         knowledge.round_began();
@@ -137,6 +138,11 @@ impl CrewState {
     /// The skill of a life of its bots that begins now: the dial's with the score's part.
     pub(super) fn life_skill(&self) -> LifeSkill {
         self.dial.life(self.by_score.part())
+    }
+
+    /// The same for one of them, who has `own` skill if a mission gave him one.
+    pub(super) fn life_skill_of(&self, own: Option<ManSkill>) -> LifeSkill {
+        own.map_or_else(|| self.life_skill(), |own| own.life(&self.tuning.skill, &self.dial))
     }
 }
 

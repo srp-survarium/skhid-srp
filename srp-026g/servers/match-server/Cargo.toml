@@ -85,9 +85,10 @@ ffa-spawn = { path = "../../crates/ffa-spawn", features = ["model"] }
 # [CPU hot paths] mapdata's items by their tokens, for the copy guard of the bots' runtime copies of mapdata's search
 # (`bots::tests::hot_paths::hot_copies_follow_their_originals`).
 mapdata-srchash = { path = "../../crates/mapdata-srchash" }
-# Compiled missions of no real people and places: `mission_content::kept_mission`, and those of the story's tests, compiled
-# from texts as an author writes them (`v026g::missions::meadow`).
-mission-content = { workspace = true, features = ["test-support"] }
+# A compiled mission of no real people and places (`mission::kept_mission`).
+mission = { workspace = true, features = ["test-support"] }
+# The missions of the story's tests, compiled from texts as an author writes them (`v026g::missions::meadow`).
+mission-content = { workspace = true }
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
 # A patched copy of the game data (`GameData::laid_over`, `weapons::fixtures`) for the

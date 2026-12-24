@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use mission::cast::Man;
-use mission::{Drawn, Humans, Mission};
+use mission::{Drawn, ForMatch, Humans, Mission};
 use mission_rule::Side;
 use srp_validate::Team;
 use udp_transport::relay::{Peer, Route};
@@ -40,7 +40,7 @@ use survarium::v026g::match_msgs::static_info::{
     self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
-use super::missions::{Missions, OnMap};
+use super::missions::{Missions, Unfit, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -197,6 +197,10 @@ pub enum CreateError {
     },
     /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
     NoMission(maps::MapId),
+    /// A mission that offers no level to play it at.
+    NoLevel,
+    /// A mission whose tables, as it was drawn for the match, its games cannot have.
+    Unfit(Unfit),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -225,6 +229,8 @@ impl std::fmt::Display for CreateError {
                 "the mission's roster is not {least} to {most} players on team 0 and behind them its {people} people, each on his side"
             ),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
+            Self::NoLevel => f.write_str("the mission offers no level"),
+            Self::Unfit(why) => write!(f, "the mission cannot be played: {why}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -470,6 +476,13 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
+/// The mission with the men of a match of this roster.
+fn for_match(mission: &Mission, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+    let players = roster.iter().filter(|player| !player.driven).count();
+    let players = u8::try_from(players).expect("a match has fewer places than a byte can tell");
+    mission.for_players(players).ok_or(CreateError::NoLevel)
+}
+
 /// Refuses a roster that is not the mission's: as many players as it is for, on team 0, and behind them a body of the
 /// server's for each of its people, in their order ([`mission::Cast::men`]) and on his side.
 fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), CreateError> {
@@ -485,6 +498,12 @@ fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), Crea
     complete.then_some(()).ok_or(CreateError::MissionRoster { humans, people: men.len() })
 }
 
+/// The places of this roster at which the server's own bodies are.
+fn driven_places(players: &[MatchPlayer]) -> mission_rule::Places {
+    let places = (0..).map_while(mission_rule::Place::new).zip(players);
+    places.filter(|(_, player)| player.driven).map(|(place, _)| place).collect()
+}
+
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
 /// [`pool_race_tier`]).
@@ -494,7 +513,7 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
 }
 
 /// The mission as the match with this id plays it.
-fn drawn_for(match_id: u32, mission: Mission) -> Drawn {
+fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
     let mut below = draws(match_id);
     mission.draw(&mut |all| below(all as usize) as i64)
 }
@@ -884,19 +903,20 @@ impl MatchRegistry {
         let map = played.map();
         // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
         // A mission: one the server has for the map.
-        let (range, mission, beyond) = match setup.kind {
+        let (range, mission) = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None, map.beyond_mode())
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None)
             }
             MatchKind::Mission => {
-                let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                mission_roster(&setup.players, mission)?;
-                (None, Some(Mission::clone(mission)), static_info::Kind::Mission(tables.clone()))
+                let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
+                let mission = for_match(mission, &setup.players)?;
+                mission_roster(&setup.players, &mission)?;
+                (None, Some(mission))
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None, map.beyond_mode()),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -970,6 +990,14 @@ impl MatchRegistry {
                 match_id
             }
         };
+        let mission = mission.map(|mission| Arc::new(drawn_for(match_id, mission)));
+        let beyond = match &mission {
+            Some(mission) => {
+                let tables = tables_of(mission).map_err(CreateError::Unfit)?;
+                static_info::Kind::Mission(Arc::new(tables.of_bodies(driven_places(&setup.players))))
+            }
+            None => map.beyond_mode(),
+        };
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
@@ -1039,7 +1067,7 @@ impl MatchRegistry {
                 equipment,
                 range,
                 beyond,
-                mission: mission.map(|mission| Arc::new(drawn_for(match_id, mission))),
+                mission,
             }),
         );
         let count = |which: fn(&Place) -> bool| {

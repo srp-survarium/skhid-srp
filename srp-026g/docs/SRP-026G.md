@@ -213,7 +213,7 @@ that rule is mended when the accounts load, and never plays.
 | `SRP_MATCH_MODES` | `2,3,4,5,8,12,6,21,13` | Lobby mode numbers. 6 is Blackout and 21 is [Faction Wars](notes/faction-wars.md). Each needs its own maps. |
 | `SRP_MATCH_MAPS` | every playable map of those modes | `maps_dict` ids, e.g. `117` (Team Deathmatch on level_01) for a first test: a room's pool by default, and what a clan team's match is drawn from |
 | `SRP_ROOMS_EXTRA_MAPS` | none | Playable `maps_dict` ids a room's maker may add to its pool besides `SRP_MATCH_MAPS` (the experimental maps) |
-| `SRP_MISSIONS` | none | A folder of compiled missions against bots (`srp-missions check --out`, `.json`), one for a map at most: a room with a PIN and bots may be made on their maps and plays them. A folder with a fault stops the start. For trials on a local server |
+| `SRP_MISSIONS` | none | A folder of compiled missions against bots (`srp-missions check --out`, `.json`), one for a map at most: a room with a PIN and bots may be made on their maps and plays them. A folder with a fault stops the start, and so does a mission that asks for something the server has nobody for yet, or whose map has no built files (`SRP_MAPDATA_DIR`). For trials on a local server |
 | `SRP_TEST_ROOM` | none | Testing only: a room that makes, fills and starts itself (`docs/notes/test_room.md`). Only a build with the cargo feature `client-test` has it; any other does not start with it set |
 | `SRP_LOBBY_LINK_TIMEOUT_SECONDS` | 30 | A client silent this long loses its lobby link: offline for its friends (its room keeps its place while its session waits) |
 | `SRP_LOBBY_MATCH_LINK_TIMEOUT_SECONDS` | 120 | The same for a player in a match that runs (its level may be loading); never less than the one above |

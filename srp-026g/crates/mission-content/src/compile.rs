@@ -6,11 +6,10 @@ mod tests;
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
-use crate::{Fault, GameData, Unfit, cast, map, rules, shared, story, talk, trial};
+use crate::{GameData, cast, map, rules, shared, story, talk, things, translations, trial};
 
 /// The kinds of file whose lines are not compiled yet.
-const NOT_YET: [&str; 6] = [
-    "things",
+const NOT_YET: [&str; 5] = [
     "remarks",
     "chapter-file",
     "track-file",
@@ -26,29 +25,25 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         return Err(breaches);
     }
     let mut definitions = sources.definitions();
-    let mission = Mission {
+    let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
         shared: shared::read(&mut definitions),
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),
+        traps: things::traps(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions),
         talks: talk::read(&mut definitions),
         trials: trial::read(&mut definitions),
+        translations: translations::read(&mut definitions),
     };
+    mission.number_waves();
     for block in NOT_YET {
         definitions.files(block, |reader, lines| {
             for line in lines.every().filter(|line| line.word() != "format") {
                 reader.not_yet(line);
             }
-        });
-    }
-    for table in sources.tables() {
-        let form = Unfit::NotYet(format!("table {}", table.name));
-        definitions.fault(FileFault {
-            file: table.path.clone(),
-            fault: Fault::new(1, form),
         });
     }
     definitions.finish()?;

@@ -20,9 +20,10 @@ event | built | enter | point | who:who! | Somebody comes | lasting
 event | built | left | - | | It is over | moment
 reading | built | near | point point | metres | How far
 enum | built | pace | calm ~run | How fast
-column | built | text | english | text | The line
+column | built | text | english | text! | The line
 count | herd | once | point
 count | herd,tent | at-most-once | wait
+column | built | text | note | string | Who speaks
 ";
 
 /// The rows of `SMALL` with `old` replaced by `new` that do not read.
@@ -120,7 +121,14 @@ fn a_row_reads_into_its_form() {
         .map(|word| (word.word, word.state))
         .collect();
     assert_eq!(words, [("calm", State::Built), ("run", later)]);
-    assert_eq!(lists.tables["text"][0].kind, Kind::Text { most: None });
+    let [english, note] = lists.row("text").named.as_slice() else {
+        panic!("the table has two columns");
+    };
+    assert_eq!(
+        (&english.kind, english.need),
+        (&Kind::Text { most: None }, Need::One)
+    );
+    assert_eq!((&note.kind, note.need), (&Kind::Quoted, Need::AtMostOne));
 }
 
 #[test]
@@ -145,9 +153,9 @@ fn the_lists_know_the_kind_of_every_value() {
         &herd,
         ["\"condition\""].as_slice(),
         &wait,
+        &["\"text\"", "\"string\""],
         &on_enter,
         &near,
-        &["\"text\""],
     ];
     assert_eq!(kinds, expected.concat());
 }
@@ -239,8 +247,8 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
         ),
         (
             "x:number[-5..]",
-            "x:names(@pace)",
-            "10: 'names(@pace)' is no type",
+            "x:names(int)",
+            "10: 'names(int)' is no type",
         ),
         ("x:number[-5..]", "x:number!", "10: a value has no sign '!'"),
         ("if:cond", "if:cond?", "13: a named value has no sign '?'"),
@@ -334,9 +342,15 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
         bad("member | later | enum pace run", unused),
         ["schema.txt:8: no proposed form is called 'enum pace walk'"]
     );
-    let lonely = "column | built | text | english | text | The line\ncolumn | built | tex | english | text | The line";
+    let column = "column | built | text | english | text! | The line";
+    let lonely = format!("{column}\n{}", column.replace("text | e", "tex | e"));
     assert_eq!(
-        bad("column | built | text | english | text | The line", lonely),
+        bad(column, &lonely),
         ["schema.txt:20: nothing uses the table 'tex'"]
+    );
+    let herd = format!("{column}\n{}", column.replace("text | e", "herd | e"));
+    assert_eq!(
+        bad(column, &herd),
+        ["schema.txt:20: a block is called 'herd', like this table"]
     );
 }

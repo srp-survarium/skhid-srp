@@ -74,7 +74,8 @@ use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact,
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::missions;
-use crate::v026g::range_targets::{self, RangeTargets, Shown};
+use crate::v026g::range_targets::RangeTargets;
+use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
@@ -420,6 +421,11 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
+            if let Some(mission) = &formed.mission
+                && let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times))
+            {
+                log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+            }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
             walkers.bots.set_throws(throws);
@@ -963,7 +969,7 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
             None => Shown::Unseen,
             Some(motion) if !motion.alive => Shown::Dead,
             Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
-                Shown::Alive(range_targets::Body {
+                Shown::Alive(Body {
                     feet: body.feet(),
                     yaw: motion.rotation_y,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
@@ -1071,7 +1077,8 @@ impl Game {
     }
 
     /// A human's input as relayed, which reached the server `late_ms` after
-    /// its tick: the bots hear it and track the body.
+    /// its tick: the bots hear it and track the body, and a mission's story
+    /// learns of the use key.
     pub(super) fn observe_input(
         &mut self,
         index: usize,
@@ -1081,6 +1088,9 @@ impl Game {
     ) {
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.input(index, time, late_ms, input);
+        }
+        if let Some(story) = self.story.as_mut() {
+            story.use_key(index, time, input.actions & drive::key::USE != 0);
         }
     }
 
@@ -1628,6 +1638,7 @@ impl Game {
         let entry_now = now + started.elapsed();
         if may_enter {
             self.let_people_in(entry_now);
+            self.tell_who_is_calm(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

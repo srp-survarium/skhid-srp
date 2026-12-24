@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use mission::cast::People;
-use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
+use mission::{KEPT_MISSION, Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
-use crate::{FileFault, cast, compile, map, shared, story, talk, trial};
+use crate::{FileFault, cast, compile, map, shared, story, talk, things, translations, trial};
 
 /// The small mission without what cannot be compiled yet.
 fn texts() -> Texts {
@@ -114,45 +114,52 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     }
 }
 
-#[test]
-fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
-    let mut texts = texts();
-    for path in [
-        "first/text/uk.tsv",
-        "shared/barks.tsv",
-        "first_steps/text/uk.tsv",
-    ] {
-        texts.insert(path.to_owned(), "any row\n".to_owned());
-    }
-    let told = [
-        "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
-        "shared/barks.tsv:1: 'table barks' cannot be compiled yet: nothing plays it",
-    ];
-    assert_eq!(compiled(&texts), Err(told.map(str::to_owned).to_vec()));
-}
-
 /// A mission with everything that can be compiled, out of the files that the readers' own tests read.
 fn full_texts() -> Texts {
     let mut texts = files();
-    texts.remove("first/things.kdl");
     // A site and a group do not share a name, and an answer needs a question that nobody can ask yet.
     let cast = cast::tests::CAST.replace("meadow_herd", "barn");
+    // Nobody of his group can come to hold a post: they walk a patrol.
+    let cast = cast.replace(" prefers=door", "");
     // What asks for a name in few places asks for one here.
     let weaver = "        starts at=bridge\n    }";
     let cast = cast.replace(
         weaver,
         &format!("        needed if-dead=crossing\n{weaver}"),
     );
+    // The brief has a row about the pay.
+    let offered = "    difficulties normal\n";
+    let pays = format!("{offered}    pay bonus=500\n");
+    let head = texts["first/mission.kdl"].replace(offered, &pays);
     let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
+    // Profiles for the template group's mix: those of the friends would be refused for hostile people.
+    let cast = cast.replace(
+        "profile=man name=villager share=2",
+        "profile=raider name=villager share=2",
+    );
+    let cast = cast.replace(
+        "profile=guide name=villager share=1",
+        "profile=scout name=villager share=1",
+    );
+    let entered = "    on entered {\n";
+    let wave = format!(
+        "{entered}        wave raiders count=4 per-player=1 from=\"bridge tree_1\" timing=now {{\n            order {{\n                stay at=bridge\n            }}\n        }}\n"
+    );
+    let stage = story::tests::STAGE.replace(entered, &wave);
+    let profiles = format!(
+        "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
+        shared::tests::PROFILES
+    );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
         ("shared/props.kdl", shared::tests::PROPS),
         ("shared/looks.kdl", shared::tests::LOOKS),
-        ("shared/profiles.kdl", shared::tests::PROFILES),
+        ("shared/profiles.kdl", &profiles),
         ("shared/difficulty.kdl", shared::tests::DIFFICULTIES),
         ("shared/pastimes.kdl", shared::tests::PASTIMES),
+        ("shared/barks.tsv", shared::tests::BARKS),
         ("shared/motions.kdl", shared::tests::MOTIONS),
         ("maps/meadow/points.kdl", map::tests::POINTS),
         ("maps/meadow/cameras.kdl", map::tests::CAMERAS),
@@ -160,22 +167,36 @@ fn full_texts() -> Texts {
         ("maps/meadow/areas.kdl", map::tests::AREAS),
         ("maps/meadow/routes.kdl", map::tests::ROUTES),
         ("maps/meadow/sites.kdl", &sites),
+        ("first/mission.kdl", &head),
         ("first/cast.kdl", &cast),
+        ("first/things.kdl", things::tests::THINGS),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
-        ("first/stages/crossing.kdl", story::tests::STAGE),
+        ("first/stages/crossing.kdl", &stage),
         ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
+        ("first/text/de.tsv", translations::tests::TABLE),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
 }
 
+#[test]
+fn a_mission_may_ask_for_more_men_by_its_level_and_its_players() {
+    let mut texts = full_texts();
+    assert!(texts["shared/difficulty.kdl"].contains("count=1.5"));
+    let head = texts.get_mut("first/mission.kdl").unwrap();
+    *head = head.replace("difficulties normal", "difficulties normal hard");
+    let cast = texts.get_mut("first/cast.kdl").unwrap();
+    assert_eq!(cast.matches("characters 2").count(), 1);
+    *cast = cast.replace("characters 2", "characters 2 per-player=1");
+    assert!(compiled(&texts).is_ok());
+}
+
 /// The kept file changes with what a mission is compiled into. `SRP_WRITE_GOLDEN=<that file>` writes it anew.
 #[test]
 fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
-    const KEPT: &str = include_str!("first.json");
-    let kept = Mission::load(KEPT);
+    let kept = Mission::load(KEPT_MISSION);
     assert!(
         matches!(kept, Ok(_) | Err(Unloadable::OtherForm(_))),
         "a mission is saved in another way than before: raise FORM in the crate `mission`, then write the kept file anew ({kept:?})"
@@ -185,7 +206,10 @@ fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
     if let Some(path) = std::env::var_os("SRP_WRITE_GOLDEN") {
         std::fs::write(path, &saved).unwrap();
     }
-    assert_eq!(saved, KEPT, "write the kept file anew if this is meant");
+    assert_eq!(
+        saved, KEPT_MISSION,
+        "write the kept file anew if this is meant"
+    );
     assert_eq!(Mission::load(&saved), Ok(mission));
 }
 
@@ -286,6 +310,7 @@ fn an_alias_becomes_what_the_drawn_option_names() {
     let name = |word: &str| Name::new(word).unwrap();
     let mission = compiled(&texts()).unwrap();
     let mission = Mission::load(&mission.save()).unwrap();
+    let mission = mission.for_match(&name("normal"), 1).unwrap();
     for (option, point) in [("left", "bridge"), ("right", "tree_1")] {
         let drawn = BTreeMap::from([(name("way"), name(option))]);
         let mission = mission.clone().drawn(&drawn).unwrap();

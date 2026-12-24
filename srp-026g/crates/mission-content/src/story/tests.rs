@@ -326,6 +326,22 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             "attack target=humans",
             vec![(16, "attack")],
         ),
+        // Left out, too, the timing is paced, and that needs the director.
+        (
+            "        win\n",
+            "        wave villagers count=2 from=\"bridge\"\n",
+            vec![(24, "wave timing=paced")],
+        ),
+        (
+            "        win\n",
+            "        wave villagers count=2 from=\"bridge\" timing=paced\n",
+            vec![(24, "wave timing=paced")],
+        ),
+        (
+            "        win\n",
+            "        wave villagers count=2 from=\"bridge\" timing=now times=3 every=\"5 10\"\n",
+            vec![(24, "wave times="), (24, "wave every=")],
+        ),
         (
             "hold=2",
             "calm=#true hold=2 motion=mend",
@@ -364,6 +380,59 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             .collect();
         assert_eq!(compiled(&texts, super::stages), Err(expected), "{new}");
     }
+}
+
+#[test]
+fn a_use_of_a_crate_waits_for_whoever_sees_the_ammunition() {
+    let mut texts = texts();
+    let points = texts.get_mut("maps/meadow/points.kdl").unwrap();
+    points.push_str("crate box at=bridge\n");
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let used = "on use=baker hold=2 {";
+    assert_eq!(stage.matches(used).count(), 1);
+    *stage = stage.replace(used, "on use=box {");
+    let told =
+        "first/stages/crossing.kdl:23: 'on use=<crate>' cannot be compiled yet: nothing plays it";
+    assert_eq!(compiled(&texts, super::stages), Err(vec![told.to_owned()]));
+}
+
+#[test]
+fn a_wave_has_its_entries_its_times_and_its_order() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let wave = "wave villagers count=3 per-player=0.5 from=\"bridge tree_1\" timing=now after=4 wait-at-most=60 entry-wait=10 {\n            order {\n                stay at=bridge\n            }\n        }\n        wave villagers count=1 from=\"bridge\" timing=now";
+    assert_eq!(stage.matches("        win\n").count(), 1);
+    *stage = stage.replace("        win\n", &format!("        {wave}\n"));
+    let stages = compiled(&texts, super::stages).unwrap();
+    let waves: Vec<_> = stages[&name("crossing")]
+        .rules
+        .iter()
+        .flat_map(|rule| &rule.steps)
+        .filter(|step| matches!(step, Step::Deed(Deed::Wave { .. })))
+        .collect();
+    let came = |from: &[&str], after, entry_wait, order, count, per_player| {
+        Step::Deed(Deed::Wave {
+            wave: 0,
+            group: name("villagers"),
+            from: from.iter().map(|word| name(word)).collect(),
+            after,
+            entry_wait: Seconds(entry_wait),
+            order,
+            count,
+            per_player,
+        })
+    };
+    let first = came(
+        &["bridge", "tree_1"],
+        Some(Seconds(4.0)),
+        10.0,
+        Some(Order::Stay(name("bridge"))),
+        3,
+        Some(0.5),
+    );
+    // Without `entry-wait=` it waits 20 s for an entry of its own.
+    let second = came(&["bridge"], None, 20.0, None, 1, None);
+    assert_eq!(waves, [&first, &second]);
 }
 
 #[test]

@@ -726,6 +726,11 @@ impl TeamKnowledge {
         self.telling.reach(word, from)
     }
 
+    /// Whether all its bots know at once that a foe died, wherever it was.
+    pub(super) fn reads_of_deaths(&self) -> bool {
+        self.reach(Word::FoeDown, Vec3::ZERO) == Reach::Scope
+    }
+
     /// A bot of the team at `from` sensed something: the teammates it
     /// reaches know it after `delay_ms`. Only first-hand senses are called
     /// out.
@@ -733,12 +738,12 @@ impl TeamKnowledge {
         if !matches!(percept.source, Source::Seen | Source::Heard) {
             return;
         }
-        self.calls.callouts.push(Callout {
-            at: percept.time + delay_ms,
-            percept: Percept { source: Source::Told { by }, ..*percept },
-            reach: self.reach(Word::Callout, from),
-            taken: 0,
-        });
+        let reach = self.reach(Word::Callout, from);
+        if reach == Reach::Nobody {
+            return;
+        }
+        let percept = Percept { source: Source::Told { by }, ..*percept };
+        self.calls.callouts.push(Callout { at: percept.time + delay_ms, percept, reach, taken: 0 });
     }
 
     /// A bot of the team was hit from out of its sight: the teammates it
@@ -1118,8 +1123,10 @@ impl TeamKnowledge {
             .filter(|l| l.time + 2_000 >= now)
             .max_by_key(|l| l.time)
             .map(|l| l.at);
-        for p in view.places.iter().filter(|p| p.present && human(p.place)) {
-            self.enemies.humans.shown_kills(p.place, p.kills, death, now);
+        if self.reads_of_deaths() {
+            for p in view.places.iter().filter(|p| p.present && human(p.place)) {
+                self.enemies.humans.shown_kills(p.place, p.kills, death, now);
+            }
         }
     }
 

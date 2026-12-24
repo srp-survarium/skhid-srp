@@ -19,13 +19,12 @@ impl CommanderPass<'_> {
         };
         // [fix-team `threat.support_attackers`] With the support on, every enemy attacking a mate is a fight of its own.
         let attackers = tuning.threat.support_attackers.filter(|_| support.is_some());
-        // The team's bots in a fight now (their reflex targets): their mates answer them (play 21's cover).
+        // The team's bots in a fight now (their reflex targets): their mates answer them (play 21's cover), if they know of it.
+        let who_told = || self.bots.iter().filter(|b| b.features.alert.has_told());
         let fighting = if support.is_some() {
             let targets: Vec<(Place, Place)> = match attackers {
                 Some(rule) => {
-                    let mut all: Vec<(Place, group::Attacker)> = self
-                        .bots
-                        .iter()
+                    let mut all: Vec<(Place, group::Attacker)> = who_told()
                         .filter_map(|b| view.place(b.place).filter(|p| p.alive).map(|me| (b, me)))
                         .flat_map(|(b, me)| {
                             let window_ms = (rule.window_s.get() * 1000.0) as u32;
@@ -33,7 +32,7 @@ impl CommanderPass<'_> {
                                 me,
                                 b.reflex.target(),
                                 b.reflex.last_hit(),
-                                b.memory.tracks(),
+                                b.told(),
                                 view,
                                 group::Senses { now, window_ms, view_deg: tuning.sense.view_deg, aim_deg: tuning.aim.combat.hit_match_deg },
                             )
@@ -45,9 +44,7 @@ impl CommanderPass<'_> {
                     all.sort_by(|(_, a), (_, b)| a.rank(b));
                     all.into_iter().map(|(mate, a)| (mate, a.enemy)).collect()
                 }
-                None => self
-                    .bots
-                    .iter()
+                None => who_told()
                     .filter(|b| view.place(b.place).is_some_and(|p| p.alive))
                     .filter_map(|b| b.reflex.target().map(|enemy| (b.place, enemy)))
                     .collect(),

@@ -120,6 +120,8 @@ pub mod shot_protection;
 pub mod entry_kit;
 // patch 425: what a place left behind when its player went is in the world until he is back
 pub mod departed;
+// patch 604: a bullet meets a falling battery where it is, in every game alike
+pub mod battery_box;
 // patch 417: the TOZ and MP-27M double-barrels fire both shells on one shoot event
 pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
@@ -147,6 +149,10 @@ pub mod mission_rule;
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody
 pub mod nobodys_trap;
+// patch 607: the clips of a calm man, loaded with a mission's world
+pub mod calm_clips;
+// patch 606: how a calm man of a mission stands and walks
+pub mod calm_walk;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;
 

@@ -1,5 +1,6 @@
-//! The files that every mission shares: people, levels, pastimes and motions.
+//! The files that every mission shares: people, levels, pastimes, motions and short lines.
 
+mod barks;
 mod motions;
 mod profiles;
 #[cfg(test)]
@@ -9,22 +10,28 @@ pub(crate) use profiles::read as profiles;
 
 use mission::Shared;
 use mission::shared::{
-    Bearing, Chat, Difficulty, Faction, Look, Pastime, Prop, ShownName, SmallAct,
+    Bearing, Chat, Difficulty, Faction, Gear, Look, Pastime, Prop, ShownName, SmallAct,
 };
+use mission::words::BarePart;
 
 use crate::definitions::Definitions;
 use crate::read::Given;
+use crate::reader::Reader;
+use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> Shared {
+    let factions = definitions.all("factions", "faction", faction);
+    let barks = barks::read(definitions, &factions);
     Shared {
-        factions: definitions.all("factions", "faction", faction),
+        factions,
         shown_names: definitions.all("looks", "name", shown_name),
-        looks: definitions.all("looks", "look", look),
+        looks: definitions.told("looks", "look", look),
         profiles: profiles(definitions),
         difficulties: definitions.all("difficulties", "difficulty", difficulty),
         pastimes: definitions.all("pastimes", "pastime", pastime),
         props: definitions.all("props", "prop", prop),
         motions: motions::read(definitions),
+        barks,
     }
 }
 
@@ -43,14 +50,23 @@ fn shown_name(line: Given) -> ShownName {
     }
 }
 
-fn look(line: Given) -> Look {
+fn look(reader: &mut Reader, line: Given) -> Look {
+    let (level, tiers_up) = (line.at_most_one("gear"), line.at_most_one("tier-up"));
+    if level.is_some() && tiers_up.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::TwoGears));
+    }
+    let of_players = Gear::OfPlayers {
+        tiers_up: tiers_up.unwrap_or(0),
+    };
+    let without: Option<Vec<BarePart>> = line.at_most_one("without");
     Look {
         faction: line.one("faction"),
         role: line.one("role"),
-        tier_up: line.at_most_one("tier-up").unwrap_or(0),
+        gear: level.map_or(of_players, Gear::OfLevel),
         armour: line.at_most_one("armour"),
         mask: line.at_most_one("mask"),
         wears: line.at_most_one("wears").unwrap_or_default(),
+        without: without.into_iter().flatten().collect(),
         grenades: line.at_most_one("grenades"),
     }
 }
@@ -60,6 +76,8 @@ fn difficulty(line: Given) -> Difficulty {
     Difficulty {
         skill: enemies.one("skill"),
         notice: enemies.one("notice"),
+        startle: enemies.one("startle"),
+        search: enemies.one("search"),
         count: enemies.one("count"),
         respawn: line.block().once("humans").one("respawn"),
     }

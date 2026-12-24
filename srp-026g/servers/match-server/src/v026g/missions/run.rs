@@ -10,7 +10,7 @@
 //!    them every rule of the stage that waits for it does its steps, from top to bottom, if its condition holds as its turn
 //!    comes. So a rule sees the facts as the rules above it have left them.
 //! 2. The rules that wait for a condition or for a standstill, each by itself.
-//! 3. The time limit of the mission.
+//! 3. The characters whose death loses the mission, and its time limit.
 //!
 //! **The next stage** begins in the same round, when all rules of the event that led to it are done. First come its rules on
 //! `entered`; then those that wait for what is already so, as if it had just come. What is left of the round goes to the
@@ -24,42 +24,39 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod timeline;
-mod unplayable;
 mod uses;
 
 pub use conditions::World;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use unplayable::Unplayable;
 pub use uses::Use;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::Drawn;
 use mission::condition::Condition;
-use mission::{Drawn, Name};
 
 use conditions::Asked;
 use round::Playing;
-use unplayable::first_stage;
 
 /// A mission that is being played.
 pub struct Run {
     mission: Arc<Drawn>,
-    difficulty: Name,
     state: State,
 }
 
+/// The mission has no stage to begin in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoStage;
+
 impl Run {
     /// The mission in its first stage, and what came of beginning it.
-    pub fn begin(
-        mission: Arc<Drawn>,
-        difficulty: Name,
-        world: &dyn World,
-    ) -> Result<(Run, Round), Unplayable> {
-        let first = first_stage(&mission, &difficulty)?;
+    pub fn begin(mission: Arc<Drawn>, world: &dyn World) -> Result<(Run, Round), NoStage> {
+        let first = mission.head.stages.first().ok_or(NoStage)?.clone();
         let facts = mission.head.facts.iter();
         let tasks = mission.objectives.keys();
         let state = State {
@@ -73,11 +70,7 @@ impl Run {
             fired: BTreeMap::new(),
             held: BTreeSet::new(),
         };
-        let mut run = Run {
-            mission,
-            difficulty,
-            state,
-        };
+        let mut run = Run { mission, state };
         let round = run.playing(world).begin(&first);
         Ok((run, round))
     }
@@ -102,13 +95,20 @@ impl Run {
     fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {
         Asked {
             mission: &self.mission,
-            difficulty: &self.difficulty,
             state: &self.state,
             world,
         }
     }
 
     fn playing<'a>(&'a mut self, world: &'a dyn World) -> Playing<'a> {
-        Playing::new(&self.mission, &self.difficulty, world, &mut self.state)
+        Playing::new(&self.mission, world, &mut self.state)
+    }
+}
+
+impl std::error::Error for NoStage {}
+
+impl fmt::Display for NoStage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the mission has no stage")
     }
 }

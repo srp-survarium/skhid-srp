@@ -11,8 +11,8 @@ game uses them yet.
 | Clip list | `gameplay/srp/calm_walk.user_animations`, a copy of the rifles' with the calm clips in it (`content-edit/calm-walk-1.json`, by `scripts/calm-walk/make_list.py`) |
 | Numbers | `scripts/calm-walk/calm_clips.py`: entries, lengths, metres. The crate `calm-walk` has the same, and its test holds the two together |
 
-The list serves every weapon: a weapon's own hold is not in it, but laid over the body's clip from the weapon's states
-(`weapons-046.md`). The rifles' list is not changed, and no item names the calm one.
+The list serves every weapon that is held as a rifle is: a weapon's own hold is not in it, but laid over the body's clip
+from the weapon's states (`weapons-046.md`). The rifles' list is not changed, and no item names the calm one.
 
 ## The clips
 
@@ -54,14 +54,17 @@ The server reckons every man of its own from his keys, tick by tick, between two
 the crate's metres there (`bots/body/calm.rs`), in the game's own body and in the simple one, and in the bench's
 stand-in for the game.
 
-- **`BodyTrack::tell_calm` is the one way in:** whoever marks a man for the games says it there too, before the tick is
-  decided, and tells them what it answers. It answers no for a man with a pistol in his hands: the clips' arms are a
-  rifle's, and his left arm would fold back at the elbow.
+- **A man of a mission goes calmly as long as his alarm is calm** and he holds no pistol: the clips' arms are a rifle's,
+  and with a pistol his left arm would fold back at the elbow (`Bots::calm_to_tell`). When that changes, the match
+  commands his games so (`Command::Calm`) and tells the reckoning the same for the command's last tick
+  (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
 - **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
   move is every man's, and he goes over to it from the speed that he had.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
   keys alone, and goes on from there when a world corrects his place.
 - **`Estimate::lets_go`** says when to let the key go for a point ahead.
+- **A bot asks for the pace `Pace::Calm`** (`bots/drive/calm.rs`): he turns to his way before he sets off, comes round a corner
+  in a curve, turns slowly, and lets the key go in time to stand where he goes. His round is `bots/plays/round.rs`.
 - One who is made calm with the key down walks at once, without setting off.
 
 ## What is known
@@ -73,5 +76,10 @@ stand-in for the game.
   mission's mark): the list itself, the man's own rifle lowered. He sets off, walks at 1.55 m/s, stops from either step
   and stands; the mark taken from him in mid-walk and given back while he runs. A game that was thrown back 50 to
   400 ms in every frame came to the same worlds.
-- **Not seen:** the list in a match with a server; any weapon but a rifle; slopes over 5 degrees, on which the game does
-  not set boots to the ground.
+- **A machine gun** (RPK, the same day, in a house and on rubble): both hands on it, lowered in every step, up at an
+  alarm and down again.
+- **A pistol does not go with these clips** (APS, the same day): their arms are a rifle's, his left arm folds back at the
+  elbow and the hand is gone. Whoever calls a man calm must not do it while he holds a pistol. Mending it takes a
+  lowered pose of its own and a second list.
+- **Not seen:** the list in a match with a server; shotguns and long rifles; slopes over 5 degrees, on which the game
+  does not set boots to the ground.

@@ -18,9 +18,10 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::alert::ManSkill;
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
-use super::side::{Part, Scope};
+use super::side::Scope;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
 
@@ -54,11 +55,8 @@ impl MatchSignals {
     /// [`Self::read`] with the gap fully behind where `full` says (`ObjectiveMap::score_gap_full_at`).
     pub(super) fn read_full_at(view: &MatchView, scope: Scope, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full: GapFull) -> Self {
         let side = scope.side();
-        // Who lives is on the screen of every team and of a player alone. A group of a party has no such screen: it reckons with everybody.
-        let alive = |p: &&PlaceView| match scope.part() {
-            Part::Whole => p.alive || back(p),
-            Part::Group(_) => true,
-        };
+        // Whoever does not read who lives reckons with everybody.
+        let alive = |p: &&PlaceView| !scope.reads_the_screen() || p.alive || back(p);
         let ours = view.places.iter().filter(|p| p.present && p.scope() == scope);
         let theirs = || view.places.iter().filter(|p| p.present && view.is_foe(side, p));
         let alive_theirs = theirs().filter(alive).count();
@@ -246,6 +244,15 @@ impl TacticsSkill {
     }
 }
 
+impl ManSkill {
+    /// The skill of a life of his that begins now, with the dial's state `dial`.
+    pub(super) fn life(self, tuning: &SkillTuning, dial: &Skill) -> LifeSkill {
+        let row = tuning.bracket(self.bracket);
+        let moved = if self.dialled { dial.moved() } else { 0.0 };
+        LifeSkill::even((row.start + moved).clamp(row.min, row.max))
+    }
+}
+
 /// The skill a life is played at from its spawn to its end ([`Skill::life`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LifeSkill {
@@ -341,6 +348,11 @@ impl Skill {
     pub(super) fn life(&self, by_score: f32) -> LifeSkill {
         let whole = (self.skill + by_score.max(0.0)).min(self.ceiling + OVER_CEILING).clamp(0.0, 1.0);
         LifeSkill { aim: (whole + by_score.min(0.0)).max(0.0), ..LifeSkill::even(whole) }
+    }
+
+    /// How far it has gone from where it started, up or down.
+    pub(super) fn moved(&self) -> f32 {
+        self.skill - self.path.start
     }
 
     /// The duels it keeps, for the tests of who books one.

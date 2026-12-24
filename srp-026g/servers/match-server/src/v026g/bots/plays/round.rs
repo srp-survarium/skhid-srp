@@ -1,0 +1,582 @@
+//! A calm man's round: he goes from stop to stop of his way, stands a while at each, and looks from there at one thing after
+//! another. The way is given to him ([`Round`], `Bots::give_duty`), and as long as he has it he is offered nothing that he would
+//! rather do.
+//!
+//! The second man of a pair goes where the first goes, a moment after him, and stands beside him. He knows it as any bot knows
+//! where its mates mean to be (`TeamKnowledge::claims_of_others`). A man whose group has lost the man before him goes on by himself
+//! ([`Round::follows_only`]); until then he waits for him.
+//!
+//! Every time and every choice is drawn from the man's own numbers, so no two men stop, turn or set off together.
+
+use std::collections::VecDeque;
+
+use mission::Span;
+use mission::map::Round as Order;
+
+use super::duty::Duty;
+use super::goals::no_way_near;
+use super::sentry::Gaze;
+use super::{Candidate, Ctx, Family, Has, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
+use crate::v026g::bots::drive::STANDS_MPS;
+use crate::v026g::bots::view::{Place, PlaceView};
+
+/// A way round, and how a man goes it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Round {
+    pub(crate) way: Vec<Leg>,
+    pub(crate) order: Order,
+    /// None: he goes by himself, or before the others.
+    pub(crate) behind: Option<Behind>,
+}
+
+/// A part of a way.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Leg {
+    Stop(Stop),
+    /// One of these is drawn each time that he comes by, never the same twice in a row.
+    Fork(Vec<Vec<Stop>>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stop {
+    pub(crate) at: Vec3,
+    /// How long he stands here, seconds. None: he walks on.
+    pub(crate) wait: Option<Span>,
+    /// The things he looks at by turns, each its place on the ground. None: he looks about.
+    pub(crate) looks: Vec<Vec3>,
+}
+
+/// Whom a man goes with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Behind {
+    pub(crate) first: Place,
+    /// How far he lets him go ahead, metres.
+    pub(crate) gap: Span,
+}
+
+super::num::numbers! { Round {
+    /// A calm man does not walk a shorter way than this, metres (`calm_walk::Gait::lets_go`): a stop as near as that he has come to.
+    SHORTEST_M = 4.5,
+    /// He is on his way to the next stop when he is this near one that he walks through, metres.
+    PASSES_M = 2.0,
+    /// The second man sees that the first has gone, and goes, after a time between these two, seconds.
+    FOLLOWS_MIN_S = 1.0,
+    FOLLOWS_MAX_S = 2.0,
+    /// He stands so far beside the first, metres.
+    BESIDE_M = 1.6,
+}}
+
+/// He lets the key go, and keeps his eyes ahead for his last steps, when he is this near the place where he will stand, metres.
+const HALTS_WITHIN_M: f32 = 1.5;
+/// The same for a stop that he walks through: nearer than he ever comes to it.
+const PASSES_WITHIN_M: f32 = 0.5;
+
+fn tuning() -> PlayTuning {
+    PlayTuning { rank: Rank::Alarm, considerations: Vec::new(), numbers: Default::default() }
+}
+
+/// This play's row of the table.
+pub(super) const PLAY: Play = Play {
+    kind: PlayKind::Round,
+    family: Family::None,
+    seeks_fight: false,
+    holds_angle: false,
+    takes_post: false,
+    keeps_alive: false,
+    attacks_container: false,
+    needs: Has::Itself,
+    tuning,
+    numbers: NUMBERS,
+};
+
+pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
+    if let Some(target) = given(cx).and_then(Round::target) {
+        out.extend(cx.candidate(PlayKind::Round, target, None));
+    }
+}
+
+fn given<'a>(cx: &Ctx<'a>) -> Option<&'a Round> {
+    Duty::now(cx).and_then(Duty::round)
+}
+
+impl Round {
+    /// The play is about the way's first stop. None: the way has none.
+    fn target(&self) -> Option<TargetRef> {
+        self.stops().next().map(|stop| TargetRef::Point(stop.at))
+    }
+
+    /// Every stop, of all its forks.
+    fn stops(&self) -> impl Iterator<Item = &Stop> {
+        self.way.iter().flat_map(|leg| match leg {
+            Leg::Stop(stop) => vec![stop],
+            Leg::Fork(ways) => ways.iter().flatten().collect(),
+        })
+    }
+
+    /// He goes by himself from now on if the group does not count on the man before him.
+    pub(crate) fn follows_only(&mut self, counts_on: impl Fn(Place) -> bool) {
+        self.behind = self.behind.filter(|behind| counts_on(behind.first));
+    }
+
+    fn nearest(&self, at: Vec3) -> Option<&Stop> {
+        self.stops().min_by(|one, other| one.at.distance_xz(at).total_cmp(&other.at.distance_xz(at)))
+    }
+}
+
+/// The man before him, once he is in the match.
+struct First<'a> {
+    him: &'a PlaceView,
+    gap: Span,
+    /// The stop that he goes to, or stands at. None: he does something else.
+    stop: Option<&'a Stop>,
+}
+
+fn first<'a>(round: &'a Round, cx: &Ctx<'a>) -> Option<First<'a>> {
+    let Behind { first, gap } = round.behind?;
+    let him = cx.view.place(first).filter(|him| him.present)?;
+    let claim = cx.team.claims_of_others(cx.me.place, cx.now).find(|claim| claim.who == first);
+    let stop = claim.and_then(|claim| round.nearest(claim.at).filter(|stop| stop.at.distance_xz(claim.at) < cx.num(n::SHORTEST_M)));
+    Some(First { him, gap, stop })
+}
+
+/// The stops that he comes to next.
+#[derive(Clone, Debug, PartialEq)]
+struct Pass {
+    ahead: VecDeque<Stop>,
+    /// The way that he took last at each leg.
+    forks: Vec<usize>,
+    /// Whether he goes the other way round.
+    back: bool,
+}
+
+impl Pass {
+    /// Of one who begins at `stop`.
+    fn begins(round: &Round, stop: &Stop, rng: &mut Rng) -> Self {
+        let forks = round.way.iter().map(|leg| match leg {
+            Leg::Stop(_) => 0,
+            Leg::Fork(ways) => rng.below(ways.len()),
+        });
+        let forks = forks.collect();
+        // There and back begins with there.
+        let mut pass = Self { ahead: VecDeque::new(), forks, back: true };
+        pass.again(round, rng);
+        if let Some(his) = pass.ahead.iter().position(|ahead| ahead == stop) {
+            pass.ahead.drain(..=his);
+        }
+        pass
+    }
+
+    /// Once round, or once to the other end: from the stop after the one where the last pass ended to its own last.
+    fn again(&mut self, round: &Round, rng: &mut Rng) {
+        let mut stops: Vec<Stop> = Vec::new();
+        for (leg, taken) in round.way.iter().zip(&mut self.forks) {
+            match leg {
+                Leg::Stop(stop) => stops.push(stop.clone()),
+                Leg::Fork(ways) => {
+                    *taken = (*taken + 1 + rng.below(ways.len().saturating_sub(1))) % ways.len().max(1);
+                    stops.extend(ways.get(*taken).into_iter().flatten().cloned());
+                }
+            }
+        }
+        self.back = match round.order {
+            Order::OneWay => false,
+            Order::EitherWay => rng.below(2) == 1,
+            Order::ThereAndBack => !self.back,
+        };
+        if self.back {
+            stops.reverse();
+        }
+        self.ahead = stops.into();
+        match round.order {
+            Order::ThereAndBack => drop(self.ahead.pop_front()),
+            // A loop ends where it began, whichever way he goes: at its first stop.
+            Order::OneWay | Order::EitherWay if !self.back => self.ahead.rotate_left(self.ahead.len().min(1)),
+            Order::OneWay | Order::EitherWay => {}
+        }
+    }
+
+    /// The next stop that is far enough from him to walk to. None: the whole way is about where he is.
+    fn next(&mut self, round: &Round, cx: &Ctx, rng: &mut Rng) -> Option<Stop> {
+        // The rest of this pass, and one more.
+        for _ in 0..2 {
+            while let Some(stop) = self.ahead.pop_front() {
+                if cx.me.feet.distance_xz(stop.at) >= cx.num(n::SHORTEST_M) {
+                    return Some(stop);
+                }
+            }
+            self.again(round, rng);
+        }
+        None
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct State {
+    pass: Pass,
+    /// The stop that he goes to, or stands at.
+    stop: Stop,
+    /// Where he stands there.
+    spot: Vec3,
+    does: Does,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Does {
+    Walks,
+    Stands { leaves: Leaves, gaze: Gaze },
+}
+
+/// When a man who stands goes on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Leaves {
+    At(u32),
+    /// After the man before him: so long after he saw him go, and once he is so far ahead.
+    After { ms: u32, gap_m: f32, saw_him_go: Option<u32> },
+}
+
+pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    // A round without stops is not offered.
+    let round = given(cx);
+    let nowhere = Stop { at: cx.me.feet, wait: None, looks: Vec::new() };
+    let stop = round.and_then(|round| first(round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet)));
+    let stop = stop.cloned().unwrap_or(nowhere);
+    let pass = match round {
+        Some(round) => Pass::begins(round, &stop, rng),
+        None => Pass { ahead: VecDeque::new(), forks: Vec::new(), back: false },
+    };
+    State { pass, spot: stop.at, stop, does: Does::Walks }
+}
+
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    let Some(round) = given(cx).filter(|round| round.target() == Some(target)) else {
+        return Step::Done("the round is his no more");
+    };
+    let first = first(round, cx);
+    if state.goes_on(first.as_ref(), cx) {
+        let next = match &first {
+            _ if state.stays_here() => None,
+            Some(first) => first.stop.filter(|stop| **stop != state.stop).cloned(),
+            None => state.pass.next(round, cx, rng),
+        };
+        match next {
+            Some(stop) => {
+                state.sets_off(stop, first.is_some(), cx);
+                if state.is_there(cx) {
+                    state.stands(first.as_ref(), cx, rng);
+                }
+            }
+            None => state.stands(first.as_ref(), cx, rng),
+        }
+    }
+    Step::Continue(state.intent(cx, rng))
+}
+
+impl State {
+    /// Whether he is through with what he does.
+    fn goes_on(&mut self, first: Option<&First>, cx: &Ctx) -> bool {
+        match &mut self.does {
+            Does::Walks => self.is_there(cx) || no_way_near(cx.bot.no_way_to, self.spot, cx.now),
+            Does::Stands { leaves: Leaves::At(time), .. } => cx.now >= *time,
+            Does::Stands { leaves: Leaves::After { ms, gap_m, saw_him_go }, .. } => match first {
+                None => true,
+                Some(First { stop: Some(his), him, .. }) if **his != self.stop => {
+                    let saw = *saw_him_go.get_or_insert(cx.now);
+                    let left = |man: &PlaceView| man.feet.distance_xz(his.at);
+                    // On a short way he is there before he is so far ahead.
+                    let is_ahead = left(cx.me) - left(him) >= *gap_m || left(him) < cx.num(n::SHORTEST_M);
+                    cx.now >= saw + *ms && is_ahead
+                }
+                Some(_) => false,
+            },
+        }
+    }
+
+    fn is_there(&self, cx: &Ctx) -> bool {
+        let left = cx.me.feet.distance_xz(self.spot);
+        match self.stop.wait {
+            Some(_) => left < cx.num(n::SHORTEST_M) && cx.me.speed() <= STANDS_MPS,
+            None => left <= cx.num(n::PASSES_M),
+        }
+    }
+
+    /// Whether he has just come to a stop where one stands.
+    fn stays_here(&self) -> bool {
+        self.does == Does::Walks && self.stop.wait.is_some()
+    }
+
+    fn sets_off(&mut self, stop: Stop, follows: bool, cx: &Ctx) {
+        self.spot = if follows { beside(stop.at, cx) } else { stop.at };
+        (self.stop, self.does) = (stop, Does::Walks);
+    }
+
+    fn stands(&mut self, first: Option<&First>, cx: &Ctx, rng: &mut Rng) {
+        let ms = |seconds: f32| (seconds * 1000.0) as u32;
+        let mut drawn = |span: Span| rng.range(span.low as f32, span.high as f32);
+        let leaves = match (first, self.stop.wait) {
+            (Some(first), _) => {
+                let gap_m = drawn(first.gap);
+                let follows = rng.range(cx.num(n::FOLLOWS_MIN_S), cx.num(n::FOLLOWS_MAX_S));
+                Leaves::After { ms: ms(follows), gap_m, saw_him_go: None }
+            }
+            (None, Some(wait)) => Leaves::At(cx.now + ms(drawn(wait))),
+            (None, None) => Leaves::At(cx.now),
+        };
+        self.does = Does::Stands { leaves, gaze: Gaze::begins(&self.stop.looks, cx, rng) };
+    }
+
+    fn intent(&mut self, cx: &Ctx, rng: &mut Rng) -> Intent {
+        match &mut self.does {
+            Does::Walks if self.stop.wait.is_some() => Intent::to(self.spot, Pace::Calm(Then::Stands)).within(HALTS_WITHIN_M),
+            Does::Walks => Intent::to(self.spot, Pace::Calm(Then::GoesOn)).within(PASSES_WITHIN_M),
+            Does::Stands { gaze, .. } => {
+                let look = gaze.rests_on(&self.stop.looks, cx, rng);
+                Intent { pace: Pace::Calm(Then::Stands), ..Intent::stay() }.looking(look)
+            }
+        }
+    }
+}
+
+/// Where the second man stands while the first stands `at` a stop: to one side of the way there, or short of it, where he has a floor
+/// and nothing between them.
+fn beside(at: Vec3, cx: &Ctx) -> Vec3 {
+    let (dx, dz) = (at.x - cx.me.feet.x, at.z - cx.me.feet.z);
+    let share = cx.num(n::BESIDE_M) / dx.hypot(dz).max(f32::EPSILON);
+    let way = Vec3::new(dx * share, 0.0, dz * share);
+    let sides = [Vec3::new(-way.z, 0.0, way.x), Vec3::new(way.z, 0.0, -way.x), way * -1.0];
+    let spots = sides.into_iter().map(|side| at + side);
+    let mut free = spots.filter(|&spot| cx.tactics.clear_step_for(at, spot, cx.now, cx.bot.map_side, false));
+    free.next().unwrap_or(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Look;
+    use super::super::tests::Scenario;
+    use super::*;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::plays::Go;
+
+    const THINK_MS: u32 = 250;
+    const PACE_MPS: f32 = 1.5;
+    const WAIT: Span = Span { low: 4.0, high: 15.0 };
+    const GATE: Vec3 = Vec3::new(2.0, 0.0, 20.0);
+    const FIRE: Vec3 = Vec3::new(35.0, 0.0, 35.0);
+    /// The corners of a square on the near side of the field's wall.
+    const CORNERS: [Vec3; 4] = [Vec3::new(10.0, 0.0, 32.0), Vec3::new(28.0, 0.0, 32.0), Vec3::new(28.0, 0.0, 12.0), Vec3::new(10.0, 0.0, 12.0)];
+
+    fn stop(at: Vec3) -> Stop {
+        Stop { at, wait: Some(WAIT), looks: vec![GATE, FIRE] }
+    }
+
+    fn square(order: Order) -> Round {
+        Round { way: CORNERS.map(|at| Leg::Stop(stop(at))).into(), order, behind: None }
+    }
+
+    /// A stay at a corner of the square.
+    #[derive(Clone, Copy, Debug)]
+    struct Stay {
+        corner: usize,
+        from: u32,
+        until: u32,
+        looked_at: usize,
+        at: Vec3,
+    }
+
+    struct Man {
+        round: Round,
+        state: State,
+        rng: Rng,
+        stays: Vec<Stay>,
+    }
+
+    /// Men who walk their rounds, in a straight line to wherever they go.
+    struct Yard {
+        s: Scenario,
+        men: Vec<Man>,
+    }
+
+    impl Yard {
+        /// Each man begins at the round's first corner.
+        fn new(rounds: Vec<Round>, seed: u64) -> Self {
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            for place in 0..rounds.len() {
+                s.bot(place, 0, CORNERS[0]);
+            }
+            let men = rounds.into_iter().enumerate().map(|(place, round)| {
+                let mut rng = Rng::new(seed + place as u64);
+                s.duty = Some(Duty::Round(round.clone()));
+                let state = start(round.target().expect("a stop"), &s.cx(place), &mut rng);
+                Man { round, state, rng, stays: Vec::new() }
+            });
+            let men = men.collect();
+            Self { s, men }
+        }
+
+        fn runs(&mut self, seconds: u32) {
+            for _ in 0..seconds * 1000 / THINK_MS {
+                for place in 0..self.men.len() {
+                    if self.s.view.places[place].alive {
+                        self.thinks(place);
+                    }
+                }
+                self.s.view.clock += THINK_MS;
+            }
+        }
+
+        fn thinks(&mut self, place: Place) {
+            let Man { round, state, rng, stays } = &mut self.men[place];
+            self.s.duty = Some(Duty::Round(round.clone()));
+            let target = round.target().expect("a stop");
+            let Step::Continue(intent) = step(state, target, &self.s.cx(place), rng) else {
+                panic!("the round goes on for ever");
+            };
+            let now = self.s.view.clock;
+            let me = &mut self.s.view.places[place];
+            let left = |at: Vec3| at.distance_xz(me.feet);
+            let goes = match intent.go {
+                Go::To { at, within_m } if left(at) > within_m => (at - me.feet) * (1.0 / left(at)),
+                _ => Vec3::ZERO,
+            };
+            me.velocity = [goes.x * PACE_MPS, goes.z * PACE_MPS];
+            me.feet = me.feet + goes * (PACE_MPS * THINK_MS as f32 / 1000.0);
+            let claim = match intent.go {
+                Go::To { at, .. } => at,
+                Go::Stay => {
+                    let corner = CORNERS.iter().position(|&corner| corner == state.stop.at).expect("a corner");
+                    let looks = usize::from(matches!(intent.look, Look::At(_)));
+                    match stays.last_mut().filter(|stay| stay.until == now) {
+                        Some(stay) => (stay.until, stay.looked_at) = (now + THINK_MS, stay.looked_at + looks),
+                        None => stays.push(Stay { corner, from: now, until: now + THINK_MS, looked_at: looks, at: me.feet }),
+                    }
+                    me.feet
+                }
+            };
+            self.s.team.claim(place, claim, now);
+        }
+
+        fn corners(&self, place: Place) -> Vec<usize> {
+            self.men[place].stays.iter().map(|stay| stay.corner).collect()
+        }
+    }
+
+    #[test]
+    fn he_goes_from_stop_to_stop_and_stays_another_time_at_each() {
+        let mut yard = Yard::new(vec![square(Order::OneWay)], 1);
+        yard.runs(400);
+        let corners = yard.corners(0);
+        assert!(corners.len() > 12, "{corners:?}");
+        assert!(corners.iter().enumerate().all(|(n, &corner)| corner == n % 4), "{corners:?}");
+        let stays = &yard.men[0].stays;
+        let mut times: Vec<u32> = stays[..stays.len() - 1].iter().map(|stay| stay.until - stay.from).collect();
+        assert!(times.iter().all(|time| (4_000..=15_000 + THINK_MS).contains(time)), "{times:?}");
+        times.sort_unstable();
+        times.dedup();
+        assert!(times.len() > corners.len() / 2, "{times:?}");
+        for stay in stays {
+            assert!(stay.at.distance_xz(CORNERS[stay.corner]) <= HALTS_WITHIN_M, "{stay:?}");
+            assert_eq!(stay.looked_at as u32, (stay.until - stay.from) / THINK_MS, "he looks at the stop's things: {stay:?}");
+        }
+    }
+
+    #[test]
+    fn he_goes_either_way_round_or_there_and_back() {
+        let steps = |order| {
+            let mut yard = Yard::new(vec![square(order)], 3);
+            yard.runs(1_200);
+            let corners = yard.corners(0);
+            corners.windows(2).map(|pair| (pair[1] + 4 - pair[0]) % 4).collect::<Vec<_>>()
+        };
+        let either = steps(Order::EitherWay);
+        let rounds: Vec<&[usize]> = either.chunks_exact(4).collect();
+        assert!(rounds.iter().all(|round| *round == [1; 4] || *round == [3; 4]), "{either:?}");
+        assert!([1, 3].iter().all(|way| rounds.iter().any(|round| round[0] == *way)), "{either:?}");
+        let back = steps(Order::ThereAndBack);
+        assert!(back.len() > 12 && back.chunks_exact(3).enumerate().all(|(n, way)| way == [[1; 3], [3; 3]][n % 2]), "{back:?}");
+    }
+
+    #[test]
+    fn he_walks_through_a_stop_without_a_wait_and_past_one_too_near_to_walk_to() {
+        let mut round = square(Order::OneWay);
+        let Leg::Stop(through) = &mut round.way[1] else { panic!("no stop") };
+        through.wait = None;
+        round.way[3] = Leg::Stop(stop(CORNERS[2] + Vec3::new(-2.0, 0.0, 0.0)));
+        let mut yard = Yard::new(vec![round], 1);
+        yard.runs(200);
+        let corners = yard.corners(0);
+        assert!(corners.len() > 6 && corners.iter().enumerate().all(|(n, &corner)| corner == [0, 2][n % 2]), "{corners:?}");
+    }
+
+    #[test]
+    fn at_a_fork_he_never_goes_the_same_way_twice_in_a_row() {
+        let [first, one, last, other] = CORNERS.map(stop);
+        let way = vec![Leg::Stop(first), Leg::Fork(vec![vec![one], vec![other]]), Leg::Stop(last)];
+        let mut yard = Yard::new(vec![Round { way, order: Order::OneWay, behind: None }], 5);
+        yard.runs(600);
+        let taken: Vec<usize> = yard.corners(0).into_iter().filter(|corner| [1, 3].contains(corner)).collect();
+        assert!(taken.len() > 5 && taken.windows(2).all(|pair| pair[0] != pair[1]), "{taken:?}");
+    }
+
+    /// Two men of one round, the second behind the first.
+    fn pair(seed: u64) -> Yard {
+        let gap = Span { low: 1.0, high: 3.0 };
+        let second = Round { behind: Some(Behind { first: 0, gap }), ..square(Order::EitherWay) };
+        Yard::new(vec![square(Order::EitherWay), second], seed)
+    }
+
+    #[test]
+    fn the_second_man_goes_where_the_first_goes_a_moment_later_and_stands_beside_him() {
+        for seed in 0..5 {
+            let mut yard = pair(seed * 10);
+            yard.runs(400);
+            let ends = yard.s.view.clock;
+            let [first, second] = [0, 1].map(|place| &yard.men[place].stays);
+            assert!(second.len() > 10 && first.len() - second.len() <= 1, "{} and {} stays", first.len(), second.len());
+            for (n, (first, second)) in first.iter().zip(second).enumerate() {
+                assert_eq!(first.corner, second.corner);
+                // At the end of the test he may still stand there.
+                assert!(second.until == ends || second.until >= first.until + 1_000, "he goes too soon: {first:?} {second:?}");
+                // They begin the match at one place.
+                if n > 0 {
+                    assert!(second.from > first.from, "he stops too soon: {first:?} {second:?}");
+                    let apart = first.at.distance_xz(second.at);
+                    assert!((0.8..=4.0).contains(&apart), "{apart} m apart: {first:?} {second:?}");
+                }
+            }
+        }
+    }
+
+    /// The first dies. The second does not go on before his group knows it.
+    #[test]
+    fn who_has_lost_the_man_before_him_goes_on_by_himself() {
+        let mut yard = pair(7);
+        yard.runs(60);
+        yard.s.view.places[0].alive = false;
+        let before = yard.men[1].stays.len();
+        yard.runs(60);
+        assert!(yard.men[1].stays.len() <= before + 1, "he knows it: {:?}", yard.men[1].stays);
+        yard.men[1].round.follows_only(|_| false);
+        yard.runs(120);
+        assert!(yard.men[1].stays.len() > before + 3, "{:?}", yard.men[1].stays);
+    }
+
+    #[test]
+    fn a_stop_that_he_finds_no_way_to_does_not_hold_him() {
+        let mut round = square(Order::OneWay);
+        round.way[1] = Leg::Stop(Stop { wait: None, ..stop(CORNERS[1]) });
+        let mut yard = Yard::new(vec![round], 1);
+        yard.s.no_way_to = vec![(CORNERS[1], u32::MAX)];
+        yard.runs(100);
+        assert_eq!(yard.corners(0)[..2], [0, 2]);
+    }
+
+    #[test]
+    fn his_round_is_the_first_thing_he_would_do_while_it_is_his() {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.bot(0, 0, CORNERS[0]);
+        s.duty = Some(Duty::Round(square(Order::OneWay)));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::Round);
+        s.duty = None;
+        assert!(s.candidates(0).iter().all(|candidate| candidate.kind != PlayKind::Round));
+        assert!(matches!(s.run(0, PlayKind::Round, TargetRef::Point(CORNERS[0]), 1, 100, 1.5)[..], [Step::Done(_)]));
+    }
+}

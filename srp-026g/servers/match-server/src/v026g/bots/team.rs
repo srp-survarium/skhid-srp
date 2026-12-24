@@ -410,7 +410,7 @@ pub(super) fn held_kind(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Trade
         | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
         | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry => false,
+        | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round => false,
     }
 }
 
@@ -440,7 +440,7 @@ fn team_role(c: &Candidate) -> bool {
         | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station
         | PlayKind::Raid | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture
         | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round => false,
     }
 }
 

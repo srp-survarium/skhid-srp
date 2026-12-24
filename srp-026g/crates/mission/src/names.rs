@@ -142,7 +142,7 @@ impl<T: Asks> Asks for Vec<T> {
     }
 }
 
-impl<T: Asks> Asks for BTreeMap<Name, T> {
+impl<K, T: Asks> Asks for BTreeMap<K, T> {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         self.values_mut().for_each(|part| part.asks(each));
     }
@@ -210,10 +210,12 @@ impl Mission {
             shared,
             map,
             cast,
+            traps,
             objectives,
             stages,
             talks,
             trials: _,
+            translations: _,
         } = self;
         let motions = &shared.motions;
         let facts = head.facts.iter().map(|fact| &fact.name);
@@ -223,7 +225,7 @@ impl Mission {
         let people = cast.groups.values().flat_map(|group| &group.people);
         let characters = people.filter_map(|people| match people {
             People::Character(character) => Some(&character.name),
-            People::Unnamed { .. } => None,
+            People::Unnamed { .. } | People::Wave { .. } => None,
         });
         let questions = talks.values().flat_map(|talk| &talk.questions);
         let topics = questions.map(|question| match question {
@@ -261,6 +263,7 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Topic, topics.collect()),
+            (NameKind::Trap, keys(traps)),
             (
                 NameKind::Variant,
                 head.variants.iter().map(|variant| &variant.name).collect(),
@@ -282,18 +285,22 @@ impl Asks for Mission {
             shared,
             map,
             cast,
+            traps,
             objectives,
             stages,
             talks,
             trials,
+            translations,
         } = self;
         head.asks(each);
         shared.asks(each);
         map.asks(each);
         cast.asks(each);
+        traps.asks(each);
         objectives.asks(each);
         stages.asks(each);
         talks.asks(each);
         trials.asks(each);
+        translations.asks(each);
     }
 }

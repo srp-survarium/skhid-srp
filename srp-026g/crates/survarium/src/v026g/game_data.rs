@@ -171,6 +171,7 @@ impl GameData {
         with_variant_maps(&mut data.files, FACTION_WARS_EDITS);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_mission_map(&mut data.files, &mut data.projects);
+        with_calm_men(&mut data.files);
         with_twists_only_map(&mut data.files);
         with_faces(&mut data.files);
         with_checks(&mut data);
@@ -554,6 +555,46 @@ fn with_mission_map(files: &mut BTreeMap<String, Vec<u8>>, projects: &mut BTreeM
         ("id".into(), number(&row["id"])),
     ]));
     files.insert(super::dictionary::PATH.to_owned(), dictionary.to_bytes().expect("a config"));
+}
+
+/// The clip set of a mission's calm men as the content patch makes it (`docs/notes/calm_walk.md`).
+const CALM_MEN_EDITS: &str = include_str!("../../../../scripts/content-edit/calm-walk-1.json");
+
+/// `files` with [`CALM_MEN_EDITS`]' set: a copy of the rifles' with clips of its own (`<block>[<slot>]`).
+fn with_calm_men(files: &mut BTreeMap<String, Vec<u8>>) {
+    #[derive(serde::Deserialize)]
+    struct Edits {
+        copy: [Copied; 1],
+        set_string: Vec<Set>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Copied {
+        from: String,
+        to: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Set {
+        file: String,
+        path: String,
+        from: String,
+        to: String,
+    }
+
+    let Edits { copy: [copied], set_string } = serde_json::from_str(CALM_MEN_EDITS).expect("the edit list reads");
+    let mut set = ConfigValue::parse(&files[&copied.from]).expect("the rifles' set parses");
+    let ConfigValue::Named(blocks) = &mut set else { panic!("a set is a named table") };
+    for edit in set_string {
+        let (block, slot) = edit.path.strip_suffix(']').and_then(|path| path.split_once('[')).expect("a block's slot");
+        let slot: usize = slot.parse().expect("a slot");
+        let clip = blocks.iter_mut().find(|(name, _)| name == block).and_then(|(_, clips)| match clips {
+            ConfigValue::Indexed(clips) => clips.get_mut(slot),
+            _ => None,
+        });
+        let clip = clip.expect("a slot of the set");
+        assert_eq!((&edit.file, clip.as_str()), (&copied.to, Some(edit.from.as_str())), "a stale edit of {}", edit.path);
+        *clip = ConfigValue::String(edit.to);
+    }
+    files.insert(copied.to, set.to_bytes().expect("a config"));
 }
 
 /// Free for all's maps as the content patch makes them of the live files

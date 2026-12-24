@@ -8,7 +8,6 @@ use mission::{Company, Mission, Name, Spot, Whereabouts, Who};
 
 use super::bodies::Presence;
 use super::cast::belongs_at;
-use super::entries::distance;
 
 /// Everybody of a mission's match, as its games have shown them last.
 pub struct Crowd<'a> {
@@ -21,7 +20,7 @@ pub struct Crowd<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Somebody {
-    /// A player who waits for his next life is gone for so long.
+    /// A player who waits for his next life is dead for so long.
     pub presence: Presence,
     /// None: no game shows a body of his.
     pub feet: Option<Position>,
@@ -33,7 +32,7 @@ impl Crowd<'_> {
         let count = match reading {
             Reading::Alive(company) => self.count_of(company, &[Presence::Alive]),
             Reading::Left(company) => self.count_of(company, &[Presence::Alive, Presence::Coming]),
-            Reading::Killed(who) => self.count(who, &[Presence::Gone]),
+            Reading::Killed(who) => self.count(who, &[Presence::Dead]),
             Reading::Humans => self.players.len(),
             Reading::HumansIn(area) => self.inside(area, self.living_players()),
             Reading::FoesIn(area) => self.inside(area, self.living_foes()),
@@ -114,7 +113,7 @@ impl Crowd<'_> {
     fn apart(&self, one: &Whereabouts, other: &Whereabouts) -> f64 {
         let others = self.places(other);
         let ways = self.places(one).into_iter();
-        let ways = ways.flat_map(|from| others.iter().map(move |&to| distance(from, to)));
+        let ways = ways.flat_map(|from| others.iter().map(move |&to| from.distance(to)));
         ways.fold(f64::INFINITY, f64::min)
     }
 
@@ -138,7 +137,7 @@ impl Crowd<'_> {
 
 #[cfg(test)]
 mod tests {
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::*;
 
@@ -205,7 +204,7 @@ mod tests {
         let mut crowd = crowd(&mission);
         crowd.men[0].presence = Presence::Awaited;
         crowd.men[1].presence = Presence::Coming;
-        crowd.men[2].presence = Presence::Gone;
+        crowd.men[2].presence = Presence::Dead;
         assert_eq!(number(&crowd, Reading::Alive(group("villagers"))), 1.0);
         assert_eq!(number(&crowd, Reading::Left(group("villagers"))), 2.0);
         assert_eq!(number(&crowd, Reading::Left(side("locals"))), 4.0);
@@ -215,15 +214,27 @@ mod tests {
     fn the_dead_are_counted_of_a_character_a_company_and_the_players() {
         let mission = with_herdsmen();
         let mut crowd = crowd(&mission);
-        crowd.men[3].presence = Presence::Gone;
-        crowd.men[4].presence = Presence::Gone;
-        crowd.players[1].presence = Presence::Gone;
+        crowd.men[3].presence = Presence::Dead;
+        crowd.men[4].presence = Presence::Dead;
+        crowd.players[1].presence = Presence::Dead;
         let killed = |who| number(&crowd, Reading::Killed(who));
         assert_eq!(killed(Who::Character(name("weaver"))), 1.0);
         assert_eq!(killed(Who::Character(name("baker"))), 0.0);
         assert_eq!(killed(Who::Company(group("herd"))), 1.0);
         assert_eq!(killed(Who::Company(side("locals"))), 2.0);
         assert_eq!(killed(Who::Humans), 1.0);
+    }
+
+    #[test]
+    fn whoever_never_came_was_not_killed_and_nobody_waits_for_him() {
+        let mission = with_herdsmen();
+        let mut crowd = crowd(&mission);
+        crowd.men[4].presence = Presence::Dead;
+        crowd.men[5].presence = Presence::NeverCame;
+        let herd = || group("herd");
+        assert_eq!(number(&crowd, Reading::Killed(Who::Company(herd()))), 1.0);
+        assert_eq!(number(&crowd, Reading::Alive(herd())), 0.0);
+        assert_eq!(number(&crowd, Reading::Left(herd())), 0.0);
     }
 
     /// The area is 5 m round the bridge.
@@ -236,7 +247,7 @@ mod tests {
         crowd.players[0].feet = at(5.0);
         crowd.players[1].feet = at(5.1);
         assert_eq!(inside(&crowd), 1.0);
-        crowd.players[0].presence = Presence::Gone;
+        crowd.players[0].presence = Presence::Dead;
         assert_eq!(inside(&crowd), 0.0);
     }
 
@@ -249,7 +260,7 @@ mod tests {
         assert_eq!(foes(&crowd), 2.0);
         crowd.men[4].feet = at(30.0);
         assert_eq!(foes(&crowd), 1.0);
-        for presence in [Presence::Gone, Presence::Coming] {
+        for presence in [Presence::Dead, Presence::Coming] {
             crowd.men[5].presence = presence;
             assert_eq!(foes(&crowd), 0.0, "{presence:?}");
         }
@@ -280,7 +291,7 @@ mod tests {
         assert_eq!(near(&crowd, baker(), room()), 1.0);
         crowd.men[0].feet = at(8.0);
         assert_eq!(near(&crowd, baker(), the_box()), 8.0);
-        crowd.men[0].presence = Presence::Gone;
+        crowd.men[0].presence = Presence::Dead;
         assert_eq!(near(&crowd, baker(), the_box()), f64::INFINITY);
     }
 
@@ -295,7 +306,7 @@ mod tests {
         crowd.players[0].feet = at(-3.0);
         crowd.players[1].feet = at(7.0);
         assert_eq!(near(&crowd), 3.0);
-        crowd.players[0].presence = Presence::Gone;
+        crowd.players[0].presence = Presence::Dead;
         assert_eq!(near(&crowd), 7.0);
     }
 }

@@ -1,5 +1,6 @@
 use std::fmt;
 
+use mission::shared::SaidBy;
 use mission::words::PostKind;
 use mission::{Fact, Humans, Name};
 
@@ -58,6 +59,22 @@ pub(crate) enum Unfit {
     ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
     DistanceOfNoEntry,
+    /// A row of a brief whose word says nothing by itself.
+    RowWithoutText,
+    /// A look that says the level of a squad and a number of tiers above the players'.
+    TwoGears,
+    /// A rule for a short line that has a take and a text, or neither.
+    TakeOrText,
+    /// A rule with a take for people who have no voice.
+    TakeWithoutVoice(SaidBy),
+    /// The rule at the line `first` is for the same event and the same men, and one of the two is a take.
+    BarkTwice {
+        first: u32,
+    },
+    /// A text to choose from with the one at the line `first`, and not said in the same way.
+    BarksDiffer {
+        first: u32,
+    },
 }
 
 impl fmt::Display for Unfit {
@@ -148,6 +165,30 @@ impl fmt::Display for Unfit {
             Unfit::DistanceOfNoEntry => {
                 f.write_str("min-distance= is for a point where a body may appear: entry=#true")
             }
+            Unfit::RowWithoutText => f.write_str(
+                "this row needs a text: only 'time' and 'pay' have one of the mission's own",
+            ),
+            Unfit::TwoGears => f.write_str(
+                "gear= is the level that a look is always dressed for, and tier-up= counts from the players' own: one of the two",
+            ),
+            Unfit::TakeOrText => f.write_str(
+                "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",
+            ),
+            Unfit::TakeWithoutVoice(SaidBy::Faction(faction)) => write!(
+                f,
+                "the faction '{faction}' has no voice= for a recorded take: its short lines are texts, in the cell 'line'"
+            ),
+            Unfit::TakeWithoutVoice(SaidBy::Friend) => f.write_str(
+                "a friend of the players may be of a faction without a voice: his short lines are texts, in the cell 'line'",
+            ),
+            Unfit::BarksDiffer { first } => write!(
+                f,
+                "a line to choose from with the one at line {first}: both have the same caption, cooldown and group"
+            ),
+            Unfit::BarkTwice { first } => write!(
+                f,
+                "this event has a rule for these men already (line {first}): only rows that all have a text are lines to choose from"
+            ),
         }
     }
 }

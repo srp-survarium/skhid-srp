@@ -49,6 +49,17 @@ pub(crate) enum Tell {
     Told,
 }
 
+/// What a man does with his gun by what he thinks is going on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gun {
+    /// He aims at nobody and fires at nobody, whatever he sees: he goes by his post, or looks at a thing.
+    Down,
+    /// He turns with it to his enemy. A player sees it, and can still stop him.
+    ComesUp,
+    /// He fights as every bot does.
+    Free,
+}
+
 /// All that can happen to a man.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Event {
@@ -65,8 +76,13 @@ pub(crate) enum Event {
     Group(Guard),
     /// His group knows now that this mate is dead.
     Dead(Place),
+    /// The mate who walks or sits with him is dead and gives no answer; he would look for him there. So it is at every think until he
+    /// knows it.
+    Silent { mate: Place, at: Where },
     /// His group sends him to look into this.
     Sent(Sign),
+    /// His group sends this mate, who stands there, to look into what he has turned to.
+    MateSent { mate: Place, stands: Where },
     /// He is at the place he went to look at.
     Arrived,
     Order(Order),
@@ -125,6 +141,14 @@ impl Awareness {
         }
     }
 
+    pub(crate) fn gun(&self) -> Gun {
+        match self {
+            Self::AtPost { .. } | Self::Suspicious { .. } | Self::Looking { .. } => Gun::Down,
+            Self::Searching { tell: Tell::Startled { .. }, .. } | Self::Fighting { tell: Tell::Startled { .. }, .. } => Gun::ComesUp,
+            Self::Searching { tell: Tell::Told, .. } | Self::Fighting { tell: Tell::Told, .. } => Gun::Free,
+        }
+    }
+
     /// His level as the story learns of it. A man inside his two seconds only looks: nobody knows more yet.
     pub(crate) fn level_told(&self) -> Alert {
         match self {
@@ -142,7 +166,7 @@ impl Awareness {
         let mut step = Step { now, numbers, calls: Vec::new() };
         let man = step.time_passes(self);
         let man = match event {
-            Event::Quiet | Event::Dead(_) => man,
+            Event::Quiet | Event::Dead(_) | Event::Silent { .. } | Event::MateSent { .. } => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
             Event::Heard { call, .. } => step.hears(man, call),
@@ -392,7 +416,13 @@ impl Step<'_> {
             Awareness::AtPost { ease }
             | Awareness::Suspicious { ease, .. }
             | Awareness::Looking { phase: LookPhase::Facing, ease, .. } => self.sets_out(sign, ease),
-            Awareness::Searching { .. } | Awareness::Fighting { .. } => man,
+            // Whoever sent him hears that he is there, unless he has something to tell anyway.
+            Awareness::Searching { ref tell, .. } | Awareness::Fighting { ref tell, .. } => {
+                if *tell == Tell::Told {
+                    self.calls.push(Call::BreaksOff);
+                }
+                man
+            }
         }
     }
 

@@ -8,7 +8,8 @@
 use crate::mission_traps;
 use crate::vostok::nobodys_trap as native;
 use crate::vostok::{
-    Context, Flow, NoExit, NobodysTrapOnDefuseEndExit, NobodysTrapOnHitAmountExit, NobodysTrapOnHitCountedExit,
+    Context, Flow, NoExit, NobodysTrapOnContactExit, NobodysTrapOnDefuseEndExit, NobodysTrapOnHitAmountExit,
+    NobodysTrapOnHitCountedExit,
     NobodysTrapOnMarkExit, NobodysTrapOnSteppedOnExit, NobodysTrapOnVictimSideExit,
 };
 
@@ -20,13 +21,23 @@ pub fn on_stepped_on(ctx: &mut Context<'_>) -> Flow<NobodysTrapOnSteppedOnExit> 
     }
 }
 
-/// It was a player: whether the trap lets their side pass.
+/// Somebody meets a trap, before it is asked who is nearest. One whom a trap of nobody's lets pass
+/// is left out here: the trap neither remembers him nor takes him for the nearest. What a sensor
+/// remembers is not in the world, so else a game that has just loaded it could catch another man
+/// than the rest.
+pub fn on_contact(ctx: &mut Context<'_>) -> Flow<NobodysTrapOnContactExit> {
+    match native::Step::at(ctx) {
+        Some(step) if mission_traps::lets_pass(ctx.thread(), &step) => Flow::Exit(NobodysTrapOnContactExit::Ignore),
+        _ => Flow::Continue,
+    }
+}
+
+/// It was a player: nobody's trap asks no side, for whom it lets pass never comes this far.
 pub fn on_victim_side(ctx: &mut Context<'_>) -> Flow<NobodysTrapOnVictimSideExit> {
-    let Some(step) = native::Step::at(ctx) else { return Flow::Continue };
-    Flow::Exit(match mission_traps::lets_pass(ctx.thread(), &step) {
-        true => NobodysTrapOnVictimSideExit::Spared,
-        false => NobodysTrapOnVictimSideExit::Caught,
-    })
+    match native::nobodys_step(ctx) {
+        true => Flow::Exit(NobodysTrapOnVictimSideExit::Caught),
+        false => Flow::Continue,
+    }
 }
 
 /// The damage of its hit.

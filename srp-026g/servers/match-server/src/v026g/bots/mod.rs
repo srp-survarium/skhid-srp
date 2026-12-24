@@ -46,7 +46,7 @@ macro_rules! bench {
 pub(super) mod accuracy;
 mod aim_settle;
 mod aimpoint;
-#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "a mission's men step it, and the bots play no mission"))]
+#[cfg_attr(not(test), expect(dead_code, unused_imports, reason = "what a mission's men make of a body, an order or the bell is not told them yet"))]
 mod alert;
 pub mod anomalies;
 mod apart;
@@ -201,6 +201,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
+pub(super) use alert::Kind;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
@@ -248,7 +249,12 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
+pub(super) use plays::duty::Duty;
 use plays::goals::goal_shut;
+pub(super) use plays::round::Behind;
+pub(super) use plays::round::Leg;
+pub(super) use plays::round::Round;
+pub(super) use plays::round::Stop;
 pub(super) use plays::sentry::Post;
 use reflex::Reflex;
 use rng::Rng;
@@ -827,6 +833,13 @@ impl Bots {
         mapdata::grid::controlled::set_pull_walk_budget(path::PULL_WALK_TICKS_A_POLL);
         self.memo.new_poll(self.tactics.as_ref(), plays::memo::ENTRY_POPS_A_POLL);
         self.memo.new_poll_ways(self.tactics.as_ref(), plays::memo::WAY_POPS_A_POLL);
+    }
+
+    /// The match as the tracker reckons it at `clock`, for whoever besides the bots has to know where everybody is.
+    pub(super) fn view(&self, clock: &Clock) -> MatchView {
+        let world = self.tactics.as_ref().map(|t| t.world.clone());
+        let kin = &self.sides.match_wide().kin;
+        self.tracker.view(clock, kin, world.as_deref())
     }
 
     /// The inputs due with the clock at `clock`.

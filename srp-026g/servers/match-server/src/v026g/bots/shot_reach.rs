@@ -48,6 +48,12 @@ fn row(line: &'static str) -> (&'static str, Reach) {
     (name, Reach { own_m, device_m: metres(Some(own_m)) })
 }
 
+/// Every reach that a weapon of the table has, with its own muzzle and with a device on it.
+#[cfg(test)]
+pub(crate) fn every_reach() -> impl Iterator<Item = (&'static str, f32)> {
+    table().iter().flat_map(|&(name, Reach { own_m, device_m })| [(name, own_m), (name, device_m)])
+}
+
 /// The reach of the weapon whose config is `cfg_name` (a path or a stem) with this on its muzzle, if the table has it.
 pub(crate) fn reach_of(cfg_name: &str, muzzle: Muzzle) -> Option<f32> {
     let stem = cfg_name.rsplit('/').next().unwrap_or(cfg_name);

@@ -7,6 +7,12 @@ patch = 605
 site = "trap.stepped_on"
 handler = "on_stepped_on"
 
+# whom such a trap lets pass it never meets (beside patch 109's Rattle)
+[[hook]]
+site = "artefact.trap_contact"
+handler = "on_contact"
+order = 2
+
 [[hook]]
 site = "trap.victim_side"
 handler = "on_victim_side"

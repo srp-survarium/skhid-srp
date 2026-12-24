@@ -11,10 +11,10 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mission::Drawn;
 use mission::story::Deed;
-use mission::{Drawn, Name};
 
-use super::run::{End, Note, Round, Run, Unplayable, Use, World};
+use super::run::{End, NoStage, Note, Round, Run, Use, World};
 use super::tell::{Around, Moment, Teller, Told};
 use super::watch::{Sight, Watch, offered};
 
@@ -26,7 +26,7 @@ pub struct Scene<'a> {
 }
 
 /// What the match does for the mission now.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Due {
     /// What the story has others do, in this order.
     pub deeds: Vec<Deed>,
@@ -46,12 +46,8 @@ pub struct InPlay {
 }
 
 impl InPlay {
-    pub fn begin(
-        mission: Arc<Drawn>,
-        difficulty: Name,
-        scene: &Scene,
-    ) -> Result<(InPlay, Due), Unplayable> {
-        let (run, round) = Run::begin(mission, difficulty, scene.world)?;
+    pub fn begin(mission: Arc<Drawn>, scene: &Scene) -> Result<(InPlay, Due), NoStage> {
+        let (run, round) = Run::begin(mission, scene.world)?;
         let mut play = InPlay {
             run,
             watch: Watch::default(),
@@ -74,10 +70,18 @@ impl InPlay {
     }
 
     /// The panel of the player at this place in the match says a line.
-    pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Vec<Told> {
+    pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        self.teller.hears(from, line, moment)
+        Due {
+            told: self.teller.hears(from, line, moment),
+            ..Due::default()
+        }
+    }
+
+    /// The panel of the player at this place is gone, or another has taken its place.
+    pub fn panel_leaves(&mut self, from: usize) {
+        self.teller.leaves(from);
     }
 
     fn due(&mut self, round: Round, scene: &Scene) -> Due {

@@ -12,10 +12,14 @@ use crate::v026g::bots::tuning::AlertTuning;
 pub(crate) enum Word {
     /// An enemy he sees or hears.
     Callout,
-    /// The kill feed's: he died here, and by whom.
+    /// The kill feed's: a mate died here, and by whom.
     Death,
+    /// The kill feed's too: a foe died.
+    FoeDown,
     /// He was hit, and from that way.
     ShotFrom,
+    /// What a man of a mission's group calls out (`alert::Call`).
+    Call,
 }
 
 /// Who hears a word.
@@ -64,8 +68,8 @@ impl Telling {
     pub(crate) fn reach(self, word: Word, from: Vec3) -> Reach {
         match (self, word) {
             (Self::Radio, _) => Reach::Scope,
-            (Self::Voice { .. }, Word::Callout | Word::Death) => Reach::Nobody,
-            (Self::Voice { shout_m }, Word::ShotFrom) => Reach::Shout { from, within_m: shout_m },
+            (Self::Voice { .. }, Word::Callout | Word::Death | Word::FoeDown) => Reach::Nobody,
+            (Self::Voice { shout_m }, Word::ShotFrom | Word::Call) => Reach::Shout { from, within_m: shout_m },
         }
     }
 }

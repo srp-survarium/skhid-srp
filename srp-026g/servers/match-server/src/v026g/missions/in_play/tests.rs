@@ -5,8 +5,8 @@ use std::time::Duration;
 use mission::map::Position;
 use mission::{Drawn, Name};
 
-use super::super::meadow::{Bell, Meadow, drawn, name};
-use super::super::run::{End, Unplayable};
+use super::super::meadow::{Bell, Meadow, drawn};
+use super::super::run::End;
 use super::super::tell::Around;
 use super::super::watch::{Eye, Player, Press, Sight};
 use super::{Due, InPlay, Scene};
@@ -76,7 +76,7 @@ fn with_scene<T>(at: Duration, east: f64, presses: &[Press], does: impl FnOnce(&
 }
 
 fn begun() -> InPlay {
-    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(bell(), name("normal"), scene));
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(bell(), scene));
     begun.unwrap_or_else(|why| panic!("{why}")).0
 }
 
@@ -93,7 +93,7 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
         play.round(scene);
         play.panel_says(PLAYER, "L en", scene)
     });
-    let shown: Vec<_> = shown.iter().map(|told| (told.to, told.line.as_str())).collect();
+    let shown: Vec<_> = shown.told.iter().map(|told| (told.to, told.line.as_str())).collect();
     assert_eq!(shown, [(PLAYER, "G 0 - 500,0,0|Find the bridge."), (PLAYER, "N 599 r|"), (PLAYER, "U - -|")]);
 
     let at_the_bank = with_scene(secs(2), 4.5, &[], |scene| play.round(scene));
@@ -109,11 +109,4 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
 
     let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));
     assert_eq!((after.end, after.deeds), (None, vec![]), "a mission ends once");
-}
-
-#[test]
-fn a_mission_that_is_not_offered_so_does_not_begin() {
-    let hard = name("hard");
-    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(bell(), hard.clone(), scene));
-    assert_eq!(begun.err(), Some(Unplayable::NotOffered(hard)));
 }

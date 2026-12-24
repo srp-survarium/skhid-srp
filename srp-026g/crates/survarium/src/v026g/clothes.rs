@@ -24,6 +24,26 @@ pub struct Clothes {
     pub mask: Option<bool>,
     /// They tell him from the men beside him.
     pub own: Vec<OwnPiece>,
+    /// Nothing is worn on these, whatever the outfit or a piece of his own would put there.
+    pub bare: Vec<BarePart>,
+}
+
+/// A part of the body that a man can have bare.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarePart {
+    Helmet,
+    Back,
+    Gloves,
+}
+
+impl BarePart {
+    fn slot(self) -> u8 {
+        match self {
+            Self::Helmet => 0,
+            Self::Back => 3,
+            Self::Gloves => 5,
+        }
+    }
 }
 
 /// A vest by its weight, among those of the wearer's tier.
@@ -83,6 +103,7 @@ impl Clothes {
         for own in &self.own {
             put_on(&mut worn, own.slot, own.name);
         }
+        worn.retain(|&(slot, _)| !self.bare.iter().any(|part| part.slot() == slot));
         worn
     }
 }
@@ -206,6 +227,23 @@ mod tests {
                     assert!(level_of(name) <= level_of(before), "{name} for {before}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_bare_part_stays_bare_whatever_would_be_worn_there() {
+        let pack = OwnPiece::named("edge_back_6").unwrap();
+        let clothes = Clothes {
+            own: vec![pack],
+            bare: vec![BarePart::Helmet, BarePart::Back, BarePart::Gloves],
+            ..dressed("renaissance")
+        };
+        for (tier, outfit) in outfits() {
+            let worn = clothes.over(tier, &outfit);
+            let slots: Vec<u8> = worn.iter().map(|&(slot, _)| slot).collect();
+            let kept = outfit.iter().map(|&(slot, _)| slot);
+            let kept: Vec<u8> = kept.filter(|slot| ![0, 3, 5].contains(slot)).collect();
+            assert_eq!(slots, kept, "{tier}: {worn:?}");
         }
     }
 

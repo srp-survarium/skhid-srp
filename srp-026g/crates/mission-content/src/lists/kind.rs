@@ -115,6 +115,30 @@ impl Kind {
         }
     }
 
+    /// Whether it stands in quotes in a line.
+    pub fn is_quoted(&self) -> bool {
+        match self {
+            Kind::Text { .. }
+            | Kind::Quoted
+            | Kind::Condition
+            | Kind::Game(_)
+            | Kind::Span
+            | Kind::Names(_) => true,
+            Kind::New(_)
+            | Kind::NameOf(_)
+            | Kind::Word(_)
+            | Kind::Number(..)
+            | Kind::Bool
+            | Kind::Flag
+            | Kind::Counted
+            | Kind::Who
+            | Kind::Actor
+            | Kind::Place
+            | Kind::Speaker
+            | Kind::DeadEnd => false,
+        }
+    }
+
     /// As `schema.txt` writes it; a word that is nothing else is a kind of thing.
     pub(super) fn read(written: &'static str) -> Option<Kind> {
         if let Some((outer, inner)) = written
@@ -129,7 +153,9 @@ impl Kind {
                     .collect::<Option<_>>()
                     .map(Kind::NameOf),
                 "names" => Kind::read(inner)
-                    .filter(|kind| matches!(kind, Kind::Game(_)) || !kind.things().is_empty())
+                    .filter(|kind| {
+                        matches!(kind, Kind::Game(_) | Kind::Word(_)) || !kind.things().is_empty()
+                    })
                     .map(|kind| Kind::Names(Box::new(kind))),
                 "game" => thing(inner).map(|Thing(data)| Kind::Game(data)),
                 _ => None,

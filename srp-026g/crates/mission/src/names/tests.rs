@@ -2,15 +2,12 @@ use std::collections::BTreeSet;
 
 use crate::cast::{Character, People};
 use crate::saved::{Loaded, read};
-use crate::{Alias, Company, Counted, Mission, Name, NameKind, Text};
-
-/// It has everything that a mission can have.
-const KEPT: &str = include_str!("../../../mission-content/src/compile/first.json");
+use crate::{Alias, Company, Counted, KEPT_MISSION, Mission, Name, NameKind, Text};
 
 /// Changes each of these words of the kept mission alone into one that asks for `unheard_of`. Tells how many of them are
 /// missed then, and where the others stand: by their field, or by themselves in a list.
 fn changed(is_one: impl Fn(&str) -> bool, into: &str) -> (usize, BTreeSet<&'static str>) {
-    let lines: Vec<&str> = KEPT.lines().collect();
+    let lines: Vec<&str> = KEPT_MISSION.lines().collect();
     let (mut missed, mut others) = (0, BTreeSet::new());
     for (at, line) in lines.iter().enumerate() {
         let (field, value) = line.split_once("\": ").unwrap_or(("", line));
@@ -38,7 +35,7 @@ fn changed(is_one: impl Fn(&str) -> bool, into: &str) -> (usize, BTreeSet<&'stat
 
 #[test]
 fn every_name_that_asks_for_something_is_looked_up() {
-    let Loaded { mut mission } = read(KEPT).unwrap();
+    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
     assert_eq!(mission.unknown(), None);
     let given = mission.given().into_values().flatten();
     let given: BTreeSet<String> = given.map(String::from).collect();
@@ -53,7 +50,7 @@ fn every_name_that_asks_for_something_is_looked_up() {
 
 #[test]
 fn a_name_counts_a_fact_or_who_lives_of_a_group_or_a_side() {
-    let Loaded { mut mission } = read(KEPT).unwrap();
+    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
     let group = Counted::Living(Company::Group(name("villagers")));
     let side = Counted::Living(Company::Side(name("locals")));
     assert_eq!(mission.counted(&name("bell_rung")), Some(Counted::Fact));
@@ -73,8 +70,8 @@ fn every_line_for_players_is_looked_through_for_its_numbers() {
     // "sit_idle" stand in lists).
     let hashes = ["hash", "sources"];
     let of_the_game = [
-        "Pack-01", "clip", "dress", "emblem", "lies", "map", "model", "project", "sit_down",
-        "sit_idle", "voice",
+        "Pack-01", "Take", "clip", "dress", "emblem", "lies", "map", "model", "project",
+        "sit_down", "sit_idle", "voice",
     ];
     assert_eq!(others, hashes.into_iter().chain(of_the_game).collect());
     assert!(missed > 10, "{missed}");
@@ -89,7 +86,7 @@ fn baker(mission: &mut Mission) -> &mut Character {
         .flat_map(|group| &mut group.people);
     let baker = people.find_map(|people| match people {
         People::Character(character) => Some(character),
-        People::Unnamed { .. } => None,
+        People::Unnamed { .. } | People::Wave { .. } => None,
     });
     baker.unwrap()
 }
@@ -111,7 +108,7 @@ fn alias(mission: &mut Mission, alias: &str, thing: &Name) {
 /// The kept mission's `meeting` is another point with each option.
 #[test]
 fn an_alias_stands_for_a_place_and_never_for_how_somebody_looks() {
-    let Loaded { mut mission } = read(KEPT).unwrap();
+    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
     let look = baker(&mut mission).person.look.clone();
     alias(&mut mission, "clothes", &look);
     baker(&mut mission).starts.as_mut().unwrap().at = name("meeting");
@@ -123,7 +120,7 @@ fn an_alias_stands_for_a_place_and_never_for_how_somebody_looks() {
 /// By the people that it has, and by those of them who live now.
 #[test]
 fn a_line_counts_a_group_by_its_alias() {
-    let Loaded { mut mission } = read(KEPT).unwrap();
+    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
     let group = mission.cast.groups.keys().next().unwrap().clone();
     alias(&mut mission, "watch", &group);
     for number in ["n", "now"] {
