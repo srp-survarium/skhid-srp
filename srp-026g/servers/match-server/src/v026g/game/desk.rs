@@ -11,7 +11,7 @@ use range_desk::{Build, Commit, Place, Played, State, Value};
 use srp_validate::desk_request::Request;
 use survarium::v026g::{animation_registry, shooting_range, weapon_modules::Modules};
 
-use super::{Game, world_validation};
+use super::{Game, TooLate, world_validation};
 
 /// A range match's desk as its games will have it.
 pub(super) struct Desk {
@@ -65,7 +65,7 @@ impl Game {
                     panic!("match {id:#x}: the desk's own commit played a fault at place {index}: {fault:?}");
                 }
             }
-            desk.free_from = self.relay_own(index, values.into_iter().map(Value::byte), desk.free_from, now);
+            desk.free_from = self.relay_own(index, values.into_iter().map(Value::byte), desk.free_from, TooLate::StillGoes, now);
         }
         self.desk = Some(desk);
     }

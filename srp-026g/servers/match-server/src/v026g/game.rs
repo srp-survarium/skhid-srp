@@ -1291,7 +1291,18 @@ enum Recipients {
     /// Every game but the player's own (its own input is its game's already).
     Others,
     /// Every game: a value that the server made ([`Game::relay_own`]).
-    Everyone,
+    Everyone(TooLate),
+}
+
+/// What becomes of a value of the server's own that a game has not acknowledged by the time at which it can take it at the
+/// value's tick no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TooLate {
+    /// It goes on until it is acknowledged, and the game plays it at a tick near its present. Every copy that comes then is
+    /// another value for the game, as it knows a copy by its tick.
+    StillGoes,
+    /// It goes no more. Whoever sent it sees in the worlds that it is missing.
+    IsGivenUp,
 }
 
 pub(crate) struct Game {
@@ -4520,7 +4531,11 @@ impl Game {
                 Stage::Live => {
                     let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
                     let until = relay_deadline(round_trip, clock, time, now);
-                    if let Some(serial) = send_until(peer, &message, until) {
+                    let serial = match to {
+                        Recipients::Everyone(TooLate::IsGivenUp) => send_ending(peer, &message, until),
+                        Recipients::Everyone(TooLate::StillGoes) | Recipients::Others => send_until(peer, &message, until),
+                    };
+                    if let Some(serial) = serial {
                         track_sent(peer, serial, Flight::Relay, time, Some(now));
                     }
                 }
@@ -4558,7 +4573,7 @@ impl Game {
     /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
     /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
     /// Gives the first time after the last of them.
-    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, now: Instant) -> u32 {
+    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, too_late: TooLate, now: Instant) -> u32 {
         let mut time = self.own_values_from(free_from, now);
         for value in values {
             // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
@@ -4567,7 +4582,7 @@ impl Game {
                 time += TICK_MS;
             }
             let what = Relayed::Profile { tick: tick_byte(time), value };
-            self.relay_to(index, &what, time, now, Recipients::Everyone);
+            self.relay_to(index, &what, time, now, Recipients::Everyone(too_late));
             self.inputs.push((time, index, what));
             time += TICK_MS;
         }
@@ -7706,6 +7721,13 @@ fn send_until(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Optio
             None
         }
     }
+}
+
+/// As [`send`], given up at `until` whatever the table says (`Transport::send_ending`).
+fn send_ending(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Option<u64> {
+    peer.transport
+        .send_ending(message.id(), &message.payload(), until)
+        .ok()
 }
 
 /// When a drop order for the own input at `time`, queued at match clock

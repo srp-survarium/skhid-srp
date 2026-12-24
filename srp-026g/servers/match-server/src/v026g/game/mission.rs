@@ -13,9 +13,9 @@ use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
-use commands::{Commanded, lane_of, named, settled};
+use commands::{Commanded, named, settled};
 
-use super::{Game, Settings, TICK_MS};
+use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, distance, goes_to, laid_at_the_start, life_at, spots, starts_at};
@@ -204,7 +204,7 @@ impl People {
             });
             // Whoever comes again is given a new life, and what is left of his old one would only hold it up.
             for man in given_up {
-                self.commanded.forget(self.places[man]);
+                self.commanded.give_up(self.places[man]);
             }
             again = self.lost(&news);
             entries.extend(self.come_unseen(&news, present, enters));
@@ -354,7 +354,7 @@ impl Game {
         let Some(mut people) = self.people.take() else {
             return;
         };
-        people.commanded = Commanded::default();
+        people.commanded.give_all_up();
         let told = self.command(&mut people, Command::End(verdict), now);
         self.people = Some(people);
         let at = told + self.settings.timing.end_delay_ms;
@@ -389,8 +389,8 @@ impl Game {
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
-        let lane = lane_of(command, &people.places);
-        let after = self.relay_own(lane, command.values().map(Value::byte), 0, now);
+        let lane = people.commanded.lane_of(command, &people.places);
+        let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
         after
     }

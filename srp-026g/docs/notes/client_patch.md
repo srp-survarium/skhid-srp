@@ -7135,7 +7135,10 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   they do not have is refused. A world without the state is refused there too, so a load that finds none is a fault of ours and stops the
   game.
 - **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
-  server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
+  server. The server sends them again only as long as every game can take them at their ticks. A game moves a later copy
+  to a tick near its present (0x1FB92C), and as it knows a copy by its tick (0x1FB80C), each one more is another value: an
+  old life could come after the new one. What a world then shows to be missing is commanded again, on another body's lane.
+  A place's tick takes a kit from 0 to 2 alone (0x3217C8), so the values change no kit.
 - **Where they are read.** A place's own tick (0x321790) will not do: it is in the list of ticks only while the place is
   in the match (3.158), and any place's list may carry a command. The respawn rule's tick will: it is in list 0 of the
   world's step from the match's making (0x316A30..0x316A5A), `tick_delegates` 0x2D1D20 calls every node of a list with
