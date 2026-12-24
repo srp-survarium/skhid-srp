@@ -101,6 +101,14 @@ pub(crate) struct LevelTimes {
     pub(crate) startle_s: Positive,
     /// He searches for this long after he last knew of an enemy.
     pub(crate) search_s: Positive,
+    /// A factor on every time he needs to be sure of somebody.
+    pub(crate) notice: Positive,
+}
+
+#[cfg(test)]
+impl LevelTimes {
+    /// Those of the design's middle level.
+    pub(crate) const NORMAL: Self = Self { startle_s: Positive::of(2.0), search_s: Positive::of(30.0), notice: Positive::of(1.0) };
 }
 
 /// The longest that a man left alone may take to be at his post again, seconds: a player waits for it.
@@ -205,7 +213,7 @@ mod tests {
     #[test]
     fn a_level_whose_times_no_man_can_go_by_is_refused() {
         for (startle, search, taken) in [(7.9, 52.0, true), (8.0, 52.0, false), (2.0, 2.0, false), (2.0, 52.1, false)] {
-            let level = LevelTimes { startle_s: Positive::of(startle), search_s: Positive::of(search) };
+            let level = LevelTimes { startle_s: Positive::of(startle), search_s: Positive::of(search), ..LevelTimes::NORMAL };
             assert_eq!(AlertTuning::default().takes(&level).is_ok(), taken, "{level:?}");
         }
     }

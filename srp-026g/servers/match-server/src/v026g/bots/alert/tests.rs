@@ -13,11 +13,11 @@ const OTHER_MATE: usize = 4;
 
 /// The times of three levels.
 const EASY: LevelTimes = level_times(3.0, 20.0);
-pub(super) const NORMAL: LevelTimes = level_times(2.0, 30.0);
+pub(super) const NORMAL: LevelTimes = LevelTimes::NORMAL;
 const HARD: LevelTimes = level_times(1.2, 45.0);
 
 const fn level_times(startle_s: f32, search_s: f32) -> LevelTimes {
-    LevelTimes { startle_s: Positive::of(startle_s), search_s: Positive::of(search_s) }
+    LevelTimes { startle_s: Positive::of(startle_s), search_s: Positive::of(search_s), ..LevelTimes::NORMAL }
 }
 
 pub(super) fn numbers(level: LevelTimes) -> Numbers {

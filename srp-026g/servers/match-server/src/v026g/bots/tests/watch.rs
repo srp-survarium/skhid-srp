@@ -36,9 +36,9 @@ fn group() -> Scope {
 }
 
 impl Bots {
-    /// [`Bots::keep_watch`] with a startle of [`STARTLE_MS`] and a search of 30 s.
+    /// [`Bots::keep_watch`] with a startle of [`STARTLE_MS`].
     pub(crate) fn keep_watch_as_usual(&mut self) {
-        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), search_s: Positive::of(30.0) };
+        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
         self.keep_watch(&times).expect("times to go by");
     }
 }

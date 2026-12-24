@@ -405,6 +405,11 @@ impl Memory {
         self.noticing.look(look, had, leaves_s)
     }
 
+    /// Whether the look at `who` at `time` gave the bot a glimpse of him, whom it does not see ([`super::noticing`]).
+    pub(crate) fn glimpsed(&self, who: Place, time: u32) -> bool {
+        self.noticing.glimpsed(who, time)
+    }
+
     /// Takes in a think's percepts. `notice_ms(percept)` is the noticing
     /// delay for a new sight, asked only when one begins (or a track is
     /// made) and not where leaves had a part in it ([`Self::notices`]):

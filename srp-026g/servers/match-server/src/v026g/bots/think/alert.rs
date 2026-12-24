@@ -4,13 +4,17 @@
 
 use mapdata::Vec3;
 
-use super::super::alert::{Bearing, Call, Errand, Event, Group, GroupEvent, Guard, Gun, Man, Noise, Numbers, Sign, SignKind, Time, Where};
+use super::super::alert::{
+    Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+};
 use super::super::features::{Feature, Life};
 use super::super::know::{Percept, Source, Word};
 use super::super::plays::look_into::THERE_M;
 use super::super::plays::sentry::Post;
 use super::super::side_states::SideState;
-use super::super::tuning::{HearingTuning, Metres};
+use super::super::tuning::{AlertTuning, HearingTuning, Metres};
+#[cfg(test)]
+use super::super::tuning::LevelTimes;
 use super::super::view::{MatchView, Place, PlaceView, SoundKind};
 use super::super::Bot;
 use super::Due;
@@ -128,6 +132,20 @@ impl Watch {
     }
 }
 
+/// How the bot sees while it neither searches nor fights; none if it does, or is no man of a group: then it senses as every bot does.
+pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
+    let (man, watch) = bot.features.alert.man.as_ref().zip(state.features.alert.as_ref())?;
+    Eyes::of(man.level(), &Kind::ANY_MAN, watch.numbers.notice, &tuning.eyes)
+}
+
+#[cfg(test)]
+impl Watch {
+    /// Of a group with these men, by the times of the design's middle level.
+    pub(super) fn for_test(men: impl IntoIterator<Item = Place>) -> Self {
+        Self::new(men, Numbers::of(&AlertTuning::default(), &LevelTimes::NORMAL).expect("times to go by"))
+    }
+}
+
 /// What has happened to the bot since its last think, and what it makes of that. `percepts`: what it has sensed itself. Nothing for a bot
 /// that is no man of a group.
 pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &[Percept]) {
@@ -151,6 +169,8 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let heard = percepts.iter().filter(|percept| percept.source == Source::Heard);
     let sign = |percept: &Percept| Sign { kind: sign_of(percept, view, me, &tuning.alert.hears), at: Where::At(percept.at), time };
     events.extend(heard.map(|percept| Event::Sign(sign(percept))));
+    let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
+    events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
     events.extend(bot.features.alert.sent.take().map(Event::Sent));
     if bot.features.alert.arrives(me) {
         events.push(Event::Arrived);
@@ -190,7 +210,6 @@ fn sign_of(percept: &Percept, view: &MatchView, me: &PlaceView, hears: &HearingT
 #[cfg(test)]
 mod tests {
     use super::super::super::side::Side;
-    use super::super::super::tuning::{AlertTuning, LevelTimes, Positive};
     use super::*;
 
     /// The two men of a group, and what stands with it.
@@ -201,10 +220,8 @@ mod tests {
 
     impl Pair {
         fn on_guard() -> Self {
-            let times = LevelTimes { startle_s: Positive::of(2.0), search_s: Positive::of(30.0) };
-            let numbers = Numbers::of(&AlertTuning::default(), &times).expect("times to go by");
             let man = |place: Place| (BotState::on_guard(), PlaceView::for_test(place, Side::party(1), Vec3::ZERO));
-            Self { men: [0, 1].map(man), watch: Watch::new([0, 1], numbers) }
+            Self { men: [0, 1].map(man), watch: Watch::for_test([0, 1]) }
         }
 
         /// What this man does with his gun after `events` at `s` seconds, and whether he keeps his post.
