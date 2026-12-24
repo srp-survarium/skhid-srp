@@ -10,7 +10,7 @@
 //! of the way along the base-to-base line, turned into map points (x, z),
 //! and what the group gave a life (kills and assists, and twice the
 //! batteries found and put in, in the battery modes). Without the file the
-//! bots roam to the enemy's exits as before (`plays::roam`).
+//! bots roam to the enemy's exits, or to the ground they fight for (`plays::roam`).
 //!
 //! The file (format 2):
 //!

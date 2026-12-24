@@ -342,7 +342,7 @@ impl Bots {
     /// The human routes of the match's map and mode (play 17), from
     /// `SRP_BOT_ROUTES`; before [`Self::map_ready`].
     pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
-        self.layers.routes = table.for_map(self.level, self.rules.mode().rules());
+        self.layers.routes = table.for_map(self.level, self.rules.mode().routes_of());
         self.layers.perches = table.perches_for(self.level);
         self.layers.perch_share = self.rules.mode().objective().score().and_then(|score| table.perch_share(self.level, score));
     }

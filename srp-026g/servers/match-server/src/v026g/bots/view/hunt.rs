@@ -128,7 +128,12 @@ fn clock(hud: &Hud, time: u32) -> RoundClock {
 impl HuntMap {
     /// A map with the teams' bases at `bases`, one place of the artefact at the origin, and the slowness the eight maps have.
     pub(crate) fn for_test(bases: [Vec3; 2]) -> Self {
-        let TakeRule::Hunt(params) = TakeRule::hunt_for_test(0.3, &[Vec3::ZERO], bases) else { panic!("it is the hunt's") };
+        Self::with_places(&[Vec3::ZERO], bases)
+    }
+
+    /// [`Self::for_test`] with the places of the artefact at `places`.
+    pub(crate) fn with_places(places: &[Vec3], bases: [Vec3; 2]) -> Self {
+        let TakeRule::Hunt(params) = TakeRule::hunt_for_test(0.3, places, bases) else { panic!("it is the hunt's") };
         Self::of(params, -0.2)
     }
 }

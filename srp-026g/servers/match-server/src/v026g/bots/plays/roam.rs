@@ -32,6 +32,11 @@
 //! own: a waypoint off the straight way, drawn per run. The team spreads
 //! over the exits (`FriendsNearTarget` inverted).
 //!
+//! **Where the artefact is brought to a base** (Artifact Hunt), the ground round the places where it may appear
+//! (`MatchView::hunt_places`, [`GROUND_M`]) is what a bot goes forward to, not the enemy base: a route ends at its last point on that
+//! ground and one that never comes near it is not drawn; without a route the bot goes to one of the places. A route's rest would take it
+//! into the enemy's half, to die there before the artefact is in the world.
+//!
 //! **A run joins a route ahead of the bot**, not behind it: it starts at the
 //! first point from the nearest on that is not farther back than
 //! `behind_tol` by the walk (`Tactics::progress_at`, 0 at the bot's home, 1 at
@@ -182,12 +187,9 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if super::buddy::leader(cx).is_some() {
         return;
     }
-    // Human routes: one candidate; the route is drawn when it starts.
-    if cx
-        .bot
-        .map_side
-        .is_some_and(|side| cx.tactics.routes_of(side).next().is_some())
-    {
+    // Human routes, or the artefact's ground: one candidate; the route or the place is drawn when it starts.
+    let routes = cx.bot.map_side.is_some_and(|side| cx.tactics.routes_of(side).next().is_some());
+    if routes || !cx.view.hunt_places().is_empty() {
         out.extend(cx.candidate(PlayKind::Roam, TargetRef::None, None));
         return;
     }
@@ -367,6 +369,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     if lives <= 0.0 {
         return None;
     }
+    let ground = cx.view.hunt_places();
     let task = Task::of(cx);
     let mean = all
         .iter()
@@ -383,6 +386,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                 .filter(|&p| cx.tactics.fine_goal(p, cx.now, Some(side)))
                 .collect()
         })
+        .map(|points| as_far_as_the_ground(points, &ground))
         .collect();
     // How wide a route swings off the straight line from its first point
     // to its last (for the sneaky).
@@ -545,6 +549,28 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
     Some((points[first..].to_vec(), index))
 }
 
+/// Within this of a place where the artefact may appear is on its ground, metres across. People who await it are a median 23 m from the
+/// nearest place when it appears.
+const GROUND_M: f32 = 25.0;
+
+/// A route's points up to its last one on the ground of `places` (the module's doc): none of a route that never comes near it, all where
+/// there are no places.
+fn as_far_as_the_ground(mut points: Vec<Vec3>, places: &[Vec3]) -> Vec<Vec3> {
+    if !places.is_empty() {
+        let on = |point: &Vec3| places.iter().any(|place| place.distance_xz(*point) <= GROUND_M);
+        points.truncate(points.iter().rposition(on).map_or(0, |last| last + 1));
+    }
+    points
+}
+
+/// One of the places where the artefact may appear that the bot may go to and is not at already; none in a mode without them.
+fn draw_place(cx: &Ctx, rng: &mut Rng) -> Option<Vec3> {
+    let elsewhere = |place: &Vec3| place.distance_xz(cx.me.feet) > cx.num(n::REACH_M);
+    let fine = |place: &Vec3| cx.tactics.fine_goal(*place, cx.now, cx.bot.map_side);
+    let places: Vec<Vec3> = cx.view.hunt_places().into_iter().filter(|place| elsewhere(place) && fine(place)).collect();
+    (!places.is_empty()).then(|| places[rng.below(places.len())])
+}
+
 /// Where a run on a route's `points` starts: the point nearest the bot, or
 /// the next one if it is there already. None when that is past the end.
 fn start_index(
@@ -602,8 +628,8 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
         Side::Lone(_) => cx.can_go(at),
         Side::Team(_) => true,
     };
-    // The exit or the way ahead; with no side known, a floor 20-60 m off.
-    let goal = cx.roam_goal(target).or_else(|| {
+    // A place of the artefact; else the exit or the way ahead; with no side known, a floor 20-60 m off.
+    let goal = draw_place(cx, rng).or_else(|| cx.roam_goal(target)).or_else(|| {
         let grid = &cx.tactics.world.grid;
         (0..32).find_map(|_| {
             let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
@@ -762,6 +788,8 @@ mod tests {
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::routes::HumanRoute;
     use crate::v026g::bots::objective::{LoneMode, Mode, TeamMode};
+    use crate::v026g::bots::side::TEAMS;
+    use crate::v026g::bots::view::HuntMap;
 
     /// Side 0's two human routes on the field: north past the wall's end
     /// (reward 3), south (reward 1), 20 lives each.
@@ -826,6 +854,81 @@ mod tests {
             }
         }
         (north, south)
+    }
+
+    /// The field of Artifact Hunt with the artefact's places at `places`.
+    fn hunt_with(places: &[Vec3]) -> Scenario {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
+        let shown = s.view.hunt.as_mut().expect("the mode's picture");
+        shown.map = HuntMap::with_places(places, TEAMS.map(|team| shown.map.put_by(team).base()));
+        s
+    }
+
+    /// In Artifact Hunt a route is walked to its last point on the ground where the artefact may appear, not on to the enemy base; the south
+    /// route, which never comes near, is not drawn.
+    #[test]
+    fn a_route_is_walked_as_far_as_the_artefacts_ground() {
+        let mut s = hunt_with(&[Vec3::new(12.0, 0.0, 35.0)]);
+        with_routes(&mut s);
+        s.bot(0, 0, Vec3::new(5.0, 0.0, 15.0));
+        for seed in 0..50 {
+            let State::Route { points, .. } = start(TargetRef::None, &s.cx(0), &mut Rng::new(seed)) else {
+                panic!("seed {seed}: no route drawn");
+            };
+            let end = points.last().unwrap();
+            assert!(end.distance_xz(Vec3::new(35.0, 0.0, 33.0)) < 1.0, "seed {seed}: ends at {end:?}");
+        }
+    }
+
+    /// Without a human route a bot goes to one of the artefact's places, whichever, and not to the one it stands at.
+    #[test]
+    fn without_a_route_it_goes_to_another_place_of_the_artefact() {
+        let [here, near, far] = [(20.0, 30.0), (30.0, 8.0), (45.0, 33.0)].map(|(x, z)| Vec3::new(x, 0.0, z));
+        let mut s = hunt_with(&[here, near, far]);
+        s.bot(0, 0, here);
+        let mut offered = Vec::new();
+        candidates(&s.cx(0), &mut offered);
+        assert_eq!(offered.iter().map(|c| c.target).collect::<Vec<_>>(), [TargetRef::None]);
+        let mut gone = [0, 0];
+        for seed in 0..50 {
+            match start(TargetRef::None, &s.cx(0), &mut Rng::new(seed)) {
+                State::Via { goal, .. } | State::Going { goal, .. } if goal == near => gone[0] += 1,
+                State::Via { goal, .. } | State::Going { goal, .. } if goal == far => gone[1] += 1,
+                other => panic!("seed {seed}: {other:?}"),
+            }
+        }
+        assert!(gone.iter().all(|&times| times > 10), "{gone:?}");
+    }
+
+    /// Team Deathmatch's human routes on Artifact Hunt's built maps (`hunt_spots::tests::each_built_map` says which, and by what variables; the
+    /// routes are `SRP_BOT_ROUTES`): a line for each side with how many come to the artefact's ground. Each of those has a way over the
+    /// floors, from the side's spawns to its last point on the ground, and each side has one.
+    #[test]
+    #[ignore = "needs SRP_GAME_DATA, SRP_BOT_ROUTES, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
+    fn real_routes_lead_to_the_artefacts_ground() {
+        use crate::v026g::bots::hunt_spots::tests::each_built_map;
+        use crate::v026g::bots::lane_draw::way_through;
+        use crate::v026g::bots::routes::RouteTable;
+        let table = RouteTable::load(std::env::var_os("SRP_BOT_ROUTES").expect("SRP_BOT_ROUTES").as_ref()).expect("the routes");
+        let mut wrong = Vec::new();
+        each_built_map(|map, rule, tactics| {
+            let mut tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
+            tactics.set_routes(table.for_map(map.level, Mode::Teams(TeamMode::ArtefactHunt).routes_of()));
+            for side in [0, 1] {
+                let spawn = tactics.spawns.of_side(Some(side)).next().expect("a spawn").position;
+                let routes: Vec<Vec<Vec3>> = tactics.routes_of(side).map(|route| route.points.clone()).collect();
+                let to_ground = routes.iter().map(|points| as_far_as_the_ground(points.clone(), &rule.places())).filter(|points| !points.is_empty());
+                let ways: Vec<bool> = to_ground
+                    .map(|points| way_through(&tactics, &std::iter::once(spawn).chain(points).collect::<Vec<_>>(), &|_| true).is_some())
+                    .collect();
+                let walked = ways.iter().filter(|&&walked| walked).count();
+                println!("{} side {side}: {} routes, {} come to the ground, {walked} have a way", map.project, routes.len(), ways.len());
+                if walked == 0 || walked < ways.len() {
+                    wrong.push((map.project, side));
+                }
+            }
+        });
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 
     #[test]

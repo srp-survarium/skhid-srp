@@ -167,7 +167,9 @@ fn over_a_restart(time: u32) -> Option<RoundShown<HuntArtefact>> {
 #[test]
 fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
     let (mut bots, mut game, _) = bots_in(survarium::v026g::maps::RuleMode::ArtefactHunt, 4);
-    bots.tracker.set_hunt(HuntMap::for_test([Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)]));
+    // The artefact appears where each of the two routes ends, so both are walked.
+    let places = [Vec3::new(50.0, 0.0, 33.0), Vec3::new(52.0, 0.0, 5.0)];
+    bots.tracker.set_hunt(HuntMap::with_places(&places, [Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)]));
     for clock in (0..=3_000).step_by(25) {
         poll_shown(&mut bots, &mut game, clock, false, over_a_restart);
     }
