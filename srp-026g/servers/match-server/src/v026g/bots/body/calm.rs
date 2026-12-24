@@ -89,7 +89,6 @@ mod tests {
     use mapdata::{Body, Vec3, WalkGrid};
     use survarium::v026g::match_msgs::TICK_MS;
 
-    use super::super::super::reflex::WeaponKind;
     use super::super::tests::{fix, floor};
     use super::super::{BodyTrack, Estimate};
     use super::*;
@@ -113,7 +112,7 @@ mod tests {
     fn stands(grid: &WalkGrid) -> BodyTrack {
         let mut track = BodyTrack::default();
         track.fixed(fix(FROM, Vec3::new(3.0, 0.0, 5.0), EAST), &Kinematics::default(), Some(grid));
-        assert!(track.tell_calm(FROM, true, WeaponKind::Rifle));
+        assert!(track.tell_calm(FROM, true, false));
         track
     }
 
@@ -169,7 +168,7 @@ mod tests {
             }
             let speed = |track: &BodyTrack| track.estimate().unwrap().velocity[0];
             assert!((speed(&track) - 1.55).abs() < 0.03, "{}", speed(&track));
-            assert!(!track.tell_calm(FROM + 61 * TICK_MS, false, WeaponKind::Rifle));
+            assert!(!track.tell_calm(FROM + 61 * TICK_MS, false, false));
             for at in 61..=69 {
                 plays(&mut track, &grid, at, key::FORWARD);
             }
@@ -181,7 +180,7 @@ mod tests {
     fn with_a_pistol_in_his_hands_he_is_never_calm() {
         let [grid, _] = floors();
         let mut track = stands(&grid);
-        assert!(!track.tell_calm(FROM + TICK_MS, true, WeaponKind::Pistol));
+        assert!(!track.tell_calm(FROM + TICK_MS, true, true));
         for at in 1..=20 {
             plays(&mut track, &grid, at, key::FORWARD);
         }
@@ -194,7 +193,7 @@ mod tests {
             for keys in [key::LEFT, key::BACK, key::FORWARD | key::SPRINT, key::FORWARD | key::CROUCH, key::FORWARD | key::AIM] {
                 let mut calm = stands(&grid);
                 let mut plain = stands(&grid);
-                assert!(!plain.tell_calm(FROM, false, WeaponKind::Rifle));
+                assert!(!plain.tell_calm(FROM, false, false));
                 for at in 1..=20 {
                     assert_eq!(plays(&mut calm, &grid, at, keys).feet, plays(&mut plain, &grid, at, keys).feet, "{keys:#x}, tick {at}");
                 }
