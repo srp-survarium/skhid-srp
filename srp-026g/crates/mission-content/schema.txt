@@ -260,7 +260,7 @@ node | built | steps | marker | | at:place! label:text[..18]! | - | A pin in the
 node | built | steps | unmark | | at:place! | - | Take a pin away
 node | built | steps | reveal | t:thing how:@reveal-how | within:metres | - | A hidden thing is shown from now on: as an area on the map, or exactly. So nobody is stuck
 node | built | steps | sound | name:game(sound) | at:point! | - | A sound of the game at a place
-node | built | steps | blast | | at:point! range:metres damage:int[1..] harmless:bool | - | An explosion at a place. With "range" and "damage" it hurts men and things as a grenade of that range does, a target that fire hurts among them. With "harmless=#true" it is only seen and heard. It says one of the two
+node | built | steps | blast | | at:point! range:metres[1..] damage:int[1..] harmless:bool | - | An explosion at a place. With "range" and "damage" it hurts men and things as a grenade of that range does, a target that fire hurts among them. With "harmless=#true" it is only seen and heard. It says one of the two
 node | built | steps | switch | t:effect state:@on-off | | - | A lamp goes out or on again; a fire or a smoke starts or ends
 # -- the cast
 node | built | steps | bring | w:who | at:one(point/site) | - | These characters get bodies now, at an entry nobody sees

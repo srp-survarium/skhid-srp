@@ -100,6 +100,11 @@ forms! {
         Kill = "kill", KillHumans = "kill-humans", Hurt = "hurt", Disconnect = "disconnect",
     }
 
+    /// What takes a target's lives.
+    HurtBy in Words("hurt-by") {
+        Work = "work", Fire = "fire", Both = "both",
+    }
+
     /// What an area looks like from above.
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",
