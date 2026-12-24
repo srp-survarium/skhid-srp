@@ -22,7 +22,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1a | Physics: closest points of two shapes (GJK, EPA) | **built**: patch 470, the original's bits on 480,000 calls, about a quarter fewer cycles. Not played, not on main |
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
 | 1c | Physics: the character controller | **built**: the whole step (patch 473), by the code the bots walk by. The original's bits over 64,000 lives of a body, 2 million steps. Not played, not on main |
-| 1d | Physics: thrown and dropped things | **in work**: the physics world's whole tick is in the game (patch 474), with a rigid body step of our own. Not proven yet |
+| 1d | Physics: thrown and dropped things | **built**, not played: the physics world's whole tick (patch 474), with a rigid body step of our own. In a built exe things fly as in the original to the bit and enemies part alike; after a touch throws end in the same spread |
 | 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
