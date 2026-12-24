@@ -132,6 +132,8 @@ pub enum Step {
         objective: Name,
         verb: TaskVerb,
     },
+    /// The radio of this site is dead from now on.
+    CutRadio(Name),
     Deed(Deed),
 }
 
@@ -266,6 +268,7 @@ impl Asks for Step {
             Step::Goto(stage) => each(NameKind::Stage, stage),
             Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
             Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
+            Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}

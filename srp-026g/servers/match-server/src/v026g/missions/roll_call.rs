@@ -16,6 +16,9 @@ const COMES_WITHIN: u32 = 30_000;
 
 /// What the match knows of a mission's men now.
 pub trait Radio {
+    /// Whether the radio at this point works.
+    fn works(&self, at: &Name) -> bool;
+
     /// The men of this group who have nothing better to do than to go to this point and call from there, the nearest first. Each by his
     /// number in the mission's list.
     fn callers(&self, group: &Name, at: &Name) -> Vec<usize>;
@@ -98,6 +101,12 @@ fn next_call(call: &RollCall, now: u32, chance: &mut Draws) -> u32 {
 
 impl State {
     fn step(&mut self, mission: &Mission, call: &RollCall, now: u32, radio: &dyn Radio) -> Vec<Said> {
+        if !radio.works(&call.at) {
+            return match self.now {
+                Now::Rests { .. } => Vec::new(),
+                Now::Goes { man, .. } | Now::Waits { man, .. } => self.ends(call, now, man),
+            };
+        }
         match &mut self.now {
             Now::Rests { until } if now < *until => Vec::new(),
             // A call that is due is made as soon as there is somebody to make it, and somebody to ask.
@@ -230,6 +239,7 @@ mod tests {
 
     /// Who goes to the radio, whether he is there, and how it stands with the villagers and the idlers.
     struct OnAir {
+        works: bool,
         callers: Vec<usize>,
         is_there: Option<bool>,
         villagers: Asked,
@@ -237,6 +247,10 @@ mod tests {
     }
 
     impl Radio for OnAir {
+        fn works(&self, _at: &Name) -> bool {
+            self.works
+        }
+
         fn callers(&self, group: &Name, at: &Name) -> Vec<usize> {
             assert_eq!((group.as_str(), at.as_str()), ("herd", "log"));
             self.callers.clone()
@@ -268,7 +282,7 @@ mod tests {
             let mut mission = kept_mission();
             herd_calls(&mut mission);
             let calls = RollCalls::begin(&mission, 0, 1);
-            let air = OnAir { callers: vec![7], is_there: Some(true), villagers: Asked::Answers(1), idle: Asked::Answers(4) };
+            let air = OnAir { works: true, callers: vec![7], is_there: Some(true), villagers: Asked::Answers(1), idle: Asked::Answers(4) };
             Self { mission, calls, air }
         }
 
@@ -330,6 +344,16 @@ mod tests {
         assert_eq!(camp.says(0, 62), [(60, goes()), (61, Said::Asks(7))]);
         camp.air.is_there = None;
         assert_eq!(camp.says(63, 100), [(63, Said::Leaves(7))]);
+    }
+
+    /// It is cut while he waits for the villagers' answer.
+    #[test]
+    fn over_a_dead_radio_nobody_calls_and_nobody_is_missed() {
+        let mut camp = Camp::new();
+        camp.air.villagers = Asked::IsSilent;
+        assert_eq!(camp.says(0, 62), [(60, goes()), (61, Said::Asks(7))]);
+        camp.air.works = false;
+        assert_eq!(camp.says(63, 400), [(63, Said::Leaves(7))]);
     }
 
     /// The nearest has no way to the radio.

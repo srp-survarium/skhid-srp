@@ -61,6 +61,7 @@ pub(super) struct People {
 struct OnAir<'a> {
     people: &'a People,
     bots: &'a Bots,
+    story: Option<&'a Story>,
 }
 
 impl OnAir<'_> {
@@ -76,6 +77,10 @@ impl OnAir<'_> {
 }
 
 impl Radio for OnAir<'_> {
+    fn works(&self, at: &Name) -> bool {
+        self.story.is_none_or(|story| story.has_radio_at(at))
+    }
+
     fn callers(&self, group: &Name, at: &Name) -> Vec<usize> {
         let radio = self.people.mission.map.points[at].position;
         let is_free = |(man, _, alert): &(usize, Vec3, Alert)| self.people.is_free(*man) && *alert <= Alert::Wary;
@@ -568,7 +573,7 @@ impl Game {
         let mission = people.mission.clone();
         let begun = people.roll_calls.take();
         let mut calls = begun.unwrap_or_else(|| RollCalls::begin(&mission, now, self.id));
-        let said = calls.step(&mission, now, &OnAir { people: &*people, bots: &walkers.bots });
+        let said = calls.step(&mission, now, &OnAir { people: &*people, bots: &walkers.bots, story: self.story.as_ref() });
         people.roll_calls = Some(calls);
         for said in said {
             match said {

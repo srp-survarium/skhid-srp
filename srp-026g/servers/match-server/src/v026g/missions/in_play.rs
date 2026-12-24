@@ -11,8 +11,8 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use mission::Drawn;
 use mission::story::Deed;
+use mission::{Drawn, Name};
 
 use super::run::{End, NoStage, Note, Round, Run, State, Use, World};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
@@ -79,6 +79,11 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// [`Run::has_radio`].
+    pub fn has_radio(&self, site: &Name) -> bool {
+        self.run.has_radio(site)
     }
 
     pub fn keep(&self) -> Kept {

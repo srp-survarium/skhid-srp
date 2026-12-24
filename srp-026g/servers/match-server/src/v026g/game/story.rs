@@ -84,6 +84,16 @@ impl Story {
         }
     }
 
+    /// Whether the radio at this point of the map works: it is no site's, or that of a site whose radio the story has not cut.
+    pub(super) fn has_radio_at(&self, point: &Name) -> bool {
+        let sites = self.mission.map.sites.iter();
+        let mut there = sites.filter(|(_, site)| site.radio.as_ref() == Some(point));
+        there.all(|(site, _)| match &self.course {
+            Course::Runs { play, .. } => play.has_radio(site),
+            Course::Waits | Course::Ended(_) => true,
+        })
+    }
+
     fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
