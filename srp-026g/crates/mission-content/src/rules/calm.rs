@@ -6,6 +6,7 @@ mod tests;
 use std::collections::BTreeSet;
 use std::fmt;
 
+use mission::cast::Patrol;
 use mission::words::Formation;
 use mission::{Name, Span};
 
@@ -14,9 +15,6 @@ use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Lines, Mention};
 use crate::shared;
-
-/// Up to this distance the one of a pair misses the other.
-const PAIR_APART_M: f64 = 10.0;
 
 /// Calm men who would stand about, or not do what they are there for.
 #[derive(Clone, Debug, PartialEq)]
@@ -139,7 +137,7 @@ fn pair_apart(group: Given) -> Option<(Given, CalmSlip)> {
         Formation::Single => false,
     };
     let slip = CalmSlip::PairApart { metres: gap.high };
-    (is_pair && gap.high > PAIR_APART_M).then_some((patrol, slip))
+    (is_pair && gap.high > Patrol::PAIR_APART.0).then_some((patrol, slip))
 }
 
 /// Characters have a place of their own, and the people of a template come with a wave.
@@ -174,7 +172,8 @@ impl fmt::Display for CalmSlip {
             ),
             CalmSlip::PairApart { metres } => write!(
                 f,
-                "the two of a pair can be {metres} m apart: beyond {PAIR_APART_M} m the one never misses the other"
+                "the two of a pair can be {metres} m apart: beyond {} m the one never misses the other",
+                Patrol::PAIR_APART.0
             ),
             CalmSlip::NothingToTurnFor => f.write_str(
                 "a route that goes there and back turns here: it needs wait=, and something to do or to look at",
