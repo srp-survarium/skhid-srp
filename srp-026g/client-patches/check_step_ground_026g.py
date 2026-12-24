@@ -73,6 +73,9 @@ ACTOR, ACTOR_LOCAL = 10, 42
 DEFAULT, GROUND, METALL_THICK, CONCRETE, FOLIAGE_DRY, DEEP_WATER, UNNAMED = 11, 9, 18, 19, 49, 32, 0x3FFF
 HITTABLE, WALKER, WATER = (8, 16), (2, 4), (0x1000, 0x1000)
 FOOT = (10.0, 5.5, -3.0)
+# where the walk step finds the body's flat underside on the box: a point of the disc, not its middle; which one is
+# the cast's doing, as in the original (check_walk_step_026g.py)
+TOUCHED = (10.14, 4.0, -3.0)
 
 
 class Step:
@@ -399,7 +402,7 @@ def main():
     beam = [(4.0, HITTABLE, METALL_THICK), (-1.0, HITTABLE, GROUND)]
     over_ground = [(2.0, HITTABLE, GROUND)]
     # the model's own metal 10 cm beside the touch (+x), 2 cm under it, the ground 2 m under
-    beside = [(3.98, HITTABLE, METALL_THICK, (FOOT[0] + 0.08, FOOT[0] + 0.12)), (2.0, HITTABLE, GROUND)]
+    beside = [(3.98, HITTABLE, METALL_THICK, (TOUCHED[0] + 0.08, TOUCHED[0] + 0.12)), (2.0, HITTABLE, GROUND)]
 
     def f32(value):
         return struct.unpack("<f", struct.pack("<f", value))[0]
@@ -411,7 +414,7 @@ def main():
         directions = [(1.0, 0.0), (d, d), (0.0, 1.0), (-d, d), (-1.0, 0.0), (-d, -d), (0.0, -1.0), (d, -d)]
         at = [(0.0, 0.0)] + [(f32(dx * f32(0.05 * (k + 1))), f32(dz * f32(0.05 * (k + 1))))
                              for k in range(rings) for dx, dz in directions]
-        return [("ray", (f32(FOOT[0] + dx), f32(4.1), f32(FOOT[2] + dz)), 0.4, 0x30, 8) for dx, dz in at]
+        return [("ray", (f32(TOUCHED[0] + dx), f32(4.1), f32(TOUCHED[2] + dz)), 0.4, 0x30, 8) for dx, dz in at]
     assert ours.walks(metal_touch) == [("material", BODIES + 0x200 * 5, 0, 1)], "the touch's material read"
     calls = ours.run(air)
     assert calls == [game_ray(), WATER_RAY, ("materials", WORLD), ("pair", ACTOR_LOCAL, METALL_THICK)] + \
@@ -451,16 +454,16 @@ def main():
             (None, dry, ACTOR_LOCAL, 0,
              "; no contact; game met 49 at 25 cm; water missed; ground 49 (game): silent, the pair has no sound"),
             (metal_touch, air, ACTOR_LOCAL, 0,
-             "; contact 18 at 1000 400 -300 cm; game missed; water missed; ground 18 (touched): plays"),
-            (strip_touch, beam, ACTOR_LOCAL, 0, "; contact 16383 at 1000 400 -300 cm; game missed; water missed; "
+             "; contact 18 at 1013 400 -300 cm; game missed; water missed; ground 18 (touched): plays"),
+            (strip_touch, beam, ACTOR_LOCAL, 0, "; contact 16383 at 1013 400 -300 cm; game missed; water missed; "
              "near the touch met 18 at 0 cm, 0 cm across; ground 18 (near the touch): plays"),
-            (strip_touch, beside, ACTOR_LOCAL, 0, "; contact 16383 at 1000 400 -300 cm; game missed; water missed; "
+            (strip_touch, beside, ACTOR_LOCAL, 0, "; contact 16383 at 1013 400 -300 cm; game missed; water missed; "
              "near the touch met 18 at 1 cm, 10 cm across; ground 18 (near the touch): plays"),
-            (strip_touch, over_ground, ACTOR_LOCAL, 0, "; contact 16383 at 1000 400 -300 cm; game missed; water "
+            (strip_touch, over_ground, ACTOR_LOCAL, 0, "; contact 16383 at 1013 400 -300 cm; game missed; water "
              "missed; near the touch missed; ground 16383 (touched): plays"),
             (None, air, ACTOR_LOCAL, 0, "; no contact; game missed; water missed; nothing under the foot, no contact: silent"),
             (metal_touch, air, ACTOR, 1,
-             "; contact 18 at 1000 400 -300 cm; game missed; water missed; ground 18 (touched): plays"),
+             "; contact 18 at 1013 400 -300 cm; game missed; water missed; ground 18 (touched): plays"),
             (None, pond, ACTOR_LOCAL, 0, "; no contact; game met 9 at 25 cm; water met 32 at -50 cm; ground 32 (wading): plays"),
             (None, film, ACTOR_LOCAL, 0, "; no contact; game met 9 at 0 cm; water met 32 at -12 cm; ground 9 (game): plays")]:
         logged.walks(touched)
