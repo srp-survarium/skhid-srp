@@ -67,15 +67,14 @@ impl PostTable {
 
     /// The place of each man who has one, and who holds its post.
     fn places(&self) -> BTreeMap<usize, (Stand, usize)> {
-        let of_post = |(post, held): (&Name, &Held)| {
-            let (post, holder) = (post.clone(), held.men.first().copied());
-            held.men.iter().filter_map(move |&man| {
-                let holder = holder?;
-                let stand = if man == holder { Stand::At(post.clone()) } else { Stand::Beside(post.clone()) };
-                Some((man, (stand, holder)))
-            })
-        };
-        self.0.iter().flat_map(of_post).collect()
+        let mut places = BTreeMap::new();
+        for (post, held) in &self.0 {
+            if let Some((&holder, beside)) = held.men.split_first() {
+                places.insert(holder, (Stand::At(post.clone()), holder));
+                places.extend(beside.iter().map(|&man| (man, (Stand::Beside(post.clone()), holder))));
+            }
+        }
+        places
     }
 
     /// Makes the change, and gives the men whose place is another one after it, or is beside another man.
