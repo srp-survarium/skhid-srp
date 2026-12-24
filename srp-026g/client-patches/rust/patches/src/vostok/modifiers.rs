@@ -5,7 +5,7 @@ use core::iter::successors;
 
 use game_core::modifiers::{Modifier, Modifiers, total};
 
-use super::context::{Context, Reg};
+use super::context::Context;
 use super::hook::Thread;
 use super::medical::kit_modifiers;
 use super::world::read;
