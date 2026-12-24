@@ -7,6 +7,7 @@ use mission::{Fact, Name};
 
 use super::{Breach, conditions};
 use crate::files::{File, FileFault, Sources};
+use crate::forms::StepKind;
 use crate::kdl::Value;
 use crate::lists::Kind;
 
@@ -72,9 +73,9 @@ fn changes(sources: &Sources) -> Vec<Change<'_>> {
     let mut changes = Vec::new();
     for file in sources.own_files() {
         for line in file.checked.lines().deep() {
-            let does = match line.word() {
-                "set" => Does::Set(line.one("value")),
-                "add" => Does::Add(line.one("n")),
+            let does = match line.step() {
+                Some(StepKind::Set) => Does::Set(line.one("value")),
+                Some(StepKind::Add) => Does::Add(line.one("n")),
                 _ => continue,
             };
             let name: Name = line.one("f");

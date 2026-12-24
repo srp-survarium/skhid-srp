@@ -14,7 +14,7 @@
 //! [`compile`] goes on from there.
 //!
 //! 6. `rules`: what the lines say together makes sense. No condition is decided before the match, every fact is
-//!    set and asked.
+//!    set and asked, and every step of a rule can come.
 //! 7. The [`mission::Mission`] that the match server plays.
 
 mod cast;
@@ -48,5 +48,5 @@ pub use fault::{Fault, What};
 pub use files::{FileFault, Filing};
 pub use format::NoFormat;
 pub use names::{GameNames, Naming};
-pub use rules::{Breach, FactMisuse};
+pub use rules::{Breach, FactMisuse, RuleSlip};
 pub use unfit::Unfit;

@@ -52,9 +52,9 @@ fn a_mission_that_breaks_a_rule_is_not_compiled() {
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     *stage = stage.replace(
         "set bell_rung 1",
-        "set bell_rung 2\n        checkpoint bridge at=meadow_start",
+        "checkpoint bridge at=meadow_start\n        set bell_rung 2",
     );
-    let told = "first/stages/crossing.kdl:4: 'bell_rung' cannot become 2: its range is 0 to 1";
+    let told = "first/stages/crossing.kdl:5: 'bell_rung' cannot become 2: its range is 0 to 1";
     assert_eq!(compiled(&texts), Err(vec![told.to_owned()]));
 }
 

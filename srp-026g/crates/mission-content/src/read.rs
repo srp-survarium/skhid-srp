@@ -11,6 +11,7 @@ pub(crate) use value::{Mention, Read};
 
 use mission::Name;
 
+use crate::forms::StepKind;
 use crate::kdl::{Node, Value};
 use crate::lists::{Block, Kind, Line, Need, Slot, Times, lists};
 
@@ -106,9 +107,7 @@ impl<'a> Lines<'a> {
         let mut deep = Vec::new();
         for line in self.every() {
             deep.push(line);
-            if let Block::May(_) | Block::Must(_) = line.form.block {
-                deep.extend(line.block().deep());
-            }
+            deep.extend(line.inner().into_iter().flat_map(Lines::deep));
         }
         deep
     }
@@ -206,6 +205,20 @@ impl<'a> Given<'a> {
             node: self.node,
             form: &event.line,
         }
+    }
+
+    /// The lines in the block of the line; None: it is one that opens no block of lines.
+    pub fn inner(self) -> Option<Lines<'a>> {
+        match self.form.block {
+            Block::May(_) | Block::Must(_) => Some(self.block()),
+            Block::None | Block::Names(_) => None,
+        }
+    }
+
+    /// What the line does if it is a step.
+    pub fn step(self) -> Option<StepKind> {
+        let is_step = lists().block("steps").contains(self.form);
+        StepKind::of(self.form.word).filter(|_| is_step)
     }
 
     /// Leaves out what else there is in the line: it is told as a whole.
