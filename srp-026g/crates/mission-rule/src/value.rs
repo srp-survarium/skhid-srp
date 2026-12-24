@@ -32,18 +32,20 @@ pub enum Value {
 pub enum Code {
     /// [`Command::Spawn`](crate::Command::Spawn), with the highest three of its 21 bits: its data
     /// then take three values and not four, so a wave of bodies comes a fifth sooner.
-    Spawn(Bits<3>),
+    Spawn(Bits<SPAWN_CODE_BITS>),
     /// [`Command::End`](crate::Command::End).
     End,
 }
 
 const SPAWN: u8 = 0x08;
+const AFTER_SPAWN: u8 = SPAWN + (1 << SPAWN_CODE_BITS);
 const END: u8 = 0x10;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
 
 /// The bits a data value carries.
 pub(crate) const DATA_BITS: u32 = 6;
+const SPAWN_CODE_BITS: u32 = 3;
 const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
 /// The most data values a command has.
@@ -65,7 +67,9 @@ impl Value {
     /// The mission's value of a profile input's byte, if it is one.
     pub fn parse(byte: u8) -> Option<Value> {
         match byte {
-            SPAWN..END => Some(Value::Code(Code::Spawn(Bits::low(u32::from(byte - SPAWN))))),
+            SPAWN..AFTER_SPAWN => {
+                Some(Value::Code(Code::Spawn(Bits::low(u32::from(byte - SPAWN)))))
+            }
             END => Some(Value::Code(Code::End)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,

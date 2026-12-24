@@ -2,7 +2,7 @@
 
 use weapon_pickup::{PLACES, Place};
 
-use crate::command::{Arrival, Command, Verdict};
+use crate::command::{Command, Life, Verdict};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
@@ -19,7 +19,7 @@ pub struct State {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Body {
     /// Its next life, or the one it lives: kept until the server commands another.
-    pub(crate) arrival: Arrival,
+    pub(crate) life: Life,
     /// It died and has not entered the match since.
     pub(crate) held: bool,
 }
@@ -65,21 +65,22 @@ impl Coming {
 
 /// What a value did at its lane's tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Played {
-    /// A command begins. `dropped`: the one before it was not whole and is gone, which the server
-    /// never leaves: a fault, logged.
-    Begun { dropped: bool },
+pub enum Stepped {
+    /// A command begins.
+    Begun,
     /// More of the command coming.
     Received,
     /// Its last value: the command is done.
     Done(Command),
-    /// What the server never sends. A command it ends is gone; the rest is as it was.
+    /// What the server never sends.
     Fault(Fault),
 }
 
-/// A value the server never sends on a lane.
+/// A value the server never sends on a lane. A command it ends is gone; the rest is as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
+    /// A code while the command before it was not whole. The new command has begun.
+    Dropped,
     /// Data with no command coming.
     DataWithoutCode,
     /// The code and its data are no command.
@@ -100,29 +101,30 @@ impl State {
     };
 
     /// `lane`'s value at its tick played: the one transition, total over the values.
-    pub fn step(&mut self, lane: Place, value: Value) -> Played {
+    pub fn step(&mut self, lane: Place, value: Value) -> Stepped {
         let at = usize::from(lane.get());
         match (value, self.lanes[at].coming) {
             (Value::Code(code), before) => {
                 self.lanes[at].coming = Some(Coming::begun(code));
-                Played::Begun {
-                    dropped: before.is_some(),
+                match before {
+                    None => Stepped::Begun,
+                    Some(_) => Stepped::Fault(Fault::Dropped),
                 }
             }
-            (Value::Data(_), None) => Played::Fault(Fault::DataWithoutCode),
+            (Value::Data(_), None) => Stepped::Fault(Fault::DataWithoutCode),
             (Value::Data(bits), Some(coming)) => {
                 let coming = coming.with(bits);
                 if !coming.is_whole() {
                     self.lanes[at].coming = Some(coming);
-                    return Played::Received;
+                    return Stepped::Received;
                 }
                 self.lanes[at].coming = None;
                 match self.finish(coming) {
                     Ok(command) => {
                         self.lanes[at].done = self.lanes[at].done.wrapping_add(1);
-                        Played::Done(command)
+                        Stepped::Done(command)
                     }
-                    Err(fault) => Played::Fault(fault),
+                    Err(fault) => Stepped::Fault(fault),
                 }
             }
         }
@@ -132,10 +134,10 @@ impl State {
     fn finish(&mut self, whole: Coming) -> Result<Command, Fault> {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
-            Command::Spawn { place, arrival } => {
+            Command::Spawn { place, life } => {
                 let body = &mut self.bodies[usize::from(place.get())];
                 let held = body.is_some_and(|body| body.held);
-                *body = Some(Body { arrival, held });
+                *body = Some(Body { life, held });
             }
             Command::End(verdict) => match self.verdict {
                 Some(stands) if stands != verdict => return Err(Fault::Decided(stands)),
@@ -167,8 +169,8 @@ impl State {
 
     /// Where a life of `place` begins, and as whom; none for a player's place, whose spawn is the
     /// game's own.
-    pub fn arrival(&self, place: Place) -> Option<Arrival> {
-        self.body(place).map(|body| body.arrival)
+    pub fn life(&self, place: Place) -> Option<Life> {
+        self.body(place).map(|body| body.life)
     }
 
     fn body(&self, place: Place) -> Option<Body> {

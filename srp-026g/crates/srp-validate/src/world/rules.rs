@@ -1888,9 +1888,9 @@ mod tests {
         let place = |n| mission_rule::Place::new(n).unwrap();
         let spawn = |at| mission_rule::Command::Spawn {
             place: place(at),
-            arrival: mission_rule::Arrival {
-                point: mission_rule::Point::new(300).unwrap(),
-                character: mission_rule::Character::new(9).unwrap(),
+            life: mission_rule::Life {
+                point: mission_rule::PointRow::new(300).unwrap(),
+                character: mission_rule::CharacterRow::new(9).unwrap(),
             },
         };
         let mut rule = mission_rule::State::EMPTY;
