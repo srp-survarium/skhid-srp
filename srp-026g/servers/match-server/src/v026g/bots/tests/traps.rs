@@ -348,7 +348,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
         let me = view.place(place).unwrap().clone();
         let due = crate::v026g::bots::think::Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
         let state = bots.sides.of_mut(Side::of_byte(team));
-        crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, state, 0, notes);
+        crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, &bots.memo, state, 0, notes);
     };
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at));
     bots.bots[0].as_mut().unwrap().features.traps.placed = Some((at, 4_900));

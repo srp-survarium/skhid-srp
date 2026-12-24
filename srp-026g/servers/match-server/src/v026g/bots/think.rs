@@ -167,7 +167,7 @@ impl Bots {
             return;
         };
         // [traps] A bot that carries traps may start to put one down.
-        traps::think(bot, &due, state, others_standing, notes);
+        traps::think(bot, &due, &self.memo, state, others_standing, notes);
         // [trap_react] A trap that is not the team's: a chance to notice it.
         trap_react::think(bot, &due, state);
         if self.trace.enabled() && now >= bot.logs.last_trace + tuning.think.trace_every_ms {

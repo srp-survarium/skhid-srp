@@ -477,7 +477,7 @@ impl MatchView {
 
     /// The places where Artifact Hunt's artefact appears; none in another mode.
     pub(crate) fn hunt_places(&self) -> Vec<Vec3> {
-        self.hunt.map_or_else(Vec::new, |hunt| hunt.map.places())
+        self.hunt.map_or_else(Vec::new, |hunt| hunt.map.take_rule().places())
     }
 
     /// The mode's artefact while everyone's maps show it: Catch the Artifact's or Artifact Hunt's. None in a mode without one, and while
