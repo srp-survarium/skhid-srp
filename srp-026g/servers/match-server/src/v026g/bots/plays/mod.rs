@@ -44,6 +44,7 @@ pub(super) mod duty;
 mod escort;
 mod evade;
 pub(super) mod flank;
+pub(super) mod follow;
 pub(super) mod goals;
 pub(super) mod grab;
 mod ground;
@@ -259,6 +260,8 @@ plays! {
     LookInto(look_into),
     /// Go the round it was given at a calm pace, with a while at each stop.
     Round(round),
+    /// Go with the players, in the steps of the nearest.
+    Follow(follow),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -2142,7 +2145,8 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round
+        | PlayKind::Follow, _) => None,
     }
 }
 

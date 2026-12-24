@@ -50,6 +50,7 @@ package
       private var _sent:Array = [];
       // What the game was told last of the pin in the world.
       private var _pin:String = "";
+      private var _talking:Array = [];
       private var _until:int = 0;
       // The faintest and the strongest a player's dot showed on the corner minimap since "watch".
       private var _faintest:Number = 1;
@@ -191,6 +192,9 @@ package
             case "map":
                _hud.set_minimap_position(int(rest));
                break;
+            case "named":
+               _hud.set_game_type(int(rest));
+               break;
             case "players":
                _hud.update_players(players(rest));
                break;
@@ -236,6 +240,7 @@ package
       {
          _case = name;
          _sent = [];
+         _talking = [];
          _hud.set_localization_data(TEXTS);
          _hud.reset();
          _hud.set_game_type(mode);
@@ -248,6 +253,7 @@ package
          _hud.mission.call = function(name:String, ... values):void
          {
             if(name == "srp_mission_pin") _pin = values.join(" ");
+            else if(name == "srp_mission_talk") _talking.push(values[0]);
             else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
          };
       }
@@ -320,6 +326,7 @@ package
             case "words-foot": return String(foot(field("MissionCaption",0)));
             case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");
+            case "talking": return _talking.join(" ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;

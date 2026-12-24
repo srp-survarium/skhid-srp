@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Mercado Negro
 st_srp_hud_blackout_intro	Blackout: leve baterias ao dispositivo da sua equipe. HUD e indicadores de acerto ficam ocultos para mais imersão. Segure Tab para ver munição, vida e chat e, quando morto, escolher o kit.
 st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\nHUD e indicadores de acerto ficam ocultos. Segure Tab para ver munição e vida.
 st_srp_hud_border_faction	Colonos da Margem
-st_srp_hud_brief_pay	Paga
+st_srp_hud_brief_pay	Recompensa
 st_srp_hud_brief_pay_value	%1$s de prata no final
 st_srp_hud_brief_time	Tempo
 st_srp_hud_brief_time_value	até %1$s minutos

@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Schwarzer Markt
 st_srp_hud_blackout_intro	Blackout: Bringe Batterien zum Gerät deines Teams. HUD und Trefferanzeigen sind für mehr Immersion ausgeblendet. Halte Tab für Munition, Gesundheit und Chat sowie die Ausrüstungswahl nach dem Tod.
 st_srp_hud_blackout_start	Blackout\nBringe Batterien zum Gerät deines Teams.\nHUD und Trefferanzeigen sind ausgeblendet. Halte Tab, um Munition und Gesundheit zu sehen.
 st_srp_hud_border_faction	Siedlung "Rand"
-st_srp_hud_brief_pay	Lohn
+st_srp_hud_brief_pay	Belohnung
 st_srp_hud_brief_pay_value	%1$s Silber am Ende
 st_srp_hud_brief_time	Zeit
 st_srp_hud_brief_time_value	bis zu %1$s Minuten

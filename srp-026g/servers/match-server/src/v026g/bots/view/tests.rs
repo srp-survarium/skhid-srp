@@ -110,6 +110,28 @@ fn a_sprint_is_heard_where_the_man_is_by_then() {
     assert!(heard.len() >= 3, "{heard:?}");
 }
 
+/// The shots of a silenced gun are kept with the shooter's look, the first of a press and those of the key held; a loud gun's are not. The
+/// swing of a stock is a sound.
+#[test]
+fn a_silenced_guns_shots_are_kept_as_they_were_aimed_and_a_blow_is_heard() {
+    let kin = Kinematics::default();
+    for (reach_m, is_silenced) in [(Some(80.0), true), (Some(240.0), false), (None, false)] {
+        let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+        tracker.entered(1, true);
+        tracker.set_shot_reach_of(1, reach_m);
+        assert!(tracker.fixed(1, fix(1_000, Vec3::new(5.0, 0.0, 5.0)), Some(0.8), &kin, None));
+        tracker.input(1, 1_050, key::FIRE, (0.0, 0.0), 0.0, &kin, None);
+        tracker.held_sounds(1_250, 4.6, &kin, None);
+        tracker.input(1, 1_300, key::MELEE, (0.0, 0.0), 0.0, &kin, None);
+        let view = tracker.view(&Clock::running(1_300, 600.0, 900.0), &kin, None);
+        let him = view.place(1).unwrap();
+        let kept: Vec<_> = view.quiet_shots.iter().map(|shot| (shot.by, shot.time, shot.eye, shot.yaw, shot.pitch)).collect();
+        let as_he_looks = [1_050, 1_250].map(|time| (1, time, him.eye(), him.yaw, him.pitch));
+        assert_eq!(kept, if is_silenced { as_he_looks.to_vec() } else { vec![] }, "heard to {reach_m:?}");
+        assert_eq!(view.sounds.last().map(|sound| (sound.kind, sound.time)), Some((SoundKind::StockBlow, 1_300)));
+    }
+}
+
 #[test]
 fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
     let kin = Kinematics::default();

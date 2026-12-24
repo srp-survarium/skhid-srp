@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Чорны Рынак
 st_srp_hud_blackout_intro	Блэкаўт: нясіце батарэі да прылады сваёй каманды. Інтэрфейс і маркеры траплянняў схаваныя для паглыблення ў гульню. Утрымлівайце Tab: боезапас, здароўе, чат; пасля смерці — выбар камплекта.
 st_srp_hud_blackout_start	Блэкаўт\nНясіце батарэі да прылады сваёй каманды.\nІнтэрфейс і маркеры траплянняў схаваныя. Утрымлівайце Tab, каб убачыць боезапас і здароўе.
 st_srp_hud_border_faction	Пасяленне "Край"
-st_srp_hud_brief_pay	Плата
+st_srp_hud_brief_pay	Узнагарода
 st_srp_hud_brief_pay_value	%1$s срэбра ў канцы
 st_srp_hud_brief_time	Час
 st_srp_hud_brief_time_value	да %1$s хв

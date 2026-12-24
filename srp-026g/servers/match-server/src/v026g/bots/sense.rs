@@ -93,6 +93,8 @@ pub(super) struct Hearing {
     sprint_m: f32,
     reload_m: f32,
     use_m: f32,
+    /// 0: he does not make it out.
+    stock_blow_m: f32,
     trap_m: f32,
     step_m: f32,
     crouch_step_m: f32,
@@ -108,6 +110,7 @@ impl Hearing {
             sprint_m: tuning.sprint_m,
             reload_m: tuning.reload_m,
             use_m: tuning.use_m,
+            stock_blow_m: 0.0,
             trap_m: tuning.step_m,
             step_m: tuning.step_m,
             crouch_step_m: tuning.ranges.crouch_step_m,
@@ -124,6 +127,7 @@ impl Hearing {
             SoundKind::Sprint | SoundKind::Jump => (self.sprint_m, enemy.quiet_steps),
             SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull => (self.reload_m, 0.0),
             SoundKind::Use => (self.use_m, 0.0),
+            SoundKind::StockBlow => (self.stock_blow_m, 0.0),
             SoundKind::Trap => (self.trap_m, 0.0),
         };
         self.carries(sound.kind, base, quiet)

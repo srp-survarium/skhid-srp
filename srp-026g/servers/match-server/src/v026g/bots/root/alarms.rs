@@ -1,0 +1,89 @@
+//! How alarmed a mission's groups are: for the story, which asks it (`missions::run::World`), for the posts of their sites
+//! (`missions::guard`) and for the men who go with the players; and what their men do that the players are told of (`missions::tell`).
+
+use std::time::Duration;
+
+use mission::words::{Alarm, Alert};
+
+use super::super::alert::Time;
+use super::super::side::Part;
+use super::super::think::alert::{BotState, Did, Watch};
+use super::super::view::{MatchView, Place, SoundKind};
+use super::super::{Bot, Bots};
+
+impl Bots {
+    /// What the men of the groups have done since the last call.
+    pub(crate) fn take_done(&mut self) -> Vec<Did> {
+        self.bots.iter_mut().flatten().flat_map(|bot| bot.features.alert.take_done()).collect()
+    }
+
+    /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:
+    /// for all that it knows, none of its men looks, searches or fights any more.
+    pub(crate) fn has_settled_on_guard(&self, place: Place, now: u32) -> bool {
+        self.watch_of(place).is_some_and(|(bot, watch)| {
+            let men = self.bots.iter().flatten().filter(|mate| mate.scope() == bot.scope());
+            watch.has_settled_on_guard(men, now)
+        })
+    }
+
+    /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other.
+    pub(crate) fn is_counted_on(&self, place: Place) -> bool {
+        self.watch_of(place).is_some_and(|(_, watch)| watch.counts_on(place))
+    }
+
+    /// The bot at `place`, if it is a man of a group on watch.
+    fn watch_of(&self, place: Place) -> Option<(&Bot, &Watch)> {
+        let bot = self.bots.get(place)?.as_ref()?;
+        Some((bot, self.sides.of(bot.scope()).features.alert.as_ref()?))
+    }
+
+    /// The men of its group who live, itself among them.
+    fn living_mates(&self, bot: &Bot) -> impl Iterator<Item = &BotState> {
+        let scope = bot.scope();
+        let lives = move |mate: &&Bot| mate.scope() == scope && self.tracker.is_alive(mate.place);
+        self.bots.iter().flatten().filter(lives).map(|mate| &mate.features.alert)
+    }
+
+    /// How sure of somebody the group of the bot at `place` is at `now` of the match's clock: its alarm or its most aware man who lives,
+    /// whichever is higher. A man whose gun still comes up only looks. None: he is no man of a group on watch.
+    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
+    pub(crate) fn alert_of(&self, place: Place, now: u32) -> Option<Alert> {
+        let (bot, watch) = self.watch_of(place)?;
+        Some(watch.alert(self.living_mates(bot), now))
+    }
+
+    /// The highest that the group of the bot at `place` has been told in the match. A man who was stopped before he told anybody has not
+    /// moved it. None: as for [`Self::alert_of`].
+    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
+    pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
+        Some(self.watch_of(place)?.1.was_alarmed())
+    }
+
+    /// Whoever fires with the players uses his gun while they fight, and only at an enemy who searches or fights himself: he gives nobody
+    /// away who has not been noticed. A step of every poll.
+    pub(in super::super) fn friends_join_the_fight(&mut self, view: &MatchView) {
+        let is_friend = |bot: &&Bot| bot.features.alert.fires_with_the_players();
+        let Some((side, scope)) = self.bots.iter().flatten().find(is_friend).map(|bot| (bot.side, bot.scope())) else {
+            return;
+        };
+        let level_of = |place: Place| self.bots.get(place)?.as_ref()?.features.alert.level();
+        let foes: Vec<(Place, Alert)> = view.enemies_of(side).filter_map(|foe| Some((foe.place, level_of(foe.place)?))).collect();
+        let hunted = foes.iter().any(|&(_, level)| level >= Alert::Searching);
+        let unaware: Vec<Place> = foes.into_iter().filter(|&(_, level)| level < Alert::Searching).map(|(foe, _)| foe).collect();
+
+        let is_player = |place: Place| view.place(place).is_some_and(|one| one.side == side && one.part == Part::Whole);
+        let fired = view.sounds.iter().filter(|sound| sound.kind == SoundKind::Shot && is_player(sound.from)).map(|sound| sound.time);
+        let thrown = view.grenades.iter().filter(|grenade| is_player(grenade.by)).map(|grenade| grenade.press);
+        let squad = view.places.iter().filter(|one| one.side == side);
+        let hit = squad.filter_map(|one| self.life_hits.get(one.place)?.1.last().copied());
+        let lasts = Duration::from_secs_f32(self.sides.tuning_of(scope).alert.squad_fights_s.get());
+        let shots = fired.chain(thrown).chain(hit).map(Time::of_clock);
+        self.features.squad_fight.step(Time::of_clock(view.clock), shots, hunted, lasts);
+
+        let fight = self.features.squad_fight.goes_on();
+        for bot in self.bots.iter_mut().flatten().filter(|bot| bot.features.alert.fires_with_the_players()) {
+            bot.features.alert.players_fight(fight);
+            bot.reflex.leaves_alone(unaware.clone());
+        }
+    }
+}

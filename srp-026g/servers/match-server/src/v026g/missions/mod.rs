@@ -8,6 +8,8 @@
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
+//! - [`guard`]: where the men of a site belong once their group stays on guard;
+//! - [`respawn`]: how soon a dead player comes back;
 //! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
 //! - [`observer`]: the match around a mission at one moment, as the server reckons it;
@@ -23,11 +25,13 @@ mod cast;
 mod crowd;
 mod entries;
 mod folder;
+mod guard;
 pub mod in_play;
 #[cfg(test)]
 mod meadow;
 pub mod observer;
 mod posts;
+mod respawn;
 pub mod run;
 pub(super) mod spots;
 mod tables;
@@ -37,8 +41,10 @@ pub(super) mod unseen;
 pub mod watch;
 
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
-pub use cast::{comes_to, goes_to, starts_at};
+pub use cast::{comes_to, goes_to, pairs, starts_at};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};
+pub use guard::{Guards, OnGuard};
+pub(crate) use respawn::comes_back_after;
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

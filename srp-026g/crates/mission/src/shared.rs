@@ -121,7 +121,6 @@ pub struct Follow {
 /// How a man walks while nothing is wrong.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Calm {
-    pub metres_per_second: Option<f64>,
     /// Seconds at a stop that names no time.
     pub stop: Option<Span>,
     /// Seconds to turn over.
@@ -188,7 +187,7 @@ pub struct BarkRule {
     pub by: SaidBy,
     pub said: Said,
     pub caption: Caption,
-    /// How long until this rule may speak again.
+    /// How long until the same man may say it again, or anybody of the same group where one says it for all.
     pub cooldown: Seconds,
     /// One of his group says it, not each of them.
     pub one_of_group: bool,

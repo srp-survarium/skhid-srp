@@ -1814,9 +1814,19 @@ package
          this.placeResearchCountdowns();
       }
       
+      // The match's progress and clock at the top, as the game asks; a mission never has them (its panel has
+      // the clock). The mode can be named after the game asked.
+      private var _gameInfoShown:Boolean = false;
+
       public function show_game_info(bool:Boolean) : void
       {
-         this.progress_indicator.visible = bool && this._gameType != this.GAME_MODE_MISSION;
+         this._gameInfoShown = bool;
+         this.drawGameInfo();
+      }
+
+      private function drawGameInfo() : void
+      {
+         this.progress_indicator.visible = this._gameInfoShown && this._gameType != this.GAME_MODE_MISSION;
       }
       
       // A line of the match server for the mission's panel (the exe's call).
@@ -2153,6 +2163,7 @@ package
             this._researchCountdowns = null;
          }
          _gameType = type;
+         this.drawGameInfo();
          this._freezeContext = null;
          this._freezeWasFrozen = false;
          this.roundFade.show(0);
