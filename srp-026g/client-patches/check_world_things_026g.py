@@ -36,7 +36,7 @@ END_CONVEX, END_BOX, END_COMPOUND, END_MESH, END_BODY, END_SENSOR = 0xA5D80, 0x9
 MAKE_OBJECT, MAKE_BODY, TURNED_BODY, SPIN, PUSH, MAKE_SENSOR = 0x8E870, 0x8B6B0, 0x8C2E0, 0x8B220, 0xC0560, 0xA66F0
 DYNAMIC, STATIC = 0x357100, 0x356D60
 BODY_METHODS = 0x9E40B8
-END_WALKER, START_WALKER, ON_GROUND, END_JUMP, PUT_WALKER = 0x7B600, 0x7F310, 0x7EF90, 0x7F050, 0x7F6D0
+END_WALKER, START_WALKER, PUT_WALKER = 0x7B600, 0x7F310, 0x7F6D0
 WHERE_WALKER, SAVE_WALKER, LOAD_WALKER = 0x7F5C0, 0x7F7F0, 0x7FB10
 
 #: by what a dump is of, the words of it that are an exe's own
@@ -307,10 +307,6 @@ def of_a_walker(rng):
     write(at + 0x2C710, *rng.choice((normal, (odd(1), rng.uniform(0.5, 0.65), odd(1)))), 0.0, *shapes.direction(rng), 0.0,
           *(odd(4) for _ in range(3)))
     write(at + 0x2C770, *(odd(8) for _ in range(3)))
-    program.gives(program.call(ON_GROUND, eax=at), "whether a walker is on ground")
-    if rng.random() < 0.5:
-        program.call(END_JUMP, eax=at)
-        dump(at, "a walker after a jump")
     program.call(PUT_WALKER, at, eax=places[1])
     answer = program.put(b"", 0x40)
     program.gives(program.call(WHERE_WALKER, esi=at, ecx=answer), "a walker's place")
@@ -342,7 +338,8 @@ KINDS = ((of_a_primitive, 0.3), (of_a_compound, 0.3), (of_a_mesh, 0.05), (of_a_b
 
 # --- the check
 
-#: those of a walker's that change nothing while up is (0, 1, 0): with a 0 of it, or a normal's part and its 1
+#: those of a walker's that change nothing while up is (0, 1, 0): with a 0 of it, or a normal's part and its 1. Whether they are on
+#: ground and their landing (0x7EF90 to 0x7F0F1) are check_posture_026g's
 UPRIGHT = {0x7EFCE, 0x7EFDE, 0x7F009, 0x7F019, 0x7F029, 0x7F085, 0x7F08D, 0x7F09D, 0x7F0B3, 0x7F66F, 0x7F677, 0x7F680, 0x7F69E,
            0x7F721, 0x7F729, 0x7F732, 0x7F750}
 
@@ -350,7 +347,7 @@ CHECK = Check(
     kinds=KINDS, own=OWN, parts={"child": CHILD}, bytes=(BYTE,), setup=SETUP, extra=EXTRA, entry=MAKE_BODY,
     ported=((0xA96D0, 0xA97A3), (0xA97B0, 0xA9A30), (0xA9BE0, 0xA9CC8), (0xA9D40, 0xA9E24), (0xA5E20, 0xA5E8C), (0x8DEF0, 0x8DF50),
             (0x8A3E0, 0x8A61E), (0x8A620, 0x8A6EE), (0x8AC50, 0x8AD90), (0x8AD90, 0x8B0F0), (0x8B6B0, 0x8BA88),
-            (0x8C2E0, 0x8C688), (0xC0560, 0xC0689), (0x7EF90, 0x7F045), (0x7F050, 0x7F0F1), (0x7F5C0, 0x7F6CD), (0x7F6D0, 0x7F7A4)),
+            (0x8C2E0, 0x8C688), (0xC0560, 0xC0689), (0x7F5C0, 0x7F6CD), (0x7F6D0, 0x7F7A4)),
     untold=frozenset(UPRIGHT), told=0.96)
 
 

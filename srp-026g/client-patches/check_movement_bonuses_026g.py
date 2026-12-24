@@ -9,7 +9,7 @@ tables +15Ch and +190h) gets an armour piece made from a config (armor::armor's 
 229 reads its srp modifiers: the trousers' crouch-walk and backpedal speeds) and its modifier nodes as the game
 links them (armor::add_modifiers 0x33F3A0: the boots' movement while aiming on 20, a body armour's
 slow from bullets on 42); then base_player::movement_speed
-(0x2DBB50) runs from its entry to its end's medical.movement site (0x2DBC91) in both exes, for each
+(0x2DBB50; the build's is vostok/pace.rs, patch 486) runs from its entry to its ret in both exes, for each
 gait 0x2F0980 picks (walk, crouch, forward, sideways and back, still, sprint; aimed or not):
 
 - the original gives max(m, v x (1 + S4)), and aimed the lower of that and v x (1 + S4 + S20):
@@ -33,7 +33,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 import patch_026g as base
 from check_artefacts_026g import config_bytes
 
-MOVEMENT_SPEED, END = 0x2DBB50, 0x2DBC91
+MOVEMENT_SPEED, END = 0x2DBB50, 0x2DBC9A
 ADD_MODIFIERS, GETTER = 0x33F3A0, 0x2D5AE0
 ARMOUR_MADE = (0x33EAA0, 0x33EAAA)                            # armor::armor's entry and patch 229's span
 THREAD_SLOT = 0x870118
@@ -181,8 +181,6 @@ def main():
     def near(a, b):
         return abs(a - b) <= 1e-5 * max(1.0, abs(b))
 
-    for site in (0x2DBB93, 0x2DBC42):
-        case(f"{site:#x} is hooked in the build", built[site - 0x11000 + 0x400] == 0xE9 != original[site - 0x11000 + 0x400])
     kits = (
         ("the trousers' +12 % and +10 % and the boots' +6 %", ARMOUR_NODES, SKILLS, TROUSERS),
         ("the trousers' backpedal +12 % alone", (), SKILLS, BACKPEDALING),

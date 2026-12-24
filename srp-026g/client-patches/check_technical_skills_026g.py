@@ -323,7 +323,7 @@ def check_bear_trap(data, kit):
 
 
 TANK_MADE, TANK_REFILL, TANK_LOADED, TANK_UNMADE = (0x33E293, 5), 0x33E590, (0x33E82F, 7), (0x33E2C0, 6)
-IS_OVERBURDENED, GETTER = 0x329C60, 0x2D5AE0
+GETTER = 0x2D5AE0
 
 
 def check_tank_modifiers(original, patched, kit):
@@ -339,16 +339,12 @@ def check_tank_modifiers(original, patched, kit):
         g.step(*TANK_MADE, ebp=tank)
 
     def state(g):
-        stamina = g.block(0x80)
-        g.word(stamina + 0x48, KITS + 0xF4 + kit * 0x704)
-        g.word(stamina + 0x1C, bits(30.0))
-        burdened = []
-        for weight in (31.5, 33.0):
-            g.call(IS_OVERBURDENED, (bits(weight),), edi=stamina)
-            burdened.append(g.emu.reg_read(UC_X86_REG_EAX) & 0xFF)
-        g.call(GETTER, (bits(1.0), bits(1.0)), eax=KITS + 0xF4 + kit * 0x704, esi=19)
-        spending = struct.unpack('<f', (g.emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF).to_bytes(4, 'little'))[0]
-        return tuple(burdened), round(spending, 4)
+        def of_kit(index, value):
+            g.call(GETTER, (bits(value), bits(1.0)), eax=KITS + 0xF4 + kit * 0x704, esi=index)
+            return struct.unpack('<f', (g.emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF).to_bytes(4, 'little'))[0]
+        # who carries more than the most is overburdened
+        most = of_kit(5, 30.0)
+        return tuple(int(weight >= most) for weight in (31.5, 33.0)), round(of_kit(19, 1.0), 4)
 
     bonus = {5: 3.0, 19: -0.1}
     for data, name in ((original, 'original'), (patched, 'build')):

@@ -51,7 +51,7 @@ CLASS = 481
 STOP, STACK, CORE, CONFIG = research.STOP, research.STACK, research.CORE, research.CONFIG
 COOKS = research.COOKS
 # where a hooked function goes on into the game after our site's replay
-QUERY_ON, INPUT_ON, SPRINT_ON = 0x1EC176, 0x2D86E6, 0x2DBF4B
+QUERY_ON, INPUT_ON = 0x1EC176, 0x2D86E6
 AFTER_MOVE_ON, DEACTIVATE_ON, ICONS_ON, MARK_ON = 0x1F7C41, 0x1F9525, 0x23AA16, 0x1F2D92
 # render_name's and update_minimap_players' spotted tests of an enemy: the game's own compare's
 # jump (each site's replay goes on there), and the minimap's listing (its shown exit)
@@ -130,7 +130,7 @@ class Run(research.Run):
                                          (0x8701B4, "31c0c20c00"))):
             self.word(iat, files + 0x10 * n)
             self.emu.mem_write(files + 0x10 * n, bytes.fromhex(code))
-        for address in (QUERY_ON, INPUT_ON, SPRINT_ON, AFTER_MOVE_ON, DEACTIVATE_ON, ICONS_ON,
+        for address in (QUERY_ON, INPUT_ON, AFTER_MOVE_ON, DEACTIVATE_ON, ICONS_ON,
                         MARK_ON, NAME_ON, MINIMAP_ON):
             self.emu.hook_add(UC_HOOK_CODE, self.past, begin=address, end=address)
         self.drawn, self.queries, self.voices = [], [], []
@@ -434,15 +434,7 @@ def main():
           "the game (patch 78's site)", got.get("round") == 4 and got.get("carrier") == 10
           and stopped == ("past", INPUT_ON), f"{got}, {stopped}")
 
-    # 8. The carrier: no sprint (can_sprint's refusal), his speed and
-    # regeneration terms through the game's own apply_modifier.
-    run.call(0x2DBF40, args=(taker,), until=STOP)
-    refused = run.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 0 and run.stopped is None
-    run.call(0x2DBF40, args=(players[11],), until=STOP)
-    check("can_sprint refuses the carrier (its own refusal: xor eax / pop ebx / ret 4); another goes on",
-          refused and run.stopped == ("past", SPRINT_ON))
-
-    # 8b. The other team sees the carrier on the minimaps alone (the owner, 2026-11-26: "player with
+    # 8. The other team sees the carrier on the minimaps alone (the owner, 2026-11-26: "player with
     # art is still seen in ui, not only on map"): an unspotted enemy carrier's dot is listed, his
     # marker over his head is the game's own test (an enemy's only while spotted).
     run.word(taker + 0x348, 0)                              # not spotted

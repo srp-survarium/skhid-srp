@@ -10,7 +10,7 @@ game's Spring loader and its passive and active links and unlinks (0x311AD0, 0x3
 0x311D10) through patch 54, the reload modifier (13) by the game's getter, one and two Springs,
 the skill taken away between two links. Resonance and Cascade, one aura over a constructed match
 (its world core and roster; the engine world's game, its game world and match for the getters):
-the shared Springs through the game's getters (0x2D5AE0, the weighted 0x2D5BC0) on every Spring
+the shared Springs through the game's getter (0x2D5AE0) and how fast who aims goes (0x2DBB50) on every Spring
 list and one other, beside the recipient's own Springs linked by the game; the shared Onyx through
 hit_by_type's protectors' path (0x32A020 .. 0x32A058), each compared with the game's own Onyx
 protect (0x312BF0) run on that Onyx; the shared Lifebone at body_part::regenerate's join
@@ -264,7 +264,7 @@ def check_spring(data):
 RESONANCE, CASCADE = 16, 256
 COIL_II = 32768             # modifier 40 bit 15 (535)
 ENGINE_WORLD = 0x1F1D310    # the engine world's global: +2D0h its game, +18h its game world, +4D4Ch its match
-WEIGHTED = 0x2D5BC0         # apply_modifiers (the kit's modifiers, &{begin, end} of {index, weight}, B), ret 0Ch
+OF_CLIPS = 0x2DBB50         # how fast a player's clips go (the direction; the player, posture, mode, whether they aim), ret 10h
 SPRING_ACTIVE, LIFEBONE_ACTIVE_, ONYX_ACTIVE_ = 0x3118D0, 0x312250, 0x3128C0
 SPRING_LISTS = [4, 49, 3, 19, 42, 13]
 # A Spring's nodes as the release's loader and patch 54 make them: {index: value} of its passive
@@ -378,15 +378,11 @@ class Match:
         g.call(GETTER, (bits(1.0), bits(1.0)), eax=container, esi=index)
         return struct.unpack('<f', (g.emu.reg_read(UC_X86_REG_XMM0) & 0xffffffff).to_bytes(4, 'little'))[0]
 
-    def weighted(self, pairs, container=KITS + 0xF4):
+    def aims(self):
+        """How fast the recipient walks on while aiming, of a speed of 1: by their modifiers 4 and 20 together."""
         g = self.g
-        vec, table = g.block(8), g.block(8 * len(pairs))
-        for i, (index, weight) in enumerate(pairs):
-            g.word(table + 8 * i, index)
-            g.word(table + 8 * i + 4, bits(weight))
-        g.word(vec, table)
-        g.word(vec + 4, table + 8 * len(pairs))
-        g.call(WEIGHTED, (container, vec, bits(1.0)))
+        g.emu.mem_write(PLAYER + 0x15C, struct.pack('<26f', *[1.0] * 13, *[0.0] * 13))
+        g.call(OF_CLIPS, (PLAYER, 0, 1, 1), eax=6)
         return struct.unpack('<f', (g.emu.reg_read(UC_X86_REG_XMM0) & 0xffffffff).to_bytes(4, 'little'))[0]
 
 
@@ -436,8 +432,7 @@ def check_resonance_springs(data):
             want = max(0.0, 1 + spring_sum(index, own_p, own_a) + spring_sum(index, passives, actives))
             close(have, want)
             outcomes.append((what, index, round(have, 4)))
-        # The weighted getter (movement_speed's {4, 1}, {20, 1}).
-        close(m.weighted([(4, 1.0), (20, 1.0)]), max(0.0, 1 + spring_sum(4, own_p + passives, own_a + actives)))
+        close(m.aims(), max(0.0, 1 + spring_sum(4, own_p + passives, own_a + actives)))
         # Another kit of the same profile is no current kit of a player: nothing shared.
         close(m.getter(4, KITS + 0xF4 + 2 * 0x704), 1.0)
     # Spring II's reload nodes: the carrier's skill, linked by the game, shared as the others.
@@ -449,7 +444,7 @@ def check_resonance_springs(data):
     at = m.player(1, 0, near, RESONANCE + CASCADE)
     m.spring(at, 4)
     close(m.getter(13), 1.0)
-    print("Resonance and Cascade, Spring: the game's getters (one index, the weighted sum) add a teammate's "
+    print("Resonance and Cascade, Spring: the game's getter and the speed of who aims add a teammate's "
           "Springs' passive nodes within 9 m with Resonance and active nodes within 6 m with Cascade on every "
           "Spring list (Spring II's reload too), none for an enemy, a dead or distant carrier, a cooling or "
           "collected Spring, a dead recipient, the lobby or another kit; at most 4 of a kind with the own ones "
@@ -506,14 +501,14 @@ def tick(m, player, time, elapsed=None):
 
 def check_resonance_movement(data):
     """B runs with one input (+33Eh is set by nothing else); A, a teammate with Resonance and a
-    passive Spring, comes into reach, leaves, comes back and dies. movement_speed's sum (the
-    weighted getter, {4, 1} {20, 1}) is what select_animations would take."""
+    passive Spring, comes into reach, leaves, comes back and dies. How fast their clips go is
+    what select_animations would take."""
     m = Match(data)
     g = m.g
     far, near = (20.0, 0.0, 0.0), (3.0, 0.0, 0.0)
     a = m.player(1, 0, far, RESONANCE)
     m.spring(a, 3)
-    speed = lambda: m.weighted([(4, 1.0), (20, 1.0)])
+    speed = m.aims
     at = lambda position: g.emu.mem_write(a + 0x43C, struct.pack('<fff', *position))
     steps = []
     def step(time, want, speed_want):
@@ -862,8 +857,6 @@ def check_own_cap(data):
     own with Resonance's shared still make four."""
     outcomes = []
     near = (3.0, 0.0, 0.0)
-    pairs = [(4, 1.0), (20, 1.0)]
-
     # Spring: the game's getters on the recipient's own Springs, linked by the game in container
     # order (the fifth container's last). (own states, carriers' Springs by Resonance, the
     # passives and actives that count.)
@@ -875,7 +868,7 @@ def check_own_cap(data):
             at = m.player(1, 0, near, RESONANCE)
             for state in carried:
                 m.spring(at, state)
-        return [m.getter(index) for index in SPRING_LISTS + [20, 2]] + [m.weighted(pairs)]
+        return [m.getter(index) for index in SPRING_LISTS + [20, 2]] + [m.aims()]
     four = springs([3, 3, 3, 3])
     assert springs([3, 3, 3, 3, 3]) == four, "five own passive Springs give exactly four's"
     for what, own, carried, in_match, (passives, actives) in [
@@ -973,7 +966,7 @@ def check_own_cap(data):
         close(have[2], want[2])
         outcomes.append((what, have))
     print("At most 4 copies of a kind count, own copies included: five own Springs give the game's getters "
-          "(one index, the weighted sum) exactly four's passive nodes (a fifth active gives its active no more either), five "
+          "(and the speed of who aims) exactly four's passive nodes (a fifth active gives its active no more either), five "
           "own Onyx protect a hit as four through the game's protect (the first active as its active), five own "
           "Lifebones regenerate as four through the game's callback; three own with Resonance take one shared "
           "(four in all), five own none; outside a match the getters sum them all: PASS")
@@ -1020,7 +1013,7 @@ def check_active_cap(data):
         return m, stack(m, make, states)
 
     def sums(m):
-        return [m.getter(index) for index in SPRING_LISTS + [20, 2]] + [m.weighted([(4, 1.0), (20, 1.0)])]
+        return [m.getter(index) for index in SPRING_LISTS + [20, 2]] + [m.aims()]
 
     # Spring: five ready, pressed by the first's key and by the fifth's: four fire, the getters
     # give exactly four active Springs' nodes; the fifth stays ready (state 3, no cooldown, no
@@ -1128,7 +1121,7 @@ def on_kit(m, at, kit, skills):
     g.emu.mem_write(g.places + place * 0x30 + 0xC, bytes([kit]))
 
 
-STAGGER = 0x2DBCD0      # base_player's stagger (eax the player; the time, ret 4): patch 54's list-42 factor
+STAGGER = 0x2DBCD0      # base_player's stagger (eax the player; the time, ret 4), which a Spring's list 42 lessens
 
 
 def stagger(m, time=10000):
@@ -1179,7 +1172,6 @@ def check_share_matrix(data):
                 want = max(0.0, 1 + node) if shared else 1.0
                 have = m.getter(index, container)
                 close(have, want)
-                close(m.weighted([(index, 1.0)], container), want)
                 outcomes.append(('Spring', skill, distance, index, round(have, 4)))
             close(stagger(m), 0.0 if shared and phase == 4 else -0.45)
             # Onyx: before the part's protectors, as the game's protect of that Onyx.

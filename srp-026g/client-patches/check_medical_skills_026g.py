@@ -544,11 +544,9 @@ def check_second_wind(data,kit=0):
     print('Second Wind: an antitoxin\'s active time begins: +20/+30/+40 energy up to the most; a science medkit, a painkiller, a bandage none: PASS')
     return outcome
 
-# Fleet Foot: base_player::movement_speed whole, from its entry to the
-# medical.movement site (0x2DBC91), its walked and aimed branches through the
-# medical.speed site (0x2DBC84), and base_player::max_speed whole (its
-# movement.cap site 0x2DC068), the real getter of modifier 4 in both.
-MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED, SET_ACTIVE_DURATION = 0x2DBB50, 0x2DBC91, 0x2DC010, 0x33D41B
+# Fleet Foot: base_player::movement_speed whole, from its entry to its ret,
+# and base_player::max_speed whole.
+MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED, SET_ACTIVE_DURATION = 0x2DBB50, 0x2DBC9A, 0x2DC010, 0x33D41B
 SPEED_BONUS = [0, .03, .04, .05]
 DESIRED = [0.5 + 0.05 * i for i in range(13)]       # the player's +15Ch: walk 0-5, crouch 6-11, sprint 12
 MINIMAL = [ratio / 4 for ratio in DESIRED]          # +190h
