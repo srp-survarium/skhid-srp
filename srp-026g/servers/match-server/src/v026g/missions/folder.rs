@@ -49,7 +49,7 @@ pub enum Refused {
         why: Unfit,
     },
     /// It has more people than a match has bodies beside its players.
-    Crowded { mission: Name, crowd: Crowd },
+    Crowded { mission: Name, seats: Seats },
     /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
@@ -59,7 +59,7 @@ pub enum Refused {
 
 /// The people of a match that has too few bodies for them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Crowd {
+pub struct Seats {
     level: Name,
     players: u8,
     people: usize,
@@ -153,10 +153,10 @@ impl Missions {
 impl OnMap {
     fn of(mission: Mission) -> Result<OnMap, Refused> {
         let name = || mission.head.name.clone();
-        if let Some(crowd) = crowd_of(&mission) {
+        if let Some(seats) = too_few_seats(&mission) {
             return Err(Refused::Crowded {
                 mission: name(),
-                crowd,
+                seats,
             });
         }
         let tables = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
@@ -172,7 +172,7 @@ impl OnMap {
 
 /// The first match that the mission offers, by its levels and the number of its players, whose people are more than its
 /// bodies.
-fn crowd_of(mission: &Mission) -> Option<Crowd> {
+fn too_few_seats(mission: &Mission) -> Option<Seats> {
     let Humans { least, most } = mission.head.humans;
     let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
     let levels = mission.head.difficulties.iter();
@@ -181,17 +181,17 @@ fn crowd_of(mission: &Mission) -> Option<Crowd> {
         let of_match = mission.clone().for_match(level, players);
         let of_match = of_match.expect("a level that the mission offers");
         let men = of_match.cast.men();
-        let crowd = Crowd {
+        let seats = Seats {
             level: level.clone(),
             players,
             people: men.len(),
             in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
         };
-        (crowd.people > crowd.bodies()).then_some(crowd)
+        (seats.people > seats.bodies()).then_some(seats)
     })
 }
 
-impl Crowd {
+impl Seats {
     fn bodies(&self) -> usize {
         MAX_PLAYERS.saturating_sub(self.players.into())
     }
@@ -211,14 +211,14 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
-            Refused::Crowded { mission, crowd } => write!(
+            Refused::Crowded { mission, seats } => write!(
                 f,
                 "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
-                crowd.people,
-                crowd.players,
-                crowd.level,
-                crowd.in_waves,
-                crowd.bodies()
+                seats.people,
+                seats.players,
+                seats.level,
+                seats.in_waves,
+                seats.bodies()
             ),
             Refused::OneMap {
                 map,
@@ -306,12 +306,12 @@ mod tests {
             mission
         };
         assert!(Missions::on(vec![with_unnamed(13)], two_maps().into_iter()).is_ok());
-        let crowd = refused(vec![with_unnamed(14)]);
+        let crowded = refused(vec![with_unnamed(14)]);
         assert!(
-            crowd.contains("'yard' has 20 people with 1 players")
-                && crowd.contains("4 of them in its waves")
-                && crowd.contains("has 19 bodies"),
-            "{crowd}"
+            crowded.contains("'yard' has 20 people with 1 players")
+                && crowded.contains("4 of them in its waves")
+                && crowded.contains("has 19 bodies"),
+            "{crowded}"
         );
     }
 
