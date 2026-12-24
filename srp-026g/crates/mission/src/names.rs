@@ -103,11 +103,11 @@ impl fmt::Display for NameKind {
 }
 
 impl NameKind {
-    /// Whether an alias can stand for it. Who somebody is, how he looks and whose side he is on is known before a match
-    /// draws anything: its people are seated and dressed by then.
+    /// Whether an alias can stand for it; for what a line counts, as that can be a group. Who somebody is, how he looks
+    /// and whose side he is on is known before a match draws anything: its people are seated and dressed by then.
     fn can_be_drawn(self) -> bool {
-        use NameKind::{Area, Group, Point, Route, Scene, Site};
-        matches!(self, Area | Group | Point | Route | Scene | Site)
+        use NameKind::{Area, Counted, Group, Point, Route, Scene, Site};
+        matches!(self, Area | Counted | Group | Point | Route | Scene | Site)
     }
 }
 
