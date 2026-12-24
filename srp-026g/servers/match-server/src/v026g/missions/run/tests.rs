@@ -685,7 +685,7 @@ fn a_whole_mission_is_played_to_its_end() {
     play.wait_until(29);
     play.enter(30, "bank");
     let chat = Played::Talk(name("chat"));
-    play.world.ended.push(chat.clone());
+    play.run.talk_ends(&name("chat"));
     play.happens(Duration::from_secs(41), Happening::Done(chat));
     let use_of_the_bell = Happening::Use {
         spot: Spot::Point(name("bridge")),
