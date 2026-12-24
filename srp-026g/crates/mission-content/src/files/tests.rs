@@ -131,7 +131,6 @@ stage crossing {
 }
 ",
     ),
-    ("first/text/uk.tsv", "a table: it is not read here"),
     (
         "first_steps/mission.kdl",
         "a file of another mission; it is not read",

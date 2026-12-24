@@ -1,4 +1,5 @@
-//! The words of the mission language that a mission's values are made of, an enum for each list.
+//! The words of the mission language that a mission's values are made of: an enum for each list whose words
+//! something holds. It comes with the first type that does.
 //!
 //! The lists themselves are the reader's; its tests hold the two against each other.
 
@@ -94,21 +95,6 @@ words! {
         Free = "free", WithHumans = "with-humans",
     }
 
-    /// How a man who knows the way walks it with the players.
-    WalksHow in "how" {
-        Cover = "cover", Quiet = "quiet",
-    }
-
-    /// What a man who goes with the players does once enemies are alarmed.
-    AtEnemies in "enemies" {
-        Avoid = "avoid",
-    }
-
-    /// What a player tells a friend.
-    PlayersWord in "word" {
-        Wait = "wait", Follow = "follow",
-    }
-
     /// Where a man has his gun.
     Gun in "gun" {
         Down = "down", Ready = "ready", Up = "up", Hidden = "hidden",
@@ -141,12 +127,6 @@ words! {
         StillHere = "still-here",
     }
 
-    /// The caption that says what an enemy does.
-    CaptionKind in "caption-kind" {
-        Alarm = "alarm", Grenade = "grenade", Noticed = "noticed", Searching = "searching",
-        Calmed = "calmed", Reloading = "reloading", None = "none",
-    }
-
     /// What a man does at his post.
     PostKind in "post-kind" {
         Guard = "guard", Lookout = "lookout", Sit = "sit", Stand = "stand", Squat = "squat", Walk = "walk",
@@ -168,74 +148,14 @@ words! {
         Carried = "carried", Document = "document", Key = "key", Stash = "stash", Levers = "levers",
     }
 
-    /// How a thing is carried.
-    Hands in "hands" {
-        Full = "full",
-    }
-
-    /// How a door stands.
-    DoorState in "door-state" {
-        Open = "open", Shut = "shut",
-    }
-
-    /// Where the camera keeps by the man it goes with.
-    CameraSide in "cam-side" {
-        Behind = "behind", Before = "before", Beside = "beside",
-    }
-
-    /// What a shot is reached through.
-    Cut in "cut" {
-        Black = "black",
-    }
-
-    /// How a thing is shown to the players.
-    ShownHow in "shown-how" {
-        Exact = "exact", Area = "area", Hidden = "hidden",
-    }
-
-    /// What a hidden thing becomes when it is revealed.
-    RevealHow in "reveal-how" {
-        Area = "area", Exact = "exact",
-    }
-
-    /// What a step can switch on and off.
-    EffectKind in "effect-kind" {
-        Lamp = "lamp", Fire = "fire", Smoke = "smoke",
-    }
-
     /// What a model is for.
     PropKind in "prop-kind" {
         Carried = "carried", Hand = "hand", Find = "find",
     }
 
-    /// What a scene does when nobody can play a part.
-    IfNobody in "if-nobody" {
-        Skip = "skip",
-    }
-
-    /// A switch.
-    OnOff in "on-off" {
-        On = "on", Off = "off",
-    }
-
     /// What happens to a task.
     TaskVerb in "objective-verb" {
         Show = "show", Done = "done", Failed = "failed",
-    }
-
-    /// Who picks the moment of a wave.
-    WaveTiming in "wave-timing" {
-        Paced = "paced", Now = "now",
-    }
-
-    /// How a man walks to a place.
-    Pace in "pace" {
-        Calm = "calm", Run = "run",
-    }
-
-    /// Who reads a line.
-    Audience in "audience" {
-        Near = "near", All = "all",
     }
 
     /// What a fight does to a talk or a scene.
@@ -248,34 +168,8 @@ words! {
         Stop = "stop",
     }
 
-    /// What happens to a player.
-    HumanEvent in "human-event" {
-        Died = "died", Down = "down", Helped = "helped",
-    }
-
     /// How a test must end.
     TestResult in "result" {
         Won = "won", Lost = "lost",
-    }
-
-    /// What must not happen in a test.
-    Never in "never" {
-        ShortageOfBodies = "shortage-of-bodies", Stuck = "stuck", CommandLost = "command-lost",
-        OverBudget = "over-budget",
-    }
-
-    /// What a win does to an optional task that is still open.
-    AtWin in "at-win" {
-        Done = "done",
-    }
-
-    /// What takes a target's lives.
-    HurtBy in "hurt-by" {
-        Work = "work",
-    }
-
-    /// What a clock does while its condition does not hold.
-    Paused in "paused" {
-        Stands = "stands", Back = "back", Zero = "zero",
     }
 }
