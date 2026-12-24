@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use mapdata::Vec3;
 
 use super::super::side::Side;
-use super::super::view::{MatchView, Place, PlaceView, Standing};
+use super::super::view::{ArtefactOnMap, MatchView, Place, PlaceView};
 
 /// A man stays from when he was within this of where he is now for [`STAY_MS`], metres ...
 const STAY_M: f32 = 5.0;
@@ -85,14 +85,17 @@ pub(super) struct Marked {
 }
 
 impl Marked {
-    /// What `own` makes of the world of `now`, whose worlds till now gave `last` and showed the match as `before`. A new man, and one
+    /// What `own` makes of the world of `now`, whose worlds till now gave `last` and showed the prize as `before`. A new man, and one
     /// whose dot was gone, starts afresh.
-    pub(super) fn world(last: Option<Self>, own: Side, before: &Standing, view: &MatchView, now: u32) -> Option<Self> {
+    pub(super) fn world(last: Option<Self>, own: Side, before: Option<ArtefactOnMap>, view: &MatchView, now: u32) -> Option<Self> {
         let man = marked_man(view, own)?;
         let mut marked = last.filter(|last| last.who == man.place).unwrap_or_else(|| Self {
             who: man.place,
             trail: Trail::default(),
-            height: before.artefact_lies().map(|at| at.y),
+            height: match before {
+                Some(ArtefactOnMap::Lying { at, .. }) => Some(at.y),
+                Some(ArtefactOnMap::Carried { .. }) | None => None,
+            },
             bare: None,
             empty: Vec::new(),
         });
@@ -155,7 +158,7 @@ pub(in super::super) struct Stay {
 
 /// The man whose dot marks him to `side`: he has the prize, and is none of its own.
 pub(super) fn marked_man(view: &MatchView, side: Side) -> Option<&PlaceView> {
-    let man = view.place(view.standing.artefact_carrier()?)?;
+    let man = view.place(view.artefact_carrier()?)?;
     (man.present && man.alive && man.side != side).then_some(man)
 }
 

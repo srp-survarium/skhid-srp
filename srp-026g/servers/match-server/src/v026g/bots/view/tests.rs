@@ -1109,7 +1109,7 @@ fn every_mode_starts_its_matchs_standing() {
             Mode::Teams(_) => Standing::Teams { points: [0, 0], can_respawn: [true, true] },
             Mode::Lone(LoneMode::FreeForAll) => Standing::Lone(LoneShown::Kills { to_win: 30 }),
             Mode::Lone(LoneMode::CatchTheBattery) => {
-                Standing::Lone(LoneShown::Catch { to_win_ms: 180_000, artefact: ArtefactShown::NotYet, held_ms: vec![0; 2] })
+                Standing::Lone(LoneShown::Catch { to_win_ms: 180_000, artefact: None, held_ms: vec![0; 2] })
             }
             Mode::Lone(LoneMode::ArmsRace) => Standing::Lone(LoneShown::Race { to_battery: 30, ladder_kills: vec![0; 2] }),
         };
@@ -1167,8 +1167,24 @@ fn a_lone_rules_picture_reaches_the_view_with_the_battery_in_the_hands() {
     assert_eq!(view.standing, Standing::Lone(race));
     assert_eq!(carrying(&view), [None, Some(1), None]);
     let mut tracker = Tracker::new(Mode::Lone(LoneMode::CatchTheBattery), &sides, &[true, false, false], vec![]);
-    let catch = LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]);
+    let catch = LoneShown::catch_for_test(Some(ArtefactOnMap::Carried { by: 1 }), &[]);
     tracker.facts(WorldFacts { time: 3_000, lone: Some(catch), ..WorldFacts::default() });
     let view = tracker.view(&clock, &Kinematics::default(), None);
-    assert_eq!((view.standing.artefact_carrier(), carrying(&view)), (Some(1), [None; 3]));
+    assert_eq!((view.artefact_carrier(), carrying(&view)), (Some(1), [None; 3]));
+}
+
+/// The view gives the mode's artefact as everyone's maps show it, and who has it; none in a mode without one, and before a world showed it.
+#[test]
+fn the_view_gives_the_artefact_the_maps_show() {
+    let view_of = |standing| MatchView { standing, ..MatchView::for_test(0, vec![]) };
+    let lies = ArtefactOnMap::Lying { at: Vec3::new(1.0, 2.0, 3.0), until: 60_000, take: TakeRule::for_test() };
+    for (shown, carrier) in [(None, None), (Some(lies), None), (Some(ArtefactOnMap::Carried { by: 2 }), Some(2))] {
+        let view = view_of(Standing::Lone(LoneShown::catch_for_test(shown, &[])));
+        assert_eq!((view.artefact(), view.artefact_carrier()), (shown, carrier));
+        assert_eq!([1, 2].map(|place| view.standing.holds_the_prize(place)), [false, carrier == Some(2)], "{shown:?}");
+    }
+    for mode in Mode::ALL {
+        let view = view_of(Standing::start(&mode.into(), 3));
+        assert_eq!((view.artefact(), view.artefact_carrier()), (None, None), "{mode:?}");
+    }
 }

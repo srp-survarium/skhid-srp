@@ -2592,7 +2592,7 @@ fn kit_run_heard(combat: CombatTuning, frags: Option<u16>, heard_after: Option<u
 /// one the senses know; one the senses have camping too is one place, the map's. No stay, no place.
 #[test]
 fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
-    use super::super::view::{ArtefactShown, LoneShown, Standing};
+    use super::super::view::{ArtefactOnMap, LoneShown, Standing, TakeRule};
     const HE: Place = 1;
     let [me, he] = [(0, Vec3::ZERO), (HE, Vec3::new(0.0, 0.0, 18.0))].map(|(place, feet)| PlaceView { side: Side::Lone(place), ..body(place, 0, feet, 0.0) });
     let standing = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
@@ -2600,11 +2600,11 @@ fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
     // `heard` its own ears have him camping 3 m beside.
     let rolls = |there: Vec3, held_s: u32, heard: bool| {
         let he = PlaceView { feet: there, ..he.clone() };
-        let view = MatchView { standing: standing(ArtefactShown::Carried { by: HE }), ..MatchView::for_test(0, vec![me.clone(), he]) };
+        let view = MatchView { standing: standing(Some(ArtefactOnMap::Carried { by: HE })), ..MatchView::for_test(0, vec![me.clone(), he]) };
         let mut team = TeamKnowledge::default();
-        let lies = standing(ArtefactShown::Lying { at: there, returns_at: 60_000, rule: LoneShown::rule_for_test() });
+        let lies = Some(ArtefactOnMap::Lying { at: there, until: 60_000, take: TakeRule::for_test() });
         for s in 0..=held_s {
-            team.mark(me.side, &lies, &view, 40_000 - (held_s - s) * 1_000);
+            team.mark(me.side, lies, &view, 40_000 - (held_s - s) * 1_000);
         }
         let combat = CombatTuning { grenade_chance: 1.0, grenade_track_chance: 0.0, grenade_roll_ms: 500, ..CombatTuning::default() };
         let aim = AimTuning { combat, ..AimTuning::default() };

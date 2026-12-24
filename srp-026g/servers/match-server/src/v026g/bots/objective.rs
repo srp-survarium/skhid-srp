@@ -8,7 +8,8 @@
 //!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
 //! - **How far** each place of a lone mode has come to its goal: [`ObjectiveMap::progress`], and whom its rule makes worth
 //!   more than a kill: [`ObjectiveMap::quarry`].
-//! - **Where** it is: [`ObjectiveMap::home_spots`].
+//! - **Where** it is: [`ObjectiveMap::home_spots`]. Whether the prize is to be held and not brought anywhere:
+//!   [`ObjectiveMap::prize_is_held`].
 //! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
 //!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
 //!   [`ObjectiveMap::escorted`]
@@ -723,6 +724,15 @@ impl ObjectiveMap {
         }
     }
 
+    /// Whether the match is won by holding the prize: its carrier keeps away from everyone. Not where it is won by bringing the prize
+    /// somewhere or by what is done with it (Arms Race's strike), nor in a mode without one.
+    pub(super) fn prize_is_held(self) -> bool {
+        match self.mode {
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => false,
+            Mode::Lone(LoneMode::CatchTheBattery) => true,
+        }
+    }
+
     /// How far `place` has come to a lone mode's goal, as the Tab list shows everyone of everyone: its kills, its held time,
     /// its ladder kills. None in a team mode, whose score is a team's, and for a place the match has not.
     pub(crate) fn progress(self, view: &MatchView, place: Place) -> Option<Progress> {
@@ -1271,7 +1281,7 @@ mod tests {
     /// the nearer to its goal the more, and every body with Arms Race's battery, one strike from it.
     #[test]
     fn only_a_lone_rule_names_a_quarry() {
-        use super::super::view::ArtefactShown;
+        use super::super::view::{ArtefactOnMap, TakeRule};
         let quarries = |s: &Scenario| [0, 1, 2, 3].map(|place| s.view.objective().quarry(&s.view, place).map(Progress::share));
         for mode in [Mode::Teams(TeamMode::Batteries), Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll)] {
             let mut s = Scenario::field(mode);
@@ -1283,8 +1293,8 @@ mod tests {
             s.view.standing = Standing::Lone(LoneShown::catch_for_test(artefact, &[(1, 90), (2, 170)]));
             quarries(&s)
         };
-        assert_eq!(catch(ArtefactShown::Carried { by: 1 }), [None, Some(0.5), None, None]);
-        assert_eq!(catch(ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 9_000, rule: LoneShown::rule_for_test() }), [None; 4]);
+        assert_eq!(catch(Some(ArtefactOnMap::Carried { by: 1 })), [None, Some(0.5), None, None]);
+        assert_eq!(catch(Some(ArtefactOnMap::Lying { at: Vec3::ZERO, until: 9_000, take: TakeRule::for_test() })), [None; 4]);
         let mut s = Scenario::field(Mode::Lone(LoneMode::ArmsRace));
         s.view.standing = Standing::Lone(LoneShown::Race { to_battery: 30, ladder_kills: vec![30, 29, 30, 0] });
         let a_strike_off = Some(30.0 / 31.0);
@@ -1322,12 +1332,19 @@ mod tests {
         }
     }
 
+    /// The prize is held in Catch the Artifact alone: in every other mode it is brought somewhere or used, or there is none.
+    #[test]
+    fn the_prize_is_held_in_catch_the_artifact_alone() {
+        let held: Vec<Mode> = Mode::ALL.into_iter().filter(|mode| mode.objective().prize_is_held()).collect();
+        assert_eq!(held, [Mode::Lone(LoneMode::CatchTheBattery)]);
+    }
+
     /// Busy with a lone objective: Catch the Artifact's holder by the artefact's dot, an Arms Race body by its ladder kills (every
     /// gun's made: the battery is in its hands), nobody in the plain free-for-all.
     #[test]
     fn a_lone_modes_holder_is_busy_with_the_objective() {
         use crate::v026g::bots::plays::Running;
-        use crate::v026g::bots::view::ArtefactShown;
+        use crate::v026g::bots::view::{ArtefactOnMap, TakeRule};
         let holders = |s: &Scenario| {
             let busy = |body: &PlaceView| s.view.objective().busy_with_objective(&s.view, body, None::<&Running>);
             [0, 1].map(|place| busy(&s.view.places[place]) == Some(ObjectiveBusy::Carrying))
@@ -1342,9 +1359,9 @@ mod tests {
 
         let mut s = field(LoneMode::CatchTheBattery);
         for (shown, want) in [
-            (ArtefactShown::NotYet, [false, false]),
-            (ArtefactShown::Lying { at: Vec3::ZERO, returns_at: 60_000, rule: LoneShown::rule_for_test() }, [false, false]),
-            (ArtefactShown::Carried { by: 1 }, [false, true]),
+            (None, [false, false]),
+            (Some(ArtefactOnMap::Lying { at: Vec3::ZERO, until: 60_000, take: TakeRule::for_test() }), [false, false]),
+            (Some(ArtefactOnMap::Carried { by: 1 }), [false, true]),
         ] {
             let Standing::Lone(LoneShown::Catch { artefact, .. }) = &mut s.view.standing else { panic!("not its picture") };
             *artefact = shown;

@@ -2,7 +2,7 @@ use super::lanes::LANE_HALF_LIFE_MS;
 use super::memory::{DeadPercept, dead_percept};
 use super::noticing::{GivenAway, Look};
 use super::region_field::REGION_DANGER_HALF_LIFE_S;
-use super::super::view::{ArtefactShown, LoneShown, PlaceView, Standing};
+use super::super::view::{LoneShown, PlaceView, Standing, TakeRule};
 use super::*;
 use crate::v026g::bots::body::Carried;
 
@@ -1034,10 +1034,10 @@ fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
     let held = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
     let dot_of = |view: &MatchView, reader: Place| {
         let (mut team, me) = (TeamKnowledge::default(), &view.places[reader]);
-        team.mark(me.side, &view.standing, view, view.clock);
+        team.mark(me.side, view.artefact(), view, view.clock);
         team.carrier_dot(view, me, &tactics, &[], |_| false, |_| 0)
     };
-    let mut view = MatchView { standing: held(ArtefactShown::Carried { by: 2 }), ..MatchView::for_test(9_000, vec![body(0, Vec3::ZERO), body(1, Vec3::ZERO), body(2, at)]) };
+    let mut view = MatchView { standing: held(Some(ArtefactOnMap::Carried { by: 2 })), ..MatchView::for_test(9_000, vec![body(0, Vec3::ZERO), body(1, Vec3::ZERO), body(2, at)]) };
     let dot = dot_of(&view, 0).expect("a dot");
     assert_eq!((dot.who, dot.at, dot.time, dot.source, dot.busy), (2, at, 9_000, Source::Hud, false));
     assert_eq!(dot_of(&view, 2), None, "his own arrow");
@@ -1051,7 +1051,7 @@ fn the_artefacts_carrier_is_known_to_all_by_his_dot_and_never_seen_by_it() {
     view.places[2].alive = false;
     assert_eq!(dot_of(&view, 0), None, "he drops it");
     view.places[2].alive = true;
-    for standing in [held(ArtefactShown::NotYet), held(ArtefactShown::Lying { at, returns_at: 60_000, rule: LoneShown::rule_for_test() }), Standing::Lone(LoneShown::Kills { to_win: 30 })] {
+    for standing in [held(None), held(Some(ArtefactOnMap::Lying { at, until: 60_000, take: TakeRule::for_test() })), Standing::Lone(LoneShown::Kills { to_win: 30 })] {
         view.standing = standing;
         assert_eq!(dot_of(&view, 0), None, "{:?}", view.standing);
     }
@@ -1078,12 +1078,8 @@ impl Dot {
         let mut solids = floor(10.0, 14.0, 20.0, 24.0, 3.0).to_vec();
         solids.extend([ramp(up(16.0), up(22.0), down(22.0)), ramp(up(16.0), down(22.0), down(16.0))]);
         let mut dot = Self { tactics: Tactics::new(field_with_solids(&solids, |_| {}), 1.0), team: TeamKnowledge::default() };
-        let lay = match taken {
-            Some(at) => ArtefactShown::Lying { at, returns_at: 60_000, rule: LoneShown::rule_for_test() },
-            None => ArtefactShown::NotYet,
-        };
-        let before = Standing::Lone(LoneShown::catch_for_test(lay, &[]));
-        dot.team.mark(Side::Lone(0), &before, &Self::view(0, 15.0), 0);
+        let before = taken.map(|at| ArtefactOnMap::Lying { at, until: 60_000, take: TakeRule::for_test() });
+        dot.team.mark(Side::Lone(0), before, &Self::view(0, 15.0), 0);
         dot
     }
 
@@ -1091,7 +1087,7 @@ impl Dot {
     fn view(time: u32, x: f32) -> MatchView {
         let body = |place, feet| PlaceView::for_test(place, Side::Lone(place), feet);
         let places = vec![body(0, Vec3::new(5.0, 0.0, 35.0)), body(Self::HE, Vec3::new(x, 7.0, 19.0))];
-        let standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: Self::HE }, &[]));
+        let standing = Standing::Lone(LoneShown::catch_for_test(Some(ArtefactOnMap::Carried { by: Self::HE }), &[]));
         MatchView { standing, ..MatchView::for_test(time, places) }
     }
 

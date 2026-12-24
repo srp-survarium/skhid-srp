@@ -9,7 +9,7 @@ use crate::v026g::bots::objective::LoneMode;
 use crate::v026g::bots::protection::ShotsKnown;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tactics::tests::{field_with_solids, solo_points};
-use crate::v026g::bots::view::{ArtefactShown, LoneShown, Mode, Standing};
+use crate::v026g::bots::view::{ArtefactOnMap, LoneShown, Mode, Standing, TakeRule};
 
 const HE: Place = 1;
 /// The bot thinks so often, ms.
@@ -58,11 +58,10 @@ impl Hunt {
     fn world(&mut self, now: u32, taken: bool) {
         let s = &mut self.s;
         let at = s.view.places[HE].feet;
-        let lies = ArtefactShown::Lying { at, returns_at: 900_000, rule: LoneShown::rule_for_test() };
-        let has_it = ArtefactShown::Carried { by: HE };
-        let [before, after] = [if taken { lies } else { has_it }, has_it].map(|shown| Standing::Lone(LoneShown::catch_for_test(shown, &[])));
-        s.view.standing = after;
-        s.team.mark(Side::Lone(0), &before, &s.view, now);
+        let lies = ArtefactOnMap::Lying { at, until: 900_000, take: TakeRule::for_test() };
+        let has_it = ArtefactOnMap::Carried { by: HE };
+        s.view.standing = Standing::Lone(LoneShown::catch_for_test(Some(has_it), &[]));
+        s.team.mark(Side::Lone(0), Some(if taken { lies } else { has_it }), &s.view, now);
     }
 
     fn new_run(&mut self) {

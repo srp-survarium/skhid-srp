@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactShown, LoneShown, Place};
+use super::{ArtefactOnMap, LoneShown, Place};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -384,31 +384,13 @@ impl Standing {
         }
     }
 
-    /// Who carries Catch the Artifact's artefact, if anyone does: his dot is on everyone's maps.
-    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
-        match self {
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Carried { by }, .. }) => Some(*by),
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Lying { .. }, .. }) => None,
-            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
-        }
-    }
-
-    /// Where Catch the Artifact's artefact lies, if it does: everyone's maps show it.
-    pub(crate) fn artefact_lies(&self) -> Option<Vec3> {
-        match self {
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::Lying { at, .. }, .. }) => Some(*at),
-            Self::Lone(LoneShown::Catch { artefact: ArtefactShown::NotYet | ArtefactShown::Carried { .. }, .. }) => None,
-            Self::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Self::Teams { .. } => None,
-        }
-    }
-
     /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
-    /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
+    /// ([`ArtefactOnMap::carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
     /// a team mode, whose carriers are [`PlaceView::carried`]'s.
     pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
         match self {
             Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
-            Self::Lone(LoneShown::Catch { .. }) => self.artefact_carrier() == Some(place),
+            Self::Lone(LoneShown::Catch { artefact, .. }) => artefact.and_then(ArtefactOnMap::carrier) == Some(place),
             Self::Lone(shown @ LoneShown::Race { .. }) => shown.battery_in_hands(place),
         }
     }
@@ -484,6 +466,19 @@ impl MatchView {
     /// The questions about what this match is won by.
     pub(crate) fn objective(&self) -> ObjectiveMap {
         self.mode.objective()
+    }
+
+    /// The mode's artefact while everyone's maps show it: Catch the Artifact's. None in a mode without one, and while it is not in the world.
+    pub(crate) fn artefact(&self) -> Option<ArtefactOnMap> {
+        match self.standing {
+            Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
+            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Standing::Teams { .. } => None,
+        }
+    }
+
+    /// Who has the mode's artefact ([`Self::artefact`]), if anyone.
+    pub(crate) fn artefact_carrier(&self) -> Option<Place> {
+        self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
     /// The living players of `side` ([`Self::enemies_of`]: not of it).

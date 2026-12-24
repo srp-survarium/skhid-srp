@@ -48,9 +48,9 @@ world-frame = { workspace = true }
 srp-validate = { workspace = true }
 # The files a match checks (`resource_checks`), as the game data names them.
 resources-db = { workspace = true }
-# Artifact Hunt's rule: its end in a trusted world (`game.rs::observe`).
+# Artifact Hunt's rule: its end in a trusted world (`game.rs::observe`), and the take's own test (`v026g::bots::view::TakeRule`).
 artefact-hunt-rule = { workspace = true }
-# Catch the Artifact's rule: what the HUD shows of it (`v026g::bots::view::LoneShown`), and the take's own test.
+# Catch the Artifact's rule: what the HUD shows of it (`v026g::bots::view::LoneShown`), and the take's own test (`TakeRule`).
 catch-battery-rule = { workspace = true }
 # Research's rule: the units and numbers the bots read (`v026g::bots::objective`).
 research-rule = { workspace = true }

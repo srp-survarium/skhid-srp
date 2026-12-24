@@ -24,7 +24,7 @@ use super::trade::{CoverCounts, NoCover};
 use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
-use crate::v026g::bots::view::Place;
+use crate::v026g::bots::view::{Place, TakeRule};
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -207,7 +207,7 @@ pub(crate) struct Memo {
     unit_spots: OnceLock<crate::v026g::bots::unit_spots::UnitSpots>,
     /// The map's look spots, for a player alone ([`Memo::look_spots`]).
     look_spots: OnceLock<super::ground::LookSpots>,
-    /// The floors Catch the Artifact's artefact is taken from, by where it lies ([`Memo::artefact_stands`]).
+    /// The floors the mode's artefact is taken from, by where it lies ([`Memo::artefact_stands`]).
     artefact_stands: QueryMemo<(u32, u32, u32), std::sync::Arc<[super::grab::Stand]>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
@@ -1716,7 +1716,7 @@ impl MapLoad {
                 }
                 LoadPart::ArtefactStands { left, running } => {
                     let floors = budget.map_or(u64::MAX, |b| b.artefact_floors);
-                    let ended = artefact.is_none_or(|rule| Self::run_artefact_stands(memo, tactics, rule, (left, running), floors, counts));
+                    let ended = artefact.is_none_or(|rule| Self::run_artefact_stands(memo, tactics, TakeRule::Catch(rule), (left, running), floors, counts));
                     counts.artefact_ms += started.elapsed().as_secs_f32() * 1000.0;
                     ended
                 }
@@ -1810,7 +1810,7 @@ impl MapLoad {
     fn run_artefact_stands(
         memo: &Memo,
         tactics: &Tactics,
-        rule: &catch_battery_rule::Params,
+        rule: TakeRule,
         (left, running): (&mut std::collections::VecDeque<Vec3>, &mut Option<(Vec3, super::grab::StandsBuild)>),
         mut floors: u64,
         counts: &mut LoadCounts,
@@ -2083,7 +2083,7 @@ impl Memo {
     /// The map's floors that the artefact lying at `at` is taken from, made by the map's load for the places where it appears and at the
     /// first ask for one where it was dropped: every bot asks for the same ones at each think. The rule is the match's own, one for all
     /// of it.
-    pub(super) fn artefact_stands(&self, tactics: &Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> std::sync::Arc<[super::grab::Stand]> {
+    pub(super) fn artefact_stands(&self, tactics: &Tactics, rule: TakeRule, at: Vec3) -> std::sync::Arc<[super::grab::Stand]> {
         self.artefact_stands.get(std::iter::empty(), artefact_key(at), || super::grab::stands(tactics, rule, at).into())
     }
 
@@ -2462,8 +2462,8 @@ mod tests {
         assert!(polls > 1 && polls >= counts.artefact_floors / ARTEFACT_FLOORS_A_POLL, "{polls} polls, {counts:?}");
         for place in places {
             let at = Vec3::from_array(place.metres());
-            let made = memo.artefact_stands(&tactics, rule, at);
-            assert_eq!(made[..], super::super::grab::stands(&tactics, rule, at)[..], "{at:?}");
+            let made = memo.artefact_stands(&tactics, TakeRule::Catch(rule), at);
+            assert_eq!(made[..], super::super::grab::stands(&tactics, TakeRule::Catch(rule), at)[..], "{at:?}");
         }
         assert_eq!(memo.artefact_stands.kept(), places.len(), "none made in play");
     }

@@ -11,17 +11,18 @@ use crate::v026g::bots::plays::collect::UsePresses;
 use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::tactics::tests::{field_with_level, solo_points};
+use crate::v026g::bots::view::{LoneShown, Standing};
 
 /// Where the artefact lies in these tests: dropped on the floor (`Params::dropped_at`).
 const AT: Vec3 = Vec3::new(30.0, 0.13, 30.0);
 
-fn lies(at: Vec3, returns_at: u32) -> ArtefactShown {
-    ArtefactShown::Lying { at, returns_at, rule: LoneShown::rule_for_test() }
+fn lies(at: Vec3, until: u32) -> Option<ArtefactOnMap> {
+    Some(ArtefactOnMap::Lying { at, until, take: TakeRule::for_test() })
 }
 
 /// Catch the Artifact on the field: `artefact`, and by place the seconds `held`; the bot, 16 m from [`AT`], and a player it knows
 /// nothing of.
-fn catch(artefact: ArtefactShown, held: &[(usize, u32)]) -> Scenario {
+fn catch(artefact: Option<ArtefactOnMap>, held: &[(usize, u32)]) -> Scenario {
     let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
     s.view.standing = Standing::Lone(LoneShown::catch_for_test(artefact, held));
     s.bot(0, 0, Vec3::new(14.0, 0.0, 30.0));
@@ -41,7 +42,7 @@ fn it_is_offered_while_the_artefact_lies_and_can_be_reached_in_time() {
     assert!(score(&s).is_some());
     s.number(n::ON, 0.0);
     assert_eq!(score(&s), None, "the bench's switch");
-    for artefact in [lies(AT, 301_000), ArtefactShown::NotYet, ArtefactShown::Carried { by: 1 }] {
+    for artefact in [lies(AT, 301_000), None, Some(ArtefactOnMap::Carried { by: 1 })] {
         assert_eq!(score(&catch(artefact, &[])), None, "{artefact:?}");
     }
 }
@@ -68,12 +69,12 @@ fn its_worth_is_the_need_times_the_odds() {
 /// The take is the rule's own test with the level the view meets: at the reach's edge, behind a wall, past it.
 #[test]
 fn a_view_takes_by_the_rule() {
-    let rule = LoneShown::rule_for_test();
+    let rule = TakeRule::for_test();
     let takes = |tactics: &Tactics, eye: Vec3, to: Vec3| {
         let way = to - eye;
         view_takes(rule, &tactics.world.grid, eye, way * (1.0 / way.length()), AT)
     };
-    let s = catch(ArtefactShown::NotYet, &[]);
+    let s = catch(None, &[]);
     let eye = |away: f32| AT + Vec3::new(-away, 0.5, 0.0);
     assert!(takes(&s.tactics, eye(1.9), AT));
     assert!(!takes(&s.tactics, eye(2.4), AT), "out of the key's reach");
@@ -91,7 +92,7 @@ fn a_view_takes_by_the_rule() {
 /// reckoned place would miss.
 #[test]
 fn on_the_way_the_press_waits_for_a_margin() {
-    let (rule, s) = (LoneShown::rule_for_test(), catch(ArtefactShown::NotYet, &[]));
+    let (rule, s) = (TakeRule::for_test(), catch(None, &[]));
     let takes = |away: f32, aim_off: f32, margin_m: f32| {
         let eye = AT + Vec3::new(-away, 0.5, 0.0);
         let way = AT + Vec3::new(0.0, 0.0, aim_off) - eye;
@@ -107,8 +108,8 @@ fn on_the_way_the_press_waits_for_a_margin() {
 /// lies too high.
 #[test]
 fn the_rule_takes_it_from_every_stand() {
-    let s = catch(ArtefactShown::NotYet, &[]);
-    let rule = LoneShown::rule_for_test();
+    let s = catch(None, &[]);
+    let rule = TakeRule::for_test();
     let all = stands(&s.tactics, rule, AT);
     let (lowest, mut over_it) = (Pitch::limits().0, 0);
     for stand in &all {
@@ -128,8 +129,8 @@ fn the_rule_takes_it_from_every_stand() {
 /// last. Once each had its turn each has another, and then there is none.
 #[test]
 fn a_stand_that_failed_waits_till_the_others_had_their_turn() {
-    let s = catch(ArtefactShown::NotYet, &[]);
-    let (cx, rule) = (s.cx(0), LoneShown::rule_for_test());
+    let s = catch(None, &[]);
+    let (cx, rule) = (s.cx(0), TakeRule::for_test());
     let (mut failed, mut tried) = (Failed::default(), Vec::<Stand>::new());
     while let Some(next) = next_stand(&cx, rule, AT, &mut failed) {
         tried.push(next);
@@ -157,12 +158,12 @@ fn crate_of(low: Vec3, high: Vec3) -> Vec<mapdata::Triangle> {
 /// drive proves no way to is left for another; shut from all of them it is not offered, and the play in hand ends.
 #[test]
 fn on_a_crate_it_is_taken_from_beside() {
-    let (top, mut s) = (2.2, catch(ArtefactShown::NotYet, &[]));
+    let (top, mut s) = (2.2, catch(None, &[]));
     let on_top = Vec3::new(30.0, top + 0.13, 30.0);
     let solids = crate_of(Vec3::new(29.75, 0.0, 29.75), Vec3::new(30.25, top, 30.25));
     s.play_on(field_with_level(&solids, solo_points));
     s.view.standing = Standing::Lone(LoneShown::catch_for_test(lies(on_top, 360_000), &[]));
-    let rule = LoneShown::rule_for_test();
+    let rule = TakeRule::for_test();
     let beside: Vec<Stand> = open_stands(&s.cx(0), rule, on_top).collect();
     let first = next_stand(&s.cx(0), rule, on_top, &mut Failed::default()).expect("a stand beside it").feet;
     assert!(score(&s).is_some() && beside.iter().all(|stand| stand.feet.y < 0.1), "{beside:?}");
@@ -183,8 +184,8 @@ fn on_a_crate_it_is_taken_from_beside() {
 /// It lies in a crate whose top is over its middle, so that no floor round it gives the middle: the bot looks at a part that shows.
 #[test]
 fn one_whose_middle_the_level_hides_is_taken_by_a_part_that_shows() {
-    let (top, mut s) = (0.72, catch(ArtefactShown::NotYet, &[]));
-    let (in_it, rule) = (Vec3::new(30.0, top - 0.27, 30.0), LoneShown::rule_for_test());
+    let (top, mut s) = (0.72, catch(None, &[]));
+    let (in_it, rule) = (Vec3::new(30.0, top - 0.27, 30.0), TakeRule::for_test());
     let nobody_on_it = |face| mapdata::Triangle { walker: mapdata::WalkerBehaviour::DontWalk, ..face };
     let solids: Vec<_> = crate_of(Vec3::new(29.65, 0.0, 29.65), Vec3::new(30.35, top, 30.35)).into_iter().map(nobody_on_it).collect();
     s.play_on(field_with_level(&solids, solo_points));
@@ -242,14 +243,14 @@ fn through_a_zone_on_all_match_it_is_gone_for_at_a_price() {
     let s = in_zone(0.01, 1.0, outside);
     let mut state = start(TargetRef::Point(AT), &s.cx(0), &mut Rng::new(5));
     let did = step(&mut state, TargetRef::Point(AT), &s.cx(0), &mut Rng::new(5));
-    assert!(matches!(did, Step::Continue(Intent { go: Go::To { at, .. }, zone_ok: true, .. }) if at.distance_xz(AT) < REACH), "{did:?}");
+    assert!(matches!(did, Step::Continue(Intent { go: Go::To { at, .. }, zone_ok: true, .. }) if at.distance_xz(AT) < TakeRule::REACH_M), "{did:?}");
 }
 
 /// Shut from every stand, the log says whose search found no way to them: its own, or its crew's.
 #[test]
 fn a_shut_stand_names_whose_search_shut_it() {
     let mut s = catch(lies(AT, 360_000), &[]);
-    let all = stands(&s.tactics, LoneShown::rule_for_test(), AT);
+    let all = stands(&s.tactics, TakeRule::for_test(), AT);
     s.no_way_to = all.iter().map(|stand| (stand.feet, s.view.clock + 1_000)).collect();
     let (n, none) = (all.len() as u32, ShutStands::default());
     for (by_crew, shut) in [(false, ShutStands { own_proof: n, ..none }), (true, ShutStands { crews_proof: n, ..none })] {
@@ -285,7 +286,7 @@ fn in_a_zone_that_goes_on_and_off_it_is_gone_for_between_the_pulses() {
     let offered = |s: &mut Scenario, now: u32| {
         s.view.clock = now;
         s.tactics.hazards.advance(now);
-        let found_none = stands(&s.tactics, LoneShown::rule_for_test(), at).iter().map(|stand| (stand.feet, now + 60_000)).collect();
+        let found_none = stands(&s.tactics, TakeRule::for_test(), at).iter().map(|stand| (stand.feet, now + 60_000)).collect();
         [Vec::new(), found_none].map(|proofs| {
             s.no_way_to = proofs;
             score(s).is_some()
@@ -334,9 +335,9 @@ fn after_a_press_it_goes_as_the_carrier_until_a_world_says() {
         },
         end => panic!("{end:?}"),
     };
-    let asked = Some(UseOn::Artefact { at: AT, rule: LoneShown::rule_for_test(), margin_m: 0.2 });
+    let asked = Some(UseOn::Artefact { at: AT, take: TakeRule::for_test(), margin_m: 0.2 });
     let (stand, on_meet, look) = go(&s);
-    assert!(stand.distance_xz(AT) < REACH && on_meet == asked && look == Look::Path);
+    assert!(stand.distance_xz(AT) < TakeRule::REACH_M && on_meet == asked && look == Look::Path);
     s.view.places[0].feet = Vec3::new(27.0, 0.0, 30.0);
     assert_eq!(go(&s).2, Look::Use(AT));
     // Pressed: no world since.
@@ -351,7 +352,7 @@ fn after_a_press_it_goes_as_the_carrier_until_a_world_says() {
     s.view.clock += 1_000;
     s.view.world_time = pressed + 500;
     let (next, on_meet, _) = go(&s);
-    assert!(on_meet == asked && next.distance_xz(AT) < REACH && next.distance_xz(stand) >= STANDS_APART_M, "{next:?}");
-    s.view.standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: 0 }, &[]));
+    assert!(on_meet == asked && next.distance_xz(AT) < TakeRule::REACH_M && next.distance_xz(stand) >= STANDS_APART_M, "{next:?}");
+    s.view.standing = Standing::Lone(LoneShown::catch_for_test(Some(ArtefactOnMap::Carried { by: 0 }), &[]));
     assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done(_)));
 }
