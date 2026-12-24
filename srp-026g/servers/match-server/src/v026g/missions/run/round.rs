@@ -32,7 +32,6 @@ pub struct Round {
 /// A round in work.
 pub(super) struct Playing<'a> {
     mission: &'a Drawn,
-    difficulty: &'a Name,
     world: &'a dyn World,
     state: &'a mut State,
     round: Round,
@@ -54,15 +53,9 @@ enum Turn<'a> {
 }
 
 impl<'a> Playing<'a> {
-    pub fn new(
-        mission: &'a Drawn,
-        difficulty: &'a Name,
-        world: &'a dyn World,
-        state: &'a mut State,
-    ) -> Playing<'a> {
+    pub fn new(mission: &'a Drawn, world: &'a dyn World, state: &'a mut State) -> Playing<'a> {
         Playing {
             mission,
-            difficulty,
             world,
             state,
             round: Round::default(),
@@ -343,7 +336,6 @@ impl<'a> Playing<'a> {
     fn holds(&self, condition: &Condition) -> bool {
         let asked = Asked {
             mission: self.mission,
-            difficulty: self.difficulty,
             state: self.state,
             world: self.world,
         };

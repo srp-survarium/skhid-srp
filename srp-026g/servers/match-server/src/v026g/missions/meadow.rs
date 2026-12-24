@@ -28,7 +28,7 @@ look villager faction=loners role=camper wears=\"Pack-01\"
     (
         "shared/difficulty.kdl",
         "difficulty normal {
-    enemies skill=mid notice=1.0 count=1.0
+    enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
 }
 ",
@@ -192,7 +192,7 @@ impl Play {
 
     pub fn begin(mission: Mission) -> Play {
         let world = Meadow::default();
-        let begun = Run::begin(drawn(mission), name("normal"), &world);
+        let begun = Run::begin(drawn(mission), &world);
         let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
         Play { run, world, round }
     }
@@ -283,8 +283,10 @@ objective ring_it order=2 {
     })
 }
 
-/// The mission as a match plays it: of each variant the first option is drawn.
+/// The mission as a match of one player plays it at its first level: of each variant the first option is drawn.
 pub fn drawn(mission: Mission) -> Arc<Drawn> {
+    let level = mission.head.difficulties[0].clone();
+    let mission = mission.for_match(&level, 1).unwrap();
     Arc::new(mission.draw(&mut |_| 0))
 }
 

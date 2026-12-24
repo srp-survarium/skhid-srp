@@ -121,7 +121,8 @@ fn everybody_is_somewhere() {
     );
     assert_eq!(told("", porter, ""), [""; 0]);
     // Its people come with a wave.
-    assert_eq!(told(" template=#true", men, ""), [""; 0]);
+    let mix = "    mix look=villager profile=man name=villager share=1\n";
+    assert_eq!(told(" template=#true", mix, ""), [""; 0]);
 }
 
 /// The stage orders 'herd', which stands for one of the two groups, by the option that is drawn.

@@ -28,6 +28,8 @@ pub struct Man<'a> {
     pub person: &'a Person,
     /// The number of his side: [`Cast::side_number`].
     pub side: u8,
+    /// The number of the wave that brings him; None: the story does not bring him by a wave.
+    pub wave: Option<u16>,
 }
 
 impl Cast {
@@ -40,15 +42,23 @@ impl Cast {
             .flat_map(|(name, group)| {
                 let side = self.side_number(&group.side);
                 group.people.iter().flat_map(move |people| {
-                    let (count, character, person) = match people {
-                        People::Character(character) => (1, Some(character), &character.person),
-                        People::Unnamed { count, person, .. } => (*count, None, person),
+                    let (count, character, person, wave) = match people {
+                        People::Character(character) => {
+                            (1, Some(character), &character.person, None)
+                        }
+                        People::Unnamed { count, person, .. } => (*count, None, person, None),
+                        People::Wave {
+                            wave,
+                            count,
+                            person,
+                        } => (*count, None, person, Some(*wave)),
                     };
                     (0..count).map(move |_| Man {
                         group: name,
                         character,
                         person,
                         side,
+                        wave,
                     })
                 })
             })
@@ -121,8 +131,17 @@ pub struct Group {
     pub side: Name,
     /// As the file orders them.
     pub people: Vec<People>,
+    /// The kinds of people that the waves of this group bring, each in its share. A group with none is no template.
+    pub mix: Vec<Mix>,
     /// Where they live while nothing is wrong; None: where they are.
     pub life: Option<Routine>,
+}
+
+/// A kind of person of a template group, and how many of a wave are of it: `share` of the group's shares.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mix {
+    pub person: Person,
+    pub share: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -133,6 +152,12 @@ pub enum People {
         count: i64,
         /// So many more for each player beyond the first; None, too, once they are counted for a match.
         per_player: Option<f64>,
+        person: Person,
+    },
+    /// So many of the wave of this number, who have no body until its step comes. Written only for a match.
+    Wave {
+        wave: u16,
+        count: i64,
         person: Person,
     },
 }
@@ -208,9 +233,17 @@ impl Asks for Standing {
 
 impl Asks for Group {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Group { side, people, life } = self;
+        let Group {
+            side,
+            people,
+            mix,
+            life,
+        } = self;
         each(NameKind::Side, side);
         people.asks(each);
+        for Mix { person, share: _ } in mix {
+            person.asks(each);
+        }
         life.asks(each);
     }
 }
@@ -222,6 +255,11 @@ impl Asks for People {
             People::Unnamed {
                 count: _,
                 per_player: _,
+                person,
+            }
+            | People::Wave {
+                wave: _,
+                count: _,
                 person,
             } => person.asks(each),
         }
@@ -317,6 +355,7 @@ mod tests {
         let group = |side, people| Group {
             side: name(side),
             people,
+            mix: Vec::new(),
             life: None,
         };
         Cast {

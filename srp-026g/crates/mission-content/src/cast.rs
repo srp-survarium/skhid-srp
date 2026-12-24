@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
+use mission::cast::{Character, Group, Mix, Patrol, People, Person, Routine, Standing, Start};
 use mission::{Cast, DeadEnd, Name};
 
 use crate::definitions::Definitions;
@@ -58,15 +58,28 @@ fn relations(reader: &mut Reader, lines: Lines) -> Vec<Standing> {
 
 fn group(reader: &mut Reader, line: Given) -> Group {
     let block = line.block();
-    reader.not_yet_values(line, &["template"]);
-    reader.not_yet_lines(block, &["mix", "missing"]);
+    // A template is a group with a mix, so the word says nothing more; the rules hold the two together.
+    line.flag("template");
+    reader.not_yet_lines(block, &["missing"]);
     let people = block.in_order(&["character", "characters"]);
     Group {
         side: line.one("side"),
         people: people.map(|line| people_of(reader, line)).collect(),
+        mix: block.all("mix").map(mix).collect(),
         life: block
             .at_most_once("life")
             .and_then(|line| life(reader, line)),
+    }
+}
+
+fn mix(line: Given) -> Mix {
+    Mix {
+        person: Person {
+            shown_name: line.one("name"),
+            look: line.one("look"),
+            profile: line.one("profile"),
+        },
+        share: line.one("share"),
     }
 }
 

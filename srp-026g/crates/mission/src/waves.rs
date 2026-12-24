@@ -1,0 +1,72 @@
+//! The waves of a mission's story: each has a number, and its people are part of the cast of a match.
+
+use crate::story::{Deed, Step};
+use crate::talk::{Answer, Question};
+use crate::{Mission, Name};
+
+/// What a wave brings, as the story writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Size {
+    pub wave: u16,
+    pub group: Name,
+    pub count: i64,
+    pub per_player: Option<f64>,
+}
+
+impl Mission {
+    /// Gives each wave a number from 0 up, in the order of the stages by their names, then of the talks by theirs, and
+    /// in each of them as the steps stand.
+    pub fn number_waves(&mut self) {
+        let mut next = 0;
+        self.each_step(&mut |step| {
+            if let Step::Deed(Deed::Wave { wave, .. }) = step {
+                *wave = next;
+                next += 1;
+            }
+        });
+    }
+
+    /// Every wave, in the order of its number.
+    pub(crate) fn waves(&mut self) -> Vec<Size> {
+        let mut waves = Vec::new();
+        self.each_step(&mut |step| {
+            if let Step::Deed(Deed::Wave {
+                wave,
+                group,
+                count,
+                per_player,
+                ..
+            }) = step
+            {
+                waves.push(Size {
+                    wave: *wave,
+                    group: group.clone(),
+                    count: *count,
+                    per_player: *per_player,
+                });
+            }
+        });
+        waves
+    }
+
+    fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
+        let mut all = |steps: &mut Vec<Step>| steps.iter_mut().for_each(&mut *each);
+        for stage in self.stages.values_mut() {
+            for rule in &mut stage.rules {
+                all(&mut rule.steps);
+            }
+        }
+        for talk in self.talks.values_mut() {
+            all(&mut talk.greet);
+            for question in &mut talk.questions {
+                let answer: &mut Answer = match question {
+                    Question::Topic(topic) => &mut topic.ask,
+                    Question::Job(job) => &mut job.start,
+                };
+                all(&mut answer.steps);
+            }
+            all(&mut talk.leave.steps);
+            all(&mut talk.cleanup);
+        }
+    }
+}

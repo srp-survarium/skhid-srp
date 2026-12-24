@@ -197,7 +197,7 @@ node | built | cast | group | id:def(group) | side:side! template:bool | group |
 node | built | cast | roll-call |  | caller:group! at:point! asks:names(group)! every:span! | - | A man at the radio asks these groups now and then. One that does not answer is missed: the caller's group is wary for the rest of the run and sends a man. Players hear the call
 node | built | group | character | id:def(character) | name:shown-name! look:look! profile:profile! prefers:post | character? | One named person. "prefers": the post he takes when it is free
 node | built | group | characters | n:int[1..] | per-player:number[0..] look:look! profile:profile! name:shown-name! | - | So many unnamed people of one kind. "per-player" is added once for each player beyond the first; the sum is rounded, a half up
-node | built | group | mix | | look:look! profile:profile! name:shown-name! share:int! | - | A template group's people: this kind in this share
+node | built | group | mix | | look:look! profile:profile! name:shown-name! share:int[1..]! | - | A template group's people: this kind in this share
 node | built | group | life | | | life | Where its people live while calm
 node | built | group | missing |  | after:span! send:int | - | A member who does not come to a relief or a meeting stop in this time is missed: the group is wary for the rest of the run, and so many go to look, on the way he would have come. The other man of a pair knows after 5 s without this line
 node | built | life | site | id:site | | - | They hold this site's posts

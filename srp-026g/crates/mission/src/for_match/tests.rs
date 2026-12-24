@@ -1,4 +1,6 @@
 use super::*;
+use crate::Seconds;
+use crate::story::{Deed, Step};
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -36,7 +38,9 @@ fn men(line: (i64, Option<f64>), factor: f64, players: u8, stands: Relation) -> 
     };
     (*count, *per_player) = line;
     let mission = mission.for_match(&level, players).unwrap();
-    mission.cast.men().len()
+    let men = mission.cast.men();
+    let villagers = men.iter().filter(|man| man.group.as_str() == "villagers");
+    villagers.count()
 }
 
 #[test]
@@ -80,4 +84,47 @@ fn a_match_has_a_level_that_the_mission_offers() {
     assert_eq!(kept().for_match(&hard, 1), Err(NotOffered(hard)));
     let mission = kept().for_match(&name("normal"), 1).unwrap();
     assert_eq!(*mission.draw(&mut |_| 0).level(), name("normal"));
+}
+
+/// The kept mission, which has the group `raiders` of two shares of one kind and one of another, and a wave of them in a
+/// stage (four, one more for each further player). A second wave of one is added to a talk.
+fn with_waves() -> Mission {
+    let mut mission = kept();
+    let wave = Step::Deed(Deed::Wave {
+        wave: 9,
+        group: name("raiders"),
+        from: vec![name("bridge")],
+        after: None,
+        entry_wait: Seconds(20.0),
+        order: None,
+        count: 1,
+        per_player: None,
+    });
+    let talk = mission.talks.values_mut().next().unwrap();
+    talk.leave.steps.push(wave);
+    mission.number_waves();
+    mission
+}
+
+#[test]
+fn a_waves_people_are_in_the_cast_of_a_match_by_the_shares_of_its_mix() {
+    let men = |players| {
+        let mission = with_waves().for_match(&name("normal"), players).unwrap();
+        let men = mission.cast.men();
+        let raiders = men.iter().filter(|man| man.group.as_str() == "raiders");
+        let raiders =
+            raiders.map(|man| (man.wave.unwrap(), man.person.profile.as_str().to_owned()));
+        raiders.collect::<Vec<_>>()
+    };
+    let of = |wave, profile: &str, count| vec![(wave, profile.to_owned()); count];
+    // Four in shares of 2 to 1 are 2.67 and 1.33: the one man left over goes to the kind that was cut the most.
+    assert_eq!(
+        men(1),
+        [of(0, "raider", 3), of(0, "scout", 1), of(1, "raider", 1)].concat()
+    );
+    // Five are 3.33 and 1.67; the stage's wave is numbered before the talk's.
+    assert_eq!(
+        men(2),
+        [of(0, "raider", 3), of(0, "scout", 2), of(1, "raider", 1)].concat()
+    );
 }

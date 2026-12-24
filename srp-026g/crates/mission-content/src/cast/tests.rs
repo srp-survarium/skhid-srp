@@ -1,4 +1,4 @@
-use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
+use mission::cast::{Character, Group, Mix, Patrol, People, Person, Routine, Standing, Start};
 use mission::words::{Formation, Relation};
 use mission::{Cast, DeadEnd, Name, Span, Text};
 
@@ -29,6 +29,10 @@ group herd side=millers {
     }
 }
 group idle side=millers {
+}
+group raiders side=millers template=#true {
+    mix look=villager profile=man name=villager share=2
+    mix look=villager profile=guide name=villager share=1
 }
 ";
 
@@ -77,9 +81,14 @@ fn a_cast_is_sides_and_groups_of_people() {
             needed,
         })
     };
+    let mix = |profile, share| Mix {
+        person: person(profile),
+        share,
+    };
     let group = |side, people, life| Group {
         side: name(side),
         people,
+        mix: Vec::new(),
         life,
     };
     let patrol = Patrol {
@@ -119,6 +128,13 @@ fn a_cast_is_sides_and_groups_of_people() {
             ),
             (name("herd"), group("millers", vec![], Some(site))),
             (name("idle"), group("millers", vec![], None)),
+            (
+                name("raiders"),
+                Group {
+                    mix: vec![mix("man", 2), mix("guide", 1)],
+                    ..group("millers", vec![], None)
+                },
+            ),
         ]
         .into(),
     };
@@ -152,12 +168,6 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
         told.to_owned()
     };
     for (old, new, line, message) in [
-        (
-            "side=locals {",
-            "side=locals template=#true {",
-            5,
-            not_yet("group template="),
-        ),
         (
             "millers locals hostile",
             "millers locals neutral goodwill=3",
