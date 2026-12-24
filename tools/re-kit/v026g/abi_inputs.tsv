@@ -9535,7 +9535,7 @@ va	name	location	role	basis
 0x002fe8b0	survarium::inventory::first_grenade_set_slot	entry ESP+4	inventory: a player's	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
 0x00303b60	survarium::grenade_core::explode	ECX	the grenade	observed
-0x00303b60	survarium::grenade_core::explode	stack+4	elapsed: the tick's ms	observed
+0x00303b60	survarium::grenade_core::explode	stack+4	elapsed: the tick's ms from its fuse's end (0x303AF8), the time in ms from a touch's (0x303A4E)	observed
 0x00303b20	survarium::grenade_core::active_tick	ECX	the grenade	observed
 0x00303b20	survarium::grenade_core::active_tick	stack+4	elapsed: the tick's ms	observed
 0x00303b20	survarium::grenade_core::active_tick	stack+8	the time	observed

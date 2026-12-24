@@ -30,6 +30,7 @@ import check_hide_ui_026g as hide
 import check_match_keys_026g as keys
 import check_weapon_pickup_026g as drop
 import patch_026g as base
+import quiet_player_026g as quiet_player
 
 ADD, REMOVE = 0x3B7D60, 0x3B7E70
 OPTIONS_KEY = 0x2015E0
@@ -810,7 +811,7 @@ def exercise_drop(built):
     r.approved(0, build, gun)
 
     def player_tick():
-        r.lohook(0x2DAA60, 0x2DAA65, {UC_X86_REG_ECX: r.picker}, sp=drop.BIG_STACK + 0xF0000)
+        r.goes_on(quiet_player.TICK, r.picker, r.read(r.picker + 0x324) + 50, stops=(quiet_player.TICK_GOES_ON,))
 
     player_tick()
     assert r.tick() == gun

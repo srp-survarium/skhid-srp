@@ -250,6 +250,7 @@ def world(run):
         player, profile = run.allocate(PLAYER), run.allocate(PROFILE)
         run.word(places + 0x30 * i, player)
         run.word(player + 0x6B8, profile)
+        run.word(player + 0xD0, 1)                              # its place has it
         run.word(profile + 0x45EC, i % 2)
         run.emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))
         run.emu.mem_write(player + 0x43C, struct.pack("<3f", 1000.0, 0.0, 0.0))

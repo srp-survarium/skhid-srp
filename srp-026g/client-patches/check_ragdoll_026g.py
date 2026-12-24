@@ -84,6 +84,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 
 import laid_bullet_026g as laid
 import patch_026g as base
+import quiet_player_026g as quiet_player
 
 STEP_SITE, STEP_NEXT = 0x1F7C3C, 0x1F7C41
 CULL_SITE, CULL_NEXT = 0x24757C, 0x247583
@@ -270,7 +271,7 @@ class Game:
                 names += len(name) + 1
         self.u32(MODEL + 0x10C, SKELETON)
         self.u32(OTHER_MODEL + 0x10C, OTHER_SKELETON)
-        self.players = []
+        self.players, self.quiet = [], {}
 
     # -- memory --------------------------------------------------------------
     def u32(self, at, value=None):
@@ -478,6 +479,21 @@ class Game:
         self.u32(CLIENT + 4, player)
 
     # -- the hooks -------------------------------------------------------------
+    def input(self, player, keys):
+        """base_player::set_input, whole, of somebody with nothing in their hands."""
+        held = self.u32(player + HELD)
+        if player not in self.quiet:
+            self.u32(player + HELD, 0)
+            quiet_player.quiet(self.emu, player, HEAP + 0x700000)
+            self.u32(player + quiet_player.CLIPS, player)
+            self.quiet[player] = self.u32(player + HELD)
+        self.u32(player + HELD, self.quiet[player])
+        packet = STACK - 0x100
+        self.emu.mem_write(packet, struct.pack("<II", 0, keys))
+        self.run(quiet_player.INPUT, RET, {UC_X86_REG_ECX: player},
+                 struct.pack("<III", RET, self.u32(player + 0x324), packet), pushed=-12)
+        self.u32(player + HELD, held)
+
     def run(self, site, stop, regs, stack=b"", *, pushed=0):
         emu = self.emu
         esp = STACK - 0x1000
@@ -918,9 +934,7 @@ def check_corpse_voices(built):
                 game.draw(victim)
             game.voices.clear()
             for _ in range(2):  # reapply the same corpse-shot input, as in a rollback
-                game.u32(shooter + 0x330, (1 << 29) | (26 << 14))  # pattern 20 names victim 0
-                # player_input::on_input replays push eax before the next instruction.
-                game.run(0x2D876F, 0x2D8774, {UC_X86_REG_EDI: shooter, UC_X86_REG_EAX: shooter + 0x32C}, pushed=4)
+                game.input(shooter, (1 << 29) | (26 << 14))  # pattern 20 names victim 0
                 game.step()
             assert len(game.voices) == 1, (listener, spawned, game.voices, game.written)
             emitter, point = game.voices[0]

@@ -12,7 +12,9 @@ import struct
 import math
 import sys
 
+import gun_user_026g as gun_user
 import patch_026g as base
+import quiet_player_026g as quiet_player
 from check_blackout_026g import Run as InputBuilder
 from check_artefacts_026g import STACK, STOP, REGISTER
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/re-kit/v026g'))
@@ -27,6 +29,7 @@ IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 COMMAND, USE = (1 << 29) | (1 << 14), 1 << 21
 # H's press with no quick-use key down (carry::DROP_COMMAND): the marker with quick bits 4 and 5.
 DROP = (1 << 29) | (0b110000 << 14)
+GUN = 0xA04174                # the methods of a gun in a player's hands
 def slot(n): return (1 << 29) | (1 << (14 + n))
 
 
@@ -48,6 +51,7 @@ class Run(InventoryGame):
     def __init__(self, data, callback=(0x340, 0x25FB80, 0x25FB86), vtable=None):
         super().__init__(data)
         self.ends, self.saved, self.rendered = (), bytearray(), []
+        self.quiet = {}                                          # of each player, what is in empty hands
         self.wall = False
         self.floor = None
         stub = STOP + 0x900
@@ -73,6 +77,10 @@ class Run(InventoryGame):
         for at in (0x1F3DE0, 0x75E20, 0x21CD0, 0x21F40, 0x22280):
             self.emu.hook_add(UC_HOOK_CODE, self.fixture, begin=at, end=at)
         self.world = self.block(0x19000)
+        methods, nothing = self.block(0x60), self.block(4)
+        self.emu.mem_write(nothing, bytes.fromhex('c21800'))     # ray_query: whoever looks for something to use finds nothing
+        self.word(methods + 0x4C, nothing)
+        self.word(self.world, methods)
         self.roster = self.block(0x60)
         self.word(self.world + 0x18458, self.roster)
         self.word(self.world + 0x1845C, self.roster + 0x60)
@@ -116,7 +124,7 @@ class Run(InventoryGame):
         self.word(p + 0x6B8, profile)
         self.word(p + 0x350, self.world)
         self.emu.mem_write(p + 0x33C, bytes([1, 0, 0, 1]))
-        self.word(weapon, 0xA04174)
+        self.word(weapon, GUN)
         self.word(self.roster + place * 0x30, p)
         transform = list(IDENTITY)
         self.emu.mem_write(p + 0x40C, struct.pack('<16f', *transform))
@@ -171,16 +179,30 @@ class Run(InventoryGame):
     def input(self, player, now, actions):
         self.word(self.packet, 0)
         self.word(self.packet + 4, actions)
-        self.site(0x2D86E0, [0x2D86E6], (now, self.packet), ecx=player)
+        # The keys are what the game goes on with.
+        self.goes_on(player, quiet_player.INPUT, [], now, self.packet)
         assert self.read(self.packet + 4) == actions, 'shared packet was mutated'
-        # Original set_input's copy, then the actual pre-quick-slot hook.
-        self.word(player + 0x330, actions)
-        self.site(0x2D876F, [0x2D8774], edi=player, eax=player + 0x32C)
         return self.read(player + 0x330)
 
     def tick(self, player, now):
-        self.word(player + 0x324, now)
-        self.site(0x2DAAC1, [0x2DAAC7], ebx=player)
+        self.goes_on(player, quiet_player.TICK, [], now)
+
+    def goes_on(self, player, function, ends, now, *args):
+        """A player's input or tick, whole, 50 ms after what they did last, with a gun that does nothing in their hands."""
+        gun = self.read(player + quiet_player.HANDS)
+        if player not in self.quiet:
+            self.word(player + quiet_player.HANDS, 0)
+            quiet_player.quiet(self.emu, player, self.block(quiet_player.SIZE))
+            self.word(player + quiet_player.CLIPS, player)
+            self.quiet[player] = self.read(player + quiet_player.HANDS)
+            if gun:
+                gun_user.User(self.emu, gun, player, self.block(gun_user.ROOM))
+                self.emu.mem_write(GUN, bytes(quiet_player.METHODS_SIZE))
+                quiet_player.held(self.emu, GUN, self.block(quiet_player.CODE_SIZE))
+        self.word(player + quiet_player.HANDS, gun or self.quiet[player])
+        self.word(player + 0x324, max(now, 50) - 50)
+        self.site(function, ends, (now, *args), ecx=player)
+        self.word(player + quiet_player.HANDS, gun)
 
     def save(self, player):
         """The player's record the save site's chain writes: the carry's 32 bytes

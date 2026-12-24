@@ -212,11 +212,16 @@ recovers:                               ; (a shape, from where, to where, a grou
     ret 20
 group: mov ax, [ecx + 4]
     ret
-material:                               ; (a part, whether it is a child)
-    log 16, ecx, [esp + 4]
+material:                               ; (a part, whether it is a child): another for each, whenever it is asked
     movzx eax, byte [esp + 8]
-    log eax
-    mov ax, [ecx + 6]
+    lea eax, [eax * 2 + 1]
+    imul eax, [esp + 4]
+    cmp word [ecx + 6], 0xFFFF
+    je .none
+    add ax, [ecx + 6]
+    and eax, 3
+    ret 8
+.none: or eax, -1
     ret 8
 """
 SETUP = empty_log(LOG_SIZE) + "".join(

@@ -359,12 +359,14 @@ def of_a_saved_one(rng):
 
 CHECK = Check(
     kinds=((of_grenades, 0.6), (of_a_saved_one, 0.4)),
-    own={},
+    own={"grenade": (0x13C,)},                                               # room of who is told of its touches
     ported=((0x303820, 0x303890), (TOUCH_OVER, 0x303A57), (TICK, 0x303B17), (ARM, 0x303C0A), (FLY, 0x303D08), (LAND, 0x303D94),
             (SAVE, 0x303F77), (LOAD, 0x3041A6), (TOUCH, 0x30421E), (PRESS, 0x309E0A), (DIED, 0x309E65), (CLEAR, 0x309EBB),
             (COME, 0x309EF6), (HAND, 0x30A087), (0x30A350, 0x30A492), (BLAST, 0x30A4FA)),
     entry=TICK,
     told=1.0,
+    # a matrix's fourth column: a zero of either sign
+    faint=tuple((of, at + 16 * row + 12) for of, at in (("hand", 0), ("grenade", PLACE), ("grenade", 0x1D0)) for row in range(3)),
     setup=empty_log(LOG_SIZE) + "".join(stands_in(at, by) for at, by in STANDS_IN.items()),
     extra=EXTRA,
 )
