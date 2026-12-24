@@ -6,11 +6,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Character, People, Start};
+use ::mission::cast::{Character, Group, People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name, Seconds};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Verdict};
+use mission_rule::{Command, Life, Place, Side, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -70,7 +70,7 @@ fn roster(mission: &Mission, humans: usize) -> MatchSetup {
     }
     for (body, man) in bodies.iter_mut().zip(men) {
         (body.driven, body.session_id, body.account_id) = (true, 0, 0);
-        body.profile.team = u8::from(!man.with_players);
+        body.profile.team = Side::new(man.side).expect("a side").team();
     }
     setup
 }
@@ -536,11 +536,14 @@ fn nobody_joins_a_mission() {
     assert_eq!(bench.registry.seat(session_of(20)), None);
 }
 
-/// A mission is made with as many players as it is for, on team 0, and behind them each of its people on his side, on a map
-/// that the server has a mission for; and no other match is made on that map.
+/// A mission is made with as many players as it is for, on team 0, and behind them each of its people in the team of his
+/// side, on a map that the server has a mission for; and no other match is made on that map.
 #[test]
 fn a_mission_needs_its_roster_and_a_map_that_has_one() {
-    let mission = mission(Humans { least: 2, most: 3 }, STANDING);
+    let mut mission = mission(Humans { least: 2, most: 3 }, STANDING);
+    let stranger = mission.cast.groups[&name("villagers")].people[..1].to_vec();
+    mission.cast.sides.insert(name("strangers"));
+    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, life: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
     let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, people });
@@ -551,10 +554,11 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
         assert_eq!(made(roster(&mission, humans)), refused, "{humans} players");
     }
     type Change = fn(&mut Vec<MatchPlayer>);
-    let wrong: [(&str, Change); 6] = [
+    let wrong: [(&str, Change); 7] = [
         ("one man too few", |players| drop(players.pop())),
         ("one man too many", |players| players.push(players[3].clone())),
         ("a man on the other side", |players| players[3].profile.team ^= 1),
+        ("a man of the third side on the second", |players| players.last_mut().expect("him").profile.team = 1),
         ("a man before a player", |players| players.swap(2, 3)),
         ("a player against the others", |players| players[2].profile.team = 1),
         ("a test bot for a player", |players| players[2].bot = true),

@@ -81,7 +81,8 @@ fn seen(player: &MatchPlayer) -> Seen {
 }
 
 /// The friend comes first and stands with the players in his own faction's clothes; behind him the guards by their groups,
-/// each as his look says, the lookout with the gun of his role.
+/// each as his look says, the lookout with the gun of his role. Each side is a team of its own: those after the players' by
+/// their names, past the two numbers that the game keeps for itself.
 #[test]
 fn a_missions_people_stand_on_their_sides_in_their_own_clothes_behind_one_to_three_players() {
     for players in [&["Alice"][..], &["Alice", "Bob"], &["Alice", "Bob", "Carol"]] {
@@ -96,9 +97,11 @@ fn a_missions_people_stand_on_their_sides_in_their_own_clothes_behind_one_to_thr
             bodies.iter().map(seen).collect::<Vec<_>>(),
             [
                 person("Wren", 0, "vityaz", "scav_torso_1", false),
+                person("Guard", 4, "ak_74u", "bm_torso_2", false),
+                person("Guard", 4, "ak_74u", "bm_torso_2", false),
+                person("Lookout", 4, "rem_700", "bm_torso_2", true),
                 person("Guard", 1, "ak_74u", "bm_torso_2", false),
-                person("Guard", 1, "ak_74u", "bm_torso_2", false),
-                person("Lookout", 1, "rem_700", "bm_torso_2", true),
+                person("Guard", 5, "ak_74u", "bm_torso_2", false),
             ],
             "{players:?}"
         );

@@ -1,4 +1,4 @@
-//! The people of the missions that rooms play: each with the team he is on, the name he goes by and the
+//! The people of the missions that rooms play: each with the side he is on, the name he goes by and the
 //! outfit he comes in. They stand in the order of their match's bodies ([`mission::Cast::men`]), so the
 //! match server finds each man in his place.
 //!
@@ -11,6 +11,7 @@ use mission::cast::Man;
 use mission::shared::Look;
 use mission::words::{Armour, Role};
 use mission::{Humans, Mission, Name};
+use mission_rule::Side;
 use survarium::v026g::clothes::{Clothes, OwnPiece, Vest};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
@@ -18,15 +19,11 @@ use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::outfit::Outfit;
 
-/// The players' own side.
-const PLAYERS: u8 = 0;
-const OTHERS: u8 = 1;
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Person {
     /// Over his head and in the kill list.
     name: String,
-    team: u8,
+    side: Side,
     outfit: Outfit,
 }
 
@@ -67,17 +64,18 @@ impl Roster {
         }
     }
 
-    /// How many of its people are on each team.
-    pub(super) fn on_teams(&self) -> [usize; 2] {
-        let teams = self.people.iter().map(|person| person.team);
-        [PLAYERS, OTHERS].map(|team| teams.clone().filter(|&on| on == team).count())
+    /// How many of its people are with the players, and how many are of all the other sides together.
+    pub(super) fn beside_and_against(&self) -> [usize; 2] {
+        let people = self.people.iter();
+        let beside = people.filter(|person| person.side == Side::PLAYERS).count();
+        [beside, self.people.len() - beside]
     }
 
     /// Each of its people's profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier, rushers: RusherKits) -> Vec<MatchProfile> {
         let people = self.people.iter();
-        let profiles =
-            people.map(|Person { name, team, outfit }| outfit.profile(name, *team, tier, rushers));
+        let profiles = people
+            .map(|Person { name, side, outfit }| outfit.profile(name, side.team(), tier, rushers));
         profiles.collect()
     }
 }
@@ -95,7 +93,7 @@ impl Person {
         Ok(Person {
             // Nothing is counted yet when he gets his name, and no name has a number.
             name: shown.forms(|_| String::new()).concat(),
-            team: if man.with_players { PLAYERS } else { OTHERS },
+            side: Side::new(man.side).expect("a mission has no more sides than its rule"),
             outfit,
         })
     }
@@ -174,6 +172,8 @@ impl fmt::Display for NotInGame {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::collections::BTreeSet;
+
     use mission::Text;
     use mission::cast::{Character, Group, People, Person as Role};
     use mission::shared::{Faction, ShownName};
@@ -184,7 +184,8 @@ pub(super) mod tests {
         Name::new(word).expect("a name")
     }
 
-    /// For one to three players: a friend of theirs, two guards and their lookout, in place of the kept mission's people.
+    /// For one to three players: a friend of theirs, a camp of two guards and their lookout, and a guard
+    /// of each of two more sides, in place of the kept mission's people.
     pub(crate) fn a_mission() -> Mission {
         let mut mission = mission_content::kept_mission();
         mission.head.humans = Humans { least: 1, most: 3 };
@@ -250,15 +251,18 @@ pub(super) mod tests {
             people,
             life: None,
         };
-        let guards = People::Unnamed {
-            count: 2,
+        let guards = |count| People::Unnamed {
+            count,
             person: person("guard"),
         };
+        mission.cast.sides = ["locals", "millers", "herders", "weavers"].map(name).into();
         mission.cast.groups = [
             (
                 name("camp"),
-                group("millers", vec![guards, character("lookout")]),
+                group("millers", vec![guards(2), character("lookout")]),
             ),
+            (name("herd"), group("herders", vec![guards(1)])),
+            (name("looms"), group("weavers", vec![guards(1)])),
             (name("scout"), group("locals", vec![character("wren")])),
         ]
         .into();
@@ -292,5 +296,39 @@ pub(super) mod tests {
             piece,
             "the mission 'first': its look 'lookout' asks for the piece of clothing 'ak_74u', which the game does not have"
         );
+    }
+
+    /// The looks of the mission's people that at some tier wear a piece which another look names as its own.
+    fn wear_the_piece_of_another(mission: &Mission) -> BTreeSet<Name> {
+        let roster = Roster::of(mission).expect("the game has its clothes");
+        let looks = &mission.shared.looks;
+        let mut found = BTreeSet::new();
+        for tier in BotTier::ALL {
+            let profiles = roster.profiles(tier, RusherKits::owners());
+            for (man, profile) in mission.cast.men().iter().zip(profiles) {
+                let own = &man.person.look;
+                let items = profile.items.iter();
+                let worn = items.filter_map(|item| Dictionary::shared().item(item.dict_id));
+                let worn: Vec<&String> = worn.map(|item| &item.name).collect();
+                let mut others = looks.iter().filter(|(look, _)| *look != own);
+                if others.any(|(_, look)| look.wears.iter().any(|piece| worn.contains(&piece))) {
+                    found.insert(own.clone());
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_piece_that_a_look_names_is_worn_by_nobody_else_at_any_tier() {
+        let mut mission = a_mission();
+        let mut lookout_wears = |piece: &str| {
+            let lookout = mission.shared.looks.get_mut(&name("lookout")).unwrap();
+            lookout.wears = vec![piece.to_owned()];
+            wear_the_piece_of_another(&mission)
+        };
+        assert_eq!(lookout_wears("ren_helmet_6"), [].into());
+        // The pack of their dress marks nobody: the guard has it too.
+        assert_eq!(lookout_wears("bm_back_1"), [name("guard")].into());
     }
 }
