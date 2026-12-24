@@ -138,6 +138,7 @@ node | built | motions | opening | id:def(opening) | clip:game(clip)! length:sec
 # maps/<map>/points.kdl, cameras.kdl, areas.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | points,cameras,seats,areas,routes,sites | map | id:string | | - | The map these files belong to
+node | built | points | project | p:game(project) | | - | The game's map project in which these points were measured and the mission is played
 node | built | points | point | id:def(point) | x:number! y:number! z:number! yaw:degrees entry:bool min-distance:metres | - | A named position. "entry": a body may appear here when no player has a line to it and none is within 25 m (or min-distance, never under 10)
 node | built | points | respawn-group | id:def(respawn-group) | | list(point) | Points at which players come back
 node | built | points | crate | id:def(crate) | at:point! | - | An ammo crate of the mission's map project stands here. It serves every side and fills medkits too
@@ -212,6 +213,7 @@ node | built | thing | page | t:text[..300] | | - | A page of a document
 node | built | things | trap | id:def(trap) | at:names(point)! of:side! told:names(character) ~armed:bool | - | Bear traps the mission lays at these places. They are the game's own: seen by everybody who looks, shot, disarmed by holding the use key, or walked round. No sign is ever shown over them. They are a side's: its men are spared by them and walk as if they were not there. "told": characters of other sides who know them and walk round. With "armed=#false" they are laid only when a step arms them
 node | built | things | door | id:def(door) | at:point! title:text[..24] starts:@door-state locked:bool key:thing for:names(side) keeps:@door-state | - | A door in a doorway of the map. Shut, it stops bodies, looks, blasts, and bullets by its material. Anybody opens and shuts it with the use key, or only the men of the sides "for" names. It stands shut unless "starts=open". "locked": it says so until a step unlocks it, or, with "key", until a player has found that key. "keeps=shut": a calm man shuts it behind him
 node | built | things | effect | id:def(effect) kind:@effect-kind | at:point! on:bool | - | Something that is seen and that a step switches: a lamp of the mission's map project, a fire, a smoke. A fire is a picture and a sound and hurts nobody. A smoke repeats until it is ended and hides from everybody, the bots too. It stays as it was switched, also for a game that comes back
+node | built | things | target | id:def(target) | at:names(point)! title:text[..20]! lives:int[1..9]! hurt-by:@hurt-by ~life:int[50..5000] mend:seconds[1..] work:work of:side ~model:prop ~wrecked:game(model) task:objective | - | A thing with lives that can be wrecked. "hurt-by=work" (left out: the same): a man under the order "wreck" who finishes his work at it takes a life; bullets and grenades do not hurt it. "hurt-by=fire": bullets and grenades hurt it, whoever fires them; without "life" each life is a piece of its own at its own place that one hit breaks (one bullet breaks every piece on its line, one blast every piece in its reach); with "life" each life takes so many points of damage (a man has 100). "mend": a player who holds the use key at it for so long gives one life back; he cannot shoot meanwhile, and letting go or a hit on him loses the progress. "of": whose it is: the bots of that side and of its allies hold their fire and their throws for it. With no life left it is destroyed, for good, and nobody mends it. "work": the motion of a man who works at it, to wreck or to mend (left out: the usual one of the table). Its look: hurt, it stands as before, and its count in Tab says what is missing; destroyed, it shows its second state: left unsaid, the same model lying on its side and dark; "wrecked" names another model of the game's data. A thin wisp of smoke goes with it, a picture only: it hides nobody
 
 # ---------------------------------------------------------------------------------------------------------
 # <mission>/objectives.kdl
@@ -264,6 +266,7 @@ node | built | steps | switch | t:effect state:@on-off | | - | A lamp goes out o
 node | built | steps | bring | w:who | at:one(point/site) | - | These characters get bodies now, at an entry nobody sees
 node | built | steps | wave | g:group | count:int[1..]! per-player:number[0..] from:names(point)! after:seconds wait-at-most:seconds timing:@wave-timing entry-wait:seconds times:int[2..12] every:span | wave? | So many new people of a template group come in from these entries. If no body is free it waits "wait-at-most" (30 s if left out) and then comes as large as the bodies allow
 node | built | wave | order | | | order | What those who come do
+node | built | steps | pressure | id:def(pressure) g:group | keep:int[1..12]! per-player:number[0..] from:names(point)! while:cond! at-most:int[1..99]! every:span | wave? | From now on the director keeps so many of a template group in the fight: when fewer live, one more comes, not sooner than "every" after the last. It stands outside the director's pacing, as a wave marked "now" does; each man comes by a wave's rules for bodies and entries. It ends when "while" no longer holds, when "at-most" have come in all, with the stage, chapter or track that started it, or at "end-fight". "keep" grows with the players who started and takes the difficulty's factor; "at-most" takes neither
 node | built | steps | dismiss | g:group | | - | Its people go out of the story and give their bodies back when they may
 node | built | steps | kill | c:character | | - | He dies off the field
 node | proposed | steps | arm | t:trap | | - | The traps are laid now
@@ -307,6 +310,7 @@ node | built | answers | answer | id:def(answer) label:text[..60] | | steps | On
 node | built | order | stay | | at:point! pose:pose | - | Go there and stay
 node | built | order | hold | | area:area! | - | Defend inside it
 node | built | order | attack | | area:area target:who | - | Go there, or at them, to fight
+node | built | order | wreck | | target:target! seconds:seconds[1..] | - | Hurt the target. One that is hurt by work: one man at a time, the nearest who has a way, runs to it and works at it for "seconds" without a break; if he finishes, a life is gone; killed, or hit while he works, his work is lost, and the next man goes a few seconds later. The others fight on round it. One that is hurt by fire: they fire at it from where they have a free line, and throw what they have. The order ends when the target is destroyed, and at "end-fight"
 node | built | order | hunt | | carrier-of:thing! | - | Go for whoever carries the thing: get ahead of him, wait deeper on his way, take his other way, follow him (the posts of Artifact Hunt's play Intercept)
 node | built | order | follow | w:who | ~place:@place enemies:@enemies listens:bool | - | Keep to them: behind them, stop when they stop, never stand in front. "place=beside": at the nearest player's side. "enemies": what he does once enemies are alarmed (left out: he fights at their side). "listens=#false": a player's "Wait here" does not hold him
 node | built | order | walk | | route:route! with:who wait-beyond:metres how:@how enemies:@enemies listens:bool | - | Walk the route; with "with", at their pace: wait when they fall behind, and say so. "how=cover": from cover to cover, with a look ahead from each stop. "how=quiet": he also waits for the gap in a calm enemy's watch and tells the players "wait" and "now". "enemies" and "listens" as for "follow"
@@ -420,10 +424,15 @@ event | built | taken       | thing               | who:who | The thing is taken
 event | built | dropped     | thing               |                        | The thing lies on the ground again, where its carrier fell or laid it down | moment
 event | built | delivered   | thing               | who:who | The thing is put down where a carry order named, or at its own "deliver" place; with "who", only by that character, a member of that group or side, or a player | lasting
 event | built | found       | thing               |                        | A player has found a stash, a document or a key | lasting
+event | built | thrown      | thing               |                        | All the levers that are asked for are held at once | lasting
 event | built | tripped     | trap                |                        | A trap of the mission went off | moment
 event | built | disarmed    | trap                |                        | A player has disarmed a trap of the mission | moment
 event | built | opened      | door                | who:who                | A door was opened by a player or a bot; with "who", only by that character, a member of that group or side, or a player (humans) | moment
+event | built | damaged     | target              |                        | A target has lost a life | moment
+event | built | destroyed   | target              |                        | A target has lost its last life | lasting
+event | built | mended      | target              |                        | A player has given a target a life back | moment
 event | built | sprung      | ambush              |                        | An ambush is sprung | lasting
+event | built | spent       | pressure            |                        | A pressure has sent its last man: "at-most" have come | lasting
 event | built | done        | one(scene/talk/cutscene) |                   | A scene has ended; a talk was closed; a short scene is over, played or skipped or as captions | lasting
 event | built | timer       | timer               |                        | A clock has run out | moment
 event | built | when        | cond                |                        | The condition has become true: it holds now and did not hold the round before, or it holds when the rule becomes live. It is looked at in every round of the story, ten times a second | moment
@@ -439,11 +448,13 @@ event | built | human       | @human-event        |                        | A p
 # A reading is asked at the moment the rule or step runs; to remember an answer, set a fact.
 # ---------------------------------------------------------------------------------------------------------
 reading | built | alive           | one(group/side) | int[0..] | Members alive
+reading | built | left            | one(group/side)  | int[0..] | The living, and those of waves and pressures that are ordered and have not come yet
 reading | built | killed          | who              | int[0..] | Members dead; for one character 0 or 1
 reading | built | humans          |                  | int[1..3] | Players in the match
 reading | built | humans-standing |                  | int[0..3] | Players who are neither down nor dead
 reading | built | humans-down     |                  | int[0..3] | Players who lie and wait for help
 reading | built | humans-in       | area             | int[0..3] | Living players inside an area
+reading | built | foes-in         | area             | int[0..] | Living people of sides hostile to the players inside an area, with or without a body
 reading | built | alert | group | @alert | Now: the higher of the group's alarm and its most aware man. A man inside his two seconds counts as looking: nobody else knows yet. So "alert(g) >= fighting" says that the group is raised
 reading | built | was-alarmed | group | @alarm | The group's alarm alone, the highest it has been in this run: calm, wary or fighting. A man who was sure and was stopped before he told anybody leaves it where it was. A restart takes it back to the checkpoint's copy
 reading | built | health          | character        | percent  | A character's health, as the last world showed it
@@ -454,9 +465,12 @@ reading | built | held-by         | thing who        | int[0..1] | Who carries i
 reading | built | relation        | side side        | @relation | How the two sides stand to each other now
 reading | built | delivered       | thing            | int[0..1] | 1 once it was put down where a carry order named, or at its "deliver" place
 reading | built | found           | thing            | int[0..1] | 1 once the stash, the document or the key was found
+reading | built | thrown          | thing            | int[0..1] | 1 once the levers were thrown
 reading | built | armed           | trap             | int[0..1] | 1 while the traps are laid and none has gone off or been disarmed
 reading | built | open            | door             | int[0..1] | 1 while the door is open
+reading | built | lives           | target           | int[0..] | The lives a target has left
 reading | built | done            | objective        | int[0..1] | 1 once the task is ticked
+reading | built | failed          | objective        | int[0..1] | 1 once the task has failed
 reading | built | asked           | topic            | int[0..1] | 1 once the question was asked in its talk
 reading | built | answer          | question         | answer   | The answer a question got: one of its answers, or "none" while it has none
 reading | built | radio           | site             | int[0..1] | 1 while the site's radio works; 0 once it is cut
@@ -492,6 +506,7 @@ enum | built | formation      | single pair-side pair-lead          | How a patr
 enum | built | thing-kind     | carried document key stash levers          | What a thing at a place is: carried in the hands; read; taken to open a next step; a hidden stash
 enum | built | hands          | full ~free                          | How a thing is carried. "full" (left out: the same): in both hands, as a battery; the carrier cannot shoot, aim, throw or sprint. "free": he keeps his guns and cannot sprint
 enum | built | door-state     | open shut                           | How a door stands
+enum | built | hurt-by        | work ~fire                          | What takes a target's lives: a man who works at it, or bullets and grenades
 enum | built | cam-side       | behind before beside                | Where the camera keeps by the man it goes with
 enum | built | cut            | black                               | How a shot is reached when the author asks for it: through a black
 enum | built | shown-how      | exact area hidden                   | How a thing is shown to the players
@@ -500,7 +515,9 @@ enum | built | effect-kind    | lamp fire smoke                     | What a ste
 enum | built | prop-kind      | carried hand find                   | What a model is for
 enum | built | if-nobody      | skip ~without                        | What a scene does when nobody can play a part
 enum | built | on-off         | on off                              | A switch
+enum | built | paused         | stands back zero                    | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once
 enum | built | objective-verb | show done failed                    | What happens to a task
+enum | built | at-win         | done                                | What "win" does to an optional task that is still open: it is ticked
 enum | built | wave-timing    | paced now                           | "paced": the director picks the moment; "now": at once
 enum | built | pace           | calm run                            | How he walks there
 enum | built | audience       | near all                            | Who reads a line: players within 20 m of the speaker, or everybody
@@ -540,6 +557,8 @@ member | leash | prop stage leash distance
 member | leash | prop stage leash after
 family | all-together | A rule that needs every player who stands, together (by=all) | the panel: "waiting for the others" and its marker | small
 member | all-together | enum by all
+member | all-together | eprop enter by
+member | all-together | eprop leave by
 family | more-orders | The orders to lead, to flee and to search; a follower at a player's side; a man who clears the way as he goes | the bots: each is a play made into an order, tried by no mission yet | small each
 member | more-orders | node order lead
 member | more-orders | prop order lead to
@@ -566,41 +585,18 @@ member | alarm-by-story | node steps alarm
 family | scene-parts | A scene's part played by any one of a group, and a scene that goes on without a part nobody can play | the scenes' driver on the server | small
 member | scene-parts | prop scene role any-of
 member | scene-parts | enum if-nobody without
-
-# ---------------------------------------------------------------------------------------------------------
-# A fight that goes on while something holds; a thing with lives; levers; who is left; what a task and a
-# clock can do more. Each line's state says whether the first release reads it.
-# ---------------------------------------------------------------------------------------------------------
-node | built | steps | pressure | id:def(pressure) g:group | keep:int[1..12]! per-player:number[0..] from:names(point)! while:cond! at-most:int[1..99]! every:span | wave? | From now on the director keeps so many of a template group in the fight: when fewer live, one more comes, not sooner than "every" after the last. It stands outside the director's pacing, as a wave marked "now" does; each man comes by a wave's rules for bodies and entries. It ends when "while" no longer holds, when "at-most" have come in all, with the stage, chapter or track that started it, or at "end-fight". "keep" grows with the players who started and takes the difficulty's factor; "at-most" takes neither
-node | built | things | target | id:def(target) | at:names(point)! title:text[..20]! lives:int[1..9]! hurt-by:@hurt-by ~life:int[50..5000] mend:seconds[1..] work:work of:side ~model:prop ~wrecked:game(model) task:objective | - | A thing with lives that can be wrecked. "hurt-by=work" (left out: the same): a man under the order "wreck" who finishes his work at it takes a life; bullets and grenades do not hurt it. "hurt-by=fire": bullets and grenades hurt it, whoever fires them; without "life" each life is a piece of its own at its own place that one hit breaks (one bullet breaks every piece on its line, one blast every piece in its reach); with "life" each life takes so many points of damage (a man has 100). "mend": a player who holds the use key at it for so long gives one life back; he cannot shoot meanwhile, and letting go or a hit on him loses the progress. "of": whose it is: the bots of that side and of its allies hold their fire and their throws for it. With no life left it is destroyed, for good, and nobody mends it. "work": the motion of a man who works at it, to wreck or to mend (left out: the usual one of the table). Its look: hurt, it stands as before, and its count in Tab says what is missing; destroyed, it shows its second state: left unsaid, the same model lying on its side and dark; "wrecked" names another model of the game's data. A thin wisp of smoke goes with it, a picture only: it hides nobody
-node | built | order | wreck | | target:target! seconds:seconds[1..] | - | Hurt the target. One that is hurt by work: one man at a time, the nearest who has a way, runs to it and works at it for "seconds" without a break; if he finishes, a life is gone; killed, or hit while he works, his work is lost, and the next man goes a few seconds later. The others fight on round it. One that is hurt by fire: they fire at it from where they have a free line, and throw what they have. The order ends when the target is destroyed, and at "end-fight"
-event | built | spent     | pressure |  | A pressure has sent its last man: "at-most" have come | lasting
-event | built | damaged   | target   |  | A target has lost a life | moment
-event | built | destroyed | target   |  | A target has lost its last life | lasting
-event | built | mended    | target   |  | A player has given a target a life back | moment
-event | built | thrown    | thing    |  | All the levers that are asked for are held at once | lasting
-reading | built | left      | one(group/side) | int[0..] | The living, and those of waves and pressures that are ordered and have not come yet
-reading | built | foes-in   | area            | int[0..] | Living people of sides hostile to the players inside an area, with or without a body
-reading | built | failed    | objective       | int[0..1] | 1 once the task has failed
-reading | built | lives     | target          | int[0..] | The lives a target has left
-reading | built | thrown    | thing           | int[0..1] | 1 once the levers were thrown
-enum | built | at-win | done | What "win" does to an optional task that is still open: it is ticked
-enum | built | hurt-by | work ~fire | What takes a target's lives: a man who works at it, or bullets and grenades
-enum | built | paused | stands back zero | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once
-
 family | target | A target that brings a model of its own, where the map has no thing at its place, or another model for its second state | content: the model in its two states, whole and wrecked | small
 member | target | prop things target wrecked
 member | target | prop things target model
 family | target-fire | One thing that bullets and grenades hurt and that takes many hits | the game: our own code for breakable fixtures keeps a sum in the place of its yes or no, in a second form of its saved block, and the mission rule sets it; the server reads it; the bots: firing at a place | large, after a trial of its own
 member | target-fire | enum hurt-by fire
 member | target-fire | prop things target life
-member | all-together | eprop enter by
-member | all-together | eprop leave by
 
 # ---- How often a line stands in its block. A line that no "count" names may stand any number of times, or not at
 # all.
 count | factions,props,looks,profiles,difficulties,pastimes,motions,encounters,points,cameras,seats,areas,routes,sites,mission-file,cast,things,objectives,remarks,stage-file,chapter-file,track-file,talk-file,scene-file,test-file | once | format
 count | points,cameras,seats,areas,routes,sites | once | map
+count | points | once | project
 count | mission-file | once | mission
 count | mission | once | title about map humans time-limit restarts start difficulties stages
 count | mission | at-most-once | distances tracks pay
