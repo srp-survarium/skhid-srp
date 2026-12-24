@@ -39,6 +39,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509), the original's bits over 20,000 cases of each |
 | 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, not run (patches 487 to 489) |
 | 2l | The match: what a player throws and lays: grenades and booby traps | **written**, not run (patches 498, 499) |
+| 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, not run (patches 510 to 514) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -562,11 +563,28 @@ In this order, because each uses the ones before:
   knows from the set how long it stays what it is now.
 - Our own skills for traps (Sapper, Rearm, Trophy Trap) and the gun's stock that disarms one are lines of that code, not hooks
   in the middle of the game's.
-- Still the game's: how both look and sound, their configs, the sensor that says who steps into a trap, and what it is to be
-  used by somebody. The last two are shared with zones and containers and come with those.
+- Still the game's: how both look and sound, and their configs. The sensor that says who steps into a trap, and what it is to
+  be used by somebody, are shared with zones and containers (2m).
 - What hangs on the tick's length (rule 7): a trap's clocks go on by the ms that passed, but only at the end of a whole tick,
   and a fuse ends at the start of one, as in the original.
 - Proof: `check_grenades_026g.py` and `check_traps_026g.py`.
+
+**2m, sensors, zones and what is used: how** (2026-12-24).
+
+- A sensor is some shapes and who is in them. Once a tick it asks the physics world whom its shapes meet, tells its owner who
+  came, who is there and who left, and forgets the dead. A trap, a zone of an anomaly, a base's zone and the bots' and modes'
+  volumes each say what they do with that in one place, `Watcher`.
+- The rules are in `game-core`: `zone` (how much it hurts, by how deep somebody is in it and how fast they go, and when it does
+  so next), `reach` (how deep somebody is in a shape), `curve` (the curves of a config), `anomaly` (which state comes next,
+  which zones of it are on, when an artefact grows and in which container) and `ammo_crate` (whom one serves, how long it takes).
+- What everybody can use has one list of who uses it and one way to be saved: batteries, containers, crates and traps.
+- An anomaly is told of a player who walks, runs, sprints, jumps or is hit in one of its zones. A shot or a kill there it is
+  never told of: no code of the game does so, though its configs have numbers for both.
+- What hangs on the tick's length (rule 7): a zone that hurts all the time hurts by the ms that passed, one with an interval at
+  the first tick after it. Who is in it is asked once a tick.
+- Proof: `check_zones_026g.py` (anomalies, zones and bases with players who walk through a real physics world that each exe
+  makes: `live_physics_026g.py`), `check_usables_026g.py`, and `check_traps_026g.py` for the sensor and the use of a trap. All 393,
+  37 and 227 changed branches of the original's are noticed, but for those named there with their reason.
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
@@ -696,6 +714,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | A trap that is put down looks around anew after each of its three pushes. The original keeps to what it met at first, and can be pushed into something else | mine |
 | 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
 | 2026-12-24 | What a question finds comes in the order it joined the world, not in the order of a tree | mine |
+| 2026-12-24 | Who is in a zone is kept in the order of their places in the match, so every game hurts them in one order | mine |
 | 2026-12-24 | A sensor's list of what its box meets is made when it asks. Bullet kept every pair in the world up to date all the time | mine |
 | 2026-12-24 | Rust in the arena may allocate, from the process's heap. Before, everything had a fixed room | mine |
 | 2026-12-24 | A thing put into the world twice, or moved when it is in none, stops the game with a report | mine |
@@ -783,3 +802,9 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2l | A set whose traps stay no time at all when they fired or were disarmed, a trap that exploded with time left in its state | It is gone, once. The original takes it out of its lists twice, which breaks them | No set of the game's is so | patch 499 |
 | 2l | Something that is no player steps into a trap | The game stops with a report. The original stops with a fault | A trap's sensor meets only players | patch 499 |
 | 2l | How a grenade lies in a hand | A sine or a cosine in a million differs by its last bit | Our own functions, the same on every player's machine | patch 498 |
+| 2m | Several players in one zone, a base or a trap in the same step | They are told of in the order of their places. The original's order is of when they came and of where they lie in memory, which differs between two games | Every game the same | patch 510 |
+| 2m | An anomaly's zone that rests after it hurt somebody, and hurts two in the same step | It rests, once. The original takes it out of the world twice, which breaks its lists | No map has such a zone that is ever on | patch 512 |
+| 2m | Somebody whose memory is given back while a zone still has them | They are forgotten. The original stops with a fault | A player's memory lives as long as the match | patch 510 |
+| 2m | A world is loaded while a zone's effect plays for somebody | It plays on for who is in the zone and ends for who is not. The original compares two lists that it takes to be in order, and may end or start one too many. Only seen, never computed with | The lists are in no order | patch 511 |
+| 2m | How far into its effect a zone is, whose effect has several spans | The last bit. The original adds every other span apart | One plain sum. Only seen | patch 511 |
+| 2m | An anomaly none of whose states has what it wants, more than 20 who use one thing in a loaded world | The first state, without the original's line in the log; the game stops with a report, where the original writes past its list | A world is checked before it is loaded | patches 512, 513 |
