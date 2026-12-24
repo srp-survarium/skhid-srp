@@ -102,7 +102,7 @@ pub(crate) struct Stand {
     pub(super) part: Vec3,
     /// The press does it from as far off as the walk to a stand may end ([`AT_STAND_M`]) too.
     pub(in super::super) sure: bool,
-    /// Only a walk through zones that are on all match leads there.
+    /// Zones that are on all match lie on its floor, or on every way there: only a walk through them leads to it.
     pub(in super::super) through_zones: bool,
 }
 
@@ -209,7 +209,14 @@ pub(in super::super) fn stand(tactics: &Tactics, press: PressFor, feet: Vec3, cr
     };
     let (part, view) = parts(eye, press).map(|part| (part, view_on(eye, part))).find(|&(part, view)| done(eye, part, view))?;
     let sure = done(eye - view * AT_STAND_M, part, view);
-    Some(Stand { feet, crouch, part, sure, through_zones: collect::needs_crossing_at(tactics, feet) })
+    Some(Stand { feet, crouch, part, sure, through_zones: through_zones(tactics, feet) })
+}
+
+/// Whether only a walk through zones that are on all match leads to the floor at `feet`. One at their edge, a step from dry ground, needs no
+/// crossing by a battery's rule, which asks of the ways to a floor; but no body stands there unhurt either.
+fn through_zones(tactics: &Tactics, feet: Vec3) -> bool {
+    let in_one = |node| tactics.hazards.only_fixed_at(node);
+    collect::needs_crossing_at(tactics, feet) || tactics.world.grid.locate(feet, 0.1).is_some_and(in_one)
 }
 
 /// The parts of what `press` is for ([`PressFor::parts_m`]), for an eye at `eye`.

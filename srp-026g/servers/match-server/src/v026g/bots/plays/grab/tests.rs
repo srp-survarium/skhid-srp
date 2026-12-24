@@ -590,6 +590,43 @@ fn real_places_in_zones() {
     println!("{places} places in zones on {maps} maps");
 }
 
+/// Where one lay its whole minute on a built map (`hunt_spots::tests::each_built_map`), every floor that takes it at the edge of a zone on all
+/// match: a man in full health is sent for it from either side's spawn, in most of the bots' kits. Prints in how many.
+#[test]
+#[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps), level_04's among them; run alone"]
+fn real_one_at_the_edge_of_a_zone_is_gone_for() {
+    use crate::v026g::bots::hunt_spots::{bots_armours, tests::each_built_map};
+    use crate::v026g::bots::side::TEAMS;
+    use crate::v026g::bots::view::PutRule;
+    const LEVEL: &str = "level_04/";
+    const LAY: Vec3 = Vec3::new(22.89, 2.27, 1.38);
+    let mut looked = 0;
+    each_built_map(|map, rule, tactics| {
+        if !map.project.starts_with(LEVEL) {
+            return;
+        }
+        looked += 1;
+        let (kits, mut s) = (bots_armours(), hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project))));
+        let stands = stands_for(&s.tactics, PressFor::Take { at: LAY, rule });
+        assert!(!stands.is_empty() && stands.iter().all(|stand| stand.through_zones), "{stands:?}");
+        s.pools = Some(crate::v026g::bots::pools::Pools::FULL);
+        shows(&mut s, ArtefactOnMap::Lying { at: LAY, until: 900_000, take: rule });
+        for team in TEAMS {
+            s.side = Some(PutRule::side_of(team));
+            let spawn = s.tactics.spawns.of_side(s.side).next().expect("a spawn point").position;
+            s.bot(0, team.index() as u8, spawn);
+            let mut sent = 0;
+            for kit in &kits {
+                s.zone_armour = kit.clone();
+                sent += usize::from(s.candidates(0).iter().any(|c| c.kind == PlayKind::Grab));
+            }
+            println!("{}, side {}: {} stands, sent in {sent} of {} kits", map.project, team.index(), stands.len(), kits.len());
+            assert!(2 * sent > kits.len(), "side {}: sent in {sent} of {} kits", team.index(), kits.len());
+        }
+    });
+    assert!(looked > 0, "no {LEVEL} among the built maps");
+}
+
 /// In a zone that is on all match it is gone for at a price the bot bears, the walk in and out with no stay there: not where the zone takes
 /// too much, nor by one hurt too much for it. The walk in is the play's own choice; the bot in there goes on while its way out leaves it
 /// enough.
@@ -621,6 +658,18 @@ fn through_a_zone_on_all_match_it_is_gone_for_at_a_price() {
     let mut state = start(TargetRef::Point(AT), &s.cx(0), &mut Rng::new(5));
     let did = step(&mut state, TargetRef::Point(AT), &s.cx(0), &mut Rng::new(5));
     assert!(matches!(did, Step::Continue(Intent { go: Go::To { at, .. }, zone_ok: true, .. }) if at.distance_xz(AT) < TakeRule::REACH_M), "{did:?}");
+}
+
+/// However far a zone on all match reaches round it, it is gone for where the zone does no harm: with dry ground in reach of it, from the zone's
+/// edge, and from deep inside.
+#[test]
+fn a_harmless_zone_of_any_width_round_it_keeps_nobody_away() {
+    for tenths in (12..48).step_by(3) {
+        let mut s = catch(lies(AT, 360_000), &[]);
+        s.play_on(gas(ShapeKind::Sphere, AT, Vec3::new(1.0, 1.0, 1.0) * (tenths as f32 / 10.0), 0.0, solo_points));
+        s.bot(0, 0, Vec3::new(14.0, 0.0, 30.0));
+        assert!(score(&s).is_some(), "a zone of {tenths} dm round it");
+    }
 }
 
 /// Shut from every stand, the log says whose search found no way to them: its own, or its crew's.
