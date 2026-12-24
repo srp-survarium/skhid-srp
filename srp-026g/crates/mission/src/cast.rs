@@ -1,6 +1,7 @@
 //! Who is in a mission.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +55,15 @@ impl Cast {
             .collect();
         men.sort_by_key(|man| !man.with_players);
         men
+    }
+
+    /// The number of this side: the players' own has 0, the others have 1 and up in the order of their names.
+    pub fn side_number(&self, side: &Name) -> u8 {
+        let others = self.sides.iter().filter(|other| **other != self.players);
+        let mut numbered = iter::once(&self.players).chain(others).zip(0..);
+        let own = numbered.find(|(other, _)| *other == side);
+        own.map(|(_, number)| number)
+            .unwrap_or_else(|| panic!("the cast has no side '{side}'"))
     }
 
     /// How these two sides stand to each other at the start. Two of whom the author says nothing are hostile.
@@ -315,6 +325,14 @@ mod tests {
         assert_eq!(cast.of(&Who::Character(name("miller"))), [4]);
         assert_eq!(cast.man(&name("miller")), 4);
         assert!(cast.of(&Who::Humans).is_empty());
+    }
+
+    #[test]
+    fn the_players_side_has_the_number_0_and_the_others_follow_by_their_names() {
+        let mut cast = a_cast();
+        cast.sides.extend([name("army"), name("herders")]);
+        let sides = ["guests", "army", "herders", "millers"].map(name);
+        assert_eq!(sides.map(|side| cast.side_number(&side)), [0, 1, 2, 3]);
     }
 
     #[test]
