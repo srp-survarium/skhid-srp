@@ -6,9 +6,10 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
-use mission::{Cast, Name};
+use mission::{Cast, DeadEnd, Name};
 
 use crate::definitions::Definitions;
+use crate::names::IfDead;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
@@ -97,8 +98,20 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
             at: line.one("at"),
             has_body: line.at_most_one("body").unwrap_or(true),
         }),
-        needed: needed.map(|line| reader.one(line, "if-dead")),
+        needed: needed.map(|line| dead_end(reader, line)),
     })
+}
+
+fn dead_end(reader: &Reader, line: Given) -> DeadEnd {
+    let why = || {
+        let why = line.at_most_one("why");
+        why.unwrap_or_else(|| panic!("a checked death that can lose the mission says why"))
+    };
+    match reader.one(line, "if-dead") {
+        IfDead::Restart => DeadEnd::Restart(why()),
+        IfDead::Fail => DeadEnd::Fail(why()),
+        IfDead::Stage(stage) => DeadEnd::Stage(stage),
+    }
 }
 
 fn life(reader: &mut Reader, line: Given) -> Option<Routine> {

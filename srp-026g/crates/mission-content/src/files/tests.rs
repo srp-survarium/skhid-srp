@@ -100,7 +100,7 @@ side locals with-players=#true
 group villagers side=locals {
     character baker name=villager look=villager profile=guide {
         starts at=meeting pose=sit
-        needed if-dead=restart
+        needed if-dead=restart why=\"The baker is dead.\"
     }
 }
 ",

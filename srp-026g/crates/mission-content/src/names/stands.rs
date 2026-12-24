@@ -2,7 +2,7 @@
 
 use mission::shared::SaidBy;
 use mission::trial::Pick;
-use mission::{Arrival, Company, DeadEnd, Name, Played, Speaker, Spot, Whereabouts, Who};
+use mission::{Arrival, Company, Name, Played, Speaker, Spot, Whereabouts, Who};
 
 use super::Found;
 use crate::lists::{Kind, Thing};
@@ -110,16 +110,23 @@ impl Stands for SaidBy {
     }
 }
 
-impl Stands for DeadEnd {
+/// Where the story goes on after a death, or a word for its end.
+pub(crate) enum IfDead {
+    Restart,
+    Fail,
+    Stage(Name),
+}
+
+impl Stands for IfDead {
     fn reads(kind: &Kind) -> bool {
         *kind == Kind::DeadEnd
     }
 
-    fn of(found: Found) -> Option<DeadEnd> {
+    fn of(found: Found) -> Option<IfDead> {
         match found {
-            Found::Word("restart") => Some(DeadEnd::Restart),
-            Found::Word("fail") => Some(DeadEnd::Fail),
-            Found::Named(Thing("stage"), name) => Some(DeadEnd::Stage(name)),
+            Found::Word("restart") => Some(IfDead::Restart),
+            Found::Word("fail") => Some(IfDead::Fail),
+            Found::Named(Thing("stage"), name) => Some(IfDead::Stage(name)),
             _ => None,
         }
     }

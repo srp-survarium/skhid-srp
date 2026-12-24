@@ -203,7 +203,7 @@ node | built | group | missing |  | after:span! send:int | - | A member who does
 node | built | life | site | id:site | | - | They hold this site's posts
 node | built | life | patrol | | route:route! formation:@formation gap:span | - | They walk this route together
 node | built | character | starts | | at:point! pose:pose gun:@gun body:bool | - | Where he is at the start; "body=#false": he has no body until a stage brings him
-node | built | character | needed | | if-dead:dead-end! through:one(stage/chapter) | - | The story needs him, and what his death does. "through": only to the end of that stage or chapter; left out: to the mission's end
+node | built | character | needed | | if-dead:dead-end! why:text[..48] through:one(stage/chapter) | - | The story needs him, and what his death does. "why": what players read when the mission is lost by it: at once with "if-dead=fail", and with "if-dead=restart" once no restart is left. Each of the two has it, and a stage has none. "through": only to the end of that stage or chapter; left out: to the mission's end
 
 # ---------------------------------------------------------------------------------------------------------
 # <mission>/things.kdl

@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Name;
 use crate::names::{Asks, NameKind};
+use crate::{Name, Text};
 
 /// A character, a group, a side or all players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,10 +62,10 @@ pub enum Played {
 /// What a death that the story does not survive does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeadEnd {
-    /// From the last checkpoint.
-    Restart,
-    /// The mission is lost.
-    Fail,
+    /// From the last checkpoint. If no restart is left, the mission is lost, and players read this line.
+    Restart(Text),
+    /// The mission is lost, and players read this line.
+    Fail(Text),
     Stage(Name),
 }
 
@@ -139,7 +139,7 @@ impl Asks for Played {
 impl Asks for DeadEnd {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            DeadEnd::Restart | DeadEnd::Fail => {}
+            DeadEnd::Restart(why) | DeadEnd::Fail(why) => why.asks(each),
             DeadEnd::Stage(name) => each(NameKind::Stage, name),
         }
     }

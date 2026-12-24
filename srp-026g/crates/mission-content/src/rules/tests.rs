@@ -1060,3 +1060,21 @@ fn only_a_prop_in_the_hand_is_left_lying() {
         );
     }
 }
+
+#[test]
+fn a_death_that_loses_the_mission_has_its_line() {
+    let told = |needed: &str| {
+        let person = "character porter name=villager look=villager profile=man";
+        let cast = CAST.replace(person, &format!("{person} {{\nneeded {needed}\n}}"));
+        broken_with("", "", &[("first/cast.kdl", &cast)])
+    };
+    let why = "why=\"The porter is dead.\"";
+    let none = "first/cast.kdl:6: this death can lose the mission, so it needs why=, the line that players read then";
+    for word in ["restart", "fail"] {
+        assert_eq!(told(&format!("if-dead={word}")), [none], "{word}");
+        assert_eq!(told(&format!("if-dead={word} {why}")), [""; 0], "{word}");
+    }
+    let idle = "first/cast.kdl:6: why= is what players read when the mission is lost, and after this death it goes on in a stage";
+    assert_eq!(told("if-dead=crossing"), [""; 0]);
+    assert_eq!(told(&format!("if-dead=crossing {why}")), [idle]);
+}

@@ -1,8 +1,8 @@
 {
-  "form": 14,
-  "hash": "2e8e8ff1c42fb2c7dc11990a4e0fe640d8b594cb3a768e7a0aaeeb0c34f8dd46",
+  "form": 15,
+  "hash": "b3c83fb242d191a39b73ef41ad34049fc68b3ea4d1ee1d13a92d6d12d6bf7018",
   "mission": {
-    "sources": "2b57c7f25e219c8c2a5a16c86cbd4c7b1fa5de5703b433a3f0f5112c10352dfd",
+    "sources": "2013109e26818bfcfb587724fab28c3f140ecfa6e90f715fe6643b23a4642634",
     "head": {
       "name": "first",
       "version": 1,
@@ -888,7 +888,9 @@
                   "at": "bridge",
                   "has_body": false
                 },
-                "needed": "Restart"
+                "needed": {
+                  "Restart": "The baker is dead."
+                }
               }
             },
             {

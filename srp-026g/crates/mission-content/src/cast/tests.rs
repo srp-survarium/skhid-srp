@@ -1,6 +1,6 @@
 use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
 use mission::words::{Formation, Relation};
-use mission::{Cast, DeadEnd, Name, Span};
+use mission::{Cast, DeadEnd, Name, Span, Text};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -13,7 +13,7 @@ relation millers locals hostile
 group villagers side=locals {
     character baker name=villager look=villager profile=guide prefers=door {
         starts at=bridge body=#false
-        needed if-dead=restart
+        needed if-dead=restart why=\"The baker is dead.\"
     }
     characters 2 look=villager profile=man name=villager
     character weaver name=villager look=villager profile=guide {
@@ -48,6 +48,10 @@ fn texts() -> Texts {
         texts.insert(path.to_owned(), text.to_owned());
     }
     texts
+}
+
+fn why() -> Text {
+    Text::read("The baker is dead.").unwrap()
 }
 
 fn name(word: &str) -> Name {
@@ -87,7 +91,12 @@ fn a_cast_is_sides_and_groups_of_people() {
         }),
     };
     let villagers = vec![
-        character("baker", Some(name("door")), false, Some(DeadEnd::Restart)),
+        character(
+            "baker",
+            Some(name("door")),
+            false,
+            Some(DeadEnd::Restart(why())),
+        ),
         People::Unnamed {
             count: 2,
             per_player: None,
@@ -120,7 +129,7 @@ fn a_cast_is_sides_and_groups_of_people() {
 #[test]
 fn a_death_can_end_a_mission_or_lead_to_a_stage() {
     for (word, needed) in [
-        ("fail", DeadEnd::Fail),
+        ("fail", DeadEnd::Fail(why())),
         ("crossing", DeadEnd::Stage(name("crossing"))),
     ] {
         let mut texts = texts();
