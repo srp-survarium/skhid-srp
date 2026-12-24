@@ -38,6 +38,32 @@ traps of 402 live matches of 12+ humans. The full record with scripts is outside
 64-byte transform, a u32, the placing time in ms); `survarium::v026g::match_msgs::traps::find` reads them. The server simulates none
 of this; the clients do.
 
+## Nobody's traps (exe patch 602)
+
+A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought. Patch 602
+makes the game ready for them; it lays none.
+
+"Nobody's" is one question: has the set's inventory a holder ([set+250h], +174h)? What the game asks the holder without a
+look whether there is one, and hears for nobody's trap (PROVEN: every way in the exe from an item to its inventory's holder
+was looked at; three more ask and never run for a trap that is in no pocket: the placing by hand, its preview 0x247AB0,
+and an explosive trap's splash 0x30560C):
+
+| Where | It asks | Nobody's |
+|---|---|---|
+| a body meets it, 0x304C62 | the cause of the hit | none: the kill has no killer |
+| the same, 0x304CCA | their side, and does their modifier 44 spare it | it catches everybody |
+| its hit, 0x304ADA | their modifier 11, the damage | the plain amount |
+| after the hit, 0x304B78 | whose catch the statistics count | no one's |
+| it is disarmed, 0x304FCF | does it go off then (modifier 46) | no, it is gone |
+| a player is near, 0x2472C8 | their side, for the mark | no mark |
+
+**The skills.** Rearm and Bear Trap are an owner's: nothing here. Trophy Trap stops at a trap without an owner, so
+nothing goes into a pocket. Sapper and Strong Bones are the other's: as at any trap.
+
+**The kill list.** A death without a killer is told as a suicide (0x237C83 puts the victim in the killer's place). A
+kill by nobody's trap is marked in its event, and its row is the trap's picture and the victim's name
+(`kill-feed-icons.md`).
+
 ## Human traps at a holder's place
 **Catches** (the traps record of the counts above: 402 live matches of 12+ humans, every trap followed through the worlds' objects to
 its fate; a fired trap's victim the body whose legs went to 0 beside it; kills by killer). A HOLD: one life's feet within 5 m for

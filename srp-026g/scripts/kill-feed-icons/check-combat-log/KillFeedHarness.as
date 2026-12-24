@@ -112,9 +112,10 @@ package
             add("suicide",row(2,0,0,0,2));
             add("suicide pain",row(2,0,0,1,2));
             add("found",row(3,0,0,0));
-            if(rows() != 9)
+            nobodysTrap();
+            if(rows() != 10)
             {
-               failures.push("9 rows added, " + rows() + " in the list");
+               failures.push("10 rows added, " + rows() + " in the list");
             }
          }
          else if(frame == 130)
@@ -142,6 +143,24 @@ package
          if(frame % 20 == 0)
          {
             trace("KF frame " + frame + ": rows " + rows());
+         }
+      }
+
+      // A death by a trap that belongs to nobody (exe patch 602), which the game tells as a suicide: the
+      // trap's picture and the victim's name, no other name and no skull.
+      private function nobodysTrap() : void
+      {
+         var data:Object = row(2,0,0,0,3);
+         data.who_name = "victim";
+         data.object_icon = 35;
+         data.nobodys_trap = 1;
+         add("nobody's trap",data);
+         var item:Object = Object(list.getChildAt(list.numChildren - 1)).logItem;
+         var shown:String = "[" + item.who_name.text + "] frame " + item.object_icon.currentFrame + " cause " + item.extra_icon.currentFrame + " [" + item.victim_name.text + "]";
+         trace("KF nobody's trap: " + shown);
+         if(shown != "[] frame 36 cause 1 [victim]")
+         {
+            failures.push("nobody's trap: " + shown);
          }
       }
 

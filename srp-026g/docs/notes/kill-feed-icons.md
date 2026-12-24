@@ -59,6 +59,14 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
 - **Release:** the exe patch (the default build) and the hud movie together; an older exe with
   the new movie shows rows without the three icons.
 
+## A trap that belongs to nobody (exe patch 602)
+
+Such a trap (`bear_traps.md`, "Nobody's traps") kills without a killer. The game tells such a death as a
+suicide, with the victim's name in the killer's place. The kill's event is marked (+5, 8), the row gets
+`nobodys_trap`, and `CombatLogItem` shows a kill's row without the first name: the trap's icon (35, the trap's
+own `combat_log_icon`), the pain icon if it applies, the victim. No skull. A player's trap, also one that kills its owner,
+and the zone's deaths have the rows they had.
+
 ## The ported weapons' icons (2026-10-26)
 
 - **The owner, 2026-10-26:** "new weapons that were added have incorrect icons" in the kill feed.

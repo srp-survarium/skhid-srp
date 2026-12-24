@@ -3170,3 +3170,8 @@ survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool 
 survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
+survarium::trap_contact_frame	sensor	-0x4	ptr<survarium::collision_sensor>	booby_trap_core::on_enter's own object, by EBP: the trap's sensor
+survarium::trap_contact_frame	cause	-0xC	u32	the cause of its hit: the bullet_owner of the trap's owner (0x304C87), 0 none (0x304C8C)
+survarium::collision_sensor	trap	-0x10	obj<survarium::booby_trap_core>	the trap whose sensor it is (+10h of the trap; on_enter's lea esi,[ebx-10h] 0x304D5A)
+survarium::trap_damage_part	amount	0x14	f32	one of the set's hits (its vector +274h, 1Ch bytes each): the damage (0x304B15)
+survarium::world_event	marks	0x5	u8	ours (patch 67): a kill's marks for its row in the kill list, which kill_feed_026g.asm adds to and hands to the movie; new_world_event zeroes it (0x2D43FB)

@@ -768,7 +768,7 @@ pub fn scavenger(ctx: &Context<'_>) {
 ///
 /// # Safety
 /// `item` is a live item.
-unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
+pub(super) unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
     // SAFETY: an item's own vtable word; the cast only after it is a trap set's.
     unsafe {
         let table = read(item.vtable());
