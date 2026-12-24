@@ -433,7 +433,7 @@ from	to	functions	what
 0x319470	0x3194f6	0	-
 0x319760	0x319ae1	4	survarium::damage_zone_core::on_objects_inside; survarium::damage_zone_core::on_objects_left; survarium::damage_zone_core::on_objects_entered
 0x319af0	0x319df8	1	survarium::damage_zone_core::hit_objects
-0x319e00	0x31a0f3	1	survarium::damage_zone_core::on_player_action
+0x319e30	0x31a0f3	0	-
 0x31a100	0x31a500	6	survarium::damage_zone_core::play_effect; survarium::damage_zone_core::stop_effect; survarium::damage_zone_core::damage_of_body
 0x31a520	0x31a616	0	-
 0x31a620	0x31a770	1	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object,vostok::physics::loose_ptr_data,vostok::threading::multi_threading_policy> >::resize
@@ -509,7 +509,7 @@ from	to	functions	what
 0x33a450	0x33a6a0	6	survarium::weapon_core_throw_grenade_state::initialize; survarium::weapon_core_throw_grenade_state::finalize; survarium::weapon_core_throw_grenade_state::serialize; 2 more named
 0x33a770	0x33a880	2	survarium::weapon_core_throw_grenade_state::release_grenade; survarium::weapon_core_throw_grenade_state::attach_grenade
 0x33a990	0x33acf0	7	survarium::weapon_core_melee_state_base::initialize; survarium::weapon_core_fire_state_base::finalize; survarium::weapon_core_melee_state_base::deserialize; 1 more named
-0x33bb50	0x33bd50	2	survarium::generic_anomaly_core::on_player_action; survarium::generic_anomaly_core::on_artefact_container_use
+0x33bcd0	0x33bd50	1	survarium::generic_anomaly_core::on_artefact_container_use
 0x33d360	0x33d380	0	-
 0x33d700	0x33d77e	0	-
 0x33d790	0x33d7cf	0	-
