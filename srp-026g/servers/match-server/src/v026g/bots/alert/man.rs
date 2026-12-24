@@ -3,15 +3,15 @@
 use mission::words::Alert;
 
 use super::super::view::Place;
-use super::{Awareness, Call, Event, Guard, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
+use super::{Awareness, Call, Event, Guard, News, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Man {
     awareness: Awareness,
     /// He goes on waiting for them whatever else happens to him: who is gone is a fact of its own.
     waits_for: Vec<Awaited>,
-    /// The mates of whom he has said that they are gone.
-    gone: Vec<Place>,
+    /// What he has said of mates who are gone.
+    gone: Vec<News>,
 }
 
 /// A mate of whom he should learn something by `due`.
@@ -71,8 +71,20 @@ impl Man {
             }
         }
         self = self.turns(now, Event::Quiet, numbers, &mut calls);
+        let event = if self.has_said(event) { Event::Quiet } else { event };
         self.learns_from(now, event, numbers);
         (self.turns(now, event, numbers, &mut calls), calls)
+    }
+
+    /// Whether the sign tells him no more of a mate than he has said himself: he comes upon the mate whom he saw fall.
+    fn has_said(&self, event: Event) -> bool {
+        let Event::Sign(Sign { kind, .. }) = event else {
+            return false;
+        };
+        match kind.strength() {
+            Strength::Grave(news) => self.gone.iter().any(|said| said.covers(news)),
+            Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => false,
+        }
     }
 
     /// His awareness after `event`. Of whom he says that he is gone, he expects no answer.
@@ -84,7 +96,7 @@ impl Man {
                 && let Some(mate) = news.mate()
             {
                 self.waits_no_longer_for(mate);
-                self.gone.push(mate);
+                self.gone.push(news);
             }
             calls.push(call);
         }
@@ -103,7 +115,7 @@ impl Man {
         let gone = match event {
             Event::Heard { by, call } => {
                 self.waits_no_longer_for(by);
-                self.gone.retain(|&mate| mate != by);
+                self.gone.retain(|news| news.mate() != Some(by));
                 match call {
                     Call::Look(sign) => {
                         let due = now.after(numbers.walk + numbers.report);
@@ -126,7 +138,7 @@ impl Man {
             Event::Silent { mate, at } => {
                 let due = now.after(numbers.answer);
                 let expects_him_sooner = self.waits_for.iter().any(|awaited| awaited.mate == mate && awaited.due <= due);
-                if !expects_him_sooner && !self.gone.contains(&mate) {
+                if !expects_him_sooner && !self.gone.iter().any(|news| news.mate() == Some(mate)) {
                     self.waits_for.push(Awaited { mate, at, due, why: Why::IsSilent });
                 }
                 None

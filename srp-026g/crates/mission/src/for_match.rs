@@ -4,13 +4,11 @@
 mod tests;
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Deref;
 
 use crate::cast::{Mix, People};
-use crate::words::Relation;
-use crate::{Cast, Mission, Name};
+use crate::{Mission, Name};
 
 /// A mission with the men of one match. The lobby and the server that plays the match both begin with it, so they find
 /// the same men in the same order. After that it is drawn.
@@ -39,19 +37,8 @@ impl Mission {
             return Err(NotOffered(level.clone()));
         }
         let factor = self.shared.difficulties[level].count;
-        let Cast {
-            sides,
-            players: own,
-            ..
-        } = &self.cast;
-        let is_foe = |side: &&Name| self.cast.relation(side, own) == Relation::Hostile;
-        let foes: BTreeSet<Name> = sides.iter().filter(is_foe).cloned().collect();
-        let beyond_the_first = f64::from(players.saturating_sub(1));
-        let of_match = |count: i64, per_player: Option<f64>, factor: f64| {
-            let more = per_player.unwrap_or(0.0);
-            let written = half_up(count as f64 + more * beyond_the_first);
-            half_up(written * factor).max(1.0) as i64
-        };
+        let foes = self.cast.foes();
+        let of_match = |count, per_player, factor| men_of_line(count, per_player, players, factor);
         let waves = self.waves();
         // A wave that is lost here would leave a match short of its men, and nothing would say so.
         for wave in &waves {
@@ -95,6 +82,15 @@ impl Mission {
     }
 }
 
+/// How many men a line of `count` brings to a match of so many players, with `per_player` more for each player beyond
+/// the first and then the level's `factor`: each step rounded, a half up, and never under one. The checker counts a
+/// mission's largest match by this too, so there is one sum.
+pub fn men_of_line(count: i64, per_player: Option<f64>, players: u8, factor: f64) -> i64 {
+    let beyond_the_first = f64::from(players.saturating_sub(1));
+    let written = half_up(count as f64 + per_player.unwrap_or(0.0) * beyond_the_first);
+    half_up(written * factor).max(1.0) as i64
+}
+
 /// So many men as the shares say: each kind its share rounded down, and the men who are left one each to the kinds
 /// that were cut the most, the earlier line first. A kind of whom nobody comes is left out.
 fn split(size: i64, mix: &[Mix]) -> Vec<(i64, &Mix)> {
@@ -116,6 +112,13 @@ fn split(size: i64, mix: &[Mix]) -> Vec<(i64, &Mix)> {
 fn half_up(number: f64) -> f64 {
     const HAIR: f64 = 1e-9;
     (number + 0.5 + HAIR).floor()
+}
+
+impl ForMatch {
+    /// The level that the match is played at.
+    pub fn level(&self) -> &Name {
+        &self.level
+    }
 }
 
 impl Deref for ForMatch {

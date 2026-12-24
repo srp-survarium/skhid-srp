@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
-use ::mission::map::Position;
+use ::mission::map::{Point, Position};
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
-use ::mission::things::Trap;
+use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -23,6 +23,7 @@ use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
+use survarium::v026g::skills::RESPAWN_TIME;
 
 use super::client::Client;
 use super::driven::{walking_map_of, walled_map_of};
@@ -30,7 +31,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
-use crate::v026g::missions::Missions;
+use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
@@ -46,7 +47,7 @@ fn name(word: &str) -> Name {
 /// A mission for so many players: first a man who has no body yet, then so many who stand at its `meeting`, which is the
 /// bridge or a tree, as it is drawn for the match. In its story nothing happens, and it can do without anybody.
 fn mission(humans: Humans, standing: usize) -> Mission {
-    let mut mission = ::mission::kept_mission();
+    let mut mission = without_traps();
     mission.head.humans = humans;
     mission.head.time_limit = Seconds(600.0);
     mission = with_rules(mission, Vec::new());
@@ -57,6 +58,13 @@ fn mission(humans: Humans, standing: usize) -> Mission {
     let baker = Character { needed: None, ..baker.clone() };
     let weaver = Character { starts, needed: None, ..weaver.clone() };
     *people = [vec![People::Character(baker)], vec![People::Character(weaver); standing]].concat();
+    mission
+}
+
+/// The kept mission has a trap on the bridge, where most of these tests have somebody come in.
+fn without_traps() -> Mission {
+    let mut mission = ::mission::kept_mission();
+    mission.traps.clear();
     mission
 }
 
@@ -166,6 +174,25 @@ fn a_mission_plays_at_once() {
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
     bench.assert_no_faults();
+}
+
+/// The games reckon it by the mode's seconds and the kit of the dead. The mission's men come back by its story alone.
+#[test]
+fn the_games_let_a_dead_player_back_in_after_the_time_of_the_level() {
+    let mission = the_mission();
+    let level = mission.head.difficulties.first().expect("a level");
+    let respawn = mission.shared.difficulties[level].respawn.0 as f32;
+    let mut bench = mission_bench(2);
+    bench.join(0);
+    bench.join(1);
+    let options = bench.clients[0].model.options.as_ref().expect("the static info");
+    let mode = options.map.map().respawn_time as f32;
+    let modifiers = |place: usize| options.players[place].kits.iter().map(|kit| kit.modifiers[RESPAWN_TIME]);
+    for place in [0, 1] {
+        let times: Vec<f32> = modifiers(place).map(|modifier| mode * (1.0 + modifier)).collect();
+        assert!(!times.is_empty() && times.iter().all(|time| (time - respawn).abs() < 0.001), "{times:?}, not {respawn} s");
+    }
+    assert!((2..options.players.len()).flat_map(modifiers).all(|modifier| modifier == 0.0));
 }
 
 /// The life of `body` in this player's game now.
@@ -366,6 +393,34 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
     assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
     bench.assert_no_faults();
+}
+
+/// Two men begin at the bridge. The second gets a spot beside it, another one if there is a trap on it that does not spare him.
+#[test]
+fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
+    let kept = ::mission::kept_mission();
+    let bridge = kept.map.points[&name("bridge")].position;
+    let own_side = kept.cast.groups[&name("villagers")].side.clone();
+    let spot_with = |trap: Option<(Position, Option<Name>)>| {
+        let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
+        let guard = |own: &str| {
+            let starts = Some(Start { at: name("bridge"), has_body: true });
+            People::Character(Character { name: name(own), starts, needed: None, ..baker.clone() })
+        };
+        let mut mission = with_a_patrol_of(vec![guard("first"), guard("second")]);
+        if let Some((at, spares)) = trap {
+            mission.map.points.insert(name("snare"), Point { position: at, yaw: None, entry: None, seat: None });
+            mission.traps = [(name("snares"), Trap { at: vec![name("snare")], spares: spares.into_iter().collect() })].into();
+        }
+        let mut bench = patrol_bench(mission, open_floor());
+        assert!(bench.until(3_000, |bench| [2, 3].iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));
+        bench.game().post_of(2).expect("his spot")
+    };
+    let spot = spot_with(None);
+    assert!(spot.distance(bridge) >= APART);
+    assert_eq!(spot_with(Some((spot, Some(own_side)))), spot);
+    let other = spot_with(Some((spot, None)));
+    assert!(!is_in_reach(spot, other) && other.distance(bridge) >= APART, "{other:?} after {spot:?}");
 }
 
 /// Whether the body at this place walks when the game of player 0 shows it here for a while.
@@ -941,7 +996,7 @@ fn the_wave(from: &[Name]) -> Step {
 #[test]
 fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
     let wave = the_wave(&[name("bridge"), name("tree_1")]);
-    let mission = with_rules(::mission::kept_mission(), vec![at_the_bridge(vec![wave])]);
+    let mission = with_rules(without_traps(), vec![at_the_bridge(vec![wave])]);
     let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
     let men = of_match.cast.men().into_iter().zip(1..);
     let of_the_wave: Vec<u8> = men.filter(|(man, _)| man.wave.is_some()).map(|(_, place)| place).collect();
@@ -964,7 +1019,7 @@ fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
 #[test]
 fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     let comes = Rule { on: Event::Entered, ..at_the_bridge(vec![the_wave(&[name("bridge")])]) };
-    let mut mission = with_rules(::mission::kept_mission(), vec![comes]);
+    let mut mission = with_rules(without_traps(), vec![comes]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let entry = mission.map.points[&name("bridge")].position;
     let setup = roster(&mission.for_players(1).expect("its level"), 1);

@@ -10,5 +10,6 @@ workspace = true
 mission.workspace = true
 
 [dev-dependencies]
+kdl.workspace = true
 # The kept compiled mission, which the tests write and hold to what they compile (`mission::KEPT_MISSION`).
 mission = { workspace = true, features = ["test-support"] }

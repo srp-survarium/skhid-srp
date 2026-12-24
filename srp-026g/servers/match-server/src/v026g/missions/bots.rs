@@ -299,6 +299,8 @@ mod tests {
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary, his.calm.turn) = (Some(Metres(90.0)), Some(0.7), true, Some(1.5));
         (his.fight.leave_post, his.fight.run_to_alarm) = (Some(Metres(6.0)), false);
+        // Only the players' friends spot for them.
+        (his.fight.spots, his.fight.grenade_first) = (true, true);
         (his.fight.fire, his.fight.unnoticed, his.fight.chosen_last) = (Some(OpensFire::WithHumans), true, false);
         let level = mission.head.difficulties.first().expect("a level").clone();
         let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
@@ -306,7 +308,7 @@ mod tests {
         let his = kind(&drawn, man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
-        assert_eq!((his.spots, his.grenade_first), (false, false));
+        assert_eq!((his.spots, his.grenade_first), (false, true));
         assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
     }
 

@@ -40,7 +40,7 @@ use survarium::v026g::match_msgs::static_info::{
     self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
-use super::missions::{Missions, Unfit, tables_of};
+use super::missions::{Missions, Unfit, comes_back_after, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -938,6 +938,10 @@ impl MatchRegistry {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
                 let mission = for_match(mission, &setup.players)?;
                 mission_roster(&setup.players, &mission)?;
+                let respawn = mission.shared.difficulties[mission.level()].respawn;
+                for player in setup.players.iter_mut().filter(|player| !player.driven) {
+                    comes_back_after(&mut player.profile, respawn, map.respawn_time);
+                }
                 (None, Some(mission))
             }
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None),
