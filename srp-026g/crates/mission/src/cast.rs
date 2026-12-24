@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, Kind, all};
 use crate::words::{Formation, Relation};
 use crate::{DeadEnd, Name, Span};
 
@@ -88,4 +89,90 @@ pub struct Patrol {
     pub formation: Option<Formation>,
     /// In metres.
     pub gap: Option<Span>,
+}
+
+impl Asks for Cast {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Cast {
+            sides: _,
+            relations,
+            groups,
+        } = self;
+        relations.asks(each);
+        groups.asks(each);
+    }
+}
+
+impl Asks for Standing {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Standing { sides, relation: _ } = self;
+        all(Kind::Side, sides, each);
+    }
+}
+
+impl Asks for Group {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Group { side, people, life } = self;
+        each(Kind::Side, side);
+        people.asks(each);
+        life.asks(each);
+    }
+}
+
+impl Asks for People {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        match self {
+            People::Character(character) => character.asks(each),
+            People::Unnamed { count: _, person } => person.asks(each),
+        }
+    }
+}
+
+impl Asks for Person {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Person {
+            shown_name,
+            look,
+            profile,
+        } = self;
+        each(Kind::ShownName, shown_name);
+        each(Kind::Look, look);
+        each(Kind::Profile, profile);
+    }
+}
+
+impl Asks for Character {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Character {
+            name: _,
+            person,
+            prefers,
+            starts,
+            needed,
+        } = self;
+        person.asks(each);
+        all(Kind::Post, prefers, each);
+        starts.asks(each);
+        needed.asks(each);
+    }
+}
+
+impl Asks for Start {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Start { at, has_body: _ } = self;
+        each(Kind::Point, at);
+    }
+}
+
+impl Asks for Life {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        match self {
+            Life::Site(site) => each(Kind::Site, site),
+            Life::Patrol(Patrol {
+                route,
+                formation: _,
+                gap: _,
+            }) => each(Kind::Route, route),
+        }
+    }
 }
