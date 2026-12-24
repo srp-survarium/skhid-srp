@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use mapdata::Vec3;
 use mission::cast::Cast;
 use mission::map::{Leg, Map, Post, PostPlace, Stop};
-use mission::shared::Difficulty;
+use mission::shared::{Difficulty, Profile};
 use mission::words::Relation;
 use mission::{Drawn, Mission, Name, Span};
 
@@ -53,23 +53,26 @@ pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
 
 /// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard.
 pub(crate) fn kind(mission: &Mission, man: usize) -> bots::Kind {
-    let person = mission.cast.men()[man].person;
-    let profile = &mission.shared.profiles[&person.profile];
+    let profile = profile(mission, man);
     bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
+}
+
+fn profile(mission: &Mission, man: usize) -> &Profile {
+    &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
 /// What the life of his group has for this man while nothing is wrong: he walks with his patrol, or holds his post at the group's site,
 /// which may be a round. None: it has no place for him. `places`: of the mission's people in the match.
 pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize) -> Option<bots::Duty> {
-    let map = &mission.map;
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
     if let Some(Walker { patrol, behind }) = on_patrol(mission)[man] {
         let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
         let behind = behind.map(|first| bots::Behind { first: places[first], gap });
-        return Some(bots::Duty::Round(round(map, &patrol.route, behind)));
+        return Some(bots::Duty::Round(round(map, &patrol.route, behind, calm_stop)));
     }
     let post = posts_held(mission)[man]?;
     match &post.place {
-        PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None))),
+        PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None, calm_stop))),
         PostPlace::Point(point) => {
             let mut looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();
             if looks.is_empty() {
@@ -106,11 +109,12 @@ pub(crate) fn ahead(map: &Map, point: &Name) -> Option<Vec3> {
     Some(Vec3::new(at.x + yaw.sin() * AHEAD_M, at.y, at.z + yaw.cos() * AHEAD_M))
 }
 
-/// The walk of a route: where he stops, how long, and what he looks at there.
-fn round(map: &Map, route: &Name, behind: Option<bots::Behind>) -> bots::Round {
+/// The walk of a route: where he stops, how long, and what he looks at there. At a stop that names no time he stays for `calm_stop`,
+/// the time of his kind, and walks through if it has none.
+fn round(map: &Map, route: &Name, behind: Option<bots::Behind>, calm_stop: Option<Span>) -> bots::Round {
     let stop = |stop: &Stop| {
         let looks = stop.look.iter().map(|point| at(map, point));
-        bots::Stop { at: at(map, &stop.at), wait: stop.wait, looks: looks.collect() }
+        bots::Stop { at: at(map, &stop.at), wait: stop.wait.or(calm_stop), looks: looks.collect() }
     };
     let route = &map.routes[route];
     let way = route.way.iter().map(|leg| match leg {
@@ -128,6 +132,7 @@ fn looks(post: &Post) -> impl Iterator<Item = &Name> {
 
 #[cfg(test)]
 mod tests {
+    use mission::cast::Routine;
     use mission::{Degrees, Metres};
     use mission::map::Round;
     use mission_content::kept_mission;
@@ -247,6 +252,38 @@ mod tests {
             bots::Leg::Stop(bots::Stop { at: at(point), wait, looks: looks.iter().map(|look| at(look)).collect() })
         };
         assert_eq!(before.way, [stop("bridge", &["room"]), stop("log", &[])]);
+    }
+
+    #[test]
+    fn a_stop_that_names_no_time_has_that_of_the_mans_kind() {
+        let mut mission = kept_mission();
+        let men = mission.cast.men();
+        let man = men.iter().position(|man| man.group.as_str() == "villagers").expect("villagers") + 1;
+        let his = men[man].person.profile.clone();
+        let Some(Routine::Patrol(patrol)) = mission.cast.groups[&name("villagers")].life.clone() else {
+            panic!("the villagers do not walk");
+        };
+        for leg in &mut mission.map.routes.get_mut(&patrol.route).expect("a route").way {
+            if let Leg::Stop(stop) = leg {
+                stop.wait = None;
+            }
+        }
+        let places: Vec<usize> = (0..mission.cast.men().len()).collect();
+        let waits = |mission: &Mission| {
+            let Some(bots::Duty::Round(round)) = duty(mission, &places, man) else {
+                panic!("he walks");
+            };
+            let wait = |leg: &bots::Leg| match leg {
+                bots::Leg::Stop(stop) => stop.wait,
+                bots::Leg::Fork(_) => panic!("the route has no fork"),
+            };
+            round.way.iter().map(wait).collect::<Vec<_>>()
+        };
+        let time = Span { low: 2.0, high: 3.0 };
+        mission.shared.profiles.get_mut(&his).expect("his profile").calm.stop = None;
+        assert_eq!(waits(&mission), [None; 2]);
+        mission.shared.profiles.get_mut(&his).expect("his profile").calm.stop = Some(time);
+        assert_eq!(waits(&mission), [Some(time); 2]);
     }
 
     #[test]
