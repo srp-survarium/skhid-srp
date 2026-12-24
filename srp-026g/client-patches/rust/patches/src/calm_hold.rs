@@ -8,9 +8,10 @@
 //!
 //! The calm place stands in the weapon where the lobby's does, which no clip of a match asks for. The
 //! hand is told to go there while he plays the calm clips and his weapon rests, and back when that is
-//! over; the way takes the game's own 0.3 s. Where a hand goes is part of the world, so nothing is
-//! kept here. The place itself is no part of it, and the game fills it from the weapon's model anew:
-//! it is written in every tick.
+//! over; the way takes the game's own 0.3 s. Nothing is kept here: a game keeps where a hand goes with
+//! the states that it goes back to, and one that loads a sent world, which does not say it, has the
+//! hand told in the man's next tick. The game fills the place itself from the weapon's model anew at
+//! every load: it is written in every tick.
 #![forbid(unsafe_code)]
 
 mod holds;
