@@ -29,7 +29,6 @@ fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
         gatherings: vec![Gathering {
             name: name("fire"),
             seats: vec![3, 5, 8],
-            residents: vec![3, 5, 8],
             pastimes,
             draws: Draws::named(7, &["camp", "fire"]),
             state: State::Idle { not_before: Duration::ZERO, last: None },
@@ -41,8 +40,12 @@ fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
 fn look(calm: &mut Calm, s: u64, men: &[usize], at_ease: bool) -> Vec<Happens> {
     let is_at_his_post = |man: usize| men.contains(&man);
     let is_at_ease = |_: usize| at_ease;
-    calm.look(&Look { at: Duration::from_secs(s), is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post })
+    let is_alive = |man: usize| man != DEAD;
+    calm.look(&Look { at: Duration::from_secs(s), is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
 }
+
+/// A man of this number is dead, and nobody knows it.
+const DEAD: usize = 8;
 
 fn begins(word: &str, men: &[usize]) -> Happens {
     Happens::Begins { gathering: name("fire"), pastime: name(word), men: men.to_vec() }
@@ -65,6 +68,14 @@ fn men_at_a_gathering_do_a_pastime_for_its_time_and_speak_by_turns() {
     assert_eq!(look(&mut calm, 8, &[3, 5], true), [says(5)]);
     assert_eq!(look(&mut calm, 10, &[3, 5], true), [ends("talk")]);
     assert_eq!(look(&mut calm, 11, &[3, 5], true), [begins("talk", &[3, 5])]);
+}
+
+#[test]
+fn one_who_was_killed_unseen_is_counted_and_says_nothing() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    assert_eq!(look(&mut calm, 0, &[3, DEAD], true), [begins("talk", &[3, DEAD])]);
+    assert_eq!(look(&mut calm, 4, &[3, DEAD], true), [says(3)]);
+    assert_eq!(look(&mut calm, 8, &[3, DEAD], true), [], "his turn");
 }
 
 #[test]

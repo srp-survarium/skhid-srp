@@ -19,7 +19,7 @@ const PAUSE_S: Span = Span { low: 5.0, high: 20.0 };
 
 /// The gatherings of a mission's sites.
 #[derive(Clone)]
-pub(crate) struct Calm {
+pub struct Calm {
     gatherings: Vec<Gathering>,
 }
 
@@ -28,8 +28,6 @@ struct Gathering {
     name: Name,
     /// The men who hold its posts, by their numbers in the mission's list, in the order of its posts.
     seats: Vec<usize>,
-    /// The men whose groups live at its site: trouble that one of them knows of is its trouble.
-    residents: Vec<usize>,
     /// The pastimes that it draws from, each by its name.
     pastimes: Vec<(Name, Pastime)>,
     draws: Draws,
@@ -48,17 +46,18 @@ enum State {
 }
 
 /// The match as the gatherings see it at a look. A man is named by his number in the mission's list.
-pub(crate) struct Look<'a> {
+pub struct Look<'a> {
     pub at: Duration,
-    /// Whether he is calm, or is dead, or gone: what keeps nobody else from his ease.
+    /// Whether he knows of no trouble: he is calm, and his group does not stand on guard. What others know is nothing to him.
     pub is_at_ease: &'a dyn Fn(usize) -> bool,
-    /// Whether he lives and stands at the post that he holds.
+    /// Whether, as far as his group knows, he stands at the post that he holds: also one who was killed unseen.
     pub is_at_his_post: &'a dyn Fn(usize) -> bool,
+    pub is_alive: &'a dyn Fn(usize) -> bool,
 }
 
 /// What comes of a look.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Happens {
+pub enum Happens {
     Begins { gathering: Name, pastime: Name, men: Vec<usize> },
     /// Its time is over, too few are left for it, or there is trouble.
     Ends { gathering: Name, pastime: Name },
@@ -81,7 +80,6 @@ impl Calm {
                 Gathering {
                     name: name.clone(),
                     seats: gathering.posts.iter().filter_map(holder).collect(),
-                    residents: residents.clone(),
                     pastimes: pastimes.collect(),
                     draws: Draws::named(match_id, &[site.as_str(), name.as_str()]),
                     state: State::Idle { not_before: Duration::ZERO, last: None },
@@ -104,7 +102,8 @@ impl Gathering {
     fn look(&mut self, look: &Look, happens: &mut Vec<Happens>) {
         let at = look.at;
         let men: Vec<usize> = self.seats.iter().copied().filter(|&man| (look.is_at_his_post)(man)).collect();
-        if !self.residents.iter().all(|&man| (look.is_at_ease)(man)) {
+        // The trouble of its own men alone ends it: what a guard far off has heard and told nobody, they do not know.
+        if !self.seats.iter().all(|&man| (look.is_at_ease)(man)) {
             let last = match self.state {
                 State::Doing { pastime, .. } => {
                     happens.push(self.ends(pastime));
@@ -130,7 +129,11 @@ impl Gathering {
                 } else if let Some(due) = next_line.filter(|&due| at >= due) {
                     let among = men.len().min(kind.men.high as usize);
                     let (Some(line), Some(talk)) = (kind.line, kind.talk.as_ref()) else { return };
-                    happens.push(Happens::Says { man: men[said % among], line });
+                    // The turn of one who is dead and not yet missed passes without a word.
+                    let man = men[said % among];
+                    if (look.is_alive)(man) {
+                        happens.push(Happens::Says { man, line });
+                    }
                     let next_line = Some(due.max(at) + within(&mut self.draws, talk.every));
                     self.state = State::Doing { pastime, until, next_line, said: said + 1 };
                 }

@@ -326,6 +326,11 @@ impl Watch {
         self.group_at(now).alarm() == GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD) && mates.all(|mate| mate.awareness.level() <= Alert::Wary)
     }
 
+    /// Whether the group is more watchful than calm at `now` of the match's clock.
+    pub(crate) fn is_on_guard(&self, now: u32) -> bool {
+        !matches!(self.group_at(now).guard(), Guard::Calm)
+    }
+
     /// The group at `now`: its own time runs only while one of its men thinks.
     fn group_at(&self, now: u32) -> Group {
         let mut group = self.group.clone();

@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
 use ::mission::story::Order;
-use ::mission::words::Alert;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
@@ -101,6 +100,7 @@ impl People {
         let places = formed.places.iter().enumerate();
         let places = places.filter(|(_, place)| place.driven);
         Some(People {
+            calm: Calm::of(&mission, formed.match_id),
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
             mission,
@@ -109,7 +109,6 @@ impl People {
             posts: vec![None; men],
             guards: Guards::default(),
             places: places.map(|(index, _)| index).collect(),
-            calm: Calm::of(&mission, formed.match_id),
             news: None,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         })
@@ -128,17 +127,24 @@ impl People {
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
     pub(super) fn live_calm(&mut self, at: Duration, view: &MatchView, bots: &Bots, now: u32) -> Vec<CalmHappens> {
         let Self { mission, bodies, calm, places, posts, orders, guards, .. } = self;
-        let is_at_ease = |man: usize| {
-            let alert = places.get(man).and_then(|&place| bots.alert_of(place, now));
-            alert.is_none_or(|alert| alert == Alert::Calm)
-        };
+        let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
+        let is_at_ease = |man: usize| places.get(man).and_then(|&place| bots.is_at_ease(place, now)).unwrap_or(true);
         let is_at_his_post = |man: usize| {
-            let is_his_own = bodies.has_body(man) && orders[man].is_none() && guards.of(mission, man).is_none();
-            let shown = places.get(man).and_then(|&place| view.places.get(place));
-            let there = shown.zip(posts[man]).filter(|(shown, _)| shown.alive);
-            is_his_own && there.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
+            let Some(&place) = places.get(man) else { return false };
+            if orders[man].is_some() || guards.of(mission, man).is_some() || !bots.is_counted_on(place) {
+                return false;
+            }
+            match bodies.presence(man) {
+                // He was killed and his group does not know it: to them he sits where he sat.
+                Presence::Dead => true,
+                Presence::Alive => {
+                    let shown = view.places.get(place).zip(posts[man]).filter(|(shown, _)| shown.alive);
+                    bodies.has_body(man) && shown.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
+                }
+                Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
+            }
         };
-        calm.look(&CalmLook { at, is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post })
+        calm.look(&CalmLook { at, is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
