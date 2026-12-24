@@ -44,9 +44,9 @@ fn an_answer_that_is_voted_on_leaves_room_for_the_votes() {
 
 /// What is told of a talk with these lines, its way out besides. They begin in line 3.
 fn talk(lines: &str) -> Vec<String> {
-    let talk = format!("format 1\ntalk gate with=porter {{\n{lines}leave \"Not now.\"\n}}\n");
-    let rules = "on entered {\ntalk gate\n}";
-    broken_with("", rules, &[("first/talks/gate.kdl", &talk)])
+    let talk = format!("format 1\ntalk ferry with=porter {{\n{lines}leave \"Farewell.\"\n}}\n");
+    let rules = "on entered {\ntalk ferry\n}";
+    broken_with("", rules, &[("first/talks/ferry.kdl", &talk)])
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn a_talk_shows_six_lines_to_pick() {
     let job = "job work \"And now?\" {\nbrief {\n}\nstart \"Go.\" {\n}\nback \"Wait.\"\n}\n";
     assert_eq!(talk(&topics(5)), [""; 0]);
     assert_eq!(talk(&(topics(4) + job)), [""; 0]);
-    let told = "first/talks/gate.kdl:2: a talk shows 6 lines to pick at the most, and this one has 7 with its way out";
+    let told = "first/talks/ferry.kdl:2: a talk shows 6 lines to pick at the most, and this one has 7 with its way out";
     assert_eq!(talk(&topics(6)), [told]);
     assert_eq!(talk(&(topics(5) + job)), [told]);
 }
@@ -75,7 +75,7 @@ fn a_closed_answer_stands_in_one_row_with_its_reason() {
         ))
     };
     assert_eq!(topic(&thirty), [""; 0]);
-    let told = "first/talks/gate.kdl:3: a closed answer and the word beside it stand in one row: 61 letters together, and the screen holds 60";
+    let told = "first/talks/ferry.kdl:3: a closed answer and the word beside it stand in one row: 61 letters together, and the screen holds 60";
     assert_eq!(topic(&format!("{thirty}x")), [told]);
 }
 
@@ -88,6 +88,6 @@ fn a_brief_has_four_rows() {
         ))
     };
     assert_eq!(job(4), [""; 0]);
-    let told = "first/talks/gate.kdl:4: a brief has 4 rows at the most, and this one has 5";
+    let told = "first/talks/ferry.kdl:4: a brief has 4 rows at the most, and this one has 5";
     assert_eq!(job(5), [told]);
 }
