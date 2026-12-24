@@ -16,6 +16,7 @@ import math
 import struct
 
 import calls_026g as calls
+import live_physics_026g as live
 from calls_026g import BYTE, COPY, ROOM, Check, Program
 from check_body_026g import LOG, LOG_SIZE, empty_log, logs
 from check_carried_026g import EXTRA as OF_A_PLAYER, TICKED, Player, thing
@@ -49,8 +50,8 @@ OWN, WORLD_TABLE, HEARS, MEETS = AT, AT + 0x60, AT + 0xC0, AT + 0xF0
 LAID, ENTERED, USED, BEGINS, SHOT, STRUCK = (AT + 0x110 + 0x10 * n for n in range(6))
 #: what the next two rays meet, whose turn it is, whether a trap has room, and where
 ANSWERS, ANSWER, ANSWER_WORDS = AT + 0x170, 0x28, 2 * 10 + 2 + 16
-#: what the physics world has its shapes in
-CONTENTS = AT + 0x220
+#: by which groups a shape is in the physics world
+THERE = AT + 0x220
 TABLES = {
     OWN: {0x3C: CLEAR, 0x40: "goes_off"},
     WORLD_TABLE: {0x20: "updates", 0x2C: "adds", 0x38: "removes", 0x48: "rays", 0x54: "recovers"},
@@ -87,7 +88,8 @@ answers: times {ANSWER_WORDS} dd 0
 turn equ answers + {2 * ANSWER}
 no_float: dd 0
 grounds: db 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0
-{table(CONTENTS, {0x1C: "puts", 0x20: "takes_out"})}
+times {THERE - AT:#x} - ($ - own) db 0
+    jmp there
 {logs(LOG_SIZE)}
 {PHYSICS_TELLS}
 rows:                                   ; ecx words at eax
@@ -218,8 +220,8 @@ material:                               ; (a part, whether it is a child)
     log eax
     mov ax, [ecx + 6]
     ret 8
-"""
-SETUP = empty_log(LOG_SIZE) + "".join(
+{live.MEMORY}"""
+SETUP = live.SETUP + empty_log(LOG_SIZE) + "".join(
     f"    mov dword [{MATERIALS + at:#x}], {f'grounds + {4 * n - PUTS}' if n < 4 else 0}\n"
     for n, at in enumerate((OF_IDS, OF_IDS + 4, OF_IDS + 8, DEFAULT, OF_IDS + 12))) + "".join(
     stands_in(at, by) for at, by in STANDS_IN.items())
@@ -249,7 +251,7 @@ class Trapper(Player):
     def __init__(self, rng, program):
         super().__init__(rng, program, {SPARES: rng.choice((0.0, 0.0, 1.0, -1.0)), RIGGED: rng.choice((0.0, 0.0, 0.0, 1.0))})
         self.rng, self.now, put = rng, 50 * rng.randrange(1, 1 << 20), program.put
-        self.physics = a_physics_world(program, WORLD_TABLE, CONTENTS)
+        self.physics = a_physics_world(program, WORLD_TABLE)
         self.bullets = put(struct.pack("<2I", 0, rng.randrange(1 << 31)))
         for at, value in ((self.at + INSTIGATOR, put(bytes(16))), (self.world + PHYSICS, self.physics),
                           (self.world + BULLETS, self.bullets), (self.world + STATISTICS, put(struct.pack("<I", HEARS)))):
@@ -365,7 +367,7 @@ class Trap:
         self.trapper, rng, put = trapper, trapper.rng, set_.program.put
         self.flesh = put(thing(FLESH, {0x10: place(rng)}))
         self.body = put(thing(0x20, {0: BODY_TABLE, 0x14: self.flesh}))
-        self.areas = [Area(rng, self.program, 1, (0x10, 0x204), place(rng)) for _ in range(2)]
+        self.areas = [Area(rng, self.program, 1, (0x10, 0x204)) for _ in range(2)]
         steps_in, looked_at = (put(struct.pack("<I", area.at)) for area in self.areas)
         self.was_in = put(struct.pack("<3I", 0, 100, 0))                    # who is out of memory: the sensor forgets them
         inside = put(struct.pack("<I", self.was_in))
@@ -409,7 +411,7 @@ class Trap:
         self.program.dump("flesh", "a trap's Bullet body", 0x160, esi=self.flesh)
         self.program.keep("was in", "who is not in a trap any more", self.was_in, 12)
         for area in self.areas:
-            area.dump()
+            area.dump(THERE)
 
 
 def happens(trapper, sets, steps):
@@ -548,6 +550,7 @@ CHECK = Check(
     untold=frozenset((0x304F83, 0x304FA9, 0x304FBB, 0x3068E7, 0x3068FE, 0x306909)),
     setup=SETUP,
     extra=EXTRA,
+    room=live.ROOM,
 )
 
 if __name__ == "__main__":

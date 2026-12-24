@@ -54,31 +54,8 @@ SETUP = f"""
 """
 
 
-def extra(more):
-    return f"""
-in_world:
-    mov ecx, [{WORLD} + 0x3C]
-    pop edx
-    pop eax
-    push edx
-    add eax, [ecx]
-    jmp [eax]
-times {GOES - IN_WORLD} - ($ - in_world) db 0
-    push esi
-    push edi
-    mov eax, [esp + 12]
-    lea edi, [eax + {PLACE}]
-    mov esi, [esp + 16]
-    mov ecx, 16
-    rep movsd
-    push eax
-    mov ecx, {WORLD}
-    call {UPDATE_BOX}
-    pop edi
-    pop esi
-    ret 8
-times {MORE - IN_WORLD} - ($ - in_world) db 0
-{more}
+#: the memory that SETUP takes: a check whose EXTRA has other calls first has it behind them
+MEMORY = f"""
 align 4
 allocator: dd .class
 .class: times 4 dd 0
@@ -131,6 +108,34 @@ zeroed:                                 ; (bytes): but for the largest, which th
 heap: dd 0
 nodes: times 24 dd 0
 """
+
+
+def extra(more):
+    return f"""
+in_world:
+    mov ecx, [{WORLD} + 0x3C]
+    pop edx
+    pop eax
+    push edx
+    add eax, [ecx]
+    jmp [eax]
+times {GOES - IN_WORLD} - ($ - in_world) db 0
+    push esi
+    push edi
+    mov eax, [esp + 12]
+    lea edi, [eax + {PLACE}]
+    mov esi, [esp + 16]
+    mov ecx, 16
+    rep movsd
+    push eax
+    mov ecx, {WORLD}
+    call {UPDATE_BOX}
+    pop edi
+    pop esi
+    ret 8
+times {MORE - IN_WORLD} - ($ - in_world) db 0
+{more}
+{MEMORY}"""
 
 
 def rotated(place, v):

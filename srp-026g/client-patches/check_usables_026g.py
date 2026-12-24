@@ -7,29 +7,31 @@ machine's CPU (calls_026g.py):
 A case is two things that players use, which may share a shape: they come into a physics world and leave it, four players
 begin to use them and end it, and one of them is saved and loaded into the other. Or it is an ammo crate and a player at it,
 who may be of another team, lets the key go, looks at another thing or stays until they are filled up; the client's crate
-too. Compared are every answer, the things with their shapes and users, and all that was told on the way: the physics world,
-and the inventory, whose answers are the case's."""
+too. Compared are every answer, the things with their shapes and users, by which groups a shape is in the physics world, which
+each exe makes itself (live_physics_026g.py), and all that the inventory was told, whose answers are the case's."""
 import struct
 
 import calls_026g as calls
-from calls_026g import BYTE, Check, Program
+import live_physics_026g as live
+from calls_026g import BYTE, COPY, Check, Program
 from check_body_026g import LOG, LOG_SIZE, empty_log, logs
 from check_carried_026g import EXTRA as OF_A_PLAYER, Player, thing
-from check_grenades_026g import place
 from check_gun_026g import stands_in
 
 INSERT, REMOVE, PLACE, SAVE, LOAD, RESOLVE = 0x2F8300, 0x2F83C0, 0x2F8440, 0x2F8460, 0x2F84C0, 0x2F8510
 BEGIN, END, CAN_USE, USE_INFO, USE, FILLS, CLIENT_FILLS = 0x2F8570, 0x2F85B0, 0x2F8080, 0x2F80C0, 0x2F8120, 0x2F81A0, 0x2954D0
 #: a shape with who listens to it, as what is used is listed in it; and a player as who uses something
-GEOMETRY_TABLES, GEOMETRY, GHOST, OBJECT, ROOM_OF_USERS = (0xA13428, 0xA13454), 0x24, 0x1C, 0x120, 20
+GEOMETRY_TABLES, GEOMETRY, GHOST, SHAPE, ROOM_OF_USERS = (0xA13428, 0xA13454), 0x24, 0x1C, 0xD0, 20
+#: in the physics world's contents: how it knows an object, that this is a ghost, and by which groups it is there
+KNOWN, KIND, IS_GHOST, GROUPS = 0xC8, 0xF4, 4, 4
 USABLE, USER, USER_SIZE, ACTIONS, PRESSES_USE = 0x40, 0x130, 0x2C, 0x330, 1 << 21
 #: a player's team is in their profile, whose kits begin there; a world's players, and which of its places play
 PROFILE, KITS, KIT_SIZE, TEAM, PLAYERS, PLAYS = 0x6B8, 0xF4, 0x704, 0x45EC, 0x18458, 0x18FD8
 
 AT = calls.EXTRA + 0x100
 CRATE_TABLE, BEGINS, ENDS, LACKING = AT, AT + 0x50, AT + 0x60, AT + 0x70
-#: the physics world of the case: its own methods and its contents'
-SAYS, WORLD_TABLE, CONTENTS_TABLE = AT + 0x80, AT + 0x90, AT + 0xE8
+#: the physics world of the case: its own methods
+SAYS, WORLD_TABLE, THERE = AT + 0x80, AT + 0x90, AT + 0xE0
 STANDS_IN = {0x2FDF50: "lacks", 0x2FDC10: "fills", 0x101330: "takes", 0x1015E0: "nothing", 0x421E7E: "take",
              0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
 
@@ -39,16 +41,24 @@ def table(at, slots):
             f"    dd {', '.join(str(slots.get(slot, 'nothing')) for slot in range(0, max(slots) + 4, 4))}\n")
 
 
-#: what the physics world is told of the shapes in it, for the log
-PHYSICS_TELLS = """
-puts:                                   ; (an object, its group, its mask), into the contents
-    log 1, [esp + 4], [esp + 8], [esp + 12]
-    ret 12
-takes_out: log 2, [esp + 4]
-    ret 4
-updates: log 3, ecx, [esp + 4]
-    ret 4
+#: by which groups an object, ecx, is in the physics world's contents, or 0
+BY_GROUPS = f"""
+there:
+    mov eax, [ecx + {KNOWN}]
+    test eax, eax
+    jz .not
+    mov eax, [eax + {GROUPS}]
+.not: ret
 """
+#: what a physics world is told of the bodies in it, for the log: of a shape's ghost our own is told in another way
+PHYSICS_TELLS = f"""
+updates:
+    mov eax, [esp + 4]
+    cmp dword [eax + {KIND}], {IS_GHOST}
+    je .ghost
+    log 3, ecx, eax
+.ghost: ret 4
+{BY_GROUPS}"""
 EXTRA = OF_A_PLAYER + f"""
 align 0x100
 own:
@@ -62,7 +72,8 @@ lacking: dd 0
 align 16
     jmp says
 {table(WORLD_TABLE, {0x20: "updates"})}
-{table(CONTENTS_TABLE, {0x1C: "puts", 0x20: "takes_out"})}
+times {THERE - AT:#x} - ($ - own) db 0
+    jmp there
 {logs(LOG_SIZE)}
 {PHYSICS_TELLS}
 begins:                                 ; who uses nothing
@@ -101,28 +112,34 @@ takes_of:                               ; (how many bytes)
     mov ecx, [ecx]
     jmp bump
 heaps: times 16 dd 0
-"""
-SETUP = empty_log(LOG_SIZE) + "    mov dword [0x1F1D9C4], heaps\n" + "".join(stands_in(at, by) for at,
+{live.MEMORY}"""
+SETUP = live.SETUP + empty_log(LOG_SIZE) + "    mov dword [0x1F1D9C4], heaps\n" + "".join(stands_in(at, by) for at,
                                                                              by in STANDS_IN.items())
 
 
-def a_physics_world(program, world_table, contents_table):
-    return program.put(thing(0x40, {0: world_table, 0x3C: program.put(struct.pack("<I", contents_table))}))
+def a_physics_world(program, table_):
+    """One with methods of the case's, whose contents are a real one's."""
+    at = program.put(thing(0x40, {0: table_}))
+    program.op(COPY, ecx=1, esi=live.WORLD + 0x3C, edi=at + 0x3C)
+    return at
 
 
 class Area:
     """The shape of what players use or step into, as its loading leaves it: in no physics world, with nobody in it."""
 
-    def __init__(self, rng, program, room, groups, place):
+    def __init__(self, rng, program, room, groups):
         self.program, put = program, program.put
-        self.object = put(thing(OBJECT, {0x10: place, 0x50: place}))
-        self.ghost = put(thing(GHOST, {0x18: self.object}))
+        form = live.Form(rng, program).at
+        self.object = live.a_ghost(program, form, live.a_place(rng, around=100.0), 0)
+        self.ghost = put(thing(GHOST, {0x10: put(thing(0x40, {0xD0: 1000, 0x108: form}, SHAPE)) - SHAPE, 0x18: self.object}))
         listeners = put(b"", 4 * room)
         self.at = put(thing(GEOMETRY, {
             0: struct.pack("<2I", *GEOMETRY_TABLES), 0xC: struct.pack("<3I", listeners, listeners, listeners + 4 * room),
             0x18: self.ghost, 0x20: struct.pack("<2H", *groups)}))
 
-    def dump(self):
+    def dump(self, there):
+        self.program.gives(self.program.call(there, ecx=self.object), "by which groups a shape is in the world")
+        self.program.keep("object", "where a shape is", self.object + 0x10, 0x40)
         self.program.keep("geometry", "a shape", self.at, GEOMETRY)
         self.program.keep("ghost", "a shape's ghost", self.ghost, GHOST)
 
@@ -143,9 +160,9 @@ class Usable:
 def of_usables(rng):
     program = Program("two that are used")
     put, now = program.put, 50 * rng.randrange(1, 1 << 20)
-    areas = [Area(rng, program, rng.choice((1, 2)), (0x10, rng.randrange(1, 1 << 16)), place(rng)) for _ in range(3)]
+    areas = [Area(rng, program, rng.choice((1, 2)), (0x10, rng.randrange(1, 1 << 16))) for _ in range(3)]
     usables = [Usable(rng, program, rng.sample(areas, rng.choice((1, 1, 2)))) for _ in range(2)]
-    physics = a_physics_world(program, WORLD_TABLE, CONTENTS_TABLE)
+    physics = a_physics_world(program, WORLD_TABLE)
     users, places = [], bytearray(0x30 * 20)
     for n in rng.sample(range(20), 4):
         at, kit = put(thing(0x98, {0xD0: 1000, 0x114: bytes((n, 0))}, 0xD0)) - 0xD0, rng.randrange(3)
@@ -188,7 +205,8 @@ def of_usables(rng):
             program.call(RESOLVE, ecx=other.at, esi=world)
     for area in areas:
         program.call(SAYS, ecx=area.at + 0xC)                               # who listens to it
-    for each in (*areas, *usables):
+        area.dump(THERE)
+    for each in usables:
         each.dump()
     for n, user in users:
         program.keep("user", "a player who uses something", user - USER + 0xD0, 0x98)
@@ -250,6 +268,7 @@ CHECK = Check(
     untold=frozenset((0x2F816F, 0x2F8181, 0x2F83F4)),
     setup=SETUP,
     extra=EXTRA,
+    room=live.ROOM,
 )
 
 if __name__ == "__main__":

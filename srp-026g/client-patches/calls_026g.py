@@ -25,7 +25,9 @@ import patch_026g as patch
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50003000, 0x50050000, 0x80000
 #: the things of a row come last: what is far behind one of them (a controller has its last numbers 2C788h behind its first) is
 #: nothing, and before the memory their exe takes
-OPS, OP_SIZE, LEFT, LEFT_SIZE, THINGS, THINGS_SIZE = 256, 0x60, 0x6000, 0x9000, 0xF000, 0xA000
+OPS, OP_SIZE, LEFT_SIZE, THINGS_SIZE = 320, 0x60, 0x9000, 0xC000
+LEFT = OPS * OP_SIZE
+THINGS = LEFT + LEFT_SIZE
 FRAME_SIZE = THINGS + THINGS_SIZE
 BEYOND = ROOM + ROOM_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54

@@ -16,6 +16,7 @@ the containers is check_batteries_026g.py's."""
 import struct
 
 import calls_026g as calls
+import live_physics_026g as live
 from calls_026g import BYTE, COPY, COPY_AT, Check, Program
 from check_body_026g import LOG, empty_log, logs
 from check_carried_026g import EXTRA as OF_A_PLAYER, HOLDER_TABLE, TICKED, WORKS, Player, thing
@@ -62,9 +63,10 @@ POSTURES = 8
 AT = calls.EXTRA + 0x100
 SLOT = {name: AT + at for name, at in {"battery": 0, "usable": 0xD0, "spottable": 0x120, "rule": 0x130, "statistics": 0x150,
                                        "clips": 0x160,
-                                       "held": 0x180, "posture": 0x1F8, "physics": 0x218, "contents": 0x278}.items()}
-#: the case's own calls: a clip of the carrier's tells something; they move; and what the next bones are
-CLIP, MOVES, SAYS, BONES, LOG_SIZE = AT + 0x2A0, AT + 0x2B0, AT + 0x2C0, AT + 0x2D0, 0x1800
+                                       "held": 0x180, "posture": 0x1F8, "physics": 0x218}.items()}
+#: the case's own calls: a clip of the carrier's tells something; they move; what is in a list; by which groups a shape is in the
+#: physics world; and what the next bones are
+CLIP, MOVES, SAYS, THERE, BONES, LOG_SIZE = AT + 0x280, AT + 0x290, AT + 0x2A0, AT + 0x2B0, AT + 0x2C0, 0x1800
 TABLES = {
     "battery": {0: CAN_TAKE, 4: CAN_HOLD, 0x10: GIVE, 0x14: TAKE, 0x1C: LET_GO, 0x24: PLACE, 0x2C: TICK, 0x30: CAN_GO,
                 0x50: "no",
@@ -79,7 +81,6 @@ TABLES = {
     "held": {0x50: "sprints", 0x68: "no", 0x70: "no"},
     "posture": {0x18: "no"},
     "physics": {0x20: UPDATES, 0x2C: ADDS, 0x38: REMOVES, 0x5C: SPEEDS},
-    "contents": {0x1C: "puts", 0x20: "takes_out"},
 }
 
 
@@ -98,6 +99,8 @@ align 16
     jmp moves
 align 16
     jmp says
+align 16
+    jmp there
 align 16
 bones: times 32 dd 0
 {logs(LOG_SIZE)}
@@ -173,8 +176,7 @@ is_there:
     pop edi
     pop esi
     ret 8
-clip:                                   ; (a battery, an event,
-                                           which of what is done's clips it waits for, whether it is that)
+clip:                                   ; (a battery, an event, which of its clips it waits for, whether it is that)
     push edi
     mov ecx, [esp + 8]
     mov eax, [ecx + {NOW}]
@@ -217,7 +219,7 @@ says:                                   ; what is in the list ecx
     jmp .one
 .all: ret
 event: times 10 dd 0
-"""
+{live.MEMORY}"""
 STANDS_IN = {MALLOC: "malloc", TYPE_NAME: "yes", SUBSCRIBE: "subscribes", UNSUBSCRIBE: "unsubscribes",
              CLIP_TIME: "takes_long",
              BONE: "bone", ITS_BONE: "its_bone", NEW_EVENT: "new_event", FILES_EVENT: "files_event", UPDATES: "updates",
@@ -251,7 +253,7 @@ class Scene(Player):
         struct.pack_into("<I", places, 0x30 * n, self.other)
         places[0x30 * at + 0xC] = which
         first = put(bytes(places))
-        self.physics = a_physics_world(program, SLOT["physics"], SLOT["contents"])
+        self.physics = a_physics_world(program, SLOT["physics"])
         self.hands = [put(thing(0x10, {0: SLOT["held"], 4: rng.choice((0, 0, 0, 1))})) for _ in range(2)]
         self.selected = rng.randrange(8)
         self.alive = True
@@ -343,7 +345,7 @@ class Container:
     def __init__(self, scene, team):
         rng, program = scene.rng, scene.program
         self.program, self.team, self.count, put = program, team, 0, program.put
-        self.area = Area(rng, program, 1, (0x10, 1), place(rng))
+        self.area = Area(rng, program, 1, (0x10, 1))
         self.at = put(bytes(A_CONTAINER))
         self.slots = put(b"", 4 * 8)
         program.fill(self.at, thing(A_CONTAINER, {
@@ -359,7 +361,7 @@ class Container:
     def dump(self):
         self.program.call(SAYS, ecx=self.at + STORED)
         self.program.keep("container", "a container", self.at, A_CONTAINER)
-        self.area.dump()
+        self.area.dump(THERE)
 
 
 class Battery:
@@ -370,7 +372,7 @@ class Battery:
         self.program, put = program, program.put
         #: which container has it, and who is taking it
         self.container, self.users = None, []
-        self.area = Area(rng, program, 1, (0x10, 1), place(rng))
+        self.area = Area(rng, program, 1, (0x10, 1))
         self.flesh = put(thing(FLESH, {
             LIES: place(rng), ACTIVE: rng.choice((1, 1, 2, 4, 5)), SLOW_FOR: rng.uniform(0, 3), WEIGHS: numbers(rng, 12, 1.0),
             GOES: numbers(rng, 3, 9.0), TURNS: numbers(rng, 3), WEIGHS + 0x50: numbers(rng, 7, 2.0)}))
@@ -483,7 +485,7 @@ class Battery:
         self.program.keep("place", "where a battery is", room, 0x40)
 
     def dump(self):
-        self.area.dump()
+        self.area.dump(THERE)
         self.program.keep("battery", "a battery", self.at, BATTERY)
         self.program.keep("body", "a battery's body", self.body, 0x18)
         self.program.keep("flesh", "a battery's Bullet body", self.flesh, 0x180)
@@ -653,9 +655,10 @@ CHECK = Check(
     told=1.0,
     # of a time of 24 days and more
     untold=frozenset((0x344B60,)),
-    setup=empty_log(LOG_SIZE) + "    mov dword [0x1F1D9C4], bones\n" + "".join(stands_in(at, by) for at,
+    setup=live.SETUP + empty_log(LOG_SIZE) + "    mov dword [0x1F1D9C4], bones\n" + "".join(stands_in(at, by) for at,
                                                                                by in STANDS_IN.items()),
     extra=EXTRA,
+    room=live.ROOM,
 )
 
 if __name__ == "__main__":
