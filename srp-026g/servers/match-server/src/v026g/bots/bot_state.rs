@@ -13,6 +13,7 @@ use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
+use super::view::Heard;
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
     nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, sense, smoke, stamina, stuck,
@@ -49,8 +50,8 @@ pub(super) struct BotSensing {
     /// (seen or no part showing; one the rays ran out on did not): the
     /// longest unchecked is looked at first (`sense::look_order`).
     pub(super) tested: Vec<u32>,
-    /// Sounds up to this time were heard already.
-    pub(super) heard_until: u32,
+    /// The sounds it has listened to.
+    pub(super) heard: Heard,
     /// [patch 179] Its enemies' gun shots it heard or saw, and the lives whose protection they ended.
     pub(super) shots_known: protection::ShotsKnown,
 }
@@ -59,14 +60,14 @@ impl BotSensing {
     pub(super) fn new() -> Self {
         Self {
             tested: Vec::new(),
-            heard_until: 0,
+            heard: Heard::default(),
             shots_known: protection::ShotsKnown::default(),
         }
     }
 
-    /// A new life. What it heard and looked at goes by the match's clock, and the shots by their shooters' lives.
+    /// A new life. What it heard and looked at goes by the match, and the shots by their shooters' lives.
     pub(super) fn new_life(&mut self) {
-        let Self { tested: _, heard_until: _, shots_known: _ } = self;
+        let Self { tested: _, heard: _, shots_known: _ } = self;
     }
 }
 

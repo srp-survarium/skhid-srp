@@ -7,7 +7,7 @@
 //!   shins; the first that shows ends the test). The rays come from a
 //!   budget shared by all bots of the match, and the enemies longest
 //!   unchecked go first (research B5).
-//! - **Hearing:** the sounds of the last think (shots, sprinting, a reload
+//! - **Hearing:** the sounds that came since the last think (shots, sprinting, a reload
 //!   or switch, a use) within their ranges (× the hearing cheat), placed
 //!   with an error that grows with the distance.
 //!
@@ -24,7 +24,7 @@ use super::know::{KnownBattery, LookOutcome, Miss, Percept, Source, TeamKnowledg
 use super::smoke::Veil;
 use super::rng::Rng;
 use super::tuning::{CheatTuning, SenseTuning};
-use super::view::{MatchView, Place, PlaceView, SoundKind};
+use super::view::{MatchView, Place, PlaceView, Sound, SoundKind};
 
 /// A step's and a sprint's cull in the data, metres (`steps.spl`, where its
 /// gain reaches 0: PROVEN, the file).
@@ -338,33 +338,31 @@ pub(super) struct LookFrom<'a> {
     pub(super) tuning: &'a SenseTuning,
 }
 
-/// The percepts of the bot alone ([`sense_looks`]).
+/// The percepts of [`sense_looks_through`].
 #[cfg(test)]
 pub(super) fn sense(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
-    since: u32,
     order: &[Place],
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> Vec<Percept> {
-    sense_looks_through(from, cheats, since, order, rays, rng).0
+    sense_looks_through(from, cheats, order, rays, rng).0
 }
 
-/// [`sense_looks`] of a bot that notices every man at once.
+/// [`sense_looks`] of a bot that notices every man at once and to whom every sound is new.
 #[cfg(test)]
 pub(super) fn sense_looks_through(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
-    since: u32,
     order: &[Place],
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
-    sense_looks(from, cheats, since, order, |_, _| true, rays, rng)
+    sense_looks(from, cheats, &from.view.sounds, order, |_, _| true, rays, rng)
 }
 
-/// The percepts of the bot `from.me` now, the sounds since `since` (`order` gives the enemies to look at first, [`look_order`]), and
+/// The percepts of the bot `from.me` now, `sounds` being those new to it (`order` gives the enemies to look at first, [`look_order`]), and
 /// with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead, or no part
 /// showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen (`smoke.rs`), and a
 /// look that found him so is [`Miss::Smoke`]. `notices` is asked of each man some part of whom shows, with the percept he would be:
@@ -372,7 +370,7 @@ pub(super) fn sense_looks_through(
 pub(super) fn sense_looks(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
-    since: u32,
+    sounds: &[Sound],
     order: &[Place],
     mut notices: impl FnMut(&PlaceView, &Percept) -> bool,
     rays: &mut RayBudget,
@@ -445,7 +443,7 @@ pub(super) fn sense_looks(
         looks.push((who, outcome));
     }
     let hearing = cheats.hearing.max(1.0);
-    for sound in view.sounds.iter().filter(|sound| sound.time > since) {
+    for sound in sounds {
         let Some(enemy) = view.place(sound.from) else {
             continue;
         };
@@ -799,7 +797,7 @@ mod tests {
     }
 
     fn view(places: Vec<PlaceView>, sounds: Vec<Sound>) -> MatchView {
-        MatchView { sounds, ..MatchView::for_test(1_000, places) }
+        MatchView { sounds: sounds.into(), ..MatchView::for_test(1_000, places) }
     }
 
     #[test]
@@ -821,7 +819,6 @@ mod tests {
         let percepts = sense(
             &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &off().sense },
             &off().cheats,
-            500,
             &[1, 2],
             &mut rays,
             &mut Rng::new(1),
@@ -836,7 +833,6 @@ mod tests {
         let percepts = sense(
             &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &refreshed() },
             &off().cheats,
-            500,
             &[1, 2],
             &mut none,
             &mut Rng::new(1),
@@ -881,7 +877,6 @@ mod tests {
             sense(
                 &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
                 &CheatTuning::default(),
-                500,
                 &[1],
                 &mut RayBudget::new(0),
                 &mut Rng::new(1),
@@ -908,7 +903,6 @@ mod tests {
             sense(
                 &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning },
                 &CheatTuning::default(),
-                500,
                 &[1, 2],
                 &mut RayBudget::new(20),
                 &mut Rng::new(1),
@@ -966,7 +960,6 @@ mod tests {
         let percepts = sense(
             &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &off().cheats,
-            500,
             &[1, 2, 3, 4],
             &mut RayBudget::new(10),
             &mut Rng::new(1),
@@ -985,7 +978,6 @@ mod tests {
                 ..tuning
             } },
             &off().cheats,
-            500,
             &[1, 2, 3, 4],
             &mut RayBudget::new(10),
             &mut Rng::new(1),
@@ -1008,7 +1000,6 @@ mod tests {
         sense(
             &LookFrom { me: &me, view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &cheats,
-            500,
             who,
             &mut RayBudget::new(10),
             &mut Rng::new(1),
@@ -1078,7 +1069,6 @@ mod tests {
         sense(
             &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &cheats,
-            500,
             &[1, 2, 3, 4, 5, 6],
             &mut rays,
             &mut Rng::new(1),
@@ -1138,7 +1128,6 @@ mod tests {
             !sense(
                 &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                500,
                 &[1],
                 &mut RayBudget::new(10),
                 &mut Rng::new(1),
@@ -1613,7 +1602,6 @@ mod tests {
             let (percepts, looks) = sense_looks_through(
                 &LookFrom { me: &me, view, sight: &open, veil, tuning },
                 &off().cheats,
-                500,
                 &[1],
                 &mut rays,
                 &mut Rng::new(1),
@@ -1780,7 +1768,6 @@ mod tests {
             let (percepts, looks) = sense_looks_through(
                 &LookFrom { me: &me, view: &view, sight: &wall(), veil: Veil::Clear, tuning: &refreshed() },
                 &CheatTuning::default(),
-                0,
                 &order,
                 &mut rays,
                 &mut Rng::new(1),
@@ -1795,7 +1782,6 @@ mod tests {
         let (percepts, _) = sense_looks_through(
             &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &refreshed() },
             &CheatTuning::default(),
-            0,
             &order,
             &mut rays,
             &mut Rng::new(1),
@@ -1839,7 +1825,6 @@ mod tests {
             sense_looks_through(
                 &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning: &refreshed() },
                 &CheatTuning::default(),
-                0,
                 &[1, 2, 3, 4, 5],
                 &mut RayBudget::new(left),
                 &mut Rng::new(1),
@@ -1882,7 +1867,6 @@ mod tests {
             let heard = !sense(
                 &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                0,
                 &[1],
                 &mut RayBudget::new(100),
                 &mut Rng::new(1),
@@ -1921,7 +1905,6 @@ mod tests {
             !sense(
                 &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                0,
                 &[1],
                 &mut RayBudget::new(100),
                 &mut Rng::new(1),
@@ -1950,7 +1933,6 @@ mod tests {
             !sense(
                 &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                0,
                 &[1],
                 &mut RayBudget::new(100),
                 &mut Rng::new(1),
@@ -2013,7 +1995,6 @@ mod tests {
         let (percepts, looks) = sense_looks_through(
             &LookFrom { me: &me, view: &v, sight: &empty, veil, tuning: &tuning },
             &cheats,
-            0,
             &[1],
             &mut RayBudget::new(100),
             &mut Rng::new(1),
@@ -2032,7 +2013,6 @@ mod tests {
         let (walled, walled_looks) = sense_looks_through(
             &LookFrom { me: &me, view: &v, sight: &wall_between, veil, tuning: &tuning },
             &cheats,
-            0,
             &[1],
             &mut RayBudget::new(100),
             &mut Rng::new(1),
@@ -2062,7 +2042,6 @@ mod tests {
         let (apart, apart_looks) = sense_looks_through(
             &LookFrom { me: &me_apart, view: &v_apart, sight: &empty, veil, tuning: &tuning },
             &cheats,
-            0,
             &[1],
             &mut RayBudget::new(100),
             &mut Rng::new(1),
