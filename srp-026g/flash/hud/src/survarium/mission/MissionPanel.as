@@ -94,7 +94,13 @@ package survarium.mission
          return _talk != null || _down.lies || _helpDone > 0;
       }
 
-      // The player himself lies with `ms` left, below 0 he does not.
+      // Whether the player himself lies.
+      public function get lies() : Boolean
+      {
+         return _down.lies;
+      }
+
+      // The player himself lies with `ms` left; -2: he lies and no clock runs; -1: he does not.
       public function down(ms:int) : void
       {
          var lay:Boolean = _down.lies;
@@ -255,12 +261,6 @@ package survarium.mission
       }
 
       // The use key pressed: in a talk it takes the marked answer, else it begins the prompt's hold.
-      // Whether the player himself lies.
-      public function get lies() : Boolean
-      {
-         return _down.lies;
-      }
-
       public function pressUse() : void
       {
          if(_talk != null)
