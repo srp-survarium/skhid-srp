@@ -30,6 +30,10 @@ pub(crate) struct Held {
     pub line: u32,
     /// The name that the line around its block gives.
     pub inside: Option<Name>,
+    /// The word of its line.
+    pub word: &'static str,
+    /// Its name there; None: it has none.
+    pub key: Option<&'static str>,
     pub kind: &'static Kind,
     pub value: Value,
 }

@@ -3,6 +3,7 @@ package
    import flash.display.*;
    import flash.events.*;
    import flash.net.URLLoader;
+   import flash.geom.Point;
    import flash.net.URLRequest;
    import flash.system.*;
    import flash.text.TextField;
@@ -24,12 +25,18 @@ package
          st_srp_hud_talk_use:"E",st_srp_hud_talk_choose:"choose",st_srp_hud_talk_wheel:"wheel",
          st_srp_hud_talk_move:"move",st_srp_hud_talk_next:"next",st_srp_hud_brief_where:"Where",
          st_srp_hud_brief_who:"Who",st_srp_hud_brief_time:"Time",st_srp_hud_brief_pay:"Pay",
-         st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver"};
+         st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver",
+         st_srp_hud_use_talk:"Talk (E)",st_srp_hud_use_own:"%1$s (E)",st_srp_hud_use_locked:"Locked",
+         st_srp_hud_use_needs:"Needs: %1$s",st_srp_hud_use_progress:"Progress: %1$s%",
+         st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
+         st_srp_hud_time_left_one_minute:"1 minute left"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
       private var _steps:Array;
       private var _sent:Array = [];
+      // What the game was told last of the pin in the world.
+      private var _pin:String = "";
       private var _until:int = 0;
       private var _frames:int = 0;
       private var _case:String = "[before the first match]";
@@ -116,13 +123,23 @@ package
                _hud.mission_talk_pick(int(rest));
                break;
             case "take":
-               _hud.mission_talk_take();
+               _hud.mission_use(true);
+               _hud.mission_use(false);
+               break;
+            case "use":
+               _hud.mission_use(rest == "held");
+               break;
+            case "game":
+               _hud.set_context(rest);
                break;
             case "mode":
                begin(_case,int(rest));
                break;
             case "players":
                _hud.update_players(players(rest));
+               break;
+            case "list":
+               _hud.list_set_players(rest.split(", ").map(listed));
                break;
             case "wait":
                _until = getTimer() + int(rest);
@@ -153,9 +170,10 @@ package
          _hud.set_minimap_props({map:"level_01"});
          _hud.update_local_player(0,0,0,0);
          _hud.update_players([]);
-         _hud.mission.call = function(name:String, line:String):void
+         _hud.mission.call = function(name:String, ... values):void
          {
-            _sent.push(name == "srp_mission_line" ? line : "no such call: " + name);
+            if(name == "srp_mission_pin") _pin = values.join(" ");
+            else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
          };
       }
 
@@ -168,6 +186,13 @@ package
             return {player_id:int(at[0]),team:0,type:1,player_pos_x:Number(at[1]),player_pos_y:Number(at[2]),
                player_rotation_in_rad:0,is_local_player:false,is_carrying_item:false,is_squad_player:false};
          });
+      }
+
+      // "<name> <ally | enemy>": a row of the Tab list.
+      private static function listed(one:String, i:int, all:Array) : Object
+      {
+         var words:Array = one.split(" ");
+         return {id:i,name:words[0],team:words[1] == "ally" ? 1 : 2,squad_id:i,squad_state:0,rank:100 - i};
       }
 
       private function expect(what:String) : void
@@ -199,11 +224,18 @@ package
             case "talk": return sheet();
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
+            case "prompt": return _hud.contextInfo.visible && _hud.contextInfo.alpha > 0 ? _hud.contextInfo.contextText.text : "";
+            case "prompt-bar": return _hud.contextInfo.currentFrame == 2 ? "there" : "gone";
             case "words-foot": return String(foot(field("MissionCaption",0)));
             case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
+            case "world-pin": return _pin;
+            case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
+            case "tab-time": return timeLeft();
+            case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
+            case "tab-places": return places();
             default: return "no such thing";
          }
       }
@@ -218,10 +250,47 @@ package
          return null;
       }
 
-      // A part's `index`-th text.
+      // The row under the list, "" while there is none.
+      private function timeLeft() : String
+      {
+         for(var i:int = 0; i < _hud.mission.tab.numChildren; i++)
+         {
+            var row:Sprite = _hud.mission.tab.getChildAt(i) as Sprite;
+            if(row != null && row.visible) return textOn(row,0).text + " " + textOn(row,1).text;
+         }
+         return "";
+      }
+
+      // Who stands in a column of the Tab list, "-" for nobody.
+      private static function names(column:*) : String
+      {
+         var rows:Array = [];
+         for(var i:int = 0; i < column.dataProvider.length; i++) rows.push(column.dataProvider[i].name);
+         return rows.length > 0 ? rows.join(", ") : "-";
+      }
+
+      // Of the Tab list itself, its right column, and the last number of the first row there.
+      private function places() : String
+      {
+         var column:* = _hud.player_list.players.team2list;
+         return [place(_hud.player_list),place(column),place(column.getRendererAt(0).ui_deaths)].join(", ");
+      }
+
+      // Where it stands on the hud's screen of 1920 by 1080.
+      private function place(what:DisplayObject) : String
+      {
+         var at:Point = _hud.globalToLocal(what.localToGlobal(new Point()));
+         return Math.round(at.x) + " " + Math.round(at.y);
+      }
+
       private function field(name:String, index:int) : TextField
       {
-         var parent:DisplayObjectContainer = part(name);
+         return textOn(part(name),index);
+      }
+
+      // The `index`-th text on `parent`.
+      private static function textOn(parent:DisplayObjectContainer, index:int) : TextField
+      {
          for(var i:int = 0; i < parent.numChildren; i++)
          {
             var found:TextField = parent.getChildAt(i) as TextField;
