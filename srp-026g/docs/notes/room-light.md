@@ -49,7 +49,36 @@ A probe with `smart_attenuation` (nearly all of London's) has another edge and i
 (`_lamp_off`) gets its probe's new box, 1 cm higher as before: the game shows the probe while the lamp is whole and the
 stand-in while it is broken, and the lamp table finds both by their places, so those move too.
 
-RESULTS
+### What it gives
+
+81 of the 475 boxes it looked at move (26 sets of boxes, one weather of each); the wrong light about those goes from
+19,436 to 2,230 m2 (the table's `wrong m2`). `room-walls` was run again over the moved maps with the edits and the new
+cubes laid over the game's files, 84 projects that stand for all their weathers and modes: two rooms were worse in one weather
+(`environment_probe(8)` of level_01, `global(13)` of level_03) and were taken out again (their verdict in the table).
+
+Vostok Radar Station (v0.11), mean of the probe light over each face, luminance, without lamps and sun:
+
+| | evening | day | rain |
+|---|---|---|---|
+| locker room, far wall | 0.227 -> 0.043 | 0.219 -> 0.089 | 0.086 -> 0.032 |
+| locker room, -z side wall | 0.028 -> 0.031 | 0.056 -> 0.059 | 0.025 -> 0.021 |
+| locker room, +z side wall | 0.036 -> 0.032 | 0.222 -> 0.206 | 0.042 -> 0.038 |
+| locker room, wall to the hall | 0.044 -> 0.044 | 0.114 -> 0.122 | 0.032 -> 0.032 |
+| locker room, floor | 0.072 -> 0.068 | 0.154 -> 0.137 | 0.047 -> 0.043 |
+| locker room, ceiling | 0.049 -> 0.052 | 0.069 -> 0.097 | 0.027 -> 0.035 |
+| the hall's bricks | 0.048 -> 0.059 | 0.098 -> 0.089 | 0.038 -> 0.038 |
+
+The evening's bricks: r g b 0.050 0.045 0.067 -> 0.066 0.057 0.053. The screenshot's 27 28 49 becomes 34 33 42 by 0.11e's own
+curve and grading table (computed, not drawn).
+
+Left as they are, the worst first (m2 wrong; the table has all): London's `gerkin_cylinder` (44,854 on v0.42, 42,206 on
+v0.32), `gerkin_cylinder_top` (25,822 and 23,031) and `bkg_building_box_all_floor_low_32` (3,613 and 3,388), level_02
+`outdoor_1` 2,529, Chemical Plant (v0.21) `environment_probe(1)` 2,400, Chemical Plant (v0.11) `environment_probe(5)` 1,316 and
+`(6)` 1,250, School (v0.21) `school` 1,293, level_04 `environment_probe(15)` 1,205. There the best box spoils more than a
+twentieth of what it mends.
+
+With the new cubes alone three unmoved boxes of the Radar Station read worse (`(14)` and `(17)` in the evening, `(20)` in
+rain): their own light was stored wrong before, and the fault of their boxes is measured against it.
 
 ## The few steps of a dark room's cube
 

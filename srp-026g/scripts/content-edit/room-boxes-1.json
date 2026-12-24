@@ -24759,6 +24759,3344 @@
      2.348
     ]
    }
+  },
+  {
+   "file": "projects/v032a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.927,
+     16.18,
+     39.259
+    ],
+    "scale": [
+     12.499,
+     10.691,
+     6.279
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.118,
+     18.136,
+     19.744
+    ],
+    "scale": [
+     8.816,
+     5.623,
+     17.261
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.927,
+     16.18,
+     39.259
+    ],
+    "scale": [
+     12.499,
+     10.691,
+     6.279
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.118,
+     18.136,
+     19.744
+    ],
+    "scale": [
+     8.816,
+     5.623,
+     17.261
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.927,
+     16.18,
+     39.259
+    ],
+    "scale": [
+     12.499,
+     10.691,
+     6.279
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.118,
+     18.136,
+     19.744
+    ],
+    "scale": [
+     8.816,
+     5.623,
+     17.261
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_5/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.927,
+     16.18,
+     39.259
+    ],
+    "scale": [
+     12.499,
+     10.691,
+     6.279
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_5/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.118,
+     18.136,
+     19.744
+    ],
+    "scale": [
+     8.816,
+     5.623,
+     17.261
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_5/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_5/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_5/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.927,
+     16.18,
+     39.259
+    ],
+    "scale": [
+     12.499,
+     10.691,
+     6.279
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.118,
+     18.136,
+     19.744
+    ],
+    "scale": [
+     8.816,
+     5.623,
+     17.261
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.927,
+     16.18,
+     39.259
+    ],
+    "scale": [
+     12.499,
+     10.691,
+     6.279
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.118,
+     18.136,
+     19.744
+    ],
+    "scale": [
+     8.816,
+     5.623,
+     17.261
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/evening_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.143,
+     14.17,
+     -14.403
+    ],
+    "scale": [
+     3.815,
+     9.061,
+     9.784
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.734,
+     18.015,
+     -0.989
+    ],
+    "scale": [
+     5.392,
+     4.888,
+     5.207
+    ],
+    "probe_side_width": 0.3
+   }
+  },
+  {
+   "file": "projects/v032a_level_09/rain_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/bkg_low_floor",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -66.37,
+     10.934,
+     21.489
+    ],
+    "scale": [
+     4.009,
+     2.083,
+     5.984
+    ]
+   },
+   "to": {
+    "position": [
+     -66.636,
+     10.887,
+     21.265
+    ],
+    "scale": [
+     4.139,
+     2.036,
+     5.662
+    ]
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.755,
+     16.213,
+     39.304
+    ],
+    "scale": [
+     12.676,
+     10.668,
+     6.276
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.104,
+     18.136,
+     19.764
+    ],
+    "scale": [
+     8.819,
+     5.623,
+     17.231
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     9.854,
+     18.078,
+     43.734
+    ],
+    "scale": [
+     4.521,
+     9.223,
+     5.359
+    ],
+    "probe_side_width": 1.9
+   },
+   "to": {
+    "position": [
+     9.342,
+     18.24,
+     43.482
+    ],
+    "scale": [
+     4.078,
+     8.64,
+     5.047
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.755,
+     16.213,
+     39.304
+    ],
+    "scale": [
+     12.676,
+     10.668,
+     6.276
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.104,
+     18.136,
+     19.764
+    ],
+    "scale": [
+     8.819,
+     5.623,
+     17.231
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     9.854,
+     18.078,
+     43.734
+    ],
+    "scale": [
+     4.521,
+     9.223,
+     5.359
+    ],
+    "probe_side_width": 1.9
+   },
+   "to": {
+    "position": [
+     9.342,
+     18.24,
+     43.482
+    ],
+    "scale": [
+     4.078,
+     8.64,
+     5.047
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.755,
+     16.213,
+     39.304
+    ],
+    "scale": [
+     12.676,
+     10.668,
+     6.276
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.104,
+     18.136,
+     19.764
+    ],
+    "scale": [
+     8.819,
+     5.623,
+     17.231
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     9.854,
+     18.078,
+     43.734
+    ],
+    "scale": [
+     4.521,
+     9.223,
+     5.359
+    ],
+    "probe_side_width": 1.9
+   },
+   "to": {
+    "position": [
+     9.342,
+     18.24,
+     43.482
+    ],
+    "scale": [
+     4.078,
+     8.64,
+     5.047
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.755,
+     16.213,
+     39.304
+    ],
+    "scale": [
+     12.676,
+     10.668,
+     6.276
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.104,
+     18.136,
+     19.764
+    ],
+    "scale": [
+     8.819,
+     5.623,
+     17.231
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     9.854,
+     18.078,
+     43.734
+    ],
+    "scale": [
+     4.521,
+     9.223,
+     5.359
+    ],
+    "probe_side_width": 1.9
+   },
+   "to": {
+    "position": [
+     9.342,
+     18.24,
+     43.482
+    ],
+    "scale": [
+     4.078,
+     8.64,
+     5.047
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     24.819,
+     16.225,
+     39.54
+    ],
+    "scale": [
+     12.676,
+     11.076,
+     6.551
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     24.755,
+     16.213,
+     39.304
+    ],
+    "scale": [
+     12.676,
+     10.668,
+     6.276
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32(4)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -52.921,
+     18.071,
+     19.725
+    ],
+    "scale": [
+     8.574,
+     5.558,
+     17.494
+    ],
+    "probe_side_width": 0.8
+   },
+   "to": {
+    "position": [
+     -53.104,
+     18.136,
+     19.764
+    ],
+    "scale": [
+     8.819,
+     5.623,
+     17.231
+    ],
+    "probe_side_width": 0.2
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_all_floor_low_32",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     9.854,
+     18.078,
+     43.734
+    ],
+    "scale": [
+     4.521,
+     9.223,
+     5.359
+    ],
+    "probe_side_width": 1.9
+   },
+   "to": {
+    "position": [
+     9.342,
+     18.24,
+     43.482
+    ],
+    "scale": [
+     4.078,
+     8.64,
+     5.047
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/day_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/evening_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_3/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_8/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(1)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -65.23,
+     14.22,
+     -14.385
+    ],
+    "scale": [
+     3.83,
+     9.111,
+     9.859
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -65.134,
+     14.145,
+     -14.396
+    ],
+    "scale": [
+     3.77,
+     9.036,
+     9.744
+    ],
+    "probe_side_width": 0.25
+   }
+  },
+  {
+   "file": "projects/v044a_level_09/rain_ah/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "environment_and_lights/probes/processed/bkg/bkg_building_low_32(2)",
+    "game_object_type": "environment_probe"
+   },
+   "from": {
+    "position": [
+     -59.599,
+     17.875,
+     -0.69
+    ],
+    "scale": [
+     5.322,
+     4.748,
+     5.534
+    ],
+    "probe_side_width": 0.4
+   },
+   "to": {
+    "position": [
+     -59.739,
+     17.983,
+     -1.003
+    ],
+    "scale": [
+     5.36,
+     4.856,
+     5.192
+    ],
+    "probe_side_width": 0.25
+   }
   }
  ],
  "set": [
