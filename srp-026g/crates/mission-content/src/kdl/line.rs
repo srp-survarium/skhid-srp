@@ -240,7 +240,7 @@ fn bare(word: &str) -> Result<Value, Slip> {
     Ok(Value::Word(word.to_owned()))
 }
 
-fn number(word: &str) -> Result<Number, Slip> {
+pub(super) fn number(word: &str) -> Result<Number, Slip> {
     let unsigned = word.strip_prefix('-').unwrap_or(word);
     let (whole, decimals) = match unsigned.split_once('.') {
         Some((whole, decimals)) => (whole, Some(decimals)),
