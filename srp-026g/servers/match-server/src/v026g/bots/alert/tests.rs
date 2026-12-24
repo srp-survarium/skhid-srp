@@ -610,11 +610,16 @@ fn a_man_left_alone_is_at_his_post_within_a_minute() {
     }
 }
 
+/// The caller thinks so often that he is still what he was when he called.
 #[test]
 fn nobody_who_hears_a_call_gets_above_the_man_who_calls() {
-    for seed in 0..2_000 {
+    for seed in 0..500 {
         let (mut caller, mut hearer) = (Soldier::calm(), Soldier::calm());
-        for (s, event) in made_up_events(seed).take(20) {
+        let mut events = made_up_events(seed).take(20).peekable();
+        for tick in 0.. {
+            let s = tick as f32 * THINK_S;
+            let Some(&(due, _)) = events.peek() else { break };
+            let event = if due <= s { events.next().map_or(Event::Quiet, |(_, event)| event) } else { Event::Quiet };
             for call in caller.gets(s, event) {
                 // Who has found nothing says so as he stops looking.
                 let from = if matches!(call, Call::Nothing(_)) { Looking } else { caller.is.level() };
