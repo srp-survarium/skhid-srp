@@ -31,6 +31,7 @@ pub(super) struct MatchSignals {
     /// Our points less the one enemy's (`ObjectiveMap::score_gap_full_at`); none for a lone side, which is behind no one, and
     /// before the commander's first pass.
     pub(super) score_gap: Option<f32>,
+    /// Infinite in a match whose end nobody knows.
     pub(super) time_left_s: f32,
     /// `[0, 1]` of the play time gone.
     progress: f32,
@@ -55,17 +56,13 @@ impl MatchSignals {
         let side = scope.side();
         let alive = |p: &&PlaceView| p.alive || back(p);
         let ours = view.places.iter().filter(|p| p.present && p.scope() == scope);
-        let theirs = || view.places.iter().filter(|p| p.present && p.side != side);
+        let theirs = || view.places.iter().filter(|p| p.present && view.is_foe(side, p));
         let alive_theirs = theirs().filter(alive).count();
         Self {
             mode: Some(view.mode),
             score_gap: view.objective().score_gap_full_at(view, side, full),
-            time_left_s: view.time_left_s,
-            progress: if view.total_s > 0.0 {
-                (1.0 - view.time_left_s / view.total_s).clamp(0.0, 1.0)
-            } else {
-                0.0
-            },
+            time_left_s: view.time.left_s(),
+            progress: view.time.gone(),
             alive_ours: ours.filter(alive).count(),
             alive_theirs,
             enemies_dead: 1.0 - alive_theirs as f32 / theirs().count().max(1) as f32,
@@ -264,8 +261,8 @@ const OVER_CEILING: f32 = 0.1;
 #[derive(Clone, Debug)]
 pub(super) struct Skill {
     pub(super) skill: f32,
-    /// What it goes by, and whose dead band that is held to ([`SkillTuning::dial_band`]).
-    pub(super) reads: DialReads,
+    /// What it goes by, and whose dead band that is held to ([`SkillTuning::dial_band`]). None: it stands where its tier starts.
+    pub(super) reads: Option<DialReads>,
     path: DialPath,
     steps_down: u32,
     steps_up: u32,
@@ -287,7 +284,7 @@ pub(super) struct Skill {
 
 impl Skill {
     /// A crew of bots of `tier` in a match whose dial goes by `reads`: its tier's start, floor and ceiling.
-    pub(super) fn new(tuning: &SkillTuning, tier: BotTier, reads: DialReads) -> Self {
+    pub(super) fn new(tuning: &SkillTuning, tier: BotTier, reads: Option<DialReads>) -> Self {
         let row = tuning.of_tier(tier);
         Self {
             skill: row.start,
@@ -313,7 +310,7 @@ impl Skill {
 
     /// A kill between a bot and a human: nothing to a dial that goes by the held time.
     pub(super) fn duel(&mut self, duel: Duel) {
-        if let DialReads::Duels(_) = self.reads {
+        if let Some(DialReads::Duels(_)) = self.reads {
             self.duels.push_back(duel);
             self.new_events += 1;
         }
@@ -354,7 +351,7 @@ impl Skill {
     /// What it reads of the window before `now`; none with too little to go by.
     fn read(&self, now: u32, tuning: &SkillTuning) -> Option<f32> {
         let window_ms = tuning.window_s * 1000;
-        match self.reads {
+        match self.reads? {
             DialReads::Duels(_) => {
                 let recent = self.duels.iter().filter(|d| d.time + window_ms >= now);
                 let (won, lost) = recent.fold((0u32, 0u32), |(w, l), d| {
@@ -388,7 +385,7 @@ impl Skill {
         self.duels.retain(|d| d.time + window >= now);
         self.gains.retain(|gain| gain.time + window >= now);
         let read = self.read(now, tuning)?;
-        let (low, high) = tuning.dial_band(self.reads);
+        let (low, high) = tuning.dial_band(self.reads?);
         let way = if read > high && !self.person_leads {
             StepWay::Down
         } else if read < low {
@@ -522,6 +519,19 @@ mod tests {
         assert!(both < used, "the tactics draw apart");
     }
 
+    /// Whoever plays without a known end is neither more aggressive nor in more of a hurry than at a long match's start.
+    #[test]
+    fn nobody_hurries_to_an_end_that_is_not_known() {
+        let settled = |time_left_s: f32| {
+            let mut mods = Mods::default();
+            let signals = MatchSignals { time_left_s, ..MatchSignals::default() };
+            (0..100).for_each(|_| mods.update(&signals, &ModTuning::default()));
+            (mods.aggression, mods.objective_urgency)
+        };
+        assert_eq!(settled(f32::INFINITY), settled(900.0));
+        assert_ne!(settled(f32::INFINITY), settled(0.0));
+    }
+
     #[test]
     fn a_team_behind_late_grows_aggressive_by_degrees() {
         let tuning = ModTuning::default();
@@ -652,7 +662,7 @@ mod tests {
     #[test]
     fn skill_steps_outside_the_dead_band_in_damped_steps() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::default(), DialReads::Duels(Sides::Teams));
+        let mut skill = Skill::new(&tuning, BotTier::default(), Some(DialReads::Duels(Sides::Teams)));
         // Bots win 8 of 10: too strong, a step down.
         for k in 0..10 {
             skill.duel(Duel {
@@ -664,7 +674,7 @@ mod tests {
         assert!(after < before && kd > tuning.kd_high);
         // Not again before `every_s` (30 s); in the band nothing changes.
         assert!(skill.balance(75_000, &tuning).is_none());
-        let mut even = Skill::new(&tuning, BotTier::default(), DialReads::Duels(Sides::Teams));
+        let mut even = Skill::new(&tuning, BotTier::default(), Some(DialReads::Duels(Sides::Teams)));
         for k in 0..10 {
             even.duel(Duel {
                 time: k * 1_000,
@@ -690,7 +700,7 @@ mod tests {
     fn a_lone_room_has_a_dead_band_of_its_own() {
         let tuning = SkillTuning::default();
         let step = |shape, won: u32, lost: u32| {
-            let mut skill = Skill::new(&tuning, BotTier::Mid, DialReads::Duels(shape));
+            let mut skill = Skill::new(&tuning, BotTier::Mid, Some(DialReads::Duels(shape)));
             for k in 0..won + lost {
                 skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: k < won });
             }
@@ -705,7 +715,7 @@ mod tests {
 
     /// A dial that goes by the held time, after the gains `(second, place, whether a bot's, seconds)`.
     fn held(gains: &[(u32, Place, bool, u32)]) -> Skill {
-        let mut dial = Skill::new(&SkillTuning::default(), BotTier::Mid, DialReads::HeldTime);
+        let mut dial = Skill::new(&SkillTuning::default(), BotTier::Mid, Some(DialReads::HeldTime));
         for &(second, place, bot, s) in gains {
             dial.held(Gain { time: second * 1_000, place, bot, ms: s * 1_000 });
         }
@@ -796,7 +806,7 @@ mod tests {
     #[test]
     fn the_dial_keeps_its_path() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::Mid, DialReads::Duels(Sides::Own));
+        let mut skill = Skill::new(&tuning, BotTier::Mid, Some(DialReads::Duels(Sides::Own)));
         let start = skill.skill;
         assert_eq!(skill.path, DialPath { start, lowest: start, highest: start, steps: 0 });
         let mut look = |minute: u32, bot_won: bool| {
@@ -818,7 +828,7 @@ mod tests {
         let tuning = SkillTuning::default();
         for tier in [BotTier::Low, BotTier::Six, BotTier::Mid, BotTier::High] {
             let row = tuning.of_tier(tier);
-            let mut dial = Skill::new(&tuning, tier, DialReads::Duels(Sides::Teams));
+            let mut dial = Skill::new(&tuning, tier, Some(DialReads::Duels(Sides::Teams)));
             for skill in [row.min, row.start, row.max] {
                 dial.skill = skill;
                 assert_eq!(dial.life(0.0), LifeSkill::even(skill), "{tier:?} at {skill}");
@@ -847,7 +857,7 @@ mod tests {
     #[test]
     fn skill_steps_only_after_a_new_duel() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning, BotTier::default(), DialReads::Duels(Sides::Teams));
+        let mut skill = Skill::new(&tuning, BotTier::default(), Some(DialReads::Duels(Sides::Teams)));
         for k in 0..5 {
             skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
         }
@@ -875,7 +885,7 @@ mod tests {
     fn the_replay_of_0e44747b_takes_no_step_without_a_new_duel() {
         let duels = [(57_600, true), (149_900, true), (173_000, false), (174_000, true), (229_200, true), (447_900, true)];
         let steps = |tuning: &SkillTuning| {
-            let mut skill = Skill::new(tuning, BotTier::High, DialReads::Duels(Sides::Teams));
+            let mut skill = Skill::new(tuning, BotTier::High, Some(DialReads::Duels(Sides::Teams)));
             let mut booked = duels.iter().peekable();
             let mut steps = Vec::new();
             // The commander's tick, every 100 ms; each duel booked at its world.
@@ -905,7 +915,7 @@ mod tests {
             (BotTier::Mid, 0.6, 0.2, 1.0),
             (BotTier::High, 0.75, 0.3, 1.0),
         ] {
-            let mut skill = Skill::new(&tuning, tier, DialReads::Duels(Sides::Teams));
+            let mut skill = Skill::new(&tuning, tier, Some(DialReads::Duels(Sides::Teams)));
             assert_eq!(skill.skill, start, "{tier:?}");
             // The bots win every duel for ten minutes: down to the floor,
             // never under it.
@@ -944,7 +954,7 @@ mod tests {
             tiers: Default::default(),
             ..SkillTuning::default()
         };
-        assert_eq!(Skill::new(&old, BotTier::High, DialReads::Duels(Sides::Teams)).skill, old.start);
+        assert_eq!(Skill::new(&old, BotTier::High, Some(DialReads::Duels(Sides::Teams))).skill, old.start);
         assert_eq!(old.of_tier(BotTier::High).max, old.max);
         // The JSON names a tier by its band.
         let json = r#"{"tiers":{"9-10":{"start":0.8,"min":0.4,"max":0.9}}}"#;

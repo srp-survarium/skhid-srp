@@ -69,7 +69,7 @@ use crate::v026g::bots::side::Side;
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
-use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, RoundShown, WorldFacts};
+use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
@@ -271,9 +271,9 @@ impl Walkers {
                 return None;
             }
         };
-        let map_sides = rules.mode().sides();
+        let shape = rules.mode().shape();
         let sides: Result<Vec<Side>, _> =
-            formed.places.iter().enumerate().map(|(index, place)| Side::of(map_sides, index, place.team)).collect();
+            formed.places.iter().enumerate().map(|(index, place)| Side::of(shape, index, place.team)).collect();
         let sides = match sides {
             Ok(sides) => sides,
             Err(error) => {
@@ -1017,11 +1017,9 @@ impl Game {
     /// would count its places apart. No real match gets there: the seating refuses a team over 1 (`session::matchmaking`,
     /// `seat_solo` and `late_seats`).
     pub(super) fn push_driven_place(&mut self, team: u8) {
-        let place = self.drives.len();
         self.drives.push(None);
         if let Some(walkers) = self.walkers.as_mut() {
-            let side = Side::of(self.formed.played.map().mode.sides(), place, team);
-            walkers.bots.push_place(side.unwrap_or_else(|error| panic!("a late joiner's {error}")));
+            walkers.bots.push_place(team).unwrap_or_else(|error| panic!("a late joiner's {error}"));
         }
     }
 
@@ -1540,19 +1538,23 @@ impl Game {
         }
     }
 
-    /// The match's clock as the bots need it: the time left in play.
-    fn bots_clock(&self, clock: u32) -> Clock {
+    /// The match's clock as the bots need it.
+    pub(crate) fn bots_clock(&self, clock: u32) -> Clock {
         let total_ms = self.rule.params.match_ms;
-        let left_ms = match self.rule.start {
-            Some(start) if self.rule.state == rules::state::IN_PROCESS => {
-                total_ms.saturating_sub(clock.saturating_sub(start))
+        let played_ms = match self.rule.start {
+            Some(start) if self.rule.state == rules::state::IN_PROCESS => clock.saturating_sub(start),
+            _ => 0,
+        };
+        let seconds = |ms: u32| ms as f32 / 1000.0;
+        let end = match self.formed.kind {
+            MatchKind::Mission => None,
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
+                Some(KnownEnd { left_s: seconds(total_ms.saturating_sub(played_ms)), total_s: seconds(total_ms) })
             }
-            _ => total_ms,
         };
         Clock {
             clock,
-            time_left_s: left_ms as f32 / 1000.0,
-            total_s: total_ms as f32 / 1000.0,
+            time: MatchTime { played_s: seconds(played_ms), end },
             match_runs: self.rule.state == rules::state::IN_PROCESS
                 && self.rule.start.is_some_and(|start| clock >= start),
         }

@@ -41,6 +41,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
     let mut me = PlaceView {
         place: 0,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,
@@ -131,12 +132,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
                 bots.facts(facts);
             }
         }
-        let (made, notes) = bots.poll(Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        });
+        let (made, notes) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (
@@ -238,7 +234,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

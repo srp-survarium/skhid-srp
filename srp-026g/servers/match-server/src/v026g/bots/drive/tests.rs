@@ -240,6 +240,7 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
     PlaceView {
         place: 0,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,

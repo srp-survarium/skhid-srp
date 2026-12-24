@@ -534,7 +534,7 @@ fn a_mission_ends_by_its_verdict_alone() {
 }
 
 /// The match's own time ends no mission: past it the verdict still does. One that never has a verdict is stopped when its
-/// map's time is over once more.
+/// map's time is over once more. Its bots know of no end.
 #[test]
 fn a_mission_plays_past_the_matchs_time() {
     let match_ms = u64::from(setup(1, missions_map()).played.map().match_time) * 1_000;
@@ -544,6 +544,8 @@ fn a_mission_plays_past_the_matchs_time() {
         assert!(bench.until(3_000, plays));
         bench.run_long(match_ms + 10_000);
         assert_eq!(bench.registry.match_count(), 1, "the match's time ended it");
+        let time = bench.game().bots_clock(bench.clock()).time;
+        assert!(time.end.is_none() && time.played_s > match_ms as f32 / 1_000.0, "{time:?}");
         bench
     };
     let ended = |bench: &mut Bench| bench.until(30_000, |bench| bench.registry.match_count() == 0);
