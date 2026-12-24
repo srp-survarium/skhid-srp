@@ -39,7 +39,7 @@ fn tables() -> Tables {
 
 /// A registry of a server that has a mission on the test's map of Team Deathmatch.
 fn registry() -> MatchRegistry {
-    MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::one(MAP_TDM, "yard", tables()))
+    MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::one(MAP_TDM, tables()))
 }
 
 fn mission_bench(humans: usize, settings: Settings) -> Bench {

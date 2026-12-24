@@ -84,10 +84,12 @@
 //! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
 
 use survarium::v026g::equipment_level::EquipmentLevel;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use udp_transport::relay::Peer;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use mission::Mission;
 use session::matchmaking_policy::{self as policy, BotFill, BotSeats, Closed, GoesTo, Worth};
 use session::v026g::match_kind::BotsFrom;
 use session::v026g::presets::{self, Offer};
@@ -225,16 +227,16 @@ impl ListGroup {
     }
 }
 /// The rooms' settings in the lobby.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     /// The most rooms at once (`RoomRules::rooms_most`).
     pub max_rooms: usize,
     /// `SRP_ROOMS_EXTRA_MAPS`: playable ids a pool may hold besides the
     /// match pool.
     pub extra_maps: Vec<maps::MapId>,
-    /// The maps that the match server has a mission for: what a room with a PIN and bots may hold
+    /// The missions that the match server has, by their maps: what a room with a PIN and bots may play
     /// besides the bots' maps. None in the environment: whoever starts both servers sets them.
-    pub missions: Vec<maps::MapId>,
+    pub missions: BTreeMap<maps::MapId, Arc<Mission>>,
 }
 
 impl Default for Config {
@@ -242,7 +244,7 @@ impl Default for Config {
         Self {
             max_rooms: wire::rules().rooms_most,
             extra_maps: Vec::new(),
-            missions: Vec::new(),
+            missions: BTreeMap::new(),
         }
     }
 }
@@ -494,7 +496,7 @@ impl Core<'_> {
     fn every_room_map(&self) -> Vec<RoomMap> {
         let pool = &self.settings.maps;
         let rooms = &self.settings.rooms;
-        let extra = rooms.extra_maps.iter().chain(&rooms.missions).filter(|id| !pool.contains(id));
+        let extra = rooms.extra_maps.iter().chain(rooms.missions.keys()).filter(|id| !pool.contains(id));
         let listed: Vec<RoomMap> = pool
             .iter()
             .map(|id| (*id, false))
@@ -511,7 +513,7 @@ impl Core<'_> {
         // kind ([`Self::bot_maps_behind`]).
         let made_with_bots = [BotsFrom::Room(wire::Entry::Pin), BotsFrom::Room(wire::Entry::Open)];
         let mut bot_maps = self.settings.pvb.bot_maps_ready(&made_with_bots);
-        bot_maps.extend(&self.settings.rooms.missions);
+        bot_maps.extend(self.settings.rooms.missions.keys());
         self.room_maps()
             .into_iter()
             .map(|RoomMap { map, extra }| PoolEntry {
@@ -2165,7 +2167,7 @@ impl Core<'_> {
         };
         let mut maps = self.settings.pvb.bot_maps_ready(&[from]);
         if from == MISSIONS_FROM {
-            maps.extend(&self.settings.rooms.missions);
+            maps.extend(self.settings.rooms.missions.keys());
         }
         maps
     }
@@ -2765,7 +2767,7 @@ impl Core<'_> {
     fn room_beside(&self, key: u32, card: model::Card, now: Instant) -> Result<Beside, RoomCode> {
         let map = card.played.map();
         let room = self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)));
-        if self.settings.rooms.missions.contains(&map.id) {
+        if self.settings.rooms.missions.contains_key(&map.id) {
             return match room {
                 Some((_, MISSIONS_FROM)) => self.one_more_with_bots(key, now).map(|()| Beside::Mission),
                 Some(_) | None => Err(RoomCode::NotMade),

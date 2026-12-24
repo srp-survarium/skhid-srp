@@ -704,7 +704,8 @@ impl Stack {
                 .map_err(io::Error::other)?;
         // A folder of missions with a fault starts nothing.
         let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
-        options.lobby.rooms.missions = missions.maps().map(|(map, _)| map).collect();
+        let by_map = missions.by_map().map(|(map, mission)| (map, mission.clone()));
+        options.lobby.rooms.missions = by_map.collect();
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
