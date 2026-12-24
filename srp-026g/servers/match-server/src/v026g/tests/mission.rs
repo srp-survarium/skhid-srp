@@ -449,6 +449,7 @@ fn no_body_enters_before_its_life() {
 /// The profile of this place has a second kit alone, in which no life of a mission begins.
 fn without_first_kit(setup: &mut MatchSetup, place: usize) {
     let kits = &mut setup.players[place].profile.kits;
+    kits.truncate(1);
     kits.push(kits[0].clone());
     kits[0].state = KIT_NOT_LOADED;
 }
