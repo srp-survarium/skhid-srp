@@ -248,3 +248,130 @@ objective light order=1 count=3 counts=lamps {
     let rules = rules.replace("add lamps 1", "hint \"Light the lamps\"");
     assert_eq!(broken_with(facts, &rules, &files), [told]);
 }
+
+/// What is told of a stage with this one rule, without the path of its file. The rule begins in line 3.
+fn slips(rule: &str) -> Vec<String> {
+    let told = broken("", rule).into_iter();
+    let told = told.map(|told| {
+        let own = told.strip_prefix("first/stages/crossing.kdl:");
+        own.unwrap_or_else(|| panic!("{told}")).to_owned()
+    });
+    told.collect()
+}
+
+#[test]
+fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
+    const PLACE: &str = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    const SAID: &str =
+        "lines are said at one moment, for a rule takes no time: put them into do { }";
+    const WAITS: &str = "waits, and a rule takes no time: put the steps that take time into do { }";
+    let say = "say porter \"Yes, gladly.\"";
+    for (event, steps, told) in [
+        ("enter=bridge_end", "win", vec![]),
+        (
+            "enter=bridge_end",
+            "",
+            vec!["3: a rule with nothing in it".to_owned()],
+        ),
+        (
+            "enter=bridge_end again=5",
+            "hint \"Ring the bell.\"",
+            vec![],
+        ),
+        (
+            "entered again=5",
+            "hint \"Ring the bell.\"",
+            vec![
+                "3: again= on 'entered': a stage begins once and ends once at each visit"
+                    .to_owned(),
+            ],
+        ),
+        (
+            "enter=bridge_end",
+            "wait 5\nwin",
+            vec![format!("4: 'wait' {WAITS}")],
+        ),
+        (
+            "enter=bridge_end",
+            "if \"alive(watch) > 0\" {\nwait 5\n}",
+            vec![format!("5: 'wait' {WAITS}")],
+        ),
+        ("enter=bridge_end", "do {\nwait 5\n}", vec![]),
+        ("enter=bridge_end", say, vec![]),
+        (
+            "enter=bridge_end",
+            &format!("{say}\n{say}"),
+            vec![format!("3: 2 {SAID}")],
+        ),
+        (
+            "enter=bridge_end",
+            &format!("do {{\n{say}\n{say}\n}}"),
+            vec![],
+        ),
+        (
+            "enter=bridge_end",
+            &format!("if \"alive(watch) > 0\" {{\n{say}\n}}\nelse {{\n{say}\n}}"),
+            vec![],
+        ),
+        (
+            "enter=bridge_end",
+            &format!("{say}\nif \"alive(watch) > 0\" {{\n}}\nelse {{\n{say}\n{say}\n}}"),
+            vec![format!("3: 3 {SAID}")],
+        ),
+        (
+            "enter=bridge_end again=5",
+            "do {\nbring porter at=bridge\n}",
+            vec!["5: a rule that fires again may not hold 'bring'".to_owned()],
+        ),
+        ("enter=bridge_end", "bring porter at=bridge", vec![]),
+        (
+            "enter=bridge_end",
+            "win\nhint \"Ring the bell.\"\nhint \"Ring the bell.\"",
+            vec!["5: nothing may stand behind 'win': the mission is over".to_owned()],
+        ),
+        (
+            "enter=bridge_end",
+            "do {\nfail \"Too dark.\"\nwin\n}",
+            vec!["6: nothing may stand behind 'fail': the mission is over".to_owned()],
+        ),
+        (
+            "enter=bridge_end",
+            "if \"alive(watch) > 0\" {\n}\nhint \"Ring the bell.\"\nelse {\n}",
+            vec!["7: 'else' stands right behind an 'if'".to_owned()],
+        ),
+        (
+            "entered",
+            "checkpoint ford at=meadow_start\nhint \"Ring the bell.\"",
+            vec![],
+        ),
+        (
+            "entered",
+            "hint \"Ring the bell.\"\ncheckpoint ford at=meadow_start",
+            vec![format!("5: {PLACE}")],
+        ),
+        (
+            "enter=bridge_end",
+            "checkpoint ford at=meadow_start",
+            vec![format!("4: {PLACE}")],
+        ),
+        (
+            "entered",
+            "goto crossing",
+            vec!["4: the stage goes to itself as it begins: it would begin without end".to_owned()],
+        ),
+        ("enter=bridge_end", "goto crossing", vec![]),
+    ] {
+        let rule = format!("on {event} {{\n{steps}\n}}");
+        let rule = rule.replace("{\n\n}", "{\n}");
+        assert_eq!(slips(&rule), told, "{rule}");
+    }
+}
+
+#[test]
+fn a_side_track_has_no_checkpoint() {
+    let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
+    let files = [("first/tracks/side.kdl", track)];
+    let told = broken_with("", "on enter=bridge_end {\nwin\n}", &files);
+    let place = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    assert_eq!(told, [format!("first/tracks/side.kdl:4: {place}")]);
+}

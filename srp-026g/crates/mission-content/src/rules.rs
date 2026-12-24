@@ -1,10 +1,12 @@
 //! What the lists allow in every single line, and is a slip in the mission as a whole.
 
 mod facts;
+mod rule;
 #[cfg(test)]
 mod tests;
 
 pub use facts::FactMisuse;
+pub use rule::RuleSlip;
 
 use std::fmt;
 
@@ -18,11 +20,13 @@ use crate::lists::Kind;
 pub enum Breach {
     Settled(Settled),
     Fact(FactMisuse),
+    Rule(RuleSlip),
 }
 
 /// Every breach in the mission's own files, in the order of the files and their lines.
 pub(crate) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
+    faults.extend(rule::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let settled = Settled::of(text, &written, sources.seen_from(file), sources.head());
@@ -51,6 +55,7 @@ impl fmt::Display for Breach {
         match self {
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
+            Breach::Rule(slip) => slip.fmt(f),
         }
     }
 }
