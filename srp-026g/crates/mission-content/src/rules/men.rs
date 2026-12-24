@@ -134,6 +134,7 @@ fn sides(sources: &Sources) -> Option<Cast> {
         sides,
         relations: relations.collect(),
         groups: BTreeMap::new(),
+        roll_calls: Vec::new(),
     })
 }
 
