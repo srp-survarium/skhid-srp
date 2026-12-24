@@ -10,6 +10,8 @@ use super::*;
 
 use crate::v026g::bots::path;
 use crate::v026g::bots::plays::{Go, Intent, Pace};
+use crate::v026g::bots::side::Scope;
+use crate::v026g::bots::side_states::ScopeBots;
 use crate::v026g::bots::view::Clock;
 
 /// What a walk came to.
@@ -83,7 +85,8 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
             next_commander += commander_ms;
             let (level, mode) = (bots.level, bots.rules.mode());
             let grid = &world.grid;
-            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, Side::FIRST, grid, &commander_tuning, level, mode, clock, &[], &mut notes);
+            let mut team_bots = ScopeBots::of(Scope::FIRST, &mut bots.bots);
+            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut team_bots, grid, &commander_tuning, level, mode, clock, &[], &mut notes);
         }
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,

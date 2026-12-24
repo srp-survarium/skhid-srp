@@ -8,7 +8,6 @@ package survarium.mission
    public class MissionCaption extends Sprite
    {
       private static const WORDS_SIZE:Number = 33;
-      private static const NAME_SIZE:Number = 23;
       // The name's field reaches so far into the words' (their margins).
       private static const OVERLAP:Number = 5;
 
@@ -25,7 +24,7 @@ package survarium.mission
       private static const GROUND_ALPHA:Number = 0.72;
 
       private var _ground:MissionShade = new MissionShade();
-      private var _name:TextField;
+      private var _speaker:MissionSpeaker;
       private var _words:TextField;
       private var _span:MissionSpan = MissionSpan.OVER;
       // How strongly it shows now: written again only when that changes.
@@ -36,18 +35,19 @@ package survarium.mission
 
       public function MissionCaption(letters:MissionLetters)
       {
-         _name = letters.field(NAME_SIZE,MissionLetters.GREY);
+         _speaker = new MissionSpeaker(letters);
          _words = letters.field(WORDS_SIZE,MissionLetters.WHITE);
          _ground.alpha = GROUND_ALPHA;
          visible = false;
          addChild(_ground);
-         addChild(_name);
+         addChild(_speaker);
          addChild(_words);
       }
 
-      public function say(name:String, words:String, ms:int, now:int) : void
+      // `way`: how his words reach the player (MissionSpeaker.WAYS).
+      public function say(name:String, way:String, words:String, ms:int, now:int) : void
       {
-         _name.text = name;
+         _speaker.show(name,way);
          _words.text = words;
          _span = new MissionSpan(now + ms);
          lay();
@@ -91,10 +91,10 @@ package survarium.mission
          MissionLetters.balance(_words);
          MissionLetters.centre(_words,_screenWidth / 2);
          _words.y = Math.round(foot - _words.height);
-         MissionLetters.centre(_name,_screenWidth / 2);
-         _name.y = Math.round(_words.y - _name.height + OVERLAP);
-         _ground.cover((_screenWidth - _words.textWidth) / 2 - GROUND_SIDE,_name.y - GROUND_ABOVE,
-            _words.textWidth + 2 * GROUND_SIDE,foot - _name.y + GROUND_ABOVE + GROUND_BELOW);
+         _speaker.x = Math.round(_screenWidth / 2);
+         _speaker.y = Math.round(_words.y - _speaker.lineHeight + OVERLAP);
+         _ground.cover((_screenWidth - _words.textWidth) / 2 - GROUND_SIDE,_speaker.y - GROUND_ABOVE,
+            _words.textWidth + 2 * GROUND_SIDE,foot - _speaker.y + GROUND_ABOVE + GROUND_BELOW);
       }
    }
 }

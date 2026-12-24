@@ -4427,6 +4427,13 @@ st_srp_hud_black_market_faction	Crno tržište
 st_srp_hud_blackout_intro	Zamračenje: donesite baterije do uređaja svoje ekipe. Sučelje i pokazatelji pogodaka skriveni su radi uranjanja u igru. Držite Tab za streljivo, zdravlje, razgovor i odabir opreme nakon smrti.
 st_srp_hud_blackout_start	Zamračenje\nDonesite baterije do uređaja svoje ekipe.\nSučelje i pokazatelji pogodaka su skriveni. Držite Tab za pregled streljiva i zdravlja.
 st_srp_hud_border_faction	Doseljenici s ruba
+st_srp_hud_brief_pay	Plaća
+st_srp_hud_brief_pay_value	%1$s srebra na kraju
+st_srp_hud_brief_time	Vrijeme
+st_srp_hud_brief_time_value	do %1$s min
+st_srp_hud_brief_where	Gdje
+st_srp_hud_brief_who	Tko
+st_srp_hud_by_radio	radiovezom
 st_srp_hud_catch_artifact_start	Svatko za sebe: Uhvati artefakt\nPronađite artefakt i zadržite ga: pobjeđuje onaj tko ga prvi zadrži ukupno 3 minute!
 st_srp_hud_faction_wars_attack	Napad
 st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesite baterije do uređaja svoje ekipe.\nPrepoznajte suigrače po odorama. Nema oznaka suigrača.
@@ -4470,8 +4477,14 @@ st_srp_hud_perf_limit_vsync	Ograničava: vertikalna sinkronizacija
 st_srp_hud_perf_memory	Video memorija: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Najgore u %3$s s: %1$s FPS, sličica %2$s ms
+st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Vojska preporoda
 st_srp_hud_scavengers_faction	Skupljači
+st_srp_hud_talk_choose	odaberi
+st_srp_hud_talk_move	red
+st_srp_hud_talk_next	dalje
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	kotačić
 st_srp_hud_unmute	Uključi razgovor
 st_srp_hud_unmuted	Razgovor je uključen
 st_srp_hud_voice_mute	Utišaj glas

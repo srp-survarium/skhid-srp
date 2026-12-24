@@ -8,7 +8,7 @@ use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundC
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
-use super::super::side::{Side, Team};
+use super::super::side::{Scope, Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -202,6 +202,11 @@ pub(crate) fn close_fix_contact(
 }
 
 impl PlaceView {
+    /// Whom the one here shares what it knows with.
+    pub(crate) fn scope(&self) -> Scope {
+        Scope::Side(self.side)
+    }
+
     pub(crate) fn crouched(&self) -> bool {
         self.keys & key::CROUCH != 0
     }
@@ -520,13 +525,23 @@ impl MatchView {
         self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
-    /// The living players of `side` ([`Self::enemies_of`]: not of it).
-    pub(crate) fn team(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+    /// The living bodies of `side`: whom its bots' shots and grenades must miss, and who stands in their way. Not whom a play counts on:
+    /// [`Self::mates_of`].
+    pub(crate) fn bodies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && p.side == side)
     }
 
+    /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must
+    /// miss: [`Self::bodies_of`].
+    pub(crate) fn mates_of(&self, scope: Scope) -> impl Iterator<Item = &PlaceView> {
+        self.places
+            .iter()
+            .filter(move |p| p.present && p.alive && p.scope() == scope)
+    }
+
+    /// The living enemies of `side`.
     pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
