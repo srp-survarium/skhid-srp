@@ -78,6 +78,7 @@ forms! {
         Open = "open", Shut = "shut", Lock = "lock", Unlock = "unlock", Music = "music",
         MusicOff = "music-off", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
         Ask = "ask", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
+        Treat = "treat",
     }
 
     /// What a group or a character does instead of its daily life.
