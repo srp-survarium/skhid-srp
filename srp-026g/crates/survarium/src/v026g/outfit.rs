@@ -6,7 +6,7 @@ use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
 use super::loadouts::{
     self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
-    BotPocketKit, BotRole, BotTier, Loadout, RusherKits,
+    BotPocketKit, BotRole, BotTier, Loadout, RusherKit, RusherKits,
 };
 use super::match_msgs::static_info::MatchProfile;
 use super::skills::MODIFIERS;
@@ -49,7 +49,11 @@ impl Outfit {
         rushers: RusherKits,
     ) -> MatchProfile {
         let tier = self.tier.in_match_of(tier);
-        let equipment = BotEquipment::of(tier, rushers);
+        let mut equipment = BotEquipment::of(tier, rushers);
+        // A calm man of a mission has no pose for a pistol yet, so he takes the rusher's old gun instead.
+        if equipment.rusher == RusherKit::Pistol {
+            equipment.rusher = RusherKit::Control;
+        }
         let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
         // Whoever would be too heavy to run wears a lighter vest.
         let mut lighter = [Vest::Medium, Vest::Light].into_iter();
@@ -193,6 +197,19 @@ mod tests {
         let mid = of_the_match.worn_by_scar(BotTier::Mid);
         for tier in BotTier::ALL {
             assert_eq!(one_tier.worn_by_scar(tier), mid, "{tier}");
+        }
+    }
+
+    #[test]
+    fn nobody_has_a_pistol_for_a_gun_whatever_the_rusher_of_the_bots_wears() {
+        let pistol = RusherKits::both(RusherKit::Pistol);
+        for tier in [BotTier::Mid, BotTier::High] {
+            assert_eq!(BotEquipment::of(tier, pistol).rusher, RusherKit::Pistol, "{tier}");
+        }
+        for (role, tier) in roles_and_tiers() {
+            let man = |rushers| with_own(role, &[]).profile("Scar", 1, tier, rushers);
+            let old = man(RusherKits::both(RusherKit::Control));
+            assert_eq!(held(&man(pistol), GUN), held(&old, GUN), "{role} {tier}");
         }
     }
 
