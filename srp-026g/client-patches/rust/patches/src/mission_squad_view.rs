@@ -18,7 +18,7 @@ use crate::vostok::{Action, ActionMask, Context, Flow, GameCell, GameWorldUi, In
 /// How long the key is held before he gives up.
 const GIVE_UP_MS: u32 = 1000;
 
-static CAMERA: OutsideCamera = OutsideCamera::NEW;
+static CAMERA: OutsideCamera = OutsideCamera::unused();
 // Whether a mate is clear of the map is asked within this distance alone; farther a help would stop without a word.
 const _: () = assert!(REACH_M <= REACH_OF_CLEAR_M);
 /// Since when he who lies holds the key.

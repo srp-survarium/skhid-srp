@@ -15,7 +15,10 @@ use srp_validate::{Place, Team};
 pub struct OutsideCamera(GameCell<Camera>);
 
 impl OutsideCamera {
-    pub const NEW: OutsideCamera = OutsideCamera(GameCell::new(Camera::Native));
+    /// Nobody is shown so yet.
+    pub const fn unused() -> OutsideCamera {
+        OutsideCamera(GameCell::new(Camera::Native))
+    }
 
     /// A match's options are read: whatever was taken is over with the match before. The game world is the same object
     /// in every match, so nothing else would say that this one's opening view is not the rule's.
