@@ -1016,7 +1016,7 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     bench.assert_no_faults();
 }
 
-/// From the bridge to the log, once the player comes to the bridge.
+/// From the bridge to the room, once the player comes to the bridge.
 #[test]
 fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() {
     let who = || Who::Character(name("weaver"));
