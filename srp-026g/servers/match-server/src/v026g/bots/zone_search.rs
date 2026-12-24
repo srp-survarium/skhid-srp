@@ -276,7 +276,7 @@ fn searched_entry(
 
 /// [`cheapest_entry_on`]'s search itself, whatever the goal: an [`EntrySearch`] run to its end at once.
 fn searched_entry_on(tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: impl Fn(NodeId) -> f32) -> Option<Vec<NodeId>> {
-    let mut search = EntrySearch::sources(tactics, steps);
+    let mut search = EntrySearch::whatever_the_goal();
     match search.run(tactics, steps, damage_per_s, &mut PopBudget::Unbounded) {
         EntryStep::Done(way) => way,
         EntryStep::Pending => unreachable!("an unbounded search ends"),
@@ -292,6 +292,11 @@ pub(super) enum PopBudget {
 }
 
 impl PopBudget {
+    /// Whether no pop is left.
+    pub(super) fn is_spent(self) -> bool {
+        self == Self::Left(0)
+    }
+
     /// One pop taken, if one is left.
     pub(super) fn take(&mut self) -> bool {
         match self {
@@ -313,7 +318,7 @@ pub(super) enum EntryStep {
     Pending,
 }
 
-/// [entry slices] [`cheapest_entry_on`]'s search kept between runs: [`Self::begin`] lays its sources, and each [`Self::run`]
+/// [entry slices] [`cheapest_entry_on`]'s search kept between runs: the first [`Self::run`] that has a pop lays its sources, and each
 /// pops floors until the goal, the heap's end or the budget's end, stepping by the search's [`EntrySteps`]. The pops are the
 /// whole search's, in its order, whatever the slices, so a search run in slices gives the same way as one run at once, floor
 /// for floor, while the zones stay what they were (the steps' keeper's bound, as for the steps).
@@ -324,6 +329,9 @@ pub(super) struct EntrySearch {
 enum SearchState {
     /// The goal is not a floor the search walks onto: no way ([`cheapest_entry_on`]'s first test).
     NoWay,
+    /// Its sources are not laid yet: that looks over the whole box, which takes some milliseconds whatever the budget. Of a dozen searches
+    /// asked for at once, one to each stand of a thing in a zone, each lays its own in its turn.
+    Asked,
     Running(Box<Running>),
 }
 
@@ -336,20 +344,11 @@ struct Running {
     heap: BinaryHeap<(Reverse<u32>, NodeId)>,
 }
 
-impl EntrySearch {
-    /// [`cheapest_entry_on`]'s search over `steps`: no way at once where the goal is not a floor it walks onto, else its
-    /// sources laid.
-    pub(super) fn begin(tactics: &Tactics, steps: &mut EntrySteps) -> Self {
-        if !entry_walkable(tactics, steps.goal, steps.side) {
-            return Self { state: SearchState::NoWay };
-        }
-        Self::sources(tactics, steps)
-    }
-
-    /// The search with its sources laid at price 0, whatever the goal.
-    fn sources(tactics: &Tactics, steps: &mut EntrySteps) -> Self {
+impl Running {
+    /// The search over `steps` with its sources laid at price 0.
+    fn from_sources(tactics: &Tactics, steps: &mut EntrySteps) -> Self {
         let floors = tactics.world.grid.len();
-        let mut running = Running {
+        let mut running = Self {
             price: ByFloor::new(floors),
             prev: ByFloor::new(floors),
             stepped_onto: ByFloor::new(floors),
@@ -359,12 +358,34 @@ impl EntrySearch {
             running.price.set(node, 0.0);
             running.heap.push((Reverse(0.0f32.to_bits()), node));
         }
-        Self { state: SearchState::Running(Box::new(running)) }
+        running
+    }
+}
+
+impl EntrySearch {
+    /// [`cheapest_entry_on`]'s search to `goal` for side `side`: no way at once where that is not a floor it walks onto.
+    pub(super) fn asked(tactics: &Tactics, goal: NodeId, side: Option<i32>) -> Self {
+        if entry_walkable(tactics, goal, side) { Self::whatever_the_goal() } else { Self { state: SearchState::NoWay } }
+    }
+
+    fn whatever_the_goal() -> Self {
+        Self { state: SearchState::Asked }
+    }
+
+    /// Whether a run would bring nothing: it answers only by its pops, and none is left.
+    pub(super) fn waits_for(&self, budget: PopBudget) -> bool {
+        budget.is_spent() && !matches!(self.state, SearchState::NoWay)
     }
 
     /// Pops floors while `budget` lasts, by `steps` (the search's: the same spawn, goal, side and box), each floor stepped onto
     /// priced at `damage_per_s` (the same at every run of one search): the way, none, or not yet.
     pub(super) fn run(&mut self, tactics: &Tactics, steps: &mut EntrySteps, damage_per_s: impl Fn(NodeId) -> f32, budget: &mut PopBudget) -> EntryStep {
+        if self.waits_for(*budget) {
+            return EntryStep::Pending;
+        }
+        if let SearchState::Asked = self.state {
+            self.state = SearchState::Running(Box::new(Running::from_sources(tactics, steps)));
+        }
         let SearchState::Running(running) = &mut self.state else {
             return EntryStep::Done(None);
         };
@@ -625,7 +646,7 @@ mod tests {
         let mut steps = EntrySteps::new(spawn, goal, Some(0), 20.0);
         let in_zone = (0..grid.len() as NodeId).filter(|&node| !tactics.hazards.hazard_free(node)).count();
         let mut budget = PopBudget::Left(4 * (in_zone + steps.sources(&tactics).len()) as u64);
-        let ended = EntrySearch::begin(&tactics, &mut steps).run(&tactics, &mut steps, price, &mut budget);
+        let ended = EntrySearch::asked(&tactics, goal, Some(0)).run(&tactics, &mut steps, price, &mut budget);
         assert!(matches!(ended, EntryStep::Done(Some(_))), "{in_zone} floors in the zone, and more looked at than four times them and the rim");
     }
 
