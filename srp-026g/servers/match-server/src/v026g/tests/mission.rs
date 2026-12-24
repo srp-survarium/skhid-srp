@@ -1013,7 +1013,7 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     let [x, y, z] = far;
     show(&mut bench, weaver.into(), Some([x, y, z + 1.4]));
     bench.run(5_000);
-    bench.clients[0].input(0, key::USE);
+    uses_what_he_looks_at(&mut bench.clients[0]);
     bench.run(1_000);
     assert!(!walks_when_shown_at(&mut bench, weaver, at_his_post));
     bench.assert_no_faults();
