@@ -160,6 +160,7 @@ def run_checks(original):
         Path(base.late_join_bin()).read_bytes(),
     )
     r = HardRun(built)
+    emits = r.read(laid.EMIT, 3)                    # which a gun that is loaded here has do nothing (gun_user)
     out = []
 
     # 1. Register all 4 mechanism weapons + 1 stock weapon
@@ -218,6 +219,7 @@ def run_checks(original):
     r.emu.mem_write(ENTRY_HELSING, struct.pack("<H", 4512))  # Helsing dict_id
     r.word(W_TIKHAR, laid.WEAPON_VTABLE)
     r.emu.mem_write(sights.PLAYER + 0x33C, b"\0")  # a dead user: no animations are asked for a stance
+    r.emu.mem_write(laid.EMIT, emits)
     shot = laid.Laid(r.emu, SHOT)
     r.word(shot.manager + 0x90, 0)  # no engine: nothing of it is drawn
     bullet = shot.emitted(W_TIKHAR, (100.0, 0.0, 0.0), hide.STACK + 0x9000)
