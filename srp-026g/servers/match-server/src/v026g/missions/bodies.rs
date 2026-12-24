@@ -142,9 +142,9 @@ mod tests {
             .collect()
     }
 
-    /// The kept mission in play, whose one entry is the log, now 35 m from the bridge. Its people are the baker (0), whom the story brings, three
-    /// villagers of a patrol that begins at the bridge and whose gap is 3 to 6 m (1 to 3), and the weaver (4), who stands
-    /// on the bridge and whom the games show far from it.
+    /// The kept mission in play, whose one entry is the log, now 35 m from the bridge. Its people are the baker (0), whom
+    /// the story brings, three villagers of a patrol that begins at the bridge and whose gap is 3 to 6 m (1 to 3), and the
+    /// weaver (4), who stands on the bridge and whom the games show far from it.
     struct Play {
         mission: Drawn,
         bodies: Bodies,
