@@ -3,7 +3,7 @@
 //!
 //! **State, not a backlog.** A panel says its player's language when it is empty: at the start, after its game came back,
 //! or after it has missed lines. It gets what it should show at that moment and nothing older: the goal, the time, what
-//! its player can use where he looks, and the words that somebody is just saying.
+//! its player can use where he looks, and the hint and the words that are just being given.
 //!
 //! A line is `<kind> <field> <field>...|<text>` ([`line`]).
 
@@ -57,6 +57,7 @@ pub struct Told {
 pub struct Teller {
     /// Only a panel that has said its language is told anything.
     panels: BTreeMap<usize, Panel>,
+    hint: Option<Hint>,
     caption: Option<Caption>,
 }
 
@@ -64,6 +65,12 @@ pub struct Teller {
 struct Panel {
     goal: String,
     prompt: String,
+}
+
+/// The hint that was given last.
+struct Hint {
+    text: String,
+    until: Duration,
 }
 
 /// What somebody is just saying.
@@ -82,7 +89,8 @@ impl Teller {
         let goal = goal_line(moment);
         let prompt = prompt_line(from, moment);
         let lines = [goal.clone(), time_line(moment), prompt.clone()];
-        let lines = lines.into_iter().chain(self.caption_line(from, moment));
+        let lines = lines.into_iter().chain(self.hint_line(moment));
+        let lines = lines.chain(self.caption_line(from, moment));
         self.panels.insert(from, Panel { goal, prompt });
         lines.map(|line| Told { to: from, line }).collect()
     }
@@ -98,10 +106,9 @@ impl Teller {
         for deed in deeds {
             match deed {
                 Deed::Hint(text) => {
-                    let text = filled(text, moment);
-                    let seconds = reading_time(&text);
-                    let line = Line::Hint { seconds, text }.to_string();
-                    told.extend(self.to_each(|_| Some(line.clone())));
+                    self.hints(text, moment);
+                    let line = self.hint_line(moment);
+                    told.extend(self.to_each(|_| line.clone()));
                 }
                 Deed::Say { speaker, line } => {
                     self.speaks(speaker, line, moment);
@@ -131,6 +138,26 @@ impl Teller {
             }
         }
         told
+    }
+
+    fn hints(&mut self, hint: &Text, moment: Moment) {
+        let text = filled(hint, moment);
+        let until = moment.run.state().time + Duration::from_secs(reading_time(&text));
+        self.hint = Some(Hint { text, until });
+    }
+
+    /// The hint for as long as it can still be read; None once that time is over.
+    fn hint_line(&self, moment: Moment) -> Option<String> {
+        let hint = self.hint.as_ref()?;
+        let left = hint.until.saturating_sub(moment.run.state().time);
+        if left.is_zero() {
+            return None;
+        }
+        let line = Line::Hint {
+            seconds: whole_seconds(left),
+            text: hint.text.clone(),
+        };
+        Some(line.to_string())
     }
 
     fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {

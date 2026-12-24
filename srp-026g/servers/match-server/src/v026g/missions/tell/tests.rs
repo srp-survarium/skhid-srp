@@ -235,6 +235,28 @@ fn a_prompt_stands_while_the_player_can_use_what_he_looks_at() {
     assert_eq!(show.lines(), "  7.0 U - -|\n");
 }
 
+/// The first stage hints as it begins, before any panel has said its language.
+#[test]
+fn a_hint_that_was_given_before_a_panel_spoke_is_told_to_it() {
+    let ring = "
+    on entered {
+        hint \"The bell hangs at the bridge.\"
+    }
+    on enter=orchard {
+        win
+    }";
+    let mut show = Show::of(Play::of(&Bell {
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    }));
+    show.wait_until(1);
+    show.hears(3, "L en");
+    assert!(show.lines().contains("H 2|The bell hangs at the bridge."));
+    show.wait_until(5);
+    show.hears(3, "L en");
+    assert!(!show.lines().contains("H "), "its time is over");
+}
+
 #[test]
 fn a_game_that_comes_back_gets_the_goal_and_the_rest_of_what_is_being_said() {
     let mut show = says(
@@ -250,6 +272,7 @@ fn a_game_that_comes_back_gets_the_goal_and_the_rest_of_what_is_being_said() {
     let told = "  4.5 G 0 - -|
   4.5 N 596 r|
   4.5 U - -|
+  4.5 H 1|The bell hangs at the bridge.
   4.5 S 2 loner r|Villager|Come here, all of you, and mind the rope.
 ";
     assert_eq!(show.lines(), told);
