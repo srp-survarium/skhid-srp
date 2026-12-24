@@ -14,8 +14,9 @@ and the statistics' serialize (0x2F5AC0) and deserialize (0x2F5BE0), whole.
 
 1. A game that was there and one that loaded the match while the place was
    out have the same of the place after its entry: the kit it was in, its
-   items' amounts and wear, the fields a gun keeps, its record, and the next
-   world. In the original they differ.
+   items' amounts and wear, the fields a gun keeps, a Metro gun's pressure
+   and heat (patch 420), the grenade slot, its record, and the next world. In
+   the original they differ.
 2. It is given back before any rule hears of the entry, whatever the game
    had of the place meanwhile, to that place alone; the note is gone then.
 3. A rollback to a world of before the entry, or of before the leave, plays
@@ -30,7 +31,8 @@ import struct
 import sys
 
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESP
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI,
+                               UC_X86_REG_ESP)
 
 import check_weapon_stats_026g as stats
 import patch_026g as base
@@ -38,13 +40,20 @@ import patch_026g as base
 ENTERED, LEFT = 0x2D1EF0, 0x2D2040       # stdcall (core, place, time), ret 0Ch
 EVENT_NODE = 0x2D4350                    # the input events' pool: a node in eax; ret
 WEAPON_VTABLE = 0xA04174
+# patch 420's Metro guns: weapon_core's constructor's entry, the serialize's and deserialize's points, a config's look-ups
+GUN_MADE, GUN_MADE_AFTER = 0x2DF0D0, 0x2DF0D5
+GUN_SAVE, GUN_SAVE_AFTER = 0x2E3209, 0x2E3210
+GUN_LOAD, GUN_LOAD_AFTER = 0x2E3594, 0x2E359B
+CONFIG_CHILD, CONFIG_HAS = 0x0F6B10, 0x0F6C00    # EAX the node, the name in EDI / in ESI; ret
+CLOCKWORK, WOUND = 3, bytes([204, 0, 0])         # the Gatling's kind; its spring wound, no spin, no heat
 CORE, COUNT, KITS = stats.CORE, stats.COUNT, stats.KITS
 MORE, MORE_SIZE = 0x31000000, 0x200000
 PROFILES = MORE                          # 5000h a place
 GUNS = MORE + 0x100000                   # 800h a gun: two a kit
 RULES, RULE, RULE_VTABLE = MORE + 0x1F0000, MORE + 0x1F0100, MORE + 0x1F0200
 TOLD_ENTERED, TOLD_LEFT = MORE + 0x1F1000, MORE + 0x1F1010     # the rule's slots +20h and +24h
-EVENT_NODES = MORE + 0x1F2000
+EVENT_NODES, CONFIG = MORE + 0x1F2000, MORE + 0x1F0800
+GRENADE_SLOT, NO_GRENADE = 0x17C, 0x17   # the inventory's chosen grenade set's slot, and of none
 ITEM_COUNT, ITEMS, ITEM_SIZE, AMOUNT = 0x1564, 0x1568, 0xB4, 8
 SLOTS = (7, 10)
 # Patch 10's fields and m_last_tick_time_in_ms: what a gun keeps through its player's lives
@@ -95,7 +104,44 @@ class Game(stats.Run):
                     for offset, value in FRESH.items():
                         self.emu.mem_write(gun + offset, value)
                     self.word(self.read(player + 0x10C) + 0x10C + 4 * slot, gun + 0x10)
+                self.word(self.read(player + 0x10C) + GRENADE_SLOT, NO_GRENADE)
         self.word(CORE + 0x18FD8, (1 << COUNT) - 1)
+        # a weapon config {parameters: {mechanism_kind: 3}}: the root, its table, the number
+        for index, (value, kind) in enumerate(((0, 3), (0, 3), (CLOCKWORK, 1))):
+            self.emu.mem_write(CONFIG + 0x20 * index, struct.pack("<I16xHH", value, kind, 0))
+        self.children = {(CONFIG, b"parameters"): CONFIG + 0x20, (CONFIG + 0x20, b"mechanism_kind"): CONFIG + 0x40}
+        for at in (CONFIG_CHILD, CONFIG_HAS):
+            self.emu.hook_add(UC_HOOK_CODE, self.config, begin=at, end=at)
+
+    def config(self, emu, address, *_):
+        name = self.text(emu.reg_read(UC_X86_REG_EDI if address == CONFIG_CHILD else UC_X86_REG_ESI))
+        child = self.children.get((emu.reg_read(UC_X86_REG_EAX), name), 0)
+        emu.reg_write(UC_X86_REG_EAX, child if address == CONFIG_CHILD else int(child != 0))
+        self.ret(emu)
+
+    def metro(self, gun):
+        """The gun is a Clockwork Gatling: the game's constructor is entered with its config."""
+        self.call(GUN_MADE, {}, stop=GUN_MADE_AFTER, pushed=None, frame={4: struct.pack("<III", gun, CONFIG, 0)})
+
+    def spring(self, gun, value=None):
+        """Its pressure, spin and heat, as a world has them; `value` loaded first."""
+        if value is not None:
+            self.emu.mem_write(stats.STREAM, value)
+            for offset, word in ((0, stats.STREAM), (4, stats.STREAM), (8, len(value))):
+                self.word(stats.READER + offset, word)
+            self.call(GUN_LOAD, {UC_X86_REG_EDI: gun, UC_X86_REG_EBX: stats.READER}, stop=GUN_LOAD_AFTER, pushed=None, frame={})
+            self.emu.mem_write(stats.STREAM, bytes(len(value)))
+            self.emu.mem_write(stats.READER, bytes(12))
+        self.written = bytearray()
+        self.call(GUN_SAVE, {UC_X86_REG_EBX: gun, UC_X86_REG_ESI: stats.WRITER}, stop=GUN_SAVE_AFTER, pushed=None, frame={})
+        return bytes(self.written)
+
+    def grenades(self, place, slot=None):
+        """The grenade slots of the place's kits; `slot` put into each first."""
+        at = [self.read(self.read(stats.PLACES + 0x30 * place + 4 * kit) + 0x10C) + GRENADE_SLOT for kit in range(KITS)]
+        for each in at if slot is not None else ():
+            self.word(each, slot)
+        return [self.read(each) for each in at]
 
     def gun(self, place, kit, number):
         return GUNS + 0x800 * (2 * (KITS * place + kit) + number)
@@ -204,11 +250,16 @@ def main():
         for index, value in used.items():
             there.amount(4, index, value)
         there.use(4, 1)
+        there.grenades(4, 5)
+        spring = there.gun(4, 1, 0)
+        there.metro(spring)
+        assert there.spring(spring, bytes([90, 60, 33])) == (bytes([90, 60, 33]) if same else b"")
         before = there.serialize()
         there.leave(4, rest=rest)
         away = there.serialize()
         newcomer = Game(data)
         newcomer.construct()
+        newcomer.metro(spring)
         newcomer.load(away)
         newcomer.word(CORE + 0x18FD8, there.read(CORE + 0x18FD8))
         for game in (there, newcomer):
@@ -216,14 +267,17 @@ def main():
         assert there.amounts(4) == left and (newcomer.amounts(4) == left) == same
         assert (there.guns(4) == newcomer.guns(4)) == same and there.worn(4) == 1 and newcomer.worn(4) == int(same)
         assert there.serialize() == newcomer.serialize()
+        assert (there.grenades(4) == newcomer.grenades(4)) == same and newcomer.grenades(4) == [NO_GRENADE] * 3
         if same:
+            assert there.spring(spring) == newcomer.spring(spring) == WOUND
             assert notes(before, native) == b"" == notes(there.serialize(), native)
             assert notes(away, native) == note(4, NONE, left)
             assert there.guns(4) == [list(FRESH.values())] * 6
             for game in (there, newcomer):
                 assert game.at_entry == (1, left, there.guns(4)), "given back before the rules hear of the entry"
-    print("ok a place comes back in the same kit with the same amounts, wear and guns to a game that was there and to one "
-          "that loaded while it was out; in the original the second has it as new")
+    print("ok a place comes back in the same kit with the same amounts, wear, guns (a Gatling's spring and heat too) and no "
+          "grenade chosen to a game that was there and to one that loaded while it was out; in the original the second has "
+          "it as new")
 
     # Whatever a game has of the place meanwhile (a rollback past the leave leaves an earlier state): the note.
     there = Game(built)

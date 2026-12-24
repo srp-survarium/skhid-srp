@@ -7077,7 +7077,11 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **When it is given back.** `on_player_entered_match` 0x2D1EF0 sets the bit at 0x2D1FE8 (`world_core.place_entered`),
   before any rule hears of the entry; the tick's spawn comes after the events. There the place is put in the note's
   kit, its values are written into the profile's items and its record becomes the place's; each gun of the place's kits gets the fields of patch
-  10 (`KIT_STATE_FIELDS` and +5A4h) as at a spawn into another kit. The note is gone then.
+  10 (`KIT_STATE_FIELDS` and +5A4h) as at a spawn into another kit, and a Metro gun its first pressure and no heat
+  (patch 420), as a picked one. The note is gone then.
+- **The grenade slot.** The grenade key's press puts the set's slot into the inventory (+17Ch, 0x309DEE), its release
+  (0x309DFD) and a death (0x2FCA50) put 17h back; a removal does neither, nor does the spawn. A player who went with
+  the key held would come back throwing in the games that had been there alone: at the entry it is 17h in each kit.
 - **Why a note, and not the profile in each world.** A world of a place that is out would have to be read back into a
   profile whose own game may be past the leave or before it. A rollback past a leave leaves the profile as the load
   found it, for the native reader touches the places of the world alone. The note is taken where every game has the
@@ -7087,7 +7091,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
   length is their own. So a rollback, a resync and a late joiner have the notes as every game does. The one definition
   of the layout is `crates/srp-validate/src/world/departed.rs`, for the game's table and for the server's check.
 - **A match recorded before the patch plays as it did.** A game that loads a world without the block notes nothing,
-  gives nothing back, starts no gun anew and writes no block, until the next match. `simulation_changes.tsv` has no
+  gives nothing back, starts no gun anew and writes no block, until the next match. (A replay begins without a world:
+  until its first key frame, some 10 s, the notes are on. Only a leave and a return both in that time would meet it.) `simulation_changes.tsv` has no
   row. Games with and without the patch cannot be in one match: their worlds differ from the start; a release's server
   asks for its own revision.
 - **Why the kit in use too.** The spawn (0x316DA0) is a change from it to the next one: patch 10 starts the guns anew

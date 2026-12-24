@@ -1027,15 +1027,18 @@ unsafe fn new_life(w: raw::Weapon) {
     }
 }
 
-/// The kit's two guns as a new life leaves them ([`new_life`]).
+/// The kit's two guns as a new life leaves them, and as a fresh pick is
+/// ([`new_life`], and a Metro gun's pressure and heat).
 ///
 /// # Safety
 /// `inventory` is live, its guns in no use (their player out of the world).
-pub(super) unsafe fn renew_guns(inventory: raw::Inventory) {
+pub(super) unsafe fn renew_guns(thread: &Thread, inventory: raw::Inventory) {
     for slot in [WeaponSlot::First, WeaponSlot::Second] {
         unsafe {
             if let Some(gun) = weapon_in(inventory, slot) {
-                new_life(gun.weapon());
+                let w = gun.weapon();
+                new_life(w);
+                super::mechanism::reset_weapon(thread, w.address(), None);
             }
         }
     }

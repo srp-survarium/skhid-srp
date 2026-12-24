@@ -15,11 +15,12 @@
 //! - Where the place is put in again, its note is given back, in every game,
 //!   before the tick's spawn. What a game had of the place meanwhile does
 //!   not matter: not the newcomer's nothing, nor what a rollback past the
-//!   leave left behind. Its kits' guns start anew, as at a change of kit.
+//!   leave left behind. Its kits start anew: their guns as at a change of kit,
+//!   no grenade chosen.
 //!
 //! A game that loaded a world without the notes (one recorded before this
-//! patch) notes nothing and gives nothing back: such a match plays as it was
-//! recorded.
+//! patch) notes nothing from there on and gives nothing back: such a match
+//! plays as it was recorded.
 
 #![forbid(unsafe_code)]
 
@@ -119,7 +120,7 @@ fn give_back(ctx: &Context<'_>, turn: &Turn<'_>, kept: &Kept) {
                     Text(if kit { "its profile has other items" } else { "it has no such kit" })]);
     }
     weapon_pickup::set_kept_record(ctx.thread(), turn.world(), turn.place(), kept.record());
-    turn.renew_guns();
+    turn.renew_kits();
 }
 
 /// The statistics' constructor: a match begins.

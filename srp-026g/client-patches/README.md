@@ -11056,7 +11056,7 @@ place out of its world (`world_core.place_left`, 0x2D214E) and puts it in
 (`world_core.place_entered`, 0x2D1FE8). At the leave, with the player's removal
 done, every game notes the kit the place was in, its items' amounts and wear and its
 open drop. At the entry it gives the note back, before the rules and the tick's spawn, and the
-guns of the place's kits start anew as at a change of kit. The notes are the last
+place's kits start anew: their guns as at a change of kit, no grenade chosen. The notes are the last
 block of a world's statistics, after patch 165's (order 1 at its save, before it
 at its load), so a rollback, a resync and a late joiner have them.
 

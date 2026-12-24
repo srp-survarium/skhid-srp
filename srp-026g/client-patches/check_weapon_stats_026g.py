@@ -218,10 +218,10 @@ class Run(hide.Run):
         else:
             for offset, value in frame.items():
                 self.emu.mem_write(sp + offset, value)
-            after = sp - pushed
+            after = sp - (pushed or 0)
         registers, sp_after = self.run(start, (stop,), sp, {**hide.GAME, **regs})
         assert self.stopped == stop, hex(self.stopped or 0)
-        assert sp_after == after, (hex(sp_after), hex(after))
+        assert pushed is None or sp_after == after, (hex(sp_after), hex(after))
         return registers, self.read(DATA, SIZE)
 
     def fire(self, place, count):
