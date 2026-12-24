@@ -27,6 +27,7 @@
 //! through the considerations and the commander.
 
 mod ambush;
+mod approach;
 mod at_stay;
 mod breach;
 mod buddy;
@@ -55,6 +56,7 @@ pub(super) mod memory;
 pub(super) mod num;
 pub(super) mod objective_way;
 pub(super) mod pair_up;
+pub(super) mod press;
 pub(super) mod prowl;
 pub(super) mod raid;
 pub(super) mod resupply;
@@ -86,7 +88,7 @@ use super::signals::{MatchSignals, Mods, TacticsSkill};
 use super::stock::Pantry;
 use super::tactics::Tactics;
 use super::tuning::{Personality, PlayTuning, Tuning};
-use super::view::{ContainerView, HuntShown, MatchView, Place, PlaceView, SoundKind, TakeRule};
+use super::view::{ContainerView, HuntShown, MatchView, Place, PlaceView, SoundKind};
 
 /// The rank bands, highest first: a candidate of a higher band beats any
 /// of a lower one (research B1 point 3); the commander counts an
@@ -452,10 +454,9 @@ pub(super) struct Leash {
 pub(super) enum UseOn {
     /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
     Battery(Vec3),
-    /// The mode's artefact lying `at`: its sphere, by the mode's own rule, from `margin_m` beside the eye too
-    /// (`grab::view_takes_within`). One press is asked at a time: the press is the take, and one more could pick up a gun that lies
-    /// there.
-    Artefact { at: Vec3, take: TakeRule, margin_m: f32 },
+    /// What the mode's artefact is taken or brought home by: by the mode's own rule, from `margin_m` beside the eye too
+    /// ([`press::PressFor::done_within`]). One press is asked at a time: the press does it, and one more could pick up a gun that lies there.
+    Press { press: press::PressFor, margin_m: f32 },
 }
 
 /// What a play wants of the body until its next step.
@@ -682,7 +683,7 @@ pub(super) struct BotFacts<'a> {
     pub(super) zone_armour: &'a std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// Goals its searches proved no way to lately, and until when.
     pub(super) no_way_to: &'a [(Vec3, u32)],
-    /// Those of them its own searches proved, its crew's left out: for the log alone (`grab::Closed`).
+    /// Those of them its own searches proved, its crew's left out: for the log alone (`approach::ShutStands`).
     pub(super) own_no_way_to: &'a [(Vec3, u32)],
     /// Goal the motor is currently backing off after a failed or own-trap-refused search (`NoWayMemory::held`).
     pub(super) no_way: Option<(Vec3, u32)>,

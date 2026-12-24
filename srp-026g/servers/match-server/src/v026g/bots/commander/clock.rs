@@ -6,7 +6,7 @@
 
 use survarium::v026g::maps::Sides;
 
-use super::super::side::{Side, Team};
+use super::super::side::{Side, TEAMS, Team};
 use super::super::side_states::{SideSlot, SideStates};
 use super::super::{Bot, Bots, MatchView, PlayNow};
 use super::CommanderPass;
@@ -117,7 +117,7 @@ impl Bots {
             // Avoid running both teams' commanders on the exact same poll after a simultaneous
             // wake-up (`next_commander = time`) when both teams share a cadence (> 1 tick), while
             // keeping the match-start opening pass symmetric (team 1 has not run yet).
-            let [team0, team1] = [Team::First, Team::Second].map(|team| self.sides.slot_of(Side::Team(team)));
+            let [team0, team1] = TEAMS.map(|team| self.sides.slot_of(Side::Team(team)));
             if side == Side::Team(Team::Second)
                 && self.sides.side(team0).clock.last == Some(now)
                 && self.sides.side(team1).clock.last.is_some()

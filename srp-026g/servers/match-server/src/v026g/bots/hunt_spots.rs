@@ -1,6 +1,6 @@
 //! Artifact Hunt on a built map: whether the bots can play it there, and what a reader should know of the map before it is offered
 //! ([`check_built`], run by `srp-build-maps` on every project of the mode). It decides nothing in a match: the stands are the ones a match's
-//! load makes (`plays::grab::stands_for`, kept in `plays::memo`), and no file or key hangs on it.
+//! load makes (`plays::press::stands_for`, kept in `plays::memo`), and no file or key hangs on it.
 //!
 //! **The build fails** when
 //! - a place where the artefact appears has no stand (a floor bots walk to, from which USE takes it), or a side's spawns reach none of them;
@@ -23,15 +23,11 @@ use mapdata::{NodeId, Vec3};
 use super::lane_draw::{self, TwoLanes};
 use super::maps::Maps;
 use super::nav_log::at as said;
-use super::plays::grab::{PressFor, Stand, stands_for};
-use super::side::Team;
+use super::plays::press::{PressFor, Stand, stands_for};
+use super::side::{TEAMS, Team};
 use super::tactics::{Tactics, WayTo};
 use super::unit_spots::built_tactics;
 use super::view::{CHEST, TakeRule, still_eye};
-
-/// The two teams. A map's side has its team's number: the content puts each base on its own team's side (`scripts/mode-maps/make.py`,
-/// `check_sides`).
-const TEAMS: [Team; 2] = [Team::First, Team::Second];
 
 /// A spawn's floor is found within this across, metres (as the grid's build finds it).
 const FLOOR_M: f32 = 1.5;
@@ -51,7 +47,8 @@ pub fn check_built(maps: &Maps, project: &str, params: &'static artefact_hunt_ru
     check(&built_tactics(maps, project)?, TakeRule::Hunt(params))
 }
 
-/// The number of `team`'s side on the map.
+/// The number of `team`'s side on the map: the team's own, for the content puts each base on its own team's side
+/// (`scripts/mode-maps/make.py`, `check_sides`).
 fn side_of(team: Team) -> i32 {
     team.index() as i32
 }

@@ -3,7 +3,7 @@
 //!
 //! What he does was read from four live matches of 23 December 2026 against bots (18 holds of the people who won all four, and 17 lives begun after a death):
 //! - **It lies: he goes for it** ([`Fetch`]), and takes it by the mode's own rule from the nearest floor that rule allows, with none of
-//!   the margins the bots' play adds (`plays::grab::stands`): a person takes it wherever the game lets him. The walk is the drive's,
+//!   the margins the bots' play adds (`plays::press::stands_for`): a person takes it wherever the game lets him. The walk is the drive's,
 //!   which ends none at the very edge of a floor and enters no zone that is on: with no other floor he waits as near to it as he can come.
 //! - **He has it: to his spot, and there** ([`Hold`]). The live spots lay 0 to 26 m from where he took it (one of the 18 farther, 53 m), in most
 //!   he was still within 9 s, and he was still for 78 % of the time he held it. He went back to the spot of an earlier hold whenever he took it that
@@ -29,7 +29,8 @@ use super::standin_hunter::in_fight;
 use super::*;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::path;
-use crate::v026g::bots::plays::{Go, Intent, Look, Pace, UseOn, grab};
+use crate::v026g::bots::plays::press::{PressFor, stands_for, view_on};
+use crate::v026g::bots::plays::{Go, Intent, Look, Pace, UseOn};
 use crate::v026g::bots::tactics::{Tactics, WayTo};
 use crate::v026g::bots::think::Due;
 use crate::v026g::bots::view::{ArtefactOnMap, PlaceView, TakeRule, still_eye};
@@ -164,7 +165,7 @@ impl Fetch {
                 let floor = floors[self.left % floors.len()];
                 let margin_m = if me.speed() < AT_REST_MPS { 0.0 } else { MARGIN_M };
                 let go =
-                    Intent::to(floor.feet, Pace::Run).within(AT_FLOOR_M).using_on_meet(UseOn::Artefact { at, take: self.rule, margin_m });
+                    Intent::to(floor.feet, Pace::Run).within(AT_FLOOR_M).using_on_meet(UseOn::Press { press: PressFor::Take { at, rule: self.rule }, margin_m });
                 if (at - me.eye()).length() > LOOK_M {
                     return Some(go);
                 }
@@ -454,7 +455,7 @@ const KNOWN_LOOK_M: f32 = 0.3;
 /// Whether a man who stands at `feet`, or crouches there, takes the artefact lying at `at` by the mode's rule alone, his view on it.
 fn takes_from(grid: &mapdata::WalkGrid, rule: TakeRule, feet: Vec3, crouch: bool, at: Vec3) -> bool {
     let eye = still_eye(feet, crouch);
-    grab::view_takes(rule, grid, eye, grab::view_on(eye, at), at)
+    PressFor::Take { at, rule }.done_by(grid, eye, view_on(eye, at))
 }
 
 /// The `open` floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: standing
@@ -669,7 +670,7 @@ mod tests {
         let rule = TakeRule::for_test();
         let me = Vec3::new(10.0, 0.0, 12.0);
         let floors = take_floors(&tactics, |_| true, rule, AT, me);
-        let stands = grab::stands(&tactics, rule, AT);
+        let stands = stands_for(&tactics, PressFor::Take { at: AT, rule });
         assert!(!floors.is_empty() && !floors[0].crouch, "{floors:?}");
         assert!(
             floors[0].feet.distance_xz(me) <= stands.iter().map(|stand| stand.feet.distance_xz(me)).fold(f32::INFINITY, f32::min) + 0.3

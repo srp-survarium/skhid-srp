@@ -5,7 +5,7 @@
 use artefact_hunt_rule::{After, ArtefactView, Hud, Params, Phase, SuddenShown};
 use mapdata::Vec3;
 
-use super::super::side::Team;
+use super::super::side::TEAMS;
 use super::{ArtefactOnMap, PutRule, RestartShown, RestartStep, RoundClock, RoundShown, TakeRule, Then};
 
 /// Artifact Hunt as every player sees it.
@@ -13,7 +13,7 @@ use super::{ArtefactOnMap, PutRule, RestartShown, RestartStep, RoundClock, Round
 pub(crate) struct HuntShown {
     /// The rounds that win the match, beside the score.
     pub(crate) goal: u8,
-    /// By [`Team::index`]: its base, which the maps show, and what puts the artefact into it.
+    /// By the team's index: its base, which the maps show, and what puts the artefact into it.
     pub(crate) bases: [PutRule; 2],
     pub(crate) round: RoundShown<HuntArtefact>,
 }
@@ -36,7 +36,7 @@ pub(crate) struct HuntMap {
 
 impl HuntMap {
     pub(crate) fn of(params: &'static Params) -> Self {
-        Self { params, bases: [Team::First, Team::Second].map(|team| PutRule::of(params, team)) }
+        Self { params, bases: TEAMS.map(|team| PutRule::of(params, team)) }
     }
 }
 
@@ -107,7 +107,7 @@ impl HuntShown {
         let clock = RoundClock::Regular { next_wave: now + 10_000, every_ms: 20_000 };
         Self {
             goal: 5,
-            bases: [Team::First, Team::Second].map(|team| rule.put_by(team).expect("the hunt's rule has bases")),
+            bases: TEAMS.map(|team| rule.put_by(team).expect("the hunt's rule has bases")),
             round: RoundShown::Play { clock, of: HuntArtefact::Awaited },
         }
     }
@@ -322,7 +322,7 @@ mod tests {
         let map = HuntMap::of(HuntShown::rule_for_test());
         let shown = HuntShown::of(&Match::before(1).rule.hud(map.params, Time::from_ms(START)), &map, START);
         assert_eq!(shown.goal, 5);
-        assert_eq!(shown.bases.map(PutRule::team), [super::Team::First, super::Team::Second]);
+        assert_eq!(shown.bases.map(PutRule::team), TEAMS);
         assert_eq!(shown.bases.map(PutRule::base), [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
     }
 }

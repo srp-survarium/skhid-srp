@@ -1,5 +1,6 @@
 use super::*;
 use crate::v026g::bots::objective::{LoneMode, TeamMode};
+use crate::v026g::bots::side::TEAMS;
 
 fn fix(time: u32, feet: Vec3) -> Fix {
     Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
@@ -1134,7 +1135,7 @@ fn the_standing_keeps_each_worlds_last_word() {
 /// Artifact Hunt with its match at `round`.
 fn hunt_shown(round: RoundShown<HuntArtefact>) -> HuntShown {
     let rule = TakeRule::Hunt(HuntShown::rule_for_test());
-    HuntShown { goal: 5, bases: [Team::First, Team::Second].map(|team| rule.put_by(team).unwrap()), round }
+    HuntShown { goal: 5, bases: TEAMS.map(|team| rule.put_by(team).unwrap()), round }
 }
 
 /// Artifact Hunt in a round that is played.
