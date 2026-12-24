@@ -263,7 +263,7 @@ impl RouteTable {
         let by_mode = match score {
             ScoreKind::Items => row.share_batteries,
             ScoreKind::Tickets => row.share_tdm,
-            ScoreKind::Points => None,
+            ScoreKind::Points | ScoreKind::Rounds => None,
         };
         Some(PerchShare {
             p75: row.p75,

@@ -576,7 +576,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Failed("lost him");
     };
     let Some(home) = cx.intercept_home(&carry) else {
-        return Step::Failed("no container of his");
+        return Step::Failed("no home of his");
     };
     let age_ms = cx.intercept_him_age(target, &carry);
     let replan_ms = (num(n::REPLAN_S) * 1000.0) as u32;

@@ -1,3 +1,4 @@
+switches ON hunt: gap_full_share=0.3
 switches ON mods: aggression_gap.invert
 switches ON mods: aggression_time.invert
 switches ON mods: urgency_time.invert

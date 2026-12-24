@@ -26,7 +26,7 @@ use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
-use crate::v026g::bots::view::{BatteryState, ContainerView, MatchView, PlaceView, Standing};
+use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchView, PlaceView, Standing};
 
 /// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
 fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
@@ -91,7 +91,8 @@ impl Scenario {
     /// a container of team 0 at (12, 0, 30) and of team 1 at (68, 0, 30),
     /// at 600 s left of 900. The batteries a test places are known to the
     /// bot (the battery cheat on); the fair battery knowledge has its own
-    /// tests (`collect`, `know`, `sense`). In a lone mode every place is a side of its own, whatever team a test names, the four
+    /// tests (`collect`, `know`, `sense`). In Artifact Hunt a round is played, and the bases stand at (16, 0, 30) and
+    /// (64, 0, 30). In a lone mode every place is a side of its own, whatever team a test names, the four
     /// spawn points are solo points, and there is no container and no map side.
     pub(crate) fn field(mode: Mode) -> Self {
         // The two containers have their use boxes (a metre over each), as
@@ -121,6 +122,8 @@ impl Scenario {
             mode,
             standing: Standing::start(&mode.into(), survarium::v026g::match_msgs::MAX_PLAYERS),
             containers,
+            hunt: (mode == Mode::Teams(TeamMode::ArtefactHunt))
+                .then(|| HuntShown::awaited_for_test(300_000, [Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)])),
             world_time: 299_000,
             ..MatchView::for_test(300_000, Vec::new())
         };
@@ -695,7 +698,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
         Side::FIRST,
         1e6,
         |_| false,
-        s.tuning.tdm.gap_full_tickets.map(|t| t.get()),
+        s.tuning.gap_full(),
     );
     assert!(s.sig.behind_late() >= 0.8, "behind_late={}", s.sig.behind_late());
     s.mods.aggression = 0.95;

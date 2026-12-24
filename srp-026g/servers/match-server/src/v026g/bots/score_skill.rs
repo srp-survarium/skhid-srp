@@ -15,7 +15,7 @@ use super::tuning::SkillTuning;
 use super::view::TeamPoints;
 
 /// The least points a side is reckoned to make a minute (tickets it loses, Research's points it earns): a match's first quiet
-/// minutes say little of its pace.
+/// minutes say little of its pace. Rounds are fewer: theirs is the pace that wins as the clock runs out.
 const LEAST_PACE: f32 = 1.0;
 
 /// Where a match of two teams stands for one of them.
@@ -31,18 +31,22 @@ pub(super) struct ScoreNow {
 
 impl ScoreNow {
     /// The minutes the match has left: by the clock, or by the points still to go at the pace of the match so far (an average
-    /// side's), whichever is less. Tickets run out and Research's goal is reached often enough before the clock; the battery modes
-    /// go by the clock.
+    /// side's), whichever is less. Tickets run out, and Research's goal and the rounds that win are reached, often enough before the clock;
+    /// the battery modes go by the clock.
     fn left_min(&self) -> f32 {
         let clock = self.time_left_s / 60.0;
         let played = ((self.total_s - self.time_left_s) / 60.0).max(1.0);
         let [ours, theirs] = [self.points.ours, self.points.theirs].map(|points| points as f32);
-        let (to_go, made) = match self.score {
+        let (to_go, made, least) = match self.score {
             Score::Items { .. } => return clock,
-            Score::Tickets { full } => (ours.min(theirs), 2.0 * full as f32 - ours - theirs),
-            Score::Points { goal, .. } => ((goal / research_rule::MICRO) as f32 - ours.max(theirs), ours + theirs),
+            Score::Tickets { full } => (ours.min(theirs), 2.0 * full as f32 - ours - theirs, LEAST_PACE),
+            Score::Points { goal, .. } => ((goal / research_rule::MICRO) as f32 - ours.max(theirs), ours + theirs, LEAST_PACE),
+            Score::Rounds { to_win } => {
+                let goal = f32::from(to_win);
+                (goal - ours.max(theirs), ours + theirs, goal / (self.total_s / 60.0).max(1.0))
+            }
         };
-        clock.min(to_go.max(0.0) / (made / 2.0 / played).max(LEAST_PACE))
+        clock.min(to_go.max(0.0) / (made / 2.0 / played).max(least))
     }
 
     /// How much of it the score calls for, `[0, 1]`, whichever side is ahead, with `left_min` minutes left.
@@ -53,6 +57,7 @@ impl ScoreNow {
             batteries: &leads.batteries,
             timed: &leads.timed,
             research: &leads.research,
+            hunt: &leads.hunt,
         });
         table.share(self.points.gap().abs(), left_min)
     }
@@ -139,6 +144,7 @@ mod tests {
             (TeamMode::TimedBatteries, [(2, 6), (2, 5), (1, 2)], Score::Items { to_win: 10 }),
             (TeamMode::TeamDeathmatch, [(7, 24), (5, 19), (4, 10)], Score::Tickets { full: 1_000 }),
             (TeamMode::Research, [(18, 67), (15, 52), (5, 20)], Score::Points { goal: 1_000 * research_rule::MICRO, rates: [0; 3] }),
+            (TeamMode::ArtefactHunt, [(2, 4), (2, 3), (1, 2)], Score::Rounds { to_win: 200 }),
         ];
         for (mode, leads, far) in table {
             let [early, middle, late] = leads;
@@ -181,6 +187,12 @@ mod tests {
         // A match's quiet start has no pace yet: the clock.
         assert_eq!(score(TeamMode::TeamDeathmatch, 49, 50, 14.0).left_min(), 14.0);
         assert_eq!(score(TeamMode::Research, 1, 0, 14.0).left_min(), 14.0);
+        // 4 and 3 of the 5 rounds in 10 minutes: 0.35 a minute, one to go.
+        let rounds = score(TeamMode::ArtefactHunt, 3, 4, 5.0);
+        assert!(close(rounds.left_min(), 1.0 / 0.35), "{}", rounds.left_min());
+        // One round in 10 minutes: at the least pace, 5 in 15 minutes, the clock is nearer.
+        assert_eq!(score(TeamMode::ArtefactHunt, 1, 0, 5.0).left_min(), 5.0);
+        assert_eq!(score(TeamMode::ArtefactHunt, 0, 0, 15.0).left_min(), 15.0);
         for mode in [TeamMode::Batteries, TeamMode::TimedBatteries] {
             assert_eq!(score(mode, 9, 0, 5.0).left_min(), 5.0, "{mode:?}");
         }

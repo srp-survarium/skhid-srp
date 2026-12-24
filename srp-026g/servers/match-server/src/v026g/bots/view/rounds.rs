@@ -25,6 +25,20 @@ pub(crate) enum RoundClock {
     SuddenDeath { until: u32, alive: [u8; 2] },
 }
 
+impl RoundClock {
+    /// When one who died at `died`, match ms, is back: with the wave the clock counted to then, however near it was. None in sudden death.
+    pub(crate) fn back_at(self, died: u32) -> Option<u32> {
+        match self {
+            Self::Regular { next_wave, every_ms } => {
+                // The waves are `every_ms` apart; the one after `died` lies whole waves before the next one, or after it.
+                let to_wave = (i64::from(next_wave) - i64::from(died) - 1).rem_euclid(i64::from(every_ms)) + 1;
+                u32::try_from(i64::from(died) + to_wave).ok()
+            }
+            Self::SuddenDeath { .. } => None,
+        }
+    }
+}
+
 /// Between two rounds: "Round restarts in", the fade, the countdown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RestartShown {
@@ -82,6 +96,18 @@ pub(crate) fn play_now(match_runs: bool) -> PlayNow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A death comes back with the next wave after it, the one of its own moment not among them; whichever wave the clock counts to by then.
+    #[test]
+    fn the_dead_come_back_with_the_wave_their_clock_counted_to() {
+        for next_wave in [40_000, 60_000, 100_000] {
+            let clock = RoundClock::Regular { next_wave, every_ms: 20_000 };
+            for (died, back) in [(20_001, 40_000), (39_999, 40_000), (40_000, 60_000), (40_001, 60_000), (99_000, 100_000)] {
+                assert_eq!(clock.back_at(died), Some(back), "died at {died}, the clock counts to {next_wave}");
+            }
+        }
+        assert_eq!(RoundClock::SuddenDeath { until: 90_000, alive: [3, 4] }.back_at(50_000), None);
+    }
 
     #[test]
     fn the_bots_play_while_the_match_runs_and_the_commanders_open_while_it_does_not() {

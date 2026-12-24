@@ -4,7 +4,7 @@
 //! not a mode's own) asks what the objective is, never which mode it is nor
 //! what a body has in its hands:
 //!
-//! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items, tickets or points),
+//! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items, tickets, points or rounds),
 //!   [`ObjectiveMap::may_respawn`], [`ObjectiveMap::enemy_back_at`]. Each asks one thing: a mode added later answers each apart.
 //! - **How far** each place of a lone mode has come to its goal: [`ObjectiveMap::progress`], and whom its rule makes worth
 //!   more than a kill: [`ObjectiveMap::quarry`].
@@ -20,7 +20,8 @@
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
 //!   knowledge holds, seen or told, never the tracker's truth).
 //! - **When** and how hard: [`ObjectiveMap::clock`], [`ObjectiveMap::score_gap`],
-//!   [`ObjectiveMap::tickets`], [`ObjectiveMap::last_stand`].
+//!   [`ObjectiveMap::tickets`], [`ObjectiveMap::last_stand`]; and how many of a side go about a mode's one item:
+//!   [`ObjectiveMap::jobs`].
 //! - A **number per team mode** ([`ObjectiveMap::by_mode`]): a [`ByMode`] holds one for each, so a mode added later breaks
 //!   every such number at compile time instead of falling to a default.
 //!
@@ -29,7 +30,7 @@
 //! mode in an arm of its own.
 //!
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
-//! boundary: a mode the bots do not play (Freeze Tag, Artifact Hunt) is an error there, not
+//! boundary: a mode the bots do not play (Freeze Tag) is an error there, not
 //! batteries. What a mode has is fixed per mode; its numbers are the map's (`MapMode`), never a literal
 //! here. Which modes the server's bots are offered in is another thing: `session::v026g::pvb::BOT_PLAYS` and the maps
 //! `pvb::MAPS` (`bots::tests::pvb_modes` checks that every mode offered there is played here).
@@ -44,7 +45,9 @@ use super::body::Carried;
 #[cfg(test)]
 use super::know::TeamKnowledge;
 use super::side::Side;
-use super::view::{LoneShown, MatchView, Place, PlaceView, Standing};
+use super::tuning::Jobs;
+use super::tuning::JobsTable;
+use super::view::{LoneShown, MatchView, Place, PlaceView, RoundClock, Standing};
 
 /// The modes the bots play, by the match's shape.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -73,6 +76,9 @@ pub(crate) enum TeamMode {
     TeamDeathmatch,
     /// Three units to capture; a side's points come from the units it owns (`docs/notes/research_mode.md`).
     Research,
+    /// Rounds, each for one artefact to bring into the own base; the dead come back in waves, and in sudden death not at all
+    /// (`docs/notes/artefact_hunt.md`).
+    ArtefactHunt,
 }
 
 /// The modes of every player alone the bots play.
@@ -93,7 +99,7 @@ impl LoneMode {
     pub(super) const ALL: [Self; 3] = [Self::FreeForAll, Self::CatchTheBattery, Self::ArmsRace];
 }
 
-/// A mode id the bots do not play (Freeze Tag, Artifact Hunt, or none known).
+/// A mode id the bots do not play (Freeze Tag, or none known).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Unsupported(u8);
 
@@ -108,11 +114,12 @@ impl std::error::Error for Unsupported {}
 impl Mode {
     /// Every mode the bots play, for the loops of tests and tallies.
     #[cfg(test)]
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Teams(TeamMode::Batteries),
         Self::Teams(TeamMode::TimedBatteries),
         Self::Teams(TeamMode::TeamDeathmatch),
         Self::Teams(TeamMode::Research),
+        Self::Teams(TeamMode::ArtefactHunt),
         Self::Lone(LoneMode::FreeForAll),
         Self::Lone(LoneMode::CatchTheBattery),
         Self::Lone(LoneMode::ArmsRace),
@@ -133,17 +140,18 @@ impl Mode {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
 
-    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag and Artifact Hunt are none the bots play.
+    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag is none the bots play.
     pub(super) fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
         match rules {
             RuleMode::Batteries => Ok(Self::Teams(TeamMode::Batteries)),
             RuleMode::TimedBatteries => Ok(Self::Teams(TeamMode::TimedBatteries)),
             RuleMode::TeamDeathmatch => Ok(Self::Teams(TeamMode::TeamDeathmatch)),
             RuleMode::Research => Ok(Self::Teams(TeamMode::Research)),
+            RuleMode::ArtefactHunt => Ok(Self::Teams(TeamMode::ArtefactHunt)),
             RuleMode::FreeForAll => Ok(Self::Lone(LoneMode::FreeForAll)),
             RuleMode::CatchTheBattery => Ok(Self::Lone(LoneMode::CatchTheBattery)),
             RuleMode::ArmsRace => Ok(Self::Lone(LoneMode::ArmsRace)),
-            RuleMode::FreezeTag | RuleMode::ArtefactHunt => Err(Unsupported(rules.number())),
+            RuleMode::FreezeTag => Err(Unsupported(rules.number())),
         }
     }
 
@@ -159,6 +167,7 @@ impl Mode {
             Self::Teams(TeamMode::TimedBatteries) => RuleMode::TimedBatteries,
             Self::Teams(TeamMode::TeamDeathmatch) => RuleMode::TeamDeathmatch,
             Self::Teams(TeamMode::Research) => RuleMode::Research,
+            Self::Teams(TeamMode::ArtefactHunt) => RuleMode::ArtefactHunt,
             Self::Lone(LoneMode::FreeForAll) => RuleMode::FreeForAll,
             Self::Lone(LoneMode::CatchTheBattery) => RuleMode::CatchTheBattery,
             Self::Lone(LoneMode::ArmsRace) => RuleMode::ArmsRace,
@@ -188,7 +197,8 @@ impl Mode {
 impl TeamMode {
     /// Every mode of two teams, for the loops of tests.
     #[cfg(test)]
-    pub(super) const ALL: [Self; 4] = [Self::Batteries, Self::TimedBatteries, Self::TeamDeathmatch, Self::Research];
+    pub(super) const ALL: [Self; 5] =
+        [Self::Batteries, Self::TimedBatteries, Self::TeamDeathmatch, Self::Research, Self::ArtefactHunt];
 
     /// This mode's own of `each`.
     pub(super) fn by_mode<T>(self, each: ByMode<T>) -> T {
@@ -197,20 +207,32 @@ impl TeamMode {
             Self::Batteries => each.batteries,
             Self::TimedBatteries => each.timed,
             Self::Research => each.research,
+            Self::ArtefactHunt => each.hunt,
         }
     }
 
     /// What the mode has, whatever its map.
     const fn shape(self) -> TeamShape {
         match self {
-            Self::Batteries => {
-                TeamShape { score: ScoreKind::Items, respawn: RespawnKind::Always, items: Some(SpawnKind::AtStart) }
+            Self::Batteries => TeamShape {
+                score: ScoreKind::Items,
+                respawn: RespawnKind::Always,
+                items: Some(SpawnKind::AtStart),
+                home: Some(Home::Container),
+            },
+            Self::TimedBatteries => TeamShape {
+                score: ScoreKind::Items,
+                respawn: RespawnKind::Always,
+                items: Some(SpawnKind::Clock),
+                home: Some(Home::Container),
+            },
+            Self::TeamDeathmatch => {
+                TeamShape { score: ScoreKind::Tickets, respawn: RespawnKind::WhileTickets, items: None, home: None }
             }
-            Self::TimedBatteries => {
-                TeamShape { score: ScoreKind::Items, respawn: RespawnKind::Always, items: Some(SpawnKind::Clock) }
+            Self::Research => TeamShape { score: ScoreKind::Points, respawn: RespawnKind::Always, items: None, home: None },
+            Self::ArtefactHunt => {
+                TeamShape { score: ScoreKind::Rounds, respawn: RespawnKind::Waves, items: None, home: Some(Home::Base) }
             }
-            Self::TeamDeathmatch => TeamShape { score: ScoreKind::Tickets, respawn: RespawnKind::WhileTickets, items: None },
-            Self::Research => TeamShape { score: ScoreKind::Points, respawn: RespawnKind::Always, items: None },
         }
     }
 }
@@ -223,6 +245,7 @@ pub(super) struct ByMode<T> {
     pub(super) batteries: T,
     pub(super) timed: T,
     pub(super) research: T,
+    pub(super) hunt: T,
 }
 
 /// How a team scores.
@@ -234,6 +257,8 @@ pub(super) enum ScoreKind {
     Tickets,
     /// Points a second by the units a side owns, first to the goal (Research).
     Points,
+    /// Rounds won, first to the goal (Artifact Hunt).
+    Rounds,
 }
 
 /// When a dead body comes back.
@@ -243,6 +268,9 @@ enum RespawnKind {
     Always,
     /// While its side has tickets (Team Deathmatch); then the match is the bodies still standing.
     WhileTickets,
+    /// With every other dead body at the next wave of the clock both teams see; in sudden death and between two rounds none comes (Artifact
+    /// Hunt).
+    Waves,
 }
 
 /// When the mode's items come into the world.
@@ -260,8 +288,11 @@ enum SpawnKind {
 struct TeamShape {
     score: ScoreKind,
     respawn: RespawnKind,
-    /// The items carried home, and when they spawn; `None`: the mode has none (Team Deathmatch).
+    /// The items carried home, and when they spawn; `None`: the mode has none (Team Deathmatch). Batteries: Artifact Hunt's one artefact is
+    /// none of them, as it has no number, no spawner of its own and no container.
     items: Option<SpawnKind>,
+    /// What a side brings the mode's item home to; `None`: nothing is brought home.
+    home: Option<Home>,
 }
 
 /// What a lone mode is won by, with the map's numbers: each player for himself, the first to it wins.
@@ -299,6 +330,8 @@ pub(crate) enum Score {
     /// millionths of a point; `rates[n - 1]` the millionths of a point a side earns each `research_rule::RATE_MS` ms
     /// while it owns `n` units.
     Points { goal: u32, rates: [u32; research_rule::MAX_OWNED] },
+    /// The rounds that win (`MapMode::artefact_hunt`).
+    Rounds { to_win: u8 },
 }
 
 /// When a team's dead body comes back, with the map's numbers ([`RespawnKind`]).
@@ -308,13 +341,15 @@ pub(crate) enum Respawn {
     Always { ms: u32 },
     /// `respawn_time` after the death, while the side has tickets.
     WhileTickets { ms: u32 },
+    /// At the next wave, one every `respawn_time`.
+    Waves { ms: u32 },
 }
 
 impl Respawn {
-    /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`).
+    /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`); in waves the most it may be.
     pub(crate) fn ms(self) -> u32 {
         match self {
-            Self::Always { ms } | Self::WhileTickets { ms } => ms,
+            Self::Always { ms } | Self::WhileTickets { ms } | Self::Waves { ms } => ms,
         }
     }
 }
@@ -353,9 +388,9 @@ pub(crate) enum ModeRules {
 /// Why a match's map gives the bots no rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ModeError {
-    /// The bots do not play the mode (Freeze Tag, Artifact Hunt).
+    /// The bots do not play the mode (Freeze Tag).
     NotPlayed(GameMode),
-    /// The mode's rule takes its numbers from the map's config, and the map has none (`MapMode::research` or
+    /// The mode's rule takes its numbers from the map's config, and the map has none (`MapMode::research`, `MapMode::artefact_hunt` or
     /// `MapMode::catch_battery` none, no `kills_to_win`: only a map made by hand, as the game data's are read with them).
     NoRule(GameMode),
 }
@@ -388,10 +423,15 @@ impl ModeRules {
                         Some(rule) => Score::Points { goal: rule.target, rates: rule.points_rate },
                         None => return Err(ModeError::NoRule(game)),
                     },
+                    ScoreKind::Rounds => match map.artefact_hunt {
+                        Some(rule) => Score::Rounds { to_win: rule.goal() },
+                        None => return Err(ModeError::NoRule(game)),
+                    },
                 };
                 let respawn = match shape.respawn {
                     RespawnKind::Always => Respawn::Always { ms: respawn_ms },
                     RespawnKind::WhileTickets => Respawn::WhileTickets { ms: respawn_ms },
+                    RespawnKind::Waves => Respawn::Waves { ms: respawn_ms },
                 };
                 let items = match shape.items {
                     None => None,
@@ -438,7 +478,7 @@ impl ModeRules {
     /// A team mode's static part.
     #[cfg(test)]
     fn shape(self) -> Option<TeamShape> {
-        let Self::Teams { score, respawn, items, .. } = self else {
+        let Self::Teams { mode, score, respawn, items } = self else {
             return None;
         };
         Some(TeamShape {
@@ -446,15 +486,19 @@ impl ModeRules {
                 Score::Items { .. } => ScoreKind::Items,
                 Score::Tickets { .. } => ScoreKind::Tickets,
                 Score::Points { .. } => ScoreKind::Points,
+                Score::Rounds { .. } => ScoreKind::Rounds,
             },
             respawn: match respawn {
                 Respawn::Always { .. } => RespawnKind::Always,
                 Respawn::WhileTickets { .. } => RespawnKind::WhileTickets,
+                Respawn::Waves { .. } => RespawnKind::Waves,
             },
             items: items.map(|spawns| match spawns {
                 Spawns::AtStart => SpawnKind::AtStart,
                 Spawns::Clock { .. } => SpawnKind::Clock,
             }),
+            // No number of a map's: the mode's alone.
+            home: mode.shape().home,
         })
     }
 }
@@ -477,6 +521,7 @@ impl From<Mode> for ModeRules {
                     TeamMode::Research => {
                         (Score::Points { goal: 100 * research_rule::MICRO, rates: [375, 750, 1750] }, always, None)
                     }
+                    TeamMode::ArtefactHunt => (Score::Rounds { to_win: 5 }, Respawn::Waves { ms: 20_000 }, None),
                 };
                 Self::Teams { mode, score, respawn, items }
             }
@@ -497,6 +542,8 @@ impl From<Mode> for ModeRules {
 pub(super) enum Home {
     /// Its container.
     Container,
+    /// Its base (Artifact Hunt).
+    Base,
 }
 
 /// What the HUD shows of the objective's clock.
@@ -528,9 +575,9 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether the mode has items the bodies carry to a home (a team's container): the battery modes. Not whether
-    /// it scores by tickets ([`Self::score`]) nor whether the dead come back ([`Self::may_respawn`]). No lone mode has any:
-    /// Catch the Artifact's artefact is held, never brought to a home.
+    /// Whether the mode has items the bodies carry to a team's container: the battery modes. Not whether something is brought
+    /// home at all ([`Self::home`]: Artifact Hunt's one artefact is), whether it scores by tickets ([`Self::score`]) nor whether the dead
+    /// come back ([`Self::may_respawn`]). No lone mode has any: Catch the Artifact's artefact is held, never brought to a home.
     pub(super) fn has_items(self) -> bool {
         match self.mode {
             Mode::Teams(mode) => mode.shape().items.is_some(),
@@ -538,7 +585,7 @@ impl ObjectiveMap {
         }
     }
 
-    /// How a team scores: items home, tickets, or points from the units it owns. None in a lone mode: no team scores, and a
+    /// How a team scores: items home, tickets, points from the units it owns, or rounds. None in a lone mode: no team scores, and a
     /// player's own way to the goal is his [`Self::progress`].
     pub(super) fn score(self) -> Option<ScoreKind> {
         match self.mode {
@@ -547,12 +594,15 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether `side`'s dead come back now: always, or while its side has tickets. Every lone rule respawns always.
+    /// Whether `side`'s dead come back now: always, while its side has tickets, or in the waves of a round on its regular clock. Every lone
+    /// rule respawns always.
     pub(super) fn may_respawn(self, view: &MatchView, side: Side) -> bool {
         match self.mode {
             Mode::Teams(mode) => match mode.shape().respawn {
                 RespawnKind::Always => true,
                 RespawnKind::WhileTickets => view.standing.may_respawn(side),
+                // Not the world's flag, which says no in sudden death alone and yes between two rounds.
+                RespawnKind::Waves => matches!(view.round_clock(), Some(RoundClock::Regular { .. })),
             },
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => true,
         }
@@ -562,26 +612,26 @@ impl ObjectiveMap {
     /// home (`plays::Ctx::homes` finds each side's). None where nothing is brought home.
     pub(super) fn home(self) -> Option<Home> {
         match self.mode {
-            Mode::Teams(mode) => mode.shape().items.map(|_| Home::Container),
+            Mode::Teams(mode) => mode.shape().home,
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => None,
         }
     }
 
     /// When an enemy who died at `died` is back, as a player can know it, match ms; none while `enemy`, his side, may not respawn
-    /// (the score shows it). `plain_ms`: the mode's plain delay (`MapMode::respawn_time`), no radio.
+    /// (the score shows it, or the round's clock). `plain_ms`: the mode's plain delay (`MapMode::respawn_time`), no radio. In waves it is the
+    /// wave the clock beside the match time counted to when he died.
     pub(super) fn enemy_back_at(self, view: &MatchView, enemy: Side, died: u32, plain_ms: u32) -> Option<u32> {
         let after_the_delay = || view.standing.may_respawn(enemy).then(|| died.saturating_add(plain_ms));
         match self.mode {
             Mode::Teams(mode) => match mode.shape().respawn {
                 RespawnKind::Always | RespawnKind::WhileTickets => after_the_delay(),
+                RespawnKind::Waves => view.round_clock()?.back_at(died),
             },
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => after_the_delay(),
         }
     }
 
-    /// Where the objective lies on the map: the battery spawners and the
-    /// home containers; none where there is no home. (Research's capture
-    /// zones go here with that update.)
+    /// The battery modes' places on the map: where the batteries appear, and the containers they are brought to. None in any other mode.
     pub(super) fn home_spots(self, map: &MapData) -> Vec<Vec3> {
         if self.has_items() {
             map.battery_spawners
@@ -714,36 +764,47 @@ impl ObjectiveMap {
     /// one enemy to be behind.
     #[cfg(test)]
     pub(super) fn score_gap(self, view: &MatchView, side: Side) -> Option<f32> {
-        self.score_gap_full_at(view, side, None)
+        self.score_gap_full_at(view, side, GapFull::default())
     }
 
-    /// [`Self::score_gap`] with Team Deathmatch's tickets read so that `full_tickets` of them are
-    /// [`super::signals::BEHIND_FULL`] points (fix-team 4 `tdm.gap_full_tickets`); `None`: a tenth each, so "fully behind"
-    /// took 30 tickets, which a Team Deathmatch match seldom reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13
-    /// tickets apart, the loser's gap read 0.4-1.8 of the 3). Research's whole points count a tenth: 30 behind, of a
-    /// 100-point race, is fully behind.
-    pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full_tickets: Option<f32>) -> Option<f32> {
+    /// Our points minus theirs, for `side`, read so that [`super::signals::BEHIND_FULL`] of them are fully behind: a battery is one, a
+    /// tenth of Research's whole points is one (30 behind, of a 100-point race, is fully behind), and tickets and rounds are as many as
+    /// `full` says. None for a lone side, and for rounds before a world told the goal.
+    pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full: GapFull) -> Option<f32> {
         let gap = view.standing.points(side)?.gap();
-        Some(match (self.score()?, full_tickets) {
-            (ScoreKind::Tickets, Some(full)) => gap * super::signals::BEHIND_FULL / full,
-            (ScoreKind::Tickets, None) => gap / 10.0,
-            (ScoreKind::Items, _) => gap,
-            (ScoreKind::Points, _) => gap / 10.0,
+        Some(match self.score()? {
+            ScoreKind::Tickets => full.tickets.map_or(gap / 10.0, |tickets| gap * super::signals::BEHIND_FULL / tickets),
+            ScoreKind::Items => gap,
+            ScoreKind::Points => gap / 10.0,
+            ScoreKind::Rounds => {
+                let goal = f32::from(view.hunt?.goal);
+                full.goal_share.map_or(0.0, |share| gap * super::signals::BEHIND_FULL / (share * goal))
+            }
         })
     }
 
-    /// Whether the enemies of `side` who fall now stay down for good (in Team Deathmatch: their tickets are out), so what is left is
-    /// the bodies still standing.
+    /// Whether the enemies of `side` who fall now stay down for good (in Team Deathmatch: their tickets are out; in Artifact Hunt: sudden
+    /// death, and then for both sides), so what is left is the bodies still standing. Not between two rounds: everyone comes back when the
+    /// next begins.
     pub(super) fn last_stand(self, view: &MatchView, side: Side) -> bool {
         match (self.mode, side) {
             (Mode::Teams(mode), Side::Team(team)) => match mode.shape().respawn {
                 RespawnKind::Always => false,
                 RespawnKind::WhileTickets => !view.standing.may_respawn(Side::Team(team.other())),
+                RespawnKind::Waves => matches!(view.round_clock(), Some(RoundClock::SuddenDeath { .. })),
             },
             // Its enemies are many, and each respawns by the lone rule.
             (Mode::Lone(_), Side::Lone(_)) => false,
             (Mode::Teams(_), Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => view.standing.other_shape(side),
         }
+    }
+
+    /// How many bots of `side` may do each job about the mode's one item now, by how many of them live (people do as they like, and are
+    /// not counted); the others fight. None in a mode whose jobs are divided by item, in its plays (the battery modes), or by a plan
+    /// (Research), and in one without an item to bring home.
+    #[cfg_attr(not(test), expect(dead_code, reason = "asked by the plays that take the artefact, bring it home and go for its carrier"))]
+    pub(super) fn jobs(self, view: &MatchView, side: Side, table: &JobsTable) -> Option<Jobs> {
+        (self.home()? == Home::Base).then(|| table.of(view.team(side).filter(|body| body.bot).count()))
     }
 
     /// What the difficulty dial goes by ([`super::signals::Skill`]): the bots' kills of humans against the humans' of bots; in a mode
@@ -756,10 +817,12 @@ impl ObjectiveMap {
     }
 
     /// Whether the match is won by holding the prize: its carrier keeps away from everyone. Not where it is won by bringing the prize
-    /// somewhere or by what is done with it (Arms Race's strike), nor in a mode without one.
+    /// somewhere (Artifact Hunt) or by what is done with it (Arms Race's strike), nor in a mode without one.
     pub(super) fn prize_is_held(self) -> bool {
         match self.mode {
-            Mode::Teams(TeamMode::Batteries | TeamMode::TimedBatteries | TeamMode::TeamDeathmatch | TeamMode::Research)
+            Mode::Teams(
+                TeamMode::Batteries | TeamMode::TimedBatteries | TeamMode::TeamDeathmatch | TeamMode::Research | TeamMode::ArtefactHunt,
+            )
             | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => false,
             Mode::Lone(LoneMode::CatchTheBattery) => true,
         }
@@ -793,6 +856,17 @@ impl ObjectiveMap {
     fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, side: Side) -> TeamObjectiveView<'a> {
         TeamObjectiveView { map: self, view, know, side }
     }
+}
+
+/// How far behind is fully behind ([`super::signals::BEHIND_FULL`]), where the tuning says it ([`ObjectiveMap::score_gap_full_at`],
+/// `Tuning::gap_full`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct GapFull {
+    /// This many tickets (`tdm.gap_full_tickets`). `None`: a tenth each, so "fully behind" took 30, which a Team Deathmatch match seldom
+    /// reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13 tickets apart, the loser's gap read 0.4-1.8 of the 3).
+    pub(super) tickets: Option<f32>,
+    /// This share of the goal, in rounds (`hunt.gap_full_share`). `None`: a gap in rounds moves nobody.
+    pub(super) goal_share: Option<f32>,
 }
 
 /// What the difficulty dial goes by ([`ObjectiveMap::dial_reads`]).
@@ -918,6 +992,10 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Theft;
     use crate::v026g::bots::plays::tests::Scenario;
+    use crate::v026g::bots::view::{HuntArtefact, HuntShown, RestartShown, RestartStep, RoundShown, Then};
+
+    /// Fully behind at 5 tickets, and nothing said of rounds.
+    const TICKETS_5: GapFull = GapFull { tickets: Some(5.0), goal_share: None };
 
     #[test]
     fn the_modes_the_bots_play_parse() {
@@ -926,6 +1004,7 @@ mod tests {
             RuleMode::TimedBatteries,
             RuleMode::TeamDeathmatch,
             RuleMode::Research,
+            RuleMode::ArtefactHunt,
             RuleMode::FreeForAll,
             RuleMode::CatchTheBattery,
             RuleMode::ArmsRace,
@@ -937,8 +1016,10 @@ mod tests {
         assert_eq!(Mode::parse(0), Err(Unsupported(0)));
         assert_eq!(Mode::parse(6), Err(Unsupported(6)));
         // `ALL` is every mode the parse gives.
-        let parsed: Vec<Mode> = (0..=u8::MAX).filter_map(|id| Mode::parse(id).ok()).collect();
-        assert_eq!(parsed, Mode::ALL);
+        let parsed: Vec<u8> = (0..=u8::MAX).filter_map(|id| Mode::parse(id).ok()).map(Mode::id).collect();
+        let mut all = Mode::ALL.map(Mode::id);
+        all.sort_unstable();
+        assert_eq!(parsed, all);
     }
 
     /// The bot mode of a match of every mode a map can be (`game/driven.rs`, and the registry's refusal of the
@@ -955,7 +1036,7 @@ mod tests {
             (G::FreezeTag, None),
             (G::Blackout, Some(Mode::Teams(TeamMode::Batteries))),
             (G::FactionWars, Some(Mode::Teams(TeamMode::Batteries))),
-            (G::ArtefactHunt, None),
+            (G::ArtefactHunt, Some(Mode::Teams(TeamMode::ArtefactHunt))),
             (G::CatchTheBattery, Some(Mode::Lone(LoneMode::CatchTheBattery))),
             (G::ArmsRace, Some(Mode::Lone(LoneMode::ArmsRace))),
         ];
@@ -990,6 +1071,10 @@ mod tests {
                                 Score::Points { goal, rates } => {
                                     let rule = map.research.expect("a Research map has its rule's numbers");
                                     assert_eq!((goal, rates), (rule.target, rule.points_rate), "{id:?}");
+                                }
+                                Score::Rounds { to_win } => {
+                                    let rule = map.artefact_hunt.expect("an Artifact Hunt map has its rule's numbers");
+                                    assert_eq!(to_win, rule.goal(), "{id:?}");
                                 }
                             }
                             if let Some(Spawns::Clock { every_ms, stations, .. }) = items {
@@ -1093,7 +1178,7 @@ mod tests {
     /// his walk is the objective's and he keeps his way.
     #[test]
     fn an_armed_carrier_is_a_carrier() {
-        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carried = Carried::Artefact;
         let (objective, body) = (s.view.objective(), &s.view.places[0]);
         assert!(!body.carried.hands_full());
@@ -1124,7 +1209,7 @@ mod tests {
     }
 
     /// Every play that has numbers by mode reads each mode's own: the weights apart, the hold times Team Deathmatch's own
-    /// (and Research's), the batteries' in both battery modes.
+    /// (and Research's and Artifact Hunt's), the batteries' in both battery modes.
     #[test]
     fn every_play_table_has_every_modes_keys() {
         use crate::v026g::bots::plays::{PlayKind, crossfire, cut, flank, hold_exit, numbers};
@@ -1142,6 +1227,7 @@ mod tests {
                 TeamMode::Batteries => ("weight_batteries", ("hold_batteries_min_s", "hold_batteries_max_s")),
                 TeamMode::TimedBatteries => ("weight_timed", ("hold_batteries_min_s", "hold_batteries_max_s")),
                 TeamMode::Research => ("weight_research", ("hold_tdm_min_s", "hold_tdm_max_s")),
+                TeamMode::ArtefactHunt => ("weight_hunt", ("hold_tdm_min_s", "hold_tdm_max_s")),
             };
             for each in weights {
                 assert_eq!((mode.by_mode(each).name(), mode.by_mode(each).kind()), (weight, each.tdm.kind()));
@@ -1169,7 +1255,7 @@ mod tests {
             s.view.battery_clock = Some(clock_at_12s());
             assert_eq!(objective.tickets(&s.view, Side::SECOND), tdm.then_some(10), "{mode:?}");
             assert_eq!(objective.score_gap(&s.view, Side::FIRST), Some(if tdm { 2.0 } else { 20.0 }), "{mode:?}");
-            let at_five = objective.score_gap_full_at(&s.view, Side::SECOND, Some(5.0));
+            let at_five = objective.score_gap_full_at(&s.view, Side::SECOND, TICKETS_5);
             assert_eq!(at_five, Some(if tdm { -20.0 * full / 5.0 } else { -20.0 }), "{mode:?}");
             let clock = if timed { ObjectiveClock::Next { at_ms: 12_000, give_ms: 1_000 } } else { ObjectiveClock::Never };
             assert_eq!(objective.clock(&s.view), clock, "{mode:?}");
@@ -1197,13 +1283,100 @@ mod tests {
         s.view.battery_clock = Some(clock_at_12s());
         assert_eq!(objective.tickets(&s.view, Side::FIRST), None);
         assert_eq!(objective.score_gap(&s.view, Side::FIRST), Some(-4.0));
-        assert_eq!(objective.score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), Some(4.0));
+        assert_eq!(objective.score_gap_full_at(&s.view, Side::SECOND, TICKETS_5), Some(4.0));
         assert_eq!(objective.clock(&s.view), ObjectiveClock::Never);
         for can in [[true, true], [false, false]] {
             s.view.standing.set_can_respawn(can);
             assert!(objective.may_respawn(&s.view, Side::FIRST));
             assert!(!objective.last_stand(&s.view, Side::FIRST));
         }
+    }
+
+    /// Artifact Hunt's answers by where the match stands: its dead come back while a round is played on its regular clock, with the wave;
+    /// in sudden death who falls is out, on both sides alike, so that neither is held back as the last of a side that cannot come back
+    /// against one that can. Between two rounds nobody comes back and nobody is out for good. Before a world told, nothing is known.
+    #[test]
+    fn a_hunts_dead_come_back_with_the_wave_while_a_round_is_on_its_regular_clock() {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
+        let objective = s.view.objective();
+        assert_eq!((objective.score(), objective.has_items(), objective.refills_on_a_clock()), (Some(ScoreKind::Rounds), false, false));
+        assert_eq!((objective.clock(&s.view), objective.prize_is_held()), (ObjectiveClock::Never, false));
+        assert_eq!(objective.dial_reads(), DialReads::Duels(Sides::Teams));
+        assert!(objective.home_spots(&s.tactics.world.map).is_empty());
+        let played = |clock| RoundShown::Play { clock, of: HuntArtefact::Awaited };
+        let restart = RoundShown::Restart(RestartShown { step: RestartStep::Decided, until: 303_000, then: Then::Round });
+        let regular = played(RoundClock::Regular { next_wave: 310_000, every_ms: 20_000 });
+        // (the round, the dead come back, those who fall now are out, a death at 295 s is back at)
+        for (round, comes_back, out, back_at) in [
+            (RoundShown::NotBegun, false, false, None),
+            (regular, true, false, Some(310_000)),
+            (played(RoundClock::SuddenDeath { until: 400_000, alive: [2, 1] }), false, true, None),
+            (restart, false, false, None),
+            (RoundShown::Over, false, false, None),
+        ] {
+            s.view.hunt.as_mut().expect("the hunt's field has its picture").round = round;
+            // The world's flag is "not in sudden death", whichever way: it is not asked.
+            for flag in [true, false] {
+                s.view.standing.set_can_respawn([flag; 2]);
+                for (side, enemy) in [(Side::FIRST, Side::SECOND), (Side::SECOND, Side::FIRST)] {
+                    let case = format!("{round:?}, {side:?}, the world's flag {flag}");
+                    assert_eq!(objective.may_respawn(&s.view, side), comes_back, "{case}");
+                    assert_eq!(objective.last_stand(&s.view, side), out, "{case}");
+                    assert_eq!(objective.enemy_back_at(&s.view, enemy, 295_000, 20_000), back_at, "{case}");
+                }
+            }
+        }
+        s.view.hunt = None;
+        assert!(!objective.may_respawn(&s.view, Side::FIRST) && !objective.last_stand(&s.view, Side::FIRST));
+    }
+
+    /// Three tenths of the rounds that win behind is fully behind: one round of five two thirds of it. With no such number a gap in rounds
+    /// moves nobody, and before a world told the goal there is none.
+    #[test]
+    fn a_round_behind_is_two_thirds_of_fully_behind() {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
+        s.view.standing.set_points([1, 2]);
+        let objective = s.view.objective();
+        let gaps = |s: &Scenario, full| [Side::FIRST, Side::SECOND].map(|side| objective.score_gap_full_at(&s.view, side, full));
+        let shipped = crate::v026g::bots::tuning::Tuning::default().gap_full();
+        let [behind, ahead] = gaps(&s, shipped).map(|gap| gap.expect("a gap") / crate::v026g::bots::signals::BEHIND_FULL);
+        assert!((behind + 2.0 / 3.0).abs() < 1e-4 && (ahead - 2.0 / 3.0).abs() < 1e-4, "{behind} {ahead}");
+        assert_eq!(gaps(&s, crate::v026g::bots::tuning::Tuning::all_off().gap_full()).map(|gap| gap.map(f32::abs)), [Some(0.0); 2]);
+        assert_eq!(objective.tickets(&s.view, Side::FIRST), None);
+        s.view.hunt = None;
+        assert_eq!(gaps(&s, shipped), [None; 2]);
+    }
+
+    /// The jobs about the one artefact go by the side's living bots alone, not by its people nor its dead; no other mode divides so.
+    #[test]
+    fn the_jobs_go_by_the_sides_living_bots() {
+        let table = JobsTable::default();
+        for mode in Mode::ALL {
+            let mut s = Scenario::field(mode);
+            for place in 0..5 {
+                s.bot(place, 0, Vec3::new(20.0, 0.0, 30.0));
+            }
+            s.human(5, 0, Vec3::new(20.0, 0.0, 30.0));
+            s.bot(6, 1, Vec3::new(60.0, 0.0, 30.0));
+            s.view.places[4].alive = false;
+            let hunt = mode == Mode::Teams(TeamMode::ArtefactHunt);
+            let jobs = |living: usize| hunt.then(|| table.of(living));
+            assert_eq!(s.view.objective().jobs(&s.view, Side::FIRST, &table), jobs(4), "{mode:?}");
+            assert_eq!(s.view.objective().jobs(&s.view, Side::SECOND, &table), jobs(1), "{mode:?}");
+        }
+    }
+
+    /// An Artifact Hunt map gives the rounds that win and its waves from its rule's numbers; one without them is refused by name.
+    #[test]
+    fn an_artifact_hunt_map_gives_its_rules_numbers() {
+        let of_teams = survarium::v026g::maps::playable_in(GameMode::TeamDeathmatch).next().expect("a Team Deathmatch in the test data");
+        let rule = HuntShown::rule_for_test();
+        let map = MapMode { mode: GameMode::ArtefactHunt, artefact_hunt: Some(rule), respawn_time: 20, ..*of_teams };
+        let (score, respawn) = (Score::Rounds { to_win: 5 }, Respawn::Waves { ms: 20_000 });
+        let rules = ModeRules::Teams { mode: TeamMode::ArtefactHunt, score, respawn, items: None };
+        assert_eq!(ModeRules::of(&map), Ok(rules));
+        assert_eq!(rules.shape(), Some(TeamMode::ArtefactHunt.shape()));
+        assert_eq!(ModeRules::of(&MapMode { artefact_hunt: None, ..map }), Err(ModeError::NoRule(GameMode::ArtefactHunt)));
     }
 
     /// A Research map (as the Research pack adds one: `survarium`'s fixture) gives the rules of its config: the rule's
@@ -1223,8 +1396,9 @@ mod tests {
         assert_eq!(ModeRules::of(&bare), Err(ModeError::NoRule(GameMode::Research)));
     }
 
+    /// A battery is brought to its side's container, the artefact to its side's base; nothing is brought home in the other modes.
     #[test]
-    fn only_the_battery_modes_have_homes_and_actors() {
+    fn a_sides_home_is_where_its_mode_brings_the_item() {
         for mode in Mode::ALL {
             let mut s = Scenario::field(mode);
             s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carried = Carried::Battery(0);
@@ -1232,10 +1406,15 @@ mod tests {
             let hauls = matches!(mode, Mode::Teams(TeamMode::Batteries) | Mode::Teams(TeamMode::TimedBatteries));
             let objective = mode.objective();
             assert_eq!(objective.has_items(), hauls, "{mode:?}");
-            assert_eq!(objective.home(), hauls.then_some(Home::Container), "{mode:?}");
             let homes = [Side::FIRST, Side::SECOND].map(|side| s.cx(0).home_of(side));
-            let containers = [0, 1].map(|n| s.view.containers.get(n).map(|c| c.at).filter(|_| hauls));
-            assert_eq!(homes, containers, "{mode:?}");
+            let places = [0, 1].map(|n| match objective.home() {
+                Some(Home::Container) => s.view.containers.get(n).map(|c| c.at),
+                Some(Home::Base) => s.view.hunt.map(|hunt| hunt.bases[n].base()),
+                None => None,
+            });
+            let brings = hauls || mode == Mode::Teams(TeamMode::ArtefactHunt);
+            assert_eq!((homes, homes.map(|home| home.is_some())), (places, [brings; 2]), "{mode:?}");
+            assert!(homes[0].is_none() || homes[0] != homes[1], "{mode:?}: {homes:?}");
             assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");
             assert!(!objective.carries(&s.view.places[1]), "{mode:?}");
             assert_eq!(objective.own_actors(&s.view, Side::FIRST).count(), usize::from(hauls), "{mode:?}");
@@ -1323,10 +1502,10 @@ mod tests {
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.view.standing.set_points([30, 35]);
         let full = crate::v026g::bots::signals::BEHIND_FULL;
-        assert_eq!(Mode::Teams(TeamMode::TeamDeathmatch).objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), Some(-full));
-        assert_eq!(Mode::Teams(TeamMode::TeamDeathmatch).objective().score_gap_full_at(&s.view, Side::SECOND, Some(5.0)), Some(full));
-        assert_eq!(Mode::Teams(TeamMode::TeamDeathmatch).objective().score_gap_full_at(&s.view, Side::FIRST, None), Some(-0.5));
-        assert_eq!(Mode::Teams(TeamMode::Batteries).objective().score_gap_full_at(&s.view, Side::FIRST, Some(5.0)), Some(-5.0));
+        assert_eq!(Mode::Teams(TeamMode::TeamDeathmatch).objective().score_gap_full_at(&s.view, Side::FIRST, TICKETS_5), Some(-full));
+        assert_eq!(Mode::Teams(TeamMode::TeamDeathmatch).objective().score_gap_full_at(&s.view, Side::SECOND, TICKETS_5), Some(full));
+        assert_eq!(Mode::Teams(TeamMode::TeamDeathmatch).objective().score_gap_full_at(&s.view, Side::FIRST, GapFull::default()), Some(-0.5));
+        assert_eq!(Mode::Teams(TeamMode::Batteries).objective().score_gap_full_at(&s.view, Side::FIRST, TICKETS_5), Some(-5.0));
     }
 
     /// No mode of two teams names a quarry, whoever carries; a lone rule names who is winning by its own act: the artefact's carrier,
@@ -1367,14 +1546,14 @@ mod tests {
             assert_eq!(body.side, side);
             assert!(!objective.has_items() && !objective.refills_on_a_clock(), "{lone:?}");
             assert_eq!(objective.score(), None, "{lone:?}");
-            assert_eq!(objective.by_mode(ByMode { tdm: 1, batteries: 2, timed: 3, research: 4 }), None, "{lone:?}");
+            assert_eq!(objective.by_mode(ByMode { tdm: 1, batteries: 2, timed: 3, research: 4, hunt: 5 }), None, "{lone:?}");
             assert!(objective.home_spots(&s.tactics.world.map).is_empty(), "{lone:?}");
             assert!(!objective.carries(body) && !objective.keeps_way(body), "{lone:?}");
             assert!(!objective.shaky_slot(body) && !objective.escorted(body), "{lone:?}");
             assert_eq!(objective.clock(&s.view), ObjectiveClock::Never, "{lone:?}");
             assert_eq!(objective.tickets(&s.view, side), None, "{lone:?}");
             assert_eq!(objective.score_gap(&s.view, side), None, "{lone:?}");
-            assert_eq!(objective.score_gap_full_at(&s.view, side, Some(5.0)), None, "{lone:?}");
+            assert_eq!(objective.score_gap_full_at(&s.view, side, TICKETS_5), None, "{lone:?}");
             assert!(objective.may_respawn(&s.view, side), "{lone:?}");
             assert!(!objective.last_stand(&s.view, side), "{lone:?}");
             assert_eq!(objective.enemy_back_at(&s.view, Side::Lone(1), 5_000, 8_000), Some(13_000), "{lone:?}");

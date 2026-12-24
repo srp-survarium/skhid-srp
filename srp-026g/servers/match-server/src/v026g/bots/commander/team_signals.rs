@@ -20,7 +20,7 @@ impl CommanderPass<'_> {
         // [Gap 13] A dead place whose respawn time the worlds gave has come is back.
         let tracker = self.tracker;
         let back = |p: &PlaceView| tracker.back(view, side, p, false);
-        state.signals = MatchSignals::read_full_at(view, side, since_theft, back, tuning.tdm.gap_full_tickets.map(|t| t.get()));
+        state.signals = MatchSignals::read_full_at(view, side, since_theft, back, tuning.gap_full());
         state.mods.update(&state.signals, &tuning.mods);
         // A team that can no longer respawn (Team Deathmatch, its tickets
         // out) plays it safe while the enemy's dead still come back. When
