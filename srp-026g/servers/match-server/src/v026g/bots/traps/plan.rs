@@ -106,7 +106,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         now: due.now,
         play: bot.playing.assignment.as_ref().map(|a| a.kind).filter(|_| !task_waived),
         at_post: waits_at_post(bot, due),
-        carrying: me.carrying.is_some(),
+        carrying: me.carrying().is_some(),
         health: super::super::pools::own_health(bot.features.stock.pools, me.health),
         enemy: if job.is_some() {
             !bot.memory.all_seen(due.now, due.view.clock).is_empty()

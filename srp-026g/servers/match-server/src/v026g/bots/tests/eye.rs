@@ -6,6 +6,7 @@ use mapdata::{Triangle, WalkerBehaviour};
 
 use super::view::{PlaceView, eye_height, still_eye};
 use super::*;
+use crate::v026g::bots::body::Carried;
 
 /// A wall across x = `x` from z = 0 to 40, `height` m high.
 fn low_wall(x: f32, height: f32) -> [Triangle; 2] {
@@ -41,7 +42,7 @@ fn place(feet: Vec3, keys: u32, velocity: [f32; 2], pitch: f32) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,

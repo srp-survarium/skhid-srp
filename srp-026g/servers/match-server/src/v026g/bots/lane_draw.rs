@@ -1067,7 +1067,7 @@ fn flank(
     let objective = walk.objective?;
     let kind = walk.play.filter(|&k| pincer::plays_objective(k, Some(objective)))?;
     let cap_ms = objective.cap_ms();
-    if me.carrying.is_some()
+    if me.carrying().is_some()
         || bot.reflex.target().is_some()
         || view.time_left_s * 1000.0 <= cap_ms as f32
         || bot.features.lane.refused_for(walk.goal, away)
@@ -1181,6 +1181,7 @@ pub(super) fn over_cap_line(goal: Vec3, length: f32, jumps: u32, cap: Cap) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
 
     /// The odds are the humans' bins as measured: each bin's weight is its legs over the first bin's, the cap cuts them, and deaths
@@ -1575,7 +1576,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

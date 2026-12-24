@@ -650,6 +650,7 @@ mod tests {
     use super::super::{Go, default_tuning};
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{CheatKind, Source};
     use crate::v026g::bots::team::{Asking, Commit, Assignment, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -664,7 +665,7 @@ mod tests {
         let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(34.0, 0.0, 31.0));
         s.enemy(1, 1, THIEF, Some(Source::Cheat(CheatKind::Thief)));
-        s.view.places[1].carrying = Some(0);
+        s.view.places[1].carried = Carried::Battery(0);
         s.battery(BatteryState::Carried(Some(1)));
         if theft {
             s.team.stolen.thefts.push(Theft {

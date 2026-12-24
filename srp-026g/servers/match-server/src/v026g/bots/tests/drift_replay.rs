@@ -31,6 +31,7 @@ use super::super::body::{self, BodyTrack, Fix};
 use super::super::drive::RimWalk;
 use super::super::legs::LegDamage;
 use super::bench::bench_tuning;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::side::Side;
 
 /// A world reaches the bots this long after its tick, ms (the bench's own delay; the live one is 200-400).
@@ -479,7 +480,7 @@ fn drift_on_a_real_match() {
                                 kills: 0,
                                 deaths: 0,
                                 streak: 0,
-                                carrying: None,
+                                carried: Carried::Nothing,
                                 seen_at: 0,
                                 late_ms: 0,
                                 known_at: e.time,
@@ -551,7 +552,7 @@ fn drift_on_a_real_match() {
                     kills: 0,
                     deaths: 0,
                     streak: 0,
-                    carrying: None,
+                    carried: Carried::Nothing,
                     seen_at: 0,
                     late_ms: 0,
                     known_at: e.time,

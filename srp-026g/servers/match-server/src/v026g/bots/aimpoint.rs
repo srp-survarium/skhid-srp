@@ -945,6 +945,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{Memory, Percept, Source};
     use crate::v026g::bots::reflex::Reflex;
     use crate::v026g::bots::tuning::CombatTuning;
@@ -970,7 +971,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

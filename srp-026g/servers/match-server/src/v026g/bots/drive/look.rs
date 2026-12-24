@@ -15,7 +15,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let cached_go = intent.go;
     let cached_arrival = Arrival::of(intent.go, me.feet, &tactics.world.grid);
     let walks = cached_arrival.goal().is_some();
-    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carrying.is_some());
+    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carrying().is_some());
     // [A227] The look along a hit marker's direction: taken with the legs going or standing, or given way.
     #[cfg(test)]
     if over.glance && bot.reflex.marker(time).is_some() {

@@ -732,7 +732,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying().is_some() {
         return Step::Done("took one; home with it");
     }
     if let Some((_, _, started)) = cx.bot.current
@@ -1027,6 +1027,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
@@ -1268,7 +1269,7 @@ mod tests {
         s.view.time_left_s = s.view.total_s - 60.0;
         assert!(raids(&s).is_empty());
         let mut s = raid(1);
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(raids(&s).is_empty());
         // Never in Team Deathmatch.
         let mut s = raid(1);
@@ -1285,7 +1286,7 @@ mod tests {
             .any(|s| matches!(s, Step::Continue(i) if i.press & key::USE != 0));
         assert!(used, "{steps:?}");
         assert!(matches!(steps.last(), Some(Step::Continue(_))), "{steps:?}");
-        s.view.places[0].carrying = Some(2);
+        s.view.places[0].carried = Carried::Battery(2);
         let steps = s.run(0, PlayKind::Raid, TargetRef::Container(1), 2, 250, 5.0);
         assert_eq!(steps[0], Step::Done("took one; home with it"));
         // A carrier's next play brings it home.

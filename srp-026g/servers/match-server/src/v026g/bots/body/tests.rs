@@ -615,10 +615,10 @@ fn a_carriers_level_is_its_kits_empty_hands_level_with_the_batterys_term() {
     let mut track = BodyTrack::default();
     track.set_speed_candidates(vec![0.83, 0.78]);
     let kit = track.level();
-    track.set_hands(Hands::Battery);
+    track.set_carried(Carried::Battery(0));
     let expected = survarium::v026g::bot_skills::carried_battery_term().map_or(kit, |term| (0.78 + term).max(0.0));
     assert!((track.level() - expected).abs() < 1e-6, "{} {expected}", track.level());
-    track.set_hands(Hands::Kit);
+    track.set_carried(Carried::Nothing);
     assert!((track.level() - kit).abs() < 1e-6);
 }
 
@@ -1952,7 +1952,7 @@ fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
     // Single-element held-weapon candidate (hands_slot = Some(slot)) with explicit KitSpeeds::none.
     track.set_speed_candidates(vec![1.05]);
     track.set_none_speed_level(Some(0.986));
-    track.set_hands(Hands::Battery);
+    track.set_carried(Carried::Battery(0));
     if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
         let expected = (0.986 + term).max(0.0);
         assert!(
@@ -1963,7 +1963,7 @@ fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
     } else {
         assert_eq!(track.none_level, Some(0.986));
     }
-    track.set_hands(Hands::Kit);
+    track.set_carried(Carried::Nothing);
     assert!((track.level() - 1.05).abs() < 1e-6);
 }
 

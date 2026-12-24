@@ -139,7 +139,7 @@ pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, s
     let DriveTick { me, tactics, tuning, time } = tick;
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_state().is_some_and(|(at, until)| at <= time && time < until);
-    bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying.is_some(), reloading);
+    bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying().is_some(), reloading);
     bot.motor.bar.gauge = Some(bot.effort.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
     bot.motor.route_jump.carrying = bot.jumping.carry.holds(time);
@@ -304,7 +304,7 @@ fn drive_tick_inner(
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<plays::UseOn> {
     use plays::collect::{RayMeets, take_counts};
     // A carrier takes no battery (`can_use` 0x300710 refuses it): no test.
-    if me.carrying.is_some() {
+    if me.carrying().is_some() {
         return None;
     }
     let key_down = bot.keying.sent_keys & key::USE != 0;

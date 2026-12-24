@@ -227,7 +227,7 @@ fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: 
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying().is_some() {
         return;
     }
     // Coordinated TDM strike (`tdm.strike`): staging during Gather, lead striker during Commit.
@@ -822,6 +822,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source};
     use crate::v026g::bots::objective::{Mode, TeamMode};
     use crate::v026g::bots::view::Death;
@@ -864,7 +865,7 @@ mod tests {
         s.partner = Some(3);
         assert!(trades(&s).is_empty(), "not its partner");
         let mut s = widowed(1_000);
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(trades(&s).is_empty(), "a carrier");
         // The team's danger spot says it as well as the feed.
         let mut s = widowed(1_000);

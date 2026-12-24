@@ -845,6 +845,7 @@ mod tests {
     use super::super::ground::LookSpot;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::geom::yaw_to;
     use crate::v026g::bots::know::Percept;
     use crate::v026g::bots::objective::{LoneMode, TeamMode};
@@ -1585,7 +1586,7 @@ mod tests {
             close_in(&cx, &cx.memory.tracks()[0])
         };
         assert!(matches!(step(&s), Some(Step::Continue(Intent { go: Go::Stay, .. }))), "with a gun it stands and shoots");
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(goal(&step(&s).expect("a way")).distance_xz(him) < 1.0, "{:?}", step(&s));
         let known_men = |s: &Scenario, aside: &[(PlayKind, TargetRef, u32)]| {
             let mut cx = s.cx(0);
@@ -1594,7 +1595,7 @@ mod tests {
         };
         let aside = [(PlayKind::Strike, TargetRef::Place(1), s.view.clock + 5_000)];
         assert_eq!((known_men(&s, &[]), known_men(&s, &aside)), (1, 0));
-        s.view.places[0].carrying = None;
+        s.view.places[0].carried = Carried::Nothing;
         assert_eq!(known_men(&s, &aside), 1, "a gun's rung");
     }
 

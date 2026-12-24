@@ -687,7 +687,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
         return Next::Step(Step::Failed("no energy core at its stand"));
     };
     let me = cx.me.feet;
-    let carrying = cx.me.carrying.is_some();
+    let carrying = cx.me.carrying().is_some();
     let lying = match target {
         TargetRef::Battery(b) => cx.battery_lying(b),
         _ => None,

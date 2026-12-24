@@ -34,7 +34,7 @@ pub(super) const IN_FLIGHT_HOLD_MS: u32 = 1_500;
 /// plain 1.25 m jump 2 m aside, which needs the sprint as well, and the body stood at it 6-8 s before it walked round.
 pub(super) fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
     let refused = bot.stuck.shut_landings(time).any(|shut| shut.kind == super::super::stuck::ShutKind::Refused);
-    let sprint = if me.carrying.is_some() || refused {
+    let sprint = if me.carrying().is_some() || refused {
         mapdata::SprintReach::Cannot { max_rise: Some(f32::from(bot.motor.feel.carrier_jump_m)) }
     } else {
         mapdata::SprintReach::Can
@@ -116,7 +116,7 @@ pub(super) fn apply_own_trap_checked(
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
             bot.routing.no_ways.hold(goal, time, retry_ms, HoldWhy::OwnTrap);
             let is_objective = objective
-                || me.carrying.is_some()
+                || me.carrying().is_some()
                 || bot.playing.assignment.as_ref().is_some_and(|a| {
                     matches!(
                         a.kind,

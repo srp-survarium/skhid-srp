@@ -546,10 +546,10 @@ impl Reflex {
         let Some(wish) = self.heal.heal_wish.take() else {
             return;
         };
-        if me.carrying.is_some() || self.grenades.throw.is_some() || self.smoke.smoke_throw.is_some() {
+        if me.carrying().is_some() || self.grenades.throw.is_some() || self.smoke.smoke_throw.is_some() {
             log::trace!(
                 "reflex: heal_press held off (carrying={}, throw={}, smoke_throw={})",
-                me.carrying.is_some(),
+                me.carrying().is_some(),
                 self.grenades.throw.is_some(),
                 self.smoke.smoke_throw.is_some()
             );
@@ -580,7 +580,7 @@ impl Reflex {
         };
         let refused = if now > pressed_at + HEAL_WALK_LATE_MS {
             Some(HealWhy::Late)
-        } else if me.carrying.is_some() {
+        } else if me.carrying().is_some() {
             Some(HealWhy::Carrier)
         } else if self.grenades.throw.is_some() {
             Some(HealWhy::Throwing)

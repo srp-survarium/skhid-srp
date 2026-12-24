@@ -16,7 +16,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let mut comes = false;
         let carriers = bot.memory.all_seen(time, view.clock).into_iter().filter_map(|track| {
             let him = view.place(track.who())?;
-            (him.side != me.side && him.carrying.is_some()).then(|| {
+            (him.side != me.side && him.carrying().is_some()).then(|| {
                 comes |= keep_s > 0.0 && objective.wins_by_strike(him);
                 (track.who(), track.at())
             })
@@ -67,6 +67,7 @@ mod tests {
     use super::super::tests::on_the_slab;
     use super::super::{Bot, DriveTick, Intent, MatchView, PlaceView, RouteProgressCache, Searching, Tactics, Tuning, body, lane_draw, threat};
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{Percept, Source};
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::side::Side;
@@ -76,8 +77,8 @@ mod tests {
     fn steps_to(tactics: &Tactics, sides: [Side; 2], mine: Option<usize>, m: f32) -> Option<Vec3> {
         let tuning = Tuning::default();
         let feet = Vec3::new(20.0, 0.0, 30.0);
-        let me = PlaceView { side: sides[0], carrying: mine, feet, ..on_the_slab(20.0, 0.0, 0.0) };
-        let him = PlaceView { place: 1, side: sides[1], carrying: Some(1), feet: feet + Vec3::new(m, 0.0, 0.0), ..me.clone() };
+        let me = PlaceView { side: sides[0], carried: mine.into(), feet, ..on_the_slab(20.0, 0.0, 0.0) };
+        let him = PlaceView { place: 1, side: sides[1], carried: Carried::Battery(1), feet: feet + Vec3::new(m, 0.0, 0.0), ..me.clone() };
         let mut bot = Bot::new(1, 0, sides[0], None, &tuning);
         for time in [59_600, 60_000] {
             let seen = Percept { who: 1, at: him.feet, error_m: 0.0, time, source: Source::Seen, busy: false };

@@ -3595,7 +3595,8 @@ impl Game {
         let fixes = self
             .bodies
             .iter()
-            .map(|body| {
+            .enumerate()
+            .map(|(place, body)| {
                 // [body physics S2] A shared-model body's world carries its controller block, as the client's does (`serialize`
                 // 0x7F7F0, which the reckoning deserializes: `game/driven.rs`), and its fall speed.
                 let saved = body
@@ -3606,7 +3607,9 @@ impl Game {
                         saved.colliding_with_player |= body.colliding_with_player;
                         saved
                     });
-                Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None, carrying: body.rung_battery,
+                Fix { fall: saved.map(|s| -s.velocity.y), controller: saved, gates: None, jump: None,
+                // Arms Race's battery has its place's own number.
+                carrying: body.rung_battery.map(|has| has.then_some(place).into()),
                 time: self.tick,
                 alive: body.alive,
                 inserted: body.spawned,

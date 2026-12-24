@@ -270,7 +270,7 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
             continue;
         }
         // Carriers have priority over non-carrying teammates.
-        if me.carrying.is_some() && mate.carrying.is_none() {
+        if me.carrying().is_some() && mate.carrying().is_none() {
             continue;
         }
         let mate_speed = mate.velocity[0].hypot(mate.velocity[1]);
@@ -294,7 +294,7 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
         let mate_ahead = dx * ux + dz * uz > cone * d;
         let me_ahead = -dx * vx - dz * vz > cone * d;
         let along = vx * ux + vz * uz;
-        let yields_tie = (mate.carrying.is_some() && me.carrying.is_none()) || me.place > mate.place;
+        let yields_tie = (mate.carrying().is_some() && me.carrying().is_none()) || me.place > mate.place;
         let ask = if mate_ahead && along >= 0.0 && (!me_ahead || yields_tie) {
             if d < stop_m {
                 Give::Stop { abreast: false }
@@ -358,6 +358,7 @@ mod tests {
     use super::super::Vec3;
     use super::super::side::Side;
     use super::*;
+    use crate::v026g::bots::body::Carried;
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
         MatchView::for_test(0, places)
@@ -380,7 +381,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
@@ -620,7 +621,7 @@ mod tests {
 
         // Battery carrier does not stop behind a non-carrying teammate.
         let mut carrier = me.clone();
-        carrier.carrying = Some(0);
+        carrier.carried = Carried::Battery(0);
         let (_, give_carrier) = queue_step(
             QueueHold::Free,
             &carrier,
@@ -639,7 +640,7 @@ mod tests {
         // Non-carrier abreast of a carrier yields even when it has the lower place number.
         let low_normal = walking(0, 0.0, 0.0, 4.0);
         let mut high_carrier = walking(1, 0.8, 0.0, 4.0);
-        high_carrier.carrying = Some(0);
+        high_carrier.carried = Carried::Battery(0);
         let (_, give_low) = queue_step(
             QueueHold::Free,
             &low_normal,

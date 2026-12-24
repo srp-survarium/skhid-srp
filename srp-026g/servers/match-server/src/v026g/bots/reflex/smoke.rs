@@ -322,7 +322,7 @@ impl Reflex {
         let mut keys = 0;
         match t.phase {
             // Abort cleanly before pin pull if carrying, hands broken, freshly hit, or a close/non-outranging enemy is spotted.
-            SmokePhase::Turning if me.carrying.is_some() => {
+            SmokePhase::Turning if me.carrying().is_some() => {
                 self.smoke.smoke_throw = None;
                 self.smoke.smoke_notes.push(format!("gave up a smoke for {:?}: carrying", t.plan.for_use));
                 #[cfg(test)]

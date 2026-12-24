@@ -162,7 +162,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
     // Coordinated TDM strike (`tdm.strike`): split-angle flankers (`slot_index >= 1`) during Commit.
     if cx.tuning.tdm.strike.is_some()
-        && cx.me.carrying.is_none()
+        && cx.me.carrying().is_none()
         && !cx.bot.dry
         && let Some(crate::v026g::bots::tdm_strike::Role::Commit { target: st, slot_index, .. }) =
             cx.team.orders.tdm_strike.role(cx.me.place)

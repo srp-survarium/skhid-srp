@@ -1479,6 +1479,7 @@ impl BenchCamper {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
 
     fn me_at(at: Vec3, kills: u32, health: f32, spawned: u32) -> PlaceView {
         PlaceView {
@@ -1497,7 +1498,7 @@ mod tests {
             kills,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

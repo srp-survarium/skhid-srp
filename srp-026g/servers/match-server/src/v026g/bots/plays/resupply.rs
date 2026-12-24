@@ -171,7 +171,7 @@ fn zones(cx: &Ctx) -> Vec<(usize, UseStand, f32)> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.num(n::ON) <= 0.0 || cx.me.carrying.is_some() {
+    if cx.num(n::ON) <= 0.0 || cx.me.carrying().is_some() {
         return;
     }
     let running = matches!(cx.bot.current, Some((PlayKind::Resupply, _, _)));
@@ -251,7 +251,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     if matches!(state, State::Finished) {
         return Step::Done("topped up");
     }
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying().is_some() {
         return Step::Done("carrying a battery");
     }
     if cx.bot.ammo.missing() == 0 {
@@ -360,6 +360,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::guns::Ammo;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::plays::tests::Scenario;
@@ -440,9 +441,9 @@ mod tests {
         s.ammo = Ammo { storage: 0, ..ammo(0) };
         assert!(!offered(&s), "nothing in the kit's storage to give");
         s.ammo = ammo(30);
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(!offered(&s), "a carrier brings its battery");
-        s.view.places[0].carrying = None;
+        s.view.places[0].carried = Carried::Nothing;
         s.enemy(1, 1, Vec3::new(35.0, 0.0, 45.0), Some(Source::Heard));
         assert!(!offered(&s), "an enemy known within 30 m");
     }

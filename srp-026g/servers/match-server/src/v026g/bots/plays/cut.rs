@@ -305,7 +305,7 @@ fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
+    if cx.me.carrying().is_some() || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
     let Some(weight) = cx.view.objective().by_mode(WEIGHT).map(|weight| cx.num(weight)) else {
@@ -525,6 +525,7 @@ mod tests {
     use super::super::super::routes::HumanRoute;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The enemy side (1, spawns at x 75) has a busy, well paid way along
@@ -579,7 +580,7 @@ mod tests {
         let b = cut_candidates(&field(Mode::Teams(TeamMode::Batteries)));
         assert!(b.iter().map(|c| c.score.get()).fold(0.0, f32::max) < busy.score.get());
         let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(cut_candidates(&s).is_empty());
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));

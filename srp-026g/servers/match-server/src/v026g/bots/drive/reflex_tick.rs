@@ -33,7 +33,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // `carrying` comes with the worlds (up to 2 s after a take); the take
     // itself uses and Bring holds fire meanwhile. A play that let go of it
     // (`Intent::let_go`) may fire while the view still shows it carried.
-    let may_fire = Gates::may_fire(&intent, me.carrying.is_some());
+    let may_fire = Gates::may_fire(&intent, me.carrying().is_some());
     bot.reflex.outer_gates(time, !may_fire, bot.jumping.jump_hold > 0);
     // [heal] The consumable is a habit of the reflex, as the reload is: the
     // key goes out at once whatever the play, which is neither taken nor
@@ -43,7 +43,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         me.health,
         view.world_time,
         bot.hits.hurt.last_hit_ms,
-        me.carrying.is_some(),
+        me.carrying().is_some(),
         &bot.features.stock.pantry,
         &tuning.heal,
         time,

@@ -138,6 +138,11 @@ impl Tracker {
         self.carries.get(battery).and_then(|carry| carry.carrier)
     }
 
+    /// The battery `place` is believed to carry, by its number.
+    pub(super) fn believed_carry(&self, place: Place) -> Option<usize> {
+        self.carries.iter().position(|carry| carry.carrier == Some(place))
+    }
+
     /// The carriers, from a world's batteries (`self.batteries` is still
     /// the world before's) and, by place, who the world names carrying one (`holders`, [`WorldFacts::holders`]).
     pub(super) fn carriers_seen(&mut self, batteries: &[BatteryState], holding: &[Holding], time: u32) {

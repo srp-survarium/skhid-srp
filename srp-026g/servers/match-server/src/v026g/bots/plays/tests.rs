@@ -18,6 +18,7 @@ use std::sync::Arc;
 use mapdata::Vec3;
 
 use super::*;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
 use crate::v026g::bots::side::Team;
 use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods};
@@ -191,7 +192,7 @@ impl Scenario {
                 kills: 0,
                 deaths: 0,
                 streak: 0,
-                carrying: None,
+                carried: Carried::Nothing,
                 seen_at: 0,
                 late_ms: 0,
                 known_at: 0,

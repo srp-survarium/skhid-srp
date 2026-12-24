@@ -571,7 +571,7 @@ impl ObjectiveMap {
     /// ([`Self::busy_with_objective`]), and fights, hides and moves as any body.
     fn carrier(self, body: &PlaceView) -> bool {
         match self.mode {
-            Mode::Teams(mode) => mode.shape().items.is_some() && body.carrying.is_some(),
+            Mode::Teams(mode) => mode.shape().items.is_some() && body.carrying().is_some(),
             Mode::Lone(_) => false,
         }
     }
@@ -587,7 +587,7 @@ impl ObjectiveMap {
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
         match self.mode {
             Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
-            Mode::Lone(LoneMode::ArmsRace) => body.carrying.is_some(),
+            Mode::Lone(LoneMode::ArmsRace) => body.carrying().is_some(),
         }
     }
 
@@ -859,6 +859,7 @@ pub(super) trait AtObjective {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::Theft;
     use crate::v026g::bots::plays::tests::Scenario;
 
@@ -1019,7 +1020,7 @@ mod tests {
             let has_items = objective.has_items();
             for carrying in [None, Some(0), Some(3)] {
                 let mut s = Scenario::field(mode);
-                s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carrying = carrying;
+                s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carried = carrying.into();
                 let body = &s.view.places[0];
                 let was_actor = has_items && carrying.is_some();
                 let case = format!("{mode:?} carrying {carrying:?}");
@@ -1135,7 +1136,7 @@ mod tests {
     fn only_the_battery_modes_have_homes_and_actors() {
         for mode in Mode::ALL {
             let mut s = Scenario::field(mode);
-            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carrying = Some(0);
+            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carried = Carried::Battery(0);
             s.bot(1, 0, Vec3::new(22.0, 0.0, 30.0));
             let hauls = matches!(mode, Mode::Teams(TeamMode::Batteries) | Mode::Teams(TeamMode::TimedBatteries));
             let objective = mode.objective();
@@ -1153,11 +1154,11 @@ mod tests {
     fn an_enemy_hauler_the_team_never_saw_is_not_an_actor() {
         let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
-        s.human(1, 1, Vec3::new(60.0, 0.0, 30.0)).carrying = Some(3);
+        s.human(1, 1, Vec3::new(60.0, 0.0, 30.0)).carried = Carried::Battery(3);
         let objective = Mode::Teams(TeamMode::Batteries).objective();
         // The enemy's `carrying` is in the view, as the tracker infers it; the team's view of the
         // objective does not read it.
-        assert_eq!(s.view.places[1].carrying, Some(3));
+        assert_eq!(s.view.places[1].carrying(), Some(3));
         assert_eq!(objective.for_team(&s.view, &s.team, Side::FIRST).enemy_actors().count(), 0);
         // The other team's own hauler is its own actor, and not ours.
         assert_eq!(objective.for_team(&s.view, &s.team, Side::SECOND).own_actors().count(), 1);
@@ -1241,7 +1242,7 @@ mod tests {
         let quarries = |s: &Scenario| [0, 1, 2, 3].map(|place| s.view.objective().quarry(&s.view, place).map(Progress::share));
         for mode in [Mode::Teams(TeamMode::Batteries), Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll)] {
             let mut s = Scenario::field(mode);
-            s.human(1, 1, Vec3::new(60.0, 0.0, 30.0)).carrying = Some(3);
+            s.human(1, 1, Vec3::new(60.0, 0.0, 30.0)).carried = Carried::Battery(3);
             assert_eq!(quarries(&s), [None; 4], "{mode:?}");
         }
         let mut s = Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
@@ -1282,7 +1283,7 @@ mod tests {
             assert!(objective.may_respawn(&s.view, side), "{lone:?}");
             assert!(!objective.enemy_spent(&s.view, side), "{lone:?}");
             assert_eq!(objective.quarry(&s.view, 0), None, "{lone:?}");
-            let with_battery = PlaceView { carrying: Some(0), ..body.clone() };
+            let with_battery = PlaceView { carried: Carried::Battery(0), ..body.clone() };
             assert!(!objective.wins_by_strike(body), "{lone:?}");
             assert_eq!(objective.wins_by_strike(&with_battery), lone == LoneMode::ArmsRace, "{lone:?}");
         }
