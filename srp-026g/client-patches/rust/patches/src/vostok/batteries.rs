@@ -28,12 +28,12 @@ const MOST_SHOWN: usize = 10;
 
 /// What both rules have.
 #[derive(Clone, Copy)]
-struct Batteries(raw::GatherVictoryItemsRuleCore);
+pub(super) struct Batteries(raw::GatherVictoryItemsRuleCore);
 
 impl Batteries {
     /// # Safety
     /// `rule` is live, on the match's thread.
-    unsafe fn of(rule: Option<raw::GatherVictoryItemsRuleCore>) -> Batteries {
+    pub(super) unsafe fn of(rule: Option<raw::GatherVictoryItemsRuleCore>) -> Batteries {
         Batteries(rule.expect("batteries: whose rule"))
     }
 
@@ -52,7 +52,7 @@ impl Batteries {
         }
     }
 
-    fn all(self) -> impl Iterator<Item = raw::VictoryItemCore> {
+    pub(super) fn all(self) -> impl Iterator<Item = raw::VictoryItemCore> {
         // SAFETY: as `slots`; every item of the rule is a battery.
         self.slots().map(|slot| unsafe { slot.item().expect("batteries: a battery").battery() })
     }
@@ -64,6 +64,15 @@ impl Batteries {
             let first = self.0.containers_begin();
             let count = self.0.containers_end().zip(first).and_then(|(end, first)| end.index_from(first)).unwrap_or(0);
             (0..count).filter_map(move |index| first?.at(index).container())
+        }
+    }
+
+    /// Where a team's container is.
+    pub(super) fn container_of(self, side: Side) -> [f32; 3] {
+        // SAFETY: `of`'s contract; a live container.
+        unsafe {
+            let its = self.containers().find(|container| read(container.team()) == side as u32);
+            container_at(its.expect("batteries: a team's container"))
         }
     }
 
@@ -120,9 +129,7 @@ impl Batteries {
                     1 => state.container_1(),
                     _ => continue,
                 };
-                let mut transform = [0.0; 16];
-                raw::engine_usable_transform(Some(container.usable()), transform.as_mut_ptr());
-                write_floats(shown, position(&transform));
+                write_floats(shown, container_at(container));
             }
             // A battery is shown to each team by a bit: the first's, and the others'.
             let first_team = match read(state.place()) {
@@ -136,9 +143,7 @@ impl Batteries {
             let mut count = 0;
             for battery in self.all().filter(|battery| read(battery.shown_to()) & mine != 0 && battery.machine_current().is_none()) {
                 assert!(count < MOST_SHOWN, "batteries: the hud's room");
-                let mut transform = [0.0; 16];
-                raw::engine_battery_transform(Some(battery), transform.as_mut_ptr());
-                write_floats(state.batteries().add(3 * count), position(&transform));
+                write_floats(state.batteries().add(3 * count), battery_at(battery));
                 count += 1;
             }
             state.batteries_count().write(count as u8);
@@ -199,6 +204,28 @@ fn bit(index: usize) -> u32 {
 
 fn position(transform: &[f32; 16]) -> [f32; 3] {
     [transform[12], transform[13], transform[14]]
+}
+
+/// Where a battery is.
+///
+/// # Safety
+/// It is live.
+pub(super) unsafe fn battery_at(battery: raw::VictoryItemCore) -> [f32; 3] {
+    let mut transform = [0.0; 16];
+    // SAFETY: the caller's.
+    unsafe { raw::engine_battery_transform(Some(battery), transform.as_mut_ptr()) };
+    position(&transform)
+}
+
+/// Where a container is.
+///
+/// # Safety
+/// It is live.
+unsafe fn container_at(container: raw::VictoryItemsContainerCore) -> [f32; 3] {
+    let mut transform = [0.0; 16];
+    // SAFETY: the caller's.
+    unsafe { raw::engine_usable_transform(Some(container.usable()), transform.as_mut_ptr()) };
+    position(&transform)
 }
 
 /// The spawners of a list of the rule's.

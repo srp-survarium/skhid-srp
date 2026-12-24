@@ -11,6 +11,7 @@
 
 use core::marker::PhantomData;
 
+use game_core::deliveries::Teams;
 use game_core::statistics::{Cell, Event, Place};
 
 use super::context::Context;
@@ -162,15 +163,14 @@ impl Life {
     pub const NEW: Life = Life { progress: Progress([None; 2]), held: Held::NONE };
 }
 
-/// The save/load boundary owns this temporary value, not a second copy of
-/// the native last-taker state. on_event remains that state's live owner.
-struct SavedBattery {
-    life: Life,
-    taker: Option<Place>,
+/// What a world has of a battery after its record: the game saves neither.
+pub(super) struct SavedBattery {
+    pub(super) life: Life,
+    pub(super) taker: Option<Place>,
 }
 
 impl SavedBattery {
-    const EMPTY: Self = Self { life: Life::NEW, taker: None };
+    pub(super) const EMPTY: Self = Self { life: Life::NEW, taker: None };
     const HAS_TAKER: u8 = 0x80;
 
     /// The most bytes after the native record.
@@ -178,7 +178,7 @@ impl SavedBattery {
 
     /// Progress, count | 0x80, last taker (FF nobody), then (cell, steps).
     /// Legacy counts are at most 60, so the marker is unambiguous.
-    fn encode(&self) -> ([u8; Self::MAX_BYTES], usize) {
+    pub(super) fn encode(&self) -> ([u8; Self::MAX_BYTES], usize) {
         let mut bytes = [0; Self::MAX_BYTES];
         let [zero, one] = self.life.progress.encode();
         bytes[0] = zero;
@@ -195,7 +195,7 @@ impl SavedBattery {
         (bytes, length)
     }
 
-    fn read(mut byte: impl FnMut() -> Option<u8>) -> Option<Self> {
+    pub(super) fn read(mut byte: impl FnMut() -> Option<u8>) -> Option<Self> {
         let progress = Progress::parse([byte()?, byte()?]);
         let tagged_count = byte()?;
         let count = usize::from(tagged_count & !Self::HAS_TAKER);
@@ -224,17 +224,15 @@ impl SavedBattery {
 pub struct Batteries(u32);
 
 impl Batteries {
-    fn of(manager: raw::VictoryItemEventManager) -> Batteries {
+    pub(super) fn of(manager: raw::VictoryItemEventManager) -> Batteries {
         // SAFETY: the address of the manager's first record, not read.
         Batteries(unsafe { manager.records() }.address())
     }
 
-    /// The battery whose record is `record`; None for a record that is
-    /// none of these ten.
-    fn battery(self, record: raw::VictoryItemStatus) -> Option<Battery> {
-        let offset = usize::try_from(record.address().checked_sub(self.0)?).ok()?;
-        let index = offset / raw::VictoryItemStatus::SIZE;
-        (offset % raw::VictoryItemStatus::SIZE == 0 && index < BATTERIES).then_some(Battery { of: self, index })
+    /// The battery with the `index`th record.
+    pub(super) fn battery(self, index: usize) -> Battery {
+        assert!(index < BATTERIES, "statistics: a battery's record");
+        Battery { of: self, index }
     }
 }
 
@@ -317,35 +315,16 @@ impl<'t> BatteryCarry<'t> {
     }
 }
 
-/// A battery put into a container, at `battery.delivered`: which battery,
-/// whose container it is now in, and the cells its carriers are paid in.
-pub struct Delivery<'t> {
-    battery: Battery,
-    into: Option<Team>,
-    statistics: raw::SharedStatistics,
-    options: Option<raw::MatchOptions>,
-    thread: PhantomData<&'t Thread>,
+/// A battery put into a container: which battery, whose container it is now
+/// in, and the cells its carriers are paid in.
+pub struct Delivery {
+    pub(super) battery: Battery,
+    pub(super) into: game_core::statistics::Team,
+    pub(super) teams: Teams,
+    pub(super) kept: Kept,
 }
 
-impl<'t> Delivery<'t> {
-    /// The put-in the site is at; None for a record that is none of the
-    /// manager's ten.
-    pub fn at(ctx: &'t Context<'_>) -> Option<Delivery<'t>> {
-        use raw::site::battery_delivered as site;
-        // SAFETY: on_event's record and manager (the shared statistics'
-        // +2760h), alive on the game's thread; EAX the putter's team.
-        unsafe {
-            let manager = site::manager(ctx)?;
-            Some(Delivery {
-                battery: Batteries::of(manager).battery(site::record(ctx)?)?,
-                into: Team::parse(site::team(ctx)),
-                statistics: manager.statistics(),
-                options: manager.options(),
-                thread: PhantomData,
-            })
-        }
-    }
-
+impl Delivery {
     pub fn battery(&self) -> Battery {
         self.battery
     }
@@ -353,18 +332,17 @@ impl<'t> Delivery<'t> {
     /// The team whose container the battery is now in; None for a team
     /// that is neither (no game puts one in for it).
     pub fn container(&self) -> Option<Team> {
-        self.into
+        Team::parse(self.into.0)
     }
 
     /// The team of the place `cell` is.
     pub fn team_of(&self, cell: Cell) -> Option<Team> {
-        // SAFETY: the manager's match options, alive with it.
-        unsafe { team_of(self.options?, cell.place) }
+        Team::parse(self.teams.of[cell.place.index()].0)
     }
 
     /// Counts `amount` of `event` for `cell`.
     pub fn count(&self, cell: Cell, event: Event, amount: u16) {
-        Score { statistics: self.statistics, cell }.count(event, amount)
+        self.kept.add(cell, event, amount);
     }
 }
 
@@ -374,60 +352,6 @@ pub const BATTERIES: usize = 10;
 fn distance(a: [f32; 3], b: [f32; 3]) -> f32 {
     let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     ragdoll::math::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-}
-
-/// At `battery.match_start`: the batteries whose lives begin.
-pub fn started(ctx: &Context<'_>) -> Option<Batteries> {
-    // SAFETY: start_match's manager.
-    unsafe { raw::site::battery_match_start::manager(ctx) }.map(Batteries::of)
-}
-
-/// A battery's record being serialized, at `battery.save`.
-pub struct Saving<'t> {
-    record: raw::VictoryItemStatus,
-    writer: raw::BufferWriter,
-    thread: PhantomData<&'t Thread>,
-}
-
-impl<'t> Saving<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<Saving<'t>> {
-        // SAFETY: serialize's record and live writer.
-        unsafe {
-            let site = (raw::site::battery_save::record(ctx)?, raw::site::battery_save::writer(ctx)?);
-            Some(Saving { record: site.0, writer: site.1, thread: PhantomData })
-        }
-    }
-
-    /// Which of `batteries` it is; None for a record that is none of
-    /// theirs.
-    pub fn battery(&self, batteries: Batteries) -> Option<Battery> {
-        batteries.battery(self.record)
-    }
-
-    /// Writes the record's native last taker and `life` together.
-    pub fn write(self, life: &Life) {
-        // SAFETY: the record is live for serialize on the hook's thread.
-        let taker = Place::new(unsafe { read(self.record.last_taker()) });
-        let (bytes, length) = SavedBattery { life: *life, taker }.encode();
-        super::carry_runtime::write_bytes(self.writer, &bytes[..length]);
-    }
-}
-
-/// At `battery.load`: the battery deserialized and its life as it was saved
-/// (a new life when the bytes are not there or are no life's).
-pub fn load(ctx: &Context<'_>) -> Option<(Battery, Life)> {
-    use super::carry_runtime::read_bytes;
-    use raw::site::battery_load as site;
-    // SAFETY: deserialize's record, manager and live reader.
-    let (battery, record, reader) = unsafe {
-        let record = site::record(ctx)?;
-        (Batteries::of(site::manager(ctx)?).battery(record)?, record, site::reader(ctx))
-    };
-    let saved = reader.and_then(|reader| SavedBattery::read(|| Some(read_bytes::<1>(reader)?[0])))
-        .unwrap_or(SavedBattery::EMPTY);
-    // SAFETY: the native record being deserialized is live on this thread.
-    unsafe { record.last_taker().write_volatile(saved.taker.map_or(u8::MAX, Place::get)); }
-    Some((battery, saved.life))
 }
 
 #[cfg(test)]

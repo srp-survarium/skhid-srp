@@ -179,6 +179,10 @@ OWN_CHECKS = {
            "against the original's), check_weapon_stats_026g.py (a load gives the two tables back, the next world is "
            "the one loaded; a world without them is written back without them)"
        for at in ((0x26DB40, 0x11), (0x26DB60, 0x1A), (0x2F5AC0, 0x116), (0x2F5BE0, 0xAC), (0x335750, 0x157), (0x3358B0, 0xD1))},
+    **{at: "the batteries' records of the statistics (patch 509; modes 2 and 3, none in the recorded match), each with patch "
+           "92's life after it; check_match_statistics_026g.py (against the original's), check_battery_progress_026g.py (a "
+           "load gives every life back)"
+       for at in ((0x334DC0, 487), (0x334FB0, 347))},
     **{at: "respawn.save and respawn.load, and the base rule's (patch 506): the rule's section whole; "
            "check_respawn_rule_026g.py (what is saved and what a load makes of it, against the original's)"
        for at in ((0x316C90, 182), (0x316D50, 69), (0x316F10, 173), (0x316FC0, 124))},
@@ -206,9 +210,6 @@ OWN_CHECKS = {
                    "guns match); check_weapon_pickup_026g.py `bullet_record`",
     (0x321CA0, 6): "bullets.load_record: a record whose shooter has no gun in its slot passed over, no bullet made "
                    "(none in a world whose guns match); check_weapon_pickup_026g.py `bullet_record`",
-    (0x334F66, 10): "battery.save: patch 92's life after each battery's record (the statistics, modes 2 and 3; "
-                    "none in the recorded match); check_battery_progress_026g.py (a load gives every life back)",
-    (0x3350D0, 6): "battery.load: as battery.save",
     (0x303DF8, 5): "smoke.save_state (patch 180, Toxic Smoke): grenade_core::serialize's current_state bit 3 when "
                    "the grenade keeps a toxic cloud (the objects section, no decoder); check_technical_smoke_026g.py "
                    "(serialize, then the load: the same cloud, the reader at its end)",

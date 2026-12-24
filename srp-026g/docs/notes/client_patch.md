@@ -3706,7 +3706,7 @@ carrier, 2 points (40 hundredths of event 6, weighed 5) for each 10 m the
 battery comes nearer the carrier's team's container than it has been in its
 life, and pays them when the battery is put into that team's container
 (`battery_credit.md`). The game's own measure (`victory_item_event_manager`
-0x334810: the projection on the line between the containers,
+0x334810, Rust since patch 509: the projection on the line between the containers,
 `nearest_positions`, credited to `carried_distances` at events only) resets a
 team's nearest whenever the other team touches the battery, which two enemies
 passing it would farm, and the delivery shares depend on that reset; so the
@@ -3727,28 +3727,23 @@ after each record.
   the kept and the current; the steps the carrier's own team's band came
   nearer are held for its cell. No count, no listener: nothing shows. The
   first carry of a life sets both bands and holds nothing.
-- `battery.delivered` 0x334CEA (on_event's put-in after the shares and the
-  record's reset, `mov [ebx+0F8h],eax`, 6 bytes; EBX the record, ESI the
-  manager, EAX the putter's team, its [esp+8] from 0x334CC5): every held cell
-  of a place of that team is counted its steps x 40 of event 6 (the place's
-  record at the shared statistics, the manager - 2760h) and told to the
-  listener as patch 80 counts; the other team's are dropped; the life begins
-  again. `battery.match_start` 0x334999 (start_match once the containers'
-  positions are kept, `mov eax,[esi+0A38h]`, 6 bytes; ESI the manager): every
-  life begins again.
-- `battery.save` 0x334F66 (serialize after a record's first_finder, 10 bytes;
-  ESI the record, EDI the writer) writes the life with w<u8> 0x1F3DE0: the
-  two progress bytes, a count, then each held cell's (cell, steps) in rising
-  cell order; `battery.load` 0x3350D0 (deserialize after first_finder, 6
-  bytes; ESI the record, EDX the reader, EBP the manager) reads it within the
-  reader's size, a new life without it or for a life no game writes. The
-  server's decoder (`VictoryItemStatus::progress`, `::held`) reads them.
+- The rest is told by the batteries' records (patch 509, `vostok::deliveries`),
+  where the game's functions had these at the same point: a put-in, after the
+  shares and before the record's new owner: every held cell of a place of the
+  putter's team is counted its steps x 40 of event 6 and told to the listener
+  as patch 80 counts; the other team's are dropped; the life begins again.
+  `start`, once the containers' positions are kept: every life begins again.
+  `save`, after a record's first_finder: the life with w<u8> 0x1F3DE0: the two
+  progress bytes, a count, the last taker, then each held cell's (cell, steps)
+  in rising cell order; `load` reads it within the reader's size, a new life
+  without it or for a life no game writes. The server's decoder
+  (`VictoryItemStatus::progress`, `::held`) reads them.
 
 Simulation: the payment and the lives are in the world's statistics, so every
-client of a match must run it. `check_battery_progress_026g.py` runs the five
-hooks in the patched exe on made-up objects (a relay paid at its own team's
-delivery, steps dropped at the other team's), and the game's own serialize and
-deserialize of two records with the hooks inside.
+client of a match must run it. `check_battery_progress_026g.py` runs the
+carrier's tick and the statistics in the patched exe on made-up objects (a
+relay paid at its own team's delivery, steps dropped at the other team's), and
+saves and loads the statistics with two batteries.
 
 ### Per-weapon counts (patch 165)
 

@@ -4,10 +4,12 @@
 use core::num::NonZeroU32;
 
 use engine_math::GameTime;
+use game_core::deliveries::Deed;
 use game_core::statistics::{self as rule, Cell, Event, Kill, Kit, Match, Place, Recent, Stock, Team, total};
 
 use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
+use super::deliveries::Deliveries;
 use super::freeze;
 use super::parse::Reader;
 use super::save::Writer;
@@ -199,20 +201,14 @@ fn cell_or(place: u8, kit: u8) -> Option<Cell> {
 
 /// The game makes them, in their memory.
 pub fn make(ctx: &mut Context<'_>) {
-    // SAFETY: at the constructor's start EDI is its memory, a handler's; the batteries tell their events to the counter with
-    // the statistics they are part of.
+    // SAFETY: at the constructor's start EDI is its memory, a handler's. The batteries' code of the game told its events to
+    // a function of its own; now there is none.
     let kept = unsafe {
         let shared = site::statistics_make::statistics(ctx).expect("statistics: their memory");
-        let batteries = shared.victory_items();
-        batteries.counter().write(raw::image::STATISTICS_COUNTER_METHODS | 1);
-        batteries.counter_method().write(raw::image::STATISTICS_COUNTER);
-        batteries.counter_object().write(shared.address());
-        for index in 0..super::statistics::BATTERIES {
-            let battery = batteries.records().at(index);
-            battery.first_finder().write(NOBODY);
-            battery.last_taker().write(NOBODY);
-        }
-        raw::engine_clear_batteries(Some(batteries));
+        shared.victory_items().counter().write(0);
+        let deliveries = Deliveries::of(shared);
+        deliveries.begin();
+        deliveries.clear();
         for place in Place::all() {
             shared.players().at(place.index()).idle().write(0);
         }
@@ -229,7 +225,7 @@ pub fn clear(ctx: &mut Context<'_>) {
     // SAFETY: at clear's start ESI is a handler.
     unsafe {
         let kept = Kept::told(site::statistics_clear::handler(ctx));
-        raw::engine_clear_batteries(Some(kept.shared.victory_items()));
+        Deliveries::of(kept.shared).clear();
         kept.empty();
         for place in Place::all() {
             kept.handler.scores().add(place.index()).write(0);
@@ -267,7 +263,7 @@ pub fn start_match(ctx: &mut Context<'_>) {
         let rules = core.rules_end().and_then(|end| end.index_from(first)).unwrap_or(0);
         let batteries = (0..rules).filter_map(|index| first.at(index).rule()).find(|rule| read(rule.rule_type()) == BATTERIES_RULE);
         if let Some(rule) = batteries {
-            raw::engine_start_batteries(Some(kept.shared.victory_items()), options, Some(rule.batteries()));
+            Deliveries::of(kept.shared).start(ctx.thread(), options, rule.batteries());
         }
     }
 }
@@ -287,8 +283,8 @@ pub fn finish_match(ctx: &mut Context<'_>) {
             read(options.first_place().at(place.index()).protection()) == 0
         };
         rule::finished(&mut kept, Team(read(shared.winner())), |place| there >> place.get() & 1 != 0, new);
-        if shared.victory_items().rule().is_some() {
-            raw::engine_clear_batteries(Some(shared.victory_items()));
+        if Deliveries::of(shared).are_counted() {
+            Deliveries::of(shared).clear();
         }
     }
 }
@@ -361,21 +357,21 @@ pub fn victory_item(ctx: &mut Context<'_>) {
     unsafe {
         let kept = Kept::told(at::handler(ctx));
         let told = at::arguments(ctx).expect("statistics: on_victory_item_event's arguments");
-        let (batteries, stocks) = (kept.shared.victory_items(), kept.shared.team_victory_items().cast::<[u8; 2]>());
-        if batteries.rule().is_none() {
+        let deliveries = Deliveries::of(kept.shared);
+        if !deliveries.are_counted() {
             return;
         }
-        let (place, event) = (Place::new(read(told.place())).expect("statistics: who has a battery"), read(told.event()));
-        let change = match event {
-            0 => Some(Stock::Put),
-            1 => Some(Stock::Take),
-            _ => None,
+        let (cell, deed) = (cell(read(told.place()), read(told.kit())), Deed::of(read(told.event())));
+        let change = match deed {
+            Deed::Put => Some(Stock::Put),
+            Deed::Take => Some(Stock::Take),
+            Deed::Find | Deed::Other => None,
         };
         if let Some(change) = change {
-            stocks.write(rule::stocked(read(stocks), kept.team(place), change));
+            let stocks = kept.shared.team_victory_items().cast::<[u8; 2]>();
+            stocks.write(rule::stocked(read(stocks), kept.team(cell.place), change));
         }
-        let kit = u32::from(read(told.kit()));
-        raw::engine_battery_event(Some(batteries), told.battery(), u32::from(place.get()), kit, event);
+        deliveries.told(ctx.thread(), kept, told.battery().expect("statistics: which battery"), cell, deed);
     }
 }
 
@@ -433,19 +429,6 @@ pub fn score(ctx: &mut Context<'_>) {
         let place = Place::new(read(told.place())).expect("statistics: whose points");
         let event = Event::at(read(told.event())).expect("statistics: an event");
         Kept::told(at::handler(ctx)).score(place, event, read(told.amount()));
-    }
-}
-
-/// The batteries' code counts an event.
-pub fn battery_counted(ctx: &mut Context<'_>) {
-    use site::statistics_battery_counted as at;
-    // SAFETY: at the function's start ECX is the statistics the batteries are part of, and its four arguments are on the
-    // stack.
-    unsafe {
-        let told = at::arguments(ctx).expect("statistics: a battery's event");
-        let event = Event::at(read(told.event())).expect("statistics: an event");
-        let kept = Kept::of(at::statistics(ctx).expect("statistics: a battery's"));
-        kept.add(cell(read(told.place()), read(told.kit())), event, read(told.amount()));
     }
 }
 
@@ -541,7 +524,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let writer = at::arguments(ctx).and_then(|told| told.writer());
         let out = Writer::of(writer, c"match_statistics::save");
         Place::all().for_each(|place| kept.save_record(place, &out));
-        raw::engine_save_batteries(Some(shared.victory_items()), writer);
+        Deliveries::of(shared).save(ctx.thread(), &out, writer.expect("statistics: a world's writer"));
         out.u16(c"m_team_points[0]", read(shared.team_points()));
         out.u16(c"m_team_points[1]", read(shared.team_points().add(1)));
         out.u8(c"m_team_victory_items[0]", read(shared.team_victory_items()));
@@ -583,9 +566,7 @@ pub fn load(ctx: &mut Context<'_>) {
         for place in Place::all() {
             reader.parse(|from| kept.load_record(place, from)).expect("statistics: a world with every place's");
         }
-        if shared.victory_items().rule().is_some() {
-            raw::engine_load_batteries(Some(shared.victory_items()), Some(native));
-        }
+        Deliveries::of(shared).load(ctx.thread(), &reader, native);
         let tail = reader.parse(Tail::read).expect("statistics: a world with their tail");
         shared.team_points().cast::<[u16; 2]>().write(tail.points);
         shared.team_victory_items().cast::<[u8; 2]>().write(tail.victory_items);

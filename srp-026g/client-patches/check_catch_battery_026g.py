@@ -759,11 +759,11 @@ def main():
     run.emu.mem_write(carrier + 0x33C, b"\x01")
 
     # 14. The statistics' battery event (the handler's slot, 0x26DAA0): with no
-    # battery rule (the statistics' +3198h 0) it returns at once; with one it
-    # goes on to the event manager as the original does.
-    def statistics_event(r, with_rule, kind):
+    # battery rule (the statistics' +3198h 0) it returns at once
+    # (check_match_statistics_026g.py has what is counted with one).
+    def statistics_event(r, kind):
         handler = r.allocate(0x3300)
-        r.word(handler + 8 + 0x3198, 1 if with_rule else 0)
+        r.word(handler + 8 + 0x3198, 0)
         before = bytes(r.emu.mem_read(handler, 0x3300))
         try:
             _, cleanup = r.call(ON_VICTORY_ITEM, args=(3, 1, kind, 0x22), regs={UC_X86_REG_ECX: handler})
@@ -773,14 +773,11 @@ def main():
         return (r.stopped, cleanup if r.stopped is None else None,
                 bytes(r.emu.mem_read(handler, 0x3300)) == before,
                 [r.read(out["esp"] + 4 * i) for i in (1, 2, 3)] if r.stopped else None)
-    quiet = [statistics_event(run, False, kind) for kind in (0, 2)]
+    quiet = [statistics_event(run, kind) for kind in (0, 2)]
     check("the statistics' battery event with no battery rule: its own ret 10h, nothing counted, the manager "
           "not reached (a put, kind 0, and a spot)", quiet == [(None, 16, True, None)] * 2, str(quiet))
-    mine, theirs = statistics_event(run, True, 2), statistics_event(old, True, 2)
-    check("with a battery rule it goes on to the manager's on_event as the original", mine == theirs
-          and mine[0] == ("past", MANAGER_EVENT), f"{mine} against {theirs}")
     check("the original reaches the manager without a rule too (what the site keeps out of reach)",
-          statistics_event(old, False, 2)[0] == ("past", MANAGER_EVENT))
+          statistics_event(old, 2)[0] == ("past", MANAGER_EVENT))
 
     # 15. No carrier now: the fallen one's dot is the game's own compare.
     check("with nobody carrying, the unspotted fallen carrier's dot is the game's own compare",

@@ -62,6 +62,7 @@ DATA, SIZE = 0x30000000, 0x200000
 CORE = DATA + 0x10000                    # the handler at +18FA8h, the places' vector at +18458h
 HANDLER = DATA + 0x40000
 SHARED = HANDLER + 8
+BATTERIES_COUNTER = 0x2760    # victory_item_event_manager's boost::function
 OPTIONS = DATA + 0x50000                 # a place's team at +45ECh + place x 45FCh
 PLACES = DATA + 0xB0000                  # 30h a place: three kit players, +0Ch the kit in use
 PLAYERS = DATA + 0xC0000                 # 2000h a player
@@ -267,10 +268,12 @@ class Run(hide.Run):
         return registers, data
 
     def construct(self):
-        """The statistics' constructor, then a match's start."""
-        result = self.call(CONSTRUCT, {UC_X86_REG_EDI: SHARED})
+        """The statistics' constructor, then a match's start: but who counts the batteries' events, which nobody asks
+        any more (patch 509)."""
+        registers, data = self.call(CONSTRUCT, {UC_X86_REG_EDI: SHARED})
         self.start()
-        return result
+        counter = SHARED - DATA + BATTERIES_COUNTER
+        return registers, data[:counter] + data[counter + 0x20:]
 
     def reset(self):
         """The reset between matches (it forgets the options and the count), then the next match's start."""

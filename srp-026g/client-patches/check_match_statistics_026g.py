@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Patch 505 (the Rust statistics of a match over crates/game-core): what a match counts and what it scores, by the original
-exe and by the built one, on this machine's CPU (calls_026g.py):
+"""Patches 505 and 509 (the Rust statistics of a match over crates/game-core): what a match counts and what it scores, by the
+original exe and by the built one, on this machine's CPU (calls_026g.py):
 
     python check_match_statistics_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
 A case is a match of up to twenty places with statistics somewhere in it, and what the game then tells their handler: kills
-of every sort, hits, shots, damage, traps, artefacts, batteries; a match that starts or ends; statistics made and cleared;
-or a world's section saved, and loaded over others. Compared are the handler with all its statistics, what a world has of
-them, and, in their order, what the hud hears of the points, with the record as it stands then, and what the batteries' own
-code is asked: it is not ported, and answers here with a word of what it was given."""
+of every sort, hits, shots, damage, traps, artefacts, what is done with batteries anywhere between two containers; a match
+that starts or ends; statistics made and cleared; or a world's section saved, and loaded over others. Compared are the
+handler with all its statistics, what a world has of them, and, in their order, what the hud hears of the points, with the
+record as it stands then."""
 import struct
 
 import calls_026g as calls
@@ -16,7 +16,7 @@ from calls_026g import Check, Program
 
 MAKE, CLEAR, START, FINISH = 0x2F4B40, 0x26D880, 0x26D8D0, 0x26D9C0
 KILLED, HIT, FIRED, VICTORY_ITEM, ARTEFACT, FORGET = 0x26DA00, 0x26DA50, 0x26DA80, 0x26DAA0, 0x26DAC0, 0x26DAE0
-DAMAGE, TRAP, SAVE, LOAD, SCORE, BATTERY_COUNTED = 0x26DAF0, 0x26DB20, 0x26DB40, 0x26DB60, 0x26DB80, 0x2F5A90
+DAMAGE, TRAP, SAVE, LOAD, SCORE, COUNTED = 0x26DAF0, 0x26DB20, 0x26DB40, 0x26DB60, 0x26DB80, 0x2F5A90
 PLACES, KITS, EVENTS, NOBODY = 20, 3, 28, 0xFF
 
 # the handler: its shared statistics, and in them a place's record, the batteries' and the match's own
@@ -30,15 +30,24 @@ ACTIVE, WINNER = 0x31C4, 0x31DC
 CORE = calls.BEYOND
 OPTIONS, OPTIONS_SIZE = CORE + 0x19000, 0x57830
 ROSTER = OPTIONS + OPTIONS_SIZE
-RULES, RULE_SIZE, MOST_RULES = ROSTER + 0x400, 0x120, 3
+RULES, RULE_SIZE, MOST_RULES = ROSTER + 0x400, 0x140, 3
 GRENADES, LOG = RULES + 0x400, RULES + 0x410
 LOG_SIZE, SAVED_SIZE = 0xC00, 0x3000
 SAVED = LOG + LOG_SIZE
 PLAYERS, PLAYER = SAVED + SAVED_SIZE, 0xC00
-MINE = PLAYERS + PLACES * PLAYER - CORE
+# the batteries and the teams' containers, the lists of them, and where the lists end
+BATTERIES, BATTERY, MOST_BATTERIES = PLAYERS + PLACES * PLAYER, 0x10, 10
+CONTAINERS, CONTAINER = BATTERIES + MOST_BATTERIES * BATTERY, 0x170
+ITEMS = CONTAINERS + 3 * CONTAINER
+STANDING, ENDS, LAID_SIZE = ITEMS + 0x28, ITEMS + 0x38, 0xA0 + 3 * CONTAINER + 0x40
+MINE = BATTERIES + LAID_SIZE - CORE
+# in the statistics: a battery's record, and what follows the ten
+BATTERY_RECORD, FIRST_BATTERY, CONTAINERS_AT = 0x100, MANAGER + 0x20, MANAGER + 0xA20
 
 #: what stands at EXTRA, each a jump long
-STARTED, TOLD, SAVES, LOADS, LAY, SUM, SPOIL, PUSH, HEARS, WHO = (calls.EXTRA + 8 * n for n in range(10))
+SAVED_LIFE, LOADED_LIFE, METHODS, MOVES, LAY, SUM, SPOIL, PUSH, HEARS, WHO = (calls.EXTRA + 8 * n for n in range(10))
+#: a battery's and a container's method that says where it is: +24h and +44h of their tables
+BATTERY_METHODS, CONTAINER_METHODS = METHODS - 0x24, METHODS + 4 - 0x44
 
 #: the exe's import of GetCurrentThreadId, which the weapons' tables ask
 THREAD_ID = 0x870118
@@ -47,10 +56,10 @@ EXTRA = f"""
     jmp near %1
     align 8, db 0CCh
 %endmacro
-    entry started
-    entry told
-    entry saves
-    entry loads
+    entry saved_life
+    entry loaded_life
+    dd battery_at, container_at
+    entry moves
     entry lay
     entry sum
     entry spoil
@@ -72,49 +81,60 @@ EXTRA = f"""
 who:                                     ; the one thread there is
     mov eax, 1
     ret
-started:                                 ; the batteries' start_match: esi the manager, eax the options, the rule
-    log 1
-    log esi
-    log eax
-    mov edx, [esp + 4]
-    log edx
+battery_at:                              ; (a transform): where it is
+    mov eax, [esp + 4]
+    movq xmm0, [ecx + 4]
+    movq [eax + 0x30], xmm0
+    mov edx, [ecx + 12]
+    mov [eax + 0x38], edx
     ret 4
-told:                                    ; their on_event: esi the manager, eax the battery, a place, its kit, the event
-    log 2
-    log esi
-    log eax
-    movzx edx, byte [esp + 4]
-    log edx
-    movzx edx, byte [esp + 8]
-    log edx
-    mov edx, [esp + 12]
-    log edx
-    ret 12
-saves:                                   ; their serialize: edi the writer, the manager
-    log 3
-    mov edx, [esp + 4]
-    log edx
-    push ebx
-    mov dword [word_of], 0x5A
+container_at:
+    mov eax, [esp + 4]
+    movq xmm0, [ecx + 0x160]
+    movq [eax + 0x30], xmm0
+    mov edx, [ecx + 0x168]
+    mov [eax + 0x38], edx
+    ret 4
+moves:                                   ; (a battery, x, y, z)
+    mov eax, [esp + 4]
+    movq xmm0, [esp + 8]
+    movq [eax + 4], xmm0
+    mov edx, [esp + 16]
+    mov [eax + 12], edx
+    ret
+; Patch 92's life of a battery follows its record: nobody carries one here, so it is a new one, two bytes of no way and no
+; steps with a bit that says the last taker comes next.
+saved_life:                              ; at 0x334F66, which it does then: esi a record, edi the writer
+    mov byte [word_of], 0
+    call .write
+    call .write
+    mov byte [word_of], 0x80
+    call .write
+    mov al, [esi + 0xFD]
+    mov [word_of], al
+    call .write
+    mov eax, [esp + 0x24]
+    mov eax, [eax + 0xA38]
+    push dword 0x334F70
+    ret
+.write:
     push name
     push name
     push 0
     push name
     push edi
     mov eax, word_of
-    mov ebx, 0x1F3DE0
-    call ebx
-    pop ebx
-    ret 4
-loads:                                   ; their deserialize: edx the reader, the manager
-    log 4
-    mov ecx, [esp + 4]
-    log ecx
-    mov ecx, [edx + 4]
-    movzx ecx, byte [ecx]
-    log ecx
-    inc dword [edx + 4]
-    ret 4
+    mov ecx, 0x1F3DE0
+    call ecx
+    ret
+loaded_life:                             ; at 0x3350D0: esi a record, edx the reader, ebp the manager
+    mov eax, [edx + 4]
+    mov cl, [eax + 3]
+    mov [esi + 0xFD], cl
+    add dword [edx + 4], 4
+    mov eax, [ebp + 0xA38]
+    push dword 0x3350D6
+    ret
 name: db "a battery", 0
 align 4
 word_of: dd 0
@@ -260,6 +280,22 @@ lay:                                     ; (a match as Match.table has it)
     inc ecx
     cmp ecx, {MOST_RULES}
     jb .rule
+    mov edi, {BATTERIES:#x}
+    mov ecx, {LAID_SIZE // 4}
+    rep movsd
+    xor ecx, ecx
+.with_batteries:
+    imul edi, ecx, {RULE_SIZE}
+    add edi, {RULES + 0x10:#x}
+    mov dword [edi + 0x110], {ITEMS:#x}
+    mov eax, [{ENDS:#x}]
+    mov [edi + 0x114], eax
+    mov dword [edi + 0x130], {STANDING:#x}
+    mov eax, [{ENDS + 4:#x}]
+    mov [edi + 0x134], eax
+    inc ecx
+    cmp ecx, {MOST_RULES}
+    jb .with_batteries
     mov edi, {LOG:#x}
     mov ecx, {(LOG_SIZE + SAVED_SIZE) // 4}
     mov eax, {calls.UNTOUCHED:#x}
@@ -287,7 +323,11 @@ class Match:
         teams = rng.choice((2, 2, 2, 1, 3, 20))
         self.teams = [rng.randrange(teams) if teams < 20 else place for place in range(PLACES)]
         self.winner = rng.choice((0, 1, 2, 3))
-        self.batteries = rng.random() < 0.5
+        self.batteries = rng.random() < 0.6
+        self.many = rng.choice((1, 2, 3, 5, MOST_BATTERIES))
+        # the containers' distance is what everything is measured by; on one spot there is none
+        far = 0.0 if rng.random() < 0.01 else 60.0
+        self.sides = [[rng.uniform(-far, far) for _ in range(3)] for _ in range(2)]
         self.put_handler()
 
     def cell(self):
@@ -297,6 +337,36 @@ class Match:
     def place(self):
         most = self.places if self.places and self.rng.random() < 0.97 else PLACES
         return self.rng.randrange(most)
+
+    def on_the_way(self):
+        """Somewhere about the way between the containers, or at one of them."""
+        rng = self.rng
+        part = rng.choice((0.0, 1.0, rng.uniform(-0.2, 1.2), rng.random(), rng.random()))
+        off = rng.choice((0.0, 0.0, 3.0))
+        return [a + (b - a) * part + rng.uniform(-off, off) for a, b in zip(*self.sides)]
+
+    def battery_record(self):
+        """What is remembered of a battery: who brought it how far, and whose it was."""
+        rng = self.rng
+        carried = [0.0] * (PLACES * KITS)
+        for _ in range(rng.choice((0, 0, 1, 2, 4, 9))):
+            carried[self.place() * KITS + rng.randrange(KITS)] = rng.choice((rng.random(), rng.random() / 8, 1e-3, 0.5))
+        nobody_or = lambda: rng.choice((NOBODY, self.place(), self.place()))
+        return struct.pack("<60f2fIBBH", *carried, rng.choice((0.0, rng.random())), rng.choice((1.0, rng.random())),
+                           rng.choice((3, 3, 0, 1)), nobody_or(), nobody_or(), 0x7777)
+
+    def things(self):
+        """The batteries and the containers, as they lie at BATTERIES."""
+        rng = self.rng
+        batteries = b"".join(struct.pack("<I3f", BATTERY_METHODS, *self.on_the_way()) for _ in range(MOST_BATTERIES))
+        teams = rng.choice(((0, 1), (1, 0), (2, 1, 0), (0, 2, 1)))
+        containers = b"".join(
+            struct.pack("<I", CONTAINER_METHODS) + bytes(0x154) + struct.pack("<I4x3f4x", team, *(self.sides[team] if team < 2 else (7.0, 8.0, 9.0)))
+            for team in teams).ljust(3 * CONTAINER, b"\0")
+        self.items = [BATTERIES + BATTERY * battery for battery in rng.sample(range(MOST_BATTERIES), MOST_BATTERIES)]
+        lists = struct.pack("<10I", *self.items) + struct.pack("<4I", *(CONTAINERS + CONTAINER * n for n in range(4)))
+        ends = struct.pack("<2I", ITEMS + 4 * self.many, STANDING + 4 * len(teams))
+        return batteries + containers + lists + ends
 
     def time(self):
         """About when the last things were."""
@@ -335,10 +405,12 @@ class Match:
         for place in range(PLACES):
             at = SHARED + place * RECORD
             image[at:at + RECORD] = self.record()
-        # the counter, and what the batteries were told; the last two, the rule and the options
-        word(SHARED + MANAGER, 0xA12F69, 0, 0x2F5A90, HANDLER + SHARED)
-        for at in range(SHARED + MANAGER + 0x20, SHARED + RULE, 4):
-            word(at, rng.randrange(4))
+        # who counts the batteries' events, what they were told, where the containers are, the rule and the options
+        word(SHARED + MANAGER, 0xA12F69, 0, COUNTED, HANDLER + SHARED)
+        for battery in range(MOST_BATTERIES):
+            at = SHARED + FIRST_BATTERY + BATTERY_RECORD * battery
+            image[at:at + BATTERY_RECORD] = self.battery_record()
+        struct.pack_into("<6f", image, SHARED + CONTAINERS_AT, *self.sides[0], *self.sides[1])
         word(SHARED + RULE, RULES + 0x10 if self.batteries else 0, OPTIONS)
         word(SHARED + LISTENER, 0xA07551, 0, 0x26DEA0, 0, HANDLER)
         there = rng.getrandbits(PLACES)
@@ -364,7 +436,7 @@ class Match:
         self.category = rng.randrange(1, 30)
         return made + struct.pack(f"<{EVENTS}f", *(weight() for _ in range(EVENTS))) + struct.pack(
             f"<6I{MOST_RULES}I", self.places, max(self.places, rng.randrange(PLACES + 1)), rng.getrandbits(PLACES) | rng.getrandbits(PLACES),
-            HANDLER, self.category, rng.randrange(MOST_RULES + 1), *rules)
+            HANDLER, self.category, rng.randrange(MOST_RULES + 1), *rules) + self.things()
 
     def lay(self):
         self.program.call(LAY, self.program.put(self.table()))
@@ -409,7 +481,11 @@ class Match:
     def victory_item(self):
         place, kit = self.cell()
         if self.batteries and self.teams[place] < 2:
-            self.program.call(VICTORY_ITEM, place, kit, self.rng.choice((0, 0, 1, 1, 2, 3, 4)), 0x1234, ecx=HANDLER)
+            battery = self.rng.choice(self.items[:self.many][:2])
+            if self.rng.random() < 0.8:
+                self.program.call(MOVES, battery, *struct.unpack("<3I", struct.pack("<3f", *self.on_the_way())))
+            event = self.rng.choice((0, 0, 0, 1, 1, 2, 3, 4, 4))
+            self.program.call(VICTORY_ITEM, 0xDD00 | place, 0xDD00 | kit, event, battery, ecx=HANDLER)
 
     def artefact(self):
         self.program.call(ARTEFACT, *self.cell(), ecx=HANDLER)
@@ -428,13 +504,7 @@ class Match:
         self.program.call(SCORE, self.place(), rng.randrange(EVENTS), rng.choice((1, 100, 0xFFFF, rng.randrange(1 << 16))),
                           ecx=HANDLER)
 
-    def battery_counted(self):
-        rng = self.rng
-        event = rng.choice((0, 2, 6, 17, 18, 19, 20, 24, 26))
-        self.program.call(BATTERY_COUNTED, *self.cell(), event, rng.choice((1, 33, 100, 0xFFFF)), ecx=HANDLER + SHARED)
-
-    TELLS = ((killed, 8), (hit, 2), (fired, 1), (victory_item, 2), (artefact, 1), (forget, 1), (damage, 5), (trap, 4), (score, 1),
-             (battery_counted, 2))
+    TELLS = ((killed, 8), (hit, 2), (fired, 1), (victory_item, 6), (artefact, 1), (forget, 1), (damage, 5), (trap, 4), (score, 1))
 
     def goes_on(self, many):
         tells, shares = zip(*self.TELLS)
@@ -490,8 +560,10 @@ def of_a_world(rng):
     program.gives(program.call(SUM, SAVED, SAVED_SIZE), "a saved world")
     program.dump("saved", "how long a saved world is", 4, esi=packet + 12)
     program.dump("saved", "a saved world's start", 0x300, esi=SAVED)
-    # over others: all but the batteries' part and what points where
+    # over others: all but what points where
     program.call(SPOIL, HANDLER + SHARED, MANAGER // 4)
+    for battery in range(match.many if match.batteries else 0):
+        program.call(SPOIL, HANDLER + SHARED + FIRST_BATTERY + BATTERY_RECORD * battery, BATTERY_RECORD // 4)
     program.call(SPOIL, HANDLER + SHARED + ACTIVE, 1)
     program.call(SPOIL, HANDLER + SHARED + ACTIVE + 8, 3)
     program.call(SPOIL, HANDLER + SHARED + WINNER - 4, 2)
@@ -504,15 +576,16 @@ def of_a_world(rng):
     return match.ends()
 
 
-def answered(va, at):
-    """A function of the exe that is one at EXTRA instead."""
-    return va, b"\xE9" + struct.pack("<i", at - va - 5)
+def goes(va, at, was):
+    """The original's bytes there are a jump to EXTRA."""
+    was = bytes.fromhex(was)
+    return va, was, b"\xE9" + struct.pack("<i", at - va - 5) + b"\x90" * (len(was) - 5)
 
 
 CHECK = Check(
     kinds=((of_a_match, 0.6), (of_a_start, 0.08), (of_an_end, 0.1), (of_new_ones, 0.04), (of_a_world, 0.18)),
-    # what the stack held where the constructor's boost::function was made
-    own={"made": (MANAGER + 0x10, MANAGER + 0x14, MANAGER + 0x18, MANAGER + 0x1C)},
+    # who counts the batteries' events, which nobody asks any more
+    own={"made": (MANAGER, *range(MANAGER + 8, MANAGER + 0x20, 4))},
     ported=((0x26D880, 0x26D8CC), (0x26D8D0, 0x26D9B8), (0x26DA00, 0x26DA48), (0x26DA50, 0x26DA77), (0x26DA80, 0x26DA99),
             (0x26DAA0, 0x26DABE), (0x26DAC0, 0x26DAD4), (0x26DAE0, 0x26DAF0), (0x26DAF0, 0x26DB11), (0x26DB20, 0x26DB3E),
             (0x26DB40, 0x26DB51), (0x26DB60, 0x26DB7A), (0x26DB80, 0x26DC2A), (0x26DC30, 0x26DDBB), (0x2F4B40, 0x2F4C12),
@@ -520,17 +593,20 @@ CHECK = Check(
             (0x2F5570, 0x2F55EB), (0x2F55F0, 0x2F5652), (0x2F5660, 0x2F56A0), (0x2F56A0, 0x2F58D3), (0x2F58E0, 0x2F5936),
             (0x2F5940, 0x2F59DB), (0x2F59E0, 0x2F5A90), (0x2F5A90, 0x2F5AB5), (0x2F5AC0, 0x2F5BD6), (0x2F5BE0, 0x2F5C8C),
             (0x2F5C90, 0x2F5D38), (0x335340, 0x3353B8), (0x3353C0, 0x3355E9), (0x3355F0, 0x3356FE), (0x335700, 0x335746),
-            (0x335750, 0x3358A7), (0x3358B0, 0x335981)),
+            (0x335750, 0x3358A7), (0x3358B0, 0x335981),
+            (0x334810, 0x334896), (0x3348A0, 0x3348F7), (0x334900, 0x334AB6), (0x334AC0, 0x334CF8), (0x334D00, 0x334DB1),
+            (0x334DC0, 0x334FA7), (0x334FB0, 0x33510B), (0x335110, 0x335249), (0x335250, 0x33533A)),
     entry=KILLED,
     told=1.0,
-    # the end of the constructor's boost::function, which is small: nothing is to be freed
-    untold=frozenset((0x2F4B9D, 0x2F4BA1, 0x2F4BAA)),
+    # the end of the constructor's boost::function, which is small: nothing is to be freed; and a kill or a death in the count
+    # of a battery's events, which has neither
+    untold=frozenset((0x2F4B9D, 0x2F4BA1, 0x2F4BAA, 0x2F5CA3, 0x2F5CC4, 0x2F5CDF)),
     extra=EXTRA,
     room=MINE,
-    both=(answered(0x334900, STARTED), answered(0x334AC0, TOLD), answered(0x334DC0, SAVES), answered(0x334FB0, LOADS),
-          (THREAD_ID, struct.pack("<I", WHO))),
-    # every place has points and is saved, whatever the match's number
-    patched=((0x26D8F3, bytes.fromhex("8a82b5770500"), b"\xB0\x14" + b"\x90" * 4),
+    both=((THREAD_ID, struct.pack("<I", WHO)),),
+    # a battery's life after its record; every place has points and is saved, whatever the match's number
+    patched=(goes(0x334F66, SAVED_LIFE, "8b4424248b80380a0000"), goes(0x3350D0, LOADED_LIFE, "8b85380a0000"),
+             (0x26D8F3, bytes.fromhex("8a82b5770500"), b"\xB0\x14" + b"\x90" * 4),
              *((va, bytes((was, 0x9E, 0xE0, 0x31, 0, 0)), b"\x80\xFB\x14" + b"\x90" * 3)
                for va, was in ((0x2F5ACF, 0x38), (0x2F5AF4, 0x3A), (0x2F5BE6, 0x38), (0x2F5C03, 0x3A)))),
 )

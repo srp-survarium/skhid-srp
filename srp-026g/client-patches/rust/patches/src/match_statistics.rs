@@ -65,7 +65,3 @@ pub fn on_load(ctx: &mut Context<'_>) {
 pub fn on_score(ctx: &mut Context<'_>) {
     match_statistics::score(ctx);
 }
-
-pub fn on_battery_counted(ctx: &mut Context<'_>) {
-    match_statistics::battery_counted(ctx);
-}

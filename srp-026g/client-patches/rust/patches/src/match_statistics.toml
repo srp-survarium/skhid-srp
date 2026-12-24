@@ -77,8 +77,3 @@ replaces = true
 site = "statistics.score"
 handler = "on_score"
 replaces = true
-
-[[hook]]
-site = "statistics.battery_counted"
-handler = "on_battery_counted"
-replaces = true

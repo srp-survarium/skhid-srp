@@ -3,6 +3,7 @@
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
 //! - [`batteries`]: the batteries two teams carry to their containers;
+//! - [`deliveries`]: who brought a battery to its container;
 //! - [`kills`]: whose kill a death is;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`order`]: the shuffle and the sort a match goes by;
@@ -17,6 +18,7 @@
 #![feature(core_float_math)]
 
 pub mod batteries;
+pub mod deliveries;
 pub mod kills;
 pub mod modifiers;
 pub mod order;
