@@ -209,9 +209,9 @@ fn a_name_is_given_once_for_its_kind() {
             "maps/yard/points.kdl:4: the point 'start_1' is named twice (first at maps/yard/points.kdl:3)",
         ),
     ]);
-    // Two things of different kinds may share a name: a look and a shown name are both called 'scout'.
+    // Two kinds that no value takes both of may share a name: a pose is called 'sit', too.
     assert_eq!(
-        said(&with(THINGS, "thing case", "thing gate")),
+        said(&with(THINGS, "thing case", "thing sit")),
         ["first/stages/approach.kdl:8: no thing named 'case'"]
     );
 }
@@ -249,18 +249,21 @@ fn a_name_is_not_a_word_with_a_meaning_of_its_own() {
             &reserved("first/stages/approach.kdl:14", "none", "answer"),
         ),
         (
-            STAGE,
-            "stage approach",
-            "stage restart",
-            &reserved("first/stages/approach.kdl:2", "restart", "stage"),
-        ),
-        (
             "shared/factions.kdl",
             "faction loners",
             "faction friend",
             &reserved("shared/factions.kdl:2", "friend", "faction"),
         ),
     ]);
+    let mut texts = with(STAGE, "format 1", "format 1");
+    texts.insert(
+        "first/stages/restart.kdl".to_owned(),
+        "format 1\nstage restart {\n}\n".to_owned(),
+    );
+    assert_eq!(
+        said(&texts),
+        [reserved("first/stages/restart.kdl:2", "restart", "stage")]
+    );
 }
 
 #[test]
@@ -296,7 +299,31 @@ fn a_name_that_could_mean_two_things_is_refused() {
             "side friends with-players=#true",
             "side scouts with-players=#true",
             &format!(
-                "first/cast.kdl:2: the side 'scouts' is named like the group at first/cast.kdl:3: {either}"
+                "first/cast.kdl:3: the group 'scouts' is named like the side at first/cast.kdl:2: {either}"
+            ),
+        ),
+        (
+            CAST,
+            "character hawk",
+            "character scouts",
+            &format!(
+                "first/cast.kdl:4: the character 'scouts' is named like the group at first/cast.kdl:3: {either}"
+            ),
+        ),
+        (
+            CAST,
+            "character hawk",
+            "character start_1",
+            &format!(
+                "first/cast.kdl:4: the character 'start_1' is named like the point at maps/yard/points.kdl:3: {either}"
+            ),
+        ),
+        (
+            "maps/yard/areas.kdl",
+            "area gate_front",
+            "area gate",
+            &format!(
+                "maps/yard/points.kdl:4: the point 'gate' is named like the area at maps/yard/areas.kdl:3: {either}"
             ),
         ),
     ]);
@@ -409,4 +436,89 @@ fn a_name_of_the_games_data_is_one_it_has() {
             "shared/motions.kdl:2: the game's data has no clip named 'sit_idel'",
         ),
     ]);
+}
+
+/// The mission with a chapter of two stages and a track besides its one stage; `line` stands in `asker` and
+/// speaks of the clock 'late', which `starters` start.
+fn clock(starters: &[&str], asker: &str, line: &str) -> Vec<String> {
+    let mut texts = with(HEAD, "stages approach", "stages approach early dawn");
+    for (path, opening) in [
+        ("stages/rest", "stage rest"),
+        ("stages/night/chapter", "chapter night"),
+        ("stages/night/early", "stage early"),
+        ("stages/night/dawn", "stage dawn"),
+        ("tracks/papers", "track papers"),
+    ] {
+        let starts = starters
+            .contains(&path)
+            .then_some("    on entered {\n        timer late 5\n    }\n");
+        let asks = (path == asker).then(|| format!("    {line}\n"));
+        let text = format!(
+            "format 1\n{opening} {{\n{}{}}}\n",
+            starts.unwrap_or_default(),
+            asks.unwrap_or_default()
+        );
+        texts.insert(format!("first/{path}.kdl"), text);
+    }
+    texts.insert(
+        "first/objectives.kdl".to_owned(),
+        "format 1\nobjective wait order=1 {\n    goal \"Wait.\"\n}\n".to_owned(),
+    );
+    said(&texts)
+}
+
+#[test]
+fn a_clock_ends_with_the_stage_or_the_chapter_that_starts_it() {
+    let rule = "on timer=late {\n        win\n    }";
+    let cancel = "on left {\n        cancel late\n    }";
+    let goal = "goal wait timer=late";
+    for (starters, asker) in [
+        (&["stages/rest"][..], "stages/rest"),
+        (&["stages/rest", "stages/night/dawn"], "stages/rest"),
+        (&["stages/rest", "stages/night/dawn"], "stages/night/dawn"),
+        (&["stages/night/chapter"], "stages/night/dawn"),
+        (&["stages/night/dawn"], "stages/night/chapter"),
+        (&["stages/rest"], "tracks/papers"),
+        (&["tracks/papers"], "stages/rest"),
+    ] {
+        for line in [rule, cancel, goal] {
+            assert_eq!(
+                clock(starters, asker, line),
+                [""; 0],
+                "{starters:?} {asker}"
+            );
+        }
+    }
+    for (starter, asker) in [
+        ("stages/rest", "stages/night/dawn"),
+        ("stages/night/early", "stages/night/dawn"),
+        ("stages/night/chapter", "stages/rest"),
+        ("stages/rest", "stages/night/chapter"),
+    ] {
+        for (line, at) in [(rule, 3), (cancel, 4), (goal, 3)] {
+            assert_eq!(
+                clock(&[starter], asker, line),
+                [format!(
+                    "first/{asker}.kdl:{at}: the clock 'late' never runs here: it ends with the stage or chapter that starts it, at first/{starter}.kdl:4"
+                )]
+            );
+        }
+    }
+}
+
+#[test]
+fn an_alias_does_not_stand_for_an_alias() {
+    let mut texts = with(
+        HEAD,
+        "let meeting gate",
+        "let meeting gate\n            let post meeting",
+    );
+    let head = texts.get_mut(HEAD).unwrap();
+    *head = head.replace(
+        "let meeting start_1",
+        "let meeting start_1\n            let post gate",
+    );
+    let message =
+        "'meeting' is no point, no area, no route, no site, no group, no scene, no camera";
+    assert_eq!(said(&texts), [format!("first/mission.kdl:15: {message}")]);
 }

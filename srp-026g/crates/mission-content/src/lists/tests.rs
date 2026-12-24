@@ -121,6 +121,35 @@ fn a_row_reads_into_its_form() {
 }
 
 #[test]
+fn the_lists_know_the_kind_of_every_value() {
+    let lists = Lists::read(SMALL).unwrap_or_else(|rows| panic!("{rows:?}"));
+    let kinds: Vec<String> = lists.kinds().map(ToString::to_string).collect();
+    let wait = [
+        "<seconds, 0 and up>",
+        "<point>",
+        "<whole number, 1 to 9>",
+        "<pace>",
+    ];
+    let camp = [
+        ["NAME", "<number, -5 and up>"].as_slice(),
+        &wait,
+        &["<point>"; 3],
+    ]
+    .concat();
+    let on_enter = ["<point>", "<who>"];
+    let near = ["<point>"; 2];
+    let expected = [
+        &camp,
+        ["\"condition\""].as_slice(),
+        &wait,
+        &on_enter,
+        &near,
+        &["\"text\""],
+    ];
+    assert_eq!(kinds, expected.concat());
+}
+
+#[test]
 fn a_file_is_known_by_its_path() {
     let holds = |path| lists().file(path).map(|file| file.holds);
     assert_eq!(
@@ -151,7 +180,7 @@ fn a_file_is_known_by_its_path() {
 }
 
 #[test]
-fn a_line_is_printed_as_the_paper_writes_it() {
+fn a_line_is_printed_as_its_form() {
     let printed = |block, word| {
         let lines = lists().block(block).iter();
         lines
@@ -195,6 +224,11 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
             "x:number[-5..]",
             "x:point[1..]",
             "10: 'point[1..]' is no type",
+        ),
+        (
+            "x:number[-5..]",
+            "x:names(@pace)",
+            "10: 'names(@pace)' is no type",
         ),
         ("x:number[-5..]", "x:number!", "10: a value has no sign '!'"),
         ("if:cond", "if:cond?", "13: a named value has no sign '?'"),

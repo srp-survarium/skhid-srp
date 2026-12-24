@@ -81,7 +81,19 @@ pub struct Line {
     pub block: Block,
 }
 
-/// As the language's paper writes it: `start at=<respawn-group>`.
+impl Line {
+    fn kinds(&self) -> impl Iterator<Item = &Kind> {
+        let block = match &self.block {
+            Block::Names(kind) => Some(kind),
+            Block::None | Block::May(_) | Block::Must(_) => None,
+        };
+        let slots = self.values.iter().chain(&self.named);
+        slots.map(|slot| &slot.kind).chain(block)
+    }
+}
+
+/// The form of the line, for a message: its word, then `<...>` for what stands in each place, in square
+/// brackets what may be left out. `start at=<respawn-group>`
 impl fmt::Display for Line {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.word)?;
@@ -167,6 +179,13 @@ pub struct Event {
     pub lasting: bool,
 }
 
+impl Event {
+    fn kinds(&self) -> impl Iterator<Item = &Kind> {
+        let named = self.named.iter().map(|slot| &slot.kind);
+        self.value.iter().chain(named)
+    }
+}
+
 /// What a condition can ask.
 #[derive(Debug, PartialEq)]
 pub struct Reading {
@@ -233,6 +252,15 @@ impl Lists {
     /// The words of a list that a [`Kind::Word`] names.
     pub fn words(&self, list: &str) -> &[Word] {
         &self.words[list]
+    }
+
+    /// The kind of every value that a line, an event, a reading or a table takes.
+    pub fn kinds(&self) -> impl Iterator<Item = &Kind> {
+        let lines = self.blocks.values().flatten().flat_map(Line::kinds);
+        let events = self.events.values().flat_map(Event::kinds);
+        let readings = self.readings.values().flat_map(|reading| &reading.of);
+        let columns = self.tables.values().flatten().map(|column| &column.kind);
+        lines.chain(events).chain(readings).chain(columns)
     }
 
     /// The columns of a table that a file [`Holds`].

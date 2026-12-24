@@ -329,3 +329,30 @@ fn a_mission_has_one_to_three_players_and_facts_inside_their_ranges() {
         ]
     );
 }
+
+#[test]
+fn an_alias_stands_for_one_thing_whatever_is_drawn() {
+    let twice = |line, first| {
+        format!(
+            "mission.kdl:{line}: the alias 'hawk_spot' is given twice (first at line {first}): once in each option of one variant"
+        )
+    };
+    let hut = "let hawk_spot hut";
+    assert_eq!(
+        said(&format!("            {hut}\n"), ""),
+        [
+            "mission.kdl:21: the option 'hut' does not give the alias 'hawk_spot', and another option of its variant does"
+        ]
+    );
+    assert_eq!(
+        said(
+            hut,
+            &format!("{hut}\n            let hawk_spot bus_shelter")
+        ),
+        [twice(23, 22)]
+    );
+    let variant = format!(
+        "variant weather {{\n        option rain {{\n            {hut}\n        }}\n    }}\n    stages approach camp"
+    );
+    assert_eq!(said("stages approach camp", &variant), [twice(28, 19)]);
+}

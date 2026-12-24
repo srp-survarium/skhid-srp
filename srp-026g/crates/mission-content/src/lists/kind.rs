@@ -126,7 +126,9 @@ impl Kind {
                     .map(thing)
                     .collect::<Option<_>>()
                     .map(Kind::NameOf),
-                "names" => Kind::read(inner).map(|kind| Kind::Names(Box::new(kind))),
+                "names" => Kind::read(inner)
+                    .filter(|kind| matches!(kind, Kind::Game(_)) || !kind.things().is_empty())
+                    .map(|kind| Kind::Names(Box::new(kind))),
                 "game" => thing(inner).map(|Thing(data)| Kind::Game(data)),
                 _ => None,
             };
@@ -220,7 +222,7 @@ impl Range {
     }
 }
 
-/// As the language's paper writes it in a line's signature.
+/// What stands in a line's form for a value of this kind: `NAME`, `<stage>`, `<seconds, 0.1 and up>`.
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

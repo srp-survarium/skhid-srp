@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::forms::Format;
@@ -93,6 +94,16 @@ pub enum Unfit {
     Humans(Humans),
     FactBounds(Fact),
     FactStart(Fact),
+    /// The option does not give an alias that another option of its variant gives.
+    LacksAlias {
+        option: Name,
+        alias: Name,
+    },
+    /// An alias that this option or another variant has given already, at the line `first`.
+    AliasTwice {
+        alias: Name,
+        first: u32,
+    },
 }
 
 /// The most players a mission has places for.
@@ -109,6 +120,7 @@ pub(crate) fn read(file: Lines, format: Format) -> Result<Mission, Vec<Fault>> {
         .all("fact")
         .filter_map(|line| fact(line).map_err(|fault| faults.push(fault)).ok())
         .collect();
+    faults.extend(aliases(block));
     let (Ok(humans), []) = (humans, faults.as_slice()) else {
         return Err(faults);
     };
@@ -167,6 +179,43 @@ fn fact(line: Given) -> Result<Fact, Fault> {
     }
 }
 
+/// Whatever is drawn, an alias stands for one thing: every option of its variant gives it, once, and no other
+/// variant does.
+fn aliases(mission: Lines) -> Vec<Fault> {
+    let mut faults = Vec::new();
+    let mut of_others = BTreeMap::new();
+    for variant in mission.all("variant") {
+        let mut of_this = BTreeMap::new();
+        for option in variant.block().all("option") {
+            let mut given = of_others.clone();
+            for (alias, line) in aliases_of(option) {
+                of_this.entry(alias.clone()).or_insert(line);
+                if let Some(first) = given.insert(alias.clone(), line) {
+                    faults.push(Fault::new(line, Unfit::AliasTwice { alias, first }));
+                }
+            }
+        }
+        for option in variant.block().all("option") {
+            let given: BTreeSet<Name> = aliases_of(option).map(|(alias, _)| alias).collect();
+            for alias in of_this.keys().filter(|alias| !given.contains(*alias)) {
+                let lacks = Unfit::LacksAlias {
+                    option: option.one("id"),
+                    alias: alias.clone(),
+                };
+                faults.push(Fault::new(option.node.line, lacks));
+            }
+        }
+        of_others.extend(of_this);
+    }
+    faults
+}
+
+/// The aliases an option gives, with their lines.
+fn aliases_of(option: Given) -> impl Iterator<Item = (Name, u32)> {
+    let lines = option.block().all("let");
+    lines.map(|line| (line.one("alias"), line.node.line))
+}
+
 fn variant(line: Given) -> Variant {
     let alias = |line: Given| Alias {
         name: line.one("alias"),
@@ -207,6 +256,18 @@ impl fmt::Display for Unfit {
                 write!(
                     f,
                     "the fact '{name}' starts at {start}, outside its range {min} to {max}"
+                )
+            }
+            Unfit::LacksAlias { option, alias } => {
+                write!(
+                    f,
+                    "the option '{option}' does not give the alias '{alias}', and another option of its variant does"
+                )
+            }
+            Unfit::AliasTwice { alias, first } => {
+                write!(
+                    f,
+                    "the alias '{alias}' is given twice (first at line {first}): once in each option of one variant"
                 )
             }
         }

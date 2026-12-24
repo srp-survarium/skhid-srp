@@ -19,6 +19,12 @@ pub enum Filing {
     NoHead,
     /// The head names a map that has no folder.
     NoMap(String),
+    /// The path of a file gives another name than the line `word` in it.
+    NamedOtherwise {
+        word: &'static str,
+        name: String,
+        by_path: String,
+    },
     /// Another format than that of the mission's head.
     OtherFormat,
     /// A shared file or a map's file that is not of the release's format.
@@ -37,6 +43,14 @@ impl fmt::Display for Filing {
             Filing::NoKind => f.write_str("no kind of file has this path"),
             Filing::NoHead => f.write_str("a mission has its head in this file"),
             Filing::NoMap(map) => write!(f, "no map named '{map}': there is no folder maps/{map}"),
+            Filing::NamedOtherwise {
+                word,
+                name,
+                by_path,
+            } => write!(
+                f,
+                "the {word} is called '{name}' here and '{by_path}' by the path of this file"
+            ),
             Filing::OtherFormat => {
                 f.write_str("the files of a mission have one format, that of its mission.kdl")
             }

@@ -1,5 +1,5 @@
 use super::{Asked, Comparison, Condition, Level, Quantity, Written};
-use crate::files::Layer;
+use crate::files::{Layer, Part};
 use crate::forms::{Alarm, Alert, Relation};
 use crate::kdl::Number;
 use crate::lists::{Kind, State, THING, Thing, lists};
@@ -24,10 +24,12 @@ const NAMES: &[(&str, &str, Option<&str>)] = &[
     ("difficulty", "hard", None),
 ];
 
+const ASKER: Layer = Layer::Mission(Part::Other);
+
 fn read(text: &str) -> Result<Condition, String> {
     let written = Written::read(text).map_err(|why| why.to_string())?;
     let names = Names::made_of(NAMES);
-    let names = Seen::new(&names, Layer::Mission);
+    let names = Seen::new(&names, &ASKER);
     Condition::of(&written, names).map_err(|what| what.to_string())
 }
 
@@ -294,7 +296,7 @@ fn a_reading_is_asked_about_a_man_a_group_a_side_or_a_place() {
 #[should_panic(expected = "is read as something else")]
 fn a_bare_name_does_not_say_which_of_several_things_it_is_the_name_of() {
     let names = Names::made_of(NAMES);
-    let _: Result<Name, _> = Seen::new(&names, Layer::Mission).read(&Kind::Who, "camp");
+    let _: Result<Name, _> = Seen::new(&names, &ASKER).read(&Kind::Who, "camp");
 }
 
 /// Everything a slot of this kind takes, with the things to be named for it.
@@ -344,7 +346,7 @@ fn every_reading_of_the_lists_is_read_with_everything_it_may_be_asked_about() {
                 .map(|(thing, name, outer)| (*thing, name.as_str(), outer.as_deref()))
                 .collect();
             let names = Names::made_of(&names);
-            let seen = Seen::new(&names, Layer::Mission);
+            let seen = Seen::new(&names, &ASKER);
             let asked = format!("{reading}({})", words.join(", "));
             let written = Written::read(&format!("{asked} == {gives}")).unwrap();
             let condition = Condition::of(&written, seen);
