@@ -6,7 +6,7 @@ import struct
 from contextlib import contextmanager, nullcontext
 from typing import NamedTuple
 
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL
 from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import quiet_player_026g as quiet_player
@@ -20,7 +20,8 @@ KILLED, SAVE, LOAD = 0x2DA170, 0x2DAF60, 0x2DB490
 ROOM, ROOM_SIZE, EACH, CONTROLLER_SIZE, THINGS, SAVED = 0x6C000000, 0x1000000, 0x34000, 0x2C790, 0x2D000, 0x2000
 BACK = ROOM + ROOM_SIZE - 0x10
 #: a player's own (quiet_player_026g.py has the others)
-HIT_RECEIVER, CORE, ALIVE, SPOTTED_TIME, HIT_MODEL, OWN_SHOWS = 0x118, 0x120, 0x33C, 0x348, 0x498, 0x3A8
+HIT_RECEIVER, CORE, ALIVE, INSERTED, SPOTTED_TIME, CONTROLLER, HIT_MODEL = 0x118, 0x120, 0x33C, 0x33F, 0x348, 0x494, 0x498
+OWN_SHOWS = 0x3A8
 #: a controller's world and its two sizes; the match's statistics; the lists of a match's ticks
 IN_WORLD, SIZES, STATISTICS = 0x14, 0x60, 0x18FA8
 #: the class of a player's body as it is hit
@@ -34,7 +35,7 @@ NAMES = ("pain", "infection", "body", "head")
 STANDS_IN = {
     0x70EE0: "c20400", 0x391BE0: "c3", 0x2DE7F0: "c3", 0x2D9690: "c20400", 0x2DA4B0: "c3", 0x2DDAD0: "c20800", 0x2DDDF0: "c20c00",
     0x2DE560: "c20400", 0x395B50: "c20800", 0x395690: "c20400", 0x391DB0: "c3", 0x39ED10: "c20400",
-    0x39F360: "8b442408c7000000803fc740140000803fc740280000803fc7403c0000803fc20c00",
+    0x39F360: "578b7c240c31c0b910000000f3ab5f8b442408c7000000803fc740140000803fc740280000803fc7403c0000803fc20c00",
 }
 #: what makes a body go is put where a life begins: only the original asks its physics world for it
 ORIGINALS = {0x7F310: "c20400"}
@@ -56,6 +57,23 @@ ITEM = {0x1C: "c3", 0x20: "c3", 0x2C: "c20800", 0x30: "c3", 0x34: "c3", 0x38: "c
         **dict.fromkeys(range(0x4C, 0x68, 4), "31c0c3"), 0x68: "c20800", 0x6C: "c20c00", 0x70: "c20400"}
 #: those of what is in the hands: whose it is, that it is made ready, taken (whether at once) and put away
 HELD = {0x10: "c20400", 0x14: "c3", 0x18: "c20400", 0x1C: "c20400"}
+
+
+@contextmanager
+def up_to(emu, at, writes=False):
+    """A run of the emulator within this ends as soon as the game reads there, or writes: what comes before in a function that is
+    not run whole is done. It has to come to that. In a death each patch has had its say as the game reads what makes them go
+    (CONTROLLER), in a removal as it writes that they are in no world (INSERTED)."""
+    came = []
+
+    def comes(emu, *_):
+        came.append(True)
+        emu.emu_stop()
+
+    hook = emu.hook_add(UC_HOOK_MEM_WRITE if writes else UC_HOOK_MEM_READ, comes, begin=at, end=at)
+    yield
+    emu.hook_del(hook)
+    assert came, f"never {'wrote' if writes else 'read'} {at:#x}"
 
 
 class State(NamedTuple):

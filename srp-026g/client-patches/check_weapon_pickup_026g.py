@@ -38,16 +38,15 @@ Usage: python check_weapon_pickup_026g.py <original survarium.exe>
 """
 import struct
 import sys
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import gun_user_026g as gun_user
 import patch_026g as base
 import check_hide_ui_026g as hide
 import quiet_player_026g as quiet_player
+import whole_life_026g as whole_life
 
-# The game's own player's death (0x1F28E0, ECX the player; when) and what it asks for once each patch has had its say: what
-# makes their body go; and what base_player::remove (0x2DA790) writes first then: that they are in no world.
-DEATH, CONTROLLER, INSERTED = 0x1F28E0, 0x494, 0x33F
+DEATH = whole_life.DEATH                        # the game's own player's death (ECX the player; when)
 # base_player::remove's callers' return addresses (fields_026g.tsv's image rows).
 REMOVE_ON_RESPAWN = 0x3169A2                     # player::remove's return address in the respawn tick
 PLAYER_REMOVE = 0x1F2870                        # player::remove, vtable 0x9FB35C +24h: calls base_player::remove
@@ -233,23 +232,14 @@ class Run(hide.Run):
 
     def up_to(self, function, this, *arguments, reads=0, writes=0, back=hide.SENTINEL):
         """`function` of `this` from its start, until it first reads or writes there: what a patch does before is done."""
-        came = []
-
-        def comes(emu, *_):
-            came.append(True)
-            emu.emu_stop()
-
-        at, kind = (reads, UC_HOOK_MEM_READ) if reads else (writes, UC_HOOK_MEM_WRITE)
-        hook = self.emu.hook_add(kind, comes, begin=at, end=at)
         sp = hide.STACK + 0x9000
         for n, value in enumerate((back, *arguments)):
             self.word(sp + 4 * n, value)
-        self.run(function, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: this})
-        self.emu.hook_del(hook)
-        assert came, (hex(function), hex(self.stopped or 0))
+        with whole_life.up_to(self.emu, reads or writes, bool(writes)):
+            self.run(function, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: this})
 
     def dies(self, player):
-        self.up_to(DEATH, player, self.read(player + 0x324), reads=player + CONTROLLER)
+        self.up_to(DEATH, player, self.read(player + 0x324), reads=player + whole_life.CONTROLLER)
 
     def death(self):
         self.queries = []
@@ -292,7 +282,7 @@ class Run(hide.Run):
         tick (0x3169A0): its body leaves the world, its drop stays."""
         if at is not None:
             self.word(player + 0x324, at)
-        self.up_to(PLAYER_REMOVE, player, flag, writes=player + INSERTED, back=REMOVE_ON_RESPAWN)
+        self.up_to(PLAYER_REMOVE, player, flag, writes=player + whole_life.INSERTED, back=REMOVE_ON_RESPAWN)
 
 
 def slot_word(snapshot, kit, slot):
@@ -3515,7 +3505,7 @@ def left_match(r, place, player, kit, at):
     r.emu.mem_write(entries + 0x30 * place + 0xC, bytes([kit]))
     r.word(entries + 0x30 * place + 4 * kit, player)
     r.word(player + 0x324, at)
-    r.up_to(LEFT_MATCH, rule, place, writes=player + INSERTED)
+    r.up_to(LEFT_MATCH, rule, place, writes=player + whole_life.INSERTED)
     assert r.read(rule + 0x138 + 4 * place) == 0xFFFFFFFF
     # Then game_world_core::on_player_left_match 0x2D2040 clears the place's bit of the active places
     # (core+18FD8h, 0x2D214E), before the tick's players: core_active_player 0x2D0AB0 refuses it from then on.
