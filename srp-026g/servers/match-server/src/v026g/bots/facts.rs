@@ -402,11 +402,17 @@ impl Bots {
                 _ => {}
             }
         }
-        // The held time gained since the last world, for the dial of a mode that is won by it.
+        // The held time gained since the last world, for the dial of a mode that is won by it, and whether a person leads by it.
         if after.objective().dial_reads() == DialReads::HeldTime {
+            let held_ms = |view: &MatchView, place| view.objective().progress(view, place).map_or(0, |progress| progress.done);
+            let longest = |bot: bool| {
+                let here = after.places.iter().filter(|body| body.present && is_bot(body) == bot);
+                here.map(|body| held_ms(&after, body.place)).max()
+            };
+            let person_leads = longest(false) > longest(true);
+            self.sides.crews_mut().for_each(|crew| crew.dial.person_leads = person_leads);
             for body in &after.places {
-                let held_ms = |view: &MatchView| view.objective().progress(view, body.place).map_or(0, |progress| progress.done);
-                let ms = held_ms(&after).saturating_sub(held_ms(&before));
+                let ms = held_ms(&after, body.place).saturating_sub(held_ms(&before, body.place));
                 if ms > 0 {
                     let gain = Gain { time, place: body.place, bot: is_bot(body), ms };
                     self.sides.crews_mut().for_each(|crew| crew.dial.held(gain));
@@ -840,6 +846,32 @@ mod tests {
         assert!(matches!(look, Some(Balance::Stepped { read: 2.0, new_events: 3, .. })), "{look:?}");
         assert_eq!(duels, 0);
         assert_eq!(dial_after(survarium::v026g::maps::RuleMode::FreeForAll), (None, 1), "one kill is too little to go by");
+    }
+
+    /// A person leads while he has held longer than every bot in the match so far. One who has left does not count, nor does a match
+    /// won by kills.
+    #[test]
+    fn a_person_leads_by_the_whole_matchs_held_time() {
+        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        let mut bots = Bots::new(0x7A1, survarium::v026g::maps::RuleMode::CatchTheBattery, 0, &LONE, &[false, false, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        for place in 0..4 {
+            bots.entered(place, true, 100);
+        }
+        let leads = |bots: &mut Bots, time, held: [u32; 4]| {
+            for place in 0..4 {
+                bots.fixed(place, body(time, 10.0 * place as f32, 0.0, true), Some(1.0));
+            }
+            let held: Vec<_> = held.into_iter().enumerate().collect();
+            bots.facts(WorldFacts { lone: Some(LoneShown::catch_for_test(ArtefactShown::NotYet, &held)), ..stats(time, vec![(0, 0, 0); 4]) });
+            bots.sides.crew_of_mut(bots.sides.slot_of(LONE[2])).dial.person_leads
+        };
+        assert!(!leads(&mut bots, 1_000, [0, 0, 0, 0]), "nobody held it");
+        assert!(leads(&mut bots, 60_000, [5, 40, 39, 0]));
+        assert!(leads(&mut bots, 500_000, [5, 40, 39, 39]), "whenever it was");
+        assert!(!leads(&mut bots, 510_000, [5, 40, 40, 39]), "level is no lead");
+        assert!(leads(&mut bots, 520_000, [5, 41, 40, 39]));
+        bots.entered(1, false, 520_100);
+        assert!(!leads(&mut bots, 521_000, [5, 41, 40, 39]), "the one who led has left");
     }
 
     /// A world without the table: its deaths are counted (each side's danger spot), with no killer.

@@ -277,6 +277,9 @@ pub(super) struct Skill {
     gains: VecDeque<Gain>,
     /// [RL1] Events booked since the last step.
     new_events: u32,
+    /// A person in the match has held longer than every bot since it began ([`DialReads::HeldTime`]): no step down then. The window
+    /// alone has one who leads and held long ago behind.
+    pub(super) person_leads: bool,
     last_look: u32,
     /// [A392 `step_reset`] The other way's step count the last step set back to 0, for the commander's log line.
     reset: Option<(StepWay, u32)>,
@@ -300,6 +303,7 @@ impl Skill {
             duels: VecDeque::new(),
             gains: VecDeque::new(),
             new_events: 0,
+            person_leads: false,
             last_look: 0,
             reset: None,
         }
@@ -375,7 +379,7 @@ impl Skill {
     }
 
     /// Every `every_s`: a step outside the dead band, kept inside the tier's
-    /// bracket. [RL1] Only when an event was booked since the last step: one
+    /// bracket, and none down while [`Self::person_leads`]. [RL1] Only when an event was booked since the last step: one
     /// bad minute no longer steps on for the whole window. Returns what it
     /// did, if anything (for the log).
     pub(super) fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
@@ -388,7 +392,7 @@ impl Skill {
         self.gains.retain(|gain| gain.time + window >= now);
         let read = self.read(now, tuning)?;
         let (low, high) = tuning.dial_band(self.reads);
-        let way = if read > high {
+        let way = if read > high && !self.person_leads {
             StepWay::Down
         } else if read < low {
             StepWay::Up
@@ -749,7 +753,8 @@ mod tests {
 
     /// The dial over recorded matches (`tests/data/catch_held_times.tsv`), a look every 30 s: its steps up and down, and the looks
     /// outside the band with nothing new. Four matches of a person against bots, which he won or lost by little: never down. Two rooms
-    /// of people, each who held at all taken as the one human: up for the winner, down for one far behind, both in a close race.
+    /// of people, each who held at all taken as the one human: up for the winner, down for one far behind, both for one a little behind. The
+    /// bench's: never down, though the window alone has him behind at 12 looks.
     #[test]
     fn the_dial_over_recorded_matches_of_catch_the_artifact() {
         let tuning = SkillTuning::default();
@@ -767,11 +772,14 @@ mod tests {
         let steps = |k: usize, human: u32| {
             let (end, gains) = &matches[k];
             let (mut dial, mut told) = (held(&[]), gains.iter().peekable());
-            let mut counts = [0; 3];
+            let (mut counts, mut whole) = ([0; 3], BTreeMap::new());
             for now in (30_000..=*end).step_by(30_000) {
                 while let Some(&[time, place, s]) = told.next_if(|[time, ..]| *time <= now) {
                     dial.held(Gain { time, place: place as Place, bot: place != human, ms: s * 1_000 });
+                    *whole.entry(place).or_insert(0) += s;
                 }
+                let his = whole.get(&human).copied();
+                dial.person_leads = his.is_some() && whole.iter().all(|(&place, &s)| place == human || Some(s) < his);
                 match dial.balance(now, &tuning) {
                     Some(Balance::Stepped { read, .. }) => counts[usize::from(read > 1.0)] += 1,
                     Some(Balance::Held { .. }) => counts[2] += 1,
@@ -783,7 +791,8 @@ mod tests {
         let against_bots = [0, 1, 2, 3].map(|k| steps(k, 0));
         assert_eq!(against_bots, [[5, 0, 0], [12, 0, 0], [10, 0, 1], [12, 0, 1]]);
         assert_eq!([0, 1].map(|human| steps(4, human)), [[7, 0, 0], [0, 6, 0]], "180 s and 18 s in the end");
-        assert_eq!([0, 1, 2, 3].map(|human| steps(5, human)), [[9, 3, 3], [6, 8, 3], [0, 16, 3], [0, 16, 3]]);
+        assert_eq!([0, 1, 2, 3].map(|human| steps(5, human)), [[9, 0, 2], [6, 8, 3], [0, 16, 3], [0, 16, 3]]);
+        assert_eq!(steps(6, 0), [11, 0, 0]);
     }
 
     /// The path the log gives: the start, the lowest and the highest skill and every step, both ways.

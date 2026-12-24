@@ -156,6 +156,8 @@ of him and do about it is one fact and its readers (`bots/know/marked.rs`):
   floor he may be on. Where it sees him from that floor it fights him from there.
 - **Seen about where the map shows him** he is noticed as soon as a man who moves, and the leaves' part of it is halved.
 - **A grenade** may go at his place by the roll every camper's place has (`reflex/grenade.rs`).
+- **How well the bots play** goes by the held time, not by kills: the best bot's over the best person's in the last five minutes
+  (`bots/signals.rs`). While a person has held it longer than every bot since the match began, they never get easier.
 
 A bot that holds it is come at in the same way.
 
@@ -171,6 +173,8 @@ Until revision 115 the bots asked the bullet mesh, which has more: on level 7 a 
 - **In a zone that is on all match** a bot fetches it at the price it pays for a battery there: a straight walk of 25 m at most in and out,
   with no stay, for the press is the take. By that the five places of levels 1 (two), 4, 5 and 6 are open to its kits. Closed stay the three
   with no straight walk to them (level 2's two and level 3's), as does School's ground where a person paid two thirds of his health.
+- **When it is worked out.** The stands at the places are made while the map loads, before the bots enter. The price of a walk through a zone
+  is each kit's own, four walks a poll: where the first place lies in a zone some bots set out up to a second late.
 
 A test holds the list of the places no bot goes to (`tests/artefact_stands.rs`, on the real maps).
 
