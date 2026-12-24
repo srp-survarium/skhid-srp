@@ -27,9 +27,3 @@ replaces = true
 site = "physics.recover"
 handler = "on_push_out"
 replaces = true
-
-# who is in an anomaly, a trap's or a mode's zone
-[[hook]]
-site = "physics.sensor_touched"
-handler = "on_sensor"
-replaces = true

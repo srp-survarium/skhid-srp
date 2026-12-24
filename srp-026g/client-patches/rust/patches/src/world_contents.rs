@@ -4,10 +4,10 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::contents::{self, Sensor};
+use crate::vostok::contents;
 use crate::vostok::physics_world::TickedWorld;
 use crate::vostok::shapes::{QueriedObject, QueriedWorld};
-use crate::vostok::{Context, Flow, NoExit};
+use crate::vostok::Context;
 
 pub fn on_make(world: &mut TickedWorld<'_>) {
     world.make();
@@ -48,16 +48,4 @@ pub fn on_wake_around(world: &mut TickedWorld<'_>, object: &mut QueriedObject<'_
 
 pub fn on_count(world: &mut TickedWorld<'_>) -> u32 {
     world.count_triangles()
-}
-
-/// An anomaly, a trap or a mode's zone asks who is in it.
-pub fn on_sensor_asks(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    Sensor::asking(ctx).look();
-    Flow::Continue
-}
-
-/// It asks after a world was loaded.
-pub fn on_sensor_asks_anew(ctx: &mut Context<'_>) {
-    let found = Sensor::asking_anew(ctx).look();
-    Sensor::counted(ctx, found);
 }

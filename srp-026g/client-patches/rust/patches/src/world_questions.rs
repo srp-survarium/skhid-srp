@@ -1,8 +1,7 @@
 //! Patch 475: what the match asks its physics world, answered by `crates/physics` (docs/PLAN-RUST-ENGINE.md, part 1e):
 //! what a ray meets first, all that it meets, who is within a blast's reach, how a trap gets out of what it stands in,
-//! and whether somebody is in a sensor. bullet_physics_world::ray_test 0x75E20, ray_query 0x77560,
-//! get_all_objects_in_radius 0x760C0 and recover_from_penetrations 0x763D0 whole, and the test inside
-//! ghost_object_contact_test 0x357C20.
+//! and whether two things are in each other. bullet_physics_world::ray_test 0x75E20, ray_query 0x77560,
+//! get_all_objects_in_radius 0x760C0 and recover_from_penetrations 0x763D0 whole.
 
 #![forbid(unsafe_code)]
 
@@ -18,7 +17,6 @@ use crate::parts::{self, Whole};
 use crate::ray_cast::Way;
 use crate::vostok::questions::{
     Answered, AskedWorld, FoundList, GamePlace, GamePoint, HeldShape, HitList, PlaceAnswer, RayAnswer, RayHit, Requester,
-    SensorQuestion,
 };
 use crate::vostok::ray_cast::TakesRay;
 use crate::vostok::shapes::{Candidate, QueriedObject, QueriedWorld, Spot};
@@ -162,15 +160,8 @@ pub fn on_push_out(
     is_free
 }
 
-/// Whether an object that a sensor's box met is in the sensor.
-pub fn on_sensor(ctx: &mut Context<'_>) {
-    let asked = SensorQuestion::at(ctx);
-    let touched = are_in_each_other(&asked.other, &asked.sensor);
-    asked.answer(touched);
-}
-
 /// Two objects of any shapes; two meshes never are, as in the original, which has no test for them.
-fn are_in_each_other(one: &QueriedObject<'_>, other: &QueriedObject<'_>) -> bool {
+pub fn are_in_each_other(one: &QueriedObject<'_>, other: &QueriedObject<'_>) -> bool {
     let (one, other) = ((one.shape(), one.place()), (other.shape(), other.place()));
     parts::way_out(&one.0, &one.1, &other.0, &other.1).is_some()
         || parts::way_out(&other.0, &other.1, &one.0, &one.1).is_some()
