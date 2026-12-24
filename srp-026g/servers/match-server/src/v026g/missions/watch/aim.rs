@@ -1,7 +1,7 @@
 //! What a player looks at within the reach of the use key.
 
 use mission::map::Position;
-use mission::{Map, Name, Spot};
+use mission::{Map, Spot};
 
 use super::Sight;
 
@@ -58,14 +58,12 @@ struct Place {
 
 /// Where the spot is. A character who has no body is nowhere.
 fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
-    let point = |name: &Name| {
-        let at = map.points[name].position;
-        let clear_to = over(at, OVER_A_POINT);
-        vec![Place { at, clear_to }]
-    };
     match spot {
-        Spot::Point(name) => point(name),
-        Spot::Crate(name) => point(&map.crates[name]),
+        Spot::Point(name) => {
+            let at = map.points[name].position;
+            let clear_to = over(at, OVER_A_POINT);
+            vec![Place { at, clear_to }]
+        }
         Spot::Character(name) => {
             let feet = sight.characters.get(name);
             let part = |feet: Position, height| {
@@ -75,8 +73,8 @@ fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
             let parts = feet.map(|feet| PARTS.map(|height| part(*feet, height)));
             parts.into_iter().flatten().collect()
         }
-        // No compiled mission has a thing yet.
-        Spot::Thing(_) => Vec::new(),
+        // At an ammo crate the use key is the game's own: it fills up ammunition. No compiled mission has a thing yet.
+        Spot::Crate(_) | Spot::Thing(_) => Vec::new(),
     }
 }
 
