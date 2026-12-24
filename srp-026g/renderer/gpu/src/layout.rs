@@ -65,6 +65,7 @@ fn bound(bound: Bound) -> BindingType {
         Bound::Rows { size, .. } => buffer(BufferBindingType::Storage { read_only: true }, size),
         Bound::Texture => texture(TextureViewDimension::D2, filtered),
         Bound::Volume => texture(TextureViewDimension::D3, filtered),
+        Bound::Cubes => texture(TextureViewDimension::CubeArray, filtered),
         Bound::Written(Reads::Own(target) | Reads::Whole(target)) => texture(
             TextureViewDimension::D2,
             match target.format() {

@@ -10,9 +10,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ambient;
 pub mod bind;
+pub mod cells;
 pub mod decal;
 pub mod finish;
+pub mod fresnel_069d;
 pub mod present;
 pub mod seen;
 pub mod shared;

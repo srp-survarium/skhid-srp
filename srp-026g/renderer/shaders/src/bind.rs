@@ -4,7 +4,7 @@
 
 use std::fmt::Write;
 
-use crate::shared::Struct;
+use crate::shared::{Shared, Struct};
 use crate::target::Target;
 
 /// A bind group's layout. A binding's number is its place in the list.
@@ -41,8 +41,19 @@ pub enum Bound {
     Texture,
     /// The same with a depth.
     Volume,
+    /// Any number of cubes of one size.
+    Cubes,
     Written(Reads),
     Sampler(Filter),
+}
+
+impl Bound {
+    pub(crate) fn rows<T: Shared>() -> Self {
+        Self::Rows {
+            wgsl: T::WGSL,
+            size: size_of::<T>(),
+        }
+    }
 }
 
 /// What another pass has written.
@@ -121,6 +132,7 @@ impl Group {
                 }
                 Bound::Texture => writeln!(into, "var {name}: texture_2d<f32>;"),
                 Bound::Volume => writeln!(into, "var {name}: texture_3d<f32>;"),
+                Bound::Cubes => writeln!(into, "var {name}: texture_cube_array<f32>;"),
                 Bound::Sampler(_) => writeln!(into, "var {name}: sampler;"),
                 Bound::Written(Reads::Own(target)) => target.declare_own(name, into),
                 Bound::Written(Reads::Whole(target)) => target.declare_whole(name, into),

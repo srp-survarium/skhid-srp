@@ -234,6 +234,15 @@ impl Shared for u32 {
     }
 }
 
+impl Shared for [u32; 3] {
+    const WGSL: &'static str = "vec3u";
+    const ALIGN: usize = 16;
+
+    fn put(&self, words: &mut [u32]) {
+        words.copy_from_slice(self);
+    }
+}
+
 impl Shared for Rows3 {
     const WGSL: &'static str = "mat3x4f";
     const ALIGN: usize = 16;
@@ -252,7 +261,7 @@ impl Shared for Rows4 {
     }
 }
 
-fn put_rows(rows: &[[f32; 4]], words: &mut [u32]) {
+pub(crate) fn put_rows(rows: &[[f32; 4]], words: &mut [u32]) {
     for (word, number) in words.iter_mut().zip(rows.as_flattened()) {
         *word = number.to_bits();
     }

@@ -42,6 +42,11 @@ fn encoded_from_linear(colour_linear: vec3f) -> vec3f {
     return pow(max(colour_linear, vec3f(TINY)), vec3f(1.0 / 2.4)) * 1.055 - 0.055;
 }
 
+// The other way round.
+fn linear_from_encoded(colour_encoded: vec3f) -> vec3f {
+    return pow((colour_encoded + 0.055) / 1.055, vec3f(2.4));
+}
+
 // The same direction on another copy of the square, the one that is next to the place `beside` on its square.
 //
 // Past an edge of the square the octahedron goes on in the square turned by half about the middle of that edge, so what
