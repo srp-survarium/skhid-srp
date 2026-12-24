@@ -659,6 +659,9 @@ The viewer shows the game's picture (`--show game`, key G) beside each target. T
 - **One weather a project.** `scene::weather` makes one row of numbers, a table of 256 angles for air and haze, three textures and the last picture's row from the `environment` object. Of the 292 projects 228 are read: 201 by 0.26g's formulas and 27 of our
   packs by 0.11e's. **The other 64 are ports with 0.21d's sky, which has programs of its own: such a map is refused by name.** Nothing is put in its place.
 - **The sky is a function of the direction,** without the game's dome of 16 rings and its ball for the clouds. It ends nowhere: below the dome's edge its last colour goes on.
+- **Seen from high places:** farther than 7.65 degrees below the horizon the clouds have one colour, which the map names (`sky_clouds_fog_color`), as in the game. On Vector it is black, a strip over the end of the ground from the roofs.
+- **A surface that is not drawn is a hole with sky in it now,** where the picture was magenta before. The views of the targets still show it so, and the list at the start names it. On the four maps that is glass and water; on 0.11's Radar Station it is the ground, whose `Terrain`
+  materials have no program yet (15 maps draw them, none of the four).
 - The table has no angle around the sun, as the game's has one that changes nothing worth seeing (the row in the plan).
 - Two layers of clouds, the upper one first. The lower one has light from the sun where the project says so, with its normal map. No project has a picture of the sun or the moon.
 
