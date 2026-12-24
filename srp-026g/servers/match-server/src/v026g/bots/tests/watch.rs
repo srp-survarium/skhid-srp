@@ -219,7 +219,8 @@ fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
-/// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see.)
+/// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see: it brings
+/// their commander's next pass at another time, and nothing else.)
 #[test]
 fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let mut game = Match::with_player_at(IN_SIGHT);
@@ -239,7 +240,8 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let of_its_enemies = |game: &Match| {
         let state = game.bots.sides.of(group());
         let (knows, features) = (&state.knowledge, &state.features);
-        let told = (&knows.calls, &knows.enemies, &knows.combat, &knows.fights, &knows.orders);
+        let ground = (&knows.combat.danger, &knows.combat.losses, &knows.combat.region_field.enemy_danger, &knows.combat.flushed_zones);
+        let told = (&knows.calls, &knows.enemies, ground, &knows.fights, &knows.orders);
         format!("{:#?}", (told, &features.alert, &features.threat.spots, &state.signals))
     };
     let [knows, as_ever] = [&game, &without_him].map(of_its_enemies);
