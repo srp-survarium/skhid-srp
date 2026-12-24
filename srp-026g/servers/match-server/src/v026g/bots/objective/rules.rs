@@ -92,6 +92,7 @@ impl Mode {
     pub(in super::super) fn with_batteries(side: Side) -> Self {
         match side {
             Side::Team(_) => Self::Teams(TeamMode::Batteries),
+            Side::Party(_) => panic!("{side} has no battery in any mode"),
             Side::Lone(_) => Self::Lone(LoneMode::ArmsRace),
         }
     }

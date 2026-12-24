@@ -368,22 +368,23 @@ impl Standing {
         }
     }
 
-    /// `side`'s points and its one enemy's; none for a lone side, which has no one enemy to be ahead of or behind.
+    /// `side`'s points and its one enemy's; none for a party and a lone side, which have no one enemy to be ahead of or behind.
     pub(crate) fn points(&self, side: Side) -> Option<TeamPoints> {
         match (self, side) {
             (Self::Teams { points, .. }, Side::Team(team)) => {
                 Some(TeamPoints { ours: points[team.index()], theirs: points[team.other().index()] })
             }
-            (Self::Lone(_), Side::Lone(_)) => None,
+            (_, Side::Party(_)) | (Self::Lone(_), Side::Lone(_)) => None,
             (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
         }
     }
 
     /// Whether `side`'s dead may still respawn, as the score shows it: a team's until Team Deathmatch's tickets are out; a lone
-    /// side's always (no lone rule ends a life for good).
+    /// side's always (no lone rule ends a life for good); not a party's, whose return no score shows.
     pub(crate) fn may_respawn(&self, side: Side) -> bool {
         match (self, side) {
             (Self::Teams { can_respawn, .. }, Side::Team(team)) => can_respawn[team.index()],
+            (_, Side::Party(_)) => false,
             (Self::Lone(_), Side::Lone(_)) => true,
             (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
         }

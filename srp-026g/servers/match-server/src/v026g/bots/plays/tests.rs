@@ -809,3 +809,14 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(|k| k.play().needs == Has::Itself), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl]);
     assert_eq!(of(|k| k.play().needs == Has::Mates), [Flank, Crossfire, CoverHuman, PairUp, Trade, Buddy, Breach]);
 }
+
+/// A party's bot is offered what needs its mates, and nothing that needs a base.
+#[test]
+fn a_partys_bot_is_offered_what_its_mates_make_possible() {
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+    s.bot(0, 0, Vec3::new(60.0, 0.0, 30.0)).side = Side::party(1);
+    s.bot(1, 0, Vec3::new(20.0, 0.0, 30.0)).side = Side::party(1);
+    (s.partner, s.side) = (Some(0), None);
+    let needs: Vec<Has> = s.candidates(1).iter().map(|candidate| candidate.kind.play().needs).collect();
+    assert!(needs.contains(&Has::Mates) && !needs.contains(&Has::Base), "{needs:?}");
+}

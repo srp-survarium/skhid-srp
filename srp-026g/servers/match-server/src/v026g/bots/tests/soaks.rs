@@ -2,6 +2,7 @@ use super::objective::LoneMode;
 use super::standin_ffa::Goal;
 use super::standin_race::RaceRule;
 use super::*;
+use crate::v026g::bots::{push::Push, tdm_strike::TdmStrike};
 use survarium::v026g::lobby::rooms::RoomSize;
 
 /// A short run every build: two minutes of 4 against 4, fights and no
@@ -472,6 +473,25 @@ pub(crate) fn lone_players_race_to_the_kills_that_win() {
             assert_eq!(state.knowledge.running, super::super::know::PlaysRunning::default(), "{}", state.side());
             assert_eq!((&orders.push, &orders.tdm_strike), (&super::super::push::Push::Idle, &super::super::tdm_strike::TdmStrike::Idle), "{}", state.side());
         }
+    }
+}
+
+/// Three parties fight each other for four minutes, five men, four, and one alone. Each works with its own mates and has nothing of a
+/// team's: no push and no strike, no cheat, nobody's battery.
+#[test]
+pub(crate) fn parties_fight_each_other_beside_their_mates() {
+    let (_, bots, game) = party_soak(&[0, 1, 1, 1, 1, 1, 4, 4, 4, 4], 240, 5);
+    for party in [1, 4].map(Side::party) {
+        let kills: u32 = game.bodies.iter().zip(&game.stats).filter(|(body, _)| body.side == party).map(|(_, stats)| stats.0).sum();
+        assert!(kills > 0, "{party}: {:?}", game.stats);
+        let paired = bots.bots.iter().flatten().filter(|bot| bot.side == party && bot.playing.partner.is_some()).count();
+        assert!(paired > 1, "{party}: {paired} with a partner");
+    }
+    assert_eq!(bots.sides.iter().map(|state| state.side()).collect::<Vec<_>>(), [0, 1, 4].map(Side::party));
+    for state in bots.sides.iter() {
+        let (side, orders) = (state.side(), &state.knowledge.orders);
+        assert_eq!((&orders.push, &orders.tdm_strike), (&Push::Idle, &TdmStrike::Idle), "{side}");
+        assert!(state.cheats.is_none() && state.knowledge.stolen.thefts_match == 0, "{side}");
     }
 }
 

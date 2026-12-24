@@ -785,10 +785,8 @@ mod tests {
     fn after_deaths(sides: &[Side], deaths: &[(Place, Option<Place>)], table: bool) -> (Bots, Vec<Note>) {
         let n = sides.len();
         let driven: Vec<bool> = (0..n).map(|place| place != 0).collect();
-        let mode = match sides[0] {
-            Side::Team(_) => survarium::v026g::maps::RuleMode::Batteries,
-            Side::Lone(_) => survarium::v026g::maps::RuleMode::FreeForAll,
-        };
+        let teams = sides[0].team().is_some();
+        let mode = if teams { survarium::v026g::maps::RuleMode::Batteries } else { survarium::v026g::maps::RuleMode::FreeForAll };
         let mut bots = Bots::new(0x7A1, mode, 0, sides, &driven, &vec![None; n], Arc::new(Tuning::default()), Trace::none(0));
         for place in 0..n {
             bots.entered(place, true, 100);

@@ -154,13 +154,21 @@ pub(super) struct SideStates {
 
 impl SideStates {
     /// The states of a match whose places play for `places` (a place's side, and whether one of the server's bots plays it), its
-    /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Every player
-    /// alone (a lone side in the roster): a slot a bot, in place order, and none for a human (his side has nobody to share with).
+    /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Else a slot for each side
+    /// that has a bot, in the order of their first bots' places, and none for a side of people alone (nobody there asks it).
     pub(super) fn new(places: &[(Side, bool)], tunings: CrewTunings) -> Self {
         let shape = places.first().map_or(MatchShape::Teams, |(side, _)| side.shape());
         let scopes: Vec<Scope> = match shape {
             MatchShape::Teams => TEAMS.map(Scope::of_team).to_vec(),
-            MatchShape::Alone => places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| Scope::Side(side)).collect(),
+            MatchShape::Parties | MatchShape::Alone => {
+                let mut with_a_bot = Vec::new();
+                for scope in places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| Scope::Side(side)) {
+                    if !with_a_bot.contains(&scope) {
+                        with_a_bot.push(scope);
+                    }
+                }
+                with_a_bot
+            }
         };
         let sides: Vec<SideState> = scopes.into_iter().map(|scope| SideState::new(scope, tunings.crew_of(scope.side()))).collect();
         // The crews up to the last one a side is of, whichever of them the first slot's is.
@@ -182,7 +190,7 @@ impl SideStates {
         self.shape
     }
 
-    /// The slot of `scope`'s state; none for a scope that has none (a lone human's).
+    /// The slot of `scope`'s state; none for a scope that has none (of people alone, in a match without teams).
     pub(super) fn slot(&self, scope: Scope) -> Option<SideSlot> {
         self.sides.iter().position(|state| state.scope == scope).map(SideSlot)
     }
@@ -197,8 +205,7 @@ impl SideStates {
         (0..self.sides.len()).map(SideSlot)
     }
 
-    /// The slots of `side`'s enemies, in slot order: two teams, the other team's; every player alone, every other bot's side
-    /// (each bot's for a human's side, which has none).
+    /// The slots of `side`'s enemies, in slot order: two teams, the other team's; else those of every other side with a bot.
     pub(super) fn enemies(&self, side: Side) -> Vec<SideSlot> {
         self.slots().filter(|&slot| self.state(slot).side() != side).collect()
     }
@@ -264,7 +271,7 @@ impl SideStates {
     }
 
     /// `items`, each of a side, summed by crew ([`Crew::index`]): the two columns of the logs' counts. A match of one crew leaves
-    /// the second as it began. A side with no state (a lone human's) is of no crew, and its items are in no column.
+    /// the second as it began. A side with no state is of no crew, and its items are in no column.
     pub(super) fn by_crew<T, S: Default>(&self, items: impl IntoIterator<Item = (Side, T)>, mut add: impl FnMut(&mut S, T)) -> [S; Crew::MOST] {
         let mut sums: [S; Crew::MOST] = std::array::from_fn(|_| S::default());
         for (side, item) in items {
@@ -279,7 +286,7 @@ impl SideStates {
     pub(super) fn crew_kind(&self) -> &'static str {
         match self.shape {
             MatchShape::Teams => "team",
-            MatchShape::Alone => "crew",
+            MatchShape::Parties | MatchShape::Alone => "crew",
         }
     }
 
@@ -368,6 +375,21 @@ mod tests {
         assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
     }
 
+    /// Parties: a slot for each that has a bot, once, in the order of their first places; one crew; no cheats.
+    #[test]
+    fn a_match_of_parties_has_a_slot_for_each_with_a_bot_and_one_crew() {
+        let [players, bandits, army, captive] = [0, 1, 4, 5].map(Side::party);
+        let places = [(players, false), (army, true), (bandits, true), (bandits, true), (army, true), (captive, false)];
+        let states = SideStates::new(&places, tunings());
+        assert_eq!(states.iter().map(|state| state.side()).collect::<Vec<_>>(), [army, bandits]);
+        assert_eq!(states.shape(), MatchShape::Parties);
+        assert_eq!([players, captive].map(|side| states.slot(Scope::Side(side))), [None; 2], "nobody there asks it");
+        assert_eq!(states.crews().count(), 1);
+        assert!(states.iter().all(|state| state.crew == Crew::FIRST && state.cheats.is_none()));
+        assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
+        assert_eq!(states.crew_names().collect::<Vec<_>>(), ["the match"]);
+    }
+
     /// The bench's two arms in one room: a crew an arm, by place, each with its own tuning, whichever arm has the first place.
     #[test]
     fn two_arms_split_a_lone_room_by_place() {
@@ -389,7 +411,7 @@ mod tests {
         }
     }
 
-    /// A side's enemies: two teams, the other team; every player alone, every other bot's side, and all of them for a human.
+    /// A side's enemies: two teams, the other team; else every other side with a bot, and all of them for a side of people.
     #[test]
     fn a_sides_enemies_are_every_other_sides_state() {
         let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
@@ -400,6 +422,10 @@ mod tests {
         let lone = SideStates::new(&places, tunings());
         assert_eq!(enemies(&lone, Side::Lone(2)), [Side::Lone(1), Side::Lone(3)]);
         assert_eq!(enemies(&lone, Side::Lone(0)), [Side::Lone(1), Side::Lone(2), Side::Lone(3)], "a human's: every bot's");
+        let [players, bandits, army] = [0, 1, 4].map(Side::party);
+        let parties = SideStates::new(&[(players, false), (bandits, true), (bandits, true), (army, true)], tunings());
+        assert_eq!(enemies(&parties, bandits), [army]);
+        assert_eq!(enemies(&parties, players), [bandits, army]);
     }
 
     /// A count by crew: two teams, each team's own column, its humans' in it; every player alone, the bots' one column, a human's

@@ -1328,11 +1328,13 @@ impl Tracker {
         self.spawn_protection = protection;
     }
 
-    /// [Gap 8] How long a spawn of `side` protects, ms; `None` where not known. The map's mode and every side are made from the
-    /// same map's `Sides`, so a side of the other shape is an error of the match's setup, and it stops the match.
+    /// [Gap 8] How long a spawn of `side` protects, ms; `None` where not known, as for a party, which has no spawn points. A
+    /// team and a lone side are made from the same map's `Sides` as its mode, so one in a match of the other shape is an error of the
+    /// match's setup, and it stops the match.
     fn point_protection_ms(&self, side: Side) -> Option<u32> {
         match (self.spawn_protection, side) {
             (SpawnProtection::Teams(by_team), Side::Team(team)) => by_team[team.index()],
+            (_, Side::Party(_)) => None,
             (SpawnProtection::Own(ms), Side::Lone(_)) => ms,
             (SpawnProtection::Teams(_), Side::Lone(_)) | (SpawnProtection::Own(_), Side::Team(_)) => {
                 panic!("{side} came to the spawn protection of a match of the other shape: {:?}", self.spawn_protection)

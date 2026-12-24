@@ -1226,7 +1226,7 @@ fn the_time_left_is_sudden_deaths_own_from_its_countdown_on() {
 }
 
 /// A team reads its points against the other team's and its own right to respawn; a lone side has no one enemy and always
-/// respawns.
+/// respawns; a party reads nothing of it, whatever the mode.
 #[test]
 fn a_side_reads_the_standing_as_its_own() {
     let standing = Standing::Teams { points: [3, 7], can_respawn: [false, true] };
@@ -1237,6 +1237,9 @@ fn a_side_reads_the_standing_as_its_own() {
     let lone = Standing::Lone(LoneShown::Kills { to_win: 30 });
     assert_eq!(lone.points(Side::Lone(4)), None);
     assert!(lone.may_respawn(Side::Lone(4)));
+    for standing in [standing, lone] {
+        assert_eq!((standing.points(Side::party(4)), standing.may_respawn(Side::party(4))), (None, false));
+    }
 }
 
 #[test]

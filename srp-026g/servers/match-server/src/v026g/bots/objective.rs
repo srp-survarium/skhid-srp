@@ -343,6 +343,7 @@ impl ObjectiveMap {
 
     /// Whether the enemies of `side` who fall now stay down for good (in Team Deathmatch: their tickets are out; in Artifact Hunt: sudden
     /// death from the countdown to it on, and then for both sides), so what is left is the bodies still standing.
+    /// So it is for a party in any mode: no score shows it who comes back, so it counts on nobody.
     pub(super) fn last_stand(self, view: &MatchView, side: Side) -> bool {
         match (self.mode, side) {
             (Mode::Teams(mode), Side::Team(team)) => match mode.shape().respawn {
@@ -350,6 +351,7 @@ impl ObjectiveMap {
                 RespawnKind::WhileTickets => !view.standing.may_respawn(Side::Team(team.other())),
                 RespawnKind::Waves => view.sudden_death(),
             },
+            (_, Side::Party(_)) => true,
             // Its enemies are many, and each respawns by the lone rule.
             (Mode::Lone(_), Side::Lone(_)) => false,
             (Mode::Teams(_), Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => view.standing.other_shape(side),

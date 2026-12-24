@@ -2,7 +2,8 @@
 //! pass (`commander.rs`) that notes the pass and times the next one. Two rules, not one, by the match's shape
 //! (`SideStates::shape`), each a `match` arm where the poll picks the passes (`Bots::commanders`) and in [`CommanderPass::stage_clock`].
 //! Two teams: the rule they always had ([`Bots::team_due`], `team_ran`: team 1 put off a tick, or pulled half a period early, off team
-//! 0's pass). Every player alone: at most [`PASSES_A_POLL`] passes a poll, the side due longest first ([`served`]).
+//! 0's pass). Any number of sides, parties or players alone: at most [`PASSES_A_POLL`] passes a poll, the side due longest
+//! first ([`served`]).
 
 use super::super::side::{MatchShape, Scope, Side, TEAMS, Team};
 use super::super::side_states::{SideSlot, SideStates, scope_bots};
@@ -62,7 +63,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_clock(&mut self) {
         match self.sides.shape() {
             MatchShape::Teams => self.team_ran(),
-            MatchShape::Alone => {
+            MatchShape::Parties | MatchShape::Alone => {
                 let Self { slot, now, tuning, .. } = *self;
                 self.sides.state_mut(slot).clock.ran(now, tuning.think.commander_ms);
             }
@@ -245,7 +246,7 @@ mod tests {
                 while now < start {
                     let entered = |scope: Scope| match scope.side() {
                         Side::Lone(place) => enters[place - 1] <= now,
-                        Side::Team(_) => false,
+                        Side::Team(_) | Side::Party(_) => false,
                     };
                     let served = poll(&mut sides, now, PlayNow::Off, entered);
                     assert!(served.len() <= 2, "n {n} seed {seed} at {now}: {} passes", served.len());

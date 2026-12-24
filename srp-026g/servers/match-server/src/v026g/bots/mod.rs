@@ -892,7 +892,7 @@ impl Bots {
                 }
             }
             // Chosen before the first runs: such a pass writes no other side's clock.
-            MatchShape::Alone => {
+            MatchShape::Parties | MatchShape::Alone => {
                 for slot in self.sides_due(play, view) {
                     each(self, slot);
                 }

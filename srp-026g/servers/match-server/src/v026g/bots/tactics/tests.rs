@@ -909,7 +909,9 @@ fn a_body_that_stands_in_a_zone_may_step_where_it_is_no_worse() {
     });
     assert!(!step(ZoneRule::NoWorse, edge.expect("a band"), 2.0), "{edge:?}");
     assert_eq!(ZoneRule::stuck_rules(Side::FIRST), [ZoneRule::Free]);
-    assert_eq!(ZoneRule::stuck_rules(Side::Lone(3)), [ZoneRule::Free, ZoneRule::NoWorse]);
+    for side in [Side::party(1), Side::Lone(3)] {
+        assert_eq!(ZoneRule::stuck_rules(side), [ZoneRule::Free, ZoneRule::NoWorse], "{side}");
+    }
 }
 
 /// The hit a second of the zones on the floor a point of `route` is on.

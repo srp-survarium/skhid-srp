@@ -18,6 +18,7 @@ impl CommanderPass<'_> {
             let why = match side {
                 Side::Team(_) if enemy_human => "an enemy human in the match",
                 Side::Team(_) => "enemy bots only",
+                Side::Party(_) => "nobody is trapped before another",
                 Side::Lone(_) => "every player alone",
             };
             notes.push(Note::decision(usize::MAX, now, format!("{side}: trap lanes {source:?} ({why})")));
