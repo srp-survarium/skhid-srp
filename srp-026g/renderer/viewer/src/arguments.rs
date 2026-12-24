@@ -14,7 +14,7 @@ viewer <folder with resources.db> <level>/<variant> --at x,y,z --look x,y,z
   --at         where the eye is, in metres
   --look       which way it looks: a direction, not a place
   --show       game, or in place of the game's picture kind, still, model, level, depth, albedo, normal, roughness,
-               fresnel, specular, light or translucency; several with commas between them make a file each. game
+               fresnel, specular, light, translucency or ambient; several with commas between them make a file each. game
                unless said
   --fov        from the lower to the upper edge, in degrees; 65 unless said
   --size       1600x900 unless said

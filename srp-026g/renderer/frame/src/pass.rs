@@ -4,7 +4,7 @@
 
 use shaders::bind::Reads;
 use shaders::target::Target;
-use shaders::{decal, finish, present, show, sky, surface};
+use shaders::{ambient, decal, finish, present, show, sky, surface};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PassId {
@@ -14,6 +14,8 @@ pub enum PassId {
     Materials,
     /// What the map paints over those.
     Decals,
+    /// The light that comes to them from all sides, over what they send out themselves.
+    Ambient,
     /// The sky where nothing is, and the fog over the rest.
     Sky,
     /// Light into colours for a screen.
@@ -113,9 +115,22 @@ pub fn passes() -> Vec<Pass> {
                 .collect(),
         },
         Pass {
+            id: PassId::Ambient,
+            reads: [
+                Target::Depth,
+                Target::Albedo,
+                Target::Normal,
+                Target::ParamsA,
+                Target::ParamsB,
+            ]
+            .map(Read::Own)
+            .to_vec(),
+            writes: vec![Write::Over(ambient::TARGET, PassId::Materials)],
+        },
+        Pass {
             id: PassId::Sky,
             reads: vec![Read::Own(Target::Depth)],
-            writes: vec![Write::Over(sky::TARGET, PassId::Materials)],
+            writes: vec![Write::Over(sky::TARGET, PassId::Ambient)],
         },
         Pass {
             id: PassId::Finish,
@@ -157,15 +172,16 @@ mod tests {
     use naga::front::wgsl;
     use naga::valid::{Capabilities, ValidationFlags, Validator};
     use shaders::bind::Reads;
-    use shaders::{decal, finish, present, show, sky};
+    use shaders::{ambient, decal, finish, present, show, sky};
 
     use super::{PassId, by_program, passes};
 
     #[test]
     fn a_program_has_what_its_pass_reads_and_no_more() {
         type Source = fn(&[Reads]) -> String;
-        let programs: [(PassId, Source); 5] = [
+        let programs: [(PassId, Source); 6] = [
             (PassId::Decals, decal::source),
+            (PassId::Ambient, ambient::source),
             (PassId::Sky, sky::source),
             (PassId::Finish, finish::source),
             (PassId::Present, present::source),
@@ -177,7 +193,7 @@ mod tests {
             let whole = source(&reads);
             let module =
                 wgsl::parse_str(&whole).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&whole)));
-            Validator::new(ValidationFlags::all(), Capabilities::empty())
+            Validator::new(ValidationFlags::all(), Capabilities::CUBE_ARRAY_TEXTURES)
                 .validate(&module)
                 .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&whole)));
 

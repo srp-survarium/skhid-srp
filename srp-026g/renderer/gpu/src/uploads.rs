@@ -13,7 +13,7 @@ use wgpu::{BufferUsages, MapMode, PollType};
 use crate::Card;
 use crate::budget::{Kind, Maker};
 
-/// Five buffers that the programs read, and three that the processor writes in turn. All have room for the whole map, so
+/// Six buffers that the programs read, and three that the processor writes in turn. All have room for the whole map, so
 /// no picture makes one: a picture waits only if the card is three behind.
 ///
 /// `Queue::write_buffer` would make a buffer for every call.
@@ -22,6 +22,8 @@ pub(crate) struct Uploads {
     pub view: wgpu::Buffer,
     pub instances: wgpu::Buffer,
     pub colours: wgpu::Buffer,
+    /// A bit for each light that is on.
+    pub lit: wgpu::Buffer,
     /// The way to the screen.
     pub present: wgpu::Buffer,
     written: [wgpu::Buffer; 3],
@@ -50,7 +52,15 @@ impl Uploads {
             BufferUsages::STORAGE,
             4 * map.stills().models.rows().len(),
         );
-        let all = [&moment, &view, &present, &instances, &colours];
+        let objects = map.objects();
+        let lights = [
+            objects.probes.rows().len(),
+            objects.ambient_lights.rows().len(),
+        ];
+        // Whole words of 64 bits of each kind, as `Bits` has them.
+        let bytes = lights.map(|lights| lights.div_ceil(64) * 8).iter().sum();
+        let lit = make("lit", BufferUsages::STORAGE, bytes);
+        let all = [&moment, &view, &present, &instances, &colours, &lit];
         let size = all.iter().map(|buffer| buffer.size()).sum();
         let written = std::array::from_fn(|_| {
             let usage = BufferUsages::MAP_WRITE | BufferUsages::COPY_SRC;
@@ -62,6 +72,7 @@ impl Uploads {
             view,
             instances,
             colours,
+            lit,
             present,
             written,
             free,
@@ -92,6 +103,7 @@ impl Uploads {
             (&self.present, &present),
             (&self.instances, frame.instances()),
             (&self.colours, frame.colours()),
+            (&self.lit, frame.lit()),
         ] {
             let bytes: &[u8] = bytemuck::cast_slice(words);
             let end = from + bytes.len();

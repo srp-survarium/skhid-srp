@@ -356,6 +356,9 @@ until its simulation passes the same replays.
 | 2026-12-24 | Part 6: tools and proofs draw on the processor's Vulkan driver and refuse any other. A graphics card is named by whoever wants it and never taken in its place | mine |
 | 2026-12-24 | Part 6: a map's weather is one row of numbers, a table of 256 angles and three textures; sky and fog are functions of a direction and a place, without the game's dome and ball. A map whose sky cannot be read is refused by name | mine, from frame.md 5.3 |
 | 2026-12-24 | Part 6: the last picture is kept in 10 bits a colour and encoded; sharpening and the player's gamma are one pass, the same for a window and for a file | mine, from frame.md 4.6 |
+| 2026-12-24 | Part 6: the light from all sides asks for 1,024 texture layers, the first limit over WebGPU's default: a cube takes 6, so London's 157 make 942 in one array, Vector's 71 make 426, Rudnya's 70 make 420, and only Radar Station's 35 stay under 256. A browser without them cannot show such a map | mine, as the row of limits says |
+| 2026-12-24 | Part 6: the probes' cubes lie in two arrays, sharp ones with the map's largest side and `_diffuse` ones. A smaller cube takes the lower mips, so its upper ones are empty: 4 MiB more on London and on Radar Station | mine; one binding for all probes of a cell |
+| 2026-12-24 | Part 6: what a scene's mark means (0.69d's tiers, London's mirrored rays) is read once, by `scene`, into rows; no shader asks for a mark | mine |
 
 ## Open decisions
 
@@ -438,3 +441,10 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 6 | Maps without a grading texture, 7 projects | Every number of the picture is 17/16 of the game's | The game's own neutral cube ends at 240 instead of 255 (0x1AF3B0), a slip | step 4, in no build yet |
 | 6 | Sharpening | Once, by the map's `sharpen_amount`, from the four next pixels in place of a picture of half the size, which has another phase at every second pixel; before the player's gamma and not after it. The game's other two sharpenings are gone | A thing must not change as it moves by a pixel. Gamma is the screen's, not the picture's | step 4, in no build yet |
 | 6 | Sharpening where dark lies beside bright | The game takes the root of a negative number there; here 0 | A number that is none has no place in a picture | step 4, in no build yet |
+| 6 | Shade by what is near (the game's SSAO) | None yet: 1 everywhere, so corners and the undersides of things are lighter than in the game. On 0.11e's maps the 2.5 of their programs, which meets the 0.4 that their SSAO has in the open, is left out with it | The bake replaces it (frame.md 10, step 8) | step 5, in no build yet |
+| 6 | The order of probes and ambient lights with the same `radius` | The larger box or ball below, then the order of the map's file. The game adds 0 to 0.1 m to the radius by the object's address in memory (0x1C36F0, 0x1C4339), so there it changes from game to game: 15 pairs on Vector, 21 on Radar Station in the evening | The same picture for all players | step 5, in no build yet |
+| 6 | Sums of light from all sides | In 32-bit floats. The game keeps the tint of the ambient lights, and the packs the sum of a tier's shares, in 8 bits, and the light in small floats | Fewer steps | step 5, in no build yet |
+| 6 | The edge of a ball probe | Round. The game draws 180 flat faces, which cut off a share under 0.02 in the last 2 to 3 % of the radius | A ball is round | step 5, in no build yet |
+| 6 | The mip of a probe's `_diffuse` cube | Always the largest, 16 texels a side. The game takes it by how the normals of the next pixels differ, so coarser on edges and bumps | Light must not change with the distance of the eye (rule 3) | step 5, in no build yet |
+| 6 | Mirrored light of 0.11e's probes | Their program dims it where the screen shows something at the end of the ray. Here nothing does | Rule 3 | step 5, in no build yet |
+| 6 | An ambient light's box without a side (`side_width` 0) | Ends at once. The game divides by 0 | A number that is none has no place in a picture | step 5, in no build yet |

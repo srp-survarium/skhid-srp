@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::ops::Range;
 
-use scene::Map;
 use scene::draws::{Group, Level};
-use scene::ids::{Bits, Id, LookId, StillId};
+use scene::ids::{Id, LookId, StillId};
 use scene::space::WorldBoxes;
+use scene::{Map, There};
 use shaders::present::PresentRow;
 use shaders::show::Show;
 use shaders::view::{Moment, Seconds, View};
@@ -46,6 +46,7 @@ pub struct Frame {
     instances: Vec<u32>,
     draws: Vec<Draw>,
     paints: Vec<Paint>,
+    lit: Box<[u32]>,
     colours: Box<[u32]>,
     present: PresentRow,
 }
@@ -69,7 +70,7 @@ pub struct Paint {
 
 impl Frame {
     /// The first picture. Nothing in it has moved.
-    pub fn new(map: &Map, there: &Bits<StillId>, shot: Shot) -> Self {
+    pub fn new(map: &Map, there: &There, shot: Shot) -> Self {
         let stills = map.stills().models.rows().len();
         let mut frame = Self {
             shot,
@@ -78,6 +79,7 @@ impl Frame {
             instances: Vec::with_capacity(map.draws().rows().len()),
             draws: Vec::with_capacity(map.draws().groups().len()),
             paints: Vec::with_capacity(map.decals().rows.rows().len()),
+            lit: vec![0; 2 * lit(there).count()].into(),
             colours: vec![0; stills].into(),
             present: PresentRow::as_it_is(),
         };
@@ -86,12 +88,15 @@ impl Frame {
     }
 
     /// The picture after this one.
-    pub fn next(&mut self, map: &Map, there: &Bits<StillId>, shot: Shot) {
+    pub fn next(&mut self, map: &Map, there: &There, shot: Shot) {
         self.view = shot.camera.view(&self.shot.camera);
         self.shot = shot;
         self.see(map, there);
         self.list(map);
         self.paint(map);
+        for (words, &both) in self.lit.as_chunks_mut().0.iter_mut().zip(lit(there)) {
+            *words = [both as u32, (both >> 32) as u32];
+        }
         self.colour(map);
         self.present = match shot.show {
             None => map.weather().present(shot.gamma),
@@ -99,12 +104,12 @@ impl Frame {
         };
     }
 
-    fn see(&mut self, map: &Map, there: &Bits<StillId>) {
+    fn see(&mut self, map: &Map, there: &There) {
         let Shot { camera, detail, .. } = self.shot;
         let (stills, rules) = (map.stills(), map.rules());
         self.seen.fill(None);
         touch(&camera, &stills.boxes, |still| {
-            if there.has(still) {
+            if there.stills.has(still) {
                 let rule = &rules[stills.models[still]];
                 let level = level(rule, &stills.boxes.of(still), &camera, detail);
                 self.seen[still.row()] = Some(level);
@@ -200,10 +205,20 @@ impl Frame {
         &self.paints
     }
 
+    /// Which lights there are now, as `lit` in the shaders has them.
+    pub fn lit(&self) -> &[u32] {
+        &self.lit
+    }
+
     /// Of each placed model. Only the views that colour by it read them.
     pub fn colours(&self) -> &[u32] {
         &self.colours
     }
+}
+
+/// A bit each: the probes, and from the next whole word on the ambient lights.
+fn lit(there: &There) -> impl Iterator<Item = &u64> {
+    (there.probes.words().iter()).chain(there.ambient_lights.words())
 }
 
 /// Calls `seen` with each of `boxes` that may be in the picture, in their order.

@@ -216,6 +216,9 @@ impl StepPipelines {
                 PassId::Decals => {
                     Self::Decals(Decals::new(map, step, textures, &uploads.view, maker))
                 }
+                PassId::Ambient => {
+                    Self::FullScreen(FullScreen::ambient(map, step, textures, uploads, maker))
+                }
                 PassId::Sky => {
                     Self::FullScreen(FullScreen::sky(map, step, textures, uploads, maker))
                 }

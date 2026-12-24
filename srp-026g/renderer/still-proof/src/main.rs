@@ -91,7 +91,7 @@ fn main() -> Result<ExitCode> {
     let mut holds = upload::check(map, &renderer, &surfaces.textures)? == 0;
 
     let changing = Changing::at_first(map);
-    let there = &changing.there().stills;
+    let there = changing.there();
     let normals = Normals::new(map);
     let mut world = None;
     for camera in cameras {
@@ -121,7 +121,7 @@ fn main() -> Result<ExitCode> {
         let levels: Vec<_> = (map.stills().models.iter())
             .map(|(still, _)| {
                 let level = frame.level(still).unwrap_or(Level::Zero);
-                there.has(still).then_some(level)
+                there.stills.has(still).then_some(level)
             })
             .collect();
         if camera.detail != Detail::Maximum {

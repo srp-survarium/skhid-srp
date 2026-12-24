@@ -63,7 +63,7 @@ impl Screen {
                 Kind::Targets,
                 target.name(),
                 layout::target(target),
-                [size.width.get(), size.height.get()],
+                [size.width.get(), size.height.get(), 1],
                 1,
                 usage | TextureUsages::TEXTURE_BINDING,
             );

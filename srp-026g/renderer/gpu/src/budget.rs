@@ -118,13 +118,13 @@ impl Maker<'_, '_> {
         buffer
     }
 
-    /// A flat one with all its mips empty.
+    /// A flat one, or several of one size, with all mips empty.
     pub fn texture(
         &mut self,
         kind: Kind,
         label: &str,
         format: TextureFormat,
-        [width, height]: [u32; 2],
+        [width, height, layers]: [u32; 3],
         mips: u32,
         usage: TextureUsages,
     ) -> wgpu::Texture {
@@ -133,7 +133,7 @@ impl Maker<'_, '_> {
             size: wgpu::Extent3d {
                 width,
                 height,
-                depth_or_array_layers: 1,
+                depth_or_array_layers: layers,
             },
             mip_level_count: mips,
             sample_count: 1,
@@ -144,7 +144,7 @@ impl Maker<'_, '_> {
             texture_binding_view_dimension: None,
         });
         let bytes: u64 = (0..mips).map(|mip| mip_bytes(&texture, mip)).sum();
-        self.budget.add(kind, bytes);
+        self.budget.add(kind, bytes * u64::from(layers));
         texture
     }
 
@@ -178,6 +178,7 @@ impl Maker<'_, '_> {
     }
 }
 
+/// Of one layer.
 fn mip_bytes(texture: &wgpu::Texture, mip: u32) -> u64 {
     let format = texture.format();
     let mip = (texture.size())

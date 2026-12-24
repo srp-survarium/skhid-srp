@@ -372,17 +372,23 @@ mod tests {
             let life = plan.lives().iter().find(|life| life.target == of);
             life.expect("it is read").steps.clone()
         };
-        assert_eq!(life(Target::Depth), 0..=6);
-        assert_eq!(life(Target::Albedo), 1..=5);
-        assert_eq!(life(Target::Picture), 4..=6);
+        assert_eq!(life(Target::Depth), 0..=7);
+        assert_eq!(life(Target::Albedo), 1..=6);
+        assert_eq!(life(Target::Picture), 5..=7);
         let begins = plan.steps().iter().flat_map(|step| &step.writes);
         let kept: Vec<_> = (begins.filter(|w| w.begins == Begins::Kept))
             .map(|w| w.target)
             .collect();
         let of_decals = [Target::Albedo, Target::Normal, Target::ParamsA];
-        // The fog over the light; what is shown and the stripes over the picture.
-        let others = [Target::Light, Target::Picture, Target::Picture];
-        assert_eq!(kept, [of_decals, others].concat());
+        // The ambient light over what the materials send, and the fog over both; what is shown and the stripes over the
+        // picture.
+        let others = [
+            Target::Light,
+            Target::Light,
+            Target::Picture,
+            Target::Picture,
+        ];
+        assert_eq!(kept, [&of_decals[..], &others].concat());
         assert_eq!(plan.copies(), [Target::Normal]);
     }
 

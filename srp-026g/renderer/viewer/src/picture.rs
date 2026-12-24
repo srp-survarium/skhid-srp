@@ -28,7 +28,7 @@ pub fn draw(
     let host = Host::Reads(&[Target::Shown]);
     let renderer = prepare(&card, built, files, plan, host, arguments.size)?;
     let changing = Changing::at_first(&built.map);
-    let there = &changing.there().stills;
+    let there = changing.there();
     let mut frame = Frame::new(&built.map, there, arguments.shot);
     for &show in &arguments.shows {
         let shot = Shot {
@@ -80,7 +80,8 @@ pub fn stages(
 ) -> Result<()> {
     let card = card(arguments)?;
     // With what the surfaces emit alone in the light.
-    let solid = (passes().into_iter()).filter(|pass| pass.id != PassId::Sky);
+    let solid =
+        (passes().into_iter()).filter(|pass| !matches!(pass.id, PassId::Ambient | PassId::Sky));
     let plan = Plan::of(&solid.collect::<Vec<_>>(), &STAGES)?;
     let renderer = prepare(
         &card,
@@ -91,7 +92,7 @@ pub fn stages(
         arguments.size,
     )?;
     let changing = Changing::at_first(&built.map);
-    let there = &changing.there().stills;
+    let there = changing.there();
     renderer.draw(&Frame::new(&built.map, there, arguments.shot));
 
     fs::create_dir_all(folder).with_context(|| folder.display().to_string())?;

@@ -5,11 +5,12 @@ use frame::plan::Step;
 use scene::Map;
 use shaders::bind::{Group, Reads};
 use shaders::finish::{self, CUBE_SIDE};
-use shaders::shared::words;
+use shaders::fresnel_069d::FRESNEL_069D;
+use shaders::shared::{Shared, words};
 use shaders::show::Show;
 use shaders::sky;
 use shaders::target::Target;
-use shaders::{present, show};
+use shaders::{ambient, present, show};
 use wgpu::{
     BindingResource, BlendComponent, BlendFactor, BlendOperation, BlendState, BufferUsages,
     ColorWrites, TextureFormat,
@@ -56,7 +57,88 @@ const OVER: BlendState = {
     }
 };
 
+fn over(target: Target) -> wgpu::ColorTargetState {
+    wgpu::ColorTargetState {
+        format: layout::target(target),
+        blend: Some(OVER),
+        write_mask: ColorWrites::COLOR,
+    }
+}
+
+/// Of a storage buffer.
+struct Rows {
+    words: Vec<u32>,
+    /// How many words a row has.
+    of_one: usize,
+}
+
+impl Rows {
+    fn of<T: Shared>(rows: &[T]) -> Self {
+        Self {
+            words: rows.iter().flat_map(words).collect(),
+            of_one: size_of::<T>() / 4,
+        }
+    }
+}
+
 impl FullScreen {
+    /// Two pipelines: what is added to the picture, and in the place of all else what [`Show::Ambient`] shows.
+    pub fn ambient(
+        map: &Map,
+        step: &Step,
+        textures: &Textures,
+        uploads: &Uploads,
+        maker: &mut Maker<'_, '_>,
+    ) -> Self {
+        let all = map.ambient();
+        let mut value = |label, words: &[u32]| {
+            let bytes = bytemuck::cast_slice(words);
+            maker.filled(Kind::Tables, label, BufferUsages::UNIFORM, &[bytes])
+        };
+        let around = value("ambient", &words(&all.row));
+        let fresnel_069d = value("fresnel of 0.69d", &words(&FRESNEL_069D));
+        let grid = value("grid", &words(&all.cells.grid));
+        let mut rows = |label, rows: Rows| {
+            // Not empty, for a binding is not: of no light there is a row that no cell names.
+            let least = vec![0; rows.of_one.saturating_sub(rows.words.len())];
+            let parts = [&rows.words[..], &least].map(bytemuck::cast_slice);
+            maker.filled(Kind::Tables, label, BufferUsages::STORAGE, &parts)
+        };
+        let probes = rows("probes", Rows::of(all.probes.rows()));
+        let ambient_lights = rows("ambient lights", Rows::of(all.ambient_lights.rows()));
+        let cells = rows("cells", Rows::of(&all.cells.rows));
+        let entries = rows("lights in cells", Rows::of(&all.cells.entries));
+        let sampler = layout::sampler(&maker.card.device, ambient::FILTER);
+        let [sharp, diffuse] = &textures.of_probes;
+        let told = [
+            uploads.view.as_entire_binding(),
+            around.as_entire_binding(),
+            fresnel_069d.as_entire_binding(),
+            probes.as_entire_binding(),
+            ambient_lights.as_entire_binding(),
+            uploads.lit.as_entire_binding(),
+            BindingResource::Sampler(&sampler),
+            BindingResource::TextureView(sharp),
+            BindingResource::TextureView(diffuse),
+            BindingResource::TextureView(&textures.of_map[all.fresnel]),
+            grid.as_entire_binding(),
+            cells.as_entire_binding(),
+            entries.as_entire_binding(),
+        ];
+        let reads = step.by_program();
+        let program = Program {
+            name: "ambient",
+            groups: ambient::groups(&reads),
+            source: ambient::source(&reads),
+            vertex: ambient::VERTEX,
+            pixel: ambient::PIXEL,
+            target: ambient::TARGET,
+        };
+        let overrides = [0.0, 1.0].map(|alone| [(ambient::ALONE, alone)]);
+        let overrides = overrides.each_ref().map(|one| one.as_slice());
+        Self::new(maker.card, program, over(ambient::TARGET), &overrides, told)
+    }
+
     pub fn sky(
         map: &Map,
         step: &Step,
@@ -96,12 +178,7 @@ impl FullScreen {
             pixel: sky::PIXEL,
             target: sky::TARGET,
         };
-        let target = wgpu::ColorTargetState {
-            format: layout::target(sky::TARGET),
-            blend: Some(OVER),
-            write_mask: ColorWrites::COLOR,
-        };
-        Self::new(maker.card, program, target, &[&[]], told)
+        Self::new(maker.card, program, over(sky::TARGET), &[&[]], told)
     }
 
     pub fn finish(map: &Map, step: &Step, maker: &mut Maker<'_, '_>) -> Self {

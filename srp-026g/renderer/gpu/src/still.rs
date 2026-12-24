@@ -3,7 +3,9 @@
 
 use game_files::{Files, Path, Texture};
 use scene::Map;
+use scene::ambient::Cubes;
 use scene::ids::{Column, Id, TextureId};
+use shaders::ambient::{DIFFUSE_MIPS, DIFFUSE_SIDE};
 use shaders::bind::{Filter, Stream};
 use shaders::shared::{Shared, words};
 use shaders::slots::Neutral;
@@ -83,8 +85,6 @@ pub(crate) fn textures(
     files: &mut impl Files,
     maker: &mut Maker<'_, '_>,
 ) -> Result<Column<TextureId, wgpu::TextureView>, PrepareError> {
-    /// The card takes a copy of what it is sent and lets go of it only after a submission.
-    const ON_THE_WAY: usize = 32 << 20;
     let mut file = Vec::new();
     let mut sent = 0;
     let views = map.textures().try_map(|id, texture| {
@@ -95,7 +95,7 @@ pub(crate) fn textures(
             Kind::Textures,
             path.as_str(),
             formats[id],
-            [class.width, class.height],
+            [class.width, class.height, 1],
             class.mips,
             TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         );
@@ -103,32 +103,97 @@ pub(crate) fn textures(
             let Some(mip) = read.mip(0, number).filter(|_| read.mips() == class.mips) else {
                 return Err(PrepareError::Changed(path.clone()));
             };
-            write_mip(maker, &made, number, mip.texels);
+            write_mip(maker, &made, [number, 0], mip.texels);
             sent += mip.texels.len();
         }
-        if sent > ON_THE_WAY {
-            maker.card.settle()?;
-            sent = 0;
-        }
+        maker.card.settle_after(&mut sent)?;
         Ok(made.create_view(&Default::default()))
     });
     maker.card.settle()?;
     views
 }
 
+/// What the map's probes saw: all their cubes in one array, and in another the light from all sides that comes of each.
+pub(crate) fn cubes(
+    map: &Map,
+    files: &mut impl Files,
+    maker: &mut Maker<'_, '_>,
+) -> Result<[wgpu::TextureView; 2], PrepareError> {
+    let cubes = &map.ambient().cubes;
+    // A map without a probe has an empty one, for a binding is not empty.
+    let layers = 6 * cubes.files.rows().len().max(1) as u32;
+    let mut array = |label, side, mips| {
+        maker.texture(
+            Kind::Textures,
+            label,
+            TextureFormat::Bc3RgbaUnorm,
+            [side, side, layers],
+            mips,
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        )
+    };
+    let sharp = array("probes", cubes.side, Cubes::mips(cubes.side));
+    let diffuse = array("probes, from all sides", DIFFUSE_SIDE, DIFFUSE_MIPS);
+    let mut file = Vec::new();
+    let mut sent = 0;
+    for (id, cube) in cubes.files.iter() {
+        let first_layer = 6 * id.row() as u32;
+        for (path, side, first_mip, into) in [
+            (&cube.sharp, cube.side, cubes.first_mip(cube), &sharp),
+            (&cube.diffuse, DIFFUSE_SIDE, 0, &diffuse),
+        ] {
+            let read = Texture::parse(path, files.read(path, &mut file)?)?;
+            let mips = into.mip_level_count() - first_mip;
+            for (face, number) in (0..6).flat_map(|face| (0..mips).map(move |mip| (face, mip))) {
+                let mip = (read.mip(face, number)).filter(|_| read.mips() == mips);
+                let Some(mip) = mip.filter(|mip| mip.width == side >> number) else {
+                    return Err(PrepareError::Changed(path.clone()));
+                };
+                write_mip(
+                    maker,
+                    into,
+                    [first_mip + number, first_layer + face],
+                    mip.texels,
+                );
+                sent += mip.texels.len();
+            }
+        }
+        maker.card.settle_after(&mut sent)?;
+    }
+    maker.card.settle()?;
+    Ok([sharp, diffuse].map(|array| {
+        array.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::CubeArray),
+            ..Default::default()
+        })
+    }))
+}
+
 /// `texels` are the whole mip, in rows without gaps.
-fn write_mip(maker: &Maker<'_, '_>, texture: &wgpu::Texture, mip_level: u32, texels: &[u8]) {
+fn write_mip(
+    maker: &Maker<'_, '_>,
+    texture: &wgpu::Texture,
+    [mip_level, layer]: [u32; 2],
+    texels: &[u8],
+) {
     let format = texture.format();
     let (across, _) = format.block_dimensions();
     let block = (format.block_copy_size(None)).expect("a format of colours has one size of block");
-    let size = (texture.size())
-        .mip_level_size(mip_level, texture.dimension())
-        .physical_size(format);
+    let size = wgpu::Extent3d {
+        depth_or_array_layers: 1,
+        ..(texture.size())
+            .mip_level_size(mip_level, texture.dimension())
+            .physical_size(format)
+    };
     maker.card.queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture,
             mip_level,
-            origin: wgpu::Origin3d::ZERO,
+            origin: wgpu::Origin3d {
+                x: 0,
+                y: 0,
+                z: layer,
+            },
             aspect: wgpu::TextureAspect::All,
         },
         texels,
@@ -144,13 +209,20 @@ fn write_mip(maker: &Maker<'_, '_>, texture: &wgpu::Texture, mip_level: u32, tex
 /// The map's textures, and one of each value for the slots without one.
 pub(crate) struct Textures {
     pub of_map: Column<TextureId, wgpu::TextureView>,
+    /// As [`cubes`] gives them.
+    pub of_probes: [wgpu::TextureView; 2],
     neutral: [wgpu::TextureView; Neutral::ALL.len()],
 }
 
 impl Textures {
-    pub fn new(of_map: Column<TextureId, wgpu::TextureView>, maker: &mut Maker<'_, '_>) -> Self {
+    pub fn new(
+        of_map: Column<TextureId, wgpu::TextureView>,
+        of_probes: [wgpu::TextureView; 2],
+        maker: &mut Maker<'_, '_>,
+    ) -> Self {
         Self {
             of_map,
+            of_probes,
             neutral: Neutral::ALL.map(|neutral| one_texel(maker, neutral)),
         }
     }
@@ -202,7 +274,7 @@ fn one_texel(maker: &mut Maker<'_, '_>, neutral: Neutral) -> wgpu::TextureView {
         Kind::Textures,
         "neutral",
         TextureFormat::Rgba16Float,
-        [1, 1],
+        [1, 1, 1],
         1,
         TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
     );
@@ -211,6 +283,6 @@ fn one_texel(maker: &mut Maker<'_, '_>, neutral: Neutral) -> wgpu::TextureView {
         Neutral::Half => 0x3800,
         Neutral::White => 0x3C00,
     };
-    write_mip(maker, &texture, 0, bytemuck::cast_slice(&[half; 4]));
+    write_mip(maker, &texture, [0, 0], bytemuck::cast_slice(&[half; 4]));
     texture.create_view(&Default::default())
 }

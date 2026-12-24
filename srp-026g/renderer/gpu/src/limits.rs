@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Whether a map fits what WebGPU promises, asked before anything is made. The machine it is asked on does not matter.
+//! Whether a map fits what every card is asked for, asked before anything is made. The machine it is asked on does not matter.
 
 use frame::Size;
 use game_files::texture::{Encoding, Format};
 use scene::Map;
 use scene::ids::{Column, TextureId};
 use scene::texture::Class;
+use shaders::ambient::{AmbientLightRow, ProbeRow};
 use shaders::bind::Stream;
+use shaders::cells::CellRow;
 use shaders::decal::{DecalRow, LookRow};
 use shaders::shared::Rows3;
 use shaders::surface::SurfaceRow;
 use thiserror::Error;
 use wgpu::TextureFormat;
 
+use crate::card::LIMITS;
 use crate::layout;
-
-/// What WebGPU has on every machine.
-const PROMISED: wgpu::Limits = wgpu::Limits::defaults();
 
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 pub enum OverLimit {
-    #[error("{what}: {needed}, where WebGPU promises {most}")]
+    #[error("{what}: {needed}, where a card is asked for {most}")]
     TooMuch {
         what: String,
         needed: u64,
@@ -47,10 +47,15 @@ struct Counts {
     materials: usize,
     decals: usize,
     looks: usize,
+    probes: usize,
+    cubes: usize,
+    ambient_lights: usize,
+    cells: usize,
+    entries: usize,
 }
 
 /// A material's place in the buffer of all their numbers.
-pub(crate) const MATERIAL_STEP: u64 = PROMISED.min_uniform_buffer_offset_alignment as u64;
+pub(crate) const MATERIAL_STEP: u64 = LIMITS.min_uniform_buffer_offset_alignment as u64;
 
 /// The format of each texture, if all of the map fits.
 pub(crate) fn check(map: &Map) -> Result<Column<TextureId, TextureFormat>, OverLimit> {
@@ -62,6 +67,11 @@ pub(crate) fn check(map: &Map) -> Result<Column<TextureId, TextureFormat>, OverL
         materials: map.materials().keys.rows().len(),
         decals: map.decals().rows.rows().len(),
         looks: map.looks().numbers.rows().len(),
+        probes: map.ambient().probes.rows().len(),
+        cubes: map.ambient().cubes.files.rows().len(),
+        ambient_lights: map.ambient().ambient_lights.rows().len(),
+        cells: map.ambient().cells.rows.len(),
+        entries: map.ambient().cells.entries.len(),
     })?;
     map.textures().try_map(|id, texture| {
         let name = || map.names().textures[id].to_string();
@@ -70,14 +80,14 @@ pub(crate) fn check(map: &Map) -> Result<Column<TextureId, TextureFormat>, OverL
 }
 
 fn check_counts(counts: Counts) -> Result<(), OverLimit> {
-    let most_bound = PROMISED.max_storage_buffer_binding_size;
+    let most_bound = LIMITS.max_storage_buffer_binding_size;
     for (what, count, size, most) in [
         // The largest of the streams by vertex.
         (
             "bytes of normals and uvs",
             counts.vertices,
             Stream::Directions.stride() as u64,
-            PROMISED.max_buffer_size,
+            LIMITS.max_buffer_size,
         ),
         // A draw's first vertex is a signed number.
         ("vertices", counts.vertices, 1, i32::MAX as u64),
@@ -85,7 +95,7 @@ fn check_counts(counts: Counts) -> Result<(), OverLimit> {
             "bytes of indices",
             counts.indices,
             2,
-            PROMISED.max_buffer_size,
+            LIMITS.max_buffer_size,
         ),
         (
             "bytes of placements",
@@ -97,13 +107,13 @@ fn check_counts(counts: Counts) -> Result<(), OverLimit> {
             "bytes of placed surfaces",
             counts.placed_surfaces,
             Stream::Stills.stride() as u64,
-            PROMISED.max_buffer_size,
+            LIMITS.max_buffer_size,
         ),
         (
             "bytes of materials",
             counts.materials,
             MATERIAL_STEP,
-            PROMISED.max_buffer_size,
+            LIMITS.max_buffer_size,
         ),
         (
             "bytes of decals",
@@ -115,8 +125,33 @@ fn check_counts(counts: Counts) -> Result<(), OverLimit> {
             "bytes of looks",
             counts.looks,
             MATERIAL_STEP,
-            PROMISED.max_buffer_size,
+            LIMITS.max_buffer_size,
         ),
+        (
+            "bytes of probes",
+            counts.probes,
+            size_of::<ProbeRow>() as u64,
+            most_bound,
+        ),
+        (
+            "faces of probes' cubes",
+            counts.cubes,
+            6,
+            LIMITS.max_texture_array_layers.into(),
+        ),
+        (
+            "bytes of ambient lights",
+            counts.ambient_lights,
+            size_of::<AmbientLightRow>() as u64,
+            most_bound,
+        ),
+        (
+            "bytes of cells",
+            counts.cells,
+            size_of::<CellRow>() as u64,
+            most_bound,
+        ),
+        ("bytes of lights in cells", counts.entries, 4, most_bound),
     ] {
         at_most(|| what.to_owned(), count as u64 * size, most)?;
     }
@@ -137,7 +172,7 @@ fn check_texture(
         height,
         ..
     } = *class;
-    let most = u64::from(PROMISED.max_texture_dimension_2d);
+    let most = u64::from(LIMITS.max_texture_dimension_2d);
     at_most(&name, u64::from(width.max(height)), most)?;
     let in_blocks = matches!(format, Format::Bc1 | Format::Bc3);
     if in_blocks && (width % 4 != 0 || height % 4 != 0) {
@@ -152,7 +187,7 @@ fn check_texture(
 
 pub(crate) fn check_size(size: Size) -> Result<(), OverLimit> {
     let side = size.width.max(size.height).get();
-    let most = u64::from(PROMISED.max_texture_dimension_2d);
+    let most = u64::from(LIMITS.max_texture_dimension_2d);
     at_most(|| "a picture's side".to_owned(), side.into(), most)
 }
 
@@ -181,6 +216,11 @@ mod tests {
             materials: 1 << 20,
             decals: 1 << 21,
             looks: 1 << 20,
+            probes: 1 << 20,
+            cubes: 170,
+            ambient_lights: 1 << 20,
+            cells: 1 << 24,
+            entries: 1 << 25,
         };
         assert_eq!(check_counts(full), Ok(()));
         for (number, of) in [
@@ -191,6 +231,11 @@ mod tests {
             "materials",
             "decals",
             "looks",
+            "bytes of probes",
+            "cubes",
+            "ambient lights",
+            "bytes of cells",
+            "lights in cells",
         ]
         .into_iter()
         .enumerate()
@@ -204,6 +249,11 @@ mod tests {
                 &mut counts.materials,
                 &mut counts.decals,
                 &mut counts.looks,
+                &mut counts.probes,
+                &mut counts.cubes,
+                &mut counts.ambient_lights,
+                &mut counts.cells,
+                &mut counts.entries,
             ];
             *each[number] += 1;
             let why = check_counts(counts).expect_err("one more than fits");

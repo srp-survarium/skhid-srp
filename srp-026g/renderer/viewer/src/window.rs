@@ -39,10 +39,11 @@ const SHOWS: [KeyCode; Show::ALL.len()] = [
     KeyCode::Digit0,
     KeyCode::Minus,
     KeyCode::Equal,
+    KeyCode::BracketLeft,
 ];
 
 const KEYS: &str = "\
-W A S D, Space, C and the mouse move, Shift faster, Ctrl slower; 1 to 0, - and = change what is shown,
+W A S D, Space, C and the mouse move, Shift faster, Ctrl slower; 1 to 0, -, = and [ change what is shown,
 and G shows the game's picture again; B switches the stripes; P says where the eye is; Escape ends";
 
 /// In metres a second: a person's run, and the two keys that change it.
@@ -120,7 +121,7 @@ impl<'here> Open<'here> {
         let changing = Changing::at_first(&built.map);
         let mut shot = arguments.shot;
         shot.camera.lens = shot.camera.lens.resized(size);
-        let frame = Frame::new(&built.map, &changing.there().stills, shot);
+        let frame = Frame::new(&built.map, changing.there(), shot);
         window.request_redraw();
         let now = Instant::now();
         Ok(Self {
@@ -169,7 +170,7 @@ impl<'here> Open<'here> {
             *number += (step * speed * passed) as f32;
         }
 
-        let there = &self.changing.there().stills;
+        let there = self.changing.there();
         self.frame.next(&self.built.map, there, self.shot);
         self.renderer.draw(&self.frame);
         if self.way.show(&self.renderer)? == Shown::NotNow {

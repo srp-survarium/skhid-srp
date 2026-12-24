@@ -29,11 +29,14 @@ choice! {
         /// What the finish has to work with: more than 1 is white here.
         Light = LIGHT,
         Translucency = TRANSLUCENCY,
+        /// What light comes to a surface from all sides, whatever its colour and without what it mirrors. More than 1 is
+        /// white here too. The pass `ambient` gives it in the place of what it adds.
+        Ambient = AMBIENT,
     }
 }
 
 impl Show {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Kind,
         Self::Still,
         Self::Model,
@@ -46,6 +49,7 @@ impl Show {
         Self::Specular,
         Self::Light,
         Self::Translucency,
+        Self::Ambient,
     ];
 }
 

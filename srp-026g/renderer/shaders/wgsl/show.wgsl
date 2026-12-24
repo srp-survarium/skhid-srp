@@ -42,7 +42,7 @@ fn shown_encoded(pixel: vec2u, word: u32) -> vec3f {
         case SHOW_SPECULAR: {
             return encoded_from_linear(vec3f(own_params_b(pixel).g));
         }
-        case SHOW_LIGHT: {
+        case SHOW_LIGHT, SHOW_AMBIENT: {
             return encoded_from_linear(own_light(pixel).rgb);
         }
         case SHOW_TRANSLUCENCY: {

@@ -2,8 +2,7 @@
 use thiserror::Error;
 use wgpu::{Backends, DeviceType};
 
-/// A graphics card, or the processor in its place. It is held to what WebGPU promises on every machine, whatever this
-/// one could do.
+/// A graphics card, or the processor in its place. It is held to [`LIMITS`], whatever this one could do.
 pub struct Card {
     pub(crate) adapter: wgpu::Adapter,
     pub(crate) device: wgpu::Device,
@@ -36,6 +35,13 @@ pub enum CardError {
 
 /// The one feature beyond WebGPU's core. Every desktop card has it, and the game's textures are in these formats.
 const FEATURES: wgpu::Features = wgpu::Features::TEXTURE_COMPRESSION_BC;
+
+/// WebGPU's own for every machine but one: the cubes of a map's probes are one array, a cube is six of its layers, and
+/// London has 157 of them. Every desktop card has at least 2,048.
+pub(crate) const LIMITS: wgpu::Limits = wgpu::Limits {
+    max_texture_array_layers: 1024,
+    ..wgpu::Limits::defaults()
+};
 
 impl Card {
     /// Without a window. [`Window::open`](crate::Window::open) opens one for a window.
@@ -75,7 +81,7 @@ impl Card {
         };
         let wanted = wgpu::DeviceDescriptor {
             required_features: FEATURES,
-            required_limits: wgpu::Limits::defaults(),
+            required_limits: LIMITS,
             ..Default::default()
         };
         let (device, queue) = (adapter.request_device(&wanted).await).map_err(|why| {
@@ -93,6 +99,17 @@ impl Card {
     pub(crate) fn settle(&self) -> Result<(), wgpu::PollError> {
         self.queue.submit([]);
         (self.device.poll(wgpu::PollType::wait_indefinitely())).map(|_| ())
+    }
+
+    /// [Settles](Self::settle) once much is `sent`, in bytes. The card takes a copy of what it is sent and lets go of it
+    /// only after a submission.
+    pub(crate) fn settle_after(&self, sent: &mut usize) -> Result<(), wgpu::PollError> {
+        const ON_THE_WAY: usize = 32 << 20;
+        if *sent > ON_THE_WAY {
+            self.settle()?;
+            *sent = 0;
+        }
+        Ok(())
     }
 
     /// The card's name and its driver's.

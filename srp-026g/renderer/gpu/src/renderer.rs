@@ -5,6 +5,7 @@ use game_files::{Files, ParseError, Path, ReadError};
 use scene::Map;
 use scene::ids::{Column, MaterialId};
 use shaders::bind::{Filter, Stream};
+use shaders::show::Show;
 use shaders::surface::{Form, Pass, Program};
 use shaders::target::Target;
 use shaders::view::Depth;
@@ -98,7 +99,7 @@ impl<'here> Renderer<'here> {
         let geometry = Geometry::new(map, &mut maker);
         let placements = still::placements(map, &mut maker);
         let textures = still::textures(map, &formats, files, &mut maker)?;
-        let textures = Textures::new(textures, &mut maker);
+        let textures = Textures::new(textures, still::cubes(map, files, &mut maker)?, &mut maker);
         let [frame_layout, pass_layout, material_layout] = &layouts.groups;
         let slots = &map.materials().textures;
         let materials = textures.groups(
@@ -228,6 +229,9 @@ impl<'here> Renderer<'here> {
                         // The picture stays the game's.
                         (PassId::Show, None) => continue,
                         (PassId::Show, Some(show)) => show as usize,
+                        (PassId::Ambient, Some(Show::Ambient)) => 1,
+                        // It would lay its fog over what is shown.
+                        (PassId::Sky, Some(Show::Ambient)) => continue,
                         _ => 0,
                     };
                     let mut drawn = self.begin(&mut commands, step, &[full_screen.target]);
