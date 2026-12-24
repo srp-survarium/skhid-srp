@@ -7,7 +7,7 @@ use mapdata::Vec3;
 use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::{Bots, body, stamina, stock, trap_know, view};
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side::{Scope, Side};
 use crate::v026g::drive::key;
 
 fn objects_with_trap(at: Vec3, state: u8, placed_ms: u32) -> Vec<u8> {
@@ -97,21 +97,21 @@ fn human_teammate_bear_trap_is_attributed_to_human_team() {
     // Newly appeared armed trap 1.2 m from the human on the same floor: attributed to team 0.
     let trap_pos = Vec3::new(11.2, 0.0, 10.0);
     bots.traps_from_world(&objects_with_trap(trap_pos, 1, 4_800), 5_200);
-    let team0 = bots.sides.of(Side::FIRST).knowledge.trapping.traps.all();
+    let team0 = bots.sides.of(Scope::FIRST).knowledge.trapping.traps.all();
     assert_eq!(team0.len(), 1, "expected trap recorded on human's team: {team0:?}");
     assert_eq!((team0[0].by, team0[0].phase, team0[0].placed_ms), (1, trap_know::Phase::Armed, 4_800));
-    assert!(bots.sides.of(Side::SECOND).knowledge.trapping.traps.all().is_empty(), "enemy team must not claim human's trap");
+    assert!(bots.sides.of(Scope::SECOND).knowledge.trapping.traps.all().is_empty(), "enemy team must not claim human's trap");
 
     // An armed trap far away (> DEPLOY_M) or on a different floor is NOT attributed.
     let far_pos = Vec3::new(30.0, 0.0, 10.0);
     bots.traps_from_world(&objects_with_trap(far_pos, 1, 5_500), 6_000);
-    assert!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.all().is_empty(), "old trap gone, far trap not attributed");
-    assert!(bots.sides.of(Side::SECOND).knowledge.trapping.traps.all().is_empty());
+    assert!(bots.sides.of(Scope::FIRST).knowledge.trapping.traps.all().is_empty(), "old trap gone, far trap not attributed");
+    assert!(bots.sides.of(Scope::SECOND).knowledge.trapping.traps.all().is_empty());
 
     // An armed trap on another floor (|dy| >= 1.5 m) is NOT attributed.
     let upper_pos = Vec3::new(10.5, 2.0, 10.0);
     bots.traps_from_world(&objects_with_trap(upper_pos, 1, 6_500), 7_000);
-    assert!(bots.sides.of(Side::FIRST).knowledge.trapping.traps.all().is_empty(), "different floor trap must not be attributed");
+    assert!(bots.sides.of(Scope::FIRST).knowledge.trapping.traps.all().is_empty(), "different floor trap must not be attributed");
 }
 
 #[test]

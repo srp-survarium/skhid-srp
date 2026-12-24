@@ -25,7 +25,7 @@
 //! the commander (`Bots::commander`).
 
 use super::{
-    Candidate, Ctx, Family, Intent, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Has, Intent, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
 };
 use super::search_area::{Plan, SPOT_APART_M, Search, Sensed, go_after, nearest_first, next_spot, spot_floor, spot_line, takes_over, walk_to};
 use crate::v026g::bots::know::Track;
@@ -53,7 +53,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };

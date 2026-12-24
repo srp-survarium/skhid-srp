@@ -63,13 +63,12 @@
 //! there (HoldExit and Crossfire with no spot) restarted them now and then.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef, Vec3,
     considerations,
 };
 use super::goals::Headway;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-use crate::v026g::bots::side::Side;
 
 /// Maximum vertical gap (m) for a position to count as on the same floor as a
 /// route waypoint (storeys on stacked maps are >= 3.0 m apart).
@@ -177,7 +176,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };
@@ -441,7 +440,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             // Teammates out on it (not those still about the bot).
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .filter(|p| {
                     p.place != cx.me.place
                         && Some(p.place) != cx.bot.partner
@@ -457,7 +456,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                     .filter(|c| {
                         Some(c.who) != cx.bot.partner
                             && !standing.contains(&c.who)
-                            && cx.view.team(cx.me.side).any(|p| p.place == c.who)
+                            && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who)
                     })
                     .count()
             } else {
@@ -618,11 +617,8 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             headway: Headway::new(cx),
         };
     }
-    // A player alone starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
-    let open = |at: Vec3| match cx.me.side {
-        Side::Lone(_) => cx.can_go(at),
-        Side::Team(_) => true,
-    };
+    // A bot whose side has no base starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
+    let open = |at: Vec3| cx.me.side.has_base() || cx.can_go(at);
     // A place of the artefact; else the exit or the way ahead; with no side known, a floor 20-60 m off.
     let goal = draw_place(cx, rng).or_else(|| cx.roam_goal(target)).or_else(|| {
         let grid = &cx.tactics.world.grid;
