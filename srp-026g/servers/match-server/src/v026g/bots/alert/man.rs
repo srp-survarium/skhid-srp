@@ -10,6 +10,8 @@ pub(crate) struct Man {
     awareness: Awareness,
     /// He goes on waiting for them whatever else happens to him: who is gone is a fact of its own.
     waits_for: Vec<Awaited>,
+    /// The mates of whom he has said that they are gone.
+    gone: Vec<Place>,
 }
 
 /// A mate of whom he should learn something by `due`.
@@ -32,7 +34,7 @@ enum Why {
 
 impl Man {
     pub(crate) fn at_post(guard: Guard) -> Self {
-        Self { awareness: Awareness::at_post(guard), waits_for: Vec::new() }
+        Self { awareness: Awareness::at_post(guard), waits_for: Vec::new(), gone: Vec::new() }
     }
 
     pub(crate) fn awareness(&self) -> &Awareness {
@@ -82,6 +84,7 @@ impl Man {
                 && let Some(mate) = news.mate()
             {
                 self.waits_no_longer_for(mate);
+                self.gone.push(mate);
             }
             calls.push(call);
         }
@@ -100,6 +103,7 @@ impl Man {
         let gone = match event {
             Event::Heard { by, call } => {
                 self.waits_no_longer_for(by);
+                self.gone.retain(|&mate| mate != by);
                 match call {
                     Call::Look(sign) => {
                         let due = now.after(numbers.walk + numbers.report);
@@ -114,10 +118,11 @@ impl Man {
                 Strength::Grave(news) => news.mate(),
                 Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => None,
             },
-            // He is as silent at every think: that gives him no more time.
+            // He is as silent at every think: that gives him no more time. Of whom he has said that he is gone, he expects no answer.
             Event::Silent { mate, at } => {
                 let due = now.after(numbers.answer);
-                if self.waits_for.iter().all(|awaited| awaited.mate != mate || awaited.due > due) {
+                let expects_him_sooner = self.waits_for.iter().any(|awaited| awaited.mate == mate && awaited.due <= due);
+                if !expects_him_sooner && !self.gone.contains(&mate) {
                     self.waits_for.push(Awaited { mate, at, due, why: Why::IsSilent });
                 }
                 None
