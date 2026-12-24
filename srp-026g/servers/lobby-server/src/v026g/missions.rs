@@ -17,7 +17,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
 use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
-use survarium::v026g::outfit::Outfit;
+use survarium::v026g::outfit::{GearTier, Outfit};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Person {
@@ -119,7 +119,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             Role::Camper => BotRole::Camper,
             Role::Flanker => BotRole::Flanker,
         },
-        tiers_up: look.tier_up,
+        tier: GearTier::Above(look.tier_up),
         clothes: Clothes {
             faction,
             vest: look.armour.map(|armour| match armour {
