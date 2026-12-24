@@ -204,11 +204,11 @@ impl<'t> Picked<'t> {
     /// At `calm_walk.run_clips`.
     pub fn walking(ctx: &'t Context<'_>) -> Option<Picked<'t>> {
         use raw::site::calm_walk_run_clips as site;
-        if site::slot(ctx) != FORWARD {
-            return None;
-        }
         // SAFETY: as `standing`.
         unsafe {
+            if site::slot(ctx) != FORWARD {
+                return None;
+            }
             let (frame, state, request) = (site::frame(ctx)?, site::state(ctx)?, site::request(ctx)?);
             Picked::of(ctx.thread(), state, request, frame.clips(), Doing::Walks)
         }
