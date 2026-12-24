@@ -16,7 +16,9 @@ word and the two changes of the camera, which are written down; so is what the m
 4. When the fight is over he who lies has no seconds any more, and the key does nothing.
 5. In the first frame of the next match the movies are told that all of it is over. Its opening view, which is
    from outside too, is left alone.
-6. In another match nothing is told, and neither the camera nor the input is touched.
+6. A match that was closed is forgotten: the next one's movies are told all of it anew, the unit of the seconds too,
+   though they stand where the last match's stood.
+7. In another match nothing is told, and neither the camera nor the input is touched.
 """
 import struct
 import sys
@@ -42,7 +44,8 @@ HANDLER, MASK, MODE, FIRST_PERSON, OUTSIDE = squad.SCRATCH + 0x1000, 0x33C, 0x35
 KILL_ONESELF, SUICIDE = 0x1F, squad.GIVE_UP
 TIME, NEWEST = respawn.CORE + 0x18FC0, respawn.CORE + 0x18FC4
 FIGHT_ENDED = 0x14, 0x40
-CALLS = {f"root.mission_{call}": call for call in ("down", "help", "helping", "giving_up", "mate")}
+GFX_STRING = 6
+CALLS = {f"root.mission_{call}": call for call in ("down", "help", "helping", "giving_up", "mate", "seconds_unit")}
 
 
 class Screen(squad.Squad):
@@ -107,9 +110,15 @@ class Screen(squad.Squad):
             name, _, values, count = struct.unpack("<4I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP) + 4, 16))
             name = self.text(name).decode()
             if name in CALLS:
-                numbers = (struct.unpack("<d", self.read(values + 24 * at + 8, 8))[0] for at in range(count))
-                self.told[emu.reg_read(UC_X86_REG_ECX)].append((CALLS[name], *(round(number, 2) for number in numbers)))
+                told = (self.value(values + 24 * at) for at in range(count))
+                self.told[emu.reg_read(UC_X86_REG_ECX)].append((CALLS[name], *told))
         super().stub(emu, address, size, user)
+
+    def value(self, at):
+        """The number or the text that a movie is given in the value at `at`."""
+        if self.read(at + 4) == GFX_STRING:
+            return self.text(self.read(at + 8)).decode()
+        return round(struct.unpack("<d", self.read(at + 8, 8))[0], 2)
 
     def goes_past(self, site, registers):
         start, past = site
@@ -265,6 +274,22 @@ def the_next_match(exe):
     print("ok: the opening view of the next match is its own, whoever lay when the last one was left")
 
 
+def a_closed_match(exe):
+    match = Match(exe, MATE)
+    match.he_falls()
+    seen = match.shows()
+    match.game.match_closes(respawn.CLIENT)
+    match.game.begin(*squad.MISSION)
+    told, (unit, *mates) = match.shows()
+    assert (told, unit[0], mates) == ([], "seconds_unit", []), (told, unit, mates)
+    match.he_falls()
+    assert match.shows() == seen
+    match.game.match_closes(respawn.CLIENT)
+    match.game.begin()
+    assert match.shows() == ([], [])
+    print("ok: after a match's close the next one's movies are told all of it anew, wherever they stand")
+
+
 def in_another_match(exe):
     match = Match(exe, FALLEN, entries=())
     match.he_falls()
@@ -285,6 +310,7 @@ def main():
     the_key(exe)
     after_the_fight(exe)
     the_next_match(exe)
+    a_closed_match(exe)
     in_another_match(exe)
 
 

@@ -72,6 +72,7 @@ SHOW_MOVIE, HIDE_MOVIE, INVOKE = 0x23DC00, 0x23DC70, 0x511600
 HANDLER, WORLD, HUD, LOBBY = 0x20000000, 0x20010000, 0x20020000, 0x20030000
 HOLDER, UI, MOVIE, BINDER, KEYS = 0x20040000, 0x20041000, 0x20042000, 0x20050000, 0x20060000
 STACK, SENTINEL = 0x21000000, 0x22000000
+CLOSE = 0x27A790, 0x27A796                          # close_current_match's start, and past its hooks
 # kernel32's imports the patches' shared code reaches at a hook (the Lock's
 # GetCurrentThreadId; patch 88's clock, QueryPerformanceCounter / -Frequency; the log's CreateFileA):
 # one thread, the counter 0 at 10 MHz; a harness of its own sets them anew
@@ -201,6 +202,13 @@ class Run:
         self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
         self.emu.emu_start(start, 0, count=500000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
+
+    def match_closes(self, client):
+        """The start of close_current_match of the network client at `client`, with the patches' hooks there."""
+        sp = STACK + 0x8000
+        self.word(sp, SENTINEL)
+        self.run(CLOSE[0], CLOSE[1:], sp, {**GAME, UC_X86_REG_ECX: client})
+        assert self.stopped == CLOSE[1]
 
     def movies(self, hud, movie, icons):
         """A hud at `hud`: its movie [[+8]+108h]+4, the icons' [[+10h]+108h]+4."""

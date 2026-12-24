@@ -33,8 +33,7 @@ WORLD, GAME, CLIENT, VIEWPORT, HANDLER, GUN, CALL = (OBJECTS + 0x10000 * i for i
 VIEWER, PERSON = OBJECTS + 0x100000, OBJECTS + 0x120000
 PLAYERS = {0: VIEWER, 3: PERSON}
 UNIT = "root.mission_pin_unit"
-CLOSE, CLOSE_PAST = 0x27A790, 0x27A796              # close_current_match's start
-CLOSING = OBJECTS + 0x100000                        # its network client: the close's other hooks read far into it
+CLOSING = OBJECTS + 0x100000                        # the network client whose match closes: the hooks read far into it
 PIN = "root.mission_pin"
 # Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
 EYE = (30.0, 12.0, -40.0)
@@ -125,13 +124,6 @@ class Run(frame.Run):
         """`player`'s feet, as seen from the eye."""
         self.emu.mem_write(player + 0x43C, struct.pack("<3f", *from_eye(x, y, z)))
 
-    def close(self):
-        """The match's close, its hooks run (close_current_match's start)."""
-        sp = hide.STACK + 0x8000
-        self.word(sp, hide.SENTINEL)
-        self.run(CLOSE, (CLOSE_PAST,), sp, {**hide.GAME, UC_X86_REG_ECX: CLOSING})
-        assert self.stopped == CLOSE_PAST
-
     def aims(self, aims):
         self.emu.mem_write(GUN + 0x5E8, bytes([aims]))
 
@@ -194,7 +186,7 @@ def main():
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
-    patched.close()
+    patched.match_closes(CLOSING)
     frame_tells("the match closed: its pin is gone, though no hud movie said so", [], other)
     say("the next match's point", *from_eye(0.0, -2.0, 20.0))
     frame_tells("its icons movie stands where the last did: the word anew", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
