@@ -1,16 +1,19 @@
 //! The men of a mission's group on watch ([`Bots::keep_watch`]): what a player who comes into their sight has of their alarm.
 
+use mission::Span;
+use mission::map::Round as Order;
 use mission::words::Alert;
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Event, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::Duty;
+use super::plays::round::{Behind, Leg, Round, Stop};
 use super::plays::sentry::Post;
 use super::side::{Party, Scope};
 use super::soak::party_points;
 use super::tactics::tests::field_with;
-use super::tuning::{CrewTunings, LevelTimes, Positive};
+use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
 use super::*;
 
 const PLAYER: Place = 0;
@@ -169,6 +172,28 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
         game.step(GUARD);
     }
     assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Searching, Alert::Wary]);
+}
+
+/// The player stands 20 m before the guard.
+#[test]
+fn a_man_sees_as_far_as_his_kind_does() {
+    let level_of = |kind| {
+        let mut game = Match::with_player_at(IN_SIGHT);
+        game.bots.set_kind(GUARD, kind);
+        game.until(8_000);
+        game.level(GUARD)
+    };
+    assert_ne!(level_of(Kind::ANY_MAN), Alert::Calm);
+    let short_sighted = Kind { ahead_m: Some(Metres::of(10.0)), ..Kind::ANY_MAN };
+    assert_eq!(level_of(short_sighted), Alert::Calm);
+}
+
+#[test]
+fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(FAR, Kind { starts_wary: true, ..Kind::ANY_MAN });
+    game.until(2_000);
+    assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then, to the last field, is what it
@@ -335,6 +360,29 @@ fn a_man_who_dies_unnoticed_is_missed_by_the_mate_he_was_with() {
     }
     game.until(game.clock + 500);
     assert_eq!(game.level(FAR), Alert::Wary);
+}
+
+/// The guard walks behind his mate and is away at a noise when the mate dies far from him. Back at his round he has nobody to follow, and
+/// misses him.
+#[test]
+fn a_man_who_comes_back_to_a_dead_mates_round_misses_him() {
+    const NOISE: [f32; 2] = [24.0, 22.0];
+    let mut game = Match::with_player_at(HIDDEN);
+    let stop = |xz| Leg::Stop(Stop { at: at(xz), wait: None, looks: Vec::new() });
+    let behind = Some(Behind { first: MATE, gap: Span { low: 1.0, high: 3.0 } });
+    let round = Round { way: vec![stop(STANDS[GUARD]), stop([20.0, 8.0])], order: Order::OneWay, behind };
+    game.bots.give_duty(GUARD, Some(Duty::Round(round)));
+    game.bots.put_beside(GUARD, vec![MATE]);
+    game.until(2_000);
+    game.senses(GUARD, SignKind::Heard(Noise::QuietShot), NOISE);
+    game.kills(MATE, [58.0, 24.0], Shot::Quiet);
+    game.until(game.clock + 3_000);
+    assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Looking, Some(Known::Present)));
+    while game.known(MATE) == Some(Known::Present) {
+        game.step(GUARD);
+        assert!(game.clock < 50_000, "he waits for him for ever");
+    }
+    assert_eq!(game.known(MATE), Some(Known::Missed));
 }
 
 /// His mate hears his cry and goes to look for whoever did it, once he has told. A loud shot tells everybody at once.

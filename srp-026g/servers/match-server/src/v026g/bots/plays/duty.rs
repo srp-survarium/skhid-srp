@@ -25,7 +25,7 @@ impl Duty {
         }
     }
 
-    pub(super) fn round(&self) -> Option<&Round> {
+    pub(in super::super) fn round(&self) -> Option<&Round> {
         match self {
             Self::Round(round) => Some(round),
             Self::Post(_) => None,

@@ -76,7 +76,8 @@ pub(crate) enum Event {
     Group(Guard),
     /// His group knows now that this mate is dead.
     Dead(Place),
-    /// The mate who walks or sits with him died there, and he did not notice it.
+    /// The mate who walks or sits with him is dead and gives no answer; he would look for him there. So it is at every think until he
+    /// knows it.
     Silent { mate: Place, at: Where },
     /// His group sends him to look into this.
     Sent(Sign),

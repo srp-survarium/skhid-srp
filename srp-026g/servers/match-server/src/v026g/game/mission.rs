@@ -265,6 +265,7 @@ impl Game {
             let enters = self.roster_change(None, place, true, has_life, now);
             people.bodies.enters(man, enters);
             if let Some(walkers) = self.walkers.as_mut() {
+                walkers.bots.set_kind(place, bots::kind(&people.mission, man));
                 let sent_to = people.bodies.goes_to(man);
                 walkers.bots.give_duty(place, Some(bots::duty(&people.mission, &people.places, man, sent_to, &at)));
                 walkers.bots.put_beside(place, bots::beside(&people.mission, &people.places, man));
