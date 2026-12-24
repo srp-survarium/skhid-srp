@@ -7,7 +7,7 @@ use super::rules::{ModeError, Respawn, Unsupported};
 use super::*;
 use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::plays::tests::Scenario;
-use crate::v026g::bots::side::TEAMS;
+use crate::v026g::bots::side::{MatchShape, TEAMS};
 use crate::v026g::bots::view::{HuntArtefact, HuntShown, NextRound, RestartShown, RestartStep, RoundClock, RoundShown};
 
 /// Fully behind at 5 tickets, and nothing said of rounds.
@@ -28,7 +28,9 @@ fn the_modes_the_bots_play_parse() {
     ] {
         assert_eq!(Mode::parse(rules.number()).map(Mode::id), Ok(rules.number()));
         assert_eq!(Mode::of_rules(rules).map(Mode::rules), Ok(rules));
-        assert_eq!(Mode::of_rules(rules).map(Mode::shape), Ok(rules.sides().into()), "{rules:?}");
+        // The game knows two teams at the most; a mission's sides are more.
+        let shape = if rules == RuleMode::Mission { MatchShape::Parties } else { rules.sides().into() };
+        assert_eq!(Mode::of_rules(rules).map(Mode::shape), Ok(shape), "{rules:?}");
     }
     assert_eq!(Mode::parse(0), Err(Unsupported(0)));
     assert_eq!(Mode::parse(6), Err(Unsupported(6)));
