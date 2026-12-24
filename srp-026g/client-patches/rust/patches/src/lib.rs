@@ -416,3 +416,5 @@ pub mod metro_loop_audio;
 pub mod mission_pin;
 // patch 603: the keys of a mission's talk
 pub mod mission_keys;
+// what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
+pub mod this_match;
