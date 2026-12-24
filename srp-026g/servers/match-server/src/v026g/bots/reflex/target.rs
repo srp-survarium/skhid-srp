@@ -464,7 +464,7 @@ impl Reflex {
             return;
         }
         let mut shooters: Vec<Sensed> = Vec::new();
-        for sound in &view.sounds {
+        for sound in view.sounds.iter() {
             if sound.kind != SoundKind::Shot
                 || sound.time + c.threat_shot_ms < now
                 || shooters.iter().any(|s| s.0 == sound.from)

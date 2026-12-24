@@ -129,8 +129,7 @@ impl Reflex {
         };
 
         let view = sit.view;
-        let weighed = self.maneuver.punished_until;
-        for sound in &view.sounds {
+        while let Some(sound) = self.maneuver.weighed.next(&view.sounds) {
             let vuln_kind = match sound.kind {
                 SoundKind::Reload => Some(VulnerableKind::Reload),
                 SoundKind::Switch => Some(VulnerableKind::Switch),
@@ -141,10 +140,6 @@ impl Reflex {
             let Some(kind) = vuln_kind else {
                 continue;
             };
-            if sound.time <= weighed {
-                continue;
-            }
-            self.maneuver.punished_until = self.maneuver.punished_until.max(sound.time);
             let window_ms = if in_duel {
                 match kind {
                     VulnerableKind::Reload | VulnerableKind::Switch => c.punish_window_ms,
