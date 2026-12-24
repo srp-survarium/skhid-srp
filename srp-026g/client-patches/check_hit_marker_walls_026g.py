@@ -12,9 +12,8 @@ run to run as a game keeps it:
 
 - a pierce: a bullet's tick (0x321D10, laid_bullet_026g.py) that meets a
   surface of some armour, of the level or of somebody hits are told to;
-- a hit: player::generate_hit_event's store of the shooter's collector from
-  the fraction's sum (0x1F3D50) to its `ret 1Ch`, with the shooter's place
-  and the time in its arguments;
+- a hit: player::generate_hit_event (0x1F3C70), whole (a_match_026g.py): what
+  it leaves in the shooter's collector;
 - a draw: player::st_draw's call of draw_damage_collector (0x24745B, its read
   of the ui, to 0x24746C), with the game's draw (its hook inside, after it
   took its copy) and root.crosshair_enemy_hit (Scaleform's invoke, 0x511600)
@@ -60,20 +59,20 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI,
-                               UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_XMM0)
+                               UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EIP)
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
+import a_match_026g as a_match
 import laid_bullet_026g as laid
 import patch_026g as base
 
 BULLET_TICK = laid.TICK
-HIT_FROM = 0x1F3D50
 DRAW_FROM, DRAW_DONE = 0x24745B, 0x24746C
 INVOKE = 0x511600
 KILL_MARKER, DRAW_SITE = (0x23CF20, 0x23D100), 0x238272
 DRAW_BEFORE, DRAW_AFTER = (0x238230, DRAW_SITE), (DRAW_SITE + 5, 0x2383AA)
-SITES = {BULLET_TICK: "bullets.tick", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw",
+SITES = {BULLET_TICK: "bullets.tick", DRAW_SITE: "damage_collector.draw",
          0x2337FA: "kill_cross.walked"}
 THREAD_SLOT = 0x870118
 HEAP, STUBS, STACK = 0x30000000, 0x38000000, 0x39000000
@@ -121,6 +120,11 @@ class Game:
         self.u32(MOVIE_HOLDER + 4, STUBS + 0x400)
         emu.hook_add(UC_HOOK_CODE, self.invoke, begin=INVOKE, end=INVOKE)
         self.laid = laid.Laid(emu, LAID)
+        self.match = a_match.Match(emu, STACK + 0x8000)
+        for place in (VICTIM, 8):
+            self.match.plays(place)
+        for place, player in PLAYERS.items():
+            self.match.plays(place, player)
         self.wall, self.body = self.laid.thing(WALL), self.laid.thing(WALL, self.laid.owner())
         self.bullets = 0
         self.kept = {}
@@ -175,18 +179,14 @@ class Game:
         return there.turns(bullet) == turns + 1
 
     def hit(self, shooter, bullet, time, fraction, victim=VICTIM):
-        """generate_hit_event's store of `shooter`'s collector: the victim, the
-        time, the fraction (its sum, clamped there)."""
-        sp = STACK + 0x8000
-        self.u32(sp + 0x10, RETURN)
-        self.u32(sp + 0x14, time)
-        self.u32(sp + 0x18, shooter)
-        self.emu.reg_write(UC_X86_REG_XMM0, struct.unpack("<I", struct.pack("<f", fraction))[0])
-        stop, kept = self.run(HIT_FROM, {RETURN},
-                              {UC_X86_REG_ESI: PLAYERS[shooter] + COLLECTOR, UC_X86_REG_EBP: bullet,
-                               UC_X86_REG_EBX: victim, UC_X86_REG_EDI: 0x0D0D0D0D, UC_X86_REG_ESP: sp})
-        assert struct.unpack("<BxxxIf", self.emu.mem_read(PLAYERS[shooter] + COLLECTOR, 12))[:2] == (victim, time)
-        return kept
+        """A hit of `shooter`'s bullet (generate_hit_event, whole): what their hits took from the victim is `fraction` of it then."""
+        collector = PLAYERS[shooter] + COLLECTOR
+        whose, _, had = struct.unpack("<BxxxIf", self.emu.mem_read(collector, 12))
+        for reg in KEPT:
+            self.emu.reg_write(reg, 0x0D0D0D0D)
+        self.match.is_hit(a_match.PEOPLE + a_match.PERSON * victim, time, shooter, fraction - (had if whose == victim else 0.0), bullet)
+        assert struct.unpack("<BxxxIf", self.emu.mem_read(collector, 12))[:2] == (victim, time)
+        return {reg: self.emu.reg_read(reg) for reg in KEPT}
 
     def draw(self, player):
         """st_draw's draw of `player`'s collector: the markers the hud got."""

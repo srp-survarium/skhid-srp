@@ -2,20 +2,23 @@
 of one: the game tells it, whole (player_events.rs, check_player_events_026g.py)."""
 import struct
 
-from unicorn import UC_PROT_ALL
-from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP
 
-KILLED = 0x2DA170
+#: what is told: ECX whom a hit took pain from; ESI who died; ECX the face of a player that shoots
+HIT, KILLED, FIRED = 0x1F3C70, 0x2DA170, 0x2D7800
 NOBODY = 0xFF
 #: memory of this module's own: a world, who plays where, its events, whoever this makes, what they are made of
 ROOM, ROOM_SIZE = 0x6A000000, 0x200000
-WORLD, ROSTER, POOL, NODES, NAMES, BACK, PEOPLE, THINGS = (
-    ROOM + at for at in (0, 0x1A000, 0x1A800, 0x1A840, 0x1C000, 0x1CF00, 0x20000, 0x160000))
+WORLD, ROSTER, POOL, NODES, NAMES, CLIENT, WHO_PLAYS, BACK, PEOPLE, THINGS = (
+    ROOM + at for at in (0, 0x1A000, 0x1A800, 0x1A840, 0x1C000, 0x1C800, 0x1CE00, 0x1CF00, 0x20000, 0x160000))
 PERSON, NODE, NODE_COUNT = 0x10000, 0x2C, 0x80
 #: a world: its events and their room, its places, whether it leaves its events out
 EVENTS, EVENT_POOL, HAS_PLACES = 0x12740, 0x12750, 0x18458
-#: a player: their faces' methods, inventory, place, world, body, profile
+#: a player: how many keep them, their faces' methods, inventory, place, world, body, profile; the client's: who knows its
+#: network client, which says who plays at a place
 HOLDER, INVENTORY, SHOOTS, PLACE, IS_HIT, IN_WORLD, BODY, LIFE, PROFILE = 0x108, 0x10C, 0x110, 0x114, 0x118, 0x120, 0x2E0, 0x328, 0x6B8
+KEPT, PRESENTERS, OF_PRESENTERS = 0xD0, 0xF478, 0x53AC
 FACES = {HOLDER: 0xA10B04, SHOOTS: 0xA10B18, IS_HIT: 0xA10B24}
 #: a body's parts; a part's name, the most it has and what it has
 PARTS, PART_NAME, PART_MOST, PART_HAS = 0x110, 0x80, 0x9C, 0xA0
@@ -39,6 +42,20 @@ class Match:
             emu.mem_write(NODES + NODE * n, struct.pack("<I", NODES + NODE * (n + 1)).ljust(NODE, b"\xCC"))    # used before
         self.poke(POOL + 0x20, NODES, 0, NODE_COUNT)
         self.poke(core + EVENT_POOL, POOL)
+        self.poke(CLIENT, CLIENT + 0x100, CLIENT)
+        self.poke(CLIENT + 0x100 + 0x4C, WHO_PLAYS)
+        emu.mem_write(WHO_PLAYS, bytes.fromhex("c20800"))
+        emu.hook_add(UC_HOOK_CODE, self.who_plays, begin=WHO_PLAYS, end=WHO_PLAYS)
+
+    def who_plays(self, emu, *_):
+        """(where to, a place): the player there, whom one more keeps."""
+        to, place = struct.unpack("<2I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP) + 4, 8))
+        entry = self.read(self.core + HAS_PLACES) + 0x30 * (place & 0xFF)
+        player = self.read(entry + 4 * emu.mem_read(entry + 0xC, 1)[0])
+        if player:
+            self.poke(player + KEPT, self.read(player + KEPT) + 1)
+        self.poke(to, player)
+        emu.reg_write(UC_X86_REG_EAX, to)
 
     def poke(self, at, *words):
         self.emu.mem_write(at, struct.pack(f"<{len(words)}I", *(word & 0xFFFFFFFF for word in words)))
@@ -66,6 +83,8 @@ class Match:
         for at, methods in FACES.items():
             self.poke(player + at, methods)
         self.poke(player + IN_WORLD, self.core)
+        self.poke(player + KEPT, 1000)
+        self.poke(player + PRESENTERS, CLIENT + 4 - OF_PRESENTERS)
         self.poke(player + LIFE, spawned)
         for at, size in ((INVENTORY, 0x190), (PROFILE, 0x2000)):
             if not self.read(player + at):
@@ -108,16 +127,26 @@ class Match:
 
     def is_killed(self, victim, now, by=NOBODY, bone="chest", source=0, bullet=0):
         """A player dies by a place, of a hit on a bone, by an item, by a bullet: the event the world has of it then."""
-        arguments = now, by, self.name(bone), source, bullet
-        sp = self.stack - 4 * (len(arguments) + 1)
-        self.poke(sp, BACK, *arguments)
-        self.emu.reg_write(UC_X86_REG_ESI, victim)
-        self.emu.reg_write(UC_X86_REG_ESP, sp)
         before = self.events()
-        self.emu.emu_start(KILLED, BACK, count=2_000_000)
-        assert self.emu.reg_read(UC_X86_REG_EIP) == BACK and self.emu.reg_read(UC_X86_REG_ESP) == self.stack
+        self.told(KILLED, UC_X86_REG_ESI, victim, now, by, self.name(bone), source, bullet)
         (event,) = set(self.events()) - set(before)
         return event
+
+    def is_hit(self, victim, now, by=NOBODY, pain=0.1, bullet=0, first=True):
+        """A hit by a place took pain from a player; `first` of a bullet that hit nobody before."""
+        place = self.emu.mem_read(victim + PLACE, 1)[0]
+        self.told(HIT, UC_X86_REG_ECX, victim, now, by, place, pain, pain, bullet, first)
+
+    def shoots(self, player, pellets=1):
+        self.told(FIRED, UC_X86_REG_ECX, player + SHOOTS, pellets)
+
+    def told(self, what, register, whom, *arguments):
+        sp = self.stack - 4 * (len(arguments) + 1)
+        self.poke(sp, BACK, *(struct.unpack("<I", struct.pack("<f", it))[0] if isinstance(it, float) else it for it in arguments))
+        self.emu.reg_write(register, whom)
+        self.emu.reg_write(UC_X86_REG_ESP, sp)
+        self.emu.emu_start(what, BACK, count=2_000_000)
+        assert self.emu.reg_read(UC_X86_REG_EIP) == BACK and self.emu.reg_read(UC_X86_REG_ESP) == self.stack
 
     def events(self):
         """Where the world's events are, in their order."""
