@@ -13,8 +13,10 @@ use super::Watch;
 /// A man of a group who died, and where he lies: for as long as the match lasts, whatever becomes of his body in the games.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Fallen {
-    man: Place,
-    at: Vec3,
+    pub(crate) man: Place,
+    pub(crate) at: Vec3,
+    /// Who killed him, for the match alone: no man of the group goes by it.
+    pub(crate) by: Option<Place>,
 }
 
 /// In metres over the place where a man died: the middle of him as he falls, and as he lies.
@@ -22,10 +24,20 @@ const FALLS_AT: f32 = 1.0;
 const LIES_AT: f32 = 0.3;
 
 impl Watch {
-    /// One of its men died there.
-    pub(crate) fn falls(&mut self, man: Place, at: Vec3, died: u32, to: Shot) {
-        self.group.step(Time::of_clock(died), GroupEvent::Fell { man, to }, &self.numbers);
-        self.fallen.push(Fallen { man, at });
+    /// One of its men died.
+    pub(crate) fn falls(&mut self, fallen: Fallen, died: u32, to: Shot) {
+        self.group.step(Time::of_clock(died), GroupEvent::Fell { man: fallen.man, to }, &self.numbers);
+        self.fallen.push(fallen);
+    }
+
+    /// Whose doing it is that a man learns this of a mate.
+    pub(super) fn killer_in(&self, event: &Event) -> Option<Place> {
+        let mate = match event {
+            Event::Sign(Sign { kind: SignKind::MateFell(mate) | SignKind::Body(mate) | SignKind::Heard(Noise::Cry(mate)), .. }) => mate,
+            Event::Silent { mate, .. } => mate,
+            _ => return None,
+        };
+        self.fallen.iter().rfind(|fallen| fallen.man == *mate)?.by
     }
 }
 
@@ -137,7 +149,7 @@ mod tests {
             s.bot(MATE, 0, lies);
             s.tactics.leaves = Leaves::hiding(hidden);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(MATE, lies, 0, Shot::Quiet);
+            watch.falls(Fallen { man: MATE, at: lies, by: None }, 0, Shot::Quiet);
             let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
             let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
             let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
@@ -164,7 +176,7 @@ mod tests {
             s.bot(0, 0, stands).yaw = 0.0;
             s.bot(MATE, 0, falls);
             let mut watch = Watch::for_test([0, MATE]);
-            watch.falls(MATE, falls, 0, Shot::Quiet);
+            watch.falls(Fallen { man: MATE, at: falls, by: None }, 0, Shot::Quiet);
             if fights {
                 watch.group.step(Time::of_clock(500), GroupEvent::EnemyAbout, &watch.numbers);
             }

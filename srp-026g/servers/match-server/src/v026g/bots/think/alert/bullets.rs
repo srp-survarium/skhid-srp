@@ -7,7 +7,7 @@ use super::super::super::alert::{Bearing, Noise, Sign, SignKind, Time, Where};
 use super::super::super::geom::{view_dir, yaw_to};
 use super::super::super::know::{Percept, Source};
 use super::super::super::rays;
-use super::super::super::view::{Heard, QuietShot};
+use super::super::super::view::{Heard, Place, QuietShot};
 use super::super::Due;
 
 /// A bullet flies no farther than this, metres: longer than any line of sight on the maps.
@@ -17,8 +17,8 @@ const BEFORE_WALL_M: f32 = 0.5;
 /// The floor under a strike is looked for so far down, metres.
 const FLOOR_WITHIN_M: f32 = 20.0;
 
-/// The signs of the shots that came since `taken`. `percepts`: what he has sensed in this think.
-pub(super) fn signs(due: &Due, taken: &mut Heard, percepts: &[Percept]) -> Vec<Sign> {
+/// The signs of the shots that came since `taken`, each with him who fired. `percepts`: what he has sensed in this think.
+pub(super) fn signs(due: &Due, taken: &mut Heard, percepts: &[Percept]) -> Vec<(Place, Sign)> {
     let is_foes = |shot: &&QuietShot| due.view.place(shot.by).is_some_and(|by| due.view.is_foe(due.me.side, by));
     let shots = taken.take(&due.view.quiet_shots).iter().filter(is_foes);
     let sign_of = |shot: &QuietShot| {
@@ -29,7 +29,7 @@ pub(super) fn signs(due: &Due, taken: &mut Heard, percepts: &[Percept]) -> Vec<S
         } else {
             (SignKind::Heard(Noise::BulletStrike), Where::At(strikes(due, shot)?))
         };
-        Some(Sign { kind, at, time: Time::of_clock(due.now) })
+        Some((shot.by, Sign { kind, at, time: Time::of_clock(due.now) }))
     };
     shots.filter_map(sign_of).collect()
 }
@@ -97,8 +97,8 @@ mod tests {
             let gun = Percept { who: 1, at: from, error_m: 0.0, time: 900, source: Source::Heard, busy: true };
             let mut taken = Heard::default();
             let signs = signs(&due, &mut taken, if senses_shot { std::slice::from_ref(&gun) } else { &[] });
-            assert_eq!(signs.first().map(|sign| sign.kind), kind, "at {aims_at:?}, he heard the gun: {senses_shot}");
-            if let Some(Sign { kind: SignKind::Heard(_), at: Where::At(at), .. }) = signs.first() {
+            assert_eq!(signs.first().map(|(by, sign)| (*by, sign.kind)), kind.map(|kind| (1, kind)), "at {aims_at:?}, he heard the gun: {senses_shot}");
+            if let Some((_, Sign { kind: SignKind::Heard(_), at: Where::At(at), .. })) = signs.first() {
                 assert!((at.x - 39.5).abs() < 0.2 && at.y.abs() < 0.05, "by the wall, on the floor: {at:?}");
             }
             assert!(super::signs(&due, &mut taken, &[]).is_empty(), "each shot once");
