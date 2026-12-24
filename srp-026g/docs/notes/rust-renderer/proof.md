@@ -144,7 +144,10 @@ that. Each pixel is worked out three more times, as a wrong renderer would have 
 | London, 4 cameras | 140,627 and 134,526 | 0 | 111,195 at one | 356 | 16,142 | 693 |
 | Radar Station, 4 cameras | 143,349 and 2 | 0 | 15,318 at one | 929 | 19,805 | 0 |
 
-Vector and Rudnya have 0 pixels outside too, but few decals in the pictures. The order is seen in few pixels, as few decals lie over each other; it is also held by a test in `scene` on made-up rows.
+Vector and Rudnya have 0 pixels outside too, but only 780 and 324 of them under a decal.
+
+**Broken on purpose,** in London: with the decals drawn in the reversed order 407 pixels are outside, and with them painted on what lies in front of and behind their boxes 533. These are few, as few decals lie over each other and few boxes end in the air. So the order is
+held by a test in `scene` on made-up rows as well: it fails with the decals in the file's order and with the priorities turned round. The one for the sun fails with it a quarter further or under the ground.
 
 **Broken on purpose,** on Vector, four cameras:
 
