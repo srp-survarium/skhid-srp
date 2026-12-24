@@ -160,6 +160,7 @@ fn after_a_mission_its_room_is_there_and_starts_it_again() {
     for &member in &members {
         world.take(member);
     }
+    let key = header(&state(&mut world, members[0]))[KEY].to_owned();
 
     world.end_match(first, 0);
     world.advance(Duration::from_secs(1));
@@ -168,9 +169,8 @@ fn after_a_mission_its_room_is_there_and_starts_it_again() {
         assert!(matches!(queue_state(&decoded), Some(ClientState::Lobby)), "{decoded:?}");
         assert_eq!(screens(&decoded).len(), 1, "its results: {decoded:?}");
         let after = state(&mut world, member);
-        assert_eq!(header(&after)[MEMBERS], "2", "{after:?}");
+        assert_eq!((header(&after)[KEY].as_str(), header(&after)[MEMBERS].as_str()), (key.as_str(), "2"), "{after:?}");
     }
-    assert_eq!(world.core.rooms.len(), 1);
     assert!(world.core.matches.is_empty());
 
     let (second, again) = started_again(&mut world);
