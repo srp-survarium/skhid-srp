@@ -166,17 +166,26 @@ fn a_short_line_has_its_words_its_caption_and_its_pause() {
 }
 
 #[test]
-fn a_short_line_is_a_take_or_a_text_and_has_one_rule() {
-    let mut texts = texts();
-    let more = "saw-you\tloners\tcalm\tThere!\tnone\t5\nshout\tloners\t\t\tnone\t5\nsaw-you\tfriend\t\tLook!\tnone\t5\n";
-    texts.insert("shared/barks.tsv".to_owned(), format!("{BARKS}{more}"));
+fn a_short_line_is_a_take_or_a_text() {
+    let told = |more: &str| {
+        let mut texts = texts();
+        texts.insert("shared/barks.tsv".to_owned(), format!("{BARKS}{more}\n"));
+        compiled(&texts, super::read).map(|shared| shared.barks.len())
+    };
+    let slip = |slip: &str| Err(vec![format!("shared/barks.tsv:5: {slip}")]);
     let one = "a short line is a recorded take or a text: one of the cells 'voice' and 'line'";
-    let told = [
-        format!("shared/barks.tsv:5: {one}"),
-        format!("shared/barks.tsv:6: {one}"),
-        "shared/barks.tsv:7: this event has a rule for these men already (line 3)".to_owned(),
-    ];
-    assert_eq!(compiled(&texts, super::read), Err(told.to_vec()));
+    assert_eq!(told("shout\tloners\tcalm\tThere!\tnone\t5"), slip(one));
+    assert_eq!(told("shout\tloners\t\t\tnone\t5"), slip(one));
+    // Several texts for one event and the same men are lines to choose from.
+    assert_eq!(told("chat\tloners\t\tCold again.\tnone\t0"), Ok(4));
+    let twice = |first| {
+        slip(&format!(
+            "this event has a rule for these men already (line {first}): only rows that all have a text are lines to choose from"
+        ))
+    };
+    assert_eq!(told("chat\tloners\tcalm\t\tnone\t0"), twice(4));
+    assert_eq!(told("saw-you\tloners\t\tThere!\tnone\t5"), twice(2));
+    assert_eq!(told("saw-you\tloners\tcalm\t\tnone\t5"), twice(2));
 }
 
 #[test]

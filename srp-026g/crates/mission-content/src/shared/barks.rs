@@ -16,9 +16,8 @@ pub(super) fn read(definitions: &mut Definitions) -> Vec<BarkRule> {
                 reader.fault(Fault::new(line, Unfit::TakeOrText));
                 continue;
             };
-            let same =
-                |(_, other): &&(u32, BarkRule)| (other.event, &other.by) == (rule.event, &rule.by);
-            if let Some((first, _)) = rules.iter().find(same) {
+            let mut before = rules.iter();
+            if let Some((first, _)) = before.find(|(_, other)| shut_out(other, &rule)) {
                 reader.fault(Fault::new(line, Unfit::BarkTwice { first: *first }));
             }
             rules.push((line, rule));
@@ -27,6 +26,13 @@ pub(super) fn read(definitions: &mut Definitions) -> Vec<BarkRule> {
     });
     let rules = tables.into_iter().flatten();
     rules.map(|(_, rule)| rule).collect()
+}
+
+/// Whether the two are for one event and the same men, and are not both texts. Of several texts one is chosen; a kind of
+/// take has its choice in the game's data.
+fn shut_out(one: &BarkRule, other: &BarkRule) -> bool {
+    let are_texts = matches!((&one.said, &other.said), (Said::Text(_), Said::Text(_)));
+    (one.event, &one.by) == (other.event, &other.by) && !are_texts
 }
 
 /// None: it has a take and a text, or neither.

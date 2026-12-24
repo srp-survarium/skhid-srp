@@ -18,7 +18,7 @@ pub struct Shared {
     pub pastimes: BTreeMap<Name, Pastime>,
     pub props: BTreeMap<Name, Prop>,
     pub motions: Motions,
-    /// One at the most for an event and those it happens to.
+    /// Several for one event and the same men are texts to choose from.
     pub barks: Vec<BarkRule>,
 }
 
