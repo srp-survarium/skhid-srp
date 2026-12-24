@@ -26,21 +26,40 @@ package survarium.rooms
         private static const FORM_W:Number = 420;
         private static const MARGIN:Number = 14;
         private static const FORM_ROW_W:Number = FORM_W - 2 * MARGIN;
+        // What the boxes drawn here fill of it, to end where the game's buttons are seen to: those
+        // draw 2 less than they are wide.
+        private static const BOXES_W:Number = FORM_ROW_W - 2;
+        // The left side's parts, each a head over its rows: the first head's middle, from a part's
+        // foot to the next head's, and from a head's middle to its rows (more under a head with
+        // buttons).
+        private static const FORM_TOP:Number = 61;
+        private static const PART_GAP:Number = 28;
+        private static const UNDER_HEAD:Number = 13;
+        private static const UNDER_BUTTONS:Number = 24;
+        private static const CHOICE_H:int = 32;
+        // A mode's row, and what of it takes the press.
+        private static const MODE_H:int = 28;
+        private static const MODE_PRESS_H:int = 26;
         // The maps' rows: a small picture a weather, wider than high.
         private static const PIC_W:int = 104;
         private static const PIC_H:int = 46;
         private static const PIC_GAP:int = 8;
         // The "Only" of a mode's row and of a map's.
         private static const ONLY_W:int = 50;
-        private static const ONLY_H:int = 21;
+        private static const ONLY_H:int = 22;
         // A map's row at the least: the list's height is shared out, so that no row is cut.
         private static const ROW_LEAST:int = 50;
+        // The middle of the row over the maps (how many, All, None), and a weather's head.
+        private static const MAPS_TOP:Number = 70;
+        private static const WEATHER_H:int = 24;
         // The columns of the weathers (RoomsText's numbers): day, evening, rain. The hour before
         // the rain (5) has the rain's place: no map has both.
         private static const COLUMNS:Array = [1, 3, 2];
         private static const VERSION_X:int = 122;
         private static const VERSION_W:int = 220;
         private static const VERSION_H:int = 24;
+        // The version's row, under Free for all's.
+        private static const VERSION_ROW_H:int = 30;
         private static const RAIN:int = 2;
         private static const BEFORE_RAIN:int = 5;
         // A vote's cards.
@@ -259,49 +278,76 @@ package survarium.rooms
             renderMaps();
         }
 
-        // The left side: the bots, the PIN, the modes.
+        // The left side: the bots, the PIN, the modes. All of it starts at one x.
         private function renderForm():void
         {
-            caption("st_srp_rooms_bots_head", 51);
+            var foot:Number = renderBots(FORM_TOP);
+            foot = renderPin(foot + PART_GAP);
+            renderModes(foot + PART_GAP);
+        }
+
+        // Each part is given its head's middle and returns its foot.
+        private function renderBots(head:Number):Number
+        {
+            caption("st_srp_rooms_bots_head", head);
+            var top:Number = head + UNDER_HEAD;
             var sizes:Array = [NO_BOTS].concat(win.botSizes());
             var gap:int = 6;
-            var w:int = int((FORM_ROW_W - gap * (sizes.length - 1)) / sizes.length);
+            var w:int = int((BOXES_W - gap * (sizes.length - 1)) / sizes.length);
             var labels:Array = [];
             for (var i:int = 0; i < sizes.length; i++)
-                labels.push(choice(MARGIN + i * (w + gap), 74, w, 32, botsName(sizes[i]), sizes[i] == _botSize, "bots:" + sizes[i], onBots));
-            RoomsLook.fitAlike(labels, 11);
+                labels.push(choice(MARGIN + i * (w + gap), top, w, botsName(sizes[i]), sizes[i] == _botSize, "bots:" + sizes[i], onBots));
+            RoomsLook.fitAlike(labels, 11, CHOICE_H / 2);
+            return top + CHOICE_H;
+        }
 
-            look.text(look._content, win.say("st_srp_rooms_pin").toUpperCase(), MARGIN - 2, 128, 60, 12, RoomsLook.DIM);
-            _makePin = look.input(look._content, MARGIN + 64, 124, _makePinText);
+        private function renderPin(head:Number):Number
+        {
+            caption("st_srp_rooms_pin", head);
+            var middle:Number = head + UNDER_HEAD + RoomsLook.INPUT_H / 2;
+            _makePin = look.input(look._content, MARGIN, middle, _makePinText);
             _makePin.addEventListener(Event.CHANGE, onPinChange, false, 0, true);
             // With bots the PIN may stay empty.
-            RoomsLook.fitName(look.text(look._content, "", MARGIN + 146, 127, FORM_ROW_W - 146, 14, RoomsLook.GREY),
+            var x:Number = RoomsLook.INPUT_W + 12;
+            RoomsLook.fitName(look.rowText(look._content, "", MARGIN + x, middle, FORM_ROW_W - x, 14, RoomsLook.GREY),
                 win.say(_botSize == NO_BOTS ? "st_srp_rooms_pin_hint" : "st_srp_rooms_pin_hint_bots"), "");
+            return middle + RoomsLook.INPUT_H / 2;
+        }
 
-            caption("st_srp_rooms_modes", 173);
-            look.button(look._content, win.say("st_srp_rooms_all"), MARGIN + FORM_ROW_W - 174, 165, 84, onAllModes, true).name = "modes:all";
-            look.button(look._content, win.say("st_srp_rooms_nothing"), MARGIN + FORM_ROW_W - 84, 165, 84, onAllModes, false).name = "modes:none";
-            var y:Number = 205;
+        private function renderModes(head:Number):void
+        {
+            caption("st_srp_rooms_modes", head);
+            allAndNone(MARGIN + FORM_ROW_W, head, "modes", onAllModes);
+            var y:Number = head + UNDER_BUTTONS;
             var versionsY:Number = 0;
             var offered:Array = poolModes();
             for (var m:int = 0; m < offered.length; m++)
             {
                 modeRow(offered[m], y);
-                y += 28;
+                y += MODE_H;
                 if (offered[m] == GameMode.FREE_FOR_ALL && _botSize != NO_BOTS && modeOn(offered[m]))
                 {
                     versionRow(y);
                     versionsY = y;
-                    y += 30;
+                    y += VERSION_ROW_H;
                 }
             }
             if (_versionsOpen && versionsY > 0)
                 versionsList(versionsY);
         }
 
-        private function caption(key:String, y:Number):void
+        private function caption(key:String, middle:Number):void
         {
-            look.text(look._content, win.say(key).toUpperCase(), MARGIN - 2, y, 180, 12, RoomsLook.DIM);
+            look.rowText(look._content, win.say(key).toUpperCase(), MARGIN - 2, middle, 180, 12, RoomsLook.DIM);
+        }
+
+        // The game's buttons All and None on a row, up to `right`: named "<what>:all" and "<what>:none".
+        private function allAndNone(right:Number, middle:Number, what:String, act:Function):void
+        {
+            var w:int = 84;
+            var y:Number = middle - RoomsLook.BUTTON_H / 2;
+            look.button(look._content, win.say("st_srp_rooms_all"), right - 2 * w - 6, y, w, act, true).name = what + ":all";
+            look.button(look._content, win.say("st_srp_rooms_nothing"), right - w, y, w, act, false).name = what + ":none";
         }
 
         private function botsName(size:int):String
@@ -311,10 +357,10 @@ package survarium.rooms
 
         // One of several, one always chosen: the chosen one in the gold of the header's tabs and
         // the list's chosen row.
-        private function choice(x:Number, y:Number, w:int, h:int, label:String, on:Boolean, name:String, act:Function):TextField
+        private function choice(x:Number, y:Number, w:int, label:String, on:Boolean, name:String, act:Function):TextField
         {
-            var box:Sprite = framed(x, y, w, h, on ? RoomsLook.GOLD : 0x3A4854, on ? 0x3C2C10 : 0x0F151A);
-            var field:TextField = look.text(box, label, 2, int((h - 24) / 2), w - 4, 16, on ? 0xFFFFFF : RoomsLook.GREY, "center");
+            var box:Sprite = framed(x, y, w, CHOICE_H, on ? RoomsLook.GOLD : 0x3A4854, on ? 0x3C2C10 : 0x0F151A);
+            var field:TextField = look.rowText(box, label, 2, CHOICE_H / 2, w - 4, 16, on ? 0xFFFFFF : RoomsLook.GREY, "center");
             pressed(box, name, act);
             look._content.addChild(box);
             return field;
@@ -325,19 +371,17 @@ package survarium.rooms
         private function modeRow(mode:int, y:Number):void
         {
             var usable:Boolean = modeUsable(mode);
+            var middle:int = MODE_PRESS_H / 2;
             var row:Sprite = new Sprite();
             row.x = MARGIN;
             row.y = y;
             row.graphics.beginFill(0x000000, 0.01);
-            row.graphics.drawRect(0, 0, FORM_ROW_W - 60, 26);
+            row.graphics.drawRect(0, 0, FORM_ROW_W - 60, MODE_PRESS_H);
             row.graphics.endFill();
-            var box:DisplayObject = look.box(modeOn(mode));
-            box.y = 2;
-            row.addChild(box);
-            var name:TextField = look.text(row, win.modeName(mode), 28, 1, FORM_ROW_W - 84, 16, RoomsLook.LIGHT);
-            name.y += int(RoomsLook.fitSize(name, 14) / 2);
+            row.addChild(look.box(modeOn(mode), middle));
+            var name:TextField = look.rowText(row, win.modeName(mode), 28, middle, FORM_ROW_W - 84, 16, RoomsLook.LIGHT, "left", 14);
             if (mode == GameMode.FREE_FOR_ALL && usable && _botSize != NO_BOTS)
-                look.text(row, LocalizationData.format("st_srp_pvb_players", win._ffaPlayers), 28 + name.textWidth + 14, 3, 140, 14, RoomsLook.GREY);
+                look.textBeside(name, LocalizationData.format("st_srp_pvb_players", win._ffaPlayers), 28 + name.textWidth + 14, 140, 14, RoomsLook.GREY);
             look._content.addChild(row);
             if (!usable)
             {
@@ -345,17 +389,17 @@ package survarium.rooms
                 return;
             }
             pressed(row, "mode:" + mode, onMode);
-            var only:Sprite = onlyButton(MARGIN + FORM_ROW_W - 52, y + 2, "only:" + mode, onOnlyMode);
+            var only:Sprite = onlyButton(MARGIN + BOXES_W - ONLY_W, y + middle, "only:" + mode, onOnlyMode);
             ReasonsTip.beside(only, ONLY_W, ONLY_H, win.say("st_srp_rooms_only_tip"));
             only.mouseChildren = true;
             look._content.addChild(only);
         }
 
         // "Only": a row's mode, or its map, and none of the others.
-        private function onlyButton(x:Number, y:Number, name:String, act:Function):Sprite
+        private function onlyButton(x:Number, middle:Number, name:String, act:Function):Sprite
         {
-            var only:Sprite = framed(x, y, ONLY_W, ONLY_H, 0x3A4854, 0x0F151A);
-            RoomsLook.fitSize(look.text(only, win.say("st_srp_rooms_only"), 1, 0, ONLY_W - 2, 13, RoomsLook.GREY, "center"), 10);
+            var only:Sprite = framed(x, middle - ONLY_H / 2, ONLY_W, ONLY_H, 0x3A4854, 0x0F151A);
+            look.rowText(only, win.say("st_srp_rooms_only"), 1, ONLY_H / 2, ONLY_W - 2, 13, RoomsLook.GREY, "center", 10);
             pressed(only, name, act);
             return only;
         }
@@ -386,13 +430,13 @@ package survarium.rooms
         // The free-for-all's version, under its row: what is chosen, a press opens the list.
         private function versionRow(y:Number):void
         {
-            look.text(look._content, win.say("st_srp_rooms_version"), MARGIN + 28, y + 3, VERSION_X - MARGIN - 32, 14, RoomsLook.GREY);
+            look.rowText(look._content, win.say("st_srp_rooms_version"), MARGIN + 28, y + 1 + VERSION_H / 2, VERSION_X - MARGIN - 32, 14, RoomsLook.GREY);
             var chosen:String = "";
             for each (var version:Object in versions())
                 if (version.mode == _version)
                     chosen = version.name;
             var box:Sprite = framed(VERSION_X, y + 1, VERSION_W, VERSION_H, 0x3A4854, 0x070A0D);
-            RoomsLook.fitSize(look.text(box, chosen, 6, 2, VERSION_W - 26, 14, RoomsLook.LIGHT), 12);
+            look.rowText(box, chosen, 6, VERSION_H / 2, VERSION_W - 26, 14, RoomsLook.LIGHT, "left", 12);
             box.graphics.lineStyle();
             box.graphics.beginFill(RoomsLook.GREY, 1);
             box.graphics.moveTo(VERSION_W - 18, 9);
@@ -417,7 +461,8 @@ package survarium.rooms
                 row.graphics.beginFill(on ? 0x3C2C10 : 0x000000, on ? 1 : 0.01);
                 row.graphics.drawRect(1, 1, VERSION_W - 1, VERSION_H - 1);
                 row.graphics.endFill();
-                RoomsLook.fitSize(look.text(row, all[i].name, 6, 2, VERSION_W - 12, 14, on ? 0xFFFFFF : RoomsLook.LIGHT), 12);
+                // Of the row as filled, a unit in from the list's frame.
+                look.rowText(row, all[i].name, 6, (1 + VERSION_H) / 2, VERSION_W - 12, 14, on ? 0xFFFFFF : RoomsLook.LIGHT, "left", 12);
                 pressed(row, "version:" + all[i].mode, onVersion);
                 list.addChild(row);
             }
@@ -541,9 +586,7 @@ package survarium.rooms
             // A pool refused though maps are ticked: none of them has the version.
             var refused:String = win._code == RoomCode.BAD && roomVersion() != ANY_VERSION
                 ? win.say("st_srp_rooms_version_no_map") : win.refusal();
-            RoomsLook.fitLines(_missing, key == null ? refused : win.say(key), 13);
-            // Level with the buttons' labels.
-            _missing.y = look._h - RoomsLook.FOOT_H + int((RoomsLook.FOOT_H - _missing.height) / 2) + 3;
+            RoomsLook.fitLines(_missing, key == null ? refused : win.say(key), 13, look._h - RoomsLook.FOOT_H + RoomsLook.FOOT_MIDDLE);
         }
 
         // What a room still needs, a text's key; null for nothing.
@@ -595,13 +638,12 @@ package survarium.rooms
                     if (tile.on)
                         on++;
                 }
-            var count:TextField = look.text(look._content, win.say("st_srp_rooms_maps").toUpperCase() + ": " + on + " / " + usable,
-                x0 + 16, 60, 220, 16, RoomsLook.LIGHT);
+            var count:TextField = look.rowText(look._content, win.say("st_srp_rooms_maps").toUpperCase() + ": " + on + " / " + usable,
+                x0 + 16, MAPS_TOP, 220, 16, RoomsLook.LIGHT);
             // Of more than a vote's cards some are drawn.
             if (on > VOTE_CARDS)
-                look.text(look._content, win.say("st_srp_rooms_pool_hint"), x0 + 16 + count.textWidth + 24, 62, w - count.textWidth - 250, 14, RoomsLook.GREY);
-            look.button(look._content, win.say("st_srp_rooms_all"), x0 + w - 190, 54, 84, onAllMaps, true).name = "maps:all";
-            look.button(look._content, win.say("st_srp_rooms_nothing"), x0 + w - 100, 54, 84, onAllMaps, false).name = "maps:none";
+                look.textBeside(count, win.say("st_srp_rooms_pool_hint"), x0 + 16 + count.textWidth + 24, w - count.textWidth - 250, 14, RoomsLook.GREY);
+            allAndNone(x0 + w - 16, MAPS_TOP, "maps", onAllMaps);
 
             var areaX:Number = x0 + 16;
             var areaW:Number = w - 40;
@@ -627,12 +669,10 @@ package survarium.rooms
             head.x = x;
             head.y = y;
             head.graphics.beginFill(0x000000, 0.01);
-            head.graphics.drawRect(0, 0, PIC_W, 24);
+            head.graphics.drawRect(0, 0, PIC_W, WEATHER_H);
             head.graphics.endFill();
-            var box:DisplayObject = look.box(all);
-            box.y = 1;
-            head.addChild(box);
-            RoomsLook.fitSize(look.text(head, win.weatherName(weather).toUpperCase(), 26, 3, PIC_W - 26, 12, RoomsLook.LIGHT), 10);
+            head.addChild(look.box(all, WEATHER_H / 2));
+            look.rowText(head, win.weatherName(weather).toUpperCase(), 26, WEATHER_H / 2, PIC_W - 26, 12, RoomsLook.LIGHT, "left", 10);
             pressed(head, "weather:" + weather, onWeather);
             look._content.addChild(head);
         }
@@ -682,6 +722,8 @@ package survarium.rooms
 
         private function mapRow(map:Object, y:Number, rowH:int, w:Number, picsX:Number):Sprite
         {
+            // Of what is over the row's rule.
+            var middle:int = (rowH - 1) / 2;
             var row:Sprite = new Sprite();
             row.y = y;
             row.graphics.beginFill(0x1E2830, 1);
@@ -693,15 +735,12 @@ package survarium.rooms
             name.graphics.beginFill(0x000000, 0.01);
             name.graphics.drawRect(0, 0, onlyX - PIC_GAP, rowH - 1);
             name.graphics.endFill();
-            var box:DisplayObject = look.box(map.on);
-            box.y = int((rowH - 21) / 2);
-            name.addChild(box);
-            var field:TextField = look.text(name, win.levelName(map.level), 30, int((rowH - 24) / 2), onlyX - PIC_GAP - 30, 16, RoomsLook.LIGHT);
-            field.y += int(RoomsLook.fitSize(field, 12) / 2);
+            name.addChild(look.box(map.on, middle));
+            look.rowText(name, win.levelName(map.level), 30, middle, onlyX - PIC_GAP - 30, 16, RoomsLook.LIGHT, "left", 12);
             if (map.usable)
             {
                 pressed(name, "map:" + map.level, onMapRow);
-                row.addChild(onlyButton(onlyX, int((rowH - 1 - ONLY_H) / 2), "onlyMap:" + map.level, onOnlyMap));
+                row.addChild(onlyButton(onlyX, middle, "onlyMap:" + map.level, onOnlyMap));
             }
             else
                 name.alpha = 0.35;
@@ -710,7 +749,7 @@ package survarium.rooms
             {
                 var chip:Sprite = picture(tile);
                 chip.x = picsX + COLUMNS.indexOf(columnOf(tile.weather)) * (PIC_W + PIC_GAP);
-                chip.y = int((rowH - 1 - PIC_H) / 2);
+                chip.y = middle - PIC_H / 2;
                 row.addChild(chip);
             }
             return row;

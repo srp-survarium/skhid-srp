@@ -1305,7 +1305,7 @@ package survarium.rooms
             if (_room != null)
                 drawTabs();
             else
-                look.text(look._content, title, 0, 10, look._w, 15, 0xD5D8DA, "center");
+                look.rowText(look._content, title, 0, 1 + RoomsLook.HEAD_H / 2, look._w, 15, 0xD5D8DA, "center");
             look.closeButton(onHide);
             if (_view == "room" && _room != null)
                 roomView.render();
@@ -1351,7 +1351,7 @@ package survarium.rooms
                     tab.graphics.drawRect(0, RoomsLook.HEAD_H - 3, tabW, 3);
                     tab.graphics.endFill();
                 }
-                look.text(tab, say(tabs[i][1]), 0, 9, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
+                look.rowText(tab, say(tabs[i][1]), 0, RoomsLook.HEAD_H / 2, tabW, 15, on ? 0xFFFFFF : RoomsLook.GREY, "center");
                 tab.name = tabs[i][0];
                 look.presses.add(tab, onTab);
                 look._content.addChild(tab);
@@ -1471,7 +1471,7 @@ package survarium.rooms
                 var choice:String = say("st_srp_rooms_level") + " " + Util.equipmentLevel(_offer.max) + "  ·  " + players + " " + _offer.players;
                 if (_offer.waitForSeat)
                     choice += "  ·  " + say("st_srp_rooms_queue");
-                RoomsLook.fitSize(look.text(look._content, choice, x + 20, y + 80, w - 40, 16, RoomsLook.GOLD, "center"), 12);
+                look.rowText(look._content, choice, x + 20, y + 92, w - 40, 16, RoomsLook.GOLD, "center", 12);
             }
             var bw:Number = _offer.target ? 250 : 200;
             var by:Number = y + h - 50;
@@ -1514,12 +1514,6 @@ package survarium.rooms
         {
             _offer = null;
             render();
-        }
-
-        internal function message(y:Number):void
-        {
-            if (refusal() != "")
-                look.text(look._content, refusal(), 14, y, look._w - 28, 15, RoomsLook.REFUSED);
         }
 
         // The sizes of a room with bots, none while they play no map (matches with bots off), and the

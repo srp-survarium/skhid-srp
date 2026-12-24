@@ -129,7 +129,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   older movies, without changing the player's current room or queue.
   - **The window** (New room; since 2026-12-23, `RoomsCreate.as`), from top to bottom on the left:
     - **Bots**: No bots, or a team size the bots fill (the server's sizes, the pool's header).
-    - **PIN**, its hint saying whether it is needed.
+    - **PIN**, its hint beside it saying whether it is needed.
     - **Modes**: a box each, "Only" (its tip "Play only this mode", at the button's right) for one
       alone, All and None.
       One the bots do not play is greyed in its place with bots, and ticked again without them.
@@ -168,6 +168,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       control, so `RoomsHarness.checkPresses` sends the events itself, to the content and to the
       control, and refuses a control with a mouse listener of its own; which of the two the game does
       only the game shows.
+    - **Rows** (all three views): what stands side by side stands on one row by what is seen of it. A
+      field's text sits low in it, the lower the bigger the font, so a text is placed by its capital
+      letters (`Letters`; `RoomsLook.rowText`, `textBeside`): their middle on the row's, or their foot
+      on the foot of the bigger text beside it. A box beside a text has an even height, so that both
+      have a whole middle. New room's left side is three heads (Bots, PIN, Modes), each over its rows,
+      all from one x. `scripts/rooms-start/RowMeasure.as` measures the letters as drawn, in every view
+      and language of the window's check: more than half a unit off the row fails it.
     - **Server and window meet in a check:** `scripts/rooms-start/server_rows.tsv` holds the rows
       the server writes for the window (the pool, the last room, a room and why no match started,
       the list) and a create it reads. A test of `survarium` holds the file to the writers, and

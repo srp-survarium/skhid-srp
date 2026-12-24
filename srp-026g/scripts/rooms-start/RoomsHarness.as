@@ -47,7 +47,8 @@ package
    // - squads (docs/notes/squads.md, the owner's of 2026-10-31): a pair both in the room shows
    //   the match's squad icon (its frame by the pair's number) after each name, ours green and
    //   another's tan, in the room's view and the list's side panel; every name keeps its place
-   //   with and without the icons; every language's texts fit with them (checkFit);
+   //   with and without the icons; every language's texts fit with them (checkFit), and what stands
+   //   side by side stands on one row by its letters (RowMeasure);
    // - a squad's soldier (in a squad, not its leader): the list's Join and New room greyed, its
    //   commander's not (it goes into no room on its own; the server refuses it too); the top bar's
    //   Play says "IN SQUAD" for the soldier, whole in every language, and PLAY for its leader.
@@ -71,6 +72,7 @@ package
       private var Win:*;
 
       private var win:Sprite;
+      private var rowMeasure:RowMeasure;
 
       private var failures:Array = [];
 
@@ -598,11 +600,11 @@ package
                   misses = misses.concat(overlaps(language + ", create"));
                   pressNamed("bots:6");
                   misses = misses.concat(overlaps(language + ", create, 6 vs 6"));
-                  // its versions' list lies over the rows above it: only what it cuts
+                  // its versions' list lies over the rows above it: only what it cuts, and its own rows
                   pressNamed("versions:open");
                   misses = misses.concat(overlaps(language + ", create, versions").filter(function(text:String, ... rest):Boolean
                   {
-                     return text.indexOf(" cut: ") >= 0;
+                     return text.indexOf(" cut: ") >= 0 || text.indexOf("the middle of its box version") >= 0;
                   }));
                   pressNamed("versions:open");
                   pressNamed("maps:none");
@@ -1035,12 +1037,17 @@ package
 
       // What `what` shows: every shown text's drawn extent (its alignment in its field, the margin
       // added), a single-line one cut at its field's end, and any two on one line that meet; every
-      // button's label cut (cutButtons).
+      // button's label cut (cutButtons); what is off its row (RowMeasure).
       private function overlaps(what:String) : Array
       {
          var texts:Array = [];
          walk(win,[],texts,0,0,[]);
-         var misses:Array = cutButtons(what);
+         if(rowMeasure == null)
+            rowMeasure = new RowMeasure(loader.contentLoaderInfo.applicationDomain.getDefinition("survarium.rooms.RoomsLook") as Class);
+         var misses:Array = cutButtons(what).concat(rowMeasure.off(win).map(function(off:String, ... rest):String
+         {
+            return what + ": " + off;
+         }));
          var spans:Array = [];
          for each(var t:Object in texts)
          {
