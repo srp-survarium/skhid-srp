@@ -1,5 +1,5 @@
-//! Patch 512: anomalies are Rust (docs/PLAN-RUST-ENGINE.md, part 2m): what brings one into another state, which of its zones are on, and
-//! when an artefact grows in it, and where.
+//! Patch 512: anomalies are Rust (docs/PLAN-RUST-ENGINE.md, part 2m): what brings one into another state, which of its
+//! zones are on, and when an artefact grows in it, and where.
 
 #![forbid(unsafe_code)]
 

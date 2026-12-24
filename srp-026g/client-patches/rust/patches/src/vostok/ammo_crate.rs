@@ -35,12 +35,12 @@ impl<'t> AmmoCrate<'t> {
             if !serves(read(self.raw.team()), read(profile.team())) {
                 return None;
             }
-            let carried = match at_crate(&Player::on(asks, self.thread)) {
+            let carried = match at_crate(&Player { this: asks, thread: self.thread }) {
                 AtCrate::Lacks => return Some(Offer::Supplies),
                 AtCrate::Carries(view) => Some(view.inventory()),
                 AtCrate::CarriesOwn => asks.inventory(),
             };
-            let answer = raw::engine_inventory_lacks(read(asks.kit()), carried, Some(profile));
+            let answer = raw::engine_inventory_lacks(read(asks.kit()).into(), carried, Some(profile));
             Some(Offer::parse(answer).expect("ammo crate: what a player lacks"))
         }
     }
@@ -61,7 +61,7 @@ impl<'t> AmmoCrate<'t> {
                     true
                 }
                 Filling::Over => {
-                    raw::engine_ammo_crate_fills(Some(self.raw), Some(player.game_object()));
+                    raw::engine_ammo_crate_fills(Some(self.raw), Some(player.inventory_holder()));
                     false
                 }
             }
@@ -76,7 +76,7 @@ impl<'t> AmmoCrate<'t> {
 unsafe fn fill(player: raw::Player, thread: &Thread) {
     // SAFETY: the caller's.
     unsafe {
-        let carried = refilled(&Player::on(player, thread)).map(|view| view.inventory()).or(player.inventory());
+        let carried = refilled(&Player { this: player, thread }).map(|view| view.inventory()).or(player.inventory());
         raw::engine_inventory_fill(carried, player.profile(), read(player.kit()).into());
     }
 }

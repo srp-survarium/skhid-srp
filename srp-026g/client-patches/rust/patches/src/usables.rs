@@ -1,5 +1,5 @@
-//! Patch 513: what a player can use is Rust (docs/PLAN-RUST-ENGINE.md, part 2m): the shapes they look at and who uses it now, alike for
-//! batteries, containers, ammo crates and traps.
+//! Patch 513: what a player can use is Rust (docs/PLAN-RUST-ENGINE.md, part 2m): the shapes they look at and who uses it
+//! now, alike for batteries, containers, ammo crates and traps.
 
 #![forbid(unsafe_code)]
 

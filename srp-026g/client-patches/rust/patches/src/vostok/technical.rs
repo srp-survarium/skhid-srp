@@ -4,7 +4,7 @@ use game_core::hit::HitKind;
 use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier, TankUse};
 
 use super::config::ConfigValue;
-use super::context::{Context, Reg};
+use super::context::Context;
 use super::hook::Thread;
 use super::inventory;
 use super::melee::{Dealer, DealingHit};

@@ -7,7 +7,6 @@ use core::marker::PhantomData;
 
 use physics::pair_detector::{Transform, Vec3};
 
-use super::context::Context;
 use super::hook::{Handle, Thread};
 use super::shapes::{Candidate, QueriedObject, QueriedWorld, Shape};
 use super::world::{floats, read, write_floats};
@@ -411,33 +410,5 @@ impl HeldShape<'_> {
     pub fn read(&self) -> Shape<'_> {
         // SAFETY: the shape the game handed the call, alive while it runs, and its Bullet shape, made with it.
         unsafe { Shape::of(self.raw().bullet().expect("questions: a shape with its Bullet shape")) }
-    }
-}
-
-/// A sensor asked whether an object is in it, at `physics.sensor_touched` in ghost_object_contact_test 0x357C20.
-pub struct SensorQuestion<'t> {
-    pub sensor: QueriedObject<'t>,
-    pub other: QueriedObject<'t>,
-    frame: raw::SensorQuestionFrame,
-}
-
-impl<'t> SensorQuestion<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> SensorQuestion<'t> {
-        use raw::site::physics_sensor_touched as site;
-        // SAFETY: the context is this site's: the sensor, the other's Bullet object, just asked for, and the function's
-        // own frame, all alive until it returns.
-        unsafe {
-            let sensor = site::ghost(ctx).and_then(|ghost| ghost.object()).expect("questions: a sensor in a world");
-            SensorQuestion {
-                sensor: QueriedObject::of(sensor),
-                other: QueriedObject::of(site::other(ctx).expect("questions: an object that a sensor met")),
-                frame: site::frame(ctx).expect("questions: the question's frame"),
-            }
-        }
-    }
-
-    pub fn answer(self, touched: bool) {
-        // SAFETY: the function's own local, which it returns.
-        unsafe { self.frame.touched().write(u8::from(touched)) }
     }
 }

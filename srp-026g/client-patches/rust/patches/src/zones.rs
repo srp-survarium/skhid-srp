@@ -1,5 +1,6 @@
-//! Patch 511: zones are Rust (docs/PLAN-RUST-ENGINE.md, part 2m): an anomaly's hurts who is in it, by how deep they are in it and how
-//! fast they go, shows itself to them and hears what they do; a base's protects its team. The Sponge's gas is one too.
+//! Patch 511: zones are Rust (docs/PLAN-RUST-ENGINE.md, part 2m): an anomaly's hurts who is in it, by how deep they are in
+//! it and how fast they go, shows itself to them and hears what they do; a base's protects its team. The Sponge's gas is
+//! one too.
 
 #![forbid(unsafe_code)]
 

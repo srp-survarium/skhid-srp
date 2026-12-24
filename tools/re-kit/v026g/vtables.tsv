@@ -75,10 +75,10 @@ vtable	slot	va	class	base	basis
 0x00a029ec	0x30	0x002f8080	survarium::resupply_zone	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone); can_use (detect_usable_object 0x2D85CE)
 0x00a029ec	0x44	0x002f8440	survarium::resupply_zone	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone); get_transform (patch 23)
 0x00a029ec	0x34	0x002f80c0	survarium::resupply_zone	survarium::usable_object	observed: the slot after can_use; use_hint, the key of the use prompt (patch 142's resupply.use_info)
-0x00a029ec	0x48	0x002954d0	survarium::resupply_zone	survarium::usable_object	observed: finish_use, the client's (resupply_from_profile 0x2FDC10); reached only by a use can_use allowed (0x2D85CE, 0x2D8917)
+0x00a029ec	0x48	0x002954d0	survarium::resupply_zone	survarium::resupply_zone_core	observed: finish_use, the client's (resupply_from_profile 0x2FDC10); reached only by a use can_use allowed (0x2D85CE, 0x2D8917)
 0x00a1327c	0x30	0x002f8080	survarium::resupply_zone_core	survarium::usable_object	observed: the same slots as 0xA029EC with the core's finish_use; can_use
 0x00a1327c	0x34	0x002f80c0	survarium::resupply_zone_core	survarium::usable_object	observed: use_hint
-0x00a1327c	0x48	0x002f81a0	survarium::resupply_zone_core	survarium::usable_object	observed: finish_use (resupply_from_profile 0x2FDC10)
+0x00a1327c	0x48	0x002f81a0	survarium::resupply_zone_core	survarium::resupply_zone_core	observed: finish_use (resupply_from_profile 0x2FDC10)
 0x00a0437c	0x20	0x00246380	survarium::victory_item	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::victory_item, the survarium::collision_geometry_subscriber at +14h); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a0437c	0x30	0x00300710	survarium::victory_item	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::victory_item, the survarium::usable_object at +14h); can_use (detect_usable_object 0x2D85CE)
 0x00a0437c	0x44	0x00246ed0	survarium::victory_item	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::victory_item, the survarium::usable_object at +14h); get_transform (patch 23)
@@ -821,3 +821,19 @@ vtable	slot	va	class	base	basis
 0x00a141a4	0x3c	0x003055b0	survarium::booby_trap_core	survarium::booby_trap_core	observed: inventory_item_clear, called by its set's (0x306836)
 0x00a1f258	0x18	0x00356cc0	vostok::physics::bt_static_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; set_transform (&float4x4) (a trap's 0x304A16)
 0x00a0755c	0x28	0x0026db20	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_trap_hit (time, the trap's owner's place, their kit, whom it hit), called by hit_victim 0x304BB7
+0x00a05f44	0x68	0x003119a0	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a05f44	0x6c	0x003119e0	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a05f44	0x70	0x0025eb60	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a05f44	0x74	0x00313200	survarium::artefact<survarium::artefact_spring_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a05fe4	0x68	0x00312470	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a05fe4	0x6c	0x003124b0	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a05fe4	0x70	0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a05fe4	0x74	0x00313200	survarium::artefact<survarium::artefact_lifebone_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a06084	0x68	0x00312a80	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a06084	0x6c	0x00312af0	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a06084	0x70	0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a06084	0x74	0x00313200	survarium::artefact<survarium::artefact_onyx_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a06124	0x68	0x00313670	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; serialize: generic_anomaly_core::serialize's 0x31B07E loop
+0x00a06124	0x6c	0x00313760	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
+0x00a06124	0x70	0x0025fb30	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
+0x00a06124	0x74	0x00313200	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop

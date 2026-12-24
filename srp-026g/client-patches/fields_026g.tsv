@@ -1138,8 +1138,6 @@ survarium::image	d3d9_module	0xAF1194	u32	the delayed import d3d9.dll's module s
 survarium::image	dxgi_module	0xAF30CC	u32	the delayed import dxgi.dll's module slot (as d3d9_module); patch 83 puts DXVK's dxgi there
 survarium::image	d3d11_module	0xAF30D0	u32	the delayed import d3d11.dll's module slot (as d3d9_module); patch 83 puts DXVK's d3d11 there
 vostok::ai::fsm	selected	0x10	u32	resolved state pointer, cleared before the serialized id search (0x38CCFE); dereferenced at 0x38CD29
-survarium::generic_anomaly_core	states_begin	0x68	ptr<u8>	state pointer vector, deserialize 0x31B0FF
-survarium::generic_anomaly_core	states_end	0x6C	ptr<u8>	state pointer vector end (constructor/registration); bound for serialized state id
 survarium::network_client	pvp_match	0x1F1C40	ptr<survarium::pvp_match>	the live match wrapper, process_dynamic_match_info 0x27C0FF; core at +1F8h
 survarium::core_world	rules_begin	0x18824	ptr<survarium::rule_entry>	owned rule pointer vector, world serialization and Research's rule lookup
 survarium::core_world	rules_end	0x18828	ptr<survarium::rule_entry>	end of the rule pointer vector
@@ -1220,8 +1218,6 @@ survarium::collision_geometry	subscribers	0xC	u32	its subscribers' begin (+10h t
 survarium::collision_geometry	ghost	0x18	ptr<vostok::physics::bt_ghost_object>	its ghost (collision_sensor::insert 0x3080F9 adds the ghost's object to the world with the geometry's group +20h and mask +22h while a subscriber senses)
 survarium::collision_geometry	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the physics world it is in, 0 in none (collision_sensor::insert 0x3080E5, remove 0x3081E1)
 vostok::physics::bt_ghost_object	object	0x18	ptr<vostok::physics::bt_collision_object>	its Bullet object (collision_sensor::insert 0x308100: the world's addCollisionObject, vtable +1Ch); its transform and its compound shape (0.10b collision_geometry::load) kept while out of the world
-vostok::physics::sensor_question_frame	touched	0xC	u8	ghost_object_contact_test's callback's flag at 0x357C4E, which it returns (0x357CA1)
-vostok::physics::sensor_requery_frame	found	0x8	u32	requery_overlapping_objects' sum of what its ghosts' boxes meet (0x30824E, read at 0x3082A4)
 survarium::collision_geometry_slot	geometry	0x0	ptr<survarium::collision_geometry>	one of a collision sensor's geometries
 survarium::collision_geometry_slot	size	0x4	size	a pointer
 survarium::damage_zone	geometries	0x11C	ptr<survarium::collision_geometry_slot>	its collision sensor's (+108h, as generic_anomaly_core::activate_damage_zone 0x31B9B2 passes it) geometries (collision_sensor +14h: insert 0x3080D0)
@@ -1340,8 +1336,6 @@ survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the cal
 survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
 survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)
 survarium::generic_anomaly_core	pool_count	0x1B4	u32	its pool's artefacts (register_artefacts 0x31B8EB, 0x31B97F): the cook makes count of each config artefacts entry, registered in that order
-survarium::keeper_register_frame	anomaly	0x4	ptr<survarium::generic_anomaly_core>	register_artefacts 0x31B8E0's first argument (by the site ESP, the return address at +0): the anomaly whose pool it registers
-survarium::keeper_register_frame	world	0x8	ptr<survarium::core_world>	its second: the core world, whose artefact vector (+18940h) the pool is pushed onto, each id its index then
 survarium::artefact	default_count	0x27C	u16	the count the anomaly's spawn gives it (artefact_base::on_spawned 0x3134C0: 0xFFFF is 1); set by the constructor from its config (0x3130C4)
 survarium::artefact	cooldown_left	0x28C	u32	ms of its cooldown left (tick 0x313213 counts it down outside state 4; action 0x313313 needs 0); the spawn sets 0 (0x313518)
 survarium::artefact	active_since	0x2A0	u32	the time its active began: the constructor writes u32::MAX (0x313059), action writes the time (0x313333); read only in state 4 (deserialize 0x313860), in every world in every state (serialize 0x313735, deserialize 0x3137F7), no other code writes it; patch 109 writes 0 at a Keeper gift (its mark: given)
@@ -2252,19 +2246,7 @@ vostok::render::light	occluded	0x270	u8	the hi-Z occlusion's last answer (get_re
 survarium::image	player_game_object_vtable	0x9FB3DC	u32	the vtable of a player's vostok::collision::game_object part at player+118h (RTTI; its +34h subscribe_to_actions 0x2DBE50, +38h unsubscribe_from_actions 0x2DBE90)
 survarium::sensed_object	vtable	0x0	u32	the vtable of a game object a damage zone's sensor names (a sensed object's owner, [object-4+0Ch] vtable +0, 0x3197D5): PLAYER_GAME_OBJECT_VTABLE for a player's part
 survarium::sensed_object	player	0x0	obj<survarium::player_game_object>	itself as a player's game_object part: only when its vtable is PLAYER_GAME_OBJECT_VTABLE, which the reader checks first
-survarium::player_game_object	place	-0x4	u8	the player's place (player+114h; this part is at player+118h)
-survarium::player_game_object	kit	-0x3	u8	the player's kit (player+115h)
-survarium::player_game_object	zones	0x1CC	u8	the player's count of damage zones he is in (player+2E4h: on_objects_entered 0x319967 adds one, on_objects_left 0x31980B takes one, initialize 0x2DADB5 and deserialize 0x2DB76D zero it; read by generate_killed_event 0x2DA317, 0x2DA40F)
-survarium::player_game_object	time	0x20C	u32	the player's simulation time, ms (player+324h, its tick 0x2DAA7F)
-survarium::player_game_object	subscribers	0x3B0	u32	the begin of its action subscribers (a vector of subscriber pointers: subscribe_to_actions 0x2DBE50 pushes, unsubscribe_from_actions 0x2DBE90 erases)
-survarium::player_game_object	subscribers_end	0x3B4	u32	the end of its action subscribers
 survarium::subscriber_slot	subscriber	0x0	ptr<survarium::zone_subscriber>	unsubscribe_from_actions' argument (EDI points at it, 0x2DBEA1): a damage zone's subscriber when the caller is one (damage_zone_core::on_objects_left 0x3197FA, deactivate 0x319D9B)
-survarium::zone_subscriber	listener_vtable	-0x24	u32	the vtable of the damage zone's sensor (listener) this subscriber is +24h of: 0xA0B8A4 a client damage_zone's, 0xA165CC a damage_zone_core's
-survarium::zone_subscriber	inside	0x2C	u32	the begin of the zone's inside list (listener +50h)
-survarium::zone_subscriber	inside_end	0x30	u32	the end of the zone's inside list (listener +54h)
-survarium::zone_listener	vtable	0x0	u32	a damage zone's collision sensor at zone+108h, the listener of on_objects_entered 0x3198D0 / on_objects_left 0x319780 (ECX, kept in EDI): its vtable
-survarium::zone_listener	inside	0x50	ptr<survarium::zone_entry>	the zone's inside list: a loose_ptr each (on_objects_entered pushes at 0x319983, on_objects_left erases at 0x31981D..0x31983A)
-survarium::zone_listener	inside_end	0x54	ptr<survarium::zone_entry>	the end of the inside list
 survarium::zone_entry	holder	0x0	ptr<survarium::zone_holder>	a loose_ptr: its holder
 survarium::zone_entry	size	0x4	size	a loose_ptr
 survarium::zone_holder	object	0x0	ptr<survarium::sensed_body>	the loose_ptr's physics object +4 (null once gone). on_objects_left compares it at 0x308A40
@@ -2272,9 +2254,6 @@ survarium::sensed_body	owner	0x8	ptr<survarium::collision_owner>	physics user da
 survarium::collision_sensor	vtable	0x0	u32	query_overlapping_objects calls the sensor's +3Ch for new contacts (0x307E05)
 survarium::collision_sensor	geometries	0x14	ptr<survarium::collision_geometry_slot>	its geometries (query_overlapping_objects 0x3078F4)
 survarium::collision_sensor	geometry_count	0x18	u32	how many (0x3078E5)
-survarium::image	trap_sensor_vtable	0xA045AC	u32	booby_trap's collision_sensor subobject at +10h, slot +3Ch = booby_trap_core::on_enter 0x304BD0
-survarium::image	client_zone_sensor_vtable	0xA0B8A4	u32	a client damage_zone's collision sensor vtable (its +108h; RTTI survarium::damage_zone): on_objects_entered 0x3198D0, on_objects_left 0x319780 at +3Ch, +44h
-survarium::image	core_zone_sensor_vtable	0xA165CC	u32	a damage_zone_core's collision sensor vtable (its +108h): the same handlers
 survarium::use_progress_frame	ui	0x4	ptr<survarium::game_world_ui>	set_using_progress_message's ui at its start (0x23A430, by the site's ESP): entry ESP+4 (player::st_draw pushes [player+F480h], 0x246FBA..0x246FC3)
 survarium::game_world_ui	prompt_text	0x334	u32	the use prompt's text key last given root.set_context by set_using_info_message (0x23A560: it calls set_context only when its text differs from this, then stores it, 0x23A570..0x23A584); initialize_match writes 0 (0x234ACC); set_using_progress_message neither reads nor writes it
 survarium::game_world_ui	team_zero_points	0xB4	u16	the hud state's +90h: team 0's points, which update_ui sends as root.set_game_progress (0x2364C0, the viewed team's first); written by the mode's rule (tdm_rule_core::fill_match_hud_state 0x31643B, Artifact Hunt's slot 17) and by nothing at a new match (match_hud_state is made once, 0x233680)
@@ -2980,9 +2959,6 @@ survarium::artefact_construct_frame	scene	0x1C	u32	the scene (its stack argument
 survarium::artefact_query_frame	parent	0x4	u32	the artefact cook's query 0x25E800 at its entry: the parent query
 survarium::artefact_query_frame	artefact	0x8	ptr<survarium::artefact>	the artefact constructed
 survarium::artefact_query_frame	config	0xC	ptr<survarium::config_handle>	&its config
-survarium::zone_hit_frame	damage	0x8	f32	the receiver call's damage after the hit curve and tick interval (0x319C94 loads it, 0x319C98 stores it, two pushes before 0x319CA1)
-survarium::zone_hit_frame	inflictor	0x10	u32	damage_zone_core's hit loop at 0x319CA1: the receiver call's inflictor argument (pushed 0 at 0x319C8C)
-survarium::zone_hit_frame	item	0x14	u32	its item argument (pushed 0 at 0x319C8B)
 survarium::artefact	sponge	0x0	obj<skhid::sponge>	itself as a sponge (patch 59): only after its vtable is the Sponge's (vostok::sponge)
 skhid::sponge	artefact	0x0	obj<survarium::artefact>	patch 59's object: Rattle's (artefact<artefact_rattle_core>, 360h bytes, its constructor 0x25FA10), then its own fields below
 skhid::sponge	loading_cook	0x360	ptr<survarium::cook>	the artefact cook while its query loads (its finish 0x2EE8D0 takes it)
@@ -3593,8 +3569,6 @@ survarium::heal_arguments	amount	0x8	f32	0x32A442
 survarium::cure_arguments	part	0x4	ptr<survarium::medical_pool>	by ESP at remove_affect's start 0x32A6A0 (0x32A6A6)
 survarium::cure_arguments	time	0x8	u32	0x32A6D0
 survarium::cure_arguments	affect	0xC	u32	0x32A6C3
-survarium::player	subscribers	0x4C8	ptr<survarium::subscriber_slot>	who hears what it does and what hits it: the damage zones it is in (0x2D9E09)
-survarium::player	subscribers_end	0x4CC	ptr<survarium::subscriber_slot>	0x2D9E03
 survarium::recent_hits	first	0x0	ptr<survarium::recent_hit>	the oldest (0x2DBCE2)
 survarium::recent_hits	end	0x4	ptr<survarium::recent_hit>	behind the last (0x2DBCDC)
 survarium::recent_hits	size	0x10	size	a vector (0x2DC0F0)
@@ -3724,7 +3698,6 @@ survarium::artefact	effect	0x294	obj<survarium::game_effect_ptr_wrapper>	the eff
 survarium::artefact	medical	0x0	obj<survarium::medical_artefact>	itself as the medical skills read one: only what every kind has, and a Lifebone's after its vtable
 survarium::item	kind	0x24C	u32	the item's kind, its constructor's argument: 1 an artefact (0x312FDA)
 survarium::artefact_container_core	id	0x64	u8	its number among its world's containers (on_spawned 0x313503 keeps it)
-survarium::artefact_grow_arguments	container	0x4	ptr<survarium::artefact_container_core>	on_spawned's: the container it grows in
 survarium::artefact_effect_clock	artefact	0x8	ptr<survarium::artefact>	an artefact's active_effect_time_calculator (+268h): whose effect's time it gives (0x312FF4)
 survarium::quick_cell	cooled	0x6	u8	how cool it is, in hundredths; nothing is written of one that does not cool (0x3138F4)
 survarium::spring_unlink_arguments	spring	0x4	ptr<survarium::artefact>	remove_passive_modifiers' and remove_active_modifiers': whose nodes (0x311D11, 0x311DA1)
@@ -3749,12 +3722,10 @@ survarium::artefact_container_core	anomaly	0x50	ptr<survarium::generic_anomaly_c
 survarium::artefact_container_core	search_time	0x58	u32	its config's search time, ms (load 0x31C4C8; use_execute 0x31C7DA)
 survarium::artefact_container_core	cooldown	0x5C	u32	its config's `artefacts_cooldown_time_sec`, ms, 0 without one (load 0x31C51B, 0x31C526)
 survarium::artefact_container_core	next_spawn	0x60	u32	`m_next_artefact_spawn_time_ms`: when it may have another (use_execute 0x31C825; serialize 0x31C592)
-survarium::artefact_container_saved	container	-0x40	obj<survarium::artefact_container_core>	the container whose part a world saves (serialize 0x31C540, deserialize 0x31C5BD)
 survarium::container_asked_arguments	user	0x4	ptr<survarium::usable_user>	can_use's and use_info's: who asks (0x31C6B4, 0x31C722)
 survarium::container_use_arguments	user	0x4	ptr<survarium::usable_user>	use_execute's: who searches it (0x31C78F)
 survarium::container_use_arguments	time	0x8	u32	and when (0x31C7BE)
 survarium::container_use_arguments	object	0xC	ptr<survarium::artefact_container_core>	and what they look at now (0x31C783)
-survarium::container_set_arguments	artefact	0x4	ptr<survarium::artefact>	set_artefact's: what it holds from now on, with a reference, 0 nothing (0x31C930)
 survarium::image	use_container_key	0xA16BCC	u32	"st_use_artefact_container", what use_info answers of an artefact that can be searched out (0x31C735)
 survarium::image	no_artefact_slots_key	0xA16BE8	u32	"st_artefact_no_free_slots", what it answers to who has no container for it (0x31C76C)
 survarium::image	empty_text	0x9DB708	u32	"", what it answers else (0x31C773)
@@ -4002,7 +3973,6 @@ survarium::booby_trap_core	node	0x224	obj<survarium::tick_delegate>	what the wor
 survarium::booby_trap_core	physics	0x23C	ptr<vostok::physics::bullet_physics_world>	the match's physics world (the constructor 0x304530)
 survarium::booby_trap_core	laid_at	0x26C	u32	m_deploy_time_in_ms: its layer's time then (insert 0x304EEE; saved)
 survarium::booby_trap_core	delay	0x270	u32	from its firing to its blast, ms (load 0x3049AB)
-survarium::trap_sensor	trap	-0x10	obj<survarium::booby_trap_core>	the trap whose sensor this is (on_enter 0x304D5A)
 survarium::trap_saved	trap	-0x74	obj<survarium::booby_trap_core>	the trap whose saved part this is (deserialize 0x30544F)
 survarium::usable_object	user_count	0x28	u32	its users' list: how many (use_initialize 0x2F857B)
 survarium::usable_object	first_user	0x30	ptr<survarium::usable_user>	the first of them (0x2F8584)
@@ -4034,15 +4004,162 @@ survarium::trap_damage	damage	0x14	f32	how much
 survarium::trap_damage	pierce	0x18	f32	and how deep through an armour
 survarium::trap_damage	size	0x1C	size	(0x304B68)
 survarium::carried_tick_arguments	whole	0xC	u8	whether the step ends at a whole tick, 50 ms (atomic_tick 0x2D1E32)
-survarium::trap_contacts	begin	0x0	ptr<survarium::zone_entry>	the loose_ptrs of who stepped into a sensor
-survarium::trap_contacts	end	0x4	ptr<survarium::zone_entry>	the end of them
-survarium::trap_entered_arguments	contacts	0x4	ptr<survarium::trap_contacts>	by ESP at on_enter 0x304BD0: who
-survarium::trap_entered_arguments	time	0x8	u32	and when
 survarium::trap_laid_arguments	place	0x4	ptr<f32>	by ESP at insert 0x304E80: a 4x4
 survarium::use_arguments	user	0x4	ptr<survarium::usable_user>	by ESP at a usable object's calls: who
 survarium::use_arguments	time	0x8	u32	use_execute's: when
 survarium::use_arguments	found	0xC	ptr<survarium::usable_object>	and what they look at now
-survarium::trap_resolve_arguments	world	0x4	ptr<survarium::core_world>	by ESP at post_deserialize_resolve 0x305520: whose players use it
+survarium::resolve_arguments	world	0x4	ptr<survarium::core_world>	by ESP at a post_deserialize_resolve: the world that was loaded, whose players are there now
 survarium::trap_time_arguments	time	0x4	u32	by ESP at explode 0x3056D0, and a hit's first 0x305580
 survarium::trap_spot_arguments	set	0x4	ptr<survarium::booby_trap_set>	by ESP at get_visible_place_transform 0x3063E0: whose place (+8 the material's id to write, which nobody reads)
 survarium::image	defuse_trap_key	0xA14114	u32	"st_defuse_trap", what a trap answers who can disarm it (0x30505E)
+survarium::image	loose_ptr_freed_by	0xA12CF4	u32	vostok::physics::loose_ptr_data::destroy, whose name goes with the memory it gives back (0x319865)
+survarium::image	loose_ptr_file	0x9FBBDC	u32	and its file (0x319860)
+survarium::image	use_ammo_crate_key	0xA13210	u32	st_use_resupply_zone, the key of what an ammo crate says to who can use it (0x2F8110)
+survarium::image	ammo_crate_full_key	0xA13228	u32	st_resupply_check_full_ammo, to who carries all they can
+survarium::image	ammo_crate_nothing_left_key	0xA13244	u32	st_resupply_check_empty_inventory, to who owns no more of it
+survarium::zone_holder	count	0x4	u32	how many remember the object (0x31984D)
+survarium::zone_holder	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what this is of, and goes back to with the last of them (0x319855)
+survarium::sensed_list	begin	0x0	ptr<survarium::zone_entry>	who is in a sensor (0x3078F0)
+survarium::sensed_list	end	0x4	ptr<survarium::zone_entry>	the end of them
+survarium::sensed_list	room	0x8	ptr<survarium::zone_entry>	and of the room for them
+survarium::collision_sensor	inside	0x8	obj<survarium::sensed_list>	who is in it (requery 0x30822A)
+survarium::collision_sensor	active	0x1C	u8	m_is_active: whether it is in the physics world (insert 0x3080B9, remove)
+survarium::listener_slot	listener	0x0	u32	a collision_geometry_subscriber's address
+survarium::listener_slot	size	0x4	size	a pointer
+survarium::listener_list	begin	0x0	ptr<survarium::listener_slot>	whose shape it is (insert 0x3080D0)
+survarium::listener_list	end	0x4	ptr<survarium::listener_slot>	the end of them
+survarium::listener_list	room	0x8	ptr<survarium::listener_slot>	and of the room for them
+survarium::geometry_of_ghost	vtable	0x0	u32	what the ghost's user is: the geometry's second vtable
+survarium::collision_geometry	listeners	0xC	obj<survarium::listener_list>	who hears of who is in it; it is in the physics world while there is anybody (insert 0x3080CC)
+survarium::collision_geometry	of_a_ghost	0x4	obj<survarium::geometry_of_ghost>	itself as its ghost's user (insert 0x3080EB)
+survarium::collision_geometry	group	0x20	u16	its ghost's collision group (insert 0x308103)
+survarium::collision_geometry	mask	0x22	u16	and what it meets
+vostok::physics::bt_ghost_object	user	0xC	u32	whose it is, as hit_object's user
+vostok::physics::bt_ghost_object	physics	0x14	ptr<vostok::physics::bullet_physics_world>	the world it is in (insert 0x3080F1)
+vostok::physics::hit_object	holder	0x4	ptr<survarium::zone_holder>	what those who remember it hold of it (loose_ptr_base, query_overlapping_objects 0x307A40)
+survarium::sensor_insert_arguments	sensor	0x4	ptr<survarium::collision_sensor>	by ESP at collision_sensor::insert 0x3080B0
+survarium::sensor_insert_arguments	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the world it comes into
+survarium::sensor_remove_arguments	sensor	0x4	ptr<survarium::collision_sensor>	by ESP at collision_sensor::remove 0x308170
+survarium::curve	keys	0x10	ptr<survarium::curve_key>	its points (curve_line_points<float,0>::evaluate 0x25F30)
+survarium::curve	count	0x18	u32	how many
+survarium::curve_key	value	0x4	f32	the line's height at it
+survarium::curve_key	comes	0x8	f32	its slope before it
+survarium::curve_key	leaves	0xC	f32	and after it
+survarium::curve_key	x	0x10	f32	where it is
+survarium::curve_key	bends	0x14	u32	0 a line without a bend next to it
+survarium::curve_key	size	0x18	size	a point
+survarium::zone_part	name	0x0	ptr<u8>	the name of a part of a body that a zone hurts (hit 0x319C70)
+survarium::zone_part	size	0x1C	size	an element of the zone's list
+survarium::zone_shown	effect	0x0	obj<survarium::game_effect_ptr_wrapper>	the effect that the player at a place has of a zone (stop_effect 0x31A210)
+survarium::zone_shown	size	0xC	size	one for each place
+survarium::zone_clock	listener	0x0	obj<survarium::game_effect_listener>	an effect_time_calculator: how far into a zone's effect its player sees it (calculate 0x31A520)
+survarium::zone_clock	index	0x4	u32	its number among the calculators, none here
+survarium::zone_clock	zone	0x8	ptr<survarium::damage_zone>	whose effect
+survarium::zone_clock	player	0xC	ptr<survarium::player>	who sees it
+survarium::zone_clock	size	0x10	size	one for each place
+survarium::damage_zone	hearer	0x12C	obj<survarium::zone_subscriber>	itself as who hears what players in it do (subscribe_to_actions 0x319950)
+survarium::damage_zone	always	0x13C	u8	whether it hurts at every step (hit 0x319AF9)
+survarium::damage_zone	heard	0x158	obj<survarium::sensed_list>	the players in it whom it hears (on_objects_entered 0x319983)
+survarium::damage_zone	by_place	0x168	obj<survarium::curve>	what of its hit reaches how far from its middle
+survarium::damage_zone	by_speed	0x188	obj<survarium::curve>	and who goes how fast
+survarium::damage_zone	group	0x1AC	ptr<survarium::zone_group>	whose it is among an anomaly's, 0 of no anomaly (0x319740)
+survarium::damage_zone	hurts	0x1B0	ptr<survarium::zone_part>	the parts of a body it hurts (0x319B62)
+survarium::damage_zone	hurts_end	0x1B4	ptr<survarium::zone_part>	the end of them
+survarium::damage_zone	kind	0x1BC	u32	hit_type_enum: its hit's
+survarium::damage_zone	damage	0x1C0	f32	its hit's, or an interval's of one that always hurts
+survarium::damage_zone	pierce	0x1C4	f32	its hit's piercing
+survarium::damage_zone	interval	0x1C8	u32	the ms between its hits (0x319B0C), or those its damage is for (0x319C80)
+survarium::damage_zone	effect	0x1D4	ptr<survarium::medical_effect_resource>	the effect that players in it have, 0 none (play_effect 0x31A130)
+survarium::damage_zone	shown	0x1D8	obj<survarium::zone_shown>	theirs, by their places
+survarium::damage_zone	clocks	0x2C8	obj<survarium::zone_clock>	and how far into it each is
+survarium::zone_subscriber	zone	-0x12C	obj<survarium::damage_zone>	whose it is: only zones hear a player
+survarium::zone_serializable	zone	-0x130	obj<survarium::damage_zone>	whose part a world saves
+survarium::zone_off_arguments	zone	0x4	ptr<survarium::damage_zone>	by ESP at damage_zone_core::deactivate 0x319D30
+survarium::zone_off_arguments	loading	0x8	u8	whether a world is loaded: nobody in it is told then (0x319D59)
+survarium::effect_span	from	0x0	f32	when a part of an effect begins, s
+survarium::effect_span	lasts	0x4	f32	and how long it goes on
+survarium::effect_span	size	0x8	size	a part
+survarium::effect_spans	count	0x10	u32	how many parts an effect has (0x31A552)
+survarium::effect_spans	first	0x14	ptr<survarium::effect_span>	the first
+survarium::zone_clock_arguments	answer	0x4	ptr<survarium::medical_clock_result>	by ESP at effect_time_calculator::calculate 0x31A520: where its answer goes
+survarium::zone_clock_arguments	spans	0x8	ptr<survarium::effect_spans>	the effect
+survarium::hearer_list	begin	0x0	ptr<survarium::subscriber_slot>	who hears what a player does and what hits it (0x2D9E09)
+survarium::hearer_list	end	0x4	ptr<survarium::subscriber_slot>	the end of them
+survarium::hearer_list	room	0x8	ptr<survarium::subscriber_slot>	and of the room for them (subscribe_to_actions 0x2DBE59)
+survarium::player	hearers	0x4C8	obj<survarium::hearer_list>	who hears what it does: the damage zones it is in
+survarium::player	inventory_holder	0x108	obj<survarium::inventory_holder>	itself as whose inventory an ammo crate fills up
+survarium::game_effect_weak_cell	link	0x0	ptr<survarium::game_effect_link>	the effect's part that knows of it, 0 once the effect is gone
+survarium::game_effect_link	effect	-0x4	obj<survarium::game_effect>	whose it is (0x2E5D54)
+survarium::effect_zone	sensor	0x0	obj<survarium::collision_sensor>	a base's zone's: itself (tick 0x31AC64)
+survarium::effect_zone	duration	0x48	u32	how long it protects who was in it, ms (0x31ACF7)
+survarium::effect_zone	fade	0x4C	u32	and how long that takes to go
+survarium::effect_zone	team	0x50	u32	whom it protects (0x31ACE0)
+survarium::effect_zone_resolve_arguments	zone	0x4	ptr<survarium::effect_zone>	by ESP at 0x308220, where 0x31AD60 puts it: whose players are looked for
+survarium::usable_object	geometry_count	0x3C	u32	how many (insert 0x2F8309)
+survarium::usable_object	loaded	0x8	ptr<u8>	the places of who uses it in the world that is loaded (deserialize_usable_object 0x2F84E0)
+survarium::usable_object	loaded_end	0xC	ptr<u8>	the end of them
+survarium::usable_insert_arguments	usable	0x4	ptr<survarium::usable_object>	by ESP at usable_object::insert 0x2F8300
+survarium::usable_insert_arguments	physics	0x8	ptr<vostok::physics::bullet_physics_world>	the world it comes into
+survarium::usable_remove_arguments	usable	0x4	ptr<survarium::usable_object>	by ESP at usable_object::remove 0x2F83C0
+survarium::usable_place_arguments	place	0x4	ptr<f32>	by ESP at usable_object::get_transform 0x2F8440: room for a 4x4
+survarium::resupply_zone	usable	0x0	obj<survarium::usable_object>	itself as what a player can use
+survarium::resupply_zone	takes	0x50	u32	resupply_time_in_ms (update_use 0x2F8156)
+survarium::resupply_zone	team	0x54	u32	whom it serves (can_use 0x2F808C)
+survarium::crate_fill_arguments	object	0x4	ptr<survarium::inventory_holder>	by ESP at resupply_zone_core::finish_use 0x2F81A0: whose inventory it fills up
+survarium::players_checker	sensor	0x0	obj<survarium::collision_sensor>	itself
+survarium::players_checker	team	0x24	u32	whose players it counts (update 0x2F43E8)
+survarium::anomaly_saved	anomaly	-0x118	obj<survarium::generic_anomaly_core>	whose part a world saves (serialize 0x31AF20)
+survarium::generic_anomaly_core	grows	0x124	u8	whether it has artefacts (0x31B659)
+survarium::generic_anomaly_core	most_artefacts	0x128	u32	how many at a time (spawn_artefact 0x31B8A8)
+survarium::generic_anomaly_core	takes	0x12C	f32	how long one takes to grow, s
+survarium::generic_anomaly_core	spread	0x130	f32	and how much longer or shorter
+survarium::generic_anomaly_core	chance	0x134	f32	how likely it comes then
+survarium::generic_anomaly_core	waits	0x138	u8	m_need_to_spawn_artefacts (0x31B662)
+survarium::generic_anomaly_core	grows_at	0x13C	u32	m_next_artefact_spawn_time_ms (0x31B66B)
+survarium::generic_anomaly_core	feels	0x14C	u8	whether what players do gives it energy (0x31B5E7)
+survarium::generic_anomaly_core	energy	0x150	f32	m_energy_current
+survarium::generic_anomaly_core	most_energy	0x154	f32	at most, 0 without end (0x33BB90)
+survarium::generic_anomaly_core	loses	0x158	u32	what it loses each second (0x31B5D7)
+survarium::generic_anomaly_core	by_search	0x15C	u32	what a container that is searched gives it (0x33BCE0)
+survarium::generic_anomaly_core	by_walk	0x160	u32	and each second that a player in a zone of it walks (0x33BB50)
+survarium::generic_anomaly_core	by_run	0x164	u32	runs
+survarium::generic_anomaly_core	by_sprint	0x168	u32	sprints
+survarium::generic_anomaly_core	by_jump	0x16C	u32	a jump
+survarium::generic_anomaly_core	by_hit	0x174	u32	and each damage that they get
+survarium::generic_anomaly_core	states	0x180	ptr<survarium::anomaly_state_slot>	its states (0x31BAC7)
+survarium::generic_anomaly_core	states_end	0x184	ptr<survarium::anomaly_state_slot>	the end of them
+survarium::generic_anomaly_core	current	0x18C	ptr<survarium::anomaly_state>	the one it is in, 0 out of the world
+survarium::generic_anomaly_core	by_zone	0x190	u8	whether a zone of it hurt somebody (0x31BFD9)
+survarium::generic_anomaly_core	by_shot	0x191	u8	whether somebody shot, of which nobody tells it
+survarium::generic_anomaly_core	physics	0x1AC	ptr<vostok::physics::bullet_physics_world>	the world it is in (0x31B4BA)
+survarium::generic_anomaly_core	pool	0x1B0	ptr<survarium::inventory_slot>	its artefacts, wherever they are (0x31B905)
+survarium::generic_anomaly_core	random	0x1B8	u32	the seed of its random numbers (0x31BF0C)
+survarium::anomaly_state_slot	state	0x0	ptr<survarium::anomaly_state>	a state of an anomaly
+survarium::anomaly_state_slot	size	0x4	size	a pointer
+survarium::anomaly_state	enabled	0x0	u8	whether it is ever (0x31BAD2)
+survarium::anomaly_state	wants	0x8	u32	the energy it wants (0x31BB03)
+survarium::anomaly_state	by_shot	0xC	u8	whether it wants a shot
+survarium::anomaly_state	by_zone	0xD	u8	or that a zone hurt somebody
+survarium::anomaly_state	lasts	0x10	u32	how long it goes on, s; 0 until another has what it wants (0x31BC81)
+survarium::anomaly_state	leaves	0x14	u32	the energy it leaves then (0x31BD1F)
+survarium::anomaly_state	groups	0x1C	ptr<survarium::zone_group_slot>	its zones, by who takes turns (0x31BC30)
+survarium::anomaly_state	groups_end	0x20	ptr<survarium::zone_group_slot>	the end of them
+survarium::anomaly_state	anomaly	0x28	ptr<survarium::generic_anomaly_core>	whose it is
+survarium::anomaly_state	finish	0x2C	u32	m_finish_time_ms, 0 none
+survarium::zone_group_slot	group	0x0	ptr<survarium::zone_group>	a group of an anomaly's zones
+survarium::zone_group_slot	size	0x4	size	a pointer
+survarium::zone_group	together	0x1	u8	whether all are on (0x31BC36)
+survarium::zone_group	in_turn	0x2	u8	or one after the other (0x31BEE6)
+survarium::zone_group	least	0x4	u32	how long one is on at least, s (0x31BF82)
+survarium::zone_group	most	0x8	u32	and at most
+survarium::zone_group	at_once	0xC	u32	else how many are (0x31BEEF)
+survarium::zone_group	after	0x10	u32	and when the next one is after a hit, s (0x31BFAB)
+survarium::zone_group	zones	0x14	ptr<survarium::damage_zone_slot>	its zones (0x31BE20)
+survarium::zone_group	zones_end	0x18	ptr<survarium::damage_zone_slot>	the end of them
+survarium::zone_group	state	0x20	ptr<survarium::anomaly_state>	whose it is
+survarium::zone_group	next	0x24	u32	m_next_recharge_time, 0 none (0x31BF90)
+survarium::anomaly_enter_arguments	physics	0x4	ptr<vostok::physics::bullet_physics_world>	by ESP at generic_anomaly_core::activate 0x31B4B0
+survarium::anomaly_register_arguments	anomaly	0x4	ptr<survarium::generic_anomaly_core>	by ESP at generic_anomaly_core::register_artefacts 0x31B8E0
+survarium::anomaly_register_arguments	world	0x8	ptr<survarium::core_world>	whose artefacts they are from now on
+survarium::artefact_list	begin	0x0	ptr<survarium::inventory_slot>	the artefacts of a world (0x31C360)
+survarium::core_world	artefacts	0x18940	obj<survarium::artefact_list>	the list of its artefacts, which counts each

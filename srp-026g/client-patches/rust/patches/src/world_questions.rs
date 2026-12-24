@@ -20,7 +20,6 @@ use crate::vostok::questions::{
 };
 use crate::vostok::ray_cast::TakesRay;
 use crate::vostok::shapes::{Candidate, QueriedObject, QueriedWorld, Spot};
-use crate::vostok::Context;
 
 /// A mesh's normal is its triangle's own, whichever side of it was hit (kF_KeepUnflippedNormal).
 pub const OWN_NORMALS: RayFlags = RayFlags(2);

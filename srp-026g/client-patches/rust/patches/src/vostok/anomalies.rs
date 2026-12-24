@@ -622,7 +622,7 @@ pub fn load(ctx: &mut Context<'_>) {
     // SAFETY: at deserialize's start ECX is what a world loads of a live anomaly, and the readers are on the stack.
     unsafe {
         let told = at::arguments(ctx).expect("anomaly: deserialize's arguments");
-        saved(at::saved(ctx), ctx.thread()).load(told.reader(), told.effects(), read(told.third()));
+        saved(at::saved(ctx), ctx.thread()).load(told.reader(), told.effects(), read(told.context()));
     }
 }
 

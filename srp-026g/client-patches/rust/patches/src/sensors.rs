@@ -1,5 +1,5 @@
-//! Patch 510: sensors are Rust (docs/PLAN-RUST-ENGINE.md, part 2m): who is in an anomaly's zone or a base's, over a trap, or where
-//! somebody would come back, who came and who left. What each does about it is its own (zones, traps, respawn).
+//! Patch 510: sensors are Rust (docs/PLAN-RUST-ENGINE.md, part 2m): who is in an anomaly's zone or a base's, over a trap,
+//! or where somebody would come back, who came and who left. What each does about it is its own (zones, traps, respawn).
 
 #![forbid(unsafe_code)]
 

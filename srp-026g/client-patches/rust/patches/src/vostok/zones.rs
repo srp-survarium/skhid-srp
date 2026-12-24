@@ -544,9 +544,10 @@ pub fn protect(ctx: &mut Context<'_>) {
 /// Who is in a base's zone of a world that was loaded.
 pub fn resolve_protection(ctx: &mut Context<'_>) {
     use site::zones_resolve_protection as at;
-    // SAFETY: at resolve_links' start ECX is what a world has loaded of a live zone.
+    // SAFETY: at the function's start a live zone is on the stack: where resolve_links goes on, it stands for the world.
     unsafe {
-        let zone = Shelter { raw: at::saved(ctx).expect("zones: which").zone(), thread: ctx.thread() };
+        let raw = at::arguments(ctx).and_then(|told| told.zone()).expect("zones: which");
+        let zone = Shelter { raw, thread: ctx.thread() };
         zone.sensor().ask_anew(&zone);
     }
 }

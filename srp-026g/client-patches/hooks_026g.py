@@ -1539,12 +1539,13 @@ def replaced_code(exe=None):
 
 def replaced_spans(exe=None):
     """[(from, to)] of the game's code a hook stands in place of: a splice's whole function (`to` None: its end is the
-    function's), a lohook's from its site to its one exit."""
+    function's), a lohook's from its site to its one exit. One whose exit is before it has the `ret` of what the game's
+    function goes on as: its whole function as well."""
     sites, out = read_sites(), []
     for hook in hooks(exe=exe):
         if hook.get("replaces"):
             exits = list(dict(sites[hook["site_name"]]["exits"]).values())
-            out.append((hook["site"], exits[0] if hook["kind"] == "lohook" else None))
+            out.append((hook["site"], exits[0] if hook["kind"] == "lohook" and exits[0] > hook["site"] else None))
     return sorted(out)
 
 

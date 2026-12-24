@@ -3424,3 +3424,11 @@ va	status	ref_021d	name
 0x002f3100	observed		stlp_std::vector<void *>::resize [descriptive]
 0x00314290	observed		stlp_std::sort<survarium::victory_item_spawner_core **> [descriptive]
 0x00314250	observed		stlp_std::vector<survarium::victory_item_spawner_core *>::erase(first, last) [descriptive]
+0x0025eb60	observed		survarium::artefact<survarium::artefact_spring_core>::set_game_world_core
+0x0025f0b0	observed		survarium::artefact<survarium::artefact_lifebone_core>::set_game_world_core
+0x0025f5f0	observed		survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core
+0x003084f0	observed		vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert
+0x002f9b90	observed		vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert
+0x0022f590	observed		vostok::buffer_vector<survarium::player_actions_subscriber *>::insert
+0x0031a520	observed		survarium::damage_zone_core::effect_time_calculator::calculate
+0x0031ac60	observed		survarium::effect_zone_core::tick

@@ -26,7 +26,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use ::sponge::gas::{self, Gas, Index, Mask, Slot};
 use ::sponge::machine::{self, Consumed, Effect, Event, Hold, Physics, Rules, State, Step, Thrower};
 use ::sponge::record::{self, Field, Motion, Saved};
-use ::sponge::{GameTime, Place, TICK};
+use ::sponge::{GameTime, Place};
 use artefact_carry::{carry::Time, ground::Drop, keeper::Kind};
 use srp_validate::world::{ArtefactWear, WearRate};
 

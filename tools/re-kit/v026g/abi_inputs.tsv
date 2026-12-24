@@ -9563,3 +9563,46 @@ va	name	location	role	basis
 0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	EDI	the transform to write	observed
 0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	stack+4	the set	observed
 0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	stack+8	the ground's material id to write (u16)	observed
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	entry ESP+4	the vector (begin, end, end of its room)	observed
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	entry ESP+8	its end, where the value goes	observed
+0x003084f0	vostok::buffer_vector<vostok::physics::loose_ptr<vostok::physics::base_physics_object>>::insert	entry ESP+12	&the value, a loose_ptr	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	ECX	the vector (begin, end, end of its room)	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+4	its end, where the value goes	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+8	&the value	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+12	unused	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+16	count: how many of it	observed
+0x002f9b90	vostok::buffer_vector<survarium::collision_geometry_subscriber *>::insert	entry ESP+20	at_end: whether that is its end, so that nothing has to move	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	EAX	count: how many	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+4	the vector (begin, end, end of its room)	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+8	its end, where the value goes	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+12	&the value	observed
+0x0022f590	vostok::buffer_vector<survarium::player_actions_subscriber *>::insert	entry ESP+16	at_end: whether that is its end, so that nothing has to move	observed
+0x0025eb60	survarium::artefact<survarium::artefact_spring_core>::set_game_world_core	ECX	the artefact	observed
+0x0025eb60	survarium::artefact<survarium::artefact_spring_core>::set_game_world_core	entry ESP+4	the game_world_core	observed
+0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>::set_game_world_core	ECX	the artefact	observed
+0x0025f0b0	survarium::artefact<survarium::artefact_lifebone_core>::set_game_world_core	entry ESP+4	the game_world_core	observed
+0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core	ECX	the artefact	observed
+0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core	entry ESP+4	the game_world_core	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	stack+8	the effects' reader or 0, a context for artefact_base's	observed
+0x003119e0	survarium::artefact_spring_core::deserialize	stack+12	the third argument, passed on	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	stack+8	the effects' reader or 0, a context for artefact_base's	observed
+0x003124b0	survarium::artefact_lifebone_core::deserialize	stack+12	the third argument, passed on	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	stack+8	the effects' reader or 0, a context for artefact_base's	observed
+0x00312af0	survarium::artefact_onyx_core::deserialize	stack+12	the third argument, passed on	observed
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	ECX	the calculator (+8 the zone, +0Ch the player)	observed
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	entry ESP+4	where the answer goes	observed
+0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	entry ESP+8	the effect's parts (+10h how many, +14h the first, 8 bytes each: from, length)	observed
+0x0031ac60	survarium::effect_zone_core::tick	ECX	the zone	observed
+0x0031ac60	survarium::effect_zone_core::tick	entry ESP+4	elapsed, ms	observed
+0x0031ac60	survarium::effect_zone_core::tick	entry ESP+8	the time, ms	observed
+0x0031ac60	survarium::effect_zone_core::tick	entry ESP+12	whether the step ends at a whole tick	observed
+0x003119a0	survarium::artefact_spring_core::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00312470	survarium::artefact_lifebone_core::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00312a80	survarium::artefact_onyx_core::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00313670	survarium::artefact_base::serialize	stack+8	the effects' writer or 0, a context for what the artefact plays	observed
+0x00313760	survarium::artefact_base::deserialize	stack+8	the effects' reader or 0, a context for what the artefact plays	observed
+0x0031c360	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back	ESI	the vector (begin, end, end of its room): a game_world_core's +18940h	observed
+0x0031c360	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back	entry ESP+4	&the resource_ptr, which is counted once more	observed
+0x002f81a0	survarium::resupply_zone_core::finish_use	ECX	the crate, unused	observed
+0x002954d0	survarium::resupply_zone::finish_use	ECX	the crate	observed
+0x002954d0	survarium::resupply_zone::finish_use	entry ESP+4	player holder interface (base_player+108h)	observed

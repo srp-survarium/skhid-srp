@@ -1,6 +1,6 @@
 # Patch 475: what the match asks its physics world is answered by Rust (world_questions.rs over crates/physics), in place
-# of bullet_physics_world's ray_test, ray_query, get_all_objects_in_radius and recover_from_penetrations, of the
-# sensors' contact test and of Bullet's narrowphase behind them. Part 1e of docs/PLAN-RUST-ENGINE.md.
+# of bullet_physics_world's ray_test, ray_query, get_all_objects_in_radius and recover_from_penetrations
+# and of Bullet's narrowphase behind them. Part 1e of docs/PLAN-RUST-ENGINE.md.
 name = "world_questions"
 patch = 475
 
