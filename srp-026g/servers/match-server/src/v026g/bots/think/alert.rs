@@ -217,11 +217,12 @@ fn sign_of(due: &Due, percept: &Percept) -> Sign {
 fn heard(due: &Due, percept: &Percept) -> SignKind {
     let Due { view, me, tuning, .. } = *due;
     let sound = view.sounds.iter().find(|sound| sound.from == percept.who && sound.time == percept.time);
+    if let Some(bang) = sound.filter(|sound| sound.kind == SoundKind::Shot && !sound.is_quiet_shot()) {
+        let passes = view.place(percept.who).and_then(|shooter| passes(due, shooter));
+        // By where the gun is and not by where he takes it to be: a player learns how near is near.
+        return SignKind::of_bang(Metres::of((bang.at - me.feet).length()), passes, &tuning.alert.hears);
+    }
     SignKind::Heard(match sound.map(|sound| sound.kind) {
-        Some(SoundKind::Shot) if sound.is_some_and(|sound| !sound.is_quiet_shot()) => {
-            let passes = view.place(percept.who).and_then(|shooter| passes(due, shooter));
-            return SignKind::of_bang(Metres::of((percept.at - me.feet).length()), passes, &tuning.alert.hears);
-        }
         Some(SoundKind::Shot) => Noise::QuietShot,
         Some(SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull) => Noise::Handling,
         Some(SoundKind::Use) => Noise::Use,
@@ -310,11 +311,13 @@ mod tests {
         assert_eq!((bot.gun(), keeps_post(&bot)), (Gun::Free, true));
     }
 
-    /// A rifle 65 m away, past the wall, whose shooter looks so many metres beside the man; and one behind the wall.
+    /// A rifle 65 m away, past the wall, whose shooter looks so many metres beside the man; one behind the wall, and one just near enough to be
+    /// near wherever it is aimed. The man takes each for 6 m farther to the side than it is.
     #[test]
     fn a_shot_from_far_away_that_passes_close_by_was_meant_for_him() {
         let stands = Vec3::new(10.0, 0.0, 32.0);
         for (from, beside_m, kind) in [
+            (Vec3::new(69.9, 0.0, 32.0), 14.0, SignKind::NearBang),
             (Vec3::new(75.0, 0.0, 32.0), 0.0, SignKind::ShotAt),
             (Vec3::new(75.0, 0.0, 32.0), 7.0, SignKind::ShotAt),
             (Vec3::new(75.0, 0.0, 32.0), 14.0, SignKind::FarBang),
@@ -325,12 +328,13 @@ mod tests {
             s.human(1, 1, from).yaw = yaw_to(from, stands + Vec3::new(0.0, 0.0, beside_m));
             s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: from, time: 1_000, reach_m: Some(240.0) });
             let due = Due { now: 1_100, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
-            let percept = Percept { who: 1, at: from, error_m: 2.0, source: Source::Heard, time: 1_000, busy: false };
+            let made_out = from + Vec3::new(0.0, 0.0, 6.0);
+            let percept = Percept { who: 1, at: made_out, error_m: 2.0, source: Source::Heard, time: 1_000, busy: false };
             let sign = sign_of(&due, &percept);
             assert_eq!(sign.kind, kind, "{beside_m} m beside him, from {from:?}");
             match sign.at {
-                Where::Towards(Bearing(yaw)) => assert!(kind == SignKind::ShotAt && (yaw - yaw_to(stands, from)).abs() < 1e-3),
-                Where::At(at) => assert!(kind != SignKind::ShotAt && at == from),
+                Where::Towards(Bearing(yaw)) => assert!(kind == SignKind::ShotAt && (yaw - yaw_to(stands, made_out)).abs() < 1e-3),
+                Where::At(at) => assert!(kind != SignKind::ShotAt && at == made_out),
             }
         }
     }
