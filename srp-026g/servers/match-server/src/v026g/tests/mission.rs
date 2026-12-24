@@ -959,7 +959,9 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     show(&mut bench, 0, Some(far));
     assert!(walks_when_shown_at(&mut bench, weaver, at_his_post));
 
-    show(&mut bench, weaver.into(), Some(far));
+    // Before the player, who looks at him, and not so near that he steps aside.
+    let [x, y, z] = far;
+    show(&mut bench, weaver.into(), Some([x, y, z + 1.4]));
     bench.run(5_000);
     bench.clients[0].input(0, key::USE);
     bench.run(1_000);
