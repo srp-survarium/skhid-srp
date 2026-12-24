@@ -7137,5 +7137,9 @@ PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`); not run in
 - **How many lists.** One for each of the match's places and no more: `resize` 0x2D4050 makes the core's two vectors of
   lists (+2FCCh, +89D8h) as long as its places. The room for the others is there and never written, so the reader
   stops at the vector's end.
+- **The map's match time ends no mission in a game** (PROVEN, read in the exe). The time rule (93) goes on past it in state
+  3: `logic_tick` 0x318100 does nothing there, `rule_completed` 0x318360 is asked by the world's save alone, and nothing
+  reads what the save writes of it (`modes_maps.md` §11, the correction). Only the hud's clock is empty from then on
+  (0x267B45..0x267B5C). So a mission plays on until the server ends it, as Artifact Hunt does past its 900 s.
 - **What the server never sends** (data with no command, a command broken off, another verdict) is the crate's to
   refuse, alike in every game; this patch puts a line into the log, at most one a second.
