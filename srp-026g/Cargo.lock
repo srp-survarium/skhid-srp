@@ -459,6 +459,7 @@ dependencies = [
  "mapdata",
  "mission",
  "mission-content",
+ "mission-rule",
  "quick-order",
  "session",
  "survarium",

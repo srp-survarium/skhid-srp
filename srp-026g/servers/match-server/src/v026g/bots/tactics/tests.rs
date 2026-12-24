@@ -569,7 +569,7 @@ fn matches_share_one_base_and_keep_their_own_clocks() {
         base.digest(),
         TacticsBase::build(base.world.clone(), 2.0).digest()
     );
-    let (mut one, two) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base.clone(), Sides::Teams));
+    let (mut one, two) = (Tactics::of(base.clone(), MatchShape::Teams), Tactics::of(base.clone(), MatchShape::Teams));
     assert!(Arc::ptr_eq(one.base(), two.base()));
     assert_eq!(Arc::strong_count(&base), 3);
     // One match's clock is its own.
@@ -909,7 +909,9 @@ fn a_body_that_stands_in_a_zone_may_step_where_it_is_no_worse() {
     });
     assert!(!step(ZoneRule::NoWorse, edge.expect("a band"), 2.0), "{edge:?}");
     assert_eq!(ZoneRule::stuck_rules(Side::FIRST), [ZoneRule::Free]);
-    assert_eq!(ZoneRule::stuck_rules(Side::Lone(3)), [ZoneRule::Free, ZoneRule::NoWorse]);
+    for side in [Side::party(1), Side::Lone(3)] {
+        assert_eq!(ZoneRule::stuck_rules(side), [ZoneRule::Free, ZoneRule::NoWorse], "{side}");
+    }
 }
 
 /// The hit a second of the zones on the floor a point of `route` is on.
@@ -1419,7 +1421,7 @@ fn a_body_in_a_fire_walks_out_to_the_nearest_floor_it_may() {
 fn the_region_tables_are_the_maps_and_serve_its_next_match() {
     let world = field();
     let base = Arc::new(TacticsBase::build(world.clone(), 1.0));
-    let (first, second) = (Tactics::of(base.clone(), Sides::Teams), Tactics::of(base, Sides::Teams));
+    let (first, second) = (Tactics::of(base.clone(), MatchShape::Teams), Tactics::of(base, MatchShape::Teams));
     let alone = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
     let floor = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();

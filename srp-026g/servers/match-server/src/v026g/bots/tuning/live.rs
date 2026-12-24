@@ -1380,7 +1380,7 @@ mod tests {
             let loaded = live.for_match();
             let tuning = &loaded.tuning().skill;
             for (skill, behind) in [(start, start_behind), (ceiling, ceiling_behind)] {
-                let mut dial = Skill::new(tuning, tier, DialReads::Duels(Sides::Teams));
+                let mut dial = Skill::new(tuning, tier, Some(DialReads::Duels(Sides::Teams)));
                 assert_eq!((dial.skill, tuning.of_tier(tier).max), (start, ceiling), "{tier:?}");
                 dial.skill = skill;
                 let is = |part: f32, aim: f32, tactics: f32| {

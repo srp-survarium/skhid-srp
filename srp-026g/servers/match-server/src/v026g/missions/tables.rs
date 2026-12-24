@@ -8,8 +8,17 @@ use std::fmt;
 
 use mission::Name;
 use mission::map::{Map, Point as MapPoint};
-use mission_rule::Tables;
 use mission_rule::tables::{Character, Kit, Point};
+use mission_rule::{CharacterRow, Life, PointRow, Tables};
+use survarium::v026g::match_msgs::static_info::MatchProfile;
+
+/// The kit that a man of a mission brings.
+const FIRST: Kit = Kit::ALL[0];
+
+/// The row of a character in this kit, by [`tables_of`].
+const fn in_kit(kit: Kit) -> CharacterRow {
+    CharacterRow::new(kit.get()).expect("a row")
+}
 
 /// Why a map's points make no table.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +37,26 @@ pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
     let characters = Kit::ALL.map(|kit| Character { kit });
     Tables::of(&points, &characters).ok_or(Unfit::Points(points.len()))
+}
+
+/// Why a match has no such life: its games could not begin it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoLife {
+    /// The map's tables have no such point.
+    NoPoint(Name),
+    /// The place has no first kit, so the games have made no body for it.
+    NoKit,
+}
+
+/// A life in the first kit that begins at this point of the map, for the place with this profile.
+pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
+    let row = map.points.keys().position(|name| name == point);
+    let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
+    let point = row.ok_or_else(|| NoLife::NoPoint(point.clone()))?;
+    let kit = profile.loaded_kit(usize::from(FIRST.get()));
+    kit.ok_or(NoLife::NoKit)?;
+    let character = in_kit(FIRST);
+    Ok(Life { point, character })
 }
 
 /// A point as the games are told it; none if it lies too far out. A life that begins at one without a yaw looks north.
@@ -54,13 +83,25 @@ impl fmt::Display for Unfit {
     }
 }
 
+impl fmt::Display for NoLife {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoLife::NoPoint(name) => write!(f, "the map's tables have no point '{name}'"),
+            NoLife::NoKit => f.write_str("its place has no first kit"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use mission::Degrees;
     use mission::map::Position;
-    use mission_rule::{CharacterRow, Life, PointRow};
+    use survarium::v026g::faces::Face;
+    use survarium::v026g::match_msgs::static_info::{
+        KIT_NOT_LOADED, KIT_USABLE, MatchKit, NO_PROTECTION, Notice,
+    };
 
     use super::*;
 
@@ -117,6 +158,45 @@ mod tests {
             [Some((1.0, 0)), Some((2.0, 1)), Some((3.0, 2))]
         );
         assert_eq!((rows(3, 0), rows(0, 3)), (None, None));
+    }
+
+    /// The profile of a place that has kits in these states.
+    fn with_kits(states: &[u8]) -> MatchProfile {
+        let kits = states.iter().zip(0..);
+        let kits = kits.map(|(&state, id)| MatchKit {
+            state,
+            ..MatchKit::empty(id, "")
+        });
+        MatchProfile {
+            team: 1,
+            name: String::new(),
+            clan_tag: String::new(),
+            protection: NO_PROTECTION,
+            kits: kits.collect(),
+            items: Vec::new(),
+            squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
+        }
+    }
+
+    #[test]
+    fn a_life_that_the_games_could_not_begin_is_refused() {
+        let map = map([
+            (name("barn"), point(1.0, None)),
+            (name("mill"), point(2.0, None)),
+        ]);
+        let life_at = |point, kits| life_at(&map, &name(point), &with_kits(kits));
+        let mill = Life {
+            point: PointRow::new(1).expect("a row"),
+            character: CharacterRow::new(0).expect("a row"),
+        };
+        assert_eq!(life_at("mill", &[KIT_USABLE]), Ok(mill));
+        let no_point = NoLife::NoPoint(name("well"));
+        assert_eq!(life_at("well", &[KIT_USABLE]), Err(no_point));
+        let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
+        assert_eq!(life_at("mill", &second_kit_alone), Err(NoLife::NoKit));
+        assert_eq!(life_at("mill", &[]), Err(NoLife::NoKit));
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.

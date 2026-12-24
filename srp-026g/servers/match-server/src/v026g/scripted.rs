@@ -11,7 +11,9 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use mission_rule::{Command, Verdict};
+use mission_rule::{Command, Place, Value, Verdict};
+use srp_validate::panel::{Line, Said};
+use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::{Kind, MatchProfile, Start};
@@ -117,18 +119,12 @@ pub struct Sim {
     stale_tickets_from: Option<u32>,
     /// What the match is beyond its mode.
     kind: Kind,
+    /// The mission's rule as the last snapshot gave it, or as the match was made ready.
+    mission: mission_rule::State,
+    /// The values taken since that a mission's rule plays: time, lane.
+    mission_values: Vec<(u32, Place, Value)>,
     /// From a tick on: how the mission ended, in a mission's match.
     pub verdict_from: Option<(u32, Verdict)>,
-}
-
-/// A mission's own state that has played nothing but, once it has one, its `verdict`.
-fn mission_state(verdict: Option<Verdict>) -> mission_rule::State {
-    let mut state = mission_rule::State::EMPTY;
-    let lane = mission_rule::Place::new(0).expect("the first place");
-    for value in verdict.into_iter().flat_map(|verdict| Command::End(verdict).values()) {
-        state.step(lane, value);
-    }
-    state
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -218,6 +214,8 @@ impl Sim {
             first_world: true,
             stale_tickets_from: None,
             kind: Kind::Plain,
+            mission: mission_rule::State::EMPTY,
+            mission_values: Vec::new(),
             verdict_from: None,
         }
     }
@@ -268,6 +266,30 @@ impl Sim {
         rule
     }
 
+    /// The mission's rule as it stands at `time`.
+    pub fn mission_at(&self, time: u32) -> mission_rule::State {
+        let since = |at: u32| at > self.base_time && at <= time;
+        let mut values: Vec<_> = self.mission_values.iter().filter(|(at, ..)| since(*at)).collect();
+        values.sort_by_key(|(at, lane, _)| (*at, lane.get()));
+        let mut rule = self.mission;
+        for &&(_, lane, value) in &values {
+            rule.step(lane, value);
+        }
+        if let Some((_, verdict)) = self.verdict_from.filter(|(from, _)| since(*from)) {
+            let lane = Place::new(0).expect("the first place");
+            for value in Command::End(verdict).values() {
+                rule.step(lane, value);
+            }
+        }
+        rule
+    }
+
+    /// The entries taken since the last snapshot: time, player.
+    pub fn entries(&self) -> impl Iterator<Item = (u32, u8)> {
+        let entries = self.events.iter().filter(|(_, _, entered)| *entered);
+        entries.map(|&(at, player, _)| (at, player))
+    }
+
     /// No simulation at all, for a client that has none ([`Client::idle`]):
     /// never asked for a world.
     fn none() -> Self {
@@ -281,7 +303,18 @@ impl Sim {
     /// (its countdown 0 s in a match that plays at once, exe patch 310).
     fn take_start(&mut self, start: Start) {
         let map = maps::map_mode(self.map_id).expect("a map of the tests");
-        self.base.params = TimelimitParams::of(map, self.base.params.roster, start);
+        let TimelimitParams { roster, fraction, .. } = self.base.params;
+        self.base.params = TimelimitParams { fraction, ..TimelimitParams::of(map, roster, start) };
+    }
+
+    /// The share of its places that the match waits for: its map's, unless a test's map has another
+    /// than the game data's.
+    pub fn waits_for(&self) -> f32 {
+        self.base.params.fraction
+    }
+
+    pub fn wait_for(&mut self, share: f32) {
+        self.base.params.fraction = share;
     }
 
     /// The rule is as `rule` from now on, whatever came before (a test's
@@ -484,9 +517,7 @@ impl Sim {
             }),
             gather,
             tdm,
-            mission: matches!(self.kind, Kind::Mission(_)).then(|| {
-                mission_state(self.verdict_from.filter(|(from, _)| since(*from)).map(|(_, verdict)| verdict))
-            }),
+            mission: matches!(self.kind, Kind::Mission(_)).then(|| self.mission_at(time)),
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
@@ -640,12 +671,15 @@ impl Sim {
     fn load(&mut self, time: u32, body: &[u8]) {
         self.salt_from = None;
         self.events.retain(|(at, _, _)| *at > time);
-        let decoded = snapshot::decode(
+        self.mission_values.retain(|(at, _, _)| *at > time);
+        let decoded = snapshot::decode_as(
             time,
             body,
             self.snapshot_players,
             self.game_mode(),
             self.batteries(),
+            self.kind.world(),
+            snapshot::BatteryRecords::Patch92,
         );
         let first = std::mem::replace(&mut self.first_world, false);
         let in_play = decoded
@@ -662,6 +696,7 @@ impl Sim {
             self.base.start = read.timelimit.start;
             self.base.mask = read.timelimit.players_mask;
             self.base_time = time;
+            self.mission = read.mission.unwrap_or(mission_rule::State::EMPTY);
         }
     }
 }
@@ -1007,6 +1042,14 @@ impl Client {
         let mut body = vec![id];
         body.extend_from_slice(payload);
         self.queue.push_back((body, reliable));
+    }
+
+    /// Its mission panel says `line`, its line of that number.
+    pub fn say_on_panel(&mut self, number: u16, line: &str) {
+        let said = Line::new(line).and_then(|line| Said::new(number, line)).expect("a line a panel can say");
+        let match_id = self.model.options.as_ref().expect("the static info").match_id;
+        let (report, len) = Report::Panel(said).part(match_id, 0).expect("one part");
+        self.send(id::LEAVE, &report[..len], true);
     }
 
     /// A load receipt (0xE0), reliable; twice with `receipt_copies`.
@@ -1489,6 +1532,15 @@ impl Client {
                     self.sim.events.push(event);
                 }
             }
+            ServerMessage::ProfileInputRelay { player, value, .. } => {
+                let (lane, value) = (Place::new(*player), Value::parse(*value));
+                if let (Some(at), Some(lane), Some(value)) = (taken.time, lane, value) {
+                    // A relay not yet acked comes again.
+                    if !self.sim.mission_values.contains(&(at, lane, value)) {
+                        self.sim.mission_values.push((at, lane, value));
+                    }
+                }
+            }
             ServerMessage::UploadRequest(wanted) => {
                 self.upload_requests += 1;
                 // Silently not answered without an event-horizon world.
@@ -1525,6 +1577,15 @@ impl Client {
     /// The messages taken that `pick` names.
     pub fn got<T>(&self, pick: impl Fn(&ServerMessage) -> Option<T>) -> Vec<T> {
         self.taken.iter().filter_map(pick).collect()
+    }
+
+    /// The lines its mission panel was told, in order.
+    pub fn panel_lines(&self) -> Vec<String> {
+        let lines = self.got(|message| match message {
+            ServerMessage::PanelLines(lines) => Some(lines.lines()),
+            _ => None,
+        });
+        lines.concat()
     }
 
     /// The distinct inputs of `player` relayed to it, in order (a relay

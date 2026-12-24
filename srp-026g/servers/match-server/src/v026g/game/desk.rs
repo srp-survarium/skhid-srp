@@ -9,17 +9,9 @@ use std::time::Instant;
 
 use range_desk::{Build, Commit, Place, Played, State, Value};
 use srp_validate::desk_request::Request;
-use survarium::v026g::match_msgs::tick_byte;
 use survarium::v026g::{animation_registry, shooting_range, weapon_modules::Modules};
 
-use super::{Game, Recipients, Relayed, world_validation};
-
-/// How far past the match clock a commit's first value is for: every game must have its relay
-/// before it plays that tick (a relay that comes 500 ms or more behind a game's clock is moved by
-/// it, `change_input` 0x1FAD1E), and a tick is not final for 250 ms.
-const LEAD_MS: u32 = 300;
-/// A commit's values go one a wire tick: the place's tick takes the newest of a tick.
-const VALUE_MS: u32 = survarium::v026g::match_msgs::TICK_MS;
+use super::{Game, world_validation};
 
 /// A range match's desk as its games will have it.
 pub(super) struct Desk {
@@ -67,24 +59,13 @@ impl Game {
                     vec![Value::Refused]
                 }
             };
-            let first = (self.clock(now) + LEAD_MS).max(desk.free_from).div_ceil(VALUE_MS) * VALUE_MS;
-            let mut time = first;
-            for value in values {
-                // Never on a tick of the place's own profile input: a game keeps one value a place a
-                // tick (0x1FBFC2), and would keep another than the others do.
-                while self.inputs.iter().any(|&(at, of, what)| at == time && of == index && matches!(what, Relayed::Profile { .. })) {
-                    time += VALUE_MS;
-                }
+            for &value in &values {
                 if let Played::Fault(fault) = desk.state.step(place, value) {
                     // The commit was made from this state: a fault is this server's own.
                     panic!("match {id:#x}: the desk's own commit played a fault at place {index}: {fault:?}");
                 }
-                let what = Relayed::Profile { tick: tick_byte(time), value: value.byte() };
-                self.relay_to(index, &what, time, now, Recipients::Everyone);
-                self.inputs.push((time, index, what));
-                time += VALUE_MS;
             }
-            desk.free_from = time;
+            desk.free_from = self.relay_own(index, values.into_iter().map(Value::byte), desk.free_from, now);
         }
         self.desk = Some(desk);
     }

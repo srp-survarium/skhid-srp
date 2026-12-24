@@ -683,7 +683,7 @@ mod tests {
             bots: &[home],
             enemies: &[],
             home,
-            time_left_s: s.view.time_left_s,
+            time_left_s: s.view.time.left_s(),
             numbers: plan_numbers(&s.tuning),
             humans_inside: &[],
         });
@@ -716,7 +716,7 @@ mod tests {
                 bots: &[home; 3],
                 enemies: &[],
                 home,
-                time_left_s: s.view.time_left_s,
+                time_left_s: s.view.time.left_s(),
                 numbers: plan_numbers(&s.tuning),
                 humans_inside,
             })
