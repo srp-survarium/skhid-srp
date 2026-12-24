@@ -579,7 +579,7 @@ impl<'t> Battery<'t> {
             }
         }
         if let Some(user) = self.user() {
-            let index = from.parse(Reader::u8).expect(ENDS);
+            let index = from.parse(|from| from.u8()).expect(ENDS);
             let action = *Action::ALL.get(usize::from(index)).expect("battery: something that is done with one");
             let state = self.state_of(action);
             // SAFETY: as above.

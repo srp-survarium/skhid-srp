@@ -260,7 +260,7 @@ impl<'t> Anomaly<'t> {
             unsafe {
                 let count = world.artefacts_begin().zip(world.artefacts_end()).and_then(|(first, end)| end.index_from(first));
                 artefact.raw.id().write(count.unwrap_or(0) as u8);
-                raw::engine_world_keeps_artefact(Some(world.artefacts()), &Some(artefact.raw));
+                raw::engine_world_keeps_artefact(Some(world.artefacts()), &mut Some(artefact.raw));
                 raw::engine_artefact_joins(Some(artefact.raw), Some(world));
             }
         }
@@ -333,7 +333,7 @@ impl<'t> Anomaly<'t> {
         if let Some(state) = self.state() {
             state.groups().flat_map(Group::on).for_each(|zone| zone.resolve(world));
         }
-        self.containers().for_each(|container| container.usable().resolve(world));
+        self.containers().for_each(|container| container.usable().resolve(world, self.thread));
     }
 }
 
@@ -571,7 +571,8 @@ impl<'t> Group<'t> {
 
 /// An anomaly by the part of it that a world saves.
 fn saved<'t>(saved: Option<raw::AnomalySaved>, thread: &'t Thread) -> Anomaly<'t> {
-    Anomaly { raw: saved.expect("anomaly: which").anomaly(), thread }
+    // SAFETY: the game saves and loads the anomalies of the world it does so with.
+    Anomaly { raw: unsafe { saved.expect("anomaly: which").anomaly() }, thread }
 }
 
 /// It comes into the world with its level,

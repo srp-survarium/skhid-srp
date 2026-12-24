@@ -356,13 +356,13 @@ impl Hearers {
 
     fn zones(self) -> impl Iterator<Item = raw::DamageZone> {
         // SAFETY: a zone leaves the list before it goes; only zones are in one.
-        (0..self.count()).map(move |at| unsafe { self.at(at).subscriber() }.expect("zones: who hears a player").zone())
+        (0..self.count()).map(move |at| unsafe { self.at(at).subscriber().expect("zones: who hears a player").zone() })
     }
 
     fn add(self, zone: raw::DamageZone) {
-        let hearer = Some(zone.hearer());
-        // SAFETY: a live player's; a list without room gets more.
+        // SAFETY: a live player's, and a live zone; a list without room gets more.
         unsafe {
+            let hearer = Some(zone.hearer());
             match self.0.end() {
                 Some(end) if self.0.room() != Some(end) => {
                     end.set_subscriber(hearer);
@@ -403,8 +403,8 @@ pub(super) fn tell(player: raw::Player, thread: &Thread, deed: Deed, amount: f32
 /// # Safety
 /// `shown` is a live thing's.
 unsafe fn playing(shown: raw::GameEffectPtrWrapper) -> Option<raw::GameEffect> {
-    // SAFETY: the caller's.
-    unsafe { shown.cell()?.link() }.map(|link| link.effect())
+    // SAFETY: the caller's; a link is there as long as what knows of it.
+    unsafe { shown.cell()?.link().map(|link| link.effect()) }
 }
 
 /// The points of a curve of a config.

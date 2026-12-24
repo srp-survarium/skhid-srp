@@ -1188,7 +1188,7 @@ impl Sponge<'_> {
     /// A round's start: its cloud ends now, as at its time's end; any other
     /// state stays.
     fn round_start(&self) {
-        for index in Index::all() { self.clear_gas(index, 0); }
+        for index in Index::all() { self.clear_gas(index, false); }
         let step = machine::transition(&self.rules(), self.state(), Event::RoundStart);
         if step.effect == Effect::CloudOff {
             self.cloud_off(step.state);
