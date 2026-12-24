@@ -145,8 +145,8 @@ Never how many enemies are inside, nor who. A lone mode hides it: no lone rule h
 
 ## `ArtefactOnMap`
 
-Catch the Artifact: the artefact on every player's corner minimap and Tab map all match long (`docs/notes/catch-the-battery.md`,
-"Always on the map"): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
+Catch the Artifact, and Artifact Hunt while a round is played and the artefact has appeared: the artefact on every player's corner
+minimap and Tab map (`docs/notes/catch-the-battery.md`, "Always on the map"; `docs/notes/artefact_hunt.md`): where it lies, with the countdown to its next place under the match clock, or the dot of the player who
 carries it, seen or not. The maps show no height. Of the carrier's dot a bot takes the place across and guesses the floor; where the
 artefact lies it takes with its height (a player who knows the map's places reads the floor).
 
@@ -166,6 +166,17 @@ artefact lies it takes with its height (a player who knows the map's places read
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
 - `ArtefactOnMap::Lying` → `plays::grab` (where it goes, whether it gets there before the countdown ends, and by `TakeRule` from where the
   mode's own rule takes it); `MatchView::artefact_carrier` → `plays::evade` (the bot has it itself).
+- `view::HuntShown::of` (`view/hunt.rs`), from the HUD the rule's own crate makes of the world's rule (`game/driven.rs` `world_facts`, the
+  map's `MapMode::artefact_hunt`) → `WorldFacts::hunt` → `MatchView::hunt`, read by `MatchView::artefact` as Catch the Artifact's is.
+
+## `HuntRounds`
+
+Artifact Hunt, for both teams alike: whether a round is played, the time to the next respawn wave beside the match time, "Round restarts
+in", the fade and the countdown with what comes after them, sudden death with its own clock and the living by team in the score bar.
+Never when the artefact will appear, nor where: that is on no screen. A lone mode has no rounds.
+
+- `view::HuntShown::of` → `MatchView::hunt` (`view/rounds.rs`, `RoundShown`): the rule's state stops at the boundary.
+- The rounds won by team → `WorldFacts::points` → `MatchView::standing` (`Standing::Teams`), as the other modes' points.
 
 ## `HeldTimes`
 

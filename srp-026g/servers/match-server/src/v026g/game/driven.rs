@@ -66,7 +66,7 @@ use crate::v026g::bots::side::Side;
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
-use crate::v026g::bots::view::{BatteryState, Clock, WorldFacts};
+use crate::v026g::bots::view::{BatteryState, Clock, HuntMap, HuntShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
@@ -201,6 +201,9 @@ pub(super) struct Walkers {
     /// Catch the Artifact: the rule's parameters of the map (`MapMode::catch_battery`), to show the bots the artefact as the HUD
     /// does ([`world_facts`]); none in other modes.
     catch: Option<&'static survarium::v026g::catch_battery::Params>,
+    /// Artifact Hunt: what the match has of its map (`MapMode::artefact_hunt`), to show the bots its rounds and its artefact as the HUD
+    /// does ([`world_facts`]); none in other modes.
+    hunt: Option<HuntMap>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -390,6 +393,7 @@ impl Walkers {
             }),
             research: formed.played.map().research,
             catch: formed.played.map().catch_battery,
+            hunt: formed.played.map().artefact_hunt.map(HuntMap::of),
             world: None,
             tactics: None,
             absent: false,
@@ -819,6 +823,7 @@ fn world_facts(
     timed_batteries: Option<u32>,
     research: Option<&'static research_rule::Params>,
     catch: Option<&'static survarium::v026g::catch_battery::Params>,
+    hunt: Option<&HuntMap>,
 ) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
@@ -847,6 +852,11 @@ fn world_facts(
         .and_then(|rules| rules.research.as_ref())
         .zip(research)
         .and_then(|(rule, params)| crate::v026g::bots::view::UnitsShown::of(rule, params));
+    // Artifact Hunt: what the HUD shows of the world's rule. Its state goes no further: when the artefact comes is on no screen.
+    let hunt = rules
+        .and_then(|rules| rules.artefact_hunt.as_ref())
+        .zip(hunt)
+        .and_then(|(state, map)| Some((state.rule(map.params)?.hud(map.params, artefact_hunt_rule::Time::from_ms(time)), map)));
     let points = rules.and_then(|rules| {
         rules
             .gather
@@ -855,6 +865,8 @@ fn world_facts(
             .or_else(|| rules.tdm.map(|tdm| tdm.tickets.map(u32::from)))
             // Research: the scores the HUD shows, whole points.
             .or_else(|| research.as_ref().map(|shown| shown.scores.map(u32::from)))
+            // Artifact Hunt: the rounds won.
+            .or_else(|| hunt.as_ref().map(|(hud, _)| hud.score.map(u32::from)))
     });
     let gather = rules.and_then(|rules| rules.gather.as_ref());
     let batteries = gather
@@ -922,6 +934,7 @@ fn world_facts(
             .zip(timed_batteries)
             .and_then(|(timed, total)| crate::v026g::bots::view::BatteryClock::of_rule(timed, total)),
         research,
+        hunt: hunt.map(|(hud, map)| HuntShown::of(&hud, map, time)),
         lone: rules.and_then(|rules| crate::v026g::bots::view::LoneShown::of(rules, catch)),
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
@@ -1376,7 +1389,7 @@ impl Game {
                 snapshot.time
             );
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research, walkers.catch));
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries, walkers.research, walkers.catch, walkers.hunt.as_ref()));
         log_notes(id, notes);
         walkers
             .bots
@@ -1914,11 +1927,9 @@ mod tests {
         assert!(Walkers::new(&bad, &settings).is_none(), "team 9 is no side of a match of two teams");
     }
 
-    /// The world's who-killed-whom table reaches the bots as the games wrote it; a world without one says so.
-    #[test]
-    fn the_worlds_table_of_kills_reaches_the_bots() {
-        use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Sections, Statistics};
-        let sections = Sections {
+    /// The sections of a world nobody is in.
+    fn no_sections() -> survarium::v026g::match_msgs::snapshot::Sections<'static> {
+        survarium::v026g::match_msgs::snapshot::Sections {
             active_clients_mask: 0,
             players: &[],
             bullets: &[],
@@ -1927,7 +1938,60 @@ mod tests {
             physics: &[],
             rules: &[],
             effects: &[],
+        }
+    }
+
+    /// A world of Artifact Hunt gives the bots what its rule's own HUD shows at its time, and the rounds won as the points; the same
+    /// world on a map without the mode's numbers gives neither.
+    #[test]
+    fn a_worlds_hunt_reaches_the_bots_as_its_hud() {
+        use crate::v026g::bots::view::RoundShown;
+        use artefact_hunt_rule::{Event, Place, Position, Rule, Team, Time};
+        use survarium::v026g::match_msgs::snapshot::{ArtefactHunt, Rules, Timelimit};
+        let params = HuntShown::rule_for_test();
+        let (start, by) = (Time::from_ms(5_000), Place::new(0).expect("a place"));
+        let mut rule = Rule::new(1);
+        let mut step = |event| rule = rule.step(params, event).0;
+        step(Event::Entered { place: by, team: Team::Zero, now: Time::from_ms(0) });
+        step(Event::Start { now: start });
+        // The wait is 70 s at the longest.
+        let now = Time::from_ms(76_000);
+        step(Event::Tick { now });
+        step(Event::Take { place: by, now });
+        step(Event::Deliver { place: by, now, ground: Position::from_metres([0.0; 3]).expect("on the map") });
+        assert_eq!(rule.score(), [1, 0]);
+        let rules = Rules {
+            timelimit: Timelimit { start: Some(5_000), current: 76_000, players_mask: 1, state: 2 },
+            respawn: None,
+            gather: None,
+            tdm: None,
+            research: None,
+            free_for_all: None,
+            freeze_tag: None,
+            artefact_hunt: Some(ArtefactHunt::of(&rule)),
+            catch_the_battery: None,
+            arms_race: None,
+            kills_deaths: Vec::new(),
+            team_respawn: [true, true],
         };
+        let checked = world_validation::Checked::default();
+        let facts = |hunt| {
+            let decoded = Decoded { sections: no_sections(), statistics: None, rules: Some(rules.clone()) };
+            world_facts(76_500, &decoded, &checked, None, None, None, hunt)
+        };
+        let map = HuntMap::of(params);
+        let shown = HuntShown::of(&rule.hud(params, Time::from_ms(76_500)), &map, 76_500);
+        assert!(matches!(shown.round, RoundShown::Restart(_)), "{shown:?}");
+        let (with, without) = (facts(Some(&map)), facts(None));
+        assert_eq!((with.hunt, with.points), (Some(shown), Some([1, 0])));
+        assert_eq!((without.hunt, without.points), (None, None));
+    }
+
+    /// The world's who-killed-whom table reaches the bots as the games wrote it; a world without one says so.
+    #[test]
+    fn the_worlds_table_of_kills_reaches_the_bots() {
+        use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Statistics};
+        let sections = no_sections();
         let checked = world_validation::Checked::default();
         let place = |place| srp_validate::Place::new(place).expect("a place of the match");
         let mut table = srp_validate::world::death_block::Table::NONE;
@@ -1935,7 +1999,7 @@ mod tests {
         for deaths in [Some(table.places()[..3].to_vec()), None] {
             let players = vec![PlayerStatistics::default(); 3];
             let statistics = Some(Statistics { players, deaths: deaths.clone(), ..Statistics::default() });
-            let facts = world_facts(1_000, &Decoded { sections, statistics, rules: None }, &checked, None, None, None);
+            let facts = world_facts(1_000, &Decoded { sections, statistics, rules: None }, &checked, None, None, None, None);
             assert_eq!((facts.kills, facts.stats.len()), (deaths, 3));
         }
     }

@@ -29,6 +29,7 @@
 
 mod artefact;
 mod carriers;
+mod hunt;
 mod kill_feed;
 mod lone;
 mod moment;
@@ -58,6 +59,7 @@ use crate::v026g::drive::key;
 
 pub(crate) use artefact::{ArtefactOnMap, PutRule, TakeRule};
 use carriers::{Carry, UsePress};
+pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use moment::{
@@ -65,7 +67,7 @@ pub(crate) use moment::{
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
-pub(crate) use rounds::{PlayNow, play_now};
+pub(crate) use rounds::{PlayNow, RestartShown, RestartStep, RoundClock, RoundShown, Then, play_now};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -104,7 +106,7 @@ pub(crate) struct WorldFacts {
     /// By victim, its deaths by the hand that dealt them, over the match (exe patch 165's table); `None`: the world has no such
     /// table. [`KillFeed`] reads the kills since the last world out of it.
     pub(crate) kills: Option<Vec<PlaceDeaths>>,
-    /// By team, as the world keeps them: the batteries home, the tickets, Research's points. The tracker reads them and
+    /// By team, as the world keeps them: the batteries home, the tickets, Research's points, the rounds won. The tracker reads them and
     /// [`Self::can_respawn`] into the view's [`Standing`].
     pub(crate) points: Option<[u32; 2]>,
     /// By battery number.
@@ -122,6 +124,8 @@ pub(crate) struct WorldFacts {
     pub(crate) battery_clock: Option<BatteryClock>,
     /// Research: what the HUD shows of the units ([`UnitsShown`]); `None` outside Research.
     pub(crate) research: Option<UnitsShown>,
+    /// Artifact Hunt: its rounds and its artefact as the screen shows them; `None` in another mode, or the world did not say.
+    pub(crate) hunt: Option<HuntShown>,
     /// What the HUD shows of a lone rule besides the kills; `None`: nothing, a match of two teams, or the world did not say.
     pub(crate) lone: Option<LoneShown>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
@@ -301,6 +305,7 @@ pub(super) struct Tracker {
     standing: Standing,
     battery_clock: Option<BatteryClock>,
     research: Option<UnitsShown>,
+    hunt: Option<HuntShown>,
     stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
@@ -400,6 +405,7 @@ impl Tracker {
             standing: Standing::start(&rules, sides.len()),
             battery_clock: None,
             research: None,
+            hunt: None,
             stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),
@@ -1274,6 +1280,9 @@ impl Tracker {
         if let Some(research) = &facts.research {
             self.research = Some(research.clone());
         }
+        if facts.hunt.is_some() {
+            self.hunt = facts.hunt;
+        }
         if let Some(respawns) = &facts.respawns {
             self.respawn_at.iter_mut().for_each(|at| *at = None);
             for &(place, at) in respawns {
@@ -1547,6 +1556,7 @@ impl Tracker {
             world_time: self.world_time,
             battery_clock: self.battery_clock,
             research: self.research.clone(),
+            hunt: self.hunt,
             stations_in_play: self.stations_in_play,
             grenades: self.grenades.clone(),
             smoke: Clouds::new(self.clouds.clone()),
