@@ -228,7 +228,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Ask
         | StepKind::Together
         | StepKind::OnTimeout
-        | StepKind::Pressure => {
+        | StepKind::Pressure
+        | StepKind::Treat => {
             reader.not_yet(line);
             return None;
         }
