@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Relation};
-use crate::{Company, DeadEnd, Name, Span, Who};
+use crate::{Company, DeadEnd, Metres, Name, Span, Who};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
@@ -166,6 +166,11 @@ pub struct Patrol {
     pub formation: Option<Formation>,
     /// In metres.
     pub gap: Option<Span>,
+}
+
+impl Patrol {
+    /// Up to this distance the one of a pair misses the other once he is gone.
+    pub const PAIR_APART: Metres = Metres(10.0);
 }
 
 impl Asks for Cast {
