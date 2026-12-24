@@ -10,6 +10,8 @@ use crate::{Degrees, Metres, Name, Span};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Map {
+    /// The game's map project in which its points were measured and its missions are played.
+    pub project: String,
     pub points: BTreeMap<Name, Point>,
     /// The points at which players come back.
     pub respawn_groups: BTreeMap<Name, Vec<Name>>,
@@ -32,6 +34,7 @@ pub struct Position {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Point {
     pub position: Position,
+    /// As a compass: 0 looks north and 90 east. None: north.
     pub yaw: Option<Degrees>,
     /// A body may appear here.
     pub entry: Option<Entry>,

@@ -31,7 +31,7 @@ pub use names::{Kind, NotDrawn};
 pub use saved::Unloadable;
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Played, Speaker, Spot, Whereabouts, Who};
-pub use units::{Degrees, Metres, Seconds, Span};
+pub use units::{Degrees, MOST_DIGITS, Metres, Seconds, Span};
 
 use std::collections::BTreeMap;
 
