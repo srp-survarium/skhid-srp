@@ -72,7 +72,7 @@ impl Shown {
         let viewer = ui.game_world(thread)?.network_client()?.player(u32::from(ui.viewed_place()?.get()))?;
         let eye = viewer.camera_eye()?;
         let [x, y] = ui.on_screen(foot)?;
-        Some(Shown { pixel: [nearest(x), nearest(y)], metres: distance(eye, foot), aims: viewer.aims() })
+        Some(Shown { pixel: [nearest(x), nearest(y)], metres: distance(eye, foot), aims: viewer.aims_through_the_eyes() })
     }
 
     fn values(self) -> [f64; 4] {
@@ -94,7 +94,7 @@ fn distance(from: [f32; 3], to: [f32; 3]) -> u32 {
 #[derive(Clone, Copy)]
 struct State {
     pin: Pin,
-    /// What was told last, and to which movie: a new match has a new one.
+    /// What was told last, and to which movie.
     told: Option<(usize, Option<Shown>)>,
 }
 

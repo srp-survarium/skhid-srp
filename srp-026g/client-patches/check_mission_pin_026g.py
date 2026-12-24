@@ -52,7 +52,7 @@ class Run(frame.Run):
         self.word(hide.HUD + 0x18, WORLD)
         self.word(WORLD + 0x9C, GAME)
         rows = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
-        emu.mem_write(WORLD + 0xC, struct.pack("<16f", *rows, *(-at for at in EYE), 1))     # the view: the eye undone
+        emu.mem_write(WORLD + 0xC, struct.pack("<16f", *rows, *EYE, 1))                     # where the camera stands
         emu.mem_write(HANDLER + 0x48, struct.pack("<16f", *rows, *EYE, 1))                  # the camera's own place
         near, far = 0.1, 1000.0
         emu.mem_write(WORLD + 0x4C, struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, far / (far - near), 1,
@@ -126,6 +126,10 @@ class Run(frame.Run):
     def aims(self, aims):
         self.emu.mem_write(GUN + 0x5E8, bytes([aims]))
 
+    def camera_mode(self, mode):
+        """The camera on the viewed player: 0 through its eyes, 3 around it."""
+        self.word(HANDLER + 0x358, mode)
+
 
 def main():
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
@@ -160,6 +164,13 @@ def main():
     frame_tells("the player aims", pin(500, 500, 10, 1))
     patched.aims(0)
     frame_tells("he aims no more", pin(500, 500, 10, 0))
+    patched.aims(1)
+    patched.camera_mode(3)
+    frame_tells("he aims, seen from outside", [])
+    patched.camera_mode(0)
+    frame_tells("seen through his eyes again", pin(500, 500, 10, 1))
+    patched.aims(0)
+    frame_tells("he aims no more", pin(500, 500, 10, 0))
     say("a person's place", 3)
     patched.stands(PERSON, 5.0, -2.0, 10.0)
     frame_tells("he stands 5 m to the right, 11.2 m away", pin(750, 500, 11, 0))
@@ -173,7 +184,7 @@ def main():
     say("a point again", *from_eye(0.0, -2.0, 20.0))
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
-    frame_tells("another match's icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
+    frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
     say("the goal is gone")
     frame_tells("no pin any more", pin(movie=other), other)
     frame_tells("the next frame", [], other)
