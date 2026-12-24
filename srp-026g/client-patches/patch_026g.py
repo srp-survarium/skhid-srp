@@ -975,15 +975,6 @@ def revision_site(revision):
 
 REVISION_SITE = revision_site(REVISION)
 
-# gather_victory_items_rule_core's container event handler 0x313A50:
-# `cmp dword [ecx+15Ch],-1` / `jnz 313B3Bh` (an event after the completion
-# is not counted) -> the jnz becomes nops;
-GATHER_EVENTS = (0x313A62, bytes.fromhex("0f85d3000000"), b"\x90" * 6)
-# `mov [ecx+15Ch],edx` / `mov byte [ecx+160h],0` / `ret 0Ch` (at the
-# completion no container can be used any more) -> the mov byte becomes nops.
-GATHER_LOCK = (0x313B34, bytes.fromhex("c6816001000000"), b"\x90" * 7)
-GATHER = (GATHER_EVENTS, GATHER_LOCK)
-
 # camouflage_decal_texture_type_baker_cook::check_loaded_baked_texture
 # 0x131B40 (`ret 0Ch`: the baker, the loaded resource, the path) looks the
 # path up in the baker's list (baker+230h begin, +234h end; 124h a record:
@@ -4073,9 +4064,9 @@ BUILT_ARENA = [None]
 Applied = collections.namedtuple("Applied", "owner kind va at new")
 APPLIED = []
 # Install tables that hold other named tables' rows: a write in both is the
-# aggregate's (one patch's whole install set) - GATHER is the gather events
-# and the gather lock, the late join's hooks and patches its many parts.
-INSTANCE_AGGREGATES = ("GATHER", "LATE_JOIN_HOOKS", "LATE_JOIN_PATCHES", "FOV_PATCHES", "FORWARD_SCROLL_HOOKS")
+# aggregate's (one patch's whole install set), as the late join's hooks and
+# patches of its many parts.
+INSTANCE_AGGREGATES = ("LATE_JOIN_HOOKS", "LATE_JOIN_PATCHES", "FOV_PATCHES", "FORWARD_SCROLL_HOOKS")
 _INSTANCE_INDEX = {}
 _BUILDING = [False]                # inside build(): apply() records
 
@@ -4588,9 +4579,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         patch(data, va, expected, hook)
         rewritten.append((va, va + len(expected)))
         cave += stub + server.encode("ascii") + b"\0"
-    for site in GATHER:
-        patch(data, *site)
-        rewritten.append((site[0], site[0] + len(site[1])))
     patch(data, *MOUNT_NO_ROOT)
     rewritten.append((MOUNT_NO_ROOT[0], MOUNT_NO_ROOT[0] + len(MOUNT_NO_ROOT[1])))
     # Not in `rewritten`: the relocation of this address must stay active.

@@ -1067,7 +1067,8 @@ original bytes first, so another build or an already patched file is refused.
 
 - **Where:** two instructions of the rule's container event handler
   (0x313A50) become `nop`s: `jnz 313B3Bh` at 0x313A62 (6 bytes) and
-  `mov byte [ecx+160h],0` at 0x313B34 (7 bytes).
+  `mov byte [ecx+160h],0` at 0x313B34 (7 bytes). Since patch 508 the rule is
+  Rust (`batteries`) and does neither, with no byte patched.
 - **Why:** when a team's count reaches the number of batteries, the rule
   stores its completion time and clears a byte that every container asks
   before it lets anybody use it; from then on it counts no event. Neither

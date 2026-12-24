@@ -3469,3 +3469,54 @@ survarium::rule_time_arguments	time	0x4	u32	by ESP at a rule's on_match_ready an
 survarium::rule_board_arguments	blackboard	0x4	ptr<survarium::blackboard>	by ESP at a rule's set_blackboard 0x267820: the match's
 survarium::time_step_arguments	rule	0x4	ptr<survarium::timelimit_rule_core>	by ESP at timelimit_rule_core::logic_tick 0x318100: the rule
 survarium::time_step_arguments	time	0x8	u32	the step's time
+survarium::gather_victory_items_rule_core	chosen	0x120	obj<survarium::battery_spawner_vector>	the spawners its batteries get, the first the first (select_spawners 0x313B4C, on_match_ready 0x314020)
+survarium::gather_victory_items_rule_core	containers_begin	0x130	ptr<survarium::victory_container_slot>	the two containers, a vector of pointers (serialize 0x313DA1)
+survarium::gather_victory_items_rule_core	containers_end	0x134	ptr<survarium::victory_container_slot>	the vector's end (0x313DA7)
+survarium::gather_victory_items_rule_core	random	0x140	u32	m_spawner_random's state (serialize 0x313CBB; the constructor's from the options, 0x3139E5)
+survarium::gather_victory_items_rule_core	stored	0x144	u8	m_team_points: the batteries in each team's container (on_event 0x313A74)
+survarium::gather_victory_items_rule_core	spawners	0x148	obj<survarium::battery_spawner_vector>	the map's spawners for its batteries (select_spawners 0x313B46)
+survarium::gather_victory_items_rule_core	core	0x158	ptr<survarium::core_world>	its world core (set_game_world_core 0x313F5D)
+survarium::gather_victory_items_rule_core	end	0x15C	u32	when the match ends, -1 not yet (on_event 0x313B2E, rule_completed 0x314230); in no world
+survarium::battery_spawner_vector	begin	0x0	ptr<survarium::battery_spawner_slot>	a vector of spawner pointers: its first (0x313C82)
+survarium::battery_spawner_vector	end	0x4	ptr<survarium::battery_spawner_slot>	its end (0x313C73)
+survarium::battery_spawner_slot	spawner	0x0	ptr<survarium::battery_spawner>	a spawner of the vector
+survarium::battery_spawner_slot	size	0x4	size	a pointer
+survarium::battery_spawner	transform	0x18	f32	where a battery lies, a row-major 4x4 (on_match_ready 0x314033)
+survarium::battery_spawner	priority	0x58	u32	the spawners of a higher one are chosen first (0x313B9D)
+survarium::battery_spawner	area	0x5C	u32	which of the map's five areas it is in (0x3151B5)
+survarium::battery_spawner	taken	0x60	u8	1 once it is chosen for a battery (0x3151F7)
+survarium::victory_container_slot	container	0x0	ptr<survarium::victory_items_container_core>	a container of the rule's vector
+survarium::victory_container_slot	size	0x4	size	a pointer
+survarium::victory_items_container_core	usable	0x0	obj<survarium::usable_object>	itself as its usable object (on_match_ready 0x31405D)
+survarium::victory_items_container_core	team	0x158	u32	whose it is (fill_match_hud_state 0x314102)
+survarium::victory_items_container_core	physics	0x15C	ptr<vostok::physics::bullet_physics_world>	the world it is put into (on_match_ready 0x314056)
+survarium::victory_item_core	core	0x4	ptr<survarium::core_world>	its world core (set_game_world_core 0x313F95)
+survarium::victory_item_core	id	0xC	u8	its place in the core's active objects (0x313F9D)
+survarium::victory_item_core	shown_to	0x1A4	u32	the teams whose hud shows it while it lies, bit 0 the first's (fill_match_hud_state 0x3141C0)
+survarium::victory_item_core	order	0x2C0	u32	its number among all that joined the match (0x313FA8)
+survarium::match_time_vi_spawn_rule_core	batteries	0x0	obj<survarium::gather_victory_items_rule_core>	what it has of its base (its constructor 0x3147B0)
+survarium::match_time_vi_spawn_rule_core	started_at	0x168	u32	m_match_start_time_ms (serialize 0x314B05)
+survarium::match_time_vi_spawn_rule_core	next	0x16C	u32	m_next_spawn_time_ms (0x314B22)
+survarium::match_time_vi_spawn_rule_core	out	0x170	u32	m_available_victory_items_count: the batteries that have appeared (0x314A31)
+survarium::match_time_vi_spawn_rule_core	every	0x174	u32	m_victory_items_spawn_time_ms (0x314B3F)
+survarium::match_time_vi_spawn_rule_core	variation	0x178	u32	m_victory_items_spawn_variation_ms (0x314B5C)
+survarium::match_time_vi_spawn_rule_core	started	0x17C	u8	m_match_started (0x314B79)
+survarium::match_time_vi_spawn_rule_core	positions	0x180	f32	the positions of the areas in use, 3 f32 each (on_match_ready 0x3159C9)
+survarium::match_time_vi_spawn_rule_core	positions_count	0x1BC	u8	how many (0x3159D7)
+survarium::match_time_vi_spawn_rule_core	tick	0x1C4	obj<survarium::tick_delegate>	its delegate in the core's first tick list (set_game_world_core 0x314CFA)
+survarium::match_time_vi_spawn_rule_core	areas	0x1DC	u8	which of the map's five areas are in use (select_spawn_points 0x31541C)
+survarium::match_hud_state	container_0	0x13C	f32	the first team's container's position, 3 f32 (gather 0x314120)
+survarium::match_hud_state	container_1	0x148	f32	the second team's (0x31414C)
+survarium::match_hud_state	batteries	0x154	f32	the positions of the batteries it shows, 3 f32 each, room for ten (0x3141F2)
+survarium::match_hud_state	batteries_count	0x1CC	u8	how many (0x314212)
+survarium::match_hud_state	areas	0x1D0	f32	the positions of the areas batteries appear in, 3 f32 each, room for five (vi_spawn 0x315FA4)
+survarium::match_hud_state	areas_count	0x20C	u8	how many (0x315FC7)
+survarium::core_world	object_list	0x18B4C	obj<survarium::object_vector>	the active objects, a buffer_vector (gather 0x313F73)
+survarium::object_vector	begin	0x0	ptr<survarium::inventory_slot>	its first
+survarium::object_vector	end	0x4	ptr<survarium::inventory_slot>	its end
+survarium::battery_moved_event	team	0x0	u32	whose container has another battery (gather on_event 0x313A72)
+survarium::battery_moved_event	taken_out	0x4	u32	0 put in, else taken out (0x313A6C)
+survarium::rule_event_arguments	moved	0x8	ptr<survarium::battery_moved_event>	event 2's: a battery put into a container or taken out of it
+survarium::rule_load_arguments	context	0x8	u32	a word the rule hands on to each battery's deserialize (0x313E46)
+survarium::rule_count_arguments	count	0x4	u32	by ESP at a rule's select_spawners: how many to choose
+survarium::rule_animations_arguments	registry	0x4	ptr<u8>	by ESP at a rule's slot +28h: who is told of the animations

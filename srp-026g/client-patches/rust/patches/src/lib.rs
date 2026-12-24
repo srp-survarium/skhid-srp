@@ -381,6 +381,7 @@ pub mod stamina;
 pub mod match_statistics;
 pub mod respawn_rule;
 pub mod match_rules;
+pub mod batteries;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

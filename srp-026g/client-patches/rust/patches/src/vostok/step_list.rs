@@ -7,10 +7,24 @@ use crate::raw;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub(super) enum StepList {
-    /// The places, and who comes back.
+    /// The places, who comes back, and the batteries that appear.
     Players,
     /// The rules of a match's time and score.
     Rules,
+}
+
+/// The number of who joins the match next: it is asked after those of a lower one.
+///
+/// # Safety
+/// `core` is live, on the match's thread.
+pub(super) unsafe fn next_order(core: raw::CoreWorld) -> u32 {
+    // SAFETY: the caller's; the count is the core's.
+    unsafe {
+        let joined = core.tick_counter().expect("step list: the core's count").value();
+        let order = read(joined);
+        joined.write(order.wrapping_add(1));
+        order
+    }
 }
 
 /// `asked` joins the list, the last of it.
@@ -24,9 +38,7 @@ pub(super) unsafe fn join(core: raw::CoreWorld, which: StepList, asked: raw::Tic
             StepList::Players => core.place_ticks(),
             StepList::Rules => core.logic_ticks(),
         };
-        let joined = core.tick_counter().expect("step list: the core's count").value();
-        asked.order().write(read(joined));
-        joined.write(read(joined).wrapping_add(1));
+        asked.order().write(next_order(core));
         asked.list().write(which as u8);
         list.count().write(read(list.count()).wrapping_add(1));
         asked.set_previous(list.tail());

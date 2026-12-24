@@ -687,3 +687,13 @@ engine_sensor_remove	0x308170	ESP+4:sensor	void engine_sensor_remove(void *senso
 engine_rules_on_event	0x2d1ea0	EDI:core ESP+4:event ESP+8:data	void engine_rules_on_event(struct core_world *core, unsigned int event, const struct kill_event *data)	thunk	
 engine_play_start_effect	0x2d37c0	ESP+4:core ESP+8:time	void engine_play_start_effect(struct core_world *core, unsigned int time)	stdcall	
 engine_log_message	0x111ed0	ESP+4:sink ESP+8:context ESP+12:template ESP+16:file ESP+20:line ESP+24:caller ESP+28:channel ESP+32:level ESP+36:format ESP+40:first ESP+44:second	void engine_log_message(const struct log_function *sink, unsigned int context, const struct log_helper *template_helper, const char *file, unsigned int line, const char *caller, const char *channel, unsigned int level, const char *format, unsigned int first, unsigned int second)	cdecl	
+engine_battery_register_animations	survarium::active_object+0x20	ECX:battery ESP+4:registry	void engine_battery_register_animations(struct victory_item_core *battery, void *registry)	virtual	
+engine_battery_transform	survarium::victory_item_core+0x24	ECX:battery ESP+4:matrix	void engine_battery_transform(struct victory_item_core *battery, float *matrix)	virtual	
+engine_battery_appeared	survarium::match_time_vi_spawn_rule_core+0x54	ECX:rule	void engine_battery_appeared(struct match_time_vi_spawn_rule_core *rule)	virtual	
+engine_container_save	0x31ce40	ESP+4:container EAX:writer	void engine_container_save(struct victory_items_container_core *container, struct buffer_writer *writer)	thunk	
+engine_container_load	0x31cee0	ESP+4:container EAX:reader	void engine_container_load(struct victory_items_container_core *container, struct buffer_reader *reader)	thunk	
+engine_usable_insert	0x2f8300	ESP+4:usable ESP+8:physics	void engine_usable_insert(struct usable_object *usable, struct bullet_physics_world *physics)	stdcall	
+engine_usable_remove	0x2f83c0	ESP+4:usable	void engine_usable_remove(struct usable_object *usable)	stdcall	
+engine_spawners_copy	0x3143d0	ESI:to ESP+4:from	void engine_spawners_copy(struct battery_spawner_vector *to, const struct battery_spawner_vector *from)	thunk	
+engine_spawners_resize	0x2f3100	EAX:vector EDX:count ESP+4:value	void engine_spawners_resize(struct battery_spawner_vector *vector, unsigned int count, struct battery_spawner *const *value)	thunk	
+engine_objects_push	0x2d4540	ESI:vector ESP+4:object	void engine_objects_push(struct object_vector *vector, struct inventory_slot *object)	thunk	

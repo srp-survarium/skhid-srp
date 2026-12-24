@@ -3171,9 +3171,9 @@ va	name	location	role	basis
 0x002f8280	survarium::usable_object::resolve_links	ECX	link_resolver_receiver	inferred
 0x002f8280	survarium::usable_object::resolve_links	stack+4	resolver	inferred
 0x002f8280	survarium::usable_object::resolve_links	stack+8	by_value_config_address	inferred
-0x002f8300	survarium::usable_object::insert	stack+4	usable_receiver	inferred
-0x002f8300	survarium::usable_object::insert	stack+8	physics_world	inferred
-0x002f83c0	survarium::usable_object::remove	stack+4	usable_receiver	inferred
+0x002f8300	survarium::usable_object::insert	entry ESP+4	the usable object (0x2F8302)	observed
+0x002f8300	survarium::usable_object::insert	entry ESP+8	the physics world its geometries go into (0x2F8331)	observed
+0x002f83c0	survarium::usable_object::remove	entry ESP+4	the usable object (0x2F83C1)	observed
 0x002f8440	survarium::usable_object::get_transform	ECX	usable_receiver	inferred
 0x002f8440	survarium::usable_object::get_transform	stack+4	output_transform	inferred
 0x002f8460	survarium::usable_object::serialize_usable_object	EAX	usable_receiver	inferred
@@ -3416,9 +3416,9 @@ va	name	location	role	basis
 0x0031cdb0	survarium::victory_items_container_core::put_item	stack+4	item	inferred
 0x0031cdf0	survarium::victory_items_container_core::take_item	stack+4	container	inferred
 0x0031cdf0	survarium::victory_items_container_core::take_item	stack+8	item_pointer_address	inferred
-0x0031ce40	survarium::victory_items_container_core::serialize	stack+4	victory_container	inferred
+0x0031ce40	survarium::victory_items_container_core::serialize	entry ESP+4	the container (0x31CE41)	observed
 0x0031ce40	survarium::victory_items_container_core::serialize	EAX	writer	inferred
-0x0031cee0	survarium::victory_items_container_core::deserialize	stack+4	victory_container	inferred
+0x0031cee0	survarium::victory_items_container_core::deserialize	entry ESP+4	the container	observed
 0x0031cee0	survarium::victory_items_container_core::deserialize	EAX	reader	inferred
 0x0031da30	survarium::breath_vibration_calculator::serialize	ECX	breath_calculator	inferred
 0x0031da30	survarium::breath_vibration_calculator::serialize	EAX	writer	inferred
@@ -7170,7 +7170,7 @@ va	name	location	role	basis
 0x003165d0	survarium::tdm_rule_core::on_player_left_match	entry ESP+8	the time	observed
 0x00267810	survarium::tdm_rule::set_game_world_core [descriptive]	ECX	the rule	observed
 0x00267810	survarium::tdm_rule::set_game_world_core [descriptive]	entry ESP+4	the world core	observed
-0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	ECX	the match_time_vi_spawn_rule (its +1E8h the game, whose +214h the game_world_ui)	observed
+0x002677f0	survarium::match_time_vi_spawn_rule::on_victory_item_spawned [descriptive]	ECX	the rule, a match_time_vi_spawn_rule (its +1E8h the game, whose +214h the game_world_ui)	observed
 0x00267820	survarium::tdm_rule::set_blackboard [descriptive]	ECX	the rule	observed
 0x00267820	survarium::tdm_rule::set_blackboard [descriptive]	entry ESP+4	the blackboard (core+188B0h, 0x2D58F0)	observed
 0x00316340	survarium::tdm_rule_core::serialize	ECX	the rule	observed
@@ -9071,3 +9071,16 @@ va	name	location	role	basis
 0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	entry ESP+4	the place	observed
 0x002d37c0	survarium::game_world_core::play_start_effect [descriptive]	entry ESP+4	the world core	observed
 0x002d37c0	survarium::game_world_core::play_start_effect [descriptive]	entry ESP+8	the time the effect is played from	observed
+0x003143d0	stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]	ESI	the vector copied to	observed
+0x003143d0	stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]	entry ESP+4	the vector it is copied from	observed
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	EAX	the vector	observed
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	EDX	the count it is to have	observed
+0x002f3100	stlp_std::vector<void *>::resize [descriptive]	entry ESP+4	the value of the new ones: a pointer to it	observed
+0x003018e0	survarium::victory_item_core::register_animations [descriptive]	ECX	the battery	observed
+0x003018e0	survarium::victory_item_core::register_animations [descriptive]	entry ESP+4	the registry its clips are told to (0x313FEE)	observed
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	ECX	the rule	observed
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	entry ESP+4	the reader	observed
+0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	entry ESP+8	a word passed on to each battery's deserialize	observed
+0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	ECX	the rule	observed
+0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	entry ESP+4	the core	observed
+0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed

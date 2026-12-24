@@ -186,6 +186,7 @@ mod roster;
 mod world_load;
 mod ui;
 pub mod match_rules;
+pub mod batteries;
 
 /// The generated hook glue (link_026g.py from the patches' TOML): each
 /// hook's `extern "C"` shim and its `Original`. Inside `vostok` so it reaches

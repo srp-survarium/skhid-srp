@@ -81,20 +81,20 @@ pub(super) unsafe fn respawn_time(core: raw::CoreWorld, place: u8) -> Option<u32
 pub(super) const NO_TIME: u32 = u32::MAX;
 
 /// Up to `N` things, in order.
-struct List<T, const N: usize> {
-    items: [Option<T>; N],
-    count: usize,
+pub(super) struct List<T, const N: usize> {
+    pub(super) items: [Option<T>; N],
+    pub(super) count: usize,
 }
 
 impl<T: Copy, const N: usize> List<T, N> {
-    const NONE: Self = Self { items: [None; N], count: 0 };
+    pub(super) const NONE: Self = Self { items: [None; N], count: 0 };
 
-    fn add(&mut self, item: T) {
-        *self.items.get_mut(self.count).expect("respawn: too many") = Some(item);
+    pub(super) fn add(&mut self, item: T) {
+        *self.items.get_mut(self.count).expect("a list of the match: too many") = Some(item);
         self.count += 1;
     }
 
-    fn iter(&self) -> impl Iterator<Item = T> + '_ {
+    pub(super) fn iter(&self) -> impl Iterator<Item = T> + '_ {
         self.items[..self.count].iter().flatten().copied()
     }
 }

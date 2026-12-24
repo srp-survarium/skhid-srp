@@ -3379,3 +3379,9 @@ va	status	ref_021d	name
 0x00316a30	observed		survarium::player_respawn_rule_base::set_game_world_core
 0x00316aa0	observed		survarium::player_respawn_rule_base::on_event
 0x00316be0	observed		survarium::player_respawn_rule_base::on_player_left_match
+0x00314b90	observed		survarium::match_time_vi_spawn_rule_core::deserialize
+0x00314cd0	observed		survarium::match_time_vi_spawn_rule_core::set_game_world_core
+0x003143d0	observed		stlp_std::vector<survarium::victory_item_spawner_core *>::operator= [descriptive]
+0x002f3100	observed		stlp_std::vector<void *>::resize [descriptive]
+0x00314290	observed		stlp_std::sort<survarium::victory_item_spawner_core **> [descriptive]
+0x00314250	observed		stlp_std::vector<survarium::victory_item_spawner_core *>::erase(first, last) [descriptive]

@@ -2,6 +2,7 @@
 //! and the world. Every game of a match computes the same, to the bit. Nothing here knows the game's memory: the client's
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
+//! - [`batteries`]: the batteries two teams carry to their containers;
 //! - [`kills`]: whose kill a death is;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`order`]: the shuffle and the sort a match goes by;
@@ -15,6 +16,7 @@
 #![forbid(unsafe_code)]
 #![feature(core_float_math)]
 
+pub mod batteries;
 pub mod kills;
 pub mod modifiers;
 pub mod order;
