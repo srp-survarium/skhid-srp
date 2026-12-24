@@ -128,7 +128,7 @@ fn says(steps: &str) -> Show {
     show
 }
 
-/// The kept lines have one of each kind that the server writes. The movie's own check reads them, too.
+/// The kept lines have one of each kind that the server writes.
 #[test]
 fn a_whole_mission_is_shown() {
     let mut show = Show::of(meadow::whole());
@@ -159,6 +159,21 @@ fn a_panel_is_told_nothing_before_it_has_said_its_language() {
     }
     show.hears(3, "L uk");
     assert!(show.lines().contains("Find the baker."));
+}
+
+#[test]
+fn whoever_comes_into_a_place_that_was_left_says_his_language_first() {
+    let mut show = says("say baker \"Mind the rope.\"");
+    show.hears(4, "L en");
+    show.lines();
+    show.teller.leaves(3);
+    show.after(|play| play.enter(2, "bank"));
+    assert_eq!(
+        show.lines(),
+        "  2.0 to 4: S 2 loner r|Villager|Mind the rope.\n"
+    );
+    show.hears(3, "L uk");
+    assert!(show.lines().contains("G 0 - -|"));
 }
 
 #[test]
