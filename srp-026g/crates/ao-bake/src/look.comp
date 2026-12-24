@@ -20,7 +20,7 @@ layout(constant_id = 0) const uint WORK = LOOK;
 
 struct Point { vec3 at; float skip; vec3 normal; uint way; vec3 face; uint model; };
 struct View {
-    float open; float light; vec3 colour; vec3 lit; vec3 blocked; vec3 shine; float near; uint met; uint inside; uint eyes;
+    float open; float light; vec3 colour; vec3 lit; vec3 blocked; vec3 shine; float sky; float near; uint met; uint inside; uint eyes;
 };
 struct Way { uint first; uint count; float over; float full; float reach; uint eyes; uint bounces; uint lamps; };
 struct Map { uint first; uint width; uint height; };
@@ -603,6 +603,7 @@ Part look(mat3 turn, uint first, uint step) {
     view.lit = vec3(0.0);
     view.blocked = vec3(0.0);
     view.shine = vec3(0.0);
+    view.sky = 0.0;
     view.near = way.reach;
     view.met = view.inside = view.eyes = 0;
     float asked = 0.0;
@@ -623,7 +624,7 @@ Part look(mat3 turn, uint first, uint step) {
         if (through && WORK == LOOK) view.eyes = 1;
         bool each = through && WORK == FOR_EYES;
         uint times = each ? found : 1, before = NONE - 1;
-        float open = 0.0;
+        float open = 0.0, sky = 0.0;
         vec4 light = vec4(0.0), leaves = vec4(0.0);
         vec3 shine = vec3(0.0), shone = vec3(0.0);
         for (uint eye = 0; eye < times; eye++) {
@@ -640,6 +641,7 @@ Part look(mat3 turn, uint first, uint step) {
             before = face;
             light += (1.0 - share) * leaves;
             shine += shone;
+            if (way.lamps != 0 && t < 0.0) sky++;
         }
         open /= float(times);
         light /= float(times);
@@ -649,6 +651,7 @@ Part look(mat3 turn, uint first, uint step) {
         view.colour += light.xyz;
         view.lit += d * light.w;
         view.shine += shine;
+        view.sky += sky / float(times);
         view.blocked += d * (1.0 - open);
     }
     return Part(view, asked);
@@ -662,6 +665,7 @@ View whole(Part all) {
     all.view.lit *= scale;
     all.view.blocked *= scale;
     all.view.shine *= scale;
+    all.view.sky *= scale;
     return all.view;
 }
 
@@ -687,6 +691,7 @@ void for_eyes(uint index) {
         all.view.lit += part.view.lit;
         all.view.blocked += part.view.blocked;
         all.view.shine += part.view.shine;
+        all.view.sky += part.view.sky;
         all.view.near = min(all.view.near, part.view.near);
         all.view.met += part.view.met;
         all.view.inside += part.view.inside;

@@ -85,6 +85,8 @@ pub struct View {
     pub blocked: Vec3,
     /// The map's own light that comes by its directions, their mean: what an albedo of 1 would send back of it.
     pub shine: Vec3,
+    /// The share of its directions that reach the sky, asked for with that light.
+    pub sky: f32,
     /// How far the nearest face within reach is; the reach when there is none.
     pub near: f32,
     /// How many directions meet a face within reach, and how many of those meet its back.
@@ -200,11 +202,12 @@ impl Plain<'_> {
             };
             let each = 1.0 / closing.len() as f32;
             let (mut open, mut light, mut colour) = (0.0, 0.0, Vec3::default());
-            let mut shine = Vec3::default();
+            let (mut shine, mut sky) = (Vec3::default(), 0.0);
             for closing in closing {
                 if way.lamps > 0 {
                     let shines = self.shines(closing, point.at, *direction, *index, way);
                     shine = shine + shines * each;
+                    sky += if closing.is_none() { each } else { 0.0 };
                 }
                 let share = closing.map_or(1.0, |crossing| way.share(crossing.distance));
                 open += each * share;
@@ -222,6 +225,7 @@ impl Plain<'_> {
             view.lit = view.lit + *direction * light;
             view.blocked = view.blocked + *direction * (1.0 - open);
             view.shine = view.shine + shine;
+            view.sky += sky;
             if let Some(first) = crossed.first().filter(|first| first.distance < way.reach) {
                 view.near = view.near.min(first.distance);
                 view.met += 1;
@@ -235,6 +239,7 @@ impl Plain<'_> {
         view.lit = view.lit * scale;
         view.blocked = view.blocked * scale;
         view.shine = view.shine * scale;
+        view.sky *= scale;
         view
     }
 

@@ -1660,6 +1660,7 @@ pub(crate) mod tests {
             far(|view| view.shine.x, 0.02),
             far(|view| view.shine.y, 0.02),
             far(|view| view.shine.z, 0.02),
+            far(|view| view.sky, 0.004),
             far(|view| view.near, 0.001),
             far(|view| view.met as f32, 1.5),
             far(|view| view.inside as f32, 1.5),

@@ -483,15 +483,14 @@ stays the game's. It lies over the finished bake of the same models and distance
 
   | | Vector `level_07/day_4` | Radar Station `v011w_level_03_evn/evening_4` |
   |---|---|---|
-  | darkest hundredth and tenth, at most | 0.48, 0.69 | 0.49, 0.78 |
-  | middle place | 0.95 | 0.98 |
-  | brightest tenth and hundredth, at least | 1.28, 2.14 | 1.26, 1.83 |
-  | under 0.05, under 0.2 | none, none | none, 0.09 % |
+  | darkest hundredth and tenth, at most | 0.61, 0.80 | 0.70, 0.85 |
+  | middle place | 0.97 | 0.99 |
+  | brightest tenth and hundredth, at least | 1.26, 2.33 | 1.24, 1.77 |
+  | under 0.2 | none | none |
+  | places that see no sky, all together | 0.97 | 0.97 |
   | all light; of the places under 0.15 in b1 | 1.00; 0.98 | 1.00; 1.03 |
   | of the probes' light, from nowhere | 0.40 | 0.69 |
 
-  The finished bake of Vector, read as the game does at the same places: 0.51, 0.70, 0.96, 1.26, 1.82. Its texels are 20 cm wide, so the
-  brightest hundredth is less bright than at single points.
   Two faces after one another give 0.997 of the light three do, one gives 0.97, and four change nothing.
 - **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
   place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
@@ -502,7 +501,7 @@ stays the game's. It lies over the finished bake of the same models and distance
 - **Joined to the probes** (`join.rs`). The probes' pictures have all the map's lights in them, at a level the authors chose for each
   (baked-light.md): traced light added to them would count those twice. So what a probe gives in all stays, and is split.
   With M the probe's light on all it lights, shaded as in the bake under this one, and T the traced light there by the probe's shares, both in the
-  game's units (`Given`, `Means::split`):
+  game's units (`Given`, `Means::split`), and both by themselves for its places inside and outside (`Sums`):
   1. Each place has the smaller of the traced light t and the authors' m: t times the largest factor up to 1 at which no colour is over m.
   2. Of what is over it, all places have the same part k: 1 where T is no more than M in any colour, so a place has t whole; else as much
      as M leaves, 0 at the least.
@@ -525,6 +524,16 @@ stays the game's. It lies over the finished bake of the same models and distance
     the rays alone bring it 0.034 and the authors gave 0.022. Now it is at 0.99 (`a_room_gets_no_less_for_the_sun_in_another_of_its_probe`). 26 of
     Vector's 73 probes have T over M in a colour, 1 of the Radar's 36. At T = M and under it the rule is the split alone
     (`at_the_authors_sum_and_under_it_the_traced_light_is_whole`).
+  - *Why inside and outside by themselves.* A probe over a room is often over its roof and the yard as well. With one sum for both the sky on the roof
+    pays for the probe's level, and the room below loses it: the Radar's indoor ball (-21.7 5.9 -13, radius 21.8) had T / M 0.65 for what
+    faces up, half of it on a seventh of the surface, its roof at 10.7 m, and the floors of its rooms fell to 0.40 to 0.45 of b1 with next to
+    no traced light anywhere in them. Of all places that see no sky, 0.87 of the light was left on the Radar and 0.85 on Vector; now 0.97 on both
+    (`a_room_under_a_sunlit_roof_keeps_its_light`). A place is outside by the share of its directions that reach the sky, wholly from a tenth on
+    (`Comes::OUTSIDE`), so nothing jumps at a door.
+  - *Tried on paper and worse: the traced light at the picture's own place* in place of a sum over places (P there, A the probe's light there, A - P from
+    nowhere everywhere). The place is known: the cubes fit the map as seen from the object's `position` best (correlation 0.66 on Vector and 0.64 on the
+    Radar, half a metre beside it 0.52 and 0.58, 1.5 m beside 0.32 and 0.44). But one place says little of the others. Places without sky under 0.8 of b1,
+    though the places of the probe that they see do not explain it: Radar 34 %, Vector 22 %; with one sum 30 % and 23 %; with two 7 % and 6 %.
   - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
     to the probe's (`a_coloured_lamp_keeps_its_hue_and_the_probe_its_own`). It also keeps the sum of the smaller ones under M in every colour, so step 3 closes to M
     exactly.

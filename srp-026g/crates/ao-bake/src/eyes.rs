@@ -347,7 +347,7 @@ pub(crate) mod tests {
     use crate::shine::Shine;
 
     /// A rectangle in the plane y = `height`, its normal up or down.
-    fn level(low: [f32; 2], high: [f32; 2], height: f32, up: bool) -> [Face; 2] {
+    pub fn level(low: [f32; 2], high: [f32; 2], height: f32, up: bool) -> [Face; 2] {
         let corner = |x: f32, z: f32| Vec3::new(x, height, z);
         let [a, b, c, d] = [
             corner(low[0], low[1]),
@@ -379,7 +379,7 @@ pub(crate) mod tests {
     }
 
     /// The sides of a box, facing out or in.
-    fn around(low: [f32; 2], high: [f32; 2], under: f32, over: f32, out: bool) -> Vec<Face> {
+    pub fn around(low: [f32; 2], high: [f32; 2], under: f32, over: f32, out: bool) -> Vec<Face> {
         let mut corners = [low, [high[0], low[1]], high, [low[0], high[1]]];
         let normal = |face: &Face| {
             let [a, b, c] = face.corners;

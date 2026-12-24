@@ -554,6 +554,7 @@ impl Mean {
         self.sum.colour = self.sum.colour + one.colour * weight;
         self.sum.blocked = self.sum.blocked + one.blocked * weight;
         self.sum.shine = self.sum.shine + one.shine * weight;
+        self.sum.sky += weight * one.sky;
         self.sum.open += weight * one.open;
     }
 
@@ -564,6 +565,7 @@ impl Mean {
             colour: self.sum.colour * scale,
             blocked: self.sum.blocked * scale,
             shine: self.sum.shine * scale,
+            sky: self.sum.sky * scale,
             open: self.sum.open * scale,
         })
     }
@@ -575,8 +577,9 @@ struct Lit {
     light: f32,
     colour: Vec3,
     blocked: Vec3,
-    /// The map's own.
+    /// The map's own, and the share of the directions that reach the sky.
     shine: Vec3,
+    sky: f32,
     /// By the faces alone.
     open: f32,
 }
@@ -588,6 +591,7 @@ impl From<&View> for Lit {
             colour: view.colour,
             blocked: view.blocked,
             shine: view.shine,
+            sky: view.sky,
             open: view.open,
         }
     }
@@ -907,7 +911,7 @@ fn values(
         Some((light, places)) => (coarsely.iter().zip(places))
             .map(|(lit, place)| {
                 let (lit, place) = ((*lit)?, (*place)?);
-                let comes = Comes::over(lit.light, lit.colour, lit.open, lit.shine)?;
+                let comes = Comes::over(lit.light, lit.colour, lit.open, lit.shine, lit.sky)?;
                 (light.holds)(place.at, place.normal, &comes).map(Vec3::array)
             })
             .collect(),

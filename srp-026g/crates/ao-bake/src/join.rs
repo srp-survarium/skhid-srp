@@ -9,6 +9,8 @@
 //! it, and what is missing to the authors' level comes from nowhere, over all the probe lights, with the shade the bake has
 //! there without the map's own light. Where the rays bring more than the authors gave in all, each place first has the
 //! smaller of the two, and what is over that is cut: a room gets no less for the sun in another room of its probe.
+//! A probe over a room is often over its roof and the yard too, which the sky lights. So it gives two sums, one of the places
+//! that see the sky and one of those that do not, and neither pays for the other's light.
 //! The ambient lights that tint change the probes' light alone, and go with it.
 
 use std::collections::HashMap;
@@ -28,6 +30,8 @@ pub struct Comes {
     pub open: f32,
     /// The tint of an even light there.
     pub tint: Vec3,
+    /// How much of an outside place it is, 0 to 1.
+    pub outside: f32,
 }
 
 /// The colour of the share a place receives of an even light, at a brightness of 1; `None`: no light comes there.
@@ -39,19 +43,24 @@ pub fn tint(colour: Vec3) -> Option<Vec3> {
 impl Comes {
     /// The least received share to divide by: under it the parts are a few rays each.
     const LEAST: f32 = 0.02;
+    /// The share of its directions that reach the sky from which on a place is wholly outside: a wall in a narrow yard sees
+    /// little more. It decides little: with 0.03 to 0.2 the rooms of two maps keep 0.95 to 0.98 of their light in all.
+    const OUTSIDE: f32 = 0.1;
 
-    /// Of what a point sees: [`View::light`], [`View::colour`], [`View::open`] and [`View::shine`], or their means.
-    pub fn over(received: f32, colour: Vec3, open: f32, shine: Vec3) -> Option<Self> {
+    /// Of what a point sees: [`View::light`], [`View::colour`], [`View::open`], [`View::shine`] and [`View::sky`], or their
+    /// means.
+    pub fn over(received: f32, colour: Vec3, open: f32, shine: Vec3, sky: f32) -> Option<Self> {
         (received > Self::LEAST).then_some(())?;
         Some(Self {
             traced: shine * ((1.0 - MIRRORS) / received),
             open: open / received,
             tint: tint(colour)?,
+            outside: (sky / Self::OUTSIDE).min(1.0),
         })
     }
 
     fn of(view: &View) -> Option<Self> {
-        Self::over(view.light, view.colour, view.open, view.shine)
+        Self::over(view.light, view.colour, view.open, view.shine, view.sky)
     }
 }
 
@@ -106,10 +115,26 @@ fn ways(normal: Vec3) -> [(usize, f32); 3] {
     })
 }
 
-/// What each probe, and what is under them, gives in all, by the six ways a surface can face: a probe gives a floor
-/// another light than a ceiling, and so does the traced light.
+/// What each probe, and what is under them, gives in all, inside and outside.
 #[derive(Clone, Debug, Default)]
-pub struct Means(HashMap<Part, [Given; 6]>);
+pub struct Means(HashMap<Part, Sums>);
+
+/// By the six ways a surface can face: a probe gives a floor another light than a ceiling, and so does the traced light.
+#[derive(Clone, Copy, Debug, Default)]
+struct Sums {
+    inside: [Given; 6],
+    outside: [Given; 6],
+}
+
+impl Sums {
+    /// The two sums, with how much of a place is of each.
+    fn shares(&mut self, comes: &Comes) -> [(&mut [Given; 6], f32); 2] {
+        [
+            (&mut self.inside, 1.0 - comes.outside),
+            (&mut self.outside, comes.outside),
+        ]
+    }
+}
 
 /// Sums over the surfaces that a probe lights, of what they receive.
 #[derive(Clone, Copy, Debug, Default)]
@@ -214,12 +239,14 @@ impl Means {
     fn add(&mut self, parts: &[PartAt], normal: Vec3, received: f32, comes: &Comes) {
         for part in parts {
             let own = Own::of(part, comes);
-            let given = self.0.entry(part.part).or_default();
-            for (way, share) in ways(normal) {
-                let (given, much) = (&mut given[way], share * received);
-                given.authored = given.authored + own.light * much;
-                given.within = given.within + own.within * much;
-                given.over = given.over + own.over * much;
+            let sums = self.0.entry(part.part).or_default();
+            for (given, of) in sums.shares(comes) {
+                for (way, share) in ways(normal) {
+                    let (given, much) = (&mut given[way], of * share * received);
+                    given.authored = given.authored + own.light * much;
+                    given.within = given.within + own.within * much;
+                    given.over = given.over + own.over * much;
+                }
             }
         }
     }
@@ -227,13 +254,15 @@ impl Means {
     /// The light in place of the probes', over the received share.
     fn split(&self, parts: &[PartAt], normal: Vec3, comes: &Comes) -> Vec3 {
         parts.iter().fold(Vec3::default(), |sum, part| {
-            let given = self.0.get(&part.part).copied().unwrap_or_default();
+            let mut sums = self.0.get(&part.part).copied().unwrap_or_default();
             let mut split = Split::default();
-            for (way, share) in ways(normal) {
-                let one = given[way].split();
-                split.within += one.within * share;
-                split.over += one.over * share;
-                split.nowhere = split.nowhere + one.nowhere * share;
+            for (given, of) in sums.shares(comes) {
+                for (way, share) in ways(normal) {
+                    let (one, much) = (given[way].split(), of * share);
+                    split.within += one.within * much;
+                    split.over += one.over * much;
+                    split.nowhere = split.nowhere + one.nowhere * much;
+                }
             }
             let own = Own::of(part, comes);
             let traced = own.within * split.within + own.over * split.over;
@@ -245,9 +274,14 @@ impl Means {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lights::{Kind, Rgb, Source};
-    use crate::shine::Shine;
+    use crate::bvh::Bvh;
+    use crate::eyes::Eyes;
+    use crate::eyes::tests::{around, level, room};
+    use crate::lights::{Diffuse, Kind, Rgb, Source, Sun};
+    use crate::look::{OFF, Plain, Way};
+    use crate::paint::Gives;
     use crate::shine::tests::{added, under};
+    use crate::shine::{Shine, SkyMap};
 
     const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
     const DOWN: Vec3 = Vec3::new(0.0, -1.0, 0.0);
@@ -260,6 +294,7 @@ mod tests {
             traced: Vec3::from_array(traced),
             open: 1.0,
             tint: Vec3::from_array(tint),
+            outside: 0.0,
         }
     }
 
@@ -315,13 +350,17 @@ mod tests {
     #[test]
     fn each_probe_gives_as_much_as_before_and_nothing_jumps() {
         // The dim probe's mean is under that of the traced light, the bright one's over it.
-        let at = |along: f32| comes([1.1, 1.0, 0.7], [0.1 + along * along, 0.2 + along, 0.1]);
+        // From a room to the open.
+        let at = |along: f32| Comes {
+            outside: (3.0 * along - 1.5).clamp(0.0, 1.0),
+            ..comes([1.1, 1.0, 0.7], [0.1 + along * along, 0.2 + along, 0.1])
+        };
         let mut means = Means::default();
         for (along, parts) in floor() {
             means.add(&parts, UP, 1.0, &at(along));
         }
-        assert!(means.0[&DIM][2].split().over < 0.5);
-        assert_eq!(means.0[&BRIGHT][2].split().over, 1.0);
+        assert!(means.0[&DIM].inside[2].split().over < 0.5);
+        assert_eq!(means.0[&BRIGHT].inside[2].split().over, 1.0);
         let (mut before, mut after) = (Vec3::default(), Vec3::default());
         let mut last: Option<Vec3> = None;
         for (along, parts) in floor() {
@@ -355,6 +394,83 @@ mod tests {
         near(light[0], [1.0 + 8.0 * 0.6 / 8.2; 3], 1e-5);
         near(light[1], [1.0 + 0.2 * 0.6 / 8.2; 3], 1e-5);
         near(light[2], [0.4; 3], 1e-5);
+    }
+
+    /// One probe over a closed room and its roof, which the sun and the sky light. No light of theirs comes into the room, and it
+    /// keeps the one the authors gave.
+    #[test]
+    fn a_room_under_a_sunlit_roof_keeps_its_light() {
+        const ROOF: f32 = 3.5;
+        let mut faces = room();
+        faces.extend(level([-1.0, -1.0], [9.0, 9.0], ROOF, true));
+        faces.extend(around([-1.0, -1.0], [9.0, 9.0], 0.0, ROOF, true));
+        // A tower beside it, which gives light back to the roof.
+        faces.extend(around([10.0, 0.0], [12.0, 8.0], 0.0, 20.0, true));
+        let gives = vec![
+            Gives {
+                back: 0.5,
+                through: 0.0,
+                tint: Vec3::new(1.0, 1.0, 1.0),
+            };
+            faces.len()
+        ];
+        let lights = lights(vec![
+            under([0.1; 3]),
+            Kind::Sun(Sun {
+                direction: Vec3::new(0.6, -0.8, 0.0),
+                light: [3.0; 3],
+                diffuse: Diffuse::V026g,
+                shadows: true,
+            }),
+        ]);
+        let shine = Shine {
+            lights,
+            sky: SkyMap::new(4, |_| [0.5; 3]),
+            over: None,
+        };
+        let bvh = Bvh::build(&faces, Vec::new());
+        let plain = Plain {
+            bvh: &bvh,
+            through: &vec![false; faces.len()],
+            eyes: &Eyes::nowhere(),
+            gives: &gives,
+            shine: &shine,
+        };
+        let way = Way {
+            directions: crate::bake::directions(256),
+            over: -1.0,
+            full: 0.25,
+            reach: 1.0,
+            eyes: false,
+            bounces: 2,
+            lamps: 3,
+        };
+        let points: Vec<Point> = (0..128)
+            .map(|at| Point {
+                at: Vec3::new(
+                    0.5 + (at / 2 % 8) as f32,
+                    OFF + if at % 2 == 0 { 0.0 } else { ROOF },
+                    0.5 + (at / 16) as f32,
+                ),
+                skip: 0.0,
+                normal: UP,
+                way: 0,
+                face: UP,
+                model: 0,
+            })
+            .collect();
+        let views: Vec<View> = points.iter().map(|point| plain.look(point, &way)).collect();
+        let means = Means::of(&shine.lights, &points, &views);
+        let join = Join::Spread(&means);
+        for (point, view) in points.iter().zip(&views) {
+            let changes = join.changes(&shine.lights, point, view).unwrap();
+            if point.at.y > ROOF {
+                assert!(view.sky > 0.3 && view.shine.y > 0.2, "{view:?}");
+            } else {
+                assert_eq!((view.sky, view.shine), (0.0, Vec3::default()), "{view:?}");
+                assert!((changes - 1.0).abs() < 1e-3, "{changes}");
+            }
+        }
     }
 
     #[test]
@@ -445,7 +561,7 @@ mod tests {
         let holds = |join: Join, traced: f32| {
             let colour = Vec3::new(0.6, 0.6, 0.6);
             let shine = Vec3::new(1.0, 2.0, 4.0) * (traced / (1.0 - MIRRORS));
-            let comes = Comes::over(0.6, colour, 0.4, shine).unwrap();
+            let comes = Comes::over(0.6, colour, 0.4, shine, 0.0).unwrap();
             join.holds(&lights, Vec3::default(), UP, &comes).unwrap()
         };
         let means = Means::default();
