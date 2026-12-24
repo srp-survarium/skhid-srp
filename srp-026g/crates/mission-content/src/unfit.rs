@@ -69,6 +69,10 @@ pub(crate) enum Unfit {
     BarkTwice {
         first: u32,
     },
+    /// A text to choose from with the one at the line `first`, and not said in the same way.
+    BarksDiffer {
+        first: u32,
+    },
 }
 
 impl fmt::Display for Unfit {
@@ -171,6 +175,10 @@ impl fmt::Display for Unfit {
             ),
             Unfit::TakeWithoutVoice(SaidBy::Friend) => f.write_str(
                 "a friend of the players may be of a faction without a voice: his short lines are texts, in the cell 'line'",
+            ),
+            Unfit::BarksDiffer { first } => write!(
+                f,
+                "a line to choose from with the one at line {first}: both have the same caption, cooldown and group"
             ),
             Unfit::BarkTwice { first } => write!(
                 f,

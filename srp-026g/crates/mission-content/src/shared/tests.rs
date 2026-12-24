@@ -152,7 +152,7 @@ fn a_short_line_has_its_words_its_caption_and_its_pause() {
         BarkRule {
             event: Bark::SawYou,
             by: SaidBy::Friend,
-            said: Said::Text(Text::read("There!").unwrap()),
+            said: Said::Texts(vec![Text::read("There!").unwrap()]),
             caption: Caption::Nothing,
             cooldown: Seconds(2.5),
             one_of_group: false,
@@ -160,7 +160,7 @@ fn a_short_line_has_its_words_its_caption_and_its_pause() {
         BarkRule {
             event: Bark::Chat,
             by: loners(),
-            said: Said::Text(Text::read("Cold today.").unwrap()),
+            said: Said::Texts(vec![Text::read("Cold today.").unwrap()]),
             caption: Caption::Nothing,
             cooldown: Seconds(0.0),
             one_of_group: false,
@@ -174,19 +174,28 @@ fn a_short_line_is_a_take_of_somebody_with_a_voice_or_a_text() {
     let told = |more: &str| {
         let mut texts = texts();
         texts.insert("shared/barks.tsv".to_owned(), format!("{BARKS}{more}\n"));
-        compiled(&texts, super::read).map(|shared| shared.barks.len())
+        compiled(&texts, super::read).map(|shared| shared.barks)
     };
+    let fits = |more: &str| told(more).is_ok();
     let slip = |slip: &str| Err(vec![format!("shared/barks.tsv:5: {slip}")]);
     let one = "a short line is a recorded take or a text: one of the cells 'voice' and 'line'";
     assert_eq!(told("shout\tloners\tcalm\tThere!\tnone\t5"), slip(one));
     assert_eq!(told("shout\tloners\t\t\tnone\t5"), slip(one));
     let voiceless = "the faction 'none' has no voice= for a recorded take: its short lines are texts, in the cell 'line'";
     assert_eq!(told("shout\tnone\tcalm\t\tnone\t5"), slip(voiceless));
-    assert_eq!(told("shout\tnone\t\tThere!\tnone\t5"), Ok(4));
+    assert!(fits("shout\tnone\t\tThere!\tnone\t5"));
     let friend = "a friend of the players may be of a faction without a voice: his short lines are texts, in the cell 'line'";
     assert_eq!(told("shout\tfriend\tcalm\t\tnone\t5"), slip(friend));
-    // Several texts for one event and the same men are lines to choose from.
-    assert_eq!(told("chat\tloners\t\tCold again.\tnone\t0"), Ok(4));
+    // Several texts for one event and the same men are one rule, with one pause.
+    let chat = told("chat\tloners\t\tCold again.\tnone\t0").unwrap();
+    let two = ["Cold today.", "Cold again."].map(|line| Text::read(line).unwrap());
+    assert_eq!(chat.len(), 3);
+    assert_eq!(chat[2].said, Said::Texts(two.to_vec()));
+    let differs = "a line to choose from with the one at line 4: both have the same caption, cooldown and group";
+    for how in ["alarm\t0", "none\t5", "none\t0\tx"] {
+        let row = format!("chat\tloners\t\tCold again.\t{how}");
+        assert_eq!(told(&row), slip(differs), "{how}");
+    }
     let twice = |first| {
         slip(&format!(
             "this event has a rule for these men already (line {first}): only rows that all have a text are lines to choose from"

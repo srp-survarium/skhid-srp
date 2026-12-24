@@ -18,7 +18,7 @@ pub struct Shared {
     pub pastimes: BTreeMap<Name, Pastime>,
     pub props: BTreeMap<Name, Prop>,
     pub motions: Motions,
-    /// Several for one event and the same men are texts to choose from.
+    /// One at the most for an event and the same men.
     pub barks: Vec<BarkRule>,
 }
 
@@ -193,7 +193,8 @@ pub enum SaidBy {
 pub enum Said {
     /// This kind of take, in the voice of his faction.
     Take(String),
-    Text(Text),
+    /// One of these.
+    Texts(Vec<Text>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,7 +242,7 @@ impl Asks for BarkRule {
             SaidBy::Friend => {}
         }
         match said {
-            Said::Text(text) => text.asks(each),
+            Said::Texts(texts) => texts.asks(each),
             Said::Take(_) => {}
         }
     }

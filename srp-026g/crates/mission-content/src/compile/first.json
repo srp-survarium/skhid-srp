@@ -1,6 +1,6 @@
 {
-  "form": 11,
-  "hash": "c8f9eb41ac67c79fc643ff7fc183ce364ca68e516736744eab751d92482e8625",
+  "form": 12,
+  "hash": "76c5be5ee9a5484013da1c456b383e198dbe0955bc53d1ecf4f93e02013442ec",
   "mission": {
     "sources": "ee82dc0281c962bf7570bf1717a0df59b700c7975d6e9c27c33fe330319680ab",
     "head": {
@@ -450,7 +450,9 @@
           "event": "saw-you",
           "by": "Friend",
           "said": {
-            "Text": "There!"
+            "Texts": [
+              "There!"
+            ]
           },
           "caption": "none",
           "cooldown": 2.5,
@@ -462,7 +464,9 @@
             "Faction": "loners"
           },
           "said": {
-            "Text": "Cold today."
+            "Texts": [
+              "Cold today."
+            ]
           },
           "caption": "none",
           "cooldown": 0.0,

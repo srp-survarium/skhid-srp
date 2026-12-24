@@ -9,7 +9,8 @@ use crate::read::Given;
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
-/// The rules for the short lines, as the table orders them.
+/// The rules for the short lines, as the table orders them. Rows with a text for one event and the same men are one
+/// rule: one of its texts is said, and then the rule has its pause.
 pub(super) fn read(
     definitions: &mut Definitions,
     factions: &BTreeMap<Name, Faction>,
@@ -26,11 +27,16 @@ pub(super) fn read(
                 let by = rule.by.clone();
                 reader.fault(Fault::new(line, Unfit::TakeWithoutVoice(by)));
             }
-            let mut before = rules.iter();
-            if let Some((first, _)) = before.find(|(_, other)| shut_out(other, &rule)) {
-                reader.fault(Fault::new(line, Unfit::BarkTwice { first: *first }));
+            let mut before = rules.iter_mut();
+            let is_same = |other: &BarkRule| (other.event, &other.by) == (rule.event, &rule.by);
+            match before.find(|(_, other)| is_same(other)) {
+                Some((first, other)) => {
+                    let slip = join(*first, other, rule).err();
+                    slip.into_iter()
+                        .for_each(|slip| reader.fault(Fault::new(line, slip)));
+                }
+                None => rules.push((line, rule)),
             }
-            rules.push((line, rule));
         }
         rules
     });
@@ -41,24 +47,32 @@ pub(super) fn read(
 /// A take is spoken in the voice of a faction. A friend of the players may be of any, also of one without a voice.
 fn can_be_heard(rule: &BarkRule, factions: &BTreeMap<Name, Faction>) -> bool {
     match (&rule.said, &rule.by) {
-        (Said::Text(_), SaidBy::Faction(_) | SaidBy::Friend) => true,
+        (Said::Texts(_), SaidBy::Faction(_) | SaidBy::Friend) => true,
         (Said::Take(_), SaidBy::Faction(faction)) => factions[faction].voice.is_some(),
         (Said::Take(_), SaidBy::Friend) => false,
     }
 }
 
-/// Whether the two are for one event and the same men, and are not both texts. Of several texts one is chosen; a kind of
-/// take has its choice in the game's data.
-fn shut_out(one: &BarkRule, other: &BarkRule) -> bool {
-    let are_texts = matches!((&one.said, &other.said), (Said::Text(_), Said::Text(_)));
-    (one.event, &one.by) == (other.event, &other.by) && !are_texts
+/// Takes the texts of another row into the rule that stands at the line `first`. A kind of take has its choice in the
+/// game's data, so it stands alone.
+fn join(first: u32, rule: &mut BarkRule, row: BarkRule) -> Result<(), Unfit> {
+    let how = |rule: &BarkRule| (rule.caption, rule.cooldown, rule.one_of_group);
+    let is_said_alike = how(rule) == how(&row);
+    match (&mut rule.said, row.said) {
+        (Said::Texts(_), Said::Texts(_)) if !is_said_alike => Err(Unfit::BarksDiffer { first }),
+        (Said::Texts(texts), Said::Texts(more)) => {
+            texts.extend(more);
+            Ok(())
+        }
+        (Said::Take(_), _) | (_, Said::Take(_)) => Err(Unfit::BarkTwice { first }),
+    }
 }
 
 /// None: it has a take and a text, or neither.
 fn rule(reader: &Reader, row: Given) -> Option<BarkRule> {
     let said = match (row.at_most_one("voice"), row.at_most_one("line")) {
         (Some(take), None) => Said::Take(take),
-        (None, Some(text)) => Said::Text(text),
+        (None, Some(text)) => Said::Texts(vec![text]),
         (Some(_), Some(_)) | (None, None) => return None,
     };
     Some(BarkRule {
