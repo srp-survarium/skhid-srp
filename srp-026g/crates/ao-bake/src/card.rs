@@ -1773,6 +1773,100 @@ pub(crate) mod tests {
         close(&scene.look(&of_model), &says(&both, &of_model));
     }
 
+    /// Each ambient light by itself, and with the change by the height: 5 cm before walls and sheets of every slope, where all
+    /// that comes is what one place of a face gives back. Beside other lights an error in one drowns.
+    #[test]
+    fn each_placed_light_falls_as_the_rule_has_it() {
+        let mut random = Random(11);
+        let mut faces = room();
+        faces.extend((0..60).map(|at| Face {
+            skin: Skin::Solid,
+            ..random.sheet(at)
+        }));
+        let gives = vec![
+            Gives {
+                back: 1.0,
+                through: 0.0,
+                tint: Vec3::new(1.0, 1.0, 1.0),
+            };
+            faces.len()
+        ];
+        let nowhere = Box3 {
+            min: Vec3::default(),
+            max: Vec3::new(1.0, 1.0, 1.0),
+        };
+        let eyes = Eyes::of(&faces, &[], &[], &nowhere);
+        let ways = [Way {
+            directions: crate::bake::directions(64),
+            over: -1.0,
+            full: 1.0,
+            reach: 2.0,
+            eyes: false,
+            bounces: 1,
+            lamps: 1,
+        }];
+        let points: Vec<Point> = (0..3000)
+            .map(|at| {
+                let [p, q, r] = faces[at % faces.len()].corners;
+                let normal = (q - p).cross(r - p);
+                let turn = if at.is_multiple_of(2) { 1.0 } else { -1.0 };
+                let normal = normal * (turn / normal.dot(normal).sqrt());
+                let (u, v) = (random.next(), random.next());
+                let (u, v) = if u + v > 1.0 {
+                    (1.0 - u, 1.0 - v)
+                } else {
+                    (u, v)
+                };
+                Point {
+                    at: p + (q - p) * u + (r - p) * v - normal * 0.05,
+                    skip: 0.0,
+                    normal,
+                    way: 0,
+                    face: normal,
+                    model: 0,
+                }
+            })
+            .collect();
+        let bvh = Bvh::build(&faces, Vec::new());
+        let sources = || shine(Vec3::default()).lights.sources.into_iter();
+        let height = |source: &Source| matches!(source.kind, Kind::HeightAmbient(_));
+        let mut alone: Vec<Vec<Source>> = sources()
+            .filter(|source| matches!(source.kind, Kind::Ambient(_)))
+            .map(|source| vec![source])
+            .collect();
+        alone.push(
+            sources()
+                .filter(|s| height(s))
+                .chain(alone[1].clone())
+                .collect(),
+        );
+        assert_eq!(alone.len(), 6);
+        for sources in alone {
+            let mut shine = Shine::none();
+            shine.lights.sources = sources;
+            let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &ways, 1);
+            let scene = scene.unwrap();
+            let plain = Plain {
+                bvh: &bvh,
+                through: scene.through(),
+                eyes: &eyes,
+                gives: &gives,
+                shine: &shine,
+            };
+            let mut lit = 0;
+            let mut apart = 0;
+            for (point, view) in points.iter().zip(scene.look(&points)) {
+                let rule = plain.look(point, &ways[0]).shine;
+                let most = rule.x.max(rule.y).max(rule.z);
+                let off = (view.shine - rule).array().map(f32::abs);
+                lit += usize::from(most > 0.02);
+                apart += usize::from(off.iter().any(|&off| off > 0.002 + 0.002 * most));
+            }
+            let lights = &shine.lights.sources;
+            assert!(lit > 300 && apart <= 15, "{lit} {apart}: {lights:?}");
+        }
+    }
+
     /// Sheets in the sun, some of them a model's own, where the bake's texels are of its second lattice and over the lines of its
     /// tiles.
     #[test]
