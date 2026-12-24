@@ -30,11 +30,9 @@ pub fn on_request_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The world's cook with everything of its own asked for.
+/// The world's cook with everything of its own asked for: the room made is the list's.
 pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if mission_rule::running(ctx.thread()) {
-        native::ask(ctx, PATH);
-    }
+    native::ask(ctx, PATH);
     Flow::Continue
 }
 
