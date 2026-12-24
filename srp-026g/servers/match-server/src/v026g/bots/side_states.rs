@@ -7,6 +7,7 @@ mod scope_bots;
 
 use std::sync::Arc;
 
+use super::alert::ManSkill;
 use super::cheats::CheatClock;
 use super::commander::{CommanderClock, Wake};
 use super::features::SideFeatures;
@@ -14,7 +15,7 @@ use super::know::TeamKnowledge;
 use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
 use super::side::{Crew, MatchShape, Part, Relations, Scope, Side, TEAMS};
-use super::signals::{LifeSkill, ManSkill, MatchSignals, Mods, Skill};
+use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
 use super::tuning::{BotTier, CrewTunings, LaneSource, Tuning};

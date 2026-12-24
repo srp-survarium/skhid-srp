@@ -6,7 +6,7 @@ use mission::cast::Patrol;
 
 use super::super::super::alert::{Event, Eyes, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::super::super::sense::Senses;
-use super::super::super::view::{Place, PlaceView};
+use super::super::super::view::{Death, MatchView, Place, PlaceView, Sound, SoundKind};
 use super::super::Due;
 use super::Watch;
 
@@ -21,9 +21,25 @@ pub(crate) struct Fallen {
 const FALLS_AT: f32 = 1.0;
 const LIES_AT: f32 = 0.3;
 
+/// Whoever dies to a gun does so at most this long after its shot, ms.
+const SHOT_KILLS_WITHIN_MS: u32 = 1_000;
+
+/// What everybody could hear of a death at this time at the hands of `killers`.
+fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> Shot {
+    let is_of_it = |sound: &&Sound| {
+        sound.kind == SoundKind::Shot && killers.contains(&sound.from) && died.checked_sub(sound.time).is_some_and(|ago| ago <= SHOT_KILLS_WITHIN_MS)
+    };
+    if view.sounds.iter().filter(is_of_it).any(|sound| !sound.is_quiet_shot()) { Shot::Loud } else { Shot::Quiet }
+}
+
 impl Watch {
+    /// The death of one of its men at the hands of `killers`, as the match has it: how loud it was, and where he lies.
+    pub(crate) fn learns_of(&mut self, death: &Death, killers: &[Place], view: &MatchView) {
+        self.falls(death.place, death.at, death.time, shot_heard(killers, death.time, view));
+    }
+
     /// One of its men died there.
-    pub(crate) fn falls(&mut self, man: Place, at: Vec3, died: u32, to: Shot) {
+    pub(super) fn falls(&mut self, man: Place, at: Vec3, died: u32, to: Shot) {
         self.group.step(Time::of_clock(died), GroupEvent::Fell { man, to }, &self.numbers);
         self.fallen.push(Fallen { man, at });
     }

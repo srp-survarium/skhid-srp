@@ -83,7 +83,13 @@ impl Match {
         }
         if self.clock >= self.next_world {
             self.next_world += 1_000;
-            if let Some((_, fixes, health, facts)) = self.game.world_at(self.clock / TICK_MS * TICK_MS - 300) {
+            let world = self.clock / TICK_MS * TICK_MS - 300;
+            if let Some((_, fixes, health, facts)) = self.game.world_at(world) {
+                self.bots.received_damage(self.game.received_at(world));
+                for (place, hurt) in self.game.hurts_at(world).unwrap_or_default().into_iter().enumerate() {
+                    self.bots.hurt(place, hurt);
+                    self.bots.hit_kind(place, world);
+                }
                 for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
                     self.bots.fixed(place, fix, Some(health));
                 }
@@ -114,6 +120,13 @@ impl Match {
             self.bots.input(PLAYER, self.game.tick, 0, &fires);
         }
         self.game.kill(man, PLAYER, standin::Kill::Enemy, self.game.tick);
+    }
+
+    /// He has this gun of the game's in his hands, and no other.
+    fn holds(&mut self, man: Place, item: &str) {
+        let gun = guns::gun(item).expect("a gun of the game data");
+        let arms = guns::Arms { primary: (gun, 100), pistol: None, reserve: 100 };
+        self.bots.bots[man].as_mut().expect("a bot").reflex.rearm(Box::leak(Box::new(arms)), 100);
     }
 
     fn known(&self, man: Place) -> Option<Known> {
@@ -147,8 +160,9 @@ impl Match {
     }
 }
 
-/// From the moment he is sure of the player the guard turns his gun on him for two seconds, stands, and nobody else knows. With his first
-/// shot his mate, whom his shout reaches, searches. The man behind the wall is out of its reach: the group is raised, and he is wary.
+/// From the moment he is sure of the player the guard turns his gun on him for two seconds, stands, and nobody else knows. Then he fires,
+/// and his mate, whom his shout reaches, searches: he fights once he sees the player himself. The man behind the wall is out of its reach:
+/// the group is raised, and he is wary.
 #[test]
 fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     const LEGS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
@@ -164,14 +178,13 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
         assert_eq!(game.step(GUARD) & (key::FIRE | LEGS), 0, "at {} ms, sure since {sure}", game.clock);
         assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Calm; 2], "at {} ms", game.clock);
     }
-    let fires = |game: &mut Match| game.step(GUARD) & key::FIRE != 0;
-    while !fires(&mut game) {
-        assert!(game.clock < sure + STARTLE_MS + 1_500, "he does not fire");
-    }
+    let (mut hands, mut mate_first) = (0, None);
     while game.clock < sure + STARTLE_MS + 1_500 {
-        game.step(GUARD);
+        hands |= game.step(GUARD);
+        mate_first = mate_first.or(Some(game.level(MATE)).filter(|&level| level != Alert::Calm));
     }
-    assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Searching, Alert::Wary]);
+    assert_ne!(hands & key::FIRE, 0, "he does not fire");
+    assert_eq!((mate_first, game.level(FAR)), (Some(Alert::Searching), Alert::Wary));
 }
 
 /// The player stands 20 m before the guard.
@@ -205,8 +218,8 @@ fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
     assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
 }
 
-/// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then, to the last field, is what it
-/// knows on a day without him.
+/// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
+/// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see.)
 #[test]
 fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let mut game = Match::with_player_at(IN_SIGHT);
@@ -223,9 +236,15 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
         without_him.step(GUARD);
     }
     assert_eq!(without_him.level(GUARD), Alert::Calm);
-    let [knows, as_ever] = [&game, &without_him].map(|game| format!("{:#?}", game.bots.sides.of(group())));
-    let differs = knows.lines().zip(as_ever.lines()).enumerate().find(|(_, (one, other))| one != other);
-    assert!(knows == as_ever, "the group's state differs from line {differs:?} on");
+    let of_its_enemies = |game: &Match| {
+        let state = game.bots.sides.of(group());
+        let (knows, features) = (&state.knowledge, &state.features);
+        let told = (&knows.calls, &knows.enemies, &knows.combat, &knows.fights, &knows.orders);
+        format!("{:#?}", (told, &features.alert, &features.threat.spots, &state.signals))
+    };
+    let [knows, as_ever] = [&game, &without_him].map(of_its_enemies);
+    let differ: Vec<_> = knows.lines().zip(as_ever.lines()).enumerate().filter(|(_, (one, other))| one != other).take(40).collect();
+    assert!(knows == as_ever, "what the group knows differs in the lines {differ:#?}");
 }
 
 /// He goes there, looks round for 8 s, finds nothing, and is back at his post.
@@ -264,15 +283,15 @@ fn one_man_of_two_goes_to_a_noise_that_both_hear() {
     assert!(went[0] < 1.5 && went[1] > 4.0, "{went:?}");
 }
 
-/// His mate died unseen. The guard turns to a noise nearer to where the mate stood, and the group has the mate go: the guard stays. Nobody
-/// sets out, and he misses the mate. To a noise nearer to himself he goes, and misses nobody. He faces neither so that he has the mate in
-/// his view.
+/// His mate died unseen, too far away for the guard to find him. The guard turns to a noise much nearer to where the mate stood, and the
+/// group has the mate go: the guard stays. Nobody sets out, and he misses the mate. To a noise nearer to himself he goes, and misses nobody.
 #[test]
 fn a_mate_who_died_unseen_is_still_chosen_to_go_and_look() {
-    for (noise, goes) in [([29.0, 26.0], false), ([19.0, 19.0], true)] {
+    const DIES: [f32; 2] = [30.0, 32.0];
+    for (noise, goes) in [([36.0, 36.0], false), ([19.0, 19.0], true)] {
         let mut game = Match::with_player_at(HIDDEN);
         game.until(1_000);
-        game.kills(MATE, STANDS[MATE], Shot::Quiet);
+        game.kills(MATE, DIES, Shot::Quiet);
         game.until(game.clock + 1_500);
         assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Calm, Some(Known::Present)));
         game.senses(GUARD, SignKind::Heard(Noise::QuietShot), noise);
@@ -320,15 +339,15 @@ fn nobody_fires_whom_the_games_still_show_calm() {
 #[test]
 fn a_calm_man_goes_calmly_but_not_with_a_pistol() {
     let mut game = Match::with_player_at(HIDDEN);
-    let bots = &mut game.bots;
-    bots.set_weapons(vec![Some(reflex::WeaponKind::Rifle); 4]);
-    bots.set_weapon(MATE, Some(reflex::WeaponKind::Pistol));
-    assert_eq!(bots.calm_to_tell(), [(GUARD, true), (FAR, true)]);
-    bots.tell_calm(GUARD, 400, true);
-    bots.tell_calm(FAR, 400, true);
-    assert_eq!(bots.calm_to_tell(), []);
-    bots.set_weapon(FAR, Some(reflex::WeaponKind::Pistol));
-    assert_eq!(bots.calm_to_tell(), [(FAR, false)]);
+    for (man, item) in [(GUARD, "ak_74m"), (MATE, "tt_33"), (FAR, "ak_74m")] {
+        game.holds(man, item);
+    }
+    assert_eq!(game.bots.calm_to_tell(), [(GUARD, true), (FAR, true)]);
+    game.bots.tell_calm(GUARD, 400, true);
+    game.bots.tell_calm(FAR, 400, true);
+    assert_eq!(game.bots.calm_to_tell(), []);
+    game.holds(FAR, "tt_33");
+    assert_eq!(game.bots.calm_to_tell(), [(FAR, false)]);
 }
 
 /// He falls 9 m behind the guard's back, to a gun that nobody hears. For his group he is at his post until the guard turns and finds him:
@@ -418,7 +437,8 @@ fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
 fn a_man_who_is_hit_says_from_where_once_he_has_told() {
     let mut game = Match::with_player_at(HIDDEN);
     game.until(2_000);
-    game.game.bodies[MATE].health = 0.6;
+    let mate = &mut game.game.bodies[MATE];
+    (mate.health, mate.last_hit, mate.received) = (0.6, game.game.tick, mate.received + 1.0);
     while game.level(MATE) != Alert::Fighting {
         game.step(MATE);
         assert!(game.clock < 5_000, "he does not feel it");
@@ -435,17 +455,18 @@ fn a_man_who_is_hit_says_from_where_once_he_has_told() {
 /// behind the wall two seconds after he ran there.
 fn is_looked_for(scope: Scope, dies_in_sight: bool) -> bool {
     let mut game = Match::of(IN_SIGHT, scope);
+    // Nobody's shot hurts him: he is to live until the end.
+    game.game.flank_only = Some(PLAYER);
     let has_track = |game: &Match| game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.memory.tracks().iter().any(|track| track.who == PLAYER));
-    for _ in 0..240 {
-        game.step(GUARD);
-        game.game.bodies[PLAYER].health = 1.0;
-    }
+    game.until(6_000);
     if !dies_in_sight {
         let hidden = at(HIDDEN);
         (game.game.bodies[PLAYER].feet, game.game.bodies[PLAYER].node) = (hidden, game.game.world.grid.locate(hidden, 1.0));
         game.until(game.clock + 3_000);
     }
-    assert!(has_track(&game), "he does not know of the player");
+    let tracks = |game: &Match| game.bots.bots[GUARD].as_ref().map(|bot| bot.memory.tracks().to_vec());
+    let lives = [PLAYER, GUARD].map(|place| game.game.bodies[place].alive);
+    assert!(has_track(&game), "he does not know of the player at {} ms: {scope:?}, {lives:?}, {:?}", game.clock, tracks(&game));
     game.game.kill(PLAYER, PLAYER, standin::Kill::Own, game.game.tick);
     game.until(game.clock + 2_000);
     has_track(&game)
