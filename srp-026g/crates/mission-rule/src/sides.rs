@@ -1,5 +1,5 @@
 //! The sides of a mission: as many as its people have, the players' own among them. Each is a side of
-//! its own for the game too, so the bandits and the army are no mates of each other. This is the one
+//! its own for the game too, so two sides of a mission are never mates of each other. This is the one
 //! home of a side's number and of the team that the game knows it by.
 
 /// A side of the mission.

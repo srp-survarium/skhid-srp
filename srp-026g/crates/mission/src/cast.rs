@@ -76,6 +76,12 @@ impl Cast {
             .unwrap_or_else(|| panic!("the cast has no side '{side}'"))
     }
 
+    /// The sides that are hostile to the players at the start: a level's factor counts for them.
+    pub fn foes(&self) -> BTreeSet<Name> {
+        let is_foe = |side: &&Name| self.relation(side, &self.players) == Relation::Hostile;
+        self.sides.iter().filter(is_foe).cloned().collect()
+    }
+
     /// How these two sides stand to each other at the start. Two of whom the author says nothing are hostile.
     pub fn relation(&self, one: &Name, other: &Name) -> Relation {
         if one == other {
