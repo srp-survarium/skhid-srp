@@ -11,6 +11,7 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod together;
+mod treats;
 mod unused;
 mod uses;
 
@@ -23,6 +24,7 @@ pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
+pub use treats::TreatSlip;
 pub use uses::UseSlip;
 
 use std::collections::BTreeSet;
@@ -49,6 +51,7 @@ pub enum Breach {
     Answer(AnswerSlip),
     Tab(TabSlip),
     Use(UseSlip),
+    Treat(TreatSlip),
     /// Letters in a line for players that the match screen's font does not have.
     NoLetters(Vec<char>),
     /// Something that is only there to be named, and that nothing names.
@@ -70,6 +73,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(answers::faults(sources));
     faults.extend(tab::faults(sources, game));
     faults.extend(uses::faults(sources));
+    faults.extend(treats::faults(sources));
     faults.extend(no_letters(sources, game));
     faults.extend(unused::faults(sources));
     for file in sources.own_files() {
@@ -134,6 +138,7 @@ impl fmt::Display for Breach {
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),
             Breach::Use(slip) => slip.fmt(f),
+            Breach::Treat(slip) => slip.fmt(f),
             Breach::NoLetters(letters) => {
                 let letters: Vec<String> =
                     letters.iter().map(|letter| format!("{letter:?}")).collect();

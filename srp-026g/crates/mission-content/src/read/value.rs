@@ -63,6 +63,18 @@ impl Read for Mention {
     }
 }
 
+/// Several in one text.
+impl Read for Vec<Mention> {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Names(kind) if Mention::reads(kind))
+    }
+
+    fn read(value: &Value) -> Option<Vec<Mention>> {
+        let words = text(value)?.split_whitespace();
+        Some(words.map(|word| Mention(word.to_owned())).collect())
+    }
+}
+
 impl Read for Written {
     fn reads(kind: &Kind) -> bool {
         *kind == Kind::Condition
