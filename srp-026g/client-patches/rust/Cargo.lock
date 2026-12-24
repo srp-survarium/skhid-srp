@@ -41,6 +41,7 @@ dependencies = [
  "ban-reason",
  "catch-battery-rule",
  "ffa-spawn",
+ "mission-rule",
  "quick-order",
  "ragdoll",
  "range-desk",

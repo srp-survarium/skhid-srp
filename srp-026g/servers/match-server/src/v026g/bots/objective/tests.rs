@@ -403,8 +403,8 @@ fn the_jobs_go_by_the_sides_living_bots() {
         s.view.places[4].alive = false;
         let hunt = mode == Mode::Teams(TeamMode::ArtefactHunt);
         let jobs = |living: usize| hunt.then(|| table.of(living));
-        assert_eq!(s.view.objective().jobs(&s.view, Side::FIRST, &table), jobs(4), "{mode:?}");
-        assert_eq!(s.view.objective().jobs(&s.view, Side::SECOND, &table), jobs(1), "{mode:?}");
+        assert_eq!(s.view.objective().jobs(&s.view, Scope::FIRST, &table), jobs(4), "{mode:?}");
+        assert_eq!(s.view.objective().jobs(&s.view, Scope::SECOND, &table), jobs(1), "{mode:?}");
     }
 }
 
@@ -465,7 +465,7 @@ fn a_sides_home_is_where_its_mode_brings_the_item() {
         assert_eq!([false, true].map(|stolen| objective.carrier_alarm(stolen)), [hunt, brings], "{mode:?}");
         assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");
         assert!(!objective.carries(&s.view.places[1]), "{mode:?}");
-        assert_eq!(objective.own_actors(&s.view, Side::FIRST).count(), usize::from(hauls), "{mode:?}");
+        assert_eq!(objective.own_actors(&s.view, Scope::FIRST).count(), usize::from(hauls), "{mode:?}");
         assert_eq!(objective.for_team(&s.view, &s.team, Side::FIRST).own_actors().count(), usize::from(hauls), "{mode:?}");
     }
 }

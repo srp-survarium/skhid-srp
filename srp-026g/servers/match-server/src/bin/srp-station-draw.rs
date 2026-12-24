@@ -20,9 +20,9 @@ use std::process::ExitCode;
 
 use match_server::v026g::record::{self, NOTE};
 use match_server::v026g::world_check;
+use srp_validate::world::Kind;
 use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{self, Battery, BatteryRecords};
-use survarium::v026g::match_msgs::static_info::Kind;
 
 fn header(path: &Path) -> Option<serde_json::Value> {
     let mut header = None;
