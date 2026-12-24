@@ -18,7 +18,7 @@
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
 use super::{
-    Place, artefact_know, body, crossing, dead_links, grenade_threat, guns, holds, lane_draw, plays, reflex, search, stock,
+    Place, alert, artefact_know, body, crossing, dead_links, grenade_threat, guns, holds, lane_draw, plays, reflex, search, stock,
     think, threat, trap_know, traps,
 };
 
@@ -119,6 +119,8 @@ features! {
         shots: Vec<Option<reflex::EnemyShot>>,
         /// The armed traps the last world showed and the snaps given to the ears (`trap_know`).
         snaps: trap_know::Snaps,
+        /// Whether the players fight, for a mission's men who go with them (`alert/friend.rs`).
+        squad_fight: alert::SquadFight,
         /// [A302] The traps that went off, for the match log (`trap_know`).
         trap_log: trap_know::WentOffLog,
         /// Every place's weapon 1 kind, where known (play 11).

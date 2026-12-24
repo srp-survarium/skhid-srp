@@ -50,7 +50,7 @@ pub struct Press {
 }
 
 /// What the watch remembers from one look to the next.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Watch {
     /// When it last looked.
     looked: Duration,
@@ -58,6 +58,7 @@ pub struct Watch {
 }
 
 /// A player as he was last seen.
+#[derive(Clone, Debug, PartialEq)]
 struct Seen {
     /// The areas that he was in.
     inside: BTreeSet<Name>,
@@ -68,12 +69,20 @@ struct Seen {
 }
 
 /// The key is held at the spot, and has been counted for so long.
+#[derive(Clone, Debug, PartialEq)]
 struct Hold {
     spot: Spot,
     counted: Duration,
 }
 
 impl Watch {
+    /// The same, but that nobody holds a key at anything.
+    pub fn with_free_hands(&self) -> Watch {
+        let mut watch = self.clone();
+        watch.players.values_mut().for_each(|seen| seen.hold = None);
+        watch
+    }
+
     /// What has happened since the last look. A player who comes into the match, or lives again, comes into the areas
     /// where he stands.
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Vec<Happened> {

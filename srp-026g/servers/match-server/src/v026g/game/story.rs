@@ -13,9 +13,9 @@ use mission_rule::Verdict;
 use srp_validate::panel::Line;
 
 use super::driven::MAP_HOLD_CAP;
-use super::mission::People;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
+use crate::v026g::bots::Did;
 use crate::v026g::missions::Presence;
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoned};
@@ -102,16 +102,17 @@ impl Story {
     }
 
     /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `presence`: how it
-    /// stands with each of the mission's people.
+    /// stands with each of the mission's people. `done`: what the bots who play them have done since the last look.
     fn look(
         &mut self,
         time: u32,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
+        done: &[Did],
         is_clear: &dyn Fn(Position, Position) -> bool,
     ) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, at, reckoned, presence);
+        let look = self.observer.look(&self.mission, at, reckoned, presence, done);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -184,7 +185,7 @@ impl Game {
         if !clock.match_runs || !story.is_due(time) {
             return Ok(Vec::new());
         }
-        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_ref()) else {
+        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_mut()) else {
             return Err(Unplayable::NoBots);
         };
         let Some(map) = people.map() else {
@@ -196,7 +197,8 @@ impl Game {
         }
         let reckoned = reckoned(&walkers.bots.view(&clock));
         let is_clear = |from, to| is_clear(&map, from, to);
-        let dues = story.look(time, &reckoned, |man| people.presence(man), &is_clear);
+        let done = walkers.bots.take_done();
+        let dues = story.look(time, &reckoned, |man| people.presence(man), &done, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 
@@ -211,10 +213,7 @@ impl Game {
                 None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
             }
         }
-        let time = self.clock(now);
-        if let Some(people) = self.people.as_mut() {
-            deeds.iter().for_each(|deed| does(people, &story.mission, deed, time));
-        }
+        deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, now));
         if let Some(end) = end {
             let verdict = match end {
                 End::Won => Verdict::Won,
@@ -224,18 +223,25 @@ impl Game {
             self.end_mission(verdict, now);
         }
     }
-}
 
-fn does(people: &mut People, mission: &Mission, deed: &Deed, time: u32) {
-    match deed {
-        // The panels have been told.
-        Deed::Hint(_) | Deed::Say { .. } => {}
-        Deed::Bring { who, at } => people.bring(&mission.cast.of(who), at.as_ref(), time),
-        Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
-            people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
-        }
-        Deed::Talk(_) | Deed::Order { .. } | Deed::Release(_) => {
-            unreachable!("a mission with {deed:?} is refused as the server starts")
+    fn do_deed(&mut self, mission: &Mission, deed: &Deed, now: Instant) {
+        let time = self.clock(now);
+        match deed {
+            // The panels have been told.
+            Deed::Hint(_) | Deed::Say { .. } => {}
+            Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
+            Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            Deed::Bring { who, at } => {
+                if let Some(people) = self.people.as_mut() {
+                    people.bring(&mission.cast.of(who), at.as_ref(), time);
+                }
+            }
+            Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
+                if let Some(people) = self.people.as_mut() {
+                    people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
+                }
+            }
+            Deed::Talk(_) => unreachable!("a mission with {deed:?} is refused as the server starts"),
         }
     }
 }

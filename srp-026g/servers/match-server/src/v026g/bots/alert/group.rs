@@ -106,11 +106,8 @@ impl Group {
                 self.learns(man, Known::Dead);
                 self.raise(now);
             }
-            // In a fight it counts its men. Else his group goes on reckoning with him.
-            GroupEvent::Fell { man, to: Shot::Quiet } => match self.alarm {
-                GroupAlarm::Raised { .. } => self.learns(man, Known::Dead),
-                GroupAlarm::OnGuard(_) => {}
-            },
+            // His group goes on reckoning with him until a mate says that he is gone.
+            GroupEvent::Fell { man: _, to: Shot::Quiet } => {}
             GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
         }
         self.highest = self.highest.max(self.alarm.level());

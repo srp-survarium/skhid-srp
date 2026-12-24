@@ -67,6 +67,23 @@ stand-in for the game.
   in a curve, turns slowly, and lets the key go in time to stand where he goes. His round is `bots/plays/round.rs`.
 - One who is made calm with the key down walks at once, without setting off.
 
+## Where he has his hands
+
+The game's last step puts a man's hands and fingers on the places that his weapon's model has for them
+(`attachments.md`), whatever his clip does with his arms. Those places are made for a man who aims.
+
+- **The right hand** has the grip in both, so its place is good for the calm carry too: the wrist is bent 18 to 28 degrees
+  on most guns.
+- **The left hand** is not. Its place wants a forearm that comes from below and behind; the arm of a man who carries the
+  gun across his body comes from above and the side. On an AK-74N the wrist would be folded 72 degrees sideways.
+- So a calm man has **a place of his own for the left hand**, and fingers that close there: one row a kind of gun in
+  `client-patches/rust/patches/src/calm_hold/holds.rs`, exe patch 608. On the AK-74N the hand lies 4 cm nearer to him than
+  when he aims, under the wood, the wrist bent 25 degrees.
+- **How a row is made:** from the forearm outwards. The gun stays where the clip has it; hand and forearm are turned about
+  the handguard until the wrist is nearly straight, the palm and every finger lie on the gun and in nothing, and the
+  forearm is free of the clothes. A hold is judged on the whole man, hand and forearm together, never on the hand alone.
+- **A gun without a row,** and one with a grip fitted for that hand, is held at its aiming place.
+
 ## What is known
 
 - **Seen in the real game** (23 December 2026, flat ground), with the same poses on a rifle: the walk at 1.487 m/s, never

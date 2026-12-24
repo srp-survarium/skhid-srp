@@ -203,6 +203,9 @@ package
             case "map":
                _hud.set_minimap_position(int(rest));
                break;
+            case "named":
+               _hud.set_game_type(int(rest));
+               break;
             case "players":
                _hud.update_players(players(rest));
                break;

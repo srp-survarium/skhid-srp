@@ -34,7 +34,7 @@ pub fn held<'a>(site: &'a Site, prefers: &[Option<&Name>]) -> Vec<Option<&'a Pos
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::BTreeMap;
 
     use mission::map::{PostPlace, WhenWary};
@@ -47,7 +47,7 @@ mod tests {
     }
 
     /// A mill with these posts and priorities, of which `man` are manned only after an alarm.
-    fn mill(posts: &[(&str, i64)], man: &[&str]) -> Site {
+    pub(in super::super) fn mill(posts: &[(&str, i64)], man: &[&str]) -> Site {
         let post = |&(post, priority): &(&str, i64)| Post {
             name: name(post),
             kind: PostKind::Guard,

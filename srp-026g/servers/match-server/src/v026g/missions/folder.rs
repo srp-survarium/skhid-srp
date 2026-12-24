@@ -183,7 +183,7 @@ fn check(mission: &Mission) -> Result<(), Refused> {
         })?;
     }
     for (profile, says) in &mission.shared.profiles {
-        bots::senses_of(says).map_err(|why| Refused::Profile {
+        bots::senses_of(says).and(bots::follow_of(says)).map_err(|why| Refused::Profile {
             mission: name(),
             profile: profile.clone(),
             why,
@@ -362,6 +362,7 @@ mod tests {
         assert_eq!(told(|his| his.notice = Some(0.0)), says("notice: 0 is not above nothing"));
         assert_eq!(told(|his| his.calm.turn = Some(0.0)), says("a calm turn: 0 is not above nothing"));
         assert_eq!(told(|his| his.sight = Some(mission::Metres(-1.0))), says("how far he sees: -1 m is below nothing"));
+        assert_eq!(told(|his| his.follow.near = Some(mission::Metres(12.0))), says("he follows from 12 m on, and no further than 9 m"));
     }
 
     /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.

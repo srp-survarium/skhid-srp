@@ -187,12 +187,17 @@ impl Reflex {
         {
             seen.push(track);
         }
+        seen.retain(|t| !self.protection.unaware.contains(&t.who()));
         let ceiling_m = self.target_ceiling_m(aim);
         let shoot_range_m = self.shoot_range_m(now, aim);
         let in_range = |t: &&SeenTrack| t.at().distance_xz(me.feet) <= ceiling_m;
         // [Gap 8] While a seen enemy in range can be hurt, those who cannot are no targets.
         if seen.iter().filter(in_range).any(|t| !self.unhurtable(t.who(), now)) {
             seen.retain(|t| !self.unhurtable(t.who(), now));
+        }
+        let is_chosen_last = |t: &SeenTrack| view.is_some_and(|view| view.relations.treated(t.who()).chosen_last);
+        if seen.iter().filter(in_range).any(|t| !is_chosen_last(t)) {
+            seen.retain(|t| !is_chosen_last(t));
         }
         let d = |t: &SeenTrack| t.at().distance_xz(me.feet);
         // The present target, unless another seen enemy presses more

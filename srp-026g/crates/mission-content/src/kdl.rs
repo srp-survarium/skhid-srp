@@ -4,6 +4,8 @@
 //! known to make has a message of its own ([`Slip`]).
 
 mod line;
+#[cfg(test)]
+mod peer;
 mod slip;
 #[cfg(test)]
 mod tests;
@@ -98,11 +100,13 @@ pub(crate) fn read(text: &str) -> Result<Vec<Node>, Vec<Fault>> {
             }
         }
     }
-    if faults.is_empty() {
-        tree(lines).map_err(|fault| vec![fault])
-    } else {
-        Err(faults)
+    if !faults.is_empty() {
+        return Err(faults);
     }
+    let nodes = tree(lines).map_err(|fault| vec![fault])?;
+    #[cfg(test)]
+    peer::assert_agrees(text, &nodes);
+    Ok(nodes)
 }
 
 /// How many blocks may stand inside each other.

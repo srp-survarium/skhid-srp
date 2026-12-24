@@ -373,11 +373,12 @@ impl ObjectiveMap {
     }
 
     /// What the difficulty dial goes by ([`super::signals::Skill`]): the bots' kills of humans against the humans' of bots; in a mode
-    /// won by the time a thing is held, that time. None in a mission: how good a man is there is said by who he is, not by how the players do.
+    /// won by the time a thing is held, that time. In a mission it moves the men whose skill the mission leaves to it (`from=dial`).
     pub(super) fn dial_reads(self) -> Option<DialReads> {
         match self.mode {
-            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => Some(DialReads::Duels(self.mode.rules().sides())),
-            Mode::Mission => None,
+            Mode::Teams(_) | Mode::Mission | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => {
+                Some(DialReads::Duels(self.mode.rules().sides()))
+            }
             Mode::Lone(LoneMode::CatchTheBattery) => Some(DialReads::HeldTime),
         }
     }

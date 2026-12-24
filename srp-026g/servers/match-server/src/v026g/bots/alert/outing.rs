@@ -34,6 +34,8 @@ pub(crate) struct Hand {
     pub(crate) is_out: bool,
     /// His way to the place; none if he cannot get there, or must not.
     pub(crate) way_m: Option<f32>,
+    /// He comes when his group is raised.
+    pub(crate) runs_to_alarm: bool,
 }
 
 impl Cause {
@@ -44,6 +46,14 @@ impl Cause {
             News::ShotAt => Self::ShotAt,
             News::ManDown(_) => Self::ManDown,
             News::Enemy => Self::Enemy,
+        }
+    }
+
+    /// Whether the group is raised by it. Else it is wary.
+    fn raises(self) -> bool {
+        match self {
+            Self::MateMissed | Self::Body | Self::ShotAt => false,
+            Self::Bang | Self::ManDown | Self::Enemy => true,
         }
     }
 }
@@ -69,7 +79,8 @@ impl Outing {
             Cause::MateMissed | Cause::Body | Cause::Bang | Cause::ManDown => 2,
             Cause::Enemy => hands.len(),
         };
-        who_goes(count, hands)
+        let come: Vec<Hand> = hands.iter().filter(|hand| hand.runs_to_alarm || !self.cause.raises()).copied().collect();
+        who_goes(count, &come)
     }
 }
 
@@ -88,7 +99,7 @@ mod tests {
     /// Five men, those of `out` on their way already. Man 2 cannot get there.
     fn hands(out: &[Place]) -> Vec<Hand> {
         let ways_m = [Some(30.0), Some(12.0), None, Some(8.0), Some(20.0)];
-        ways_m.into_iter().enumerate().map(|(man, way_m)| Hand { man, is_out: out.contains(&man), way_m }).collect()
+        ways_m.into_iter().enumerate().map(|(man, way_m)| Hand { man, is_out: out.contains(&man), way_m, runs_to_alarm: true }).collect()
     }
 
     #[test]
@@ -104,7 +115,7 @@ mod tests {
         ] {
             assert_eq!(who_goes(count, &hands(&out)), go, "{count} of them, {out:?} out");
         }
-        let as_near = [1, 0].map(|man| Hand { man, is_out: false, way_m: Some(5.0) });
+        let as_near = [1, 0].map(|man| Hand { man, is_out: false, way_m: Some(5.0), runs_to_alarm: true });
         assert_eq!(who_goes(1, &as_near), [0]);
     }
 
@@ -121,6 +132,22 @@ mod tests {
         ] {
             assert_eq!(outing.takes(&hands(&[])), go, "{outing:?}");
         }
+    }
+
+    /// The nearest holds his post when the group is raised, and another goes for him.
+    #[test]
+    fn a_man_who_does_not_run_to_an_alarm_goes_to_what_is_none() {
+        let mut hands = hands(&[]);
+        hands[3].runs_to_alarm = false;
+        for (news, go) in [
+            (News::Missed(2), vec![3, 1]),
+            (News::Body(2), vec![3, 1]),
+            (News::ManDown(2), vec![1, 4]),
+            (News::Enemy, vec![1, 4, 0]),
+        ] {
+            assert_eq!(Outing::of(Trouble { news, at: place(0.0) }).takes(&hands), go, "{news:?}");
+        }
+        assert_eq!(Outing::to_a_bang(place(0.0)).takes(&hands), [1, 4]);
     }
 
     #[test]
