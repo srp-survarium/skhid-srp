@@ -47,6 +47,8 @@ struct Match {
     game: Game,
     clock: u32,
     next_world: u32,
+    /// Who has come in, by place. No world shows a man before that, and his life begins with the first that does.
+    is_in: [bool; 4],
 }
 
 /// How a [`Match`] begins.
@@ -83,7 +85,7 @@ impl Setup {
         bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
         let game = Game::seated(world, &seats, 5, None, None, None);
-        let mut begun = Match { bots, game, clock: 0, next_world: 1_000 };
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: [false; 4] };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
@@ -101,6 +103,7 @@ impl Match {
         let feet = at(stands);
         let node = self.game.world.grid.locate(feet, 1.0);
         (self.game.bodies[place].feet, self.game.bodies[place].node) = (feet, node);
+        self.is_in[place] = true;
         self.bots.entered(place, true, self.clock);
         self.bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
     }
@@ -120,7 +123,8 @@ impl Match {
                     self.bots.hurt(place, hurt);
                     self.bots.hit_kind(place, world);
                 }
-                for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
+                let shown = fixes.into_iter().zip(health).enumerate().filter(|&(place, _)| self.is_in[place]);
+                for (place, (fix, health)) in shown {
                     self.bots.fixed(place, fix, Some(health));
                 }
                 self.bots.facts(facts);
@@ -267,7 +271,8 @@ fn the_players_are_told_that_a_man_goes_to_look_and_that_he_calms_down() {
     game.until(5_000);
     while game.level(GUARD) != Alert::Calm {
         game.step(GUARD);
-        assert!(game.clock < 90_000, "he does not calm down: {:?}", game.level(GUARD));
+        // The group stays wary for a minute and a half after a look that found nothing.
+        assert!(game.clock < 130_000, "he does not calm down: {:?}", game.level(GUARD));
     }
     let done: Vec<_> = game.bots.take_done().into_iter().filter(|did| did.by == GUARD).map(|did| (did.what, did.caused_by)).collect();
     assert_eq!(done, [(Bark::Suspicious, None), (Bark::LostSight, None), (Bark::CalmAgain, None)]);
@@ -279,6 +284,8 @@ fn a_body_is_the_doing_of_the_killer() {
     let mut game = Match::with_player_at(HIDDEN);
     game.until(2_000);
     game.kills(MATE, STANDS[MATE], Shot::Quiet);
+    // He turns only when it is over: else he sees him fall.
+    game.until(game.clock + 2_000);
     game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(STANDS[MATE])] })));
     while !game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.features.alert.has_told()) {
         game.step(GUARD);
@@ -439,7 +446,8 @@ fn a_noise_draws_nobody_for_ever() {
 fn a_group_settles_though_a_man_died_as_he_searched() {
     let mut game = Match::with_player_at(HIDDEN);
     game.until(1_000);
-    game.senses(FAR, SignKind::Body(MATE), STANDS[FAR]);
+    // Before him, and so he keeps his back to the player.
+    game.senses(FAR, SignKind::Body(MATE), LOOKS[FAR]);
     game.until(1_000 + STARTLE_MS + 500);
     assert_eq!(game.level(FAR), Alert::Searching);
     game.game.kill(FAR, PLAYER, standin::Kill::Enemy, game.game.tick);
@@ -512,13 +520,20 @@ fn with_a_friend_in_sight(player: [f32; 2], treated: Treated) -> Match {
 #[test]
 fn a_friend_goes_unnoticed_by_a_man_who_is_not_alarmed() {
     let unnoticed = Treated { unnoticed: true, ..Treated::default() };
+    // The most he ever is: the two of them may kill each other.
     let level_of = |treated, alarmed: bool| {
         let mut game = with_a_friend_in_sight(HIDDEN, treated);
+        // Their lives begin with the first world.
+        game.until(1_500);
         if alarmed {
             game.senses(GUARD, SignKind::MateFell(MATE), IN_SIGHT);
         }
-        game.until(8_000);
-        game.level(GUARD)
+        let mut highest = Alert::Calm;
+        while game.clock < 8_000 {
+            game.step(GUARD);
+            highest = highest.max(game.level(GUARD));
+        }
+        highest
     };
     assert_eq!(level_of(Treated::default(), false), Alert::Fighting);
     assert_eq!(level_of(unnoticed, false), Alert::Calm);
@@ -583,11 +598,12 @@ fn a_man_goes_to_look_no_further_from_his_post_than_his_kind_does() {
     }
 }
 
-/// A mate falls out of sight, 33 m from the guard and 25 m from the other. The guard goes as far as he may and stands there.
+/// A mate falls out of sight, 33 m from the guard and 25 m from the other. The guard goes as far as he may and stands there. He runs, and
+/// is up to 3 m farther before he has thought of it and stopped.
 #[test]
 fn a_man_who_comes_to_an_alarm_halts_at_the_limit_of_his_kind_or_holds_his_post() {
     for (kind, from_m, to_m) in [
-        (Kind { leaves_post: Some(Metres::of(6.0)), ..Kind::ANY_MAN }, 5.5, 8.0),
+        (Kind { leaves_post: Some(Metres::of(6.0)), ..Kind::ANY_MAN }, 5.5, 9.0),
         (Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN }, 0.0, 1.5),
         (Kind { runs_to_alarm: false, ..Kind::ANY_MAN }, 0.0, 1.5),
     ] {
@@ -713,7 +729,7 @@ fn a_man_who_comes_back_to_a_dead_mates_round_misses_him() {
 }
 
 /// The guard fights, and a mate dies quietly behind the wall. A minute after all that a man of the group comes in there, in hearing of both:
-/// his group is on its guard for good, and he goes after nobody.
+/// his group is on its guard for good, and he goes after nobody. He looks at the wall, and the player is behind him.
 #[test]
 fn a_man_who_comes_in_after_a_fight_goes_after_nobody() {
     let mut game = Setup { late: Some(FAR), ..Setup::with_player_at(IN_SIGHT) }.begins();
@@ -727,6 +743,8 @@ fn a_man_who_comes_in_after_a_fight_goes_after_nobody() {
     game.kills(MATE, [37.0, 14.0], Shot::Quiet);
     game.until(75_000);
     game.enters(FAR, [43.0, 14.0]);
+    // As he comes in. Turning round he would look at the player.
+    game.bots.give_duty(FAR, Some(Duty::Post(Post { at: at([43.0, 14.0]), looks: vec![at([41.0, 14.0])] })));
     while game.clock < 80_000 {
         game.step(FAR);
         assert!(game.level(FAR) <= Alert::Wary, "{:?} at {} ms", game.level(FAR), game.clock);

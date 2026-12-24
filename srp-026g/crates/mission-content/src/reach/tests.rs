@@ -27,11 +27,6 @@ impl Floors for Map {
     fn nearest_with_a_way(&self, place: Position) -> Position {
         nearest(&self.floors[..self.with_a_way], place)
     }
-
-    fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool {
-        let floors = self.floors[..self.with_a_way].iter();
-        floors.map(|&[x, y, z]| Position { x, y, z }).any(holds)
-    }
 }
 
 fn nearest(floors: &[[f64; 3]], place: Position) -> Position {
@@ -117,17 +112,6 @@ fn what_is_used_may_stand_where_nobody_can() {
     let texts = with_text(texts, stage, "attack target=humans", "stay at=corner");
     let no_floor = "maps/meadow/points.kdl:9: there is no floor at 'corner': the nearest is 1.5 m away, x=5.0 y=0.0 z=0.0";
     assert_eq!(told(&texts, &MEADOW), [no_floor]);
-}
-
-#[test]
-fn an_area_that_nobody_can_get_into_is_told() {
-    let areas = "maps/meadow/areas.kdl";
-    let high = with(areas, "at=bridge r=5", "at=bridge r=5 low=3");
-    let empty = "maps/meadow/areas.kdl:3: nobody can get into the area 'bridge_end': no floor with a way from the players' start lies inside it";
-    assert_eq!(told(&high, &MEADOW), [empty]);
-    let corners = "area bridge_end polygon low=-1 high=1 {\n    v 4 -1\n    v 6 -1\n    v 6 1\n}";
-    let over_a_floor = with(areas, "area bridge_end circle at=bridge r=5", corners);
-    assert_eq!(told(&over_a_floor, &MEADOW), [""; 0]);
 }
 
 #[test]

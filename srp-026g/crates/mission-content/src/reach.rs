@@ -2,7 +2,7 @@
 //!
 //! The map is asked about a point when a line of the mission, or of its map's files, has somebody stand there or
 //! use what is there. A point that is only looked at, heard or marked is not asked about. A seat always is: it is
-//! given for a man to be there. An area is for who is in it, so somebody has to be able to get inside.
+//! given for a man to be there.
 
 #[cfg(test)]
 mod tests;
@@ -15,7 +15,7 @@ use mission::{Head, Name};
 
 use crate::files::{File, FileFault, Sources};
 use crate::lists::Thing;
-use crate::map::{area, position};
+use crate::map::position;
 use crate::names::{Found, words};
 use crate::read::{Given, Held};
 
@@ -25,8 +25,6 @@ pub trait Floors {
     fn nearest(&self, place: Position) -> Position;
     /// The nearest that a way leads to from where the players begin.
     fn nearest_with_a_way(&self, place: Position) -> Position;
-    /// Whether any floor that a way leads to is one that `holds`.
-    fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool;
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -38,8 +36,6 @@ pub(crate) enum Unreached {
     OffFloor { point: Name, floor: Floor },
     /// There is a floor, and this is the nearest that a way leads to.
     ShutOff { point: Name, floor: Floor },
-    /// No floor with a way to it lies inside the area.
-    EmptyArea(Name),
 }
 
 /// A floor that is too far from a point.
@@ -86,25 +82,7 @@ pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
         let unreached = Unreached::of(point, need, position(line), floors)?;
         Some(file.fault(line.node.line, unreached))
     });
-    faults.chain(empty_areas(sources, floors)).collect()
-}
-
-/// The areas inside which nobody can ever be: a wrong height or a wrong corner, and whatever waits for somebody there
-/// never comes.
-fn empty_areas<'a>(
-    sources: &'a Sources,
-    floors: &'a dyn Floors,
-) -> impl Iterator<Item = FileFault> + 'a {
-    let places: BTreeMap<Name, Position> = points(sources)
-        .map(|(_, line)| (line.one("id"), position(line)))
-        .collect();
-    lines(sources, "areas", "area").filter_map(move |(file, line)| {
-        let area = area(line).unwrap_or_else(|_| panic!("a checked area has its ground"));
-        let is_inside = |floor| area.holds(floor, |point| places[point]);
-        let name = line.one("id");
-        let is_empty = !floors.is_any_with_a_way(&is_inside);
-        is_empty.then(|| file.fault(line.node.line, Unreached::EmptyArea(name)))
-    })
+    faults.collect()
 }
 
 /// Every line that gives a point, with its file.
@@ -230,10 +208,6 @@ impl fmt::Display for Unreached {
             Unreached::OffFloor { point, floor } => {
                 write!(f, "there is no floor at '{point}': the nearest is {floor}")
             }
-            Unreached::EmptyArea(area) => write!(
-                f,
-                "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
-            ),
             Unreached::ShutOff { point, floor } => write!(
                 f,
                 "no way leads from the players' start to '{point}': the nearest floor with one is {floor}"

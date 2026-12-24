@@ -7,7 +7,6 @@ mod cast;
 mod clocks;
 mod draws;
 mod facts;
-mod men;
 mod needed;
 mod props;
 mod rule;
@@ -18,11 +17,9 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod together;
-mod tongue;
 mod translations;
 mod traps;
 mod treats;
-mod trials;
 mod unused;
 mod uses;
 
@@ -43,13 +40,12 @@ pub use together::Clash;
 pub use translations::TranslationSlip;
 pub use traps::TrapSlip;
 pub use treats::TreatSlip;
-pub use trials::TrialSlip;
 pub use uses::UseSlip;
 
 use std::collections::BTreeSet;
 use std::fmt;
 
-use mission::{Language, Text};
+use mission::Text;
 
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Sources};
@@ -57,8 +53,6 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 use crate::shown_text::{checked, forms};
-pub(crate) use men::Men;
-use tongue::Tongue;
 
 /// What breaks a rule.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,9 +76,6 @@ pub enum Breach {
     Treat(TreatSlip),
     Trap(TrapSlip),
     Translation(TranslationSlip),
-    Trial(TrialSlip),
-    /// What the screen holds in English and not in the lines of this language.
-    InLanguage(Language, Box<Breach>),
     /// Letters in a line for players that the match screen's font does not have.
     NoLetters(Vec<char>),
     /// Something that is only there to be named, and that nothing names.
@@ -107,12 +98,8 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
-    faults.extend(Tongue::in_every(sources, |tongue| {
-        let mut faults = answers::faults(sources, tongue);
-        faults.extend(tab::faults(sources, game, tongue));
-        faults
-    }));
-    faults.extend(trials::faults(sources));
+    faults.extend(answers::faults(sources));
+    faults.extend(tab::faults(sources, game));
     faults.extend(targets::faults(sources));
     faults.extend(uses::faults(sources));
     faults.extend(treats::faults(sources));
@@ -120,12 +107,9 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(no_letters(sources, game));
     faults.extend(translations::faults(sources, game));
     faults.extend(unused::faults(sources));
-    let men = Men::of(sources);
-    faults.extend(calm::crowded_sites(sources, &men));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
-            let seen = sources.seen_from(file);
-            let settled = Settled::of(text, &written, seen, sources.head(), &men);
+            let settled = Settled::of(text, &written, sources.seen_from(file), sources.head());
             faults.extend(settled.map(|settled| file.fault(line, Breach::Settled(settled))));
         }
     }
@@ -195,10 +179,6 @@ impl fmt::Display for Breach {
             Breach::Treat(slip) => slip.fmt(f),
             Breach::Trap(slip) => slip.fmt(f),
             Breach::Translation(slip) => slip.fmt(f),
-            Breach::Trial(slip) => slip.fmt(f),
-            Breach::InLanguage(language, breach) => {
-                write!(f, "in the lines of {}: {breach}", language.code())
-            }
             Breach::NoLetters(letters) => {
                 let letters: Vec<String> =
                     letters.iter().map(|letter| format!("{letter:?}")).collect();

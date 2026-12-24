@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use super::Breach;
-use super::tongue::Tongue;
 use crate::files::{FileFault, Sources};
 use crate::forms::{BriefWord, StepKind};
 use crate::read::{Given, Lines};
@@ -37,28 +36,24 @@ pub enum AnswerSlip {
     Closed(usize),
 }
 
-pub(super) fn faults(sources: &Sources, tongue: &Tongue) -> Vec<FileFault> {
+pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.own_files() {
         let lines = file.checked.lines();
         let steps = lines.deep().into_iter();
         let questions = steps.filter(|line| line.step() == Some(StepKind::Ask));
-        let questions = questions.flat_map(|question| of_question(question, tongue));
-        let mut slips: Vec<(Given, AnswerSlip)> = questions.collect();
+        let mut slips: Vec<(Given, AnswerSlip)> = questions.flat_map(of_question).collect();
         if file.checked.block() == "talk-file" {
             let has_pay = sources.head().bonus.is_some();
-            slips.extend(of_talk(lines.once("talk"), has_pay, tongue));
+            slips.extend(of_talk(lines.once("talk"), has_pay));
         }
         let slips = slips.into_iter();
-        faults.extend(slips.map(|(line, slip)| {
-            let breach = tongue.breach(Breach::Answer(slip));
-            file.fault(line.node.line, breach)
-        }));
+        faults.extend(slips.map(|(line, slip)| file.fault(line.node.line, Breach::Answer(slip))));
     }
     faults
 }
 
-fn of_question<'a>(question: Given<'a>, tongue: &Tongue) -> Vec<(Given<'a>, AnswerSlip)> {
+fn of_question(question: Given) -> Vec<(Given, AnswerSlip)> {
     let mut slips = Vec::new();
     let answers: Vec<Given> = question.block().all("answer").collect();
     if !(2..=ANSWERS).contains(&answers.len()) {
@@ -66,7 +61,7 @@ fn of_question<'a>(question: Given<'a>, tongue: &Tongue) -> Vec<(Given<'a>, Answ
     }
     if question.one("vote") {
         for answer in answers {
-            let letters = letters(&tongue.say(answer.one("label")));
+            let letters = letters(&answer.one("label"));
             if letters > VOTED {
                 slips.push((answer, AnswerSlip::VotedOn(letters)));
             }
@@ -75,7 +70,7 @@ fn of_question<'a>(question: Given<'a>, tongue: &Tongue) -> Vec<(Given<'a>, Answ
     slips
 }
 
-fn of_talk<'a>(talk: Given<'a>, has_pay: bool, tongue: &Tongue) -> Vec<(Given<'a>, AnswerSlip)> {
+fn of_talk(talk: Given, has_pay: bool) -> Vec<(Given, AnswerSlip)> {
     let mut slips = Vec::new();
     let lines: Lines = talk.block();
     let job = lines.at_most_once("job");
@@ -87,8 +82,7 @@ fn of_talk<'a>(talk: Given<'a>, has_pay: bool, tongue: &Tongue) -> Vec<(Given<'a
     }
     for line in asked {
         if let Some(closed) = line.at_most_one("closed") {
-            let [ask, closed] = [line.one("ask"), closed].map(|text| tongue.say(text));
-            let letters = letters(&ask) + letters(&closed);
+            let letters = letters(&line.one("ask")) + letters(&closed);
             if letters > CLOSED {
                 slips.push((line, AnswerSlip::Closed(letters)));
             }

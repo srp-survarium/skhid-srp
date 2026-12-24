@@ -370,9 +370,10 @@ mod tests {
     #[test]
     fn he_follows_the_players_of_another_side_that_his_does_not_fight() {
         let mut squad = Squad::of(Vec3::new(5.0, 0.0, 30.0), Vec3::new(35.0, 0.0, 30.0));
-        squad.s.view.places[PLAYER].side = Side::SECOND;
+        let (his, theirs) = (Side::party(0), Side::party(1));
+        squad.s.view.places[PLAYER].side = theirs;
         assert!(squad.think().crouch, "he waits: they are his foes");
-        squad.s.view.relations = Relations::with_peace_between([[Side::FIRST, Side::SECOND]]);
+        squad.s.view.relations = Relations::with_peace_between([[his, theirs]]);
         assert_eq!(squad.think().pace, Pace::Cruise);
     }
 

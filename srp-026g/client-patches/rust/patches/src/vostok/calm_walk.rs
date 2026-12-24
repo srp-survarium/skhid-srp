@@ -258,6 +258,7 @@ pub struct Ticked {
     place: Place,
     doing: Doing,
     plays: Plays,
+    at_rest: bool,
 }
 
 impl Ticked {
@@ -288,7 +289,7 @@ impl Ticked {
             let at_rest = read(weapon.state()?.id()) == IDLE && read(weapon.aimed()) == 0;
             let own = animations.clips().filter(|_| at_rest).map(|clips| List::new(calm.thread, clips));
             let plays = plays(player, doing, calm, own);
-            Some(Ticked { player, place: Place::new(read(player.place()))?, doing, plays })
+            Some(Ticked { player, place: Place::new(read(player.place()))?, doing, plays, at_rest })
         }
     }
 
@@ -302,6 +303,11 @@ impl Ticked {
 
     pub fn plays(&self) -> Plays {
         self.plays
+    }
+
+    /// Whether his weapon does nothing and his sights are down.
+    pub fn is_at_rest(&self) -> bool {
+        self.at_rest
     }
 
     /// The game picks his clips again in this tick, as it does after a new input.
