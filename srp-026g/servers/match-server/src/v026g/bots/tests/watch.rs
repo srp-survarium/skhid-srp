@@ -845,6 +845,28 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
     assert_eq!(said(LOOKS[GUARD]).last(), Some(&Bark::GuideNow));
 }
 
+/// Calm men overlook this guide, so while no player is beside him nobody would be noticed. The guard looks at the way all the time.
+#[test]
+fn a_guide_whom_nobody_notices_says_nothing_of_the_way_before_the_players_are_beside_him() {
+    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([46.0, 6.0]) }.begins();
+    game.bots.treat(MATE, Treated { unnoticed: true, ..Treated::default() });
+    game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at([38.0, 33.0])] })));
+    let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
+    (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
+    let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
+    game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome })));
+    let said = |game: &mut Match, until: u32| {
+        while game.clock < until {
+            game.step(MATE);
+        }
+        game.bots.take_done().into_iter().filter(|did| did.by == MATE).map(|did| did.what).collect::<Vec<_>>()
+    };
+    assert_eq!(said(&mut game, 5_000), []);
+    let comes_up = at([46.0, 16.0]);
+    (game.game.bodies[PLAYER].feet, game.game.bodies[PLAYER].node) = (comes_up, game.game.world.grid.locate(comes_up, 1.0));
+    assert_eq!(said(&mut game, 15_000), [Bark::GuideWait]);
+}
+
 /// He walks his round close behind the wall that hides the stretch from him, and looks that way often enough.
 #[test]
 fn a_man_who_walks_behind_a_wall_keeps_no_guide_waiting() {
