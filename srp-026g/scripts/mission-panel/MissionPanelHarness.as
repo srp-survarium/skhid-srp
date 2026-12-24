@@ -161,6 +161,9 @@ package
             case "mode":
                begin(_case,int(rest));
                break;
+            case "named":
+               _hud.set_game_type(int(rest));
+               break;
             case "players":
                _hud.update_players(players(rest));
                break;
