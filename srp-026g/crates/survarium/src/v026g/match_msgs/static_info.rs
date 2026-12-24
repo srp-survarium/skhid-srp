@@ -1153,7 +1153,7 @@ pub fn options_bytes(
     let mut out = Vec::new();
     for (player, profile) in options.players.iter().enumerate() {
         check_sent(player, profile, dictionary)?;
-        check_team(player, profile.team, Some(options.map.mode()))?;
+        check_team(player, profile.team, Some((options.map.mode(), &options.kind)))?;
         write_profile(profile, dictionary, &mut out);
     }
     for _ in roster..MAX_PLAYERS {
@@ -1468,7 +1468,7 @@ pub fn parse_options(
             }
         }
         check_profile(player, profile, dictionary)?;
-        check_team(player, profile.team, Some(map.mode()))?;
+        check_team(player, profile.team, Some((map.mode(), &kind)))?;
     }
     Ok(MatchOptions {
         players,
@@ -1740,17 +1740,20 @@ impl SrpBlock {
 
 /// A place's team as its match's mode has it: one of the two teams, or in a
 /// mode of each for himself ([`maps::Sides::Own`]) the place's own side
-/// ([`maps::free_for_all_team`]). With no mode known (a profile read alone), either.
+/// ([`maps::free_for_all_team`]), or in a mission that of one of its sides
+/// ([`mission_rule::Side::team`]). With no match known (a profile read alone), any of them.
 fn check_team(
     player: usize,
     team: u8,
-    mode: Option<maps::GameMode>,
+    of_match: Option<(maps::GameMode, &Kind)>,
 ) -> Result<(), StaticInfoError> {
     let own = team == maps::free_for_all_team(player);
-    let fits = match mode.map(maps::GameMode::sides) {
-        Some(maps::Sides::Own) => own,
-        Some(maps::Sides::Teams) => team <= 1,
-        None => team <= 1 || own,
+    let of_a_side = mission_rule::Side::of_team(team).is_some();
+    let fits = match of_match.map(|(mode, kind)| (mode.sides(), kind)) {
+        Some((maps::Sides::Own, _)) => own,
+        Some((maps::Sides::Teams, Kind::Mission(_))) => of_a_side,
+        Some((maps::Sides::Teams, _)) => team <= 1,
+        None => of_a_side || own,
     };
     if fits {
         Ok(())
@@ -1854,7 +1857,7 @@ mod tests {
     fn a_missions_options_carry_its_entry_and_read_back() {
         let plain = MatchOptions { map: map_of(maps::GameMode::TeamDeathmatch), ..options(vec![alice()]) };
         let without = options_bytes(&plain, dictionary()).unwrap();
-        let kind = Kind::Mission(Arc::new(Tables::of(&[Default::default(); 40], &[Default::default()]).unwrap()));
+        let kind = Kind::Mission(Arc::new(Tables::of(&[Default::default(); 40], &[Default::default()], &[Default::default(); 2]).unwrap()));
         let mission = MatchOptions { kind, privacy: Privacy::PrivateRoom, ..plain.clone() };
         let bytes = options_bytes(&mission, dictionary()).unwrap();
         assert_eq!(parse_options(&bytes, dictionary()), Ok(mission.clone()));

@@ -193,6 +193,10 @@ pub enum CreateError {
         least: i64,
         most: i64,
     },
+    /// A mission with a side past the two teams. Its options can say so ([`mission_rule::Side::team`]), but it is still
+    /// played by Team Deathmatch's rule, which keeps a count for each of two teams: a death on a third would be
+    /// written past them.
+    MissionTeams,
     /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
     NoMission(maps::MapId),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
@@ -222,6 +226,7 @@ impl std::fmt::Display for CreateError {
                 f,
                 "the mission's roster is not {least} to {most} players on team 0 and the server's places up to {MAX_PLAYERS}"
             ),
+            Self::MissionTeams => f.write_str("the mission has more than two sides, and Team Deathmatch's rule counts two teams"),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
@@ -465,7 +470,7 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
 }
 
 /// Whether a mission for `humans` has its roster: as many players, on team 0, and at every other place up to
-/// [`MAX_PLAYERS`] a body of the server's, on either team.
+/// [`MAX_PLAYERS`] a body of the server's.
 fn mission_roster(players: &[MatchPlayer], humans: Humans) -> bool {
     let there: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
     let count = i64::try_from(there.len()).unwrap_or(i64::MAX);
@@ -875,6 +880,9 @@ impl MatchRegistry {
                 let humans = mission.head.humans;
                 if !mission_roster(&setup.players, humans) {
                     return Err(CreateError::MissionRoster { least: humans.least, most: humans.most });
+                }
+                if setup.players.iter().any(|player| player.profile.team > 1) {
+                    return Err(CreateError::MissionTeams);
                 }
                 (None, static_info::Kind::Mission(tables.clone()))
             }

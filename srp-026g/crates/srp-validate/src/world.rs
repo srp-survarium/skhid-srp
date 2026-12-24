@@ -181,7 +181,7 @@ impl Kind<'_> {
     pub fn own_traps(self) -> usize {
         match self {
             Kind::Plain | Kind::Range => 0,
-            Kind::Mission => usize::from(mission_rule::TRAPS),
+            Kind::Mission(_) => usize::from(mission_rule::TRAPS),
         }
     }
 

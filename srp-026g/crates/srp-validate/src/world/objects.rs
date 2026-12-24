@@ -2232,11 +2232,12 @@ mod tests {
         let mut mission = good();
         let after_the_places = LIST.held.len();
         mission.splice(after_the_places..after_the_places, [0; mission_rule::TRAPS as usize]);
-        for kind in [Kind::Plain, Kind::Range, Kind::Mission] {
+        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()], &[]).unwrap();
+        for kind in [Kind::Plain, Kind::Range, Kind::Mission(&tables)] {
             let held = held(kind);
             let list = Objects { held: &held, ..LIST };
             let (own, other) = match kind {
-                Kind::Mission => (&mission, &good()),
+                Kind::Mission(_) => (&mission, &good()),
                 Kind::Plain | Kind::Range => (&good(), &mission),
             };
             assert_eq!(reason(&list, own), None, "{kind:?}");

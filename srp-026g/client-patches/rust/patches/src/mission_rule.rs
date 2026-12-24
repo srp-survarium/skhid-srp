@@ -26,7 +26,7 @@ struct Mission {
 /// The match whose options were read last; none if that is no mission.
 static MISSION: Lock<Option<Mission>> = Lock::new(None);
 
-/// The points and characters of the match, if it is a mission.
+/// The tables of the match, if it is a mission.
 pub fn tables(thread: &Thread) -> Option<Tables> {
     MISSION.with(thread, |mission| Some(mission.as_ref()?.tables.clone()))
 }

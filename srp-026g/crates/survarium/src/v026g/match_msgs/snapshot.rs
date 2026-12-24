@@ -2929,7 +2929,8 @@ mod tests {
     }
 
     /// srp's own state stands between the points and the tdm rule: a mission's is read, a range's desk
-    /// passed over. Read as a plain match's, its bytes would be points.
+    /// passed over. Read as a plain match's, no points are read: two bytes a point, and a mission's
+    /// state has an odd one.
     #[test]
     fn the_state_of_a_mission_or_a_range_is_no_respawn_points() {
         let points = |kind, bytes: &[u8]| {
@@ -2938,13 +2939,13 @@ mod tests {
             (rules.respawn.as_ref().map(|respawn| respawn.points.len()), rules)
         };
         let mission = mission_rule::State::EMPTY;
-        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]).unwrap();
+        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()], &[]).unwrap();
         let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &TDM, &KD_AND_FLAGS].concat();
         let (read, rules) = points(Kind::Mission(&tables), &bytes);
         assert_eq!((read, rules.mission), (Some(3), Some(mission)));
         assert_eq!(rules.to_bytes(), bytes);
         let (read, rules) = points(Kind::Plain, &bytes);
-        assert_eq!((read, rules.mission), (Some(3 + mission_rule::State::BYTES / 2), None));
+        assert_eq!((read, rules.mission), (None, None));
 
         let desk = [0; range_desk::State::BYTES];
         let bytes = [&TIMELIMIT[..], &RESPAWN, &desk, &TDM, &KD_AND_FLAGS].concat();
