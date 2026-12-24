@@ -41,7 +41,7 @@ fn its_games_play_as_many_matches_as_it_was_asked_for() {
         let made = made(&world);
         assert_eq!(made.len(), count);
         let (id, setup) = made.last().expect("a match");
-        assert_eq!((setup.played.map(), humans(setup)), (map, vec!["Alice", "Bob"]));
+        assert_eq!((setup.played.map().id, humans(setup)), (map, vec!["Alice", "Bob"]));
         world.end_match(*id, 0);
     }
     world.advance(A_MATCH_IS_MADE * 2);
@@ -58,5 +58,5 @@ fn it_plays_a_mission_on_the_missions_map() {
     world.advance(A_MATCH_IS_MADE);
     let made = made(&world);
     let [(_, setup)] = made.as_slice() else { panic!("{} matches", made.len()) };
-    assert_eq!((setup.kind, setup.played.map(), humans(setup)), (MatchKind::Mission, map, vec!["Alice", "Bob"]));
+    assert_eq!((setup.kind, setup.played.map().id, humans(setup)), (MatchKind::Mission, map, vec!["Alice", "Bob"]));
 }
