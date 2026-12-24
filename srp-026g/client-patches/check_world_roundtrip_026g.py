@@ -79,6 +79,7 @@ from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC
     UC_X86_REG_EIP
 
 import patch_026g as base
+from check_gun_states_026g import STATES
 import check_hide_ui_026g as hide
 import check_weapon_pickup_026g as wp
 
@@ -134,21 +135,8 @@ OWN_CHECKS = {
                    "caller and the loaded state's time for the log's lines, writes nothing of the game's; "
                    "check_sync_log_026g.py runs the site beside the original (registers and memory the same, "
                    "the log off and on); check_artefact_skills_026g.py checks removal of the old movement samples",
-    (0x30DC7C, 6): "reload.listen_again (patch 205): after the animation-end-aware state read its bytes, a magazine "
-                   "reload subscribed to its clip's reload_commit channel as the game subscribes it to the clip's "
-                   "end; reads and writes no byte a save writes (the replayed mov [ebx+134h],cl stores the byte as "
-                   "read); check_reload_commit_026g.py runs a world read mid-reload and its seat",
     (0x31B0FF, 9): "anomaly state bounds own no serialized bytes; check_deserialize_guards_026g.py",
     (0x2FE65E, 5): "artefact bounds own no serialized bytes; check_deserialize_guards_026g.py",
-    (0x252B48, 6): "deserialize.fire_animation_sound (patch 115): a fire state's m_weapon_animation_index stored as "
-                   "read when 0 or 1, any other byte as 0; the world check refuses any other byte (srp-validate's "
-                   "FireAnimation), so a world a game loads is stored as read; check_deserialize_guards_026g.py",
-    (0x310224, 6): "deserialize.fire_animation: as 0x252B48, in the bare fire classes' deserialize (never called)",
-    (0x33A5AB, 6): "sponge.load (patch 59): the throw state restores the held item from its slot or clears it "
-                   "for 17h. check_sponge_026g.py exercises the actual inventory and throw state together.",
-    (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes "
-                    "the slot for a grenade set or Sponge, no slot (17h) for another item or none, a throw the "
-                    "server refuses (TailGrenadeSet); check_deserialize_guards_026g.py",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
                    "check_particle_room_026g.py",
@@ -216,6 +204,7 @@ PORTED = {
     "check_gun_life_026g.py": ((0x2E3130, 0x2E338D), (0x2E3490, 0x2E37F2), (0x32FEE0, 0x32FF62), (0x32FF70, 0x32FFEB),
                                (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x3320B0),
                                (0x3320B0, 0x33213A)),
+    "check_gun_states_026g.py": STATES,
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",

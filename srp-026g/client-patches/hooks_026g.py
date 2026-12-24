@@ -222,12 +222,11 @@ TYPES["FingerCorrector"] = {
     "orig_type": "&mut FingerCorrector", "orig_raw": "Some({n}.raw())",
     "pass": "&mut {n}", "null": "{a}",
 }
-# Patch 205's reload commit (vostok::reload): the state a reload_commit event is
-# delivered to (its subscription's object: only a magazine reload's) and the event.
-TYPES["ReloadEventState"] = {
-    "raw": "Option<AnimationEndAwareState>",
-    "binding": "let {n} = unsafe {{ ReloadEventState::from_raw(&thread, {a}) }};",
-    "orig_type": "&ReloadEventState", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+# A gun's state which its user's clips tell something (vostok::gun_states), and an animation's event.
+TYPES["HearingState"] = {
+    "raw": "Option<WeaponState>",
+    "binding": "let {n} = unsafe {{ HearingState::from_raw(&thread, {a}) }};",
+    "orig_type": "&HearingState", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
 }
 TYPES["MovementEffect"] = {
     "raw": "Option<PlayerEquipmentSoundEffect>",

@@ -31,6 +31,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, not played (patches 481, 482, more of 274), the original's bits over random lives |
 | 2c | The match: a gun: what it does and goes on to, how it is loaded, what its user may do meanwhile | **built**, not played (patch 483), the original's bits over 20,000 guns in the hands of somebody who does everything |
 | 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484), the original's bits over 20,000 lives of a gun |
+| 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, not run (patch 485) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -422,6 +423,25 @@ In this order, because each uses the ones before:
   saved and loaded; it is put away. What the game's own parts are told is written down and compared too, in its order. Of 240
   changed sums, products and branches of the original 217 are noticed; the other 23 change nothing, each with its reason there.
   The older checks that called into the middle of these functions call a whole shot, save or load now (`gun_user_026g.py`).
+
+**2e, what a gun does: how** (2026-12-24).
+
+- Eight things, of twenty makes: a pistol and a pair of barrels reload and shoot with clips of their own, a gun loaded round
+  by round and a throw have three parts each, and every one of them exists twice, plain and with sounds. The original has
+  about ninety functions for that, in four layers of classes. Here a state is one type (`State`), whose class says what it
+  does, how many clips it has and where its sounds are, with one function each for its beginning, its tick, its end, a clip
+  that is over, a shot, and a world. The rules behind them are plain Rust: `Burst`, `Loading`, `Throwing`.
+- The objects are the game's still, and so are their clips and sounds: how a user's arms are drawn reads them. Nobody calls
+  their methods any more but for that.
+- 26 hooks and one changed branch are gone; four took their place, where a clip tells a state something. The twelve guards of
+  patch 115 are rules of the type: a clip past its class's is none, a grenade past its set's is none. Patch 205's five are a
+  reload that hears its magazine seated. Patches 59 and 417 are what a throw holds and how a pair of barrels shoots.
+- What hangs on the tick's length (rule 7): a throw and a gun loaded round by round go on to their next part once a tick, and
+  a burst looks at the trigger once a tick. At another tick these pauses would be other ones.
+- Proof: `check_gun_states_026g.py`. A gun is told to do one thing after another; its clips tell it that they are over, that
+  they shoot, or that they are another's; its user lets go of keys, chooses another grenade, dies; a world has it in the
+  middle of that, and it goes on from there. Nine older checks had called into the middle of these functions, and have a
+  whole gun do it now.
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of

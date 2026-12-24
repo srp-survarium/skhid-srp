@@ -13,10 +13,6 @@ handler = "on_destroyed"
 order = 4
 
 [[hook]]
-site = "mech.fire_loop_end"
-handler = "on_fire_loop_end"
-
-[[hook]]
 site = "mech.bullet_init"
 handler = "on_bullet_init"
 

@@ -8,7 +8,7 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
 - Deep Breaths: a second of sprinting's cost, after Numb Legs: x0.8/0.7/0.6 with the
   tank on, else as it was.
 - Steady Breath: breath_vibration_calculator::tick (0x31D6E0), whole: both sway offsets x0.9/0.8
-  with the tank on; how far a shot (0x2E23A0) goes from its sight the same.
+  with the tank on; how far a shot goes from its sight the same.
 - Oxygen Rush: the tank's tick after the air is spent (0x33E661, ECX the ms left, EAX the ms spent):
   the tank's use (+292h, u16) counts the air; a tick that ends 20 s of use without a break, or runs
   the tank out, fills its holder's stamina and saves the boost's end (+294h, the stamina clock +
@@ -136,7 +136,7 @@ def check_steady_breath(data, kit):
         user, sway = gun(g)
         g.call(gun_user.TICK, (50,), ecx=user.weapon)
         user.is_loaded()
-        (x, y, z), = user.shoots(lambda at, _, *arguments: g.call(at, arguments), 50)
+        (x, y, z), = user.shoots(lambda at, registers, *arguments: g.call(at, arguments, ecx=registers[UC_X86_REG_ECX]), 50)
         return g.float(sway), g.float(sway + 4), math.hypot(x, y) / z
 
     plain = of(0, None)

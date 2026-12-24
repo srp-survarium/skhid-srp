@@ -53,18 +53,6 @@ pub fn on_loaded(sponge: &mut SpongeCallee<'_>, results: &mut SpongeLoad) {
 
 // ---- the throw-grenade state ---------------------------------------------
 
-pub fn on_throw(ctx: &mut Context<'_>) -> Flow<SpongeOnThrowExit> {
-    done(sponge::throw(ctx), SpongeOnThrowExit::On)
-}
-
-pub fn on_pull(ctx: &mut Context<'_>) -> Flow<SpongeOnPullExit> {
-    done(sponge::pull(ctx), SpongeOnPullExit::On)
-}
-
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<SpongeOnLoadExit> {
-    done(sponge::load(ctx), SpongeOnLoadExit::On)
-}
-
 // ---- the damage zone's hits ----------------------------------------------
 
 pub fn on_zone_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {

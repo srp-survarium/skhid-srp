@@ -54,11 +54,6 @@ handler = "on_sprint_over"
 replaces = true
 
 [[hook]]
-site = "gun.shot"
-handler = "on_shoot"
-replaces = true
-
-[[hook]]
 site = "gun.save"
 handler = "on_save"
 replaces = true

@@ -2,7 +2,7 @@
 # reload_commit event (the seat), not only at the clip's end, so a reload left
 # after the seat (a melee, a sprint, a switch) keeps the new magazine
 # (docs/notes/reload-commit.md). The sites are sites_026g.tsv's; the logic is
-# reload_commit.rs over vostok/reload.rs.
+# reload_commit.rs over vostok/reload.rs; the event itself is heard in vostok/gun_states.rs (patch 485).
 name = "reload_commit"
 patch = 205
 
@@ -10,30 +10,6 @@ patch = 205
 [[hook]]
 site = "reload.magazine_time"
 handler = "on_magazine_time"
-
-# subscribed where the game subscribes a state to its clip's end
-[[hook]]
-site = "reload.listen"
-handler = "on_initialize"
-
-[[hook]]
-site = "reload.listen_again"
-handler = "on_deserialize"
-
-# unsubscribed where the game unsubscribes it
-[[hook]]
-site = "reload.stop_listening"
-handler = "on_finalize"
-
-# the end's load, the same twice as once
-[[hook]]
-site = "reload.load_at_end"
-handler = "on_load_at_end"
-
-# the event
-[[hook]]
-site = "reload.commit_event"
-handler = "on_event"
 
 # the clips the reload picked first, kept after the seat changed the rounds
 # (314 tactical or empty, 311 one shell or two)

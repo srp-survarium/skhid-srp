@@ -261,8 +261,8 @@ class Model:
 
 
 def check_grenade_times(life, patched):
-    """From the parent expression entry to the clip argument and from its end event to release."""
-    parent, weapon, event = DATA + 0x70000, DATA + 0x71000, DATA + 0x72000
+    """From the parent expression entry to the clip argument."""
+    parent, weapon = DATA + 0x70000, DATA + 0x71000
     pull, hold, throw = DATA + 0x73000, DATA + 0x74000, DATA + 0x75000
     life.word(weapon + 8, PLAYER)
     for i, (state, methods) in enumerate(((pull, 0xA052C4), (hold, 0xA05340), (throw, 0xA053BC))):
@@ -287,11 +287,6 @@ def check_grenade_times(life, patched):
                 duration = 1/scale
                 expected = 1 - percent/100 if patched and state != hold else 1
                 assert abs(duration - expected) < 1e-6, (patched, percent, state, variant, duration)
-                if state == throw:
-                    life.word(event, PLAYER)
-                    life.word(event + 4, struct.unpack("<I", life.emu.mem_read(clip, 4))[0])
-                    life.call(0x310680, (event,), {UC_X86_REG_ECX: throw}, 0x33A770)
-                    assert life.emu.reg_read(UC_X86_REG_ESI) == parent
         life.unmade(5)
     print("  ok  grenade pull, held idle and release in both clip variants, baseline and all five glove ranks"
           + (" (patched)" if patched else " (original)"))

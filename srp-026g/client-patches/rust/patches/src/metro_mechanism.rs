@@ -34,11 +34,6 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_fire_loop_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_fire_loop_end(ctx);
-    Flow::Continue
-}
-
 pub fn on_bullet_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
     mechanism::on_bullet_init(ctx);
     Flow::Continue

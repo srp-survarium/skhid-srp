@@ -239,7 +239,9 @@ mod generated {
     #[allow(unused_imports)]
     use super::shapes::{Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld};
     #[allow(unused_imports)]
-    use super::reload::{AnimationEvent, ReloadEventState};
+    use super::gun_states::HearingState;
+    #[allow(unused_imports)]
+    use super::reload::AnimationEvent;
     #[allow(unused_imports)]
     use super::footstep::MovementEffect;
     #[allow(unused_imports)]
@@ -285,6 +287,7 @@ pub mod drug;
 pub mod breath;
 pub mod gun;
 pub mod gun_life;
+pub mod gun_states;
 pub mod protection;
 pub mod duplet;
 mod artefact;

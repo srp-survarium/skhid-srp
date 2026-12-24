@@ -17,6 +17,7 @@ use crate::raw::{self, site};
 use crate::second_sights;
 
 /// A gun and who has it.
+#[derive(Clone, Copy)]
 pub(super) struct InHand<'t> {
     pub(super) weapon: raw::Weapon,
     pub(super) user: raw::Player,
@@ -36,7 +37,7 @@ impl Body for InHand<'_> {
 
     fn has_grenade(&self) -> bool {
         // SAFETY: `of`'s contract.
-        unsafe { deserialize::can_throw(self.thread, self.user.inventory().expect("gun: what its user has")) }
+        unsafe { deserialize::can_throw(self.thread, self.inventory()) }
     }
 }
 
@@ -47,6 +48,16 @@ impl<'t> InHand<'t> {
         let weapon = weapon.expect("gun: which");
         // SAFETY: the caller's.
         InHand { weapon, user: unsafe { weapon.user() }.expect("gun: whose"), thread }
+    }
+
+    pub(super) fn inventory(&self) -> raw::Inventory {
+        // SAFETY: `of`'s contract.
+        unsafe { self.user.inventory() }.expect("gun: what its user has")
+    }
+
+    /// Whether this is it, or its user.
+    pub(super) fn is_of(&self, object: u32) -> bool {
+        [self.weapon.address(), self.user.address()].contains(&object)
     }
 
     pub(super) fn moves(&self) -> raw::WeaponUserAnimationsSelector {
@@ -61,10 +72,10 @@ impl<'t> InHand<'t> {
 
     pub(super) fn doing(&self) -> Doing {
         // SAFETY: a gun's states live as long as it.
-        doing(unsafe { read(self.state().id()) })
+        unsafe { doing(self.state()) }.expect("gun: one of what it does in a match")
     }
 
-    fn actions(&self) -> ActionMask {
+    pub(super) fn actions(&self) -> ActionMask {
         // SAFETY: `of`'s contract.
         ActionMask::from_bits(unsafe { read(self.user.actions()) })
     }
@@ -98,7 +109,7 @@ impl<'t> InHand<'t> {
             Gun {
                 make: make(weapon),
                 doing: self.doing(),
-                done: read(self.state().done()) != 0,
+                done: self.action().done(),
                 rounds: rounds(weapon),
                 ammunition: weapon.retained_ammo().map(|item| stack(item)),
                 choice: self.choice(),
@@ -194,20 +205,17 @@ impl<'t> InHand<'t> {
 
     /// It does what it does, or goes on to the next thing.
     fn go_on(&self) {
-        // SAFETY: `of`'s contract: the states' own methods, as the game's machine calls them.
-        unsafe {
-            // a grenade in the hand is not put back
-            if (self.doing() != Doing::Throw || raw::engine_throw_is_ready(Some(self.state())) != 0)
-                && let Some(next) = self.gun().next(self)
-            {
-                raw::engine_weapon_state_finalize(Some(self.state()));
+        if self.action().lets_go()
+            && let Some(next) = self.gun().next(self)
+        {
+            // SAFETY: `of`'s contract.
+            let next = unsafe {
                 self.weapon.state_changed().write(1);
-                let next = states(self.weapon).find(|state| doing(read(state.id())) == next);
-                self.weapon.set_state(Some(next.expect("gun: one of its states")));
-                raw::engine_weapon_state_initialize(Some(self.state()));
-            }
-            raw::engine_weapon_state_execute(Some(self.state()));
+                states(self.weapon).find(|&state| doing(state) == Some(next))
+            };
+            self.turn_to(Some(next.expect("gun: one of its states")));
         }
+        self.action().go_on();
     }
 
     /// How long it takes to bring it to the eye or down.
@@ -232,14 +240,20 @@ impl<'t> InHand<'t> {
     }
 }
 
-/// A kind of ammunition with no place in an inventory.
-const NO_SLOT: u32 = 23;
+/// The place in an inventory of what has none.
+pub(super) const NO_SLOT: u32 = 23;
 
 /// What a gun waits for of its user's arms, of the clips of a sprint: none.
 pub(super) const NO_SPRINT: u32 = 6;
 
-pub(super) fn doing(id: u32) -> Doing {
-    Doing::ALL.into_iter().find(|&doing| doing as u32 == id).expect("gun: one of what it can do")
+/// What it is that this does: nothing, for the lobby's guns.
+///
+/// # Safety
+/// `state` is live.
+unsafe fn doing(state: raw::WeaponState) -> Option<Doing> {
+    // SAFETY: the caller's.
+    let id = unsafe { read(state.id()) };
+    Doing::ALL.into_iter().find(|&doing| doing as u32 == id)
 }
 
 /// How many of a player's arms are broken.
@@ -263,7 +277,7 @@ pub(super) unsafe fn states(weapon: raw::Weapon) -> impl Iterator<Item = raw::We
 pub(super) unsafe fn make(weapon: raw::Weapon) -> Make {
     // SAFETY: the caller's.
     unsafe {
-        let does = |what| states(weapon).any(|state| doing(read(state.id())) == what);
+        let does = |what| states(weapon).any(|state| doing(state) == Some(what));
         Make {
             capacity: read(weapon.capacity()),
             has_chamber: read(weapon.has_chamber()) != 0,
@@ -282,6 +296,16 @@ pub(super) unsafe fn make(weapon: raw::Weapon) -> Make {
 pub(super) unsafe fn rounds(weapon: raw::Weapon) -> Rounds {
     // SAFETY: the caller's.
     unsafe { Rounds { loaded: read(weapon.loaded()), chambered: read(weapon.chamber()) != 0 } }
+}
+
+/// # Safety
+/// As [`rounds`].
+pub(super) unsafe fn set_rounds(weapon: raw::Weapon, inside: Rounds) {
+    // SAFETY: the caller's.
+    unsafe {
+        weapon.loaded().write(inside.loaded);
+        weapon.chamber().write(inside.chambered.into());
+    }
 }
 
 /// Where its user has a kind of the ammunition it takes: nowhere, for a gun that takes none.
@@ -323,8 +347,7 @@ pub(super) unsafe fn load(weapon: raw::Weapon, by: impl FnOnce(&mut Rounds, &Mak
         let Some(item) = weapon.retained_ammo() else { return };
         let (mut rounds, mut left) = (rounds(weapon), stack(item));
         by(&mut rounds, &make(weapon), &mut left);
-        weapon.loaded().write(rounds.loaded);
-        weapon.chamber().write(u8::from(rounds.chambered));
+        set_rounds(weapon, rounds);
         if read(item.count()) != left.count {
             item.count().write(left.count);
             if let Some(inventory) = item.inventory() {
@@ -430,23 +453,6 @@ pub fn lower(ctx: &mut Context<'_>) {
         hands.weapon.aimed().write(0);
         breath::end(hands.weapon, ctx.thread());
         hands.go_to(0.0);
-    }
-}
-
-/// Its magazine is changed,
-pub fn fill(ctx: &mut Context<'_>) {
-    // SAFETY: at load_magazine's start ESI is a live gun.
-    unsafe { load(site::gun_fill::weapon(ctx).expect("gun: which"), |rounds, make, from| rounds.fill(make, from)) };
-}
-
-/// or one round goes into it.
-pub fn push(ctx: &mut Context<'_>) {
-    // SAFETY: at reload_one_round's start EDI is a live gun.
-    unsafe {
-        let weapon = site::gun_push::weapon(ctx).expect("gun: which");
-        load(weapon, |rounds, make, from| rounds.push(make, from));
-        recoil::forget(weapon);
-        weapon.auto_reload().write(0);
     }
 }
 

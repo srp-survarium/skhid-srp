@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Patch 417. Exercise the native mode switch, queue, shot callback and
-clip end in the linked client, with and without the duplet detour.
+"""Patch 417. Exercise the mode switch, queue, shot event and clip end of
+a gun in the linked client, one with two barrels and others.
 
-instant_fire runs the pellet loop, ammo, recoil and wear. Stand in for
+A shot runs the pellet loop, ammo, recoil and wear. Stand in for
 bullet creation and the listeners outside the gun. Inspect each
 emission, including the shot time and pellet index, and compare the
 calculator with check_recoil's model for two kicks at the same time.
@@ -23,15 +23,13 @@ import check_hide_ui_026g as hide
 import gun_user_026g as gun_user
 import patch_026g as base
 
-RESET, EVENT = 0x30ECC0, 0x30EBF0
-END, DOUBLE_END = 0x30EA50, 0x310170
-FIRED, EMIT = 0x30EC83, 0x322830
+EMIT = 0x322830
 GUN, USER = recoil.GUN, sights.PLAYER
-STATE, AMMO, ENTRY, MODES = 0x20000000, 0x20001000, 0x20002000, 0x20003000
-PARAMS, FINISHED, REPEAT = 0x20004000, 0x20005000, 0x20005001
+AMMO, ENTRY, MODES = 0x20001000, 0x20002000, 0x20003000
+PARAMS = 0x20004000
 TABLE, OWNER, NOTIFY, STATS = 0x20006000, 0x20007000, 0x20008000, 0x20009000
 NOW, SEED = 10_000, 0x1234
-FIRE, NEXT = 0x20, 0x400
+FIRE = 0x20
 TOZ_34, TOZ_66, LANCASTER, ASHOT = 16, 17, 108, 4509
 SOUND, PLAY, FOLLOW, DRAW = 0x297D31, 0x244120, 0x244570, 0x244F3F
 PARTICLE, MOVE, SKIN = 0x22660, 0x22B30, 0x22490
@@ -47,11 +45,8 @@ OFFSETS = {TOZ_34: ((0, -0.0201), (0, 0.0036)), TOZ_66: ((-0.0118, -0.0012), (0.
 class Run(recoil.Run):
     def __init__(self, data):
         super().__init__(data)
-        self.word(TABLE + 0xA4, NOTIFY)
         self.word(TABLE + 4, STATS)
         self.word(OWNER, TABLE)
-        self.word(STATE + 0x120, GUN)
-        self.word(PARAMS + 0x10, NOW)
         # emit_bullet, on_fire, statistics.
         for at, pop in ((EMIT, 32), (NOTIFY, 4), (STATS, 4), (PARTICLE, 28), (MOVE, 20), (SKIN, 16)):
             self.emu.mem_write(at, struct.pack("<BH", 0xC2, pop))
@@ -63,7 +58,7 @@ class Run(recoil.Run):
             assert emu.reg_read(UC_X86_REG_EDI) == GUN
             self.pellets.append((self.read(sp + 20), self.read(sp + 32, 1)[0]))
         elif address == NOTIFY:
-            assert emu.reg_read(UC_X86_REG_ECX) == GUN and self.read(sp + 4) == PARAMS
+            assert emu.reg_read(UC_X86_REG_ECX) == GUN and self.read(sp + 4) == self.user.room + gun_user.EVENT
         elif address == STATS:
             assert self.read(sp + 4) == self.count
         elif address in (PARTICLE, MOVE):
@@ -80,7 +75,7 @@ class Run(recoil.Run):
             self.pose = self.read(bones, 64 * count)
         self.visits.append(address)
 
-    def native(self, start, args=(), *, ecx=STATE, esi=hide.GAME[UC_X86_REG_ESI]):
+    def native(self, start, args=(), *, ecx=GUN, esi=hide.GAME[UC_X86_REG_ESI]):
         frame = {0: struct.pack("<I", hide.SENTINEL), 4: b"".join(struct.pack("<I", n) for n in args)}
         initial = {UC_X86_REG_ECX: ecx, UC_X86_REG_ESI: esi}
         _, out, esp, _ = self.site(start, (hide.SENTINEL,), initial, frame)
@@ -88,16 +83,6 @@ class Run(recoil.Run):
         for register in (UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI):
             assert out[register] == initial.get(register, hide.GAME[register])
         return out[UC_X86_REG_EAX]
-
-    def presses(self, keys):
-        """An update of the gun, idle, with `keys` down: there the keys that change how it fires are read."""
-        user = gun_user.User(self.emu, GUN, USER, sights.USER)
-        user.gun_does(gun_user.IDLE, gun_user.FIRE, gun_user.RELOAD)
-        self.word(GUN, gun_user.OF_A_GUN)
-        self.word(USER + 0x330, keys)
-        self.whole(gun_user.UPDATE, {UC_X86_REG_ECX: GUN})
-        self.word(GUN, TABLE)
-        self.word(GUN + 0x330, STATE)
 
     def report(self, gun, pair):
         self.word(FX + 0x30, GUN)
@@ -177,13 +162,13 @@ class Run(recoil.Run):
         self.destroyed(GUN)  # exercise reuse at the same address and game time
         rpm = 300 if gun == TOZ_66 else 240
         self.weapon(rpm, SEED)
-        self.count, self.pellets, self.visits = count, [], []
-        self.word(GUN, TABLE)
-        self.word(GUN + 8, USER)
+        self.count, self.pellets, self.visits, user = count, [], [], self.user
+        user.gun_does(gun_user.IDLE, gun_user.FIRE, gun_user.RELOAD, kind="two barrels" if gun == TOZ_66 else "a gun")
+        user.is_loaded()
+        self.word(struct.unpack("<I", self.read(GUN))[0] + 0xA4, NOTIFY)
         self.word(GUN + 0x26C, entry)
         self.word(ENTRY, gun)
         self.word(AMMO + 0x25C, ENTRY)
-        self.word(GUN + 0x330, STATE)
         self.word(GUN + 0x538, AMMO)
         self.word(GUN + 0x594, OWNER)
         self.word(GUN + 0x5A4, NOW)
@@ -195,36 +180,37 @@ class Run(recoil.Run):
         self.emu.mem_write(AMMO + 0x2A4, struct.pack("<f", 450.0 if count == 1 else 250.0))
         self.emu.mem_write(AMMO + 0x2AC, bytes([count]))
         for _ in range(1 if alternate else 2):
-            self.presses(NEXT)
-        self.presses(NEXT | FIRE)  # blocked while firing
-        self.visits, self.pellets = [], []
+            user.goes_on(self.whole, "way to fire")
+        does = user.goes_on(self.whole, "way to fire", "fire")  # blocked while firing
         assert self.read(GUN + 0x5E6, 1)[0] == alternate
+        self.visits, self.pellets = [], []
+        if not loaded:
+            assert does != gun_user.FIRE and not user.hears("shoot")
+            return
+        state = user.at()
         self.word(USER + 0x330, FIRE if held else 0)
-        self.word(STATE + 0x124, 5)
-        self.native(RESET, esi=STATE)
         queued = min(loaded, 2 if alternate else 1)
-        assert self.read(STATE + 0x13C, 2) == bytes([queued, 0])
-        assert self.native(EVENT, (PARAMS,)) == 0
+        assert does == gun_user.FIRE and self.read(state + 0x13C, 2) == bytes([queued, 0])
+        user.tells(self.whole, "shoot", at=NOW)
         left = queued - shots
         if not left:
-            # A second callback for a spent queue must remain a no-op (patch 148).
-            assert self.native(EVENT, (PARAMS,)) == 0
+            # A second event for a spent queue must remain a no-op (patch 148).
+            user.tells(self.whole, "shoot", at=NOW)
         assert self.pellets == [(NOW, i) for i in range(count)] * shots, self.pellets
         assert self.visits == ([EMIT] * count + [NOTIFY, STATS]) * shots
         assert self.read(GUN + 0x5E5, 2) == bytes([loaded - shots, alternate])
         assert self.read(GUN + 0x270) == sights.f32(1.0 - shots * 0.125)
-        assert self.read(STATE + 0x13C, 2) == bytes([left, not held and not left])
+        assert self.read(state + 0x13C, 2) == bytes([left, not held and not left])
         model = recoil.Model(rpm, recoil.STOCK, SEED)
         for _ in range(shots):
             model.shot(NOW, NOW, False, False)
         self.same(model, (gun, loaded, alternate, shots))
-        # State 312 (TOZ-66) uses vtable 0xA15160 slot 9. With one
-        # shell left it finishes the clip even with a round still queued.
-        self.native(DOUBLE_END if gun == TOZ_66 else END, (FINISHED, REPEAT))
+        # Of a gun with two barrels, one shell left finishes the clip
+        # even with a round still queued.
         done = not left or (gun == TOZ_66 and loaded - shots == 1)
-        assert self.read(FINISHED, 2) == bytes([done, not done])
+        assert user.tells(self.whole, "\x01", at=NOW) == (done, not done)
         if gun == TOZ_66:
-            assert self.read(STATE + 0x16C, 1)[0] == (loaded - shots == 1)
+            assert self.read(state + 0x16C, 1)[0] == (loaded - shots == 1)
 
 
 def main():
@@ -232,16 +218,8 @@ def main():
         original = f.read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
-    site = hide.file_at(built, FIRED)
-    assert built[site] == 0xE9
     r = Run(bytes(built))
-    # Keep every other patch, including recoil, identical in the control.
-    before = hide.file_at(original, FIRED)
-    control = bytearray(built)
-    control[site:site + 7] = original[before:before + 7]
-    stock = Run(bytes(control))
     for gun in (TOZ_34, TOZ_66, LANCASTER, ASHOT):
-        stock.trigger(gun, 2, True, 1)
         for held in (True, False):
             r.trigger(gun, 2, True, 2, held=held)
             r.trigger(gun, 2, False, 1, held=held)
@@ -257,14 +235,14 @@ def main():
             if pair and gun == TOZ_66:
                 r.draw(True, travel=0.5)
                 r.draw(False, count=10)
-                r.word(STATE + 0x124, 4)
+                r.word(r.user.at() + 0x124, 4)
                 r.draw(False)
             # School replay: the immediate FX callback comes inside
             # instant_fire. Ammo already fell by one, but the queue
             # and last-shot time have not changed yet. In particular
             # the last single shell in mode 2 still plays only once.
-            r.word(STATE + 0x124, 5)
-            r.word(STATE + 0x13C, 2 if pair else 1)
+            r.word(r.user.at() + 0x124, 5)
+            r.word(r.user.at() + 0x13C, 2 if pair else 1)
             r.word(GUN + 0x470, 0xFFFFFFFF)
             r.emu.mem_write(GUN + 0x5E5, bytes([loaded - 1]))
             r.flashes(gun, pair)

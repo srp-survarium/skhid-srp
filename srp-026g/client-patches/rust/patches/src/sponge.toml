@@ -22,18 +22,6 @@ order = 1
 site = "sponge.query"
 handler = "on_query"
 
-[[hook]]
-site = "sponge.throw"
-handler = "on_throw"
-
-[[hook]]
-site = "sponge.pull"
-handler = "on_pull"
-
-[[hook]]
-site = "sponge.load"
-handler = "on_load"
-
 # the damage zone's hits: a sponge's zone names its thrower
 [[hook]]
 site = "sponge.zone_hit"

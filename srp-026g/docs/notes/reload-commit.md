@@ -72,29 +72,23 @@ reload.
   TOZ-34 both barrels `load_2` 87 of 110. **The seat, not 0.69d's empty reloads' post-bolt point**:
   the owner's rule ("after it is seated: the new magazine counts"); an empty reload left after its
   seat counts the magazine without its bolt (0.26g chambers nothing for these guns).
-- **The load (exe patch 205, `rust/patches/src/reload_commit.rs`, `vostok/reload.rs`).** Five hooks:
-  - `reload.listen` 0x30DB0F (the animation-end-aware initialize, once it subscribed the clip's end)
-    and `reload.listen_again` 0x30DC7C (its deserialize, a world's state): a state whose slot 9 is
-    0x310E40 is subscribed to its user's `reload_commit` channel, the state the key, as the game
-    subscribes it to its end (a functor of the manager 0xA14CBC, the patch's entry its function);
-  - `reload.stop_listening` 0x30E476 (the reload's finalize, after its own unsubscriptions):
-    unsubscribed;
-  - `reload.commit_event` (a runtime callback in 0x30DB60's convention): an event of the state's
-    weapon or its user, domain 1: the game's own 0x310E40 runs with a done byte of ours, so the
-    magazine is loaded, the recoil reset and the auto-reload cleared as at the end, and the state is
-    not ended (+12Dh untouched): the reload goes on, its clip plays, and its end comes as before;
-  - `reload.load_at_end` 0x310E41 (0x310E40 before its load): for a gun that chambers on reload
-    with a round chambered (an earlier load of this reload chambered it), the round back into the
-    magazine first, as the initialize does. Then a second load is the first's: the top-up takes
-    nothing more, the chamber gets the same round. Without it the end would take one more round from
-    the stack and chamber it over the one there (the check sees 29 + 1 + 79: a round lost).
+- **The load (exe patch 205; since patch 485 a part of the Rust reload, `vostok/gun_states.rs`).**
+  - A magazine reload hears its user's `reload_commit` channel from when it hears its clip's end
+    (as it begins, 0x30DA60, and as a world has it, 0x30DBB0) until it is left (0x30E420). The
+    functor is as the game's own, its function `gun.seated`'s entry.
+  - An event of the state's weapon or its user, domain 1, loads the magazine, puts the recoil back
+    and clears the auto-reload, as the end does (0x310E40), and the state is not ended (+12Dh
+    untouched): the reload goes on, its clip plays, and its end comes as before.
+  - Each load of a gun that chambers on reload puts the round chambered (an earlier load of this
+    reload's) back into the magazine first, as the reload's beginning does. Then a second load is the
+    first's: the top-up takes nothing more, the chamber gets the same round. Without it the end would
+    take one more round from the stack and chamber it over the one there (29 + 1 + 79: a round lost).
 
   Ordinary reloads top up the same way twice and need no extra state.
   The [AK-74 paired magazine](weapons-stk2.md) uses the saved clip and
   the current side to exchange two partial counts once. After a direct
-  exchange or an earlier commit, `keep_counts` resumes at 0x310E4C with
-  the weapon in ESI. This skips the top-up and preserves the remaining
-  work at the end of the animation. Loading a world subscribes the reload
+  exchange or an earlier commit, `keeps_counts` (`vostok/reload.rs`) leaves
+  the top-up out; the rest of the end of the animation is done. Loading a world subscribes the reload
   again. A clip without a seat event commits at the end.
 - **Left before the seat:** the old magazine, as the game: nothing was taken out (the rounds seen
   pulled out are in the count; a chamber-on-reload gun goes to its chamber-a-round state, as before).

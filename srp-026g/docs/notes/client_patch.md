@@ -5063,21 +5063,19 @@ The full account, 0.69d0's and the content's seats: `reload-commit.md`.
   end's callback 0x30DB60 calls it and sets the state's ended byte +12Dh. Nothing else of a reload
   touches the ammunition (its initialize puts a chamber-on-reload gun's round back, 0x30FDD2; its
   finalize 0x30E420 only unsubscribes).
-- **The subscription the patch adds**, where the game subscribes the state to its clip's end
-  (`"\x01"`): `reload.listen` 0x30DB0F (0x30DA60's `mov byte [ebp+134h],0FFh`, EBP the state) and
-  `reload.listen_again` 0x30DC7C (0x30DBB0's `mov [ebx+134h],cl`, EBX the state), for a state whose
-  vtable's slot 9 is 0x310E40: subscribe_event_channel (0x391C40: ESI the user's animation player
-  +750h, the name `reload_commit`, a functor of the manager 0xA14CBC tagged 1 {the entry, adjustment 0,
-  the state}, the state as the key, a null resource slot, 0; ret 14h). `reload.stop_listening` 0x30E476
-  (0x30E420's `mov byte [esi+134h],0FFh`, ESI the state; the sound handlers' finalize jump there):
-  unsubscribe_event_channel (0x3921A0: EAX the name, the channels, the key; ret 8). The functor's
+- **What the patch adds** (Rust since patch 485: `vostok/gun_states.rs`; before, hooks at 0x30DB0F,
+  0x30DC7C, 0x30E476 and 0x310E41): a magazine reload is subscribed to `reload_commit` where the game
+  subscribes it to its clip's end (`"\x01"`), as it begins (0x30DA60) and as a world has it
+  (0x30DBB0): subscribe_event_channel (0x391C40: ESI the user's animation player +750h, the name, a
+  functor of the manager 0xA14CBC tagged 1 {the entry, adjustment 0, the state}, the state as the
+  key, a null resource slot, 0; ret 14h). Left (0x30E420), it is unsubscribed
+  (unsubscribe_event_channel 0x3921A0: EAX the name, the channels, the key; ret 8). The functor's
   invoker 0x246200 calls the entry thiscall (the state, the animation_callback_params), as 0x30DB60.
-- **The event** (`reload.commit_event`, the runtime callback): params +0 the state's weapon or its user
-  (as 0x30DB74..0x30DB7B accepts), domain +20h 1: 0x310E40 with done bytes of the patch's: the
-  magazine loaded, the recoil reset, +5F5h 0, the state not ended.
-- **The end's load the same as the event's**: `reload.load_at_end` 0x310E41 (`mov esi,[ecx+120h]`,
-  ECX the state): with +5F2h (chamber_a_round_on_reload) and +5F1h (chambered) set, +5E5h += 1 and
-  +5F1h = 0 before the load (as 0x30FDD2..0x30FDD8). load_magazine is then the same twice as once.
+- **The event** (`gun.seated`): params +0 the state's weapon or its user (as 0x30DB74..0x30DB7B
+  accepts), domain +20h 1: the magazine loaded, the recoil reset, +5F5h 0, the state not ended.
+- **The end's load the same as the event's**: with +5F2h (chamber_a_round_on_reload) and +5F1h
+  (chambered) set, +5E5h += 1 and +5F1h = 0 before each load (as 0x30FDD2..0x30FDD8). load_magazine is
+  then the same twice as once.
 - **Nothing new in a world**: the subscription is the state's own, made again by its deserialize.
 - **The clips stay the first pick's** (added 2026-11-27, after rev74's report "broken when weapon
   shoots all bullets and does full reload"). Each selection of the player's animation
@@ -6788,15 +6786,11 @@ advances weapon+5E6h modulo the count at +5E7h with the gun idle and
 the trigger up. Both initialisation (0x30E910) and a fresh press in the
 fire state (0x30ECC0) cap the queue at the number of loaded rounds.
 
-`weapon.shot_fired` is the seven-byte `add byte [esi+13Ch],-1` at
-0x30EC83. Here `instant_fire` has already consumed one shell. With a
-pair queued, exactly one shell left, and the second mode on a TOZ-34,
-TOZ-66 or MP-27M, the hook counts off the first shell and resumes at 0x30EC72.
-That code reloads the event from [ESP+0Ch] and the gun from [ESI+120h].
-The callee pops both arguments and preserves ESI. The second return
-finds a queue of one, so the displaced instruction supplies zero and
-the flags for the original branch. The simulation depends only on the
-game's state and saves no extra fields.
+A clip's shot is Rust since patch 485 (`vostok/gun_states.rs`,
+`State::shoots`). Once the first shell is gone, with a pair queued,
+exactly one shell left, and the second mode on a TOZ-34, TOZ-66 or
+MP-27M, it counts the first off and shoots the second at the same event.
+The simulation depends only on the game's state and saves no extra fields.
 
 The display code recognizes a pair from the fire state's queue until
 the first `instant_fire` returns. An immediate particle callback can

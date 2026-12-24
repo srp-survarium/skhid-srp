@@ -666,6 +666,7 @@ survarium::weapon	ammo_switch_time	0x5A8	u32	m_ammo_switch_time_in_ms, -1 at a s
 survarium::weapon	next_ammo	0x5B2	u8	m_next_ammo_id, 0 at a spawn into another kit (KIT_STATE_FIELDS)
 survarium::weapon	random_state	0x5BC	u32	the spread's minstd_rand (constructor 0x2DF429 stores 1; client_patch.md 3.18, set at each spawn from place, kit, slot and time)
 survarium::weapon	fire_queue	0x5E6	u8	m_fire_queue_type, 0 at a spawn into another kit (KIT_STATE_FIELDS)
+survarium::weapon	fire_queue_types	0x5E0	ptr<u8>	how many rounds each of its ways to fire shoots at most, 255 as long as the key is held (0x30E94A)
 survarium::weapon	aimed	0x5E8	u8	m_aimed, 0 at a spawn into another kit (KIT_STATE_FIELDS)
 survarium::weapon	state_5ec	0x5EC	u32	6 at a spawn into another kit (KIT_STATE_FIELDS; serialized as a byte)
 survarium::weapon	auto_reload	0x5F5	u8	m_need_to_auto_reload, 0 at a spawn into another kit (KIT_STATE_FIELDS)
@@ -1657,30 +1658,10 @@ survarium::kd_event_frame	time	0xC	u32	on_event third argument: completed world 
 survarium::pvp_match	options	0x124	ptr<survarium::match_options>	borrowed match options (constructor 0x2D55B0 argument +10h); lj_native_install updates this roster, UI 0x23B42C..0x23B435 reads it
 survarium::respawn_point_core	protection_ms	0x20	u32	invulnerability duration in milliseconds, load 0x2F4628..0x2F4630 multiplies legacy seconds by 1000
 survarium::respawn_entered_frame	place	0x4	u8	player_respawn_rule_base::on_player_entered_match 0x316BC0's place (entry ESP+4, its low byte: movzx eax,byte [esp+4]); entry ESP+8 the enter time, which becomes the place's respawn time (+138h + 4 x place)
-survarium::throw_grenade_state	grenade_set	0x17C	ptr<survarium::grenade_set_core>	the grenade set being thrown: its deserialize 0x33A5AB..0x33A5F7 takes it from the profile slot the world names; is_ready_for_transition 0x33A677 and the throw 0x33A7BB read it
 survarium::throw_grenade_state	grenade_index	0x180	u8	m_grenade_index: the set's grenade being thrown, 0FFh none (initialize 0x33A45C); the world's byte as read (deserialize 0x33A640); grenade_set_core::pull_pin 0x30A120 gives the game's own (0x3103DD)
-survarium::grenade_set_core	grenades_begin	0x268	u32	its grenades' vector begin (the constructor 0x309AFF; each entry a grenade object, walked to the end by 0x309E70): (end - begin) / 4 grenades
-survarium::grenade_set_core	grenades_end	0x26C	u32	its grenades' vector end (0x309E71); pull_pin 0x30A1C2 and throw_grenade 0x30A268 index from begin with no bound
-survarium::grenade_set_core	vtable	0x0	u32	its vtable: GRENADE_SET_VTABLE (the client's grenade_set, made by 0x25DD3C) or GRENADE_SET_CORE_VTABLE (grenade_set_core, 0x2E7E1B); the throw grenade state takes its set from a profile slot the world names (0x33A5AB) with no type test
 survarium::image	grenade_set_vtable	0xA0B56C	u32	grenade_set's vtable (RTTI .?AVgrenade_set@survarium@@, offset 0; written at 0x25DD45 over grenade_set_core's)
 survarium::image	grenade_set_core_vtable	0xA14824	u32	grenade_set_core's vtable (RTTI .?AVgrenade_set_core@survarium@@, offset 0; its constructor 0x309AF8)
-survarium::animation_end_aware_state	methods	0x0	ptr<survarium::weapon_state_methods>	its vtable (every weapon_core_*state class; RTTI)
-survarium::animation_end_aware_state	index_of_animation_to_wait	0x134	u8	m_index_of_animation_to_wait: an index of the handles from [state+130h] (the object's own, every constructor), 0FFh none; the world's byte as read (deserialize 0x30DBB0, 0x30DC7C); on_animation_end 0x30DB8E, 0x3106A2, 0x310D06 compare [[state+130h]+index*4] with no bound
-survarium::animation_end_aware_state	animation_handles	0x130	u32	the address of its clips' handles, [[state+130h]+index*4] the clip on_animation_end (0x30DB84) waits the end of: the state's own +144h for the reload classes (every constructor: 303 0x30E2FA, 311 0x30F6AC, 314 0x30FF8C); their get_weapon_lexeme write +134h = (pick*8 + state+144h - [+130h]) >> 2 (0x30FEE4, 0x30F5FA, 0x30E237)
-survarium::weapon_state_methods	register_animations	0x1C	u32	slot 7, register_animations: one per layout of the state's animation handles (REGISTER_*_ANIMATIONS), kept by every derived class (the weapon_sound_events_handler_state templates; RTTI)
-survarium::image	register_show_hide_animations	0x24B700	u32	show and hide states' register_animations: 5 handles from +13Ch (4, then +14Ch); their stores give 0 or 2 (0x30DF55)
-survarium::image	register_reload_animations	0x24B760	u32	reload state's register_animations: 5 handles from +144h (4, then +154h); its store 0 or 2 (0x30E237)
-survarium::image	register_fire_animations	0x24B7C0	u32	fire and chamber_a_round states' register_animations: 9 handles from +144h (8, then +164h); stores 0..6 (0x30E56A, 0x30F5FA) and 8 (fire, 0x30E83E)
-survarium::image	register_fire_twice_animations	0x24B820	u32	double-barrel's and pistol's fire and reload states' register_animations: 10 handles from +144h (8, then 2 at +164h); stores 0..6 (0x30FEE4) and 8, 9 (fire, 0x30F877)
-survarium::image	register_throw_substate_animations	0x24B880	u32	the throw grenade substates' register_animations: 4 handles from +140h; stores 0 or 2 (0x310374)
-survarium::image	register_shotgun_substate_animations	0x24B8C0	u32	the shotgun reload substates' register_animations: 5 handles from +138h (4, then +148h); stores 0 or 2 (0x3110B2)
-survarium::image	register_melee_animations	0x24B920	u32	melee state's register_animations: 4 handles from +144h; stores 0 or 2 (0x310C36)
 survarium::inventory	grenade_slot	0x17C	u32	m_grenade_slot: the selected grenade set's slot, 17h none (the constructor 0x2FC53D; grenade_set_core 0x309DEE, 0x309DFD; the world's byte)
-survarium::grenade_set_core	slot	0x254	u32	its profile_slot_id(): the throw state's serialize writes its low byte (0x33A521); 0x310473 and 0x33A74B compare the inventory's grenade slot with it
-survarium::grenade_set_core	config	0x25C	ptr<survarium::grenade_set_config>	its config (pull_pin 0x30A15C, 0x30A1A4)
-survarium::grenade_set_core	amount	0x260	u16	a stacked set's amount: pull_pin 0x30A120 stores amount-1 and indexes its grenades with that new amount's low byte (0x30A1B3), 1 for a set not stacked
-survarium::grenade_set_config	stacked	0x22A	u8	is_stack (pull_pin 0x30A16C, 0x30A1AA): not 0, the pull indexes by the amount
-survarium::grenade_choice_frame	wanted	0x4	u8	0x33A730's argument at the site ESP (no push before 0x33A73F; ret 4): it returns whether (the inventory's grenade slot == the set's slot) equals it
 survarium::game_world	sound_scene	0x94	ptr<vostok::sound::sound_scene>	its sound scene: on_after_tick 0x1F764C gives it the listener every tick (set_listener_properties 0x587D0, with no test for 0)
 vostok::sound::sound_scene	world	0x11C	ptr<vostok::sound::sound_world>	its sound world (notify_listener2 0x5C390)
 vostok::sound::sound_world	panning	0xCC	obj<vostok::sound::panning_lut>	its panning table, inside it: 512 directions of 9 gains, filled once by its constructor 0x5E150 in the sound world's (0x58D90); notify_listener2 0x5C396 gives its address to calculate_3d_pan
@@ -2341,9 +2322,6 @@ vostok::render::motion_vector_draw_frame	current	0x28	f32	render_models' (0x1B18
 vostok::render::motion_vector_draw_frame	previous	0xF0	f32	the surface's previous transform, 16 f32: its world matrix of the frame before (the scene view's map +25374h) times the view matrix of the frame before (the stage's +10h; 0xEE700 at 0x1B1A15), uploaded as the constant [view+138h] (0x1B1A28..0x1B1A78): a static surface's shader projects its model-space position through it with this frame's projection
 vostok::render::motion_vector_draw_frame	stage	0x138	ptr<vostok::render::stage_postprocess>	render_models' first argument (accumulate_motion_vectors' stage, 0x1B1DE9 and 0x1B1DFD)
 vostok::query_result	binary_config	0x0	ptr<vostok::binary_config>	the unmanaged config of a class 1Fh request (first result of items_dictionary_cook at 0x2C8AF5)
-survarium::animation_end_aware_state	weapon	0x120	ptr<survarium::weapon>	the state's weapon, as every weapon_core state's [+120h] (the reload states' get_weapon_lexeme 0x30E23D, initialize 0x30FDBA, on_animation_end_impl 0x310E41; on_animation_end 0x30DB6E compares the event's object with it and its user)
-survarium::weapon_state_methods	on_animation_end	0x24	u32	slot 9, on_animation_end_impl: 0x310E40 (weapon_core_reload_state_base's: load the magazine, reset the recoil, m_need_to_auto_reload 0) in the six reload vtables and only there, the plain 0xA14D14 (state 303), 0xA15088 (311), 0xA151FC (314) and their sound handlers' 0xA04DEC, 0xA050D4, 0xA051CC
-survarium::image	reload_on_animation_end	0x310E40	u32	weapon_core_reload_state_base::on_animation_end_impl, the slot 9 of a magazine reload (303, 311, 314); the shotgun's 306 loads its rounds one by one elsewhere (reload_one_round 0x2E1A00)
 survarium::image	shotgun_reload_state_vtable	0xA1C0B8	u32	weapon_core_shotgun_reload_state's vtable (its constructor 0x339900 writes it at 0x339923; no other class has it): a weapon in a round-by-round reload (the pump and bolt guns, state type 306), whose one_round -> finish transition (0x339DE0) ends the reload after a round when the user's input has fire (0x339EA0) or aim (0x339EE0)
 survarium::image	event_member_functor	0xA14CBC	u32	the functor manager of a boost::function<callback_return_type(animation_callback_params&)> holding a bound member function (0x30DCE0 tags it 1, its buffer copied as bytes): [0] the manager 0x30DD30, [4] the invoker 0x246200, which calls buffer+0 thiscall with this = buffer+4 + buffer+8 and the parameters
 survarium::weapon	chamber_on_reload	0x5F2	u8	chamber_a_round_on_reload (load_config_parameters 0x30AC12, a bool): a reload's initialize puts the chambered round back into the magazine (0x30FDC0..0x30FDD8) and load_magazine chambers one again after the top-up (0x2E18B8)
@@ -2606,7 +2584,7 @@ survarium::options_key_frame	kind	0x10	u32	its third: the key's kind, 1 down (cm
 survarium::action_row	kinds	0x8	u32	the kinds of handler that ask for it, a mask get_binded_action 0x207D50 tests against its EDI (0x207D8F): 1 the game world, 4 the player (5 both: every match action but accel 1 and delay_breath 4), 2 the lobby, 8 the chat
 survarium::slot_value_frame	key_name	0x2C	u32	create_slot_value's local [esp+2Ch] (by the site's ESP at hud.cell_key: nothing is pushed from there to its store at 0x239DEC / 0x239DF2 and its read at 0x23A111): the dictionary key of the cell's key's text (the key names' row's name, "kG"; 0 none), which translate_text (0x23A135) makes the cell's `hotkey`
 survarium::action_row	default_key	0x10	ptr<u8>	its default key's name ("kW"; 0 none), what set_default_controls 0x2078A0 gives bind_key for the row (0x2078F0)
-survarium::throw_grenade_state	idle_substate	0x134	ptr<survarium::animation_end_aware_state>	the middle of the three owned substates (constructor 0x33A062)
+survarium::throw_grenade_state	idle_substate	0x134	ptr<survarium::weapon_state>	the middle of the three owned substates (constructor 0x33A062)
 survarium::grenade_animation_frame	scale	0x0	f32	grenade hands clip playback scale stored at 0x310388
 survarium::game_world	listener	0x3C	f32	the sound listener's position, a float3 (on_after_tick 0x1F7649 gives it to set_listener_properties; +2Ch the front, +1Ch the top)
 vostok::sound::composite_item	enabled	0x14	u8	the item plays (its `enabled`, default 1: composite_sound_cook 0x60B09; emit 0x63E26 skips it at 0)
@@ -2953,8 +2931,7 @@ survarium::item	fsm_state	0x330	ptr<survarium::weapon_state>	a weapon's current 
 survarium::weapon_state	throw_grenade	0x0	obj<survarium::throw_grenade_state>	itself as the throw-grenade state: only after its vtable is THROW_GRENADE_STATE_VTABLE
 survarium::image	throw_grenade_state_vtable	0xA1C1B0	u32	weapon_core_throw_grenade_state's vtable (RTTI; initialize 0x33A450, finalize 0x33A490, is_ready 0x33A650)
 survarium::throw_grenade_state	grenade	0x17C	ptr<survarium::item>	the item it throws (its serialize writes its slot +254h at 0x33A51B; 0 when its load found the slot empty)
-survarium::throw_grenade_state	index	0x180	u8	the grenade's index in its set (pull_pin's result, 0x3103DD; FFh none: is_ready 0x33A673 waits)
-survarium::throw_pull_substate	state	0x138	ptr<survarium::throw_grenade_state>	its throw state (initialize 0x3103C9)
+survarium::throw_grenade_state	held	0x17C	obj<survarium::inventory_slot>	it keeps what it throws as a slot of an inventory does (attach_grenade 0x33A7E0)
 survarium::damage_zone	references	0xD0	u32	its resource count (as every resource's; released by 0x0E0210 at 0)
 survarium::damage_zone	sensor	0x108	obj<survarium::collision_sensor>	its collision sensor (insert 0x3080B0; deactivate 0x319D30 takes it out)
 survarium::damage_zone	serial	0x130	obj<survarium::zone_serializable>	its serializable (vtable 0xA0B900: serialize 0x3193F0, deserialize 0x319470, after_load 0x319E30)
@@ -3026,7 +3003,6 @@ survarium::artefact_construct_frame	scene	0x1C	u32	the scene (its stack argument
 survarium::artefact_query_frame	parent	0x4	u32	the artefact cook's query 0x25E800 at its entry: the parent query
 survarium::artefact_query_frame	artefact	0x8	ptr<survarium::artefact>	the artefact constructed
 survarium::artefact_query_frame	config	0xC	ptr<survarium::config_handle>	&its config
-survarium::throw_frame	hand	0x10	f32	the throw 0x33A770 at 0x33A7BB: the hand's transform (0x309F00's, normalized by 0x727B0), 16 f32
 survarium::zone_hit_frame	damage	0x8	f32	the receiver call's damage after the hit curve and tick interval (0x319C94 loads it, 0x319C98 stores it, two pushes before 0x319CA1)
 survarium::zone_hit_frame	inflictor	0x10	u32	damage_zone_core's hit loop at 0x319CA1: the receiver call's inflictor argument (pushed 0 at 0x319C8C)
 survarium::zone_hit_frame	item	0x14	u32	its item argument (pushed 0 at 0x319C8B)
@@ -3204,6 +3180,8 @@ survarium::decal_pick_frame	mask	0x60	u32	its fourth argument: the collision gro
 survarium::decal_pick_frame	user	0x64	u32	its fifth argument: where the hit body's user id goes, 0 none (the place's two picks pass 0; the markers' pick an id's place)
 survarium::weapon_fire_state	weapon	0x120	ptr<survarium::weapon>	weapon_core_fire_state_base's gun (0x30EC76, the first argument of instant_fire)
 survarium::weapon_fire_state	queued	0x13C	u8	m_bullets_in_queue, set at 0x30E988 to the selected count capped at the rounds loaded, decremented after each instant_fire at 0x30EC83
+survarium::weapon_fire_state	let_go	0x13D	u8	m_can_reset_fire_queue: the key was let go since its rounds were counted
+survarium::weapon_fire_state	last_clips	0x16C	u8	a double barrel's or a pistol's alone: m_weapon_animation_index, 1 for the last round's clips
 survarium::weapon	recoil_calculator	0x468	obj<survarium::recoil_calculator>	the calculator reset by load_magazine (0x310E52), +8 is the exact animation time of the last shell
 survarium::weapon	muzzle	0x620	f32	the barrel_point world matrix, 16 floats (weapon::draw 0x244E68 and 0x24412D..0x244145, update_pfx_transform 0x2445BA)
 survarium::weapon	flashes	0x81C	ptr<survarium::muzzle_flash_slot>	the array of particles/shoot instances, one pointer per slot (0x244146..0x244158, 0x2445A0..0x2445AD)
@@ -3263,7 +3241,6 @@ survarium::tracer_update_frame	pos	0xC	ptr<f32>	update_tracer's second argument 
 survarium::tracer_update_frame	dir	0x10	ptr<f32>	update_tracer's third argument [ebp+10h]
 survarium::tracer_update_frame	length	0x14	f32	update_tracer's fourth argument [ebp+14h]
 survarium::bullet_tick_frame	now	0x8	u32	bullet_manager::tick's time argument [ebp+8] (0x322740)
-survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool pointer [esp+4] (0x30EA8E)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
 vostok::physics::bt_gjk_pair_detector	separating_axis	0x10	f32	m_cachedSeparatingAxis, a float4 (getClosestPointsNonVirtual 0xD6CD0)
 vostok::physics::bt_gjk_pair_detector	penetration_solver	0x20	ptr<vostok::physics::bt_penetration_solver>	m_penetrationDepthSolver (0xD7621; 0: none)
@@ -3412,7 +3389,6 @@ survarium::gun_build_arguments	fire	0x18	ptr<survarium::weapon_state_handle>	fir
 survarium::gun_build_arguments	chamber	0x1c	ptr<survarium::weapon_state_handle>	chambers a round
 survarium::gun_build_arguments	throw	0x20	ptr<survarium::weapon_state_handle>	its user throws a grenade
 survarium::gun_build_arguments	strike	0x24	ptr<survarium::weapon_state_handle>	its user strikes with it
-survarium::item	grenade_set_core	0x0	obj<survarium::grenade_set_core>	the item as a grenade set, once its vtable says it is one
 survarium::weapon	hands	0x590	u32	what its clips give their hands' solver, by its address (activate 0x2E2D6E; 0x295977)
 survarium::weapon	initiator	0x594	ptr<survarium::bullet_owner>	who its shots are of: its user +110h (set_user 0x2E29A7)
 survarium::weapon	receiver	0x598	ptr<survarium::hit_receiver>	its user +118h, which its bullets keep (set_user 0x2E29BB)
@@ -3420,6 +3396,19 @@ survarium::weapon	burden	0x610	obj<survarium::modifier_node>	what it adds to its
 survarium::item	wear_of_shot	0x230	f32	a shot takes so much of a gun's condition (instant_fire 0x2E258F)
 survarium::item	wear_of_death	0x234	f32	and its user's death so much (on_player_death 0x2E33A3)
 survarium::weapon_state	is_away	0x12C	u8	the gun is hidden: another can be taken up (0x2E2F06; set when a hide state's clip ends, 0x30DFE7)
+survarium::weapon_state	gun	0x120	ptr<survarium::weapon>	whose it is (its constructor's first argument)
+survarium::weapon_state	clips	0x130	ptr<u32>	its clips' handles, an array of its own (each constructor)
+survarium::weapon_state	awaited	0x134	u8	m_index_of_animation_to_wait: which of its clips it waits for, 0FFh none
+survarium::weapon_state	sounds_158	0x158	obj<survarium::weapon_sound_effect>	the sounds it makes, of one shown, hidden or loaded with a magazine (0x2507D0)
+survarium::weapon_state	sounds_160	0x160	obj<survarium::weapon_sound_effect>	of a strike and a grenade's parts (0x2542F0, 0x2537B0)
+survarium::weapon_state	sounds_168	0x168	obj<survarium::weapon_sound_effect>	of one fired, chambered, and loaded round by round but for its last part (0x251760, 0x251360)
+survarium::weapon_state	sounds_170	0x170	obj<survarium::weapon_sound_effect>	of the double barrels' and the pistols', and the last part of loading (0x2529D0, 0x252F90)
+survarium::weapon_state	struck	0x158	u8	a strike's alone: m_melee_animation_ended, its first clip is over
+survarium::weapon_state	loaded	0x168	ptr<u8>	the last part of loading's alone: the +12Dh of what it is a part of (0x30F070)
+survarium::weapon_state	first_part	0x148	ptr<survarium::weapon_state>	of a throw and of loading round by round alone: the first of its machine's (fsm +140h)
+survarium::weapon_state	part	0x150	ptr<survarium::weapon_state>	and the one now
+survarium::weapon_state	frees	0x13C	u8	a throw's part's alone: whether its gun may do something else once it is over (0x33A650)
+survarium::weapon_state	throw_of	0x138	ptr<survarium::throw_grenade_state>	a throw's part's alone: what it is a part of
 survarium::user_animations	clips	0x48	ptr<survarium::user_animations>	the clips of what one does (sprint_clip_pair's set, 0x2E25D3)
 survarium::user_animations	sprints	0x468	u32	of its clips those of a sprint, by where it goes: the first person's (0x2DF006)
 survarium::breath_state	user	0x1C	ptr<survarium::player>	who breathes (set_user 0x2E2A09)
@@ -3427,21 +3416,42 @@ survarium::player	jump	0x338	u32	the jump they are in, 0 none (jump 0x2D792B; en
 survarium::ammo_data	pellets	0x44	u8	the ammo config's data.buck_shot: how many bullets a shot is (instant_fire 0x2E2467)
 vostok::animation::animation_callback_params	clip	0x4	u32	the clip it is of: an address, compared only (0x2E25EA)
 vostok::animation::animation_callback_params	stop	0x24	u8	set by who hears it and leaves the channel (0x2E2617)
+vostok::animation::animation_callback_params	again	0x23	u8	set by who hears that a clip is over: it goes round once more (a shooting gun's, 0x30EAAA)
 survarium::image	sprint_ended_functor	0xA11088	u32	the functor manager of a gun's bound on_sprint_animation_ended (0x2E4760)
 survarium::image	sprint_ended	0x2E25C0	u32	weapon_core::on_sprint_animation_ended, which a gun's user's events call
 survarium::image	shell_functor	0xA0B3B0	u32	the functor manager of a plain function an event calls (activate 0x2E2CC9)
+survarium::image	state_show	0xA04CF4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_hide	0xA04D70	u32	the methods of a gun's state: what it is known by
+survarium::image	state_reload	0xA04DEC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_chamber	0xA04E68	u32	the methods of a gun's state: what it is known by
+survarium::image	state_fire	0xA04EE4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_loading_open	0xA04F60	u32	the methods of a gun's state: what it is known by
+survarium::image	state_loading_push	0xA04FDC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_loading_close	0xA05058	u32	the methods of a gun's state: what it is known by
+survarium::image	state_double_reload	0xA050D4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_double_fire	0xA05150	u32	the methods of a gun's state: what it is known by
+survarium::image	state_pistol_reload	0xA051CC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_pistol_fire	0xA05248	u32	the methods of a gun's state: what it is known by
+survarium::image	state_grenade_pull	0xA052C4	u32	the methods of a gun's state: what it is known by
+survarium::image	state_grenade_hold	0xA05340	u32	the methods of a gun's state: what it is known by
+survarium::image	state_grenade_release	0xA053BC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_strike	0xA05438	u32	the methods of a gun's state: what it is known by
+survarium::image	state_idle	0xA14B9C	u32	the methods of a gun's state: what it is known by
+survarium::image	state_double_idle	0xA15038	u32	the methods of a gun's state: what it is known by
+survarium::image	state_pistol_idle	0xA151AC	u32	the methods of a gun's state: what it is known by
+survarium::image	state_preview	0xA0D300	u32	and of the lobby's guns, which only look (weapon_preview_state)
+survarium::image	sound_functor	0xA04BEC	u32	the functor manager of a sound effect's bound on_sound_event (0x256C60)
+survarium::image	on_sound_event	0x297C50	u32	weapon_sound_effect::on_sound_event, which a state's clips tell of its sounds
 survarium::image	no_shell	0x300040	u32	the function that hears of a gun's shells and does nothing (activate 0x2E2CF0)
-survarium::gun_shot_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at instant_fire's start 0x2E23A0: the gun
-survarium::gun_shot_arguments	event	0x8	ptr<vostok::animation::animation_callback_params>	what shot it
 survarium::gun_user_arguments	user	0x4	ptr<survarium::player>	by ESP at set_user's start 0x2E2990, and could_be_used's 0x2E3800: who has it, or would
 survarium::gun_flag_arguments	flag	0x4	u32	by ESP at activate's start 0x2E2CC0, and deactivate's 0x2E2DB0: at a switch 1: it was not in hand; or it leaves its user
 survarium::gun_sprint_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at set_sprint_animation_to_wait_for's start 0x2E0D00: the gun
 survarium::gun_sprint_arguments	clip	0x8	u32	which of the sprint's clips: 0 forward, 2 right, 4 left
 survarium::gun_event_arguments	event	0x4	ptr<vostok::animation::animation_callback_params>	by ESP at on_sprint_animation_ended's start 0x2E25C0: which clip ended
 survarium::gun_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at serialize's start 0x2E3130: the world that is written
-survarium::gun_save_arguments	context	0x8	u32	what its states and clips are given with it
+survarium::gun_save_arguments	effects	0x8	ptr<vostok::buffer_writer>	and what is written of its sounds and effects beside it
 survarium::gun_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at deserialize's start 0x2E3490: the world that is read
-survarium::gun_load_arguments	second	0x8	u32	what its states and clips read of beside it
+survarium::gun_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	and what is read of its sounds and effects beside it, if anything
 survarium::gun_load_arguments	context	0xc	u32	and are given with it
 survarium::player	character_dispersion	0x1F8	obj<survarium::character_dispersion_params>	its config's spread by how it stands and moves (a gun keeps its address, set_user 0x2E29C5)
 survarium::player	dispersion_influence	0x234	obj<survarium::character_dispersion_skill_influence>	how much of its skill counts in each (set_user 0x2E29D1)

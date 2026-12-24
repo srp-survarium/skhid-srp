@@ -160,7 +160,6 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_fov_026g.py` | Runs the original and patch 22's camera projection, the game's matrix builder included, and compares the matrices (needs Unicorn) |
 | `check_grass_sort_026g.py` | Patch 146: runs the grass sort's `__linear_insert` on a near tie in the original (it reads before the array) and the patched exe (it sorts) (needs Unicorn) |
 | `check_probe_tiers_026g.py` | Patch 203: runs render_environment_probes' loop over School's tiered probes, the probes made with the game's own tie-breaker, in the original (the constants @25's programs read the falloff from: scrambled by the tie; Rudnya's cylinders as revision 75 draws them) and the patched exe (the tiers' runs, each tiered pass's exact code and side width, the rest the original's bytes) (needs Unicorn; the `probe-tiers` check) |
-| `check_empty_shot_026g.py` | Patch 148: runs `on_shot_event` with a spent queue in the original (it reaches the assert's report) and the patched exe (it returns), and with a round queued in both (they fire it) (needs Unicorn) |
 | `check_fov_lod_026g.py` | Runs patch 40 (a model's LOD and screen factor at a wider field of view are the original's): the projection's k at several settings and zooms, the game's select_lod and screen factor of the original and the build on made-up models (needs Unicorn) |
 | `check_use_scan_026g.py` | Runs the original's use scan and the build's (patch 23, the Rust `use_scan`) on made-up ray hits; `--against <exe>` requires another build (the asm patch 23's) to answer every case the same (needs Unicorn) |
 | `replay_seek_026g.asm`, `replay_seek_026g.section.bin` | The source of patch 26's code (a replay's seek empties the weapons' sound queues) and that code assembled, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
@@ -252,6 +251,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/spread.rs`, `src/spread.toml`, `src/vostok/spread.rs`, `src/vostok/breath.rs`, `src/vostok/saving.rs`, `srp-026g/crates/game-core`, `check_gun_numbers_026g.py`, `sites_026g.tsv` (`spread.base`) | Patches 481 and 482: how far from its sight a gun shoots, where in that each shot and pellet goes, and how the gun at the eye sways with its shooter's breath are Rust, the rules in `game-core`, their numbers still where the game keeps them. `docs/PLAN-RUST-ENGINE.md`, part 2b; checked by `tools/check gun-numbers` |
 | `rust/patches/src/gun.rs`, `src/gun.toml`, `src/vostok/gun.rs`, `srp-026g/crates/game-core`, `check_gun_026g.py`, `sites_026g.tsv` (`gun.*`) | Patch 483: a gun is Rust, the rule in `game-core`: what it does and goes on to, how it is loaded, and whether its user may sprint, jump or aim meanwhile. What it does are the game's own objects still, with their clips and sounds. `docs/PLAN-RUST-ENGINE.md`, part 2c; checked by `tools/check gun` |
 | `rust/patches/src/gun_life.rs`, `src/gun_life.toml`, `src/vostok/gun_life.rs`, `srp-026g/crates/game-core`, `check_gun_life_026g.py`, `gun_user_026g.py`, `sites_026g.tsv` (`gun.*`) | Patch 484: a gun's life is Rust: given to somebody, taken up, shown, shot, saved, loaded and put away, its user's sprint and death. `docs/PLAN-RUST-ENGINE.md`, part 2d; checked by `tools/check gun-life` |
+| `rust/patches/src/gun_states.rs`, `src/gun_states.toml`, `src/vostok/gun_states.rs`, `srp-026g/crates/game-core`, `check_gun_states_026g.py`, `gun_user_026g.py`, `sites_026g.tsv` (`gun.*`) | Patch 485: what a gun does is Rust: shown, put away, loaded with a magazine or round by round, chambered, shot, struck with, thrown past. Its clips and sounds are the game's still, and tell it when. `docs/PLAN-RUST-ENGINE.md`, part 2e; checked by `tools/check gun-states` |
 | `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -303,7 +303,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/start_at_once.rs`, `src/start_at_once.toml` | Patch 310: a match made for one place plays from its first entry (`../docs/notes/client_patch.md` 3.134): the options reads (`static_info.options_read`, `replay.options_read`) take srp's entry 12 of the block after the options, and a lohook at timelimit_rule_core's constructor (`time_rule.countdown`, 0x317E92) stores a countdown of 0 ms in such a match, the config's in any other. |
 | `rust/patches/src/mouse_acquire.rs`, `src/mouse_acquire.toml`, `src/vostok/mouse_device.rs`, `check_mouse_acquire_026g.py` | Patch 202: a line in `srp_patches.<run>.log` when the game cannot take the mouse, with the reason, and one when it has it again (`../docs/notes/client_patch.md` 3.106): three lohooks in mouse::execute (`mouse.read` 0x3B96DE, `mouse.read_failed` 0x3B9704, `mouse.acquire_join` 0x3B97E8) keep the poll's last outcome and log a change only: the failed Acquire's or read's code (dinput.h's name, hex), the device's level (exclusive or not) and the window in front (GetForegroundWindow against the device's); a log line only; its check runs execute whole in both exes, the device stubbed (needs Unicorn) |
 | `rust/patches/src/raw_mouse.rs`, `src/raw_mouse.toml`, `src/vostok/raw_mouse.rs`, `check_raw_mouse_026g.py` | Patch 271: the mouse read from Windows' raw input, its DirectInput device never acquired (`../docs/notes/raw-mouse.md`): `mouse.poll` 0x3B96CC hands mouse::execute the raw input packets that came since the last poll (taken off a message-only window of the polling thread's, a WM_INPUT at a time with PeekMessageW at every poll: the thread owns that window, and its key state, which the engine's text input reads, follows the keyboard only as it reads its queue) in place of GetDeviceState's state, `mouse.level` 0x3B9821 and `mouse.activate` 0x3B95C6 skip set_exclusive's and on_activate's asks for the device, `window.unhandled` 0x18444 takes the game's window's WM_KILLFOCUS; where the engine wanted the exclusive level, while the game is in front, the cursor is pinned to the middle pixel of the window's client area (ClipCursor) and the mouse registered again with RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE while it is (no click reaches or activates another window, as the exclusive DirectInput level), or confined to that area while a match draws its own cursor where the system's is (the static game 0xA96848: the world active +D4h and the hud's cursor +2DCh or the main menu +44h shown; the kits, the Tab list, the Esc menu); when Windows refuses raw input the engine's DirectInput code runs as before; the log's `raw_mouse: state:` lines say every change of the keyboard focus, the clip, whose the clicks are and the game's three bytes, a silence of the mouse of 300 polls with the game in front (a registration that is not the inbox's made the inbox's again) and a button handed the game held 1800 polls; its check runs the four functions whole, the device and user32 stubbed (needs Unicorn) |
-| `rust/patches/src/reload_commit.rs`, `src/reload_commit.toml`, `src/vostok/reload.rs`, `check_reload_commit_026g.py` | Patch 205: a magazine reload (states 303, 311, 314) loads its magazine at its item clip's `reload_commit` event, the seat (edit list `reload-commit-1.json`), not only at the clip's end, so a reload left after the seat keeps the new magazine (`../docs/notes/reload-commit.md`, `../docs/notes/client_patch.md` 3.107): `reload.listen` 0x30DB0F and `reload.listen_again` 0x30DC7C subscribe a reload state (slot 9 0x310E40) to the channel, `reload.stop_listening` 0x30E476 unsubscribes it, the runtime callback `reload.commit_event` runs the game's own on_animation_end_impl without ending the state, and `reload.load_at_end` 0x310E41 makes its load the same twice as once (a chamber-on-reload gun's round back first); `reload.pick_empty` 0x30FEC9, `reload.pick_empty_hands` 0x30FE24, `reload.pick_two_shells` 0x30F5D7 and `reload.pick_two_shells_hands` 0x30F571 keep a two-clip reload's (314, 311) first pick of its clips (m_index_of_animation_to_wait +134h) after the seat changed the rounds, so an empty reload stays empty; changes the simulation; its check runs the four reload state kinds whole in both exes and slot 8's picks of the two-clip ones before and after the seat (needs Unicorn) |
+| `rust/patches/src/reload_commit.rs`, `src/reload_commit.toml`, `src/vostok/reload.rs`, `check_reload_commit_026g.py` | Patch 205: a magazine reload (states 303, 311, 314) loads its magazine at its item clip's `reload_commit` event, the seat (edit list `reload-commit-1.json`), not only at the clip's end, so a reload left after the seat keeps the new magazine (`../docs/notes/reload-commit.md`, `../docs/notes/client_patch.md` 3.107): a reload (Rust since patch 485) hears `gun.seated` as it hears its clip's end, and is loaded then without ending; its end loads the same twice as once (a chamber-on-reload gun's round back first); `reload.pick_empty` 0x30FEC9, `reload.pick_empty_hands` 0x30FE24, `reload.pick_two_shells` 0x30F5D7 and `reload.pick_two_shells_hands` 0x30F571 keep a two-clip reload's (314, 311) first pick of its clips (m_index_of_animation_to_wait +134h) after the seat changed the rounds, so an empty reload stays empty; changes the simulation; its check has guns of the three kinds loaded, left, saved and loaded, and runs slot 8's picks of the two-clip ones before and after the seat (needs Unicorn) |
 | `rust/patches/src/key_prompts.rs`, `src/key_prompts.toml`, `src/vostok/key_text.rs`, `check_key_prompts_026g.py` | Patch 212: a text names a key by its action: `{USE}`, `{SCOPE_NEXT}`, `{HIDE_INTERFACE}` are the keys bound to them in the player's language, "unbound" (`st_srp_key_unbound`) for an action without one, and the hud and the lobby are handed their texts again when the bindings change ("Keys in texts" below); expand_text's jne (`EXPAND_TEXT_NAMES`), five lohooks; its check runs translate_text and expand_text whole in both exes (needs Unicorn) |
 | `rust/patches/src/upgrade_value.rs`, `src/upgrade_value.toml`, `src/vostok/lobby_call.rs`, `check_upgrade_value_026g.py` | Patch 207: the lobby movie's `srp_set_upgrade_value(host, upgrade, value)` (the Attachments window's Left/Right toggle of a second sight) becomes the decal editor's lobby request `46 05 <kit> <host> <upgrade> <u64>` (`../docs/notes/client_patch.md` 3.111): one lohook at lobby_menu::scaleform_callback's start (`lobby.callback`, 0x28C2C0) takes that method (every other call to the game), sends through the game's send_apply_decal (0x270950) for a value 0 or 1 and a host of the inventory whose weapon kit holds that second sight, and gives the client's copy of the host the kit with the new side; another value: nothing sent, one log line |
 | `rust/patches/src/material_bounds.rs`, `src/material_bounds.toml`, `src/vostok/material.rs` | Patch 193: game_material_manager::material_pair (0x306D50) takes an id past its 128 material slots as the default material's, the answer it gives an empty slot, instead of reading past its tables (`../docs/notes/footsteps.md`, "Material ids past the table"): one lohook at its start (`material_pair.entry`), every caller's pair through it; the patch log says so at the 1st, 10th, 100th, .. of a run |
@@ -5554,10 +5554,9 @@ classes' 0x310200 is never called) save
 presentation, run every frame for every player in view, takes a reference through
 `[state+164h+index*4]` (0x31ECF0, `lock xadd [slot+0DCh]`). The state holds two
 fire animations there (both constructors make an array of 2): a layout, not
-content. The guards at the load's store (`deserialize.fire_animation_sound`,
-0x252B48, the live one; `deserialize.fire_animation`, 0x310224, the bare
-class's) store a byte past them as 0, the first, so the game also never uploads it again;
-0 and 1 are stored as read. The world check refuses any other byte as well
+content. The load (Rust since patch 485, `gun_states.rs`) stores a byte past them
+as 0, the first, so the game also never uploads it again; 0 and 1 are stored as
+read. The world check refuses any other byte as well
 (`FireAnimation` in srp-validate): in 44,117 worlds of 100 rev56 recordings the
 3,340 such states hold 0 or 1 only.
 
@@ -5567,32 +5566,17 @@ A throw's grenade (F8): the throw grenade state saves `m_grenade_index` (+180h,
 0x33A650 reads `[grenade+154h]` (0FFh is its only test), and the throw 0x33A770
 hands it to `grenade_set_core::throw_grenade` 0x30A250, which takes a reference
 through the slot (0x2E9040, `lock xadd [grenade+0F0h]`), 0FFh included. The
-set's size is content. At is_ready (`deserialize.grenade_ready`, 0x33A66D) an
-index past the set's grenades, or a state with no set, takes the native 0FFh path
-(not ready); at the throw's entry (`deserialize.grenade_throw`) only an index of
-one of the set's grenades throws, anything else returns (0x33A7DD). The rev56
-corpus holds 0..3 only. The set is whatever item the profile slot the world
-names holds (deserialize 0x33A5AB, no type test), so both guards first check
-its vtable is a grenade set's (`grenade_set` 0xA0B56C, `grenade_set_core`
-0xA14824); any other item has no grenades. So does every other reader of the
-throw's set and of the inventory's selected grenade slot (`m_grenade_slot`,
-the world's too), each taking an item that is no grenade set (or none) as no
-set:
-- the pull substate's initialize (`deserialize.grenade_pull` 0x3103CF): no
-  pull (the index 0FFh) unless a grenade set's own pull_pin index (a stacked
-  set's amount-1, the world's amount; 1 otherwise) is one of its grenades;
-  pull_pin 0x30A120 would take a reference through the slot past them and call
-  through `[[set+250h]+174h]`;
-- the idle substate's check 0x310450 and the throw state's 0x33A730
-  (`grenade_idle` 0x310465, `grenade_choice` 0x33A73F): the set's slot as none
-  (17h) instead of `[set+254h]`;
-- the serialize (`grenade_serialize` 0x33A51B): the slot byte 17h;
-- can-throw (0x2E4090, Rust since patch 483: `deserialize::can_throw`):
-  cannot, where the original called the slot item's vtable +64h (null not
-  tested) and 0x30A090 on it;
-- attach_grenade 0x33A7E0 (`grenade_attach` 0x33A7F5), the throw's
-  initialize: no set, instead of the slot's item (17h read the artefact slots'
-  pointer at +168h as an item and counted a reference into the inventory).
+set's size is content. All of a throw is Rust since patch 485 (`gun_states.rs`,
+`Grenade`), and takes nothing for a grenade that is not one of its set's: an index
+past them is none (not spent, not thrown), and what a slot holds is a set only if its
+vtable is a grenade set's (`grenade_set` 0xA0B56C, `grenade_set_core` 0xA14824) or it
+is a Sponge. The rev56 corpus holds indices 0..3 only. Any other item, and a slot past
+the inventory's (17h read the artefact slots' pointer at +168h as an item and counted a
+reference into the inventory), is no set for whoever asks: the pin is not pulled
+(index 0FFh; pull_pin 0x30A120 would take a reference through the slot past them and
+call through `[[set+250h]+174h]`), the slot saved is 17h, and nobody can throw
+(`deserialize::can_throw`, since patch 483, where the original called the slot item's
+vtable +64h, null not tested, and 0x30A090 on it).
 The server refuses both at the source: a throw's grenade slot and the
 selected grenade slot must hold a grenade set of the player's kit
 (`TailGrenadeSet`, `TailSelectedGrenade`).
@@ -5608,10 +5592,10 @@ registrators, 30 classes by RTTI). The game's own picks stay in them (0..9).
 But real worlds carry indices past them: the show state saves 63, 205, 220 and
 others (7,570 of 68,366 rev56 show states; LIKELY never set, as no constructor
 stores +134h). Past the handles, the native compare reads what lies after the
-object, different in every game, and faults at a page's end. The guards
-(`deserialize.wait_end` 0x30DB7D, `wait_throw` 0x310692, `wait_melee` 0x310CF0)
-take an index past the state's handles (or a state of no known layout) as no
-match, the compare's own failed path. An index in them runs as before.
+object, different in every game, and faults at a page's end. The callbacks are
+Rust since patch 485: a state's class says how many clips it has (`gun_states.rs`,
+`Class`), and an index past them is no match, the compare's own failed path. An index in
+them runs as before.
 
 A weapon's ammo ids: `weapon_core::deserialize` 0x2E3490 reads
 `m_current_ammo_id` (+5B1h) and, for an ammo list of two or more, `m_next_ammo_id`
@@ -5639,18 +5623,10 @@ fire queues (+5E0h, n at +5E7h, both from `load_config_parameters` 0x30ACE9) in
 checks invalid/empty tables at all four stack alignments (1,552 cases; the death
 animation's: the stock faults past the lists, ours plays the first; the fire
 animation's, entered through each of the four vtables' deserialize: the stock
-stores the byte, ours stores 0 as the stock does with 0;
-the grenade's: the stock faults in is_ready and in throw_grenade's reference past
-the set, ours is not ready and returns from the throw with the registers as they
-were, and a grenade of the set runs as the stock to throw_grenade; a weapon in
-the grenade slot: the stock reads it as a set, ours does not; each other
-reader of the set and of the selected slot, entered through the real caller
-(the sound wrappers' and the throw state's vtables, can-throw's entry), a grenade set as the stock, a
-weapon, an empty slot and 17h as no set where the stock faults, calls the
-item or counts a reference into the inventory; the animation to
-wait for: every one of the 30 classes, its table ending at a page's end, at each
-callback that serves it: in its handles the stock's match and no match, past
-them the stock faults and ours is no match; the ammo ids: lists of 0, 1 and 3
+stores the byte, ours stores 0 as the stock does with 0). What only ours can take is
+asked of it alone, of whole guns at a page's end: each kind of state with every index to
+wait for, a throw with every index of a grenade and with a weapon, nothing and 17h in the
+grenade's slot (nothing is thrown, pulled or counted). The ammo ids: lists of 0, 1 and 3
 slots ending at a page's end, in them as the stock, past them the stock's load faults
 (the current id) or stores the byte (the next), ours stores 0 as the stock does with 0). The i686
 patch crate's i686 tests and Clippy pass. No release revision is reserved.
@@ -7059,10 +7035,11 @@ in 2.4 s, about 25 ms each. `weapon_core_fire_state_base::on_shot_event` (0x30EB
 for a `shoot` mark that comes with its fire state's queue spent, and asserts first. A semi-automatic
 fire state a quick second press refilled restarts its clip at each input change, and the Colt
 Python's mark at frame 2 is then crossed again (`docs/notes/fire-queue-assert.md`: replays of the
-match). `EMPTY_SHOT_QUIET` makes the assert's own skip (0x30EC1F, taken when its counter runs out)
-always taken, to the function's return: the original's empty shot, without the report. Shots,
-queues, animations and sounds are unchanged. `check_empty_shot_026g.py` runs the function in both
-exes (needs Unicorn).
+match). An empty shot is nothing now, without the report: since patch 485 the shot itself is
+Rust (`gun_states.rs`, `State::shoots`), and patch 148's change of the assert's own skip
+(0x30EC1F) went with the original's function. Shots, queues, animations and sounds are
+unchanged. `check_gun_states_026g.py` and `check_duplet_026g.py` have guns told to shoot with
+nothing left.
 
 ## The console command `collision` (patch 156, unreleased)
 

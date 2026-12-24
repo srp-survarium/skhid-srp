@@ -23,8 +23,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::reload::{AnimationEvent, ChamberOnReload, ClipPick, MagazineReload, ReloadClip, ReloadEvent, ReloadEventState,
-                            ReloadLoad};
+use crate::vostok::reload::{ClipPick, ReloadClip};
 use crate::vostok::{Context, Flow, NoExit};
 
 /// The cook passes this time to the state constructor. Both hand and item
@@ -38,54 +37,6 @@ pub fn on_magazine_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     }
     Flow::Continue
-}
-
-/// An animation-end-aware state initialized (`reload.listen`).
-pub fn on_initialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(reload) = MagazineReload::at_initialize(ctx) {
-        reload.listen(crate::vostok::reload_commit_on_event_entry());
-    }
-    Flow::Continue
-}
-
-/// One read from a world (`reload.listen_again`): as the game subscribes it
-/// to its clip's end again.
-pub fn on_deserialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(reload) = MagazineReload::at_deserialize(ctx) {
-        reload.listen(crate::vostok::reload_commit_on_event_entry());
-    }
-    Flow::Continue
-}
-
-/// A reload left or ended (`reload.stop_listening`).
-pub fn on_finalize(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(reload) = MagazineReload::at_finalize(ctx) {
-        reload.stop_listening();
-    }
-    Flow::Continue
-}
-
-/// The reload's load, at its end or its event (`reload.load_at_end`).
-pub fn on_load_at_end(ctx: &mut Context<'_>) -> Flow<crate::vostok::ReloadCommitOnLoadAtEndExit> {
-    if let Some(mut load) = ReloadLoad::at(ctx) {
-        if load.keep_pair_counts() {
-            return Flow::Exit(crate::vostok::ReloadCommitOnLoadAtEndExit::KeepCounts);
-        }
-        match load.chamber() {
-            ChamberOnReload::Chambered => load.unchamber(),
-            ChamberOnReload::No | ChamberOnReload::Empty => {}
-        }
-    }
-    Flow::Continue
-}
-
-/// A `reload_commit` event of the reload's clip (`reload.commit_event`).
-pub fn on_event(state: &ReloadEventState<'_>, event: &AnimationEvent<'_>) -> u32 {
-    match state.event(event) {
-        Some(ReloadEvent::Seated) => state.commit(),
-        None => {}
-    }
-    0
 }
 
 /// A pick the saved one decides: the weapon's after the reload's first (its

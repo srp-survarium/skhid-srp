@@ -302,8 +302,3 @@ pub(super) unsafe fn forget(weapon: raw::Weapon) {
     unsafe { Calculator::in_gun(weapon) }.forget();
 }
 
-/// The same, asked by the game.
-pub fn reset(ctx: &Context<'_>) {
-    // SAFETY: reset's EAX is a live weapon's calculator.
-    unsafe { raw::site::recoil_reset::calculator(ctx).and_then(|this| Calculator::of(this)) }.expect("recoil: whose").forget();
-}

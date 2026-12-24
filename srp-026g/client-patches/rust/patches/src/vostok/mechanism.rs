@@ -578,22 +578,13 @@ unsafe fn spent(snap: &MechanismSnapshot, weapon: raw::Weapon) -> bool {
     }
 }
 
-pub fn on_fire_loop_end(ctx: &mut Context<'_>) {
-    // SAFETY: `mech.fire_loop_end` ECX is live weapon_fire_state.
-    let Some(weapon) = (unsafe { raw::site::mech_fire_loop_end::state(ctx).and_then(|s| s.weapon()) }) else {
-        return;
-    };
-    let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return };
-    let stop = match snap.spec.kind {
+/// Whether what drives `weapon` has run down: it does not go on shooting.
+pub(super) fn is_run_down(thread: &Thread, weapon: raw::Weapon) -> bool {
+    snapshot(thread, weapon.address()).is_some_and(|snap| match snap.spec.kind {
         MechanismKind::Pneumatic => snap.spec.is_flamethrower && snap.state.pressure < 8,
         MechanismKind::Capacitor => snap.state.pressure < 24,
-        MechanismKind::Clockwork => {
-            snap.state.pressure == 0 || snap.state.heat >= 240 || snap.state.spin < 90
-        }
-    };
-    if stop {
-        ctx.set_reg8(Reg::Eax, 1);
-    }
+        MechanismKind::Clockwork => snap.state.pressure == 0 || snap.state.heat >= 240 || snap.state.spin < 90,
+    })
 }
 
 /// How fast `weapon` shoots what its ammunition has fly at `speed`.

@@ -30,9 +30,11 @@ TABLE = HERE / "gone_026g.tsv"
 FIELDS = ("from", "to", "functions", "what")
 IMAGE_BASE = 0x10000
 
-#: where this looks: the game's physics layer and Bullet 2.79, the match (game_core), and the destructors of Bullet's own
+#: where this looks: the game's physics layer and Bullet 2.79, the match (game_core), what a gun does in a game with sounds
+#: (weapon_sound_events_handler_state), and the destructors of Bullet's own
 #: static objects, which Bullet's functions register at their first call
-REGIONS = ((0x70000, 0xDDD60), (0x2C4000, 0x347000), (0x868610, 0x86861B), (0x868E10, 0x868E1B), (0x868E20, 0x868E2A))
+REGIONS = ((0x70000, 0xDDD60), (0x2507D0, 0x254A70), (0x2C4000, 0x347000), (0x868610, 0x86861B), (0x868E10, 0x868E1B),
+           (0x868E20, 0x868E2A))
 
 #: the method tables of what Bullet made: the game's code still names some as it makes a ball or a body, and calls none of
 #: their methods but the CALLED ones and those a hook replaces
@@ -40,11 +42,24 @@ NOT_CALLED = {
     0x9E2FCC: "btSphereShape", 0x9E4AFC: "btBoxShape", 0x9E4B9C: "btCylinderShape", 0x9E48A4: "btCapsuleShape",
     0x9E4A84: "btBvhTriangleMeshShape", 0x9E401C: "btConvexInternalShape", 0x9E40B8: "btRigidBody",
     0x9E4108: "btCollisionObject", 0x9E4124: "btCollisionObject's static one",
+    # what a gun does without sounds: only ever a part of the same with them
+    0xA14BEC: "show", 0xA14CC8: "hide", 0xA14D14: "reload", 0xA14D60: "chamber a round", 0xA14DAC: "fire",
+    0xA14F58: "load one round", 0xA14FEC: "end loading", 0xA15088: "reload two barrels", 0xA15160: "fire two barrels",
+    0xA151FC: "reload a pistol", 0xA152A0: "fire a pistol", 0xA15324: "a part of a throw", 0xA153E0: "strike",
+    0xA1542C: "a part of loading", 0xA170E8: "anything",
+}
+#: and the tables of what a gun does, of which Rust does all but the clips and how one is destroyed (gun_states.rs)
+SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)
+PARTLY_CALLED = {
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x24) for table in SOUNDING},
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA0D300, 0xA14B9C, 0xA15038, 0xA151AC, 0xA1C0B8, 0xA1C1B0)},
 }
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
     0x72E90: "btCollisionObject::setCollisionShape, of a sensor that is made (0x357B0B)",
 }
+#: what engine_026g.tsv names for its convention alone: ours are called as it was, and nothing calls it
+CONVENTIONS = {0x30DB60: "engine_state_hears"}
 
 
 class Image:
@@ -122,6 +137,8 @@ class Reach:
             if value is not None and self.image.in_text(at) and not self.image.in_text(value):
                 self.mentions[value].append(at)
         self.relocated = set(self.image.relocated)
+        #: the tables our own code hands on
+        self.handed = {va for name, va in constants() if name.endswith("functor")}
         self.live = self._reach()
 
     def _decoded(self, start, end):
@@ -169,10 +186,10 @@ class Reach:
                     return True
                 continue
             table = self._table(at)
-            if table in NOT_CALLED:
+            if table in NOT_CALLED or at - table in PARTLY_CALLED.get(table, ()):
                 continue
             # a table nobody names may be reached by a way this cannot see
-            if table not in self.mentions or any(map(self.runs, self.mentions[table])):
+            if table in self.handed or table not in self.mentions or any(map(self.runs, self.mentions[table])):
                 return True
         return False
 
@@ -214,12 +231,15 @@ def in_regions(va):
 
 def ours():
     """The game's functions our own code calls or hands on by their address."""
-    named = {function["va"] for function in engine.every_function()}
+    named = {function["va"] for function in engine.every_function()} | {va for _, va in constants()}
+    return {va for va in named if va and in_regions(va) and va not in CONVENTIONS}
+
+
+def constants():
+    """[(name, address)] of what fields_026g.tsv names."""
     with open(HERE / "fields_026g.tsv", newline="") as f:
-        named |= {int(row["offset"], 16) for row in csv.DictReader((line for line in f if not line.startswith("#")),
-                                                                   delimiter="\t", quoting=csv.QUOTE_NONE)
-                  if row["kind"].endswith("::image")}
-    return {va for va in named if va and in_regions(va)}
+        rows = csv.DictReader((line for line in f if not line.startswith("#")), delimiter="\t", quoting=csv.QUOTE_NONE)
+        return [(row["field"], int(row["offset"], 16)) for row in rows if row["kind"].endswith("::image")]
 
 
 def known_names():

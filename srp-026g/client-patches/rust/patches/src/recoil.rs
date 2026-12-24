@@ -147,11 +147,6 @@ pub fn set_streak(thread: &Thread, weapon: WeaponId, streak: Streak) {
     TUNED.with(thread, |table| table.set_streak(weapon, streak));
 }
 
-/// The weapon is loaded: it has not fired.
-pub fn on_reset(ctx: &mut Context<'_>) {
-    game::reset(ctx);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

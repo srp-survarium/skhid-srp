@@ -7,8 +7,9 @@ this machine's CPU (calls_026g.py):
 A case is a gun of some make, put together of what it can do as the game does it, with ammunition of some kinds; and its
 user, who for a few seconds presses and lets go of keys, stands, runs, jumps, breaks arms, tires, dies, and takes another
 thing in hand. The game's own movement asks the gun what they may do, brings it to the eye and takes it down. What the gun
-does are stand-ins that count when they are begun, gone on with and left. Compared are all of the gun after every tick, what
-was begun and left in which order, the ammunition, and all else the gun writes of its user's."""
+does are the game's objects, which its own constructors link where there are any, and a clip's end is told to those who asked
+for it. Compared are all of the gun after every tick, what it does and who listens to its clips, the ammunition, and all else
+the gun writes of its user's. What each of the things it does comes to is check_gun_states_026g.py's."""
 import struct
 
 import calls_026g as calls
@@ -16,37 +17,75 @@ from calls_026g import BYTE, Check, Program
 from check_gun_numbers_026g import ALIVE, ACTIONS, AIMED, BREATH, BROKEN, CLIPS, EXTRA, INVENTORY, \
     KEPT, NEVER, POSTURE, STAMINA, TIRED, WEAPON, Hands, floats, patched, stands, word
 
-BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, FILL, EMPTY, PUSH = \
-    0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E17D0, 0x2E18E0, 0x2E1A00
+BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, EMPTY = \
+    0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E18E0
 # the game's own, which the case has stand-ins for: its memory, a type's name, and whether a body is on the ground
 MALLOC, TYPE_NAME, ON_GROUND = 0xE4F90, 0x420789, 0x7EF90
 #: a gun's methods, and a set of grenades'
 OF_A_GUN, OF_GRENADES = 0xA11094, 0xA14824
-THROW_IS_READY = 0x33A650
 # a player's
 HELD, WANTED, SPEED, CONTROLLER, STUNNED, HOLDS_NOTHING = 0x128, 0x12C, 0x300, 0x494, 0x738, 0x17
 # an inventory's, and an item's
 SLOTS, GRENADE_SLOT, WEIGHT, WEIGHT_DIRTY, ITEM_OF, ENTRY, COUNT, STACKS = 0x10C, 0x17C, 0x180, 0x184, 0x250, 0x25C, 0x260, 0x22A
 # a gun's
-KEPT_STATES, MACHINE, DOES, AMMO_SLOTS, KINDS, ROUNDS, AT_HAND, CHAMBER, LOADS_ITSELF, HASH = \
-    0x2F0, 0x320, 0x330, 0x5AC, 0x5B0, 0x5E4, 0x5EC, 0x5F0, 0x5F4, 0x62C
+KEPT_STATES, MACHINE, DOES, AMMO_SLOTS, KINDS, FIRES, ROUNDS, AT_HAND, CHAMBER, LOADS_ITSELF = \
+    0x2F0, 0x320, 0x330, 0x5AC, 0x5B0, 0x5E0, 0x5E4, 0x5EC, 0x5F0, 0x5F4
 CALLBACK = 0x338
-# what a gun does: its number, whose gun it is, whether it is done, and of a throw its middle part and which it throws;
-# its methods here, those of how one stands, and a throw's
-OF_A_STATE, OF_A_POSTURE, OF_A_THROW = calls.EXTRA + 0x40, calls.EXTRA + 0x60, calls.EXTRA + 0x80
-ID, OF_GUN, IS_AWAY, DONE, MIDDLE, INDEX, LASTS, STATE = 0x124, 0x120, 0x12C, 0x12D, 0x150, 0x180, 0x18C, 0x190
+#: the methods of how one stands
+OF_A_POSTURE = calls.EXTRA + 0x60
+# what a gun does: how many have it, whose gun it is, its number, whether it is done, its clips and which of them it waits for,
+# whether a throw's part lets its gun do something else, and here, behind what the largest of them has, the clips themselves
+HAVE_IT, OF_GUN, ID, IS_AWAY, DONE, HAS_CLIPS, AWAITED, FREES, OWN_CLIPS, STATE = \
+    0xE8, 0x120, 0x124, 0x12C, 0x12D, 0x130, 0x134, 0x13C, 0x1C0, 0x1F0
 SHOW, HIDE, IDLE, RELOAD, FIRE, CHAMBERS, THROW, STRIKE = range(1, 9)
+#: the methods of each, by what kind of gun it is; those it is loaded by rounds and throws with, and what makes both of these
+METHODS = {SHOW: 0xA04CF4, HIDE: 0xA04D70, IDLE: 0xA14B9C, RELOAD: 0xA04DEC, FIRE: 0xA04EE4, CHAMBERS: 0xA04E68, STRIKE: 0xA05438}
+KINDS_OF_GUN = {"a gun": {}, "a pistol": {IDLE: 0xA151AC, RELOAD: 0xA051CC, FIRE: 0xA05248},
+                "two barrels": {IDLE: 0xA15038, RELOAD: 0xA050D4, FIRE: 0xA05150}, "round by round": {}}
+LOADING, THROWING = (0xA04F60, 0xA04FDC, 0xA05058), (0xA052C4, 0xA05340, 0xA053BC)
+MAKE_LOADING, MAKE_THROW = 0x339900, 0x33A020
+#: a resource's constructor, whose count of those who have it a state then has, and who keeps count of all of them
+MAKE_RESOURCE, COUNT_RESOURCE = 0xF70F0, 0xF17E0
+#: where the original says that a shot has come with none left of its burst: here it never does
+SAYS_IT_IS_EMPTY = 0x30EC1F
 KEYS = {"jump": 0x10, "fire": 0x20, "reload": 0x40, "aim": 0x80, "crouch": 0x100, "sprint": 0x201, "way to fire": 0x400,
         "ammunition": 0x800, "breath": 0x100000, "strike": 1 << 27}
+
+#: who listens to the clips of a gun's user: the first thing of a case. Of each which event, the key it goes by, the object it is
+#: of, how it is bound and to which function (nothing for a state's, which each exe has its own), and which object's events;
+#: the last two are only for the stand-in that tells them. Behind them all, how many there are
+HEARD, HEARERS, HEARER = calls.FRAME + calls.THINGS, 20, 0x20
+LISTENS, HEARD_SIZE = HEARERS * HEARER, HEARERS * HEARER + 0x10
+SUBSCRIBE, UNSUBSCRIBE, STOP_SOUNDS, HAND, LAUNCH, PULL_PIN = 0x391C40, 0x3921A0, 0x297BC0, 0x309F00, 0x30A250, 0x30A120
+#: the events, by their first letters
+CLIP_OVER, STRIKE_OVER, SHOOT = 1, 3, int.from_bytes(b"shoo", "little")
+#: the case's own calls: a clip's event, of what the gun does now; and all its clips end till it does nothing
+CLIP, RESTS = calls.EXTRA + 0x40, calls.EXTRA + 0x50
 
 
 class Whole(Hands):
     """A gun with all it does, and somebody who does everything."""
 
     def __init__(self, rng, program):
+        assert program.put(b"", HEARD_SIZE) == HEARD
+        self.wrote(program, HEARD, (0, bytes(HEARD_SIZE)))
+        self.begins(program)
         super().__init__(rng, program)
+        self.event = program.put(bytes(0x28))
         self.body()
         self.make()
+
+    def begins(self, program):
+        """Room for what a case has at a place of its own."""
+
+    @staticmethod
+    def wrote(program, thing, *places):
+        """What a thing holds at first."""
+        offset = thing - calls.FRAME - calls.THINGS
+        program.things = patched(program.things, *((offset + at, what) for at, what in places))
+
+    def is_at(self, thing, *places):
+        self.wrote(self.program, thing, *places)
 
     def body(self):
         """What the game's movement asks of a player."""
@@ -86,9 +125,12 @@ class Whole(Hands):
         for n, item in enumerate(items):
             slots[2 + n] = item if have[n] else 0
         if rng.random() < 0.5:
-            grenade = program.put(patched(bytes(0x160), (0xF0, word(9)), (0x14C, word(rng.choice((NEVER, NEVER, 5))))))
-            slots[8] = self.item(OF_GRENADES, rng.choice((0, 1, 2)), rng.random() < 0.7, ((0x268, word(program.put(word(grenade) * 2))),))
+            self.grenade = grenade = program.put(patched(bytes(0x160), (0xF0, word(9)), (0x14C, word(rng.choice((NEVER, NEVER, 5)))), (0x154, bytes((rng.choice((0, 0, 1)),)))))
+            two = program.put(word(grenade) * 2)
+            slots[8] = self.grenades = self.item(OF_GRENADES, rng.choice((0, 1, 2)), rng.random() < 0.7, ((0x268, word(two) + word(two + 8)), (0x254, word(8))))
             program.write(self.inventory + GRENADE_SLOT, 8)
+        else:
+            self.grenades = None
         capacity = rng.choice((1, 2, 5, 30))
         self.capacity, self.queues = capacity, rng.choice((1, 2, 3))
         offset = weapon - calls.FRAME - calls.THINGS
@@ -98,29 +140,62 @@ class Whole(Hands):
         program.things = patched(
             program.things,
             (offset, word(OF_A_GUN)), (offset + 0x10 + ITEM_OF, word(self.inventory)), (offset + kept - weapon, word(kept + 12) * 2 + word(kept + 44)),
-            (offset + AMMO_SLOTS, word(places)), (offset + KINDS, bytes((self.kinds, now, now))),
+            (offset + AMMO_SLOTS, word(places)), (offset + FIRES, word(program.put(bytes(rng.sample((1, 1, 2, 3, 255), 3) + [0])))),
+            (offset + KINDS, bytes((self.kinds, now, now))),
             (offset + 0x538, word(items[now] if self.has_ammunition else 0)),
             (offset + ROUNDS, bytes((capacity, rounds, 0, self.queues, 0, self.double, rng.choice((0, 1, 1, 1))))),
             (offset + AT_HAND, word(6)), (offset + CHAMBER, bytes((0, rng.choice((0, 1)), rng.choice((0, 0, 1)), rng.choice((0, 1)), 0, 0))),
             (self.inventory + SLOTS - calls.FRAME - calls.THINGS, struct.pack("<23I", *slots)))
         self.does(chamber)
 
+    def state(self, methods, what):
+        """One of the things it does, as its cook leaves it."""
+        rng, program = self.rng, self.program
+        first = program.put(b"") & 0xFFFF                                     # clips of its own
+        at = program.put(patched(
+            bytes(STATE), (0, word(methods)), (HAVE_IT, word(1)), (OF_GUN, word(self.weapon)), (ID, word(what)),
+            (IS_AWAY, bytes((rng.choice((0, 0, 1)),))), (AWAITED, b"\xFF"), (FREES, bytes((rng.choice((0, 1)),))),
+            (OWN_CLIPS, struct.pack("<10I", *(0x10000 + first + n for n in range(10))))))
+        self.is_at(at, (HAS_CLIPS, word(at + OWN_CLIPS)))
+        return at
+
+    def machine(self, make, parts, what):
+        """One with parts, put together by the game's own constructor."""
+        program, at = self.program, self.program.put(bytes(STATE))
+        parts = [self.state(methods, what) for methods in parts]
+        program.call(make, at, self.weapon, *parts)
+        program.write(at + HAVE_IT, 1)
+        self.parts += parts
+        return at
+
     def does(self, chamber):
         """What it can do, and the gun put together of it."""
         rng, program = self.rng, self.program
-        middle = program.put(patched(bytes(0x140), (0, word(OF_A_POSTURE)), (0x13C, bytes((rng.choice((0, 1, 1)),)))))
-        self.states = {}
-        for what in range(1, 9):
-            self.states[what] = program.put(patched(
-                bytes(STATE), (0, word(OF_A_THROW if what == THROW else OF_A_STATE)), (0xE8, word(1)), (OF_GUN, word(self.weapon)),
-                (ID, word(what)), (IS_AWAY, bytes((what % 2,))), (MIDDLE, word(middle) if what == THROW else b""), (INDEX, b"\xFF" if what == THROW else b""),
-                (LASTS, word(rng.choice((0, 1, 1, 2, 4))))))
+        self.kind, self.parts = rng.choice(tuple(KINDS_OF_GUN)), []
+        methods = {**METHODS, **KINDS_OF_GUN[self.kind]}
+        if self.kind == "round by round":
+            del methods[RELOAD]
+        self.states = {what: self.state(of, what) for what, of in methods.items()}
+        if self.kind == "round by round":
+            self.states[RELOAD] = self.machine(MAKE_LOADING, LOADING, RELOAD)
         lacks = {CHAMBERS: not chamber, THROW: rng.random() < 0.3, STRIKE: rng.random() < 0.3}
+        if not lacks[THROW]:
+            self.states[THROW] = self.machine(MAKE_THROW, THROWING, THROW)
         cells = program.put(struct.pack("<8I", *(0 if lacks.get(what) else self.states[what] for what in range(1, 9))))
         handles = [cells + 4 * (what - 1) for what in (SHOW, HIDE, IDLE, RELOAD, FIRE, CHAMBERS, THROW, STRIKE)]
         program.call(BUILD, self.weapon, *handles)
-        can = [what for what in self.states if not lacks.get(what)]
+        # one with parts begins with the first of them: a gun is never put into its middle
+        can = [what for what in self.states if not lacks.get(what) and what != THROW and self.states[what] + STATE not in self.parts]
         program.write(self.weapon + DOES, self.states[rng.choice((SHOW, IDLE, IDLE, rng.choice(can)))])
+
+    def hears(self, event, clip=None, of=None):
+        """Its user's clips tell something of what it does now, as a rule of the clip it waits for."""
+        rng = self.rng
+        clip = rng.choice((0, 0, 1, 2, 3, 3, 4, 9)) if clip is None else clip
+        self.program.call(CLIP, self.weapon, self.event, event, clip, of or rng.choice((self.weapon, self.player, self.player, self.clips)))
+
+    def listeners(self):
+        self.program.dump("heard", "who listens to its clips", HEARD_SIZE, esi=HEARD)
 
     def changes(self):
         """Something else goes on."""
@@ -146,6 +221,8 @@ class Whole(Hands):
             program.write(self.controller + 0x204, rng.choice((0, 1)))
         elif what < 0.89:
             program.write(self.player + ALIVE, rng.choice((0, 1)))
+        elif what < 0.91:
+            program.write(self.inventory + GRENADE_SLOT, rng.choice((HOLDS_NOTHING, 8)))
         elif what < 0.93:
             program.write(self.items[rng.randrange(self.kinds)] + COUNT, rng.choice((0, 0, 1, 40)))
         elif what < 0.96:
@@ -158,6 +235,11 @@ class Whole(Hands):
         """All that may have changed since."""
         program = self.program
         program.dump("gun", "the gun", WEAPON, esi=self.weapon)
+        for state in (*self.states.values(), *self.parts):
+            program.dump("state", "one of the things it does", STATE, esi=state)
+        self.listeners()
+        if self.grenades:
+            program.dump("grenades", "its user's grenades", 0x2B0, esi=self.grenades)
         program.dump("user", "its user", 4, esi=self.player + ALIVE)
 
 
@@ -171,6 +253,8 @@ def of_a_gun(rng):
     for _ in range(9):
         for _ in range(rng.choice((1, 2, 3))):
             hands.changes()
+        for _ in range(rng.choice((0, 0, 1, 2))):
+            hands.hears(rng.choice((CLIP_OVER, CLIP_OVER, CLIP_OVER, STRIKE_OVER)))
         hands.tick(rng.choice((50, 50, 50, 300, 1000)))
         program.call(UPDATE, ecx=weapon)
         what = rng.random()
@@ -178,11 +262,8 @@ def of_a_gun(rng):
             name, ask = rng.choice((("sprint", CAN_SPRINT), ("jump", CAN_JUMP), ("aim", CAN_AIM)))
             program.gives(program.call(ask, ecx=weapon), f"whether one may {name}", BYTE)
         elif what < 0.55:
-            # nobody loads a gun from nothing
-            of, held = rng.choice(((FILL, "esi"), (PUSH, "edi"), (EMPTY, "eax"))[0 if hands.has_ammunition else 2:])
-            program.call(of, **{held: weapon})
+            program.call(EMPTY, eax=weapon)
         program.dump("does", "what it does", 4, esi=weapon + DOES)
-        program.dump("did", "what was begun and left", 4, esi=weapon + HASH)
         program.dump("numbers", "its numbers", 0x6C, esi=weapon + 0x5A4)
     hands.is_kept()
     for item in hands.items:
@@ -191,43 +272,20 @@ def of_a_gun(rng):
     for posture in hands.postures:
         program.dump("posture", "how often they moved", 4, esi=posture + 0x1C)
     program.dump("inventory", "what its user has", 0x190, esi=hands.inventory)
-    for what, state in hands.states.items():
-        program.dump("state", f"the state {what}", STATE, esi=state)
     return program
 
 
-#: what stands in for a gun's states: their methods, in the order of the game's
-STATES = EXTRA + """
-%macro methods 1
-    dd nothing, begins, goes_on, ends, nothing, nothing, %1, nothing
-%endmacro
-    methods yes                         ; what a gun does
-    dd nothing, nothing, stands_on, nothing, nothing, nothing, yes, nothing ; how one stands
-    methods {ready:#x}                  ; a throw
+#: what stands in for what is around a gun: who listens to its user's clips, and those clips telling it; how one stands; its sounds,
+#: and a grenade that leaves the hand
+WORLD_OF_A_GUN = EXTRA + """
+    jmp clip
+times 0x50 - ($ - $$ - {extra}) db 0
+    jmp rests
+times {posture} - ($ - $$ - {extra}) db 0
+    dd nothing, nothing, stands_on, nothing, nothing, nothing, yes, nothing
 yes: mov al, 1
     ret
 stands_on: inc dword [ecx + 0x1C]       ; how often their user's movement was asked
-    ret
-begins: mov byte [ecx + {done:#x}], 0
-    mov dword [ecx + {lasts:#x} - 4], 0
-    mov eax, 1
-    jmp noted
-goes_on: mov eax, [ecx + {lasts:#x} - 4]
-    inc eax
-    mov [ecx + {lasts:#x} - 4], eax
-    cmp eax, [ecx + {lasts:#x}]
-    jbe .on
-    mov byte [ecx + {done:#x}], 1
-.on: mov eax, 2
-    jmp noted
-ends: mov eax, 3
-noted: mov edx, [ecx + {gun:#x}]        ; its gun's word: 31 * the last, and what was done to which
-    imul edx, [edx + {hash:#x}], 31
-    add edx, eax
-    mov eax, [ecx + {id:#x}]
-    lea edx, [edx + eax * 4]
-    mov eax, [ecx + {gun:#x}]
-    mov [eax + {hash:#x}], edx
     ret
 malloc: push eax                        ; eax bytes; its caller's word is taken off
     push eax
@@ -236,7 +294,204 @@ malloc: push eax                        ; eax bytes; its caller's word is taken 
     ret 4
 on_ground: mov al, [eax + 0x204]
     ret
-""".format(ready=THROW_IS_READY, done=DONE, lasts=LASTS, gun=OF_GUN, hash=HASH, id=ID)
+letters:                                ; eax: an event's name, to its first four letters
+    cmp byte [eax + 1], 0
+    je .one
+    mov eax, [eax]
+    ret
+.one: movzx eax, byte [eax]
+    ret
+subscribes:                             ; (its name, a functor, a key, a resource, whose), esi: the channels
+    pushad
+    mov eax, [esp + 36]
+    call letters
+    cmp eax, 'relo'                     ; what the built exe alone hears: that a magazine is seated (patch 205)
+    je .heard
+    mov edi, [{count:#x}]
+    cmp edi, {hearers}
+    jae .full
+    inc dword [{count:#x}]
+    shl edi, 5
+    add edi, {heard:#x}
+    mov eax, [esp + 36]
+    call letters
+    stosd
+    mov eax, [esp + 44]
+    stosd
+    mov esi, [esp + 40]
+    mov eax, [esi + 16]
+    stosd
+    mov edx, [esi + 8]
+    mov eax, [esi]
+    cmp edx, 0x30D000                   ; all before that are the game's in both
+    jb .named
+    xor eax, eax
+    stosd
+    jmp .bound
+.named: stosd
+    mov eax, edx
+.bound: stosd
+    mov eax, [esp + 52]
+    stosd
+    mov eax, edx
+    stosd
+    mov eax, [esi + 12]
+    stosd
+    mov eax, [esp + 48]
+    cmp dword [eax], 0
+    jne .full
+    popad
+    xor eax, eax
+    ret 20
+.full: ud2
+.heard: popad
+    xor eax, eax
+    ret 20
+unsubscribes:                           ; (the channels, a key), eax: its name
+    pushad
+    call letters
+    mov edx, [esp + 40]
+    mov edi, {heard:#x}
+    mov ecx, [{count:#x}]
+.next: jecxz .none
+    dec ecx
+    cmp [edi], eax
+    jne .on
+    cmp [edi + 4], edx
+    je .found
+.on: add edi, 32
+    jmp .next
+.found: dec dword [{count:#x}]
+    lea esi, [edi + 32]
+    shl ecx, 3
+    rep movsd
+    mov ecx, 8
+    xor eax, eax
+    rep stosd
+.none: popad
+    ret 8
+tells:                                  ; (an event's letters, what it says): all who listen to it hear it
+    push ebx
+    push esi
+    push edi
+    mov ebx, {heard:#x}
+.next: mov eax, [{count:#x}]
+    shl eax, 5
+    add eax, {heard:#x}
+    cmp ebx, eax
+    jae .done
+    mov eax, [esp + 16]
+    cmp [ebx], eax
+    jne .on
+    mov esi, [ebx + 8]
+    mov edi, [ebx + 24]
+    mov ecx, esi
+    add ecx, [ebx + 28]
+    push dword [esp + 20]
+    call edi
+    cmp [ebx + 8], esi                  ; who listens no more has the next in its place
+    jne .next
+    cmp [ebx + 24], edi
+    jne .next
+.on: add ebx, 32
+    jmp .next
+.done: pop edi
+    pop esi
+    pop ebx
+    ret 8
+clip:                                   ; (gun, event, its letters, which of its clips, whose it is)
+    push ebp
+    mov ebp, esp
+    push edi
+    mov ecx, [ebp + 8]
+    mov eax, [ecx + {does:#x}]          ; what it does, or the part of that
+    cmp dword [eax], {by_round:#x}
+    je .part
+    cmp dword [eax], {throws:#x}
+    jne .whole
+.part: mov eax, [eax + 0x150]
+.whole: mov edi, [ebp + 12]
+    mov ecx, [ebp + 20]
+    mov [eax + {awaited:#x}], cl
+    mov edx, 0x77                       ; a clip of another's
+    cmp ecx, 4
+    jae .told
+    mov eax, [eax + {clips:#x}]
+    mov edx, [eax + ecx * 4]
+.told: mov [edi + 4], edx
+    mov eax, [ebp + 24]
+    mov [edi], eax
+    mov dword [edi + 0x20], 0x7F7F7F7F  ; what it is told to do then
+    push edi
+    push dword [ebp + 16]
+    call tells
+    pop edi
+    pop ebp
+    ret 20
+rests:                                  ; (gun, event)
+    push ebp
+    mov ebp, esp
+    push ebx
+    mov ebx, 5
+.next:
+  %assign which 1
+  %rep 2
+    push dword [ebp + 8]
+    push 0
+    push which
+    push dword [ebp + 12]
+    push dword [ebp + 8]
+    call clip
+    %assign which which + 2
+  %endrep
+    mov ecx, [ebp + 8]
+    mov eax, {update:#x}
+    call eax
+    dec ebx
+    jnz .next
+    pop ebx
+    pop ebp
+    ret 8
+hand:                                   ; eax: an item, (to): a hand that is no part of the case, twice as large as life
+    push edi
+    push esi
+    mov edi, [esp + 12]
+    mov esi, .is
+    mov ecx, 16
+    rep movsd
+    pop esi
+    pop edi
+    ret 4
+.is: dd 0.0, 2.0, 0.0, 0.0, -1.2, 0.0, 1.6, 0.0, 1.6, 0.0, 1.2, 0.0, 3.0, 4.0, 5.0, 1.0
+pulls:                                  ; (grenades, now): which of them, as the game counts
+    mov ecx, [esp + 4]
+    mov edx, [ecx + 0x25C]
+    mov eax, 1
+    cmp byte [edx + 0x22A], 0
+    je .one
+    movzx eax, word [ecx + 0x260]
+    dec eax
+.one: mov edx, [esp + 8]
+    mov [ecx + 0x2B0 - 4], edx
+    ret 8
+launches:                               ; al: which, (grenades, hand, eyes): they have where it went
+    push esi
+    push edi
+    mov edi, [esp + 12]
+    add edi, 0x270
+    movzx eax, al
+    inc eax
+    stosd
+    mov esi, [esp + 16]
+    mov ecx, 11
+    rep movsd
+    mov eax, [esp + 20]
+    stosd
+    pop edi
+    pop esi
+    ret 12
+""".format(extra=calls.EXTRA - calls.DATA, posture=OF_A_POSTURE - calls.EXTRA, count=HEARD + LISTENS, hearers=HEARERS, heard=HEARD, does=DOES,
+           by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE)
 
 
 #: where the game's builder asks what a gun is for the ways between its states: the rest of it there puts functions away
@@ -247,12 +502,24 @@ def stands_in(at, label):
     return f"    mov byte [{at:#x}], 0xE9\n    mov dword [{at + 1:#x}], {label} - {at + 5:#x}\n"
 
 
+#: what each exe has of its own: what the original's machine tells of a change to; its ways from a state to others; and the functions
+#: that a clip tells
+OWN = {"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14)),
+       "heard": frozenset(at + n for at in range(0, LISTENS, HEARER) for n in (0x18, 0x1C))}
+SETUP = "    mov dword [0x870118], thread\n" + "".join(stands_in(at, label) for at, label in (
+    (MALLOC, "malloc"), (TYPE_NAME, "yes"), (ON_GROUND, "on_ground"), (SUBSCRIBE, "subscribes"), (UNSUBSCRIBE, "unsubscribes"),
+    (HAND, "hand"), (PULL_PIN, "pulls"), (LAUNCH, "launches"))) + f"""\
+    mov byte [{STOP_SOUNDS:#x}], 0xC3
+    mov byte [{COUNT_RESOURCE:#x}], 0xC3
+    mov dword [{MAKE_RESOURCE:#x}], 0x0008C2
+    mov word [{SAYS_IT_IS_EMPTY:#x}], 0xE990
+"""
+
 CHECK = Check(
     kinds=((of_a_gun, 1.0),),
-    # what the original's machine tells of a change to, a function of its own; and its ways from a state to others
-    own={"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14))},
+    own=OWN,
     ported=((BUILD, 0x2DF9C5), *((at, at + 6) for at in CHOICES), (GUN_TICK, 0x2E0B94), (UPDATE, 0x2E0C92), (0x2E0CA0, 0x2E0D00), (0x2E0DE0, 0x2E0F60),
-            (0x2E1730, 0x2E17C5), (FILL, 0x2E18DA), (EMPTY, 0x2E19FF), (PUSH, 0x2E1B48), (AIM, 0x2E1BE3), (LOWER, 0x2E1C7F),
+            (0x2E1730, 0x2E17C5), (EMPTY, 0x2E19FF), (AIM, 0x2E1BE3), (LOWER, 0x2E1C7F),
             (0x2E2650, 0x2E26B0), (0x2E39D0, 0x2E3A0B), (CAN_SPRINT, 0x2E3A6D), (CAN_JUMP, 0x2E3A94),
             (CAN_AIM, 0x2E3AF6), (0x2E3B00, 0x2E41C0)),
     entry=UPDATE,
@@ -262,8 +529,8 @@ CHECK = Check(
         0x2DF7D5,                                                          # it is put together once: it had no idle state before
         0x2E3D78,                                                          # of a gun shown or fired: an empty one is loaded anyway
     )),
-    setup="    mov dword [0x870118], thread\n" + stands_in(MALLOC, "malloc") + stands_in(TYPE_NAME, "yes") + stands_in(ON_GROUND, "on_ground"),
-    extra=STATES,
+    setup=SETUP,
+    extra=WORLD_OF_A_GUN,
 )
 
 if __name__ == "__main__":

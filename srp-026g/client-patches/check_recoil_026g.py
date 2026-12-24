@@ -9,7 +9,7 @@ Requires Python `unicorn`. In the patched exe, on made-up weapons:
 - weapon_core's constructor after the recoil's loader (0x2DF2AF, to
   0x2DF2B6): the weapon's `recoil` table read (the config's child and has
   stubbed: a table of ours), every register and ESP kept;
-- a gun's shot (0x2E23A0) and its tick (0x2E09E0), each called whole
+- a gun's shot, as its clip tells it, and its tick (0x2E09E0), each called whole
   (gun_user_026g.py): after each, the calculator's fields (the generator's seed, the last shot, the
   recoil, its speeds, the controller's error and integral) against the rule
   written out here, the game's own pow (0x3A9B0) run as it is;

@@ -6,12 +6,13 @@
 //! - [`stamina`]: the bar that sprinting and jumping empty;
 //! - [`spread`]: how far from its sight a gun shoots, [`scatter`]: where in that each shot goes;
 //! - [`breath`]: how a gun at the eye sways, and holding one's breath;
-//! - [`gun`]: what a gun does, one thing after another, and what is in it.
+//! - [`gun`]: what a gun does, one thing after another, and what is in it, [`action`]: how each of these goes on.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![feature(core_float_math)]
 
+pub mod action;
 pub mod breath;
 pub mod gun;
 pub mod modifiers;

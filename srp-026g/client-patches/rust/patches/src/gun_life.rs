@@ -45,10 +45,6 @@ pub fn on_sprint_over(ctx: &mut Context<'_>) {
     gun_life::sprint_over(ctx);
 }
 
-pub fn on_shoot(ctx: &mut Context<'_>) {
-    gun_life::shoot(ctx);
-}
-
 pub fn on_save(ctx: &mut Context<'_>) {
     gun_life::save(ctx);
 }

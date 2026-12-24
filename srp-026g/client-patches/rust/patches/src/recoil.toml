@@ -14,9 +14,3 @@ handler = "on_loaded"
 site = "sights.destroyed"
 handler = "on_destroyed"
 order = 1
-
-# recoil_calculator's reset (0x332140), whole
-[[hook]]
-site = "recoil.reset"
-handler = "on_reset"
-replaces = true

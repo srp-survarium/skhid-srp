@@ -416,20 +416,23 @@ relations (27,034 passed, none refused); the relations' own tests are in
 
 ## Native deserialization bounds
 
+Of a gun, these are rules of the Rust that took its place (patches 483 to 485,
+`vostok/gun_life.rs` and `gun_states.rs`), no hooks any more.
+
 Patch 115 ports the FSM, anomaly and artefact guards to generated lohooks, typed
 fields and the current `vostok` boundary, and bounds a dead selector's death
 animation by its set's own lists (get_death_animations 0x338280's entry), a
 double-barrel's or pistol's fire animation by the state's two (at the load,
 0x252B48 in the sound wrappers' deserialize the game runs, and 0x310224 in the
 bare classes'; the world check refuses any other byte too), and a throw's grenade
-by its set's grenades (is_ready_for_transition 0x33A66D, the throw 0x33A770; a
-set whose vtable is not a grenade set's has none, as at every other reader of
-the throw's set and of the selected grenade slot: the pull 0x3103CF, the
-checks 0x310465 and 0x33A73F, the serialize 0x33A51B, can-throw 0x2E4090,
-attach_grenade 0x33A7F5; the server refuses a throw or a selected grenade
+by its set's grenades (is_ready_for_transition 0x33A650, the throw 0x33A770; a
+set whose vtable is not a grenade set's has none, as for every other reader of
+the throw's set and of the selected grenade slot: the pull 0x3103A0, the
+checks 0x310450 and 0x33A730, the serialize 0x33A4E0, can-throw 0x2E4090,
+attach_grenade 0x33A7E0; the server refuses a throw or a selected grenade
 slot of no grenade set of the kit), and an animation to wait for
 by the state's own handles (its class's register_animations: 4, 5, 9 or 10;
-the callbacks 0x30DB7D, 0x310692, 0x310CF0), and a weapon's current and next
+the callbacks 0x30DB60, 0x310680, 0x310CF0), and a weapon's current and next
 ammo ids by its own ammo slots' count (+5B0h, at the load 0x2E3513 and 0x2E35ED;
 a picked gun's list is the picking game's, which the stream does not say, so the
 world check bounds those ids by eight), a weapon's magazine by its capacity

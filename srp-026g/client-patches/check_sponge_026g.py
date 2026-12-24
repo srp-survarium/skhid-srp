@@ -6,6 +6,7 @@ fixture inventories, players, physics callbacks and damage zones.
 """
 import argparse
 import collections
+import contextlib
 import math
 import os
 import struct
@@ -56,17 +57,100 @@ def set_zone_hit(r, values, charge=1.0):
         r.word(ZONE_HIT + 4 + 4 * i, values[i] if values else 0)
 
 
+class Thrower:
+    """A player's gun while they throw past it (gun_user_026g.py): it goes on for a stand-in of theirs, who has their inventory
+    and is in a throw's part or idle; its clip lets go of what the throw holds."""
+
+    def __init__(self, r, inventory):
+        self.r, self.stand_in, self.weapon = r, r.allocate(0x800), r.allocate(0x700)
+        r.word(self.stand_in + 0x10C, inventory)
+        self.user = gun_user.User(r.emu, self.weapon, self.stand_in, r.allocate(gun_user.ROOM))
+        self.user.gun_does(gun_user.IDLE, gun_user.THROW)
+        self.state = self.user.can[gun_user.THROW]
+        # it waits for its clip, as one a world has does
+        self.throws_now()
+        self.is_as(self.saved())
+        self.waits = list(self.user.listeners())
+
+    def call(self, at, registers, *arguments):
+        _, popped = self.r.call(at, arguments, registers)
+        assert popped == 4 * len(arguments), hex(at)
+
+    def throws_now(self):
+        self.r.word(self.state + gun_user.PART, self.user.parts[gun_user.RELEASE])
+        self.r.word(self.weapon + 0x330, self.state)
+
+    def pulls(self, sponge, time):
+        """Its user chose `sponge`: an update takes it up, and its pin goes out. Nothing holds it then."""
+        r, inventory = self.r, self.r.read(sponge + INVENTORY)
+        chosen, kept = r.read(inventory + 0x17C), r.read(sponge + 0xD0)
+        r.word(self.stand_in + 0x10C, inventory)
+        r.word(self.stand_in + 0x324, time)
+        r.word(inventory + 0x17C, r.read(sponge + SLOT))
+        r.word(self.weapon + 0x330, self.user.can[gun_user.IDLE])
+        self.user.goes_on(self.call)
+        r.word(self.state + gun_user.HOLDS, 0)
+        r.word(sponge + 0xD0, kept)
+        r.word(inventory + 0x17C, chosen)
+
+    def lets_fly(self, sponge, player, hand):
+        """The clip of its throw, which holds `sponge`, lets it go from this hand."""
+        r = self.r
+        self.throws_now()
+        r.word(self.state + gun_user.HOLDS, sponge)
+        r.emu.mem_write(self.state + gun_user.WHICH, b"\0")
+        r.word(self.weapon + 8, player)
+        before = r.stubs.get(HAND)
+        r.stub(lambda r: (r.floats(r.arg(0), hand), r.arg(0))[1], 4, at=HAND)
+        self.user.listeners()[:] = self.waits
+        self.user.tells(self.call, "shoot", of=player)
+        if before:
+            r.stubs[HAND] = before
+
+    def lets_go(self, player):
+        """Whether an update of it ends the throw, which then holds nothing."""
+        self.r.word(self.weapon + 8, self.stand_in)
+        idle = self.user.goes_on(self.call) == gun_user.IDLE
+        self.r.word(self.weapon + 8, player)
+        assert not idle or not self.r.read(self.state + gun_user.HOLDS)
+        return idle
+
+    def saved(self):
+        """What a world has of it: the slot of what its throw holds is the last byte but one."""
+        with self.of_a_world():
+            return self.user.saved(self.call)
+
+    def is_as(self, world):
+        with self.of_a_world():
+            self.user.is_as(self.call, world)
+
+    @contextlib.contextmanager
+    def of_a_world(self):
+        """The game's own of an item in a world is no part of a gun's here, for as long as it takes."""
+        r, player = self.r, self.r.read(self.weapon + 8)
+        kept = [(at, r.bytes(at, 4)) for at in (gun_user.EMIT, 0x2FFDF0, 0x2FFF10)]
+        r.word(self.weapon + 8, self.stand_in)
+        self.user.is_loaded()
+        try:
+            yield
+        finally:
+            r.word(self.weapon + 8, player)
+            for at, code in kept:
+                r.emu.mem_write(at, code)
+
+
 def pull_pin(r, sponge, time):
-    """the pin of a throw state holding `sponge`: the pull substate's site (0x3103C9..0x3103E3)"""
-    state, sub = r.allocate(0x200), r.allocate(0x200)
-    r.word(state, 0xA1C1B0)
-    r.word(state + 0x17C, sponge)
-    r.emu.mem_write(state + 0x180, b"\xFF")
-    r.word(sub + 0x138, state)
-    return r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: sub, UC_X86_REG_EAX: time, UC_X86_REG_EDI: 0})
+    """The holder of `sponge` begins to throw it, and lets it be before it flies."""
+    if not hasattr(r, "puller"):
+        r.puller = Thrower(r, r.read(sponge + INVENTORY))
+    r.puller.pulls(sponge, time)
+
+
 # the content pack (release/content.tsv sponge@12), in the main checkout's private folder
 PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-12")
 HEAP, STACK, FAKE, CORE, CONFIG = 0x30000000, 0x21000000, 0x22000000, 0x40000000, 0x50000000
+#: where a hand is: (EAX the item in it, to)
+HAND = 0x309F00
 STOP = FAKE + 0x10
 NEVER = 0xFFFFFFFF
 # skhid::sponge (fields_026g.tsv; its state the sponge crate's machine::State, repr C)
@@ -997,25 +1081,16 @@ def main():
     check("a gun's way to a throw takes it: not in the air; the original's (0x2E4090), with an artefact there, "
           "reads its grenade set through null (0x30A090: [0+25Ch])",
           entered and stock_fault and "eip 0x30a090" in stock_fault, stock_fault)
-    throw_state, substate = r.allocate(0x200), r.allocate(0x200)
-    r.word(throw_state, 0xA1C1B0)                        # weapon_core_throw_grenade_state's vtable
-    weapon = r.allocate(0x700)                           # the player's held weapon_core (+8 the player)
-    r.word(weapon, 0xA11094)
+    thrower = Thrower(r, game.inventory)
+    weapon, throw_state = thrower.weapon, thrower.state
     r.word(weapon + 8, game.player)
-    r.word(weapon + 0x330, throw_state)                  # its FSM's current state
-    idle_state = r.allocate(0x200)
-    r.word(idle_state, r.vtable({1: (lambda r: None, 0)}))    # the initial state: its enter
-    r.word(weapon + 0x328, idle_state)
-    r.word(game.player + 0x128, weapon)
+    r.word(game.player + 0x128, weapon)                  # the player's held weapon_core, in a throw
+    pull_pin(r, sponge, 100050)
     r.word(throw_state + 0x17C, sponge)
-    r.emu.mem_write(throw_state + 0x180, b"\xFF")
-    r.word(substate + 0x138, throw_state)
-    eip, moved = r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: substate, UC_X86_REG_EAX: 100050, UC_X86_REG_EDI: 0})
-    check("pull enters state 7 without a deadline", eip == 0x3103E3 and pin_of(r, sponge) == 1
-          and r.read(throw_state + 0x180, 1) == 0 and r.read(sponge + STATE_AT) == ARMED
+    check("pull enters state 7 without a deadline", pin_of(r, sponge) == 1
+          and r.read(sponge + STATE_AT) == ARMED
           and explode_of(r, sponge) == NEVER and contact_of(r, sponge) == CONTACT_ARMED)
-    eip, _ = r.span(0x33A66D, 0x33A692, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EAX: 0})
-    check("is_ready (0x33A66D): no zone on, not done", eip == 0x33A692, f"eip {eip:#x}")
+    check("a throw that holds it goes on: no zone on, not done", not thrower.lets_go(game.player))
     _, cleanup = r.thiscall(vt(sponge, 11), sponge, 0, 100060)
     check("release clears the selected slot without starting a timer",
           r.read(game.inventory + 0x17C) == 0x17 and r.read(sponge + STATE_AT) == ARMED
@@ -1025,20 +1100,19 @@ def main():
     check("a press or a pull while armed changes nothing but the grenade slot (17h)",
           r.read(game.inventory + 0x17C) == 0x17 and explode_of(r, sponge) == NEVER)
 
-    # 5. The throw (0x33A7BB): from the hand's transform, along the aim's z, 15 x the holder's throw modifier (27).
+    # 5. The throw, as its clip's event has it: from the hand's transform, along the aim's z, 15 x the holder's throw modifier (27).
     game.modifier(27, 0.2)
     aim = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0.6, 0, 0.8, 0, 5.0, 1.6, 7.0, 1.0]
     r.floats(game.player + 0x44C, aim)
     hand = translation(5.2, 1.5, 7.1)
-    frame = [0, 0, 0, 0] + [struct.unpack("<I", struct.pack("<f", v))[0] for v in hand]
     game.log.clear()
-    eip, moved = r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: game.player}, frame)
+    thrower.lets_fly(sponge, game.player, hand)
     linear = r.readf(bullet + 0x140, 3)
     thrown_velocity = r.bytes(bullet + 0x140, 12)       # kept: the later cases unmap this world
     angular = r.readf(bullet + 0x150, 3)
     check("thrown: the body at the hand's transform into the physics world (818h, 8), velocity (0.6, 0, 0.8) x 15 "
           "x 1.2 (0.26g's setter keeps it with z negated), no spin, the slot retains the item until consumed",
-          eip == 0x33A7D9 and moved == 0 and ("body_set", body, [f32(5.2), 1.5, f32(7.1)]) in game.log
+          ("body_set", body, [f32(5.2), 1.5, f32(7.1)]) in game.log
           and ("pw_add", body, 0x818, 8) in game.log and physics_of(r, sponge) == game.physics
           and [round(v, 4) for v in linear] == [10.8, 0.0, -14.4] and angular == [0.0, 0.0, 0.0]
           and r.read(sponge + COUNT, 2) == 1,
@@ -1157,14 +1231,14 @@ def main():
     still = r.read(game.inventory + 0x10C + 4 * 13) == sponge and held_of(r, sponge) == 1
     r.word(sponge + 0xD0, r.read(sponge + 0xD0) + 1)     # the throw state's own reference to its grenade
     r.word(throw_state + 0x17C, sponge)
-    r.thiscall(0x33A490, throw_state)
+    ended = thrower.lets_go(game.player)
     time += 50
     r.thiscall(vt(sponge, 29), sponge, 50, time)
     check("held by the throw state that pulled it (the weapon's current state, its +17Ch the sponge): still in "
-          "its slot 13 the tick after; that state's finalize (0x33A490: +17Ch 0) and the sponge's next tick let "
+          "its slot 13 the tick after; the gun goes on to nothing (+17Ch 0), and the sponge's next tick lets "
           "it go: out of its slot (0x2FC680: slot 13 "
           "empty, the item's inventory none, slot 17h, the inventory dirty), consumed, the state's +17Ch 0",
-          still and r.read(game.inventory + 0x10C + 4 * 13) == 0 and r.read(sponge + INVENTORY) == 0
+          still and ended and r.read(game.inventory + 0x10C + 4 * 13) == 0 and r.read(sponge + INVENTORY) == 0
           and r.read(sponge + SLOT) == 0x17 and r.read(game.inventory + 0x184, 1) == 1 and r.read(sponge + 0xD0) == 1
           and r.read(throw_state + 0x17C) == 0 and held_of(r, sponge) == 0)
     while time < impact + 15000 - 50:
@@ -1424,10 +1498,8 @@ def main():
           read_ok and same and r.read(c + STATE_AT) == ARMED and explode_of(r, c) == NEVER
           and pin_of(r, c) == 1 and physics_of(r, c) == 0
           and contact_of(r, c) == CONTACT_ARMED and registered_of(r, c) == 0, f"{explode_of(r, c)}")
-    r.word(throw_state + 0x17C, b_sponge)
     hand = translation(-3.0, 2.0, 4.0)
-    frame = [0, 0, 0, 0] + [struct.unpack("<I", struct.pack("<f", v))[0] for v in hand]
-    r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: game.player}, frame)
+    thrower.lets_fly(b_sponge, game.player, hand)
     b_bullet, spin = r.read(b_body + 0x14), r.allocate(12)
     r.floats(spin, [0.5, -1.0, 2.0])
     r.thiscall(0x357750, spin, b_body)                     # some spin, as a bounce would give it
@@ -1498,7 +1570,7 @@ def main():
 
     # 10. The draw (the drawable's slot 0): state 7 the model at the hand / the body, else the stock draw's.
     hand_matrix = translation(0.4, 1.7, 0.2)
-    r.stub(lambda r: (r.floats(r.arg(0), hand_matrix), r.arg(0))[1], 4, at=0x309F00)
+    r.stub(lambda r: (r.floats(r.arg(0), hand_matrix), r.arg(0))[1], 4, at=HAND)
     d_sponge, d_zone, d_body = make_sponge(20)
     drawable = d_sponge + 0x340
     draw = r.read(r.read(drawable))
@@ -1519,9 +1591,7 @@ def main():
           [m[0] for m in models] == ["add_model", "update_model"] and all(
               m[1] == model and m[2] == game.renderer and m[3] == game.scene + 4 and m[4] == [f32(0.4), f32(1.7), f32(0.2)]
               for m in models) and r.read(drawable + 0x10) == ARMED, str(models))
-    r.word(throw_state + 0x17C, d_sponge)
-    r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: game.player},
-           [0, 0, 0, 0] + [struct.unpack("<I", struct.pack("<f", v))[0] for v in translation(1.0, 1.0, 1.0)])
+    thrower.lets_fly(d_sponge, game.player, translation(1.0, 1.0, 1.0))
     r.floats(d_body + 0x100, translation(2.0, 1.0, 3.0))
     r.thiscall(vt(d_sponge, 29), d_sponge, 50, 300050)
     game.log.clear()
@@ -1630,9 +1700,7 @@ def main():
         r.thiscall(vt(obj, 11), obj, 0, at)
 
     def throw(obj, x, y, z, player=None):
-        r.word(throw_state + 0x17C, obj)
-        r.span(0x33A7BB, 0x33A7D9, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EDI: player or game.player},
-               [0, 0, 0, 0] + [struct.unpack("<I", struct.pack("<f", v))[0] for v in translation(x, y, z)])
+        thrower.lets_fly(obj, player or game.player, translation(x, y, z))
 
     def tick_until(obj, start, state):
         t = start
@@ -1869,32 +1937,17 @@ def main():
 
     def save_load_in_tick(what, obj, slot):
         """A world saved in the explosion's tick and loaded (players tick before the anomaly, so the throw
-        state still holds the sponge, +17Ch): its serialize writes the sponge's slot (0x33A51B, the item's
-        +254h), its load reads the inventory's slot back (0x33A5AB..0x33A5F7) into the loaded state's +17Ch."""
-        eip, _ = r.span(0x33A51B, 0x33A527, {UC_X86_REG_EBX: throw_state})
-        written = r.emu.reg_read(UC_X86_REG_EDX) & 0xFF
-        player = r.allocate(0x200)
-        r.word(player + 0x10C, game.inventory)
-        holder_ = r.allocate(0x20)
-        r.word(holder_ + 8, player)
-        loaded = r.allocate(0x200)
-        r.word(loaded + 0x120, holder_)
-        reader, source = r.allocate(12), r.allocate(16)
-        r.emu.mem_write(source, bytes([written, 0]))
-        r.word(reader, source)
-        r.word(reader + 4, source)
-        r.word(reader + 8, 2)
+        state still holds the sponge, +17Ch): it has the sponge's slot, and whoever loads it reads the
+        inventory's slot back into their own throw's +17Ch."""
+        world = thrower.saved()
+        loaded = Thrower(r, game.inventory)
         refs = r.read(obj + 0xD0)
-        try:
-            eip2, _ = r.span(0x33A5A2, 0x33A635, {UC_X86_REG_EBX: loaded, UC_X86_REG_EDI: reader})
-            fault = None
-        except RuntimeError as error:
-            eip2, fault = 0, str(error)
-        check(f"saved in the tick of {what} and loaded: the throw state's serialize writes slot {slot} (the "
-              "sponge's +254h, still in its slot), its load reads the inventory's slot back and holds the same "
-              "sponge (+17Ch, one reference more), no fault",
-              written == slot and fault is None and eip2 == 0x33A635 and r.read(loaded + 0x17C) == obj
-              and r.read(obj + 0xD0) == refs + 1, f"slot {written:#x} {fault} {eip2:#x} {r.read(loaded + 0x17C):#x}")
+        loaded.is_as(world)
+        check(f"saved in the tick of {what} and loaded: a world has slot {slot} of the throw (the sponge's "
+              "+254h, still in its slot), its load reads the inventory's slot back and holds the same "
+              "sponge (+17Ch, one reference more)",
+              world[-2] == slot and r.read(loaded.state + 0x17C) == obj
+              and r.read(obj + 0xD0) == refs + 1, f"slot {world[-2]:#x} {r.read(loaded.state + 0x17C):#x}")
         r.word(obj + 0xD0, refs)
 
     early, early_body = thrown_at(9, 2000000)
@@ -1914,18 +1967,14 @@ def main():
     check("still in its slot 10 at that tick (the throw state holds it until its is_ready)",
           r.read(game.inventory + 0x10C + 4 * 10) == late_obj and r.read(throw_state + 0x17C) == late_obj)
     save_load_in_tick("a contact burst (thrown, the throw state still holding it)", late_obj, 10)
-    try:
-        eip_l, _ = r.span(0x33A66D, 0x33A696, {UC_X86_REG_ESI: throw_state, UC_X86_REG_EAX: 0})
-    except RuntimeError:
-        eip_l = 0
     kept = r.read(game.inventory + 0x10C + 4 * 10) == late_obj
     r.word(late_obj + 0xD0, r.read(late_obj + 0xD0) + 1)
-    r.thiscall(0x33A490, throw_state)
+    ended = thrower.lets_go(game.player)
     t += 50
     r.thiscall(vt(late_obj, 29), late_obj, 50, t)
-    check("the throw state's is_ready the tick after: ready (0x33A696), the sponge still in its slot 10; the "
-          "state's finalize and the sponge's next tick let it go: out of its slot",
-          eip_l == 0x33A696 and kept and r.read(game.inventory + 0x10C + 4 * 10) == 0, f"{eip_l:#x}")
+    check("the throw is over the tick after, the sponge still in its slot 10; that and the sponge's next tick "
+          "let it go: out of its slot",
+          ended and kept and r.read(game.inventory + 0x10C + 4 * 10) == 0)
     while t < 2101550 + 15000:
         t += 50
         r.thiscall(vt(late_obj, 29), late_obj, 50, t)
@@ -2033,32 +2082,17 @@ def main():
           and r.read(held + STATE_AT) == 3)
 
     # the throw state's own save and load made safe whatever holds what: no grenade held writes slot 17h, and
-    # a slot past the slots (17h and up) loads as none (0x33A5BD read inventory+168h there)
+    # a slot past the slots (17h and up) loads as none
     r.word(throw_state + 0x17C, 0)
-    eip_s, _ = r.span(0x33A51B, 0x33A527, {UC_X86_REG_EBX: throw_state})
-    none_written = r.emu.reg_read(UC_X86_REG_EDX) & 0xFF
-    player_ = r.allocate(0x200)
-    r.word(player_ + 0x10C, game.inventory)
-    holder_ = r.allocate(0x20)
-    r.word(holder_ + 8, player_)
-    loaded_ = r.allocate(0x200)
-    r.word(loaded_ + 0x120, holder_)
+    r.word(weapon + 0x330, throw_state)
     r.word(game.inventory + 0x168, 0x0BAD0000)          # what the original took for an item
-    reader_, source_ = r.allocate(12), r.allocate(16)
-    r.emu.mem_write(source_, bytes([0x17, 0]))
-    r.word(reader_, source_)
-    r.word(reader_ + 4, source_)
-    r.word(reader_ + 8, 2)
-    try:
-        eip_l2, _ = r.span(0x33A5A2, 0x33A635, {UC_X86_REG_EBX: loaded_, UC_X86_REG_EDI: reader_})
-        fault_l2 = None
-    except RuntimeError as error:
-        eip_l2, fault_l2 = 0, str(error)
+    world = thrower.saved()
+    loaded_ = Thrower(r, game.inventory)
+    r.word(loaded_.state + 0x17C, 0)
+    loaded_.is_as(world)
     r.word(game.inventory + 0x168, 0)
-    check("the throw state's serialize with no grenade held writes slot 17h (deserialize.grenade_serialize, 0x33A51B), and its load "
-          "of slot 17h holds none (sponge_load, 0x33A5AB: not inventory+168h), no fault",
-          eip_s == 0x33A527 and none_written == 0x17 and fault_l2 is None and eip_l2 == 0x33A635
-          and r.read(loaded_ + 0x17C) == 0, f"{none_written:#x} {fault_l2} {eip_l2:#x}")
+    check("a world has slot 17h of a throw with no grenade held, and its load holds none (the original took "
+          "inventory+168h for one)", world[-2] == 0x17 and r.read(loaded_.state + 0x17C) == 0, f"{world[-2]:#x}")
     r.word(throw_state + 0x17C, held)
 
     # a drop while held in the grenade slot (not pulled): the grenade slot given back too
@@ -2356,13 +2390,13 @@ def main():
 
     a, b, last = 4000050, 4001050, 4002050
     launch_at(game.player, a - 50, 4., True)
-    eip, _ = r.span(0x33A51B, 0x33A527, {UC_X86_REG_EBX: throw_state})
+    world = thrower.saved()
     check("on the first contact: ground copy on the floor, 70%, throw reference and inventory cleared, "
           "the animation now serializes the empty slot",
           r.read(obj + STATE_AT) == 6 and tag_of(r, obj) == SP_HELD and spent_uses() == 1
           and r.read(obj + 0xD0) == 1 and not slot(game.inventory) and not r.read(obj + S_LINKED)
           and not r.read(throw_state + 0x17C) and r.read(throw_state + 0x180, 1) == 0xFF
-          and r.emu.reg_read(UC_X86_REG_EDX) & 0xFF == 0x17 and r.readf(obj + S_TRANSFORM + 0x30, 3) == [4., 0.25, 2.]
+          and world[-2] == 0x17 and r.readf(obj + S_TRANSFORM + 0x30, 3) == [4., 0.25, 2.]
           and r.read(zone_a + 0x124, 1) == 1, str((tag_of(r, obj), spent_uses(), r.read(obj + 0xD0))))
     ground, _ = write(obj)
     check("the ground copy and active cloud round-trip together in the impact tick",
@@ -2385,7 +2419,7 @@ def main():
     check("original thrower can immediately take the 49% copy back",
           pick(game.player, game.inventory, b, 8.) and spent_uses() == 2)
     launch_at(game.player, last - 50, 12., False)
-    r.thiscall(0x33A490, throw_state)
+    assert thrower.lets_go(game.player)
     r.thiscall(vt(obj, 29), obj, 50, last + 50)
     triple, _ = write(obj)
     check("a throw without the skill consumes it and preserves all three cloud records",
@@ -2412,7 +2446,7 @@ def main():
     check("the first impact reloads after all three clouds have ended",
           load(obj, ground) == (len(ground), 12) and spent_uses() == 1 and pick(foe, other, a, 4.))
     launch_at(foe, b - 50, 8., False)
-    r.thiscall(0x33A490, throw_state)
+    assert thrower.lets_go(foe)
     r.thiscall(vt(obj, 29), obj, 50, b + 50)
     strengths = {e[1]: round(e[6], 4) for e in events if e[0] == "zone_tick"}
     check("the unskilled enemy can throw the 70% copy once, with no second drop",

@@ -383,6 +383,7 @@ pub mod spread;
 // patches 483 and 484: the gun (parts 2c and 2d)
 pub mod gun;
 pub mod gun_life;
+pub mod gun_states;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

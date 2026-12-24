@@ -69,6 +69,22 @@ from	to	functions	what
 0xc0690	0xc26c0	20	btOptimizedBvh::build; btQuantizedBvh::btQuantizedBvh; btQuantizedBvh::setQuantizationValues; 3 more named
 0xc2b20	0xc37e0	4	btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 0xc39b0	0xddd60	140	btConvexTriangleCallback::processTriangle; btPerturbedContactResult::addContactPoint; btConvexConvexAlgorithm::processCollision; 35 more named
+0x2507d0	0x250920	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::serialize
+0x250b50	0x250d00	2	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::deserialize
+0x250f30	0x251130	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::deserialize
+0x251360	0x251530	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::deserialize
+0x251760	0x2519a0	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::serialize; 1 more named
+0x251bd0	0x251d20	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_start_substate>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::serialize
+0x251fb0	0x252080	1	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_one_round_substate>::initialize
+0x2522b0	0x252400	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_shotgun_reload_finish_substate>::finalize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_reload_state>::serialize
+0x2529d0	0x252bf0	3	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::serialize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::deserialize
+0x252f90	0x253190	3	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::deserialize
+0x2533c0	0x253580	3	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::serialize
+0x2537b0	0x253980	3	survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_pull_pin_substate>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_idle_substate>::deserialize
+0x253bb0	0x253c80	1	-
+0x253eb0	0x2540c0	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::serialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::deserialize
+0x2542f0	0x254530	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize; 1 more named
+0x2547f0	0x254a70	4	survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_show_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_reload_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_shotgun_reload_start_substate>::subscribe_sound_events_channel
 0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
 0x2d5b70	0x2d5cc5	2	survarium::player_params_modifiers_container::apply_modifier_u32
@@ -81,16 +97,12 @@ from	to	functions	what
 0x2e0ba0	0x2e0c91	0	-
 0x2e0ca0	0x2e0dd4	1	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]
 0x2e0de0	0x2e0f60	1	survarium::weapon_core::update_ammo_selection
-0x2e1730	0x2e18d9	1	survarium::weapon_core::update_dispersion
-0x2e18e0	0x2e19fe	0	-
-0x2e1a00	0x2e1b47	0	-
-0x2e1b50	0x2e1be2	0	-
+0x2e1730	0x2e19fe	2	survarium::weapon_core::update_dispersion; survarium::weapon_core::load_magazine
+0x2e1a00	0x2e1be2	1	survarium::weapon_core::reload_one_round
 0x2e1bf0	0x2e1c7e	0	-
-0x2e1d50	0x2e25b9	3	survarium::weapon_core::get_dispersed_bullet_direction; survarium::weapon_core::get_dispersed_buckshot_direction
-0x2e25c0	0x2e264b	0	-
+0x2e1d50	0x2e264b	4	survarium::weapon_core::get_dispersed_bullet_direction; survarium::weapon_core::get_dispersed_buckshot_direction; survarium::weapon_core::instant_fire
 0x2e2650	0x2e26b0	1	survarium::weapon_core::set_next_ammo_type
-0x2e27c0	0x2e2940	1	survarium::weapon_core::load_ammo
-0x2e2990	0x2e2a13	0	-
+0x2e27c0	0x2e2a13	2	survarium::weapon_core::load_ammo; survarium::weapon_core::subscribe_animation_event
 0x2e2a30	0x2e2cbc	0	-
 0x2e2cc0	0x2e2da3	0	-
 0x2e2db0	0x2e2ef1	0	-
@@ -108,11 +120,28 @@ from	to	functions	what
 0x2e4760	0x2e47b0	1	-
 0x2e4850	0x2e48f0	1	boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
 0x2e49f0	0x2e4aa0	2	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
-0x2e4b10	0x2e4ba0	2	-
-0x2e4c50	0x2e4cb0	1	-
+0x2e4b40	0x2e4ba0	1	-
 0x2ffda0	0x2ffdd0	1	survarium::inventory_item::set_count
 0x30824c	0x3082a4	0	-
+0x30d940	0x30d9c0	2	survarium::weapon_core_show_state::initialize; survarium::weapon_core_show_state::finalize
+0x30da60	0x30dd30	6	survarium::weapon_core_animation_end_aware_state::initialize; survarium::weapon_core_throw_grenade_base_substate::finalize; survarium::weapon_core_animation_end_aware_state::on_animation_end; 2 more named
+0x30def0	0x30df10	1	survarium::weapon_core_hide_state::initialize
+0x30dfb0	0x30e000	2	survarium::weapon_core_hide_state::deserialize; survarium::weapon_core_hide_state_base::on_animation_end_impl
+0x30e400	0x30e480	2	survarium::weapon_core_chamber_a_round_state::initialize; survarium::weapon_core_reload_state::finalize
+0x30e7e0	0x30e800	1	survarium::weapon_core_fire_state::initialize
+0x30e910	0x30ee40	11	survarium::weapon_core_fire_state_base::initialize; survarium::weapon_core_fire_state_base::execute; survarium::weapon_core_fire_state_base::on_animation_end_impl; 5 more named
+0x30ef60	0x30efa0	2	survarium::weapon_core_shotgun_reload_finish_substate::initialize; survarium::weapon_core_shotgun_reload_one_round_substate::on_animation_end_impl
+0x30f010	0x30f0b0	2	survarium::weapon_core_shotgun_reload_one_round_substate::finalize; survarium::weapon_core_shotgun_reload_finish_substate::on_animation_end_impl
+0x30f7f0	0x30f830	1	survarium::double_barreled_weapon_core_fire_state::initialize
+0x30f8d0	0x30f910	1	survarium::double_barreled_weapon_core_fire_state::serialize
+0x30fdb0	0x30fdf0	1	survarium::weapon_core_reload_state::initialize
+0x3100f0	0x310230	5	survarium::pistol_weapon_core_fire_state::initialize; survarium::weapon_core_fire_state::finalize; survarium::pistol_weapon_core_fire_state::on_animation_end_impl; 2 more named
+0x3103a0	0x3107a0	10	survarium::weapon_core_throw_grenade_pull_pin_substate::initialize; survarium::weapon_core_throw_grenade_idle_substate::is_ready_for_transition; survarium::weapon_core_throw_grenade_throw_substate::initialize; 2 more named
+0x3108d0	0x310b10	5	survarium::weapon_core_melee_state::initialize; survarium::weapon_core_melee_state::finalize; survarium::weapon_core_melee_state::serialize; 1 more named
+0x310cf0	0x310e30	4	survarium::weapon_core_melee_state::on_hit_animation_event
+0x310e40	0x310e90	2	survarium::weapon_core_reload_state_base::on_animation_end_impl; survarium::weapon_core_chamber_a_round_state_base::on_animation_end_impl
 0x31d6e0	0x31e6b0	7	survarium::breath_vibration_calculator::tick; survarium::breath_vibration_calculator::restart_on_aim; survarium::breath_vibration_calculator::serialize; 2 more named
+0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
 0x329290	0x32930d	0	-
 0x329310	0x3293fd	0	-
 0x329400	0x329597	0	-
@@ -125,8 +154,11 @@ from	to	functions	what
 0x32fe40	0x32fff0	3	survarium::transition_helper::tick; survarium::transition_helper::serialize; survarium::transition_helper::deserialize
 0x331050	0x3312eb	2	survarium::dispersion_calculator::initialize; survarium::dispersion_calculator::fire
 0x3312f0	0x331840	9	survarium::dispersion_calculator::serialize; survarium::dispersion_calculator::calculate_character_dispersion; survarium::dispersion_calculator::get_character_skill_influence; 2 more named
-0x331a50	0x3321d8	5	survarium::recoil_calculator::tick; survarium::recoil_calculator::fire; survarium::recoil_calculator::serialize; 1 more named
-0x3321e0	0x332330	1	survarium::recoil_calculator::pid_step
+0x331a50	0x332330	7	survarium::recoil_calculator::tick; survarium::recoil_calculator::fire; survarium::recoil_calculator::serialize; 3 more named
+0x339c90	0x339d70	5	survarium::weapon_core_shotgun_reload_state::initialize; survarium::weapon_core_throw_grenade_state::execute; survarium::weapon_core_shotgun_reload_state::finalize; 2 more named
+0x33a450	0x33a6a0	6	survarium::weapon_core_throw_grenade_state::initialize; survarium::weapon_core_throw_grenade_state::finalize; survarium::weapon_core_throw_grenade_state::serialize; 2 more named
+0x33a770	0x33a880	2	survarium::weapon_core_throw_grenade_state::release_grenade; survarium::weapon_core_throw_grenade_state::attach_grenade
+0x33a990	0x33acf0	7	survarium::weapon_core_melee_state_base::initialize; survarium::weapon_core_fire_state_base::finalize; survarium::weapon_core_melee_state_base::deserialize; 1 more named
 0x357159	0x357176	0	-
 0x357c4e	0x357c72	0	-
 0x868610	0x86861b	1	-

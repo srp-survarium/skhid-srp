@@ -1,0 +1,21 @@
+# Patch 485: what a gun does, from being shown to throwing a grenade, is Rust (vostok/gun_states.rs over crates/game-core).
+# Its states are begun, ticked, ended, saved and loaded by patches 483 and 484; what they hear of clips comes here. Part 2e of
+# docs/PLAN-RUST-ENGINE.md.
+name = "gun_states"
+patch = 485
+
+[[hook]]
+site = "gun.clip_over"
+handler = "on_clip_over"
+
+[[hook]]
+site = "gun.shoots"
+handler = "on_shot"
+
+[[hook]]
+site = "gun.struck"
+handler = "on_struck"
+
+[[hook]]
+site = "gun.seated"
+handler = "on_seated"

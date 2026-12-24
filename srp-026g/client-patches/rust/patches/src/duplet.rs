@@ -10,7 +10,7 @@ use crate::vostok::inventory::DictId;
 use crate::vostok::second_sight::{self, WeaponId};
 use crate::vostok::types::{GameTime, Place};
 use crate::vostok::{Context, DupletOnFlashExit, DupletOnFollowExit, DupletOnPoseExit,
-    DupletOnShotExit, Flow, Lock, NoExit, Thread, trig};
+    Flow, Lock, NoExit, Thread, trig};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Gun {
@@ -66,12 +66,9 @@ pub(crate) fn was_pair(thread: &Thread, shot: Shot) -> bool {
     PAIRS.with(thread, |pairs| pairs[shot.owner.index()] == Some(shot))
 }
 
-pub fn on_shot(ctx: &mut Context<'_>) -> Flow<DupletOnShotExit> {
-    let Some(shell) = game::SecondShell::after_first(ctx) else { return Flow::Continue };
-    if let Some(shot) = shell.shot() {
-        PAIRS.with(ctx.thread(), |pairs| pairs[shot.owner.index()] = Some(shot));
-    }
-    shell.fire_now()
+/// Both barrels of a gun fired.
+pub(crate) fn remember(thread: &Thread, shot: Shot) {
+    PAIRS.with(thread, |pairs| pairs[shot.owner.index()] = Some(shot));
 }
 
 pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {

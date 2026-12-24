@@ -20,7 +20,7 @@ from check_player_numbers_026g import KIT, MAKE as MAKE_STAMINA, SETTINGS, START
 LINK = 0x2D5A90
 #: a gun's tick, and its way to the eye and down: they alone go on with its numbers
 GUN_TICK, AIM, LOWER = 0x2E09E0, 0x2E1B50, 0x2E1BF0
-EASED_TICK, BASE, TICK, BREATH_TICK, BREATH_START, RECOIL_RESET = 0x32FE40, 0x331220, 0x331330, 0x31D6E0, 0x31D970, 0x332140
+EASED_TICK, BASE, TICK, BREATH_TICK, BREATH_START = 0x32FE40, 0x331220, 0x331330, 0x31D6E0, 0x31D970
 
 PLAYER, WEAPON, KIT_STRIDE, FIRST_KIT = 0x760, 0x630, 0x704, 0xF4
 # a player's
@@ -35,8 +35,8 @@ USER, CLIPS, SWAY, BREATH, DISPERSION, SPREAD, RECOIL, AMMO, LAST_TICK, CHOSEN_A
 POSTURE, KIND, MOTION = 0x20, 0x20, 0x24
 #: how many keep an item
 KEPT = 0xD0
-#: a spread, of it an eased value; a breath from its state on; a recoil
-SPREAD_SIZE, EASED, BREATH_FROM, BREATH_SIZE, RECOIL_SIZE = 0x38, 0x14, 0x40, 0x20, 0x48
+#: a spread, of it an eased value; a breath from its state on
+SPREAD_SIZE, EASED, BREATH_FROM, BREATH_SIZE = 0x38, 0x14, 0x40, 0x20
 #: the states of a breath: the methods, the predicates of the ways between them, and the tables of what binds those
 NORMAL, HOLDING, SHORT = 0xA16F64, 0xA16FAC, 0xA16F88
 CAN_HOLD, LETS_GO, INSUFFICIENT, ALWAYS = 0x31D3B0, 0x31D400, 0x31D430, 0x372420
@@ -270,25 +270,12 @@ def of_a_breath(rng):
     return program
 
 
-def of_a_recoil(rng):
-    program = Program("a recoil")
-    hands = Hands(rng, program)
-    fired = rng.random() < 0.7
-    made = word(rng.randrange(1 << 32)) + word(rng.randrange(1 << 24) if fired else NEVER) \
-        + floats(*(rng.uniform(-3, 3) for _ in range(15)))
-    at = program.put(word(hands.weapon) + made, RECOIL_SIZE)
-    program.call(RECOIL_RESET, eax=at)
-    program.dump("recoil", "a recoil put back", RECOIL_SIZE, esi=at)
-    return program
-
-
 CHECK = Check(
-    kinds=((of_a_spread, 0.45), (of_an_eased, 0.1), (of_a_breath, 0.4), (of_a_recoil, 0.05)),
+    kinds=((of_a_spread, 0.45), (of_an_eased, 0.1), (of_a_breath, 0.45)),
     own={},
     ported=((EASED_TICK, 0x32FED6), (BASE, 0x3312EC), (TICK, 0x331480), (0x331480, 0x331540), (0x331560, 0x3317A4), (0x3317C0, 0x33182C),
             (0x31D040, 0x31D0ED), (0x31D140, 0x31D181), (0x31D190, 0x31D1FA), (0x31D200, 0x31D2B7), (CAN_HOLD, 0x31D3F7),
-            (LETS_GO, 0x31D427), (INSUFFICIENT, 0x31D442), (BREATH_TICK, 0x31D968), (BREATH_START, 0x31DA2F),
-            (RECOIL_RESET, 0x3321D9)),
+            (LETS_GO, 0x31D427), (INSUFFICIENT, 0x31D442), (BREATH_TICK, 0x31D968), (BREATH_START, 0x31DA2F)),
     entry=GUN_TICK,
     told=1.0,
     untold=frozenset((

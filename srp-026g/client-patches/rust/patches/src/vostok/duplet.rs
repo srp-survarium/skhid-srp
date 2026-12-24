@@ -3,15 +3,13 @@
 //! the same order. Look for the full queue before the shot or the exact
 //! shot the queue spent afterwards.
 
-use core::marker::PhantomData;
-
 use super::carry_runtime::{Bones, Scene};
 use super::inventory::DictId;
 use super::second_sight::WeaponId;
 use super::shot_sound;
 use super::types::{GameTime, Place};
 use super::world::{floats, read};
-use super::{Context, DupletOnShotExit, Flow, Reg, Thread};
+use super::{Context, Thread};
 use crate::duplet::{self, Gun, Shot};
 use crate::raw;
 
@@ -44,44 +42,21 @@ unsafe fn shot(gun: raw::Weapon) -> Option<Shot> {
     }
 }
 
-/// One shell remaining in the gun while the queue still includes both.
-pub struct SecondShell<'h> {
-    state: raw::WeaponFireState,
-    shot: Option<Shot>,
-    thread: PhantomData<&'h Thread>,
-}
-
-impl<'h> SecondShell<'h> {
-    pub fn after_first(ctx: &'h Context<'_>) -> Option<Self> {
-        // SAFETY: ESI is the subscriber of this shoot event. The call at
-        // 0x30EC7E just used its live weapon, user and recoil calculator.
-        unsafe {
-            let state = raw::site::weapon_shot_fired::state(ctx)?;
-            if read(state.queued()) != 2 {
-                return None;
-            }
-            let gun = state.weapon()?;
-            if read(gun.loaded()) != 1 || !selected(gun) {
-                return None;
-            }
-            model(gun)?;
-            Some(Self { state, shot: shot(gun), thread: PhantomData })
+/// Whether both barrels fire at once and one of them did: the other goes with it.
+///
+/// # Safety
+/// `gun` is live, in the hands of a player, on the thread that ticks it: it has just shot the first of two.
+pub(super) unsafe fn shoots_both(thread: &Thread, gun: raw::Weapon) -> bool {
+    // SAFETY: the caller's.
+    unsafe {
+        if read(gun.loaded()) != 1 || !selected(gun) || model(gun).is_none() {
+            return false;
+        }
+        if let Some(shot) = shot(gun) {
+            duplet::remember(thread, shot);
         }
     }
-
-    pub(crate) fn shot(&self) -> Option<Shot> {
-        self.shot
-    }
-
-    /// Account for the first shell in place of the displaced decrement.
-    /// The native call reloads the same weapon and event. On its return
-    /// the queue is one, so the game decrements to zero and handles reset.
-    pub fn fire_now(self) -> Flow<DupletOnShotExit> {
-        // SAFETY: this live callback owns the queue until it returns.
-        // Only after_first can construct this value, and we consume it.
-        unsafe { *self.state.queued() = 1 };
-        Flow::Exit(DupletOnShotExit::Second)
-    }
+    true
 }
 
 /// # Safety

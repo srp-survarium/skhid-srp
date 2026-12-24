@@ -29,7 +29,7 @@ site's span (or the branch after it):
   state's end, base_player::serialize's epilogue (0x2DB47E, the game's byte
   writer 0x1F3DE0 recorded: patch 78's 32 bytes, then the record) and its
   load (0x2DBAB5, a reader over a made-up state's end);
-- what reads the aim, called whole: a shot (0x2E23A0: where it goes) and a
+- what reads the aim, called whole: a shot (where it goes) and a
   gun's tick (its spread's calculator after it).
 
 Checked: a press of a weapon with a second sight switches it (once: a

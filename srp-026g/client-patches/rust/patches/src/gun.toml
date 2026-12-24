@@ -44,16 +44,6 @@ handler = "on_lower"
 replaces = true
 
 [[hook]]
-site = "gun.fill"
-handler = "on_fill"
-replaces = true
-
-[[hook]]
-site = "gun.push"
-handler = "on_push"
-replaces = true
-
-[[hook]]
 site = "gun.empty"
 handler = "on_empty"
 replaces = true

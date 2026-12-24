@@ -208,7 +208,7 @@ pub fn grenade_throw(ctx: &Context<'_>) {
         return;
     }
     // SAFETY: the active substate holds its weapon, which holds the throwing player.
-    let Some(player) = (unsafe { state.weapon().and_then(|weapon| weapon.user()) }) else { return };
+    let Some(player) = (unsafe { state.gun().and_then(|weapon| weapon.user()) }) else { return };
     let modifier = of(ctx.thread(), player, SrpModifier::GrenadeThrowTime);
     // SAFETY: the clip builder initialized this stack argument at 0x310388 and consumes it at 0x310396.
     unsafe { *frame.scale() = crate::srp_modifiers::grenade_playback_rate(modifier) };

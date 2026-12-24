@@ -611,8 +611,15 @@ Patches:
   (0x2E23A0), its sprint's clip awaited and ended (0x2E0D00, 0x2E25C0), its
   user's death (0x2E3390), saved and loaded (0x2E3130, 0x2E3490, the same
   bytes), put away (0x2E2DB0);
+- and what it does (patch 485, the Rust patch gun_states; part 2e): shown,
+  put away, loaded with a magazine or round by round, chambered, shot,
+  struck with, thrown past: how each begins, goes on, ends, is saved and
+  loaded (0x2507D0 to 0x254A6C, 0x30D940 to 0x310E8D, 0x339C90 to
+  0x33ACE1), told by its user's clips (0x30DB60, 0x30EBF0, 0x310CF0). A shot
+  that comes with nothing left of its burst is no engine assert (before,
+  patch 148);
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 418 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 432 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -3073,18 +3080,6 @@ MAP_ID_READERS = tuple(
     for va, modrm in ((0x234CFD, 0xB8), (0x27AFA7, 0xBE), (0x27BC26, 0x8E),
                       (0x27BE8B, 0x96), (0x2A3603, 0xB8), (0x2D01F3, 0xB8)))
 
-# An empty shot is not logged (patch 148, README; docs/notes/fire-queue-assert.md).
-# weapon_core_fire_state_base::on_shot_event (0x30EBF0) fires nothing for a
-# "shoot" mark that comes with the queue (+13Ch) spent; it asserts
-# m_bullets_in_queue > 0 first (~25 ms of logging each). A semi-automatic fire
-# state refilled by a quick second press restarts its clip at each input change,
-# and the Colt Python's mark at frame 2 is then crossed again: 61 of them in
-# 2.4 s in match 0x30ffba2c. The assert's own skip (taken when its counter
-# 0xAE2DF4 runs out) jumps to the function's return 0x30ECB2: it is always
-# taken. The shot, its queue, the animation and the sounds are the original's.
-# No relocation is under the site.
-EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
-
 # A world's load without the items dictionary (patch 372, README "A world's load without the items
 # dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
 # every world load) looked each item of the profile up in the dictionary (item_by_id 0x1F0090, a binary
@@ -5257,7 +5252,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
                     sys.exit("a base relocation under a reader of the options' map")
-                patch(data, *EMPTY_SHOT_QUIET)
                 patch(data, *PROFILE_DYNAMIC_LOOKUP)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in (PROFILE_DYNAMIC_LOOKUP,)]):
                     sys.exit("a base relocation under the profile's dictionary lookup")

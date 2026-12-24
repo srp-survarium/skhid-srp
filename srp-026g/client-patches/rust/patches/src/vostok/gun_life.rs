@@ -3,6 +3,7 @@
 //! the clips, the sounds and the machine's states are the game's objects, told here what happens.
 
 use core::ffi::{CStr, c_void};
+use core::ptr::null;
 
 use engine_math::{GameTime, Vec3};
 use game_core::breath::Breath;
@@ -28,16 +29,16 @@ const CLIP_OVER: &CStr = c"\x03";
 
 const IDENTITY: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
-/// Who hears of an event: a function of the game's, and the object it is of, if any.
-struct Hearer {
-    manager: u32,
-    function: u32,
-    of: u32,
+/// Who hears of an event: a function, bound as its manager has it, and what it is found by among those who listen.
+pub(super) struct Hearer {
+    pub(super) manager: u32,
+    pub(super) method: [u32; 3],
+    pub(super) key: u32,
 }
 
 impl InHand<'_> {
     /// Its user's clips tell of an event, of one object's alone if `domain` says which.
-    fn listen(&self, channel: &'static CStr, hearer: &Hearer, domain: u32) {
+    pub(super) fn listen(&self, channel: &'static CStr, hearer: &Hearer, domain: u32) {
         let mut functor = raw::EventFunctorStorage::zeroed();
         let mut resource = raw::EventResourceStorage::zeroed();
         // SAFETY: `of`'s contract. The game copies the functor, whose manager is tagged 1: its buffer is plain bytes. The
@@ -45,27 +46,24 @@ impl InHand<'_> {
         unsafe {
             let made = functor.handle();
             made.manager().write(hearer.manager | 1);
-            made.buffer().function().write(hearer.function);
-            made.buffer().object().write(hearer.of);
-            let channels = Some(self.user.event_channels());
-            raw::engine_subscribe_event_channel(channels, channel.as_ptr().cast(), Some(made), self.key(), resource.handle().resource(), domain);
+            for (to, word) in [made.buffer().function(), made.buffer().adjust(), made.buffer().object()].into_iter().zip(hearer.method) {
+                to.write(word);
+            }
+            let (channels, key) = (Some(self.user.event_channels()), hearer.key as usize as *const c_void);
+            raw::engine_subscribe_event_channel(channels, channel.as_ptr().cast(), Some(made), key, resource.handle().resource(), domain);
         }
     }
 
-    fn stop_listening(&self, channel: &'static CStr) {
+    pub(super) fn stop_listening(&self, channel: &'static CStr, key: u32) {
+        let (channel, key) = (channel.as_ptr().cast(), key as usize as *const c_void);
         // SAFETY: `of`'s contract.
-        unsafe { raw::engine_unsubscribe_event_channel(channel.as_ptr().cast(), Some(self.user.event_channels()), self.key()) };
-    }
-
-    /// What the gun is found by among those who listen.
-    fn key(&self) -> *const c_void {
-        self.weapon.address() as usize as *const c_void
+        unsafe { raw::engine_unsubscribe_event_channel(channel, Some(self.user.event_channels()), key) };
     }
 
     /// It waits for the clip its user's arms begin a sprint with to be over.
     fn wait_for_sprint(&self) {
-        let hearer =
-            Hearer { manager: raw::image::SPRINT_ENDED_FUNCTOR, function: raw::image::SPRINT_ENDED, of: self.weapon.address() };
+        let key = self.weapon.address();
+        let hearer = Hearer { manager: raw::image::SPRINT_ENDED_FUNCTOR, method: [raw::image::SPRINT_ENDED, 0, key], key };
         self.listen(CLIP_OVER, &hearer, self.user.address());
     }
 
@@ -74,7 +72,7 @@ impl InHand<'_> {
         unsafe {
             if read(self.weapon.state_5ec()) != NO_SPRINT {
                 self.weapon.state_5ec().write(NO_SPRINT);
-                self.stop_listening(CLIP_OVER);
+                self.stop_listening(CLIP_OVER, self.weapon.address());
             }
         }
     }
@@ -96,16 +94,60 @@ impl InHand<'_> {
     }
 
     /// It does this now, or nothing.
-    fn turn_to(&self, state: Option<raw::WeaponState>) {
-        // SAFETY: `of`'s contract: the states' own methods, as the game's machine calls them.
+    pub(super) fn turn_to(&self, state: Option<raw::WeaponState>) {
+        // SAFETY: `of`'s contract.
+        if unsafe { self.weapon.state() }.is_some() {
+            self.action().end();
+        }
+        // SAFETY: as above.
+        unsafe { self.weapon.set_state(state) };
+        if state.is_some() {
+            self.action().begin();
+        }
+    }
+
+    /// It shoots once.
+    pub(super) fn shoot(&self, event: raw::AnimationCallbackParams) {
+        let InHand { weapon, thread, .. } = *self;
+        // SAFETY: `of`'s contract: it has ammunition; an event lives while it is heard.
         unsafe {
-            if let Some(before) = self.weapon.state() {
-                raw::engine_weapon_state_finalize(Some(before));
+            assert!(read(self.user.alive()) != 0, "gun: the dead do not shoot");
+            let now = GameTime(read(event.time()));
+            let [rx, ry, rz, _, _, _, _, _, fx, fy, fz, _, x, y, z, _] = floats(self.user.eye());
+            let eyes = Eyes { right: Vec3::new(rx, ry, rz), forward: Vec3::new(fx, fy, fz) };
+            let shot = spread::shot(weapon, thread, &eyes);
+            let ammunition = weapon.retained_ammo().expect("gun: ammunition").ammo_data();
+            let pellets = read(ammunition.pellets());
+            for pellet in 0..pellets {
+                if flamethrower::shoots(thread, weapon, now.0) {
+                    break;
+                }
+                let speed = mechanism::muzzle_speed(thread, weapon, read(ammunition.muzzle_speed()));
+                let velocity = (spread::pellet(weapon, shot) * speed).to_array();
+                raw::engine_emit_bullet(
+                    Some(weapon),
+                    weapon.bullet_manager(),
+                    [x, y, z].as_ptr(),
+                    velocity.as_ptr(),
+                    ammunition.address() as usize as *const c_void,
+                    now.0,
+                    weapon.initiator(),
+                    weapon.receiver().map_or(0, |receiver| receiver.address()) as usize as *mut c_void,
+                    pellet.into(),
+                );
             }
-            self.weapon.set_state(state);
-            if state.is_some() {
-                raw::engine_weapon_state_initialize(state);
-            }
+            mechanism::has_shot(thread, weapon);
+            let mut inside = rounds(weapon);
+            inside.shoot(&make(weapon));
+            weapon.loaded().write(inside.loaded);
+            weapon.chamber().write(u8::from(inside.chambered));
+
+            raw::engine_gun_flash(Some(weapon), Some(event));
+            crate::recoil::shoot(thread, recoil::Shooting::of(weapon, thread, now));
+            spread::fire(weapon, thread, now);
+            raw::engine_has_fired(weapon.initiator(), pellets.into());
+            let item = weapon.item();
+            item.condition().write(worn(read(item.condition()), read(item.wear_of_shot())));
         }
     }
 }
@@ -150,7 +192,7 @@ pub fn start(ctx: &mut Context<'_>) {
         weapon.state_5ec().write(NO_SPRINT);
         weapon.auto_reload().write(0);
         weapon.set_state(weapon.first_state());
-        raw::engine_weapon_state_initialize(Some(hands.state()));
+        hands.action().begin();
         take(weapon, read(weapon.ammo_selected()));
         if read(weapon.load_on_initialize()) != 0 {
             load_gun(weapon, |rounds, make, from| rounds.ready(make, from));
@@ -174,7 +216,8 @@ pub fn show(ctx: &mut Context<'_>) {
     unsafe {
         let hands = InHand::of(at::weapon(ctx), ctx.thread());
         let weapon = hands.weapon;
-        hands.listen(SHELL, &Hearer { manager: raw::image::SHELL_FUNCTOR, function: raw::image::NO_SHELL, of: 0 }, 0);
+        let nobody = Hearer { manager: raw::image::SHELL_FUNCTOR, method: [raw::image::NO_SHELL, 0, 0], key: weapon.address() };
+        hands.listen(SHELL, &nobody, 0);
         raw::engine_clips_listen(weapon.user_animations(), weapon.hands().cast());
         raw::engine_gun_put_at(Some(weapon), IDENTITY.as_ptr());
         raw::engine_gun_show(Some(weapon), read(at::arguments(ctx).expect("gun: how it shows").flag()));
@@ -196,7 +239,7 @@ pub fn put_away(ctx: &mut Context<'_>) {
         mechanism::put_away(thread, weapon);
         loop_audio::put_away(thread, weapon);
 
-        hands.stop_listening(SHELL);
+        hands.stop_listening(SHELL, weapon.address());
         raw::engine_gun_hide(Some(weapon), flag);
         hands.wait_no_more();
         hands.turn_to(None);
@@ -305,54 +348,6 @@ pub fn sprint_over(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, 0);
 }
 
-/// It shoots once.
-pub fn shoot(ctx: &mut Context<'_>) {
-    // SAFETY: at instant_fire's start a gun in the hands of a player and what shot it are on the stack: it has ammunition.
-    unsafe {
-        let told = site::gun_shot::arguments(ctx).expect("gun: a shot's arguments");
-        let hands = InHand::of(told.weapon(), ctx.thread());
-        let event = told.event().expect("gun: what shot it");
-        let (weapon, thread) = (hands.weapon, hands.thread);
-        assert!(read(hands.user.alive()) != 0, "gun: the dead do not shoot");
-        let now = GameTime(read(event.time()));
-        let [rx, ry, rz, _, _, _, _, _, fx, fy, fz, _, x, y, z, _] = floats(hands.user.eye());
-        let eyes = Eyes { right: Vec3::new(rx, ry, rz), forward: Vec3::new(fx, fy, fz) };
-        let shot = spread::shot(weapon, thread, &eyes);
-        let ammunition = weapon.retained_ammo().expect("gun: ammunition").ammo_data();
-        let pellets = read(ammunition.pellets());
-        for pellet in 0..pellets {
-            if flamethrower::shoots(thread, weapon, now.0) {
-                break;
-            }
-            let speed = mechanism::muzzle_speed(thread, weapon, read(ammunition.muzzle_speed()));
-            let velocity = (spread::pellet(weapon, shot) * speed).to_array();
-            raw::engine_emit_bullet(
-                Some(weapon),
-                weapon.bullet_manager(),
-                [x, y, z].as_ptr(),
-                velocity.as_ptr(),
-                ammunition.address() as usize as *const c_void,
-                now.0,
-                weapon.initiator(),
-                weapon.receiver().map_or(0, |receiver| receiver.address()) as usize as *mut c_void,
-                pellet.into(),
-            );
-        }
-        mechanism::has_shot(thread, weapon);
-        let mut inside = rounds(weapon);
-        inside.shoot(&make(weapon));
-        weapon.loaded().write(inside.loaded);
-        weapon.chamber().write(u8::from(inside.chambered));
-
-        raw::engine_gun_flash(Some(weapon), Some(event));
-        crate::recoil::shoot(thread, recoil::Shooting::of(weapon, thread, now));
-        spread::fire(weapon, thread, now);
-        raw::engine_has_fired(weapon.initiator(), pellets.into());
-        let item = weapon.item();
-        item.condition().write(worn(read(item.condition()), read(item.wear_of_shot())));
-    }
-}
-
 /// A world is written: what it has of a gun.
 pub fn save(ctx: &mut Context<'_>) {
     use site::gun_save as at;
@@ -361,7 +356,8 @@ pub fn save(ctx: &mut Context<'_>) {
     unsafe {
         let weapon = at::weapon(ctx).expect("gun: which");
         let told = at::arguments(ctx).expect("gun: where it is saved");
-        let (thread, writer, context) = (ctx.thread(), told.writer(), read(told.context()) as usize as *const c_void);
+        let (thread, writer, effects) = (ctx.thread(), told.writer(), told.effects());
+        let context = effects.map_or(null(), |effects| effects.address() as usize as *const c_void);
         raw::engine_item_save(Some(weapon.item()), writer, context);
         let to = Saving::of(writer, c"survarium::weapon_core", thread);
         to.u32(c"m_random_generator", read(weapon.random_state()));
@@ -397,7 +393,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let state = weapon.state();
         let index = states(weapon).position(|one| Some(one) == state).expect("gun: one of its states");
         to.u8(c"state_id", index as u8);
-        raw::engine_weapon_state_save(state, writer, context);
+        InHand::of(Some(weapon), thread).action().save(writer, effects);
         raw::engine_clips_save(weapon.user_animations(), writer, context);
     }
 }
@@ -472,7 +468,8 @@ pub fn load(ctx: &mut Context<'_>) {
         let weapon = at::weapon(ctx).expect("gun: which");
         let told = at::arguments(ctx).expect("gun: where it is saved");
         let (thread, reader) = (ctx.thread(), told.reader());
-        let [second, context] = [told.second(), told.context()].map(|word| read(word) as usize as *const c_void);
+        let context = read(told.context()) as usize as *const c_void;
+        let second = told.effects().map_or(null(), |effects| effects.address() as usize as *const c_void);
         let from = RuleReader::from_raw(thread, reader);
         raw::engine_item_load(Some(weapon.item()), reader, second, context);
 
@@ -516,7 +513,7 @@ pub fn load(ctx: &mut Context<'_>) {
         }
         weapon.auto_reload().write(u8::from(saved.loads_itself));
         weapon.set_state(states(weapon).nth(saved.state.into()));
-        raw::engine_weapon_state_load(Some(hands.state()), reader, second, context);
+        hands.action().load_from(&from, told.effects());
         raw::engine_clips_load(weapon.user_animations(), reader, second, context);
         hands.burden();
     }

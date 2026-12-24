@@ -2012,66 +2012,18 @@ pub fn query(ctx: &Context<'_>) -> bool {
 
 // ---- the throw-grenade state's sites -------------------------------------
 
-/// What the throw state holds: none, a sponge, or a stock grenade.
-pub enum Held<'t> {
+/// What a throw holds: nothing, a sponge, or grenades of the game's.
+pub(super) enum Held<'t> {
     Nothing,
     Sponge(Sponge<'t>),
-    Stock,
+    Grenades(raw::GrenadeSet),
 }
 
-fn held<'t>(thread: &'t Thread, state: Option<raw::ThrowGrenadeState>) -> Held<'t> {
-    // SAFETY: a live throw state's grenade.
-    match state.and_then(|s| unsafe { s.grenade() }) {
-        None => Held::Nothing,
-        item => sponge_item(thread, item).map_or(Held::Stock, Held::Sponge),
-    }
-}
-
-/// sponge.throw: true when the site's throw is done here (a sponge, or none held).
-pub fn throw(ctx: &Context<'_>) -> bool {
-    // SAFETY: the site's ESI, EDI and frame.
-    let (state, player, frame) = unsafe {
-        (raw::site::sponge_throw::state(ctx), raw::site::sponge_throw::player(ctx), raw::site::sponge_throw::frame(ctx))
-    };
-    match held(ctx.thread(), state) {
-        Held::Nothing => true,
-        Held::Sponge(sponge) => {
-            if let (Some(player), Some(frame)) = (player, frame) {
-                // SAFETY: the hand's transform on the frame, the player's aim.
-                let (hand, aim) = unsafe { (read_matrix(frame.hand()), read_matrix(player.eye())) };
-                sponge.throw(&hand, &aim);
-            }
-            true
-        }
-        Held::Stock => false,
-    }
-}
-
-/// sponge.pull: done here (a sponge, or none held): AL the index, ESI the throw state.
-pub fn pull(ctx: &mut Context<'_>) -> bool {
-    // SAFETY: the site's ESI.
-    let substate = unsafe { raw::site::sponge_pull::substate(ctx) };
-    // SAFETY: the substate's throw state.
-    let state = substate.and_then(|s| unsafe { s.state() });
-    let index = match held(ctx.thread(), state) {
-        Held::Nothing => 0xFF,
-        Held::Sponge(sponge) => {
-            sponge.pull();
-            0
-        }
-        Held::Stock => return false,
-    };
-    ctx.set_reg(Reg::Esi, state.map_or(0, |s| s.address()));
-    ctx.set_reg8(Reg::Eax, index);
-    true
-}
-
-/// sponge.load: a slot past the inventory's 23: no item (EAX 0).
-pub fn load(ctx: &mut Context<'_>) -> bool {
-    // SAFETY: the site's CL.
-    let past = unsafe { raw::site::sponge_load::slot(ctx) } & 0xFF >= SLOTS;
-    if past {
-        ctx.set_reg(Reg::Eax, 0);
-    }
-    past
+/// # Safety
+/// `throw` is a live one: what it holds is one of the two ([`super::deserialize::throwable`]), and it keeps it.
+pub(super) unsafe fn held<'t>(thread: &'t Thread, throw: raw::ThrowGrenadeState) -> Held<'t> {
+    // SAFETY: the caller's.
+    let Some(item) = (unsafe { throw.grenade() }) else { return Held::Nothing };
+    // SAFETY: as above: it is a grenade set, if it is no sponge.
+    sponge_item(thread, Some(item)).map_or_else(|| Held::Grenades(unsafe { item.grenade_set() }), Held::Sponge)
 }

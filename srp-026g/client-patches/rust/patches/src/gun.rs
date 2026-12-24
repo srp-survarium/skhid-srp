@@ -37,14 +37,6 @@ pub fn on_lower(ctx: &mut Context<'_>) {
     gun::lower(ctx);
 }
 
-pub fn on_fill(ctx: &mut Context<'_>) {
-    gun::fill(ctx);
-}
-
-pub fn on_push(ctx: &mut Context<'_>) {
-    gun::push(ctx);
-}
-
 pub fn on_empty(ctx: &mut Context<'_>) {
     gun::empty(ctx);
 }

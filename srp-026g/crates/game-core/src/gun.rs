@@ -93,8 +93,20 @@ impl Rounds {
         from.count = from.left().wrapping_sub(u16::from(taken));
         self.loaded = self.loaded.wrapping_add(taken);
         if make.chambers_itself {
-            *self = Rounds { loaded: self.loaded.wrapping_sub(1), chambered: true };
+            self.chamber();
         }
+    }
+
+    /// Of a gun that chambers one by itself, the one in its chamber goes back into the magazine, to be loaded.
+    pub fn unchamber(&mut self, make: &Make) {
+        if make.chambers_itself && self.chambered {
+            *self = Rounds { loaded: self.loaded.wrapping_add(1), chambered: false };
+        }
+    }
+
+    /// The next one of its magazine goes into its chamber.
+    pub fn chamber(&mut self) {
+        *self = Rounds { loaded: self.loaded.wrapping_sub(1), chambered: true };
     }
 
     /// One more round, if there is one and room for it.
