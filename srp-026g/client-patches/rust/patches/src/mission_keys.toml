@@ -2,7 +2,7 @@
 # handlers. The sites are sites_026g.tsv's; the logic is mission_keys.rs.
 name = "mission_keys"
 patch = 603
-uses = ["item_hotkeys"]
+uses = ["item_hotkeys", "hold_keys"]
 
 # a talk's key is taken before patch 258's hold machine sees it (order 1)
 [[hook]]

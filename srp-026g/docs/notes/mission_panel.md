@@ -88,8 +88,8 @@ shows nothing, so a newer server can send more than this movie knows.
   marked answer (`mission_use(held)`), and none of them, nor any key bound to a weapon, a grenade or an item,
   reaches the game. With no talk every key is the game's, and the use key is told to the movie too, for a
   prompt's hold. A key belongs to the talk or the game from its press to its release, by what was open at the
-  press. A side button bound to "use" or a weapon counts; a key that is "use" only as another key's hold does not
-  take an answer.
+  press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
+  talk judges each action by itself before it is queued.
 
 The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
 progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.
