@@ -184,12 +184,12 @@ chat open
 type I am at the
 < T 1 border|Miller
 < S - - 1 1|Miller|Good morning. What brings you here?
-= chat-place 688 750
+= chat-place 478 750
 = typed I am at the
 < A 1 y 3 *|We will repair the wheel.
 < A 2 w 3|Who owns the mill?
 < A 3 w 3|Not now.
-= chat-place 688 600
+= chat-place 478 600
 = typed I am at the
 < T -|
 = chat-place 688 805
@@ -198,7 +198,7 @@ type I am at the
 < M|
 < T 1 border|Miller
 < S - - 1 1|Miller|Good morning. What brings you here?
-= chat-place 688 750
+= chat-place 478 750
 mode 4
 = chat-place 688 805
 
@@ -209,6 +209,25 @@ mode 4
 < M|
 = talk
 = chat-place 688 805
+
+[beside a talk a long message is narrower, keeps every line above the typed one, and is as wide as ever after]
+< M|
+say Miller|Bring two carpenters, the long rope from the barn and the boards for the bridge before dark, the water rises fast.
+wait 1500
+= message 540
+< T 1 border|Miller
+< S - - 1 1|Miller|Good morning. What brings you here?
+wait 1500
+chat open
+= message 380
+= chat-line clear
+say Miller|Bring two carpenters, the long rope from the barn and the boards for the bridge before dark, the water rises fast.
+wait 1500
+= message 380
+= chat-line clear
+< T -|
+wait 1500
+= message 540
 
 [a message that pushes out the one before takes its row, clear of the typed line]
 < M|

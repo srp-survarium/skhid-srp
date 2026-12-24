@@ -234,6 +234,7 @@ package
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
+            case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
@@ -343,6 +344,16 @@ package
          }
          shown.sortOn("x",Array.NUMERIC);
          return shown.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" ");
+      }
+
+      // How wide the newest message's lines may get, "lost" when the chat has put it away.
+      private function newestMessage() : String
+      {
+         var rows:DisplayObjectContainer = _hud.chat.messageContainer;
+         var row:DisplayObject = rows.getChildAt(rows.numChildren - 1);
+         if(!("textContainer" in row)) return "lost";
+         var text:Object = Object(row).textContainer;
+         return row.alpha > 0 && text.alpha > 0 && text.textField.text.length > 0 ? String(Math.round(text.textField.width)) : "lost";
       }
 
       // Whether the newest message ends above the line being typed.

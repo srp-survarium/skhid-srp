@@ -96,6 +96,11 @@ package survarium.mission
          return visible ? _high : 0;
       }
 
+      public function get wordsLeft() : Number
+      {
+         return _left;
+      }
+
       // Null: no talk is open.
       public function show(talk:MissionTalk) : void
       {
