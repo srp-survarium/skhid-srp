@@ -75,6 +75,13 @@ set: the list of what a world saves, the objects' numbers and the bytes are as e
 **The set.** One set of the dictionary's `base_trap` (68) with 24 traps, cooked as the first pocket of an inventory of
 our own (`vostok/gun_cook.rs`, `start_pocket`), which has no holder.
 
+The world's start waits for the cook with the game's own callbacks, 120 s at most: the game's loading sets no limit, and
+the lobby keeps a silent player in a match that long. How long it took is in the log. A game that cannot make the set
+gives the match up (`unplayed_match::give_up`): the world's start runs inside `on_match_ready` (through
+`pvp_match_core::insert_into_project` 0x2D5860), and patch 120 closes the match at that function's end as the menu's
+leave does (reason 2: 0xE0 to the match server, `31` to the lobby). The lobby says nothing of why. Not run in a game. A
+recording played back has no lobby to return to, and stops the game as before.
+
 **In the world.** The core's start (0x2D3820) binds every place's things (0x321820), then the map's (0x2D3B29). The set
 is bound in between (`world.places_bound`, 0x2D3896), as a pocket's is (0x3067A0). The list of what a world saves has
 no count and no names, so this place in it is the world's form: `srp_validate::world::Kind::own_traps`. A trap that is not

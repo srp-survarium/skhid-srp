@@ -6,10 +6,10 @@
 
 use ::mission_rule::{TrapRow, tables::Point};
 
-use crate::mission_rule;
+use crate::{mission_rule, unplayed_match};
 use crate::vostok::clock;
 use crate::vostok::gun_cook::{self, Cooked, Gun};
-use crate::vostok::log::{self, Piece::Text};
+use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::mission_traps::{Set, WorldStart};
 use crate::vostok::nobodys_trap::Step;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
@@ -17,8 +17,10 @@ use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 /// The set of the match that is played, from its world's start to its world's end.
 static SET: Lock<Option<Gun>> = Lock::new(None);
 
-/// How long a world's start waits for the set. The loading screen is up meanwhile.
-const LONGEST_WAIT_MS: u32 = 20_000;
+/// How long a world's start waits for the set before it gives the match up; the loading screen is up
+/// meanwhile. The game's own loading sets no limit. This one ends a cook that never answers, after
+/// as long as the lobby keeps a silent player in a match.
+const LONGEST_WAIT_MS: u32 = 120_000;
 
 fn set(thread: &Thread) -> Option<Set<'_>> {
     let id = SET.with(thread, |set| set.as_ref().map(Gun::id))?;
@@ -26,33 +28,43 @@ fn set(thread: &Thread) -> Option<Set<'_>> {
 }
 
 /// The world of a mission's match starts. Its form has the traps in it, so a game that cannot make
-/// them cannot play the match: it stops here and not at the first world it is sent.
+/// them cannot play the match: it leaves it once its level is loaded, and is back in the lobby.
 pub fn on_places_bound(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(start) = WorldStart::at(ctx).filter(|start| mission_rule::running(start.thread())) else {
         return Flow::Continue;
     };
-    let thread = start.thread();
-    let cook = match start.cook_traps() {
-        Ok(cook) => cook,
-        Err(refusal) => panic!("mission traps: not asked for: {}", refusal.text()),
-    };
-    wait_for(thread, &cook);
-    let Some(set) = Set::made(thread, cook.id()) else { panic!("mission traps: the set was not made") };
-    start.bind(&set);
-    SET.with(thread, |now| now.replace(cook));
+    if let Err(why) = put_in_the_set(&start) {
+        let thread = start.thread();
+        log::refusal(thread, &[Text("mission traps: the match is given up: "), Text(why)]);
+        if !unplayed_match::give_up(thread) {
+            panic!("mission traps: a recording's world has no set of traps");
+        }
+    }
     Flow::Continue
 }
 
+/// Makes the set and puts it into the world, or says why there is none.
+fn put_in_the_set(start: &WorldStart<'_>) -> Result<(), &'static str> {
+    let thread = start.thread();
+    let cook = start.cook_traps().map_err(gun_cook::Refusal::text)?;
+    let waited = wait_for(thread, &cook);
+    let set = Set::made(thread, cook.id()).ok_or("the set was not made")?;
+    log::line(&[Text("mission traps: the set was made in "), Dec(waited), Text(" ms")]);
+    start.bind(&set);
+    SET.with(thread, |now| now.replace(cook));
+    Ok(())
+}
+
 /// Runs the game's own callbacks until the cook is over, or for [`LONGEST_WAIT_MS`]. No lock is held:
-/// they reach our hooks.
-fn wait_for(thread: &Thread, cook: &Gun) {
+/// they reach our hooks. Returns the milliseconds it took.
+fn wait_for(thread: &Thread, cook: &Gun) -> u32 {
     let _awaiting = gun_cook::Awaiting::begin(thread);
     let begun = clock::milliseconds(thread);
-    while matches!(gun_cook::cooked(thread, cook.id()), Cooked::Cooking { .. })
-        && clock::milliseconds(thread).wrapping_sub(begun) < LONGEST_WAIT_MS
-    {
+    let waited = || clock::milliseconds(thread).wrapping_sub(begun);
+    while matches!(gun_cook::cooked(thread, cook.id()), Cooked::Cooking { .. }) && waited() < LONGEST_WAIT_MS {
         gun_cook::dispatch_callbacks(thread);
     }
+    waited()
 }
 
 /// What the rule's commands of a tick, played at `now`, change about `trap`: it lies at a point from
