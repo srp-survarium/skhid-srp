@@ -174,19 +174,16 @@ fn ring_post(tactics: &Tactics, from: Vec3, target: Vec3, now: u32, side: Option
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
+    if cx.view.objective().carries(cx.me) {
         return;
     }
-    let Some(home) = cx.own_container().map(|c| c.at) else {
+    let Some(home) = cx.home_of(cx.me.side) else {
         return;
     };
     let home_m = cx.num(n::NEAR_HOME_M);
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
     let stuck_in_pocket = !cx.reaches(cx.me.feet);
     for carrier in cx.objective_actors() {
-        let Some(battery) = carrier.carried.battery() else {
-            continue;
-        };
         if carrier.feet.distance_xz(home) < home_m {
             continue;
         }
@@ -207,8 +204,9 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         if post_ok(ahead, n::AHEAD_MIN_M) {
             out.extend(cx.candidate(PlayKind::Escort, TargetRef::Place(carrier.place), Some(key)));
         }
-        // Behind him: above the batteries to collect.
-        if post_ok((-ahead.0, -ahead.1), n::BEHIND_MIN_M)
+        // Behind him, by the battery he carries: above the batteries to collect.
+        if let Some(battery) = carrier.carried.battery()
+            && post_ok((-ahead.0, -ahead.1), n::BEHIND_MIN_M)
             && let Some(mut behind) =
                 cx.candidate(PlayKind::Escort, TargetRef::Battery(battery), Some(key + 1))
         {
@@ -248,7 +246,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 #[cfg(test)]
 fn count_post(cx: &Ctx, target: TargetRef) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{Ev, count};
-    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.own_container().map(|c| c.at)) else {
+    let (Some(carrier), Some(home)) = (cx.escort_carrier(target), cx.home_of(cx.me.side)) else {
         return;
     };
     let him = carrier.feet;
@@ -271,7 +269,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(carrier) = cx.escort_carrier(target) else {
         return Step::Done("he is home or down");
     };
-    let Some(home) = cx.own_container().map(|c| c.at) else {
+    let Some(home) = cx.home_of(cx.me.side) else {
         return Step::Failed("no container of ours");
     };
     let him = carrier.feet;
