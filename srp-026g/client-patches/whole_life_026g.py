@@ -31,8 +31,11 @@ HIT_BODY = 0x9E2AF4
 PARTS, OWNER, PROTECTOR, PART_SIZE, LISTS, WHOSE, HEALTH = 0x108, 0x3B0, 0x3B8, 0x310, {0x30: (0x3C, 0x7C), 0xDC: (0xE8, 0x2E8)}, 0x7C, 0x9C
 NAMES = ("pain", "infection", "body", "head")
 #: the game's own functions that such a call goes through, and what they are while it does: no clips and no effects are there, a
-#: body is moved in no physics world, whoever has clips stands at the middle of the world
+#: body is moved in no physics world, whoever has clips stands at the middle of the world, and that they do not come back is
+#: shown to nobody
+SAYS_DISABLED = "8a442404888140030000c20400"
 STANDS_IN = {
+    0x1F2990: SAYS_DISABLED,
     0x70EE0: "c20400", 0x391BE0: "c3", 0x2DE7F0: "c3", 0x2D9690: "c20400", 0x2DA4B0: "c3", 0x2DDAD0: "c20800", 0x2DDDF0: "c20c00",
     0x2DE560: "c20400", 0x395B50: "c20800", 0x395690: "c20400", 0x391DB0: "c3", 0x39ED10: "c20400",
     0x39F360: "578b7c240c31c0b910000000f3ab5f8b442408c7000000803fc740140000803fc740280000803fc7403c0000803fc20c00",
@@ -114,7 +117,7 @@ class Life:
         self.poke(player + OWN_SHOWS, self.put(struct.pack("<I", self.methods({4: "c3", 8: "c20800", 0xC: "c20c00"}, 4))))
         if not self.read(player + HIT_RECEIVER):
             self.poke(player + HIT_RECEIVER, self.methods({0x28: "8d81f4020000c3"}, 0x40))       # where they stand (+40Ch)
-        self.has(self.read(player), {0x50: "8a442404888140030000c20400"})
+        self.has(self.read(player), {0x50: SAYS_DISABLED})
         self.has(self.read(self.read(player + quiet_player.HANDS)), HELD)
         first = emu.whole_lives[0]
         if self is first:
