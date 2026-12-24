@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Ile waży przedmiot
 st_srp_bonus_tip_weight_limit	Ciężar, który niesiesz bez spowolnienia
 st_srp_borderless_hint	Okno gry bez ramki zajmuje cały ekran.\n+ Alt+Tab przełącza okna bez minimalizowania gry\n- Włącz pełny ekran i uruchom grę ponownie
 st_srp_borderless_option	Bez ramki
+st_srp_call_companion_action	Przywołaj towarzysza
 st_srp_chamber_speed	Szybkość repetowania
 st_srp_crate_refill_time	Czas uzupełniania przy skrzyni z amunicją
 st_srp_crosshair_dynamic	Celownik dynamiczny
@@ -4434,6 +4435,7 @@ st_srp_hud_brief_time_value	do %1$s min
 st_srp_hud_brief_where	Gdzie
 st_srp_hud_brief_who	Kto
 st_srp_hud_by_radio	przez radio
+st_srp_hud_call_key	{CALL_COMPANION}
 st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
 st_srp_hud_enemy_alarm	podniósł alarm!
 st_srp_hud_enemy_calmed	uspokoił się
@@ -4462,6 +4464,7 @@ st_srp_hud_freeze_thawing	Odmrażanie sojusznika…
 st_srp_hud_freeze_win	Zwycięstwo
 st_srp_hud_friend_not_sent	Zaproszenie do znajomych nie zostało wysłane
 st_srp_hud_friend_sent	Zaproszenie do znajomych wysłane
+st_srp_hud_key_unbound	brak klawisza
 st_srp_hud_language	pl
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Ukryj czat

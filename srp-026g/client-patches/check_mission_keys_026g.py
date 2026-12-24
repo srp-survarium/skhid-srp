@@ -33,6 +33,7 @@ USE_MEDKIT, QUICK_4 = 0x4E, 0x3C
 NEXT, PREVIOUS, FIRE, MELEE = 0x24, 0x25, 0x26, 0x21
 GFX_NUMBER = 5
 PICK, TURN, USED = "root.mission_talk_pick", "root.mission_talk_turn", "root.mission_use"
+CALL_COMPANION, CALLS = 0x63, "root.mission_call"      # patch 611's action, and what the movie hears of it
 CALL = holds.MENU + 0x80000
 
 
@@ -52,7 +53,7 @@ class Game(holds.Game):
         number = count == 1 and self.read(values + 4) == GFX_NUMBER
         value = struct.unpack("<d", bytes(emu.mem_read(values + 8, 8)))[0] if number else None
         super().stub(emu, address, size, user)
-        if movie == hide.HUD_MOVIE and method in (PICK, TURN, USED):
+        if movie == hide.HUD_MOVIE and method in (PICK, TURN, USED, CALLS):
             self.said.append((method, [value] if number else list(self.invoked[-1])))
 
     def start(self):
@@ -189,6 +190,19 @@ def main():
     patched.says("srp_mission_talk", 0)
     taken("let go after it", lambda game: game.press(b"k2", ((), (False,))))
     as_stock("2 pressed again", lambda game: game.press(b"k2"))
+
+    print("the call key (patch 611)")
+    patched.bind(CALL_COMPANION, b"kB")               # only the build's binder reaches the action
+    calls = [(CALLS, [400]), (CALLS, [0])]            # the hold time, the default, at the press; 0 at the release
+    for talk in (0, 1):
+        patched.says("srp_mission_talk", talk)
+        ring, said = patched.press(b"kB")
+        events = {action for frame in ring for action, _ in frame}   # the game queues it and has no use for it
+        case(f"B with talk {talk}: the movie told {calls}, the game given no other action",
+             events <= {CALL_COMPANION} and said == calls, f"{ring} {said}")
+    patched.bind(CALL_COMPANION, b"mouse5")
+    said = patched.button(b"mouse5", 0)[1] + patched.button(b"mouse5", 1)[1]
+    case("a mouse button bound to it: the movie told the same", said == calls, f"{said}")
 
     print("a use, a weapon, an item and a quick use a key holds (patch 258)")
     patched.menu({})

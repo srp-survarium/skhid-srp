@@ -9,10 +9,13 @@
 //! - a key is the talk's or the game's from its press to its release, by what was open at the press: the game
 //!   never gets a release without its press, or a press without its release.
 //!
+//! The call key (patch 611, the action call_companion) is told to the movie at its press, with the player's hold
+//! time, and at its release, with 0: the movie times the hold and says the call. The key is the game's as before.
+//!
 //! Only what the player's game makes of its own keys changes; nothing a match computes does.
 #![forbid(unsafe_code)]
 
-use crate::hold_keys;
+use crate::hold_keys::{self, HoldTime};
 use crate::item_hotkeys::ItemKey;
 use crate::vostok::{
     Action, ActionState, ButtonAction, Context, Flow, GameCell, HudCall, InputHandler, KeyAction, KeyboardAction,
@@ -155,6 +158,22 @@ fn tell(handler: &InputHandler<'_>, tell: Option<Tell>) {
     };
 }
 
+/// What the movie hears of the call key: the hold time at its press, 0 at its release.
+fn call_of(action: Action, state: ActionState, time: HoldTime) -> Option<u32> {
+    match (action == Action::CALL_COMPANION, state) {
+        (true, ActionState::Down) => Some(time.ms()),
+        (true, ActionState::Up) => Some(0),
+        _ => None,
+    }
+}
+
+fn tell_call(handler: &InputHandler<'_>, thread: &Thread, action: Action, state: ActionState) {
+    let Some(ms) = call_of(action, state, hold_keys::hold_time(thread)) else { return };
+    if let Some(hud) = handler.hud_movie() {
+        hud.invoke_uints(c"root.mission_call", &[ms]);
+    }
+}
+
 /// A key's event at the player's handler: whether it is the talk's.
 fn on_event(handler: &InputHandler<'_>, thread: &Thread, code: u32, state: ActionState, role: Role) -> Whose {
     let (keys, whose, said) = KEYS.get(thread).key(code, state, role);
@@ -176,7 +195,9 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
         KeyboardAction::Up => ActionState::Up,
         KeyboardAction::Hold => ActionState::Hold,
     };
-    let (code, role) = (press.key(), Role::of_key(press.key(), press.action()));
+    let action = press.action();
+    tell_call(press.handler(), ctx.thread(), action, state);
+    let (code, role) = (press.key(), Role::of_key(press.key(), action));
     // a number picks at once, whatever it holds
     if !matches!(role, Role::Answer(_)) && hold_keys::machines(ctx.thread(), code, press.action()) {
         return Flow::Continue;
@@ -189,7 +210,9 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
 
 pub fn on_button(ctx: &mut Context<'_>) -> Flow<MissionKeysOnButtonExit> {
     let Some(mut press) = ButtonAction::at(ctx) else { return Flow::Continue };
-    let (code, state, role) = (press.button(), press.state(), Role::of(press.action()));
+    let (code, state, action) = (press.button(), press.state(), press.action());
+    tell_call(press.handler(), ctx.thread(), action, state);
+    let role = Role::of(action);
     match on_event(press.handler(), ctx.thread(), code, state, role) {
         Whose::Talk => Flow::Exit(MissionKeysOnButtonExit::Taken),
         Whose::Game => Flow::Continue,
@@ -261,6 +284,15 @@ mod tests {
         let (keys, whose, tell) = OPEN.key(0x154, ActionState::Down, Role::Blocked);
         assert_eq!((whose, tell), (Whose::Talk, None), "a side button");
         assert_eq!(keys.key(0x154, ActionState::Up, Role::Blocked).1, Whose::Talk);
+    }
+
+    #[test]
+    fn the_call_key_is_told_with_the_hold_time_at_its_press_and_0_at_its_release() {
+        let time = HoldTime::DEFAULT;
+        assert_eq!(call_of(Action::CALL_COMPANION, ActionState::Down, time), Some(400));
+        assert_eq!(call_of(Action::CALL_COMPANION, ActionState::Hold, time), None);
+        assert_eq!(call_of(Action::CALL_COMPANION, ActionState::Up, time), Some(0));
+        assert_eq!(call_of(Action::USE, ActionState::Down, time), None);
     }
 
     #[test]

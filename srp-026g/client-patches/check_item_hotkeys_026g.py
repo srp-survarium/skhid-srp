@@ -104,6 +104,7 @@ RETICLE = [
     ("reticle_dimmer", 0x60, 5, 0, 0x9FDA58),
     ("reticle_previous", 0x61, 5, 0, 0x9FDA68),
     ("pump_weapon", 0x62, 5, 0, 0),
+    ("call_companion", 0x63, 5, 0, 0x9FDC6C),           # patch 611, kB
 ]
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI

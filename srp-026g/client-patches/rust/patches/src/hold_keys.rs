@@ -622,6 +622,11 @@ static SAVED_TIME: ConsoleFloat = ConsoleFloat::new(
 pub const TIME_NAME: &CStr = c"srp_hold_time";
 const TIME_LABEL: &CStr = c"st_srp_hold_time_option";
 
+/// The player's hold time, as the Settings have it.
+pub fn hold_time(thread: &Thread) -> HoldTime {
+    KEYS.with(thread, |keys| keys.time)
+}
+
 /// game::on_configs_loaded's start: the variables in the engine's list, so
 /// user.cfg's lines set them and the game's save writes them.
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {

@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Koliko predmet teži
 st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
+st_srp_call_companion_action	Pozovi saborca
 st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vreme dopune kod sanduka s municijom
 st_srp_crosshair_dynamic	Dinamični nišan
@@ -4434,6 +4435,7 @@ st_srp_hud_brief_time_value	do %1$s min
 st_srp_hud_brief_where	Gde
 st_srp_hud_brief_who	Ko
 st_srp_hud_by_radio	radio-vezom
+st_srp_hud_call_key	{CALL_COMPANION}
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
 st_srp_hud_enemy_alarm	je digao uzbunu!
 st_srp_hud_enemy_calmed	se smirio
@@ -4462,6 +4464,7 @@ st_srp_hud_freeze_thawing	Odmrzavanje saigrača…
 st_srp_hud_freeze_win	Pobeda
 st_srp_hud_friend_not_sent	Zahtev za prijateljstvo nije poslat
 st_srp_hud_friend_sent	Zahtev za prijateljstvo je poslat
+st_srp_hud_key_unbound	nije dodeljeno
 st_srp_hud_language	sr
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Sakrij čet

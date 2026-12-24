@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	How heavy the item is
 st_srp_bonus_tip_weight_limit	Weight you carry before slowing down
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
 st_srp_borderless_option	Borderless
+st_srp_call_companion_action	Call a companion
 st_srp_chamber_speed	Chambering speed
 st_srp_crate_refill_time	Ammo crate refill time
 st_srp_crosshair_dynamic	Dynamic crosshair
@@ -4434,6 +4435,7 @@ st_srp_hud_brief_time_value	up to %1$s minutes
 st_srp_hud_brief_where	Where
 st_srp_hud_brief_who	Who
 st_srp_hud_by_radio	by radio
+st_srp_hud_call_key	{CALL_COMPANION}
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
 st_srp_hud_enemy_alarm	raised the alarm!
 st_srp_hud_enemy_calmed	calmed down
@@ -4462,6 +4464,7 @@ st_srp_hud_freeze_thawing	Thawing teammate…
 st_srp_hud_freeze_win	Victory
 st_srp_hud_friend_not_sent	Friend request not sent
 st_srp_hud_friend_sent	Friend request sent
+st_srp_hud_key_unbound	unbound
 st_srp_hud_language	en
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Hide chat

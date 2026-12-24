@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Сколько весит предмет
 st_srp_bonus_tip_weight_limit	Вес, который вы несёте без замедления
 st_srp_borderless_hint	Окно игры без рамки занимает весь экран.\n+ Alt+Tab переключает окна, не сворачивая игру\n- Включите полноэкранный режим и перезапустите игру
 st_srp_borderless_option	Без рамки
+st_srp_call_companion_action	Позвать спутника
 st_srp_chamber_speed	Скорость досылки патрона
 st_srp_crate_refill_time	Время пополнения у ящика с боеприпасами
 st_srp_crosshair_dynamic	Динамический прицел
@@ -4434,6 +4435,7 @@ st_srp_hud_brief_time_value	до %1$s мин
 st_srp_hud_brief_where	Где
 st_srp_hud_brief_who	Кто
 st_srp_hud_by_radio	по рации
+st_srp_hud_call_key	{CALL_COMPANION}
 st_srp_hud_catch_artifact_start	FFA: Поймай артефакт\nНайдите артефакт и удержите его: побеждает тот, кто первым продержит его 3 минуты в сумме!
 st_srp_hud_enemy_alarm	поднял тревогу!
 st_srp_hud_enemy_calmed	успокоился
@@ -4462,6 +4464,7 @@ st_srp_hud_freeze_thawing	Размораживание союзника…
 st_srp_hud_freeze_win	Победа
 st_srp_hud_friend_not_sent	Заявка в друзья не отправлена
 st_srp_hud_friend_sent	Заявка в друзья отправлена
+st_srp_hud_key_unbound	клавиша не назначена
 st_srp_hud_language	ru
 st_srp_hud_metres	м
 st_srp_hud_mute_hide	Скрыть чат
