@@ -121,12 +121,18 @@ fn full_texts() -> Texts {
 /// The kept file changes with what a mission is compiled into. `SRP_WRITE_GOLDEN=<that file>` writes it anew.
 #[test]
 fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
+    const KEPT: &str = include_str!("first.json");
+    let kept = Mission::load(KEPT);
+    assert!(
+        matches!(kept, Ok(_) | Err(Unloadable::OtherForm(_))),
+        "a mission is saved in another way than before: raise FORM in the crate `mission`, then write the kept file anew ({kept:?})"
+    );
     let mission = compiled(&full_texts()).unwrap();
     let saved = mission.save();
     if let Some(path) = std::env::var_os("SRP_WRITE_GOLDEN") {
         std::fs::write(path, &saved).unwrap();
     }
-    assert_eq!(saved, include_str!("first.json"));
+    assert_eq!(saved, KEPT, "write the kept file anew if this is meant");
     assert_eq!(Mission::load(&saved), Ok(mission));
 }
 
@@ -156,6 +162,11 @@ fn a_text_that_is_no_mission_of_this_form_is_refused() {
         let start = format!("this is no compiled mission: {why}");
         assert!(told.starts_with(&start), "{told}");
     }
+    let unlike = "this is not as this build saves a mission, a value is missing or strange: compile it again";
+    let distances = "      \"distances\": null,\n";
+    assert_eq!(said(distances, ""), unlike);
+    let strange = format!("{distances}      \"weather\": \"rain\",\n");
+    assert_eq!(said(distances, &strange), unlike);
 }
 
 #[test]

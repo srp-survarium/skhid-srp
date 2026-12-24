@@ -32,6 +32,8 @@ pub enum Unloadable {
     /// It was compiled for another build.
     OtherForm(u32),
     Unread(String),
+    /// It reads, and its mission is not saved as this text: a value is missing or strange.
+    Unlike,
 }
 
 impl Mission {
@@ -45,12 +47,19 @@ impl Mission {
         text.unwrap_or_else(|why| panic!("a mission is always a text: {why}")) + "\n"
     }
 
+    /// The mission that was saved as this text. Its names are not looked up again: whoever plays it looks them
+    /// all up before the match begins, and refuses it there.
     pub fn load(text: &str) -> Result<Mission, Unloadable> {
         let Form { form } = read(text)?;
-        if form == FORM {
-            read(text).map(|Loaded { mission }| mission)
+        if form != FORM {
+            return Err(Unloadable::OtherForm(form));
+        }
+        let Loaded { mission } = read(text)?;
+        // The reader takes a missing value for None and passes over one it does not know.
+        if mission.save() == text {
+            Ok(mission)
         } else {
-            Err(Unloadable::OtherForm(form))
+            Err(Unloadable::Unlike)
         }
     }
 }
@@ -67,6 +76,9 @@ impl fmt::Display for Unloadable {
                 "the mission was compiled in form {form}, and this build loads form {FORM}: compile it again"
             ),
             Unloadable::Unread(why) => write!(f, "this is no compiled mission: {why}"),
+            Unloadable::Unlike => f.write_str(
+                "this is not as this build saves a mission, a value is missing or strange: compile it again",
+            ),
         }
     }
 }
