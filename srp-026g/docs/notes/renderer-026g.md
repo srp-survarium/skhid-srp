@@ -773,7 +773,10 @@ side_width (0x2903BA..0x290417), radius, inner radius = radius - side_width. The
 (`set_properties` 0x1C36F0 copies properties to probe+4) has: +234h outer transform, +274h inner
 transform, +314h location, +320h radius, +324h radius - side_width, +328h/+32Ch diffuse/specular
 multiplier, +33Ah smart_attenuation, +33Bh affect_diffuse, +33Ch geometry (0 sphere, 1 box),
-+35Ch mip count, +36Ch..+378h cubemaps (specular, diffuse, and their blend_to pair). PROVEN.
++35Ch `num_mips`, +36Ch..+378h cubemaps (specular, diffuse, and their blend_to pair). PROVEN.
+`num_mips` is not the file's: 0x1C30F0 counts the mips down to one texel of the side that the object's
+`cubemap_resolution_index` (default 2) names, 32 to 512 (0x290114), so 6 to 10. The files end at
+4 x 4, two mips earlier, and the sampler stays there for the roughest surfaces.
 
 Draw, per visible probe (list scene_view+16CF4h, already sorted, (c) below): the light mask
 (`effect_light_mask`, back faces, depth LESS_EQUAL, stencil INVERT on depth fail) on the probe

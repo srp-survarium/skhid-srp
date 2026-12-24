@@ -824,6 +824,7 @@ va	name	source	ret_cleanup	result
 0x001c24e0	vostok::render::texture_streaming_async_worker::start	manual	20	
 0x001c2e70	vostok::render::environment_probe::environment_probe	manual	12	EAX: constructed probe owner
 0x001c3080	vostok::render::environment_probe::remove_collision	manual	0	
+0x001c30f0	vostok::render::environment_probe::count_mips_of_side	manual	0	EAX: the mips of a cube of that side down to one texel, the whole of log2(side) and 1; set_properties (0x1C3743) keeps it at probe+35Ch, the shader's num_mips
 0x001c3150	vostok::render::environment_probe::calc_attenuation	manual	8	ST(0): attenuation scalar; source SSE versus target x87 result
 0x001c36f0	vostok::render::environment_probe::set_properties	manual	8	
 0x001c4270	vostok::render::ambient_light::ambient_light	manual	12	EAX (32bits): ambient receiver

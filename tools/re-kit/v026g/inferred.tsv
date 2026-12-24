@@ -981,6 +981,7 @@ va	status	ref_021d	name
 0x001c1940	inferred-medium	0x00134baf	vostok::buffer_vector<`vostok::render::shadow_batched_geometry::build'::`2'::surface_set>::push_back
 0x001c25e0	inferred-medium	0x00135495	vostok::buffer_vector<vostok::render::potential_request>::push_back
 0x001c2a60	inferred-medium	0x00135793	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf0<void,vostok::render::texture_streaming_async_worker>,boost::_bi::list1<boost::_bi::value<vostok::render::texture_streaming_async_worker *> > > >::manager
+0x001c30f0	inferred-high		vostok::render::environment_probe::count_mips_of_side
 0x001c4b80	inferred-medium	0x001369da	vostok::math::is_point_inside_cuboid
 0x001c8040	inferred-medium	0x0013959b	vostok::buffer_vector<vostok::math::float4>::push_back
 0x001c80c0	inferred-medium	0x00139611	vostok::buffer_vector<vostok::math::float3>::push_back

@@ -2027,6 +2027,7 @@ va	name	location	role	basis
 0x001c2e70	vostok::render::environment_probe::environment_probe	stack+8	properties	inferred
 0x001c2e70	vostok::render::environment_probe::environment_probe	stack+12	probe ID	inferred
 0x001c3080	vostok::render::environment_probe::remove_collision	EDI	probe owner	inferred
+0x001c30f0	vostok::render::environment_probe::count_mips_of_side	EAX	the side: properties+330h, 32 to 512 by the object's cubemap_resolution_index (0x290114), whatever the file's own is	observed
 0x001c3150	vostok::render::environment_probe::calc_attenuation	stack+4	probe owner	inferred
 0x001c3150	vostok::render::environment_probe::calc_attenuation	stack+8	sample point	inferred
 0x001c36f0	vostok::render::environment_probe::set_properties	stack+4	probe owner	inferred
