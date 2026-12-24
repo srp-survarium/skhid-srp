@@ -307,7 +307,6 @@ package survarium.mission
          return _prompt;
       }
 
-      // Told again, it goes on as it stands.
       // The friend `name` waits, or `comes`, by the word of the player at place `by` (-1: the player himself).
       public function friend(comes:Boolean, name:String, by:int) : void
       {
@@ -325,6 +324,7 @@ package survarium.mission
          _waits.underMap = value;
       }
 
+      // Told again, it goes on as it stands.
       public function setPrompt(prompt:MissionPrompt) : void
       {
          if(!prompt.equals(_prompt))

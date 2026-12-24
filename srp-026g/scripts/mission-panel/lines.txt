@@ -584,3 +584,8 @@ refused W waits 3 2 -|
 refused W sits 3 2 -|Hawk
 refused W waits x 2 -|Hawk
 refused W waits 3 2 ring|Hawk
+
+[a long name of a friend is cut by its own width, not by the words around it]
+< M|
+< W comes 3 you -|Maximilian_Konstanti
+= row Maximilian_Konstanti is coming. Called by you

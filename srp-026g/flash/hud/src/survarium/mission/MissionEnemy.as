@@ -132,9 +132,7 @@ package survarium.mission
 
       private function cutName(name:String, index:int, all:Array) : String
       {
-         var field:TextField = _letters.field(LARGE_SIZE,MissionLetters.WHITE);
-         MissionLetters.named(field,"%1$s",name,NAME_WIDEST);
-         return field.text;
+         return _letters.cut(name,LARGE_SIZE,NAME_WIDEST);
       }
 
       private function show(parts:Array, large:Boolean, at:Point, dartColour:uint, now:int) : void

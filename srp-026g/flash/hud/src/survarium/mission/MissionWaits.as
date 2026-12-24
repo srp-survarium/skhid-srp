@@ -20,8 +20,6 @@ package survarium.mission
       private static const TEXT_AT:Number = 20;
       private static const PART_GAP:Number = 3;
       private static const NAME_WIDEST:Number = 260;
-      // A squad mate's green, as their names have it.
-      private static const MATE_COLOUR:uint = 0x8FDC4A;
       private static const GROUND_LEFT:Number = 170;
       private static const GROUND_RIGHT:Number = 180;
       private static const GROUND_ABOVE:Number = 20;
@@ -57,15 +55,15 @@ package survarium.mission
          drawSign(comes);
          addChild(_sign);
          var line:TextField = field(MissionLetters.WHITE,TEXT_AT);
-         MissionLetters.named(line,LocalizationData.getName(comes ? "st_srp_hud_friend_coming" : "st_srp_hud_friend_waits"),
-            name,NAME_WIDEST);
+         line.text = LocalizationData.getName(comes ? "st_srp_hud_friend_coming" : "st_srp_hud_friend_waits")
+            .replace("%1$s",_letters.cut(name,SIZE,NAME_WIDEST));
          var end:Number = line.x + line.width;
          if(by == null || by.length > 0)
          {
             var told:TextField = field(MissionLetters.SOFT,end + PART_GAP);
             told.text = LocalizationData.getName(comes ? "st_srp_hud_friend_called_by" : "st_srp_hud_friend_told_by");
-            var who:TextField = field(by == null ? MissionLetters.WHITE : MATE_COLOUR,told.x + told.width);
-            MissionLetters.named(who,"%1$s",by == null ? LocalizationData.getName("st_srp_hud_friend_you") : by,NAME_WIDEST);
+            var who:TextField = field(by == null ? MissionLetters.WHITE : MissionLetters.MATE,told.x + told.width);
+            who.text = by == null ? LocalizationData.getName("st_srp_hud_friend_you") : _letters.cut(by,SIZE,NAME_WIDEST);
             end = who.x + who.width;
          }
          _ground.cover(-GROUND_LEFT,-GROUND_ABOVE,GROUND_LEFT + end + GROUND_RIGHT,line.height + GROUND_MORE);

@@ -19,7 +19,6 @@ package survarium.mission
       private static const TIME_SIZE:Number = 33;
       private static const KEYS_SIZE:Number = 20;
       private static const HELPER_SIZE:Number = 25;
-      private static const HELPER_COLOUR:uint = 0x8FDC4A;
       private static const KEYS_COLOUR:uint = 0xC6CCC9;
       private static const BAR_WIDE:Number = 300;
       private static const KEY_GROUND:uint = 0x0A0E0E;
@@ -52,7 +51,7 @@ package survarium.mission
          _letters = letters;
          _ground.alpha = GROUND_ALPHA;
          _time = letters.field(TIME_SIZE,MissionLetters.WHITE);
-         _helper = letters.field(HELPER_SIZE,HELPER_COLOUR);
+         _helper = letters.field(HELPER_SIZE,MissionLetters.MATE);
          _before = letters.field(KEYS_SIZE,KEYS_COLOUR);
          _key = letters.field(KEYS_SIZE,MissionLetters.WHITE);
          _after = letters.field(KEYS_SIZE,KEYS_COLOUR);
