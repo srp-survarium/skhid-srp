@@ -38,6 +38,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 500 to 504), the original's bits over 20,000 cases of each |
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509), the original's bits over 20,000 cases of each |
 | 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, not run (patches 487 to 489) |
+| 2l | The match: what a player throws and lays: grenades and booby traps | **written**, not run (patches 498, 499) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -551,6 +552,22 @@ In this order, because each uses the ones before:
   on time, late and too early; they press every key, change hands, spot, use, land at every speed, kill themselves and die.
   All 197 changed sums, products and branches of the original's are noticed, but for those named there with their reason.
 
+**2l, grenades and traps: how** (2026-12-24).
+
+- Two rules in `game-core`: `grenade` (when one goes off, what a touch does to it, how it leaves the hand, what its thrower's
+  skills make of its blast) and `trap` (what it is and for how long, whom it spares, how far its disarming is, which one of a
+  set is laid next, on what ground one stands and how it is turned).
+- A set of either is an item with all its things in it from the start; each of them is in the world only between its throw or
+  its laying and its end. What a trap becomes is one function, `turn`: it lets go who disarms it, leaves the physics world, and
+  knows from the set how long it stays what it is now.
+- Our own skills for traps (Sapper, Rearm, Trophy Trap) and the gun's stock that disarms one are lines of that code, not hooks
+  in the middle of the game's.
+- Still the game's: how both look and sound, their configs, the sensor that says who steps into a trap, and what it is to be
+  used by somebody. The last two are shared with zones and containers and come with those.
+- What hangs on the tick's length (rule 7): a trap's clocks go on by the ms that passed, but only at the end of a whole tick,
+  and a fuse ends at the start of one, as in the original.
+- Proof: `check_grenades_026g.py` and `check_traps_026g.py`.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -762,3 +779,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2k | A gun in neither of the two slots, when the key of the next or the previous gun is pressed | It counts as the second. The original reads past its table for one of the two keys | A gun in hand is in one of the two | patch 488 |
 | 2k | Somebody with nothing in their hands moves, or an empty answer of what a ray's shape belongs to | They walk; it belongs to nobody. The original stops with a fault | Whoever plays holds something, and every shape of the game's says whose it is | patches 488, 489 |
 | 2k | How a turned player faces | A sine or a cosine in a million differs by its last bit | Our own functions, the same on every player's machine | patch 489 |
+| 2l | A set whose traps stay no time at all when they fired or were disarmed, a trap that exploded with time left in its state | It is gone, once. The original takes it out of its lists twice, which breaks them | No set of the game's is so | patch 499 |
+| 2l | Something that is no player steps into a trap | The game stops with a report. The original stops with a fault | A trap's sensor meets only players | patch 499 |
+| 2l | How a grenade lies in a hand | A sine or a cosine in a million differs by its last bit | Our own functions, the same on every player's machine | patch 498 |

@@ -814,3 +814,10 @@ vtable	slot	va	class	base	basis
 0x00a046a0	0x14	0x002484a0	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +14h stop_fuse
 0x00a046a0	0x24	0x00248650	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +24h active_tick
 0x00a046a0	0x28	0x00248720	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +28h explode
+0x00a141a4	0x40	0x003056d0	survarium::booby_trap_core	survarium::booby_trap_core	observed: explode (time): the action a firing sets the time of (the thunk 0x305900 jumps to the slot)
+0x00a0455c	0x40	0x00248160	survarium::booby_trap	survarium::booby_trap_core	observed: explode (time): the core's 0x3056D0, then its decal, particle and sound
+0x00a0455c	0x44	0x00248130	survarium::booby_trap	survarium::booby_trap	observed: insert (transform, material, layer), nobody's call found: the set's core calls 0x304E80 itself
+0x00a0455c	0x3c	0x003055b0	survarium::booby_trap	survarium::booby_trap_core	observed: inventory_item_clear, called by its set's (0x306836)
+0x00a141a4	0x3c	0x003055b0	survarium::booby_trap_core	survarium::booby_trap_core	observed: inventory_item_clear, called by its set's (0x306836)
+0x00a1f258	0x18	0x00356cc0	vostok::physics::bt_static_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; set_transform (&float4x4) (a trap's 0x304A16)
+0x00a0755c	0x28	0x0026db20	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_trap_hit (time, the trap's owner's place, their kit, whom it hit), called by hit_victim 0x304BB7

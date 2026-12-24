@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{
-    Context, Flow, NoExit, TechnicalSkillsOnTrapReopenExit, TechnicalSkillsOnTrapShotExit,
+    Context, Flow, NoExit,
     technical::{self, KitParameter},
 };
 
@@ -62,36 +62,8 @@ pub fn on_resupply_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Sapper (411): the disarming's time.
-pub fn on_defuse_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::defuse_time(ctx);
-    Flow::Continue
-}
-
-/// Rearm (433): a shot trap of a skilled owner stays disarmed and reopens after 20 s.
-pub fn on_trap_shot(ctx: &mut Context<'_>) -> Flow<TechnicalSkillsOnTrapShotExit> {
-    match technical::trap_shot(ctx) {
-        true => Flow::Exit(TechnicalSkillsOnTrapShotExit::Shot),
-        false => Flow::Continue,
-    }
-}
-
-/// Rearm's reopening.
-pub fn on_trap_reopen(ctx: &mut Context<'_>) -> Flow<TechnicalSkillsOnTrapReopenExit> {
-    match technical::trap_reopen(ctx) {
-        true => Flow::Exit(TechnicalSkillsOnTrapReopenExit::Reopened),
-        false => Flow::Continue,
-    }
-}
-
 /// Scavenger (443): a grenade kill gives the grenade back.
 pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::scavenger(ctx);
-    Flow::Continue
-}
-
-/// Trophy Trap (423): a disarmed own or enemy trap into the disarmer's trap pocket.
-pub fn on_trap_defused(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::trophy_trap(ctx);
     Flow::Continue
 }

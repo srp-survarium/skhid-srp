@@ -358,9 +358,6 @@ engine_fill_post_target	0x1b10e0	ESP+4:target	void engine_fill_post_target(void 
 engine_render_target	0x11c1d0	ESP+4:context ECX:index EAX:storage	void engine_render_target(struct renderer_context *context, unsigned int index, void **storage)	thunk
 engine_fill_atmosphere	0x1a3690	ESP+4:stage ESP+8:primary ESP+12:secondary ESP+16:flag	void engine_fill_atmosphere(struct stage_atmosphere *stage, void *primary, void *secondary, unsigned int flag)	thunk
 engine_sun_direction	0x34e020	EAX:environment ESI:output	float *engine_sun_direction(struct environment_properties *environment, float *output)	thunk
-engine_trap_switch_state	0x305210	ECX:trap ESP+4:state	void engine_trap_switch_state(struct booby_trap_core *trap, unsigned int state)	thiscall	
-engine_trap_insert_collision	0x304e20	ESI:trap	void engine_trap_insert_collision(struct booby_trap_core *trap)	thunk	
-engine_trap_remove	0x304f00	ESI:trap	void engine_trap_remove(struct booby_trap_core *trap)	thunk	
 engine_world_play_sound	0x25b940	ECX:world ESP+4:slot ESP+8:position	void engine_world_play_sound(struct game_world *world, const unsigned int *slot, const float *position)	thiscall	
 engine_grenade_remove	survarium::grenade_core+0x1c	ECX:grenade_core	void engine_grenade_remove(struct grenade_core *grenade)	virtual	
 engine_grenade_throw	survarium::grenade_core+0x18	ECX:grenade_core ESP+4:transform ESP+8:velocity	void engine_grenade_throw(struct grenade_core *grenade, const float *transform, const float *velocity)	virtual	
@@ -812,3 +809,8 @@ engine_grenade_disarms	survarium::grenade_core+0x14	ECX:grenade	void engine_gren
 engine_grenade_goes_on	survarium::grenade_core+0x24	ECX:grenade ESP+4:elapsed ESP+8:time	void engine_grenade_goes_on(struct grenade_core *grenade, unsigned int elapsed, unsigned int time)	virtual	
 engine_grenade_goes_off	survarium::grenade_core+0x28	ECX:grenade ESP+4:elapsed	void engine_grenade_goes_off(struct grenade_core *grenade, unsigned int elapsed)	virtual	
 engine_player_bone	0x2da540	EDI:player ESP+4:matrix ESP+8:name	float *engine_player_bone(struct player *player, float *out, const char *name)	thunk	
+engine_trap_explodes	survarium::booby_trap_core+0x40	ECX:trap ESP+4:time	void engine_trap_explodes(struct booby_trap_core *trap, unsigned int time)	virtual	
+engine_body_put	vostok::physics::bt_rigid_body_base+0x18	ECX:body ESP+4:transform	void engine_body_put(struct bt_dynamic_rigid_body *body, const float *transform)	virtual	
+engine_sensor_ask	0x3078d0	EAX:sensor ESP+4:delta ESP+8:time	void engine_sensor_ask(struct collision_sensor *sensor, unsigned int elapsed, unsigned int time)	thunk	
+engine_usable_resolve	0x2f8510	ECX:usable_receiver ESI:world	void engine_usable_resolve(struct usable_object *usable, struct core_world *world)	thunk	
+engine_statistics_trap_hit	survarium::base_game_statistics_handler+0x28	ECX:handler ESP+4:time ESP+8:place ESP+12:kit ESP+16:victim	void engine_statistics_trap_hit(struct base_game_statistics_handler *handler, unsigned int time, unsigned int place, unsigned int kit, unsigned int of)	virtual	

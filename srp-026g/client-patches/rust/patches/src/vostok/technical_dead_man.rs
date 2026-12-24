@@ -7,9 +7,12 @@
 //! the pin goes out of one of the player's smokes (`grenades`), then the grenade's own throw (vtable +18h)
 //! from the body's feet with no speed. From then on it is an ordinary thrown grenade (saved,
 //! exploding at its tick, in a late join and a rollback as any).
+use engine_math::GameTime;
 use technical_skills::dead_mans_switch::{DROP_HEIGHT, INPUT, ProfileInput, Tick, on_grid, wire_tick};
 
 use super::context::Context;
+use super::grenades::Set;
+use super::hook::Thread;
 use super::world::{floats, read};
 use crate::raw;
 
@@ -215,7 +218,7 @@ pub fn place_tick(ctx: &Context<'_>) -> Option<Played> {
         };
         let tick = Tick { now, length: read(core.tick_ms()) };
         Some(match ready(player, core, tick) {
-            Ok(smoke) if drop_smoke(player, smoke, now) => Played::Dropped { place, now },
+            Ok(smoke) if drop_smoke(ctx.thread(), player, smoke, now) => Played::Dropped { place, now },
             Ok(_) => Played::Refused { place, now, why: Refusal::NoSmoke },
             Err(why) => Played::Refused { place, now, why },
         })

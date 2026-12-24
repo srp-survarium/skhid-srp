@@ -9546,3 +9546,20 @@ va	name	location	role	basis
 0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	stack+8	the time	observed
 0x00248720	survarium::grenade<survarium::grenade_core>::explode	ECX	the grenade	observed
 0x00248720	survarium::grenade<survarium::grenade_core>::explode	stack+4	elapsed: the tick's ms	observed
+0x003056d0	survarium::booby_trap_core::explode	ECX	the trap	observed
+0x003056d0	survarium::booby_trap_core::explode	stack+4	the time	observed
+0x00248160	survarium::booby_trap::explode	ECX	the trap	observed
+0x00248160	survarium::booby_trap::explode	stack+4	the time	observed
+0x00356cc0	vostok::physics::bt_static_rigid_body::set_transform	ECX	the body	observed
+0x00356cc0	vostok::physics::bt_static_rigid_body::set_transform	stack+4	the transform (&float4x4)	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	ECX	the handler	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+4	the time	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+8	the place of the trap's owner	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+12	their kit	observed
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	stack+16	the victim's place	observed
+0x00304e80	survarium::booby_trap_core::insert	EAX	the trap	observed
+0x00304e80	survarium::booby_trap_core::insert	EDI	the player who lays it	observed
+0x00304e80	survarium::booby_trap_core::insert	stack+4	the transform (&float4x4)	observed
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	EDI	the transform to write	observed
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	stack+4	the set	observed
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	stack+8	the ground's material id to write (u16)	observed

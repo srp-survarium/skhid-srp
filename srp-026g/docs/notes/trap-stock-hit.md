@@ -23,12 +23,11 @@
   the trap's slot +40h (remove and blast) when its byte +220h is set (its writer not traced). A
   weapon's melee is a bullet of `melee/data`, `damage_type blunt`: it reached the hit and was
   dropped at the type test.
-- **The change** (exe patch 151, Rust `trap_stock_hit`): a lohook at the hit's entry
-  (`trap.hit`, 0x305540). A blunt hit leaves by the exit where the trap's own type goes on
-  (0x305552); every other hit runs the game's test as before. Nothing but a melee bullet is blunt
-  there (a fall is dealt to its player, not through a bullet).
+- **The change** (exe patch 151; the whole hit is Rust since patch 499, `vostok/trap.rs`): a blunt
+  hit disarms a trap as its set's own type does; every other hit does nothing, as before. Nothing
+  but a melee bullet is blunt there (a fall is dealt to its player, not through a bullet).
 - **Simulation:** every client runs every bullet: a `next` row.
-- **Checked:** `check_trap_stock_hit_026g.py` (Unicorn: the hit from its entry on a made-up trap, in
-  the original and the patched exe); `cargo test`, Clippy.
+- **Checked:** `check_traps_026g.py`: hits of every kind on traps of every state, where a blunt one
+  is to do what the original does for the set's own type.
 - **Played** (the owner, 2026-11-15, revision 61 test builds): with the stock hit shape a stock hit
   disarms the trap, only dead centre; with the wider shape: "good".

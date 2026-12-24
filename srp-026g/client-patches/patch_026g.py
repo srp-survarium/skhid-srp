@@ -649,6 +649,10 @@ Patches:
   kills and deaths (patch 507, match_rules), the batteries two teams carry
   (patch 508, batteries) and who is told of them (patch 509, called by the
   two), the same bytes saved and loaded;
+- what a player throws and lays (part 2l): grenades (patch 498, the Rust patch
+  grenades: 0x303830 to 0x30429F, 0x309EB0 to 0x30A580) and booby traps
+  (patch 499, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
+  bytes saved and loaded;
 - the game's code that Rust took the place of, and what only that code
   called, is int3 (gone_026g.tsv, gone_026g.py): 522 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,

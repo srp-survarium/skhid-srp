@@ -1,0 +1,88 @@
+# Patch 499: booby traps are Rust (traps.rs over crates/game-core). Part 2l of docs/PLAN-RUST-ENGINE.md.
+name = "traps"
+patch = 499
+
+[[hook]]
+site = "traps.ticks"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "traps.entered"
+handler = "on_entered"
+replaces = true
+
+[[hook]]
+site = "traps.laid"
+handler = "on_laid"
+replaces = true
+
+[[hook]]
+site = "traps.use"
+handler = "on_use"
+replaces = true
+
+[[hook]]
+site = "traps.use_info"
+handler = "on_use_info"
+replaces = true
+
+[[hook]]
+site = "traps.can_use"
+handler = "on_can_use"
+replaces = true
+
+[[hook]]
+site = "traps.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "traps.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "traps.resolve"
+handler = "on_resolve"
+replaces = true
+
+[[hook]]
+site = "traps.hit"
+handler = "on_hit"
+replaces = true
+
+[[hook]]
+site = "traps.struck"
+handler = "on_struck"
+replaces = true
+
+[[hook]]
+site = "traps.clear"
+handler = "on_clear"
+replaces = true
+
+[[hook]]
+site = "traps.explode"
+handler = "on_explode"
+replaces = true
+
+[[hook]]
+site = "traps.press"
+handler = "on_press"
+replaces = true
+
+[[hook]]
+site = "traps.world"
+handler = "on_world"
+replaces = true
+
+[[hook]]
+site = "traps.clear_set"
+handler = "on_clear_set"
+replaces = true
+
+[[hook]]
+site = "traps.spot"
+handler = "on_spot"
+replaces = true

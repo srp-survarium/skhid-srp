@@ -3989,3 +3989,11 @@ va	name	source	ret_cleanup	result
 0x00303b60	survarium::grenade_core::explode	manual	4	
 0x00303b20	survarium::grenade_core::active_tick	manual	8	
 0x002484a0	survarium::grenade<survarium::grenade_core>::reset_pin	manual	0	
+0x003056d0	survarium::booby_trap_core::explode	manual	4	
+0x00248160	survarium::booby_trap::explode	manual	4	
+0x00356cc0	vostok::physics::bt_static_rigid_body::set_transform	manual	4	
+0x0026db20	survarium::base_game_statistics_handler::on_trap_hit	manual	16	
+0x003055b0	survarium::booby_trap_core::inventory_item_clear	manual	0	
+0x00248130	survarium::booby_trap::insert	manual	12	
+0x00304e80	survarium::booby_trap_core::insert	manual	4	
+0x003063e0	survarium::booby_trap_set_core::get_visible_place_transform	manual	8	AL = one can stand there; EDI the place written, also when not

@@ -34,27 +34,8 @@ site = "technical.resupply_time"
 handler = "on_resupply_time"
 order = 0
 
-# Sapper: the disarming's time.
-[[hook]]
-site = "technical.defuse_time"
-handler = "on_defuse_time"
-
-# Rearm: a shot trap of a skilled owner reopens after 20 s.
-[[hook]]
-site = "technical.trap_shot"
-handler = "on_trap_shot"
-
-[[hook]]
-site = "technical.trap_reopen"
-handler = "on_trap_reopen"
-
 # Scavenger: after the ragdoll's death (order 1).
 [[hook]]
 site = "player.killed_event"
 handler = "on_killed"
 order = 2
-
-# Trophy Trap: a disarmed own or enemy trap goes into the disarmer's trap pocket if it has room.
-[[hook]]
-site = "technical.trap_defused"
-handler = "on_trap_defused"

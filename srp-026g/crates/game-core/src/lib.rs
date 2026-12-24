@@ -23,7 +23,7 @@
 //! - [`kills`]: whose kill a death is;
 //! - [`respawn`]: when and where a player comes back;
 //! - [`tickets`]: Team Deathmatch;
-//! - [`grenade`]: a grenade from its pin to its blast;
+//! - [`grenade`]: a grenade from its pin to its blast, [`trap`]: a booby trap from its laying to its end;
 //! - [`batteries`]: the batteries two teams carry to their containers;
 //! - [`deliveries`]: who brought a battery to its container;
 //! - [`time_limit`]: when a match begins and ends;
@@ -63,6 +63,7 @@ pub mod stamina;
 pub mod statistics;
 pub mod tickets;
 pub mod time_limit;
+pub mod trap;
 pub mod walk;
 
 /// Between nothing and the most. What is no number is the most.

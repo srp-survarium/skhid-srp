@@ -49,6 +49,10 @@ NOT_CALLED = {
     0xA1542C: "a part of loading", 0xA170E8: "anything",
     # a grenade and its set without looks: the only cooks of theirs that the game registers make its own classes (0x1F6DB4)
     0xA13FB8: "grenade_core", 0xA14824: "grenade_set_core", 0xA11644: "grenade_core_cook",
+    # a trap and its set without looks: as well
+    0xA141A4: "booby_trap_core", 0xA141EC: "booby_trap_core's collision_geometry_subscriber",
+    0xA14244: "booby_trap_core's usable_object", 0xA14298: "booby_trap_core's serializable",
+    0xA142A8: "booby_trap_core's hit_inflictor", 0xA142C8: "booby_trap_core_cook", 0xA14414: "booby_trap_set_core",
 }
 #: and the tables of what a gun does, of which Rust does all but the clips and how one is destroyed (gun_states.rs)
 SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)

@@ -197,11 +197,13 @@ OWN_CHECKS = {
     (0x321C50, 181): "bullets.load: as bullets.save; an ordinal past the loading gun's ammo is none, and a record whose shooter has "
                    "no gun in its slot is passed over (neither in a world whose guns match); check_weapon_pickup_026g.py "
                    "`bullet_record`",
-    (0x303DF8, 5): "smoke.save_state (patch 180, Toxic Smoke): grenade_core::serialize's current_state bit 3 when "
-                   "the grenade keeps a toxic cloud (the objects section, no decoder); check_technical_smoke_026g.py "
-                   "(serialize, then the load: the same cloud, the reader at its end)",
-    (0x303E40, 7): "smoke.save_cloud: the cloud's 16 bytes after the thrown fields, as smoke.save_state",
-    (0x30406C, 7): "smoke.load_cloud: as smoke.save_state (a world without the bit clears the grenade's cloud)",
+    (0x303DA0, 6): "grenades.save (patch 498): the original's fields in its order (check_grenades_026g.py), with patch 180's "
+                   "toxic cloud after a thrown one's: current_state bit 3 and 16 bytes (the objects section, no decoder); "
+                   "check_technical_smoke_026g.py (saved, then loaded: the same cloud, the reader at its end)",
+    (0x303F80, 6): "grenades.load: as grenades.save (a world without the bit clears the grenade's cloud)",
+    (0x3052E0, 6): "traps.save (patch 499): the original's fields in its order; check_traps_026g.py compares the bytes both "
+                   "exes write",
+    (0x3053C0, 6): "traps.load: as traps.save, every byte read and what it leaves in the game",
     (0x33E790, 6): "oxygen_tank.save (patch 501): the original's fields in its order (check_carried_026g.py), then "
                    "patch 180's Oxygen Rush: the boost's u32 and the use's u16, always written (srp-validate's "
                    "OxygenTank reads them); check_technical_skills_026g.py saves and loads them",

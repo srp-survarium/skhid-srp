@@ -480,104 +480,6 @@ pub fn resupply_time(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, skills.crate_ms(elapsed));
 }
 
-/// Sapper (411) at the defuse's time (`technical.defuse_time`): EAX, the disarming's ms, as the
-/// disarmer's rank shortens it ([`Skills::disarm_ms`]); the hud's bar divides by the same.
-pub fn defuse_time(ctx: &mut Context<'_>) {
-    use raw::site::technical_defuse_time as site;
-    // SAFETY: use_execute's live user data and its player, the disarmer.
-    let skills = unsafe {
-        let Some(player) = site::user(ctx).and_then(|user| user.player()) else { return };
-        skills(player)
-    };
-    let ms = ctx.reg(Reg::Eax);
-    ctx.set_reg(Reg::Eax, skills.disarm_ms(ms));
-}
-
-/// A trap as Rearm reads it: its kind and its phase, from its saved fields, read once.
-enum TrapPhase {
-    /// An explosive trap: the native delayed action is its explosion.
-    Explosive,
-    /// A plain trap, disarmed (by hand or by a shot).
-    Disarmed,
-    /// A plain trap in another state.
-    Other,
-}
-
-/// The phase of a live `trap`.
-///
-/// # Safety
-/// `trap` is a hook's live trap.
-unsafe fn trap_phase(trap: raw::BoobyTrapCore) -> TrapPhase {
-    // SAFETY: the trap's own fields.
-    unsafe {
-        match (read(trap.explosive()) != 0, read(trap.state())) {
-            (true, _) => TrapPhase::Explosive,
-            (false, 3) => TrapPhase::Disarmed,
-            (false, _) => TrapPhase::Other,
-        }
-    }
-}
-
-/// The player whose pocket a trap is of.
-///
-/// # Safety
-/// `trap` is a hook's live trap; its set is its owner's pocket item.
-unsafe fn trap_owner(trap: raw::BoobyTrapCore) -> Option<raw::Player> {
-    unsafe { Some(trap.set()?.item().inventory()?.holder()?.player()) }
-}
-
-/// A trap's state words (`booby_trap_core::switch_to_state`'s states).
-const DISARMED: u32 = 3;
-const ARMED: u32 = 1;
-/// `m_action_time_in_ms`'s "never".
-const NEVER: u32 = u32::MAX;
-
-/// Rearm (433) where a bullet springs a trap (`technical.trap_shot`): a plain trap whose owner has
-/// the skill is disarmed as natively, but stays (no expiry) and keeps its reopening time in its
-/// saved action time. True when the hook did the hit (the site's `shot` exit).
-pub fn trap_shot(ctx: &Context<'_>) -> bool {
-    use raw::site::technical_trap_shot as site;
-    // SAFETY: hit's live trap, its owner's pocket and player; the frame's first argument.
-    unsafe {
-        let (Some(trap), Some(frame)) = (site::trap(ctx), site::frame(ctx)) else { return false };
-        if matches!(trap_phase(trap), TrapPhase::Explosive) {
-            return false;
-        }
-        let Some(delay) = trap_owner(trap).and_then(|owner| skills(owner).rearm_ms()) else { return false };
-        raw::engine_trap_switch_state(Some(trap), DISARMED);
-        if matches!(trap_phase(trap), TrapPhase::Disarmed) {
-            *trap.state_timer() = 0;
-            *trap.action_time() = read(frame.now()).wrapping_add(delay);
-        }
-        true
-    }
-}
-
-/// Rearm's reopening, where a trap's action time is reached (`technical.trap_reopen`): a plain
-/// trap never runs the native delayed action (only an explosive one sets an action time
-/// natively); a disarmed one is armed again, its sensor, use and hittable back. True when the hook
-/// took the trap (the site's `reopened` exit).
-pub fn trap_reopen(ctx: &Context<'_>) -> bool {
-    use raw::site::technical_trap_reopen as site;
-    // SAFETY: tick's live trap; the two engine calls are the trap's own, as insert makes them.
-    unsafe {
-        let Some(trap) = site::trap(ctx) else { return false };
-        match trap_phase(trap) {
-            TrapPhase::Explosive => false,
-            TrapPhase::Disarmed => {
-                *trap.action_time() = NEVER;
-                raw::engine_trap_switch_state(Some(trap), ARMED);
-                raw::engine_trap_insert_collision(Some(trap));
-                true
-            }
-            TrapPhase::Other => {
-                *trap.action_time() = NEVER;
-                true
-            }
-        }
-    }
-}
-
 /// `item` as a grenade stack, none for another item (a trap set answers no grenade set).
 ///
 /// # Safety
@@ -694,55 +596,31 @@ unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
     }
 }
 
-/// A trap stack's trap objects (one a unit of the kit slot's count).
+/// Trophy Trap (423): a disarmer with the skill gets the trap they disarmed into their own set, if it has room (its spare, or
+/// a unit it laid): their own trap or an enemy's, never an ally's. Whether they did: the trap is gone from the map then. One
+/// that goes off as it is disarmed is nobody's.
 ///
 /// # Safety
-/// `set` is a live trap stack.
-unsafe fn trap_objects(set: raw::BoobyTrapSet) -> u16 {
-    // SAFETY: the stack's own vector words.
-    let bytes = unsafe { read(set.traps_end()).wrapping_sub(read(set.traps())) };
-    u16::try_from(bytes / 4).unwrap_or(0)
-}
-
-/// Trophy Trap (423) at a finished defuse (`technical.trap_defused`): a disarmer with the skill gets
-/// one trap into its own trap stack, if it has room (its spare, or a unit it placed), from its own
-/// trap or an enemy's, never an ally's; the trap goes off the map at once, as one whose set has no
-/// disarmed life (defuse_completed's own remove). The site is after defuse_completed: a trap that
-/// goes off at the defuse (the owner's modifier 46) never reaches it.
-pub fn trophy_trap(ctx: &Context<'_>) {
-    use raw::site::technical_trap_defused as site;
-    // SAFETY: use_execute's live user data and disarmer, the trap and its set, the set's inventory
-    // and owner; the disarmer's inventory and its items.
+/// Both are live, and their inventories.
+pub(super) unsafe fn takes_trophy(thread: &Thread, disarmer: raw::Player, owner: raw::Player) -> bool {
+    // SAFETY: the caller's; an inventory's items are live.
     unsafe {
-        let (Some(user), Some(set), Some(usable)) = (site::user(ctx), site::set(ctx), site::usable(ctx)) else {
-            return;
-        };
-        let Some(disarmer) = user.player() else { return };
-        if !skills(disarmer).trophy_trap() {
-            return;
+        let [taker, layer] = [disarmer, owner].map(|player| super::medical::Player::new(thread, player));
+        if !skills(disarmer).trophy_trap() || disarmer != owner && taker.ally(layer) {
+            return false;
         }
-        let Some(owner) = set.item().inventory().and_then(|inventory| inventory.holder()).map(|holder| holder.player())
-        else {
-            return;
-        };
-        let (disarmer_view, owner_view) =
-            (super::medical::Player::new(ctx.thread(), disarmer), super::medical::Player::new(ctx.thread(), owner));
-        if disarmer != owner && disarmer_view.ally(owner_view) {
-            return;
-        }
-        let Some(inventory) = disarmer.inventory() else { return };
+        let Some(inventory) = disarmer.inventory() else { return false };
         let first = inventory.slots();
         let count = inventory.slots_end().index_from(first).unwrap_or(0);
-        let Some(own) = (0..count).find_map(|slot| first.at(slot).item().and_then(|item| trap_set(item))) else { return };
+        let Some(own) = (0..count).find_map(|slot| first.at(slot).item().and_then(|item| trap_set(item))) else {
+            return false;
+        };
         let amount = read(own.amount());
-        if amount < trap_objects(own) {
-            *own.amount() = amount + 1;
-            *inventory.weight_dirty() = 1;
-            // As defuse_completed's own remove: no state timer left, which would remove the object
-            // again once a placing took it.
-            let trap = usable.trap();
-            *trap.state_timer() = 0;
-            raw::engine_trap_remove(Some(trap));
+        let room = own.traps().and_then(|first| own.traps_end()?.index_from(first)).unwrap_or(0);
+        let gets = usize::from(amount) < room;
+        if gets {
+            inventory::set_count(own.item(), amount + 1);
         }
+        gets
     }
 }

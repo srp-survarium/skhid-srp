@@ -158,7 +158,6 @@ pub mod offscreen_sounds;
 pub mod technical_smoke;
 
 pub mod hand_kill;
-pub mod trap_stock_hit;
 pub mod forest_glow;
 pub mod artefact_sense;
 
@@ -394,6 +393,7 @@ pub mod bullet_flight;
 pub mod bullet_manager;
 pub mod medkit;
 pub mod grenades;
+pub mod traps;
 pub mod oxygen_tank;
 pub mod artefact_base;
 pub mod artefact_container;

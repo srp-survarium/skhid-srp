@@ -15,6 +15,7 @@ use crate::raw::{self, image, site};
 use crate::vostok::context::Context;
 use crate::vostok::drug::AppliedHit;
 use crate::vostok::effect::OwnedEffect;
+use crate::vostok::grenades::Set;
 use crate::vostok::hook::Thread;
 use crate::vostok::inventory::KitSlots;
 use crate::vostok::melee::DealingHit;

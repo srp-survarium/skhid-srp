@@ -270,18 +270,17 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   bullet of the trap's `defuse_by_hit` type, "ranged", calls the same `defuse_completed` 0x3050C0).
   The look follows the state byte (four models; a new state value would read past them).
 - Sapper: `use_execute` 0x304F30 floors the set's defuse_time (4 s since 2026-11-22, the owner: "make traps defussal 20% faster for everyone"; 5 s before) to ms each tick of a use; after
-  it (0x304F92, `technical.defuse_time`) the ms become ms x 20 / (20 + 3 x rank) for the disarmer
+  it (Rust since patch 499, `vostok/trap.rs`) the ms become ms x 20 / (20 + 3 x rank) for the disarmer
   (`Skills::disarm_ms`: 3478/3076/2758 ms of 4000), whole numbers. The hud's bar divides by the same.
-- Rearm: where a bullet springs a trap (0x305552, after the hit-type check; `technical.trap_shot`) a
+- Rearm: where a bullet springs a trap (after the hit-type check; Rust since patch 499, `shot`) a
   plain (not explosive) trap whose owner has the skill is disarmed as natively, then stays (state
   timer 0) and keeps its reopening time, the bullet's ms + 30 s (rank 2: 20 s), in its saved `m_action_time_in_ms`
   (+260h), which a plain trap never sets natively. Where the trap's tick reaches its action time
-  (0x304DCF, `technical.trap_reopen`) a plain trap never runs the native delayed action (only an
+  (`tick`) a plain trap never runs the native delayed action (only an
   explosive one sets an action time natively); a disarmed one is armed again
-  (`switch_to_state(1)` 0x305210 and `insert_collision` 0x304E20, as insert makes them). No new
+  (`rearm`: as one that is laid). No new
   bytes: deserialize handles 3 -> 1 natively, srp-validate only parses.
-- A gun-stock hit (patch 151, `trap.hit` at the function's entry) disarms a trap by going on at
-  0x305552, this site: a stock hit is a shot to Rearm, and the trap opens again after its time (my
+- A gun-stock hit (patch 151) disarms a trap as a bullet does: a stock hit is a shot to Rearm, and the trap opens again after its time (my
   pick: one rule for every way a hit disarms it).
 - Trophy Trap (2026-11-22, the owner: "it only gives slot, not pocket depth", "only if you don't
   have traps equipped", "without having some at the beginning"): a kit with no traps gets an empty
@@ -290,12 +289,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   in the kit's first free pocket of those its layout opens (`Account::open_pockets`). The game
   fills a pocket at the kit's load (`inventory::setup_from_profile` 0x2FCB70: min(count, the item's
   stock)) and at a refill (`stack_item::resupply_from_profile_slot` 0x2FFCE0) only from that stock,
-  so the slot starts and stays empty. A finished defuse (after its defuse_completed, 0x305025,
-  `technical.trap_defused`; a trap that goes off at the defuse, the owner's modifier 46, goes
-  elsewhere) by a skilled player, of its own trap or an enemy's (never an ally's), puts one unit
+  so the slot starts and stays empty. A finished defuse (Rust since patch 499, `disarm`; a trap that goes off at the defuse, the
+  owner's modifier 46, is nobody's) by a skilled player, of its own trap or an enemy's (never an ally's), puts one unit
   into the disarmer's trap stack if it has room (a placed unit, or the empty slot), and the trap
-  leaves the map at once ("it also disappears immediately"): its state timer 0 and `remove`
-  0x304F00, as defuse_completed does for a set with no disarmed life. The object is free again
+  leaves the map at once ("it also disappears immediately"), as one of a set with no disarmed life. The object is free again
   (`try_to_place_trap` 0x305EA0 takes an unplaced object first). After the match the slot counts
   as traps left (`autobuy::used`: owned less left), so it never charges a trap; an unplaced
   trophy is never an item made. (Before: a hidden spare unit on the trap pocket, which the kit's
@@ -479,7 +476,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     a thrower with the skill keeps {explode time, centre +1C0h}. Any other blast of the object
     clears it. The cloud lasts until the same object goes off again, as the stock particle does.
   - The cloud is saved after the thrown fields: `current_state` bit 3 (native deserialize ignores
-    it) and 16 bytes (`smoke.save_state` 0x303DF8, `save_cloud` 0x303E40, `load_cloud` 0x30406C);
+    it) and 16 bytes (Rust since patch 498: `vostok/grenades.rs`, `save` and `load`);
     srp-validate's `GrenadeCore::cloud()` parses it. Every kit's grenade objects are always in the
     objects section, so a kit switch at a respawn cannot drop a cloud.
   - At each player's tick (`player_tick::on_tick`) a living player whose eyes (feet + 1.6 m)
