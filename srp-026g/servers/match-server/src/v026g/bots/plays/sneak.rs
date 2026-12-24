@@ -764,7 +764,7 @@ mod tests {
         // The drive's no-way mark at the point it searched shuts the play's goal (it did not with the via 1.31 m over it).
         let now = s.view.clock;
         let marked = [(via, now + 5_000)];
-        assert!(goals::goal_shut(&intent, &s.view.places[0], &marked, now));
+        assert!(goals::goal_shut(&intent, &s.view.places[0], s.view.objective(), &marked, now));
         let raw = Intent {
             go: Go::To {
                 at: Vec3::new(via.x, deck, via.z),
@@ -773,7 +773,7 @@ mod tests {
             ..intent
         };
         assert!(
-            !goals::goal_shut(&raw, &s.view.places[0], &marked, now),
+            !goals::goal_shut(&raw, &s.view.places[0], s.view.objective(), &marked, now),
             "the old via, over the mark"
         );
         // The step's line names the via the drive searched.

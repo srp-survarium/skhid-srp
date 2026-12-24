@@ -28,6 +28,7 @@ use mapdata::Vec3;
 
 use super::{Ctx, Go, Intent, Look, PlayKind, roam};
 use crate::v026g::bots::view::Place;
+use crate::v026g::bots::objective::ObjectiveMap;
 use crate::v026g::bots::path;
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::view::{PlaceView, still_eye};
@@ -126,7 +127,7 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
         Go::Stay => cx.me.feet,
     };
     let exempt = !keeps_apart(kind)
-        || cx.me.carrying().is_some()
+        || cx.view.objective().walk_is_objective(cx.me)
         || cx.now.saturating_sub(cx.me.spawned) < SETTLE_MS
         || intent.objective
         || intent.straight
@@ -780,8 +781,8 @@ pub(super) fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
 ///
 /// The proof is held at the point the drive searched; a goal the drive moves first (off a lip, onto the floor under it) is
 /// matched only when the play drew it where the drive takes it ([`drive_goal`]).
-pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
-    me.carrying().is_none()
+pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, objective: ObjectiveMap, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
+    !objective.walk_is_objective(me)
         && matches!(intent.go, Go::To { at, within_m }
         if me.feet.distance_xz(at) > within_m
             && no_way_near(no_way_to, at, now))
@@ -903,11 +904,11 @@ mod tests {
             ..Intent::stay()
         };
         assert!(
-            !goal_shut(&goal(drawn), &me, &proved, now),
+            !goal_shut(&goal(drawn), &me, s.view.objective(), &proved, now),
             "the drawn point: never left"
         );
         assert!(
-            goal_shut(&goal(searched), &me, &proved, now),
+            goal_shut(&goal(searched), &me, s.view.objective(), &proved, now),
             "the searched point: left"
         );
         // No floor near it: no goal.

@@ -2,7 +2,7 @@
 //!
 //! Cross-cutting bot code (the commander, the reflexes, the plays that are
 //! not a mode's own) asks what the objective is, never which mode it is nor
-//! whether a body `carrying` something:
+//! what a body has in its hands:
 //!
 //! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items, tickets or points),
 //!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
@@ -12,7 +12,8 @@
 //! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
 //!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
 //!   [`ObjectiveMap::escorted`]
-//!   (each the battery carrier today; its hands are its own business and stay `carrying`),
+//!   (each the battery carrier today; its hands and legs are its own business, `body::Carried`'s),
+//!   [`ObjectiveMap::free_for_a_job`] and [`ObjectiveMap::walk_is_objective`] (Arms Race's last rung too),
 //!   [`ObjectiveMap::wins_by_strike`] (of any body the bot sees: Arms Race's last rung),
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
 //!   knowledge holds, seen or told, never the tracker's truth).
@@ -37,6 +38,7 @@ use mapdata::{MapData, Vec3};
 use srp_validate::arms_race_rule;
 use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
 
+use super::body::Carried;
 #[cfg(test)]
 use super::know::TeamKnowledge;
 use super::side::Side;
@@ -566,13 +568,13 @@ impl ObjectiveMap {
     /// nobody in Team Deathmatch. Private: the callers ask what it means for them, each its own question below, so a mode
     /// whose scoring act is another answers each apart (a capture is the play's state, not the body's place: a bot
     /// crossing a unit is no carrier, and none of these is true for it; a mode whose act is a play's answers
-    /// `busy_with_objective` from that play too). What its hands cannot do (fire, sprint, use an item) is `carrying` on
-    /// the body. No lone mode has one: whom its rule makes the holder of something keeps it busy
+    /// `busy_with_objective` from that play too). What its hands and legs cannot do (fire, use an item, sprint) is the
+    /// body's own answer (`body::Carried`). No lone mode has one: whom its rule makes the holder of something keeps it busy
     /// ([`Self::busy_with_objective`]), and fights, hides and moves as any body.
     fn carrier(self, body: &PlaceView) -> bool {
-        match self.mode {
-            Mode::Teams(mode) => mode.shape().items.is_some() && body.carrying().is_some(),
-            Mode::Lone(_) => false,
+        match (self.mode, body.carried) {
+            (Mode::Teams(mode), Carried::Battery(_)) => mode.shape().items.is_some(),
+            (Mode::Teams(_), Carried::Nothing) | (Mode::Lone(_), _) => false,
         }
     }
 
@@ -583,6 +585,19 @@ impl ObjectiveMap {
         self.carrier(body)
     }
 
+    /// Whether the body can be sent on a job beside the objective (hold an exit, trade a death, throw first for the others,
+    /// lay a trap, fetch rounds): its hands are free for it, and it does not bring the mode's item home.
+    pub(super) fn free_for_a_job(self, body: &PlaceView) -> bool {
+        !body.carried.hands_full() && !self.carrier(body)
+    }
+
+    /// Whether the body's walk is the objective's own, whatever play it runs: it brings the mode's item home, or goes for the
+    /// strike that wins. Its way is its play's to change: no lane is drawn for it, no claim of a mate moves its goal, and a
+    /// goal with no way found is not taken from it.
+    pub(super) fn walk_is_objective(self, body: &PlaceView) -> bool {
+        self.carrier(body) || self.wins_by_strike(body)
+    }
+
     /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
         match self.mode {
@@ -591,9 +606,9 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether the body keeps its way whatever happens to it: hit from a known bearing it seeks no cover and reloads where
-    /// it stands, it does not rush or push, does not break sight of a weapon that outranges it, and is never calm to stop
-    /// for a trap.
+    /// Whether the body keeps its way whatever happens to it: hit from a known bearing or healing it seeks no cover and reloads where
+    /// it stands, it does not rush or push, does not break sight of a weapon that outranges it, waits for no man at a battery,
+    /// and is never calm to stop for a trap.
     pub(super) fn keeps_way(self, body: &PlaceView) -> bool {
         self.carrier(body)
     }
@@ -615,7 +630,7 @@ impl ObjectiveMap {
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
             Mode::Teams(_) => self.carrier(body),
-            // Not `body.carrying`: Catch the Artifact's carrier has his gun in the hands.
+            // Not `body.carried`: Catch the Artifact's carrier has his gun in the hands.
             Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
         if carrying {
@@ -800,7 +815,7 @@ impl<T> Known<T> {
 /// One team's view of the objective: [`ObjectiveMap`] with that team's
 /// bodies from the match view and what that team knows. The only way a
 /// decision asks about actors, so an enemy actor can only come from the
-/// team's knowledge (rule 6): nothing here reads an enemy's `carrying` off
+/// team's knowledge (rule 6): nothing here reads an enemy's `carried` off
 /// the view.
 #[cfg(test)]
 struct TeamObjectiveView<'a> {
@@ -859,7 +874,6 @@ pub(super) trait AtObjective {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::Theft;
     use crate::v026g::bots::plays::tests::Scenario;
 
@@ -1033,6 +1047,25 @@ mod tests {
         }
     }
 
+    /// Full hands are free for no job in any mode; the walk of a body is the objective's where what it has in its hands is the
+    /// mode's: a battery to bring home, or Arms Race's to strike with.
+    #[test]
+    fn full_hands_are_free_for_no_job_and_walk_for_the_objective_where_the_mode_has_a_battery() {
+        for mode in Mode::ALL {
+            let mut s = Scenario::field(mode);
+            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+            let (objective, free) = (mode.objective(), &s.view.places[0]);
+            let full = PlaceView { carried: Carried::Battery(0), ..free.clone() };
+            assert!(objective.free_for_a_job(free) && !objective.free_for_a_job(&full), "{mode:?}");
+            let has_one = matches!(
+                mode,
+                Mode::Teams(TeamMode::Batteries | TeamMode::TimedBatteries) | Mode::Lone(LoneMode::ArmsRace)
+            );
+            assert!(!objective.walk_is_objective(free), "{mode:?}");
+            assert_eq!(objective.walk_is_objective(&full), has_one, "{mode:?}");
+        }
+    }
+
     /// Every play that has numbers by mode reads each mode's own: the weights apart, the hold times Team Deathmatch's own
     /// (and Research's), the batteries' in both battery modes.
     #[test]
@@ -1156,9 +1189,9 @@ mod tests {
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         s.human(1, 1, Vec3::new(60.0, 0.0, 30.0)).carried = Carried::Battery(3);
         let objective = Mode::Teams(TeamMode::Batteries).objective();
-        // The enemy's `carrying` is in the view, as the tracker infers it; the team's view of the
+        // The enemy's `carried` is in the view, as the tracker infers it; the team's view of the
         // objective does not read it.
-        assert_eq!(s.view.places[1].carrying(), Some(3));
+        assert_eq!(s.view.places[1].carried, Carried::Battery(3));
         assert_eq!(objective.for_team(&s.view, &s.team, Side::FIRST).enemy_actors().count(), 0);
         // The other team's own hauler is its own actor, and not ours.
         assert_eq!(objective.for_team(&s.view, &s.team, Side::SECOND).own_actors().count(), 1);

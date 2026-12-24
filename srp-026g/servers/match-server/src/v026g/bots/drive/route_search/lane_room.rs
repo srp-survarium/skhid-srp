@@ -18,7 +18,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [Fable D fix 1] Only on the intent of the play given last (`Bot::intent_is_current`): never a lane, a hold or a pairing
     // for the play before's goal.
     let lane_set = tuning.spacing.lane_draw.filter(|_| {
-        me.carrying().is_none()
+        !view.objective().walk_is_objective(me)
             && bot.playing.assignment.as_ref().is_none_or(|a| a.kind != plays::PlayKind::Roam)
             && !bot.playing.intent.way_drawn
             && bot.intent_is_current()

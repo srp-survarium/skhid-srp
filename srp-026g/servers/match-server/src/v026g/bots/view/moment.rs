@@ -158,13 +158,6 @@ pub(crate) struct PlaceView {
     pub(crate) colliding_with_player: bool,
 }
 
-impl PlaceView {
-    /// The battery in its hands, by its number.
-    pub(crate) fn carrying(&self) -> Option<usize> {
-        self.carried.battery()
-    }
-}
-
 /// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.
 const CLOSE_FIX_MAX_AGE_MS: u32 = 1_200;
 /// Maximum timestamp skew between two players' world fixes for [`close_fix_contact`], ms.
@@ -411,7 +404,7 @@ impl Standing {
 
     /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
     /// ([`Self::artefact_carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
-    /// a team mode, whose carriers are [`PlaceView::carrying`].
+    /// a team mode, whose carriers are [`PlaceView::carried`]'s.
     pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
         match self {
             Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,

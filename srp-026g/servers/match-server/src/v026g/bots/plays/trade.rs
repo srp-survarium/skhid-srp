@@ -227,7 +227,7 @@ fn strike_commit_spot(cx: &Ctx, target_at: Vec3, anchor: Option<Vec3>, samples: 
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying().is_some() {
+    if !cx.view.objective().free_for_a_job(cx.me) {
         return;
     }
     // Coordinated TDM strike (`tdm.strike`): staging during Gather, lead striker during Commit.

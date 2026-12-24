@@ -116,7 +116,6 @@ pub(super) fn apply_own_trap_checked(
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
             bot.routing.no_ways.hold(goal, time, retry_ms, HoldWhy::OwnTrap);
             let is_objective = objective
-                || me.carrying().is_some()
                 || bot.playing.assignment.as_ref().is_some_and(|a| {
                     matches!(
                         a.kind,

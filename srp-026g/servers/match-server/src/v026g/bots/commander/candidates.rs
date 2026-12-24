@@ -92,7 +92,7 @@ impl CommanderPass<'_> {
                 // are no route the shut-goal tests read).
                 commits.push((bot.place, team::Commit::ZoneWalk));
             } else if cx.view.objective().shaky_slot(me)
-                || goal_shut(&bot.playing.intent, me, bot.routing.no_ways.proven_no_ways(), now)
+                || goal_shut(&bot.playing.intent, me, cx.view.objective(), bot.routing.no_ways.proven_no_ways(), now)
                 || goal.into_iter().chain(target).any(|at| cx.no_way_lately(at))
             {
                 shaky.push(bot.place);

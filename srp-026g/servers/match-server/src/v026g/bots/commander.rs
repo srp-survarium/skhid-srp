@@ -781,7 +781,7 @@ fn pick_eligible_squad_thrower(
         .filter(|b| b.side == side && candidates.contains(&b.place) && Some(b.place) != exclude)
         .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
         .filter_map(|b| {
-            let p = view.place(b.place).filter(|p| p.alive && p.carrying().is_none())?;
+            let p = view.place(b.place).filter(|p| p.alive && view.objective().free_for_a_job(p))?;
             let defender_at = defenders
                 .iter()
                 .copied()
@@ -893,7 +893,7 @@ fn assign_breach_throw_first(
         .iter()
         .flatten()
         .filter(|b| crossers.contains(&Some(b.place)))
-        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && p.carrying().is_none()))
+        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && view.objective().free_for_a_job(p)))
         .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
         .min_by_key(|b| (u8::from(b.reflex.frags_left().is_none()), u8::from(b.reflex.frags_left().is_none_or(|f| f < 2)), b.place))
         .map(|b| b.place)?;

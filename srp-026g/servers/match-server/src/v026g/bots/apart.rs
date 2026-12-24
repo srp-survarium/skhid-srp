@@ -265,12 +265,13 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
     let gap_m = params.gap_m.max(stop_m);
     let cone = params.cone_deg.to_radians().cos();
     let mut give = Give::None;
+    let carries = |body: &PlaceView| view.objective().carries(body);
     for mate in view.team(me.side) {
         if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
             continue;
         }
         // Carriers have priority over non-carrying teammates.
-        if me.carrying().is_some() && mate.carrying().is_none() {
+        if carries(me) && !carries(mate) {
             continue;
         }
         let mate_speed = mate.velocity[0].hypot(mate.velocity[1]);
@@ -294,7 +295,7 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
         let mate_ahead = dx * ux + dz * uz > cone * d;
         let me_ahead = -dx * vx - dz * vz > cone * d;
         let along = vx * ux + vz * uz;
-        let yields_tie = (mate.carrying().is_some() && me.carrying().is_none()) || me.place > mate.place;
+        let yields_tie = (carries(mate) && !carries(me)) || me.place > mate.place;
         let ask = if mate_ahead && along >= 0.0 && (!me_ahead || yields_tie) {
             if d < stop_m {
                 Give::Stop { abreast: false }
@@ -359,9 +360,10 @@ mod tests {
     use super::super::side::Side;
     use super::*;
     use crate::v026g::bots::body::Carried;
+    use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
-        MatchView::for_test(0, places)
+        MatchView { mode: Mode::Teams(TeamMode::Batteries), ..MatchView::for_test(0, places) }
     }
 
     fn at(place: usize, team: u8, x: f32, z: f32) -> PlaceView {

@@ -1,6 +1,6 @@
 use super::super::ctx::DriveTick;
 use super::super::{
-    Bot, Intent, REPLAN_MOVED_M, RouteEnd, Tactics, Tuning, apply_own_trap_checked, crossing, door_route, lane_draw,
+    Bot, Intent, MatchView, REPLAN_MOVED_M, RouteEnd, Tactics, Tuning, apply_own_trap_checked, crossing, door_route, lane_draw,
     stranded_leg, traps,
 };
 
@@ -31,7 +31,7 @@ pub(super) fn within_lane_cap(
 }
 
 /// The answer of its search that went on over several polls: its route is walked, or its no-way may be proven.
-pub(super) fn walk(bot: &mut Bot, tick: DriveTick<'_>, intent: Intent, needs_stand: bool, found: crossing::Found) {
+pub(super) fn walk(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, intent: Intent, needs_stand: bool, found: crossing::Found) {
     let DriveTick { me, tactics, tuning, time } = tick;
     let crossing::Found { goal, route, crossed, was_unshut, trap_links_shut } = found;
     // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
@@ -39,7 +39,8 @@ pub(super) fn walk(bot: &mut Bot, tick: DriveTick<'_>, intent: Intent, needs_sta
     let fallback = bot.features.traps.fallback_pending.take().is_some_and(|g| g.distance_xz(goal) <= REPLAN_MOVED_M);
     let within = fallback.then_some(traps::FALLBACK_REACH_M);
     let checked = traps::own_trap_route_checked(bot, me.feet, route, time, tactics, intent.objective, within);
-    let (route, own_trap_refused) = apply_own_trap_checked(bot, me, tactics, goal, intent.objective, checked, time);
+    let (route, own_trap_refused) =
+        apply_own_trap_checked(bot, me, tactics, goal, intent.objective || view.objective().walk_is_objective(me), checked, time);
     bot.features.crossing.goal = crossed.then_some(goal);
     // Both ends were on floors, from one it may walk on: proven, unless the body's own shut drops are what
     // shut the way (`Stuck::no_way_is_proof`) and the search did not finish on the unshut filter (`was_unshut`).

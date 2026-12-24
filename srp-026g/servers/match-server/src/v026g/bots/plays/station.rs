@@ -172,7 +172,7 @@ fn watch_point(cx: &Ctx, station: Vec3, spot: Vec3) -> Vec3 {
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Station, ..)));
-    if cx.me.carrying().is_some() {
+    if cx.view.objective().carries(cx.me) {
         return;
     }
     // A running wait whose battery came (a message since it began, or no mark left): it looks, covers the take or ends at

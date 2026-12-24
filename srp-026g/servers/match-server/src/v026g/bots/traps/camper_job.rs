@@ -229,7 +229,7 @@ fn sent_bots(
             c.state = CamperTrapState::Trapped;
             return true;
         }
-        let body = view.place(placer).filter(|b| b.alive && b.carrying().is_none());
+        let body = view.place(placer).filter(|b| b.alive && view.objective().free_for_a_job(b));
         let at_point = body.is_some_and(|b| b.feet.distance_xz(c.at) <= j.within_m + t.reach_m + 1.0);
         let there = at_point.then(|| there.unwrap_or(now));
         let waited_ms = there.map_or(0, |there| now.saturating_sub(there));
@@ -552,7 +552,7 @@ pub(crate) fn camper_tick(
             .filter(|b| b.features.traps.habit.may_plan(t).is_ok())
             .filter(|b| b.playing.assignment.as_ref().is_none_or(|a| !urgent(a.kind) && !matches!(a.kind, PlayKind::Flank | PlayKind::Crossfire | PlayKind::Breach)))
             .filter_map(|b| {
-                let body = view.place(b.place).filter(|p| p.alive && p.carrying().is_none() && (!alone || healthy(b, p, t)))?;
+                let body = view.place(b.place).filter(|p| p.alive && view.objective().free_for_a_job(p) && (!alone || healthy(b, p, t)))?;
                 let d = body.feet.distance_xz(c.at);
                 (d <= j.max_walk_m).then_some((b, d))
             })

@@ -1,5 +1,6 @@
 use super::*;
 use crate::v026g::bots::body::Carried;
+use crate::v026g::bots::objective::{Mode, TeamMode};
 
 /// What one bot's search proved no way to, its team leaves for
 /// `TEAM_NO_WAY_KEEP_MS` from the proof (in the owner's match of
@@ -62,21 +63,22 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         fix_feet: None,
         colliding_with_player: false,
     };
+    let objective = Mode::Teams(TeamMode::Batteries).objective();
     // Proved at 10 s.
     let proved = [(goal + Vec3::new(0.5, 0.0, 0.0), 10_000 + NO_WAY_KEEP_MS)];
-    assert!(goal_shut(&intent, &me, &proved, 12_000));
+    assert!(goal_shut(&intent, &me, objective, &proved, 12_000));
     let last = 10_000 + NO_WAY_KEEP_MS - 1;
-    assert!(goal_shut(&intent, &me, &proved, last));
-    assert!(!goal_shut(&intent, &me, &proved, 10_000 + NO_WAY_KEEP_MS));
-    assert!(!goal_shut(&intent, &me, &[], 12_000));
+    assert!(goal_shut(&intent, &me, objective, &proved, last));
+    assert!(!goal_shut(&intent, &me, objective, &proved, 10_000 + NO_WAY_KEEP_MS));
+    assert!(!goal_shut(&intent, &me, objective, &[], 12_000));
     let elsewhere = Intent::to(goal + Vec3::new(REPLAN_MOVED_M + 1.0, 0.0, 0.0), Pace::Walk);
-    assert!(!goal_shut(&elsewhere, &me, &proved, 12_000));
-    assert!(!goal_shut(&Intent::stay(), &me, &proved, 12_000));
+    assert!(!goal_shut(&elsewhere, &me, objective, &proved, 12_000));
+    assert!(!goal_shut(&Intent::stay(), &me, objective, &proved, 12_000));
     me.feet = goal + Vec3::new(0.8, 0.0, 0.0);
-    assert!(!goal_shut(&intent, &me, &proved, 12_000), "within reach");
+    assert!(!goal_shut(&intent, &me, objective, &proved, 12_000), "within reach");
     me.feet = Vec3::new(10.0, 0.0, 10.0);
     me.carried = Carried::Battery(0);
-    assert!(!goal_shut(&intent, &me, &proved, 12_000), "a carrier");
+    assert!(!goal_shut(&intent, &me, objective, &proved, 12_000), "a carrier");
 }
 
 /// A bot whose play's goal it proved no way to leaves the play at its next
