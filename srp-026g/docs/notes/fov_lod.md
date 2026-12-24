@@ -15,7 +15,7 @@ check: `client-patches/check_fov_lod_026g.py`.
   65 and a zoom only narrows it):
   - `static_render_model_instance::select_lod` (0x16EEC0), a static model with
     `lod_switching.type` 1: half the larger NDC extent of its box; below `param2` it is
-    LOD 3, drawn not at all (0x16F46A). 281 static models with LODs are of this type;
+    LOD 3, drawn not at all where the byte below is not 0 (0x16F46A). 281 static models with LODs are of this type;
     20 have a `param2` you can see (0.01 to 0.2 of the screen):
     - Rudnya: church interior details (0.2), the Kamaz box (0.025), the UAZ-452 (0.01);
     - Cologne: the floor-vegetation corners (0.15), the hoist (0.1);
@@ -32,11 +32,14 @@ check: `client-patches/check_fov_lod_026g.py`.
     11 -> 2, 13 -> 6). Only select_lod's correction fixes it (Unicorn, the game's select_lod
     on 81 London placements, 64 800 views: equal to 65 in every one); the screen factor
     plays no part. The pop at 65 (from further away) is London's content, not the FOV.
-  - **LOD 3 "drawn not at all" is doubtful (LIKELY):** `get_surfaces` (0x16F3E6) falls back
-    from a LOD while its surface count is 0, and LOD 3's count (byte +3 of
-    `model_lods_descriptor`) is never written by the cooker (0x124E50..0x125044) in memory
-    dlmalloc does not zero: a model at LOD 3 is usually drawn with LOD 2 or 1. The figures
-    above (281 / 20) are of the base db alone.
+  - **LOD 3 is drawn or not by chance** (read in the exe, 2026-12-24): `get_surfaces`
+    (0x16F3E6) falls back from a LOD while its surface count is 0, and LOD 3's count (byte +3
+    of `model_lods_descriptor`) is never written by the cooker (0x124E50..0x125044), in memory
+    that `mspace_malloc` (0x101330) does not zero. 0, as in memory never used before: drawn as
+    LOD 2 or 1 at every distance. Not 0, as in a freed chunk, whose first 4 bytes are a list
+    pointer: out. It holds for one load of the model. With the distance detail at Maximum
+    `select_lod` always answers 0 and LOD 3 is never reached. The figures above (281 / 20) are
+    of the base db alone.
   - `render_surface_instance::calculate_screen_factor` (0x158D80), every surface: the
     share of the screen times 100. It picks the shader LOD and drops small casters from
     the sun's and spot lights' shadows and from rain occlusion.

@@ -344,6 +344,7 @@ until its simulation passes the same replays.
 | 2026-12-23 | The physics crate stays compiled for size: for speed it was slower (2,350 cycles a call against 2,050, with AVX2 2,300), with the same answers. More speed comes from fewer calls a sweep, in 1b | measured |
 | 2026-12-23 | Patch 401 (hand-written capsule support) deleted: all its callers are behind 1a | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+| 2026-12-24 | Part 6: what a match changes of the still map is a bit a thing of the map, and what flies off a lamp has a fixed row. Only what comes and goes gets an id with a generation | mine, from scene.md |
 
 ## Open decisions
 

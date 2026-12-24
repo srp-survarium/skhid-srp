@@ -53,6 +53,10 @@ pub enum Fault {
     Name(#[from] crate::PathError),
     #[error("`{0}` is named and not there")]
     Unresolved(String),
+    #[error("`{0}` is more than one")]
+    Several(String),
+    #[error("`{0}` belongs to something else already")]
+    Taken(String),
     #[error("a chunk {0} twice")]
     ChunkTwice(u32),
     #[error("no chunk {0}")]

@@ -46,7 +46,8 @@ some meaning still to be read in the exe. L: a part of its own.
 | Fog, weather, wind, grading, bloom | the same object, 77 to 113 keys a map, 113 distinct on the four; `volume_fog` objects | nobody | all | M |
 | Sun | `environment`: `sun_position_azimut`, `sun_angle`, `sun_color`, `sun_intensity`, `sun_size`, `sun_shadow_*` | nobody | all | S |
 | Lamps | client object `light` (0x291720, 0x34F940, 0x1BD7F0) | nobody | all | S |
-| Breakable lamps | our key `srp_lamps`: intact and broken visuals, loose pieces, by index | `ao-bake` (which visuals change); patch code in the game | the pieces' motion, from outside | S |
+| Breakable lamps | our key `srp_lamps`: intact and broken visuals, loose pieces, by index; lights, ambient lights, particles and probes by place | `game-files` `lamps.rs`; `ao-bake` (which visuals change); the patch in the game, whose code defines the table | the pieces' motion, from outside | done |
+| Battery stations | `temporary_render_visuals`, and lights, particles, sounds, wires and moving things with `is_temporary`; a `victory_item_spawn_points` entry names those that are its own | `game-files` `stations.rs` | `temporary_collision_objects`, not the renderer's | done |
 | Probes | client object `environment_probe` (0x28F3B0); cube `<texture>.dds` and `<texture>_diffuse.dds` | nobody. resource-porter `dds_cube.rs` reads the cube's file | all | S |
 | Ambient lights | client object `ambient_light` (0x2907A0, 0x181EB0) | nobody | all | S |
 | Ambient volumes | the pass exists (0x182220, note 5.2). No project of the 66 surveyed has an object of that kind | - | nothing to read | - |
@@ -71,6 +72,30 @@ some meaning still to be read in the exe. L: a part of its own.
   has the same grass. Layer byte +8 turns the tuft to the face's normal, +9 gives the random turn, +0Ch the scale's
   range. The turn's generator runs only for layers that have it, the other two for every tuft; so the layers' order
   matters.
+- **A surface without a material is drawn in one grey.** The cook asks for `nomaterial` where the name is empty (0x124758), no archive
+  has it, and the surface keeps no material ("material not loaded", 0x1253DB). `get_material_effects` (0x158870) then hands out the engine's
+  own: 0.5 in all three targets of the G-buffer, both sides, with a shadow (0x14EA60, 0x1BFD10). The same happens to **every** surface
+  of a model whose `material_settings` has another count of entries than the model has surfaces, or lacks one's name (0x123A74..0x123ACC,
+  "Incompatible model settings"). In the files that players have (patches to 114) 14 of the 4,707 models that the 292 projects place have such a surface:
+
+  | Seen | Model | Projects |
+  |---|---|---|
+  | the hills behind the plant, flat grey | `level/04/terrrain_back`: its settings name `initialshadinggroup` where the surface is `walk_`. The Chemical Plant | 18 |
+  | the plate of a railway switch and the board of a signal | `ported/v011e/props/railroad/railroad_switch_01`, `railroad_traffic_lights_01`. The 0.11 Chemical Plant | 12 |
+  | a part of an empty green lamp | `ported/v021d/props/light/green_lamp_empty`. The 0.21 Chemical Plant | 12 |
+  | a burnt beam, from its second level on | `ported/v021d/level/03/arsenal`. The 0.21 Vostok | 10 |
+  | four piles of logs in the camp fires | `ported/v010b/ported/cs/training_camp/training_camp_002`. Training Camp | 4 |
+  | nothing, 14 to 40 m under the ground | the borders of `level_02` and `level_04`, their 0.21 ports and the 0.11 ones of `level_03` and `level_04` | 93 |
+  | nothing, in no level | `level/01/house_2` and its port, a handrail | 30 |
+
+  The change "Every placed model's surface has a material" (`missing-textures.md`, not released) gives each of them the material its authors meant or the one
+  beside it. It leaves out only models that no project places.
+- **What `is_temporary` marks is not on the map until a battery station needs it.** The project's start passes over such objects (0x285587). When a match of
+  the battery mode is ready, `match_time_vi_spawn_rule` goes through the stations it has drawn and puts in what each names: models as `render_<name>` from
+  `temporary_render_visuals`, and wires, particles, sounds, lights and moving things (0x2669A0). At its end it takes them away (0x2670D0). 45 of the 292 projects have
+  stations, 126 in all. 111 name 3 to 39 things and the project has every one; the other 15, in projects of other modes, name things of which the project has none. 15 models and 12 particles
+  that no station names are never seen. Nothing else was found that puts temporary objects in: the project has a function for all at once (0x285620), and no call of it.
+- **630 of the 28,379 ambient lights are switched off** (`enabled`), and every frame leaves them out (0x1B7210). No event switches one on, so they are not in the scene.
 - **Mesh files have more chunks than the game reads.** Kind 3 is vertices, 4 is indices, and 0x16EA30 asks for these two
   only. Of all 38,464, 4,619 also have 6Eh and 72h, 2,229 6Eh and 71h, 17 6Eh, 16 6Eh to 71h: figures of the port tools' source builds. A reader
   skips them by name, not as "unknown".
@@ -212,7 +237,8 @@ vertex pool held 58 to 92 MiB (`client_patch.md`, the table of patch 164). How m
 ### 3.1 Principles
 
 - **A thing is an index.** `StillId`, `MovableId`, `ModelId`, `MeshId` (the triangles of a surface), `MaterialId`, `TextureId`,
-  `ClassId`, `LampId`, `ProbeId`, `DecalId`, `TuftId`. Each is a newtype of `u16` or `u32`. The largest map
+  `ClassId`, `LightId`, `AmbientLightId`, `ParticlesId`, `ProbeId`, `DecalId`, `TuftId`; `LampId` is a thing that breaks, with light or
+  without, and `PieceId` what flies off it. Only a table gives an id, and only of a row it has, so no event can name a thing that is not there. Each is a newtype of `u16` or `u32`. The largest map
   has 2,271 stills and 2,054 meshes, so `u16` is enough for all but `TuftId`. The builder refuses a map that does not fit, by name.
   There is no id for "one surface of one level of a model": what a draw needs of it is its mesh and its material, and either
   is shared by surfaces of other models.
@@ -258,7 +284,7 @@ Not built yet. The builder counts what a project has of them, by kind, in a list
 | `materials.row` (card) | the numbers of its effect, in the layout of `shaders` | from `materials` | 222 / 258 | | G-buffer, forward, decals |
 | `meshes.texel_density` | `f32`, today 0x1C83B0 at load | 4 | 1,333 / 1,989 | 5 K / 8 K | choice of mips |
 | `textures.place` | archive, offset, size: the host's, as `scene` knows no archive | 16 | 508 / 640 | 8 K / 10 K | streaming only |
-| `lamps` (card) | place, direction, colour, range, cone, shadow | 64 to 96 | 16 / 38 | 4 K at most | lamps, their shadows |
+| `lights` (card) | place, direction, colour, range, cone, shadow | 64 to 96 | 16 / 38 | 4 K at most | lamps, their shadows |
 | `probes` (card) | box or ball, inverse matrix, cube, falloff | 96 | 73 / 166 | 7 K / 16 K | ambient pass, forward |
 | `ambient` (card) | shape, matrix, colour | 80 | 64 / 221 | 5 K / 18 K | ambient pass |
 | `decals` (card) | inverse box matrix, material, priority | 64 | 2 / 270 | 17 K at most | decal pass |
@@ -300,28 +326,54 @@ enum LevelRule {
 
 The numbers are the model's own, or with `default_params` the game's (0x16EF08, table 0xA7A808): 20 / 40 / 240 metres, 0.4 / 0.2 / 0.001 of the
 screen. Of 1,482 sampled still models with the key, 997 use the defaults. A missing third number is 240 metres or 0.001
-(0x124F99..0x124FB3). Past the third number the level is 3: no surfaces by the data, but the game then takes a lower level where
-the count it finds is 0, and that count is never written (`fov_lod.md`, LIKELY): open 3. A level with no surfaces is
-replaced by the next more detailed one (0x16F3E6..0x16F40D).
+(0x124F99..0x124FB3). A distance is held to the first number first (0x16F2E7..0x16F312), a share to the third first (0x16F2AC..0x16F2D2). That matters for
+`level/06/ground_1_3`, whose numbers are 50, 200 and 0.001 m: it has two levels, to 50 and to 200. A level with no surfaces is replaced by the next more
+detailed one (0x16F3E6..0x16F40D).
+
+**Past the third number the game leaves it to chance.** The level is 3 there, and 0x16F3E6 reads its count of surfaces from a byte that
+nobody writes: the cook writes three counts (0x124E50..0x125044) into memory that is not cleared (0xE4F90, 0x101330). Is the byte 0, the
+model is drawn for ever as its last level with surfaces; is it not, the model goes out at that number (0x16F46A). Memory never used before
+is 0; a piece that was used and freed has the top byte of a pointer there. So a model can stay on one player's screen and go out on
+another's, from one load to the next, and never changes during a match. It shows only with "Distance detail" at Normal, which the preset
+Minimal sets, or High: at Maximum, which every other preset and a new profile have, `detail_model` answers level 0 at any distance
+(`graphics-options.md`). Proposed: a model never goes out, and past its second number it stays its last level (section 9).
+A model whose first level names no surface would be drawn with all of its surfaces at any distance (0x16F413..0x16F462). No project places one.
 
 ### 3.3 On an event: `Changing`
 
-| Column | Element | Bytes | Written when | Read by |
-|---|---|---|---|---|
-| `stills.shown` | bit a still | 276 for Vector | a lamp breaks: the intact visual off, the broken one on | culling |
-| `lamps.lit` | bit a lamp | 8 | the same event | lamps |
-| `ambient.lit` | bit an ambient light | 36 at most (288) | the same event, where the glow is an ambient light of its own (`breakable_lamps.md`) | ambient pass |
-| `probes.share` | `f32` a probe | 664 at most (166) | the same event: a lamp's part of its room's probe goes out (`breakable_lamps.md`) | ambient pass |
-| `movables` | dense rows: model, box, `StillId` it came from or none | 32 each | a lamp's loose piece starts, a thing is dropped or picked up, a player joins or dies | culling |
+Built, in `renderer/scene`:
 
-- 752 of Vector's 2,206 visuals belong to breakable lamps (`baked-ao.md` 6.1). They stand still while they are shown, so they stay
-  in `stills`. Only the loose pieces become movables.
+| Column | Element | Bytes for Vector | Written when | Read by |
+|---|---|---|---|---|
+| `broken` | bit a lamp | 24 | a lamp breaks, or is whole again | which pieces are loose |
+| `there.stills` | bit a still | 280 | the same event: the intact visual off, the broken one on; and a station comes into play or goes | culling |
+| `there.lights` | bit a light | 8 | the same | lamps |
+| `there.ambient_lights` | bit an ambient light | 8 | a lamp breaks, where the glow is an ambient light of its own (`breakable_lamps.md`) | ambient pass |
+| `there.particles` | bit an emitter | 8 | a lamp: a torch's flame; a station | particles |
+| `there.moving`, `there.wires` | bit a thing | 0 | a station | moving things, wires |
+| `there.probes` | bit a probe | 16 | a lamp: the room's probe off, its stand-in without the lamp's light on | ambient pass |
+| `pieces` | matrix and box of a loose piece | 72 each, 378 | a lamp: to where it breaks off; then each step of its flight | culling, vertex stage |
+
+Not built, as nothing needs it yet: `movables`, dense rows of model and box, written when a thing is dropped or picked up and when a player joins or dies.
+
+- 752 of Vector's 2,206 visuals belong to its 180 breakable lamps (`baked-ao.md` 6.1). They stand still while they are shown, so they stay
+  in `stills`. A loose piece has its model and its first place there, and is itself never shown as a still.
 - **548 of these 752 are hidden when a match begins:** 170 broken halves and 378 shards. London has 9, the Radar Station 25, Rudnya none. All are
-  in `Map`, which cannot tell them apart yet: `game-files` knows the key `srp_lamps` and does not read its table. Before the first
-  picture of these maps is compared, it must, and `stills.shown` starts from it.
+  in `Map`, and `Changing::at_first` hides them, and so all that waits for a station: 35 models on `level_01/day_3`. So Vector begins with 2,866 surfaces of its 3,414 at level 0, in 800 draws, and 2.09 M triangles.
+- **A piece is not a movable.** The table names every piece, so it has a fixed row and an id of the map; a movable comes and goes, and its id needs
+  a generation. So no event can move a piece that does not exist, and no event allocates.
+- **Proof.** `map-table` reads the project's tables a second time, plainly: for a set of broken lamps and of stations in play it writes down every visual, object and
+  piece that is there, without a state. That is held to `Changing` at first, after each lamp or station alone has changed, after it is back, after all have
+  changed, and after all are back: 17,350 states over the 292 projects, none different. The triangles of what is there are added up from the files and held to the
+  draw list, on the four maps and `level_01/day_3`.
+- **A station is in play when the match says so.** `Changing::at_first` has none; the host sends `Station(StationId, InPlay)` for each that the match has drawn
+  (the rule's bytes +1DCh, by the same number). So a map of the battery mode without a match shows no station, as the game does.
+- **A probe has no share, but a stand-in.** The first draft had an `f32` a probe for the lamp's part of its light. The data does it with two
+  probes at one place, one with the lamp and one without (`breakable_lamps.md`): bits are enough.
+- **A lamp can become whole again.** A match goes back over its last moments when a message comes late (`breakable_lamps.md`), so the event says which it is now, `Lamp(LampId,
+  Condition)`, and not that it broke. A piece's flight is `Piece(PieceId, WorldFromOwn)`. A piece that flies off a whole lamp is an error.
 - The maps' data has no door and no other kind of moving object. A new kind of moving thing is a movable.
-- One event is one enum value (`LampBroken(LampId)`, `Dropped { .. }`, `Taken(MovableId)`), one function applies it. The
-  baked shade and the shadow caches listen to the same event.
+- One event is one enum value, one function applies it. The baked shade and the shadow caches listen to the same event.
 - A `MovableId` is an index with a generation, so an id of a thing that is gone is an error and not another thing.
 
 ### 3.4 Each frame: `Frame<'frame>`
@@ -536,9 +588,18 @@ point at which a comparison says something. Vector first (most placements), Lond
 |---|---|---|
 | 1 | How long the parts of a load take: reading, parsing, upload | a timed run of `prepare` over the four maps on a quiet machine, cold and warm |
 | 2 | Address space wgpu and its driver take in a 32-bit process, on D3D12 and Vulkan | a 32-bit test program that uploads London, `VirtualQuery` before and after |
-| 3 | Whether a still model past its last distance is drawn or not. The data say not; the game's fourth count is memory nobody fills | the count's value in a running game, for the models with a visible third number; then a row in "Differences" |
+| 3 | Whether the owner takes section 9's rows: a model that never goes out, and no grey where a material is missing | the owner |
 | 4 | Most skeletons, movables and particles alive in a match | a counter in the game over some recorded matches |
 | 5 | Where a surface's flags "drawn" and "casts a sun shadow" (record +44h) come from in the data | their writers, from `on_materials_loaded` 0x1242B0 on |
 | 6 | Clouds, sun and moon pictures: how they are drawn | reading the forward sky's callers (note 8 says not read) |
 | 7 | What players' files lack (1.1): 125 projects are no map until the content is released, and a relief that follows the game's stand-in is nobody's picture | the owner's word: release the mended content, and leave the stand-in heights out of it or not |
 | 8 | Whether a mirrored model is inside out in the game (3.2) | one placed in a test map; no map needs it |
+
+## 9. Rows for "Differences"
+
+Proposed, each with its proof above. They go into the plan when the renderer draws its first picture.
+
+| Part | What differs | How much | Why |
+|---|---|---|---|
+| Models past their last distance | never out: drawn as their last level with surfaces | with the distance detail at Normal: of the models placed on `day_4`, those that at least one respawn place is too far from are 157 of Vector's 2,206, 126 of London's 2,104, 42 of `level_01`'s 753, 36 of `level_06`'s 873 and none on the Radar Station. Most are chairs, lamps and bushes. Nothing at Maximum | In the game a byte nobody writes decides (3.2), so players of one match see different worlds. The authors' last level is there to be seen |
+| Surfaces without a material, models whose settings do not fit | the map is refused, with the names of the model and the surface, instead of a flat grey | 12 models in 107 projects of the players' files, six of them where a player sees it (1.1) | The grey is the engine's sign for a fault of the data (1.1). `map-table all` finds it before a release, so no player has to |

@@ -34,8 +34,6 @@ pub enum Object {
     Grass,
     Lamp,
     LightBlocker,
-    /// A model that a mode of play puts up.
-    ModeStill,
     /// A model that plays an animation where it stands.
     Moving,
     Particles,

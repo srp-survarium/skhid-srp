@@ -4,10 +4,14 @@ use game_files::{Path, Variant};
 
 use crate::draws::Draws;
 use crate::geometry::Geometry;
-use crate::ids::{ClassId, Column, MaterialId, MeshId, ModelId, StillId, TextureId};
+use crate::ids::{
+    ClassId, Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId, TextureId,
+};
+use crate::lamps::Lamps;
 use crate::material::Material;
 use crate::space::{WorldBoxes, WorldFromOwn};
 use crate::texture::{Class, Texture};
+use crate::things::{Objects, Thing};
 
 /// The solid surfaces of the models that stand on a map.
 ///
@@ -16,6 +20,9 @@ use crate::texture::{Class, Texture};
 pub struct Map {
     pub(crate) stills: Stills,
     pub(crate) rules: Column<ModelId, LevelRule>,
+    pub(crate) lamps: Lamps,
+    pub(crate) stations: Column<StationId, Box<[Thing]>>,
+    pub(crate) objects: Objects,
     pub(crate) draws: Draws,
     pub(crate) geometry: Geometry,
     pub(crate) materials: Column<MaterialId, Material>,
@@ -24,11 +31,11 @@ pub struct Map {
     pub(crate) names: Names,
 }
 
-/// The placed models: all of the project's `render_visuals`. All columns are of the same ones.
+/// The placed models: all of the project's `render_visuals`, and what its stations show. All columns are of the same
+/// ones.
 ///
-/// Some are not to be seen when a match begins: the broken half of a lamp and the pieces it breaks into. The project says
-/// which in `srp_lamps`, and `game-files` does not read that table yet. Until it does, a picture of all rows shows a
-/// lamp whole and broken in one place.
+/// Not all are seen at one time: a lamp stands here whole, broken and in pieces. [`Changing`](crate::Changing) says which
+/// are.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stills {
     /// Each holds every vertex of its model as [`WorldFromOwn::place`] puts it. The wind is not in it.
@@ -45,6 +52,8 @@ pub struct Names {
     pub meshes: Column<MeshId, Path>,
     pub materials: Column<MaterialId, Path>,
     pub textures: Column<TextureId, Path>,
+    /// Their keys in `srp_lamps`.
+    pub lamps: Column<LampId, String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +72,20 @@ impl Map {
         &self.rules
     }
 
+    pub fn lamps(&self) -> &Lamps {
+        &self.lamps
+    }
+
+    /// What is there only while the station is in play. It can be nothing; no thing is of two.
+    pub fn stations(&self) -> &Column<StationId, Box<[Thing]>> {
+        &self.stations
+    }
+
+    pub fn objects(&self) -> &Objects {
+        &self.objects
+    }
+
+    /// Of all placed models, seen now or not.
     pub fn draws(&self) -> &Draws {
         &self.draws
     }

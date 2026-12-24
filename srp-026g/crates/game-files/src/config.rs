@@ -315,8 +315,16 @@ impl<'bytes> Fields<'bytes> {
         self.need(key, flag)
     }
 
+    pub(crate) fn flag_if_there(&mut self, key: &str) -> Parsed<Option<bool>> {
+        self.find(key, flag)
+    }
+
     pub(crate) fn whole(&mut self, key: &str) -> Parsed<i32> {
         self.need(key, whole)
+    }
+
+    pub(crate) fn whole_if_there(&mut self, key: &str) -> Parsed<Option<i32>> {
+        self.find(key, whole)
     }
 
     pub(crate) fn number(&mut self, key: &str) -> Parsed<f32> {
@@ -391,6 +399,18 @@ impl<'bytes> Fields<'bytes> {
                 })
                 .collect()
         })
+    }
+
+    pub(crate) fn map_if_there<T>(
+        &mut self,
+        key: &str,
+        inside: impl FnMut(Text<'bytes>, Value<'bytes>) -> Parsed<T>,
+    ) -> Parsed<Vec<T>> {
+        if self.has(key) {
+            self.map(key, inside)
+        } else {
+            Ok(Vec::new())
+        }
     }
 
     /// The tables listed under `key`, all of whose keys `inside` has to know.

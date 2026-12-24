@@ -53,6 +53,14 @@ impl WorldFromOwn {
         (world.determinant() != 0.0).then_some(world)
     }
 
+    /// The place whose numbers something else has worked out, as a flying piece's. `None` where it flattens the model or
+    /// is no number.
+    pub fn new(rows: [[f32; 4]; 3]) -> Option<Self> {
+        let world = Self { rows };
+        let whole = rows.as_flattened().iter().all(|number| number.is_finite());
+        (whole && world.determinant() != 0.0).then_some(world)
+    }
+
     pub fn rows(&self) -> &[[f32; 4]; 3] {
         &self.rows
     }

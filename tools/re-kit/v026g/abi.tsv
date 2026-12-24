@@ -396,6 +396,7 @@ va	name	source	ret_cleanup	result
 0x00123db0	vostok::render::render_model_cook::on_subresources_loaded	manual	8	
 0x001242b0	vostok::render::render_model_cook::on_materials_loaded	manual	8	
 0x00124550	vostok::render::render_model_cook::query_materail_effects	manual	8	
+0x001249c0	vostok::render::arrange_surfaces_by_lod	manual	0	the descriptor through the second argument; the caller drops 8 bytes (0x125545)
 0x00125060	vostok::render::render_model_cook::finish_model_creation	manual	8	
 0x001255f0	vostok::render::render_model_cook::delete_resource	manual	4	
 0x00126290	vostok::render::skeleton_model_instance_cook::translate_query	manual	4	
@@ -485,6 +486,7 @@ va	name	source	ret_cleanup	result
 0x0014da30	vostok::render::decal_instance::get_effects	manual	0	EAX: resolved or default effects pointer
 0x0014dde0	vostok::render::decal_instance::render	manual	8	
 0x0014deb0	vostok::render::decal_instance::draw	manual	16	
+0x0014ea60	vostok::render::material::initialize_nomaterial_material	manual	0	the table 0x1E1B7BC: 15 material_effects of 94h bytes, one a vertex type (0 to 14)
 0x0014ef90	vostok::render::scene::particle_engine::create_render_emitter_instance	manual	40	
 0x0014f000	vostok::render::scene::particle_engine::destroy	manual	4	
 0x0014f080	vostok::render::scene::particle_engine::get_scene	manual	8	
@@ -1116,6 +1118,8 @@ va	name	source	ret_cleanup	result
 0x00264f80	survarium::lobby_character::query_decal_textures	manual	4	
 0x00265860	survarium::lobby_character::show_decal_preview	manual	4	
 0x00265980	survarium::lobby_character::update_decal_preview	manual	0	
+0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready [descriptive]	manual	4	void; the core's 0x315450, then for each server_objects.victory_item_spawn_points entry i whose byte this+1DCh+i is set: attached_objects collision_geometries and boxes as render_<name> (found by 0x2F8700, inserted by vtable+0), wire_sets, and attached_c_objects collision_geometries, particles, sounds, lights, skeletons (vtable+20h). A name that the project lacks is passed over (0x266BD3, 0x266F8D)
+0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished [descriptive]	manual	0	void; the core's 0x315A10, then takes away what 0x2669A0 put in, by the same names (vtable+4, vtable+24h)
 0x00267a40	survarium::timelimit_rule::timelimit_rule	manual	4	EAX: this; the vtable 0xA06E8C (RTTI timelimit_rule) stored at 0x267A61 over the core's 0xA06E2C
 0x0026b1b0	survarium::messaging_client::read_important_message	manual	12	
 0x0026cb80	survarium::lobby_menu::on_keyboard_action	manual	12	first, for every key in the lobby, invokes root.has_active_window (0x26CBF9, its name 0xA07404, through 0x511600) on the lobby's movie; LobbyMenu.has_active_window reads stage.focus (the access violation at 0x77200B of 2026-10-22, patch 52); Esc then root.close_active_window (0xA0741C); the answer, read once at 0x26CC06, decides Esc: true calls root.close_active_window (results up, [this+313Ah]: at 0x26CC32, al 0; else 0x26CE32, al 1), false calls 0x1EDBC0 (the game's menu) at 0x26CE56; the Esc key is not handed to the movie; nothing is asked unless the game state is 0 or 4 (0x26CBB6..0x26CBC8: not in a match or its loading)
@@ -1169,6 +1173,8 @@ va	name	source	ret_cleanup	result
 0x00284dc0	survarium::player_profile::copy_body	manual	8	EAX: destination; copies only the 45FCh body, preserving destination inline-vector storage; run under Unicorn (2026-10)
 0x00284ea0	survarium::player_profile::copy_kit	manual	4	
 0x00284f20	survarium::lobby_character::on_player_ready	manual	4	the new player at +D2B8h; +D2C4h (the player query) back to -1 (0x284F86); setup_profile again when +D2C8h was set
+0x00285620	survarium::simple_game_project::insert_temporary [descriptive]	manual	4	void; insert_static's counterpart for what it passes over: temporary collisions (0x318C70), the +1F0h temporary_render_visuals (50h each, +1F4h of them) vtable+0 with +180h, the game objects with +10Ch set (is_temporary) vtable+20h. No call of it was found: match_time_vi_spawn_rule puts them in one by one (0x2669A0)
+0x002856a0	survarium::simple_game_project::remove_temporary [descriptive]	manual	4	void; takes away what 0x285620 puts in: the objects' vtable+24h, the visuals' vtable+4, the collisions through 0x38D700
 0x00287cc0	survarium::lobby_menu::update_inventory_item	manual	8	void: builds the record's item object (0x287E30, as fill_inventory_contents builds each) and calls root.update_inventory_item with it (0x287DFA); ret 8 (0x287E25)
 0x0028de20	survarium::lobby_menu::add_quest	manual	4	
 0x0028e690	survarium::lobby_menu::create_quest_ui_message	manual	12	

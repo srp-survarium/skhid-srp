@@ -31,6 +31,22 @@ impl<Frame> Point<Frame> {
     }
 }
 
+/// A way in the frame `Frame`, of any length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Direction<Frame> {
+    pub xyz: [f32; 3],
+    frame: PhantomData<Frame>,
+}
+
+impl<Frame> Direction<Frame> {
+    pub(crate) fn new(xyz: [f32; 3]) -> Self {
+        Self {
+            xyz,
+            frame: PhantomData,
+        }
+    }
+}
+
 /// Three angles in radians, as the game's `create_rotation` (0x725E0) takes them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Angles(pub [f32; 3]);

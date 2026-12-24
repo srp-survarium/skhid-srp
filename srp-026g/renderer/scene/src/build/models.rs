@@ -8,9 +8,11 @@ use game_files::{Asked, Files, Path, ReadError, Stamp, StillName, Text};
 use super::materials::Materials;
 use crate::draws::{Draws, Kind, Level, Levels};
 use crate::geometry::{Meshes, Taken};
-use crate::ids::{Column, MaterialId, MeshId, ModelId, StillId};
+use crate::ids::{Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId};
+use crate::lamps::Lamps;
 use crate::material::Material;
 use crate::space::OwnBox;
+use crate::things::{Objects, Thing};
 use crate::{Map, MapError, ModelName, Names, Stills, TooMany, Undrawn, Unseen};
 
 /// The models taken so far, and all they are made of.
@@ -150,7 +152,14 @@ impl Models {
         Ok(taken)
     }
 
-    pub fn finish(self, stills: Stills, rows: Vec<(Kind, StillId)>) -> Result<Map, TooMany> {
+    pub fn finish(
+        self,
+        stills: Stills,
+        rows: Vec<(Kind, StillId)>,
+        (lamps, names_of_lamps): (Lamps, Column<LampId, String>),
+        stations: Column<StationId, Box<[Thing]>>,
+        objects: Objects,
+    ) -> Result<Map, TooMany> {
         let geometry = self.meshes.finish()?;
         let materials = self.materials;
         let draws = Draws::sort(rows, |kind| {
@@ -160,6 +169,9 @@ impl Models {
         Ok(Map {
             stills,
             rules: self.models.map(|model| model.rule),
+            lamps,
+            stations,
+            objects,
             draws,
             geometry,
             materials: materials.rows,
@@ -170,6 +182,7 @@ impl Models {
                 meshes: self.mesh_names,
                 materials: materials.names,
                 textures: materials.textures.names,
+                lamps: names_of_lamps,
             },
         })
     }

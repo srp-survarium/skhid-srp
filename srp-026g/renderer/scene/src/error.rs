@@ -35,10 +35,11 @@ pub enum MapError {
     #[error("{material}: a colour whose light is {shares:?}, which is none")]
     NoLight { material: Path, shares: [f32; 3] },
     /// Such a model has no thickness, and its normals no direction.
-    #[error("{project}: render_visuals[{still}], {model}, has a scale of 0")]
+    #[error("{project}: {list}[{number}], {model}, has a scale of 0")]
     Flat {
         project: Path,
-        still: usize,
+        list: &'static str,
+        number: usize,
         model: Path,
     },
 }
