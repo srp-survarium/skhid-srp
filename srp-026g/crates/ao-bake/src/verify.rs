@@ -1,6 +1,7 @@
 //! A model of what the game makes of a project's surface files and of how its pixel program reads them: the
 //! tables and pages as patch 446 fills them (`vostok/baked_surface.rs`), and the read of `baked_ao_resolve.ps`.
-//! It is the check that the three agree: the bake's texels, the files' records and the program's arithmetic.
+//! It is the check that the three agree: the bake's texels, the files' records and the program's arithmetic. And it is what a
+//! bake of the map's own light has of the finished bake it lies over (`shine.rs`, `Shade`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -35,9 +36,12 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// One kind of page: its packed blocks of 4 x 4 texels by page and block coordinates, and what one reads as.
+/// A page's side in blocks of 4 x 4 texels.
+const SIDE: u32 = PAGE / 4;
+
+/// One kind of page: its packed blocks, row by row and page after page, and what one reads as.
 struct Pages<const BLOCK: usize, const PARTS: usize> {
-    blocks: HashMap<(u32, u32, u32), [u8; BLOCK]>,
+    blocks: Vec<[u8; BLOCK]>,
     decode: fn([u8; BLOCK]) -> [[f32; PARTS]; 16],
 }
 
@@ -56,36 +60,46 @@ fn colour(block: [u8; 16]) -> [[f32; 3]; 16] {
 }
 
 impl<const BLOCK: usize, const PARTS: usize> Pages<BLOCK, PARTS> {
-    fn new(decode: fn([u8; BLOCK]) -> [[f32; PARTS]; 16]) -> Self {
+    fn new(pages: u32, decode: fn([u8; BLOCK]) -> [[f32; PARTS]; 16]) -> Self {
         Self {
-            blocks: HashMap::new(),
+            blocks: vec![[0; BLOCK]; (pages * SIDE * SIDE) as usize],
             decode,
         }
     }
 
     /// Puts a packed image of `size` texels at `place`, a page's part after another, as the game does.
-    fn put(&mut self, place: surface::Place, size: [u16; 2], packed: &[u8]) {
+    fn put(&mut self, place: surface::Place, size: [u16; 2], packed: &[u8]) -> Option<()> {
         let across = usize::from(size[0] / 4);
-        for (place, rows, before) in surface::strips(place, size, 32).expect("inside the pages") {
+        let pages = self.blocks.len() as u32 / (SIDE * SIDE);
+        for (place, rows, before) in surface::strips(place, size, pages)? {
             let part = &packed[before as usize / 4 * across * BLOCK..];
             let part = &part[..rows as usize / 4 * across * BLOCK];
-            for (at, bytes) in part.chunks_exact(BLOCK).enumerate() {
-                let key = (
-                    place.page,
-                    place.at[0] / 4 + (at % across) as u32,
-                    place.at[1] / 4 + (at / across) as u32,
-                );
-                self.blocks.insert(key, bytes.try_into().unwrap());
+            let first = Self::at(place.page, place.at[0], place.at[1]);
+            for (row, bytes) in part.chunks_exact(across * BLOCK).enumerate() {
+                let to = &mut self.blocks[first + row * SIDE as usize..][..across];
+                to.as_flattened_mut().copy_from_slice(bytes);
             }
+        }
+        Some(())
+    }
+
+    /// The block a texel is in.
+    fn at(page: u32, x: u32, y: u32) -> usize {
+        ((page * SIDE + y / 4) * SIDE + x / 4) as usize
+    }
+
+    /// What a block's 16 texels read as; one nothing was put in reads 0, as an empty page does.
+    fn texels(&self, block: [u8; BLOCK]) -> [[f32; PARTS]; 16] {
+        if block == [0; BLOCK] {
+            [[0.0; PARTS]; 16]
+        } else {
+            (self.decode)(block)
         }
     }
 
-    /// The texel at whole coordinates; a block nothing was put in reads 0, as an empty page does.
+    /// The texel at whole coordinates.
     fn texel(&self, page: u32, x: u32, y: u32) -> [f32; PARTS] {
-        let block = self.blocks.get(&(page, x / 4, y / 4));
-        block.map_or([0.0; PARTS], |block| {
-            (self.decode)(*block)[(y % 4 * 4 + x % 4) as usize]
-        })
+        self.texels(self.blocks[Self::at(page, x, y)])[(y % 4 * 4 + x % 4) as usize]
     }
 
     /// A bilinear read at texel coordinates (a texel's centre at its index + 0.5), as the sampler's.
@@ -110,10 +124,16 @@ impl<const BLOCK: usize, const PARTS: usize> Pages<BLOCK, PARTS> {
 
 /// What the game holds of a project's surface.
 pub struct Model {
-    spacing: f32,
+    /// The digest of the geometry it was baked of (`scene.rs`, `Scene::digest`).
+    pub geometry: [u8; 16],
+    /// How near a face closes a direction in full, and from how far on it leaves it open, metres.
+    pub distances: [f32; 2],
+    /// The finest lattice's.
+    pub spacing: f32,
     triangles: Vec<u32>,
-    charts: Vec<[u32; 4]>,
-    tiles: Vec<[u32; 4]>,
+    /// The records of its charts and of their tiles, as its tables hold them.
+    pub charts: Vec<[u32; 4]>,
+    pub tiles: Vec<[u32; 4]>,
     fine: Pages<8, 1>,
     blocked: Pages<16, 2>,
     open: Pages<8, 1>,
@@ -145,15 +165,18 @@ impl Model {
             std::fs::read(out.join(format!("baked_ao/{project}.aosurf"))).map_err(Error::Io)?;
         let index = Index::parse(&bytes).map_err(Error::File)?;
         let totals = index.totals();
+        let [fine, coarse] = [index.fine_pages, index.coarse_pages];
         let mut model = Self {
+            geometry: index.geometry,
+            distances: [index.full, index.reach],
             spacing: index.spacing,
             triangles: vec![0; totals.triangles as usize],
             charts: vec![[0; 4]; totals.charts as usize],
             tiles: vec![[0; 4]; totals.tiles as usize],
-            fine: Pages::new(share),
-            blocked: Pages::new(pair),
-            open: Pages::new(share),
-            tint: Pages::new(colour),
+            fine: Pages::new(fine, share),
+            blocked: Pages::new(coarse, pair),
+            open: Pages::new(coarse, share),
+            tint: Pages::new(coarse, colour),
             occludes: (0..index.visuals)
                 .map(|visual| index.occludes(visual))
                 .collect(),
@@ -171,11 +194,12 @@ impl Model {
             if block.sizes.counts() != entry.counts {
                 return Err(Error::Block(entry.visual));
             }
-            let coarse = block.sizes.coarse;
-            model.fine.put(entry.fine, block.sizes.fine, block.fine);
-            model.blocked.put(entry.coarse, coarse, block.blocked);
-            model.open.put(entry.coarse, coarse, block.open);
-            model.tint.put(entry.coarse, coarse, block.tint);
+            let ([fine, coarse], place) = ([block.sizes.fine, block.sizes.coarse], entry.coarse);
+            (model.fine.put(entry.fine, fine, block.fine))
+                .and_then(|()| model.blocked.put(place, coarse, block.blocked))
+                .and_then(|()| model.open.put(place, coarse, block.open))
+                .and_then(|()| model.tint.put(place, coarse, block.tint))
+                .ok_or(Error::Block(entry.visual))?;
             for (to, record) in block.triangles().enumerate() {
                 model.triangles[base.triangles as usize + to] = if record == surface::BAKED {
                     record
@@ -220,6 +244,16 @@ impl Model {
         }
     }
 
+    /// The packed blocks of the received share's pages, row by row and page after page.
+    pub fn received(&self) -> &[[u8; 8]] {
+        &self.fine.blocks
+    }
+
+    /// The tint's texels, a block's 16 after another's.
+    pub fn tints(&self) -> impl Iterator<Item = [f32; 3]> {
+        (self.tint.blocks.iter()).flat_map(|&block| self.tint.texels(block))
+    }
+
     /// `baked_ao_resolve.ps`'s `texel`: where a rectangle is read for the place `within` its tile.
     fn texel(
         back: bool,
@@ -236,8 +270,7 @@ impl Model {
             let count = f32::from(points.size[axis]);
             if local <= -1.0 {
                 local += squares;
-            }
-            if local >= count {
+            } else if local >= count {
                 local -= squares;
             }
             let lower = if back && axis == 1 { count } else { 0.0 };
@@ -247,8 +280,10 @@ impl Model {
     }
 
     /// What the program reads for a pixel that shows a triangle of `record` at `world`; `None` for no record, or a
-    /// tile its chart does not reach. `back`: it shows the side the triangle's normal does not face.
+    /// place far from its chart's tiles. `back`: it shows the side the triangle's normal does not face; one drawn from the
+    /// front alone has that side's.
     pub fn read(&self, record: u32, back: bool, world: Vec3) -> Option<Read> {
+        let back = back && record & surface::BOTH != 0;
         let chart = *self
             .charts
             .get((record & !surface::BOTH).checked_sub(1)? as usize)?;
@@ -266,19 +301,28 @@ impl Model {
                 first,
                 ..
             } => {
-                let at = [
-                    (tile[0] as i32 - origin[0]).clamp(0, across as i32 - 1),
-                    (tile[1] as i32 - origin[1]).clamp(0, down as i32 - 1),
-                ];
-                tile = [(origin[0] + at[0]) as f32, (origin[1] + at[1]) as f32];
-                *self
-                    .tiles
-                    .get((first + at[1] as u32 * across + at[0] as u32) as usize)?
+                let size = [across as i32, down as i32];
+                let home: [i32; 2] =
+                    [0, 1].map(|k| (tile[k] as i32 - origin[k]).clamp(0, size[k] - 1));
+                // A place a hair past its tile's line may be in one its chart does not reach: then the next one over the
+                // nearest line, over the other, or over both.
+                let off = [0, 1].map(|k| uv[k] - ((origin[k] + home[k]) as f32 + 0.5) * side);
+                let nearest = usize::from(off[0].abs() <= off[1].abs());
+                let over = |k: usize| if off[k] < 0.0 { -1 } else { 1 };
+                (0..4).find_map(|turn| {
+                    let mut at = home;
+                    for (bit, k) in [nearest, 1 - nearest].into_iter().enumerate() {
+                        if turn >> bit & 1 != 0 {
+                            at[k] = (at[k] + over(k)).clamp(0, size[k] - 1);
+                        }
+                    }
+                    tile = [0, 1].map(|k| (origin[k] + at[k]) as f32);
+                    let entry = first + at[1] as u32 * across + at[0] as u32;
+                    let words = *self.tiles.get(entry as usize)?;
+                    (words[1] >> 16 != 0).then_some(words)
+                })?
             }
         };
-        if places[1] >> 16 == 0 {
-            return None;
-        }
         let record = Tile::of_words(places);
         let within = [uv[0] - tile[0] * side, uv[1] - tile[1] * side];
         let spacing = self.spacing * f32::from(1u16 << record.level);
@@ -312,7 +356,7 @@ impl Model {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::blocks::{self, Store};
     use crate::bvh::{Face, Sides, Skin};
@@ -338,8 +382,23 @@ mod tests {
         ]
     }
 
-    /// Render visual 3 of `faces`, `counts` of them a surface, baked alone, written as a project's files and read back as
-    /// the game and its program do. `gives`: what each face gives back.
+    /// The `count` triangles from `first` on, as a surface of a render visual.
+    pub fn surface(visual: u32, place: u16, first: usize, count: usize, occludes: bool) -> Placed {
+        Placed {
+            visual,
+            model: String::new(),
+            surface: String::new(),
+            material: String::new(),
+            lod: 0,
+            place,
+            first,
+            count,
+            thin: false,
+            occludes,
+        }
+    }
+
+    /// The surfaces of a list of triangles, `counts` of them each, all of render visual 3.
     fn model_of(
         name: &str,
         faces: &[Face],
@@ -347,52 +406,60 @@ mod tests {
         counts: &[usize],
         occludes: bool,
     ) -> Model {
-        let v = Vec3::new;
-        let normals: Vec<[Vec3; 3]> = faces
-            .iter()
-            .map(|face| {
-                [(face.corners[1] - face.corners[0]).cross(face.corners[2] - face.corners[0]); 3]
-            })
-            .collect();
         let mut first = 0;
         let placed: Vec<Placed> = (0..)
             .zip(counts)
             .map(|(place, &count)| {
                 first += count;
-                Placed {
-                    visual: 3,
-                    model: String::new(),
-                    surface: String::new(),
-                    material: String::new(),
-                    lod: 0,
-                    place,
-                    first: first - count,
-                    count,
-                    thin: false,
-                    occludes,
-                }
+                surface(3, place, first - count, count, occludes)
             })
             .collect();
-        let (detailed, lesser): (&[Face], &[Face]) =
-            if occludes { (faces, &[]) } else { (&[], faces) };
-        let (normals, lesser_normals): (&[[Vec3; 3]], &[[Vec3; 3]]) = if occludes {
-            (&normals, &[])
-        } else {
-            (&[], &normals)
+        let mut lists: [(&[Face], &[Gives]); 2] = [(faces, gives), (&[], &[])];
+        if !occludes {
+            lists.reverse();
+        }
+        baked(
+            name,
+            &placed,
+            lists,
+            // Tiles of 16 m.
+            0.125,
+            [1.0, 2.0],
+            &[true, false, true, occludes],
+        )
+    }
+
+    /// Bakes `placed`, whose triangles are those of the occluders and then of the others, each with what it gives back,
+    /// alone, writes them as a project's files and reads those as the game and its program do. The texels are `spacing`
+    /// apart.
+    pub fn baked(
+        name: &str,
+        placed: &[Placed],
+        [occluders, others]: [(&[Face], &[Gives]); 2],
+        spacing: f32,
+        [full, reach]: [f32; 2],
+        occludes: &[bool],
+    ) -> Model {
+        let v = Vec3::new;
+        let normals = |faces: &[Face]| -> Vec<[Vec3; 3]> {
+            let normal = |face: &Face| {
+                let [a, b, c] = face.corners;
+                (b - a).cross(c - a)
+            };
+            faces.iter().map(|face| [normal(face); 3]).collect()
         };
-        // 12.5 cm points, 16 m tiles.
         let lattice = Lattice {
-            spacing: 0.125,
+            spacing,
             near: Box3 {
                 min: v(-50.0, -50.0, -50.0),
                 max: v(50.0, 50.0, 50.0),
             },
             step: 8.0,
         };
-        let charts = charts::of_scene(&placed, detailed, lesser, &lattice, 2);
+        let charts = charts::of_scene(placed, occluders.0, others.0, &lattice, 2);
         let settings = Settings {
-            full: 1.0,
-            reach: 2.0,
+            full,
+            reach,
             rays: 128,
             bounces: 1,
             lamps: 0,
@@ -400,59 +467,77 @@ mod tests {
             every: 1,
         };
         let meshes = texels::Meshes {
-            faces: detailed,
-            normals,
-            gives: if occludes { gives } else { &[] },
-            lesser,
-            lesser_normals,
-            lesser_gives: if occludes { &[] } else { gives },
+            faces: occluders.0,
+            normals: &normals(occluders.0),
+            gives: occluders.1,
+            lesser: others.0,
+            lesser_normals: &normals(others.0),
+            lesser_gives: others.1,
         };
         let nowhere = Eyes::nowhere();
-        let values = texels::tests::bake(&charts, &placed, &lattice, meshes, &nowhere, &settings);
+        let values = texels::tests::bake(&charts, placed, &lattice, meshes, &nowhere, &settings);
         let out =
             std::env::temp_dir().join(format!("ao-bake-verify-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&out);
         let mut store = Store::open(&out.join("baked_ao/store")).unwrap();
-        let block = blocks::of_visual(3, &placed, 0..placed.len(), &charts, 0, &values)
-            .unwrap()
-            .unwrap();
-        store.put(&block).unwrap();
+        let (mut blocks, mut surfaces, mut first) = (Vec::new(), 0..0, 0);
+        for run in placed.chunk_by(|a, b| a.visual == b.visual) {
+            surfaces = surfaces.end..surfaces.end + run.len();
+            let own = charts[first..].iter();
+            let own = own.take_while(|chart| surfaces.contains(&(chart.surface as usize)));
+            let own = &charts[first..first + own.count()];
+            let visual = run[0].visual;
+            let block = blocks::of_visual(visual, placed, surfaces.clone(), own, first, &values)
+                .unwrap()
+                .unwrap();
+            store.put(&block).unwrap();
+            blocks.push(block);
+            first += own.len();
+        }
         store.finish().unwrap();
-        let ((bundle, len), offset) = store.find(&block.id).unwrap();
+        // The blocks' images at places of their own in the pages, as a project with other blocks before them has.
+        const APART: u32 = 1024;
+        let entry = |(at, block): (u32, &blocks::Block)| {
+            assert!(block.fine[0] <= APART && block.coarse[0] <= APART);
+            let (_, offset) = store.find(&block.id).unwrap();
+            surface::BlockEntry {
+                visual: block.visual,
+                position: [0.0; 3],
+                bundle: 0,
+                offset,
+                fine: surface::Place {
+                    page: 1,
+                    at: [64 + APART * at, 128],
+                },
+                coarse: surface::Place {
+                    page: 0,
+                    at: [8 + APART * at, 4],
+                },
+                counts: block.counts,
+                model: [0; 8],
+            }
+        };
+        let entries: Vec<_> = (0..).zip(&blocks).map(entry).collect();
+        let ((bundle, len), _) = store.find(&blocks[0].id).unwrap();
         let header = surface::IndexHeader {
             geometry: [0; 16],
-            spacing: 0.125,
+            spacing,
             step: 8.0,
             near: [[-50.0; 3], [50.0; 3]],
             fine_pages: 2,
             coarse_pages: 1,
-            visuals: 4,
+            visuals: occludes.len() as u32,
             bundles: 1,
-            blocks: 1,
-            full: 1.0,
-            reach: 2.0,
-        };
-        // The block's images at places of their own in the pages, as a project with other blocks before it has.
-        let entry = surface::BlockEntry {
-            visual: 3,
-            position: [0.0; 3],
-            bundle: 0,
-            offset,
-            fine: surface::Place {
-                page: 1,
-                at: [64, 128],
-            },
-            coarse: surface::Place {
-                page: 0,
-                at: [8, 4],
-            },
-            counts: block.counts,
-            model: [0; 8],
+            blocks: entries.len() as u32,
+            full,
+            reach,
         };
         let mut file = header.bytes().to_vec();
         file.extend_from_slice(&surface::BundleEntry { id: bundle, len }.bytes());
-        file.extend_from_slice(&entry.bytes());
-        file.extend(surface::occluder_bits(&[true, false, true, occludes]));
+        for entry in entries {
+            file.extend_from_slice(&entry.bytes());
+        }
+        file.extend(surface::occluder_bits(occludes));
         std::fs::create_dir_all(out.join("baked_ao/test")).unwrap();
         std::fs::write(out.join("baked_ao/test/day.aosurf"), &file).unwrap();
         let model = Model::load(&out, "test/day").unwrap();

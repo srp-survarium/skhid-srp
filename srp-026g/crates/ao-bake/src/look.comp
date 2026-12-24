@@ -42,6 +42,8 @@ struct Lamp {
     float range; float power; float reach; float umbra; float penumbra; float edge;
 };
 const uint POINT = 0, SPOT = 1, SUN = 2;
+// A face's ambient light with no shade taken, and its record in the finished bake (shine.rs, Around).
+struct Around { vec3 light; uint record; };
 const uint SOLID = 0, CUTOUT = 1, WEIGHT = 2, PRODUCT = 3, BETWEEN = 4;
 
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Points { Point it[]; };
@@ -54,20 +56,26 @@ layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Directions {
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Ways { Way it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Lamps { Lamp it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Pairs { uvec2 it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Arounds { Around it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Records { uvec4 it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Words { uint it[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
     uint64_t tree;
     // Of the faces by their numbers; the first `solids` have no skin.
     Faces lit; Skins skins; Maps maps; Bytes texels;
     Directions directions; Ways ways;
-    // The map's own light: its lamps and sun, the sky's by direction (shine.rs, SkyMap), and with `square_roots` the
-    // ambient light of the faces by their numbers (shine.rs, around).
-    Lamps lamps; Directions sky; Directions around;
+    // The map's own light: its lamps and sun, and the sky's by direction (shine.rs, SkyMap).
+    Lamps lamps; Directions sky;
+    // The ambient light of the faces by their numbers, or no buffer where it changes nothing; and the finished bake whose
+    // shade it has, as the game holds it (verify.rs, Model): its tables, the received share's blocks, the tint's texels.
+    Arounds around; Records charts; Records tiles; Pairs received; Words tint;
     // The cells where an eye can be (eyes.rs, Eyes).
     Pairs held; Bytes away;
     vec3 low; ivec3 cells; ivec3 blocks; float cell; int block;
     float far; uint most; uint stride;
     uint solids;
-    uint lamp_count; uint sky_side; uint square_roots;
+    uint lamp_count; uint sky_side;
+    float spacing;
 };
 layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; uint count; };
 
@@ -81,9 +89,13 @@ Way way;
 // What the map's own light is found by, read once for every lane: lavapipe reads a lane's constants also in a loop none of
 // them is in, and then by an address it has not set.
 Lamps lamps;
-Directions skies, arounds;
+Directions skies;
+Arounds arounds;
+Records charts, tiles;
+Pairs received;
+Words tints;
 uint lamp_count, sky_side;
-bool square_roots;
+float finest;
 rayQueryEXT ray, sight;
 
 uint texel(int map, vec2 uv) {
@@ -349,8 +361,88 @@ vec3 falls(Lamp lamp, vec3 at, vec3 off, vec3 normal) {
     return lamp.glow * share;
 }
 
-// shine.rs, Shine::on: the light of the lamps and the sun on the face `number` at `at`, on the side of `normal`.
-vec3 lights_on(uint number, vec3 at, vec3 normal) {
+// ao_grid::surface: a record's side bit and the one of no texels, a tile's squares, a page's texels, the coarse level.
+const uint BOTH_SIDES = 1 << 29, BAKED = 0x7fffffff, TILE = 128, PAGE = 4096, COARSE = 2;
+
+// A texel of the pages: its block's number and its own in the block.
+uvec2 in_block(uvec3 at) {
+    at.xy = min(at.xy, uvec2(PAGE - 1));
+    return uvec2((at.z * (PAGE / 4) + at.y / 4) * (PAGE / 4) + at.x / 4, at.y % 4 * 4 + at.x % 4);
+}
+
+// blocks.rs, bc4_decode, of a block of the eight steps
+float received_at(uvec3 at) {
+    uvec2 texel = in_block(at), block = received.it[texel.x];
+    uint high = block.x & 255, low = block.x >> 8 & 255;
+    uint index = uint(packUint2x32(block) >> (16 + 3 * texel.y)) & 7;
+    uint value = index == 0 ? high : index == 1 ? low : ((8 - index) * high + (index - 1) * low) / 7;
+    return float(value) / 255.0;
+}
+
+// card.rs, tint_word
+vec3 tint_at(uvec3 at) {
+    uvec2 texel = in_block(at);
+    uint word = tints.it[texel.x * 16 + texel.y];
+    return ldexp(vec3(word & 511, word >> 9 & 511, word >> 18 & 511), ivec3(int(word >> 27) - 24));
+}
+
+// verify.rs, Model::texel, half a texel lower: where the rectangle at `place` with these `points` is read for the place
+// `within` its tile.
+vec3 read_at(vec2 within, uint place, uint points, float spacing, float squares, bool back) {
+    vec2 lowest = vec2(points & 255, points >> 8 & 255), size = vec2(points >> 16 & 255, points >> 24);
+    vec2 local = within / spacing + 0.5 - lowest;
+    local += squares * (step(local, vec2(-1.0)) - step(size, local));
+    vec2 corner = vec2(place & 4095, place >> 12 & 4095);
+    if (back) corner.y += size.y;
+    return vec3(corner + clamp(local, vec2(0.0), size - 1.0), place >> 24 & 31);
+}
+
+#define BILINEAR(texel, whole, part) \
+    mix(mix(texel(whole), texel(whole + uvec3(1, 0, 0)), part.x), \
+        mix(texel(whole + uvec3(0, 1, 0)), texel(whole + uvec3(1, 1, 0)), part.x), part.y)
+
+// shine.rs, Shade::at, and verify.rs, Model::read
+vec3 shade(uint record, bool back, vec3 at) {
+    // A face with no size: no ray should meet it.
+    if (record == BAKED) return vec3(1.0);
+    back = back && (record & BOTH_SIDES) != 0;
+    uvec4 chart = charts.it[(record & ~BOTH_SIDES) - 1];
+    uint axis = chart.x & 3;
+    vec2 uv = axis == 0 ? at.yz : axis == 1 ? at.zx : at.xy;
+    float side = finest * float(TILE);
+    vec2 tile = floor(uv / side);
+    uvec4 places = uvec4(chart.y, chart.z, chart.x >> 3, chart.w);
+    if ((chart.x & 4) == 0) {
+        ivec2 origin = ivec2(chart.yz), size = ivec2(chart.x >> 3 & 0x3fff, chart.x >> 17);
+        ivec2 home = clamp(ivec2(tile) - origin, ivec2(0), size - 1);
+        vec2 off = uv - (vec2(origin + home) + 0.5) * side;
+        ivec2 over = mix(ivec2(1), ivec2(-1), lessThan(off, vec2(0.0)));
+        ivec2 nearest = abs(off.x) > abs(off.y) ? ivec2(1, 0) : ivec2(0, 1);
+        places = uvec4(0);
+        for (int turn = 0; turn < 4 && places.y >> 16 == 0; turn++) {
+            ivec2 by = (turn & 1) * nearest + (turn >> 1) * (1 - nearest);
+            ivec2 to = clamp(home + by * over, ivec2(0), size - 1);
+            tile = vec2(origin + to);
+            places = tiles.it[chart.w + uint(to.y * size.x + to.x)];
+        }
+        if (places.y >> 16 == 0) return vec3(1.0);
+    }
+    vec2 within = uv - tile * side;
+    uint level = places.x >> 29;
+    vec3 fine = read_at(within, places.x, places.y, finest * float(1 << level), float(TILE >> level), back);
+    level += COARSE;
+    vec3 coarse = read_at(within, places.z, places.w, finest * float(1 << level), float(TILE >> level), back);
+    uvec3 whole = uvec3(fine);
+    vec2 part = fract(fine.xy);
+    float share = BILINEAR(received_at, whole, part);
+    whole = uvec3(coarse);
+    part = fract(coarse.xy);
+    return share * BILINEAR(tint_at, whole, part);
+}
+
+// shine.rs, Shine::on: the light of the lamps and the sun on the face `number` at `at`, on its back or its front, the side
+// of `normal`.
+vec3 lights_on(uint number, bool back, vec3 at, vec3 normal) {
     vec3 rest = vec3(0.0), sun = vec3(0.0);
     for (uint i = 0; i < lamp_count; i++) {
         Lamp lamp = lamps.it[i];
@@ -358,8 +450,9 @@ vec3 lights_on(uint number, vec3 at, vec3 normal) {
         if (lamp.kind == SUN) sun += light;
         else rest += light;
     }
-    if (!square_roots) return rest + sun;
-    vec3 around = arounds.it[number];
+    if (uint64_t(arounds) == 0 || sun == vec3(0.0)) return rest + sun;
+    Around face = arounds.it[number];
+    vec3 around = face.light * shade(face.record, back, at);
     vec3 root = min(sqrt(clamp(sun / 8.0, 0.0, 1.0)) + sqrt(clamp((rest + around) / 8.0, 0.0, 1.0)), 1.0);
     return root * root * 8.0 - around;
 }
@@ -379,11 +472,12 @@ vec3 shines(uint number, vec3 at, vec3 d, float t, uint index) {
     for (uint bounce = 0; t >= 0.0; bounce++) {
         if (bounce == min(way.lamps, BOUNCES)) return light;
         Lit face = scene.lit.it[number];
-        vec3 normal = dot(face.normal, d) > 0.0 ? -face.normal : face.normal;
+        bool back = dot(face.normal, d) > 0.0;
+        vec3 normal = back ? -face.normal : face.normal;
         at += d * t;
         left *= face.tint;
-        light += left * face.back * lights_on(number, at, normal);
-        if (face.through > 0.0) light += left * face.through * lights_on(number, at, -normal);
+        light += left * face.back * lights_on(number, back, at, normal);
+        if (face.through > 0.0) light += left * face.through * lights_on(number, !back, at, -normal);
         left *= face.back + face.through;
         d = onward(face, normal, index, bounce);
         at += normal * OFF;
@@ -533,9 +627,13 @@ void main() {
     lamps = scene.lamps;
     skies = scene.sky;
     arounds = scene.around;
+    charts = scene.charts;
+    tiles = scene.tiles;
+    received = scene.received;
+    tints = scene.tint;
     lamp_count = scene.lamp_count;
     sky_side = scene.sky_side;
-    square_roots = scene.square_roots != 0;
+    finest = scene.spacing;
     if (WORK == FOR_EYES) {
         for_eyes(index);
     } else if (WORK == LOOK) {

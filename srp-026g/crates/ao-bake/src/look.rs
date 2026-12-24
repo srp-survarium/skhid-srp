@@ -157,8 +157,6 @@ pub struct Plain<'a> {
     /// What each face gives back of the light on it.
     pub gives: &'a [Gives],
     pub shine: &'a Shine,
-    /// [`Shine::around`] of the faces.
-    pub around: Option<&'a [Vec3]>,
 }
 
 impl Plain<'_> {
@@ -287,16 +285,17 @@ impl Plain<'_> {
                 return light;
             }
             let gives = self.gives[face.face as usize];
-            let around = self.around.map(|around| around[face.face as usize]);
             let normal = facing(&face, direction);
+            let back = face.normal.dot(direction) > 0.0;
             at = at + direction * face.distance;
             left = left.times(gives.tint);
-            let mut add = |share: f32, normal: Vec3| {
-                light = light + left.times(self.shine.on(self.bvh, at, normal, around)) * share;
+            let mut add = |share: f32, back: bool, normal: Vec3| {
+                let on = (self.shine).on(self.bvh, face.face as usize, back, at, normal);
+                light = light + left.times(on) * share;
             };
-            add(gives.back, normal);
+            add(gives.back, back, normal);
             if gives.through > 0.0 {
-                add(gives.through, normal * -1.0);
+                add(gives.through, !back, normal * -1.0);
             }
             left = left * (gives.back + gives.through);
             let normal;

@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use ao_bake::bake;
 use ao_bake::blocks::Store;
-use ao_bake::bvh::Bvh;
+use ao_bake::bvh::{Bvh, Face};
 use ao_bake::card::{self, Card};
 use ao_bake::charts::{Chart, Lattice};
 use ao_bake::eyes::Eyes;
@@ -29,8 +29,8 @@ use ao_bake::look::{Point, View, Way};
 use ao_bake::math::Vec3;
 use ao_bake::paint::brightness;
 use ao_bake::picture;
-use ao_bake::scene::{Placed, Resources, Scene};
-use ao_bake::shine::Shine;
+use ao_bake::scene::{self, Placed, Resources, Scene};
+use ao_bake::shine::{Shade, Shine};
 use ao_bake::sky::Sky;
 use ao_bake::texels;
 use ao_bake::threads::parallel;
@@ -91,6 +91,10 @@ struct Arguments {
     /// How many faces after one another that light is followed over.
     #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=4))]
     light_faces: u32,
+    /// The finished bake (an `--out`) of the same distances that `--light` lies over: where the game's sum makes the sun's
+    /// light more by the ambient light around, a face the sun shines on has that light with the shade of this bake.
+    #[arg(long, requires = "light")]
+    over: Option<PathBuf>,
     /// How far past the placed models' middle the grid reaches along x and z, metres.
     #[arg(long, default_value_t = 8.0)]
     margin: f32,
@@ -394,15 +398,9 @@ fn main() -> Result<(), Error> {
         let (Some(out), Some(card)) = (&arguments.out, &card) else {
             continue;
         };
-        let light = match arguments.light {
-            Some(join) => {
-                let [_, highest] = scene.bounds();
-                Some(OwnLight::load(join, &mut resources, project, highest.y)?)
-            }
-            None => None,
-        };
         // Each project has a light of its own.
-        if let Some(same) = baked.get(&scene.digest).filter(|_| light.is_none()) {
+        let same = baked.get(&scene.digest);
+        if let Some(same) = same.filter(|_| arguments.light.is_none()) {
             for kind in ["aosurf", "aogrid"] {
                 let of = |project: &str| out.join(format!("baked_ao/{project}.{kind}"));
                 if of(same).exists() {
@@ -417,7 +415,7 @@ fn main() -> Result<(), Error> {
             card,
             project,
             &scene,
-            light.as_ref(),
+            &mut resources,
             &volume,
             &layout,
             out,
@@ -543,18 +541,50 @@ struct OwnLight {
 }
 
 impl OwnLight {
-    /// Of a project whose faces are up to `highest` metres high.
+    /// Of a project; `own` are its models that are not among its faces.
     fn load(
         join: Light,
+        arguments: &Arguments,
         resources: &mut Resources,
         project: &str,
-        highest: f32,
+        scene: &Scene,
+        own: &[card::Own],
     ) -> Result<Self, Error> {
         let lights = Lights::load(resources, project)?;
-        let shine = Shine::of(lights, &Sky::load(resources, project)?, highest)
+        let sky = Sky::load(resources, project)?;
+        let [_, highest] = scene.bounds();
+        let faces: Vec<&Face> = (scene.faces.iter())
+            .chain(own.iter().flat_map(|own| &own.faces))
+            .collect();
+        let shade = || shade(arguments, project, scene);
+        let shine = Shine::of(lights, &sky, highest.y, &faces, arguments.threads, shade)
             .map_err(|error| format!("{project}: {error}"))?;
         Ok(Self { join, shine })
     }
+}
+
+/// The shade of the finished bake `--over` names.
+fn shade(arguments: &Arguments, project: &str, scene: &Scene) -> Result<Shade, scene::Error> {
+    let refused = |why: String| Err(scene::Error(why));
+    let Some(over) = &arguments.over else {
+        return refused("its sun's light goes by the ambient light: --over must name a finished bake for its shade".into());
+    };
+    let bake = match ao_bake::verify::Model::load(over, project) {
+        Ok(bake) => bake,
+        Err(error) => return refused(format!("the bake in {}: {error}", over.display())),
+    };
+    if bake.geometry != scene.digest || bake.distances != [arguments.full, arguments.reach] {
+        return refused(format!(
+            "the bake in {} is of other models or distances",
+            over.display()
+        ));
+    }
+    println!(
+        "  the shade on what the sun shines on: the bake in {}",
+        over.display()
+    );
+    let records = texels::records(&scene.placed, &bake);
+    Ok(Shade { bake, records })
 }
 
 /// Bakes a project's files: its surfaces' texels with `--texels`, and its grids.
@@ -564,7 +594,7 @@ fn bake_project(
     card: &Card,
     project: &str,
     scene: &Scene,
-    light: Option<&OwnLight>,
+    resources: &mut Resources,
     volume: &Box3,
     layout: &Layout,
     out: &Path,
@@ -582,6 +612,11 @@ fn bake_project(
         lesser_normals: &scene.lesser_normals,
         lesser_gives: &scene.lesser_gives,
     };
+    let own = texels::own_models(&scene.placed, &meshes);
+    let light = (arguments.light)
+        .map(|join| OwnLight::load(join, arguments, resources, project, scene, &own))
+        .transpose()?;
+    let light = light.as_ref();
     let settings = texels::Settings {
         full: arguments.full,
         reach: arguments.reach,
@@ -602,7 +637,7 @@ fn bake_project(
         &scene.faces,
         &scene.gives,
         &scene.maps,
-        &texels::own_models(&scene.placed, &meshes),
+        &own,
         &eyes,
         shine,
         &ways,

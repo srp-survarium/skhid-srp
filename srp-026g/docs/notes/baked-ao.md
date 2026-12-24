@@ -445,21 +445,32 @@ that light in the tint's place, one page a weather. Direct light stays the game'
   point traced by itself, against the page times the fine share, sums over the floor (`a_near_face_takes_the_light_away_once`): at the
   corner 0.99, under and around the slab 1.02 to 1.04, both 1.00 to 1.01. Without the division 0.84, 0.65 to 0.67 and 0.78. At
   the slab's sharp edge one texel can be off by 0.11: 20 cm points do not follow it.
-- **0.11's sum** (`Shine::around`). A 0.11 weather adds the sun and the rest of a place's light by their square roots, so a
+- **0.11's sum** (`shine.rs`, `Around`). A 0.11 weather adds the sun and the rest of a place's light by their square roots, so a
   sunlit wall is brighter than the two together. The face a ray meets gives back what the sun and the lamps make of the game's
-  ambient light on it: sum(lamps + A, sun) - A, with A by `Lights::ambient` on the side the sun shines on, and one A a face (the
-  square of the mean root over places 2 m apart, at most 36).
-  - *No bounce twice.* The probes' pictures in A hold bounced light, so A itself is taken off again: the rays go on and bring that
-    light. What is left of A is only how much brighter it makes the sun, 2 sqrt(sun (lamps + A)). In the shade, by lamps alone and
-    in a plain sum A changes nothing. The test is a hall with a hole in its roof
-    (`the_ambient_light_is_in_what_the_sun_gives_and_not_counted_itself`): the shade gets nothing of A, and what comes to the
-    ceiling over three faces is more by exactly what a sunlit place is.
-  - *Where it is off.* The game multiplies A by the shade, which is not known where a ray meets a face: at a share of 0.5 what A
-    adds is 1.4 times too much, in the open it is right. For `alone` A stands for the traced light that will be in its place.
-  - *How much.* Much: the Radar Station's sun is weak beside its ambient light. On its evening a sunlit place has 0.10 of the sun and
-    0.35 of A (green, the middle by area), and so gives back 4.7 times what the sun alone would (3.5 to 6.3 for eight tenths of the
-    sunlit area), 4.4 times in all; on `v011w_level_03/day_4` 3.0 times. At a share of 0.5 the 4.7 would be 3.6. Reckoning A for its
-    2.1 million faces takes 2 s on two threads.
+  ambient light on it: sum(lamps + A k, sun) - A k. A is `Lights::ambient` on the side the sun shines on, one a face (the square of
+  the mean root over places 2 m apart, at most 36), and k the shade on it at the very place the ray meets.
+  - *The shade* (`Shade`) is that of a finished bake without the map's light, which `--over` names and which has to be of the same
+    models and distances: k is the received share times its tint there, read through the bake's own tables as the pixel
+    program reads them (`verify.rs`, `Model::read`; `shade` in `look.comp`), so a face gives back the game's own sum. The share is in the
+    fine pages alone: the coarse ones hold what the faces leave open without what they give back, and the tint. A ray that
+    has met a face knows the face and the place: the face's record leads to its chart, and the place along the chart's axes is the
+    place in it. On the card that takes the tables, the share's packed blocks and the tint's texels, 271 MB for the Radar
+    Station's evening, and A with the records 34 more; reading the bake and reckoning A takes 3 s on two threads. The shade is read only
+    where the sun shines.
+  - *No bounce twice.* The probes' pictures in A hold bounced light, so A k itself is taken off again: the rays go on and bring that
+    light. What is left of A is only how much brighter it makes the sun, 2 sqrt(sun (lamps + A k)). In the shade, by lamps alone and
+    in a plain sum A changes nothing, and a map with a plain sum (all of 0.26g's weathers) needs no `--over`. A hall with a hole in its
+    roof (`the_ambient_light_is_in_what_the_sun_gives_and_not_counted_itself`): the shade gets nothing of A, and what comes to
+    the ceiling over three faces is more by exactly what a sunlit place is. A sunlit corner of a floor and a red wall, where a
+    little over half of A comes (`a_sunlit_corner_gives_back_the_games_own_sum_with_its_shade`): what a ray brings from it is the
+    game's own sum within 0.5 %, by the plain rule and on the card, where A with no shade gives 1.3 times too much.
+  - *Where it is off.* The bake it lies over has the even light's tint, the one that is made has the traced light in its place: k is
+    the finished bake's. For `alone` A stands for the traced light that will be in its place.
+  - *How much.* A is much: the Radar Station's sun is weak beside its ambient light. On its evening a sunlit place has 0.12 of the sun
+    and 0.36 of A (green, the middle of 340,000 places, one to 2 m2), and gives back 4.5 times what the sun alone would (3.6 to 6.4
+    for eight tenths of them), 4.3 times in all; `v011w_level_03/day_4` 3.0 times, by the faces' middles. The shade is little there: what
+    stands near a place mostly takes the sun from it too, so k is over 0.96 at nine tenths of the sunlit places. With no shade 3 %
+    of them would give back over 1.05 times too much, 1.2 % over 1.1 and 0.07 % over 1.3.
 - **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
   place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
 - **Projects with no light of their own yet.** 94 of 292 have another build's sky, marked by its `mie_fog_base_height`, which `Sky::load`

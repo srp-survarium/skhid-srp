@@ -8,6 +8,7 @@ use crate::math::Vec3;
 use crate::scene::Error;
 use crate::sky::Sky;
 use crate::threads::parallel;
+use crate::verify::Model;
 
 /// What a face mirrors seen straight on, as most materials have it: not sent back as diffuse light.
 pub const MIRRORS: f32 = 0.04;
@@ -70,17 +71,51 @@ fn folded([x, z]: [f32; 2]) -> [f32; 2] {
     [(1.0 - z.abs()) * side(x), (1.0 - x.abs()) * side(z)]
 }
 
+/// The shade a finished bake has on the faces a ray meets.
+pub struct Shade {
+    pub bake: Model,
+    /// The faces' records in it.
+    pub records: Vec<u32>,
+}
+
+impl Shade {
+    /// What the game multiplies the ambient light by at the place `at` of a face, on its back or its front: the received
+    /// share and its tint, read as for a pixel there. Where the game's program finds nothing it takes no shade.
+    fn at(&self, face: usize, back: bool, at: Vec3) -> Vec3 {
+        let read = self.bake.read(self.records[face], back, at);
+        read.map_or(Vec3::new(1.0, 1.0, 1.0), |read| {
+            Vec3::from_array(read.tint) * read.received
+        })
+    }
+}
+
+/// The game's ambient light on the faces a ray meets.
+pub struct Around {
+    /// Each face's, on the side the sun shines on, with no shade taken.
+    pub light: Vec<Vec3>,
+    pub shade: Shade,
+}
+
 /// What shines in a map.
-#[derive(Clone, Debug)]
 pub struct Shine {
     pub lights: Lights,
     pub sky: SkyMap,
+    /// `None` where it changes nothing the sun and the lamps give: their sum is plain, or there is no sun.
+    pub around: Option<Around>,
 }
 
 impl Shine {
-    /// A map's whose faces are up to `highest` metres high. Its lamps that break shine too, as in a new game. A sky that
-    /// is another for some of the faces than for the rest is an error.
-    pub fn of(lights: Lights, sky: &Sky, highest: f32) -> Result<Self, Error> {
+    /// A map's with these `faces`, the scene's and the models' own, up to `highest` metres high. Its lamps that break shine
+    /// too, as in a new game. `shade` is asked for where the game's sum needs it. A sky that is another for some of the
+    /// faces than for the rest is an error.
+    pub fn of(
+        lights: Lights,
+        sky: &Sky,
+        highest: f32,
+        faces: &[&Face],
+        threads: usize,
+        shade: impl FnOnce() -> Result<Shade, Error>,
+    ) -> Result<Self, Error> {
         let same = sky.same_up_to();
         if highest > same {
             return Err(Error(format!(
@@ -88,6 +123,7 @@ impl Shine {
             )));
         }
         Ok(Self {
+            around: Around::of(&lights, faces, threads, shade)?,
             lights,
             // A texel is some 1.5 degrees wide: 256 directions a point are 10 apart.
             sky: SkyMap::new(128, |direction| sky.at(direction, highest)),
@@ -104,32 +140,76 @@ impl Shine {
                 sum: Sum::Plain,
             },
             sky: SkyMap::new(1, |_| [0.0; 3]),
+            around: None,
         }
     }
 
-    /// The game's ambient light on each of some faces, for [`on`](Self::on): on the side the sun shines on, with no shade
-    /// taken. `None` where it changes nothing the sun and the lamps give: their sum is plain, or there is no sun.
-    pub fn around(&self, faces: &[&Face], threads: usize) -> Option<Vec<Vec3>> {
+    /// The light of the lamps and the sun on the face of number `face` at `at`, on its `back` or its front, the side of
+    /// `normal`. The game's ambient light there is not in it, but what the two make of it: 0.11e's sum adds the square
+    /// roots, so a sunlit place has more than the sun's light and the ambient light together.
+    pub fn on(&self, bvh: &Bvh, face: usize, back: bool, at: Vec3, normal: Vec3) -> Vec3 {
+        let surface = Surface {
+            point: at,
+            normal,
+            f0: MIRRORS,
+        };
+        let (mut rest, mut sun) = (Vec3::default(), Vec3::default());
+        for lamp in &self.lights.sources {
+            let (Kind::Point(_) | Kind::Spot(_) | Kind::Sun(_), Light::Adds(light)) =
+                (&lamp.kind, lamp.at(&surface))
+            else {
+                continue;
+            };
+            let shadow = lamp.shadow(at).filter(|shadow| {
+                bvh.any(at + normal * OFF, shadow.toward, shadow.reach.min(ENDLESS))
+            });
+            let light = Vec3::from_array(light) * shadow.map_or(1.0, |shadow| shadow.passes);
+            if matches!(lamp.kind, Kind::Sun(_)) {
+                sun = sun + light;
+            } else {
+                rest = rest + light;
+            }
+        }
+        let sunlit = sun != Vec3::default();
+        let Some(around) = self.around.as_ref().filter(|_| sunlit) else {
+            return rest + sun;
+        };
+        let around = around.at(face, back, at);
+        let all = (rest + around).array();
+        Vec3::from_array(self.lights.sum.of(all, sun.array(), 1.0)) - around
+    }
+}
+
+impl Around {
+    pub(crate) fn of(
+        lights: &Lights,
+        faces: &[&Face],
+        threads: usize,
+        shade: impl FnOnce() -> Result<Shade, Error>,
+    ) -> Result<Option<Self>, Error> {
         const RUN: usize = 1 << 12;
-        let suns = self.lights.sources.iter();
-        let sun = suns
-            .filter(|_| self.lights.sum == Sum::SquareRoots)
-            .find_map(|source| match &source.kind {
-                Kind::Sun(sun) => Some(sun),
-                _ => None,
-            })?;
+        let mut sources = lights.sources.iter();
+        let sun = sources.find_map(|source| match &source.kind {
+            Kind::Sun(sun) if lights.sum == Sum::SquareRoots => Some(sun),
+            _ => None,
+        });
+        let Some(sun) = sun else {
+            return Ok(None);
+        };
+        let shade = shade()?;
         let runs = parallel(threads, faces.len().div_ceil(RUN), |run| -> Vec<Vec3> {
             let faces = &faces[run * RUN..faces.len().min((run + 1) * RUN)];
             faces
                 .iter()
-                .map(|face| self.around_one(sun, face))
+                .map(|face| Self::light_on(lights, sun, face))
                 .collect()
         });
-        Some(runs.concat())
+        let light = runs.concat();
+        Ok(Some(Self { light, shade }))
     }
 
     /// Its root goes into the sum, so this is the square of the root's mean over places `APART` at most, `ROWS` of them.
-    fn around_one(&self, sun: &Sun, face: &Face) -> Vec3 {
+    fn light_on(lights: &Lights, sun: &Sun, face: &Face) -> Vec3 {
         const APART: f32 = 2.0;
         const ROWS: f32 = 6.0;
         let [a, b, c] = face.corners;
@@ -158,43 +238,14 @@ impl Shine {
                 normal,
                 f0: MIRRORS,
             };
-            let light = self.lights.ambient(&surface).light;
+            let light = lights.ambient(&surface).light;
             std::array::from_fn(|i| sum[i] + light[i].sqrt())
         });
         Vec3::from_array(roots.map(|root| (root / (rows * rows) as f32).powi(2)))
     }
 
-    /// The light of the lamps and the sun on a face at `at`, on the side of `normal`. `around`, the face's own by
-    /// [`around`](Self::around), is not in it, but what the two make of it: 0.11e's sum adds the square roots, so a
-    /// sunlit place has more than the sun's light and the ambient light together.
-    pub fn on(&self, bvh: &Bvh, at: Vec3, normal: Vec3, around: Option<Vec3>) -> Vec3 {
-        let surface = Surface {
-            point: at,
-            normal,
-            f0: MIRRORS,
-        };
-        let (mut rest, mut sun) = (Vec3::default(), Vec3::default());
-        for lamp in &self.lights.sources {
-            let (Kind::Point(_) | Kind::Spot(_) | Kind::Sun(_), Light::Adds(light)) =
-                (&lamp.kind, lamp.at(&surface))
-            else {
-                continue;
-            };
-            let shadow = lamp.shadow(at).filter(|shadow| {
-                bvh.any(at + normal * OFF, shadow.toward, shadow.reach.min(ENDLESS))
-            });
-            let light = Vec3::from_array(light) * shadow.map_or(1.0, |shadow| shadow.passes);
-            if matches!(lamp.kind, Kind::Sun(_)) {
-                sun = sun + light;
-            } else {
-                rest = rest + light;
-            }
-        }
-        let Some(around) = around else {
-            return rest + sun;
-        };
-        let all = (rest + around).array();
-        Vec3::from_array(self.lights.sum.of(all, sun.array(), 1.0)) - around
+    fn at(&self, face: usize, back: bool, at: Vec3) -> Vec3 {
+        self.light[face].times(self.shade.at(face, back, at))
     }
 }
 
@@ -203,34 +254,28 @@ mod tests {
     use super::*;
     use crate::bake::directions;
     use crate::bvh::{Sides, Skin};
+    use crate::card::{Scene, tests::CARD};
     use crate::eyes::Eyes;
     use crate::lights::{Ambient, Diffuse, Effect, Facing, Shape, Source};
     use crate::look::{Plain, Point, Way};
     use crate::paint::Gives;
+    use crate::texels::{hemisphere, records};
+    use crate::verify::tests::{baked, surface};
 
-    /// A floor, and a roof over it with a hole that the sun shines straight down through.
-    fn hall() -> Vec<Face> {
-        let level = |low: [f32; 2], high: [f32; 2], y: f32| {
-            let corner =
-                |at: [usize; 2]| Vec3::new([low, high][at[0]][0], y, [low, high][at[1]][1]);
-            let [a, b, c, d] = [[0, 0], [1, 0], [1, 1], [0, 1]].map(corner);
-            [[a, b, c], [a, c, d]].map(|corners| Face {
-                corners,
-                skin: Skin::Solid,
-                sides: Sides::Both,
-            })
-        };
-        [
-            level([0.0, 0.0], [8.0, 8.0], 0.0),
-            level([0.0, 0.0], [8.0, 2.0], 3.0),
-            level([0.0, 6.0], [8.0, 8.0], 3.0),
-            level([0.0, 2.0], [2.0, 6.0], 3.0),
-            level([6.0, 2.0], [8.0, 6.0], 3.0),
-        ]
-        .concat()
+    const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
+
+    /// A level rectangle, drawn from both sides: its back is the upper one.
+    fn level(low: [f32; 2], high: [f32; 2], y: f32) -> [Face; 2] {
+        let corner = |at: [usize; 2]| Vec3::new([low, high][at[0]][0], y, [low, high][at[1]][1]);
+        let [a, b, c, d] = [[0, 0], [1, 0], [1, 1], [0, 1]].map(corner);
+        [[a, b, c], [a, c, d]].map(|corners| Face {
+            corners,
+            skin: Skin::Solid,
+            sides: Sides::Both,
+        })
     }
 
-    fn lit(ambient: Rgb, sum: Sum) -> Shine {
+    fn lit(ambient: Rgb, sun: Vec3, light: Rgb, sum: Sum) -> Shine {
         let source = |kind| Source {
             name: String::new(),
             kind,
@@ -246,8 +291,8 @@ mod tests {
             },
         });
         let sun = Kind::Sun(Sun {
-            direction: Vec3::new(0.0, -1.0, 0.0),
-            light: [4.0, 2.0, 1.0],
+            direction: sun,
+            light,
             diffuse: Diffuse::ByEye,
             shadows: true,
         });
@@ -257,40 +302,74 @@ mod tests {
         shine
     }
 
+    /// Gives it the ambient light on the faces, with the shade of their bake at this spacing and these distances.
+    fn around(
+        mut shine: Shine,
+        faces: &[Face],
+        gives: &[Gives],
+        spacing: f32,
+        distances: [f32; 2],
+    ) -> Shine {
+        let name = format!("around-{distances:?}");
+        let shade = || {
+            let placed = [surface(0, 0, 0, faces.len(), true)];
+            let lists = [(faces, gives), (&[][..], &[][..])];
+            let bake = baked(&name, &placed, lists, spacing, distances, &[true]);
+            let records = records(&placed, &bake);
+            Ok(Shade { bake, records })
+        };
+        let all: Vec<&Face> = faces.iter().collect();
+        shine.around = Around::of(&shine.lights, &all, 1, shade).unwrap();
+        shine
+    }
+
+    fn close(a: Rgb, b: Rgb, by: f32) {
+        for (a, b) in a.into_iter().zip(b) {
+            assert!((a - b).abs() < by * b.abs(), "{a} {b}");
+        }
+    }
+
+    /// The game's own sum of the sun and this ambient light, less the ambient light.
+    fn own(ambient: Rgb, sun: Rgb) -> Rgb {
+        let sum = Sum::SquareRoots.of(ambient, sun, 1.0);
+        std::array::from_fn(|i| sum[i] - ambient[i])
+    }
+
+    /// A floor, and a roof over it with a hole that the sun shines straight down through.
     #[test]
     fn the_ambient_light_is_in_what_the_sun_gives_and_not_counted_itself() {
         const AMBIENT: Rgb = [0.5, 1.5, 0.1];
-        let faces = hall();
+        let faces = [
+            level([0.0, 0.0], [8.0, 8.0], 0.0),
+            level([0.0, 0.0], [8.0, 2.0], 3.0),
+            level([0.0, 6.0], [8.0, 8.0], 3.0),
+            level([0.0, 2.0], [2.0, 6.0], 3.0),
+            level([6.0, 2.0], [8.0, 6.0], 3.0),
+        ]
+        .concat();
         let bvh = Bvh::build(&faces, Vec::new());
-        let gives = vec![
-            Gives {
-                back: 0.5,
-                through: 0.0,
-                tint: Vec3::new(1.0, 1.0, 1.0),
-            };
-            faces.len()
-        ];
-        let close = |a: Rgb, b: Rgb| {
-            for (a, b) in a.into_iter().zip(b) {
-                assert!((a - b).abs() < 1e-3 * b.abs().max(1.0), "{a} {b}");
-            }
+        let give = Gives {
+            back: 0.5,
+            through: 0.0,
+            tint: Vec3::new(1.0, 1.0, 1.0),
         };
-        let of = |shine: &Shine| shine.around(&faces.iter().collect::<Vec<_>>(), 1);
-        let up = Vec3::new(0.0, 1.0, 0.0);
+        let gives = vec![give; faces.len()];
+        let lit = |ambient, sum| lit(ambient, UP * -1.0, [4.0, 2.0, 1.0], sum);
+        // Nothing stands so near that it gives shade.
+        let around = |shine| around(shine, &faces, &gives, 0.125, [0.01, 0.02]);
         let sun = [3.84, 1.92, 0.96];
 
-        let shine = lit(AMBIENT, Sum::SquareRoots);
-        let around = of(&shine).unwrap();
-        close(around[0].array(), AMBIENT);
-        // In the sun the game's own sum less the ambient light, which the next faces and the sky bring; none in the shade.
-        let on = |at: Vec3| shine.on(&bvh, at, up, Some(around[0])).array();
-        let own = Sum::SquareRoots.of(AMBIENT, sun, 1.0);
+        let shine = around(lit(AMBIENT, Sum::SquareRoots));
         close(
-            on(Vec3::new(4.0, 0.0, 4.0)),
-            std::array::from_fn(|i| own[i] - AMBIENT[i]),
+            shine.around.as_ref().unwrap().light[0].array(),
+            AMBIENT,
+            1e-3,
         );
-        close(on(Vec3::new(1.0, 0.0, 1.0)), [0.0; 3]);
-        assert!(of(&lit(AMBIENT, Sum::Plain)).is_none());
+        // In the sun the game's own sum less the ambient light, which the next faces and the sky bring; none in the shade.
+        let on = |x: f32, z: f32| (shine.on(&bvh, 0, true, Vec3::new(x, 0.0, z), UP)).array();
+        close(on(4.0, 3.9), own(AMBIENT, sun), 1e-3);
+        assert_eq!(on(1.0, 0.5), [0.0; 3]);
+        assert!(around(lit(AMBIENT, Sum::Plain)).around.is_none());
 
         // Under the roof, looking down: all that comes, over three faces, has started in the sun, so it is more by as much
         // as a sunlit place's is.
@@ -306,29 +385,125 @@ mod tests {
         let point = Point {
             at: Vec3::new(1.0, 2.99, 4.0),
             skip: 0.0,
-            normal: up * -1.0,
+            normal: UP * -1.0,
             way: 0,
-            face: up * -1.0,
+            face: UP * -1.0,
             model: 0,
         };
         let comes = |shine: &Shine| {
-            let around = of(shine);
             let plain = Plain {
                 bvh: &bvh,
                 through: &vec![false; faces.len()],
                 eyes: &Eyes::nowhere(),
                 gives: &gives,
                 shine,
-                around: around.as_deref(),
             };
             plain.look(&point, &way).shine.array()
         };
         let (with, without) = (comes(&shine), comes(&lit([0.0; 3], Sum::SquareRoots)));
         assert!(without.iter().all(|light| *light > 0.01), "{without:?}");
+        let more = own(AMBIENT, sun);
         close(
             std::array::from_fn(|i| with[i] / without[i]),
-            std::array::from_fn(|i| (own[i] - AMBIENT[i]) / sun[i]),
+            std::array::from_fn(|i| more[i] / sun[i]),
+            1e-3,
         );
+    }
+
+    /// A floor of two tiles beside a red wall, the sun on both. In the corner half of the ambient light comes, and a little that
+    /// is red.
+    #[test]
+    fn a_sunlit_corner_gives_back_the_games_own_sum_with_its_shade() {
+        const AMBIENT: Rgb = [1.0, 1.5, 2.0];
+        const DISTANCES: [f32; 2] = [1.0, 2.0];
+        let v = Vec3::new;
+        let wall = [
+            [v(0.0, 0.0, 0.0), v(0.0, 3.0, 0.0), v(0.0, 3.0, 2.0)],
+            [v(0.0, 0.0, 0.0), v(0.0, 3.0, 2.0), v(0.0, 0.0, 2.0)],
+        ]
+        .map(|corners| Face {
+            corners,
+            skin: Skin::Solid,
+            sides: Sides::Front,
+        });
+        let faces = [level([0.0, 0.0], [8.0, 2.0], 0.0), wall].concat();
+        let give = |back: f32, tint: Vec3| Gives {
+            back,
+            through: 0.0,
+            tint,
+        };
+        let floor = give(0.5, v(1.0, 1.0, 1.0));
+        let red = give(0.2, v(2.2, 0.7, 0.4));
+        let gives = [floor, floor, red, red];
+        let shine = lit(
+            AMBIENT,
+            v(-0.6, -0.8, 0.0),
+            [0.01, 0.02, 0.03],
+            Sum::SquareRoots,
+        );
+        let shine = around(shine, &faces, &gives, 0.05, DISTANCES);
+        let bvh = Bvh::build(&faces, Vec::new());
+        let eyes = Eyes::nowhere();
+        let plain = Plain {
+            bvh: &bvh,
+            through: &[false; 4],
+            eyes: &eyes,
+            gives: &gives,
+            shine: &shine,
+        };
+        let way = |directions: Vec<Vec3>, bounces, lamps| Way {
+            directions,
+            over: 0.0,
+            full: DISTANCES[0],
+            reach: DISTANCES[1],
+            eyes: false,
+            bounces,
+            lamps,
+        };
+        // What the bake's points see, and one ray.
+        let ways = [
+            way(hemisphere(1024), 1, 0),
+            way(vec![v(0.0, 0.0, 1.0)], 0, 1),
+        ];
+        let point = |at: Vec3, normal: Vec3, way: u32| Point {
+            at,
+            skip: 0.0,
+            normal,
+            way,
+            face: normal,
+            model: 0,
+        };
+        let card = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &ways, 1).unwrap();
+        for (x, share, less) in [
+            (0.07, 0.5..0.6, 1.3),
+            (0.5, 0.6..0.85, 1.1),
+            (7.0, 0.99..1.01, 1.0),
+        ] {
+            let place = v(x, 0.0, 1.1);
+            let comes = plain.look(&point(place + UP * 0.002, UP, 0), &ways[0]);
+            assert!(share.contains(&comes.light), "{x}: {}", comes.light);
+            let shaded = Vec3::from_array(AMBIENT).times(comes.colour).array();
+            let sun = [0.01, 0.02, 0.03].map(|light: f32| light * 0.8 * (1.0 - MIRRORS));
+            let should = own(shaded, sun);
+            // With no shade taken a corner would give back so many times too much.
+            let whole = own(AMBIENT, sun);
+            assert!(
+                whole[1] / should[1] >= less - 1e-3,
+                "{x}: {whole:?} {should:?}"
+            );
+
+            let eye = point(v(2.0, 2.0, 1.0), v(0.0, 0.0, 0.0), 1);
+            let to = place - eye.at;
+            let to = to * (1.0 / to.dot(to).sqrt());
+            let eye = point(eye.at, to, 1);
+            for view in [plain.look(&eye, &ways[1]), card.look(&[eye])[0]] {
+                close(
+                    view.shine.array(),
+                    should.map(|light| light * floor.back),
+                    0.01,
+                );
+            }
+        }
     }
 
     #[test]

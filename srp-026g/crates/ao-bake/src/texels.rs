@@ -24,7 +24,6 @@
 //! point is dark and says nothing of what is seen beside the cover. When all are closed the texel has no value of its
 //! own and takes its neighbours'.
 
-use std::collections::BTreeMap;
 use std::f32::consts::SQRT_2;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -39,6 +38,7 @@ use crate::math::Vec3;
 use crate::paint::{Gives, brightness};
 use crate::scene::Placed;
 use crate::threads::parallel;
+use crate::verify::Model;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -425,20 +425,35 @@ impl Ways {
     }
 }
 
+/// The surfaces whose triangles a ray can meet: the scene's, or those of models that are not among its faces.
+fn met(placed: &[Placed], occludes: bool) -> impl Iterator<Item = &Placed> {
+    (placed.iter()).filter(move |one| one.lod == 0 && one.occludes == occludes)
+}
+
 /// The models that are not among the scene's faces: only their own points meet them.
 pub fn own_models(placed: &[Placed], meshes: &Meshes<'_>) -> Vec<Own> {
-    let mut models: BTreeMap<u32, Own> = BTreeMap::new();
-    for one in placed.iter().filter(|one| one.lod == 0 && !one.occludes) {
-        let own = models.entry(number(one)).or_insert_with(|| Own {
-            model: number(one),
-            faces: Vec::new(),
-            gives: Vec::new(),
-        });
-        let mesh = meshes.of(one);
-        own.faces.extend_from_slice(mesh.faces);
-        own.gives.extend_from_slice(mesh.gives);
-    }
-    models.into_values().collect()
+    // A placed model's surfaces are a run of the placed ones.
+    let own: Vec<&Placed> = met(placed, false).collect();
+    own.chunk_by(|a, b| a.visual == b.visual)
+        .map(|run| {
+            let meshes = || run.iter().map(|one| meshes.of(one));
+            Own {
+                model: number(run[0]),
+                faces: meshes().flat_map(|mesh| mesh.faces).copied().collect(),
+                gives: meshes().flat_map(|mesh| mesh.gives).copied().collect(),
+            }
+        })
+        .collect()
+}
+
+/// The records a finished bake has of the scene's faces and, after them, of the [`own_models`]'.
+pub fn records(placed: &[Placed], bake: &Model) -> Vec<u32> {
+    let surfaces = met(placed, true).chain(met(placed, false));
+    let of = |one: &Placed| {
+        let (visual, place) = (one.visual, one.place);
+        (0..one.count as u32).map(move |triangle| bake.record(visual, 0, place, triangle))
+    };
+    surfaces.flat_map(of).collect()
 }
 
 /// The number of a surface's model among [`own_models`].
@@ -1590,7 +1605,6 @@ pub(crate) mod tests {
                 eyes: &eyes,
                 gives: &vec![Gives::default(); faces.len()],
                 shine: &Shine::none(),
-                around: None,
             };
             let up = Vec3::new(0.0, 1.0, 0.0);
             let own = Point {

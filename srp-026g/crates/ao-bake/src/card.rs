@@ -26,7 +26,7 @@ use crate::lights::{Diffuse, Kind, PointShadows, Source};
 use crate::look::{EYES, FAR, Point, STRIDE, View, Way};
 use crate::math::Vec3;
 use crate::paint::Gives;
-use crate::shine::Shine;
+use crate::shine::{Around, Shine};
 use crate::threads::parallel;
 
 #[derive(Debug)]
@@ -887,6 +887,23 @@ impl CardLamp {
     }
 }
 
+/// `Around` in `look.comp`.
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct CardAround {
+    light: Vec3,
+    record: u32,
+}
+
+/// A colour as `tint_at` in `look.comp` reads it: 9 bits a part, and 5 for the power of two they are parts of.
+fn tint_word(colour: [f32; 3]) -> u32 {
+    let most = colour.into_iter().fold(0.0, f32::max);
+    // The part of the largest is under 511 of 512: the rounding does not carry it over.
+    let power = ((most * (512.0 / 511.0)).log2().floor() as i32 + 1).clamp(-15, 16);
+    let [r, g, b] = colour.map(|part| ((part * 2f32.powi(9 - power)).round() as u32).min(511));
+    r | g << 9 | b << 18 | ((power + 15) as u32) << 27
+}
+
 /// `Scene` in `look.comp`.
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
@@ -901,6 +918,10 @@ struct Header {
     lamps: u64,
     sky: u64,
     around: u64,
+    charts: u64,
+    tiles: u64,
+    received: u64,
+    tint: u64,
     held: u64,
     away: u64,
     low: Vec3,
@@ -914,7 +935,7 @@ struct Header {
     solids: u32,
     lamp_count: u32,
     sky_side: u32,
-    square_roots: u32,
+    spacing: f32,
 }
 
 /// `Push` in `look.comp`.
@@ -978,6 +999,7 @@ pub struct Scene<'a> {
     ways: u32,
     held: Held<'a>,
     _rest: [Memory<'a>; 8],
+    _shade: Option<[Memory<'a>; 4]>,
     /// Buffers no thread uses now.
     idle: Mutex<Vec<Asked<'a>>>,
     through: Vec<bool>,
@@ -1025,10 +1047,6 @@ impl<'a> Scene<'a> {
         let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
         let lamps = shine.lights.sources.iter().filter_map(CardLamp::of);
         let lamps: Vec<_> = lamps.collect();
-        let all: Vec<&Face> = (faces.iter())
-            .chain(own.iter().flat_map(|own| &own.faces))
-            .collect();
-        let around = shine.around(&all, threads);
         let rest = [
             card.upload(&map_list)?,
             card.upload(&texels)?,
@@ -1039,7 +1057,27 @@ impl<'a> Scene<'a> {
             card.upload(&lamps)?,
             card.upload(shine.sky.texels())?,
         ];
+        let around = shine.around.as_ref();
+        let shade = around
+            .map(|around| {
+                let bake = &around.shade.bake;
+                Ok::<_, vk::Result>([
+                    card.upload(&bake.charts)?,
+                    card.upload(&bake.tiles)?,
+                    card.upload(bake.received())?,
+                    card.upload(&bake.tints().map(tint_word).collect::<Vec<_>>())?,
+                ])
+            })
+            .transpose()?;
+        let [charts, tiles, received, tint] = (shade.as_ref()).map_or([0; 4], |shade| {
+            shade.each_ref().map(|memory| memory.address)
+        });
         let header = Header {
+            charts,
+            tiles,
+            received,
+            tint,
+            spacing: around.map_or(0.0, |around| around.shade.bake.spacing),
             maps: rest[0].address,
             texels: rest[1].address,
             directions: rest[2].address,
@@ -1058,19 +1096,17 @@ impl<'a> Scene<'a> {
             stride: STRIDE as u32,
             lamp_count: lamps.len() as u32,
             sky_side: shine.sky.side() as u32,
-            square_roots: u32::from(around.is_some()),
             ..Header::zeroed()
         };
         let none = vec![false; faces.len()];
-        let hold = |through: &[bool]| {
-            let around = around.as_deref();
-            Self::hold(card, header, maps, (faces, gives), own, around, through)
-        };
+        let hold =
+            |through: &[bool]| Self::hold(card, header, maps, (faces, gives), own, around, through);
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
             held: hold(&none)?,
             _rest: rest,
+            _shade: shade,
             idle: Mutex::new(Vec::new()),
             through: Vec::new(),
         };
@@ -1088,7 +1124,7 @@ impl<'a> Scene<'a> {
         maps: &[AlphaMap],
         (faces, gives): (&[Face], &[Gives]),
         own: &[Own],
-        around: Option<&[Vec3]>,
+        around: Option<&Around>,
         through: &[bool],
     ) -> Result<Held<'a>, vk::Result> {
         assert_eq!(faces.len(), gives.len(), "each face gives light back");
@@ -1158,7 +1194,10 @@ impl<'a> Scene<'a> {
         let lit = card.upload(&laid.iter().map(CardFace::of).collect::<Vec<_>>())?;
         let around = around
             .map(|around| {
-                let laid = laid.iter().map(|laid| around[laid.number]);
+                let laid = laid.iter().map(|laid| CardAround {
+                    light: around.light[laid.number],
+                    record: around.shade.records[laid.number],
+                });
                 card.upload(&laid.collect::<Vec<_>>())
             })
             .transpose()?;
@@ -1303,7 +1342,9 @@ pub(crate) mod tests {
         self, Ambient, Effect, Facing, Falloff, Glow, Lights, Shape, Spot, Sum, Sun,
     };
     use crate::look::Plain;
-    use crate::shine::SkyMap;
+    use crate::shine::{Shade, SkyMap};
+    use crate::texels::records;
+    use crate::verify::tests::{baked, surface};
     use crate::volume::Box3;
 
     /// The machine's card, for every test of the crate that traces: a game may run beside them.
@@ -1369,8 +1410,8 @@ pub(crate) mod tests {
     }
 
     /// A sun, lamps of both kinds with and without shadows, an ambient light that goes by the place and the normal, and a
-    /// sky that is another by every direction.
-    fn shine() -> Shine {
+    /// sky that is another by every direction. `by`: how far off their places they are.
+    fn shine(by: Vec3) -> Shine {
         let lamp = |kind| Source {
             name: String::new(),
             kind,
@@ -1378,7 +1419,7 @@ pub(crate) mod tests {
         };
         let point = |place: Vec3, diffuse, shadows| {
             lamp(Kind::Point(lights::Point {
-                place,
+                place: place + by,
                 glow: Glow::Steady([1.5, 0.7, 0.2]),
                 falloff: Falloff {
                     range: 4.0,
@@ -1390,7 +1431,7 @@ pub(crate) mod tests {
         };
         let spot = |place: Vec3, shadows| {
             lamp(Kind::Spot(Spot {
-                place,
+                place: place + by,
                 direction: Vec3::new(0.0, -0.8, 0.6),
                 glow: Glow::Animated {
                     mean: [0.3, 0.9, 1.8],
@@ -1415,7 +1456,7 @@ pub(crate) mod tests {
         let ambient = Kind::Ambient(Ambient {
             effect: Effect::Adds([0.4, 0.9, 1.6]),
             shape: Shape::Sphere {
-                place: Vec3::new(5.0, 1.0, 3.0),
+                place: Vec3::new(5.0, 1.0, 3.0) + by,
                 radius: 6.0,
                 power: 1.0,
                 facing: Facing::Smart,
@@ -1444,6 +1485,7 @@ pub(crate) mod tests {
             sky: SkyMap::new(16, |direction| {
                 direction.array().map(|part| 0.3 + 0.2 * part)
             }),
+            around: None,
         }
     }
 
@@ -1507,7 +1549,6 @@ pub(crate) mod tests {
             lamps: 3,
         };
         let ways = [way(0.02, true), way(-1.0, true), way(-1.0, false)];
-        let shine = shine();
         let mut give = |_: &Face| Gives {
             back: 0.8 * random.next(),
             through: (random.next() - 0.6).max(0.0),
@@ -1515,6 +1556,7 @@ pub(crate) mod tests {
         };
         let gives: Vec<Gives> = faces.iter().map(&mut give).collect();
         let own_gives: Vec<Gives> = own.iter().map(give).collect();
+        let shine = shine(Vec3::default());
         let models = [Own {
             model: 7,
             faces: own.clone(),
@@ -1526,15 +1568,12 @@ pub(crate) mod tests {
         .unwrap();
 
         let bvh = Bvh::build(&faces, maps.to_vec());
-        let around = |faces: &[Face]| shine.around(&faces.iter().collect::<Vec<_>>(), 1);
-        let of_faces = around(&faces);
         let plain = Plain {
             bvh: &bvh,
             through: scene.through(),
             eyes: &eyes,
             gives: &gives,
             shine: &shine,
-            around: of_faces.as_deref(),
         };
         let through =
             |face: &Face| eyes::asked(face, 0).any(|point| plain.seen(&point, &eyes::asking()));
@@ -1574,15 +1613,137 @@ pub(crate) mod tests {
         let of_model = points(7);
         let all: Vec<Face> = faces.iter().chain(&own).copied().collect();
         let bvh = Bvh::build(&all, maps.to_vec());
-        let of_all = around(&all);
         let both = Plain {
             bvh: &bvh,
             through: &vec![false; all.len()],
             eyes: &eyes,
             gives: &[gives, own_gives].concat(),
             shine: &shine,
-            around: of_all.as_deref(),
         };
         close(&scene.look(&of_model), &says(&both, &of_model));
+    }
+
+    /// Sheets in the sun, some of them a model's own, where the bake's texels are of its second lattice and over the lines of its
+    /// tiles.
+    #[test]
+    fn the_card_takes_the_shade_the_rule_does() {
+        const BY: Vec3 = Vec3::new(58.0, 0.0, -4.0);
+        let mut random = Random(5);
+        let mut sheets = |count: usize| -> Vec<Face> {
+            let sheet = |at| {
+                let face = random.sheet(at);
+                Face {
+                    corners: face.corners.map(|corner| corner + BY),
+                    skin: Skin::Solid,
+                    ..face
+                }
+            };
+            (0..count).map(sheet).collect()
+        };
+        let (faces, own) = (sheets(200), sheets(12));
+        let all: Vec<Face> = faces.iter().chain(&own).copied().collect();
+        let mut random = Random(6);
+        let mut give = |_: &Face| Gives {
+            back: 0.8 * random.next(),
+            through: (random.next() - 0.6).max(0.0),
+            tint: Vec3::new(random.next(), random.next(), random.next()) * 2.0,
+        };
+        let gives: Vec<Gives> = all.iter().map(&mut give).collect();
+        let (of_faces, of_own) = gives.split_at(faces.len());
+        let each = |visual: u32, count: usize, occludes: bool| {
+            (0..count).map(move |at| surface(visual, at as u16, at, 1, occludes))
+        };
+        let placed: Vec<_> = (each(2, faces.len(), true))
+            .chain(each(6, own.len(), false))
+            .collect();
+        // With the shade, and with records that lead to none.
+        let [shine, bright] = [true, false].map(|shaded| {
+            let shade = || {
+                let lists = [(&faces[..], of_faces), (&own[..], of_own)];
+                let occludes = [false, false, true, false, false, false, false];
+                let bake = baked("card", &placed, lists, 0.125, [1.0, 2.0], &occludes);
+                let mut records = records(&placed, &bake);
+                if !shaded {
+                    records.fill(0);
+                }
+                Ok(Shade { bake, records })
+            };
+            let mut shine = shine(BY);
+            let faces: Vec<&Face> = all.iter().collect();
+            shine.around = Around::of(&shine.lights, &faces, 1, shade).unwrap();
+            shine
+        });
+        // One ray a point.
+        let ways = [Way {
+            directions: vec![Vec3::new(0.0, 0.0, 1.0)],
+            over: 0.0,
+            full: 1.0,
+            reach: 2.0,
+            eyes: false,
+            bounces: 0,
+            lamps: 1,
+        }];
+        let models = [Own {
+            model: 7,
+            faces: own.clone(),
+            gives: of_own.to_vec(),
+        }];
+        let eyes = Eyes::nowhere();
+        let scene = Scene::new(
+            &CARD,
+            &faces,
+            of_faces,
+            &[],
+            &models,
+            &eyes,
+            &shine,
+            &ways,
+            1,
+        )
+        .unwrap();
+        // Rays that go about as the sun's light does, each to a place of a sheet.
+        let sun = Vec3::new(0.48, -0.6, 0.64);
+        let mut points = |model: u32, of: &[Face]| -> Vec<Point> {
+            let mut point = |at: usize| {
+                let [a, b, c] = of[at % of.len()].corners;
+                let (one, two) = (random.next(), random.next());
+                let place = a + ((b - a) * (1.0 - two) + (c - a) * two) * one.sqrt();
+                let toward = sun + random.place(0.8);
+                let toward = toward * (1.0 / toward.dot(toward).sqrt());
+                Point {
+                    at: place - toward * (0.05 + 0.4 * random.next()),
+                    skip: 0.0,
+                    normal: toward,
+                    way: 0,
+                    face: toward,
+                    model,
+                }
+            };
+            (0..3000).map(&mut point).collect()
+        };
+        for (model, of) in [(0, &faces), (7, &all)] {
+            let (bvh, through) = (Bvh::build(of, Vec::new()), vec![false; of.len()]);
+            let points = points(model, of);
+            let says = |shine: &Shine| -> Vec<View> {
+                let plain = Plain {
+                    bvh: &bvh,
+                    through: &through,
+                    eyes: &eyes,
+                    gives: &gives,
+                    shine,
+                };
+                points
+                    .iter()
+                    .map(|point| plain.look(point, &ways[0]))
+                    .collect()
+            };
+            let says_shaded = says(&shine);
+            close(&scene.look(&points), &says_shaded);
+            let taken = (says_shaded.iter().zip(says(&bright)))
+                .filter(|(shaded, bright)| bright.shine.y - shaded.shine.y > 0.02)
+                .count();
+            // Ten times what `close` lets pass.
+            assert!(taken > points.len() / 10, "{taken}");
+        }
     }
 }
