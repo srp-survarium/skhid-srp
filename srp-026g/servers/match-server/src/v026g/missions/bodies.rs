@@ -423,6 +423,7 @@ mod tests {
     use mission::map::{Entry as MayEnter, Position};
     use mission::kept_mission;
 
+    use super::super::cast::posts_at_start;
     use super::super::meadow::drawn;
     use super::*;
 

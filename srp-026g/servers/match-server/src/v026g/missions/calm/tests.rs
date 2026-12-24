@@ -67,16 +67,6 @@ fn look_at(calm: &mut Calm, posts: &Posts, s: u64, men: &[usize], troubled: &[us
     calm.look(&Look { at, posts, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
 }
 
-/// `troubled`: who knows of some trouble. `sent`: whom the story has ordered away.
-fn look_with(calm: &mut Calm, s: u64, men: &[usize], troubled: &[usize], sent: &[usize]) -> Vec<Happens> {
-    let is_at_his_post = |man: usize| men.contains(&man);
-    let is_at_ease = |man: usize| !troubled.contains(&man);
-    let is_sent_away = |man: usize| sent.contains(&man);
-    let is_alive = |man: usize| man != DEAD || s == 0;
-    let at = Duration::from_secs(s);
-    calm.look(&Look { at, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
-}
-
 /// The man of this number is killed after the first second, and nobody knows it.
 const DEAD: usize = 8;
 
