@@ -1,6 +1,6 @@
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{Deed, Step};
-use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Talk, Topic};
+use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Talk, Topic};
 use mission::words::{OnDead, OnFight};
 use mission::{Metres, Name, Seconds, Speaker, Text};
 
@@ -25,9 +25,11 @@ talk buy with=baker {
     }
     job take \"I buy one.\" {
         brief {
-            row \"Two loaves\"
+            row where \"The mill\"
             say baker \"Fresh today.\"
-            row \"One bun\"
+            row who \"One baker\"
+            row time
+            row pay \"A bun\"
         }
         start \"Start\" {
             set bell_rung 1
@@ -97,12 +99,14 @@ fn a_talk_is_questions_and_what_ends_it() {
         name: name("take"),
         ask: text("I buy one."),
         brief: vec![
-            BriefLine::Row(text("Two loaves")),
+            BriefLine::Row(Row::Where(text("The mill"))),
             BriefLine::Say {
                 speaker: baker(),
                 line: text("Fresh today."),
             },
-            BriefLine::Row(text("One bun")),
+            BriefLine::Row(Row::Who(text("One baker"))),
+            BriefLine::Row(Row::Time(None)),
+            BriefLine::Row(Row::Pay(Some(text("A bun")))),
         ],
         start: answer("Start", vec![set]),
         back: text("Back"),
@@ -185,6 +189,19 @@ fn a_player_can_always_leave_a_talk_and_go_back_from_a_brief() {
 }
 
 #[test]
+fn a_row_without_a_text_is_about_the_time_or_the_pay() {
+    for (row, line) in [("where \"The mill\"", 17), ("who \"One baker\"", 19)] {
+        let word = row.split(' ').next().unwrap();
+        let talk = TALK.replace(row, word);
+        let told = format!(
+            "{PATH}:{line}: this row needs a text: only 'time' and 'pay' have one of the mission's own"
+        );
+        let talk = compiled(&texts(&talk), super::read);
+        assert_eq!(talk, Err(vec![told]));
+    }
+}
+
+#[test]
 fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
     for (old, new, line, form) in [
         (
@@ -206,7 +223,7 @@ fn what_a_talk_cannot_hold_yet_is_told_with_its_line() {
             "on-dead goto=",
         ),
         (
-            "            row \"Two loaves\"\n",
+            "            row where \"The mill\"\n",
             "            lens at=bridge\n",
             17,
             "lens",
