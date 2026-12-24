@@ -84,7 +84,7 @@ impl fmt::Display for UseSlip {
         match self {
             UseSlip::NoPrompt { point } => write!(
                 f,
-                "a use of the point '{point}' needs prompt=, what players read there: prompt=\"Switch off the power\""
+                "a use of the point '{point}' needs prompt=, the few words that players read there"
             ),
             UseSlip::NotFound { thing } => write!(
                 f,
