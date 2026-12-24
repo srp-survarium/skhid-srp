@@ -27,6 +27,20 @@ fn a_trap_catches_somebody() {
 }
 
 #[test]
+fn a_cast_without_a_side_is_told_and_not_its_traps() {
+    let files = [
+        ("first/things.kdl", "format 1\ntrap brook at=\"bridge\"\n"),
+        ("first/cast.kdl", "format 1\n"),
+    ];
+    let told = broken_with("", "", &files);
+    assert_eq!(told.len(), 1);
+    assert!(
+        told[0].contains("no side of the cast is the players' own"),
+        "{told:?}"
+    );
+}
+
+#[test]
 fn a_mission_has_no_more_places_for_traps_than_the_game_holds() {
     let trap = |name: &str, places: usize| {
         let places = ["bridge"].repeat(places).join(" ");

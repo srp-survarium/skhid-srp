@@ -24,32 +24,24 @@ pub enum TrapSlip {
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
-    let sides = sides(sources);
+    let sides = sources.lines_of("cast", "side");
+    let sides: BTreeSet<Name> = sides.map(|(_, side)| side.one("id")).collect();
     let mut places = 0;
     let mut faults = Vec::new();
-    let files = sources.own_files();
-    for file in files.filter(|file| file.checked.block() == "things") {
-        for trap in file.checked.lines().all("trap") {
-            let mut fault = |slip| faults.push(file.fault(trap.node.line, Breach::Trap(slip)));
-            if sides.is_subset(&spared(trap)) {
-                let trap = trap.one("id");
-                fault(TrapSlip::CatchesNobody { trap });
-            }
-            let before = places;
-            places += trap.one::<Vec<Name>>("at").len();
-            if before <= MOST && places > MOST {
-                fault(TrapSlip::TooMany { places });
-            }
+    for (file, trap) in sources.lines_of("things", "trap") {
+        let mut fault = |slip| faults.push(file.fault(trap.node.line, Breach::Trap(slip)));
+        // A cast without a side is told as such.
+        if !sides.is_empty() && sides.is_subset(&spared(trap)) {
+            let trap = trap.one("id");
+            fault(TrapSlip::CatchesNobody { trap });
+        }
+        let before = places;
+        places += trap.one::<Vec<Name>>("at").len();
+        if before <= MOST && places > MOST {
+            fault(TrapSlip::TooMany { places });
         }
     }
     faults
-}
-
-fn sides(sources: &Sources) -> BTreeSet<Name> {
-    let files = sources.own_files();
-    let casts = files.filter(|file| file.checked.block() == "cast");
-    let sides = casts.flat_map(|file| file.checked.lines().all("side"));
-    sides.map(|side| side.one("id")).collect()
 }
 
 /// The sides whose men the `trap` does not catch.

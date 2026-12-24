@@ -59,6 +59,74 @@ on entered from-now=#true {
 }
 
 #[test]
+fn a_number_that_nothing_can_be_done_with_is_refused() {
+    let under = |least: i64| format!("is under {least}, the least this may be");
+    let over = |most: i64| format!("is over {most}, the most this may be");
+    for (block, line, told) in [
+        (
+            "mission-file",
+            "mission errand version=0 {\n}",
+            format!("mission version=: 0 {}", under(1)),
+        ),
+        (
+            "mission",
+            "distances floor=-1",
+            format!("distances floor=: -1 {}", under(0)),
+        ),
+        (
+            "mission",
+            "pay bonus=-1",
+            format!("pay bonus=: -1 {}", under(0)),
+        ),
+        (
+            "mission",
+            "pay bonus=1000000",
+            format!("pay bonus=: 1000000 {}", over(999_999)),
+        ),
+        (
+            "test-file",
+            "test quiet humans=0 {\n}",
+            format!("test humans=: 0 {}", under(1)),
+        ),
+        (
+            "test-file",
+            "test quiet humans=4 {\n}",
+            format!("test humans=: 4 {}", over(3)),
+        ),
+        (
+            "hints",
+            "fall player=0",
+            format!("fall player=: 0 {}", under(1)),
+        ),
+        (
+            "hints",
+            "help player=4",
+            format!("help player=: 4 {}", over(3)),
+        ),
+        (
+            "test-acts",
+            "disconnect player=4 for=5",
+            format!("disconnect player=: 4 {}", over(3)),
+        ),
+        (
+            "stage",
+            "on stay=meadow for=0 {\n}",
+            format!("on for=: 0 {}", under(1)),
+        ),
+        (
+            "stage",
+            "on no-progress=0 {\n}",
+            format!("on no-progress=: 0 {}", under(1)),
+        ),
+    ] {
+        let lines = format!("{line}\nformat 1\n");
+        let said = said(block, Format::One, &lines);
+        let told = format!("a:1: {told}");
+        assert!(said.contains(&told), "{line}: {said:?}");
+    }
+}
+
+#[test]
 fn a_value_of_another_kind_is_refused_in_words() {
     for (line, message) in [
         (
@@ -194,6 +262,22 @@ fn a_file_of_format_1_uses_built_forms_only() {
         );
         assert_eq!(said(block, Format::One, line), [message], "{line}");
         assert_eq!(said(block, Format::Proposed, line), [""; 0], "{line}");
+    }
+}
+
+#[test]
+fn a_target_that_fire_hurts_is_a_built_form() {
+    let target = |hurt_by| {
+        format!(
+            "target drums at=\"brook\" title=\"The drums\" lives=2 hurt-by={hurt_by} life=300 model=drum wrecked=\"drum_burnt\"\nformat 1\n"
+        )
+    };
+    for hurt_by in ["work", "fire", "both"] {
+        assert_eq!(
+            said("things", Format::One, &target(hurt_by)),
+            [""; 0],
+            "{hurt_by}"
+        );
     }
 }
 
