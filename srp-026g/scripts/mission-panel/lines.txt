@@ -1,6 +1,7 @@
 ; The mission panel's test (MissionPanelHarness.as), a step a line:
 ;   [name]                       a new match of a mission
 ;   mode <n>                     a new match of another mode
+;   named <n>                    the game names the mode of the match that shows
 ;   < <line>                     a line of the match server
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
 ;   list <name> <ally | enemy>, ... the players of the Tab list
@@ -31,6 +32,12 @@ mode 4
 = match-clock
 mode 4
 = match-clock 12:10
+
+[the match's top row, shown before the mode is named, goes when the mode is a mission's]
+mode 4
+= match-clock 12:10
+named 200
+= match-clock
 
 [every line the match server's telling writes is taken]
 server

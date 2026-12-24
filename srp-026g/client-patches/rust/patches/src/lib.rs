@@ -153,6 +153,8 @@ pub mod nobodys_trap;
 pub mod calm_clips;
 // patch 606: how a calm man of a mission stands and walks
 pub mod calm_walk;
+// patch 608: where a calm man of a mission has his left hand
+pub mod calm_hold;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;
 
