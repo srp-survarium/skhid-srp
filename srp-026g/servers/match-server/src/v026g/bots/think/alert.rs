@@ -10,16 +10,17 @@ use super::super::alert::{
     Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, Man, Noise, Numbers, Sign, SignKind, Time, Where,
 };
 use super::super::features::{Feature, Life};
+use super::super::geom::{view_dir, yaw_to};
 use super::super::know::{Percept, Source, Word};
 use super::super::plays::look_into::THERE_M;
 use super::super::plays::sentry::Post;
 use super::super::side_states::SideState;
-use super::super::tuning::{AlertTuning, HearingTuning, Metres};
+use super::super::tuning::{AlertTuning, Metres};
 #[cfg(test)]
 use super::super::alert::Known;
 #[cfg(test)]
 use super::super::tuning::LevelTimes;
-use super::super::view::{MatchView, Place, PlaceView, SoundKind};
+use super::super::view::{Place, PlaceView, SoundKind};
 use super::super::Bot;
 use super::Due;
 
@@ -183,8 +184,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let sees_an_enemy = !seen.is_empty();
     events.extend(seen);
     let heard = percepts.iter().filter(|percept| percept.source == Source::Heard);
-    let sign = |percept: &Percept| Sign { kind: sign_of(percept, view, me, &tuning.alert.hears), at: Where::At(percept.at), time };
-    events.extend(heard.map(|percept| Event::Sign(sign(percept))));
+    events.extend(heard.map(|percept| Event::Sign(sign_of(due, percept))));
     let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
     events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
     events.extend(bot.features.alert.sent.take().map(Event::Sent));
@@ -206,12 +206,21 @@ fn hit_from(bot: &Bot, me: &PlaceView) -> Where {
     }
 }
 
-/// What the bot has heard of an enemy there.
-fn sign_of(percept: &Percept, view: &MatchView, me: &PlaceView, hears: &HearingTuning) -> SignKind {
+/// What the bot has heard of an enemy.
+fn sign_of(due: &Due, percept: &Percept) -> Sign {
+    let kind = heard(due, percept);
+    // A shot from far away he hears, and sees nobody: he has the way that it came from.
+    let at = if kind == SignKind::ShotAt { Where::Towards(Bearing(yaw_to(due.me.feet, percept.at))) } else { Where::At(percept.at) };
+    Sign { kind, at, time: Time::of_clock(due.now) }
+}
+
+fn heard(due: &Due, percept: &Percept) -> SignKind {
+    let Due { view, me, tuning, .. } = *due;
     let sound = view.sounds.iter().find(|sound| sound.from == percept.who && sound.time == percept.time);
     SignKind::Heard(match sound.map(|sound| sound.kind) {
         Some(SoundKind::Shot) if sound.is_some_and(|sound| !sound.is_quiet_shot()) => {
-            return SignKind::of_bang(Metres::of((percept.at - me.feet).length()), None, hears);
+            let passes = view.place(percept.who).and_then(|shooter| passes(due, shooter));
+            return SignKind::of_bang(Metres::of((percept.at - me.feet).length()), passes, &tuning.alert.hears);
         }
         Some(SoundKind::Shot) => Noise::QuietShot,
         Some(SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull) => Noise::Handling,
@@ -223,9 +232,22 @@ fn sign_of(percept: &Percept, view: &MatchView, me: &PlaceView, hears: &HearingT
     })
 }
 
+/// How near to the bot a bullet comes that `shooter` fires now. None: it goes another way, or a wall stops it before.
+fn passes(due: &Due, shooter: &PlaceView) -> Option<Metres> {
+    let (from, way) = (shooter.eye(), view_dir(shooter.yaw, shooter.pitch));
+    let ahead = (due.me.chest() - from).dot(way);
+    let nearest = from + way * ahead;
+    let comes = ahead > 0.0 && due.tactics.world.sight.visible(from, nearest);
+    comes.then(|| Metres::of((due.me.chest() - nearest).length()))
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::super::objective::{Mode, TeamMode};
+    use super::super::super::plays::tests::Scenario;
     use super::super::super::side::Side;
+    use super::super::super::tuning::Tuning;
+    use super::super::super::view::Sound;
     use super::*;
 
     /// The two men of a group, and what stands with it.
@@ -285,5 +307,30 @@ mod tests {
     fn a_bot_of_no_group_fires_when_it_can_and_its_post_is_its_own() {
         let bot = BotState::default();
         assert_eq!((bot.gun(), keeps_post(&bot)), (Gun::Free, true));
+    }
+
+    /// A rifle 65 m away, past the wall, whose shooter looks so many metres beside the man; and one behind the wall.
+    #[test]
+    fn a_shot_from_far_away_that_passes_close_by_was_meant_for_him() {
+        let stands = Vec3::new(10.0, 0.0, 32.0);
+        for (from, beside_m, kind) in [
+            (Vec3::new(75.0, 0.0, 32.0), 0.0, SignKind::ShotAt),
+            (Vec3::new(75.0, 0.0, 32.0), 7.0, SignKind::ShotAt),
+            (Vec3::new(75.0, 0.0, 32.0), 14.0, SignKind::FarBang),
+            (Vec3::new(75.0, 0.0, 10.0), 0.0, SignKind::FarBang),
+        ] {
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            s.bot(0, 0, stands);
+            s.human(1, 1, from).yaw = yaw_to(from, stands + Vec3::new(0.0, 0.0, beside_m));
+            s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: from, time: 1_000, reach_m: Some(240.0) });
+            let due = Due { now: 1_100, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
+            let percept = Percept { who: 1, at: from, error_m: 2.0, source: Source::Heard, time: 1_000, busy: false };
+            let sign = sign_of(&due, &percept);
+            assert_eq!(sign.kind, kind, "{beside_m} m beside him, from {from:?}");
+            match sign.at {
+                Where::Towards(Bearing(yaw)) => assert!(kind == SignKind::ShotAt && (yaw - yaw_to(stands, from)).abs() < 1e-3),
+                Where::At(at) => assert!(kind != SignKind::ShotAt && at == from),
+            }
+        }
     }
 }
