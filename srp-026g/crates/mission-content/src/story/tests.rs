@@ -1,5 +1,5 @@
 use mission::condition::{Comparison, Condition, Quantity};
-use mission::story::{Deed, Event, Goal, Objective, Order, Rule, Stage, Step};
+use mission::story::{Deed, Event, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
 use mission::{Arrival, Company, Name, Place, Played, Seconds, Speaker, Spot, Who};
 
@@ -118,6 +118,7 @@ fn an_objective_has_a_place_and_a_line() {
 
 #[test]
 fn a_stage_has_a_goal_and_rules() {
+    let on = |happening| Event::Happening(happening);
     let rule = |line, on, steps| Rule {
         line,
         on,
@@ -168,15 +169,15 @@ fn a_stage_has_a_goal_and_rules() {
         }),
         Step::Deed(Deed::Release(Who::Company(Company::Side(name("locals"))))),
     ];
-    let use_baker = Event::Use {
+    let use_baker = Happening::Use {
         spot: Spot::Character(name("baker")),
         hold: Some(Seconds(2.0)),
     };
-    let use_bridge = Event::Use {
+    let use_bridge = Happening::Use {
         spot: Spot::Point(name("bridge")),
         hold: None,
     };
-    let use_tree = Event::Use {
+    let use_tree = Happening::Use {
         spot: Spot::Point(name("tree_1")),
         hold: None,
     };
@@ -214,22 +215,30 @@ fn a_stage_has_a_goal_and_rules() {
             rule(4, Event::Entered, entered),
             Rule {
                 line: 11,
-                on: Event::Enter(name("bridge_end")),
+                on: Event::Happening(Happening::Enter(name("bridge_end"))),
                 only_if: Some(bell_rung()),
                 from_now: false,
                 again: Some(Seconds(0.0)),
                 steps: enter,
             },
-            rule(23, use_baker, vec![Step::Win]),
-            rule(26, use_bridge, vec![Step::Goto(name("crossing"))]),
-            rule(29, Event::Seen(name("villagers")), vec![noon, show_wait]),
+            rule(23, on(use_baker), vec![Step::Win]),
+            rule(26, on(use_bridge), vec![Step::Goto(name("crossing"))]),
+            rule(
+                29,
+                on(Happening::Seen(name("villagers"))),
+                vec![noon, show_wait],
+            ),
             rule(
                 33,
                 Event::Timer(name("brew")),
                 vec![Step::Deed(Deed::Hint(text("Take it out."))), wait_done],
             ),
             rule(37, Event::When(bell_rung()), hint("Noon.")),
-            rule(40, Event::Done(Played::Talk(name("buy"))), vec![found]),
+            rule(
+                40,
+                on(Happening::Done(Played::Talk(name("buy")))),
+                vec![found],
+            ),
             rule(
                 43,
                 Event::NoProgress(Seconds(120.0)),
@@ -237,7 +246,7 @@ fn a_stage_has_a_goal_and_rules() {
             ),
             Rule {
                 from_now: true,
-                ..rule(46, use_tree, burnt)
+                ..rule(46, on(use_tree), burnt)
             },
         ],
     };

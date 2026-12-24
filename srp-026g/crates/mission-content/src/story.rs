@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::story::{Deed, Event, Goal, Objective, Order, Rule, Stage, Step};
+use mission::story::{Deed, Event, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::{Name, Speaker};
 
 use crate::condition::Written;
@@ -74,19 +74,19 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         EventKind::Entered => Event::Entered,
         EventKind::Enter => {
             reader.not_yet_values(line, &["who", "by"]);
-            Event::Enter(line.one("enter"))
+            Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
             reader.not_yet_values(line, &["motion"]);
-            Event::Use {
+            Event::Happening(Happening::Use {
                 spot: reader.one(line, "use"),
                 hold: line.at_most_one("hold"),
-            }
+            })
         }
-        EventKind::Seen => Event::Seen(line.one("seen")),
+        EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
-        EventKind::Done => Event::Done(reader.one(line, "done")),
+        EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
         EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
         EventKind::Leave
         | EventKind::Stay

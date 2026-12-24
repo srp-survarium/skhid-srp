@@ -1,6 +1,6 @@
 {
   "form": 3,
-  "hash": "b838342beb40d77ea6092ec3b47312baf2e21c4e16595114e2272970e14945a5",
+  "hash": "b400f576bf5877b54bdf5700939caee4bc0d498ce15e3c58cb28524280074a50",
   "mission": {
     "sources": "b9fe74335f664ab9bccd721296350a0e04fb143685a5c925a31e4a06391ee614",
     "head": {
@@ -943,7 +943,9 @@
           {
             "line": 11,
             "on": {
-              "Enter": "bridge_end"
+              "Happening": {
+                "Enter": "bridge_end"
+              }
             },
             "only_if": {
               "Numbers": {
@@ -1020,11 +1022,13 @@
           {
             "line": 23,
             "on": {
-              "Use": {
-                "spot": {
-                  "Character": "baker"
-                },
-                "hold": 2.0
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Character": "baker"
+                  },
+                  "hold": 2.0
+                }
               }
             },
             "only_if": null,
@@ -1037,11 +1041,13 @@
           {
             "line": 26,
             "on": {
-              "Use": {
-                "spot": {
-                  "Point": "bridge"
-                },
-                "hold": null
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Point": "bridge"
+                  },
+                  "hold": null
+                }
               }
             },
             "only_if": null,
@@ -1056,7 +1062,9 @@
           {
             "line": 29,
             "on": {
-              "Seen": "villagers"
+              "Happening": {
+                "Seen": "villagers"
+              }
             },
             "only_if": null,
             "from_now": false,
@@ -1129,8 +1137,10 @@
           {
             "line": 40,
             "on": {
-              "Done": {
-                "Talk": "buy"
+              "Happening": {
+                "Done": {
+                  "Talk": "buy"
+                }
               }
             },
             "only_if": null,
@@ -1164,11 +1174,13 @@
           {
             "line": 46,
             "on": {
-              "Use": {
-                "spot": {
-                  "Point": "tree_1"
-                },
-                "hold": null
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Point": "tree_1"
+                  },
+                  "hold": null
+                }
               }
             },
             "only_if": null,

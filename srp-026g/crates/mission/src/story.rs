@@ -44,24 +44,31 @@ pub struct Rule {
     pub steps: Vec<Step>,
 }
 
+/// The story itself makes every event but the last kind.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     /// The stage has begun.
     Entered,
+    /// This clock has run out.
+    Timer(Name),
+    /// It has become true.
+    When(Condition),
+    /// So long since the story last moved on.
+    NoProgress(Seconds),
+    Happening(Happening),
+}
+
+/// Something that happens in the match around the story. Of two at one moment the lesser one counts as the first.
+#[derive(Clone, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Happening {
     /// A player comes into this area.
     Enter(Name),
     /// A player holds the use key at it; None: as long as every use takes.
     Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
     Seen(Name),
-    /// This clock has run out.
-    Timer(Name),
-    /// It has become true.
-    When(Condition),
     /// It has ended.
     Done(Played),
-    /// So long since the story last moved on.
-    NoProgress(Seconds),
 }
 
 /// The story itself takes every step but the last kind.
