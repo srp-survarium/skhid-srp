@@ -2,7 +2,7 @@
 
 use super::{News, Sign, Where};
 
-/// What a man has to tell, and the place he means.
+/// One thing that a man has to tell, and the place he means.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Trouble {
     pub(crate) news: News,
@@ -14,14 +14,10 @@ pub(crate) struct Trouble {
 pub(crate) enum Call {
     /// He goes to look into this.
     Look(Sign),
-    /// There was nothing.
+    /// He has looked into this, and there was nothing.
     Nothing(Sign),
+    /// He looks no farther: something else calls him.
+    BreaksOff,
     /// His first shot at an enemy is this call too.
     Trouble(Trouble),
-}
-
-impl Trouble {
-    pub(super) fn or_graver(self, other: Self) -> Self {
-        if other.news >= self.news { other } else { self }
-    }
 }

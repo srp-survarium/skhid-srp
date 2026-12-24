@@ -63,7 +63,7 @@ impl Man {
 
     /// What he calls out at `event`, which comes at second `s`.
     pub(super) fn gets(&mut self, s: f32, event: Event) -> Vec<Call> {
-        let (is, calls) = self.is.step(seconds(s), event, &self.numbers);
+        let (is, calls) = self.is.clone().step(seconds(s), event, &self.numbers);
         self.is = is;
         calls
     }
@@ -74,7 +74,7 @@ impl Man {
 
     /// His level at second `s` if nothing comes before it.
     fn level_at(&self, s: f32) -> Alert {
-        self.is.step(seconds(s), Event::Quiet, &self.numbers).0.level()
+        self.is.clone().step(seconds(s), Event::Quiet, &self.numbers).0.level()
     }
 }
 
@@ -167,17 +167,26 @@ fn a_man_has_two_seconds_from_the_first_thing_he_has_to_tell() {
 }
 
 #[test]
-fn the_two_seconds_do_not_start_again_and_he_tells_the_gravest_thing_he_knows() {
+fn the_two_seconds_do_not_start_again_and_he_tells_all_he_knows_the_gravest_last() {
     let mut man = Man::calm();
     assert_eq!(man.senses(0.0, SignKind::Heard(Noise::Cry(MATE))), []);
     assert_eq!(man.senses(0.5, SignKind::Body(OTHER_MATE)), []);
     assert_eq!(man.gets(1.0, Event::Quiet), []);
     let mut sees_who_did_it = man.clone();
-    assert_eq!(man.gets(2.0, Event::Quiet), [trouble(News::ManDown(MATE), place(0.0))]);
+    let of_his_mates = [trouble(News::Body(OTHER_MATE), place(0.5)), trouble(News::ManDown(MATE), place(0.0))];
+    assert_eq!(man.gets(2.0, Event::Quiet), of_his_mates);
 
     assert_eq!(sees_who_did_it.gets(1.5, Event::Enemy(place(7.0))), []);
     assert_eq!(sees_who_did_it.gets(1.9, Event::Enemy(place(8.0))), []);
-    assert_eq!(sees_who_did_it.gets(2.0, Event::Quiet), [trouble(News::Enemy, place(8.0))]);
+    assert_eq!(sees_who_did_it.gets(2.0, Event::Quiet), [&of_his_mates[..], &[trouble(News::Enemy, place(8.0))]].concat());
+}
+
+#[test]
+fn a_man_who_is_sure_of_an_enemy_still_has_it_to_tell_that_a_mate_falls() {
+    let mut man = Man::calm();
+    man.gets(0.0, Event::Enemy(place(7.0)));
+    assert_eq!(man.senses(1.0, SignKind::MateFell(MATE)), []);
+    assert_eq!(man.gets(2.0, Event::Quiet), [trouble(News::ManDown(MATE), place(1.0)), trouble(News::Enemy, place(7.0))]);
 }
 
 #[test]
@@ -228,7 +237,7 @@ fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
     let step = sign(SignKind::Heard(Noise::Step), 0.0);
     let mut man = Man::calm();
     assert_eq!(man.gets(0.0, Event::Sign(step)), []);
-    assert_eq!(man.is, Awareness::Looking { into: step, phase: LookPhase::Facing, since: seconds(0.0), guard: Guard::Calm });
+    assert!(matches!(man.is, Awareness::Looking { into, phase: LookPhase::Facing, .. } if into == step));
     let mut stays = man.clone();
     assert_eq!(man.gets(0.5, Event::Sent(step)), [Call::Look(step)]);
     assert_eq!(man.gets(10.0, Event::Arrived), []);
@@ -243,6 +252,7 @@ fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
 fn a_man_goes_on_to_the_next_noise_and_his_way_still_has_its_end() {
     let [second, third] = [20.0, 60.0].map(|s| sign(SignKind::Heard(Noise::Step), s));
     let mut man = Man::at(Looking);
+    assert_eq!(man.gets(19.0, Event::Sent(third)), []);
     assert_eq!(man.gets(20.0, Event::Sign(second)), []);
     let mut arrives = man.clone();
     assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(second)]);
@@ -276,16 +286,42 @@ fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing(
     let mut man = Man::calm();
     man.gets(0.0, Event::Sign(step));
     man.gets(0.0, Event::Heard { by: MATE, call: Call::Look(step) });
-    assert_eq!(man.is, Awareness::Suspicious { of: Cause::Mate(MATE, step), since: seconds(0.0), guard: Guard::Calm });
     let mut waits_in_vain = man.clone();
     man.gets(9.0, Event::Heard { by: OTHER_MATE, call: Call::Nothing(step) });
     assert_eq!(man.is.level(), Suspicious, "another man's word");
     man.gets(10.0, Event::Heard { by: MATE, call: Call::Nothing(step) });
     assert_eq!(man.is.level(), Calm);
 
-    // A look can take 53 s. After 65 s his mate is missed, where he went to.
-    assert_eq!((waits_in_vain.level_at(64.9), waits_in_vain.level_at(65.0)), (Suspicious, Searching));
-    assert_eq!(waits_in_vain.gets(67.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
+    // A look can take 53 s. After 65 s his mate is missed, where he went to, whatever else the man has turned to.
+    let mut hears_a_step = waits_in_vain.clone();
+    hears_a_step.senses(50.0, SignKind::Heard(Noise::CrouchedStep));
+    assert_eq!(hears_a_step.level_at(55.0), Suspicious, "he watches again");
+    let mut goes_himself = waits_in_vain.clone();
+    goes_himself.gets(50.0, Event::Sent(step));
+    for man in [&mut waits_in_vain, &mut hears_a_step, &mut goes_himself] {
+        assert_eq!((man.level_at(64.9).max(Looking), man.level_at(65.0)), (Looking, Searching));
+        assert_eq!(man.gets(67.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
+    }
+}
+
+#[test]
+fn a_man_who_is_called_away_from_his_look_says_so_and_nobody_misses_him() {
+    let step = sign(SignKind::Heard(Noise::Step), 0.0);
+    let calls_away =
+        [Event::Order(Order::Hold), Event::Bell(place(9.0)), Event::Heard { by: OTHER_MATE, call: trouble(News::Enemy, place(9.0)) }];
+    for event in calls_away {
+        for arrived in [false, true] {
+            let mut goes = Man::at(Looking);
+            if arrived {
+                goes.gets(5.0, Event::Arrived);
+            }
+            assert_eq!(goes.gets(10.0, event), [Call::BreaksOff], "{event:?}");
+            let mut watches = Man::calm();
+            watches.gets(0.0, Event::Heard { by: MATE, call: Call::Look(step) });
+            watches.gets(10.0, Event::Heard { by: MATE, call: Call::BreaksOff });
+            assert_eq!((watches.is.level(), watches.level_at(100.0)), (Calm, Calm));
+        }
+    }
 }
 
 #[test]

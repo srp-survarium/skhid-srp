@@ -161,7 +161,7 @@ impl Group {
 
     fn called(&mut self, call: Call, now: Time, numbers: &Numbers) {
         match call {
-            Call::Look(_) => {}
+            Call::Look(_) | Call::BreaksOff => {}
             Call::Nothing(sign) => self.looked_in_vain(sign, now, numbers),
             Call::Trouble(trouble) => match trouble.news {
                 News::Missed(mate) => {

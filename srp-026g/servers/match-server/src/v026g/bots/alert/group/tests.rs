@@ -25,6 +25,7 @@ fn what_a_group_is_told_moves_its_alarm() {
     for (event, is, a_day_later) in [
         (GroupEvent::Quiet, Alarm::Calm, Alarm::Calm),
         (GroupEvent::Called { by: 1, call: Call::Look(step) }, Alarm::Calm, Alarm::Calm),
+        (GroupEvent::Called { by: 1, call: Call::BreaksOff }, Alarm::Calm, Alarm::Calm),
         (GroupEvent::Called { by: 1, call: Call::Nothing(step) }, Alarm::Wary, Alarm::Calm),
         (called(1, News::Missed(2)), Alarm::Wary, Alarm::Wary),
         (called(1, News::Body(2)), Alarm::Wary, Alarm::Wary),
@@ -153,6 +154,17 @@ fn noises_draw_one_man_then_two_and_the_third_leaves_the_group_wary_for_good() {
     assert_eq!(camp.group.men_for_a_look(), 2);
     camp.group.step(seconds(193.5), GroupEvent::Quiet, &numbers());
     assert_eq!(camp.group.men_for_a_look(), 1);
+}
+
+#[test]
+fn a_camp_learns_who_fell_though_the_man_who_saw_it_is_sure_of_the_enemy_since() {
+    let mut camp = Camp::new();
+    camp.group.step(seconds(0.0), GroupEvent::Fell { man: 1, to: Shot::Quiet }, &numbers());
+    camp.gets(2, 0.0, Event::Sign(sign(SignKind::MateFell(1), 0.0)));
+    camp.gets(2, 1.0, Event::Enemy(place(7.0)));
+    assert_eq!(camp.group, group());
+    camp.gets(2, 2.0, Event::Quiet);
+    assert_eq!((camp.group.known(1), camp.group.was_alarmed()), (Some(Known::Dead), Alarm::Fighting));
 }
 
 #[test]
