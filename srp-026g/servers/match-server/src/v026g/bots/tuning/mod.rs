@@ -134,8 +134,9 @@ pub(super) use aim::TacticRow;
 #[cfg(test)]
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
-use alert::AlertTuning;
+pub(super) use alert::AlertTuning;
 pub(super) use alert::HearingTuning;
+pub(super) use alert::LevelTimes;
 pub(super) use combat::CombatTuning;
 pub(super) use cover::CoverRule;
 pub(super) use cover::CoverTuning;

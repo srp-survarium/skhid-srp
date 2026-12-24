@@ -52,6 +52,8 @@ resources-db = { workspace = true }
 artefact-hunt-rule = { workspace = true }
 # Catch the Artifact's rule: what the HUD shows of it (`v026g::bots::view::LoneShown`), and the take's own test (`TakeRule`).
 catch-battery-rule = { workspace = true }
+# The levels of alertness that a mission's rules ask about (`v026g::bots::alert`).
+mission = { workspace = true }
 # Research's rule: the units and numbers the bots read (`v026g::bots::objective`).
 research-rule = { workspace = true }
 # Client patch 274's recoil rule: the bots' own weapons kick as the clients' do (their configs' values).

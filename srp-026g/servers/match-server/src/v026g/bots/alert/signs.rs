@@ -2,6 +2,14 @@
 
 use super::super::tuning::{HearingTuning, Metres};
 use super::super::view::Place;
+use super::{Time, Where};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sign {
+    pub(crate) kind: SignKind,
+    pub(crate) at: Where,
+    pub(crate) time: Time,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SignKind {
@@ -44,6 +52,8 @@ pub(crate) enum News {
     ShotAt,
     /// He saw or heard this mate die.
     ManDown(Place),
+    /// He is sure of an enemy, or was hit by one.
+    Enemy,
 }
 
 /// What a man hears that carries some metres and no farther. How far is the senses' to know (`HearingTuning`); a loud gun is heard
