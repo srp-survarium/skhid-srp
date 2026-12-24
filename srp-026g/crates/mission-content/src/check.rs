@@ -104,7 +104,7 @@ impl Check {
                 self.lines(nodes, block, node.line);
                 self.inside = outer;
             }
-            (Block::Names(kind), Some(nodes)) => self.names(nodes, kind),
+            (Block::Names(kind), Some(nodes)) => self.names(nodes, form.word, kind),
             (Block::None | Block::May(_), None) => {}
         }
         let event = if form.on_event {
@@ -116,12 +116,13 @@ impl Check {
         self.named(node, form, event)
     }
 
-    /// Lines that are a name each and nothing else.
-    fn names(&mut self, nodes: &[Node], kind: &'static Kind) {
+    /// Lines that are a name each and nothing else, in the block of a line `word`.
+    fn names(&mut self, nodes: &[Node], word: &'static str, kind: &'static Kind) {
         for node in nodes {
             let alone = node.values.is_empty() && node.named.is_empty() && node.block.is_none();
             if alone && Name::new(&node.word).is_some() {
-                self.keep(node.line, kind, Value::Word(node.word.clone()));
+                let name = Value::Word(node.word.clone());
+                self.keep(node.line, word, None, kind, name);
             } else {
                 self.faults
                     .push(Fault::new(node.line, Misuse::NoSingleName));
@@ -219,14 +220,23 @@ impl Check {
                 self.allowed(word.state, || format!("'{written}' of {list}"))
             })?;
         }
-        self.keep(line, kind, value.clone());
+        self.keep(line, word, key, kind, value.clone());
         Ok(())
     }
 
-    fn keep(&mut self, line: u32, kind: &'static Kind, value: Value) {
+    fn keep(
+        &mut self,
+        line: u32,
+        word: &'static str,
+        key: Option<&'static str>,
+        kind: &'static Kind,
+        value: Value,
+    ) {
         self.values.push(Held {
             line,
             inside: self.inside.clone(),
+            word,
+            key,
             kind,
             value,
         });

@@ -902,6 +902,7 @@ name = "srp-missions"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "mapdata",
  "mission",
  "mission-content",
 ]

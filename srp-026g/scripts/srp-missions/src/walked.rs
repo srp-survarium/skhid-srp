@@ -1,0 +1,95 @@
+//! The walk grid of a map: the floors that the server's bots walk on, and the ways between them.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use mapdata::grid::STANDING_JUMP_M;
+use mapdata::{Body, DistanceMap, Error, NodeId, Vec3, WalkGrid};
+use mission::map::Position;
+use mission_content::Floors;
+
+/// A walk grid, with every way that leads from one of its floors.
+pub struct Walked {
+    grid: WalkGrid,
+    ways: DistanceMap,
+}
+
+/// Why there is no grid to ask.
+#[derive(Debug)]
+pub enum NoGrid {
+    /// The name of this file is not that of a walk grid.
+    Name(PathBuf),
+    Unreadable(Error),
+    /// The grid in this file has no floor.
+    NoFloor(PathBuf),
+}
+
+impl Walked {
+    /// The grid in a `file` of the bots' maps, with the ways from the floor that is nearest to `start`.
+    pub fn read(file: &Path, start: Position) -> Result<Walked, NoGrid> {
+        let key = key(file).ok_or_else(|| NoGrid::Name(file.to_owned()))?;
+        let grid = WalkGrid::read(file, key, body()).map_err(NoGrid::Unreadable)?;
+        let first = nearest(&grid, start, |_| true);
+        let first = first.ok_or_else(|| NoGrid::NoFloor(file.to_owned()))?;
+        let ways = grid.distances_from(&[first]);
+        Ok(Walked { grid, ways })
+    }
+
+    fn place(&self, floor: Option<NodeId>) -> Position {
+        let floor = floor.unwrap_or_else(|| panic!("a grid without floors was read"));
+        let Vec3 { x, y, z } = self.grid.position(floor);
+        Position {
+            x: x.into(),
+            y: y.into(),
+            z: z.into(),
+        }
+    }
+}
+
+impl Floors for Walked {
+    fn nearest(&self, place: Position) -> Position {
+        self.place(nearest(&self.grid, place, |_| true))
+    }
+
+    fn nearest_with_a_way(&self, place: Position) -> Position {
+        self.place(nearest(&self.grid, place, |floor| self.ways.reaches(floor)))
+    }
+}
+
+/// Whom the server builds its grids for (`GridTuning::body` of the match server, as it stands without a tuning
+/// file). A grid that was built for another body does not read.
+fn body() -> Body {
+    Body {
+        max_jump: STANDING_JUMP_M,
+        ..Body::client()
+    }
+}
+
+/// The key of the map that the grid was built of, which its file is named by: `grid-<key>.bin`.
+fn key(file: &Path) -> Option<u64> {
+    let name = file.file_name()?.to_str()?;
+    let key = name.strip_prefix("grid-")?.strip_suffix(".bin")?;
+    u64::from_str_radix(key, 16).ok()
+}
+
+/// The floor nearest to a `place` among those that are `asked` for.
+fn nearest(grid: &WalkGrid, place: Position, asked: impl Fn(NodeId) -> bool) -> Option<NodeId> {
+    let place = Vec3::new(place.x as f32, place.y as f32, place.z as f32);
+    let floors = (0..grid.len() as NodeId).filter(|floor| asked(*floor));
+    let away = |floor: &NodeId| (grid.position(*floor) - place).length();
+    floors.min_by(|one, other| away(one).total_cmp(&away(other)))
+}
+
+impl fmt::Display for NoGrid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoGrid::Name(file) => write!(
+                f,
+                "{}: a walk grid is called grid-<key>.bin",
+                file.display()
+            ),
+            NoGrid::Unreadable(why) => why.fmt(f),
+            NoGrid::NoFloor(file) => write!(f, "{}: this grid has no floor", file.display()),
+        }
+    }
+}

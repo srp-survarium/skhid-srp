@@ -31,7 +31,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Map {
     }
 }
 
-fn position(line: Given) -> Position {
+pub(crate) fn position(line: Given) -> Position {
     Position {
         x: line.one("x"),
         y: line.one("y"),
