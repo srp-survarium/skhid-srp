@@ -45,6 +45,10 @@ const FILES: &[(&str, &str)] = &[
         "format 1\nmap \"meadow\"\narea bridge_end circle at=tree_1 r=5\n",
     ),
     (
+        "missions/first/cast.kdl",
+        "format 1\nside locals with-players=#true\n",
+    ),
+    (
         "missions/first/mission.kdl",
         "format 1
 mission first version=1 {
@@ -114,7 +118,7 @@ fn a_mission_with_nothing_wrong_is_written_as_it_loads() {
     let root = missions("right", None);
     let said = check(&root, "first").unwrap();
     let mission = Mission::load(&fs::read_to_string(root.join("first.json")).unwrap()).unwrap();
-    assert_eq!(mission.head.title, "First");
+    assert_eq!(mission.head.title.written(), "First");
     let hash = &mission.sources;
     let told = format!("first version 1: nothing is wrong. The hash of its files is {hash}\n");
     assert_eq!(said, told);

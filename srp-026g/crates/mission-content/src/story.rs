@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
-use mission::{Name, Speaker};
+use mission::{Name, Speaker, Text};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -57,10 +57,19 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     Some(Rule {
         line: line.node.line,
         on: on?,
+        prompt: prompt(line.event()),
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         steps,
     })
+}
+
+/// Only a use has one.
+fn prompt(event: Given) -> Option<Text> {
+    match EventKind::of(event.word()) {
+        Some(EventKind::Use) => event.at_most_one("prompt"),
+        _ => None,
+    }
 }
 
 fn fires(line: Given) -> Fires {
@@ -89,7 +98,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Use {
                 spot: reader.one(line, "use"),
                 hold: line.at_most_one("hold"),
-                prompt: line.at_most_one("prompt"),
             })
         }
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
@@ -229,7 +237,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
 }
 
 /// Who says it, and the line.
-pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, String) {
+pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text) {
     reader.not_yet_values(line, &["to", "gesture", "at"]);
     reader.not_yet_lines(line.block(), &["at-share"]);
     (reader.one(line, "a"), line.one("t"))

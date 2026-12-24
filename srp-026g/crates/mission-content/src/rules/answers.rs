@@ -9,7 +9,7 @@ use super::Breach;
 use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Lines};
-use crate::shown_text::ShownText;
+use crate::shown_text::letters;
 
 /// So many answers a question or a talk shows at the most.
 const ANSWERS: usize = 6;
@@ -58,7 +58,7 @@ fn of_question(question: Given) -> Vec<(Given, AnswerSlip)> {
     }
     if question.one("vote") {
         for answer in answers {
-            let letters = answer.one::<ShownText>("label").letters();
+            let letters = letters(&answer.one("label"));
             if letters > VOTED {
                 slips.push((answer, AnswerSlip::VotedOn(letters)));
             }
@@ -78,8 +78,8 @@ fn of_talk(talk: Given) -> Vec<(Given, AnswerSlip)> {
         slips.push((talk, AnswerSlip::InTalk(picks)));
     }
     for line in asked {
-        if let Some(closed) = line.at_most_one::<ShownText>("closed") {
-            let letters = line.one::<ShownText>("ask").letters() + closed.letters();
+        if let Some(closed) = line.at_most_one("closed") {
+            let letters = letters(&line.one("ask")) + letters(&closed);
             if letters > CLOSED {
                 slips.push((line, AnswerSlip::Closed(letters)));
             }

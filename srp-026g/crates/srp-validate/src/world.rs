@@ -162,7 +162,8 @@ pub enum Kind {
     /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
     /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
-    /// A mission: its rules carry the mission's own ([`mission_rule::State`]) after the respawn rule.
+    /// A mission (options tag [`mission_rule::TAG`]): its rules carry the mission's own
+    /// ([`mission_rule::State`]) after the respawn rule.
     Mission,
 }
 
@@ -172,6 +173,15 @@ impl Kind {
         match self {
             Kind::Range => true,
             Kind::Plain | Kind::Mission => false,
+        }
+    }
+
+    /// The bytes of srp's own state between the respawn rule and Team Deathmatch's.
+    pub fn state_bytes(self) -> usize {
+        match self {
+            Kind::Plain => 0,
+            Kind::Range => range_desk::State::BYTES,
+            Kind::Mission => mission_rule::State::BYTES,
         }
     }
 }

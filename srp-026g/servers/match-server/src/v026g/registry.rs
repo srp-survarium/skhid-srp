@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use srp_validate::Team;
+use srp_validate::{Team, world};
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::matchmaking_policy::BotFill;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{MatchKind, ServerPlaces};
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
@@ -185,6 +185,8 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
+    /// A mission whose roster is not a mission's ([`mission_roster`]).
+    MissionRoster,
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -208,6 +210,10 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
+            Self::MissionRoster => write!(
+                f,
+                "a mission's roster is not one to {MOST_MISSION_PLAYERS} players on team 0 and the server's places up to {MAX_PLAYERS}"
+            ),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -382,14 +388,28 @@ impl Formed {
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
     }
+
+    /// What its options say it is beyond its mode ([`world_kind`]).
+    pub fn world_kind(&self) -> world::Kind {
+        world_kind(self.kind, self.played.map())
+    }
 }
 
-/// When a match of `kind` made with `places` roster places begins: a shooting range at once, whatever its roster (its
-/// player waits for no one: its targets are the server's); any other at once for one place
-/// ([`Start::of_roster`]).
+/// What a match of `kind` on `map` is beyond its mode, as its games are told: a mission by its kind, a shooting range by
+/// its map.
+fn world_kind(kind: MatchKind, map: &maps::MapMode) -> world::Kind {
+    match kind {
+        MatchKind::Mission => world::Kind::Mission,
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => map.world_kind(),
+    }
+}
+
+/// When a match of `kind` made with `places` roster places begins: a shooting range and a mission at once, whatever the
+/// roster (their other places are the server's; a mission's story has a start of its own); any other at once for one
+/// place ([`Start::of_roster`]).
 pub fn start_of(kind: MatchKind, places: usize) -> Start {
     match kind {
-        MatchKind::ShootingRange => Start::AtOnce,
+        MatchKind::ShootingRange | MatchKind::Mission => Start::AtOnce,
         MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
     }
 }
@@ -399,8 +419,8 @@ pub fn start_of(kind: MatchKind, places: usize) -> Start {
 fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
     match kind {
         MatchKind::WithBots(from) => pvb::plays(played, from),
-        // Players alone; and a shooting range's targets do not fight.
-        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange => false,
+        // Players alone; and a shooting range's targets and a mission's people are not those bots.
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission => false,
     }
 }
 
@@ -444,6 +464,18 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
             (false, false) => player.profile.team == 0,
             (_, true) => false,
         })
+}
+
+/// The most players of a mission.
+const MOST_MISSION_PLAYERS: usize = 3;
+
+/// Whether a mission's roster is one to [`MOST_MISSION_PLAYERS`] players on team 0 and every other place up to
+/// [`MAX_PLAYERS`] the server's: a body the mission lends to its people, on either team.
+fn mission_roster(players: &[MatchPlayer]) -> bool {
+    let humans: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
+    players.len() == MAX_PLAYERS
+        && (1..=MOST_MISSION_PLAYERS).contains(&humans.len())
+        && humans.iter().all(|human| !human.bot && human.profile.team == 0)
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -832,20 +864,21 @@ impl MatchRegistry {
                 }
                 Some(self.range_stations_of(map).map_err(CreateError::Range)?)
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => None,
+            MatchKind::Mission if !mission_roster(&setup.players) => return Err(CreateError::MissionRoster),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::Mission => None,
         };
+        let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
         // (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots play its source's
         // project.
-        if range.is_none()
+        if fighting_bots
             && setup.players.iter().any(|player| player.driven)
             && (!bots_may_play(setup.kind, &played)
                 || crate::v026g::bots::objective::ModeRules::of(map).is_err())
         {
             return Err(CreateError::Map(map.id));
         }
-        // A range's targets keep the kits they were given: they never use a pocket.
-        if range.is_none() && self.bot_pockets != BotPocketKit::default() {
+        if fighting_bots && self.bot_pockets != BotPocketKit::default() {
             for player in setup.players.iter_mut().filter(|player| player.driven) {
                 survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
             }
@@ -863,8 +896,7 @@ impl MatchRegistry {
                 team: player.profile.team,
                 bot: player.bot,
                 driven: player.driven,
-                // A range's targets are no fighting bots: they have no identity to read.
-                bot_identity: if range.is_some() { None } else { BotIdentity::before_arming(player) },
+                bot_identity: if fighting_bots { BotIdentity::before_arming(player) } else { None },
             })
             .collect();
         let mut inner = self.inner();
@@ -938,6 +970,7 @@ impl MatchRegistry {
             ladder,
             factions: equipment.factions(),
             start: start_of(setup.kind, places.len()),
+            kind: world_kind(setup.kind, map),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -993,6 +1026,7 @@ impl MatchRegistry {
             match setup.kind {
                 MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
                 MatchKind::WithBots(_) => ", against the server's bots",
+                MatchKind::Mission => ", a mission",
                 MatchKind::Normal | MatchKind::PrivateRoom => "",
             },
             if bots == 0 {
@@ -1042,8 +1076,13 @@ impl MatchRegistry {
         }
         let mut inner = self.inner();
         let formed = inner.matches.get(&match_id).ok_or(JoinError::Unavailable)?;
-        // A shooting range is its one player's: nobody joins it, whatever its roster's dialect.
-        if formed.kind == MatchKind::ShootingRange || !formed.growing_roster {
+        // A shooting range is its one player's and a mission its squad's: nobody joins them, whatever their roster's
+        // dialect.
+        let joinable = match formed.kind {
+            MatchKind::ShootingRange | MatchKind::Mission => false,
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => formed.growing_roster,
+        };
+        if !joinable {
             return Err(JoinError::Unavailable);
         }
         if players.len() > MAX_PLAYERS.saturating_sub(formed.places.len()) {
@@ -1108,6 +1147,7 @@ impl MatchRegistry {
                 ladder: next.equipment.ladder(),
                 factions: next.equipment.factions(),
                 start: next.start(),
+                kind: next.world_kind(),
             },
             Dictionary::shared(),
         )

@@ -1,8 +1,8 @@
 {
-  "form": 5,
-  "hash": "831b3b85f91918c796898da5adc0232128c6ac1cb35faac7e5a79f15d8aca565",
+  "form": 6,
+  "hash": "138fc1ff9b8a28391e7b3a95e2abaddbc01c43c569d44667cbc95c44b18790fd",
   "mission": {
-    "sources": "fdf1889984b2cfb3901094116295ae8722a86947da0b8ee0d5518da797137e05",
+    "sources": "201e0cc130a3c3acb7cd60d77cc79cb359a10941f611dada8f29eef1f4fc013d",
     "head": {
       "name": "first",
       "version": 1,
@@ -672,7 +672,17 @@
       "sites": {
         "barn": {
           "center": "room",
-          "posts": [],
+          "posts": [
+            {
+              "name": "stall",
+              "kind": "inside",
+              "priority": 1,
+              "place": "Inside",
+              "look": [],
+              "face": null,
+              "behind": null
+            }
+          ],
           "gatherings": {},
           "reliefs": [],
           "radio": null,
@@ -680,7 +690,7 @@
           "entries": [],
           "when_wary": {
             "keep": [
-              "door"
+              "stall"
             ],
             "man": [],
             "leave": [],
@@ -781,14 +791,11 @@
       }
     },
     "cast": {
-      "sides": {
-        "locals": {
-          "with_players": true
-        },
-        "millers": {
-          "with_players": false
-        }
-      },
+      "sides": [
+        "locals",
+        "millers"
+      ],
+      "players": "locals",
       "relations": [
         {
           "sides": [
@@ -853,7 +860,9 @@
                   "at": "bridge",
                   "has_body": true
                 },
-                "needed": null
+                "needed": {
+                  "Stage": "crossing"
+                }
               }
             }
           ],
@@ -894,6 +903,7 @@
           {
             "line": 4,
             "on": "Entered",
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -947,6 +957,7 @@
                 "Enter": "bridge_end"
               }
             },
+            "prompt": null,
             "only_if": {
               "Numbers": {
                 "left": {
@@ -1028,11 +1039,11 @@
                   "spot": {
                     "Character": "baker"
                   },
-                  "hold": 2.0,
-                  "prompt": null
+                  "hold": 2.0
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1047,11 +1058,11 @@
                   "spot": {
                     "Point": "bridge"
                   },
-                  "hold": null,
-                  "prompt": "Go in"
+                  "hold": null
                 }
               }
             },
+            "prompt": "Go in",
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1067,6 +1078,7 @@
                 "Seen": "villagers"
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1091,6 +1103,7 @@
             "on": {
               "Timer": "brew"
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1122,6 +1135,7 @@
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1141,6 +1155,7 @@
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1157,6 +1172,7 @@
             "on": {
               "NoProgress": 120.0
             },
+            "prompt": null,
             "only_if": null,
             "fires": "Once",
             "steps": [
@@ -1175,11 +1191,11 @@
                   "spot": {
                     "Point": "tree_1"
                   },
-                  "hold": null,
-                  "prompt": "Climb"
+                  "hold": null
                 }
               }
             },
+            "prompt": "Climb",
             "only_if": null,
             "fires": "OnceFromNow",
             "steps": [
@@ -1319,7 +1335,11 @@
         "cleanup": [
           {
             "Deed": {
-              "Hint": "The shop is closed."
+              "Release": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
             }
           }
         ]
