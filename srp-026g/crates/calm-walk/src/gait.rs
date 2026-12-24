@@ -268,7 +268,10 @@ mod tests {
     fn a_slower_man_takes_longer_and_goes_as_far() {
         let ((ticks, metres), (slow_ticks, slow_metres)) = (shortest(1.0), shortest(0.8));
         assert!(slow_ticks > ticks, "{slow_ticks} and {ticks} ticks");
-        assert!((slow_metres - metres).abs() < 0.01, "{slow_metres} and {metres} m");
+        assert!(
+            (slow_metres - metres).abs() < 0.01,
+            "{slow_metres} and {metres} m"
+        );
     }
 
     /// The table that the clips' pack is made by (scripts/calm-walk/calm_clips.py) has the same numbers.
@@ -291,7 +294,12 @@ mod tests {
             let [first, second] = pieces(clip);
             assert_eq!(number(0), clip.slot() as f32, "{name}'s slot");
             for (what, ours, packs, apart) in [
-                ("frames", (first + second) * FRAMES_A_SECOND, number(2), 0.01),
+                (
+                    "frames",
+                    (first + second) * FRAMES_A_SECOND,
+                    number(2),
+                    0.01,
+                ),
                 ("second piece", first * FRAMES_A_SECOND, number(3), 0.01),
                 ("metres", metres(clip, first + second), number(4), 0.001),
             ] {
