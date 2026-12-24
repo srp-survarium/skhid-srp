@@ -320,6 +320,10 @@ shot talk-brief
 < A 7 w 6 *|No such row
 < A 2 w 2|No row before it
 = talk Miller / Settlers / Good morning.
+< A 1 w 3|Who owns the mill?
+< A 3 w 3|A row out of its order
+< A 2 w 3|Not now.
+= talk Miller / Settlers / Good morning.
 < A 1 w 2|Who owns the mill?
 < A 1 w 2|Who owns the mill?
 < A 2 w 2|Not now.

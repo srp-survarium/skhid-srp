@@ -164,11 +164,11 @@ package survarium.mission
          var number:Number = whole(fields[1]);
          var rows:Number = whole(fields[2]);
          var word:String = fields[3];
-         if(isNaN(number) || isNaN(rows) || MissionBriefRow.WORDS.indexOf(word) < 0)
+         if(isNaN(number) || isNaN(rows) || !MissionBriefRow.isWord(word))
          {
             return;
          }
-         var count:Number = MissionBriefRow.COUNTED.indexOf(word) < 0 ? NaN : whole(text);
+         var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
          talk.brief(number,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
       }
 
