@@ -11,7 +11,7 @@ use session::v026g::replays::ReplayId;
 use session::v026g::{GameAccounts, rewards::Results};
 use srp::v026g::{Settler, match_result};
 use survarium::v026g::dictionary::MapId;
-use survarium::v026g::maps::GameMode;
+use survarium::v026g::maps::{GameMode, RuleMode};
 
 fn ended(kind: MatchKind) -> MatchResult {
     MatchResult {
@@ -92,23 +92,27 @@ fn a_missions_people_are_no_players_of_its_result() {
 }
 
 #[test]
-fn a_missions_won_end_gives_its_players_a_screen_with_nothing_paid() {
-    let accounts = Arc::new(GameAccounts::new());
-    accounts.get_or_create(10, "Alice");
-    let results = Arc::new(Results::new());
-    let mut settler = Settler::new(Arc::new(SessionStore::new()), accounts, results.clone(), Inbox::new());
-    let won = MatchResult {
-        end: MatchEnd::ModeRule,
-        winner: Some(0),
-        trusted_by: 1,
-        players: vec![place(0, 10, false), place(1, 0, true)],
-        ..ended(MatchKind::Mission)
-    };
-    settler.match_ended(won);
+fn a_missions_end_gives_its_players_a_screen_with_nothing_paid() {
+    for (winner, won) in [(0, true), (1, false)] {
+        let accounts = Arc::new(GameAccounts::new());
+        accounts.get_or_create(10, "Alice");
+        let results = Arc::new(Results::new());
+        let mut settler = Settler::new(Arc::new(SessionStore::new()), accounts, results.clone(), Inbox::new());
+        let ended = MatchResult {
+            mode: GameMode::Mission,
+            end: MatchEnd::ModeRule,
+            winner: Some(winner),
+            trusted_by: 1,
+            players: vec![place(0, 10, false), place(1, 0, true)],
+            ..ended(MatchKind::Mission)
+        };
+        settler.match_ended(ended);
 
-    let report = results.find(0x1234).expect("a report");
-    assert_eq!(report.paid_as, PaidAs::Mission);
-    let [alice] = report.players.as_slice() else { panic!("one row: {}", report.players.len()) };
-    assert_eq!((alice.account_id, alice.reward.won, alice.reward.money, alice.reward.experience), (10, true, 0, 0));
-    assert!(report.screen_for(10).expect("a screen").is_ok());
+        let report = results.find(0x1234).expect("a report");
+        let mode = RuleMode::Mission.number();
+        assert_eq!((report.paid_as, report.stats.game_mode, report.stats.winner_team), (PaidAs::Mission, mode, winner));
+        let [alice] = report.players.as_slice() else { panic!("one row: {}", report.players.len()) };
+        assert_eq!((alice.account_id, alice.reward.won, alice.reward.money, alice.reward.experience), (10, won, 0, 0));
+        assert!(report.screen_for(10).expect("a screen").is_ok());
+    }
 }
