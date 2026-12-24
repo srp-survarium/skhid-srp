@@ -7,9 +7,16 @@ use mapdata::Vec3;
 use mission::shared::Profile;
 use mission::words::{Alert, Bracket, OpensFire};
 
-use super::super::signals::ManSkill;
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
 use super::Where;
+
+/// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
+/// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ManSkill {
+    pub(crate) bracket: SkillBracket,
+    pub(crate) dialled: bool,
+}
 
 /// What an author may say of a kind of man: how he senses, whether his group stands on guard, and how he holds his post.
 #[derive(Clone, Copy, Debug, PartialEq)]

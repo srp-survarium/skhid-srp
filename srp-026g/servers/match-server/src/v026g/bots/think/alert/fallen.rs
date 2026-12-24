@@ -6,26 +6,43 @@ use mission::cast::Patrol;
 
 use super::super::super::alert::{Event, Eyes, GroupAlarm, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::super::super::sense::Senses;
-use super::super::super::view::{Place, PlaceView};
+use super::super::super::view::{Death, MatchView, Place, PlaceView, Sound, SoundKind};
 use super::super::Due;
 use super::Watch;
 
 /// A man of a group who died, and where he lies: for as long as the match lasts, whatever becomes of his body in the games.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Fallen {
-    pub(crate) man: Place,
-    pub(crate) at: Vec3,
+pub(super) struct Fallen {
+    pub(super) man: Place,
+    pub(super) at: Vec3,
     /// Who killed him, for the match alone: no man of the group goes by it.
-    pub(crate) by: Option<Place>,
+    pub(super) by: Option<Place>,
 }
 
 /// In metres over the place where a man died: the middle of him as he falls, and as he lies.
 const FALLS_AT: f32 = 1.0;
 const LIES_AT: f32 = 0.3;
 
+/// Whoever dies to a gun does so at most this long after its shot, ms.
+const SHOT_KILLS_WITHIN_MS: u32 = 1_000;
+
+/// What everybody could hear of a death at this time at the hands of `killers`.
+fn shot_heard(killers: &[Place], died: u32, view: &MatchView) -> Shot {
+    let is_of_it = |sound: &&Sound| {
+        sound.kind == SoundKind::Shot && killers.contains(&sound.from) && died.checked_sub(sound.time).is_some_and(|ago| ago <= SHOT_KILLS_WITHIN_MS)
+    };
+    if view.sounds.iter().filter(is_of_it).any(|sound| !sound.is_quiet_shot()) { Shot::Loud } else { Shot::Quiet }
+}
+
 impl Watch {
+    /// The death of one of its men at the hands of `killers`, as the match has it: how loud it was, and where he lies.
+    pub(crate) fn learns_of(&mut self, death: &Death, killers: &[Place], view: &MatchView) {
+        let fallen = Fallen { man: death.place, at: death.at, by: killers.first().copied() };
+        self.falls(fallen, death.time, shot_heard(killers, death.time, view));
+    }
+
     /// One of its men died.
-    pub(crate) fn falls(&mut self, fallen: Fallen, died: u32, to: Shot) {
+    pub(super) fn falls(&mut self, fallen: Fallen, died: u32, to: Shot) {
         self.group.step(Time::of_clock(died), GroupEvent::Fell { man: fallen.man, to }, &self.numbers);
         self.fallen.push(fallen);
     }

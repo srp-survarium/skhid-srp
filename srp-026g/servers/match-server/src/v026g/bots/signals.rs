@@ -18,10 +18,11 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::alert::ManSkill;
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
 use super::side::Scope;
-use super::tuning::{BotTier, ModTuning, SkillBracket, SkillTuning};
+use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
 
 /// What a side's commander reads of the match.
@@ -241,14 +242,6 @@ impl TacticsSkill {
     pub(crate) fn get(self) -> f32 {
         self.0
     }
-}
-
-/// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
-/// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ManSkill {
-    pub(crate) bracket: SkillBracket,
-    pub(crate) dialled: bool,
 }
 
 impl ManSkill {
@@ -514,6 +507,7 @@ pub(super) fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026
 
 #[cfg(test)]
 mod tests {
+    use super::super::tuning::SkillBracket;
     use super::*;
     use crate::v026g::bots::objective::TeamMode;
     use crate::v026g::bots::view::MatchTime;
@@ -1025,7 +1019,7 @@ mod tests {
         assert_eq!(file.of_tier(BotTier::Mid).start, 0.8);
         assert_eq!(file.of_tier(BotTier::Low).start, file.start);
         // A ceiling over the scale's top is held to it, a start over its ceiling to the ceiling.
-        use super::super::tuning::{SkillBracket, TierSkill};
+        use super::super::tuning::TierSkill;
         let wide = SkillTuning {
             max: 0.7,
             tiers: [(SkillBracket::High, TierSkill { start: 0.85, min: 0.3, max: 0.9 })].into_iter().collect(),
