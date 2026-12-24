@@ -6,9 +6,10 @@ edition.workspace = true
 [lints]
 workspace = true
 
-[features]
-# The kept compiled mission (`kept_mission`), for the tests of whoever plays one.
-test-support = []
-
 [dependencies]
 mission.workspace = true
+
+[dev-dependencies]
+kdl.workspace = true
+# The kept compiled mission, which the tests write and hold to what they compile (`mission::KEPT_MISSION`).
+mission = { workspace = true, features = ["test-support"] }

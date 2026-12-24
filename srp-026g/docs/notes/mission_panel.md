@@ -60,22 +60,37 @@ shows nothing, so a newer server can send more than this movie knows.
   `ExternalInterface.call("srp_mission_pin", ...)` with no value, x, y and z in metres, or a person's place.
   `root.mission_pin(x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
   metres and faded while the player aims; without values it goes. `root.mission_pin_unit` is the word for metres.
+  Exe patch 602 does what lies between: every frame it finds the place on the screen, 2 m over the point or the
+  person's feet, and tells the player icons movie a change.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
   one replaces the older; over the chat's lines while the player types.
 - **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has
   "Radio" for a name.
-- **A talk** stands low in the middle on the soft ground of the goal and the captions, as high as its
-  words: emblem, name and faction, the question, his words, the brief, the answers, the keys. Nothing shows
-  before his first words, and no answers before the last page. The crosshair, the ammunition and the quick
-  slots are away meanwhile.
+- **What an enemy does** (`E <kind> <x>,<y>,<z>|<name>`, the place in centimetres; the kinds alarm, grenade,
+  noticed, searching, calmed) stands in one line over the captions:
+  a dart to where he was, which turns as the player turns, his name in the kill list's red and what he does.
+  An alarm and a grenade are bigger and stay 3.6 s, the others 2.6 s, and never take a bigger one's place. Not in
+  a talk.
+- **A talk** stands low in the middle on the soft ground of the goal and the captions, as high as its words:
+  emblem, name and faction, the question, his words, the brief, the answers, the keys. Nothing shows before his
+  first words, and no answers before the last page. The crosshair, the ammunition and the quick slots are away
+  meanwhile, and the chat stands over the talk, beginning at the left edge of its words, its lines no wider than
+  380, rows rising as they are needed; the line being typed goes on. A talk ends also with the match, and when
+  the server asks for the language anew (a game that came back).
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
-- **The keys** are the game's calls `root.mission_talk_turn(rows)` (the wheel), `mission_talk_pick(row)` (1 to
-  6) and `mission_use(held)` (the use key pressed or let go: in a talk it takes the marked answer). Nothing
-  calls them yet.
+- **The keys** (exe patch 603): the movie tells the game when a talk opens and closes
+  (`ExternalInterface.call("srp_mission_talk", 1 or 0)`). While one is open the wheel moves the mark
+  (`root.mission_talk_turn(rows)`), the keys 1 to 6 pick (`mission_talk_pick(row)`) and the use key takes the
+  marked answer (`mission_use(held)`), and none of them, nor any key bound to a weapon, a grenade or an item,
+  reaches the game. With no talk every key is the game's, and the use key is told to the movie too, for a
+  prompt's hold. A key belongs to the talk or the game from its press to its release, by what was open at the
+  press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
+  talk judges each action of such a key as it is queued, not the key at its press, so one pressed in a talk and
+  let go after it still does its tap.
 
 The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
 progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.
@@ -83,5 +98,7 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 ## The test
 
 `tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
-what must show after each. What Ruffle cannot tell is how the game's Scaleform sets the letters. `mission-pin`
-shows the pin in the player icons movie.
+what must show after each; every line the match server's telling writes for a whole mission
+(`missions/tell/tests/whole.txt`) must tell the panel something. What Ruffle cannot tell is how the game's
+Scaleform sets the letters. `mission-pin` shows the pin in the player icons movie, `mission-pin-native` runs
+patch 602, `mission-keys-native` patch 603.

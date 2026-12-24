@@ -1,6 +1,7 @@
 //! Whom a place of the match plays for ([`Side`]): one of two teams, a party, or itself alone. `game/driven.rs` reads the roster's
 //! team byte once ([`Side::of`]); nothing behind it sees that byte. And which bots share a tuning and a dial ([`Crew`]).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use survarium::v026g::maps::Sides;
@@ -54,17 +55,14 @@ impl fmt::Display for MatchShape {
     }
 }
 
-/// One side of a match of parties, by the number the game has for it. The players' is 0; the others' are 1, and from 4 on, as 2 is the
-/// game's "neutral" and 3 its "none".
+/// One side of a match of parties: a mission's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Party(u8);
+pub(crate) struct Party(mission_rule::Side);
 
 impl Party {
-    /// A place's team has four bits in every game's world.
-    const LAST: u8 = 15;
-
-    fn of(byte: u8) -> Option<Self> {
-        matches!(byte, 0 | 1 | 4..=Self::LAST).then_some(Self(byte))
+    /// The party whose places have the roster's team byte `team`.
+    fn of_team(team: u8) -> Option<Self> {
+        mission_rule::Side::of_team(team).map(Self)
     }
 }
 
@@ -94,7 +92,7 @@ impl Side {
     pub(crate) fn of(shape: MatchShape, place: Place, team: u8) -> Result<Self, BadSide> {
         let side = match shape {
             MatchShape::Teams => Team::of(team).map(Self::Team),
-            MatchShape::Parties => Party::of(team).map(Self::Party),
+            MatchShape::Parties => Party::of_team(team).map(Self::Party),
             MatchShape::Alone => (team == srp_validate::own_side(place)).then_some(Self::Lone(place)),
         };
         side.ok_or(BadSide { shape, place, team })
@@ -140,7 +138,7 @@ impl Side {
         match self {
             Self::Team(Team::First) => 0,
             Self::Team(Team::Second) => 1,
-            Self::Party(Party(byte)) => byte,
+            Self::Party(Party(side)) => side.team(),
             Self::Lone(place) => srp_validate::own_side(place),
         }
     }
@@ -150,21 +148,39 @@ impl Side {
 /// has leave each other alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Relations {
-    /// Each two parties that leave each other alone.
-    at_peace: Vec<[Party; 2]>,
+    /// Each two sides that leave each other alone.
+    at_peace: Vec<[Side; 2]>,
+    /// The men whom their enemies treat in a way of their own.
+    treated: BTreeMap<Place, Treated>,
+}
+
+/// How his enemies treat one man.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Treated {
+    /// A man of a group neither sees nor hears him while he is calm, wary or suspicious.
+    pub(crate) unnoticed: bool,
+    /// They aim at him only if there is nobody else to aim at.
+    pub(crate) chosen_last: bool,
 }
 
 impl Relations {
-    /// Whether `one`'s men fight `other`'s. The same both ways round.
-    pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
-        one != other && !self.at_peace(one, other)
+    /// Of a match in which these leave each other alone, two by two.
+    pub(crate) fn with_peace_between(pairs: impl IntoIterator<Item = [Side; 2]>) -> Self {
+        Self { at_peace: pairs.into_iter().collect(), ..Self::default() }
     }
 
-    fn at_peace(&self, one: Side, other: Side) -> bool {
-        let (Side::Party(one), Side::Party(other)) = (one, other) else {
-            return false;
-        };
-        self.at_peace.iter().any(|&pair| pair == [one, other] || pair == [other, one])
+    /// How his enemies treat the man at `place` now. Whoever senses or chooses one asks here.
+    pub(crate) fn treated(&self, place: Place) -> Treated {
+        self.treated.get(&place).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
+        self.treated.insert(place, treated);
+    }
+
+    /// Whether `one`'s men fight `other`'s. The same both ways round.
+    pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
+        one != other && !self.at_peace.iter().any(|&pair| pair == [one, other] || pair == [other, one])
     }
 }
 
@@ -207,12 +223,6 @@ impl Scope {
         Self { side, part: Part::Whole }
     }
 
-    /// The group `number` of `party`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for whoever sets up a match of parties, and the server has none"))]
-    pub(crate) fn of_group(party: Party, number: u8) -> Self {
-        Self { side: Side::Party(party), part: Part::Group(number) }
-    }
-
     /// The side its bots play for.
     pub(crate) fn side(self) -> Side {
         self.side
@@ -220,6 +230,15 @@ impl Scope {
 
     pub(crate) fn part(self) -> Part {
         self.part
+    }
+
+    /// Whether its bots read the match's screen: the score, who lives, and the kill feed. A mission's men have none, and know what they
+    /// see, hear and are told.
+    pub(crate) fn reads_the_screen(self) -> bool {
+        match self.part {
+            Part::Whole => true,
+            Part::Group(_) => false,
+        }
     }
 }
 
@@ -237,7 +256,7 @@ impl fmt::Display for Side {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Team(team) => write!(f, "team {}", team.index()),
-            Self::Party(Party(number)) => write!(f, "party {number}"),
+            Self::Party(Party(side)) => write!(f, "party {}", side.get()),
             Self::Lone(place) => write!(f, "place {place}"),
         }
     }
@@ -339,9 +358,9 @@ impl Crew {
 
 #[cfg(test)]
 impl Party {
-    /// The party with the game's number `number`.
+    /// The mission's side `number`.
     pub(crate) fn numbered(number: u8) -> Self {
-        Self::of(number).expect("a number the game has for a side")
+        Self(mission_rule::Side::new(number).expect("a mission has so many sides"))
     }
 }
 
@@ -349,7 +368,7 @@ impl Party {
 #[cfg(test)]
 impl Relations {
     pub(crate) fn at_peace_for_test(pairs: &[[u8; 2]]) -> Self {
-        Self { at_peace: pairs.iter().map(|pair| pair.map(Party::numbered)).collect() }
+        Self::with_peace_between(pairs.iter().map(|pair| pair.map(Side::party)))
     }
 }
 
@@ -358,6 +377,11 @@ impl Relations {
 impl Scope {
     pub(crate) const FIRST: Self = Self { side: Side::FIRST, part: Part::Whole };
     pub(crate) const SECOND: Self = Self { side: Side::SECOND, part: Part::Whole };
+
+    /// The group `number` of `party`.
+    pub(crate) fn of_group(party: Party, number: u8) -> Self {
+        Self::of(Side::Party(party), Part::Group(number))
+    }
 }
 
 /// The sides the tests name.
@@ -371,7 +395,7 @@ impl Side {
         Self::of(MatchShape::Teams, 0, team).expect("a team of a test is 0 or 1")
     }
 
-    /// The party with the game's number `number`.
+    /// The mission's side `number`.
     pub(crate) fn party(number: u8) -> Self {
         Self::Party(Party::numbered(number))
     }
@@ -397,13 +421,14 @@ mod tests {
         assert_eq!(bad.to_string(), "place 5 has team 9, which is no side in a match of two teams");
     }
 
-    /// The game's neutral (2) and none (3) are no sides, and a number past what a world can say is a mistake of the setup.
+    /// The game's neutral (2) and none (3) are no sides, and a team past a mission's last side is a mistake of the setup.
     #[test]
-    fn a_match_of_parties_takes_the_numbers_the_game_has_for_sides() {
-        let taken: Vec<u8> = (0..=u8::MAX).filter(|&number| Side::of(MatchShape::Parties, 5, number).is_ok()).collect();
-        assert_eq!(taken, [0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-        for number in taken {
-            assert_eq!(Side::party(number).byte(), number);
+    fn a_match_of_parties_takes_the_teams_of_a_missions_sides() {
+        let taken: Vec<u8> = (0..=u8::MAX).filter(|&team| Side::of(MatchShape::Parties, 5, team).is_ok()).collect();
+        assert_eq!(taken, [0, 1, 4, 5, 6, 7, 8, 9]);
+        for (number, team) in (0..).zip(taken) {
+            assert_eq!(Side::of(MatchShape::Parties, 5, team), Ok(Side::party(number)));
+            assert_eq!(Side::party(number).byte(), team);
         }
         assert_ne!(Side::party(0), Side::FIRST);
         let bad = Side::of(MatchShape::Parties, 5, 2).unwrap_err();
@@ -490,7 +515,7 @@ mod tests {
     #[test]
     fn a_crew_is_a_teams_or_all_the_bots_of_a_match_without_teams() {
         assert_eq!([Side::FIRST, Side::SECOND].map(|side| Crew::of(side).index()), [0, 1]);
-        assert_eq!([0, 1, 4, 15].map(|number| Crew::of(Side::party(number)).index()), [0; 4]);
+        assert_eq!([0, 1, 4, 7].map(|number| Crew::of(Side::party(number)).index()), [0; 4]);
         assert!((0..srp_validate::MAX_PLAYERS).all(|place| Crew::of(Side::Lone(place)) == Crew::of(Side::Lone(0))));
         assert!(Crew::of(Side::SECOND).index() < Crew::MOST);
     }

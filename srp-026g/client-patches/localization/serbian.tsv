@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Crno tržište
 st_srp_hud_blackout_intro	Zamračenje: donesi baterije do uređaja svog tima. Interfejs i oznake pogodaka su skriveni radi uživljavanja. Drži Tab: municija, zdravlje, čet; posle smrti — izbor opreme.
 st_srp_hud_blackout_start	Zamračenje\nDonesi baterije do uređaja svog tima.\nInterfejs i oznake pogodaka su skriveni. Drži Tab da vidiš municiju i zdravlje.
 st_srp_hud_border_faction	Naseljenici sa oboda
-st_srp_hud_brief_pay	Plata
+st_srp_hud_brief_pay	Nagrada
 st_srp_hud_brief_pay_value	%1$s srebra na kraju
 st_srp_hud_brief_time	Vreme
 st_srp_hud_brief_time_value	do %1$s min
@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Gde
 st_srp_hud_brief_who	Ko
 st_srp_hud_by_radio	radio-vezom
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
+st_srp_hud_enemy_alarm	je digao uzbunu!
+st_srp_hud_enemy_calmed	se smirio
+st_srp_hud_enemy_grenade	je bacio granatu!
+st_srp_hud_enemy_noticed	je nešto primetio
+st_srp_hud_enemy_searching	vas traži
 st_srp_hud_faction_wars_attack	Napad
 st_srp_hud_faction_wars_start	Ratovi frakcija\nDonesi baterije do uređaja svog tima.\nPrepoznaj saigrače po uniformama. Nema oznaka saigrača.
 st_srp_hud_faction_wars_support	Podrška
@@ -4458,6 +4463,7 @@ st_srp_hud_freeze_win	Pobeda
 st_srp_hud_friend_not_sent	Zahtev za prijateljstvo nije poslat
 st_srp_hud_friend_sent	Zahtev za prijateljstvo je poslat
 st_srp_hud_language	sr
+st_srp_hud_metres	m
 st_srp_hud_mute_hide	Sakrij čet
 st_srp_hud_mute_mask	Prikaži čet kao <muted>
 st_srp_hud_mute_not_sent	Nije poslato

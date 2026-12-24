@@ -5,7 +5,7 @@ mod tests;
 
 use mission::condition::Reading;
 use mission::text::Number;
-use mission::{Company, Counted, Name, Text, Who};
+use mission::{Company, Counted, Language, Name, Text, Who};
 
 use super::Moment;
 
@@ -14,6 +14,13 @@ const READING_A_WORD: usize = 35;
 /// Words stay for so many seconds at the least and at the most.
 const SHORTEST: usize = 2;
 const LONGEST: usize = 7;
+
+/// The line as a player of this language reads it: in his own where somebody has translated it, or else in English.
+pub(super) fn filled_in(text: &Text, language: Option<Language>, moment: Moment) -> String {
+    let translations = &moment.run.mission().translations;
+    let own = language.and_then(|language| translations.get(&language)?.get(text.written()));
+    filled(own.unwrap_or(text), moment)
+}
 
 /// The line with its numbers as they are at this moment, in the form for one or for more by the first of them.
 pub(super) fn filled(text: &Text, moment: Moment) -> String {

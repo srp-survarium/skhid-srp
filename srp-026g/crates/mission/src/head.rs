@@ -136,12 +136,11 @@ impl Variant {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Mission, Seconds};
+    use crate::{Seconds, kept_mission};
 
     #[test]
     fn every_restart_may_take_the_whole_time_again() {
-        let kept = include_str!("../../mission-content/src/compile/first.json");
-        let mut head = Mission::load(kept).unwrap().head;
+        let mut head = kept_mission().head;
         head.time_limit = Seconds(1020.0);
         let mut longest = |restarts| {
             head.restarts = restarts;

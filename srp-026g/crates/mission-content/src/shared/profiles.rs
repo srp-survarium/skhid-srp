@@ -89,7 +89,6 @@ fn follow(line: Given) -> Follow {
 
 fn calm(line: Given) -> Calm {
     Calm {
-        metres_per_second: line.at_most_one("pace"),
         stop: line.at_most_one("stop"),
         turn: line.at_most_one("turn"),
     }

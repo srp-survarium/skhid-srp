@@ -21,6 +21,7 @@ package survarium.mission
 
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
+      private var _enemy:MissionEnemy;
       private var _clock:MissionClock;
       private var _time:MissionTime = new MissionTime();
       // The open talk, null while there is none.
@@ -34,8 +35,10 @@ package survarium.mission
       private var _tab:MissionTab;
       // The maps the goal's pin stands on.
       private var _maps:Array;
-      // Tells the hud whether a talk is on the screen.
+      // Tells the hud how high a talk stands on the screen (0 while there is none) and where its words begin.
       private var _talking:Function;
+      // Whether a line of this match has told nothing.
+      private var _missed:Boolean = false;
       // The goal told last, so that a line sent again does not show it anew.
       private var _task:int = 0;
       private var _line:String = "";
@@ -47,6 +50,7 @@ package survarium.mission
          var look:MissionLetters = new MissionLetters(letters);
          _goal = new MissionGoal(look);
          _caption = new MissionCaption(look);
+         _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
          _tab = new MissionTab(look,list);
@@ -55,6 +59,7 @@ package survarium.mission
          _prompting = prompting;
          addChild(_goal);
          addChild(_caption);
+         addChild(_enemy);
          addChild(_clock);
          addChild(_sheet);
       }
@@ -65,10 +70,17 @@ package survarium.mission
          return _tab;
       }
 
-      // A line of the match server.
-      public function hear(line:String) : void
+      // A line of the match server; whether the panel was told something. The first of a match that tells
+      // nothing goes to the log.
+      public function hear(line:String) : Boolean
       {
-         MissionLines.tell(line,this);
+         var told:Boolean = MissionLines.tell(line,this);
+         if(!told && !_missed)
+         {
+            _missed = true;
+            trace("mission panel: a line it does not take: " + line);
+         }
+         return told;
       }
 
       // A line to the match server.
@@ -78,9 +90,12 @@ package survarium.mission
       }
 
       // The server speaks first; it writes in the language it is told, and then tells everything the
-      // player should see.
+      // player should see. A talk from before (the game has come back) is over until it is told anew.
       public function begin() : void
       {
+         endTalk();
+         // The game's side may still hold the talk of a hud before this one.
+         tellTalking(false);
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -93,8 +108,10 @@ package survarium.mission
       {
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
          _caption.clear();
+         _enemy.clear();
          follow();
          showTalk();
+         tellTalking(true);
       }
 
       public function endTalk() : void
@@ -103,7 +120,14 @@ package survarium.mission
          {
             _talk = null;
             showTalk();
+            tellTalking(false);
          }
+      }
+
+      // To the game, which gives a talk its keys (the wheel, 1 to 6, the use key) while one is open.
+      private function tellTalking(open:Boolean) : void
+      {
+         call("srp_mission_talk",open ? 1 : 0);
       }
 
       private function tellPick(talk:int, row:int) : void
@@ -173,7 +197,7 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
-         _talking(_sheet.visible);
+         _talking(_sheet.high,_sheet.wordsLeft);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
@@ -224,6 +248,23 @@ package survarium.mission
          follow();
       }
 
+      // Not while a talk is open, as a caption.
+      public function enemy(kind:String, name:String, x:Number, z:Number) : void
+      {
+         if(_talk != null)
+         {
+            return;
+         }
+         _enemy.tell(kind,name,x,z,getTimer());
+         follow();
+      }
+
+      // The player's place on the minimap's plane and heading, as the game tells the maps.
+      public function face(x:Number, y:Number, heading:Number) : void
+      {
+         _enemy.face(x,y,heading);
+      }
+
       public function set chatOpen(value:Boolean) : void
       {
          _caption.overChat = value;
@@ -233,6 +274,7 @@ package survarium.mission
       {
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
+         _enemy.place(screenWidth);
          _clock.place(screenWidth);
          _sheet.place(screenWidth,screenHeight);
          _tab.place(screenWidth,screenHeight);
@@ -245,9 +287,11 @@ package survarium.mission
       // A new match.
       public function reset() : void
       {
+         _missed = false;
          _tab.goal = _line = "";
          _goal.clear();
          _caption.clear();
+         _enemy.clear();
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
@@ -288,6 +332,7 @@ package survarium.mission
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
          running = _caption.draw(now) || running;
+         running = _enemy.draw(now,_caption.top) || running;
          running = _clock.draw(now) || running;
          if(running)
          {

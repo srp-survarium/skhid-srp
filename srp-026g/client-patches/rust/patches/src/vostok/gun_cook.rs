@@ -50,7 +50,8 @@ pub enum Refusal {
     NoTicket,
     /// The completion's result is empty or not one result: the cook failed.
     NotMade,
-    /// A desk build: the profile's item table has no room for its gun and round.
+    /// The profile's item table has no room for what the copy is to hold: a desk build's gun and
+    /// round, a pocket's item.
     NoRoom,
     /// A desk build: its gun's record did not take its modules or parts.
     NotDressed,
@@ -64,7 +65,7 @@ impl Refusal {
             Refusal::OutOfMemory => "out of memory",
             Refusal::NoTicket => "every cook ticket is in use",
             Refusal::NotMade => "the inventory's cook failed (empty result)",
-            Refusal::NoRoom => "the profile's item table has no room for the desk build's gun and round",
+            Refusal::NoRoom => "the profile's item table has no room for what the copy is to hold",
             Refusal::NotDressed => "the desk build's gun record did not take its modules or parts",
         }
     }
@@ -74,6 +75,8 @@ const INVENTORY_CLASS: u32 = 0x41;
 /// The ammunition slots a weapon's config binds to (cook 0x2C7855..0x2C79E5).
 const AMMO: [u8; 8] = [8, 9, 11, 12, 19, 20, 21, 22];
 const SLOTS: u8 = 23;
+/// The first of a kit's pockets (cook 0x2C7A06).
+const FIRST_POCKET: u8 = 13;
 const EMPTY_SLOT: u16 = 0xFFFF;
 const LABEL: &CStr = c"srp pickup gun";
 /// Cooks kept at once (the owner's bound, 2026-11-01): a copy that was ever
@@ -259,6 +262,38 @@ impl ProfileCopy {
         }
         Ok(copy)
     }
+
+    /// A copy of `source` whose kit `kit` holds nothing but `count` of the item `dict`, in its first
+    /// pocket: one item record appended after the profile's items. As [`desk`](Self::desk), only this
+    /// copy is written.
+    ///
+    /// # Safety
+    /// As [`new`](Self::new).
+    unsafe fn pocket(source: raw::PlayerProfile, kit: Kit, dict: u16, count: u16) -> Result<ProfileCopy, Refusal> {
+        // SAFETY: the caller's; then our copy's record past its count and its kit slot words.
+        let copy = unsafe { ProfileCopy::duplicate(source) }?;
+        unsafe {
+            let profile = copy.0;
+            let items = usize::from(*profile.item_count());
+            if items >= DESK_ITEMS {
+                return Err(Refusal::NoRoom);
+            }
+            let item = profile.items().at(items);
+            raw::engine_item_record_construct(Some(item));
+            *item.dict() = dict;
+            *item.condition_or_stack() = u32::from(count);
+            *item.id() = POCKET_ITEM;
+            *profile.item_count() = (items + 1) as u8;
+            let slots = profile.kit_slots().at(usize::from(kit.get())).slots();
+            for slot in 0..SLOTS {
+                let word = slots.at(usize::from(slot));
+                let (index, allowance) = if slot == FIRST_POCKET { (items as u16, count) } else { (EMPTY_SLOT, 0) };
+                *word.item() = index;
+                *word.allowance() = allowance;
+            }
+        }
+        Ok(copy)
+    }
 }
 
 /// A profile's item table (`player_profile`, static_info.md): a desk copy's gun and round are
@@ -272,6 +307,8 @@ const DESK_ROUNDS: u32 = 100 * 1000;
 /// from 1, patch 418's sandbox ids are `u32::MAX - 0x1FF` and up). Nothing of a match looks a
 /// cooked copy's item up by its id.
 const DESK_GUN_ITEM: u32 = u32::MAX - 0x2FF;
+/// The item id of a pocket's copy ([`start_pocket`]), as those of a desk copy.
+const POCKET_ITEM: u32 = DESK_GUN_ITEM + 2;
 
 /// What a desk build's copy is cooked with: its gun, its module records (packed as patch 418 packs
 /// a sandbox build's), its parts and its round.
@@ -598,6 +635,20 @@ pub fn start_desk(player: &Player<'_>, desk: &DeskCook) -> Result<Gun, Refusal> 
     let dictionary = unsafe { raw::image::game().dictionary() };
     // SAFETY: the player's live profile (match_of's) and that dictionary.
     cook(player, kit, |source| unsafe { ProfileCopy::desk(source, kit, desk, dictionary) })
+}
+
+/// Asks for `count` of the item `dict` alone, as a pocket's: nobody's, for the inventory it is in
+/// has no holder. `player` is anyone of the match, whose profile is the copy's model. As [`start`].
+pub fn start_pocket(player: &Player<'_>, dict: u16, count: u16) -> Result<Gun, Refusal> {
+    let kit = player.kit().ok_or(Refusal::NoContext)?;
+    // SAFETY: the player's live profile (match_of's).
+    cook(player, kit, |source| unsafe { ProfileCopy::pocket(source, kit, dict, count) })
+}
+
+/// The item [`start_pocket`]'s cook `id` made; none before, or if it made none.
+pub(in crate::vostok) fn pocket_item(thread: &Thread, id: CookId) -> Option<raw::Item> {
+    // SAFETY: the ticket's live inventory, its 23 slots.
+    unsafe { inventory(thread, id)?.slots().at(usize::from(FIRST_POCKET)).item() }
 }
 
 /// The cook of `player`'s kit `kit` from the profile copy `copy` makes of

@@ -1,0 +1,247 @@
+//! The story of a mission in its match. Ten times a second the match looks at itself, the story goes on by what it sees, and
+//! what comes of that is done: panels are told their lines, people are brought into the match, and in the end the match is
+//! over with the story's verdict.
+
+use std::fmt;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use ::mission::map::Position;
+use ::mission::story::Deed;
+use ::mission::{Drawn, Mission};
+use mission_rule::Verdict;
+use srp_validate::panel::Line;
+
+use super::driven::MAP_HOLD_CAP;
+use super::mission_view::reckoned;
+use super::{Game, MatchEnd};
+use crate::v026g::bots::Did;
+use crate::v026g::missions::Presence;
+use crate::v026g::missions::in_play::{Due, InPlay};
+use crate::v026g::missions::observer::{Observer, Reckoned};
+use crate::v026g::missions::run::{End, NoStage};
+use crate::v026g::missions::tell::Told;
+use crate::v026g::missions::unseen::is_clear;
+
+/// In milliseconds, from one look at the match to the next.
+const LOOKS_EVERY: u32 = 100;
+/// In milliseconds. The story begins with the play, or as soon as the match's map is read; so long it waits for that.
+pub(super) const WAITS_FOR_ITS_MAP: u32 = MAP_HOLD_CAP.as_millis() as u32;
+
+/// The times are the match's, in milliseconds.
+pub(super) struct Story {
+    mission: Arc<Drawn>,
+    course: Course,
+    observer: Observer,
+    /// What the panels of the players at these places have said since the last look.
+    said: Vec<(usize, String)>,
+}
+
+/// How far the story is.
+enum Course {
+    /// It has not begun.
+    Waits,
+    Runs { play: InPlay, began: u32, next_look: u32 },
+    Ended(Verdict),
+}
+
+impl Story {
+    /// `places`: the match's places of the mission's people, in the order of its list.
+    pub(super) fn of(mission: Arc<Drawn>, places: Vec<usize>) -> Story {
+        Story {
+            mission,
+            course: Course::Waits,
+            observer: Observer::new(places),
+            said: Vec::new(),
+        }
+    }
+
+    /// The panel of the player at this place says a line.
+    pub(super) fn panel_says(&mut self, place: usize, line: &str) {
+        self.said.push((place, line.to_owned()));
+    }
+
+    /// The game at this place has a new panel, which shows nothing yet.
+    pub(super) fn panel_opens(&mut self, place: usize) {
+        self.said.retain(|(from, _)| *from != place);
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.panel_leaves(place);
+        }
+    }
+
+    /// From this time on the player at this place holds the use key down, or not.
+    pub(super) fn use_key(&mut self, place: usize, time: u32, is_down: bool) {
+        self.observer.use_key(place, self.reached(time), is_down);
+    }
+
+    /// The team that has won, for the match's result: the players are team 0, and a lost mission is the others'. None: the
+    /// story has no verdict, and nobody has won.
+    pub(super) fn winner(&self) -> Option<u8> {
+        match self.course {
+            Course::Ended(Verdict::Won) => Some(0),
+            Course::Ended(Verdict::Lost) => Some(1),
+            Course::Waits | Course::Runs { .. } => None,
+        }
+    }
+
+    fn is_due(&self, time: u32) -> bool {
+        match self.course {
+            Course::Waits => true,
+            Course::Runs { next_look, .. } => next_look <= time,
+            Course::Ended(_) => false,
+        }
+    }
+
+    /// How long the story has run at this time of the match.
+    fn reached(&self, time: u32) -> Duration {
+        let began = match self.course {
+            Course::Runs { began, .. } => began,
+            Course::Waits | Course::Ended(_) => time,
+        };
+        Duration::from_millis(time.saturating_sub(began).into())
+    }
+
+    /// Takes the story on to this time, or begins it, by what the server reckons of the match's places. `presence`: how it
+    /// stands with each of the mission's people. `done`: what the bots who play them have done since the last look.
+    fn look(
+        &mut self,
+        time: u32,
+        reckoned: &[Reckoned],
+        presence: impl Fn(usize) -> Presence,
+        done: &[Did],
+        is_clear: &dyn Fn(Position, Position) -> bool,
+    ) -> Result<Vec<Due>, NoStage> {
+        let at = self.reached(time);
+        let look = self.observer.look(&self.mission, at, reckoned, presence, done);
+        let scene = look.scene(is_clear);
+        let mut dues = Vec::new();
+        if let Course::Waits = self.course {
+            let (play, due) = InPlay::begin(self.mission.clone(), &scene)?;
+            self.course = Course::Runs { play, began: time, next_look: time };
+            dues.push(due);
+        }
+        if let Course::Runs { play, began, next_look } = &mut self.course {
+            dues.push(play.round(&scene));
+            let said = self.said.drain(..);
+            dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
+            // A match that was late catches up with its own beat.
+            *next_look = time - (time - *began) % LOOKS_EVERY + LOOKS_EVERY;
+        }
+        Ok(dues)
+    }
+}
+
+/// Why a mission cannot be played to its end.
+#[derive(Debug)]
+enum Unplayable {
+    /// The server's bots cannot play this match.
+    NoBots,
+    NoMap,
+    /// Without this man, by his number in the mission's list, it cannot be played.
+    NeverComes(usize),
+    NoStage(NoStage),
+}
+
+impl fmt::Display for Unplayable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unplayable::NoBots => f.write_str("the server's bots do not play its people"),
+            Unplayable::NoMap => f.write_str("the server has not read its map"),
+            Unplayable::NeverComes(man) => write!(f, "its man {man}, whom it needs, never comes into the match"),
+            Unplayable::NoStage(why) => why.fmt(f),
+        }
+    }
+}
+
+impl Game {
+    /// Takes a mission's story on, from the beginning of play to its end. A mission that cannot be played ends its match
+    /// without a verdict.
+    pub(super) fn play_story(&mut self, now: Instant) {
+        if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
+            return;
+        }
+        let Some(mut story) = self.story.take() else {
+            return;
+        };
+        match story.course {
+            Course::Ended(_) => self.tell_end_again(now),
+            Course::Waits | Course::Runs { .. } => match self.look_for(&mut story, now) {
+                Ok(dues) => dues.into_iter().for_each(|due| self.do_due(&mut story, due, now)),
+                Err(why) => {
+                    self.story = Some(story);
+                    log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);
+                    self.finish(MatchEnd::Deserted, now);
+                    return;
+                }
+            },
+        }
+        self.story = Some(story);
+    }
+
+    /// What comes of the story now. Nothing while play has not begun, the map is being read, or the next look is not due.
+    fn look_for(&mut self, story: &mut Story, now: Instant) -> Result<Vec<Due>, Unplayable> {
+        let time = self.clock(now);
+        let clock = self.bots_clock(time);
+        if !clock.match_runs || !story.is_due(time) {
+            return Ok(Vec::new());
+        }
+        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_mut()) else {
+            return Err(Unplayable::NoBots);
+        };
+        let Some(map) = people.map() else {
+            let is_waited_for = clock.time.played_s * 1000.0 < WAITS_FOR_ITS_MAP as f32 && !people.has_no_map();
+            return if is_waited_for { Ok(Vec::new()) } else { Err(Unplayable::NoMap) };
+        };
+        if let Some(man) = people.never_comes() {
+            return Err(Unplayable::NeverComes(man));
+        }
+        let reckoned = reckoned(&walkers.bots.view(&clock));
+        let is_clear = |from, to| is_clear(&map, from, to);
+        let done = walkers.bots.take_done();
+        let dues = story.look(time, &reckoned, |man| people.presence(man), &done, &is_clear);
+        dues.map_err(Unplayable::NoStage)
+    }
+
+    fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
+        let Due { deeds, told, noted, end } = due;
+        for note in noted {
+            log::info!("Match {:#x}: the story: {note}", self.id);
+        }
+        for Told { to, line } in told {
+            match Line::new(&line) {
+                Some(line) => self.tell_panel(to, line),
+                None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
+            }
+        }
+        deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, now));
+        if let Some(end) = end {
+            let verdict = match end {
+                End::Won => Verdict::Won,
+                End::Lost(_) => Verdict::Lost,
+            };
+            story.course = Course::Ended(verdict);
+            self.end_mission(verdict, now);
+        }
+    }
+
+    fn do_deed(&mut self, mission: &Mission, deed: &Deed, now: Instant) {
+        let time = self.clock(now);
+        match deed {
+            // The panels have been told.
+            Deed::Hint(_) | Deed::Say { .. } => {}
+            Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
+            Deed::Release(who) => self.order(&mission.cast.of(who), None),
+            Deed::Bring { who, at } => {
+                if let Some(people) = self.people.as_mut() {
+                    people.bring(&mission.cast.of(who), at.as_ref(), time);
+                }
+            }
+            Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
+                if let Some(people) = self.people.as_mut() {
+                    people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
+                }
+            }
+            Deed::Talk(_) => unreachable!("a mission with {deed:?} is refused as the server starts"),
+        }
+    }
+}

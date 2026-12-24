@@ -15,13 +15,17 @@
 //! distance of a volume key whose gain is 0; none: the layer's own `max_distance`), and the shot
 //! reaches the farthest of the enabled layers whose chain is whole ([`Layer::heard_m`]): a layer
 //! whose file the archives lack counts for nothing, so the reach is then a lower bound
-//! ([`Cull::Missing`] says where). A weapon whose chain gives no layer has no reach.
+//! ([`Cull::Missing`] says where). A weapon whose chain gives no layer has no reach. A gun with a
+//! factory silencer has a second shot, for when a muzzle device has taken the silencer's place
+//! ([`Muzzle`], [`shot_composites`]).
 //!
 //! The server's game data does not carry the sound files, so the table is made offline from the
 //! archives (`srp-shot-reach`) and kept as `shot_reach.tsv` in the bots; this module is the
 //! derivation both the tool and its tests use.
 
 use binary_config_parser::ConfigValue;
+
+use super::sounds::{Muzzle, shot_composites};
 
 /// Reads a file of the archives by its path: its bytes, `None` if there is none.
 pub type Read<'a> = &'a mut dyn FnMut(&str) -> Result<Option<Vec<u8>>, String>;
@@ -73,29 +77,14 @@ impl Layer {
     }
 }
 
-/// The enabled layers of the shot of the weapon whose config is `options`: those of every
-/// composite sound its `third_view` names (none: it names none).
-pub fn layers(options: &[u8], read: Read) -> Result<Vec<Layer>, String> {
+/// The enabled layers of the shot of the weapon whose config is `options`, with this on its muzzle:
+/// those of every composite sound of the shot ([`shot_composites`]; none: it names none).
+pub fn layers(options: &[u8], muzzle: Muzzle, read: Read) -> Result<Vec<Layer>, String> {
     let config = ConfigValue::parse(options).map_err(|e| e.to_string())?;
-    let composites: Vec<String> = config
-        .get("states")
-        .and_then(|s| s.get("fire"))
-        .and_then(|f| f.get("sounds"))
-        .and_then(|s| s.get("third_view"))
-        .map(ConfigValue::children)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|entry| {
-            let [kind, name] = entry.children()[..] else {
-                return None;
-            };
-            (kind.as_i32() == Some(COMPOSITE)).then(|| name.as_str().map(str::to_owned))?
-        })
-        .collect();
     let mut out = Vec::new();
     let mut visited = Vec::new();
-    for composite in composites {
-        walk_composite(&composite, None, &mut visited, read, &mut out)?;
+    for composite in shot_composites(&config, muzzle).map_err(|e| e.to_string())? {
+        walk_composite(composite, None, &mut visited, read, &mut out)?;
     }
     Ok(out)
 }
@@ -183,9 +172,18 @@ pub fn farthest(layers: &[Layer]) -> Option<Reach> {
     })
 }
 
-/// The reach of the shot of the weapon whose config is `options`, if its sound chain gives one.
-pub fn reach(options: &[u8], read: Read) -> Result<Option<Reach>, String> {
-    Ok(farthest(&layers(options, read)?))
+/// How far a gun's shot is heard by what is on its muzzle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ByMuzzle {
+    pub own: Reach,
+    pub device: Reach,
+}
+
+/// The reaches of the shots of the weapon whose config is `options`, if its sound chains give them.
+pub fn reaches(options: &[u8], read: Read) -> Result<Option<ByMuzzle>, String> {
+    let own = farthest(&layers(options, Muzzle::Own, read)?);
+    let device = farthest(&layers(options, Muzzle::Device, read)?);
+    Ok(own.zip(device).map(|(own, device)| ByMuzzle { own, device }))
 }
 
 /// The cull of the preset of the sound collection `collection`'s first sound.
@@ -244,24 +242,15 @@ fn cull_of(collection: &str, read: Read) -> Result<Cull, String> {
     Ok(cull.map_or(Cull::Never, Cull::At))
 }
 
-/// The table's rows, `name<TAB>general metres`, and `<TAB>with-environment metres` where that
-/// differs, one a line, sorted by name; a name with no reach is left out. The metres are whole
-/// when they are.
-pub fn rows(weapons: &[(String, Option<Reach>)]) -> String {
-    let mut rows: Vec<(&String, Reach)> = weapons
-        .iter()
-        .filter_map(|(name, reach)| Some((name, (*reach)?)))
-        .collect();
-    rows.sort_by(|a, b| a.0.cmp(b.0));
-    let mut out = String::new();
-    for (name, reach) in rows {
-        out.push_str(&format!("{name}\t{}", reach.general_m));
-        if reach.with_environment_m != reach.general_m {
-            out.push_str(&format!("\t{}", reach.with_environment_m));
-        }
-        out.push('\n');
-    }
-    out
+/// The table's row of the weapon `name`, with tabs between: its name, the general metres, the metres
+/// with a map's environment, and those with a muzzle device (a map's environment in them). Metres
+/// that are the field's before are left out, and so are the tabs at the end.
+pub fn row(name: &str, ByMuzzle { own, device }: ByMuzzle) -> String {
+    let unless = |metres: f32, before: f32| if metres == before { String::new() } else { metres.to_string() };
+    let environment = unless(own.with_environment_m, own.general_m);
+    let device = unless(device.with_environment_m, own.with_environment_m);
+    let row = format!("{name}\t{}\t{environment}\t{device}", own.general_m);
+    row.trim_end_matches('\t').to_owned()
 }
 
 #[cfg(test)]
@@ -343,7 +332,7 @@ mod tests {
 
     fn reach_in(weapon: &[u8], files: &BTreeMap<String, Vec<u8>>) -> Option<f32> {
         let mut read = |path: &str| Ok::<_, String>(files.get(path).cloned());
-        reach(weapon, &mut read).unwrap().map(|r| r.general_m)
+        reaches(weapon, &mut read).unwrap().map(|r| r.own.general_m)
     }
 
     #[test]
@@ -429,20 +418,41 @@ mod tests {
             ("sounds/spl/echo.spl", spl(&[(0.0, 1.0), (240.0, 0.0)])),
         ]);
         let mut read = |path: &str| Ok::<_, String>(files.get(path).cloned());
-        let reach = reach(&weapon("w/m"), &mut read).unwrap().unwrap();
-        assert_eq!(reach, Reach { general_m: 21.0, with_environment_m: 240.0 });
+        let reaches = reaches(&weapon("w/m"), &mut read).unwrap().unwrap();
+        assert_eq!(reaches.own, Reach { general_m: 21.0, with_environment_m: 240.0 });
+    }
+
+    /// A device on a gun with a factory silencer brings its loud shot, on another gun nothing.
+    #[test]
+    fn a_muzzle_device_takes_a_factory_silencers_place() {
+        let files = files(&[
+            ("sounds/composite/w/hushed.composite_sound", composite(&[("near", true, 80)])),
+            ("sounds/composite/w/loud.composite_sound", composite(&[("near", true, 80), ("far", true, 300)])),
+            ("sounds/collections/near.sound_collection", collection("a")),
+            ("sounds/collections/far.sound_collection", collection("a")),
+            ("sounds/single/a.raw_options", raw_options("wide")),
+            ("sounds/spl/wide.spl", spl(&[(0.0, 1.0), (240.0, 0.0)])),
+        ]);
+        let metres = |options: &ConfigValue| {
+            let mut read = |path: &str| Ok::<_, String>(files.get(path).cloned());
+            let reaches = reaches(&options.to_bytes().unwrap(), &mut read).unwrap().unwrap();
+            [reaches.own, reaches.device].map(|reach| reach.general_m)
+        };
+        let hushed = ConfigValue::parse(&weapon("w/hushed")).unwrap();
+        assert_eq!(metres(&hushed), [80.0, 80.0]);
+        let shot = named(vec![("first_view", string("w/own")), ("third_view", string("w/loud"))]);
+        let ConfigValue::Named(mut fields) = hushed else { panic!("a table") };
+        fields.push(("data".to_owned(), named(vec![("srp_muzzle_shot", shot)])));
+        assert_eq!(metres(&ConfigValue::Named(fields)), [80.0, 240.0]);
     }
 
     #[test]
-    fn rows_are_sorted_and_leave_out_the_silent() {
-        let same = |m| Some(Reach { general_m: m, with_environment_m: m });
-        let weapons = [
-            ("wpn_b".to_owned(), same(150.0)),
-            ("wpn_a".to_owned(), same(55.5)),
-            ("wpn_c".to_owned(), None),
-            ("wpn_d".to_owned(), Some(Reach { general_m: 21.0, with_environment_m: 240.0 })),
-        ];
-        assert_eq!(rows(&weapons), "wpn_a\t55.5\nwpn_b\t150\nwpn_d\t21\t240\n");
+    fn a_row_says_only_the_metres_that_differ() {
+        let reach = |general_m, with_environment_m| Reach { general_m, with_environment_m };
+        let row = |own, device| row("wpn_a", ByMuzzle { own, device });
+        assert_eq!(row(reach(55.5, 55.5), reach(55.5, 55.5)), "wpn_a\t55.5");
+        assert_eq!(row(reach(21.0, 240.0), reach(21.0, 240.0)), "wpn_a\t21\t240");
+        assert_eq!(row(reach(80.0, 80.0), reach(21.0, 240.0)), "wpn_a\t80\t\t240");
     }
 
     #[test]

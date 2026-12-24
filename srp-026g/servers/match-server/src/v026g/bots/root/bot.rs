@@ -11,12 +11,13 @@ use survarium::v026g::loadouts::RusherKits;
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
+use super::super::alert::Gun;
 use super::super::bot_state::{KitArms, LadderArms, NextKit};
 use super::super::control::Driver;
 use super::super::encode::Encoder;
 use super::super::features::BotFeatures;
 use super::super::features::Life;
-use super::super::know::Memory;
+use super::super::know::{Memory, Track};
 use super::super::motor::Motor;
 #[cfg(test)]
 use super::super::plays::Go;
@@ -25,7 +26,7 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
-use super::super::side::Scope;
+use super::super::side::{Part, Scope};
 use super::super::side_states::scope_bots;
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
@@ -64,6 +65,21 @@ impl Bot {
     /// Whom it shares what it knows with.
     pub(in super::super) fn scope(&self) -> Scope {
         Scope::of(self.side, self.part)
+    }
+
+    /// The enemies it knows of, as its mates know of them too. A man of a mission's group keeps them to himself until he has told.
+    pub(in super::super) fn told(&self) -> &[Track] {
+        if self.features.alert.has_told() { self.memory.tracks() } else { &[] }
+    }
+
+    /// What it does with its gun now. The word that a man goes calmly no more takes its ticks to the games: until then nobody there sees his
+    /// gun up.
+    pub(in super::super) fn gun_now(&self) -> Gun {
+        let is_shown_calm = self.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
+        match self.features.alert.gun() {
+            Gun::Free if is_shown_calm => Gun::ComesUp,
+            gun => gun,
+        }
     }
 
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in
@@ -173,7 +189,11 @@ impl Bot {
         let modifiers = &profile.kits[first].modifiers;
         self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
         self.hits.fall_scale = Some(fall_scale(modifiers));
-        self.features.traps.habit = traps::Habit::issued(profile);
+        // A man of a mission's group lays none: the mission has traps of its own, and a player is told of those.
+        self.features.traps.habit = match self.scope().part() {
+            Part::Whole => traps::Habit::issued(profile),
+            Part::Group(_) => traps::Habit::default(),
+        };
         self.start_in(first, kits);
         Ok(())
     }

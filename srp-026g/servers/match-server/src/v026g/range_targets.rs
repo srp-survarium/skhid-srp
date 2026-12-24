@@ -34,6 +34,7 @@ use survarium::v026g::match_msgs::{PlayerInput, TICK_MS, WireTime};
 use survarium::v026g::shooting_range::{Point, Stance, Stations};
 
 use super::drive::{half_bits, half_value, key};
+use super::shown::{Body, Shown};
 
 /// An input's tick is this far past the clock's present tick: 50 to 100 ms ahead of the clock.
 const LEAD_TICKS: u32 = 2;
@@ -149,30 +150,6 @@ impl TargetInput {
             actions: self.keys.bits(),
         }
     }
-}
-
-/// A place as a trusted world shows it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Shown {
-    /// Not in the world, or its body not read.
-    Unseen,
-    Dead,
-    Alive(Body),
-}
-
-/// A living body in a world.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Body {
-    /// The feet, in the map's frame.
-    pub feet: Point,
-    /// `rotation_y`.
-    pub yaw: f32,
-    /// The keys held, as an input has them.
-    pub keys: u32,
-    /// `linear_horizontal_speed`, m/s, where read.
-    pub speed: Option<f32>,
-    /// When the body was spawned (`m_inserted_time_in_ms`): one value a life.
-    pub life: u32,
 }
 
 /// What a target living does: its station's role.

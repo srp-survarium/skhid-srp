@@ -12,4 +12,10 @@ cd "$(dirname "$0")/../.."
 # shellcheck source=offline-env.sh
 . servers/srp/offline-env.sh
 cargo build --locked --release --target "$offline_target" -p srp --bin srp_offline "$@" >&2
-echo "$(dirname "$offline_libs")/release/srp_offline.exe"
+exe=$(dirname "$offline_libs")/release/srp_offline.exe
+# The server for tests alone is no player's (docs/notes/test_room.md; what it says at its start).
+if grep -qF 'a server for tests alone (cargo feature client-test)' "$exe"; then
+    echo "$exe is built with the cargo feature client-test: it is for tests alone" >&2
+    exit 1
+fi
+echo "$exe"

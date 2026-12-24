@@ -898,6 +898,10 @@ vostok::physics::bt_collision_world	object_count	0x8	u32	m_collisionObjects' siz
 vostok::physics::bt_collision_world	objects	0x10	ptr<vostok::physics::bt_collision_object_slot>	m_collisionObjects' data, object_count pointers (updateAabbs 0xA01F7)
 vostok::physics::bt_collision_object_slot	object	0x0	ptr<vostok::physics::bt_collision_object>	one of the world's m_collisionObjects
 vostok::physics::bt_collision_object_slot	size	0x4	size	a pointer
+vostok::physics::bt_collision_world	body_count	0xD0	u32	m_nonStaticRigidBodies' size (btDiscreteDynamicsWorld's btAlignedObjectArray at +0CCh: size +0D0h, capacity +0D4h, data +0D8h; addRigidBody 0x9B6C0 adds a body that is not static, clearForces 0x9B080 walks it)
+vostok::physics::bt_collision_world	bodies	0xD8	ptr<vostok::physics::bt_rigid_body_slot>	m_nonStaticRigidBodies' data, body_count pointers (clearForces 0x9B090)
+vostok::physics::bt_rigid_body_slot	body	0x0	ptr<vostok::physics::bt_rigid_body>	one of the world's m_nonStaticRigidBodies
+vostok::physics::bt_rigid_body_slot	size	0x4	size	a pointer
 vostok::physics::bt_collision_object	flags	0xD8	u32	m_collisionFlags: 1 static (updateSingleAabb 0xA0109 sets a static object's box at once), 2 kinematic, 10h a character controller's ghost
 vostok::physics::bt_collision_shape	vtable	0x0	u32	its vtable (btCylinderShape's CYLINDER_VTABLE for the game's cylinders, the Y axis's)
 vostok::physics::bt_collision_shape	convex	0x0	obj<vostok::physics::bt_convex_shape>	itself as a btConvexInternalShape: only for the convex types the game makes (box 0, sphere 8, capsule 10, cylinder 13; create_bt_primitive)
@@ -1578,6 +1582,8 @@ survarium::pvp_match	options	0x124	ptr<survarium::match_options>	borrowed match 
 survarium::respawn_point_core	protection_ms	0x20	u32	invulnerability duration in milliseconds, load 0x2F4628..0x2F4630 multiplies legacy seconds by 1000
 survarium::respawn_entered_frame	place	0x4	u8	player_respawn_rule_base::on_player_entered_match 0x316BC0's place (entry ESP+4, its low byte: movzx eax,byte [esp+4]); entry ESP+8 the enter time, which becomes the place's respawn time (+138h + 4 x place)
 survarium::respawn_entered_frame	time	0x8	u32	its second argument, the entry's tick (0x316BC5 mov edx,[esp+8], stored as the place's respawn time)
+survarium::respawn_event_frame	kind	0x4	u32	player_respawn_rule_base::on_event 0x316AA0's event (entry ESP+4), 1 a kill (cmp dword [esp+4],1; hit_impl 0x2D9EEF push 1)
+survarium::respawn_event_frame	data	0x8	ptr<survarium::kill_event>	its data (entry ESP+8: 0x316AAE mov eax,[esp+0Ch] after one push)
 survarium::throw_grenade_state	grenade_set	0x17C	ptr<survarium::grenade_set_core>	the grenade set being thrown: its deserialize 0x33A5AB..0x33A5F7 takes it from the profile slot the world names; is_ready_for_transition 0x33A677 and the throw 0x33A7BB read it
 survarium::throw_grenade_state	grenade_index	0x180	u8	m_grenade_index: the set's grenade being thrown, 0FFh none (initialize 0x33A45C); the world's byte as read (deserialize 0x33A640); grenade_set_core::pull_pin 0x30A120 gives the game's own (0x3103DD)
 survarium::grenade_set_core	grenades_begin	0x268	u32	its grenades' vector begin (the constructor 0x309AFF; each entry a grenade object, walked to the end by 0x309E70): (end - begin) / 4 grenades
@@ -1646,6 +1652,7 @@ survarium::weapon	user	0x8	ptr<survarium::player>	its user (weapon_core::set_use
 survarium::reload_state	weapon	0x120	ptr<survarium::weapon>	a reload state's weapon: the four reload states' get_weapon_lexeme read modifier 13 on its user's kit, [[+120h]+8] (0x30E23D, 0x30F600, 0x30FEEA, 0x3110B8)
 survarium::weapon	user_animations	0x278	ptr<survarium::user_animations>	its clip set (weapon_core 0x30AAE1); +20h its posture now, 0 while the gun is deactivated; read by the shot's stance (vtable +7Ch, 0x2E43B0)
 survarium::user_animations	posture	0x20	ptr<survarium::posture_state>	the posture state now of its machine (+10h the list's count, +18h its head): 0x2E43B6, 0x301450; 0 for a deactivated gun's
+survarium::user_animations	clips	0x48	ptr<survarium::locomotion_clips>	a gun's clip set ([weapon+278h]+48h, animation-ids.md): the states' selector is this object's +8h, whose +40h is it
 survarium::posture_state	kind	0x20	u32	what posture it is (0x2E43B9 tests 1, 0x301450 tests 1)
 survarium::weapon	item	0x10	obj<survarium::item>	its inventory item (the one its inventory slot holds, a bullet's +0Ch: 0x32BB12)
 survarium::item	battery	0	obj<survarium::victory_item_core>	itself as a battery: only after checking its vtable is victory_item's (0xA042AC) or victory_item_core's (0xA13DBC)
@@ -1858,11 +1865,13 @@ vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the w
 survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only one with a hand IK solver (+200h) and a finger corrector (+8D0h)
 survarium::image	finger_correction_vtable	0xA04C34	u32	portable_interactive_object_with_finger_correction's vtable (RTTI, vtables.tsv): a weapon's object at +1820h, its hand IK solver +200h and finger corrector +8D0h (deserialize 0x2988A0)
 survarium::weapon	hand_ik	0x1A20	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver's two hands (the object at +1820h, its solver +200h): 0 left, 1 right (set_target 0x392CE0 indexes them by 33Ch; deserialize 0x393C20 restores both)
+vostok::animation::hand_ik	weapon	-0x1A20	obj<survarium::weapon>	the weapon the solver is in, by its left hand, the solver's first field: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the solver at its +200h; only a weapon's object has one (vtable 0xA04C34)
 vostok::animation::hand_ik	blend_end	0x320	u32	ms the change to `target` ends (set_target 0x392D66; 0 after the constructor 0x392860)
 vostok::animation::hand_ik	target	0x330	u32	the hand's target: 0..3 the idle, reload, reload pivot and lobby locators, 4 the gun's hand bone, 5 the hand's own place; a clip's left_hand_ik / right_hand_ik knot gives it (on_ik_event 0x392D90: 0..1 5, 2..3 4, 4..5 0, 6..7 1, 8..9 2, 10..11 3); 4 after the constructor
 vostok::animation::hand_ik	previous	0x334	u32	the target before the last change (5 after the constructor)
 vostok::animation::hand_ik	size	0x33C	size	a hand's record: its eight locators (8 x 64h) and the fields above
 survarium::weapon	hand_fingers	0x20F0	obj<vostok::animation::finger_hand>	fingers_to_weapon_corrector's two hands (the object's corrector +8D0h): 0 left, 1 right (set_target 0x390B50 indexes them by 130Ch; deserialize 0x390D20 restores both)
+vostok::animation::finger_hand	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in, by its left hand, the corrector's first field (vostok::animation::fingers_corrector weapon)
 vostok::animation::finger_hand	blend_end	0x12FC	u32	ms the change to `target` ends (set_target 0x390C00; 0 after the constructor 0x390210)
 vostok::animation::finger_hand	target	0x1304	u32	the finger set: 0..3 idle, reload, reload pivot, lobby, 4 none; a clip's left_hand_corrector / right_hand_corrector knot gives it (on_event 0x390AC0: 0..1 4, 2..3 0, 4..5 1, 6..7 2, 8..9 3); 0 after the constructor
 vostok::animation::finger_hand	previous	0x1308	u32	the set before the last change (4 after the constructor)
@@ -2046,6 +2055,13 @@ survarium::core_place	core	0x28	ptr<survarium::core_world>	its world core (apply
 survarium::core_place	place	0x2C	u8	its place (apply_profile_input 0x321790: movzx eax,byte [ecx+2Ch])
 survarium::core_world	kit_choices	0x89D8	ptr<survarium::kit_choice_list>	the places' profile-input (kit choice) lists, one of 480h a place (apply_profile_input 0x321797; change_input<profile_input>'s own entries 0x1FBE0A)
 survarium::core_world	kit_choices_end	0x89DC	ptr<survarium::kit_choice_list>	the lists' end: one list for each of the match's places, no more (the resize to the places' count 0x2D4050, called for both kinds of inputs at 0x2D3930)
+survarium::core_world	kept_presence	0x12288	ptr<survarium::kept_presence>	the newest of the kept masks of who is in the match (the history at +12280h: its count, +12284h the oldest, +12288h the newest): one from each time at which some place entered or left on; a rollback takes the core's mask from it (0x2D277D), and enter_match and leave_match ask it (0x2D183A, 0x2D1B4B)
+survarium::kept_presence	older	0x4	ptr<survarium::kept_presence>	the one before it (0x2D184A)
+survarium::kept_presence	places	0x8	u32	the places in the match from its time on, a bit each (on_player_entered_match 0x2D1F73, 0x2D1FDE)
+survarium::kept_presence	time	0xC	u32	its time, ms (0x2D1F7A)
+survarium::core_turn_frame	core	0x4	ptr<survarium::core_world>	on_player_entered_match's and on_player_left_match's first argument by the entry's ESP: the world core
+survarium::core_turn_frame	place	0x8	u8	their second, the place: its low byte (0x2D1F58, 0x2D20B4); the upper ones are process_events' pointer's
+survarium::core_turn_frame	time	0xC	u32	their third, the event's time, ms
 survarium::core_world	tick_ms	0x18FBC	u32	the tick's length, 50 (set at 0x2D00CD; pull_pin's grid 0x30A139)
 survarium::kit_choice_list	newest	0x8	ptr<survarium::kit_choice_node>	the newest node (apply_profile_input 0x3217A3 walks older from it)
 survarium::kit_choice_list	size	0x480	size	a place's list (lea eax,[eax+eax*8] / shl eax,7 at 0x32179D)
@@ -2520,6 +2536,9 @@ vostok::render::texture_pool	slots_capacity	0x6C	ptr<vostok::render::texture_poo
 vostok::render::device	d3d	0x17C	ptr<u8>	the ID3D11Device: CreateTexture2D +14h (texture_pool::add_texture 0x3D3062..0x3D3076)
 vostok::render::resource_manager	texture_quality_offset	0x88190	u32	the streamed textures' quality offset: the mips every size is halved by, 0 when allocate_texture_pool (0x11A5C0) found the video memory holds the whole table and its 60 MB of non-streamable textures (logged "streamable texture quality offset"; copied from 0x1CFC0C0 at 0x1167EA; process_streaming reads it, 0x1541AE)
 survarium::keyboard_action_frame	key	0xC	u32	on_keyboard_action's second argument (ebp+0Ch): the key, a DirectInput code (mov esi,[ebp+0Ch] at 0x23FE19, get_binded_action's ESI)
+survarium::mouse_action_frame	button	0xC	u32	on_mouse_key_action's second argument (ebp+0Ch): the button's code, 151h + the button from the left one (mov esi,[ebp+0Ch] at 0x23FF5B)
+survarium::mouse_action_frame	state	0x10	u32	on_mouse_key_action's third argument (ebp+10h): 0 down, 1 up, 2 held, pushed as they are (0x23FF99, 0x23FFCB, 0x23FFFB)
+survarium::mouse_move_action_frame	wheel	0x14	u32	on_mouse_move's fourth argument (ebp+14h): the wheel's turn of the frame, a signed number, above 0 up (cmp at 0x241011, 0x241023)
 survarium::player_input_handler	events	0x98	obj<survarium::action_ring>	the frame's key events: a ring of 41h {action, state} pairs after its end and begin indexes (push_back 0x242580 with ECX the ring: lea ecx,[ebx+98h] at 0x23FE9A; on_before_processing 0x241094..0x2410C1 empties it; action_present 0x242460 searches it from the oldest)
 survarium::action_ring	end	0x0	u32	the index the next event is written at (push_back 0x242580: [ecx], then + 1 mod 41h)
 survarium::options_key_frame	key	0xC	u32	game_options::on_keyboard_action's second argument by the site's ESP at options.key (EBX pushed: the function's mov edx,[esp+10h] at 0x2015F1 after push edi): the key, a DirectInput code
@@ -2551,8 +2570,23 @@ survarium::step_item	player	0x1F8	ptr<survarium::player>	Equipment sound subscri
 survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effect>	Member callback receiver bound at 0x295627.
 vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
 survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
+survarium::player_logic_state	player	0x1C	ptr<survarium::player>	the player whose state it is (0x335B69 and 0x336060 make it the animated object of his clips, 0x335F56 hands it to movement_speed)
 survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
 survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
+survarium::locomotion_clips	stand	0x108	obj<survarium::movement_clip>	the first view's clips of a man who stands and walks with his sights down, 54 entries (movement_clip_pair 0x3359EA); a player's own tree plays these on every game (animation-ids.md)
+survarium::movement_clip	clip	0x0	ptr<vostok::resources::managed_resource>	a clip of a set, one managed pointer (0x335A07)
+survarium::movement_clip	size	0x4	size	an entry (0x3359EA scales the slot by 4)
+survarium::clip_pair	first	0x0	ptr<vostok::resources::managed_resource>	the first view's clip of a pair (animations_pair 0x296F60, from EAX's handle), with a reference of its own
+survarium::clip_pair	second	0x4	ptr<vostok::resources::managed_resource>	the body's clip of the pair (0x296F60, from the stack's handle), with a reference of its own
+survarium::movement_request	kind	0x4	u32	what the weapon does, of a movement request: 5 while it fires (0x335A65 and 0x335F27 take the slot after for it)
+survarium::movement_request	aimed	0xC	u8	the sights are up: the aimed clips are taken (0x335A5F, 0x335F35)
+survarium::hand_word_frame	hand_ik	0x8	ptr<vostok::animation::hand_ik>	on_ik_event (0x392D90) by ESP at 0x392DE3: its first argument, the solver (0x392DE3)
+survarium::hand_word_frame	hand	0xC	u32	its second, the hand: 0 left, 1 right (0x392DF2, one push later)
+survarium::fingers_word_frame	fingers	0x8	ptr<vostok::animation::finger_hand>	fingers_to_weapon_corrector::on_event (0x390AC0) by ESP at 0x390B02: its first argument, the corrector (0x390B02)
+survarium::fingers_word_frame	hand	0xC	u32	its second, the hand: 0 left, 1 right (0x390B11)
+survarium::stand_lexeme_frame	clips	0x10	obj<survarium::clip_pair>	movement_lexemes of the stand states (0x335A50) by ESP after its pick: the picked pair (0x335A7A, two arguments still pushed)
+survarium::stand_lexeme_frame	state	0x1AC	ptr<survarium::player_logic_state>	its first argument, the state (0x335A70, 0x335B62)
+survarium::run_lexeme_frame	clips	0x18	obj<survarium::clip_pair>	movement_lexeme of the stand run state (0x335F10) by ESP after its pick: the picked pair (0x335F41, two arguments still pushed)
 survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
 skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
 skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
@@ -2714,7 +2748,10 @@ survarium::preview_clip_entry	size	0x4	size	one pointer
 vostok::animation::animation_state	interval	0x5C	u32	the interval its node plays (the node's intervals indexed by it at 0x39EE24..0x39EE36)
 vostok::animation::animation_state	seconds	0x64	f32	the time into that interval (saved at 0x396439)
 vostok::animation::animation_state	weight	0x68	f32	its blend weight (saved at 0x396468)
+vostok::animation::animation_state	weight_event	0x94	u16	the kind of its next weight event: 100h a weight transition ends, with 2 the animation ends then at weight 0 (read back at 0x3A8BA0, saved_mixing_tree.md)
 vostok::animation::animation_node	intervals	0x18	ptr<vostok::animation::animation_interval>	its intervals (0x39EE2D; resolve_links walks +48h of them, 14h apart, 0x3958D0)
+vostok::animation::animation_node	time_group	0x40	u32	the group its time runs in: 0 the gait, FFFFFFFFh none (saved_mixing_tree.md)
+vostok::animation::animation_node	interval_count	0x48	u32	its intervals' count (0x3B4AFE)
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
@@ -2722,6 +2759,8 @@ vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::anima
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
 vostok::animation::lexeme_parameters	start_seconds	0x40	f32	the time into it it starts at (0x394CCF)
+vostok::animation::lexeme_parameters	time_group	0x4C	u32	the group the clip's time runs in (0 at 0x336093 for the gait, FFFFFFFFh at 0x335B21 where a man stands): a clip that joins a group takes over its interval and how far it has got (walk_blend.md)
+vostok::animation::lexeme_parameters	moves_object	0x60	u8	the clip's root moves the object: 1 for a walk (0x3360A9), 0 where a man stands (0x335B56); the node's +64h, without which get_object_transform (0x3B2D82) passes the clip over
 survarium::player_variant	vtable	0x0	u32	its vtable, 0xA09F90 (lobby_character::setup_profile's player request's user data, made by 0x2850E0 at 0x284C45)
 survarium::player_variant	profile	0x8	ptr<survarium::player_profile>	the profile the player is made of (setup_profile: the character's copy after the shown one, 0x284C23; the player's creation data +9Ch)
 survarium::player_variant	menu	0x10	ptr<survarium::lobby_menu>	the character's menu, its +D2BCh (0x284BDF)
@@ -2895,6 +2934,7 @@ survarium::image	collision_geometry_vtable2	0xA13454	u32	its second, at +4 (RTTI
 survarium::image	collision_geometry_info	0xACED3C	u32	the collision geometry's allocation info, as 0x3046F0 passes it (0x304719: 0xACED34 + 8, 0x420789's lea eax,[ecx+8])
 vostok::physics::bt_dynamic_rigid_body	shape	0x10	ptr<vostok::physics::collision_shape>	its shape (grenade_core's destructor 0x30379A)
 vostok::physics::bt_dynamic_rigid_body	bullet	0x14	ptr<vostok::physics::bt_rigid_body>	its Bullet body (create_dynamic_rigid_body 0x357100)
+vostok::physics::bt_rigid_body	broadphase	0xC8	ptr<vostok::physics::bt_broadphase_proxy>	its collision object's m_broadphaseHandle: 0 when it is not in a physics world
 vostok::physics::bt_rigid_body	linear_damping	0x100	f32	damping, Bullet's member order (grenade_core's make 0x303890 writes 0.01)
 vostok::physics::bt_rigid_body	angular_damping	0x104	f32	damping (grenade_core's make 0x303890 writes 0.03)
 vostok::physics::collision_shape	flags	0xFC	u32	its resource flags (0.28's sponge shape gets 2, its +174h)
@@ -3153,6 +3193,7 @@ survarium::bullet	tracer_id	0x8A	u16	m_tracer_id, 0xFFFF for none (add_tracer 0x
 survarium::bullet_manager	bullets_begin	0x8	ptr<survarium::bullet_slot>	m_bullets.begin vector pointer (serialize 0x321BF6, tick 0x3226F7)
 survarium::bullet_manager	bullets_end	0xC	ptr<survarium::bullet_slot>	m_bullets.end vector pointer
 survarium::bullet_manager	current_time	0x84	u32	m_current_time_in_ms (serialize 0x321B90, tick 0x322739)
+survarium::bullet_tick_frame	on_grid	0xC	u8	bullet_manager::tick 0x321D10's flag, that the step ends on the 50 ms grid (entry ESP+0Ch: 0x321D1C cmp byte [ebp+10h],0; without it no bullet moves)
 survarium::bullet_slot	bullet	0x0	ptr<survarium::bullet>	pointer to one live bullet in bullet_manager::m_bullets
 survarium::bullet_slot	size	0x4	size	one pointer entry in m_bullets
 survarium::weapon	inventory_item	0x10	obj<survarium::item>	the weapon's embedded inventory item subobject (weapon+10h, ctor 0x32BB27)
@@ -3170,3 +3211,30 @@ survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool 
 survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
+survarium::trap_contact_frame	sensor	-0x4	ptr<survarium::collision_sensor>	booby_trap_core::on_enter's own object, by EBP: the trap's sensor
+survarium::trap_contact_frame	cause	-0xC	u32	the cause of its hit: the bullet_owner of the trap's owner (0x304C87), 0 none (0x304C8C)
+survarium::collision_sensor	trap	-0x10	obj<survarium::booby_trap_core>	the trap whose sensor it is (+10h of the trap; on_enter's lea esi,[ebx-10h] 0x304D5A)
+survarium::trap_damage_part	amount	0x14	f32	one of the set's hits (its vector +274h, 1Ch bytes each): the damage (0x304B15)
+survarium::world_event	marks	0x5	u8	ours (patch 67): a kill's marks for its row in the kill list, which kill_feed_026g.asm adds to and hands to the movie; new_world_event zeroes it (0x2D43F8, the dword at +4)
+survarium::booby_trap_core	tick	0x224	obj<survarium::tick_delegate>	its node in the core's list 6 while it is not state 0 (insert 0x304E89; out of it by 0x2D2DB0)
+survarium::booby_trap_core	placed	0x26C	u32	when it was laid, ms (insert 0x304EEE; saved)
+survarium::booby_trap_core	drawable	0x278	obj<survarium::scene_drawable>	the client's trap's drawable (booby_trap_set::register_in_game_world 0x247A3E links it)
+survarium::booby_trap_set	trap_slots	0x268	ptr<survarium::trap_slot>	the traps' vector as what it holds (traps the same word as an address)
+survarium::booby_trap_set	physics	0x2A4	ptr<vostok::physics::bullet_physics_world>	the world a placing's ray asks (get_visible_place_transform 0x3064A2)
+survarium::booby_trap_set	game_world	0x2C8	ptr<survarium::game_world>	the client's set's game world, whose drawables it links itself into (0x2479ED)
+survarium::trap_slot	trap	0x0	ptr<survarium::booby_trap_core>	a trap of the set (0x3067C0)
+survarium::trap_slot	size	0x4	size	a slot is the trap's pointer (0x30680D)
+survarium::tick_delegate	list	0x14	u8	the number of the core's list it is in, which its removal reads (0x2D2DB0; a trap's 6, 0x304E8F)
+survarium::core_world	device_ticks	0x188A0	obj<survarium::tick_list>	the core's list 6 (+18840h + 60h): the thrown grenades (0x303B90) and the traps that lie (0x304E93)
+survarium::match_core_query_frame	requests	-0x6C	obj<survarium::resource_requests>	pvp_match_core_cook::translate_query 0x2CC270's requests by EBP (begin, -68h end, -64h capacity end): the scene, two of its settings, the rules, the players; the room an alloca of the count (0x2CC395)
+survarium::match_core_query_frame	parameters	-0x5C	obj<survarium::request_parameters>	what it gives with each request, by EBP (-58h end, -54h capacity end), pushed by 0x126FB0
+survarium::request_parameters	begin	0x0	ptr<survarium::request_parameter>	a buffer_vector of pointers to variants, one a request: the first
+survarium::request_parameters	end	0x4	ptr<survarium::request_parameter>	past the last
+survarium::request_parameters	capacity	0x8	ptr<survarium::request_parameter>	past the room
+survarium::request_parameter	given	0x0	u32	the variant given with a request, 0 none (0x2CC519)
+survarium::request_parameter	size	0x4	size	a pointer
+survarium::match_core_results_frame	results	0x8	ptr<vostok::resources::queries_result>	pvp_match_core_cook::on_subresources_loaded 0x2CBC60's first argument by EBP: the results in the requests' order
+survarium::match_core_results_frame	registry	-0x18	ptr<survarium::animations_registry>	the match's animations registry (its argument [ebp+18h], kept at 0x2CBD58), what each rule and player registers its animations with (0x2CBE18, 0x2CBF9A)
+vostok::query_result	class	-0x58	u32	the class that was asked for (a query's +84h, printed by its log_string at 0xF064F; this row counts from the query's +0DCh)
+vostok::query_result	clip_list	0x0	ptr<survarium::locomotion_clips>	a class 7Ah request's result: a list of a body's clips (made at 0x2CF3B5, handed back at 0x2CF976)
+survarium::locomotion_clips	references	0xD0	u32	its reference count (0x2CF963, 0x2DF065)

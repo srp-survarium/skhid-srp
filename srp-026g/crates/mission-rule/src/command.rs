@@ -6,8 +6,8 @@ use weapon_pickup::Place;
 
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
-/// A row of the match's table of entry points: where a life begins, and which way it faces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PointRow(u16);
 
 impl PointRow {
@@ -40,6 +40,28 @@ impl CharacterRow {
     pub const fn new(row: u8) -> Option<CharacterRow> {
         if row < 1 << Self::BITS {
             Some(CharacterRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// The traps of its own that a mission can have. Each is one thing in every world of its match,
+/// laid or not.
+pub const TRAPS: u8 = 24;
+
+/// A row of the match's table of traps: one of the mission's own, which nobody brought.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TrapRow(u8);
+
+impl TrapRow {
+    pub const fn new(row: u8) -> Option<TrapRow> {
+        if row < TRAPS {
+            Some(TrapRow(row))
         } else {
             None
         }
@@ -97,13 +119,21 @@ impl Verdict {
     }
 }
 
-/// What the server commands. Each sets a state, so one that is sent again changes nothing.
+/// What the server commands. Each sets a state, so one that comes again before anything else has
+/// happened changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
-    /// The next life of the body at `place`.
+    /// The next life of the body at `place`, good for one entry into the match.
     Spawn { place: Place, life: Life },
+    /// Whether the body at `place` walks calmly: in the life it lives or, while it is dead, in its
+    /// next.
+    Calm { place: Place, calm: bool },
     /// The mission is over.
     End(Verdict),
+    /// The trap lies armed at its point, until it is taken away.
+    LayTrap(TrapRow),
+    /// The trap is gone, whatever has become of it.
+    TakeTrap(TrapRow),
 }
 
 const PLACE_BITS: u32 = 5;
@@ -118,11 +148,11 @@ impl Command {
         once(Value::Code(code)).chain(payload.values(code.data()))
     }
 
-    /// The place it is about. None: it is about the whole mission.
+    /// The place it is about. None: it is about no one's.
     pub fn place(self) -> Option<Place> {
         match self {
-            Command::Spawn { place, .. } => Some(place),
-            Command::End(_) => None,
+            Command::Spawn { place, .. } | Command::Calm { place, .. } => Some(place),
+            Command::End(_) | Command::LayTrap(_) | Command::TakeTrap(_) => None,
         }
     }
 
@@ -132,7 +162,13 @@ impl Command {
             Command::Spawn { place, .. } => {
                 matches!(earlier, Command::Spawn { place: of, .. } if of == place)
             }
+            Command::Calm { place, .. } => {
+                matches!(earlier, Command::Calm { place: of, .. } if of == place)
+            }
             Command::End(_) => matches!(earlier, Command::End(_)),
+            Command::LayTrap(trap) | Command::TakeTrap(trap) => {
+                matches!(earlier, Command::LayTrap(of) | Command::TakeTrap(of) if of == trap)
+            }
         }
     }
 
@@ -145,21 +181,34 @@ impl Command {
                     Payload(bits),
                 )
             }
+            Command::Calm { place, calm } => {
+                let bits = u32::from(place.get()) | u32::from(calm) << PLACE_BITS;
+                (Code::Calm, Payload(bits))
+            }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
+            Command::LayTrap(trap) => (Code::LayTrap, Payload(u32::from(trap.0))),
+            Command::TakeTrap(trap) => (Code::TakeTrap, Payload(u32::from(trap.0))),
         }
     }
 
-    /// The command whose code and payload these are; none for a place the match has not or a number
-    /// that is no verdict's.
+    /// The command whose code and payload these are; none for a place or a trap the match has not
+    /// or a number that is no verdict's.
     pub(crate) fn unpack(code: Code, Payload(bits): Payload) -> Option<Command> {
+        let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8);
         match code {
             Code::Spawn(high) => {
                 let bits = bits | u32::from(high.get()) << SPAWN_DATA_BITS;
-                let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
+                let place = place?;
                 let life = Life::of((bits >> PLACE_BITS) as u16);
                 Some(Command::Spawn { place, life })
             }
+            Code::Calm => Some(Command::Calm {
+                place: place?,
+                calm: bits >> PLACE_BITS != 0,
+            }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
+            Code::LayTrap => TrapRow::new(bits as u8).map(Command::LayTrap),
+            Code::TakeTrap => TrapRow::new(bits as u8).map(Command::TakeTrap),
         }
     }
 }

@@ -7,7 +7,7 @@
 //!   chest's edges, shins; the first that shows ends the test). The rays come from a
 //!   budget shared by all bots of the match, and the enemies longest
 //!   unchecked go first (research B5).
-//! - **Hearing:** the sounds of the last think (shots, sprinting, a reload
+//! - **Hearing:** the sounds that came since the last think (shots, sprinting, a reload
 //!   or switch, a use) within their ranges ([`Hearing`]), placed
 //!   with an error that grows with the distance.
 //!
@@ -15,6 +15,8 @@
 //! that no layer can skip it. Nor is what leaves hide: whoever asks for the
 //! percepts says of each man in a clear line whether the bot notices him
 //! ([`sense_looks`]), and one not noticed is heard as a man out of sight.
+
+mod unalarmed;
 
 use mapdata::{RayTree, Vec3};
 
@@ -25,6 +27,7 @@ use super::smoke::Veil;
 use super::rng::Rng;
 use super::tuning::{CheatTuning, Parts, SenseTuning};
 use super::view::{MatchView, Place, PlaceView, Sound, SoundKind};
+pub(super) use unalarmed::figure;
 
 /// A step's and a sprint's cull in the data, metres (`steps.spl`, where its
 /// gain reaches 0: PROVEN, the file).
@@ -90,10 +93,14 @@ pub(super) struct Hearing {
     sprint_m: f32,
     reload_m: f32,
     use_m: f32,
+    /// 0: he does not make it out.
+    stock_blow_m: f32,
     trap_m: f32,
     step_m: f32,
     crouch_step_m: f32,
     unknown_shot_m: f32,
+    /// A quiet shot carries no farther than this; none: as far as the gun's own sound.
+    quiet_shot_m: Option<f32>,
 }
 
 impl Hearing {
@@ -103,10 +110,12 @@ impl Hearing {
             sprint_m: tuning.sprint_m,
             reload_m: tuning.reload_m,
             use_m: tuning.use_m,
+            stock_blow_m: 0.0,
             trap_m: tuning.step_m,
             step_m: tuning.step_m,
             crouch_step_m: tuning.ranges.crouch_step_m,
             unknown_shot_m: tuning.shots.unknown_m,
+            quiet_shot_m: None,
         }
     }
 
@@ -114,13 +123,22 @@ impl Hearing {
     /// steps (mods 1412 to 1414) soften a sprint and a landing only.
     pub(super) fn sound(&self, sound: &Sound, enemy: &PlaceView) -> Carries {
         let (base, quiet) = match sound.kind {
-            SoundKind::Shot => return Carries { to_m: sound.reach_m.unwrap_or(self.unknown_shot_m), flat_m: None },
+            SoundKind::Shot => return Carries { to_m: self.shot(sound), flat_m: None },
             SoundKind::Sprint | SoundKind::Jump => (self.sprint_m, enemy.quiet_steps),
             SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull => (self.reload_m, 0.0),
             SoundKind::Use => (self.use_m, 0.0),
+            SoundKind::StockBlow => (self.stock_blow_m, 0.0),
             SoundKind::Trap => (self.trap_m, 0.0),
         };
         self.carries(sound.kind, base, quiet)
+    }
+
+    fn shot(&self, shot: &Sound) -> f32 {
+        let carries = shot.reach_m.unwrap_or(self.unknown_shot_m);
+        match self.quiet_shot_m {
+            Some(most) if shot.is_quiet_shot() => carries.min(most),
+            _ => carries,
+        }
     }
 
     /// How far the steps of `enemy` on the move carry, upright or crouched; none: this bot hears no steps.
@@ -272,18 +290,19 @@ impl SightShape {
     }
 
     /// Whether `enemy` stands where `me` can see a man at the yaw it has now, before any ray. Within `touch_m` he does whatever the yaw.
-    fn reaches(&self, me: &PlaceView, enemy: &PlaceView) -> Result<(), Miss> {
+    /// If so how far off he is: 0 within `touch_m`, 1 as far as it sees in his direction.
+    fn reaches(&self, me: &PlaceView, enemy: &PlaceView) -> Result<f32, Miss> {
         let distance = enemy.feet.distance_xz(me.feet);
         if distance > self.sight_m {
             return Err(Miss::Range);
         }
         if distance <= self.touch_m {
-            return Ok(());
+            return Ok(0.0);
         }
         let (off, edge) = (off_view(me.feet, me.yaw, enemy.feet), half_view(self.view_deg));
         if off <= edge {
             let range = self.sight_m + (self.edge_m - self.sight_m) * (off / edge);
-            if distance <= range { Ok(()) } else { Err(Miss::Range) }
+            if distance <= range { Ok(distance / range) } else { Err(Miss::Range) }
         } else {
             Err(Miss::Cone)
         }
@@ -303,7 +322,7 @@ pub(super) fn gate(
     if !enemy.alive || !enemy.present || enemy.spawned > since {
         return Err(Miss::Dead);
     }
-    SightShape::of(tuning).reaches(me, enemy)
+    SightShape::of(tuning).reaches(me, enemy).map(|_| ())
 }
 
 /// One look at `enemy`, whose sight began at `since`: [`gate`], then rays
@@ -444,44 +463,42 @@ pub(super) struct LookFrom<'a> {
     pub(super) tuning: &'a SenseTuning,
 }
 
-/// The percepts of the bot alone ([`sense_looks`]).
+/// The percepts of [`sense_looks_through`].
 #[cfg(test)]
 pub(super) fn sense(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
-    since: u32,
     order: &[Place],
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> Vec<Percept> {
-    sense_looks_through(from, cheats, since, order, rays, rng).0
+    sense_looks_through(from, cheats, order, rays, rng).0
 }
 
-/// [`sense_looks`] of a bot that notices every man at once.
+/// [`sense_looks`] of a bot that notices every man at once and to whom every sound is new.
 #[cfg(test)]
 pub(super) fn sense_looks_through(
     from: &LookFrom<'_>,
     cheats: &CheatTuning,
-    since: u32,
     order: &[Place],
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
-    sense_looks(from, &Senses::of(from.tuning, cheats), since, order, |_, _| true, rays, rng)
+    sense_looks(from, &Senses::of(from.tuning, cheats), &from.view.sounds, order, |_, _, _| true, rays, rng)
 }
 
-/// The percepts of the bot `from.me` now by `senses`, the sounds since `since` (`order` gives the enemies to look at first,
+/// The percepts of the bot `from.me` now by `senses`, `sounds` being those new to it (`order` gives the enemies to look at first,
 /// [`look_order`]), and with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead,
 /// or no part showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen
 /// (`smoke.rs`), and a look that found him so is [`Miss::Smoke`]. `notices` is asked of each man some part of whom shows, with the
-/// percept he would be: one it refuses is not seen, his look [`Miss::Leaves`]. The rays are counted in `rays.exempt`, not taken
-/// from it.
+/// percept he would be and how far off he is ([`SightShape::reaches`]): one it refuses is not seen, his look [`Miss::Leaves`]. The rays
+/// are counted in `rays.exempt`, not taken from it.
 pub(super) fn sense_looks(
     from: &LookFrom<'_>,
     senses: &Senses,
-    since: u32,
+    sounds: &[Sound],
     order: &[Place],
-    mut notices: impl FnMut(&PlaceView, &Percept) -> bool,
+    mut notices: impl FnMut(&PlaceView, &Percept, f32) -> bool,
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
@@ -502,17 +519,21 @@ pub(super) fn sense_looks(
             looks.push((who, LookOutcome::Failed(Miss::Dead)));
             continue;
         }
-        if let Err(miss) = senses.sight.reaches(me, enemy) {
-            let smoke_contact = miss == Miss::Cone
-                && veil
-                    .thin_m()
-                    .and_then(|thin_m| super::view::close_fix_contact(me, enemy, view.clock, thin_m))
-                    .is_some();
-            if !smoke_contact {
-                looks.push((who, LookOutcome::Failed(miss)));
-                continue;
+        let far = match senses.sight.reaches(me, enemy) {
+            Ok(far) => far,
+            Err(miss) => {
+                let smoke_contact = miss == Miss::Cone
+                    && veil
+                        .thin_m()
+                        .and_then(|thin_m| super::view::close_fix_contact(me, enemy, view.clock, thin_m))
+                        .is_some();
+                if !smoke_contact {
+                    looks.push((who, LookOutcome::Failed(miss)));
+                    continue;
+                }
+                0.0
             }
-        }
+        };
         // [aimpoint] Seen when some part of him shows, not only the eyes
         // or the chest: legs on a stair, a head over a wall. An enemy in
         // the view and in range is tested whole, whatever the poll's budget
@@ -527,7 +548,7 @@ pub(super) fn sense_looks(
             if let Some((_, at)) = fix_at {
                 percept.at = at;
             }
-            if !notices(enemy, &percept) {
+            if !notices(enemy, &percept, far) {
                 looks.push((who, LookOutcome::Failed(Miss::Leaves)));
                 continue;
             }
@@ -551,7 +572,7 @@ pub(super) fn sense_looks(
         }
         looks.push((who, outcome));
     }
-    for sound in view.sounds.iter().filter(|sound| sound.time > since) {
+    for sound in sounds {
         let Some(enemy) = view.place(sound.from) else {
             continue;
         };
@@ -853,7 +874,7 @@ mod tests {
         Tuning::all_off()
     }
 
-    fn place(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
+    pub(super) fn place(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         PlaceView {
             place,
             side: Side::of_byte(team),
@@ -883,7 +904,7 @@ mod tests {
     }
 
     fn view(places: Vec<PlaceView>, sounds: Vec<Sound>) -> MatchView {
-        MatchView { sounds, ..MatchView::for_test(1_000, places) }
+        MatchView { sounds: sounds.into(), ..MatchView::for_test(1_000, places) }
     }
 
     #[test]
@@ -905,7 +926,6 @@ mod tests {
         let percepts = sense(
             &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &off().sense },
             &off().cheats,
-            500,
             &[1, 2],
             &mut rays,
             &mut Rng::new(1),
@@ -920,7 +940,6 @@ mod tests {
         let percepts = sense(
             &LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &refreshed() },
             &off().cheats,
-            500,
             &[1, 2],
             &mut none,
             &mut Rng::new(1),
@@ -939,7 +958,7 @@ mod tests {
         let sensed = |relations: Relations| {
             let view = MatchView { relations, ..view(vec![me.clone(), him.clone()], vec![shot]) };
             let look = LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &off().sense };
-            sense(&look, &off().cheats, 500, &[1], &mut RayBudget::new(10), &mut Rng::new(1)).len()
+            sense(&look, &off().cheats, &[1], &mut RayBudget::new(10), &mut Rng::new(1)).len()
         };
         assert_eq!(sensed(Relations::at_peace_for_test(&[[1, 5]])), 0);
         assert!(sensed(Relations::default()) > 0);
@@ -981,7 +1000,6 @@ mod tests {
             sense(
                 &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
                 &CheatTuning::default(),
-                500,
                 &[1],
                 &mut RayBudget::new(0),
                 &mut Rng::new(1),
@@ -1008,7 +1026,6 @@ mod tests {
             sense(
                 &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning },
                 &CheatTuning::default(),
-                500,
                 &[1, 2],
                 &mut RayBudget::new(20),
                 &mut Rng::new(1),
@@ -1066,7 +1083,6 @@ mod tests {
         let percepts = sense(
             &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &off().cheats,
-            500,
             &[1, 2, 3, 4],
             &mut RayBudget::new(10),
             &mut Rng::new(1),
@@ -1085,7 +1101,6 @@ mod tests {
                 ..tuning
             } },
             &off().cheats,
-            500,
             &[1, 2, 3, 4],
             &mut RayBudget::new(10),
             &mut Rng::new(1),
@@ -1108,7 +1123,6 @@ mod tests {
         sense(
             &LookFrom { me: &me, view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &cheats,
-            500,
             who,
             &mut RayBudget::new(10),
             &mut Rng::new(1),
@@ -1178,7 +1192,6 @@ mod tests {
         sense(
             &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
             &cheats,
-            500,
             &[1, 2, 3, 4, 5, 6],
             &mut rays,
             &mut Rng::new(1),
@@ -1238,7 +1251,6 @@ mod tests {
             !sense(
                 &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                500,
                 &[1],
                 &mut RayBudget::new(10),
                 &mut Rng::new(1),
@@ -1713,7 +1725,6 @@ mod tests {
             let (percepts, looks) = sense_looks_through(
                 &LookFrom { me: &me, view, sight: &open, veil, tuning },
                 &off().cheats,
-                500,
                 &[1],
                 &mut rays,
                 &mut Rng::new(1),
@@ -1769,7 +1780,7 @@ mod tests {
             let tuning = SenseTuning { parts, ..SenseTuning::default() };
             let from = LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning: &tuning };
             let mut rays = RayBudget::new(0);
-            let seen = !sense(&from, &CheatTuning::default(), 0, &[1], &mut rays, &mut Rng::new(1)).is_empty();
+            let seen = !sense(&from, &CheatTuning::default(), &[1], &mut rays, &mut Rng::new(1)).is_empty();
             (seen, rays.exempt)
         };
         let (gate, low_wall) = (board(0.65, 3.0), board(0.0, 1.15));
@@ -1951,7 +1962,6 @@ mod tests {
             let (percepts, looks) = sense_looks_through(
                 &LookFrom { me: &me, view: &view, sight: &wall(), veil: Veil::Clear, tuning: &refreshed() },
                 &CheatTuning::default(),
-                0,
                 &order,
                 &mut rays,
                 &mut Rng::new(1),
@@ -1966,7 +1976,6 @@ mod tests {
         let (percepts, _) = sense_looks_through(
             &LookFrom { me: &me, view: &view, sight: &RayTree::build(&[]), veil: Veil::Clear, tuning: &refreshed() },
             &CheatTuning::default(),
-            0,
             &order,
             &mut rays,
             &mut Rng::new(1),
@@ -2010,7 +2019,6 @@ mod tests {
             sense_looks_through(
                 &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning: &refreshed() },
                 &CheatTuning::default(),
-                0,
                 &[1, 2, 3, 4, 5],
                 &mut RayBudget::new(left),
                 &mut Rng::new(1),
@@ -2053,7 +2061,6 @@ mod tests {
             let heard = !sense(
                 &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                0,
                 &[1],
                 &mut RayBudget::new(100),
                 &mut Rng::new(1),
@@ -2092,7 +2099,6 @@ mod tests {
             !sense(
                 &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                0,
                 &[1],
                 &mut RayBudget::new(100),
                 &mut Rng::new(1),
@@ -2121,7 +2127,6 @@ mod tests {
             !sense(
                 &LookFrom { me: &me, view: &v, sight: &empty, veil: Veil::Clear, tuning: &tuning },
                 &cheats,
-                0,
                 &[1],
                 &mut RayBudget::new(100),
                 &mut Rng::new(1),
@@ -2184,7 +2189,6 @@ mod tests {
         let (percepts, looks) = sense_looks_through(
             &LookFrom { me: &me, view: &v, sight: &empty, veil, tuning: &tuning },
             &cheats,
-            0,
             &[1],
             &mut RayBudget::new(100),
             &mut Rng::new(1),
@@ -2203,7 +2207,6 @@ mod tests {
         let (walled, walled_looks) = sense_looks_through(
             &LookFrom { me: &me, view: &v, sight: &wall_between, veil, tuning: &tuning },
             &cheats,
-            0,
             &[1],
             &mut RayBudget::new(100),
             &mut Rng::new(1),
@@ -2233,7 +2236,6 @@ mod tests {
         let (apart, apart_looks) = sense_looks_through(
             &LookFrom { me: &me_apart, view: &v_apart, sight: &empty, veil, tuning: &tuning },
             &cheats,
-            0,
             &[1],
             &mut RayBudget::new(100),
             &mut Rng::new(1),

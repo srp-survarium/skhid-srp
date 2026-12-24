@@ -6,6 +6,10 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The kept compiled mission (`kept_mission`), for the tests of whoever plays one.
+test-support = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

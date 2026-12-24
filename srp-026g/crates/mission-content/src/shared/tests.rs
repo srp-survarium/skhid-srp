@@ -35,7 +35,7 @@ profile man {
     alertness notice=0.7 starts=wary
     fight leave-post=40 run-to-alarm=#true fire=free keep-behind=#true chosen-last=#true spots=#true unnoticed=#true grenade-first=#true
     follow near=4 far=9 wait-beyond=25 ahead=15
-    calm pace=1.5 stop=\"4 15\" turn=0.9
+    calm stop=\"4 15\" turn=0.9
 }
 profile guide base=man {
     follow near=6
@@ -307,7 +307,6 @@ fn a_profile_has_the_lines_of_its_bases_save_its_own() {
             ahead: Some(Metres(15.0)),
         },
         calm: Calm {
-            metres_per_second: Some(1.5),
             stop: Some(span(4.0, 15.0)),
             turn: Some(0.9),
         },

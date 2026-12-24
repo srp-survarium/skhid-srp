@@ -15,6 +15,7 @@
 //! pose <name> <x> <y> <z> <fx> <fy> <fz> <fov> <near> <far> <settle ms>
 //! burst <frames> <walk m/s> <strafe m/s> <turn deg/s> <frame ms>
 //! png stored                       # pictures not compressed
+//! interface                        # each picture also as shown, interface and all
 //! settle time                      # rests are their times (default: events)
 //! next <idle ms> Z:\path\to\next.txt
 //! ```
@@ -25,7 +26,10 @@
 //! the script's start, so its surroundings stream in during the wait;
 //! each pose rests until the view is settled, then the next frame's scene,
 //! before the interface is drawn over it (F12's, patch 152), is saved as
-//! `<folder>\<name>.png`. Settled is an event, not a time: the frames drawn
+//! `<folder>\<name>.png`. With an `interface` line the same frame is saved
+//! once more as it is about to be shown, the interface's movies on it, as
+//! `<folder>\<name>-shown.png` (a burst's `<name>-000-shown.png`), and the run
+//! goes on once both are saved. Settled is an event, not a time: the frames drawn
 //! from the pose are enough for texture streaming to have asked for the view
 //! ([`MIN_FRAMES`]) and it has had nothing in flight or loaded for
 //! [`QUIET_LAUNCHES`] launches of its worker; then the eye adaptation is reset
@@ -92,7 +96,7 @@ use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// What capture.py looks for in an exe to know it reads `console`, `png`
 /// and `next` lines (an exe without them refuses such a script).
-pub const FORMAT: &str = "capture script 2: console, png, next";
+pub const FORMAT: &str = "capture script 2: console, png, next, interface";
 /// The most poses a script has.
 pub const MOST: usize = 64;
 /// The longest pose name, and the longest folder or next script's path.
@@ -102,8 +106,11 @@ const FOLDER: usize = 200;
 const SCRIPT: usize = 16 * 1024;
 /// The most frames a burst saves (three digits in a name).
 const FRAMES: u32 = 999;
-/// A picture's path: the folder, `\`, the name, `-000.png` and a NUL.
-const PATH: usize = FOLDER + 1 + NAME + 9;
+/// A picture's path: the folder, `\`, the name, `-000.png` and a NUL, with
+/// `-shown` before `.png` for the frame as shown.
+const PATH: usize = FOLDER + 1 + NAME + 9 + SHOWN.len();
+/// What a shown picture's name ends with.
+const SHOWN: &[u8] = b"-shown";
 /// The longest console line (the console's own), and a script's lines in
 /// all, each with its NUL.
 const LINE: usize = 240;
@@ -233,6 +240,15 @@ pub enum Png {
     Stored,
 }
 
+/// Which pictures a pose's frame is saved as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pictures {
+    /// The scene, before the interface is drawn over it.
+    Scene,
+    /// The scene, and the same frame as it is shown.
+    SceneAndShown,
+}
+
 /// Where the next script is looked for, and how long.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Next {
@@ -258,6 +274,7 @@ pub struct Script {
     console: [u8; CONSOLE],
     console_len: usize,
     png: Png,
+    pictures: Pictures,
     settle: Settle,
     next: Option<Next>,
 }
@@ -280,6 +297,7 @@ impl Script {
         console: [0; CONSOLE],
         console_len: 0,
         png: Png::Deflate,
+        pictures: Pictures::Scene,
         settle: Settle::Events,
         next: None,
     };
@@ -288,16 +306,25 @@ impl Script {
         &self.poses[..self.count]
     }
 
-    /// A picture's path: `<folder>\<name>.png`, or a burst's frame's
+    /// The scene's picture: `<folder>\<name>.png`, or a burst's frame's
     /// `<folder>\<name>-<nnn>.png`, and a NUL.
     fn path(&self, pose: &Pose, frame: Option<u32>) -> [u8; PATH] {
+        self.named(pose, frame, b"")
+    }
+
+    /// The shown frame's picture: the scene's name and `-shown`.
+    fn shown_path(&self, pose: &Pose, frame: Option<u32>) -> [u8; PATH] {
+        self.named(pose, frame, SHOWN)
+    }
+
+    fn named(&self, pose: &Pose, frame: Option<u32>, end: &[u8]) -> [u8; PATH] {
         let mut path = [0; PATH];
         let digits = frame.map(|n| [b'-', b'0' + (n / 100 % 10) as u8, b'0' + (n / 10 % 10) as u8, b'0' + (n % 10) as u8]);
         let number: &[u8] = match &digits {
             Some(digits) => digits,
             None => &[],
         };
-        let parts: [&[u8]; 5] = [&self.folder[..self.folder_len], b"\\", pose.name(), number, b".png"];
+        let parts: [&[u8]; 6] = [&self.folder[..self.folder_len], b"\\", pose.name(), number, end, b".png"];
         for (slot, &byte) in path.iter_mut().zip(parts.into_iter().flatten()) {
             *slot = byte;
         }
@@ -340,6 +367,12 @@ impl Script {
                     }
                     script.console[script.console_len..end - 1].copy_from_slice(text);
                     script.console_len = end;
+                }
+                Some(b"interface") => {
+                    if words.next().is_some() {
+                        return Err(at("interface, with nothing after it"));
+                    }
+                    script.pictures = Pictures::SceneAndShown;
                 }
                 Some(b"png") => {
                     script.png = match (words.next(), words.next()) {
@@ -392,7 +425,7 @@ impl Script {
                     script.poses[script.count] = pose;
                     script.count += 1;
                 }
-                Some(_) => return Err(at("a line is folder, wait, console, pose, burst, png, settle or next")),
+                Some(_) => return Err(at("a line is folder, wait, console, pose, burst, png, interface, settle or next")),
             }
         }
         if script.folder_len == 0 {
@@ -569,6 +602,10 @@ pub enum Capture {
     /// A burst: the camera at `step` of `pose`'s path, `saved` of its frames
     /// saved.
     Bursting { pose: usize, step: u32, saved: u32 },
+    /// The scene of a picture of `pose` is saved; the same frame as shown is
+    /// saved at its present (`interface`). `step` and `saved` as a burst's, 0
+    /// for a still pose.
+    Showing { pose: usize, step: u32, saved: u32 },
     /// The script done since `since`, the camera at its last pose: the next
     /// script is looked for every [`LOOK_MS`], last at `looked`.
     Listening { since: u32, looked: u32 },
@@ -653,19 +690,24 @@ impl Capture {
             (Capture::Bursting { pose, step, saved }, Event::Placed) => {
                 only(Capture::Bursting { pose, step: step + 1, saved })
             }
+            (Capture::Showing { pose, step, saved }, Event::Placed) => {
+                only(Capture::Showing { pose, step: step + 1, saved })
+            }
+            (Capture::Asked { pose }, Event::Saved { .. }) if script.pictures == Pictures::SceneAndShown => {
+                only(Capture::Showing { pose, step: 0, saved: 0 })
+            }
             (Capture::Bursting { pose, step, saved }, Event::Saved { .. })
-                if matches!(poses[pose].shot, Shot::Burst(burst) if saved + 1 < burst.frames) =>
+                if script.pictures == Pictures::SceneAndShown =>
             {
-                only(Capture::Bursting { pose, step, saved: saved + 1 })
+                only(Capture::Showing { pose, step, saved })
             }
-            (Capture::Asked { pose } | Capture::Bursting { pose, .. }, Event::Saved { .. }) if pose + 1 < poses.len() => {
-                only(Capture::Entering { pose: pose + 1 })
+            (Capture::Asked { pose }, Event::Saved { now }) => only(taken(script, pose, 0, 0, now)),
+            (Capture::Bursting { pose, step, saved } | Capture::Showing { pose, step, saved }, Event::Saved { now }) => {
+                only(taken(script, pose, step, saved, now))
             }
-            (Capture::Asked { .. } | Capture::Bursting { .. }, Event::Saved { now }) => only(match script.next {
-                Some(_) => Capture::Listening { since: now, looked: now },
-                None => Capture::Over { code: 0 },
-            }),
-            (Capture::Asked { .. } | Capture::Bursting { .. }, Event::NotSaved) => only(Capture::Over { code: 1 }),
+            (Capture::Asked { .. } | Capture::Bursting { .. } | Capture::Showing { .. }, Event::NotSaved) => {
+                only(Capture::Over { code: 1 })
+            }
             (Capture::Listening { since, .. }, Event::Tick { now, .. })
                 if script.next.is_some_and(|next| now.wrapping_sub(since) >= next.idle_ms) =>
             {
@@ -687,10 +729,18 @@ impl Capture {
             | Capture::Settling { pose, .. }
             | Capture::Steadying { pose, .. }
             | Capture::Asked { pose } => Some((pose, 0)),
-            Capture::Bursting { pose, step, .. } => Some((pose, step)),
+            Capture::Bursting { pose, step, .. } | Capture::Showing { pose, step, .. } => Some((pose, step)),
             Capture::Listening { .. } => Some((script.count.checked_sub(1)?, 0)),
             Capture::Unread | Capture::Off | Capture::Over { .. } => None,
         }
+    }
+
+    /// The picture whose shown frame is still to be saved: its pose, and its
+    /// number in a burst.
+    fn showing(self, script: &Script) -> Option<(usize, Option<u32>)> {
+        let Capture::Showing { pose, saved, .. } = self else { return None };
+        let burst = matches!(script.poses[pose].shot, Shot::Burst(_));
+        Some((pose, burst.then_some(saved)))
     }
 
     /// The picture the next frame's scene is: its pose, and its number in a
@@ -701,6 +751,19 @@ impl Capture {
             Capture::Bursting { pose, saved, .. } => Some((pose, Some(saved))),
             _ => None,
         }
+    }
+}
+
+/// Where the run goes once the `saved`-th frame of `pose` is saved (a still
+/// pose's only one), at `now`.
+fn taken(script: &Script, pose: usize, step: u32, saved: u32, now: u32) -> Capture {
+    match script.poses()[pose].shot {
+        Shot::Burst(burst) if saved + 1 < burst.frames => Capture::Bursting { pose, step, saved: saved + 1 },
+        _ if pose + 1 < script.count => Capture::Entering { pose: pose + 1 },
+        _ => match script.next {
+            Some(_) => Capture::Listening { since: now, looked: now },
+            None => Capture::Over { code: 0 },
+        },
     }
 }
 
@@ -1018,6 +1081,39 @@ pub fn on_scene(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Event::NotSaved
         }
     };
+    step_saved(thread, event);
+    Flow::Continue
+}
+
+/// `render_output.present`: the frame as it is about to be shown, saved
+/// when its scene was and the script asks for both.
+pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let ctx = &*ctx;
+    if STARTED.load(Ordering::Acquire) != ON {
+        return Flow::Continue;
+    }
+    let thread = ctx.thread();
+    let showing = RUN.with(thread, |run| {
+        let (pose, frame) = run.capture.showing(&run.script)?;
+        Some((run.script.shown_path(&run.script.poses[pose], frame), run.script.png))
+    });
+    let Some((path, png)) = showing else { return Flow::Continue };
+    let saved = Output::before_present(ctx)
+        .ok_or("the frame has no render output")
+        .and_then(|output| write(ctx, &output, &path, png));
+    let event = match saved {
+        Ok(_) => Event::Saved { now: clock::milliseconds(thread) },
+        Err(why) => {
+            log::line(&[Piece::Text("capture: the shown frame not saved: "), Piece::Text(why)]);
+            Event::NotSaved
+        }
+    };
+    step_saved(thread, event);
+    Flow::Continue
+}
+
+/// The run after a picture's saving, `event`; a script done is logged.
+fn step_saved(thread: &Thread, event: Event) {
     let done = RUN.with(thread, |run| {
         run.capture = run.capture.step(&run.script, event).0;
         matches!(run.capture, Capture::Listening { .. }).then_some(run.scripts)
@@ -1025,7 +1121,6 @@ pub fn on_scene(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(number) = done {
         log::line(&[Piece::Text("capture: script "), Piece::Dec(number), Piece::Text(" done, waiting for the next")]);
     }
-    Flow::Continue
 }
 
 /// A burst frame's line: its number, the time, and the camera it was drawn
@@ -1052,6 +1147,11 @@ fn log_frame(name: &str, frame: u32, drawn: Option<Drawn>, thread: &Thread) {
 /// The frame's scene saved at `path`: its size, and when the back buffer was read (ms).
 fn save(ctx: &Context<'_>, path: &[u8], png: Png) -> Result<(u32, u32, u32), &'static str> {
     let output = Output::before_interface(ctx).ok_or("the frame has no render output")?;
+    write(ctx, &output, path, png)
+}
+
+/// `output`'s back buffer saved at `path`, as [`save`].
+fn write(ctx: &Context<'_>, output: &Output<'_>, path: &[u8], png: Png) -> Result<(u32, u32, u32), &'static str> {
     let picture = output.read().map_err(|_| "the back buffer was not read")?;
     let read = clock::milliseconds(ctx.thread());
     let path = Path::new(path).ok_or("no path")?;
@@ -1132,6 +1232,25 @@ mod tests {
         assert_eq!(run, Capture::Entering { pose: 1 });
         assert_eq!(run.step(&script, tick(7, 3, 0)), (Capture::Settling { pose: 1, since: 7, from: 3 }, Action::Console(1)));
         assert_eq!(run.step(&script, Event::Placed).0, run, "a still pose does not move");
+    }
+
+    #[test]
+    fn an_interface_script_goes_on_only_once_the_shown_frame_is_saved_too() {
+        let script = Script::parse(b"folder x\nsettle time\ninterface\npose a 0 0 0 0 0 1 60 0.1 100 0\nburst 2 0 0 0 20\npose b 0 0 0 0 0 1 60 0.1 100 0\n").unwrap();
+        assert!(script.shown_path(&script.poses[0], Some(1)).starts_with(b"x\\a-001-shown.png\0"));
+        assert!(script.shown_path(&script.poses[1], None).starts_with(b"x\\b-shown.png\0"));
+        let saved = |run: Capture| run.step(&script, Event::Saved { now: 5 }).0;
+        let scene = saved(Capture::Bursting { pose: 0, step: 0, saved: 0 });
+        assert_eq!((scene.asked(), scene.showing(&script)), (None, Some((0, Some(0)))), "no new scene yet");
+        // the camera goes on along its path while the shown frame waits
+        let moved = scene.step(&script, Event::Placed).0;
+        assert_eq!(saved(moved), Capture::Bursting { pose: 0, step: 1, saved: 1 });
+        assert_eq!(saved(saved(Capture::Bursting { pose: 0, step: 1, saved: 1 })), Capture::Entering { pose: 1 });
+        let last = saved(Capture::Asked { pose: 1 });
+        assert_eq!(last.showing(&script), Some((1, None)), "the run is not over yet");
+        assert_eq!(saved(last), Capture::Over { code: 0 });
+        assert_eq!(last.step(&script, Event::NotSaved).0, Capture::Over { code: 1 });
+        assert_eq!(Script::parse(b"folder x\ninterface yes\n").unwrap_err().line, Some(2));
     }
 
     #[test]

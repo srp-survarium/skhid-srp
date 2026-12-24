@@ -1,0 +1,44 @@
+//! What a man of a mission does while nothing is wrong, as the mission has it (`Bots::give_duty`).
+
+use super::Ctx;
+use super::follow::Follow;
+use super::round::Round;
+use super::sentry::Post;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Duty {
+    /// He stands at his post (`Sentry`).
+    Post(Post),
+    /// He goes round (`Round`).
+    Round(Round),
+    /// He goes with the players (`Follow`).
+    Follow(Follow),
+}
+
+impl Duty {
+    /// The bot's, while nothing else has it stop.
+    pub(super) fn now<'a>(cx: &Ctx<'a>) -> Option<&'a Self> {
+        cx.bot.duty.filter(|_| cx.bot.errand.is_none())
+    }
+
+    pub(in super::super) fn post(&self) -> Option<&Post> {
+        match self {
+            Self::Post(post) => Some(post),
+            Self::Round(_) | Self::Follow(_) => None,
+        }
+    }
+
+    pub(in super::super) fn round(&self) -> Option<&Round> {
+        match self {
+            Self::Round(round) => Some(round),
+            Self::Post(_) | Self::Follow(_) => None,
+        }
+    }
+
+    pub(super) fn follow(&self) -> Option<Follow> {
+        match self {
+            Self::Follow(follow) => Some(*follow),
+            Self::Post(_) | Self::Round(_) => None,
+        }
+    }
+}

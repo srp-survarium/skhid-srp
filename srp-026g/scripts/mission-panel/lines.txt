@@ -1,6 +1,7 @@
 ; The mission panel's test (MissionPanelHarness.as), a step a line:
 ;   [name]                       a new match of a mission
 ;   mode <n>                     a new match of another mode
+;   named <n>                    the game names the mode of the match that shows
 ;   < <line>                     a line of the match server
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
 ;   list <name> <ally | enemy>, ... the players of the Tab list
@@ -9,6 +10,11 @@
 ;   use held | let go, take      the use key; both at once
 ;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat
+;   type <text>                  what stands in the chat's input line
+;   say <name>|<text>            a message comes into the chat
+;   face <x> <y> <heading>       where the player is on the minimap's plane and which way they look (rad)
+;   server                       every line of the server's telling, each of which the panel takes
+;   refused <line>               a line the panel takes nothing from
 ;   wait <ms>                    time that goes by
 ;   shot <name>                  a picture for check.sh
 ;   = <what> <value>             what must show now; without a value: nothing
@@ -26,6 +32,21 @@ mode 4
 = match-clock
 mode 4
 = match-clock 12:10
+
+[the match's top row, shown before the mode is named, goes when the mode is a mission's]
+mode 4
+= match-clock 12:10
+named 200
+= match-clock
+
+[every line the match server's telling writes is taken]
+server
+
+[a line of no kind the panel knows, or out of its domain, is not taken]
+< M|
+refused Z 1|Nothing knows this.
+refused G 1 - nowhere|Ring the bell.
+refused S - - 1 1|Miller|No talk is open.
 
 [the server speaks first and is told the language]
 < M|
@@ -175,6 +196,94 @@ shot voice
 < S 20 border n|Miller|Good morning.
 = speaker Miller
 
+[the chat stands over a talk, the typed line going on, and is back when the talk ends]
+< M|
+= chat-place 688 805
+chat open
+type I am at the
+< T 1 border|Miller
+< S - - 1 1|Miller|Good morning. What brings you here?
+= chat-place 478 750
+= typed I am at the
+< A 1 y 3 *|We will repair the wheel.
+< A 2 w 3|Who owns the mill?
+< A 3 w 3|Not now.
+= chat-place 478 600
+= typed I am at the
+< T -|
+= chat-place 688 805
+
+[the chat is back when a match ends in the middle of a talk]
+< M|
+< T 1 border|Miller
+< S - - 1 1|Miller|Good morning. What brings you here?
+= chat-place 478 750
+mode 4
+= chat-place 688 805
+
+[a game that comes back has no talk until it is told anew]
+< M|
+< T 1 border|Miller
+< S - - 1 1|Miller|Good morning. What brings you here?
+< M|
+= talk
+= chat-place 688 805
+
+[beside a talk a long message is narrower, keeps every line above the typed one, and is as wide as ever after]
+< M|
+say Miller|Bring two carpenters, the long rope from the barn and the boards for the bridge before dark, the water rises fast.
+wait 1500
+= message 540
+< T 1 border|Miller
+< S - - 1 1|Miller|Good morning. What brings you here?
+wait 1500
+chat open
+= message 380
+= chat-line clear
+say Miller|Bring two carpenters, the long rope from the barn and the boards for the bridge before dark, the water rises fast.
+wait 1500
+= message 380
+= chat-line clear
+< T -|
+wait 1500
+= message 540
+
+[what an enemy does: a dart that turns with the player, his name and what he does, a large one holding over a small]
+< M|
+face 0 0 0
+< E noticed 1000,0,0|Drifter
+= enemy Drifter noticed something
+= dart 90
+face 0 0 -1.5708
+= dart 0
+< E searching 1000,0,0|Drifter
+= enemy Drifter is looking for you
+< E alarm 1000,0,0|Drifter
+< E calmed 1000,0,0|Drifter
+= enemy Drifter raised the alarm!
+< S 5 - n|Miller|A line under it.
+wait 200
+= enemy-over clear
+wait 4200
+= enemy
+< E grenade 1000,0,0|Drifter
+= enemy Drifter threw a grenade!
+< T 1 border|Miller
+= enemy
+< E noticed 1000,0,0|Drifter
+= enemy
+< T -|
+refused E reloading 1000,0,0|Drifter
+refused E alarm 1000,0|Drifter
+
+[a message that pushes out the one before takes its row, clear of the typed line]
+< M|
+say Miller|The water is high today.
+say Miller|Bring the boat round.
+wait 1500
+chat open
+= chat-line clear
+
 [a speaker's words stand over the chat while the player types]
 < M|
 < S 20 border n|Miller|Good morning. The water is high today.
@@ -219,7 +328,10 @@ wait 1700
 
 [the mark begins where the server says, goes past a closed answer and round the ends; a pick is told once]
 < M|
+; the game is told whether a talk is open: it gives the talk its keys
+= talking 0
 < T 4 border|Miller
+= talking 0 1
 < S - border 1 1|Miller|Good morning. What brings you here?
 < A 1 y 4|We will repair the wheel.
 < A 2 g 4 *|Who owns the mill?
@@ -312,6 +424,7 @@ take
 < S - - 1 1|Stranger|Which way to the ferry?
 = talk Stranger / Which way to the ferry?
 < T -|
+= talking 0 0 1 1 0
 < S - border 1 1|Miller|No talk is open.
 < A 1 w 1|Not now.
 wait 400

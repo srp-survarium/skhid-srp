@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use mission::condition::Reading;
 use mission::story::Happening;
-use mission::words::{Alarm, Alert, Relation};
-use mission::{Company, Drawn, Mission, Name, Played};
+use mission::shared::{BarkRule, Said, SaidBy};
+use mission::words::{Alarm, Alert, Bark, Caption, Relation};
+use mission::{Company, Drawn, Mission, Name, Played, Seconds, Who};
 use mission_content::{FileFault, GameData, compile, files};
 
 use super::run::{Happened, Round, Run, World};
@@ -28,7 +29,7 @@ look villager faction=loners role=camper wears=\"Pack-01\"
     (
         "shared/difficulty.kdl",
         "difficulty normal {
-    enemies skill=mid notice=1.0 count=1.0
+    enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
 }
 ",
@@ -141,12 +142,15 @@ pub struct Meadow {
     /// The areas where a player is.
     pub inside: Vec<Name>,
     pub ended: Vec<Played>,
+    /// The characters who are dead.
+    pub dead: Vec<Name>,
 }
 
 impl World for Meadow {
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
             Reading::HumansIn(area) => f64::from(u8::from(self.inside.contains(area))),
+            Reading::Killed(Who::Character(name)) => f64::from(u8::from(self.dead.contains(name))),
             Reading::Alive(Company::Group(_)) => 1.0,
             Reading::Alive(Company::Side(_)) => 2.0,
             other => panic!("no story here asks for {other:?}"),
@@ -192,7 +196,7 @@ impl Play {
 
     pub fn begin(mission: Mission) -> Play {
         let world = Meadow::default();
-        let begun = Run::begin(drawn(mission), name("normal"), &world);
+        let begun = Run::begin(drawn(mission), &world);
         let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
         Play { run, world, round }
     }
@@ -283,9 +287,33 @@ objective ring_it order=2 {
     })
 }
 
-/// The mission as a match plays it: of each variant the first option is drawn.
+/// The mission as a match of one player plays it at its first level: of each variant the first option is drawn.
 pub fn drawn(mission: Mission) -> Arc<Drawn> {
+    let level = mission.head.difficulties[0].clone();
+    let mission = mission.for_match(&level, 1).unwrap();
     Arc::new(mission.draw(&mut |_| 0))
+}
+
+/// The baker's group is of the raiders, who are the players' enemies, and of these three things that one of it does the
+/// players read the first of each man, the second of one for all, and nothing of the third.
+pub fn with_a_foe(mut mission: Mission) -> Mission {
+    let rule = |event, caption, one_of_group| BarkRule {
+        event,
+        by: SaidBy::Faction(name("loners")),
+        said: Said::Texts(Vec::new()),
+        caption,
+        cooldown: Seconds(20.0),
+        one_of_group,
+    };
+    mission.shared.barks = vec![
+        rule(Bark::Suspicious, Caption::Noticed, false),
+        rule(Bark::SawYou, Caption::Alarm, true),
+        rule(Bark::ManDown, Caption::Nothing, true),
+    ];
+    mission.cast.sides.insert(name("raiders"));
+    let group = mission.cast.groups.get_mut(&name("villagers"));
+    group.expect("the villagers").side = name("raiders");
+    mission
 }
 
 pub fn name(word: &str) -> Name {

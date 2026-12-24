@@ -38,7 +38,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         Pace::Run => motor::Gait::Run,
         Pace::Escape(_) => motor::Gait::Escape,
         Pace::Cruise | Pace::Arrive => motor::Gait::Cruise,
-        Pace::Walk | Pace::Sneak => motor::Gait::Walk,
+        Pace::Walk | Pace::Calm(_) | Pace::Sneak => motor::Gait::Walk,
     };
     let tight_route = traps::walks_tight(bot, me.feet);
     if pose.sprint_block.is_none()

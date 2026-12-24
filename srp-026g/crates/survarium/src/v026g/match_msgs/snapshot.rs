@@ -2939,7 +2939,7 @@ mod tests {
     fn the_state_of_a_mission_or_a_range_is_no_respawn_points() {
         let points = |rules: &Rules| rules.respawn.as_ref().map(|respawn| respawn.points.len());
         let mission = mission_rule::State::EMPTY;
-        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]).unwrap();
+        let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
         let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &KD_AND_FLAGS].concat();
         let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Mission, 0, Kind::Mission(&tables)).unwrap();
         assert_eq!((points(&rules), rules.mission, rules.tdm), (Some(3), Some(mission), None));
@@ -3437,7 +3437,7 @@ mod tests {
         let rules = [&TIMELIMIT[..], &RESPAWN, &mission_rule::State::EMPTY.encode(), &KD_AND_FLAGS].concat();
         let body = body(&statistics, &rules);
         let layout = BatteryRecords::Patch92;
-        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]).unwrap();
+        let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
         let decoded = decode_as(TIME, &body, 2, RuleMode::Mission, 0, Kind::Mission(&tables), layout).unwrap();
         assert_eq!(decoded.statistics.as_ref().unwrap().tail.team_points, [4, 7]);
         assert_eq!(decoded.standing(RuleMode::Mission, &[0, 1]), None);

@@ -189,6 +189,8 @@ What registers, in order (the batch numbering above):
   patches' Catch the Battery and Arms Race rules are gather rules) each battery
   (`victory_item_core::register_animations` 0x3018E0: its set, then each of its
   states, the battery hit's too); TDM's and the respawn rule's nothing (0x75AF0). These have their ids with the first kit's;
+- in a mission the calm men's set (`gameplay/srp/calm_walk.user_animations`, `calm_walk.md`), right after the rules and
+  so in the same batch (patch 607). A server whose data has a mission's map and not this set does not start;
 - each place in roster order, each kit it has a player for: its slot 7 and 10 guns
   (`weapon_core::register_animations` 0x2DF720): the gun's set (0x3388A0: the 290 slots, the first
   view's clip with the body's, then the deaths), its states (vtable +1Ch: each state's
@@ -197,6 +199,19 @@ What registers, in order (the batch numbering above):
   recoil clips (0x330090, the gun's +4BCh: the first twelve of `recoil_animations` each with the one
   twelve after it);
 - Arms Race's ladder guns past the kits', each a batch, as a game reaches them (patch 279).
+
+The registry has room for 2,048 pairs (its pool, 0x800, taken once). The server's count, with revision 114's game data
+and the calm men's set of 24 December 2026:
+
+| what a match brings | pairs |
+|---|---|
+| the calm men's set, beyond what the guns bring anyway | 6 |
+| 20 places, a gun each, the 20 that bring the most, and the calm men's set | 468 |
+| 34 of them and the set: 20 places, 14 with a second gun | 657 |
+| 40 of them and the set: 20 places, two guns each | 729 |
+| every weapon of the game data (93), the battery and the set | 1,121 |
+
+So no match comes near the end of the room, whatever its kits are.
 
 Patch 219's `animations.registry_entry` makes a pair whose first clip is the 0.21 movement pack's
 its body clip twice (#3883). Two configs that name one clip name one resource: a pair is its two

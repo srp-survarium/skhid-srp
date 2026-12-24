@@ -1,5 +1,6 @@
 use super::*;
 use crate::Seconds;
+use crate::kept_mission;
 use crate::story::{Deed, Step};
 use crate::words::Relation;
 
@@ -10,10 +11,7 @@ fn name(word: &str) -> Name {
 /// The kept mission. Its people are the players' own side, two of them without a name of their own, and it offers the
 /// level `normal`.
 fn kept() -> Mission {
-    Mission::load(include_str!(
-        "../../../mission-content/src/compile/first.json"
-    ))
-    .unwrap()
+    kept_mission()
 }
 
 /// So many men are in the group in a match with so many `players`, of a line with this count and so many more for each

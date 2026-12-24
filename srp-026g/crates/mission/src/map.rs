@@ -186,6 +186,14 @@ pub struct WhenWary {
     pub boss_inside: bool,
 }
 
+impl Position {
+    /// In metres, with the height counted.
+    pub fn distance(self, to: Position) -> f64 {
+        let level = (to.x - self.x).hypot(to.z - self.z);
+        level.hypot(to.y - self.y)
+    }
+}
+
 impl Map {
     /// Whether somebody whose feet are here is inside the area.
     pub fn is_inside(&self, area: &Name, feet: Position) -> bool {

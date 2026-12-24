@@ -1,5 +1,7 @@
-//! How alarmed a man of a mission's group gets (`alert`): what he hears while he is not fighting and from how far, and the times
-//! he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
+//! How alarmed a man of a mission's group gets (`alert`): what he hears and sees while he is not fighting and from how far, and
+//! the times he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
+
+use mission::shared::Difficulty;
 
 use super::limits::{Metres, Positive};
 use super::{Check, Deserialize, Serialize, check};
@@ -23,6 +25,11 @@ pub(crate) struct HearingTuning {
     pub(crate) trap_snap_m: Metres,
     /// Of a gun with a silencer built in, from the gun.
     pub(crate) silenced_shot_m: Metres,
+    /// A silenced bullet that strikes something, from where it strikes.
+    pub(crate) bullet_strike_m: Metres,
+    /// Such a bullet was meant for the man if it passes him within this. A choice, not measured: no wider of him than he is tall, for
+    /// who misses by more has fired at something else.
+    pub(crate) near_miss_m: Metres,
     /// The game plays a dying man's cry a tenth as loud here.
     pub(crate) cry_m: Metres,
     /// A gun with no silencer, or a blast, is near within this. Farther off it is only far away...
@@ -42,9 +49,74 @@ impl Default for HearingTuning {
             run_m: Metres::of(17.0),
             trap_snap_m: Metres::of(10.0),
             silenced_shot_m: Metres::of(20.0),
+            bullet_strike_m: Metres::of(10.0),
+            near_miss_m: Metres::of(2.0),
             cry_m: Metres::of(8.0),
             near_bang_m: Metres::of(60.0),
             passing_shot_m: Metres::of(10.0),
+        }
+    }
+}
+
+/// How a man finds a mate who lies dead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct BodiesTuning {
+    /// A man who lies there does not move, so he is seen no farther off than this...
+    pub(crate) seen_m: Metres,
+    /// ...or than this, if leaves and grass hide so much of him.
+    pub(crate) seen_in_grass_m: Metres,
+    /// A share of him.
+    pub(crate) grass_hides: Positive,
+}
+
+impl Default for BodiesTuning {
+    fn default() -> Self {
+        Self { seen_m: Metres::of(15.0), seen_in_grass_m: Metres::of(3.0), grass_hides: Positive::of(0.7) }
+    }
+}
+
+/// How a man who neither searches nor fights sees, and how soon he is sure of somebody.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct EyesTuning {
+    /// The whole width of his view, degrees.
+    pub(crate) cone_deg: Positive,
+    /// So far he sees straight ahead...
+    pub(crate) ahead_m: Metres,
+    /// ...and at the edge of his view while he is calm...
+    pub(crate) edge_calm_m: Metres,
+    /// ...or not any more. Unease makes him faster, and no better at seeing far ahead.
+    pub(crate) edge_uneasy_m: Metres,
+    /// He is sure of a man who walks upright close to him after this...
+    pub(crate) sure_near_s: Positive,
+    /// ...and of one as far off as he sees after so much more.
+    pub(crate) sure_far_s: Positive,
+    /// Factors on that time, by what the other does...
+    pub(crate) crouched: Positive,
+    pub(crate) keeps_still: Positive,
+    pub(crate) sprints: Positive,
+    pub(crate) fires: Positive,
+    /// ...and by the man himself: he is suspicious or looks into something, or he is wary.
+    pub(crate) uneasy: Positive,
+    pub(crate) wary: Positive,
+}
+
+impl Default for EyesTuning {
+    fn default() -> Self {
+        Self {
+            cone_deg: Positive::of(110.0),
+            ahead_m: Metres::of(70.0),
+            edge_calm_m: Metres::of(15.0),
+            edge_uneasy_m: Metres::of(25.0),
+            sure_near_s: Positive::of(0.25),
+            sure_far_s: Positive::of(3.25),
+            crouched: Positive::of(1.5),
+            keeps_still: Positive::of(1.5),
+            sprints: Positive::of(0.5),
+            fires: Positive::of(0.3),
+            uneasy: Positive::of(0.6),
+            wary: Positive::of(0.5),
         }
     }
 }
@@ -56,6 +128,26 @@ pub(crate) struct LevelTimes {
     pub(crate) startle_s: Positive,
     /// He searches for this long after he last knew of an enemy.
     pub(crate) search_s: Positive,
+    /// A factor on every time he needs to be sure of somebody.
+    pub(crate) notice: Positive,
+}
+
+#[cfg(test)]
+impl LevelTimes {
+    /// Those of the design's middle level.
+    pub(crate) const NORMAL: Self = Self { startle_s: Positive::of(2.0), search_s: Positive::of(30.0), notice: Positive::of(1.0) };
+}
+
+impl LevelTimes {
+    /// Those of a mission's level.
+    pub(crate) fn of(level: &Difficulty) -> Result<Self, String> {
+        let positive = |what: &str, value: f64| Positive::try_from(value as f32).map_err(|why| format!("a level's {what}: {why}"));
+        Ok(Self {
+            startle_s: positive("startle", level.startle.0)?,
+            search_s: positive("search", level.search.0)?,
+            notice: positive("notice", level.notice)?,
+        })
+    }
 }
 
 /// The longest that a man left alone may take to be at his post again, seconds: a player waits for it.
@@ -65,6 +157,8 @@ const BACK_WITHIN_S: f32 = 60.0;
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct AlertTuning {
     pub(crate) hears: HearingTuning,
+    pub(crate) eyes: EyesTuning,
+    pub(crate) bodies: BodiesTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -79,20 +173,28 @@ pub(crate) struct AlertTuning {
     pub(crate) one_look_m: Metres,
     /// His mates miss him if he has not reported this long after the time his way may take.
     pub(crate) report_s: Positive,
+    /// Whoever walks or sits with a man misses him after this once he gives no answer.
+    pub(crate) answer_s: Positive,
     /// He is wary for this long after a small scare.
     pub(crate) wary_s: Positive,
+    /// His shout carries this far, walls or not, and his gunfire tells his mates as much as a shout.
+    pub(crate) shout_m: Metres,
     /// A fight is a search once he has sensed no enemy for this long.
     pub(crate) contact_s: Positive,
     /// A group remembers a look that found nothing for this long...
     pub(crate) vain_look_s: Positive,
     /// ...and so many of them leave it wary for the rest of the run.
     pub(crate) vain_looks: u8,
+    /// The players fight on for this long after the last shot, for the men who go with them.
+    pub(crate) squad_fights_s: Positive,
 }
 
 impl Default for AlertTuning {
     fn default() -> Self {
         Self {
             hears: HearingTuning::default(),
+            eyes: EyesTuning::default(),
+            bodies: BodiesTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),
@@ -100,10 +202,13 @@ impl Default for AlertTuning {
             look_s: Positive::of(8.0),
             one_look_m: Metres::of(10.0),
             report_s: Positive::of(20.0),
+            answer_s: Positive::of(5.0),
             wary_s: Positive::of(90.0),
+            shout_m: Metres::of(25.0),
             contact_s: Positive::of(8.0),
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
+            squad_fights_s: Positive::of(10.0),
         }
     }
 }
@@ -121,6 +226,9 @@ impl AlertTuning {
 impl Check for AlertTuning {
     /// Whoever is left alone is soon at his post, and nobody holds a man at a place by walking round him.
     fn check(&self) -> Result<(), String> {
+        let EyesTuning { cone_deg, ahead_m, edge_calm_m, edge_uneasy_m, .. } = self.eyes;
+        check(cone_deg.get() <= 360.0, "alert.eyes.cone_deg (360 at the most)")?;
+        check(edge_calm_m <= edge_uneasy_m && edge_uneasy_m <= ahead_m, "alert.eyes: edge_calm_m, edge_uneasy_m, ahead_m (none under the one before)")?;
         check(self.walk_s.get() + self.look_s.get() <= BACK_WITHIN_S, "alert.walk_s and look_s (60 together at the most)")?;
         check(self.look_s.get() < self.report_s.get(), "alert.look_s (under report_s)")?;
         check(self.turn_s.get() < self.faces_s.get(), "alert.turn_s (under faces_s)")?;
@@ -144,12 +252,15 @@ mod tests {
         assert!(!with(|t| t.look_s = Positive::of(20.0)));
         assert!(!with(|t| t.turn_s = Positive::of(5.0)));
         assert!(!with(|t| t.one_look_m = Metres::of(8.9)));
+        assert!(!with(|t| t.eyes.cone_deg = Positive::of(361.0)));
+        assert!(!with(|t| t.eyes.edge_calm_m = Metres::of(26.0)));
+        assert!(!with(|t| t.eyes.ahead_m = Metres::of(24.0)));
     }
 
     #[test]
     fn a_level_whose_times_no_man_can_go_by_is_refused() {
         for (startle, search, taken) in [(7.9, 52.0, true), (8.0, 52.0, false), (2.0, 2.0, false), (2.0, 52.1, false)] {
-            let level = LevelTimes { startle_s: Positive::of(startle), search_s: Positive::of(search) };
+            let level = LevelTimes { startle_s: Positive::of(startle), search_s: Positive::of(search), ..LevelTimes::NORMAL };
             assert_eq!(AlertTuning::default().takes(&level).is_ok(), taken, "{level:?}");
         }
     }

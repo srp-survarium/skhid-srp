@@ -36,6 +36,7 @@ mod match_time;
 mod moment;
 pub(super) mod research;
 mod rounds;
+mod sounds;
 mod throws;
 
 use std::collections::VecDeque;
@@ -51,7 +52,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Part, Relations, Scope, Side, Team};
+use super::side::{Part, Relations, Scope, Side, Team, Treated};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -68,8 +69,10 @@ pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
+use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
+pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -224,6 +227,8 @@ struct PlaceState {
     /// The press of its last throw ([`SAME_THROW_MS`]).
     last_throw: Option<u32>,
     last_shot: Option<u32>,
+    /// The last sound of its sprint.
+    last_sprint: Option<u32>,
     /// The body's life (`BodyTrack::last_alive`) whose death the kill feed
     /// has a spot for: one spot a life.
     death_spotted: Option<u32>,
@@ -260,6 +265,7 @@ impl PlaceState {
             throws: Throws::unread(Player::of(bot)),
             last_throw: None,
             last_shot: None,
+            last_sprint: None,
             death_spotted: None,
             smokes: SmokeCounts::default(),
             activity: std::cell::Cell::default(),
@@ -346,7 +352,8 @@ pub(super) struct Tracker {
     /// [smoke.bodies] Whether a world of this match showed a grenade's body: the worlds carry the grenades (the live
     /// server's do; the bench's and most tests' do not), so a cloud whose grenade none showed has none.
     bodies_read: bool,
-    sounds: VecDeque<Sound>,
+    sounds: Sounds,
+    quiet_shots: Recent<QuietShot>,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
@@ -437,7 +444,8 @@ impl Tracker {
             flown: Vec::new(),
             spent_frags: Vec::new(),
             bodies_read: false,
-            sounds: VecDeque::new(),
+            sounds: Sounds::default(),
+            quiet_shots: Recent::default(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
@@ -586,6 +594,18 @@ impl Tracker {
 
     pub(super) fn body(&self, place: Place) -> Option<&BodyTrack> {
         self.places.get(place).map(|state| &state.body)
+    }
+
+    /// Whether the last world that showed `place` shows it alive.
+    pub(super) fn is_alive(&self, place: Place) -> bool {
+        self.places.get(place).is_some_and(|state| state.present && state.alive)
+    }
+
+    /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
+    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.body_mut().tell_calm(from, calm);
+        }
     }
 
     /// The other place whose last world shows it alive nearest to `feet` on the same floor (within a storey's
@@ -782,6 +802,11 @@ impl Tracker {
         all
     }
 
+    /// The scope of every place, by place.
+    pub(super) fn scopes(&self) -> impl Iterator<Item = Scope> {
+        self.places.iter().map(|state| Scope::of(state.side, state.part))
+    }
+
     /// The side of every place, by place.
     pub(super) fn sides(&self) -> impl Iterator<Item = Side> {
         self.places.iter().map(|state| state.side)
@@ -858,7 +883,7 @@ impl Tracker {
         let at = estimate.feet;
         let reach_m = self.shot_reach.get(place).copied().flatten();
         let mut heard = |kind| {
-            self.sounds.push_back(Sound {
+            self.sounds.push(Sound {
                 from: place,
                 kind,
                 at,
@@ -869,6 +894,7 @@ impl Tracker {
         if pressed & key::FIRE != 0 {
             heard(SoundKind::Shot);
             state.last_shot = Some(time);
+            self.quiet_shots.extend(quiet_shot(place, time, reach_m, &estimate, keys));
         }
         if pressed & key::RELOAD != 0 {
             heard(SoundKind::Reload);
@@ -881,6 +907,9 @@ impl Tracker {
         }
         if pressed & key::JUMP != 0 {
             heard(SoundKind::Jump);
+        }
+        if pressed & key::MELEE != 0 {
+            heard(SoundKind::StockBlow);
         }
         if pressed & THROW_KEYS != 0
             && state.last_throw.is_none_or(|last| time >= last + SAME_THROW_MS)
@@ -1081,12 +1110,6 @@ impl Tracker {
             .map(|(place, scope, _)| (place, scope))
     }
 
-    /// The sounds of keys held: fire held is a shot every 150 ms, a sprint
-    /// is heard while it lasts (a sound a poll, at most every 500 ms).
-    /// Sounds the held keys make. `sprint_body_mps` (`SenseTuning::
-    /// sprint_body_mps`): `None`, SPRINT and FORWARD held make the sprint
-    /// sound; `Some(v)`, only a body that also sprints by the client's key
-    /// rule ([`Kinematics::sprints`]) and moves at `v` m/s or more.
     /// The alive body nearest `at` within `within` metres, if any: whose
     /// foot a trap that went off there was under.
     pub(super) fn nearest_body(&self, at: Vec3, within: f32) -> Option<Place> {
@@ -1106,7 +1129,7 @@ impl Tracker {
     /// A trap went off under body `victim` at `at`: a sound of its own, heard
     /// by the enemies of the body like its steps.
     pub(super) fn snap(&mut self, victim: Place, at: Vec3, time: u32) {
-        self.sounds.push_back(Sound {
+        self.sounds.push(Sound {
             from: victim,
             kind: SoundKind::Trap,
             at,
@@ -1116,51 +1139,38 @@ impl Tracker {
         });
     }
 
-    pub(super) fn held_sounds(&mut self, clock: u32, sprint_body_mps: f32) {
-        for (place, state) in self.places.iter_mut().enumerate() {
-            let Some(at) = state.body.estimate().map(|e| e.feet) else {
+    /// The sounds of keys held, made at `clock` where the body is by then ([`Self::body_at`]): fire held is a shot every 150 ms, a sprint
+    /// is heard every 500 ms while it lasts, of a body that sprints by the client's key rule ([`Kinematics::sprints`]) and moves at
+    /// `sprint_body_mps` (`SenseTuning::sprint_body_mps`) or more.
+    pub(super) fn held_sounds(&mut self, clock: u32, sprint_body_mps: f32, kin: &Kinematics, world: Option<&World>) {
+        for place in 0..self.places.len() {
+            let Some(body) = self.body_at(place, clock, kin, world) else {
                 continue;
+            };
+            let state = &mut self.places[place];
+            let mut heard = |kind, reach_m| {
+                self.sounds.push(Sound { from: place, kind, at: body.feet, time: clock, reach_m });
             };
             if state.keys & key::FIRE != 0 && state.last_shot.is_none_or(|last| clock >= last + 150)
             {
                 state.last_shot = Some(clock);
-                self.sounds.push_back(Sound {
-                    from: place,
-                    kind: SoundKind::Shot,
-                    at,
-                    time: clock,
-                    reach_m: self.shot_reach.get(place).copied().flatten(),
-                });
+                let reach_m = self.shot_reach.get(place).copied().flatten();
+                heard(SoundKind::Shot, reach_m);
+                self.quiet_shots.extend(quiet_shot(place, clock, reach_m, &body, state.keys));
             }
             let held = state.keys & key::SPRINT != 0 && state.keys & key::FORWARD != 0;
-            let [vx, vz] = state.body.estimate().map_or([0.0; 2], |e| e.velocity);
+            let [vx, vz] = body.velocity;
             let sprinting = Kinematics::sprints(state.keys) && vx.hypot(vz) >= sprint_body_mps;
-            let heard_lately = self
-                .sounds
-                .iter()
-                .rev()
-                .take_while(|sound| sound.time + 500 > clock)
-                .any(|sound| sound.from == place && sound.kind == SoundKind::Sprint);
-            if sprinting && !heard_lately {
-                self.sounds.push_back(Sound {
-                    from: place,
-                    kind: SoundKind::Sprint,
-                    at,
-                    time: clock,
-                    reach_m: None,
-                });
+            if sprinting && state.last_sprint.is_none_or(|last| clock >= last + 500) {
+                state.last_sprint = Some(clock);
+                heard(SoundKind::Sprint, None);
                 state.count_activity(|a| a.sprint_sounds += 1);
             } else if held && !sprinting {
                 state.count_activity(|a| a.sprint_quiet += 1);
             }
         }
-        while self
-            .sounds
-            .front()
-            .is_some_and(|sound| sound.time + SOUNDS_KEPT_MS < clock)
-        {
-            self.sounds.pop_front();
-        }
+        self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
             .front()
@@ -1412,6 +1422,11 @@ impl Tracker {
         self.relations = relations;
     }
 
+    /// How his enemies treat the man at `place` from now on.
+    pub(super) fn treat(&mut self, place: Place, treated: Treated) {
+        self.relations.treat(place, treated);
+    }
+
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
     pub(super) fn round_began(&mut self) {
         self.deaths.clear();
@@ -1447,82 +1462,69 @@ impl Tracker {
         std::mem::take(&mut self.notes)
     }
 
-    /// The match as it is at `clock`. A human's body is reckoned on from
-    /// its last input to the clock; a bot's is where its last decided tick
-    /// put it.
     /// [A318] [`Self::place_override`]'s kin and world for `place`, if it is the overridden one.
     #[cfg(test)]
     fn override_of(&self, place: Place) -> Option<(Kinematics, std::sync::Arc<World>)> {
         self.place_override.as_ref().filter(|o| o.0 == place).map(|o| (o.1.clone(), o.2.clone()))
     }
 
+    /// The body at `place` as it is at `clock`: a human's reckoned on from its last input, a bot's where its last decided tick put it. Where
+    /// a player is seen ([`Self::view`]) and where what he does is heard ([`Self::held_sounds`]) is this one place.
+    fn body_at(&self, place: Place, clock: u32, kin: &Kinematics, world: Option<&World>) -> Option<body::Estimate> {
+        let state = self.places.get(place)?;
+        let base = state.body.estimate().copied()?;
+        if state.bot {
+            // The bench's bots seen as humans are (`seen_late`).
+            #[cfg(test)]
+            if let Some(&late) = self.seen_late.as_ref().and_then(|late| late.get(place)) {
+                let late = late.saturating_add_signed(self.jitter(place, clock));
+                // Later than the relay takes: never came.
+                let late = if self.seen_reach.get(place).is_some_and(|&r| late > r) { 0 } else { late };
+                return Some(state.body.seen_late(base, clock, late));
+            }
+            return Some(base);
+        }
+        // Cap at `BodyTrack::at`'s `PROJECT_MS` (3_000 ms) so a stalled/alt-tabbed
+        // human past 3 s hits the cache with 0 BVH sweeps/sec.
+        let ticks_ahead = clock.saturating_sub(base.time).min(3_000) / survarium::v026g::match_msgs::TICK_MS;
+        if ticks_ahead == 0 {
+            return Some(base);
+        }
+        let grid_ptr = world.map_or(0, |world| std::ptr::from_ref(&*world.grid) as usize);
+        let yaw_bits = base.yaw.to_bits();
+        if let Some(cached) = state.projected.borrow().as_ref()
+            && cached.estimate_time == base.time
+            && cached.estimate_keys == base.keys
+            && cached.estimate_yaw_bits == yaw_bits
+            && cached.ticks_ahead == ticks_ahead
+            && cached.grid_ptr == grid_ptr
+            && cached.kin == *kin
+        {
+            return cached.projected;
+        }
+        #[cfg(test)]
+        self.human_at_calls.set(self.human_at_calls.get() + 1);
+        let projected = state.body.at(clock, kin, world.map(|world| &*world.grid));
+        *state.projected.borrow_mut() = Some(HumanProjection {
+            estimate_time: base.time,
+            estimate_keys: base.keys,
+            estimate_yaw_bits: yaw_bits,
+            ticks_ahead,
+            grid_ptr,
+            kin: kin.clone(),
+            projected,
+        });
+        projected
+    }
+
+    /// The match as it is at `clock`.
     pub(super) fn view(&self, clock: &Clock, kin: &Kinematics, world: Option<&World>) -> MatchView {
         let places = self
             .places
             .iter()
             .enumerate()
             .map(|(place, state)| {
-                let estimate = if state.bot {
-                    let own = state.body.estimate().copied();
-                    // The bench's bots seen as humans are (`seen_late`).
-                    #[cfg(test)]
-                    let own = match self.seen_late.as_ref().and_then(|late| late.get(place)) {
-                        Some(&late) => {
-                            let late = late.saturating_add_signed(self.jitter(place, clock.clock));
-                            // Later than the relay takes: never came.
-                            let late = if self.seen_reach.get(place).is_some_and(|&r| late > r) {
-                                0
-                            } else {
-                                late
-                            };
-                            own.map(|e| state.body.seen_late(e, clock.clock, late))
-                        }
-                        None => own,
-                    };
-                    own
-                } else {
-                    match state.body.estimate().copied() {
-                        None => None,
-                        Some(base) => {
-                            // Cap at `BodyTrack::at`'s `PROJECT_MS` (3_000 ms) so a stalled/alt-tabbed
-                            // human past 3 s hits the cache with 0 BVH sweeps/sec.
-                            let capped_ms = clock.clock.saturating_sub(base.time).min(3_000);
-                            let ticks_ahead = capped_ms / survarium::v026g::match_msgs::TICK_MS;
-                            if ticks_ahead == 0 {
-                                Some(base)
-                            } else {
-                                let grid_ptr = world.map_or(0, |world| std::ptr::from_ref(&*world.grid) as usize);
-                                let yaw_bits = base.yaw.to_bits();
-                                if let Some(cached) = state.projected.borrow().as_ref()
-                                    && cached.estimate_time == base.time
-                                    && cached.estimate_keys == base.keys
-                                    && cached.estimate_yaw_bits == yaw_bits
-                                    && cached.ticks_ahead == ticks_ahead
-                                    && cached.grid_ptr == grid_ptr
-                                    && cached.kin == *kin
-                                {
-                                    cached.projected
-                                } else {
-                                    #[cfg(test)]
-                                    self.human_at_calls.set(self.human_at_calls.get() + 1);
-                                    let projected = state
-                                        .body
-                                        .at(clock.clock, kin, world.map(|world| &*world.grid));
-                                    *state.projected.borrow_mut() = Some(HumanProjection {
-                                        estimate_time: base.time,
-                                        estimate_keys: base.keys,
-                                        estimate_yaw_bits: yaw_bits,
-                                        ticks_ahead,
-                                        grid_ptr,
-                                        kin: kin.clone(),
-                                        projected,
-                                    });
-                                    projected
-                                }
-                            }
-                        }
-                    }
-                };
+                let estimate = self.body_at(place, clock.clock, kin, world);
                 // Arms Race has a battery a place, its own number (`docs/notes/arms-race.md`, "The battery in the hands").
                 let own_battery = matches!(&self.standing, Standing::Lone(shown) if shown.battery_in_hands(place)).then_some(place);
                 PlaceView {
@@ -1600,7 +1602,8 @@ impl Tracker {
             batteries,
             marks: self.marks.clone(),
             containers,
-            sounds: self.sounds.iter().copied().collect(),
+            sounds: self.sounds.clone(),
+            quiet_shots: self.quiet_shots.clone(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             battery_clock: self.battery_clock,
@@ -1611,6 +1614,14 @@ impl Tracker {
             smoke: Clouds::new(self.clouds.clone()),
         }
     }
+}
+
+/// The shot of a man whose body is so and who holds these keys, if his gun, which is heard so far, has a silencer.
+fn quiet_shot(by: Place, time: u32, reach_m: Option<f32>, body: &body::Estimate, keys: u32) -> Option<QuietShot> {
+    let [vx, vz] = body.velocity;
+    let pitch = body.view_pitch();
+    let eye = body.feet + Vec3::new(0.0, eye_height(keys & key::CROUCH != 0, vx.hypot(vz), pitch), 0.0);
+    is_silenced(reach_m).then_some(QuietShot { by, time, eye, yaw: body.yaw, pitch })
 }
 
 #[cfg(test)]

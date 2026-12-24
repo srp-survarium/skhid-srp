@@ -1,0 +1,19 @@
+# Patch 608: a calm man of a mission has his left hand where it lies well on a lowered weapon
+# (calm_hold.rs; docs/notes/calm_walk.md). The sites are sites_026g.tsv's.
+name = "calm_hold"
+patch = 608
+
+# every player's tick, after the calm walk (patch 606): the hand sets off for its calm place or back
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_tick"
+order = 12
+
+# a clip says again that the hand, or its fingers, go to the aiming place
+[[hook]]
+site = "calm_hold.hand_word"
+handler = "on_hand_word"
+
+[[hook]]
+site = "calm_hold.fingers_word"
+handler = "on_fingers_word"

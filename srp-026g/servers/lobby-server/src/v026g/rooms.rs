@@ -110,11 +110,14 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::{MAINTENANCE_WINDOW, Profile};
 use super::core::{Core, Who};
-use super::missions::Roster;
+use super::missions::{Roster, Rosters};
 use super::play::{MatchPlayer, Running, match_profile};
 
 /// The rooms a mission is played from: those with a PIN and bots.
 const MISSIONS_FROM: BotsFrom = BotsFrom::Room(wire::Entry::Pin);
+
+#[cfg(feature = "client-test")]
+pub mod test_room;
 
 /// The name of the lobby's own room in the list, where a player's has its
 /// maker's (the owner's of 2026-12-01: "it should be named FFA-only").
@@ -235,7 +238,7 @@ pub struct Config {
     pub extra_maps: Vec<maps::MapId>,
     /// The rosters of the missions that the match server has, by their maps: what a room with a PIN and
     /// bots may play besides the bots' maps. None in the environment: whoever starts both servers sets them.
-    pub missions: BTreeMap<maps::MapId, Roster>,
+    pub missions: BTreeMap<maps::MapId, Rosters>,
 }
 
 impl Default for Config {
@@ -372,7 +375,7 @@ impl RoomKind {
         match self {
             Self::Open | Self::Private => BotSeats::Teams([0, 0]),
             Self::WithBots { start, .. } => *start,
-            Self::Mission(roster) => BotSeats::Teams(roster.on_teams()),
+            Self::Mission(roster) => BotSeats::Teams(roster.beside_and_against()),
         }
     }
 }
@@ -2766,11 +2769,16 @@ impl Core<'_> {
     fn room_beside(&self, key: u32, card: model::Card, now: Instant) -> Result<Beside, RoomCode> {
         let map = card.played.map();
         let room = self.rooms.get(key).and_then(|room| Some((room, card.row.bots_from(room.spec.door)?)));
-        if let Some(roster) = self.settings.rooms.missions.get(&map.id) {
-            return match room {
-                Some((_, MISSIONS_FROM)) => self.one_more_with_bots(key, now).map(|()| Beside::Mission(roster.clone())),
-                Some(_) | None => Err(RoomCode::NotMade),
+        if let Some(rosters) = self.settings.rooms.missions.get(&map.id) {
+            let Some((room, MISSIONS_FROM)) = room else {
+                return Err(RoomCode::NotMade);
             };
+            self.one_more_with_bots(key, now)?;
+            let ready = room.members.iter().filter(|&&member| self.room_ready(member).is_some()).count() as u32;
+            let roster = rosters.with(ready).inspect_err(|_| {
+                log::info!("Room {key}: no match of its mission for {ready} players");
+            })?;
+            return Ok(Beside::Mission(roster.clone()));
         }
         let Some((room, from)) = room else {
             return Ok(Beside::Nobody);
@@ -2858,13 +2866,6 @@ impl Core<'_> {
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))
             .collect();
-        if let Beside::Mission(roster) = &beside
-            && let Err(why) = roster.takes(ready.len() as u32)
-        {
-            log::info!("Room {key}: no match of its mission for {} players", ready.len());
-            self.room_not_started(key, why, now);
-            return;
-        }
         // The match's equipment level: the highest gear level of the
         // players placed (the owner's of 2026-11-01); each counts for its
         // K/D there.

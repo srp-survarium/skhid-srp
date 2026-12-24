@@ -1,5 +1,6 @@
 use super::*;
 use crate::v026g::bots::objective::{LoneMode, TeamMode};
+use crate::v026g::bots::shot_reach::every_reach;
 use crate::v026g::bots::side::TEAMS;
 
 fn fix(time: u32, feet: Vec3) -> Fix {
@@ -37,7 +38,7 @@ fn sprint_tracker(keys: u32, ms: u32, by_body: f32) -> Tracker {
         now += 50;
         tracker.input(1, now, keys, (0.0, 0.0), 0.0, &kin, None);
     }
-    tracker.held_sounds(now, by_body);
+    tracker.held_sounds(now, by_body, &kin, None);
     tracker
 }
 
@@ -88,6 +89,49 @@ fn the_sprint_sound_follows_the_body_speed() {
     assert_eq!(sprint_sounds(sprint | key::CROUCH, 800, 4.6), 0);
 }
 
+/// A man who runs on with no new input is heard where he is seen by then, and not where his last input left him.
+#[test]
+fn a_sprint_is_heard_where_the_man_is_by_then() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.entered(1, true);
+    assert!(tracker.fixed(1, fix(1_000, Vec3::new(5.0, 0.0, 5.0)), Some(0.8), &kin, None));
+    tracker.input(1, 1_050, key::SPRINT | key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+    let mut heard = Vec::new();
+    for now in (1_100..=3_000).step_by(50) {
+        tracker.held_sounds(now, 4.6, &kin, None);
+        let view = tracker.view(&Clock::running(now, 600.0, 900.0), &kin, None);
+        if let Some(sound) = view.sounds.last().filter(|sound| sound.time == now) {
+            assert_eq!((sound.kind, sound.at), (SoundKind::Sprint, view.place(1).unwrap().feet));
+            heard.push((now, sound.at.z));
+        }
+    }
+    assert!(heard.windows(2).all(|pair| pair[1].0 == pair[0].0 + 500 && pair[1].1 > pair[0].1 + 2.0), "{heard:?}");
+    assert!(heard.len() >= 3, "{heard:?}");
+}
+
+/// The shots of a silenced gun are kept with the shooter's look, the first of a press and those of the key held; a loud gun's are not. The
+/// swing of a stock is a sound.
+#[test]
+fn a_silenced_guns_shots_are_kept_as_they_were_aimed_and_a_blow_is_heard() {
+    let kin = Kinematics::default();
+    for (reach_m, is_silenced) in [(Some(80.0), true), (Some(240.0), false), (None, false)] {
+        let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+        tracker.entered(1, true);
+        tracker.set_shot_reach_of(1, reach_m);
+        assert!(tracker.fixed(1, fix(1_000, Vec3::new(5.0, 0.0, 5.0)), Some(0.8), &kin, None));
+        tracker.input(1, 1_050, key::FIRE, (0.0, 0.0), 0.0, &kin, None);
+        tracker.held_sounds(1_250, 4.6, &kin, None);
+        tracker.input(1, 1_300, key::MELEE, (0.0, 0.0), 0.0, &kin, None);
+        let view = tracker.view(&Clock::running(1_300, 600.0, 900.0), &kin, None);
+        let him = view.place(1).unwrap();
+        let kept: Vec<_> = view.quiet_shots.iter().map(|shot| (shot.by, shot.time, shot.eye, shot.yaw, shot.pitch)).collect();
+        let as_he_looks = [1_050, 1_250].map(|time| (1, time, him.eye(), him.yaw, him.pitch));
+        assert_eq!(kept, if is_silenced { as_he_looks.to_vec() } else { vec![] }, "heard to {reach_m:?}");
+        assert_eq!(view.sounds.last().map(|sound| (sound.kind, sound.time)), Some((SoundKind::StockBlow, 1_300)));
+    }
+}
+
 #[test]
 fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
     let kin = Kinematics::default();
@@ -109,7 +153,7 @@ fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
         &kin,
         None,
     );
-    tracker.held_sounds(1_100, 4.6);
+    tracker.held_sounds(1_100, 4.6, &kin, None);
     let clock = Clock::running(3_000, 600.0, 900.0);
     let view = tracker.view(&clock, &kin, None);
     let human = view.place(1).unwrap();
@@ -1244,4 +1288,14 @@ fn the_view_gives_the_artefact_the_maps_show() {
         let view = view_of(Standing::start(&mode.into(), 3));
         assert_eq!((view.artefact(), view.artefact_carrier()), (None, None), "{mode:?}");
     }
+}
+
+/// A gun with the game's distant sound is heard 240 m away; a silenced one has none.
+#[test]
+fn a_shot_is_quiet_when_its_gun_is_known_to_have_no_distant_sound() {
+    let is_quiet = |reach_m| Sound { from: 0, kind: SoundKind::Shot, at: Vec3::ZERO, time: 0, reach_m }.is_quiet_shot();
+    for (name, reach_m) in every_reach() {
+        assert_eq!(is_quiet(Some(reach_m)), reach_m != 240.0, "{name}: {reach_m} m");
+    }
+    assert!(!is_quiet(None));
 }

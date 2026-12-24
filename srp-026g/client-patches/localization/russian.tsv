@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Чёрный Рынок
 st_srp_hud_blackout_intro	Блэкаут: несите батареи к устройству своей команды. Интерфейс и маркеры попаданий скрыты для погружения. Удерживайте Tab: боезапас, здоровье, чат; после смерти — выбор комплекта.
 st_srp_hud_blackout_start	Блэкаут\nНесите батареи к устройству своей команды.\nИнтерфейс и маркеры попаданий скрыты. Удерживайте Tab, чтобы увидеть боезапас и здоровье.
 st_srp_hud_border_faction	Поселение "Край"
-st_srp_hud_brief_pay	Плата
+st_srp_hud_brief_pay	Награда
 st_srp_hud_brief_pay_value	%1$s серебра в конце
 st_srp_hud_brief_time	Время
 st_srp_hud_brief_time_value	до %1$s мин
@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Где
 st_srp_hud_brief_who	Кто
 st_srp_hud_by_radio	по рации
 st_srp_hud_catch_artifact_start	FFA: Поймай артефакт\nНайдите артефакт и удержите его: побеждает тот, кто первым продержит его 3 минуты в сумме!
+st_srp_hud_enemy_alarm	поднял тревогу!
+st_srp_hud_enemy_calmed	успокоился
+st_srp_hud_enemy_grenade	бросил гранату!
+st_srp_hud_enemy_noticed	что-то заметил
+st_srp_hud_enemy_searching	ищет вас
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны группировок\nНесите батареи к устройству своей команды.\nУзнавайте своих по форме. Меток союзников нет.
 st_srp_hud_faction_wars_support	Поддержка
@@ -4458,6 +4463,7 @@ st_srp_hud_freeze_win	Победа
 st_srp_hud_friend_not_sent	Заявка в друзья не отправлена
 st_srp_hud_friend_sent	Заявка в друзья отправлена
 st_srp_hud_language	ru
+st_srp_hud_metres	м
 st_srp_hud_mute_hide	Скрыть чат
 st_srp_hud_mute_mask	Показывать чат как <muted>
 st_srp_hud_mute_not_sent	Не отправлено

@@ -1,0 +1,256 @@
+//! The match around a mission at one moment, as the server reckons it between the games' worlds: what the story's
+//! conditions ask, what the players do and where its characters are, as one [`Scene`].
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use mission::condition::Reading;
+use mission::map::Position;
+use mission::story::Happening;
+use mission::words::{Alarm, Alert, Relation};
+use mission::{Mission, Name};
+
+use super::bodies::Presence;
+use super::crowd::{Crowd, Somebody};
+use super::in_play::Scene;
+use super::run::World;
+use super::tell::{Around, Does};
+use super::watch::{Eye, Player, Press, Sight};
+use crate::v026g::bots::Did;
+
+#[cfg(test)]
+mod tests;
+
+/// A place of the match as the server reckons it now.
+#[derive(Clone, Copy, Debug)]
+pub enum Reckoned {
+    /// Nobody is in the match there.
+    Empty,
+    /// No world has shown who is there yet.
+    Unseen,
+    Dead,
+    Alive {
+        feet: Position,
+        eye: Eye,
+        /// In per cent.
+        health: f64,
+    },
+}
+
+/// What is kept of a match between two looks at it.
+pub struct Observer {
+    /// The places of the mission's people, by their places in its list ([`mission::cast::Cast::men`]). Every other place
+    /// is a player's.
+    places: Vec<usize>,
+    /// The presses of each place's use key that no look has seen the end of.
+    presses: BTreeMap<usize, Vec<Press>>,
+}
+
+impl Observer {
+    pub fn new(places: Vec<usize>) -> Observer {
+        Observer {
+            places,
+            presses: BTreeMap::new(),
+        }
+    }
+
+    /// From this time of the story on, the player at `place` holds the use key down, or not.
+    pub fn use_key(&mut self, place: usize, at: Duration, is_down: bool) {
+        let presses = self.presses.entry(place).or_default();
+        let held = presses.last_mut().filter(|press| press.up.is_none());
+        match (held, is_down) {
+            (None, true) => presses.push(Press { down: at, up: None }),
+            (Some(press), false) => press.up = Some(at),
+            (None, false) | (Some(_), true) => {}
+        }
+    }
+
+    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `done`: what the
+    /// bots who play them have done since the last look; what the dead have done is told no more.
+    pub fn look<'m>(
+        &mut self,
+        mission: &'m Mission,
+        at: Duration,
+        reckoned: &[Reckoned],
+        presence: impl Fn(usize) -> Presence,
+        done: &[Did],
+    ) -> Look<'m> {
+        let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
+        let men: Vec<Somebody> = (self.places.iter().enumerate())
+            .map(|(man, &place)| Somebody {
+                presence: presence(man),
+                feet: feet(there(place)),
+            })
+            .collect();
+        let is_player = |place: &usize| !self.places.contains(place);
+        let (mut players, mut living) = (Vec::new(), BTreeMap::new());
+        for place in (0..reckoned.len()).filter(is_player) {
+            let now = there(place);
+            if matches!(now, Reckoned::Empty) {
+                self.presses.remove(&place);
+                continue;
+            }
+            let presence = match now {
+                Reckoned::Dead => Presence::Dead,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Alive { .. } => Presence::Alive,
+            };
+            let feet = feet(now);
+            players.push(Somebody { presence, feet });
+            if let Reckoned::Alive { feet, eye, .. } = now {
+                let presses = self.presses.get(&place).cloned().unwrap_or_default();
+                living.insert(place, Player { feet, eye, presses });
+            }
+        }
+        for presses in self.presses.values_mut() {
+            presses.retain(|press| press.up.is_none());
+        }
+        let characters = mission.cast.men().into_iter().enumerate();
+        let characters = characters.filter_map(|(man, someone)| {
+            let name = someone.character?.name.clone();
+            let is_there = men[man].presence == Presence::Alive;
+            let place = self.places[man];
+            let feet = men[man].feet.filter(|_| is_there)?;
+            let health = match there(place) {
+                Reckoned::Alive { health, .. } => health,
+                Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => return None,
+            };
+            Some((
+                name,
+                Character {
+                    place,
+                    feet,
+                    health,
+                },
+            ))
+        });
+        let does = |did: &Did| {
+            let man = self.places.iter().position(|&place| place == did.by)?;
+            Some(Does {
+                man,
+                what: did.what,
+                at: men[man].feet?,
+                caused_by: did.caused_by,
+            })
+        };
+        Look {
+            at,
+            done: done.iter().filter_map(does).collect(),
+            characters: characters.collect(),
+            living,
+            crowd: Crowd {
+                mission,
+                men,
+                players,
+            },
+        }
+    }
+}
+
+fn feet(there: Reckoned) -> Option<Position> {
+    match there {
+        Reckoned::Alive { feet, .. } => Some(feet),
+        Reckoned::Empty | Reckoned::Unseen | Reckoned::Dead => None,
+    }
+}
+
+/// A character of the mission who has a body that lives.
+#[derive(Clone, Copy)]
+struct Character {
+    place: usize,
+    feet: Position,
+    health: f64,
+}
+
+/// The match at one moment. What it has no answer for no story asks: a mission that would is refused as the server starts
+/// ([`super::unmet`]).
+pub struct Look<'m> {
+    at: Duration,
+    done: Vec<Does>,
+    crowd: Crowd<'m>,
+    /// The players who live, by their places.
+    living: BTreeMap<usize, Player>,
+    characters: BTreeMap<Name, Character>,
+}
+
+impl Look<'_> {
+    /// `is_clear`: whether nothing of the map stands between two places.
+    pub fn scene<'a>(&'a self, is_clear: &'a dyn Fn(Position, Position) -> bool) -> Scene<'a> {
+        let characters = self.characters.iter();
+        let characters = characters.map(|(name, character)| (name.clone(), character.feet));
+        Scene {
+            sight: Sight {
+                at: self.at,
+                players: self.living.clone(),
+                characters: characters.collect(),
+                is_clear,
+            },
+            world: self,
+            around: self,
+            done: &self.done,
+        }
+    }
+
+    fn health(&self, character: &Name) -> f64 {
+        let man = self.crowd.mission.cast.man(character);
+        let is_dead = self.crowd.men[man].presence == Presence::Dead;
+        match self.characters.get(character) {
+            Some(character) => character.health,
+            None if is_dead => 0.0,
+            // He has no body that could be hurt.
+            None => 100.0,
+        }
+    }
+}
+
+impl World for Look<'_> {
+    fn number(&self, reading: &Reading) -> f64 {
+        match reading {
+            Reading::Health(character) => self.health(character),
+            reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
+                .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
+        }
+    }
+
+    fn alert(&self, group: &Name) -> Alert {
+        unreachable!("a mission that asks how alert '{group}' is is not played")
+    }
+
+    fn alarm(&self, group: &Name) -> Alarm {
+        unreachable!("a mission that asks for the alarm of '{group}' is not played")
+    }
+
+    fn relation(&self, sides: &[Name; 2]) -> Relation {
+        let [one, other] = sides;
+        self.crowd.mission.cast.relation(one, other)
+    }
+
+    fn answer(&self, _: &Name) -> Option<Name> {
+        None
+    }
+
+    fn is_so(&self, happening: &Happening) -> bool {
+        match happening {
+            Happening::Enter(area) => {
+                let map = &self.crowd.mission.map;
+                let mut players = self.living.values();
+                players.any(|player| map.is_inside(area, player.feet))
+            }
+            // Nothing is played to its end yet, and what else happens does not last.
+            Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) => false,
+        }
+    }
+}
+
+impl Around for Look<'_> {
+    fn place_of(&self, character: &Name) -> Option<usize> {
+        Some(self.characters.get(character)?.place)
+    }
+
+    fn distance(&self, player: usize, character: &Name) -> Option<f64> {
+        self.away(player, self.characters.get(character)?.feet)
+    }
+
+    fn away(&self, player: usize, from: Position) -> Option<f64> {
+        Some(self.living.get(&player)?.feet.distance(from))
+    }
+}

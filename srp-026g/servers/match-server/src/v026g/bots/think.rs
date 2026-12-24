@@ -8,15 +8,18 @@ use super::{
 use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
+use super::alert::{Eyes, Gun};
 use super::commander::Wake;
 use super::side_states::SideState;
-use know::noticing::{self, GivenAway, Look};
+use know::noticing::{self, GivenAway, Look, Open};
 use know::{LookOutcome, Miss, TeamKnowledge};
 use smoke_uses::smoke_uses;
 use tick::TickCtx;
 use tick_encode::encode;
 
+pub(super) mod alert;
 mod smoke_uses;
+mod thrower;
 mod tick;
 mod tick_drive;
 mod tick_encode;
@@ -92,10 +95,13 @@ impl Bots {
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
         let mut sensed = sense(&due, bot, self.sides.state(slot), rays);
-        sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
+        let reads_of_deaths = self.sides.state(slot).knowledge.reads_of_deaths();
+        // A man of a group who does not know that a foe is dead goes by what he heard of him before.
+        let living = |percepts, me| if reads_of_deaths { know::living(percepts, view, me) } else { percepts };
+        sensed.percepts = living(std::mem::take(&mut sensed.percepts), bot.place);
         let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);
-        let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons, rays), view, bot.place);
+        let percepts = living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons, rays), bot.place);
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
         remember(&due, bot, &state.knowledge, &percepts);
@@ -138,8 +144,10 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        alert::stage(&due, bot, state, &percepts);
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);
+            bot.features.alert.has_thrown(bot.place);
         }
         self_kill(&due, bot, body, &self.memo, &mut crew.ground, notes);
         if now < bot.clocks.pause_until {
@@ -276,32 +284,37 @@ fn sent(bot: &mut Bot, time: u32, keys: u32, pitch: f32) -> f32 {
     taken
 }
 
-/// One look at `enemy`, some part of whom shows to the bot, for the leaves between them ([`Memory::notices`]): how much of him they
-/// hide, how long he takes to be noticed in the open, and what gives him away.
-fn look_through_leaves(
-    due: &Due,
-    (reflex, skill): (&reflex::Reflex, f32),
-    state: &SideState,
-    enemy: &PlaceView,
-    percept: &Percept,
-) -> Look {
-    let Due { now, view, me, tactics, .. } = *due;
+/// How a bot looks at men: by the eyes of a man of a group who neither searches nor fights, or, with none, as well as its skill has it.
+struct Looks<'a> {
+    reflex: &'a reflex::Reflex,
+    skill: f32,
+    eyes: Option<&'a Eyes>,
+}
+
+/// One look at `enemy`, some part of whom shows to the bot, for its gauge ([`Memory::notices`]): how much of him the leaves between them
+/// hide, how long he takes to be noticed in the open, and what gives him away. `far`: how far off he is ([`sense::sense_looks`]).
+fn look_at(due: &Due, looks: &Looks<'_>, state: &SideState, (enemy, percept, far): (&PlaceView, &Percept, f32)) -> Look {
+    let Due { now, view, me, tactics, tuning } = *due;
     let shots = view.sounds.iter().filter(|sound| sound.from == enemy.place && sound.kind == view::SoundKind::Shot);
     let fired = shots.max_by_key(|sound| sound.time).map(|sound| (sound.time, sound.at));
     let lately = |time: u32| view.clock.saturating_sub(time) <= noticing::SHOT_MS;
     let shot = fired.is_some_and(|(time, _)| lately(time));
     let plainly = (enemy.feet - me.feet).length() <= noticing::NEAR_M
-        || reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
+        || looks.reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
         || shot && sense::aims_at(enemy, me.chest(), noticing::AIMED_DEG);
     let expected = state.knowledge.shown_at(enemy.place, percept.at);
     // The kill feed tells a death with the next world, up to about a second after it.
     let killed = || state.features.threat.deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
+    let open = match looks.eyes {
+        Some(eyes) => Open::unseen(eyes.sure_after(far, sense::figure(enemy, shot, &tuning.sense), &tuning.alert.eyes)),
+        None => Open::Delay(open_notice_ms(due, looks.skill, percept.at, percept.busy || expected)),
+    };
     Look {
         who: enemy.place,
         at: percept.at,
         time: percept.time,
         hidden: noticing::asked(|| tactics.leaves.hidden(me.eye(), percept.at, enemy.crouched())),
-        open_ms: open_notice_ms(due, skill, percept.at, percept.busy || expected),
+        open,
         given_away: match (plainly, shot || killed()) {
             (true, _) => GivenAway::Plainly,
             (false, true) => GivenAway::ByAShot,
@@ -327,7 +340,9 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
         tactics,
         tuning,
     } = *due;
-    let enemies: Vec<Place> = view.enemies_of(bot.side).map(|p| p.place).collect();
+    let sounds = bot.sensing.heard.take(&view.sounds);
+    let overlooked = alert::overlooked(bot, view);
+    let enemies: Vec<Place> = view.enemies_of(bot.side).map(|p| p.place).filter(|enemy| !overlooked.contains(enemy)).collect();
     let live: Vec<(Place, u32)> = bot.memory.live_sights().collect();
     // The sights it has are looked at again first, then the enemies it has
     // not looked at the longest (research B5).
@@ -338,24 +353,29 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
     );
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
-    let senses = sense::Senses::of(&tuning.sense, &tuning.cheats);
+    let eyes = alert::eyes(bot, state, &tuning.alert);
+    let senses = sense::Senses::by(eyes.as_ref(), tuning);
     // What hides a man is asked once a think for each in a clear line, and never with the leaves off.
     let leaves_s = tuning.sense.leaves_s;
-    let (percepts, looks) = sense::sense_looks(
+    let (mut percepts, looks) = sense::sense_looks(
         &sense::LookFrom { me, view, sight: &tactics.world.sight, veil, tuning: &tuning.sense },
         &senses,
-        bot.sensing.heard_until,
+        sounds,
         &order,
-        |enemy, percept| {
-            leaves_s <= 0.0 || bot.memory.notices(&look_through_leaves(due, (&bot.reflex, bot.skill), state, enemy, percept), now, leaves_s)
+        |enemy, percept, far| {
+            let looks = Looks { reflex: &bot.reflex, skill: bot.skill, eyes: eyes.as_ref() };
+            eyes.is_none() && leaves_s <= 0.0 || bot.memory.notices(&look_at(due, &looks, state, (enemy, percept, far)), now, leaves_s)
         },
         rays,
         &mut bot.rng,
     );
+    percepts.retain(|percept| !overlooked.contains(&percept.who));
     bot.measured.heard.add(&std::mem::take(&mut rays.heard));
-    // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts.
+    // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts. The mates learn of them too, so
+    // a man of a group who is not alarmed makes none.
     let mut vulnerable: Vec<know::VulnerableCue> = Vec::new();
-    for sound in view.sounds.iter().filter(|sound| sound.time > bot.sensing.heard_until) {
+    let of_the_busy = if eyes.is_none() { sounds } else { &[] };
+    for sound in of_the_busy {
         let kind = match sound.kind {
             view::SoundKind::Reload => know::VulnerableKind::Reload,
             view::SoundKind::Use => know::VulnerableKind::Use,
@@ -402,16 +422,13 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
         match percept.source {
             Source::Heard if percept.busy => bot.sensing.shots_known.fired(percept.who, percept.time),
             Source::Seen => {
-                for sound in view.sounds.iter().filter(|sound| {
-                    sound.time > bot.sensing.heard_until && sound.from == percept.who && sound.kind == crate::v026g::bots::view::SoundKind::Shot
-                }) {
+                for sound in sounds.iter().filter(|sound| sound.from == percept.who && sound.kind == view::SoundKind::Shot) {
                     bot.sensing.shots_known.fired(percept.who, sound.time);
                 }
             }
             _ => {}
         }
     }
-    bot.sensing.heard_until = now;
     // A sight it had, lost to smoke: one note (the reflex's notes, taken at its think).
     for &(who, outcome) in &looks {
         if outcome == LookOutcome::Failed(Miss::Smoke) {
@@ -525,17 +542,18 @@ fn share(
         vulnerable,
         quiet,
     } = sensed;
-    for cue in vulnerable {
+    let tells = bot.features.alert.has_told();
+    for cue in vulnerable.into_iter().filter(|_| tells) {
         state.knowledge.note_vulnerable(cue, now);
     }
     for percept in &percepts {
         // [#1861] A sight of him, or his shot heard, shows the team his weapon.
-        if percept.source == Source::Seen || (percept.source == Source::Heard && percept.busy) {
+        if tells && (percept.source == Source::Seen || (percept.source == Source::Heard && percept.busy)) {
             state.knowledge.enemies.weapons.learn(percept.who, weapons.get(percept.who).copied().flatten(), percept.time);
         }
         state
             .knowledge
-            .call_out(bot.place, percept, tuning.sense.callout_ms);
+            .call_out(bot.place, me.feet, percept, tuning.sense.callout_ms);
         // An enemy seen carrying one of the mode's batteries (it is in his hands).
         if percept.source == Source::Seen
             && view.objective().has_items()
@@ -609,7 +627,7 @@ fn share(
     {
         state.knowledge.fell_near(bot.place, at, now);
     }
-    percepts.extend(state.knowledge.heard_by(bot.place, now));
+    percepts.extend(state.knowledge.heard_by(bot.place, me.feet, now));
     percepts
 }
 
@@ -851,8 +869,12 @@ fn react(
     };
     // A bullet that hit it, a limb's too (the hit marker and the stagger), as the world last showed: [Gap 14] an enemy's.
     bot.reflex.bullet_hit(bot.hits.fight_hit_ms);
+    // A man of a mission's group throws at nobody before his gun is up: a sound makes him look.
+    bot.reflex.hold_throws(bot.gun_now() != Gun::Free);
     // [fix-team 5 T7] The held-spot frag's share at its skill.
     bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.tactics_skill)));
+    bot.reflex.set_spotting(bot.features.alert.kind().spots);
+    thrower::order(bot, me, view, now, &tuning.aim.combat);
     bot.reflex
         .think_with(me, &sit, &bot.memory, now, &tuning.aim, skill, &mut bot.rng);
     for text in bot.reflex.take_throw_notes() {
@@ -891,9 +913,11 @@ fn react(
         );
         state.knowledge.note_flushed_zone(at, blast_at);
     }
-    // Hit from a direction alone (the HUD's marker): its callout.
-    if let Some((at, bearing)) = bot.reflex.take_hit_note() {
-        state.knowledge.calls.shots_from.push(know::ShotFrom {
+    // Hit from a direction alone (the HUD's marker): its callout, once it can tell.
+    if bot.features.alert.has_told()
+        && let Some((at, bearing)) = bot.reflex.take_hit_note()
+    {
+        state.knowledge.call_shot_from(know::ShotFrom {
             by: bot.place,
             at,
             bearing,
@@ -1176,6 +1200,8 @@ fn decide(
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
+            duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+            errand: bot.features.alert.errand(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
             pantry: &bot.features.stock.pantry,
@@ -1438,6 +1464,8 @@ fn take_ended(
 
 #[cfg(test)]
 mod phase_tests {
+    use mission::words::Alert;
+
     use super::super::{path, tactics};
     use super::smoke_uses::sniper_eyes;
     use super::*;
@@ -1503,6 +1531,13 @@ mod phase_tests {
             self.tactics.leaves = Leaves::hiding(share);
         }
 
+        /// The bot is the one man of a mission's group, calm.
+        fn on_guard(mut self) -> Self {
+            self.bot.features.alert.stands_guard();
+            self.state.features.alert = Some(alert::Watch::for_test([0]));
+            self
+        }
+
         /// He looks straight at the bot's chest.
         fn aim_at_the_bot(&mut self) {
             let to = self.me.chest() - self.him.eye();
@@ -1515,12 +1550,13 @@ mod phase_tests {
             let Self { tactics, tuning, bot, me, him, shots, state } = self;
             let mut view = view_at(now, vec![me.clone(), him.clone()]);
             let shot = |&time: &u32| view::Sound { from: 1, kind: view::SoundKind::Shot, at: him.feet, time, reach_m: None };
-            view.sounds = shots.iter().filter(|&&time| time <= now && now - time <= 3_000).map(shot).collect();
+            view.sounds = shots.iter().filter(|&&time| time <= now).map(shot).collect::<Vec<_>>().into();
             bot.memory.set_next_think(now + 300);
             bot.memory.set_sight_window(know::SightWindow::of(&tuning.sense, &tuning.cheats));
             let due = Due { now, view: &view, me, tactics, tuning };
             let sensed = sense(&due, bot, state, &mut RayBudget::new(50));
             remember(&due, bot, &state.knowledge, &sensed.percepts);
+            alert::stage(&due, bot, state, &sensed.percepts);
             assert!(sensed.percepts.iter().all(|p| p.who == 1));
             sensed.percepts.iter().map(|p| p.source).find(|&s| s == Source::Seen).or(sensed.percepts.first().map(|p| p.source))
         }
@@ -1547,6 +1583,45 @@ mod phase_tests {
             let view = MatchView { standing, ..view_at(5_000, vec![self.me.clone(), shown]) };
             self.state.knowledge.mark(self.me.side, view.artefact(), &view, 5_000);
         }
+    }
+
+    /// Who stands 10 m before a calm man is nobody to him at first. After half of the 1.07 s that he needs he stops and looks there, takes
+    /// less time for the rest, and is sure of an enemy. However well he fights, it goes the same way.
+    #[test]
+    fn a_calm_man_has_a_glimpse_first_and_is_sure_later_whatever_his_skill() {
+        for skill in [0.0, 1.0] {
+            let mut guard = BeforeLeaves::new(0.0).on_guard();
+            guard.bot.skill = skill;
+            let mut steps: Vec<(u32, Alert)> = Vec::new();
+            for after in (0..=1_500).step_by(100) {
+                let sees = guard.think(5_000 + after) == Some(Source::Seen);
+                let level = guard.bot.features.alert.level().expect("a man of a group");
+                assert_eq!((sees, guard.bot.memory.tracks().is_empty()), (level == Alert::Fighting, level != Alert::Fighting), "{after} ms");
+                if steps.last().is_none_or(|&(_, before)| before != level) {
+                    steps.push((after, level));
+                }
+            }
+            assert_eq!(steps, [(0, Alert::Calm), (600, Alert::Suspicious), (1_000, Alert::Fighting)], "skill {skill}");
+        }
+    }
+
+    /// A walker 9.5 m behind him is heard by a bot of a match and not by a calm man. A reload near by both hear, but only the first makes
+    /// a chance for his mates of it.
+    #[test]
+    fn a_calm_man_hears_less_far_and_tells_nobody_that_an_enemy_is_busy() {
+        let senses = |mut listener: BeforeLeaves, kind: view::SoundKind, behind_m: f32| {
+            let BeforeLeaves { me, him, tactics, tuning, bot, state, .. } = &mut listener;
+            let [x, z] = super::super::kin::forward(me.yaw);
+            him.feet = me.feet - Vec3::new(x, 0.0, z) * behind_m;
+            him.velocity = [3.0, 0.0];
+            let sound = view::Sound { from: 1, kind, at: him.feet, time: 4_900, reach_m: None };
+            let view = MatchView { sounds: vec![sound].into(), ..view_at(5_000, vec![me.clone(), him.clone()]) };
+            let sensed = sense(&Due { now: 5_000, view: &view, me, tactics, tuning }, bot, state, &mut RayBudget::new(0));
+            (sensed.percepts.len(), sensed.vulnerable.len())
+        };
+        let (of_a_match, calm) = (|| BeforeLeaves::new(0.0), || BeforeLeaves::new(0.0).on_guard());
+        assert_eq!((senses(of_a_match(), view::SoundKind::Reload, 9.5), senses(calm(), view::SoundKind::Reload, 9.5)), ((1, 0), (0, 0)));
+        assert_eq!((senses(of_a_match(), view::SoundKind::Reload, 5.0), senses(calm(), view::SoundKind::Reload, 5.0)), ((1, 1), (1, 0)));
     }
 
     /// A man behind leaves is no sight till the bot has had time to make him out: nothing is known or told of him before. His shot at
@@ -1631,7 +1706,7 @@ mod phase_tests {
         let told = |kind: view::SoundKind, behind_m: f32| {
             let him = PlaceView { feet: me.feet - Vec3::new(0.0, 0.0, behind_m), ..enemy(1, 0) };
             let sound = view::Sound { from: 1, kind, at: him.feet, time: 4_900, reach_m: None };
-            let view = MatchView { sounds: vec![sound], ..view_at(5_000, vec![me.clone(), him]) };
+            let view = MatchView { sounds: vec![sound].into(), ..view_at(5_000, vec![me.clone(), him]) };
             let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
             let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
             !sense(&due, &mut bot, &SideState::fresh(Side::FIRST), &mut RayBudget::new(0)).vulnerable.is_empty()
@@ -1639,6 +1714,35 @@ mod phase_tests {
         for (kind, heard_m) in [(view::SoundKind::Reload, 9.0), (view::SoundKind::Use, 10.0)] {
             assert!(told(kind, heard_m - 0.1), "{kind:?}");
             assert!(!told(kind, heard_m + 0.1), "{kind:?}");
+        }
+    }
+
+    /// A sound is heard once, at the first think after it came: one that a player's input brought late by his ping or a stall of his line,
+    /// after thinks later than its own time, and one of another bot, whose doings are told ahead of theirs.
+    #[test]
+    fn a_sound_is_heard_once_whenever_it_comes() {
+        let (tactics, tuning) = (Tactics::new(tactics::tests::field(), 1.0), Tuning::default());
+        let me = PlaceView { feet: Vec3::new(25.0, 0.0, 20.0), yaw: 0.0, ..us() };
+        let him = PlaceView { feet: me.feet - Vec3::new(0.0, 0.0, 5.0), ..enemy(1, 0) };
+        for (comes_at, heard_at) in [(4_900, 4_900), (5_000, 5_000), (5_050, 5_100), (5_150, 5_200), (5_400, 5_400)] {
+            let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+            let mut sounds = view::Sounds::default();
+            let (mut heard, mut busy) = (Vec::new(), Vec::new());
+            for now in (4_800..=6_000).step_by(50) {
+                if now == comes_at {
+                    sounds.push(view::Sound { from: 1, kind: view::SoundKind::Reload, at: him.feet, time: 5_000, reach_m: None });
+                }
+                if now % 100 != 0 {
+                    continue;
+                }
+                let view = MatchView { sounds: sounds.clone(), ..view_at(now, vec![me.clone(), him.clone()]) };
+                let due = Due { now, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+                let sensed = sense(&due, &mut bot, &SideState::fresh(Side::FIRST), &mut RayBudget::new(0));
+                heard.extend(sensed.percepts.iter().map(|p| (now, p.source, p.time)));
+                busy.extend(sensed.vulnerable.iter().map(|cue| (now, cue.who)));
+            }
+            assert_eq!(heard, vec![(heard_at, Source::Heard, 5_000)], "came at {comes_at}");
+            assert_eq!(busy, vec![(heard_at, 1)], "came at {comes_at}");
         }
     }
 
@@ -2500,7 +2604,8 @@ mod phase_tests {
         view.sounds = vec![
             view::Sound { from: 1, kind: view::SoundKind::PinPull, at: e1.feet, time: 4_950, reach_m: None },
             view::Sound { from: 2, kind: view::SoundKind::Reload, at: e2.feet, time: 4_950, reach_m: None },
-        ];
+        ]
+        .into();
         let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
         let mut state = mk_state();
         let tracker = view::Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND, Side::SECOND], &[true, false, false], vec![]);

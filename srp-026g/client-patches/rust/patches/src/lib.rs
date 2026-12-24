@@ -120,6 +120,8 @@ pub mod shot_protection;
 pub mod entry_kit;
 // patch 425: what a place left behind when its player went is in the world until he is back
 pub mod departed;
+// patch 604: a bullet meets a falling battery where it is, in every game alike
+pub mod battery_box;
 // patch 417: the TOZ and MP-27M double-barrels fire both shells on one shoot event
 pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
@@ -143,6 +145,16 @@ pub mod weapon_pickup;
 pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
+// patch 605: a mission's own traps, which its rule lays
+pub mod mission_traps;
+// patch 605: a bear trap that belongs to nobody
+pub mod nobodys_trap;
+// patch 607: the clips of a calm man, loaded with a mission's world
+pub mod calm_clips;
+// patch 606: how a calm man of a mission stands and walks
+pub mod calm_walk;
+// patch 608: where a calm man of a mission has his left hand
+pub mod calm_hold;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;
 
@@ -400,3 +412,7 @@ pub mod metro_flamethrower;
 pub mod metro_projectiles;
 // patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
 pub mod metro_loop_audio;
+// patch 602: a mission's goal has its pin in the world, with its metres
+pub mod mission_pin;
+// patch 603: the keys of a mission's talk
+pub mod mission_keys;

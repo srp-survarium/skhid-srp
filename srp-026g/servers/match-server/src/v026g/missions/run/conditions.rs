@@ -1,7 +1,9 @@
 //! Whether a condition holds, asked of what the story remembers and of the match around it.
 
+use std::time::Duration;
+
 use mission::condition::{Condition, Level, Quantity, Reading};
-use mission::story::Happening;
+use mission::story::{Fires, Happening, Rule};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
@@ -33,12 +35,22 @@ pub trait World {
 /// Everything that a condition can ask.
 pub(super) struct Asked<'a> {
     pub mission: &'a Drawn,
-    pub difficulty: &'a Name,
     pub state: &'a State,
     pub world: &'a dyn World,
 }
 
 impl Asked<'_> {
+    /// Whether the rule at this place of the present stage fires if what it waits for comes at this time.
+    pub fn may_fire(&self, place: usize, rule: &Rule, at: Duration) -> bool {
+        let ready = match (self.state.fired.get(&place), rule.fires) {
+            (None, _) => true,
+            (Some(_), Fires::Once | Fires::OnceFromNow) => false,
+            (Some(last), Fires::Again(apart)) => at >= last.saturating_add(apart.duration()),
+        };
+        let condition = rule.only_if.as_ref();
+        ready && condition.is_none_or(|condition| self.holds(condition))
+    }
+
     pub fn holds(&self, condition: &Condition) -> bool {
         match condition {
             Condition::All(parts) => parts.iter().all(|part| self.holds(part)),
@@ -58,7 +70,7 @@ impl Asked<'_> {
             Condition::Relation { sides, is } => self.world.relation(sides) == *is,
             Condition::Drawn { variant, option } => self.mission.has(variant, option),
             Condition::Answered { question, answer } => self.world.answer(question) == *answer,
-            Condition::Difficulty(level) => self.difficulty == level,
+            Condition::Difficulty(level) => self.mission.level() == level,
         }
     }
 

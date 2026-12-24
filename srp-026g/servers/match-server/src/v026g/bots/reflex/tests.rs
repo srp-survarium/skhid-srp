@@ -2222,8 +2222,8 @@ fn a_wounded_enemy_is_preferred_among_the_seen() {
     assert_eq!(reflex.target(), Some(1));
 }
 
-#[test]
-fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
+/// When the spot key goes down, and at whom, of a man who has one enemy in sight, then another; `spots`: whether he presses it at all.
+fn spots_of(spots: bool) -> (Vec<(u32, Option<Place>)>, u32) {
     let mut me = body(0, 0, Vec3::ZERO, 0.0);
     let a = body(1, 1, Vec3::new(0.0, 0.0, 20.0), 0.0);
     let b = body(2, 1, Vec3::new(1.0, 0.0, 20.0), 0.0);
@@ -2233,7 +2233,8 @@ fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
     let mut memory = Memory::default();
     let mut reflex = Reflex::default();
     let mut rng = Rng::new(6);
-    let mut spots = Vec::new();
+    reflex.set_spotting(spots);
+    let mut pressed = Vec::new();
     for k in 0..200u32 {
         let now = 1_000 + k * 50;
         // A at first; from 1.5 s only B is in sight (A gone behind
@@ -2267,15 +2268,22 @@ fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
         let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
         if o.keys & key::SPOT != 0 {
             // The tick may take a target it noticed since the think.
-            spots.push((now, reflex.target().or(target)));
+            pressed.push((now, reflex.target().or(target)));
         }
     }
+    (pressed, aim.combat.spot_cooldown_ms)
+}
+
+#[test]
+fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
     // A once, B once (after A's cooldown), A not again within
     // `spot_again_ms`.
+    let (spots, cooldown) = spots_of(true);
     assert_eq!(spots.len(), 2, "{spots:?}");
     assert_eq!(spots[0].1, Some(1));
     assert_eq!(spots[1].1, Some(2));
-    assert!(spots[1].0 >= spots[0].0 + aim.combat.spot_cooldown_ms);
+    assert!(spots[1].0 >= spots[0].0 + cooldown);
+    assert_eq!(spots_of(false).0, [], "a man who presses no spot key");
 }
 
 #[test]
@@ -2358,7 +2366,7 @@ fn a_reload_heard_in_a_duel_sends_the_legs_at_him() {
         at: far,
         time: 9_000,
         reach_m: None,
-    }];
+    }].into();
     reflex.think_with(
         &me,
         &Situation::of(&view),
@@ -2629,6 +2637,36 @@ fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
     assert_eq!(rolls(there, 12, true), (1, 1, Some(there)), "one man, one place");
     assert_eq!(rolls(there, 9, true), (1, 1, Some(there + Vec3::new(3.0, 0.0, 0.0))), "the senses' camp alone");
     assert_eq!(rolls(Vec3::new(0.0, 0.0, 40.0), 12, false), (0, 0, None), "out of the roll's range");
+}
+
+/// He is heard at one place for ten seconds. A throw that is ordered there (a mission's thrower) spares him as one of its own does.
+#[test]
+fn no_grenade_goes_where_a_man_is_whom_it_is_not_to_wake() {
+    let there = Vec3::new(0.0, 0.0, 18.0);
+    let throws_at = |unaware: Vec<Place>, ordered: bool| {
+        let (me, he) = (body(0, 0, Vec3::ZERO, 0.0), body(1, 1, there, 0.0));
+        let view = MatchView::for_test(0, vec![me.clone(), he]);
+        let combat = CombatTuning { grenade_chance: 1.0, grenade_track_chance: 0.0, grenade_roll_ms: 500, ..CombatTuning::default() };
+        let aim = AimTuning { combat, ..AimTuning::default() };
+        let (mut memory, mut reflex, mut rng) = (Memory::default(), Reflex::default(), Rng::new(10));
+        reflex.leaves_alone(unaware);
+        if ordered {
+            reflex.throw_first_at(there, 45_000);
+        }
+        for now in (30_000..=40_000).step_by(250) {
+            sense(&mut memory, &[percept(1, there, now, Source::Heard)], now);
+            if now >= 39_000 {
+                reflex.think_with(&me, &Situation::of(&view), &memory, now, &aim, 0.5, &mut rng);
+            } else {
+                reflex.watch_enemies(&view, &memory, now, &aim.combat);
+            }
+        }
+        reflex.grenades.throw.map(|throw| throw.at)
+    };
+    for ordered in [false, true] {
+        assert_eq!(throws_at(vec![], ordered), Some(there), "ordered: {ordered}");
+        assert_eq!(throws_at(vec![1], ordered), None, "ordered: {ordered}");
+    }
 }
 
 /// A bot whose kit holds no frag (a trap role's) rolls no grenade, and counts the roll it refused;
@@ -5101,7 +5139,7 @@ fn hit_it_turns_to_the_nearest_shooter_it_heard_even_with_a_target() {
     assert_eq!(reflex.target(), Some(1));
     // Both fire; the human's shot is heard (with its error), and it is
     // hit.
-    view.sounds = vec![shot(2, human_at, 1_500), shot(1, target_at, 1_550)];
+    view.sounds = vec![shot(2, human_at, 1_500), shot(1, target_at, 1_550)].into();
     let heard = Percept {
         error_m: 2.0,
         ..percept(2, human_at + Vec3::new(1.0, 0.0, 0.5), 1_500, Source::Heard)
@@ -5171,7 +5209,7 @@ fn hit_it_turns_to_the_nearest_shooter_it_heard_even_with_a_target() {
             &mut rng,
         );
     }
-    view.sounds = vec![shot(2, far_at, 1_500), shot(1, target_at, 1_550)];
+    view.sounds = vec![shot(2, far_at, 1_500), shot(1, target_at, 1_550)].into();
     sense(
         &mut memory,
         &[
@@ -5235,7 +5273,7 @@ fn a_near_shot_heard_from_outside_the_view_turns_it_for_a_moment() {
                 &mut rng,
             );
         }
-        view.sounds = vec![shot(2, shooter_at, 1_500)];
+        view.sounds = vec![shot(2, shooter_at, 1_500)].into();
         sense(
             &mut memory,
             &[
@@ -5304,7 +5342,7 @@ fn a_shot_heard_is_looked_at_before_the_partners_death_spot() {
         ]);
         let mut memory = Memory::default();
         if heard {
-            view.sounds = vec![shot(1, shooter_at, 1_100)];
+            view.sounds = vec![shot(1, shooter_at, 1_100)].into();
             sense(
                 &mut memory,
                 &[percept(1, shooter_at, 1_100, Source::Heard)],
@@ -5353,7 +5391,7 @@ fn play_6_looks_at_a_shot_a_moment_at_a_time() {
         at,
         time: 1_000,
         reach_m: None,
-    }];
+    }].into();
     let mut memory = Memory::default();
     let mut reflex = Reflex::default();
     let mut rng = Rng::new(36);
@@ -5373,7 +5411,7 @@ fn play_6_looks_at_a_shot_a_moment_at_a_time() {
     let mut looked = Vec::new();
     let mut now = 2_000;
     while now < 6_000 {
-        view.sounds = vec![shot(1, at, now)];
+        view.sounds = vec![shot(1, at, now)].into();
         sense(&mut memory, &[percept(1, at, now, Source::Heard)], now);
         reflex.think_with(
             &me,
@@ -5606,7 +5644,7 @@ fn a_teammates_shot_from_callout_is_glanced_along_once() {
             from
         };
         let mut team = TeamKnowledge::default();
-        team.calls.shots_from.push(crate::v026g::bots::know::ShotFrom {
+        team.call_shot_from(crate::v026g::bots::know::ShotFrom {
             by,
             at,
             bearing: toward,
@@ -5940,7 +5978,7 @@ fn hit_from_afar(
             pools = after;
             me.health = after.body;
             view.places[0] = me.clone();
-            view.sounds = vec![shot(1, enemy_at, now - 50)];
+            view.sounds = vec![shot(1, enemy_at, now - 50)].into();
             hit_ms = Some(now - 10);
         }
         // Seen at the first hit, else while it is not hiding; with more hits to come he stays in its sight until the
@@ -7086,6 +7124,28 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
     r.grenades.throw = Some(throw);
     assert!(r.throwing(throw, TickView { me: &me, view: &view, memory: &memory, now: 1_000 }, &aim.combat, 0.5, 0.5).is_none());
     assert!(r.grenades.throw.is_none(), "broken hands before press cancels throw");
+}
+
+/// A reload is weighed once, when it comes: after a later sound too, for a man's input brings his sound as late as his ping.
+#[test]
+fn a_reload_that_comes_after_a_later_sound_is_punished_once() {
+    let me = body(0, 0, Vec3::ZERO, 0.0);
+    let c = CombatTuning { punish_chance: 1.0, ..CombatTuning::default() };
+    let at = Vec3::new(0.0, 0.0, 6.0);
+    let mut view = view_of(vec![me.clone(), body(1, 1, at, 0.0), body(2, 0, at, 0.0)]);
+    let mut memory = Memory::default();
+    sense(&mut memory, &[percept(1, at, 1_400, Source::Heard)], 1_400);
+    let mut reflex = Reflex::default();
+    reflex.maneuver.duel_until = 3_000;
+    let mut pushes = |view: &MatchView, now: u32| {
+        reflex.maneuver.push = None;
+        reflex.punish(ThinkView { me: &me, sit: &Situation::of(view), memory: &memory, now }, &c, &mut Rng::new(1));
+        reflex.maneuver.push.is_some()
+    };
+    view.sounds.push(Sound { from: 2, kind: SoundKind::Switch, at, time: 1_450, reach_m: None });
+    assert!(!pushes(&view, 1_450), "a mate's");
+    view.sounds.push(Sound { from: 1, kind: SoundKind::Reload, at, time: 1_400, reach_m: None });
+    assert_eq!([1_500, 1_550].map(|now| pushes(&view, now)), [true, false]);
 }
 
 #[test]

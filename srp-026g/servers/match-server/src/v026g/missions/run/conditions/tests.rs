@@ -90,7 +90,6 @@ fn mission() -> Arc<Drawn> {
 fn holds(condition: &Condition) -> bool {
     let asked = Asked {
         mission: &mission(),
-        difficulty: &name("hard"),
         state: &state(),
         world: &Match,
     };
@@ -165,8 +164,8 @@ fn a_word_is_held_against_what_was_drawn_answered_or_chosen() {
         (answered("which_way", Some("left")), true),
         (answered("which_way", None), false),
         (answered("what_for", None), true),
-        (Condition::Difficulty(name("hard")), true),
-        (Condition::Difficulty(name("normal")), false),
+        (Condition::Difficulty(name("normal")), true),
+        (Condition::Difficulty(name("hard")), false),
     ] {
         assert_eq!(holds(&condition), is_so, "{condition:?}");
     }
@@ -174,8 +173,8 @@ fn a_word_is_held_against_what_was_drawn_answered_or_chosen() {
 
 #[test]
 fn conditions_are_joined() {
-    let yes = || Condition::Difficulty(name("hard"));
-    let no = || Condition::Difficulty(name("normal"));
+    let yes = || Condition::Difficulty(name("normal"));
+    let no = || Condition::Difficulty(name("hard"));
     for (condition, is_so) in [
         (Condition::All(vec![yes(), yes()]), true),
         (Condition::All(vec![yes(), no()]), false),

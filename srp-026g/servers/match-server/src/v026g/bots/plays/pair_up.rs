@@ -125,6 +125,9 @@ impl TopRule {
 
 /// The scoreboard's top enemy, if he stands out.
 fn top_player(cx: &Ctx) -> Option<Place> {
+    if !cx.me.scope().reads_the_screen() {
+        return None;
+    }
     TopRule::of(|number| cx.num(number))
         .top(cx.view.places.iter().filter(|p| p.present && cx.view.is_foe(cx.me.side, p)).map(|p| (p.place, p.kills, p.streak)))
 }

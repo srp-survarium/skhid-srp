@@ -1,3 +1,4 @@
+use super::tables::{Character, Kit, Point};
 use super::*;
 
 fn place(n: u8) -> Place {
@@ -18,6 +19,21 @@ fn spawn(at: u8, point: u16, character: u8) -> Command {
     }
 }
 
+fn calm(at: u8, calm: bool) -> Command {
+    Command::Calm {
+        place: place(at),
+        calm,
+    }
+}
+
+fn traps() -> impl Iterator<Item = TrapRow> {
+    (0..TRAPS).filter_map(TrapRow::new)
+}
+
+fn trap(n: u8) -> TrapRow {
+    TrapRow::new(n).unwrap()
+}
+
 /// `command` sent whole on `lane`: what its last value did.
 fn send(state: &mut State, lane: u8, command: Command) -> Stepped {
     command
@@ -34,6 +50,13 @@ fn through_the_world(state: &State) -> State {
 
 fn places() -> impl Iterator<Item = Place> {
     (0..PLACES).map(place)
+}
+
+/// Two points and three characters of a match whose first four places are players'.
+fn tables() -> Tables {
+    let points = [1.0, 2.0].map(|x| Point::at([x, 0.0, 0.0], 0.0).unwrap());
+    let characters = Kit::ALL.map(|kit| Character { kit, ..Default::default() });
+    Tables::of((4..PLACES).map(place).collect(), &points, &characters, &[]).unwrap()
 }
 
 #[test]
@@ -55,27 +78,54 @@ fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
 /// By it the server finds out what got lost on the way to the games.
 #[test]
 fn a_state_has_a_command_once_its_last_value_is_played() {
-    for command in [spawn(7, 37, 5), Command::End(Verdict::Won)] {
+    let commands = [
+        spawn(7, 37, 5),
+        calm(7, true),
+        Command::End(Verdict::Won),
+        Command::LayTrap(trap(5)),
+        Command::TakeTrap(trap(6)),
+    ];
+    for command in commands {
         let mut state = State::EMPTY;
         send(&mut state, 3, spawn(7, 1, 1));
+        send(&mut state, 3, Command::LayTrap(trap(6)));
         for value in command.values() {
             assert!(!state.has(command));
             state.step(place(3), value);
         }
         assert!(state.has(command));
+        state.entered(place(7));
         state.died(place(7));
         assert!(through_the_world(&state).has(command));
     }
 }
 
+/// The next life has a mark of its own, which can get lost as the first one's could.
 #[test]
-fn a_command_replaces_an_earlier_one_of_its_kind_for_the_same_place() {
-    let end = Command::End(Verdict::Won);
-    assert!(spawn(7, 37, 5).replaces(spawn(7, 1, 1)) && end.replaces(end));
-    for earlier in [spawn(8, 37, 5), end] {
-        assert!(!spawn(7, 37, 5).replaces(earlier));
+fn a_calm_for_the_next_life_is_missing_until_it_comes() {
+    let mut state = State::EMPTY;
+    send(&mut state, 0, spawn(7, 1, 1));
+    state.entered(place(7));
+    state.died(place(7));
+    send(&mut state, 0, spawn(7, 2, 2));
+    assert!(!state.has(calm(7, true)));
+    send(&mut state, 0, calm(7, true));
+    assert!(state.has(calm(7, true)));
+}
+
+#[test]
+fn a_command_replaces_an_earlier_one_about_the_same_thing() {
+    let kinds = |at| [spawn(at, 37, 5), calm(at, true), Command::End(Verdict::Won), Command::LayTrap(trap(at))];
+    let earlier = [spawn(7, 1, 1), calm(7, false), Command::End(Verdict::Lost), Command::TakeTrap(trap(7))];
+    for (number, command) in kinds(7).into_iter().enumerate() {
+        let replaced = earlier.map(|earlier| command.replaces(earlier));
+        assert_eq!(replaced, std::array::from_fn(|of| of == number), "{command:?}");
     }
-    assert!(!end.replaces(spawn(7, 37, 5)));
+    let take = Command::TakeTrap(trap(7));
+    for command in [spawn(7, 37, 5), calm(7, true), Command::LayTrap(trap(7)), take] {
+        assert!(kinds(8).into_iter().all(|earlier| !command.replaces(earlier)));
+    }
+    assert!(take.replaces(take) && take.replaces(Command::LayTrap(trap(7))));
 }
 
 #[test]
@@ -88,15 +138,65 @@ fn a_spawn_names_one_place_and_the_lane_it_travels_on_stays_a_player() {
 }
 
 #[test]
-fn a_command_sent_again_changes_nothing_but_the_count() {
-    for command in [spawn(7, 37, 5), Command::End(Verdict::Won)] {
+fn a_trap_is_laid_until_it_is_taken_away() {
+    for at in traps() {
         let mut state = State::EMPTY;
+        for (command, laid) in [(Command::LayTrap(at), true), (Command::TakeTrap(at), false)] {
+            assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
+            for one in traps() {
+                assert_eq!(state.laid(one), laid && one == at);
+            }
+        }
+    }
+}
+
+/// A trap goes by the side of whoever lives at a place, and by nothing else about him.
+#[test]
+fn a_trap_lets_pass_whom_the_mission_says() {
+    use crate::tables::{Character, Point, Trap};
+    let sides = [Side::PLAYERS, Side::new(1).unwrap(), Side::new(7).unwrap()];
+    let characters = sides.map(|side| Character {
+        kit: Default::default(),
+        side,
+    });
+    let traps = [vec![], vec![sides[0]], vec![sides[1]], sides.to_vec()].map(|spares| Trap {
+        point: PointRow::new(0).unwrap(),
+        spares: spares.into_iter().collect(),
+    });
+    let tables = Tables::of((4..PLACES).map(place).collect(), &[Point::default()], &characters, &traps).unwrap();
+    let mut state = State::EMPTY;
+    for (at, character) in [(4, 0), (5, 1), (6, 2), (7, 3)] {
+        send(&mut state, 0, spawn(at, 0, character));
+    }
+    let who_passes = |row| {
+        let row = trap(row);
+        [3, 4, 5, 6, 7, 8].map(|at| state.lets_pass(&tables, row, place(at)))
+    };
+    // A player, a friend, two men of other sides, one whose character is no row, one with no life yet.
+    assert_eq!(who_passes(0), [false; 6]);
+    assert_eq!(who_passes(1), [true, true, false, false, false, false]);
+    assert_eq!(who_passes(2), [false, false, true, false, false, false]);
+    assert_eq!(who_passes(3), [true, true, true, true, false, false]);
+    assert_eq!(who_passes(4), [false; 6], "the mission has four traps");
+}
+
+#[test]
+fn a_command_sent_again_changes_nothing_but_the_count() {
+    for command in [
+        spawn(7, 37, 5),
+        calm(7, true),
+        Command::End(Verdict::Won),
+        Command::LayTrap(trap(5)),
+        Command::TakeTrap(trap(5)),
+    ] {
+        let mut state = State::EMPTY;
+        send(&mut state, 2, spawn(7, 37, 5));
         send(&mut state, 0, command);
         let once = state;
         assert_eq!(send(&mut state, 1, command), Stepped::Done(command));
         assert_eq!(
-            (state.life(place(7)), state.verdict()),
-            (once.life(place(7)), once.verdict())
+            (state.life(place(7)), state.calm(place(7)), state.verdict(), state.laid(trap(5))),
+            (once.life(place(7)), once.calm(place(7)), once.verdict(), once.laid(trap(5)))
         );
         assert_eq!(
             (state.commands_done(place(0)), state.commands_done(place(1))),
@@ -113,6 +213,9 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
         spawn(19, 1023, 63),
         spawn(3, 512, 1),
         Command::End(Verdict::Lost),
+        Command::LayTrap(trap(11)),
+        Command::TakeTrap(trap(23)),
+        Command::LayTrap(trap(23)),
     ];
     let mut stayed = State::EMPTY;
     let mut loaded = State::EMPTY;
@@ -133,6 +236,9 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
     assert_eq!(stayed.life(place(19)), Some(life(1023, 63)));
     assert_eq!(stayed.life(place(3)), Some(life(512, 1)));
     assert_eq!(stayed.verdict(), Some(Verdict::Lost));
+    for one in traps() {
+        assert_eq!(stayed.laid(one), [11, 23].contains(&one.get()));
+    }
 }
 
 #[test]
@@ -174,11 +280,147 @@ fn a_body_that_died_is_held_until_it_enters_again() {
 }
 
 #[test]
+fn a_body_comes_only_for_a_whole_life_whose_rows_are_there() {
+    let tables = tables();
+    let values: Vec<Value> = spawn(7, 1, 2).values().collect();
+    for come in 0..values.len() {
+        let mut state = State::EMPTY;
+        for &value in &values[..come] {
+            state.step(place(0), value);
+        }
+        assert_eq!(state.entry(place(7), &tables), Entry::Nobody, "{come} of its values");
+    }
+    for (point, character) in [(0, 0), (1, 2), (2, 0), (0, 3)] {
+        let mut state = State::EMPTY;
+        send(&mut state, 0, spawn(7, point, character));
+        let named = tables.rows(life(point, character));
+        let comes = named.map_or(Entry::Nobody, |(point, character)| Entry::Body { point, character });
+        assert_eq!(state.entry(place(7), &tables), comes, "point {point}, character {character}");
+    }
+    assert_eq!(tables.rows(life(1, 2)).unwrap().1.kit.get(), 2);
+}
+
+/// Else a game that lost a value of the next life would let the old one in, where he stood before.
+#[test]
+fn a_life_is_good_for_one_entry() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    let body = place(7);
+    let comes = |state: &State| state.entry(body, &tables) != Entry::Nobody;
+    send(&mut state, 0, spawn(7, 0, 0));
+    assert!(comes(&state));
+    state.entered(body);
+    assert!(!comes(&state));
+    state.died(body);
+    assert!(!comes(&through_the_world(&state)));
+    // the same rows again are another life
+    send(&mut state, 0, spawn(7, 0, 0));
+    assert!(comes(&through_the_world(&state)));
+}
+
+#[test]
+fn a_life_commanded_while_the_last_one_lives_waits_for_the_next_entry() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    let body = place(7);
+    send(&mut state, 0, spawn(7, 0, 0));
+    state.entered(body);
+    send(&mut state, 0, spawn(7, 1, 1));
+    state.died(body);
+    let (point, character) = tables.rows(life(1, 1)).unwrap();
+    assert_eq!(state.entry(body, &tables), Entry::Body { point, character });
+}
+
+/// The tables say who is a player, and not what the lanes have brought.
+#[test]
+fn a_player_comes_by_the_games_own_rule() {
+    let mut state = State::EMPTY;
+    for _ in 0..2 {
+        for at in places() {
+            assert_eq!(state.entry(at, &tables()) == Entry::Player, at.get() < 4);
+        }
+        send(&mut state, 0, spawn(3, 0, 0));
+    }
+}
+
+/// So a value that comes late lets somebody in where nobody came, and never the other way round.
+#[test]
+fn a_lost_value_costs_its_own_command_and_no_other() {
+    let sent = [spawn(7, 0, 0), spawn(8, 1, 1), calm(9, true), spawn(9, 1, 2), spawn(10, 0, 1)];
+    let values: Vec<(usize, Value)> =
+        (0..).zip(sent).flat_map(|(number, command)| command.values().map(move |value| (number, value))).collect();
+    let tables = tables();
+    for (lost, &(of, _)) in values.iter().enumerate() {
+        let mut state = State::EMPTY;
+        for (_, value) in values.iter().enumerate().filter(|&(at, _)| at != lost) {
+            state.step(place(0), value.1);
+        }
+        for (number, command) in (0..).zip(sent) {
+            if let Command::Spawn { place, .. } = command {
+                assert_eq!(state.entry(place, &tables) == Entry::Nobody, number == of, "value {lost} lost, {command:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_player_who_died_is_never_held() {
     let mut state = State::EMPTY;
     state.died(place(0));
     assert_eq!(state, State::EMPTY);
     state.entered(place(0));
+    assert_eq!(state, State::EMPTY);
+}
+
+#[test]
+fn a_calm_comes_as_it_was_sent_to_one_body_and_takes_two_ticks() {
+    let mut everyone = State::EMPTY;
+    for at in places() {
+        send(&mut everyone, 0, spawn(at.get(), 37, 5));
+    }
+    for at in 0..PLACES {
+        let mut state = everyone;
+        assert_eq!(calm(at, true).values().count(), 2);
+        assert_eq!(send(&mut state, 1, calm(at, true)), Stepped::Done(calm(at, true)));
+        assert!(places().all(|other| state.calm(other) == (other == place(at))));
+        assert_eq!(send(&mut state, 1, calm(at, false)), Stepped::Done(calm(at, false)));
+        assert!(places().all(|other| !state.calm(other)));
+    }
+}
+
+/// A next life that is commanded early does not wake him who walks calmly now.
+#[test]
+fn calm_ends_with_the_life_and_not_with_the_next_ones_command() {
+    let mut state = State::EMPTY;
+    let body = place(7);
+    send(&mut state, 0, spawn(7, 37, 5));
+    state.entered(body);
+    send(&mut state, 0, calm(7, true));
+    send(&mut state, 0, spawn(7, 40, 6));
+    assert!(state.calm(body));
+    state.died(body);
+    assert!(!state.calm(body));
+    state.entered(body);
+    assert!(!state.calm(body));
+}
+
+#[test]
+fn a_dead_body_made_calm_is_calm_from_its_next_lifes_first_moment() {
+    let mut state = State::EMPTY;
+    let body = place(7);
+    send(&mut state, 0, spawn(7, 37, 5));
+    state.died(body);
+    send(&mut state, 0, calm(7, true));
+    assert!(!state.calm(body));
+    let mut state = through_the_world(&state);
+    state.entered(body);
+    assert!(state.calm(body));
+}
+
+#[test]
+fn a_player_is_never_calm() {
+    let mut state = State::EMPTY;
+    assert_eq!(send(&mut state, 0, calm(3, true)), Stepped::Fault(Fault::NoLife));
     assert_eq!(state, State::EMPTY);
 }
 
@@ -204,8 +446,8 @@ fn a_fault_leaves_the_state_as_it_was() {
         (played, state),
         (Stepped::Fault(Fault::DataWithoutCode), State::EMPTY)
     );
-    // a spawn of place 20, the first the match has not, and an end without a verdict
-    for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x10, 0x40]] {
+    // a spawn and a calm of place 20, the first the match has not, and an end without a verdict
+    for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x13, 0x60 + 20], &[0x10, 0x40]] {
         let played = bytes
             .iter()
             .map(|&byte| state.step(place(0), data(byte)))
@@ -223,17 +465,25 @@ fn the_worlds_bytes_are_these() {
     let mut state = State::EMPTY;
     send(&mut state, 0, spawn(1, 0x155, 0x2A));
     state.died(place(1));
+    send(&mut state, 0, spawn(4, 0x201, 0));
+    state.entered(place(4));
+    send(&mut state, 0, calm(4, true));
     send(&mut state, 0, Command::End(Verdict::Lost));
+    for n in [0, 9, 23] {
+        send(&mut state, 0, Command::LayTrap(trap(n)));
+    }
     for value in spawn(2, 0x3FF, 0x3F).values().take(3) {
         state.step(place(19), value);
     }
     let mut bytes = [0; State::BYTES];
-    bytes[..2].copy_from_slice(&[1, 2]);
-    bytes[5..8].copy_from_slice(&[2, 0x55, 0xA9]);
-    bytes[62..64].copy_from_slice(&[2, 0]);
-    bytes[157..].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
+    bytes[..2].copy_from_slice(&[2, 2]);
+    bytes[5..8].copy_from_slice(&[3, 0x55, 0xA9]);
+    bytes[14..17].copy_from_slice(&[13, 0x01, 0x02]);
+    bytes[62..65].copy_from_slice(&[0x01, 0x02, 0x80]);
+    bytes[65..67].copy_from_slice(&[7, 0]);
+    bytes[160..].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 162);
+    assert_eq!(State::BYTES, 165);
 }
 
 /// No byte of a world can be another and still be taken, but as another state's own writing.
@@ -242,6 +492,7 @@ fn a_state_has_one_writing() {
     let mut state = State::EMPTY;
     send(&mut state, 0, spawn(1, 300, 9));
     state.died(place(1));
+    send(&mut state, 0, Command::LayTrap(trap(4)));
     for value in spawn(2, 700, 40).values().take(2) {
         state.step(place(3), value);
     }
@@ -290,13 +541,14 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            0x08 + draw(9)
+            0x08 + draw(12)
         } else {
             0x40 + draw(64)
         } as u8;
         match state.step(lane, Value::parse(byte).unwrap()) {
             Stepped::Done(Command::Spawn { place, .. }) => state.died(place),
             Stepped::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
+            Stepped::Done(Command::Calm { .. } | Command::LayTrap(_) | Command::TakeTrap(_)) => {}
             _ => continue,
         }
         done += 1;
@@ -319,5 +571,20 @@ fn no_value_is_anothers_too() {
             u8::from(mission.is_some()) + u8::from(kit_or_switch) + u8::from(desk) <= 1,
             "{byte:#x}"
         );
+    }
+}
+
+/// The numbers that the options' check, the lobby and the bots agree on.
+#[test]
+fn a_side_is_a_team_of_its_own_and_none_that_the_game_keeps() {
+    let teams: Vec<u8> = (0..Side::COUNT)
+        .filter_map(Side::new)
+        .map(Side::team)
+        .collect();
+    assert_eq!(teams, [0, 1, 4, 5, 6, 7, 8, 9]);
+    for team in 0..=u8::MAX {
+        let side = teams.iter().position(|&of_a_side| of_a_side == team);
+        let read = Side::of_team(team).map(|side| usize::from(side.get()));
+        assert_eq!(read, side, "team {team}");
     }
 }

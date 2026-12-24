@@ -128,6 +128,9 @@ impl Game {
             && let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut)
         {
             peer.panel = Some(PanelLink::open());
+            if let Some(story) = self.story.as_mut() {
+                story.panel_opens(index);
+            }
             self.begin_panel(index);
         }
     }
@@ -170,13 +173,17 @@ impl Game {
         }
     }
 
-    /// The mission hears a line of the panel at `index`. At the panel's answer it tells it all it should show.
+    /// The mission hears a line of the panel at `index`, at the story's next look. At the panel's answer it tells it all it
+    /// should show.
     fn hear_panel(&mut self, index: usize, line: &str) {
         #[cfg(test)]
         if let Some(panel) = self.panel(index) {
             panel.heard.push(line.to_owned());
         }
-        log::info!("Match {:#x}: the mission panel of player {index} says {line:?}", self.id);
+        log::debug!("Match {:#x}: the mission panel of player {index} says {line:?}", self.id);
+        if let Some(story) = self.story.as_mut() {
+            story.panel_says(index, line);
+        }
     }
 
     /// For tests: what the mission heard of the panel of the player at `index`; `None` without a panel.

@@ -59,9 +59,9 @@ pub(super) fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
     }
 }
 
-/// [sprint link] A play's slow pace: a walk, a sneak or a crouch ([`sprint_link_pace`]).
+/// [sprint link] A play's slow pace: a walk, a calm one, a sneak or a crouch ([`sprint_link_pace`]).
 pub(super) fn slow_pace(intent: &Intent) -> bool {
-    matches!(intent.pace, Pace::Walk | Pace::Sneak) || intent.crouch
+    matches!(intent.pace, Pace::Walk | Pace::Calm(_) | Pace::Sneak) || intent.crouch
 }
 
 /// Sprint-stripping conditions decided on this tick before the motor runs and applied to
@@ -82,7 +82,7 @@ pub(super) fn tick_sprint_block(
     } else if (over_fire && !using)
         || over_keys & (key::GRENADE | key::CROUCH) != 0
         || intent.crouch
-        || matches!(intent.pace, Pace::Walk | Pace::Sneak)
+        || matches!(intent.pace, Pace::Walk | Pace::Calm(_) | Pace::Sneak)
         || tight
     {
         Some(motor::SprintBlock::Busy)

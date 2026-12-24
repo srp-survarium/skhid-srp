@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use lobby_server::v026g::missions::{NotInGame, Roster};
+use lobby_server::v026g::missions::{NotInGame, Rosters};
 use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
@@ -630,6 +630,15 @@ pub struct Stack {
     threads: Vec<JoinHandle<()>>,
 }
 
+/// Without its map's files no match could play a mission: nobody would come in unseen, and nobody could use anything.
+fn have_map_files(missions: &matches::missions::Missions, files: &lobby::pvb::MapFiles) -> Result<(), String> {
+    missions.by_map().try_for_each(|(id, mission)| {
+        let map = survarium::v026g::maps::map_mode(id).ok_or("the game data has no such map".to_owned());
+        map.and_then(|map| files.ready(map))
+            .map_err(|why| format!("the mission '{}' cannot be played on map {id}: {why}", mission.head.name))
+    })
+}
+
 impl Stack {
     /// Bind the three servers and start them, with the collector that ends
     /// sessions nothing was seen of. An address that cannot be bound is an
@@ -703,9 +712,19 @@ impl Stack {
         let pool_race_tier =
             matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
                 .map_err(io::Error::other)?;
+        // A local test's room that plays by itself (docs/notes/test_room.md): a wrong value starts nothing, and none is on a
+        // server that looks live.
+        options.lobby = options.lobby.with_test_room(std::env::var("SRP_TEST_ROOM").ok().as_deref()).map_err(io::Error::other)?;
+        #[cfg(feature = "client-test")]
+        if options.lobby.test_room.is_some()
+            && let Some(why) = matches::bots::client_tests::looks_live()
+        {
+            return Err(io::Error::other(format!("SRP_TEST_ROOM is set on what looks like a live server: {why}")));
+        }
         // A folder of missions with a fault starts nothing.
         let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
-        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Roster::of(mission)?)));
+        have_map_files(&missions, &options.lobby.pvb.map_files).map_err(io::Error::other)?;
+        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Rosters::of(mission)?)));
         let rosters: Result<_, NotInGame> = rosters.collect();
         options.lobby.rooms.missions = rosters.map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.

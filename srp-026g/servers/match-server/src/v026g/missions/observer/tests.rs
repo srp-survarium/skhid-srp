@@ -1,0 +1,201 @@
+use std::time::Duration;
+
+use mission::condition::Reading;
+use mission::map::Position;
+use mission::story::Happening;
+use mission::words::Bark;
+use mission::{Mission, Name};
+use mission::kept_mission;
+
+use super::super::bodies::Presence;
+use super::super::tell::Does;
+use super::super::watch::{Eye, Press};
+use super::{Observer, Reckoned};
+use crate::v026g::bots::Did;
+
+/// Where the mission's people are in the match: behind the two players.
+const PLACES: [usize; 4] = [2, 3, 4, 5];
+
+fn name(word: &str) -> Name {
+    Name::new(word).expect("a name")
+}
+
+fn at(x: f64) -> Position {
+    Position { x, y: 0.0, z: 0.0 }
+}
+
+fn alive(x: f64) -> Reckoned {
+    let ahead = at(1.0);
+    Reckoned::Alive {
+        feet: at(x),
+        eye: Eye { at: at(x), ahead },
+        health: 60.0,
+    }
+}
+
+/// The kept mission in a match of two players, at the places 0 and 1: the baker (2), two villagers (3, 4) and the weaver (5).
+struct Match {
+    mission: Mission,
+    observer: Observer,
+    places: [Reckoned; 6],
+    presence: [Presence; 4],
+    done: Vec<Did>,
+}
+
+impl Match {
+    /// The players stand 1 m and 20 m from the bridge, and everybody lives.
+    fn new() -> Match {
+        let mut places = [alive(30.0); 6];
+        places[0] = alive(6.0);
+        places[1] = alive(25.0);
+        Match {
+            mission: kept_mission(),
+            observer: Observer::new(PLACES.to_vec()),
+            places,
+            presence: [Presence::Alive; 4],
+            done: Vec::new(),
+        }
+    }
+
+    fn look<T>(&mut self, millis: u64, asks: impl FnOnce(&super::Look) -> T) -> T {
+        let presence = self.presence;
+        let at = Duration::from_millis(millis);
+        let look = self
+            .observer
+            .look(&self.mission, at, &self.places, |man| presence[man], &self.done);
+        asks(&look)
+    }
+
+    fn number(&mut self, reading: Reading) -> f64 {
+        self.look(0, |look| look.scene(&|_, _| true).world.number(&reading))
+    }
+
+    /// The presses of the player at place 0 as the watch gets them at this time.
+    fn presses(&mut self, millis: u64) -> Vec<Press> {
+        self.look(millis, |look| {
+            let scene = look.scene(&|_, _| true);
+            let player = scene.sight.players.get(&0);
+            player.map_or(Vec::new(), |player| player.presses.clone())
+        })
+    }
+}
+
+fn press(down: u64, up: Option<u64>) -> Press {
+    let at = Duration::from_millis;
+    Press {
+        down: at(down),
+        up: up.map(at),
+    }
+}
+
+#[test]
+fn players_who_live_are_seen_and_the_characters_who_have_a_body() {
+    let mut a_match = Match::new();
+    a_match.places[1] = Reckoned::Dead;
+    a_match.presence[3] = Presence::Coming;
+    a_match.look(1500, |look| {
+        let scene = look.scene(&|_, _| true);
+        assert_eq!(scene.sight.at, Duration::from_millis(1500));
+        assert_eq!(scene.sight.players.keys().collect::<Vec<_>>(), [&0]);
+        let characters: Vec<&str> = scene.sight.characters.keys().map(Name::as_str).collect();
+        assert_eq!(characters, ["baker"], "the weaver has no body yet");
+        assert_eq!(scene.around.place_of(&name("baker")), Some(2));
+        assert_eq!(scene.around.place_of(&name("weaver")), None);
+        assert_eq!(scene.around.distance(0, &name("baker")), Some(24.0));
+        assert_eq!(scene.around.distance(1, &name("baker")), None, "he is dead");
+    });
+}
+
+/// The baker is dead by the time of the look.
+#[test]
+fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
+    let mut a_match = Match::new();
+    let by = |by| Did {
+        by,
+        what: Bark::Grenade,
+        caused_by: Some(0),
+    };
+    a_match.done = vec![by(2), by(4)];
+    a_match.places[2] = Reckoned::Dead;
+    a_match.look(0, |look| {
+        let scene = look.scene(&|_, _| true);
+        let does = Does {
+            man: 2,
+            what: Bark::Grenade,
+            at: at(30.0),
+            caused_by: Some(0),
+        };
+        assert_eq!(scene.done, [does]);
+    });
+}
+
+/// The area is 5 m round the bridge, which is 5 m east of the origin.
+#[test]
+fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
+    let mut a_match = Match::new();
+    assert_eq!(a_match.number(Reading::Humans), 2.0);
+    let inside = || Reading::HumansIn(name("bridge_end"));
+    assert_eq!(a_match.number(inside()), 1.0);
+    let enters = Happening::Enter(name("bridge_end"));
+    let is_so =
+        |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&enters));
+    assert!(is_so(&mut a_match));
+    a_match.places[0] = Reckoned::Unseen;
+    assert_eq!(a_match.number(Reading::Humans), 2.0, "he has just come in");
+    assert_eq!(a_match.number(inside()), 0.0);
+    assert!(!is_so(&mut a_match));
+    let dead = || Reading::Killed(mission::Who::Humans);
+    assert_eq!(a_match.number(dead()), 0.0);
+    a_match.places[0] = Reckoned::Dead;
+    assert_eq!(a_match.number(dead()), 1.0);
+    a_match.places[0] = Reckoned::Empty;
+    assert_eq!(a_match.number(Reading::Humans), 1.0, "he has left");
+    assert_eq!(a_match.number(dead()), 0.0);
+}
+
+#[test]
+fn a_characters_health_is_his_bodys_and_nothing_hurts_one_without() {
+    let mut a_match = Match::new();
+    let health = || Reading::Health(name("baker"));
+    assert_eq!(a_match.number(health()), 60.0);
+    a_match.presence[0] = Presence::Awaited;
+    assert_eq!(a_match.number(health()), 100.0);
+    a_match.presence[0] = Presence::Dead;
+    assert_eq!(a_match.number(health()), 0.0);
+}
+
+#[test]
+fn a_press_is_told_until_a_look_has_seen_its_end() {
+    let mut a_match = Match::new();
+    let key = |a_match: &mut Match, millis, is_down| {
+        let at = Duration::from_millis(millis);
+        a_match.observer.use_key(0, at, is_down);
+    };
+    key(&mut a_match, 100, false);
+    assert_eq!(a_match.presses(150), []);
+    key(&mut a_match, 200, true);
+    key(&mut a_match, 250, true);
+    assert_eq!(a_match.presses(300), [press(200, None)]);
+    assert_eq!(a_match.presses(400), [press(200, None)], "he holds it");
+    key(&mut a_match, 420, false);
+    key(&mut a_match, 430, true);
+    key(&mut a_match, 440, false);
+    let both = [press(200, Some(420)), press(430, Some(440))];
+    assert_eq!(a_match.presses(500), both);
+    assert_eq!(a_match.presses(600), []);
+}
+
+#[test]
+fn whoever_is_dead_keeps_no_press_that_has_ended() {
+    let mut a_match = Match::new();
+    a_match.places[0] = Reckoned::Dead;
+    a_match
+        .observer
+        .use_key(0, Duration::from_millis(100), true);
+    a_match
+        .observer
+        .use_key(0, Duration::from_millis(200), false);
+    assert_eq!(a_match.presses(300), []);
+    a_match.places[0] = alive(6.0);
+    assert_eq!(a_match.presses(400), []);
+}

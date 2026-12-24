@@ -1,31 +1,36 @@
-//! The match's tables that a [`Life`] names rows of: where lives begin, and as whom. A mission
-//! match's options carry them, so every game has the same ones for the whole of the match.
+//! The match's tables: which places are bodies, where lives begin and as whom, which a [`Life`] names
+//! rows of, and the mission's own traps, which a [`TrapRow`] does. A mission match's options carry
+//! them, so every game has the same ones for the whole of the match.
 //!
 //! They travel in srp's block of the options as a run of its entries, each a tag, a length byte and
 //! that many bytes:
 //!
 //! | tag | bytes | how often |
 //! |---|---|---|
-//! | [`TAG`] | 1: the match is a mission | once |
+//! | [`TAG`] | the places that are bodies (3 bytes, little-endian), a bit each, the first place's the lowest | once, in every mission |
 //! | 15 | 1 to 36 points of 7 bytes: x, y and z (2 each, signed, little-endian, in steps of 2 cm), the heading (1, in 256 steps a turn) | as often as the table is long, each full but the last |
-//! | 16 | 1 to 64 characters of 1 byte: the number of the kit | once |
+//! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
+//! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //!
-//! Whoever walks the block hands over at the first tag and goes on after the run; the other two are
-//! no one else's to know. Every pair of tables has one run.
+//! Whoever walks the block hands over at the first tag and goes on after the run; the others are
+//! no one else's to know. The same tables have one run.
 
 use core::f32::consts::TAU;
 
-use crate::command::{CharacterRow, Life, PointRow};
+use crate::command::{CharacterRow, Life, PointRow, TRAPS, TrapRow};
+use crate::places::Places;
+use crate::sides::{Side, Sides};
 
 /// The tag of a mission's first entry in srp's block of the match options.
 pub const TAG: u8 = 14;
-const MARK: [u8; 3] = [TAG, 1, 1];
 const POINTS: u8 = 15;
-/// The bytes of one character have no number of their own form: a character of other bytes gets another
-/// tag, or a recording of a match with these would be read wrongly.
+/// The bytes of one character have no number of their own form: a character whose bytes mean something
+/// else gets another tag, or a recording of a match with these would be read wrongly.
 const CHARACTERS: u8 = 16;
+const MISSIONS_TRAPS: u8 = 17;
 
 const POINT_BYTES: usize = 7;
+const TRAP_BYTES: usize = 3;
 /// The points of a full entry: the most whose bytes its length byte can tell.
 const POINTS_AN_ENTRY: usize = u8::MAX as usize / POINT_BYTES;
 
@@ -89,6 +94,44 @@ fn nearest(number: f32) -> Option<i32> {
 pub struct Character {
     /// Which of the kits that his place brought into the match he wears.
     pub kit: Kit,
+    /// Whose man he is. His place is in this side's team ([`Side::team`]).
+    pub side: Side,
+}
+
+impl Character {
+    fn encode(self) -> u8 {
+        self.kit.0 | self.side.get() << Kit::BITS
+    }
+
+    fn decode(byte: u8) -> Option<Character> {
+        Some(Character {
+            kit: Kit::new(byte & ((1 << Kit::BITS) - 1))?,
+            side: Side::new(byte >> Kit::BITS)?,
+        })
+    }
+}
+
+/// One of the mission's own traps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Trap {
+    /// Where it lies on the ground once it is laid.
+    pub point: PointRow,
+    /// Whom it does not catch.
+    pub spares: Sides,
+}
+
+impl Trap {
+    fn encode(self) -> [u8; TRAP_BYTES] {
+        let [low, high] = self.point.get().to_le_bytes();
+        [low, high, self.spares.bits()]
+    }
+
+    fn decode([low, high, spares]: [u8; TRAP_BYTES]) -> Option<Trap> {
+        Some(Trap {
+            point: PointRow::new(u16::from_le_bytes([low, high]))?,
+            spares: Sides::of(spares),
+        })
+    }
 }
 
 /// The number of a place's kit.
@@ -98,6 +141,7 @@ pub struct Kit(u8);
 impl Kit {
     /// The kits a place brings.
     pub const ALL: [Kit; 3] = [Kit(0), Kit(1), Kit(2)];
+    const BITS: u32 = 2;
 
     pub const fn new(number: u8) -> Option<Kit> {
         if (number as usize) < Self::ALL.len() {
@@ -140,45 +184,80 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
     }
 }
 
-/// The points and the characters of a match, one of each at least.
+/// The bodies of a match, its points and characters, one of each at least, and its mission's traps,
+/// each at one of the points.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tables {
+    bodies: Places,
     points: Rows<Point, { PointRow::COUNT }>,
     characters: Rows<Character, { CharacterRow::COUNT }>,
+    traps: Rows<Trap, { TRAPS as usize }>,
 }
 
 impl Tables {
     fn none() -> Tables {
         Tables {
+            bodies: Places::default(),
             points: Rows::none(),
             characters: Rows::none(),
+            traps: Rows::none(),
         }
     }
 
-    /// Tables of these rows, numbered from 0 as they stand. None if there are no points or no
-    /// characters, or more than a [`Life`] can name.
-    pub fn of(points: &[Point], characters: &[Character]) -> Option<Tables> {
-        let mut tables = Tables::none();
+    /// Tables of these bodies and rows, the rows numbered from 0 as they stand. None if there are no
+    /// points or no characters, more of either than a [`Life`] can name, more traps than [`TRAPS`], or
+    /// one at a point that is not there.
+    pub fn of(
+        bodies: Places,
+        points: &[Point],
+        characters: &[Character],
+        traps: &[Trap],
+    ) -> Option<Tables> {
+        let mut tables = Tables::none().of_bodies(bodies);
         for &point in points {
             tables.points.add(point)?;
         }
         for &character in characters {
             tables.characters.add(character)?;
         }
+        for &trap in traps {
+            tables.point(trap.point)?;
+            tables.traps.add(trap)?;
+        }
         (!points.is_empty() && !characters.is_empty()).then_some(tables)
+    }
+
+    /// The same rows in a match with these bodies.
+    pub fn of_bodies(self, bodies: Places) -> Tables {
+        Tables { bodies, ..self }
+    }
+
+    /// The places whose lives the match server gives out. Whoever is at any other is a player.
+    pub fn bodies(&self) -> Places {
+        self.bodies
     }
 
     /// What `life` names; none if a row of it is not there.
     pub fn rows(&self, life: Life) -> Option<(Point, Character)> {
-        let point = self.points.all().get(usize::from(life.point.get()))?;
         let characters = self.characters.all();
         let character = characters.get(usize::from(life.character.get()))?;
-        Some((*point, *character))
+        Some((self.point(life.point)?, *character))
+    }
+
+    /// Where `trap` lies once it is laid, and whom it lets pass; none if the mission has fewer.
+    pub fn trap(&self, trap: TrapRow) -> Option<(Point, Sides)> {
+        let Trap { point, spares } = *self.traps.all().get(usize::from(trap.get()))?;
+        Some((self.point(point)?, spares))
+    }
+
+    fn point(&self, row: PointRow) -> Option<Point> {
+        self.points.all().get(usize::from(row.get())).copied()
     }
 
     /// Hands the bytes of the tables' run to `out`, piece by piece.
     pub fn write(&self, mut out: impl FnMut(&[u8])) {
-        out(&MARK);
+        out(&[TAG, Places::BYTES as u8]);
+        out(&self.bodies.encode());
         for points in self.points.all().chunks(POINTS_AN_ENTRY) {
             out(&[POINTS, (points.len() * POINT_BYTES) as u8]);
             points.iter().for_each(|point| out(&point.encode()));
@@ -186,36 +265,44 @@ impl Tables {
         let characters = self.characters.all();
         out(&[CHARACTERS, characters.len() as u8]);
         for character in characters {
-            out(&[character.kit.get()]);
+            out(&[character.encode()]);
+        }
+        let traps = self.traps.all();
+        if !traps.is_empty() {
+            out(&[MISSIONS_TRAPS, (traps.len() * TRAP_BYTES) as u8]);
+            traps.iter().for_each(|trap| out(&trap.encode()));
         }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let rest = walk(
+        let (bodies, rest) = walk(
             block,
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
+            |trap| tables.traps.add(trap),
         )?;
-        Some((tables, rest))
+        Some((tables.of_bodies(bodies), rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()))
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, rest)| rest)
     }
 }
 
-/// Hands on the rows of the run that `block` begins with, and gives what follows it. None if it
-/// begins with no run, or as soon as a row is not taken.
+/// Hands on the rows of the run that `block` begins with, and gives its bodies and what follows it.
+/// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
     mut point: impl FnMut(Point) -> Option<()>,
     mut character: impl FnMut(Character) -> Option<()>,
-) -> Option<&[u8]> {
-    let mut rest = block.strip_prefix(&MARK)?;
+    mut trap: impl FnMut(Trap) -> Option<()>,
+) -> Option<(Places, &[u8])> {
+    let (bodies, mut rest) = entry(block, TAG)?;
+    let bodies = Places::decode(bodies.try_into().ok()?)?;
     let mut count = 0;
     while let Some((bytes, after)) = entry(rest, POINTS) {
         let (points, half) = bytes.as_chunks::<POINT_BYTES>();
@@ -229,14 +316,31 @@ fn walk(
         count += points.len();
         rest = after;
     }
-    let (kits, rest) = entry(rest, CHARACTERS)?;
-    for &kit in kits {
-        let kit = Kit::new(kit)?;
-        character(Character { kit })?;
+    let (characters, rest) = entry(rest, CHARACTERS)?;
+    for &byte in characters {
+        character(Character::decode(byte)?)?;
     }
-    let fit =
-        (1..=PointRow::COUNT).contains(&count) && (1..=CharacterRow::COUNT).contains(&kits.len());
-    fit.then_some(rest)
+    let fit = (1..=PointRow::COUNT).contains(&count)
+        && (1..=CharacterRow::COUNT).contains(&characters.len());
+    if !fit {
+        return None;
+    }
+    if rest.first() != Some(&MISSIONS_TRAPS) {
+        return Some((bodies, rest));
+    }
+    let (bytes, rest) = entry(rest, MISSIONS_TRAPS)?;
+    let (traps, half) = bytes.as_chunks::<TRAP_BYTES>();
+    if !(1..=TRAPS as usize).contains(&traps.len()) || !half.is_empty() {
+        return None;
+    }
+    for &bytes in traps {
+        let one = Trap::decode(bytes)?;
+        if usize::from(one.point.get()) >= count {
+            return None;
+        }
+        trap(one)?;
+    }
+    Some((bodies, rest))
 }
 
 /// The bytes of the entry of this tag that `block` begins with, and what follows it.
@@ -250,22 +354,42 @@ fn entry(block: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
 
 #[cfg(test)]
 mod tests {
+    use weapon_pickup::Place;
+
     use super::*;
 
     fn point(x: f32, yaw: f32) -> Point {
         Point::at([x, 12.5, -80.0], yaw).unwrap()
     }
 
-    fn character(kit: u8) -> Character {
+    fn character(kit: u8, side: u8) -> Character {
         Character {
             kit: Kit::new(kit).unwrap(),
+            side: Side::new(side).unwrap(),
         }
     }
 
-    fn tables(points: usize, characters: usize) -> Option<Tables> {
+    fn trap(point: usize, spares: &[u8]) -> Trap {
+        Trap {
+            point: PointRow::new(point as u16).unwrap(),
+            spares: spares.iter().filter_map(|&side| Side::new(side)).collect(),
+        }
+    }
+
+    fn bodies() -> Places {
+        [1, 9, 19].into_iter().filter_map(Place::new).collect()
+    }
+
+    fn tables(points: usize, characters: usize, traps: usize) -> Option<Tables> {
+        let last_point = points.saturating_sub(1);
         let points: Vec<Point> = (0..points).map(|n| point(n as f32 / 2.0, 0.0)).collect();
-        let characters: Vec<Character> = (0..characters).map(|n| character(n as u8 % 3)).collect();
-        Tables::of(&points, &characters)
+        let characters: Vec<Character> = (0..characters as u8)
+            .map(|n| character(n % 3, n % 8))
+            .collect();
+        let traps: Vec<Trap> = (0..traps)
+            .map(|n| trap(last_point - n.min(last_point), &[n as u8 % 8, 3]))
+            .collect();
+        Tables::of(bodies(), &points, &characters, &traps)
     }
 
     fn run(tables: &Tables) -> Vec<u8> {
@@ -277,8 +401,8 @@ mod tests {
     #[test]
     fn a_life_has_the_rows_it_names_or_none() {
         let points = [point(1.0, 0.0), point(31.5, 1.0)];
-        let characters = [character(0), character(1), character(2)];
-        let tables = Tables::of(&points, &characters).unwrap();
+        let characters = [character(0, 7), character(1, 0), character(2, 3)];
+        let tables = Tables::of(bodies(), &points, &characters, &[]).unwrap();
         let rows = |point: u16, character: u8| {
             let point = PointRow::new(point).unwrap();
             let character = CharacterRow::new(character).unwrap();
@@ -328,12 +452,30 @@ mod tests {
 
     #[test]
     fn a_table_has_a_row_and_no_more_than_a_life_can_name() {
-        for (points, characters) in [(1, 1), (1024, 64)] {
-            assert!(tables(points, characters).is_some());
+        for (points, characters, traps) in [(1, 1, 0), (1024, 64, 24)] {
+            assert!(tables(points, characters, traps).is_some());
         }
-        for (points, characters) in [(0, 1), (1, 0), (1025, 1), (1, 65)] {
-            assert_eq!(tables(points, characters), None);
+        for (points, characters, traps) in [(0, 1, 0), (1, 0, 0), (1, 65, 0), (1, 1, 25)] {
+            assert_eq!(tables(points, characters, traps), None);
         }
+        let too_many = vec![point(0.0, 0.0); 1025];
+        assert_eq!(Tables::of(bodies(), &too_many, &[character(0, 0)], &[]), None);
+    }
+
+    #[test]
+    fn a_trap_has_its_point_and_its_sides_or_there_is_no_table() {
+        let points = [point(1.0, 0.0), point(31.5, 1.0)];
+        let of = |traps: &[Trap]| Tables::of(bodies(), &points, &[character(0, 0)], traps);
+        let tables = of(&[trap(1, &[]), trap(0, &[0, 7])]).unwrap();
+        let row = |n: u8| tables.trap(TrapRow::new(n).unwrap());
+        assert_eq!(row(0), Some((points[1], Sides::default())));
+        assert_eq!(row(2), None);
+        let (at, spares) = row(1).unwrap();
+        assert_eq!(at, points[0]);
+        for side in (0..Side::COUNT).filter_map(Side::new) {
+            assert_eq!(spares.contains(side), [0, 7].contains(&side.get()));
+        }
+        assert_eq!(of(&[trap(2, &[])]), None);
     }
 
     /// The bytes the exe patch, srp-validate and the server agree on.
@@ -341,57 +483,87 @@ mod tests {
     fn the_options_bytes_are_these() {
         let mut points = vec![point(0.0, 0.0); 36];
         points.push(Point::at([1.0, -0.02, 300.0], -TAU / 4.0).unwrap());
-        let tables = Tables::of(&points, &[character(0), character(2)]).unwrap();
+        let tables = Tables::of(
+            bodies(),
+            &points,
+            &[character(0, 0), character(2, 5)],
+            &[trap(36, &[0, 5]), trap(1, &[])],
+        )
+        .unwrap();
         let run = run(&tables);
-        assert_eq!(run[..5], [14, 1, 1, 15, 252]);
+        assert_eq!(run[..7], [14, 3, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
-            &[16, 2, 0, 2],
+            &[16, 2, 0, 0x16],
+            &[17, 6, 36, 0, 0x21, 1, 0, 0],
         ];
-        assert_eq!(run[5 + 252..], after_the_full_entry.concat());
+        assert_eq!(run[7 + 252..], after_the_full_entry.concat());
     }
 
     #[test]
     fn tables_come_back_from_their_run_with_what_follows_it() {
-        for (points, characters) in [(1, 1), (35, 2), (36, 3), (37, 64), (1024, 64)] {
-            let tables = tables(points, characters).unwrap();
+        for (points, characters, traps) in [
+            (1, 1, 0),
+            (35, 2, 1),
+            (36, 3, 0),
+            (37, 64, 24),
+            (1024, 64, 24),
+        ] {
+            let tables = tables(points, characters, traps).unwrap();
             let block = [run(&tables), vec![5, 1, 9]].concat();
             assert_eq!(Tables::skip(&block), Some(&[5, 1, 9][..]));
             assert_eq!(Tables::read(&block), Some((tables, &[5, 1, 9][..])));
         }
     }
 
+    /// Every kit of every side has a byte of its own.
+    #[test]
+    fn a_character_is_its_kit_and_its_side() {
+        for (kit, side, byte) in [(0, 0, 0x00), (2, 0, 0x02), (1, 3, 0x0D), (2, 7, 0x1E)] {
+            let character = character(kit, side);
+            assert_eq!(character.encode(), byte);
+            assert_eq!(Character::decode(byte), Some(character));
+        }
+        let read = (0..=u8::MAX).filter_map(Character::decode);
+        assert_eq!(read.count(), 3 * usize::from(Side::COUNT));
+    }
+
     #[test]
     fn what_no_tables_write_is_no_run() {
-        let mark = || vec![14, 1, 1];
+        let bodies = || vec![14, 3, 2, 0, 0];
         let points = |count: usize| [vec![15, (count * 7) as u8], vec![0; count * 7]].concat();
-        let characters = |kits: &[u8]| [&[16, kits.len() as u8], kits].concat();
+        let characters = |rows: &[u8]| [&[16, rows.len() as u8], rows].concat();
+        let traps = |rows: &[u8]| [&[17, rows.len() as u8], rows].concat();
         for (why, entries) in [
-            ("no mark", vec![points(1), characters(&[0])]),
+            ("no bodies", vec![points(1), characters(&[0])]),
             (
-                "another mark",
-                vec![vec![14, 1, 2], points(1), characters(&[0])],
+                "a body at place 20",
+                vec![vec![14, 3, 0, 0, 0x10], points(1), characters(&[0])],
             ),
-            ("the mark alone", vec![mark()]),
-            ("no points", vec![mark(), characters(&[0])]),
-            ("no characters", vec![mark(), points(1)]),
+            (
+                "bodies that are cut",
+                vec![vec![14, 2, 2, 0], points(1), characters(&[0])],
+            ),
+            ("the bodies alone", vec![bodies()]),
+            ("no points", vec![bodies(), characters(&[0])]),
+            ("no characters", vec![bodies(), points(1)]),
             (
                 "an entry of no point",
-                vec![mark(), points(36), points(0), characters(&[0])],
+                vec![bodies(), points(36), points(0), characters(&[0])],
             ),
             (
                 "an entry after one that is not full",
-                vec![mark(), points(35), points(1), characters(&[0])],
+                vec![bodies(), points(35), points(1), characters(&[0])],
             ),
             (
                 "half a point",
-                vec![mark(), vec![15, 10], vec![0; 10], characters(&[0])],
+                vec![bodies(), vec![15, 10], vec![0; 10], characters(&[0])],
             ),
             (
                 "a point too many",
                 [
-                    vec![mark()],
+                    vec![bodies()],
                     vec![points(36); 28],
                     vec![points(17), characters(&[0])],
                 ]
@@ -399,19 +571,43 @@ mod tests {
             ),
             (
                 "an entry of no character",
-                vec![mark(), points(1), characters(&[])],
+                vec![bodies(), points(1), characters(&[])],
             ),
             (
                 "a character too many",
-                vec![mark(), points(1), characters(&[0; 65])],
+                vec![bodies(), points(1), characters(&[0; 65])],
             ),
             (
                 "a kit that no place has",
-                vec![mark(), points(1), characters(&[0, 3])],
+                vec![bodies(), points(1), characters(&[0, 3])],
+            ),
+            (
+                "a kit that no place has, of side 7",
+                vec![bodies(), points(1), characters(&[0x1F])],
+            ),
+            (
+                "a side that no mission has",
+                vec![bodies(), points(1), characters(&[0, 0x20])],
+            ),
+            (
+                "an entry of no trap",
+                vec![bodies(), points(1), characters(&[0]), traps(&[])],
+            ),
+            (
+                "half a trap",
+                vec![bodies(), points(1), characters(&[0]), traps(&[0; 4])],
+            ),
+            (
+                "a trap too many",
+                vec![bodies(), points(1), characters(&[0]), traps(&[0; 75])],
+            ),
+            (
+                "a trap at a point that is not there",
+                vec![bodies(), points(2), characters(&[0]), traps(&[2, 0, 0])],
             ),
             (
                 "an entry that is cut",
-                vec![mark(), points(1), vec![16, 2, 0]],
+                vec![bodies(), points(1), vec![16, 2, 0]],
             ),
         ] {
             let block = entries.concat();

@@ -227,7 +227,10 @@ pub use context::{Context, Exit, Flag, Flow, NoExit, Reg, Ret};
 pub use generated::*;
 pub(crate) use hook::GateState;
 pub use hook::{CallbackEntry, Handle, InstallRefused, OnDemand, Out, Regs, Thread};
-pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation, UnknownActionState};
+pub use input::{
+    Action, ActionMask, ActionState, ButtonAction, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation,
+    UnknownActionState, WheelAction,
+};
 pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents, KeyKind, KeyMoves, KeyName, TabTest};
 pub use hud_input::{CursorMovie, Hud, HudCall, HudView, MenuChange, MenuClose};
 pub use lobby::{Lobby, MuteChoice, Muted, NotConnected};
@@ -261,6 +264,7 @@ mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
 pub mod weapon_stats;
+pub mod battery_box;
 pub mod departed;
 pub mod second_sight;
 pub mod recoil;
@@ -281,6 +285,11 @@ pub mod shot_sound;
 pub mod technical_return_to_sender;
 pub mod technical_dead_man;
 pub mod mission_rule;
+pub mod mission_traps;
+pub mod nobodys_trap;
+pub mod calm_clips;
+pub mod calm_hold;
+pub mod calm_walk;
 pub mod offscreen_sounds;
 pub mod technical_smoke;
 pub mod keeper;

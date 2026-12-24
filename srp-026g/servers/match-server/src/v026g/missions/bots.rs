@@ -1,0 +1,432 @@
+//! What the server's bots are told of a mission whose people they play: whose knowledge each of them shares, who is a foe of
+//! whom, and what each does while nothing is wrong.
+
+use std::collections::BTreeMap;
+
+use mapdata::Vec3;
+use mission::cast::Cast;
+use mission::map::{Leg, Map, Post, PostPlace, Stop};
+use mission::shared::{Difficulty, Fight, Profile, Skill};
+use mission::words::{Bracket, Relation, SkillFrom};
+use mission::{Drawn, Mission, Name, Span};
+
+use super::cast::{Walker, on_patrol, pairs, posts_held};
+use super::entries::APART;
+use crate::v026g::bots;
+use crate::v026g::bots::side::{Part, Relations, Scope, Side, Treated};
+use crate::v026g::bots::tuning::{AlertTuning, LevelTimes};
+
+/// Whose knowledge the bot at each place of the match shares: his group's, as its people have one alarm and one set of orders. The
+/// players are one whole side. `sides`: of the match's places, the players' first and then the people's ([`Cast::men`]).
+pub(crate) fn scopes(cast: &Cast, sides: &[Side]) -> Vec<Scope> {
+    let men = cast.men();
+    let players = sides.len() - men.len();
+    let group = |man: usize| cast.groups.keys().position(|name| name == men[man].group).expect("a man's group is the cast's");
+    let part = |place: usize| match place.checked_sub(players) {
+        Some(man) => Part::Group(u8::try_from(group(man)).expect("a match has no more groups than places")),
+        None => Part::Whole,
+    };
+    sides.iter().enumerate().map(|(place, &side)| Scope::of(side, part(place))).collect()
+}
+
+/// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
+pub(crate) fn relations(cast: &Cast, sides: &[Side]) -> Relations {
+    let men = cast.men();
+    let (players, people) = sides.split_at(sides.len() - men.len());
+    let players = players.iter().map(|&side| (&cast.players, side));
+    let people = men.iter().zip(people).map(|(man, &side)| (&cast.groups[man.group].side, side));
+    let named: BTreeMap<&Name, Side> = players.chain(people).collect();
+    let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
+    let at_peace = pairs.filter(|[(one, _), (other, _)]| one < other && cast.relation(one, other) != Relation::Hostile);
+    Relations::with_peace_between(at_peace.map(|pair| pair.map(|(_, &side)| side)))
+}
+
+/// The times that the people of this match go by, at its level.
+pub(crate) fn times(mission: &Drawn) -> Result<LevelTimes, String> {
+    LevelTimes::of(&mission.shared.difficulties[mission.level()])
+}
+
+/// Whether a man can go by the times of this level.
+pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
+    AlertTuning::default().takes(&LevelTimes::of(level)?)
+}
+
+/// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard, how
+/// he holds his post, how well he fights at this match's level and how he turns while calm.
+pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
+    let level = mission.shared.difficulties[mission.level()].skill;
+    let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
+    let profile = profile(mission, man);
+    let (bracket, dialled) = skill(profile, level, friend);
+    senses_of(profile)
+        .expect("a mission that the server has taken")
+        .fighting_in(bracket, dialled)
+        .fighting_as(friend && profile.fight.spots, profile.fight.grenade_first)
+}
+
+/// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
+/// the server starts.
+pub(super) fn senses_of(profile: &Profile) -> Result<bots::Kind, String> {
+    bots::Kind::of(profile)?.turning_in(profile.calm.turn)
+}
+
+/// How a man of this profile keeps to those whom he follows. The error: as for [`senses_of`].
+pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
+    let usual = bots::Follow::default();
+    let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
+    let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
+    if near_m < far_m { Ok(bots::Follow { near_m, far_m }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+}
+
+/// How his enemies treat this man from the start.
+pub(crate) fn treated(mission: &Mission, man: usize) -> Treated {
+    let Fight { unnoticed, chosen_last, .. } = profile(mission, man).fight;
+    Treated { unnoticed, chosen_last }
+}
+
+/// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
+/// skill that his kind takes from its profile stays as it is, and a friend whose kind says none is a middle man who stays so too.
+/// Anybody else fights in the level's bracket, one above it if his kind is high and one below it if low.
+fn skill(profile: &Profile, level: Bracket, friend: bool) -> (Bracket, bool) {
+    match profile.skill {
+        Some(Skill { bracket, from: Some(SkillFrom::Profile) }) => (bracket, false),
+        None if friend => (Bracket::Mid, false),
+        said => {
+            let step = said.map_or(1, |said| rank(said.bracket));
+            (bracket_of((rank(level) + step).saturating_sub(1)), true)
+        }
+    }
+}
+
+fn rank(bracket: Bracket) -> u8 {
+    match bracket {
+        Bracket::Low => 0,
+        Bracket::Mid => 1,
+        Bracket::High => 2,
+    }
+}
+
+fn bracket_of(rank: u8) -> Bracket {
+    match rank {
+        0 => Bracket::Low,
+        1 => Bracket::Mid,
+        _ => Bracket::High,
+    }
+}
+
+fn profile(mission: &Mission, man: usize) -> &Profile {
+    &mission.shared.profiles[&mission.cast.men()[man].person.profile]
+}
+
+/// How this man keeps to those whom he follows, as his profile says it.
+pub(crate) fn follow(mission: &Mission, man: usize) -> bots::Follow {
+    follow_of(profile(mission, man)).expect("a mission that the server has taken")
+}
+
+/// What the life of his group has for this man while nothing is wrong: he walks with his patrol, or holds his post at the group's site,
+/// which may be a round. None: it has no place for him. `places`: of the mission's people in the match; `is_free`: the story has given this
+/// man no order.
+pub(crate) fn duty(mission: &Mission, places: &[usize], is_free: impl Fn(usize) -> bool, man: usize) -> Option<bots::Duty> {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    if let Some(Walker { patrol, behind }) = on_patrol(mission, is_free)[man] {
+        let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
+        let behind = behind.map(|first| bots::Behind { first: places[first], gap });
+        return Some(bots::Duty::Round(round(map, &patrol.route, behind, calm_stop)));
+    }
+    at_post(mission, posts_held(mission)[man]?, man)
+}
+
+/// What this man does at the post that he holds. None: its holder has no body.
+pub(crate) fn at_post(mission: &Mission, post: &Post, man: usize) -> Option<bots::Duty> {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    match &post.place {
+        PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None, calm_stop))),
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point) })),
+        PostPlace::Inside => None,
+    }
+}
+
+/// What the second man of a post does: he goes its round behind the first, who is at the match's place `first`, or stands at the `spot`
+/// beside the post's point and looks at what the first sees. None: as for [`at_post`].
+pub(crate) fn beside_post(mission: &Mission, post: &Post, man: usize, first: usize, spot: impl FnOnce(Vec3) -> Vec3) -> Option<bots::Duty> {
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
+    match &post.place {
+        PostPlace::Route(route) => {
+            let behind = bots::Behind { first, gap: Span { low: APART, high: APART } };
+            Some(bots::Duty::Round(round(map, route, Some(behind), calm_stop)))
+        }
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point) })),
+        PostPlace::Inside => None,
+    }
+}
+
+/// What a man at this post, which is at `point`, looks at by turns.
+fn sees_from(map: &Map, post: &Post, point: &Name) -> Vec<Vec3> {
+    let looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();
+    if looks.is_empty() { ahead(map, point).into_iter().collect() } else { looks }
+}
+
+/// The mates with whom this man walks or sits meanwhile. `places`, `is_free`: as for [`duty`].
+pub(crate) fn beside(mission: &Mission, places: &[usize], is_free: impl Fn(usize) -> bool, man: usize) -> Vec<usize> {
+    let mate = |[one, other]: [usize; 2]| match man {
+        man if man == one => Some(places[other]),
+        man if man == other => Some(places[one]),
+        _ => None,
+    };
+    pairs(mission, is_free).into_iter().filter_map(mate).collect()
+}
+
+/// Where a point is.
+pub(crate) fn at(map: &Map, point: &Name) -> Vec3 {
+    let position = map.points[point].position;
+    Vec3::new(position.x as f32, position.y as f32, position.z as f32)
+}
+
+/// What a man at this point has before him, if the map says which way the point looks.
+pub(crate) fn ahead(map: &Map, point: &Name) -> Option<Vec3> {
+    /// Far enough that a step aside at his post does not turn him, metres.
+    const AHEAD_M: f32 = 20.0;
+    let yaw = map.points[point].yaw?.0.to_radians() as f32;
+    let at = at(map, point);
+    Some(Vec3::new(at.x + yaw.sin() * AHEAD_M, at.y, at.z + yaw.cos() * AHEAD_M))
+}
+
+/// The walk of a route: where he stops, how long, and what he looks at there. At a stop that names no time he stays for `calm_stop`,
+/// the time of his kind, and walks through if it has none.
+fn round(map: &Map, route: &Name, behind: Option<bots::Behind>, calm_stop: Option<Span>) -> bots::Round {
+    let stop = |stop: &Stop| {
+        let looks = stop.look.iter().map(|point| at(map, point));
+        bots::Stop { at: at(map, &stop.at), wait: stop.wait.or(calm_stop), looks: looks.collect() }
+    };
+    let route = &map.routes[route];
+    let way = route.way.iter().map(|leg| match leg {
+        Leg::Stop(his) => bots::Leg::Stop(stop(his)),
+        Leg::Fork(ways) => bots::Leg::Fork(ways.values().map(|way| way.iter().map(stop).collect()).collect()),
+    });
+    bots::Round { way: way.collect(), order: route.round, behind }
+}
+
+/// What there is to see from a post: the things that he looks at by turns, or the one that he faces.
+fn looks(post: &Post) -> impl Iterator<Item = &Name> {
+    let faces = post.face.iter().filter(|_| post.look.is_empty());
+    post.look.iter().chain(faces)
+}
+
+#[cfg(test)]
+mod tests {
+    use mission::cast::Routine;
+    use mission::{Degrees, Metres};
+    use mission::map::Round;
+    use mission::words::OpensFire;
+    use mission::kept_mission;
+
+    use super::*;
+    use crate::v026g::bots::side::MatchShape;
+    use crate::v026g::missions::cast::tests::with_a_herd;
+
+    fn name(word: &str) -> Name {
+        Name::new(word).expect("a name")
+    }
+
+    /// Of a match of these people and two players.
+    fn sides(cast: &Cast) -> Vec<Side> {
+        let people = cast.men().into_iter().map(|man| mission_rule::Side::new(man.side).expect("a side").team());
+        let teams = [0, 0].into_iter().chain(people);
+        teams.map(|team| Side::of(MatchShape::Parties, 0, team).expect("a side")).collect()
+    }
+
+    #[test]
+    fn a_man_is_of_the_kind_that_his_profile_says() {
+        let mut mission = with_a_herd(1);
+        let men = mission.cast.men();
+        let man = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let profile = men[man].person.profile.clone();
+        let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
+        (his.sight, his.notice, his.starts_wary, his.calm.turn) = (Some(Metres(90.0)), Some(0.7), true, Some(1.5));
+        (his.fight.leave_post, his.fight.run_to_alarm) = (Some(Metres(6.0)), false);
+        // Only the players' friends spot for them.
+        (his.fight.spots, his.fight.grenade_first) = (true, true);
+        (his.fight.fire, his.fight.unnoticed, his.fight.chosen_last) = (Some(OpensFire::WithHumans), true, false);
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
+        assert_eq!(treated(&drawn, man), Treated { unnoticed: true, chosen_last: false });
+        let his = kind(&drawn, man);
+        assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
+        assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
+        assert_eq!((his.spots, his.grenade_first), (false, true));
+        assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
+    }
+
+    /// The herd and the idle are of one side and still two groups.
+    #[test]
+    fn a_man_shares_what_he_knows_with_his_group_alone() {
+        let mut cast = with_a_herd(2).cast;
+        let herd = cast.groups[&name("herd")].people.clone();
+        cast.groups.get_mut(&name("idle")).expect("a group").people = herd;
+        let scopes = scopes(&cast, &sides(&cast));
+        assert_eq!(scopes[..2], [Scope::whole(Side::party(0)); 2], "the players are one whole");
+        let men = cast.men();
+        assert_eq!(men.iter().filter(|man| man.side != 0).count(), 4);
+        for (one, his) in men.iter().zip(&scopes[2..]) {
+            assert_ne!(*his, scopes[0], "nobody is told what the players know");
+            for (other, theirs) in men.iter().zip(&scopes[2..]) {
+                assert_eq!(his == theirs, one.group == other.group, "{} and {}", one.group, other.group);
+            }
+        }
+    }
+
+    #[test]
+    fn two_sides_are_foes_unless_the_mission_says_otherwise() {
+        let mut cast = with_a_herd(1).cast;
+        let [locals, millers] = [0, 1].map(Side::party);
+        let are_foes = |cast: &Cast| relations(cast, &sides(cast)).foes(locals, millers);
+        for (relation, foes) in [(Relation::Hostile, true), (Relation::Neutral, false), (Relation::Allied, false)] {
+            cast.relations[0].relation = relation;
+            assert_eq!(are_foes(&cast), foes, "{relation:?}");
+        }
+        cast.relations.clear();
+        assert!(are_foes(&cast), "two of whom it says nothing");
+    }
+
+    /// The lodge has a door at the bridge, a fire at the log and a bed inside, and no post for a fourth. The fire's has nothing to
+    /// look at, and the log looks south.
+    #[test]
+    fn a_man_stands_at_his_post_if_his_group_has_one_for_him() {
+        let mission = with_a_herd(4);
+        let men = mission.cast.men();
+        let first = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let at = |point: &str| at(&mission.map, &name(point));
+        let posts = [0, 1, 2, 3].map(|man| duty(&mission, &[], |_| true, first + man));
+        let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks }));
+        let south = ahead(&mission.map, &name("log")).expect("the log's yaw");
+        assert_eq!(posts, [of("bridge", vec![at("room"), at("log")]), of("log", vec![south]), None, None]);
+    }
+
+    /// The second of the lodge has a post with nothing to look at.
+    #[test]
+    fn a_man_with_nothing_to_look_at_looks_the_way_his_point_does() {
+        let mut mission = with_a_herd(2);
+        let second = 1 + mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let log = at(&mission.map, &name("log"));
+        for (yaw, east, north) in [(0.0, 0.0, 1.0), (90.0, 1.0, 0.0), (180.0, 0.0, -1.0), (270.0, -1.0, 0.0)] {
+            mission.map.points.get_mut(&name("log")).expect("a log").yaw = Some(Degrees(yaw));
+            let Some(bots::Duty::Post(post)) = duty(&mission, &[], |_| true, second) else {
+                panic!("he has no post");
+            };
+            let [look] = post.looks[..] else {
+                panic!("he looks at {:?}", post.looks);
+            };
+            let far = look.distance_xz(log);
+            let off = Vec3::new(log.x + east * far, log.y, log.z + north * far).distance_xz(look);
+            assert!(far > 5.0 && off < 0.01, "{yaw}: {look:?} from {log:?}");
+        }
+    }
+
+    /// The villagers walk along the brook, there and back, but for the one whom the story brings.
+    #[test]
+    fn a_patrol_walks_its_route_each_man_behind_the_one_before_him() {
+        let mission = kept_mission();
+        let men = mission.cast.men();
+        let places: Vec<usize> = (2..2 + men.len()).collect();
+        let first = men.iter().position(|man| man.group.as_str() == "villagers").expect("villagers");
+        let round = |man: usize| match duty(&mission, &places, |_| true, man) {
+            Some(bots::Duty::Round(round)) => round,
+            other => panic!("the man {man} does {other:?}"),
+        };
+        assert_eq!(duty(&mission, &places, |_| true, first), None, "the baker");
+        let [before, after] = [first + 1, first + 2].map(round);
+        let gap = Span { low: 3.0, high: 6.0 };
+        assert_eq!((before.behind, after.behind), (None, Some(bots::Behind { first: places[first + 1], gap })));
+        let mates = [0, 1, 2].map(|man| beside(&mission, &places, |_| true, first + man));
+        assert_eq!(mates, [vec![], vec![places[first + 2]], vec![places[first + 1]]]);
+        let is_free = |man| man != first + 1;
+        let Some(bots::Duty::Round(alone)) = duty(&mission, &places, is_free, first + 2) else { panic!("he walks no more") };
+        assert_eq!(alone, bots::Round { behind: None, ..after.clone() }, "the first is ordered elsewhere");
+        assert!([1, 2].iter().all(|man| beside(&mission, &places, is_free, first + man).is_empty()));
+        assert_eq!((&before.way, before.order), (&after.way, Round::ThereAndBack));
+        let stop = |point: &str, looks: &[&str]| {
+            let at = |point: &str| at(&mission.map, &name(point));
+            let wait = Some(Span { low: 5.0, high: 12.0 });
+            bots::Leg::Stop(bots::Stop { at: at(point), wait, looks: looks.iter().map(|look| at(look)).collect() })
+        };
+        assert_eq!(before.way, [stop("bridge", &["room"]), stop("log", &[])]);
+    }
+
+    #[test]
+    fn a_man_fights_in_the_levels_bracket_moved_by_his_kind_and_a_skill_of_his_own_stays() {
+        let profile = |skill: Option<(Bracket, Option<SkillFrom>)>| {
+            let mut profile = kept_mission().shared.profiles.values().next().expect("a profile").clone();
+            profile.skill = skill.map(|(bracket, from)| Skill { bracket, from });
+            profile
+        };
+        let of = |kind, level, friend| skill(&profile(kind), level, friend);
+        let dialled = |bracket| Some((bracket, Some(SkillFrom::Dial)));
+        assert_eq!(of(dialled(Bracket::Mid), Bracket::Mid, false), (Bracket::Mid, true));
+        assert_eq!(of(dialled(Bracket::High), Bracket::Mid, false), (Bracket::High, true));
+        assert_eq!(of(dialled(Bracket::Low), Bracket::Mid, false), (Bracket::Low, true));
+        assert_eq!(of(dialled(Bracket::High), Bracket::High, false), (Bracket::High, true));
+        assert_eq!(of(dialled(Bracket::Low), Bracket::Low, false), (Bracket::Low, true));
+        assert_eq!(of(Some((Bracket::High, None)), Bracket::Low, false), (Bracket::Mid, true));
+        assert_eq!(of(None, Bracket::High, false), (Bracket::High, true));
+        assert_eq!(of(Some((Bracket::Low, Some(SkillFrom::Profile))), Bracket::High, false), (Bracket::Low, false));
+        assert_eq!(of(None, Bracket::High, true), (Bracket::Mid, false));
+    }
+
+    #[test]
+    fn a_stop_that_names_no_time_has_that_of_the_mans_kind() {
+        let mut mission = kept_mission();
+        let men = mission.cast.men();
+        let man = men.iter().position(|man| man.group.as_str() == "villagers").expect("villagers") + 1;
+        let his = men[man].person.profile.clone();
+        let Some(Routine::Patrol(patrol)) = mission.cast.groups[&name("villagers")].life.clone() else {
+            panic!("the villagers do not walk");
+        };
+        for leg in &mut mission.map.routes.get_mut(&patrol.route).expect("a route").way {
+            if let Leg::Stop(stop) = leg {
+                stop.wait = None;
+            }
+        }
+        let places: Vec<usize> = (0..mission.cast.men().len()).collect();
+        let waits = |mission: &Mission| {
+            let Some(bots::Duty::Round(round)) = duty(mission, &places, |_| true, man) else {
+                panic!("he walks");
+            };
+            let wait = |leg: &bots::Leg| match leg {
+                bots::Leg::Stop(stop) => stop.wait,
+                bots::Leg::Fork(_) => panic!("the route has no fork"),
+            };
+            round.way.iter().map(wait).collect::<Vec<_>>()
+        };
+        let time = Span { low: 2.0, high: 3.0 };
+        mission.shared.profiles.get_mut(&his).expect("his profile").calm.stop = None;
+        assert_eq!(waits(&mission), [None; 2]);
+        mission.shared.profiles.get_mut(&his).expect("his profile").calm.stop = Some(time);
+        assert_eq!(waits(&mission), [Some(time); 2]);
+    }
+
+    #[test]
+    fn a_post_can_be_a_round_with_a_fork() {
+        let mut mission = with_a_herd(1);
+        mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts[0].place = PostPlace::Route(name("loop"));
+        let man = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let Some(bots::Duty::Round(round)) = duty(&mission, &[], |_| true, man) else {
+            panic!("he stands");
+        };
+        let stops = |leg: &bots::Leg| match leg {
+            bots::Leg::Stop(_) => vec![1],
+            bots::Leg::Fork(ways) => ways.iter().map(Vec::len).collect(),
+        };
+        assert_eq!(round.way.iter().map(stops).collect::<Vec<_>>(), [vec![1], vec![2, 1], vec![1]]);
+        assert_eq!((round.order, round.behind), (Round::EitherWay, None));
+    }
+
+    #[test]
+    fn a_man_with_nothing_to_look_at_faces_what_his_post_faces() {
+        let mut door = kept_mission().map.sites[&name("lodge")].posts[0].clone();
+        assert_eq!(looks(&door).collect::<Vec<_>>(), [&name("room"), &name("log")]);
+        door.look.clear();
+        assert_eq!(looks(&door).collect::<Vec<_>>(), [&name("room")]);
+        door.face = None;
+        assert_eq!(looks(&door).count(), 0);
+    }
+}

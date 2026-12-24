@@ -51,7 +51,8 @@ given), LIKELY or GUESS.
 | [kosovo-decals.md](kosovo-decals.md) | The Flag of Kosovo and the Coat of arms of Kosovo decals (1894, 1895): from the official files, in 0.69d's styles; the pack |
 | [snufkin-decals.md](snufkin-decals.md) | The Snufkin and Snufkin sitting decals (1896, 1897): cut out of the 1990 anime, printed on cloth, not sold; the pack |
 | [number-decals.md](number-decals.md) | The number decals, Number 1 to Number 1000 (5001-6000): the owner's stencil digits, each given to the account of that id (the one-off grant script, srp at a later sign-up); the pack, its size and the client's limits |
-| [mission_panel.md](mission_panel.md) | What a mission tells a player on the match screen and in the world: the match server's lines, what the hud shows for each, Tab's page, the prompt at the crosshair, the goal's pin |
+| [calm_walk.md](calm_walk.md) | The calm walk as a state of the man: its six clips, the clip list that holds them, their steps and pace, what is not known |
+| [mission_panel.md](mission_panel.md) | What a mission tells a player on the match screen and in the world: the match server's lines, what the hud shows for each, Tab's page, the prompt at the crosshair, the goal's pin (exe patch 602) |
 | [match.md](match.md) | Match protocol: lockstep, handshake, message ids, snapshot and hash, time sync, input rules |
 | [mission_panel_link.md](mission_panel_link.md) | How a mission's lines reach the panel of a player's game and how its answers come back: 0xF6 and report kind 10, order, opening, a game that comes back |
 | [world_frame_check.md](world_frame_check.md) | A world no game could load (its frame against the game's fixed buffers): refused by the match server and by the game itself (exe patch 87), one shared crate (`world-frame`) |
@@ -62,7 +63,9 @@ given), LIKELY or GUESS.
 | [kd-balance.md](kd-balance.md) | The sides of a match by K/D at the match's equipment level (the owner, 2026-11-01): squads 1.3 times, a small noise, late joiners, what a match counts |
 | [matchmaking.md](matchmaking.md) | The player's level as the client computes it, the search screen, srp's queue rules (sides of 8, level range, match level, least-played map) |
 | [modes_maps.md](modes_maps.md) | Maps, game modes, map ids, rule classes, match settings now in data |
+| [missions.md](missions.md) | Missions against bots, from an author's file to a match: the thirteen steps, each with its home and the page that says more |
 | [mission_maps.md](mission_maps.md) | The missions' maps: Rudnya's own project (map 800), what differs from Batteries', its config, how it is made and built |
+| [test_room.md](test_room.md) | The test room (`SRP_TEST_ROOM`, cargo feature `client-test`): a local server's room that makes, fills and starts itself, so games play match after match with nobody at the keyboard |
 | [data.md](data.md) | `resources.db`: items, skills, drops, quests, item configs |
 | [client_patch.md](client_patch.md) | Porting the srp client patch, the function map |
 | [memory-report.md](memory-report.md) | Memory reports (exe patch 126): what each game tells the match server of its arenas, address space and video budget, when (the first world, the match's end), the generic client-report channel, `release/moderate memory`, the edge cases |

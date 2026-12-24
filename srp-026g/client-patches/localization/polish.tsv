@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Czarny Rynek
 st_srp_hud_blackout_intro	Blackout: przynoś baterie do urządzenia swojej drużyny. Interfejs i znaczniki trafień są ukryte dla większej immersji. Przytrzymaj Tab: amunicja, zdrowie, czat; po śmierci — wybór zestawu.
 st_srp_hud_blackout_start	Blackout\nPrzynoś baterie do urządzenia swojej drużyny.\nInterfejs i znaczniki trafień są ukryte. Przytrzymaj Tab, aby sprawdzić amunicję i zdrowie.
 st_srp_hud_border_faction	Osadnicy Skraju
-st_srp_hud_brief_pay	Zapłata
+st_srp_hud_brief_pay	Nagroda
 st_srp_hud_brief_pay_value	%1$s srebra na koniec
 st_srp_hud_brief_time	Czas
 st_srp_hud_brief_time_value	do %1$s min
@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Gdzie
 st_srp_hud_brief_who	Kto
 st_srp_hud_by_radio	przez radio
 st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
+st_srp_hud_enemy_alarm	podniósł alarm!
+st_srp_hud_enemy_calmed	uspokoił się
+st_srp_hud_enemy_grenade	rzucił granat!
+st_srp_hud_enemy_noticed	coś zauważył
+st_srp_hud_enemy_searching	szuka cię
 st_srp_hud_faction_wars_attack	Atak
 st_srp_hud_faction_wars_start	Wojny frakcji\nPrzynoś baterie do urządzenia swojej drużyny.\nRozpoznawaj sojuszników po mundurach. Nie mają znaczników.
 st_srp_hud_faction_wars_support	Wsparcie
@@ -4458,6 +4463,7 @@ st_srp_hud_freeze_win	Zwycięstwo
 st_srp_hud_friend_not_sent	Zaproszenie do znajomych nie zostało wysłane
 st_srp_hud_friend_sent	Zaproszenie do znajomych wysłane
 st_srp_hud_language	pl
+st_srp_hud_metres	m
 st_srp_hud_mute_hide	Ukryj czat
 st_srp_hud_mute_mask	Pokaż czat jako <muted>
 st_srp_hud_mute_not_sent	Nie wysłano

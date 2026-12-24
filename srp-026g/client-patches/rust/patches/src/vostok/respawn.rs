@@ -357,6 +357,20 @@ pub fn entered(ctx: &Context<'_>) -> Option<srp_validate::Place> {
     srp_validate::Place::new(unsafe { read(raw::site::respawn_entered::frame(ctx)?.place()) })
 }
 
+/// At `respawn.event`: whose player the hit of this step killed; none for another event.
+pub fn killed(ctx: &Context<'_>) -> Option<srp_validate::Place> {
+    /// on_event's number of a kill.
+    const KILL: u32 = 1;
+    // SAFETY: the handler's stack, its first argument the event's number and its second that event's
+    // data, which for a kill name the places.
+    let victim = unsafe {
+        let frame = raw::site::respawn_event::frame(ctx)?;
+        (read(frame.kind()) == KILL).then_some(())?;
+        read(frame.data()?.victim())
+    };
+    srp_validate::Place::new(victim)
+}
+
 /// A place's kits, and so the values of a kit choice.
 const KITS: usize = 3;
 /// A place's kit choices are fewer than this: its list's nodes come from a pool of 128.
