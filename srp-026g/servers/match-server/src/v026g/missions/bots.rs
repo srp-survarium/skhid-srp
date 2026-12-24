@@ -58,9 +58,13 @@ pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
-    bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
-        .fighting_in(bracket, dialled)
-        .turning_in(profile.calm.turn)
+    senses_of(profile).expect("a mission that the server has taken").fighting_in(bracket, dialled)
+}
+
+/// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
+/// the server starts.
+pub(super) fn senses_of(profile: &Profile) -> Result<bots::Kind, String> {
+    bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)?.turning_in(profile.calm.turn)
 }
 
 /// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
@@ -196,7 +200,7 @@ mod tests {
         let profile = men[man].person.profile.clone();
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
-        assert_eq!(kind(&mission, man), bots::Kind::said(Some(90.0), Some(0.7), true));
+        assert_eq!(Ok(kind(&mission, man)), bots::Kind::said(Some(90.0), Some(0.7), true));
     }
 
     /// The herd and the idle are of one side and still two groups.

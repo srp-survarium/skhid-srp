@@ -28,14 +28,16 @@ impl Kind {
     pub(crate) const ANY_MAN: Self =
         Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
 
-    /// As a mission's author says it, within the bounds that its checker holds. None: as for any man.
-    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Self {
-        Self {
-            ahead_m: sight_m.map(|metres| Metres::of(metres as f32)),
-            notice: notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
+    /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
+    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Result<Self, String> {
+        let ahead_m = sight_m.map(|metres| Metres::try_from(metres as f32)).transpose();
+        let notice = notice.map(|factor| Positive::try_from(factor as f32)).transpose();
+        Ok(Self {
+            ahead_m: ahead_m.map_err(|why| format!("how far he sees: {why}"))?,
+            notice: notice.map_err(|why| format!("notice: {why}"))?.unwrap_or(Self::ANY_MAN.notice),
             starts_wary,
             ..Self::ANY_MAN
-        }
+        })
     }
 
     /// He fights in `bracket`; `dialled`: the mission's dial moves him inside it.
@@ -49,10 +51,11 @@ impl Kind {
         self
     }
 
-    /// A turn takes him `seconds` while he is calm.
-    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Self {
-        self.calm_turn_s = seconds.map(|seconds| Positive::of(seconds as f32));
-        self
+    /// A turn takes him `seconds` while he is calm; an error as for [`Self::said`].
+    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Result<Self, String> {
+        let turn = seconds.map(|seconds| Positive::try_from(seconds as f32)).transpose();
+        self.calm_turn_s = turn.map_err(|why| format!("a calm turn: {why}"))?;
+        Ok(self)
     }
 }
 
