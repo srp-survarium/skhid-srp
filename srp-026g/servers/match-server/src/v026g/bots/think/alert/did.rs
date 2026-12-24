@@ -7,11 +7,13 @@ use super::super::super::alert::{Awareness, Call, LookPhase, News, Tell, Trouble
 use super::super::super::view::Place;
 
 /// A man did this, at the place `by` of the match. `caused_by`: whose doing it was, as far as that can be said.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Did {
     pub by: usize,
     pub what: Bark,
     pub caused_by: Option<usize>,
+    /// It is said to the players within so many metres of him alone. None: to all whom it concerns.
+    pub within_m: Option<f32>,
 }
 
 /// A bot's part.
@@ -34,7 +36,12 @@ impl Record {
     }
 
     pub(super) fn does(&mut self, by: Place, what: Bark) {
-        self.done.push(Did { by, what, caused_by: self.stirred_by });
+        self.done.push(Did { by, what, caused_by: self.stirred_by, within_m: None });
+    }
+
+    /// He says this to the players with whom he goes.
+    pub(super) fn says(&mut self, by: Place, what: Bark, within_m: Option<f32>) {
+        self.done.push(Did { by, what, caused_by: None, within_m });
     }
 
     /// He has gone from `was` to `is`, and called this out as he did.

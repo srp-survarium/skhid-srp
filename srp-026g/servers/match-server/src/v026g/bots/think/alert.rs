@@ -12,7 +12,7 @@ use mapdata::Vec3;
 use mission::words::Alert;
 
 use super::super::alert::{
-    Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+    Awareness, Bearing, Call, Errand, Event, Eyes, Gap, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -66,8 +66,19 @@ enum GoesBy {
     Himself,
     /// What he makes of what he senses, and what his group calls out.
     Alarm(Man),
-    /// The players' fight, in which he has his gun so, if he is of a kind that holds its fire until then.
-    Players(Gun),
+    /// The players' fight.
+    Players(Company),
+}
+
+/// What a man who goes with the players knows of their fight.
+#[derive(Clone, Debug)]
+struct Company {
+    /// What he does with his gun, if he is of a kind that holds its fire until they fight.
+    gun: Gun,
+    /// Where their enemies are who search or fight.
+    hunters: Vec<Vec3>,
+    /// What is known of the stops to which he wants to lead them past the others.
+    gaps: Vec<(Vec3, Gap)>,
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -155,19 +166,57 @@ impl BotState {
 
     /// He is a friend of the players from now on, who do not fight.
     pub(crate) fn goes_with_the_players(&mut self) {
-        self.goes_by = GoesBy::Players(Gun::Down);
+        self.goes_by = GoesBy::Players(Company { gun: Gun::Down, hunters: Vec::new(), gaps: Vec::new() });
+    }
+
+    pub(crate) fn is_with_the_players(&self) -> bool {
+        matches!(self.goes_by, GoesBy::Players(_))
     }
 
     /// He goes with the players and fires only in their fight.
     pub(crate) fn fires_with_the_players(&self) -> bool {
-        matches!(self.goes_by, GoesBy::Players(_)) && self.kind.fires_with_players
+        self.is_with_the_players() && self.kind.fires_with_players
     }
 
     /// The players fight, or do not, for a man who goes with them.
     pub(crate) fn players_fight(&mut self, fight: bool) {
-        if let GoesBy::Players(gun) = &mut self.goes_by {
-            *gun = if fight { Gun::Free } else { Gun::Down };
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.gun = if fight { Gun::Free } else { Gun::Down };
         }
+    }
+
+    /// The enemies who search or fight are at these places, for a man who goes with the players.
+    pub(crate) fn hunters_are_at(&mut self, places: &[Vec3]) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.hunters = places.to_vec();
+        }
+    }
+
+    /// Where the enemies are who search or fight, as a man knows it who goes with the players.
+    pub(crate) fn hunters(&self) -> &[Vec3] {
+        match &self.goes_by {
+            GoesBy::Players(company) => &company.hunters,
+            GoesBy::Himself | GoesBy::Alarm(_) => &[],
+        }
+    }
+
+    /// This is known now of the stops to which he wants to lead the players.
+    pub(crate) fn knows_the_gaps(&mut self, gaps: Vec<(Vec3, Gap)>) {
+        if let GoesBy::Players(company) = &mut self.goes_by {
+            company.gaps = gaps;
+        }
+    }
+
+    pub(crate) fn gaps(&self) -> &[(Vec3, Gap)] {
+        match &self.goes_by {
+            GoesBy::Players(company) => &company.gaps,
+            GoesBy::Himself | GoesBy::Alarm(_) => &[],
+        }
+    }
+
+    /// A man who goes with the players says this to them, or to those within so many metres of him alone.
+    pub(crate) fn says(&mut self, by: Place, what: mission::words::Bark, within_m: Option<f32>) {
+        self.record.says(by, what, within_m);
     }
 
     /// None for a bot that goes by no alarm.
@@ -190,7 +239,7 @@ impl BotState {
     pub(crate) fn gun(&self) -> Gun {
         match &self.goes_by {
             GoesBy::Alarm(man) => man.awareness().gun(),
-            GoesBy::Players(gun) if self.kind.fires_with_players => *gun,
+            GoesBy::Players(company) if self.kind.fires_with_players => company.gun,
             GoesBy::Himself | GoesBy::Players(_) => Gun::Free,
         }
     }
@@ -390,7 +439,7 @@ impl Watch {
 }
 
 /// How the bot sees while it neither searches nor fights; none if it does, or is no man of a group: then it senses as every bot does.
-pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
+pub(in super::super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
     let (man, watch) = bot.features.alert.man().zip(state.features.alert.as_ref())?;
     Eyes::of(man.level(), &bot.features.alert.kind, watch.numbers.notice, &tuning.eyes)
 }

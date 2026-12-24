@@ -268,7 +268,7 @@ impl Bots {
 
 /// What the plays read of `bot` at a commander pass (`me` its place now, `no_way` [`super::unreachable::NoWayMemory::no_ways_with_team`]): its running play and
 /// route as they stand. The play pass asks its candidates with it, and [fix-team 1] the job staffing a mate's spot.
-fn bot_facts<'a>(
+pub(super) fn bot_facts<'a>(
     bot: &'a Bot,
     me: &view::PlaceView,
     _tactics: &Tactics,
@@ -299,6 +299,8 @@ fn bot_facts<'a>(
         last_ran: &bot.playing.last_ran,
         duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
         errand: bot.features.alert.errand(),
+        hunters: bot.features.alert.hunters(),
+        gaps: bot.features.alert.gaps(),
         partner: bot.playing.partner,
         paired: bot.playing.paired,
         pantry: &bot.features.stock.pantry,

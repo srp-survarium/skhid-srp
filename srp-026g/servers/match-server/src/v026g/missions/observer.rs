@@ -15,7 +15,8 @@ use super::crowd::{Crowd, Somebody};
 use super::in_play::Scene;
 use super::run::World;
 use super::tell::{Around, Does};
-use super::watch::{Eye, Player, Press, Sight};
+use super::watch::{Eye, Player, Press, Sight, is_at};
+use super::word::Friend;
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
@@ -65,14 +66,16 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `done`: what the
-    /// bots who play them have done since the last look; what the dead have done is told no more.
+    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `friends`: the
+    /// same for those who go with the players. `done`: what the bots who play them have done since the last look; what the dead have
+    /// done is told no more.
     pub fn look<'m>(
         &mut self,
         mission: &'m Mission,
         at: Duration,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
+        friends: impl Fn(usize) -> Option<Friend>,
         done: &[Did],
     ) -> Look<'m> {
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
@@ -104,8 +107,12 @@ impl Observer {
         for presses in self.presses.values_mut() {
             presses.retain(|press| press.up.is_none());
         }
-        let characters = mission.cast.men().into_iter().enumerate();
-        let characters = characters.filter_map(|(man, someone)| {
+        let named = || mission.cast.men().into_iter().enumerate();
+        let friends = named().filter_map(|(man, someone)| {
+            let character = someone.character?;
+            Some((character.name.clone(), friends(man)?))
+        });
+        let characters = named().filter_map(|(man, someone)| {
             let name = someone.character?.name.clone();
             let is_there = men[man].presence == Presence::Alive;
             let place = self.places[man];
@@ -130,12 +137,14 @@ impl Observer {
                 what: did.what,
                 at: men[man].feet?,
                 caused_by: did.caused_by,
+                within: did.within_m.map(f64::from),
             })
         };
         Look {
             at,
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
+            friends: friends.collect(),
             living,
             crowd: Crowd {
                 mission,
@@ -170,6 +179,7 @@ pub struct Look<'m> {
     /// The players who live, by their places.
     living: BTreeMap<usize, Player>,
     characters: BTreeMap<Name, Character>,
+    friends: BTreeMap<Name, Friend>,
 }
 
 impl Look<'_> {
@@ -182,12 +192,19 @@ impl Look<'_> {
                 at: self.at,
                 players: self.living.clone(),
                 characters: characters.collect(),
+                friends: self.friends.clone(),
                 is_clear,
             },
             world: self,
             around: self,
             done: &self.done,
         }
+    }
+
+    /// Whether he lives, and a player's word holds him.
+    fn waits(&self, character: &Name) -> bool {
+        let friend = self.friends.get(character).filter(|_| self.characters.contains_key(character));
+        friend.is_some_and(Friend::waits)
     }
 
     fn health(&self, character: &Name) -> f64 {
@@ -206,6 +223,7 @@ impl World for Look<'_> {
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
             Reading::Health(character) => self.health(character),
+            Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
         }
@@ -234,6 +252,10 @@ impl World for Look<'_> {
                 let map = &self.crowd.mission.map;
                 let mut players = self.living.values();
                 players.any(|player| map.is_inside(area, player.feet))
+            }
+            Happening::Arrived { who, at } => {
+                let character = self.characters.get(who);
+                character.is_some_and(|character| is_at(&self.crowd.mission.map, at, character.feet))
             }
             // Nothing is played to its end yet, and what else happens does not last.
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) => false,

@@ -7,7 +7,8 @@ use mapdata::Vec3;
 use mission::cast::Cast;
 use mission::map::{Leg, Map, Post, PostPlace, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
-use mission::words::{Bracket, Relation, SkillFrom};
+use mission::story::Led;
+use mission::words::{Bracket, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span};
 
 use super::cast::{Walker, on_patrol, pairs, posts_held};
@@ -75,7 +76,7 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let usual = bots::Follow::default();
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    if near_m < far_m { Ok(bots::Follow { near_m, far_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
 }
 
 /// How his enemies treat this man from the start.
@@ -119,8 +120,28 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
 }
 
 /// How this man keeps to those whom he follows, as his profile says it.
-pub(crate) fn follow(mission: &Mission, man: usize) -> bots::Follow {
-    follow_of(profile(mission, man)).expect("a mission that the server has taken")
+pub(crate) fn follow(mission: &Mission, man: usize, told: bots::Told) -> bots::Follow {
+    let follow = follow_of(profile(mission, man)).expect("a mission that the server has taken");
+    bots::Follow { told, ..follow }
+}
+
+/// How this man goes the route before the players: by the order, and by his profile where the order says nothing.
+pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told: bots::Told) -> bots::Lead {
+    let usual = bots::Keeps::default();
+    let his = profile(mission, man).follow;
+    let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
+    let wait_beyond_m = metres(led.wait_beyond.or(his.wait_beyond), usual.wait_beyond_m);
+    bots::Lead {
+        way: way(&mission.map, route, None),
+        how: match led.how {
+            None => bots::How::Plain,
+            Some(How::Cover) => bots::How::Cover,
+            Some(How::Quiet) => bots::How::Quiet,
+        },
+        // Whom he would wait for he is not to leave behind either.
+        keeps: bots::Keeps { ahead_m: metres(his.ahead, usual.ahead_m).min(wait_beyond_m), wait_beyond_m },
+        told,
+    }
 }
 
 /// What the life of his group has for this man while nothing is wrong: he walks with his patrol, or holds his post at the group's site,
@@ -191,19 +212,23 @@ pub(crate) fn ahead(map: &Map, point: &Name) -> Option<Vec3> {
     Some(Vec3::new(at.x + yaw.sin() * AHEAD_M, at.y, at.z + yaw.cos() * AHEAD_M))
 }
 
-/// The walk of a route: where he stops, how long, and what he looks at there. At a stop that names no time he stays for `calm_stop`,
-/// the time of his kind, and walks through if it has none.
+/// The calm walk of a route. `calm_stop`: how long a man of his kind stays at a stop that names no time.
 fn round(map: &Map, route: &Name, behind: Option<bots::Behind>, calm_stop: Option<Span>) -> bots::Round {
+    bots::Round { way: way(map, route, calm_stop), order: map.routes[route].round, behind }
+}
+
+/// Where a man stops on a route, how long, and what he looks at there. `usual_wait`: how long he stays where the route names no time; None:
+/// he goes on.
+fn way(map: &Map, route: &Name, usual_wait: Option<Span>) -> Vec<bots::Leg> {
     let stop = |stop: &Stop| {
         let looks = stop.look.iter().map(|point| at(map, point));
-        bots::Stop { at: at(map, &stop.at), wait: stop.wait.or(calm_stop), looks: looks.collect() }
+        bots::Stop { at: at(map, &stop.at), wait: stop.wait.or(usual_wait), looks: looks.collect() }
     };
-    let route = &map.routes[route];
-    let way = route.way.iter().map(|leg| match leg {
+    let legs = map.routes[route].way.iter().map(|leg| match leg {
         Leg::Stop(his) => bots::Leg::Stop(stop(his)),
         Leg::Fork(ways) => bots::Leg::Fork(ways.values().map(|way| way.iter().map(stop).collect()).collect()),
     });
-    bots::Round { way: way.collect(), order: route.round, behind }
+    legs.collect()
 }
 
 /// What there is to see from a post: the things that he looks at by turns, or the one that he faces.
@@ -255,6 +280,31 @@ mod tests {
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
         assert_eq!((his.spots, his.grenade_first), (false, true));
         assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
+    }
+
+    /// The order's word on how far the players may be behind comes before his profile's, and he goes on from no stop without them.
+    #[test]
+    fn a_man_leads_as_his_order_and_his_profile_say() {
+        let mut mission = kept_mission();
+        let man = mission.cast.men().iter().position(|man| man.character.is_some_and(|him| him.name.as_str() == "weaver")).expect("a weaver");
+        let profile = mission.cast.men()[man].person.profile.clone();
+        let mut lead_of = |wait_beyond, how, [ahead, his_wait_beyond]: [Option<f64>; 2]| {
+            let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
+            (his.follow.ahead, his.follow.wait_beyond) = (ahead.map(Metres), his_wait_beyond.map(Metres));
+            let led = Led { who: mission::Who::Humans, wait_beyond, how, listens: true };
+            lead(&mission, man, &name("ring"), &led, bots::Told::ToCome)
+        };
+        for (wait_beyond, his, keeps) in [
+            (None, [None, None], [15.0, 25.0]),
+            (None, [Some(20.0), Some(30.0)], [20.0, 30.0]),
+            (Some(Metres(12.0)), [Some(20.0), Some(30.0)], [12.0, 12.0]),
+        ] {
+            let lead = lead_of(wait_beyond, None, his);
+            assert_eq!([lead.keeps.ahead_m, lead.keeps.wait_beyond_m], keeps);
+        }
+        let lead = lead_of(None, Some(How::Cover), [None, None]);
+        assert_eq!((lead.how, lead.way.len()), (bots::How::Cover, 2));
+        assert!(lead.way.iter().all(|leg| matches!(leg, bots::Leg::Stop(bots::Stop { wait: None, .. }))), "{:?}", lead.way);
     }
 
     /// The herd and the idle are of one side and still two groups.

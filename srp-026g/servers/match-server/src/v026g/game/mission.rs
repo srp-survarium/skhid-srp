@@ -4,10 +4,11 @@ mod commands;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
 use ::mission::story::Order;
+use ::mission::words::Bark;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
@@ -17,8 +18,10 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, named, settled};
 
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Duty, Post};
+use crate::v026g::bots::{Bots, Duty, Post, Told};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
+use crate::v026g::missions::watch::ToldAFriend;
+use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{APART, Bodies, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -32,7 +35,7 @@ pub(super) struct People {
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
     /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
-    orders: Vec<Option<Order>>,
+    orders: Vec<Orders>,
     /// Where each man has his post. None: he has had none yet, goes a round or goes with somebody.
     posts: Vec<Option<Vec3>>,
     /// Where the men belong whose groups stay on guard.
@@ -99,7 +102,7 @@ impl People {
             traps: laid_at_the_start(&mission).collect(),
             mission,
             bodies,
-            orders: vec![None; men],
+            orders: vec![Orders::default(); men],
             posts: vec![None; men],
             guards: Guards::default(),
             places: places.map(|(index, _)| index).collect(),
@@ -141,7 +144,7 @@ impl People {
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.bodies.send(man, &its_way, due) {
                 log::info!("The story brings the mission's man {man} at {due} ms: he waits for an entry");
-                self.orders[man] = order.cloned();
+                self.orders[man] = Orders::of_the_story(order);
                 is_anybody_sent = true;
             }
         }
@@ -215,9 +218,15 @@ impl People {
         (again, entries)
     }
 
+    /// How it stands at this time of the match with this man, who goes with the players. None: he does not.
+    pub(super) fn friend(&self, man: usize, time: u32) -> Option<Friend> {
+        let friend = self.orders[man].stand(Duration::from_millis(time.into()));
+        (friend != Friend::default()).then_some(friend)
+    }
+
     /// The story has given this man no order: he lives his own life.
     fn is_free(&self, man: usize) -> bool {
-        self.orders[man].is_none()
+        self.orders[man].order().is_none()
     }
 
     /// Whose duty can change with an order to these men: theirs, and that of every free man who does not live by himself. In a patrol the
@@ -232,10 +241,16 @@ impl People {
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
         let world = self.sight.map();
         let map = &self.mission.map;
-        let sent_to = match &self.orders[man] {
-            Some(Order::Follow(_)) => {
+        let told = if self.orders[man].waits() { Told::ToWait } else { Told::ToCome };
+        let sent_to = match self.orders[man].order() {
+            Some(Order::Follow { .. }) => {
                 self.posts[man] = None;
-                return Duty::Follow(bots::follow(&self.mission, man));
+                return Duty::Follow(bots::follow(&self.mission, man, told));
+            }
+            Some(Order::Walk { route, led }) => {
+                self.posts[man] = None;
+                let led = led.as_ref().unwrap_or_else(|| unreachable!("a mission with a walk that takes nobody is refused as the server starts"));
+                return Duty::Lead(bots::lead(&self.mission, man, route, led, told));
             }
             Some(Order::Stay(point)) => Some(point),
             None => self.bodies.goes_to(man),
@@ -252,7 +267,7 @@ impl People {
         });
         self.posts[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) => None,
         };
         duty
     }
@@ -406,11 +421,31 @@ impl Game {
             return;
         };
         for &man in men {
-            people.orders[man] = order.cloned();
+            people.orders[man] = Orders::of_the_story(order);
         }
         for man in people.whom_it_concerns(men) {
             if let Some(entry) = people.bodies.entry_of(man).cloned() {
                 self.has_a_duty(&mut people, man, &entry);
+            }
+        }
+        self.people = Some(people);
+    }
+
+    /// A player tells a friend to wait where he is, or to come along.
+    pub(super) fn tell_a_friend(&mut self, told: &ToldAFriend, now: Instant) {
+        let ToldAFriend { by, friend, word } = told;
+        let time = self.clock(now);
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        let man = people.mission.cast.man(friend);
+        let does_it = people.orders[man].hears(*word, *by, Duration::from_millis(time.into()));
+        if let Some(entry) = people.bodies.entry_of(man).filter(|_| does_it).cloned() {
+            log::info!("Match {:#x}: player {by} tells '{friend}': {word:?}", self.id);
+            self.has_a_duty(&mut people, man, &entry);
+            let answer = if *word == FriendWord::Wait { Bark::WaitsHere } else { Bark::ComesAlong };
+            if let Some(walkers) = self.walkers.as_mut() {
+                walkers.bots.says(people.places[man], answer);
             }
         }
         self.people = Some(people);

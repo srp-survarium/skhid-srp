@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use mission::words::{Alarm, Alert};
+use mapdata::Vec3;
+use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::Time;
 use super::super::side::Part;
@@ -15,6 +16,13 @@ impl Bots {
     /// What the men of the groups have done since the last call.
     pub(crate) fn take_done(&mut self) -> Vec<Did> {
         self.bots.iter_mut().flatten().flat_map(|bot| bot.features.alert.take_done()).collect()
+    }
+
+    /// The bot at `place`, a man who goes with the players, says this to them.
+    pub(crate) fn says(&mut self, place: Place, what: Bark) {
+        if let Some(bot) = self.bots.get_mut(place).and_then(Option::as_mut) {
+            bot.features.alert.says(place, what, None);
+        }
     }
 
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:
@@ -59,17 +67,18 @@ impl Bots {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
 
-    /// Whoever fires with the players uses his gun while they fight, and only at an enemy who searches or fights himself: he gives nobody
-    /// away who has not been noticed. A step of every poll.
+    /// Whoever goes with the players knows where their enemies are who search or fight. Whoever fires with them uses his gun while they
+    /// fight, and only at such an enemy: he gives nobody away who has not been noticed. A step of every poll.
     pub(in super::super) fn friends_join_the_fight(&mut self, view: &MatchView) {
-        let is_friend = |bot: &&Bot| bot.features.alert.fires_with_the_players();
+        let is_friend = |bot: &&Bot| bot.features.alert.is_with_the_players();
         let Some((side, scope)) = self.bots.iter().flatten().find(is_friend).map(|bot| (bot.side, bot.scope())) else {
             return;
         };
         let level_of = |place: Place| self.bots.get(place)?.as_ref()?.features.alert.level();
-        let foes: Vec<(Place, Alert)> = view.enemies_of(side).filter_map(|foe| Some((foe.place, level_of(foe.place)?))).collect();
-        let hunted = foes.iter().any(|&(_, level)| level >= Alert::Searching);
-        let unaware: Vec<Place> = foes.into_iter().filter(|&(_, level)| level < Alert::Searching).map(|(foe, _)| foe).collect();
+        let foes = view.enemies_of(side).filter_map(|foe| Some((foe, level_of(foe.place)?)));
+        let (hunt, unaware): (Vec<_>, Vec<_>) = foes.partition(|(_, level)| *level >= Alert::Searching);
+        let hunters: Vec<Vec3> = hunt.into_iter().map(|(foe, _)| foe.feet).collect();
+        let unaware: Vec<Place> = unaware.into_iter().map(|(foe, _)| foe.place).collect();
 
         let is_player = |place: Place| view.place(place).is_some_and(|one| one.side == side && one.part == Part::Whole);
         let fired = view.sounds.iter().filter(|sound| sound.kind == SoundKind::Shot && is_player(sound.from)).map(|sound| sound.time);
@@ -78,12 +87,15 @@ impl Bots {
         let hit = squad.filter_map(|one| self.life_hits.get(one.place)?.1.last().copied());
         let lasts = Duration::from_secs_f32(self.sides.tuning_of(scope).alert.squad_fights_s.get());
         let shots = fired.chain(thrown).chain(hit).map(Time::of_clock);
-        self.features.squad_fight.step(Time::of_clock(view.clock), shots, hunted, lasts);
+        self.features.squad_fight.step(Time::of_clock(view.clock), shots, !hunters.is_empty(), lasts);
 
         let fight = self.features.squad_fight.goes_on();
-        for bot in self.bots.iter_mut().flatten().filter(|bot| bot.features.alert.fires_with_the_players()) {
-            bot.features.alert.players_fight(fight);
-            bot.reflex.leaves_alone(unaware.clone());
+        for bot in self.bots.iter_mut().flatten() {
+            bot.features.alert.hunters_are_at(&hunters);
+            if bot.features.alert.fires_with_the_players() {
+                bot.features.alert.players_fight(fight);
+                bot.reflex.leaves_alone(unaware.clone());
+            }
         }
     }
 }
