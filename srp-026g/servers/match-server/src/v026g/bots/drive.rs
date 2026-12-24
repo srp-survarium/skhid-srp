@@ -139,7 +139,7 @@ pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, s
     let DriveTick { me, tactics, tuning, time } = tick;
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_state().is_some_and(|(at, until)| at <= time && time < until);
-    bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying().is_some(), reloading);
+    bot.effort.stamina.tick(time, bot.keying.sent_keys, !me.carried.sprints(), reloading);
     bot.motor.bar.gauge = Some(bot.effort.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
     bot.motor.route_jump.carrying = bot.jumping.carry.holds(time);
@@ -303,8 +303,8 @@ fn drive_tick_inner(
 /// are the batteries' alone.
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<plays::UseOn> {
     use plays::collect::{RayMeets, take_counts};
-    // A carrier takes no battery (`can_use` 0x300710 refuses it): no test.
-    if me.carrying().is_some() {
+    // Full hands take nothing more (`can_use` 0x300710 refuses a battery to a carrier of one): no test.
+    if me.carried.hands_full() {
         return None;
     }
     let key_down = bot.keying.sent_keys & key::USE != 0;
@@ -394,10 +394,10 @@ fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_h
 struct Gates;
 
 impl Gates {
-    /// Whether the reflex may fire. A carrier never does (a new fire press drops the battery), unless the
+    /// Whether the reflex may fire. Full hands never do (a new fire press drops the battery), unless the
     /// play let go of it (`Intent::let_go`): the view shows it carried up to 2 s late.
-    fn may_fire(intent: &Intent, carrying: bool) -> bool {
-        intent.fire && (!carrying || intent.let_go)
+    fn may_fire(intent: &Intent, hands_full: bool) -> bool {
+        intent.fire && (!hands_full || intent.let_go)
     }
 
     /// Whether a bot with `goal` (None: nothing to walk to) looks for the way out of a zone it stands in:

@@ -2,6 +2,7 @@ use super::lip::LipAsk;
 use super::lip_keys::guard_keys;
 use super::route_rules::OFF_SPIN_AGE_MS;
 use super::*;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::side_states::SideState;
 
@@ -9,8 +10,8 @@ use crate::v026g::bots::side_states::SideState;
 #[test]
 fn a_carrier_never_asks_for_a_sprint() {
     let keys = key::FORWARD | key::SPRINT | key::JUMP;
-    assert_eq!(carrier_keys(keys, true), key::FORWARD | key::JUMP);
-    assert_eq!(carrier_keys(keys, false), keys);
+    assert_eq!(carrier_keys(keys, Carried::Battery(0)), key::FORWARD | key::JUMP);
+    assert_eq!(carrier_keys(keys, Carried::Nothing), keys);
 }
 
 #[test]

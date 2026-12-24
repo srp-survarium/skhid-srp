@@ -687,7 +687,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
         return Next::Step(Step::Failed("no energy core at its stand"));
     };
     let me = cx.me.feet;
-    let carrying = cx.me.carrying().is_some();
+    let has_it = cx.me.carried.battery().is_some();
     let lying = match target {
         TargetRef::Battery(b) => cx.battery_lying(b),
         _ => None,
@@ -747,7 +747,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
         take.pressed = Some(presses.last);
     }
     if !out {
-        if carrying {
+        if has_it {
             leave(take, "carrying the battery", None);
         } else if lying.is_none() {
             leave(take, "the battery is gone", None);
@@ -811,10 +811,10 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
                 let f = forecast_out(cx, core, &way, 0, 0.0);
                 let what = format!("out ({why}); {}", loss_text(cx, take.start, take.plan.forecast.cost));
                 cx.lines.push(Kind::ZoneTake, None, line(cx, at, core, &what, entry, way_m, take.plan.gait, 0, &f));
-                return if carrying { Next::Bring } else { Next::Step(Step::Failed(why)) };
+                return if has_it { Next::Bring } else { Next::Step(Step::Failed(why)) };
             }
             let (_, to) = ahead(grid, &way, take.along, true);
-            let pace = if carrying { Pace::Walk } else { Pace::Run };
+            let pace = if cx.me.carried.sprints() { Pace::Run } else { Pace::Walk };
             Next::Step(Step::Continue(Intent::to(to, pace).within(0.3).straight().zone_ok()))
         }
         Phase::In => {

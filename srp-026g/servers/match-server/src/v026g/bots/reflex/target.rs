@@ -532,10 +532,10 @@ impl Reflex {
         }
         if hit {
             use hit_marks::Mark;
-            let carrying = me.carrying().is_some();
+            let hands_full = me.carried.hands_full();
             if shooters.is_empty() {
                 hit_marks::add(me.side, Mark::Unsensed);
-                if carrying {
+                if hands_full {
                     hit_marks::add(me.side, Mark::UnsensedCarrying);
                 }
             }

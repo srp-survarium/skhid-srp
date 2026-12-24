@@ -7821,9 +7821,9 @@ fn empty_reload_sent_defers_during_throw_smoke_carry_or_use_keys() {
     assert_eq!(r.keys_sent(1_000, 0), 0);
     assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
 
-    // Carrying objective defers empty reload.
+    // Full hands defer the empty reload.
     let mut r = prime_empty();
-    r.moment.carrying = true;
+    r.moment.hands_full = true;
     assert_eq!(r.keys_sent(1_000, 0), 0);
     assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
 

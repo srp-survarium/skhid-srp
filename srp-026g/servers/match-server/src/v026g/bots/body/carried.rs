@@ -13,11 +13,27 @@ pub(crate) enum Carried {
 }
 
 impl Carried {
-    /// The number of the battery in its hands.
+    /// The battery it has, by its number.
     pub(crate) fn battery(self) -> Option<usize> {
         match self {
             Self::Nothing => None,
             Self::Battery(number) => Some(number),
+        }
+    }
+
+    /// Whether what it carries fills its hands: it cannot fire, throw, raise its sights, use an item or take anything more.
+    pub(crate) fn hands_full(self) -> bool {
+        match self {
+            Self::Nothing => false,
+            Self::Battery(_) => true,
+        }
+    }
+
+    /// Whether the client lets it sprint with what it carries (`can_sprint` 0x2DBF40).
+    pub(crate) fn sprints(self) -> bool {
+        match self {
+            Self::Nothing => true,
+            Self::Battery(_) => false,
         }
     }
 }
@@ -26,5 +42,17 @@ impl Carried {
 impl From<Option<usize>> for Carried {
     fn from(battery: Option<usize>) -> Self {
         battery.map_or(Self::Nothing, Self::Battery)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_battery_fills_the_hands_and_takes_the_sprint() {
+        let answers = |carried: Carried| (carried.battery(), carried.hands_full(), carried.sprints());
+        assert_eq!(answers(Carried::Nothing), (None, false, true));
+        assert_eq!(answers(Carried::Battery(3)), (Some(3), true, false));
     }
 }

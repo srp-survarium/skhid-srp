@@ -732,7 +732,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let num = |number| cx.num(number);
-    if cx.me.carrying().is_some() {
+    if cx.me.carried.battery().is_some() {
         return Step::Done("took one; home with it");
     }
     if let Some((_, _, started)) = cx.bot.current

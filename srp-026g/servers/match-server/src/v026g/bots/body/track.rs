@@ -384,7 +384,7 @@ impl BodyTrack {
         // [register #24] The aimed class is the hands' aim state: never for a battery carrier (its hands put in 0,
         // 0x30130C), and not while a world showed the gun not aimed under AIM. AIM held refuses the sprint in
         // the client either way, so the sprint goes with it and nothing else reads AIM here.
-        if keys & key::AIM != 0 && (self.carried.battery().is_some() || self.own.aim_refused(tick.time)) {
+        if keys & key::AIM != 0 && (self.carried.hands_full() || self.own.aim_refused(tick.time)) {
             keys &= !(key::AIM | key::SPRINT);
         }
         if keys & key::SPRINT != 0 {
