@@ -2934,7 +2934,7 @@ mod tests {
     }
 
     /// srp's own state stands after the points: a mission's, its mode's rule, is read, a range's desk
-    /// before the tdm rule passed over. A mission has no score, whatever its statistics say.
+    /// before the tdm rule passed over.
     #[test]
     fn the_state_of_a_mission_or_a_range_is_no_respawn_points() {
         let points = |rules: &Rules| rules.respawn.as_ref().map(|respawn| respawn.points.len());
@@ -3427,6 +3427,18 @@ mod tests {
         // its points without statistics.
         let decoded = decode(TIME, &body, 2, RuleMode::Batteries, 10).unwrap();
         assert_eq!(decoded.standing(RuleMode::Batteries, &[0, 1]), None);
+    }
+
+    /// Whatever its statistics say: a mission's rule has its verdict, no score.
+    #[test]
+    fn a_mission_has_no_standing() {
+        let statistics = [&EMPTY_PLAYER[..], &EMPTY_PLAYER, &TAIL].concat();
+        let rules = [&TIMELIMIT[..], &RESPAWN, &mission_rule::State::EMPTY.encode(), &KD_AND_FLAGS].concat();
+        let body = body(&statistics, &rules);
+        let layout = BatteryRecords::Patch92;
+        let decoded = decode_as(TIME, &body, 2, RuleMode::Mission, 0, Kind::Mission, layout).unwrap();
+        assert_eq!(decoded.statistics.as_ref().unwrap().tail.team_points, [4, 7]);
+        assert_eq!(decoded.standing(RuleMode::Mission, &[0, 1]), None);
     }
 
     #[test]
