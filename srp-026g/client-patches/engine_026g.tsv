@@ -523,6 +523,7 @@ engine_weapon_remove_aimed_scope	0x244c50	ESI:weapon EDI:scene_reference	void en
 engine_set_model_visible	0x253e0	ESP+4:receiver ESP+8:model ESP+12:surface ESP+16:views	void engine_set_model_visible(struct scene_renderer *renderer, struct scene_model_ref *model, unsigned int surface, unsigned int views)	thunk	
 engine_lobby_character_on_player_ready	0x284f20	ECX:lobby_character ESP+4:result	void engine_lobby_character_on_player_ready(struct lobby_character *character, const struct queries_result *result)	thiscall	
 engine_managed_release	0x011450	ECX:holder	void engine_managed_release(void *holder)	thunk	
+engine_movement_clip_pair	0x335990	EAX:set ESP+4:pair ESP+8:aimed ESP+12:slot	void engine_movement_clip_pair(struct locomotion_clips *set, struct clip_pair *pair, unsigned int aimed, unsigned int slot)	thunk	
 engine_execute_children	0x10d450	EAX:parent EDI:pool	unsigned int engine_execute_children(struct task *parent, struct thread_pool *pool)	thunk	
 engine_event_wait	0x0ed210	EAX:event ESP+4:timeout	unsigned int engine_event_wait(struct wait_event *event, unsigned int timeout)	thunk	
 engine_wait_for_all_children	0x10d4e0	ESP+4:pool	void engine_wait_for_all_children(struct thread_pool *pool)	stdcall	
@@ -643,3 +644,5 @@ engine_trap_set_clear	0x306820	ECX:set	void engine_trap_set_clear(struct booby_t
 engine_trap_clear	0x3055b0	ECX:trap	void engine_trap_clear(struct booby_trap_core *trap)	thiscall	
 engine_trap_set_transform	0x3049c0	ESP+4:trap ESP+8:transform	void engine_trap_set_transform(struct booby_trap_core *trap, const float *transform)	stdcall	
 engine_trap_lie	0x306030	ECX:point EDI:normal ESI:output ESP+4:facing	float *engine_trap_lie(const float *point, const float *normal, float *output, const float *facing)	thunk	
+engine_register_clip_list	0x3388a0	EDI:set ESP+4:registry	void engine_register_clip_list(struct locomotion_clips *set, struct animations_registry *registry)	thunk
+engine_release_clip_list	0x011540	ECX:pointer	void engine_release_clip_list(struct locomotion_clips **pointer)	thunk

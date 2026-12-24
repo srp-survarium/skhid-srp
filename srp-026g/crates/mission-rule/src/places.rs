@@ -1,0 +1,34 @@
+//! Some of the match's places.
+
+use weapon_pickup::{PLACES, Place};
+
+/// A set of places, which may be empty.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Places(u32);
+
+impl Places {
+    pub(crate) const BYTES: usize = (PLACES as usize).div_ceil(8);
+
+    pub const fn contains(self, place: Place) -> bool {
+        self.0 >> place.get() & 1 == 1
+    }
+
+    /// A bit each, the first place's the lowest.
+    pub(crate) fn encode(self) -> [u8; Self::BYTES] {
+        let [low, middle, high, _] = self.0.to_le_bytes();
+        [low, middle, high]
+    }
+
+    /// None if a place is among them that no match has.
+    pub(crate) fn decode([low, middle, high]: [u8; Self::BYTES]) -> Option<Places> {
+        let bits = u32::from_le_bytes([low, middle, high, 0]);
+        (bits >> PLACES == 0).then_some(Places(bits))
+    }
+}
+
+impl FromIterator<Place> for Places {
+    fn from_iter<I: IntoIterator<Item = Place>>(places: I) -> Places {
+        let bits = places.into_iter().map(|place| 1 << place.get());
+        Places(bits.fold(0, |all, bit| all | bit))
+    }
+}

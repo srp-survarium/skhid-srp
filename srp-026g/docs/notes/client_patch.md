@@ -2070,6 +2070,7 @@ A 10v10 bot match of revision 47 stopped every game in it: the dump's thread ass
 - **LIKELY, not proven:** the close at on_match_ready's end runs inside the load's callback, right after the world is shown: the game's own abort unloads inside the same callback (0x1F8AFC), and set_game_project switches scenes there, so both kinds of step have a precedent there. The portal system set_game_project queried (0x1F8580) may arrive after the world is unloaded: on_portal_system_loaded (0x1F91D0) sets the world's +4D3Ch and the kept render and sound scenes, which unload does not release; never seen, as no match ends that soon after its load in the original.
 - **Not handled:** a close by the menu's leave_match while in the handshake (the lobby scene has no such menu item that I found; not checked) would tell the lobby `31` and leave the match link up. Not run in a game.
 - **What changes:** the end of a game whose match never played. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **Given up by a patch** (2026-12-24, patch 605): a patch that cannot set an open match up while its level loads gives it up (`give_up`), and it is closed at on_match_ready's end as by its player's leave (reason 2).
 - **Checked:** `check_unplayed_match_026g.py` (Unicorn 2.1.4) runs, in the original and the built exe, connect_to_match's span, on_match_disconnected to its `ret 4`, on_project_loaded from its abort test to the abort's unload or the callback, on_match_ready's epilogue to its `ret 4` and network_client::disconnect, on a made-up network client (discard_playing_order, on_finish_match, show_match_statistic, the link's calls and the log stubbed and written down), the patch's state carried between them: the handshake (reasons 0, 1, 2, 4, 5: `31` once), loaded (every reason: its own close, once), loading (every reason but 3, with and without a 0x85 00: nothing, the load on, the close at on_match_ready's end, once), a 0x85 00 alone while loading, no match open, a logoff, played states 1-3 (patch 119's path, then the guard), and a game back on a new connection kicked before its world. The original ends nothing in any state 0 case. The patch crate's `step` tests.
 
 ### 3.75 The resources helper and render arenas' defaults: 32 and 320 MiB (written 2026-11-09, README patch 124, the next release's revision) — PROVEN in the code, both option reads and registrations run with Unicorn in both exes; the sizes measured in a game as options; the built exe not run in a game
@@ -7114,7 +7115,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 
 ### 3.160 A mission's rule in the game (patch 600)
 
-PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`) and in a game: a Team Deathmatch's replay with the
+PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`, `check_mission_entry_026g.py`) and, but for the
+entries, in a game: a Team Deathmatch's replay with the
 options' entry and the commands put in, 61 worlds of which hold the rule of their tick. Not run with a match server.
 
 - **What it is.** The match server decides what happens in a mission and commands the games. What a game needs of it to
@@ -7122,8 +7124,8 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's
   step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
   check reads the state.
-- **Which match.** A mission's options carry its tables of points, characters and own traps in srp's block, one run of entries
-  that begins with `{14, 1, 1}` (`mission_rule::Tables`). They are read at the match's start and at a replay's
+- **Which match.** A mission's options carry its tables in srp's block, which of its places are bodies, its points, its
+  characters and its own traps, one run of entries that begins with the tag 14 (`mission_rule::Tables`). They are read at the match's start and at a replay's
   (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
   or with one that does not read, there is none, and every hook goes on as if it were not there.
 - **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
@@ -7148,12 +7150,34 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   (0x267B45..0x267B5C). So a mission plays on until the server ends it, as Artifact Hunt does past its 900 s.
 - **Who walks calmly** is a mark of a body's life: the server sets it and takes it back, a death ends it. This patch
   keeps it and answers for it (`mission_rule::calm`); what a calm man plays is `calm_walk.md`'s.
-- **What the server never sends** (data with no command, a command broken off, calm for a place that is no body,
-  another verdict) is the crate's to
-  refuse, alike in every game; this patch puts a line into the log, at most one a second.
-- **A body's life** begins in the same hook, after the tick's commands and before the tick reads any place's time. A
+- **What the server never sends** (data with no command, a command broken off, calm for a place that has had no life,
+  another verdict) is the crate's to refuse, alike in every game; this patch puts a line into the log, at most one a
+  second.
+- **Who comes into the match.** A place enters by a flag of an event in the core's list (`insert_impl` 0x2D1100), and
+  0x2D1EF0 plays it: the one caller is `process_events` (0x2D21A7), the one before that `tick_events`. Nothing else acts
+  on the server's message, and all that an entry does comes after that function's start: the kept masks of who was in
+  when (core+12280h), the core's mask (+18FD8h), the place's node in the tick lists (0x321740), the rules' slot +20h,
+  this patch's and others' hooks. So the patch asks there, and a body whose life has not come whole, or names a row or a
+  kit that is not there, does not come (`mission_rule::State::entry`). In the match with nobody there it would end each
+  game that loads the world: the player's load (0x2DB490) goes on to an animation tree that no spawn has made
+  (0x395690, 0x395C39, 0x39F360). A life is good for one entry, or a lost value would bring the last one in once more.
+- **When what was missing comes late.** An event stays in the list when it is played. A late value sets the time to go
+  back to (+18FC8h); `move` 0x2D2E40 loads the newest state before it and gives `tick_events` every event after that
+  state (0x27E870), the entry among them, which now finds the life whole. That goes as far back as the game keeps
+  states, 950 ms (patches 353, 354). A value later than that is played at a tick of the game's own: the place stays out,
+  and the server sets the world right, as after any relay that came too late.
+- **What the game's own code does not ask there.** `enter_match` 0x2D1470 drops an entry for a place that is in by the
+  kept masks, which know only what has been played. So two entries of one place can both be played: both came early, or
+  the first came true late. The second would link the place's node into the tick list again. And a place can be gone
+  from the world gone back to while its leave is in the list; 0x2D2040 would unlink a node that is in no list (its
+  number FFh). The patch passes over both, and takes a place that stays out from the kept masks of that time and later,
+  which a load of a state believes (0x2D277D..0x2D28F0).
+- **The server's side of it.** The last value of a life at a tick before the entry's: a tick's events are played before
+  its values. No leave before the entry can no longer change: a game in which the place has stayed out drops it
+  (0x2D1B9D), and a value that came after it would bring the body in for good.
+- **A body's life** begins in the respawn rule's tick, before the tick's commands and before it reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
-  a due place whose life the rule names, the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
+  a due body the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
   world if he is in it, then the spawn 0x316DA0, which sets the place's time to -1, so the tick that follows passes it.
   Of the point the spawn reads +8 (the feet), +14h (the yaw) and +20h (ms of protection) and nothing else, so it is
   given a point made from the match's table; the map's points and their clear tests have no say.
@@ -7162,10 +7186,89 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **No protection.** With 0 at +20h the spawn leaves the damage model's end of protection (+32Ch) as the kit's last life
   left it. A game that loaded a world since has it as made, -1. So "none" is given as -1 less now, which the spawn
   adds up to -1 (`RespawnTick::respawn`, which patch 31's switch in a round's countdown shares).
-- **A life that cannot be,** of a row or a kit that the match has not, begins as the game would have it; the log says so.
 - **The dead who are held.** A hit that kills tells every rule in its own step (hit_impl 0x2D9EF7 -> 0x2D1EA0 -> the
   rules' slot +1Ch); the respawn rule's handler 0x316AA0 then gives the victim a time, unless his team may not respawn.
   The patch notes the death at that handler's entry, whatever the team may do. At the next tick, before any place's
   time is read, each held place's time goes back to -1 (`RespawnTick::void`), so the game never brings a body back. An
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
+
+### 3.162 The clips of a calm man (patch 607)
+
+PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
+
+- **What it is.** Whoever walks calmly takes his body's clips from a list of their own,
+  `gameplay/srp/calm_walk.user_animations`, as the carrier of a battery takes his from the battery's. No item names it,
+  so nothing of the game loads it.
+- **How such a list loads.** It is a resource of a class of its own, 7Ah (`weapon_user_animations_container`), whose cook
+  (made at 0x2CEDE0) wants a path and nothing else: it reads the config `resources/<path>` (0x2CEEF0), asks for every clip that it names (0x2CEFF0) and
+  makes the list of them (0x2CF370). If the config or a single clip does not come, the query ends with an error and
+  there is no list. `user_animations` of a weapon (0x30AE17) and of a battery (0x2FA099) are asked for in the same way.
+- **When.** `pvp_match_core_cook::translate_query` (0x2CC270) asks for the scene, two settings, the mode's rules and a
+  player for each kit in one query. It counts them first (0x2CC385) and makes room for so many. The patch adds one to
+  the count, and one request after the last player's. The callback (0x2CBC60) reads each result by its place and never
+  looks at how many there are, so it does not notice. The match waits for the list as for its rules, in a live match, for
+  one who joins late and in a replay, for all of them make their world here.
+- **The numbers.** A world names a clip by its number in the match's registry. The callback has each rule register its
+  animations (its vtable +28h, 0x2CBE19), then each player, and numbers them all in one go, sorted by name (0x2EF280,
+  called at 0x2CBFD7). The patch registers the list between the two, with the function that weapons and batteries use
+  (0x3388A0). The match server counts the same pairs (`animation_registry.rs`).
+- **Whose list it is.** The callback looks at the class of its last request, not at the match that is on now: the options
+  of another match may have come since the world was asked for.
+- **A game without the list** would number every other clip as a match without it does and take one for another, and the
+  server could not tell, for it only knows how many there are. So the game names the file in its log, makes the world
+  without the list and gives the match up (`unplayed_match::give_up`, patch 120): it is back in the lobby once the level is
+  loaded, before it takes a world of the others. A recording has no match to give up: there the game stops.
+- **Kept** by a reference of the patch's own until the next world is made.
+
+### 3.163 How a calm man stands and walks (patch 606)
+
+PROVEN in the code at the addresses given; which of its effects were seen in a game is said at each.
+
+- **What it is.** A calm man of a mission (`mission_rule::calm`) stands and walks with the clips of the calm list
+  (`calm_clips::list`), his own weapon in his hands. The game takes a man's movement clips from the set of the weapon he
+  holds; a man with a battery takes them from the battery's. The calm list is a third such set, and the man's state, not
+  an item, chooses it.
+- **Where the clips are picked.** One function, `movement_clip_pair` 0x335990, reads a set by a slot (the way he goes)
+  and by whether his sights are up. The stand states ask it at 0x335A82, the run state at 0x335F46. Right after each, the
+  patch puts the calm list's pair in the picked one's place, made by the same function, and gives the picked one's
+  references back. Only for a man who stands or goes straight ahead with his sights down and does not fire.
+- **Which clip** is the crate `calm-walk`'s decision, from what his keys say and what his tree of clips plays. The tree
+  is part of the world, so a rollback and a late joiner have it, and the patch keeps nothing.
+- **What his tree plays.** Its animations are +10h, B0h each, +20h of them; one that ends says so by its next weight
+  event (+94h, bit 1). A clip given up while it was itself still fading in shows its own fade's end first, so two clips
+  can look alike for up to 0.3 s; the one that belongs to what he does is taken.
+- **Setting off and stopping by the step.** The clips of a time group share the piece they are in and how far they have
+  got (`walk_blend.md`), and every walking clip has two pieces, a step each. The start's second piece is the walk's, the
+  stop's first piece is the walk's. Three fields of the request make them join: the game begins its forward clips with
+  their second piece (0x336079), the start needs its first (+3Ch); a standing man's clip has no time group (+4Ch) and
+  does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
+- **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
+  which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
+  before a clip of a moment ends, and when the rule's word has changed. As patch 109 does, only on the 50 ms grid.
+- **What it leaves alone:** crouching (0x337750), the sprint (0x2DEFA0), jumps, every other way and the look up and down
+  (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
+
+### 3.161 A bullet at a falling battery (patch 604)
+
+PROVEN in the code and in the game's own physics under Unicorn; not run in a game.
+
+- **The fault, the stock game's.** `check_collision` casts a bullet's flight into the physics world. Bullet's broadphase
+  (`btDbvt::rayTestInternal` 0xB5CA0) hands on the bodies whose boxes the ray meets, and only those are asked
+  themselves. A battery's box is brought up to date by `victory_item_core::tick` alone (0x301140, its call of the
+  physics world's vtable +20h, `update_single_aabb` 0x750F0). That tick is in the step's list 6, the bullets' in list 5
+  (0x321D10): while a battery falls they meet the box of the tick before.
+- **Why games part.** The tree's own box is wider than the body's by what `btDbvt::update` (0xAA710) leaves for the next
+  moves, 5 cm on every side. A game that has just put the battery in, as a load does, has it without. No world tells
+  which. A bullet in those 5 cm hits the battery in one game and passes it in the other; the flight and the bullets'
+  dice differ from then on. The strip is at the lower edge as the fall begins and over the middle at its end (4 to
+  8.5 cm above it, of 11), for the box is the further behind the faster the battery falls.
+- **What was never at stake.** A lying battery is well inside its box, a carried one has no body, and no bullet meets a
+  grenade (group 818h, mask 8, against the ray's 10h).
+- **The patch.** At the entry of the bullets' tick, after the physics step has moved the bodies, 0x750F0 is called for
+  every battery in the world: the bodies of group 0A18h (`activate_physics` 0x301CB0) among those that are not static
+  (the Bullet world's array at +0CCh, which `addRigidBody` 0x9B6C0 fills; the one at +0F8h that the physics tick
+  itself walks holds the players' controllers). Both boxes, the wide and the narrow, then hold the whole battery, so
+  whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
+  changes nothing: no solver runs in between.
+- **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.

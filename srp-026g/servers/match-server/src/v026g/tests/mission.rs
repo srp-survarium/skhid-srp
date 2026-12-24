@@ -154,7 +154,9 @@ fn a_mission_plays_at_once() {
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
-    assert!(matches!(options.kind, Kind::Mission(_)), "{:?}", options.kind);
+    let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
+    let people = the_mission().cast.men().len();
+    assert_eq!(tables.bodies(), (2..).map_while(Place::new).take(people).collect());
     assert_eq!(options.start, static_info::Start::AtOnce);
     assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
     let world_in_play = |bench: &Bench| bench.game().observed().is_some_and(|(time, _)| time > 30_000);
@@ -478,6 +480,27 @@ fn a_man_whose_life_comes_too_late_is_given_one_new_life_and_comes_in_once() {
     let [lives, entries] = [lives, entries].map(BTreeSet::from_iter);
     assert_eq!((lives.len(), entries.len()), (2, 1), "lives at {lives:?}, entries at {entries:?}");
     assert!(lives.last() < entries.last(), "the new life is there before he is");
+    bench.assert_no_faults();
+}
+
+/// His entry comes to the only game and his life does not: nobody comes in there. The match's world shows it, and he is given
+/// a new life and a new entry.
+#[test]
+fn a_man_who_was_let_in_without_his_life_comes_again() {
+    let mut bench = patrol_bench(with_a_patrol(2), walking_map_of(missions_map()));
+    let second = 3;
+    let is_in = |bench: &Bench| bench.clients[0].sim.rule_at(bench.clock()).mask >> second & 1 == 1;
+    let_the_first_go_on(&mut bench);
+    show(&mut bench, 0, None);
+    bench.clients[0].lose = Some(Box::new(move |datagram| {
+        datagram.windows(3).any(|bytes| bytes[0] == id::PROFILE_INPUT_RELAY && bytes[2] == second)
+    }));
+    let was_told = |bench: &Bench| bench.clients[0].entered().contains(&second);
+    assert!(bench.until(10_000, was_told));
+    bench.run(500);
+    assert!(!is_in(&bench));
+    bench.clients[0].lose = None;
+    assert!(bench.until(10_000, is_in));
     bench.assert_no_faults();
 }
 

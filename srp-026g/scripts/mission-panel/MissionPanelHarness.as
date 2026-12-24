@@ -4,6 +4,7 @@ package
    import flash.events.*;
    import flash.net.URLLoader;
    import flash.geom.Point;
+   import flash.geom.Rectangle;
    import flash.net.URLRequest;
    import flash.system.*;
    import flash.text.TextField;
@@ -116,6 +117,9 @@ package
             case "chat":
                _hud.focus_chat(rest == "open");
                break;
+            case "type":
+               _hud.chat.text_inpput.text = rest;
+               break;
             case "turn":
                _hud.mission_talk_turn(int(rest));
                break;
@@ -222,6 +226,9 @@ package
             case "words": return words("MissionCaption",0);
             case "clock": return words("MissionClock",0);
             case "talk": return sheet();
+            case "talk-ground": return talkGround();
+            case "chat-place": return place(_hud.chat);
+            case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
             case "prompt": return _hud.contextInfo.visible && _hud.contextInfo.alpha > 0 ? _hud.contextInfo.contextText.text : "";
@@ -330,6 +337,28 @@ package
          }
          shown.sortOn("x",Array.NUMERIC);
          return shown.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" ");
+      }
+
+      // The soft shade under a talk is full from here on, inward from its sides and down from its upper edge.
+      private static const SHADE_SIDE:Number = 200;
+      private static const SHADE_TOP:Number = 40;
+
+      // Which ground the talk stands on, and whether every word of it is where that ground is dark.
+      private function talkGround() : String
+      {
+         var on:DisplayObjectContainer = part("MissionTalkSheet");
+         var shade:DisplayObject = on.getChildAt(0);
+         if(getQualifiedClassName(shade) != "survarium.mission::MissionShade") return "another ground";
+         var dark:Rectangle = shade.getBounds(on);
+         dark.left += SHADE_SIDE;
+         dark.right -= SHADE_SIDE;
+         dark.top += SHADE_TOP;
+         for(var i:int = 0; i < on.numChildren; i++)
+         {
+            var text:TextField = on.getChildAt(i) as TextField;
+            if(text != null && !dark.containsRect(text.getBounds(on))) return "\"" + text.text + "\" stands outside";
+         }
+         return "soft, under every word";
       }
 
       // Every text of the open talk from the top down, each line from the left.
