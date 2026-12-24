@@ -200,6 +200,19 @@ What registers, in order (the batch numbering above):
   twelve after it);
 - Arms Race's ladder guns past the kits', each a batch, as a game reaches them (patch 279).
 
+The registry has room for 2,048 pairs (its pool, 0x800, taken once). The server's count, with revision 114's game data
+and the calm men's set of 24 December 2026:
+
+| what a match brings | pairs |
+|---|---|
+| the calm men's set, beyond what the guns bring anyway | 6 |
+| 20 places, a gun each, the 20 that bring the most, and the calm men's set | 468 |
+| 34 of them and the set: 20 places, 14 with a second gun | 657 |
+| 40 of them and the set: 20 places, two guns each | 729 |
+| every weapon of the game data (93), the battery and the set | 1,121 |
+
+So no match comes near the end of the room, whatever its kits are.
+
 Patch 219's `animations.registry_entry` makes a pair whose first clip is the 0.21 movement pack's
 its body clip twice (#3883). Two configs that name one clip name one resource: a pair is its two
 clips' names.
