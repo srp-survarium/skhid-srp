@@ -351,7 +351,7 @@ fn patrol_bench(mission: Mission, maps: Arc<Maps>) -> Bench {
     patrol_bench_of(mission, setup, maps)
 }
 
-/// [`patrol_bench`] with this roster.
+/// [`patrol_bench`] with this roster; its first player is in.
 fn patrol_bench_of(mission: Mission, setup: MatchSetup, maps: Arc<Maps>) -> Bench {
     let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
     bench.join(0);
@@ -898,6 +898,43 @@ fn a_mission_is_over_as_soon_as_its_players_have_left() {
     bench.clients[0].leave();
     assert!(bench.until(1_000, |bench| bench.registry.match_count() == 0));
     assert_eq!(bench.results.try_recv().expect("over").end, MatchEnd::Deserted);
+}
+
+/// A player whose game is lost has his place kept, and the mission goes on without him: the story brings a man meanwhile.
+/// The game he comes back with has that man and every life as the other's has, and hears how the mission ends.
+#[test]
+fn a_player_comes_back_to_the_mission_as_it_is_by_then() {
+    let brings = Deed::Bring { who: Who::Character(name("baker")), at: Some(Arrival::Point(name("log"))) };
+    let mut mission = with_rules(the_mission(), vec![at_the_bridge(vec![Step::Deed(brings)])]);
+    mission.head.time_limit = Seconds(60.0);
+    let setup = roster(&mission, 2);
+    let mut bench = patrol_bench_of(mission, setup, walled_map_of(missions_map()));
+    bench.join(1);
+    assert!(bench.until(3_000, two_play));
+    let baker = 2;
+    assert_eq!(life(&bench, 0, baker), None);
+    bench.clients[1].drop_link();
+    bench.run(1_000);
+
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(5_000);
+    // Where he sees nobody come.
+    show(&mut bench, 0, Some([-21.0, 0.0, -20.0]));
+    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&baker)));
+    bench.restart(1);
+    bench.join(1);
+    assert!(bench.until(10_000, |bench| bench.clients[1].model.is_synced()), "{}", bench.stages());
+    run_with_lives(&mut bench, baker, 2_000);
+    for place in 0..3 + STANDING as u8 {
+        assert_eq!(life(&bench, 1, place), life(&bench, 0, place), "place {place}");
+        assert_eq!(life(&bench, 1, place).is_some(), place >= baker, "place {place}");
+    }
+
+    let lost = |bench: &Bench| {
+        [0, 1].map(|player: usize| bench.clients[player].sim.mission_at(bench.clock()).verdict()) == [Some(Verdict::Lost); 2]
+    };
+    assert!(bench.until(60_000, lost));
+    bench.assert_no_faults();
 }
 
 /// A mission is its squad's: nobody joins it, though its roster could grow and has free seats once a player left.
