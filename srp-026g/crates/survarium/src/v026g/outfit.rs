@@ -1,11 +1,14 @@
 //! A man of the server's who is no common bot: a mission's people. He carries what the bots of his role
 //! carry, and his clothes, his tier and his grenades can be his own.
 
+use calm_hold::Hold;
+use weapon_modules::DictId;
+
 use super::bot_skills::{self, BotSkillTier};
 use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
 use super::loadouts::{
-    self, category, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
+    self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
     BotPocketKit, BotRole, BotTier, Loadout, RusherKit, RusherKits,
 };
 use super::match_msgs::static_info::MatchProfile;
@@ -26,24 +29,12 @@ pub struct Outfit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnGun(&'static str);
 
-/// Why a name is no gun for a man's hands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoGun {
-    /// The game has none of this name for the first weapon's place.
-    Unknown,
-    /// A calm man has no pose for one ([`equipment`]).
-    Pistol,
-}
-
 impl OwnGun {
-    pub fn named(name: &str) -> Result<OwnGun, NoGun> {
+    /// None if the game has none of this name for the first weapon's place.
+    pub fn named(name: &str) -> Option<OwnGun> {
         let dictionary = Dictionary::shared();
         let item = dictionary.item_named(name).filter(|item| dictionary.fits(item.dict_id, WEAPON));
-        match item {
-            None => Err(NoGun::Unknown),
-            Some(item) if item.category == category::PISTOLS => Err(NoGun::Pistol),
-            Some(item) => Ok(OwnGun(&item.name)),
-        }
+        item.map(|item| OwnGun(&item.name))
     }
 }
 
@@ -105,11 +96,23 @@ impl Outfit {
 
     /// Whether his own gun takes the rounds of his kit, whatever tier the match has.
     pub fn can_load_its_gun(&self, rushers: RusherKits) -> bool {
-        let kits = BotTier::ALL.map(|tier| self.kit(equipment(self.tier.in_match_of(tier), rushers), None));
-        kits.iter().all(|kit| {
+        self.kits(rushers).iter().all(|kit| {
             let [gun, rounds] = [WEAPON, ROUNDS].map(|slot| kit.slot(slot));
             gun.zip(rounds).is_some_and(|(gun, rounds)| Dictionary::shared().compatible(gun.dict_id, rounds.dict_id))
         })
+    }
+
+    /// Which of the guns of his kits, whatever tier the match has, a calm man's hands have no place on
+    /// (docs/notes/calm_walk.md): his wrist would fold at one.
+    pub fn guns_without_a_hold(&self, rushers: RusherKits) -> impl Iterator<Item = &'static str> {
+        let guns = self.kits(rushers).into_iter().filter_map(|kit| kit.slot(WEAPON).map(|gun| gun.dict_id));
+        let without = guns.filter(|&gun| DictId::new(gun).and_then(Hold::of).is_none());
+        without.filter_map(|gun| Dictionary::shared().item(gun).map(|item| item.name.as_str()))
+    }
+
+    /// His kit in a match of each tier.
+    fn kits(&self, rushers: RusherKits) -> [Loadout; BotTier::ALL.len()] {
+        BotTier::ALL.map(|tier| self.kit(equipment(self.tier.in_match_of(tier), rushers), None))
     }
 
     fn kit(&self, equipment: BotEquipment, vest: Option<Vest>) -> Loadout {
@@ -160,9 +163,6 @@ fn give_grenades(items: &mut [BotKitItem]) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
-
-    use calm_hold::Hold;
-    use weapon_modules::DictId;
 
     use super::*;
     use crate::v026g::clothes::OwnPiece;
@@ -235,8 +235,7 @@ mod tests {
             assert!(!with_a_rifle(tier).can_load_its_gun(RusherKits::default()));
         }
         assert!(with_own(BotRole::Support, &[]).can_load_its_gun(RusherKits::default()), "his role's own");
-        assert_eq!([OwnGun::named("ak_74m_of_nobody"), OwnGun::named("edge_back_6")], [Err(NoGun::Unknown); 2]);
-        assert_eq!(OwnGun::named("pm"), Err(NoGun::Pistol));
+        assert_eq!([OwnGun::named("ak_74m_of_nobody"), OwnGun::named("edge_back_6")], [None; 2]);
     }
 
     /// The rushers of a match have the kit that the lobby is set to, and its rounds are what a gun must take.
@@ -299,22 +298,16 @@ mod tests {
         }
     }
 
-    /// Without one he holds the gun as for aiming, and his wrist folds while he carries it low.
     #[test]
-    fn a_calm_hold_is_made_for_every_gun_that_a_man_can_get() {
-        let of_matches = RusherKit::ALL.into_iter().filter(|kit| !kit.bench_only());
-        let guns = of_matches.map(RusherKits::both).flat_map(|rushers| {
-            roles_and_tiers().map(move |(role, tier)| {
-                let man = with_own(role, &[]).profile("Scar", 1, tier, rushers);
-                held(&man, GUN).expect("a man has a gun")
-            })
-        });
-        let hold = |gun: &str| {
-            let item = Dictionary::shared().item_named(gun)?;
-            Hold::of(DictId::new(item.dict_id)?)
-        };
-        let without: BTreeSet<_> = guns.filter(|gun| hold(gun).is_none()).collect();
+    fn a_calm_hold_is_made_for_every_gun_of_every_role() {
+        let of_matches = RusherKit::ALL.into_iter().filter(|kit| !kit.bench_only()).map(RusherKits::both);
+        let without: BTreeSet<_> = of_matches
+            .flat_map(|rushers| BotRole::ALL.map(|role| with_own(role, &[]).guns_without_a_hold(rushers)))
+            .flatten()
+            .collect();
         assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
+        let with_a_pistol = with_the_gun(BotRole::Support, "pm");
+        assert_eq!(with_a_pistol.guns_without_a_hold(RusherKits::default()).next(), Some("pm"));
     }
 
     #[test]
