@@ -434,10 +434,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     replaces bots"):
     - The create window's first choice ("Making one", above). With bots the modes and maps they
       play none of are greyed and out of the maps' count; without them they are as they were.
-    - With Player vs Bots enabled (`SRP_PVB`), bots play Batteries, Team Deathmatch and Blackout
-      on the eight original levels in each [supported weather](player_bots.md#shared-bot-maps)
-      with ready bot files. Blackout uses the same files as Batteries. Free for All, since
-      2026-12-22, on maps of its own (`ffa.md`, "With the server's bots").
+    - With Player vs Bots enabled (`SRP_PVB`), bots play what `session::v026g::pvb::BOT_PLAYS` lists, on
+      the maps with ready bot files ([player_bots.md](player_bots.md#shared-bot-maps)): Batteries, Timed
+      Batteries, Team Deathmatch, Blackout, Faction Wars and Research in each supported weather, Free for
+      All (`ffa.md`, "With the server's bots") and, by day alone, Artifact Hunt (`artefact_hunt.md`, "srp").
       The server filters the selected pool to eligible maps and refuses an empty result (code 8).
     - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
       facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
