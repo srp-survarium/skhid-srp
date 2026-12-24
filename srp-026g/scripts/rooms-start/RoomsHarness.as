@@ -974,7 +974,7 @@ package
             press();
             if(!win.visible)
                failures.push("match settings: a press opens no rooms window");
-            createForm("Player vs Bots, last room of " + last[0], last[2], null, 0, "2 / 2", null);
+            createForm("Player vs Bots, last room of " + last[0], last[2], 0, "2 / 2", null);
          }
          Info.isInSquad = true;
          Info.commander = false;
@@ -2008,37 +2008,37 @@ package
          if(!pressButton(HarnessText.DATA.english.st_srp_rooms_new))
             return;
          // With bots at the server's first size: ready to be made, no PIN needed.
-         createForm("create, as it opens", 8, "Up to 16 players can join, even mid-match.", 2, "1 / 1", null);
+         createForm("create, as it opens", 8, 2, "1 / 1", null);
          pressNamed("bots:6");
-         createForm("create, 6 vs 6", 6, "Up to 12 players can join, even mid-match.", 2, "1 / 1", null);
+         createForm("create, 6 vs 6", 6, 2, "1 / 1", null);
          typePin("12");
-         createForm("create, with bots, a short PIN", 6, null, 2, "1 / 1", "st_srp_rooms_pin_4_digits");
+         createForm("create, with bots, a short PIN", 6, 2, "1 / 1", "st_srp_rooms_pin_4_digits");
          typePin("1234");
-         createForm("create, with bots, a PIN", 6, null, 2, "1 / 1", null);
+         createForm("create, with bots, a PIN", 6, 2, "1 / 1", null);
          // Players alone: every mode and map, a PIN needed.
          pressNamed("bots:0");
-         createForm("create, no bots, a PIN", 0, "No rewards.", 0, "2 / 2", null);
+         createForm("create, no bots, a PIN", 0, 0, "2 / 2", null);
          typePin("");
-         createForm("create, no bots, no PIN", 0, null, 0, "2 / 2", "st_srp_rooms_need_pin");
+         createForm("create, no bots, no PIN", 0, 0, "2 / 2", "st_srp_rooms_need_pin");
          typePin("1234");
          // "Only" a mode: the maps it is not played on are greyed; the mode off again: none left.
          pressNamed("only:4");
-         createForm("create, only Team Deathmatch", 0, null, 1, "1 / 1", null);
+         createForm("create, only Team Deathmatch", 0, 1, "1 / 1", null);
          pressNamed("mode:4");
-         createForm("create, no mode", 0, null, 2, "0 / 0", "st_srp_rooms_need_mode");
+         createForm("create, no mode", 0, 2, "0 / 0", "st_srp_rooms_need_mode");
          pressNamed("modes:all");
-         createForm("create, every mode", 0, null, 0, "2 / 2", null);
+         createForm("create, every mode", 0, 0, "2 / 2", null);
          // The maps: one picture, a map's whole row, a weather's column, all of them.
          pressNamed("tile:1_1");
-         createForm("create, a picture out", 0, null, 0, "1 / 2", null);
+         createForm("create, a picture out", 0, 0, "1 / 2", null);
          pressNamed("map:2");
-         createForm("create, no map", 0, null, 0, "0 / 2", "st_srp_rooms_need_map");
+         createForm("create, no map", 0, 0, "0 / 2", "st_srp_rooms_need_map");
          pressNamed("weather:3");
-         createForm("create, the evenings", 0, null, 0, "1 / 2", null);
+         createForm("create, the evenings", 0, 0, "1 / 2", null);
          pressNamed("weather:3");
-         createForm("create, no evening", 0, null, 0, "0 / 2", "st_srp_rooms_need_map");
+         createForm("create, no evening", 0, 0, "0 / 2", "st_srp_rooms_need_map");
          pressNamed("maps:all");
-         createForm("create, every map", 0, null, 0, "2 / 2", null);
+         createForm("create, every map", 0, 0, "2 / 2", null);
          Object(win).show(false);
          if(stage.focus != null && win.contains(stage.focus))
             failures.push("hidden room still owns text focus");
@@ -2059,7 +2059,7 @@ package
       };
 
       // The rows the server writes itself (server_rows.tsv: a test of survarium holds the file to them), read by
-      // the window: the pool's sizes, which take newcomers and how many play a free-for-all; the last
+      // the window: the pool's sizes and how many play a free-for-all; the last
       // room's bots and version; why no match started, beside Create and in the room, whose cards and
       // members are read past the reason's numbers; whom a match in the list takes.
       private function checkServerRows() : void
@@ -2080,20 +2080,20 @@ package
          tell(["S1;F;0;8;1;0;30;;;0;0", "E;0;31"]);
          tell(["S1;L;0;0"]);
          pressButton(say.st_srp_rooms_new);
-         createForm("server's rows, no last room", 8, "Up to 16 players can join, even mid-match.", 1, "2 / 2", null);
+         createForm("server's rows, no last room", 8, 1, "2 / 2", null);
          var sizes:Array = named(win, /^bots:/).map(function(box:Sprite, ... rest):String { return box.name; });
          if(sizes.join() != "bots:0,bots:6,bots:8" || createText("10 players") == null)
             failures.push("server's rows: the pool's sizes read as " + sizes.join() + ", a free-for-all's 10 players " + (createText("10 players") != null));
          pressButton("Back");
          opened("form.bots");
-         createForm("server's rows, last room with bots", 6, "Up to 12 players can join, even mid-match.", 1, "1 / 2", null);
+         createForm("server's rows, last room with bots", 6, 1, "1 / 2", null);
          var version:Array = [];
          walk(named(win, /^versions:open$/)[0], [], version, 0);
          if(pinField().text != "0042" || version[0].text != Text.modeName(18))
             failures.push("server's rows, last room with bots: PIN " + pinField().text + ", version " + version[0].text);
          pressButton("Back");
          opened("form.players");
-         createForm("server's rows, last room of players alone", 0, null, 0, "2 / 2", "st_srp_rooms_need_pin");
+         createForm("server's rows, last room of players alone", 0, 0, "2 / 2", "st_srp_rooms_need_pin");
          pressButton("Back");
          // Nothing missing: a reason is said beside Create.
          opened("form.bots");
@@ -2190,9 +2190,9 @@ package
          tell(["S1;L;0;0"]);
          if(!pressButton(say.st_srp_rooms_new))
             return;
-         createForm("create, no pool yet", 0, null, 0, "0 / 0", "st_srp_pvb_checking");
+         createForm("create, no pool yet", 0, 0, "0 / 0", "st_srp_pvb_checking");
          tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
-         createForm("create, opened before the pool", 8, null, 0, "2 / 2", null);
+         createForm("create, opened before the pool", 8, 0, "2 / 2", null);
          if(!pressButton("Back"))
             return;
          for each(var step:Array in [["Create", say.st_srp_rooms_create, false, [room]], ["Play now", say.st_srp_rooms_play_now, false, [room, start]],
@@ -2392,16 +2392,16 @@ package
          tell([form, "E;0;3"]);
          if(!pressButton("Back") || !pressButton(HarnessText.DATA.english.st_srp_rooms_new))
             return;
-         createForm(what, bots, null, 0, "2 / 2", missing);
+         createForm(what, bots, 0, "2 / 2", missing);
          var field:TextField = pinField();
          if(field == null || field.text != pin)
             failures.push(what + ": PIN \"" + (field != null ? field.text : "no field") + "\", not \"" + pin + "\"");
       }
 
-      // The room window as drawn: the bots' size chosen (0: none), a part of the line under it,
-      // `greyed` lines (a mode, a map), the maps' count, and what the room still needs (a text's key,
-      // null for nothing: Create lit, Play now too with bots).
-      private function createForm(what:String, bots:int, about:String, greyed:int, maps:String, missing:String) : void
+      // The room window as drawn: the bots' size chosen (0: none), `greyed` lines (a mode, a map), the
+      // maps' count, and what the room still needs (a text's key, null for nothing: Create lit, Play
+      // now too with bots).
+      private function createForm(what:String, bots:int, greyed:int, maps:String, missing:String) : void
       {
          var texts:Array = [];
          var buttons:Array = [];
@@ -2415,14 +2415,11 @@ package
                chosen.push(box.name.substr(5));
          }
          var grey:int = 0;
-         var said:String = "";
          var counted:String = "";
          for each(var t:Object in texts)
          {
             if(t.parent.alpha < 1)
                grey++;
-            if(about != null && String(t.text).indexOf(about) >= 0)
-               said = t.text;
             if(String(t.text).indexOf("MAPS: ") == 0)
                counted = String(t.text).substr(6);
          }
@@ -2436,8 +2433,6 @@ package
          trace("ROOMS " + what + ": bots " + chosen.join() + ", maps " + counted + ", " + grey + " greyed, " + lit.join(", "));
          if(chosen.join() != String(bots))
             failures.push(what + ": bots " + chosen.join() + ", not " + bots);
-         if(about != null && said == "")
-            failures.push(what + ": no \"" + about + "\"");
          if(grey != greyed || counted != maps)
             failures.push(what + ": " + grey + " greyed lines, not " + greyed + "; maps " + counted + ", not " + maps);
          if(lit.join() != want.join())

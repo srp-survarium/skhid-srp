@@ -112,9 +112,7 @@ package survarium.rooms
         // window shows first (the pool's header, `S1;M`): `botSizes`, `botSize`.
         private var _botSizes:Array = [];
         private var _botSize:int = 0;
-        // Those of them whose match takes a newcomer while it is played, a bot leaving (the header
-        // too; none from an older server), and the players in all of a free-for-all with bots.
-        internal var _joinSizes:Array = [];
+        // The players in all of a free-for-all with bots (the header too; not from an older server).
         internal var _ffaPlayers:int = 10;
         // The create window's start (RoomsCreate.formOf): the player's last
         // room made by hand, or the defaults (`S1;F`), fitted by the server
@@ -965,7 +963,6 @@ package survarium.rooms
                         if (int(sizes[bs]) > 0)
                             _botSizes.push(int(sizes[bs]));
                     _botSize = int(head[5]);
-                    _joinSizes = head.length > 6 && head[6] != "" ? String(head[6]).split(".") : [];
                     if (head.length > 7 && head[7] != "")
                         _ffaPlayers = int(head[7]);
                 }

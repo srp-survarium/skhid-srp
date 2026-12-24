@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Size
 st_srp_reticle_size_action	Reticle size
 st_srp_reticle_switch	Switch sight while aiming ({SCOPE_NEXT})
 st_srp_reticle_title	Change reticle:
-st_srp_rooms_about_bots	Bot match rewards. Up to %1$s players can join between matches.
-st_srp_rooms_about_bots_join	Bot match rewards. Up to %1$s players can join, even mid-match.
-st_srp_rooms_about_people	No rewards. Up to 20 players, you set the teams.
 st_srp_rooms_all	All
 st_srp_rooms_all_rooms	All rooms
 st_srp_rooms_any	Any

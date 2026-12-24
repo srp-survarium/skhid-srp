@@ -129,8 +129,6 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   older movies, without changing the player's current room or queue.
   - **The window** (New room; since 2026-12-23, `RoomsCreate.as`), from top to bottom on the left:
     - **Bots**: No bots, or a team size the bots fill (the server's sizes, the pool's header).
-      One gold line says what the choice means: its rewards, how many players, and whether they
-      can join while a match is played (the sizes the header names; none from an older server).
     - **PIN**, its hint saying whether it is needed.
     - **Modes**: a box each, "Only" (its tip "Play only this mode", at the button's right) for one
       alone, All and None.

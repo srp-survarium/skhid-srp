@@ -270,22 +270,18 @@ package survarium.rooms
             for (var i:int = 0; i < sizes.length; i++)
                 labels.push(choice(MARGIN + i * (w + gap), 74, w, 32, botsName(sizes[i]), sizes[i] == _botSize, "bots:" + sizes[i], onBots));
             RoomsLook.fitAlike(labels, 11);
-            // What the choice means: its pay, its places, and when a friend can come.
-            RoomsLook.fitSize(look.text(look._content, _botSize == NO_BOTS ? win.say("st_srp_rooms_about_people")
-                : LocalizationData.format(win._joinSizes.indexOf(String(_botSize)) >= 0 ? "st_srp_rooms_about_bots_join"
-                    : "st_srp_rooms_about_bots", _botSize * 2), MARGIN - 2, 113, FORM_ROW_W + 10, 14, RoomsLook.GOLD), 11);
 
-            look.text(look._content, win.say("st_srp_rooms_pin").toUpperCase(), MARGIN - 2, 153, 60, 12, RoomsLook.DIM);
-            _makePin = look.input(look._content, MARGIN + 64, 149, _makePinText);
+            look.text(look._content, win.say("st_srp_rooms_pin").toUpperCase(), MARGIN - 2, 128, 60, 12, RoomsLook.DIM);
+            _makePin = look.input(look._content, MARGIN + 64, 124, _makePinText);
             _makePin.addEventListener(Event.CHANGE, onPinChange, false, 0, true);
             // With bots the PIN may stay empty.
-            RoomsLook.fitName(look.text(look._content, "", MARGIN + 146, 152, FORM_ROW_W - 146, 14, RoomsLook.GREY),
+            RoomsLook.fitName(look.text(look._content, "", MARGIN + 146, 127, FORM_ROW_W - 146, 14, RoomsLook.GREY),
                 win.say(_botSize == NO_BOTS ? "st_srp_rooms_pin_hint" : "st_srp_rooms_pin_hint_bots"), "");
 
-            caption("st_srp_rooms_modes", 198);
-            look.button(look._content, win.say("st_srp_rooms_all"), MARGIN + FORM_ROW_W - 174, 190, 84, onAllModes, true).name = "modes:all";
-            look.button(look._content, win.say("st_srp_rooms_nothing"), MARGIN + FORM_ROW_W - 84, 190, 84, onAllModes, false).name = "modes:none";
-            var y:Number = 230;
+            caption("st_srp_rooms_modes", 173);
+            look.button(look._content, win.say("st_srp_rooms_all"), MARGIN + FORM_ROW_W - 174, 165, 84, onAllModes, true).name = "modes:all";
+            look.button(look._content, win.say("st_srp_rooms_nothing"), MARGIN + FORM_ROW_W - 84, 165, 84, onAllModes, false).name = "modes:none";
+            var y:Number = 205;
             var versionsY:Number = 0;
             var offered:Array = poolModes();
             for (var m:int = 0; m < offered.length; m++)
