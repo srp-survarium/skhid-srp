@@ -4,16 +4,14 @@ package survarium.mission
    import flash.display.Shape;
    import flash.geom.Matrix;
 
-   // The dark ground of a talk and of Tab's page: the Tab list's own hatching, evenly dark, with soft
+   // The dark ground of Tab's page: the Tab list's own hatching, evenly dark, with soft
    // sides and a thin edge above and below. Its middle is at x 0, its upper edge at y 0.
    public class MissionGround extends Shape
    {
       private static const EDGE:BitmapData = new MissionGroundTop();
       private static const BODY:BitmapData = new MissionGroundBody();
 
-      public static const EDGE_HIGH:int = EDGE.height;
-      // The least width: the bitmaps'. A wider ground is wider by whole repeats of the hatching (16).
-      public static const NARROWEST:int = BODY.width;
+      private static const EDGE_HIGH:int = EDGE.height;
 
       public function MissionGround(wide:int, high:int)
       {
