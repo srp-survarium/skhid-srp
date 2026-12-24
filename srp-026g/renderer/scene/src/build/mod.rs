@@ -83,7 +83,7 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
     Some(match kind {
         Kind::AmbientLight { on: true } => Object::AmbientLight,
         Kind::AmbientVolume => Object::AmbientVolume,
-        Kind::Environment => Object::Environment,
+        Kind::Environment(_) => Object::Environment,
         Kind::EnvironmentProbe => Object::Probe,
         Kind::HumanNpc => Object::Person,
         Kind::Light => Object::Lamp,

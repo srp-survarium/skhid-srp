@@ -11,6 +11,7 @@ use crate::lamps::{Lamps, Placed};
 use crate::names::{Asked, SkinnedName, StillName};
 use crate::space::{Angles, Corners, Map, Milliseconds, Own, Placement, Point, Seconds};
 use crate::stations::{Station, Waiting};
+use crate::weather::{V011, Weather};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Project<'bytes> {
@@ -28,7 +29,17 @@ pub struct Project<'bytes> {
     pub lamps: Lamps<'bytes>,
     /// The corners the drawn map (the picture in the interface) covers; some maps have none.
     pub drawn_map: Option<Corners<Map>>,
+    pub look: Look,
     pub rules: Rules<'bytes>,
+}
+
+/// Whose programs draw a map's light, sky, fog and last picture. Our own patches brought those of older builds with the
+/// maps taken from them, and a project names them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Look {
+    V026g,
+    V011(V011),
+    V021d,
 }
 
 /// A place in [`Project::stills`].
@@ -111,7 +122,7 @@ pub enum Kind<'bytes> {
         on: bool,
     },
     Decal(Decal<'bytes>),
-    Environment,
+    Environment(Box<Weather<'bytes>>),
     EnvironmentProbe,
     Light,
     LpvOccluder,
@@ -406,9 +417,30 @@ impl<'bytes> Project<'bytes> {
                         return Err(Wrong::from(Fault::Missing).under(key));
                     }
                 },
+                look: Look::parse(fields)?,
                 rules,
             })
         })
+    }
+}
+
+impl Look {
+    fn parse(fields: &mut Fields<'_>) -> Parsed<Self> {
+        let v011 = fields.table_if_there("srp_renderer_v011w", V011::parse)?;
+        let v021 = fields.has("srp_renderer_v021d");
+        if v021 {
+            fields.always("srp_renderer_v021d", |flag| {
+                matches!(flag, Value::Flag(true))
+            })?;
+        }
+        match (v011, v021) {
+            (None, false) => Ok(Self::V026g),
+            (Some(v011), false) => Ok(Self::V011(v011)),
+            (None, true) => Ok(Self::V021d),
+            (Some(_), true) => {
+                Err(Wrong::from(Fault::Several("a map's look".into())).under("srp_renderer_v021d"))
+            }
+        }
     }
 }
 
@@ -428,8 +460,6 @@ pub const OURS: &[&str] = &[
     "srp_composition_v044a",
     "srp_lobby",
     "srp_range_desk",
-    "srp_renderer_v011w",
-    "srp_renderer_v021d",
     "srp_sound_environments",
 ];
 
@@ -549,7 +579,10 @@ impl<'bytes> Kind<'bytes> {
             "ambient_light" => Self::AmbientLight {
                 on: fields.flag("enabled")?,
             },
-            "environment" => Self::Environment,
+            "environment" => {
+                let weather = fields.table("properties", Weather::parse)?;
+                return Ok(Self::Environment(Box::new(weather)));
+            }
             "environment_probe" => {
                 fields.always("enabled", |flag| matches!(flag, Value::Flag(true)))?;
                 Self::EnvironmentProbe

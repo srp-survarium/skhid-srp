@@ -352,10 +352,11 @@ impl<'bytes> Fields<'bytes> {
     }
 
     pub(crate) fn four(&mut self, key: &str) -> Parsed<[f32; 4]> {
-        self.need(key, |value| match value {
-            Value::Four(four) => Ok(four),
-            other => Err(other.not("a quadruple").into()),
-        })
+        self.need(key, four)
+    }
+
+    pub(crate) fn four_if_there(&mut self, key: &str) -> Parsed<Option<[f32; 4]>> {
+        self.find(key, four)
     }
 
     pub(crate) fn text(&mut self, key: &str) -> Parsed<Text<'bytes>> {
@@ -513,6 +514,13 @@ fn three(value: Value<'_>) -> Parsed<[f32; 3]> {
     match value {
         Value::Three(three) => Ok(three),
         other => Err(other.not("a triple").into()),
+    }
+}
+
+fn four(value: Value<'_>) -> Parsed<[f32; 4]> {
+    match value {
+        Value::Four(four) => Ok(four),
+        other => Err(other.not("a quadruple").into()),
     }
 }
 
