@@ -38,7 +38,7 @@ pub(super) struct People {
     /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
     orders: Vec<Option<Order>>,
     /// Where each man has his post. None: he has had none yet, goes a round or goes with somebody.
-    posts: Vec<Option<Vec3>>,
+    stands_at: Vec<Option<Vec3>>,
     /// Who has which post of the mission's sites.
     holders: Posts,
     /// Where the men belong whose groups stay on guard.
@@ -110,7 +110,7 @@ impl People {
             mission,
             bodies,
             orders: vec![None; men],
-            posts: vec![None; men],
+            stands_at: vec![None; men],
             holders,
             guards: Guards::default(),
             places: places.map(|(index, _)| index).collect(),
@@ -131,7 +131,7 @@ impl People {
 
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
     pub(super) fn live_calm(&mut self, at: Duration, view: &MatchView, bots: &Bots, now: u32) -> Vec<CalmHappens> {
-        let Self { mission, bodies, calm, places, posts, holders, orders, guards, .. } = self;
+        let Self { mission, bodies, calm, places, stands_at, holders, orders, guards, .. } = self;
         let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
         let is_at_ease = |man: usize| places.get(man).and_then(|&place| bots.is_at_ease(place, now)).unwrap_or(true);
         let is_at_his_post = |man: usize| {
@@ -143,7 +143,7 @@ impl People {
                 // He was killed and his group does not know it: to them he sits where he sat.
                 Presence::Dead => true,
                 Presence::Alive => {
-                    let shown = view.places.get(place).zip(posts[man]).filter(|(shown, _)| shown.alive);
+                    let shown = view.places.get(place).zip(stands_at[man]).filter(|(shown, _)| shown.alive);
                     bodies.has_body(man) && shown.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
                 }
                 Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
@@ -269,7 +269,7 @@ impl People {
         let map = &self.mission.map;
         let sent_to = match &self.orders[man] {
             Some(Order::Follow(_)) => {
-                self.posts[man] = None;
+                self.stands_at[man] = None;
                 return Duty::Follow(bots::follow(&self.mission, man));
             }
             Some(Order::Stay(point)) => Some(point),
@@ -285,7 +285,7 @@ impl People {
             let looks = his_point.and_then(|point| bots::ahead(map, point));
             Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect() })
         });
-        self.posts[man] = match &duty {
+        self.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
             Duty::Round(_) | Duty::Follow(_) => None,
         };
@@ -296,7 +296,7 @@ impl People {
     fn free_spot(&self, world: Option<&World>, man: usize, at: Option<Vec3>, near: Vec3) -> Vec3 {
         let round = world.map(|world| spots::round(world, near));
         let mut spots = at.into_iter().chain(round.into_iter().flatten());
-        let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
+        let others = self.stands_at.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
         let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
         let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
         spots.find(is_free).unwrap_or(near)
@@ -329,7 +329,7 @@ impl People {
                 continue;
             };
             for &man in &moved {
-                self.posts[man] = None;
+                self.stands_at[man] = None;
             }
             // The second man of a post looks for a spot beside the first, who has his by then.
             changed.extend(moved.iter().map(|&man| (man, true)));
@@ -532,7 +532,7 @@ impl Game {
     /// For the tests: where this man has his post.
     #[cfg(test)]
     pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
-        self.people.as_ref()?.posts[man].map(position)
+        self.people.as_ref()?.stands_at[man].map(position)
     }
 
     fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {

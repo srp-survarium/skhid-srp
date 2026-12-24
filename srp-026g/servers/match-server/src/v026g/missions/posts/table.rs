@@ -41,7 +41,7 @@ enum Given {
     ToAnybody,
     /// Only to a group that stands on guard.
     ToGuards,
-    /// To nobody new: whoever is there stays, and with the last of them the post is closed.
+    /// Closed: no calm man moves to it or claims it any more, and with the last who is there it is gone.
     ToNobody,
 }
 
@@ -65,19 +65,22 @@ impl PostTable {
     }
 
     /// New places for these men, all at once, so that two can change places. Nobody else moves: a post whose holder is
-    /// not among them stays his, and whoever is sent to it stands beside him.
+    /// not among them stays his, and whoever is sent to it stands beside him. Whoever is sent to a post that is not open
+    /// stays where he is.
     pub fn take(&mut self, places: &[(usize, Stand)]) {
-        let is_moved = |man: usize| places.iter().any(|&(moved, _)| moved == man);
+        let (places, lost): (Vec<_>, Vec<_>) = places.iter().partition(|(_, stand)| self.0.contains_key(stand.post()));
+        for (man, stand) in lost {
+            log::error!("The mission's man {man} is sent to the post '{}', which is not open", stand.post());
+        }
+        let is_moved = |man: usize| places.iter().any(|&&(moved, _)| moved == man);
         let kept = self.0.iter().filter(|(_, held)| held.men.first().is_some_and(|&holder| !is_moved(holder)));
         let mut has_holder: BTreeSet<Name> = kept.map(|(post, _)| post.clone()).collect();
-        for &(man, _) in places {
+        for &&(man, _) in &places {
             self.lift(man);
         }
         for (man, stand) in places {
-            let Some(held) = self.0.get_mut(stand.post()) else {
-                log::error!("The mission's man {man} is sent to the post '{}', which is not open", stand.post());
-                continue;
-            };
+            // No post has gone since they were looked up: lifting a man removes none.
+            let Some(held) = self.0.get_mut(stand.post()) else { continue };
             match stand {
                 Stand::At(post) if has_holder.insert(post.clone()) => held.men.insert(0, *man),
                 Stand::At(_) | Stand::Beside(_) => held.men.push(*man),
@@ -86,7 +89,8 @@ impl PostTable {
         self.sweep();
     }
 
-    /// The post is given to nobody any more. Whoever is there stays until he is moved or goes.
+    /// No calm man moves to the post or claims it any more. Whoever is there stays until he is moved or goes, and
+    /// [`Self::take`] can still send men to it as long as somebody is.
     pub fn close(&mut self, post: &Name) {
         if let Some(held) = self.0.get_mut(post) {
             (held.given, held.claimant) = (Given::ToNobody, None);
@@ -248,6 +252,13 @@ mod tests {
         mill.take(&[(3, beside("door"))]);
         mill.take(&[(1, at("loft")), (4, at("door"))]);
         assert_eq!(told(&mill), ["door [4, 3]", "loft [1]", "weir [2]"]);
+    }
+
+    #[test]
+    fn who_is_sent_to_a_post_that_is_not_open_stays_where_he_is() {
+        let mut mill = mill();
+        mill.take(&[(1, at("roof")), (2, at("loft"))]);
+        assert_eq!(told(&mill), ["door [1]", "loft [2]", "weir []"]);
     }
 
     #[test]
