@@ -61,7 +61,7 @@ fn tactics_of(dir: &std::path::Path, project: &str) -> Option<tactics::Tactics> 
 /// What the bots' stands of an artefact are to them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ToTheBots {
-    /// The rule gives it to nobody from anywhere, as the bots' sight has the level: something is in the way there that is not in the game's.
+    /// The rule gives it to nobody from anywhere: the bots have the level wrong there, for a person took it.
     OutOfSight,
     /// There is none, though a man takes it from somewhere.
     NoStand,
@@ -79,8 +79,8 @@ const PERSONS_TAKES: [(&str, [f32; 3], ToTheBots); 3] = [
     ("level_02/day_8", [40.331, 13.135, 135.337], ToTheBots::InZones),
     // At the foot of a platform, from the platform's edge.
     ("level_08/day_8", [30.907, 32.109, 15.252], ToTheBots::NoStand),
-    // On open ground.
-    ("level_07/day_8", [-30.941, 21.471, 25.425], ToTheBots::OutOfSight),
+    // On open ground, under something that stops bullets and sight and not the use key's ray.
+    ("level_07/day_8", [-30.941, 21.471, 25.425], ToTheBots::Open),
 ];
 
 /// The test of [`grab::stands`] that says no to a man on a floor near the artefact, the first that does.
@@ -132,14 +132,14 @@ impl Man<'_> {
         /// `grab::AT_STAND_M`.
         const BEHIND_M: f32 = 0.3;
         let eye = super::super::view::still_eye(self.feet, self.crouch);
-        [0.0, BEHIND_M].map(|behind| grab::view_takes(self.rule, &self.tactics.world.sight, eye - forward * behind, forward, self.at))
+        [0.0, BEHIND_M].map(|behind| grab::view_takes(self.rule, &self.tactics.world.grid, eye - forward * behind, forward, self.at))
     }
 
     /// How far the level lets him see on his way to its middle, for the print.
     fn sees(&self) -> String {
         let (to, eye) = (self.to(), super::super::view::still_eye(self.feet, self.crouch));
         let far = to.length();
-        match self.tactics.world.sight.ray_cast(eye, to * (1.0 / far), far) {
+        match self.tactics.world.grid.walkers_level_along(eye, to * (1.0 / far), far) {
             Some(hit) => format!(" (sees {hit:.2} of {far:.2} m, to {:.2} m over it)", (eye + to * (hit / far)).y - self.at.y),
             None => format!(" (sees all of {far:.2} m)"),
         }
@@ -258,7 +258,7 @@ fn places_to_take_it_from(tactics: &tactics::Tactics, rule: &catch_battery_rule:
     let gives = |feet: Vec3, crouch: bool, part: Vec3| {
         let eye = super::super::view::still_eye(feet, crouch);
         let to = at + part - eye;
-        to.y.atan2(to.x.hypot(to.z)) > steepest && grab::view_takes(rule, sight, eye, to * (1.0 / to.length()), at)
+        to.y.atan2(to.x.hypot(to.z)) > steepest && grab::view_takes(rule, &tactics.world.grid, eye, to * (1.0 / to.length()), at)
     };
     let steps = (catch_battery_rule::REACH / STEP_M) as i32;
     let around = (-steps..=steps).flat_map(|x| (-steps..=steps).map(move |z| Vec3::new(x as f32 * STEP_M, 1.5, z as f32 * STEP_M)));

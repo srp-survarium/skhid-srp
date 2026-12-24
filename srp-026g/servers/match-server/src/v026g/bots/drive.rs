@@ -341,7 +341,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
             let takes = !key_down
                 && !pressed
                 && using
-                && plays::grab::view_takes_within(rule, &tactics.world.sight, eye, super::geom::view_dir(me.yaw, me.pitch), at, margin_m);
+                && plays::grab::view_takes_within(rule, &tactics.world.grid, eye, super::geom::view_dir(me.yaw, me.pitch), at, margin_m);
             takes.then(|| {
                 bot.keying.press |= key::USE;
                 on

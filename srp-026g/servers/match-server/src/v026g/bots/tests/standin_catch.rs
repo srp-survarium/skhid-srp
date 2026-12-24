@@ -4,7 +4,7 @@
 //! here are what the crate asks of the world (who lives where, the level the view meets) and what the bench counts.
 
 use catch_battery_rule::{Action, Artefact, Event, Params, Place as RulePlace, Play, Position, REACH, Rule, Tick, Time, View};
-use mapdata::{Vec3, World};
+use mapdata::{Vec3, WalkGrid};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::{LoneShown, Place};
@@ -53,12 +53,12 @@ fn position(at: Vec3) -> Position {
 }
 
 /// The ground under `feet`, where an artefact let go of there comes to lie, as the game has it (exe patch 78's ray,
-/// `HuntWorld::ground_under`): the first thing straight down from a little over them. A body at the edge of a platform hangs over it, and
-/// the artefact falls to the platform's foot.
-fn ground_under(world: &World, feet: Vec3) -> Vec3 {
+/// `HuntWorld::ground_under`): the first of the walkers' level straight down from a little over them. A body at the edge of a platform
+/// hangs over it, and the artefact falls to the platform's foot.
+fn ground_under(grid: &WalkGrid, feet: Vec3) -> Vec3 {
     const OVER_M: f32 = 0.23;
     let from = feet + Vec3::new(0.0, OVER_M, 0.0);
-    let down = world.sight.ray_cast(from, Vec3::new(0.0, -1.0, 0.0), 200.0);
+    let down = grid.walkers_level_along(from, Vec3::new(0.0, -1.0, 0.0), 200.0);
     down.map_or(feet, |down| from - Vec3::new(0.0, down, 0.0))
 }
 
@@ -184,7 +184,7 @@ impl Game {
             let carrier = rule.carrier();
             let at = |(place, body): (Place, &Body)| {
                 let fell = !body.alive && carrier == Some(place);
-                (if fell { ground_under(world, body.feet) } else { body.feet }, body.alive)
+                (if fell { ground_under(&world.grid, body.feet) } else { body.feet }, body.alive)
             };
             let bodies: Vec<(Vec3, bool)> = bodies.iter().enumerate().map(at).collect();
             rule.tick(&bodies, tick);
@@ -202,11 +202,11 @@ impl Game {
         };
         for (place, body) in self.bodies.iter().enumerate().filter(|(_, body)| body.alive) {
             if pressed[place] & key::DROP != 0 {
-                rule.drop_key(place, ground_under(&self.world, body.feet), tick);
+                rule.drop_key(place, ground_under(&self.world.grid, body.feet), tick);
             }
             if pressed[place] & key::USE != 0 {
                 let (eye, dir) = Self::use_ray(body);
-                rule.use_key(place, eye, dir, self.world.sight.ray_cast(eye, dir, REACH), tick);
+                rule.use_key(place, eye, dir, self.world.grid.walkers_level_along(eye, dir, REACH), tick);
             }
         }
     }
@@ -214,6 +214,12 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use mapdata::{RayTree, Triangle, World};
+
+    use super::super::super::body::tests::{floor, wall_x};
+    use super::super::super::tactics::tests::{field_with_level, solo_points};
     use super::*;
 
     /// One artefact on one of `places`, taken from within reach by a look at it; 20 s of it win.
@@ -287,38 +293,31 @@ mod tests {
     }
 
     /// It lies on the ground under its carrier, on his feet or in the air. At the edge of a platform one whose middle hangs over it lets it
-    /// fall to the platform's foot, one whose middle stands on it does not.
+    /// fall to the platform's foot, one whose middle stands on it does not. What only bullets meet is no ground.
     #[test]
     fn it_falls_to_the_ground_under_its_carrier() {
-        use super::super::super::body::tests::floor;
-        use super::super::super::tactics::tests::field_with_solids;
-        let world = field_with_solids(&floor(10.0, 5.0, 15.0, 10.0, 0.8), |_| {});
-        let falls_to = |x: f32, y: f32| ground_under(&world, Vec3::new(x, y, 7.0)).y;
+        let world = with_only_for_bullets(&floor(10.0, 5.0, 15.0, 10.0, 0.8), &floor(15.0, 5.0, 25.0, 10.0, 0.1));
+        let falls_to = |x: f32, y: f32| ground_under(&world.grid, Vec3::new(x, y, 7.0)).y;
         for (x, y, ground_m) in [(20.0, 0.0, 0.0), (20.0, 2.0, 0.0), (20.0, 9.0, 0.0), (14.9, 0.8, 0.8), (15.1, 0.8, 0.0)] {
             assert!((falls_to(x, y) - ground_m).abs() < 0.01, "from ({x}, {y}): {}", falls_to(x, y));
         }
     }
 
-    /// In the stand-in's own tick: a body that looks at the artefact takes it with the use key and keeps his gun, the world shows
-    /// everyone who has it, his death lets it fall where he stands, and the held time of the goal ends the match.
-    #[test]
-    fn a_body_takes_it_with_its_key_and_its_death_drops_it() {
-        use super::super::seats::Seat;
-        use super::super::standin::Kill;
-        use super::super::{Arms, lone_field};
+    /// The field for lone players with `solids`, and with `bullets_only`, which only bullets meet: a bush, a net.
+    fn with_only_for_bullets(solids: &[Triangle], bullets_only: &[Triangle]) -> Arc<World> {
+        let World { map, grid, .. } = Arc::try_unwrap(field_with_level(solids, solo_points)).ok().expect("a new world");
+        Arc::new(World::assemble(map, grid, RayTree::build(&[solids, bullets_only].concat()).into()))
+    }
+
+    /// A match of two on `world`: the first stood 0.8 m from the artefact, looked at it and pressed Use.
+    fn after_his_use(world: &Arc<World>) -> Game {
         use super::super::super::tuning::{CrewTunings, Tuning};
-        use super::super::super::view::ArtefactShown;
+        use super::super::Arms;
+        use super::super::seats::Seat;
         use survarium::v026g::lobby::rooms::RoomSize;
-        let world = lone_field();
-        let seats = Seat::of_room(RoomSize::InAll(2), &CrewTunings::new(std::sync::Arc::new(Tuning::default())));
+        let seats = Seat::of_room(RoomSize::InAll(2), &CrewTunings::new(Arc::new(Tuning::default())));
         let lone = LoneRule::new(&world.map, 2, Goal::Catch(rule_on(&[[20.0, 0.0, 12.0]])), 1);
         let mut game = Game::seated(world.clone(), &seats, 1, None, None, Some(lone));
-        fn catch(game: &Game) -> &CatchRule {
-            match &game.lone.as_ref().expect("a lone match").goal {
-                Goal::Catch(rule) => rule,
-                other => panic!("{other:?}"),
-            }
-        }
         game.step();
         let at = lying_at(catch(&game));
         for (place, body) in game.bodies.iter_mut().enumerate() {
@@ -334,10 +333,26 @@ mod tests {
         let down = (0..=100).map(|n| n as f32 / 100.0 - 1.0).min_by(|a, b| aim(*a).total_cmp(&aim(*b))).expect("a pitch");
         assert!(aim(down) < 0.3, "no look from there meets it: {}", aim(down));
         game.bodies[0].pitch = down;
-        let gun = Arms::fallback().primary.0;
         let tick = game.tick + TICK_MS;
-        game.inputs[0].push_back((tick, key::USE, (0.0, 0.0), None, gun));
+        game.inputs[0].push_back((tick, key::USE, (0.0, 0.0), None, Arms::fallback().primary.0));
         game.step();
+        game
+    }
+
+    fn catch(game: &Game) -> &CatchRule {
+        match &game.lone.as_ref().expect("a lone match").goal {
+            Goal::Catch(rule) => rule,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// In the stand-in's own tick: a body that looks at the artefact takes it with the use key and keeps his gun, the world shows
+    /// everyone who has it, his death lets it fall where he stands, and the held time of the goal ends the match.
+    #[test]
+    fn a_body_takes_it_with_its_key_and_its_death_drops_it() {
+        use super::super::super::view::ArtefactShown;
+        use super::super::standin::Kill;
+        let mut game = after_his_use(&field_with_level(&[], solo_points));
         assert_eq!(catch(&game).carrier(), Some(0));
         assert!(matches!(game.lone.as_ref().and_then(LoneRule::shown), Some(LoneShown::Catch { artefact: ArtefactShown::Carried { by: 0 }, .. })));
         assert_eq!(game.bodies[0].carrying, None, "it is no battery in his hands");
@@ -349,5 +364,15 @@ mod tests {
         assert_eq!(catch(&game).carrier(), None);
         assert!(lying_at(catch(&game)).distance_xz(feet) < 0.01);
         assert!(game.lone.as_ref().is_some_and(|lone| lone.won.is_none()));
+    }
+
+    /// The key's ray is for the walkers' level, as the exe's (24h / 2): it gives the artefact through what only bullets meet, and not
+    /// through a wall.
+    #[test]
+    fn the_key_takes_it_through_a_bush_and_not_through_a_wall() {
+        let between = wall_x(20.4, 5.0, 20.0);
+        let taken_on = |world| catch(&after_his_use(&world)).carrier();
+        assert_eq!(taken_on(with_only_for_bullets(&[], &between)), Some(0));
+        assert_eq!(taken_on(with_only_for_bullets(&between, &[])), None);
     }
 }

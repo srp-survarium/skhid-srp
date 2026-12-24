@@ -458,13 +458,13 @@ const KNOWN_LOOK_M: f32 = 0.3;
 
 /// Whether a man who stands at `feet`, or crouches there, takes the artefact lying at `at` by the mode's rule alone, his view as straight
 /// at it as a view goes down.
-fn takes_from(sight: &mapdata::RayTree, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> bool {
+fn takes_from(grid: &mapdata::WalkGrid, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> bool {
     let eye = still_eye(feet, crouch);
     let to = at - eye;
     let flat = to.x.hypot(to.z).max(1e-3);
     let (up, along) = to.y.atan2(flat).max(Pitch::new(-1.0).elevation()).sin_cos();
     let forward = Vec3::new(to.x / flat * along, up, to.z / flat * along);
-    grab::view_takes(rule, sight, eye, forward, at)
+    grab::view_takes(rule, grid, eye, forward, at)
 }
 
 /// The `open` floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: standing
@@ -480,7 +480,7 @@ fn take_floors(tactics: &Tactics, open: impl Fn(mapdata::NodeId) -> bool, rule: 
             let feet = path::off_lip(grid, floor).unwrap_or(floor);
             [false, true].map(|crouch| TakeFrom { feet, crouch })
         })
-        .filter(|floor| takes_from(&tactics.world.sight, rule, floor.feet, floor.crouch, at))
+        .filter(|floor| takes_from(grid, rule, floor.feet, floor.crouch, at))
         .collect();
     let away = |floor: &TakeFrom| floor.feet.distance_xz(feet);
     floors.sort_by(|a, b| a.crouch.cmp(&b.crouch).then(away(a).total_cmp(&away(b))));

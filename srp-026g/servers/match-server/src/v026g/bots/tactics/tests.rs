@@ -67,6 +67,29 @@ pub(crate) fn field_with_solids(
     Arc::new(World::assemble(map, grid.into(), sight.into()))
 }
 
+/// [`field_with_solids`] with a grid that keeps the walkers' level, as every map's does (`mapdata::GridExtras::apply`): the use of an
+/// artefact asks it (`WalkGrid::walkers_level_along`).
+pub(crate) fn field_with_level(solids: &[mapdata::Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+    let field = Arc::try_unwrap(field_with_solids(solids, edit)).ok().expect("a new world");
+    let grid = Arc::try_unwrap(field.grid).ok().expect("a new grid");
+    let mut triangles = floor(0.0, 0.0, 80.0, 40.0, 0.0).to_vec();
+    triangles.extend(wall_x(40.0, 0.0, 25.0));
+    triangles.extend_from_slice(solids);
+    Arc::new(World::assemble(field.map, grid.with_client_walker(&triangles).into(), field.sight))
+}
+
+/// The walkers' level is a wall they bump into, and nothing that only bullets meet.
+#[test]
+fn the_walkers_level_has_none_of_what_only_bullets_meet() {
+    let field = Arc::try_unwrap(field_with_level(&wall_x(20.0, 10.0, 20.0), |_| {})).ok().expect("a new world");
+    let bush = RayTree::build(&wall_x(20.0, 25.0, 35.0));
+    let world = World::assemble(field.map, field.grid, bush.into());
+    let along = |z: f32| world.grid.walkers_level_along(Vec3::new(18.0, 1.0, z), Vec3::new(1.0, 0.0, 0.0), 3.0);
+    assert!(along(15.0).is_some_and(|m| (m - 2.0).abs() < 0.01), "{:?}", along(15.0));
+    assert!(world.sight.ray_hits(Vec3::new(18.0, 1.0, 30.0), Vec3::new(1.0, 0.0, 0.0), 3.0) && along(30.0).is_none(), "{:?}", along(30.0));
+    assert_eq!(world.grid.walkers_level_along(Vec3::new(18.0, 1.0, 15.0), Vec3::new(1.0, 0.0, 0.0), 1.5), None, "out of reach");
+}
+
 /// An edit of [`field_with`] for a match where every player is alone: the two teams' spawn points are solo points.
 pub(crate) fn solo_points(map: &mut MapData) {
     for spawn in &mut map.spawns {
