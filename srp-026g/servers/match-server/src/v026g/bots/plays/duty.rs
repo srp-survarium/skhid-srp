@@ -18,6 +18,16 @@ pub(crate) enum Duty {
     Lead(Lead),
 }
 
+/// What a player has told a man who goes with them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Told {
+    /// Nothing, or to come along: he does his duty.
+    #[default]
+    ToCome,
+    /// To wait where he is.
+    ToWait,
+}
+
 impl Duty {
     /// The bot's, while nothing else has it stop.
     pub(super) fn now<'a>(cx: &Ctx<'a>) -> Option<&'a Self> {

@@ -14,9 +14,9 @@ use std::sync::Arc;
 use mission::Drawn;
 use mission::story::Deed;
 
-use super::run::{End, NoStage, Note, Round, Run, State, Use, World};
+use super::run::{End, NoStage, Note, Round, Run, State, World};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
-use super::watch::{Sight, Watch, offered};
+use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
 
 /// The match around the mission at one moment.
 pub struct Scene<'a> {
@@ -34,6 +34,8 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// What players have told the friends who go with them.
+    pub words: Vec<ToldAFriend>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -71,11 +73,12 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let happened = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { happened, told: words } = self.watch.look(&scene.sight, &self.run, scene.world);
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         due.told.extend(self.enemies(scene));
         Due {
+            words,
             end: due.end.filter(|_| !had_ended),
             ..due
         }
@@ -130,6 +133,7 @@ impl InPlay {
         Due {
             deeds: round.deeds,
             told,
+            words: Vec::new(),
             noted: round.noted,
             end: self.run.state().end.clone(),
         }
@@ -139,7 +143,7 @@ impl InPlay {
 fn moment<'a>(
     run: &'a Run,
     scene: &Scene<'a>,
-    offered: &'a BTreeMap<usize, Use<'a>>,
+    offered: &'a BTreeMap<usize, Offer<'a>>,
 ) -> Moment<'a> {
     Moment {
         run,

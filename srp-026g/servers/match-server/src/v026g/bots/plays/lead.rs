@@ -6,14 +6,17 @@
 //! when nobody would notice the players who go with him: he tells them "wait" and "now" ([`Gap`]). Else he walks the way through, and halts
 //! wherever they have fallen behind.
 //!
+//! Told to wait, he goes to cover near by, if there is any. The quiet guide who is on his way goes on to the next stop: the gap was
+//! reckoned to there, and nowhere else.
+//!
 //! Players who have all gone past him need no guide: he comes after them, and leads again once he is before them.
 
 use std::collections::VecDeque;
 
 use mission::words::Bark;
 
-use super::duty::Duty;
-use super::follow::{distance, who_stand};
+use super::duty::{Duty, Told};
+use super::follow::{cover_within, distance, waits, who_stand};
 use super::round::{Leg, Stop};
 use super::sentry::Gaze;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
@@ -26,6 +29,7 @@ pub(crate) struct Lead {
     pub(crate) way: Vec<Leg>,
     pub(crate) how: How,
     pub(crate) keeps: Keeps,
+    pub(crate) told: Told,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +65,8 @@ super::num::numbers! { Lead {
     PASSED_M = 3.0,
     /// So much of his way he counts for that, metres.
     LOOKS_FOR_THEM_M = 60.0,
+    /// Who is told to wait goes no further for cover, metres.
+    WAITS_WITHIN_M = 10.0,
     /// So long he looks ahead from a cover that names no time, seconds.
     LOOKS_S = 1.0,
     /// The quiet guide goes with the players who are this near to him, metres: "now" is said to them, and reckoned for them.
@@ -197,6 +203,8 @@ enum Does {
     Goes,
     /// Between two stops: the players have fallen behind.
     Halts,
+    /// A player has told him to wait, and he does it at this place, off his stops.
+    Hides(Vec3),
     /// At his stop, at least until then.
     Stands { until: u32, gaze: Gaze, waits: Option<Waits> },
 }
@@ -251,7 +259,11 @@ impl State {
     /// From what he does to what he does next, if the time has come.
     fn goes_on(&mut self, lead: &Lead, squad: &Squad, cx: &Ctx) {
         let needs_a_guide = !self.have_passed(squad, cx);
+        if lead.told == Told::ToWait {
+            return self.waits_as_told(lead, cx);
+        }
         match &self.does {
+            Does::Hides(_) => self.does = Does::Goes,
             Does::Goes if self.is_there(lead, cx) => self.comes_to_his_stop(lead, cx),
             Does::Goes if lead.how == How::Plain && needs_a_guide && !squad.is_within(lead.keeps.wait_beyond_m) => self.does = Does::Halts,
             Does::Halts if !needs_a_guide || squad.is_within(lead.keeps.ahead_m) => self.does = Does::Goes,
@@ -259,6 +271,22 @@ impl State {
         }
         if matches!(self.does, Does::Stands { until, .. } if cx.now >= until) {
             self.leaves(lead, squad, cx);
+        }
+    }
+
+    /// He stands at his stop already, or finds a place to wait at: cover near by, else his next stop if he does not halt before it.
+    fn waits_as_told(&mut self, lead: &Lead, cx: &Ctx) {
+        match &self.does {
+            Does::Goes if self.is_there(lead, cx) => self.comes_to_his_stop(lead, cx),
+            Does::Goes if lead.how == How::Quiet => {}
+            Does::Goes | Does::Halts => {
+                let cover = cover_within(cx.num(n::WAITS_WITHIN_M), cx);
+                match cover.or((lead.how == How::Plain).then_some(cx.me.feet)) {
+                    Some(place) => self.does = Does::Hides(place),
+                    None => self.does = Does::Goes,
+                }
+            }
+            Does::Hides(_) | Does::Stands { .. } => {}
         }
     }
 
@@ -364,7 +392,7 @@ impl State {
 
     /// The stops to which he would go if nobody noticed the players on the way.
     pub(super) fn wants_a_gap_to(&self, lead: &Lead) -> Vec<Vec3> {
-        let is_at_his_stop = lead.how == How::Quiet && matches!(self.does, Does::Stands { .. });
+        let is_at_his_stop = lead.how == How::Quiet && lead.told == Told::ToCome && matches!(self.does, Does::Stands { .. });
         self.ahead.next().into_iter().filter(|_| is_at_his_stop).map(|stop| stop.at).collect()
     }
 
@@ -378,6 +406,7 @@ impl State {
         let things = self.sees();
         let intent = match &mut self.does {
             Does::Goes => Intent::to(self.stop.at, pace).within(WITHIN_M).way_drawn(),
+            Does::Hides(place) => waits(*place, cx),
             Does::Halts => Intent::stay().looking(squad.nearest.map_or(Look::Path, |(player, _)| Look::At(player.feet))),
             Does::Stands { until, gaze, .. } => {
                 let waits_for = squad.nearest.filter(|&(_, away)| cx.now >= *until && away > lead.near_enough_m(cx));
@@ -424,7 +453,7 @@ mod tests {
     }
 
     fn leads(how: How) -> Lead {
-        Lead { way: COVERS.map(|at| Leg::Stop(stop(at))).into(), how, keeps: Keeps::default() }
+        Lead { way: COVERS.map(|at| Leg::Stop(stop(at))).into(), how, keeps: Keeps::default(), told: Told::ToCome }
     }
 
     fn at_x(x: f32) -> Vec3 {
@@ -696,6 +725,35 @@ mod tests {
         assert_eq!(said(&squad.thinks(10)), []);
         squad.player_is_at(-1.0);
         assert_eq!(said(&squad.thinks(1)), [Bark::GuideNow]);
+    }
+
+    #[test]
+    fn told_to_wait_he_waits_at_his_stop_until_he_is_told_to_come() {
+        let mut squad = Squad::of(leads(How::Cover));
+        squad.s.duty = Some(Duty::Lead(Lead { told: Told::ToWait, ..leads(How::Cover) }));
+        assert_eq!(squad.stands_at(10), COVERS[0]);
+        squad.s.duty = Some(Duty::Lead(leads(How::Cover)));
+        assert!(matches!(squad.think().go, Go::To { at, .. } if at == COVERS[1]));
+    }
+
+    /// There is no cover about: he goes on to the next one, or crouches where he is if his way has none.
+    #[test]
+    fn told_to_wait_on_his_way_he_goes_on_to_the_next_cover_or_waits_where_he_is() {
+        for (how, waits_at) in [(How::Cover, COVERS[1].x), (How::Quiet, COVERS[1].x), (How::Plain, 11.0)] {
+            let mut squad = Squad::of(leads(how));
+            squad.s.gaps = vec![(COVERS[1], Gap::Free)];
+            while squad.guide().x < 11.0 {
+                squad.think();
+            }
+            squad.s.duty = Some(Duty::Lead(Lead { told: Told::ToWait, ..leads(how) }));
+            let last = *squad.thinks(15).last().expect("he thinks");
+            assert!(last.go == Go::Stay, "{how:?}: {last:?}");
+            assert!((squad.guide().x - waits_at).abs() < 1.5, "{how:?}: at {}", squad.guide().x);
+            squad.s.duty = Some(Duty::Lead(leads(how)));
+            squad.player_is_at(squad.guide().x);
+            squad.s.gaps = vec![(COVERS[2], Gap::Free)];
+            assert!(squad.thinks(3).iter().any(|intent| matches!(intent.go, Go::To { .. })), "{how:?}");
+        }
     }
 
     #[test]

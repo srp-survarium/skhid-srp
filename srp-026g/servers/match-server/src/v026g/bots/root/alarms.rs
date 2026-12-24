@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use mapdata::Vec3;
-use mission::words::{Alarm, Alert};
+use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::Time;
 use super::super::side::Part;
@@ -16,6 +16,13 @@ impl Bots {
     /// What the men of the groups have done since the last call.
     pub(crate) fn take_done(&mut self) -> Vec<Did> {
         self.bots.iter_mut().flatten().flat_map(|bot| bot.features.alert.take_done()).collect()
+    }
+
+    /// The bot at `place`, a man who goes with the players, says this to them.
+    pub(crate) fn says(&mut self, place: Place, what: Bark) {
+        if let Some(bot) = self.bots.get_mut(place).and_then(Option::as_mut) {
+            bot.features.alert.says(place, what);
+        }
     }
 
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:

@@ -7,7 +7,7 @@ use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
-use super::plays::duty::Duty;
+use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
 use super::plays::round::{Behind, Leg, Round, Stop};
 use super::plays::sentry::Post;
@@ -809,7 +809,7 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
         let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
         (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
         let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
-        game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default() })));
+        game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome })));
         let mut said = Vec::new();
         while game.clock < 20_000 {
             game.step(MATE);
@@ -831,7 +831,7 @@ fn a_man_who_walks_behind_a_wall_keeps_no_guide_waiting() {
     let [starts, next] = [[44.0, 6.0], [60.0, 6.0]].map(at);
     (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
     let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
-    game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default() })));
+    game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome })));
     let says_now = |game: &mut Match| game.bots.take_done().iter().any(|did| did.by == MATE && did.what == Bark::GuideNow);
     while !says_now(&mut game) {
         game.step(MATE);

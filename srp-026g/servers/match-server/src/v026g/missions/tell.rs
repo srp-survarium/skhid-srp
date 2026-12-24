@@ -25,7 +25,8 @@ use mission::map::Position;
 use mission::story::Deed;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
-use super::run::{Run, Use, World};
+use super::run::{Run, World};
+use super::watch::Offer;
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
@@ -53,7 +54,7 @@ pub struct Moment<'a> {
     pub world: &'a dyn World,
     pub around: &'a dyn Around,
     /// What the players at these places could use now ([`super::watch::offered`]).
-    pub offered: &'a BTreeMap<usize, Use<'a>>,
+    pub offered: &'a BTreeMap<usize, Offer<'a>>,
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -282,6 +283,13 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
 fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String {
     let offered = moment.offered.get(&to);
     let line = offered.and_then(|offered| {
+        let offered = match offered {
+            Offer::Use(one) => one,
+            Offer::Word(word) => {
+                let word = Prompt::Tell(*word);
+                return Some(Line::Prompt { word, hold: None });
+            }
+        };
         let word = match (offered.prompt, offered.spot) {
             (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
             (None, Spot::Character(_)) => Prompt::Talk,

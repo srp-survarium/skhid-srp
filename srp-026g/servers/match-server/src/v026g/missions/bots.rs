@@ -76,7 +76,7 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let usual = bots::Follow::default();
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    if near_m < far_m { Ok(bots::Follow { near_m, far_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
 }
 
 /// How his enemies treat this man from the start.
@@ -120,12 +120,13 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
 }
 
 /// How this man keeps to those whom he follows, as his profile says it.
-pub(crate) fn follow(mission: &Mission, man: usize) -> bots::Follow {
-    follow_of(profile(mission, man)).expect("a mission that the server has taken")
+pub(crate) fn follow(mission: &Mission, man: usize, told: bots::Told) -> bots::Follow {
+    let follow = follow_of(profile(mission, man)).expect("a mission that the server has taken");
+    bots::Follow { told, ..follow }
 }
 
 /// How this man goes the route before the players: by the order, and by his profile where the order says nothing.
-pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led) -> bots::Lead {
+pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told: bots::Told) -> bots::Lead {
     let usual = bots::Keeps::default();
     let his = profile(mission, man).follow;
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
@@ -139,6 +140,7 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led) -> bo
         },
         // Whom he would wait for he is not to leave behind either.
         keeps: bots::Keeps { ahead_m: metres(his.ahead, usual.ahead_m).min(wait_beyond_m), wait_beyond_m },
+        told,
     }
 }
 
@@ -288,7 +290,7 @@ mod tests {
             let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
             (his.follow.ahead, his.follow.wait_beyond) = (ahead.map(Metres), his_wait_beyond.map(Metres));
             let led = Led { who: mission::Who::Humans, wait_beyond, how, listens: true };
-            lead(&mission, man, &name("ring"), &led)
+            lead(&mission, man, &name("ring"), &led, bots::Told::ToCome)
         };
         for (wait_beyond, his, keeps) in [
             (None, [None, None], [15.0, 25.0]),

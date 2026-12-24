@@ -82,6 +82,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             at,
             players: BTreeMap::from([(PLAYER, player)]),
             characters: BTreeMap::new(),
+            words: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

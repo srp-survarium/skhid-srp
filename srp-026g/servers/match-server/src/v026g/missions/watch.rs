@@ -6,6 +6,8 @@
 //! was down before the player came into the match, or lived again, uses nothing.
 //!
 //! Only what fires a rule now can be used ([`Run::uses`]), and just that is offered to whoever looks at it ([`offered`]).
+//!
+//! **At a friend** who takes a player's word and at whom no rule waits for a use, the key is that word.
 
 #![forbid(unsafe_code)]
 
@@ -23,6 +25,7 @@ use mission::story::Happening;
 use mission::{Map, Name, Seconds, Spot};
 
 use super::run::{Happened, Run, Use, World};
+use super::word::FriendWord;
 
 /// The match as the watch sees it at one moment.
 pub struct Sight<'a> {
@@ -31,6 +34,8 @@ pub struct Sight<'a> {
     pub players: BTreeMap<usize, Player>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
+    /// What each of them can be told now who takes a player's word.
+    pub words: BTreeMap<Name, FriendWord>,
     /// Whether nothing of the map stands between two places.
     pub is_clear: &'a dyn Fn(Position, Position) -> bool,
 }
@@ -55,14 +60,14 @@ pub struct Press {
 pub struct Watch {
     /// When it last looked.
     looked: Duration,
-    players: BTreeMap<usize, Seen>,
+    players: BTreeMap<usize, Before>,
     /// The points that each character was at.
     characters: BTreeMap<Name, BTreeSet<Name>>,
 }
 
 /// A player as he was last seen.
 #[derive(Clone, Debug, PartialEq)]
-struct Seen {
+struct Before {
     /// The areas that he was in.
     inside: BTreeSet<Name>,
     /// When the last press of his key began that is known. News of a press can come late, so a later one is new even if it
@@ -78,24 +83,47 @@ struct Hold {
     counted: Duration,
 }
 
+/// What the watch has seen since its last look.
+#[derive(Debug, Default, PartialEq)]
+pub struct Seen {
+    pub happened: Vec<Happened>,
+    pub told: Vec<ToldAFriend>,
+}
+
+/// The player at this place in the match tells this character what can be told him now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToldAFriend {
+    pub by: usize,
+    pub friend: Name,
+}
+
+/// What a player could do with the use key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Offer<'a> {
+    Use(Use<'a>),
+    Word(FriendWord),
+}
+
 impl Watch {
     /// The same, but that nobody holds a key at anything.
     pub fn with_free_hands(&self) -> Watch {
         let mut watch = self.clone();
-        watch.players.values_mut().for_each(|seen| seen.hold = None);
+        watch.players.values_mut().for_each(|before| before.hold = None);
         watch
     }
 
     /// What has happened since the last look. A player who comes into the match, or lives again, comes into the areas
     /// where he stands.
-    pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Vec<Happened> {
+    pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Seen {
         let map = &run.mission().map;
         let uses = run.uses(sight.at, world);
-        let mut happened = Vec::new();
+        let friends = friends(sight, &uses);
+        let mut seen = Seen::default();
+        let happened = &mut seen.happened;
         let mut players = BTreeMap::new();
         for (place, player) in &sight.players {
             let before = self.players.remove(place);
-            let before = before.unwrap_or_else(|| Seen::first_after(self.looked));
+            let before = before.unwrap_or_else(|| Before::first_after(self.looked));
             let inside = areas_at(map, player.feet);
             let entered = inside.difference(&before.inside).cloned();
             happened.extend(entered.map(|area| Happened {
@@ -104,17 +132,25 @@ impl Watch {
             }));
             let looks_at = player
                 .eye
-                .looks_at(uses.iter().map(|one| one.spot), sight, map);
+                .looks_at(spots(&uses, &friends), sight, map);
             let (hold, used) = before.goes_on(&player.presses, looks_at, sight.at, &uses);
             happened.extend(used);
+            if let Some(Spot::Character(friend)) = looks_at.filter(|spot| friends.contains(spot))
+                && player.presses.iter().any(|press| press.down > before.pressed)
+            {
+                seen.told.push(ToldAFriend {
+                    by: *place,
+                    friend: friend.clone(),
+                });
+            }
             let last = player.presses.last();
             let pressed = last.map_or(before.pressed, |press| press.down);
-            let seen = Seen {
+            let his = Before {
                 inside,
                 pressed,
                 hold,
             };
-            players.insert(*place, seen);
+            players.insert(*place, his);
         }
         for (who, &feet) in &sight.characters {
             let is_at = points_at(map, feet);
@@ -130,14 +166,14 @@ impl Watch {
         self.characters.retain(|who, _| sight.characters.contains_key(who));
         self.looked = sight.at;
         self.players = players;
-        happened
+        seen
     }
 }
 
-impl Seen {
+impl Before {
     /// A player who was not there at the last look. A key that was down by then is none that he presses now.
-    fn first_after(looked: Duration) -> Seen {
-        Seen {
+    fn first_after(looked: Duration) -> Before {
+        Before {
             inside: BTreeSet::new(),
             pressed: looked,
             hold: None,
@@ -184,17 +220,37 @@ impl Seen {
     }
 }
 
-/// For each living player what he could use now, if he looks at something of the kind.
-pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Use<'a>> {
+/// For each living player what he could do with the key now, if he looks at something of the kind.
+pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<usize, Offer<'a>> {
     let uses = run.uses(sight.at, world);
+    let friends = friends(sight, &uses);
     let before = |player: &Player| {
-        let spots = uses.iter().map(|one| one.spot);
-        let spot = player.eye.looks_at(spots, sight, &run.mission().map)?;
-        uses.iter().find(|one| one.spot == spot).copied()
+        let map = &run.mission().map;
+        let spot = player.eye.looks_at(spots(&uses, &friends), sight, map)?;
+        if let Some(&one) = uses.iter().find(|one| one.spot == spot) {
+            return Some(Offer::Use(one));
+        }
+        match spot {
+            Spot::Character(friend) => sight.words.get(friend).copied().map(Offer::Word),
+            Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) => None,
+        }
     };
     let players = sight.players.iter();
     let offered = players.filter_map(|(place, player)| Some((*place, before(player)?)));
     offered.collect()
+}
+
+/// The friends at whom the key is a player's word: no rule waits for a use at them.
+fn friends(sight: &Sight, uses: &[Use]) -> Vec<Spot> {
+    let friends = sight.words.keys().cloned().map(Spot::Character);
+    friends
+        .filter(|friend| uses.iter().all(|one| one.spot != friend))
+        .collect()
+}
+
+/// All at which the key does something now.
+fn spots<'a>(uses: &'a [Use], friends: &'a [Spot]) -> impl Iterator<Item = &'a Spot> {
+    uses.iter().map(|one| one.spot).chain(friends)
 }
 
 /// Whoever has his feet at this place has come to that point.

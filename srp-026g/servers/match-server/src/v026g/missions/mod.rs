@@ -37,6 +37,7 @@ pub mod tell;
 mod unmet;
 pub(super) mod unseen;
 pub mod watch;
+pub mod word;
 
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
 pub use cast::{comes_to, goes_to, pairs, starts_at};

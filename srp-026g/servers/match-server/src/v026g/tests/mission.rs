@@ -1044,6 +1044,43 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     bench.assert_no_faults();
 }
 
+/// The player tells him to wait, goes away, comes back and tells him to come along.
+#[test]
+fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
+    let who = || Who::Character(name("weaver"));
+    let goes_with_them = Step::Deed(Deed::Order { who: who(), order: Order::Follow { who: Who::Humans, listens: true } });
+    let mut mission = with_rules(mission(Humans { least: 1, most: 1 }, 1), vec![at_the_bridge(vec![goes_with_them])]);
+    mission.head.variants[0].options.truncate(1);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    let (weaver, far) = (2, [-20.0, 0.0, 20.0]);
+    let [x, y, z] = bridge();
+    let at_the_bridge = Position { x: x.into(), y: y.into(), z: z.into() };
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&weaver) && plays(bench)));
+    show(&mut bench, weaver.into(), Some([x, y, z]));
+    bench.clients[0].say_on_panel(0, "L en");
+    bench.run(5_000);
+    let tells = |bench: &mut Bench, prompt: &str| {
+        show(bench, weaver.into(), Some([x, y, z]));
+        show(bench, 0, Some([x, y, z - 1.4]));
+        bench.run(3_000);
+        let lines = bench.clients[0].panel_lines();
+        assert_eq!(lines.iter().rfind(|line| line.starts_with("U ")).map(String::as_str), Some(prompt), "{lines:?}");
+        uses_what_he_looks_at(&mut bench.clients[0]);
+        bench.run(500);
+        let time = WireTime::tick(bench.clients[0].clock());
+        bench.clients[0].send_input(PlayerInput { time, rotation: [0; 4], actions: 0 });
+        bench.run(1_000);
+        show(bench, 0, Some(far));
+    };
+    tells(&mut bench, "U wait -|");
+    assert!(!walks_when_shown_at(&mut bench, weaver, at_the_bridge));
+    tells(&mut bench, "U follow -|");
+    assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge));
+    bench.assert_no_faults();
+}
+
 /// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on.
 #[test]
 fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {

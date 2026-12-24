@@ -16,6 +16,7 @@ use super::in_play::Scene;
 use super::run::World;
 use super::tell::{Around, Does};
 use super::watch::{Eye, Player, Press, Sight, is_at};
+use super::word::FriendWord;
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
@@ -65,7 +66,8 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `done`: what the
+    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `words`: what each can be told
+    /// now. `done`: what the
     /// bots who play them have done since the last look; what the dead have done is told no more.
     pub fn look<'m>(
         &mut self,
@@ -73,6 +75,7 @@ impl Observer {
         at: Duration,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
+        words: impl Fn(usize) -> Option<FriendWord>,
         done: &[Did],
     ) -> Look<'m> {
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
@@ -104,8 +107,12 @@ impl Observer {
         for presses in self.presses.values_mut() {
             presses.retain(|press| press.up.is_none());
         }
-        let characters = mission.cast.men().into_iter().enumerate();
-        let characters = characters.filter_map(|(man, someone)| {
+        let named = || mission.cast.men().into_iter().enumerate();
+        let words = named().filter_map(|(man, someone)| {
+            let character = someone.character?;
+            Some((character.name.clone(), words(man)?))
+        });
+        let characters = named().filter_map(|(man, someone)| {
             let name = someone.character?.name.clone();
             let is_there = men[man].presence == Presence::Alive;
             let place = self.places[man];
@@ -136,6 +143,7 @@ impl Observer {
             at,
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
+            words: words.collect(),
             living,
             crowd: Crowd {
                 mission,
@@ -170,6 +178,7 @@ pub struct Look<'m> {
     /// The players who live, by their places.
     living: BTreeMap<usize, Player>,
     characters: BTreeMap<Name, Character>,
+    words: BTreeMap<Name, FriendWord>,
 }
 
 impl Look<'_> {
@@ -182,6 +191,7 @@ impl Look<'_> {
                 at: self.at,
                 players: self.living.clone(),
                 characters: characters.collect(),
+                words: self.words.clone(),
                 is_clear,
             },
             world: self,

@@ -62,7 +62,7 @@ impl Match {
         let at = Duration::from_millis(millis);
         let look = self
             .observer
-            .look(&self.mission, at, &self.places, |man| presence[man], &self.done);
+            .look(&self.mission, at, &self.places, |man| presence[man], |_| None, &self.done);
         asks(&look)
     }
 
