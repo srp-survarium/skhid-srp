@@ -250,6 +250,12 @@ gets better bots by it and that is in how matches end. A head-to-head is played 
 | from a wave to its last bot's first step | at most 1 s |  | a side's bots share the searches of a poll: GUESS |
 | bots' traps by a base or by a point | at most 0 | yes | the bots' rule: none within 20 m of a base's box (`objective::BASE_KEEP_M`) or 5 m of a point, over the ground, less the 0.7 m that one may land beside the place chosen for it |
 | matches that end in a draw, begun level near the end | at most 25 % | yes | the limit on draws over the limit on sudden deaths, by matches begun at 2:2 with 30 s to go |
+| his speed with it | 2.5 m/s to 3.1 m/s | yes | the model carrier's check, without which the run says nothing: people 2.7 to 2.8 |
+| his way with it over the straight line | at most 1.3 | yes | the same: people 1.1 to 1.2 |
+| his steps with it that he stands | at most 5 % | yes | the same, *all*: steps of 5 s under 0.4 m/s; people 1 % |
+| his steps with it that he shoots in | 5 % to 12 % | yes | the same, *all*: people 8 % |
+| his carries that end in a delivery, bots of 13-15 | 15 % to 62 % |  | *all*. The floor is 33 % against the lowest level, 25 % against a middle one: people 44 % between themselves; the floors a GUESS |
+| his deaths a minute | 0.5 to 1.3 |  | people 0.6 to 1.3 by the phase of a round |
 | rounds won by the side that has the change | at least 60 % | yes | *all*: a head-to-head, the bots sent to cut the carrier off on one side alone: GUESS |
 
 Read with `ab-read.py` on the same cells, by the team gate's limits: `verdict stuck: SPREAD`, `zone deaths`, `deaths dry`, the worst poll. The

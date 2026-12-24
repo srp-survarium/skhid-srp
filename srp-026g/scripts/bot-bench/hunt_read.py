@@ -32,6 +32,10 @@ ARTEFACT_KEEP_OUT_M = 5
 # ... from the place chosen for it. It lands up to this far from there (`traps/guard.rs`, PROMISE_MARGIN_M).
 LANDS_OFF_M = 0.71
 
+# Who carries it is looked at once in so many ms, as the recorded matches' worlds showed people: a step.
+STEP_MS = 5_000
+STEP_MOST_MS = 7_000
+
 
 class Part(NamedTuple):
     """A sum over what it is shared among: a match's part of a line."""
@@ -328,6 +332,58 @@ def traps_in_the_way(m: Match) -> Part:
     return Part(sum(any(across(at, place) < clear - LANDS_OFF_M for place, clear in kept) for at in laid), 1)
 
 
+# --- the model player
+
+
+def persons_speed(m: Match) -> Part:
+    """Over a whole carry, of those of 8 s and more, m/s."""
+    walks = (trail(m, carry) for carry in m.persons_carries)
+    timed = ((walked, (walked[-1][0] - walked[0][0]) / 1000) for walked in walks)
+    return median(way_m(walked) / seconds for walked, seconds in timed if seconds >= 8)
+
+
+def persons_way(m: Match) -> Part:
+    return over_the_straight_line(m, m.persons_carries)
+
+
+def steps(seen: Iterable[tuple[int, Any]]) -> Iterator[tuple[tuple[int, Any], tuple[int, Any]]]:
+    """The pairs of moments a step apart ([`STEP_MS`])."""
+    last = None
+    for moment in seen:
+        if last is not None and moment[0] - last[0] < STEP_MS:
+            continue
+        if last is not None and moment[0] - last[0] <= STEP_MOST_MS:
+            yield last, moment
+        last = moment
+
+
+def persons_standing(m: Match) -> Part:
+    """Steps with it under 0.4 m/s."""
+    trails = ([(world.t, body.at) for world, body in m.carried(carry)] for carry in m.persons_carries)
+    pairs = (pair for trail in trails for pair in steps(trail))
+    return share(math.dist(before[1], after[1]) / (after[0] - before[0]) * 1000 < 0.4 for before, after in pairs)
+
+
+def persons_shots(m: Match) -> Part:
+    """Steps with it in which he fired."""
+
+    def cases() -> Iterator[bool]:
+        for carry in m.persons_carries:
+            until = math.inf if carry.until is None else carry.until
+            fired = [(t, shots) for t, place, shots in m.shots if place == carry.by and carry.since <= t < until]
+            yield from (after[1] > before[1] for before, after in steps(fired))
+
+    return share(cases())
+
+
+def persons_deliveries(m: Match) -> Part:
+    return share(carry.delivered for carry in m.persons_carries if carry.how)
+
+
+def persons_deaths(m: Match) -> Part:
+    return Part(sum(place == m.person for _, place in m.deaths), m.minutes)
+
+
 # --- the limits
 
 
@@ -395,6 +451,9 @@ def show(value: float, unit: str) -> str:
     return f"{100 * value:.0f} %" if unit == "%" else f"{value:g} {unit}".rstrip()
 
 
+# The model carrier's floor goes by the bots' level: they hunt as well as they can at every one, and aim better at the top.
+CARRIES_HOME_AT_LEAST = {"4-5": 0.33, "9-10": 0.25, "13-15": 0.15}
+
 WHOLE = (
     Line("keys and turns a bot is given in a round's fade and countdown", "", held_keys, high=0, must=True),
     Line("matches that end by deliveries", "%", by_deliveries, low=0.30, must=True),
@@ -427,6 +486,21 @@ WHOLE = (
 
 LATE = (Line("matches that end in a draw, begun level near the end", "%", draw, high=0.25, must=True),)
 
+def carrier_lines(tier: str) -> tuple[Line, ...]:
+    """The model carrier's, against bots of `tier`. His own four numbers come first: one who does not carry as people do measures nothing."""
+    return (
+        Line("his speed with it", "m/s", persons_speed, low=2.5, high=3.1, must=True),
+        Line("his way with it over the straight line", "", persons_way, high=1.3, must=True),
+        Line("his steps with it that he stands", "%", persons_standing, high=0.05, must=True, over=Over.CASES),
+        Line("his steps with it that he shoots in", "%", persons_shots, low=0.05, high=0.12, must=True, over=Over.CASES),
+        Line(
+            f"his carries that end in a delivery, bots of {tier}", "%", persons_deliveries,
+            low=CARRIES_HOME_AT_LEAST.get(tier), high=0.62, over=Over.CASES,
+        ),
+        Line("his deaths a minute", "", persons_deaths, low=0.5, high=1.3),
+    )
+
+
 def rounds_won(tested: dict[str, int]) -> Line:
     """The rounds won by the side with the change, which it is worth its place from: the bots who cut the carrier off, on one side alone."""
 
@@ -437,10 +511,12 @@ def rounds_won(tested: dict[str, int]) -> Line:
     return Line("rounds won by the side that has the change", "%", part, low=0.60, must=True, over=Over.CASES)
 
 
-def lines_of(kind: Kind, tested: dict[str, int] | None) -> tuple[Line, ...]:
+def lines_of(kind: Kind, tier: str, tested: dict[str, int] | None) -> tuple[Line, ...]:
     match kind:
         case Kind.HEAD_TO_HEAD:
             return (rounds_won(tested),)
+        case Kind.CARRIER:
+            return carrier_lines(tier)
         case Kind.LATE:
             return LATE
         case Kind.WHOLE:
@@ -457,22 +533,23 @@ def verdict(readings: Iterable[Reading]) -> str:
 
 
 def report(matches: Sequence[Match], tested: dict[str, int] | None) -> list[str]:
-    """Every kind of match read for itself."""
+    """Every kind of match read for itself; the model carrier's by the bots' level too."""
 
-    def kind_of(m: Match) -> Kind:
-        return Kind.HEAD_TO_HEAD if tested else m.kind
+    def group(m: Match) -> tuple[Kind, str]:
+        kind = Kind.HEAD_TO_HEAD if tested else m.kind
+        return kind, m.story["tier"] if kind is Kind.CARRIER else ""
 
     out: list[str] = []
-    for kind in dict.fromkeys(map(kind_of, matches)):
-        of_kind = [m for m in matches if kind_of(m) is kind]
-        readings = [line.read(of_kind) for line in lines_of(kind, tested)]
+    for kind, tier in dict.fromkeys(map(group, matches)):
+        of_kind = [m for m in matches if group(m) == (kind, tier)]
+        readings = [line.read(of_kind) for line in lines_of(kind, tier, tested)]
         out.append(f"hunt, {kind.value}: {len(of_kind)} matches")
         out.append(f"  {'':68} {'value':>9}  {'limit':18} {'matches':>7} {'over':>7}")
         for r in readings:
             value = "-" if r.value is None else show(round(r.value, 2), r.line.unit)
             word = r.state.value if r.line.must or r.state is not State.MISS else "missed, to decide"
             out.append(f"  {r.line.name:68} {value:>9}  {r.line.limit():18} {r.matches:7} {r.cases:7.0f}  {word}".rstrip())
-        out.append(f"hunt verdict, {kind.value}: {verdict(readings)}")
+        out.append(f"hunt verdict, {kind.value}{f', bots of {tier}' if tier else ''}: {verdict(readings)}")
     return out
 
 

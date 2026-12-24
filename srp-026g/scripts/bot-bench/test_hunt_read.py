@@ -21,6 +21,7 @@ POINT = [0.0, 0.0, 0.0]
 TABLES = {
     Kind.WHOLE: hunt_read.WHOLE,
     Kind.LATE: hunt_read.LATE,
+    Kind.CARRIER: hunt_read.carrier_lines("13-15"),
     Kind.HEAD_TO_HEAD: (hunt_read.rounds_won({"A": 0, "B": 1}),),
 }
 
@@ -92,6 +93,11 @@ class Tables(HuntReadTest):
         written = [(name, limit, must == "yes") for name, limit, must, *_ in rows if name != "line"]
         self.assertEqual(written, [(line.name, line.limit(), line.must) for table in TABLES.values() for line in table])
 
+    def test_the_carriers_floor_goes_by_the_bots_level(self) -> None:
+        floors = {tier: hunt_read.carrier_lines(tier)[4].low for tier in ("4-5", "9-10", "13-15", "6")}
+        self.assertEqual(floors, {"4-5": 0.33, "9-10": 0.25, "13-15": 0.15, "6": None})
+
+
 class TheMatch(HuntReadTest):
     def test_how_matches_end(self) -> None:
         five, clock, level = (
@@ -114,6 +120,7 @@ class TheMatch(HuntReadTest):
 
     def test_the_kinds(self) -> None:
         self.assertIs(match().kind, Kind.WHOLE)
+        self.assertIs(match(human=3).kind, Kind.CARRIER)
         self.assertIs(match(told={"rounds": [played_round(-90_000, None)]}).kind, Kind.LATE)
 
 
@@ -166,7 +173,7 @@ class TheTake(HuntReadTest):
         self.assertEqual(self.value("until a dropped one", match(told=told)), 3)
         self.assertAlmostEqual(self.value("takers dead", match(told=told)), 1 / 3)
         self.assertAlmostEqual(self.value("bots' carries", match(told=told)), 1 / 3)
-        self.assertEqual(self.value("bots' carries", match(told=told, human=0)), 0.5, "a person's are not the bots'")
+        self.assertEqual(self.value("bots' carries", match(told=told, human=0)), 0.5, "the model player's are not the bots'")
 
     def test_seconds_nobody_is_sent(self) -> None:
         self.assertEqual(self.value("it lies and", match(lying=[{"unoffered_s": 11.5}, {"unoffered_s": 0.0}, {"unoffered_s": 20.0}])), 31.5)
@@ -254,7 +261,29 @@ class Lives(HuntReadTest):
         self.assertEqual(self.value("bots' traps", match(laid((0, [-60.0, 19.4]), (0, [4.5, 0.0])))), 0, "chosen farther off, and landed so")
 
 
-class HeadToHead(HuntReadTest):
+class ModelPlayers(HuntReadTest):
+    def carried_home(self, speed: float, shots: Iterable[int] = ()) -> Match:
+        rows: list[dict[str, Any]] = []
+        for s in range(20):
+            rows += [
+                {"t": 70_000 + 1_000 * s, "artefact": {"by": 0, "shots": 40 + sum(shot <= s for shot in shots)}},
+                world(70_000 + 1_000 * s, {0: (-speed * s, 0.0)}),
+            ]
+        told = {"carries": [carry(0, 70_000, ended(90_000, "delivered")), carry(1, 95_000, ended(97_000, "died", POINT))]}
+        return match(rows, told, human=0)
+
+    def test_how_the_carrier_carries(self) -> None:
+        walks = self.carried_home(2.8, shots=[7])
+        self.assertAlmostEqual(self.value("his speed", walks), 2.8)
+        self.assertAlmostEqual(self.value("his way", walks), 1)
+        self.assertEqual(self.value("his steps with it that he stands", walks), 0)
+        self.assertAlmostEqual(self.value("his steps with it that he shoots in", walks), 1 / 3)
+        self.assertEqual(self.value("his carries", walks), 1)
+        self.assertEqual(self.value("his steps with it that he stands", self.carried_home(0.3)), 1)
+
+    def test_his_deaths_are_by_the_minute(self) -> None:
+        self.assertEqual(self.value("his deaths", match([{"t": 5, "kill": [2, 0]}, {"t": 9, "kill": [0, 2]}], human=0)), 0.1)
+
     def test_the_rounds_of_the_side_with_the_change(self) -> None:
         rounds = [played_round(0, (90_000, 0)), played_round(99_000, (200_000, 0)), played_round(209_000, (300_000, 1)), played_round(309_000, None)]
         arms = [match(told={"rounds": rounds}, arm=arm) for arm in "AB"]
@@ -280,7 +309,7 @@ class Reports(HuntReadTest):
                 events = run / f"events-A-hunt-m1-s{seed}"
                 events.mkdir()
                 (events / "level_01-13-2v2.jsonl").write_text(json.dumps(world(60_000, {0: (10.0, 0.0)})) + "\n", encoding="utf-8")
-            (runs[1] / "B-hunt-m1-s203.log").write_text(f"  hunt story: {json.dumps(story({"rounds": [played_round(-90_000, None)]}))}\n", encoding="utf-8")
+            (runs[1] / "B-hunt-m1-s203.log").write_text(f"  hunt story: {json.dumps(story(human=0))}\n", encoding="utf-8")
             (runs[1] / "B-hunt-m2-s203.log").write_text("no such line\n", encoding="utf-8")
             (runs[1] / "A-tdm-m2-s203.log").write_text("another mode's\n", encoding="utf-8")
             out = io.StringIO()
@@ -289,7 +318,7 @@ class Reports(HuntReadTest):
         text = out.getvalue()
         self.assertIn("no story in 1 logs: B-hunt-m2-s203.log", text)
         self.assertIn("hunt, bots alone, the whole mode: 2 matches", text)
-        self.assertIn("hunt, bots alone, begun near the end: 1 matches", text)
+        self.assertIn("hunt, a model player who carries it home: 1 matches", text)
         self.assertRegex(text, r"at the appearance: bots past the middle +25 % .* 2 +8")
 
     def test_a_side_has_the_change_in_one_arm_alone(self) -> None:

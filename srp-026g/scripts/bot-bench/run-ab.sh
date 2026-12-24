@@ -35,7 +35,7 @@
 #   AB_TEAM               a plain A/B whose change is for one team (0 or 1) alone, as the stand-in human's:
 #                         h2h-read.py --team scores that team's wins and margin by arm (ab-team-read.log)
 #   SRP_BENCH_HUMAN       the place the plays take for a human, in both arms (a stand-in human run)
-#   SRP_BENCH_HUMAN_PLAY  what he plays, in both arms: bot, hunter or capture (needs SRP_BENCH_HUMAN)
+#   SRP_BENCH_HUMAN_PLAY  what he plays, in both arms: bot, hunter, capture or carrier (needs SRP_BENCH_HUMAN)
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
