@@ -47,6 +47,7 @@ some meaning still to be read in the exe. L: a part of its own.
 | Sun | `environment`: `sun_position_azimut`, `sun_angle`, `sun_color`, `sun_intensity`, `sun_size`, `sun_shadow_*` | nobody | all | S |
 | Lamps | client object `light` (0x291720, 0x34F940, 0x1BD7F0) | nobody | all | S |
 | Breakable lamps | our key `srp_lamps`: intact and broken visuals, loose pieces, by index; lights, ambient lights, particles and probes by place | `game-files` `lamps.rs`; `ao-bake` (which visuals change); the patch in the game, whose code defines the table | the pieces' motion, from outside | done |
+| Battery stations | `temporary_render_visuals`, and lights, particles, sounds, wires and moving things with `is_temporary`; a `victory_item_spawn_points` entry names those that are its own | `game-files` `stations.rs` | `temporary_collision_objects`, not the renderer's | done |
 | Probes | client object `environment_probe` (0x28F3B0); cube `<texture>.dds` and `<texture>_diffuse.dds` | nobody. resource-porter `dds_cube.rs` reads the cube's file | all | S |
 | Ambient lights | client object `ambient_light` (0x2907A0, 0x181EB0) | nobody | all | S |
 | Ambient volumes | the pass exists (0x182220, note 5.2). No project of the 66 surveyed has an object of that kind | - | nothing to read | - |
@@ -89,6 +90,12 @@ some meaning still to be read in the exe. L: a part of its own.
 
   The change "Every placed model's surface has a material" (`missing-textures.md`, not released) gives each of them the material its authors meant or the one
   beside it. It leaves out only models that no project places.
+- **What `is_temporary` marks is not on the map until a battery station needs it.** The project's start passes over such objects (0x285587). When a match of
+  the battery mode is ready, `match_time_vi_spawn_rule` goes through the stations it has drawn and puts in what each names: models as `render_<name>` from
+  `temporary_render_visuals`, and wires, particles, sounds, lights and moving things (0x2669A0). At its end it takes them away (0x2670D0). 45 of the 292 projects have
+  stations, 126 in all. 111 name 3 to 39 things and the project has every one; the other 15, in projects of other modes, name things of which the project has none. 15 models and 12 particles
+  that no station names are never seen. Nothing else was found that puts temporary objects in: the project has a function for all at once (0x285620), and no call of it.
+- **630 of the 28,379 ambient lights are switched off** (`enabled`), and every frame leaves them out (0x1B7210). No event switches one on, so they are not in the scene.
 - **Mesh files have more chunks than the game reads.** Kind 3 is vertices, 4 is indices, and 0x16EA30 asks for these two
   only. Of all 38,464, 4,619 also have 6Eh and 72h, 2,229 6Eh and 71h, 17 6Eh, 16 6Eh to 71h: figures of the port tools' source builds. A reader
   skips them by name, not as "unknown".
@@ -339,29 +346,32 @@ Built, in `renderer/scene`:
 | Column | Element | Bytes for Vector | Written when | Read by |
 |---|---|---|---|---|
 | `broken` | bit a lamp | 24 | a lamp breaks, or is whole again | which pieces are loose |
-| `stills` | bit a still | 280 | the same event: the intact visual off, the broken one on | culling |
-| `lights` | bit a light | 8 | the same | lamps |
-| `ambient_lights` | bit an ambient light | 8 | the same, where the glow is an ambient light of its own (`breakable_lamps.md`) | ambient pass |
-| `particles` | bit an emitter | 8 | the same: a torch's flame | particles |
-| `probes` | bit a probe | 16 | the same: the room's probe off, its stand-in without the lamp's light on | ambient pass |
-| `pieces` | matrix and box of a loose piece | 72 each, 378 | the same: to where it breaks off; then each step of its flight | culling, vertex stage |
+| `there.stills` | bit a still | 280 | the same event: the intact visual off, the broken one on; and a station comes into play or goes | culling |
+| `there.lights` | bit a light | 8 | the same | lamps |
+| `there.ambient_lights` | bit an ambient light | 8 | a lamp breaks, where the glow is an ambient light of its own (`breakable_lamps.md`) | ambient pass |
+| `there.particles` | bit an emitter | 8 | a lamp: a torch's flame; a station | particles |
+| `there.moving`, `there.wires` | bit a thing | 0 | a station | moving things, wires |
+| `there.probes` | bit a probe | 16 | a lamp: the room's probe off, its stand-in without the lamp's light on | ambient pass |
+| `pieces` | matrix and box of a loose piece | 72 each, 378 | a lamp: to where it breaks off; then each step of its flight | culling, vertex stage |
 
 Not built, as nothing needs it yet: `movables`, dense rows of model and box, written when a thing is dropped or picked up and when a player joins or dies.
 
 - 752 of Vector's 2,206 visuals belong to its 180 breakable lamps (`baked-ao.md` 6.1). They stand still while they are shown, so they stay
   in `stills`. A loose piece has its model and its first place there, and is itself never shown as a still.
 - **548 of these 752 are hidden when a match begins:** 170 broken halves and 378 shards. London has 9, the Radar Station 25, Rudnya none. All are
-  in `Map`, and `Changing::at_first` hides them. So Vector begins with 2,866 surfaces of its 3,414 at level 0, in 800 draws, and 2.09 M triangles.
+  in `Map`, and `Changing::at_first` hides them, and so all that waits for a station: 35 models on `level_01/day_3`. So Vector begins with 2,866 surfaces of its 3,414 at level 0, in 800 draws, and 2.09 M triangles.
 - **A piece is not a movable.** The table names every piece, so it has a fixed row and an id of the map; a movable comes and goes, and its id needs
   a generation. So no event can move a piece that does not exist, and no event allocates.
-- **Proof.** `map-table` reads the project's table a second time, plainly: for a set of broken lamps it writes down every visual, object and
-  piece that is there, without a state. That is held to `Changing` at first, after each lamp alone has broken, after it is whole again, after all have
-  broken, and after all are whole again: 17,068 states over the 292 projects, none different. The triangles of what is there are added up from the files and held to the
-  draw list, on the four maps.
+- **Proof.** `map-table` reads the project's tables a second time, plainly: for a set of broken lamps and of stations in play it writes down every visual, object and
+  piece that is there, without a state. That is held to `Changing` at first, after each lamp or station alone has changed, after it is back, after all have
+  changed, and after all are back: 17,350 states over the 292 projects, none different. The triangles of what is there are added up from the files and held to the
+  draw list, on the four maps and `level_01/day_3`.
+- **A station is in play when the match says so.** `Changing::at_first` has none; the host sends `Station(StationId, InPlay)` for each that the match has drawn
+  (the rule's bytes +1DCh, by the same number). So a map of the battery mode without a match shows no station, as the game does.
 - **A probe has no share, but a stand-in.** The first draft had an `f32` a probe for the lamp's part of its light. The data does it with two
   probes at one place, one with the lamp and one without (`breakable_lamps.md`): bits are enough.
 - **A lamp can become whole again.** A match goes back over its last moments when a message comes late (`breakable_lamps.md`), so the event says which it is now, `Lamp(LampId,
-  Condition)`, and not that it broke. The other one is `Piece(PieceId, WorldFromOwn)`. A piece that flies off a whole lamp is an error.
+  Condition)`, and not that it broke. A piece's flight is `Piece(PieceId, WorldFromOwn)`. A piece that flies off a whole lamp is an error.
 - The maps' data has no door and no other kind of moving object. A new kind of moving thing is a movable.
 - One event is one enum value, one function applies it. The baked shade and the shadow caches listen to the same event.
 - A `MovableId` is an index with a generation, so an id of a thing that is gone is an error and not another thing.
