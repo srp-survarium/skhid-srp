@@ -4463,6 +4463,7 @@ st_srp_hud_freeze_win	Pobjeda
 st_srp_hud_friend_not_sent	Zahtjev za prijateljstvo nije poslan
 st_srp_hud_friend_sent	Zahtjev za prijateljstvo je poslan
 st_srp_hud_language	hr
+st_srp_hud_mate_down	ne može ustati!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Sakrij razgovor
 st_srp_hud_mute_mask	Prikaži razgovor kao <muted>

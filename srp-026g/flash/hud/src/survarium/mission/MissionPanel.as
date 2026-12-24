@@ -3,10 +3,12 @@ package survarium.mission
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.external.ExternalInterface;
+   import flash.geom.Point;
    import flash.text.TextField;
    import flash.utils.getTimer;
    import survarium.controls.Minimap;
    import survarium.data.LocalizationData;
+   import survarium.modes.MarkedPlaces;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
    // mission: it shows what the match server's lines say (MissionLines), and it is empty in a match that
@@ -27,6 +29,12 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      // The squad's fallen mates, as the game tells them (not the server's lines).
+      private var _fallen:MissionFallen = new MissionFallen();
+      private var _minimap:Minimap;
+      private var _list:SrvPlayerList;
+      // Where each player is on the minimap's plane, by place.
+      private var _places:Object = {};
       private var _pin:MissionPin = MissionPin.NONE;
       private var _prompt:MissionPrompt = MissionPrompt.NONE;
       // The prompt's text as the hud has it, and what tells the hud of another.
@@ -53,6 +61,8 @@ package survarium.mission
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
+         _minimap = minimap;
+         _list = list;
          _tab = new MissionTab(look,list);
          _maps = [minimap,list.minimap];
          _talking = talking;
@@ -62,6 +72,41 @@ package survarium.mission
          addChild(_enemy);
          addChild(_clock);
          addChild(_sheet);
+      }
+
+      // A mate at `place` lies with `ms` left, below 0 he is up, dead or gone.
+      public function mate(place:int, ms:int) : void
+      {
+         if(_fallen.tell(place,ms))
+         {
+            var at:Object = _places[place];
+            if(at != null)
+            {
+               _enemy.mateDown(_minimap.nameOf(place),at.x,-at.y,getTimer());
+               follow();
+            }
+         }
+         markFallen();
+      }
+
+      // Where the players are, as the game tells the maps.
+      public function players(list:Array) : void
+      {
+         _places = {};
+         for each(var player:Object in list)
+         {
+            _places[player.player_id] = new Point(player.player_pos_x,player.player_pos_y);
+         }
+      }
+
+      private function markFallen() : void
+      {
+         var marked:MarkedPlaces = _fallen.marked;
+         _list.players.marked = marked;
+         for each(var map:Object in _maps)
+         {
+            map.marked = marked;
+         }
       }
 
       // Its page of the Tab list, which the hud has under the list.
@@ -285,6 +330,9 @@ package survarium.mission
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
+         _fallen.clear();
+         _places = {};
+         markFallen();
          endTalk();
          placePin(MissionPin.NONE);
          follow();

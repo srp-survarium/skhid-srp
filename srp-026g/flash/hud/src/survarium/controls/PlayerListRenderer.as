@@ -12,7 +12,6 @@ package survarium.controls
    import survarium.constants.SquadState;
    import survarium.constants.TeamSide;
    import survarium.modes.CatchBatteryState;
-   import survarium.modes.FrozenPlaces;
    
    public class PlayerListRenderer extends Button implements IListItemRenderer
    {
@@ -176,9 +175,10 @@ package survarium.controls
             {
                this.ui_name.textColor = _data.color;
             }
-            if(this.board != null && _data.id != undefined && this.board.isFrozen(int(_data.id)))
+            var mark:Number = this.board != null && _data.id != undefined ? this.board.markOf(int(_data.id)) : NaN;
+            if(!isNaN(mark))
             {
-               this.ui_name.textColor = FrozenPlaces.COLOR;
+               this.ui_name.textColor = uint(mark);
             }
          }
          else

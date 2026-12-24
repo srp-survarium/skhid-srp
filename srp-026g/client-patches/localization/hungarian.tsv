@@ -4463,6 +4463,7 @@ st_srp_hud_freeze_win	Győzelem
 st_srp_hud_friend_not_sent	A barátkérelem nincs elküldve
 st_srp_hud_friend_sent	Barátkérelem elküldve
 st_srp_hud_language	hu
+st_srp_hud_mate_down	nem tud felállni!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Chat elrejtése
 st_srp_hud_mute_mask	Chat mutatása <muted> formában

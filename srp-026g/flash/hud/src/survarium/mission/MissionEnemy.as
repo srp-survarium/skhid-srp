@@ -7,12 +7,13 @@ package survarium.mission
    import flash.text.TextField;
    import survarium.data.LocalizationData;
 
-   // What an enemy does, in one line over where the captions stand: a dart to where he was, which turns as the
-   // player turns, his name in the kill list's red and what he does in white. A large one (an alarm, a grenade)
-   // is bigger and stays longer, and a small one never takes its place.
+   // What an enemy does, or that a mate has fallen, in one line over where the captions stand: a dart to where
+   // he was, which turns as the player turns, his name (an enemy's in the kill list's red, a fallen mate's in
+   // orange) and what he does in white. A large one (an alarm, a grenade, a mate down) is bigger and stays
+   // longer, and a small one never takes its place.
    public class MissionEnemy extends Sprite
    {
-      private static const NAME_COLOUR:uint = 0xF0505A;
+      private static const ENEMY_COLOUR:uint = 0xF0505A;
       private static const LARGE_SIZE:Number = 32;
       private static const SMALL_SIZE:Number = 27;
       private static const LARGE_MS:int = 3600;
@@ -67,7 +68,17 @@ package survarium.mission
       // one is not told.
       public function tell(kind:String, name:String, x:Number, z:Number, now:int) : void
       {
-         var large:Boolean = kind == "alarm" || kind == "grenade";
+         show(name,ENEMY_COLOUR,words(kind),kind == "alarm" || kind == "grenade",x,z,now);
+      }
+
+      // A mate has fallen at `x`, `z`.
+      public function mateDown(name:String, x:Number, z:Number, now:int) : void
+      {
+         show(name,MissionFallen.COLOUR,"st_srp_hud_mate_down",true,x,z,now);
+      }
+
+      private function show(name:String, colour:uint, key:String, large:Boolean, x:Number, z:Number, now:int) : void
+      {
          if(!large && _large && _span.strength(now) > 0)
          {
             return;
@@ -80,13 +91,13 @@ package survarium.mission
             removeChildAt(0);
          }
          var size:Number = large ? LARGE_SIZE : SMALL_SIZE;
-         _name = _letters.field(size,NAME_COLOUR);
+         _name = _letters.field(size,colour);
          _name.text = name;
          _words = _letters.field(size,MissionLetters.WHITE);
-         _words.text = LocalizationData.getName(words(kind));
+         _words.text = LocalizationData.getName(key);
          var half:Number = large ? LARGE_DART : SMALL_DART;
          _dart.graphics.clear();
-         _dart.graphics.beginFill(NAME_COLOUR);
+         _dart.graphics.beginFill(colour);
          _dart.graphics.moveTo(0,-half);
          _dart.graphics.lineTo(half * 0.8,half);
          _dart.graphics.lineTo(0,half * 0.44);

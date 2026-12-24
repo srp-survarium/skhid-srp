@@ -9,7 +9,7 @@ package survarium.controls
    import scaleform.clik.events.ListEvent;
    import survarium.constants.TeamSide;
    import survarium.modes.FactionHeader;
-   import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
    
    public class PlayerList extends MovieClip
    {
@@ -54,9 +54,9 @@ package survarium.controls
       // another mode.
       private var _ladder:Array = null;
 
-      // Freeze Tag (HUD.freeze_tag_rows): a frozen place's row (its id the place) has his name in the
-      // ice blue (PlayerListRenderer).
-      private var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+      // A frozen (Freeze Tag) or fallen (a mission) place's row (its id the place) has his name in their
+      // colour (PlayerListRenderer).
+      private var _marked:MarkedPlaces = MarkedPlaces.NONE;
 
       // PlayerListz's authored lists each fit ten 30 px rows (twenty match places).
       private static const COLUMN_ROWS:int = 10;
@@ -120,19 +120,20 @@ package survarium.controls
          }
       }
 
-      public function isFrozen(place:int) : Boolean
+      // The colour of a place's name, NaN for the row's own.
+      public function markOf(place:int) : Number
       {
-         return this._frozen.has(place);
+         return this._marked.has(place) ? this._marked.colour : NaN;
       }
 
       // A change draws the rows again.
-      public function set frozen(places:FrozenPlaces) : void
+      public function set marked(places:MarkedPlaces) : void
       {
-         if(places == this._frozen)
+         if(places == this._marked)
          {
             return;
          }
-         _frozen = places;
+         _marked = places;
          this.redrawRows();
       }
 
