@@ -99,12 +99,14 @@ def kit_of(character):
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 
 
-def mission(points, characters):
+def mission(points, characters, foes=(), spares=0):
     """The options' entries of a mission whose tables have so many rows, and all the traps it can have, at its first
-    point (mission_rule::tables)."""
+    point (mission_rule::tables). The characters in `foes` are of side 1, the rest of the players' side; a bit of
+    `spares` a side that the traps let pass."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
-    return (14, BODIES), *points, (16, bytes(map(kit_of, range(characters)))), (17, bytes(3 * TRAPS))
+    sides = bytes(kit_of(character) | (character in foes) << 2 for character in range(characters))
+    return (14, BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS)
 
 
 MISSION = mission(1, 1)
@@ -551,6 +553,153 @@ def whose_lives_the_rule_has(exe, original):
     print("ok: in another match every life is the game's own")
 
 
+# A trap of nobody's and two men who meet it (the trap's own tick, contact loop and on_enter).
+TRAP_TICK, DAMAGE, OVERLAPS, TOUCHING, NO_PROMPT, SENSOR_OUT = 0x304DB0, 0x304A40, 0x3579F0, 0x357C20, 0x2F83C0, 0x308170
+TRAP_SENSOR_TABLE, ARMED, FIRED = 0xA045AC, 1, 2
+SCENE, SCENE_SIZE = 0x36400000, 0x10000
+
+
+class OneTrap:
+    """An armed trap of nobody's, the first of a mission's 24, in `game`, and the men who touch it."""
+
+    def __init__(self, game):
+        self.game, self.emu, self.end = game, game.emu, SCENE
+        self.emu.mem_map(SCENE, SCENE_SIZE, UC_PROT_ALL)
+        self.contacts, self.hit = [], []
+        for address, function in ((OVERLAPS, self._overlaps), (TOUCHING, self._touching), (DAMAGE, self._damage),
+                                  (NO_PROMPT, self._no_prompt), (SENSOR_OUT, self._sensor_out)):
+            self.emu.hook_add(UC_HOOK_CODE, function, begin=address, end=address)
+
+    def room(self, size):
+        at, self.end = self.end, self.end + (size + 15 & ~15)
+        assert self.end <= SCENE + SCENE_SIZE
+        self.emu.mem_write(at, bytes(size))
+        return at
+
+    def table(self, slots):
+        """A vtable whose slots give these numbers back."""
+        table = self.room(4 * (max(slots) + 1))
+        for slot, value in slots.items():
+            code = self.room(8)
+            self.emu.mem_write(code, b"\xb8" + struct.pack("<I", value) + b"\xc3")      # mov eax,value / ret
+            self.game.word(table + 4 * slot, code)
+        return table
+
+    def body(self, place, away):
+        """The contact of the man of `place`, `away` metres from the trap."""
+        player = self.game.player(place, 0)
+        matrix = self.room(0x40)
+        self.emu.mem_write(matrix + 0x30, struct.pack("<3f", away, 0.0, 0.0))
+        self.game.word(player + 0x118, self.table({10: matrix}))
+        holder, object_, user = self.room(16), self.room(32), self.room(4)
+        self.game.word(holder, object_ + 4)
+        self.game.word(holder + 4, 1)
+        self.game.word(object_ + 0xC, user)
+        self.game.word(user, self.table({0: user, 2: player}))
+        return holder, user
+
+    def lay(self):
+        trap, one_set, inventory, slots = self.room(0x300), self.room(0x300), self.room(0x200), self.room(4 * TRAPS)
+        self.game.word(slots, trap)
+        for at, value in ((0x250, inventory), (0x268, slots), (0x26C, slots + 4 * TRAPS), (0x28C, 8000), (0x298, 8)):
+            self.game.word(one_set + at, value)
+        for at, value in ((0x194, one_set), (0x198, ARMED), (0x260, 0xFFFFFFFF)):
+            self.game.word(trap + at, value)
+        sensor = trap + 0x10
+        inside, geometries, geometry, ghost, object_ = map(self.room, (8, 4, 32, 32, 0x120))
+        for at, value in ((0, TRAP_SENSOR_TABLE), (8, inside), (12, inside), (16, inside + 8), (20, geometries),
+                          (24, 1), (28, 1)):
+            self.game.word(sensor + at, value)
+        self.game.word(geometries, geometry)
+        self.game.word(geometry + 0x18, ghost)
+        self.game.word(ghost + 0x18, object_)
+        self.game.word(object_ + 0x114, 2)                  # room for two contacts
+        return trap
+
+    def remembers(self, trap):
+        """The contacts that its sensor does not ask about again."""
+        first, last = (self.game.read(trap + 0x10 + at) for at in (8, 12))
+        return [self.game.read(at) for at in range(first, last, 4)]
+
+    def remember(self, trap, holder):
+        inside = self.game.read(trap + 0x10 + 8)
+        self.game.word(inside, holder)
+        self.game.word(trap + 0x10 + 12, inside + 4)
+        self.game.word(holder + 4, 2)
+
+    def tick(self, trap, *bodies):
+        self.contacts[:] = bodies
+        self.hit.clear()
+        sp = hide.STACK + 0x9000 - 16
+        self.emu.mem_write(sp, struct.pack("<4I", respawn.RETURN, TICK_MS, 100_000, 1))
+        self.game.run(TRAP_TICK, (respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: trap})
+        assert self.game.stopped == respawn.RETURN, hex(self.game.stopped or 0)
+        return self.game.read(trap + 0x198), list(self.hit)
+
+    def _leave(self, pops, result=0):
+        sp = self.emu.reg_read(UC_X86_REG_ESP)
+        self.emu.reg_write(UC_X86_REG_EAX, result)
+        self.emu.reg_write(UC_X86_REG_EIP, self.game.read(sp))
+        self.emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
+
+    def _argument(self, number):
+        return self.game.read(self.emu.reg_read(UC_X86_REG_ESP) + 4 + 4 * number)
+
+    def _overlaps(self, *_):
+        found = self._argument(1)
+        for holder in self.contacts:
+            end = self.game.read(found + 4)
+            self.game.word(end, holder)
+            self.game.word(found + 4, end + 4)
+            self.game.word(holder + 4, self.game.read(holder + 4) + 1)
+        self._leave(8)
+
+    def _touching(self, *_):
+        holder = self._argument(0)
+        self.game.word(holder + 4, self.game.read(holder + 4) - 1)
+        self._leave(4, 1)
+
+    def _damage(self, *_):
+        self.hit.append(self._argument(3))
+        self._leave(16)
+
+    def _no_prompt(self, *_):
+        self._leave(4)
+
+    def _sensor_out(self, *_):
+        self.emu.mem_write(self._argument(0) + 0x1C, b"\0")
+        self._leave(4)
+
+
+def whom_a_trap_catches(exe):
+    """A man whom the trap lets pass shields nobody, whatever its sensor remembers, which no world has."""
+    near, far = 0.1, 0.5
+    # The players' side is let pass: place 0 is a player's. Place 2 is a body that lives as a foe by the run's commands.
+    game, _ = after_the_commands(exe, *mission(1024, 64, foes={1}, spares=1))
+    scene = OneTrap(game)
+    for spared_at, foe_at in ((near, far), (far, near)):
+        spared, _ = scene.body(0, spared_at)
+        foe, caught = scene.body(2, foe_at)
+        trap = scene.lay()
+        assert scene.tick(trap, spared) == (ARMED, []) and scene.remembers(trap) == []
+        assert scene.tick(trap, spared, foe) == (FIRED, [caught]), (spared_at, foe_at)
+        trap = scene.lay()                                  # as after a load: the sensor remembers nobody
+        assert scene.tick(trap, spared, foe) == (FIRED, [caught]), (spared_at, foe_at)
+        trap = scene.lay()                                  # as in a game that has seen him stand there
+        scene.remember(trap, spared)
+        assert scene.tick(trap, spared, foe) == (FIRED, [caught]), (spared_at, foe_at)
+
+    # One that lets nobody pass catches whoever is nearer: the two distances are seen.
+    game, _ = after_the_commands(exe, *mission(1024, 64, foes={1}))
+    scene = OneTrap(game)
+    for one_at, other_at in ((near, far), (far, near)):
+        one, first = scene.body(0, one_at)
+        other, second = scene.body(2, other_at)
+        assert scene.tick(scene.lay(), one, other) == (FIRED, [first if one_at < other_at else second])
+    print("ok: a trap leaves out whom it lets pass before it takes the nearest, so he shields nobody, with his foe "
+          "nearer or farther and the sensor's memory empty or not")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -564,6 +713,7 @@ def main():
     the_world_check(exe)
     each_life_begins_as_commanded(exe)
     whose_lives_the_rule_has(exe, original)
+    whom_a_trap_catches(exe)
 
 
 if __name__ == "__main__":

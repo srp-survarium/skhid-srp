@@ -40,5 +40,5 @@ pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
 pub use cast::{comes_to, goes_to, starts_at};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field, distance};
-pub use folder::{Missions, OnMap, Refused};
-pub use tables::life_at;
+pub use folder::{Missions, Refused};
+pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

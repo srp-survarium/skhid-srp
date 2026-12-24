@@ -212,7 +212,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.profiles.is_empty(), "the profiles' `skill`, `fight`, `follow` and `calm`"),
         (!shared.difficulties.is_empty(), "the levels' `skill` and `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
-        (!mission.traps.is_empty(), "the traps"),
         (!shared.pastimes.is_empty(), "the pastimes"),
         (!shared.barks.is_empty(), "the short lines"),
     ];

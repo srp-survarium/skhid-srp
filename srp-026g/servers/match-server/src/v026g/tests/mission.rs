@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 use ::mission::cast::{Character, Group, People, Start};
 use ::mission::map::Position;
 use ::mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
+use ::mission::things::Trap;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Spot, Text, Who};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Side, Value, Verdict};
+use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -200,6 +201,35 @@ fn a_missions_people_begin_at_their_points() {
     for body in standing {
         assert_eq!(life(&bench, 0, body), Some(first), "body {body}");
     }
+    bench.assert_no_faults();
+}
+
+/// Each place of a mission's trap has one from the first seconds on, in the match's tables and in the world of its games.
+#[test]
+fn a_missions_traps_lie_from_its_start() {
+    let mut mission = the_mission();
+    let players = mission.cast.players.clone();
+    let trap = Trap { at: ["tree_1", "bridge"].map(name).into(), spares: [players].into() };
+    mission.traps = [(name("snares"), trap)].into();
+    let points = mission.map.points.clone();
+    let setup = roster(&mission, 1);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    assert!(bench.until(3_000, plays));
+    bench.run(5_000);
+
+    let client = &bench.clients[0];
+    let Kind::Mission(tables) = &client.model.options.as_ref().expect("the static info").kind else { panic!("no mission") };
+    let rule = client.sim.mission_at(bench.clock());
+    for (row, at) in [(0, "tree_1"), (1, "bridge")] {
+        let row = TrapRow::new(row).expect("a row");
+        let (point, spares) = tables.trap(row).expect("a row of the table");
+        assert!((points[&name(at)].position.x - f64::from(point.position()[0])).abs() < 0.02, "{at}");
+        assert!(spares.contains(Side::PLAYERS), "{at}");
+        assert!(rule.laid(row), "{at}");
+    }
+    let next = TrapRow::new(2).expect("a row");
+    assert!(tables.trap(next).is_none() && !rule.laid(next));
     bench.assert_no_faults();
 }
 

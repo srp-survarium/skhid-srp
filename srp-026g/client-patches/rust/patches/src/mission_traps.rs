@@ -33,9 +33,10 @@ pub fn on_places_bound(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(start) = WorldStart::at(ctx).filter(|start| mission_rule::running(start.thread())) else {
         return Flow::Continue;
     };
-    if let Err(why) = put_in_the_set(&start) {
+    if let Err(NoSet { why, waited }) = put_in_the_set(&start) {
         let thread = start.thread();
-        log::refusal(thread, &[Text("mission traps: the match is given up: "), Text(why)]);
+        log::refusal(thread, &[Text("mission traps: the match is given up: "), Text(why), Text(", after "), Dec(waited),
+            Text(" ms")]);
         if !unplayed_match::give_up(thread) {
             panic!("mission traps: a recording's world has no set of traps");
         }
@@ -43,12 +44,24 @@ pub fn on_places_bound(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Why a match's set of traps is not in its world, and after how long a wait.
+struct NoSet {
+    why: &'static str,
+    waited: u32,
+}
+
 /// Makes the set and puts it into the world, or says why there is none.
-fn put_in_the_set(start: &WorldStart<'_>) -> Result<(), &'static str> {
+fn put_in_the_set(start: &WorldStart<'_>) -> Result<(), NoSet> {
     let thread = start.thread();
-    let cook = start.cook_traps().map_err(gun_cook::Refusal::text)?;
+    let cook = start.cook_traps().map_err(|refusal| NoSet { why: refusal.text(), waited: 0 })?;
     let waited = wait_for(thread, &cook);
-    let set = Set::made(thread, cook.id()).ok_or("the set was not made")?;
+    let no_set = |why| NoSet { why, waited };
+    match gun_cook::cooked(thread, cook.id()) {
+        Cooked::Made { .. } => {}
+        Cooked::Cooking { .. } => return Err(no_set("the set's cook did not answer")),
+        Cooked::Failed { .. } | Cooked::Gone => return Err(no_set(gun_cook::Refusal::NotMade.text())),
+    }
+    let set = Set::made(thread, cook.id()).ok_or_else(|| no_set("the set has not the traps of a mission"))?;
     log::line(&[Text("mission traps: the set was made in "), Dec(waited), Text(" ms")]);
     start.bind(&set);
     SET.with(thread, |now| now.replace(cook));
@@ -73,7 +86,7 @@ pub fn change(thread: &Thread, trap: TrapRow, lies: Option<Point>, now: u32) {
     let Some(set) = set(thread) else { return };
     match lies {
         Some(point) if !set.lay(trap, point.position(), point.yaw(), now) => {
-            log::refusal(thread, &[Text("mission traps: no ground at a trap's point, so it lies nowhere")]);
+            log::refusal(thread, &[Text("mission traps: no ground at a trap's point, or a trap lies there: it lies nowhere")]);
         }
         Some(_) => {}
         None => set.take(trap),
@@ -96,8 +109,8 @@ pub fn on_world_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Whether a trap of the mission lets the player pass who has stepped on it.
+/// Whether a trap of the mission lets the player pass who meets it.
 pub fn lets_pass(thread: &Thread, step: &Step) -> bool {
-    let trap = set(thread).and_then(|set| set.which(step));
+    let trap = Set::of(thread, step).and_then(|set| set.which(step));
     trap.zip(step.victim).is_some_and(|(trap, victim)| mission_rule::lets_pass(thread, trap, victim))
 }

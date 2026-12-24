@@ -9,7 +9,7 @@ use ::mission::cast::Man;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Command, Life, State, Value, Verdict};
+use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -18,7 +18,7 @@ use commands::{Commanded, lane_of, named, settled};
 use super::{Game, Settings, TICK_MS};
 use crate::v026g::bots::{Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, distance, goes_to, life_at, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, distance, goes_to, laid_at_the_start, life_at, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -26,6 +26,8 @@ use crate::v026g::shown::{Body, Shown};
 pub(super) struct People {
     mission: Arc<Drawn>,
     bodies: Bodies,
+    /// They are laid with the match's first round.
+    traps: Vec<TrapRow>,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
     /// Where each man has his post. None: he has had none yet, or goes a round.
@@ -89,6 +91,7 @@ impl People {
         let places = places.filter(|(_, place)| place.driven);
         Some(People {
             commanded: Commanded::default(),
+            traps: laid_at_the_start(&mission).collect(),
             mission,
             bodies,
             posts: vec![None; men],
@@ -300,6 +303,9 @@ impl Game {
         let enters = self.own_values_from(0, now) + Command::SPAWN_TICKS * TICK_MS;
         let (again, entries) = people.round(&present, enters);
         self.command_again(&mut people, again, now);
+        for trap in std::mem::take(&mut people.traps) {
+            self.command(&mut people, Command::LayTrap(trap), now);
+        }
         for Entry { man, at } in entries {
             let place = people.places[man];
             let Some(life) = life_of(&self.formed, place, &at) else {
