@@ -14,7 +14,6 @@ use core::marker::PhantomData;
 use game_core::deliveries::Teams;
 use game_core::statistics::{Cell, Event, Place};
 
-use super::context::Context;
 use super::hook::Thread;
 use super::match_statistics::Kept;
 use super::world::{Player, floats, read};

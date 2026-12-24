@@ -19,6 +19,7 @@ use world_frame::Frame;
 use crate::vostok::gun_cook::DeskCook;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::parse::Reader;
+use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, GameCell, NoExit, OptionsRead, Thread, WorldLoad, respawn};
 
 /// srp's block after the options: its magic, then `{u8 tag, u8 len, bytes}`.
@@ -189,7 +190,7 @@ pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// Build `index`, listed (or named by a world before its load): its copy cooked from `player` and,
 /// if it is the next one this game registers, its gun's clips registered.
-fn listed(thread: &Thread, player: &crate::vostok::world::Player<'_>, index: DeskBuild, before_load: bool,
+fn listed(thread: &Thread, player: &Player<'_>, index: DeskBuild, before_load: bool,
           at: &[log::Piece<'_>]) {
     let Desk::Range { state, registered } = DESK.get(thread) else { return };
     let register = index.get() == registered;
@@ -210,7 +211,7 @@ fn listed(thread: &Thread, player: &crate::vostok::world::Player<'_>, index: Des
 /// A listed build whose clips its listing could not register (its cook not made within the wait):
 /// registered once a copy of it is made, the next in the list's order first. The registry's order
 /// is then the other games' unless a late joiner's kits were registered in between (accepted).
-fn catch_up(thread: &Thread, player: &crate::vostok::world::Player<'_>) {
+fn catch_up(thread: &Thread, player: &Player<'_>) {
     let Desk::Range { state, registered } = DESK.get(thread) else { return };
     let Some(index) = DeskBuild::new(registered).filter(|index| index.get() < state.count()) else { return };
     match crate::weapon_pickup::desk_register_made(player, thread, index) {
@@ -354,7 +355,7 @@ pub fn on_project_removed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The place of the local player when he, alive in a range match, aims at the desk (artefact_carry's
 /// prompt, after the gun's): "Change weapon (E)".
-pub fn aims(thread: &Thread, viewer: Option<&crate::vostok::world::Player<'_>>) -> Option<u8> {
+pub fn aims(thread: &Thread, viewer: Option<&Player<'_>>) -> Option<u8> {
     let (Some(viewer), Some(place)) = (viewer, PLACE.get(thread)) else { return None };
     (running(thread) && showcase::offered(thread) && viewer.alive() && crate::weapon_pickup::aims_at(viewer, &place.pose)).then(|| viewer.place())
 }

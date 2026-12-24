@@ -1,5 +1,0 @@
-# Patch 168: the speed a player is said to have is a tick's, not a part's
-# (docs/notes/fall_damage.md, "A part of a tick: its least walk and the speed
-# read from it"). The site is sites_026g.tsv's; the logic is tick_parts.rs.
-name = "tick_parts"
-patch = 168

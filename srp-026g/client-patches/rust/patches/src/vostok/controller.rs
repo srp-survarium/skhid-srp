@@ -12,7 +12,6 @@ use physics::motion::through_quaternion;
 use physics::pair_detector::Transform;
 
 use super::closest_points::transform;
-use super::context::Context;
 use super::hook::{Handle, Thread};
 use super::physics_world::write_rows;
 use super::shapes::{Candidate, QueriedObject, QueriedWorld};

@@ -44,7 +44,7 @@ use crate::vostok::catch_battery::{self as ctb, CatchWorld, CtbCook, CtbRule, Ru
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::world::{GameWorld, Player, WorldKey};
-use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit, 
+use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit,
                     Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
 
 /// What the rule of class 482 plays, decided at the options' read (patch 142's goal): Catch the

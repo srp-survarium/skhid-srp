@@ -5,6 +5,7 @@
 
 use crate::vostok::flamethrower;
 use crate::vostok::resources::{QueryResults, QueryTag};
+use crate::vostok::world::Player;
 use crate::vostok::{
     Context, Flow, MetroFlamethrowerOnEffectClockExit,
     NoExit, metro_flamethrower_on_loaded_entry,

@@ -18,7 +18,7 @@ use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::player_input::Applied;
 use crate::vostok::technical_return_to_sender::{self as native, NameKey, Played};
 use crate::vostok::world::Player;
-use crate::vostok::{ActionMask, GameCell, InputHandler, Thread};
+use crate::vostok::{ActionMask, Context, GameCell, InputHandler, Thread};
 
 /// set_input past its early-outs, in every game: a throw-back command is played.
 pub fn on_input(input: &Applied<'_>) {

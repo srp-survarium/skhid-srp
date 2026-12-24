@@ -12,7 +12,6 @@
 use game_core::bullet::{Look, Span};
 
 use super::carry_runtime::Key;
-use super::context::Context;
 use super::hook::Thread;
 use super::questions::{RayHit, Requester};
 use super::roster::Roster;

@@ -1,7 +1,7 @@
 //! Medical hooks over generated typed native handles. A borrowed player lives
 //! for the paused hook; a core lookup owns one reference until its guard drops.
 use super::types::Place;
-use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}, melee::DealingHit};
+use super::{Context, GameCell, GameWorldUi, Lock, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}, melee::DealingHit};
 use super::log::{self, Piece};
 use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use super::sound::{Emitter, Voice};

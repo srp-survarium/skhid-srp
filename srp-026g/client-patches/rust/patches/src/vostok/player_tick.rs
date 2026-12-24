@@ -16,7 +16,7 @@ use super::player_input::{place_of, slot_of};
 use super::posture::Mover;
 use super::stamina::Exertion;
 use super::types::GameTime;
-use super::world::{Player, floats, read, write_floats};
+use super::world::{Player, read, write_floats};
 use super::{body, stamina};
 use crate::frame::{GameMatrix, flip, to_game, to_physics};
 use crate::raw::{self, site};
@@ -267,7 +267,7 @@ const IN_PLACE: GameMatrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 
 /// # Safety
 /// `mover` is live.
 unsafe fn may_stand_up(mover: &Mover<'_>) -> bool {
-    use game_core::posture::{Body, Legs};
+    use game_core::posture::Legs;
     let controller = mover.controller();
     // SAFETY: the caller's.
     unsafe {
