@@ -340,6 +340,10 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
+/// A mission without a verdict is stopped after so many times its map's match time. Once that time holds every restart with
+/// the mission's own clock and scenes; the other is for the talks, in which that clock stands and which have no end of
+/// their own.
+const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
 /// A match everyone left is over at once, once every seat came in or the
@@ -6813,6 +6817,20 @@ impl Game {
         datagrams
     }
 
+    /// How long after the start of play the end of a match can come that
+    /// plays past the time rule's end, for its end is its own rule's:
+    /// Artifact Hunt's (rounds, sudden death) and a mission's. Only one whose
+    /// worlds never showed that end by then is stopped by the time. `None`:
+    /// the time rule ends the match.
+    fn latest_own_end(&self) -> Option<u32> {
+        match self.formed.kind {
+            MatchKind::Mission => Some(self.rule.params.match_ms.saturating_mul(MISSION_MATCH_TIMES)),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
+                self.formed.played.map().artefact_hunt.map(|params| params.horizon())
+            }
+        }
+    }
+
     /// The end of the match: the mode's rule, as a trusted snapshot showed
     /// it, or the time limit, as the server's copy of the clients' rule
     /// has it.
@@ -6838,15 +6856,11 @@ impl Game {
         let late = clock
             .checked_sub(END_GRACE_MS)
             .filter(|time| self.rule.start.is_some_and(|start| *time >= start));
-        let limit_reached = late.is_some_and(|time| match self.formed.played.map().artefact_hunt {
-            // Artifact Hunt plays past the time rule's end (rounds, sudden
-            // death): its end is the rule's. Only a match whose worlds never
-            // showed it by the latest end the rule can have (its horizon
-            // from the start) is stopped here.
-            Some(params) if self.rule.state == rules::state::IN_PROCESS => self
+        let limit_reached = late.is_some_and(|time| match self.latest_own_end() {
+            Some(latest) if self.rule.state == rules::state::IN_PROCESS => self
                 .rule
                 .start
-                .is_some_and(|start| time - start >= params.horizon()),
+                .is_some_and(|start| time - start >= latest),
             _ => self.rule.completed(time),
         });
         if self.ending.is_none() && limit_reached {

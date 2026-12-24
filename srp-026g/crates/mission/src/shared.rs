@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::{Asks, Kind, all};
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Armour, Bark, Bracket, Gun, OpensFire, PropKind, Role, SkillFrom};
-use crate::{Metres, Motions, Name, Seconds, Span};
+use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shared {
@@ -34,7 +34,7 @@ pub struct Faction {
 /// A name over a head and in the kill list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShownName {
-    pub shown: String,
+    pub shown: Text,
     pub faction: Name,
 }
 
@@ -172,7 +172,7 @@ pub struct Prop {
 }
 
 impl Asks for Shared {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Shared {
             factions: _,
             shown_names,
@@ -191,14 +191,15 @@ impl Asks for Shared {
 }
 
 impl Asks for ShownName {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
-        let ShownName { shown: _, faction } = self;
-        each(Kind::Faction, faction);
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let ShownName { shown, faction } = self;
+        shown.asks(each);
+        each(NameKind::Faction, faction);
     }
 }
 
 impl Asks for Look {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Look {
             faction,
             role: _,
@@ -208,12 +209,12 @@ impl Asks for Look {
             wears: _,
             grenades: _,
         } = self;
-        each(Kind::Faction, faction);
+        each(NameKind::Faction, faction);
     }
 }
 
 impl Asks for Pastime {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Pastime {
             men: _,
             lasts: _,
@@ -229,27 +230,27 @@ impl Asks for Pastime {
 }
 
 impl Asks for Bearing {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Bearing {
             pose,
             gun: _,
             holding,
         } = self;
-        each(Kind::Pose, pose);
-        all(Kind::Prop, holding, each);
+        each(NameKind::Pose, pose);
+        all(NameKind::Prop, holding, each);
     }
 }
 
 impl Asks for Chat {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Chat { every: _, gesture } = self;
-        all(Kind::Gesture, gesture, each);
+        all(NameKind::Gesture, gesture, each);
     }
 }
 
 impl Asks for SmallAct {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let SmallAct { act, every: _ } = self;
-        each(Kind::Act, act);
+        each(NameKind::Act, act);
     }
 }

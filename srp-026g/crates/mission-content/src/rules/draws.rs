@@ -1,54 +1,55 @@
-//! What the aliases of a mission stand for, in every way in which its options can be drawn.
+//! What the aliases of a mission stand for, by the options that can be drawn.
 
-use std::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
+mod tests;
 
-use mission::{Head, Name, Variant};
+use std::collections::BTreeSet;
 
-/// One way to draw the options: what each alias stands for then.
-type Draw<'a> = BTreeMap<&'a str, &'a Name>;
+use mission::{Choice, Variant};
 
-pub(super) struct Draws<'a>(Vec<Draw<'a>>);
+/// The variants of a mission. An alias belongs to one of them, and each of its options says what the alias stands for.
+#[derive(Clone, Copy)]
+pub(super) struct Draws<'a>(pub &'a [Variant]);
 
 impl<'a> Draws<'a> {
-    pub fn of(head: &'a Head) -> Draws<'a> {
-        let with_aliases = head.variants.iter().filter(|variant| {
-            let mut options = variant.options.iter();
-            options.any(|option| !option.aliases.is_empty())
-        });
-        let once = vec![Draw::new()];
-        Draws(with_aliases.fold(once, |draws, variant| every_way(&draws, variant)))
-    }
-
     /// Every name that `word` can stand for: its own, or what an alias of this name names.
-    pub fn names<'w>(&'w self, word: &'w str) -> BTreeSet<&'w str> {
-        let draws = self.0.iter();
-        draws.map(|draw| meant(draw, word)).collect()
+    pub fn names(self, word: &'a str) -> BTreeSet<&'a str> {
+        let ways = self.ways_for(&[word]).into_iter();
+        ways.map(|way| meant(&way, word)).collect()
     }
 
     /// Whether these two lists can name the same things, one by one.
-    pub fn can_be_same(&self, one: &[&str], other: &[&str]) -> bool {
-        let meant = |draw, words: &[&str]| -> Vec<String> {
-            let words = words.iter();
-            words.map(|word| meant(draw, word).to_owned()).collect()
+    pub fn can_be_same(self, one: &[&str], other: &[&str]) -> bool {
+        let mut ways = self.ways_for(&[one, other].concat()).into_iter();
+        let is_same = |way: &[&Choice]| {
+            let mut pairs = one.iter().zip(other);
+            pairs.all(|(one, other)| meant(way, one) == meant(way, other))
         };
-        let mut draws = self.0.iter();
-        one == other || draws.any(|draw| meant(draw, one) == meant(draw, other))
+        one.len() == other.len() && ways.any(|way| is_same(&way))
+    }
+
+    /// Every way to draw the options that these words depend on. All the other variants change nothing for them.
+    fn ways_for(self, words: &[&str]) -> Vec<Vec<&'a Choice>> {
+        let gives_one = |variant: &&Variant| {
+            let mut aliases = variant.options.iter().flat_map(|option| &option.aliases);
+            aliases.any(|alias| words.contains(&alias.name.as_str()))
+        };
+        let nothing_drawn = vec![Vec::new()];
+        let variants = self.0.iter().filter(gives_one);
+        variants.fold(nothing_drawn, |ways, variant| {
+            let with = |way: &Vec<&'a Choice>| {
+                let way = way.clone();
+                let options = variant.options.iter();
+                options.map(move |option| [way.as_slice(), &[option]].concat())
+            };
+            ways.iter().flat_map(with).collect()
+        })
     }
 }
 
-fn every_way<'a>(draws: &[Draw<'a>], variant: &'a Variant) -> Vec<Draw<'a>> {
-    let with = |draw: &Draw<'a>| {
-        let draw = draw.clone();
-        variant.options.iter().map(move |option| {
-            let mut draw = draw.clone();
-            let aliases = option.aliases.iter();
-            draw.extend(aliases.map(|alias| (alias.name.as_str(), &alias.names)));
-            draw
-        })
-    };
-    draws.iter().flat_map(with).collect()
-}
-
-fn meant<'a>(draw: &Draw<'a>, word: &'a str) -> &'a str {
-    draw.get(word).map_or(word, |name| name.as_str())
+/// What the word names when these options are drawn.
+fn meant<'a>(way: &[&'a Choice], word: &'a str) -> &'a str {
+    let mut aliases = way.iter().flat_map(|option| &option.aliases);
+    let alias = aliases.find(|alias| alias.name.as_str() == word);
+    alias.map_or(word, |alias| alias.names.as_str())
 }

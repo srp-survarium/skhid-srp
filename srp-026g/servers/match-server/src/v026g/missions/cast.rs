@@ -1,6 +1,6 @@
 //! Where each of a mission's people is when it begins.
 
-use mission::cast::{Life, Man, Patrol, Start};
+use mission::cast::{Man, Patrol, Routine, Start};
 use mission::map::{Leg, Map, PostPlace, Site};
 use mission::{Mission, Name};
 
@@ -20,8 +20,8 @@ fn of_group<'a>(mission: &'a Mission, men: &[Man<'a>]) -> Vec<Option<&'a Name>> 
     let own_starts = men.iter().map(|man| man.character?.starts.as_ref());
     let own_starts: Vec<Option<&Start>> = own_starts.collect();
     let by_life = match mission.cast.groups[men[0].group].life.as_ref() {
-        Some(Life::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], men),
-        Some(Life::Patrol(patrol)) => at_the_first_stop(&mission.map, patrol, &own_starts),
+        Some(Routine::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], men),
+        Some(Routine::Patrol(patrol)) => at_the_first_stop(&mission.map, patrol, &own_starts),
         None => vec![None; men.len()],
     };
     let points = own_starts.into_iter().zip(by_life);
@@ -89,7 +89,7 @@ mod tests {
         }
         let group = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
         group.people = vec![herd];
-        group.life = Some(Life::Site(name("lodge")));
+        group.life = Some(Routine::Site(name("lodge")));
         mission
     }
 
