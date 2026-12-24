@@ -7247,6 +7247,25 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_view_026g.py`). Not 
 - **The next match.** The patch keeps what it told each movie last and tells the differences, so the first frame of the
   next match takes back what still stood.
 
+### 3.167 Nobody is hurt after the fight (patch 613)
+
+PROVEN in the code, run under Unicorn (`check_mission_harm_026g.py`). Not run in a game.
+
+- **What it is.** From the step in which the fight of a mission is over (`mission_rule::State::fight_over`) until the
+  match ends nothing takes health from anybody, player or not. A grenade in the air and a trap on the ground still go
+  off, and do nothing.
+- **One way for all harm.** Health is taken by `damage_model::hit_body_part` 0x2E5080, whose one caller is
+  `base_player::hit_impl` 0x2D9B90 (at 0x2D9CA4). That one has two: a bullet's hit (0x2D9AC6) and the hit receiver's slot
+  +20h (0x2D9AE0), which a blow, a blast, a trap, a zone, a fall (0x2D834F, 0x2D849A) and the suicide key (0x2D8C66) use.
+  0.26g has no bleeding: a wound slows and weakens, and takes no health.
+- **Where.** `hit_impl` returns for a dead victim, for one who is already hit dead, and for one whom a spawn or a base
+  still protects. The patch asks the rule between the second and the third of these (0x2D9BB6) and leaves to the same
+  end (0x2D9F1A).
+- **Why not the game's own protection time** (the damage model's +32Ch), written anew at every step: a shot ends that
+  time (patch 179), so whoever fired after the end could be hurt again in the same step.
+- **Who was hit dead before the end** is not saved by it. A player of the squad falls or dies as the rule says (3.165), a
+  body dies.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.

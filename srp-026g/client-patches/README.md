@@ -11134,6 +11134,14 @@ and the icons' update. A movie that has not the functions says so in the log and
 touched. Checked: `tools/check mission-rule` (`check_mission_squad_view_026g.py`, Unicorn). Not run in a game. See
 [the note](../docs/notes/client_patch.md#3166-what-a-player-sees-of-a-fallen-squad-patch-610).
 
+## Nobody is hurt after the fight (patch 613, unreleased)
+
+Once the fight of a mission is over (the match server's command, or the verdict), no bullet, blow, blast, trap, fall
+or poison takes health from anybody, until the match ends. `rust/patches/src/mission_harm.toml` binds the one place
+that all harm passes (`player.hit_begins`, 0x2D9BB6). No other match is touched, and `simulation_changes.tsv` has no
+row. Checked: `tools/check mission-rule` (`check_mission_harm_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3167-nobody-is-hurt-after-the-fight-patch-613).
+
 ## The mission panel's link (patch 601, unreleased)
 
 What a mission tells a player on the match screen comes from the match server in a message of its own
