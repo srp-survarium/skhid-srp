@@ -1,6 +1,6 @@
 //! Who is in a mission.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -10,16 +10,12 @@ use crate::{DeadEnd, Name, Span};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
-    pub sides: BTreeMap<Name, Side>,
+    pub sides: BTreeSet<Name>,
+    /// The players' own side.
+    pub players: Name,
     /// How two sides stand to each other at the start. Two that are not here are hostile.
     pub relations: Vec<Standing>,
     pub groups: BTreeMap<Name, Group>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Side {
-    /// The players' own side.
-    pub with_players: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,9 +91,11 @@ impl Asks for Cast {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
         let Cast {
             sides: _,
+            players,
             relations,
             groups,
         } = self;
+        each(Kind::Side, players);
         relations.asks(each);
         groups.asks(each);
     }

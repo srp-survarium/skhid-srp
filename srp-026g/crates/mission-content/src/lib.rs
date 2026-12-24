@@ -55,8 +55,8 @@ pub use format::NoFormat;
 pub use game::GameData;
 pub use names::Naming;
 pub use rules::{
-    AnswerSlip, Breach, CalmSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip, TabSlip,
-    TaskSlip,
+    AnswerSlip, Breach, CalmSlip, CastSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip,
+    TabSlip, TaskSlip,
 };
 pub use shown_text::Garbled;
 pub use unfit::Unfit;

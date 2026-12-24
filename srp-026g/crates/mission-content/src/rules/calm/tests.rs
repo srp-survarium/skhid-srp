@@ -177,3 +177,37 @@ fn everybody_is_somewhere() {
     // Its people come with a wave.
     assert_eq!(told(" template=#true", men, ""), [""; 0]);
 }
+
+/// The stage orders 'herd', which stands for one of the two groups, by the option that is drawn.
+#[test]
+fn a_group_that_is_ordered_by_an_alias_has_a_place() {
+    let head = "    variant way {
+        option left {
+            let herd watch
+        }
+        option right {
+            let herd guests
+        }
+    }
+";
+    let people = "    characters 2 look=villager profile=man name=villager";
+    let cast = format!(
+        "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+{people}
+}}
+group guests side=guards {{
+{people}
+}}
+group strays side=guards {{
+{people}
+}}
+"
+    );
+    let rules = "on entered {\norder herd {\nstay at=bridge\n}\n}\non enter=bridge_end {\nwin\n}";
+    let told = "first/cast.kdl:10: nothing says where the men of the group 'strays' are: they have no life and no order";
+    let files = [("first/cast.kdl", &*cast)];
+    assert_eq!(broken_with(head, rules, &files), [told]);
+}

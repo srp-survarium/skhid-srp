@@ -42,6 +42,10 @@ const FILES: &[(&str, &str)] = &[
         "format 1\nmap \"meadow\"\narea bridge_end circle at=tree_1 r=5\n",
     ),
     (
+        "missions/first/cast.kdl",
+        "format 1\nside locals with-players=#true\n",
+    ),
+    (
         "missions/first/mission.kdl",
         "format 1
 mission first version=1 {

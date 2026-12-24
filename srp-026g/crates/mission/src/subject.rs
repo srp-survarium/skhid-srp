@@ -1,5 +1,5 @@
-//! Who and what a line of a mission can speak of. A name in a [`Name`] may be an alias, which stands for what the
-//! option that was drawn says.
+//! Who and what a line of a mission can speak of. A name may be an alias until the options of the mission are
+//! drawn ([`crate::Mission::drawn`]).
 
 use serde::{Deserialize, Serialize};
 
