@@ -510,6 +510,7 @@ mod tests {
     use super::super::tuning::SkillBracket;
     use super::*;
     use crate::v026g::bots::objective::TeamMode;
+    use crate::v026g::bots::tuning::SkillBracket;
     use crate::v026g::bots::view::MatchTime;
     use survarium::v026g::maps::Sides;
 
