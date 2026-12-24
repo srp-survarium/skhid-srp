@@ -229,6 +229,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let homes = || homes_of(mission);
     let said = [
+        (!mission.cast.roll_calls.is_empty(), "the cast's `roll-call`"),
         (homes().any(|site| site.radio.is_some()), "the sites' `radio`"),
         (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
@@ -398,6 +399,7 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.head.distances = None;
+        mission.cast.roll_calls.clear();
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));

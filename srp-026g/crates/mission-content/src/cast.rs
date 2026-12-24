@@ -5,7 +5,9 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::cast::{Character, Group, Mix, Patrol, People, Person, Routine, Standing, Start};
+use mission::cast::{
+    Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start,
+};
 use mission::{Cast, DeadEnd, Name};
 
 use crate::definitions::Definitions;
@@ -15,10 +17,10 @@ use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> Cast {
-    let relations = definitions.files("cast", |reader, lines| {
-        reader.not_yet_lines(lines, &["roll-call"]);
-        relations(reader, lines)
+    let told = definitions.files("cast", |reader, lines| {
+        (relations(reader, lines), roll_calls(reader, lines))
     });
+    let (relations, roll_calls): (Vec<_>, Vec<_>) = told.into_iter().unzip();
     let sides = definitions.all("cast", "side", |line| line.flag("with-players"));
     let players = sides.iter().find(|(_, with_players)| **with_players);
     let (players, _) =
@@ -28,7 +30,24 @@ pub(crate) fn read(definitions: &mut Definitions) -> Cast {
         sides: sides.into_keys().collect(),
         relations: relations.concat(),
         groups: definitions.told("cast", "group", group),
+        roll_calls: roll_calls.concat(),
     }
+}
+
+fn roll_calls(reader: &mut Reader, lines: Lines) -> Vec<RollCall> {
+    let roll_call = |line: Given| {
+        let (caller, asks): (Name, Vec<Name>) = (line.one("caller"), line.one("asks"));
+        if asks.contains(&caller) {
+            reader.fault(Fault::new(line.node.line, Unfit::AsksItself));
+        }
+        RollCall {
+            caller,
+            at: line.one("at"),
+            asks,
+            every: line.one("every"),
+        }
+    };
+    lines.all("roll-call").map(roll_call).collect()
 }
 
 fn relations(reader: &mut Reader, lines: Lines) -> Vec<Standing> {
