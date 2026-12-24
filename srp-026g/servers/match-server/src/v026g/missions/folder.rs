@@ -13,6 +13,7 @@ use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
 use super::tables::{self, Unfit};
+use super::unmet::{Unmet, first_unmet};
 
 /// The missions that can be played, by their maps. The default: none.
 #[derive(Clone, Debug, Default)]
@@ -47,6 +48,11 @@ pub enum Refused {
     Unfit {
         mission: Name,
         why: Unfit,
+    },
+    /// Its story asks for something that no match of this server has.
+    Unmet {
+        mission: Name,
+        what: Unmet,
     },
     /// It has more people than a match has bodies beside the most players it takes.
     Crowded {
@@ -96,7 +102,12 @@ impl Missions {
                 continue;
             }
             let text = fs::read_to_string(&path).map_err(unreadable(&path))?;
-            missions.push(Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?);
+            let mission = Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?;
+            if let Some(what) = first_unmet(&mission) {
+                let mission = mission.head.name;
+                return Err(Refused::Unmet { mission, what });
+            }
+            missions.push(mission);
         }
         Missions::on(missions, maps::missions())
     }
@@ -182,6 +193,7 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
             Refused::Crowded {
                 mission,
                 people,
