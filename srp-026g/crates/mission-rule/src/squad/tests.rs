@@ -121,10 +121,36 @@ fn a_mate_who_holds_the_use_key_for_five_seconds_gets_him_up() {
     assert_eq!(game.helped(MATE, HELP_MS - 100), (false, vec![]), "a help that was let go starts anew");
     assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]), "his own medkit first");
     let Stance::Rising { since } = game.stance(FALLEN) else { panic!("{:?}", game.stance(FALLEN)) };
-    game.player(FALLEN).hit_dead = false;
+    // The game keeps his mark until he stands.
     assert_eq!(game.after(since + RISE_MS - game.now - 50, [FALLEN]), [None]);
     assert_eq!(game.step(FALLEN), Some(Act::Stand));
     assert_eq!(game.stance(FALLEN), Stance::Stands);
+}
+
+/// One who is getting up counts as standing, though the game keeps his mark until he stands.
+#[test]
+fn a_mate_hit_dead_while_the_other_gets_up_falls() {
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.kill(FALLEN);
+    assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]));
+    assert!(matches!(game.stance(FALLEN), Stance::Rising { .. }));
+    assert_eq!(game.kill(MATE), Some(Act::Fall));
+}
+
+/// Another who holds the key takes over at once, also when the time is over.
+#[test]
+fn a_second_helper_takes_over_when_the_first_breaks_off() {
+    let mut game = Game::of(&[FALLEN, MATE, THIRD]);
+    // On the fallen player's other side, so that both reach him.
+    game.player(THIRD).feet = [-1.0, 0.0, 0.0];
+    game.kill(FALLEN);
+    game.after(DOWN_MS - 1_000, [FALLEN]);
+    (game.player(MATE).uses, game.player(THIRD).uses) = (Some(place(FALLEN)), Some(place(FALLEN)));
+    game.step(FALLEN);
+    game.after(2_000, [FALLEN]);
+    game.rule.hit(place(MATE));
+    assert_eq!(game.step(FALLEN), None);
+    assert!(matches!(game.stance(FALLEN), Stance::Down { help: Some(Help { by, .. }), .. } if by == place(THIRD)));
 }
 
 #[test]
