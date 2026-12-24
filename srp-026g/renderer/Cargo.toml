@@ -1,5 +1,5 @@
 [workspace]
-members = ["frame", "gpu", "host", "map-table", "programs", "scene", "shader-proof", "shaders", "viewer"]
+members = ["frame", "gpu", "host", "map-table", "programs", "scene", "shader-proof", "shaders", "still-proof", "viewer"]
 resolver = "3"
 
 [workspace.package]
