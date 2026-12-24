@@ -19,8 +19,9 @@ in the match with nobody there cannot be loaded.
    nothing. So it is if the place was let in once more meanwhile.
 3. A value that never comes, or later than a game can go back: the place stays out, the log says so, and
    the match goes on. A new command and a new entry bring the body in.
-4. A place let in twice before either is played comes once. A place whose life is gone from the world that
-   the game goes back to stays out, though it was in before, and its leave is then nobody's.
+4. A place let in twice before either is played comes once: a player too, and a body whose next life waits
+   already. A place whose life is gone from the world that the game goes back to stays out, though it was
+   in before, and its leave is then nobody's.
 5. Within a tick the entries come first, then the commands, then the deaths: a life that is whole in the
    tick of the entry is too late for it, one commanded then is the next, and a death ends a calm that is
    commanded in its tick.
@@ -52,6 +53,8 @@ STATE_MADE_END = 0x3246C0                                # there a patch gives i
 IN_THE_MATCH, STATES, KEPT_MASKS = rule.IN_THE_MATCH, CORE + 0x2FB8, CORE + 0x12280
 SERVERS_LISTS, SERVERS_LIST_SIZE = CORE + 0x10330, 0x190
 TICK_LISTS, HORIZON, PRESENT, GOES_BACK_TO, OWN_PLACE = (CORE + at for at in (0x18840, 0x18FB4, 0x18FBC, 0x18FC8, 0x18FDC))
+NO_LIST = TICK_LISTS + 0xFF * 0x10                       # where the original takes a place that is in no list out of one
+SOMEONES = b"\x11" * 0x10                                # and what stands there is not the lists'
 MOST_BACK = 950                                          # a value later than this has no state before it
 
 # A kept state: the places' kits and players, the rules' bytes, its neighbours, its time.
@@ -133,6 +136,7 @@ class Match(rule.Game):
 
     def _make_first_state(self):
         self.word(IN_THE_MATCH, 0)
+        self.emu.mem_write(NO_LIST, SOMEONES)
         self.emu.mem_write(CORE + 4, bytes(8))
         self.word(HORIZON, 500)
         self.emu.mem_write(PRESENT, struct.pack("<4I", TICK_MS, FIRST, FIRST, NEVER))
@@ -284,6 +288,7 @@ class Match(rule.Game):
             node = self.read(node + 0xC)
         places = [place for place in range(PLACES) if mask >> place & 1]
         assert sorted(ticks) == places == sorted(self.men), (ticks, places, self.men)
+        assert self.emu.mem_read(NO_LIST, len(SOMEONES)) == SOMEONES, "a place was taken out of no list"
         return places
 
 
@@ -427,7 +432,16 @@ def twice_and_undone(exe):
         game = Match(exe, *TABLES)
         play(game, [*messages(run), [350, ("enters", 1), 500], [400, ("enters", 1), second]], 1200)
         assert game.present() == [1, 2] and game.came == [life(1, 500, (0, 0)), life(2, 500, (1, 1))], game.came
-    print("ok: a place that is let in twice before either is played comes once")
+    game = Match(exe, *TABLES)
+    play(game, [[350, ("enters", 0), 500], [400, ("enters", 0), 800]], 1200)
+    assert game.present() == [0] and game.came == [life(0, 500, PLAYER)], game.came
+    game = Match(exe, *TABLES)
+    next_life = [[400, ("value", 5, byte), 550 + TICK_MS * at] for at, byte in enumerate((0x08, 0x42, 0x41, 0x40))]
+    play(game, [*messages(run), *next_life, [400, ("enters", 2), 800]], 1200)
+    assert game.present() == [1, 2] and game.came == [life(1, 500, (0, 0)), life(2, 500, (1, 1))], game.came
+    a_life = 1                                               # and not begun: it waits for his next entry
+    assert game.worlds()[1200][1][-len(rule.EMPTY):][2 + 3 * 2:2 + 3 * 3] == bytes([a_life, 2, 0])
+    print("ok: a place that is let in twice before either is played comes once: a body, a player, a body whose next life waits")
 
     # The game goes back to a world of 300 ms in which place 2 has no life, and all after it is played anew.
     game = Match(exe, *TABLES)
