@@ -191,7 +191,7 @@ def forward_pops(original, va):
     if not (member < 0x80 and slot < 0x80) or image.read(va, len(want)) != want:
         return None, f"; forwards.tsv: not the forward to +{member:#x}'s slot {slot:#x} at {va:#x}"
     targets = [engine.number(r["va"]) for r in engine.read_tsv(engine.REKIT / "vtables.tsv")
-               if r["base"].strip() == base and engine.number(r["slot"]) == slot]
+               if r["base"].strip() == base and engine.number(r["slot"]) == slot and engine.number(r["va"]) != va]
     pops = {exe_pops(original, target) for target in targets}
     text = (f"; forwards to {base}+{slot:#x} of this+{member:#x}, whose implementations "
             f"({', '.join(hex(t) for t in targets) or 'none in vtables.tsv'}) pop {sorted(pops, key=str)}")

@@ -1,2 +1,4 @@
 va	member	slot	base	basis
 0x0003ab50	0x30	0x34	vostok::collision::geometry_instance	observed: collision_object::cuboid_test passes the call to its geometry instance (+30h)'s cuboid_test (mov ecx,[ecx+30h] / mov eax,[ecx] / mov eax,[eax+34h] / jmp eax); a grass patch's is a box_geometry_instance
+0x000a1050	0x18	0x04	btCollisionWorld::RayResultCallback	observed: LocalInfoAdder2::needsCollision asks the callback it stands for (+18h)
+0x000a2bd0	0x0c	0x04	btCollisionWorld::ConvexResultCallback	observed: LocalInfoAdder::needsCollision asks the callback it stands for (+0Ch)
