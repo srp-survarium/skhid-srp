@@ -21,6 +21,8 @@ pub enum NameKind {
     Answer,
     Area,
     Character,
+    /// Whatever a line can count: a fact, the people of a group or of a side, the lives of a target.
+    Counted,
     Crate,
     Cutscene,
     Difficulty,
@@ -63,6 +65,7 @@ impl fmt::Display for NameKind {
             NameKind::Answer => "answer",
             NameKind::Area => "area",
             NameKind::Character => "character",
+            NameKind::Counted => "number",
             NameKind::Crate => "crate",
             NameKind::Cutscene => "cutscene",
             NameKind::Difficulty => "difficulty",
@@ -205,6 +208,8 @@ impl Mission {
             trials: _,
         } = self;
         let motions = &shared.motions;
+        let facts = head.facts.iter().map(|fact| &fact.name);
+        let counted = facts.clone().chain(cast.groups.keys()).chain(&cast.sides);
         let options = head.variants.iter().flat_map(|variant| &variant.options);
         let posts = map.sites.values().flat_map(|site| &site.posts);
         let people = cast.groups.values().flat_map(|group| &group.people);
@@ -221,12 +226,10 @@ impl Mission {
             (NameKind::Act, keys(&motions.acts)),
             (NameKind::Area, keys(&map.areas)),
             (NameKind::Character, characters.collect()),
+            (NameKind::Counted, counted.collect()),
             (NameKind::Crate, keys(&map.crates)),
             (NameKind::Difficulty, keys(&shared.difficulties)),
-            (
-                NameKind::Fact,
-                head.facts.iter().map(|fact| &fact.name).collect(),
-            ),
+            (NameKind::Fact, facts.collect()),
             (NameKind::Faction, keys(&shared.factions)),
             (NameKind::Gesture, keys(&motions.gestures)),
             (NameKind::Group, keys(&cast.groups)),
@@ -271,7 +274,7 @@ impl Asks for Mission {
             shared,
             map,
             cast,
-            objectives: _,
+            objectives,
             stages,
             talks,
             trials,
@@ -280,6 +283,7 @@ impl Asks for Mission {
         shared.asks(each);
         map.asks(each);
         cast.asks(each);
+        objectives.asks(each);
         stages.asks(each);
         talks.asks(each);
         trials.asks(each);

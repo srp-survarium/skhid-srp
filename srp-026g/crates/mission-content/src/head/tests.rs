@@ -1,4 +1,4 @@
-use mission::{Alias, Choice, Distances, Fact, Head, Humans, Metres, Name, Seconds, Variant};
+use mission::{Alias, Choice, Distances, Fact, Head, Humans, Metres, Name, Seconds, Text, Variant};
 
 use crate::check::check;
 use crate::read::asked;
@@ -67,8 +67,8 @@ fn a_head_reads_into_its_values() {
     let expected = Head {
         name: name("errand"),
         version: 2,
-        title: "The Errand".to_owned(),
-        about: "The baker has lost it. Bring it to the mill.".to_owned(),
+        title: Text::read("The Errand").unwrap(),
+        about: Text::read("The baker has lost it. Bring it to the mill.").unwrap(),
         map: "valley".to_owned(),
         humans: Humans { least: 1, most: 3 },
         time_limit: Seconds(1020.0),

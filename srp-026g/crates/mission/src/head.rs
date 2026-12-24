@@ -3,16 +3,16 @@
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::{Metres, Name, Seconds};
+use crate::{Metres, Name, Seconds, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Head {
     pub name: Name,
     pub version: i64,
     /// Its name on the card and in Tab.
-    pub title: String,
+    pub title: Text,
     /// The story on the card.
-    pub about: String,
+    pub about: Text,
     pub map: String,
     pub humans: Humans,
     /// Then the mission is lost.
@@ -87,8 +87,8 @@ impl Asks for Head {
         let Head {
             name: _,
             version: _,
-            title: _,
-            about: _,
+            title,
+            about,
             map: _,
             humans: _,
             time_limit: _,
@@ -103,6 +103,8 @@ impl Asks for Head {
             tracks,
             bonus: _,
         } = self;
+        title.asks(each);
+        about.asks(each);
         each(NameKind::RespawnGroup, start);
         all(NameKind::Difficulty, difficulties, each);
         all(NameKind::Stage, stages, each);
