@@ -1,8 +1,14 @@
 use super::*;
+use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
+use crate::map::{self, PostPlace, Site, WhenWary};
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
+}
+
+fn names(words: &str) -> Vec<Name> {
+    words.split_whitespace().map(name).collect()
 }
 
 /// The kept mission. Its variant `way` has the options `left` and `right`, and `meeting` is the bridge with the one and
@@ -21,9 +27,12 @@ fn an_option_is_drawn_as_often_as_its_weight_says() {
     let mut mission = kept();
     mission.head.variants[0].options[1].weight = Some(3);
     let draw = |number| {
-        let drawn = for_match(mission.clone()).draw(&mut |all| {
-            assert_eq!(all, 4);
-            number
+        let drawn = for_match(mission.clone()).draw(&mut |which, all| match which {
+            Draw::Options => {
+                assert_eq!(all, 4);
+                number
+            }
+            Draw::Posts | Draw::Routes => 0,
         });
         drawn.has(&name("way"), &name("left"))
     };
@@ -32,23 +41,143 @@ fn an_option_is_drawn_as_often_as_its_weight_says() {
 
 #[test]
 fn whoever_plays_a_mission_meets_no_alias() {
-    for (option, point) in [("left", "bridge"), ("right", "tree_1")] {
+    for (number, option, point) in [(0, "left", "bridge"), (1, "right", "tree_1")] {
         let mut mission = kept();
         let way = mission.head.variants[0].clone();
         mission.map.respawn_groups = [(name("squad"), vec![name("meeting")])].into();
-        let options = [(way.name.clone(), name(option))].into();
-        let drawn = for_match(mission).drawn(&options).unwrap();
+        let drawn = for_match(mission).draw(&mut |_, all| number % all);
         assert_eq!(drawn.map.respawn_groups[&name("squad")], [name(point)]);
         assert!(!drawn.save().contains("\"meeting\""), "{option}");
         let has = |option: &Choice| drawn.has(&way.name, &option.name);
-        assert_eq!(way.options.iter().filter(|option| has(option)).count(), 1);
+        let had: Vec<Name> = way.options.iter().filter(|option| has(option)).map(|option| option.name.clone()).collect();
+        assert_eq!(had, [name(option)]);
     }
 }
 
+/// The kept mission with a mill in place of the lodge. The mill has these posts, all of them alike, and three men: two villagers, and
+/// the weaver, who prefers the post `loft`. The baker comes later.
+fn with_a_mill(posts: &str, change: impl FnOnce(&mut Site)) -> Mission {
+    let mut mission = kept();
+    let mut mill = mission.map.sites.remove(&name("lodge")).unwrap();
+    let post = mill.posts[0].clone();
+    let posts = names(posts).into_iter();
+    mill.posts = posts.map(|name| map::Post { name, ..post.clone() }).collect();
+    (mill.reliefs, mill.gatherings, mill.when_wary) = Default::default();
+    change(&mut mill);
+    mission.map.sites.insert(name("mill"), mill);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    villagers.life = Some(Routine::Site(name("mill")));
+    let weaver = villagers.people.iter_mut().find_map(|people| match people {
+        People::Character(character) if character.name == name("weaver") => Some(character),
+        People::Character(_) | People::Unnamed { .. } | People::Wave { .. } => None,
+    });
+    weaver.unwrap().prefers = Some(name("loft"));
+    mission
+}
+
+/// The mission with these numbers for the posts, one after the other.
+fn with_posts(mission: Mission, numbers: &[i64]) -> Drawn {
+    let mut numbers = numbers.iter();
+    let drawn = for_match(mission).draw(&mut |which, all| match which {
+        Draw::Posts => *numbers.next().expect("a draw less").min(&(all - 1)),
+        Draw::Options | Draw::Routes => 0,
+    });
+    assert_eq!(numbers.len(), 0, "a draw more");
+    drawn
+}
+
+fn posts(mission: &Drawn) -> Vec<&str> {
+    mission.map.sites[&name("mill")].posts.iter().map(|post| post.name.as_str()).collect()
+}
+
 #[test]
-fn a_mission_is_not_drawn_while_a_variant_has_no_option_named() {
-    let not_drawn = Err(NotDrawn(name("way")));
-    assert_eq!(for_match(kept()).drawn(&BTreeMap::new()), not_drawn);
-    let of_another = [(name("way"), name("middle"))].into();
-    assert_eq!(for_match(kept()).drawn(&of_another), not_drawn);
+fn a_camp_mans_as_many_posts_as_it_has_men_first_those_that_are_always_manned() {
+    let mission = with_a_mill("door weir yard loft roof", |mill| mill.posts[3].always = true);
+    assert_eq!(posts(&with_posts(mission.clone(), &[0, 0])), ["door", "weir", "loft"]);
+    assert_eq!(posts(&with_posts(mission, &[3, 1])), ["weir", "loft", "roof"]);
+}
+
+/// Of the first draw, with every number that chance can give.
+#[test]
+fn a_post_is_drawn_as_often_as_its_weight_says() {
+    let mission = with_a_mill("door weir yard loft", |mill| {
+        (mill.posts[0].always, mill.posts[1].always) = (true, true);
+        mill.posts[2].weight = 3;
+    });
+    let third = [0, 1, 2, 3].map(|number| posts(&with_posts(mission.clone(), &[number]))[2].to_owned());
+    assert_eq!(third, ["yard", "yard", "yard", "loft"]);
+}
+
+#[test]
+fn a_camp_with_a_man_for_every_post_mans_them_all() {
+    let mission = with_a_mill("door loft", |_| {});
+    assert_eq!(posts(&with_posts(mission, &[0, 0])), ["door", "loft"]);
+}
+
+/// The roof is for after an alarm: it is there whatever is drawn, and no man less has a post for it.
+#[test]
+fn a_post_for_after_an_alarm_is_not_drawn() {
+    let mission = with_a_mill("roof door weir yard loft", |mill| {
+        mill.when_wary = Some(WhenWary {
+            keep: names("door loft"),
+            man: names("roof"),
+            leave: names("yard"),
+            pairs: false,
+            boss_inside: false,
+        });
+    });
+    let drawn = with_posts(mission, &[0, 0, 0]);
+    assert_eq!(posts(&drawn), ["roof", "door", "weir", "yard"]);
+    let wary = drawn.map.sites[&name("mill")].when_wary.as_ref().unwrap();
+    assert_eq!([&wary.keep, &wary.man, &wary.leave], [&names("door"), &names("roof"), &names("yard")]);
+}
+
+/// The loft is not drawn. The fire keeps two of its three places, and the bench only one.
+#[test]
+fn nothing_names_a_post_that_is_not_manned() {
+    let mission = with_a_mill("door weir yard loft", |mill| {
+        let lodge = kept_mission().map.sites[&name("lodge")].clone();
+        mill.reliefs = ["door", "loft"].map(|post| map::Relief { post: name(post), ..lodge.reliefs[0].clone() }).into();
+        let gathering = |posts| map::Gathering { posts: names(posts), ..lodge.gatherings[&name("fire")].clone() };
+        mill.gatherings = [(name("fire"), gathering("door weir loft")), (name("bench"), gathering("yard loft"))].into();
+    });
+    let drawn = with_posts(mission, &[0, 0, 0]);
+    let mill = &drawn.map.sites[&name("mill")];
+    let reliefs: Vec<&Name> = mill.reliefs.iter().map(|relief| &relief.post).collect();
+    assert_eq!(reliefs, [&name("door")]);
+    let gatherings: Vec<_> = mill.gatherings.iter().map(|(name, gathering)| (name.as_str(), &gathering.posts)).collect();
+    assert_eq!(gatherings, [("fire", &names("door weir"))]);
+    assert_eq!(drawn.cast.character(&name("weaver")).prefers, None);
+}
+
+/// Two patrols and a post that is a walk. The first has two ways, and the other two have no choice.
+fn with_walks(first: &str, second: &str, post: &str) -> Mission {
+    let mut mission = with_a_mill("round", |mill| mill.posts[0].place = PostPlace::Route(names(post)));
+    let patrol = |routes| Some(Routine::Patrol(Patrol { routes: names(routes), formation: None, gap: None }));
+    mission.cast.groups.get_mut(&name("herd")).unwrap().life = patrol(first);
+    mission.cast.groups.get_mut(&name("idle")).unwrap().life = patrol(second);
+    mission
+}
+
+#[test]
+fn a_walk_has_one_way_and_nobody_elses_while_another_is_left() {
+    let ways = |mission: Mission, number: i64| {
+        let drawn = for_match(mission).draw(&mut |which, all| if which == Draw::Routes { number % all } else { 0 });
+        let of_group = |group: &str| match &drawn.cast.groups[&name(group)].life {
+            Some(Routine::Patrol(patrol)) => patrol.routes.clone(),
+            life => panic!("{life:?}"),
+        };
+        let PostPlace::Route(round) = drawn.map.sites[&name("mill")].posts[0].place.clone() else {
+            panic!("the post is no walk");
+        };
+        [of_group("herd"), of_group("idle"), round].concat()
+    };
+    for number in 0..6 {
+        let ways = ways(with_walks("brook loop lane", "brook", "loop"), number);
+        assert_eq!(ways, names("lane brook loop"), "{number}");
+    }
+    let free = with_walks("brook loop", "lane", "path");
+    assert_eq!([ways(free.clone(), 0), ways(free, 1)], [names("brook lane path"), names("loop lane path")]);
+    let shared = with_walks("brook loop", "brook", "loop");
+    assert_eq!(ways(shared, 1), names("loop brook loop"), "none is left");
 }

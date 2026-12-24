@@ -9,11 +9,10 @@
 use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::cast::Routine;
-use mission::map::{Post, PostPlace, Site};
+use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
-use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
+use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::{post_of, posts_at_start};
 use super::folder::matches_of;
@@ -30,10 +29,8 @@ pub struct Unmet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
     Head,
-    /// Its camps and patrols.
-    Map,
     Character(Name),
-    /// In some match that the mission offers a man of this group would hold it.
+    /// In some match that the mission offers a man of this group can hold it.
     Post { group: Name, post: Name },
     Rule {
         stage: Name,
@@ -75,29 +72,12 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
         let asks = Asks::Character(character.name.clone());
         Some(Unmet { asks, word })
     });
-    of_character.or_else(|| in_draws(mission)).or_else(|| in_posts(mission))
-}
-
-/// Which posts are manned and which way a patrol goes is not drawn yet: a match takes the posts by their priority and
-/// one route, so a mission that says more is refused.
-fn in_draws(mission: &Mission) -> Option<Unmet> {
-    let groups = mission.cast.groups.values();
-    let several = |life: &Option<Routine>| matches!(life, Some(Routine::Patrol(patrol)) if patrol.routes.len() > 1);
-    let is_drawn = |post: &Post| {
-        let several_routes = matches!(&post.place, PostPlace::Route(routes) if routes.len() > 1);
-        post.always || post.weight != 1 || several_routes
-    };
-    let mut posts = mission.map.sites.values().flat_map(|site| &site.posts);
-    let drawn = groups.map(|group| &group.life).any(several) || posts.any(is_drawn);
-    drawn.then_some(Unmet {
-        asks: Asks::Map,
-        word: "drawn posts and routes",
-    })
+    of_character.or_else(|| in_posts(mission))
 }
 
 /// Whoever holds a post inside has no body, and one that a fight calls out is not built.
 fn in_posts(mission: &Mission) -> Option<Unmet> {
-    let mut drawn = matches_of(mission).flat_map(|(_, _, of_match)| with_each_option(of_match));
+    let mut drawn = matches_of(mission).flat_map(|(_, _, of_match)| in_each_draw(of_match));
     drawn.find_map(|mission| {
         let posts = posts_at_start(&mission);
         let mut men = mission.cast.men().into_iter().enumerate();
@@ -112,19 +92,22 @@ fn in_posts(mission: &Mission) -> Option<Unmet> {
     })
 }
 
-/// The match drawn so often that every option of every variant comes up. What two variants draw together does not matter to the
-/// posts: they are not drawn themselves, and the site of a group hangs on one variant.
-fn with_each_option(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
-    let options = of_match.head.variants.iter().map(|variant| variant.options.len());
-    let draws = options.max().unwrap_or(1);
-    (0..draws).map(move |draw| {
-        let variants = of_match.head.variants.iter();
-        let options = variants.map(|variant| {
-            let option = &variant.options[draw % variant.options.len()];
-            (variant.name.clone(), option.name.clone())
-        });
-        let drawn = of_match.clone().drawn(&options.collect());
-        drawn.expect("an option of each variant")
+/// The match drawn so often that every option of every variant comes up, and with each of them every post that can be manned.
+/// What two variants draw together does not matter to the posts: the site of a group hangs on one variant.
+fn in_each_draw(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
+    let options = of_match.head.variants.iter();
+    let options = options.map(|variant| variant.options.iter().map(|option| option.weight.unwrap_or(1)).sum());
+    let posts = of_match.map.sites.values().map(|site| site.posts.iter().map(|post| post.weight).sum());
+    let (options, posts): (i64, i64) = (options.max().unwrap_or(1), posts.max().unwrap_or(1));
+    (0..options).flat_map(move |option| {
+        let of_match = of_match.clone();
+        (0..posts).map(move |post| {
+            of_match.clone().draw(&mut |which, all| match which {
+                Draw::Options => option % all,
+                Draw::Posts => post % all,
+                Draw::Routes => 0,
+            })
+        })
     })
 }
 
@@ -266,7 +249,6 @@ impl fmt::Display for Unmet {
         let Unmet { asks, word } = self;
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
-            Asks::Map => write!(f, "its camps ask for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
@@ -456,16 +438,18 @@ mod tests {
         assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
-    /// The lodge has its door first and a bed inside.
+    /// The lodge has a door, three more posts to draw from, and one of those is a bed inside.
     #[test]
-    fn a_post_without_a_body_is_told_of_whoever_would_hold_it() {
+    fn a_post_without_a_body_is_told_of_whoever_can_hold_it() {
         let mut mission = with("");
         mission.map.sites = kept_mission().map.sites;
+        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+        lodge.posts[0].always = true;
         let villagers = mission.cast.groups.get_mut(&name("villagers"));
         villagers.expect("villagers").life = Some(Routine::Site(name("lodge")));
         assert_eq!(told(&mission), None, "the only villager has the door");
         let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
-        lodge.posts.retain(|post| post.place == PostPlace::Inside);
+        lodge.posts[0].always = false;
         let unmet = first_unmet(&mission).expect("a post inside");
         assert!(matches!(unmet.asks, Asks::Post { group, .. } if group == name("villagers")));
     }

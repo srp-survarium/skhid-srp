@@ -46,6 +46,14 @@ pub struct Man<'a> {
     pub wave: Option<u16>,
 }
 
+impl Man<'_> {
+    /// Whether he has a body when the mission begins: no wave brings him, and no step of the story.
+    pub fn is_there_at_the_start(&self) -> bool {
+        let start = self.character.and_then(|character| character.starts.as_ref());
+        self.wave.is_none() && start.is_none_or(|start| start.has_body)
+    }
+}
+
 impl Cast {
     /// Everybody, in the order of the match's bodies: the players' own side first, then the others;
     /// among them by the groups' names, and in a group as its file has them.

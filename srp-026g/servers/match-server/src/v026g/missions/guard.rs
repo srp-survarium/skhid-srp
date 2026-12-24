@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mission::cast::{Patrol, Routine};
 use mission::map::{Map, Post, PostPlace, Route, Site, WhenWary};
 use mission::words::PostKind;
-use mission::{Mission, Name};
+use mission::{Mission, Name, drawn_route};
 
 use super::cast::{on_patrol, post_of, posts_at_start};
 use super::posts::{Posts, Stand};
@@ -146,10 +146,10 @@ fn who_walk_another_way(mission: &Mission, posts: &Posts, men: &[usize]) -> Vec<
     let patrols = on_patrol(mission, |man| men.contains(&man));
     let route = |man: usize| {
         let round = post_of(mission, posts, man).and_then(|(post, _)| match &post.place {
-            PostPlace::Route(routes) => Some(&routes[0]),
+            PostPlace::Route(routes) => Some(drawn_route(routes)),
             PostPlace::Point(_) | PostPlace::Inside => None,
         });
-        patrols[man].map(|walker| &walker.patrol.routes[0]).or(round)
+        patrols[man].map(|walker| drawn_route(&walker.patrol.routes)).or(round)
     };
     let has_another = |route: &Name| mission.map.routes[route].when_wary.is_some();
     men.iter().copied().filter(|&man| route(man).is_some_and(has_another)).collect()

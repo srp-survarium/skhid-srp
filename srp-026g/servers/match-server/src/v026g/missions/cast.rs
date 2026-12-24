@@ -7,7 +7,7 @@ use std::slice;
 use mission::cast::{Man, Patrol, Routine, Start};
 use mission::map::{Leg, Map, Post, PostPlace, Site};
 use mission::words::Formation;
-use mission::{Arrival, Drawn, Mission, Name};
+use mission::{Arrival, Drawn, Mission, Name, drawn_route};
 
 use super::entries::APART;
 use super::posts::{self, PostTable, Posts, Stand};
@@ -76,7 +76,7 @@ pub fn posts_at_start(mission: &Mission) -> Posts {
             let mut held = there.iter().zip(&held);
             held.find_map(|(&&(man, _), his)| his.filter(|his| his.name == post.name).map(|_| man))
         };
-        let posts = posts::manned_while_calm(site).map(|post| (post.name.clone(), holder(post)));
+        let posts = site.manned_while_calm().map(|post| (post.name.clone(), holder(post)));
         (name.clone(), PostTable::filled(posts))
     });
     sites.collect()
@@ -106,9 +106,8 @@ fn by_group<'a, T: 'a>(mission: &'a Mission, of_life: impl Fn(Option<&'a Routine
     groups.flat_map(of_group).collect()
 }
 
-/// Whether the man has a body when the mission begins.
 fn is_there((_, man): &&Numbered) -> bool {
-    man.wave.is_none() && own_start(man).is_none_or(|start| start.has_body)
+    man.is_there_at_the_start()
 }
 
 /// The point at which the man's own line has him. None: he has none.
@@ -130,7 +129,7 @@ pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>
         (None, Some(start), _) => slice::from_ref(&start.at),
         (None, None, Some(Routine::Site(site))) => ways_in(&map.sites[site]),
         (None, None, Some(Routine::Patrol(patrol))) => {
-            slice::from_ref(first_stop(map, &patrol.routes[0]))
+            slice::from_ref(first_stop(map, drawn_route(&patrol.routes)))
         }
         (None, None, None) => &[],
     }
@@ -152,7 +151,7 @@ pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
     let map = &mission.map;
     starts_at(man).or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
         Routine::Site(site) => Some(&map.sites[site].center),
-        Routine::Patrol(patrol) => Some(first_stop(map, &patrol.routes[0])),
+        Routine::Patrol(patrol) => Some(first_stop(map, drawn_route(&patrol.routes))),
     })
 }
 
@@ -175,7 +174,7 @@ fn held<'a>(site: &'a Site, men: &[&Numbered]) -> Vec<Option<&'a Post>> {
 fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let begins = men.iter().map(|&&(man, _)| match post_of(mission, posts, man).map(|(post, _)| &post.place) {
         Some(PostPlace::Point(point)) => Begins::At(point),
-        Some(PostPlace::Route(routes)) => Begins::At(first_stop(&mission.map, &routes[0])),
+        Some(PostPlace::Route(routes)) => Begins::At(first_stop(&mission.map, drawn_route(routes))),
         Some(PostPlace::Inside) => Begins::Out(Out::Inside),
         None => Begins::Out(Out::NoPost),
     });
@@ -184,7 +183,7 @@ fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<B
 
 /// One behind the other, past those who have a start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
-    let (stop, gap) = (first_stop(map, &patrol.routes[0]), gap(patrol));
+    let (stop, gap) = (first_stop(map, drawn_route(&patrol.routes)), gap(patrol));
     let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
         Some(man) => Begins::Behind { man, stop, gap },
         None => Begins::At(stop),

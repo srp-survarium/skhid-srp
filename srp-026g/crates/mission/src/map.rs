@@ -191,6 +191,14 @@ pub struct WhenWary {
     pub boss_inside: bool,
 }
 
+impl Site {
+    /// Its posts that are not manned only after an alarm, as the file orders them.
+    pub fn manned_while_calm(&self) -> impl Iterator<Item = &Post> {
+        let is_only_when_wary = |name: &Name| self.when_wary.as_ref().is_some_and(|wary| wary.man.contains(name));
+        self.posts.iter().filter(move |post| !is_only_when_wary(&post.name))
+    }
+}
+
 impl Position {
     /// In metres, with the height counted.
     pub fn distance(self, to: Position) -> f64 {

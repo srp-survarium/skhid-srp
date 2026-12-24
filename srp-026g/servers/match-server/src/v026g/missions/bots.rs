@@ -9,7 +9,7 @@ use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::Led;
 use mission::words::{Bracket, How, Relation, SkillFrom};
-use mission::{Drawn, Mission, Name, Span};
+use mission::{Drawn, Mission, Name, Span, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
 use super::entries::APART;
@@ -177,7 +177,7 @@ pub(crate) fn duty(
     if let Some(Walker { patrol, behind }) = on_patrol(mission, is_free)[man] {
         let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
         let behind = behind.and_then(|first| Some(bots::Behind { first: places.place_of(first)?, gap }));
-        return Some(bots::Duty::Round(round(map, footing.walks(map, &patrol.routes[0]), behind, calm_stop)));
+        return Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(&patrol.routes)), behind, calm_stop)));
     }
     let (post, stand) = post_of(mission, posts, man)?;
     match stand {
@@ -190,7 +190,7 @@ pub(crate) fn duty(
 pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usize) -> Option<bots::Duty> {
     let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
     match &post.place {
-        PostPlace::Route(routes) => Some(bots::Duty::Round(round(map, footing.walks(map, &routes[0]), None, calm_stop))),
+        PostPlace::Route(routes) => Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(routes)), None, calm_stop))),
         PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point) })),
         PostPlace::Inside => None,
     }
@@ -203,7 +203,7 @@ pub(crate) fn beside_post(mission: &Mission, post: &Post, man: usize, first: usi
     match &post.place {
         PostPlace::Route(routes) => {
             let behind = bots::Behind { first, gap: Span { low: APART, high: APART } };
-            Some(bots::Duty::Round(round(map, Footing::OnGuard.walks(map, &routes[0]), Some(behind), calm_stop)))
+            Some(bots::Duty::Round(round(map, Footing::OnGuard.walks(map, drawn_route(routes)), Some(behind), calm_stop)))
         }
         PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point) })),
         PostPlace::Inside => None,
@@ -302,7 +302,7 @@ mod tests {
         (his.fight.spots, his.fight.grenade_first) = (true, true);
         (his.fight.fire, his.fight.unnoticed, his.fight.chosen_last) = (Some(OpensFire::WithHumans), true, false);
         let level = mission.head.difficulties.first().expect("a level").clone();
-        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
+        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_, _| 0);
         assert_eq!(treated(&drawn, man), Treated { unnoticed: true, chosen_last: false });
         let his = kind(&drawn, man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
