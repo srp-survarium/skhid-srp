@@ -117,6 +117,7 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             at: line.one("at"),
         }),
         EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
+        EventKind::Human => Event::Happening(Happening::Human(line.one("human"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -134,7 +135,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Opened
         | EventKind::Sprung
         | EventKind::Left
-        | EventKind::Human
         | EventKind::Spent
         | EventKind::Damaged
         | EventKind::Destroyed

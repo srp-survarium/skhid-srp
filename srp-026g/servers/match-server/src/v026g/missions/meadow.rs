@@ -177,7 +177,7 @@ impl World for Meadow {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
             Happening::Arrived { .. } => false,
-            Happening::Use { .. } | Happening::Seen(_) => panic!("{happening:?} does not last"),
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => panic!("{happening:?} does not last"),
         }
     }
 }

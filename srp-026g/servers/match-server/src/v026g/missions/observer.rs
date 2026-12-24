@@ -222,7 +222,7 @@ impl World for Look<'_> {
                 players.any(|player| map.is_inside(area, player.feet))
             }
             // Nothing is played to its end yet, and what else happens does not last.
-            Happening::Done(_) | Happening::Arrived { .. } | Happening::Use { .. } | Happening::Seen(_) => false,
+            Happening::Done(_) | Happening::Arrived { .. } | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => false,
         }
     }
 }
