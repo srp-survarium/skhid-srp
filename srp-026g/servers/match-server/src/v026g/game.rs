@@ -6877,7 +6877,8 @@ impl Game {
         if let Some(mission) = &self.formed.mission {
             let longest = mission.head.longest().duration().as_millis();
             let longest = u32::try_from(longest).unwrap_or(u32::MAX);
-            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(rules::END_DELAY_MS));
+            let end_delay = self.settings.timing.mission_end_delay_ms;
+            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
         }
         self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }

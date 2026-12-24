@@ -15,6 +15,7 @@ mod enemy;
 mod line;
 #[cfg(test)]
 mod tests;
+mod verdict;
 mod words;
 
 use std::collections::BTreeMap;
@@ -29,6 +30,7 @@ use super::run::{Run, Use, World};
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
+pub use verdict::VERDICT_SECONDS;
 use words::{filled_in, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
@@ -70,6 +72,8 @@ pub struct Teller {
     hint: Option<Hint>,
     caption: Option<Caption>,
     pauses: Pauses,
+    /// The panels have been told the verdict.
+    has_told_the_end: bool,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -133,6 +137,8 @@ impl Teller {
         let mut told = self.changed_state(moment);
         for deed in deeds {
             match deed {
+                // The verdict takes the hint's place: a hint of the round that ends the mission goes unsaid.
+                Deed::Hint(_) if moment.run.state().end.is_some() => {}
                 Deed::Hint(text) => {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
@@ -150,6 +156,7 @@ impl Teller {
                 | Deed::Release(_) => {}
             }
         }
+        told.extend(self.tells_the_end(moment));
         told
     }
 
@@ -185,6 +192,17 @@ impl Teller {
         told
     }
 
+    /// Once, at the round that ends the mission: the clock stands, and every panel reads how it ended, where its
+    /// hint stands. A speaker's caption stands elsewhere and goes on.
+    fn tells_the_end(&mut self, moment: Moment) -> Vec<Told> {
+        if moment.run.state().end.is_none() || std::mem::replace(&mut self.has_told_the_end, true) {
+            return Vec::new();
+        }
+        let mut told = self.to_each(|_, _| Some(time_line(moment)));
+        told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
+        told
+    }
+
     fn hints(&mut self, hint: &Text, moment: Moment) {
         self.hint = Some(Hint {
             text: hint.clone(),
@@ -192,8 +210,13 @@ impl Teller {
         });
     }
 
-    /// The hint for as long as a player of this language can still read it; None once that time is over.
+    /// The hint for as long as a player of this language can still read it; None once that time is over. Once the
+    /// mission has ended, its verdict.
     fn hint_line(&self, language: Option<Language>, moment: Moment) -> Option<String> {
+        if let Some(end) = &moment.run.state().end {
+            let text = verdict::verdict(end, language, moment);
+            return Some(Line::Hint { seconds: VERDICT_SECONDS, text }.to_string());
+        }
         let hint = self.hint.as_ref()?;
         let text = filled_in(&hint.text, language, moment);
         let seconds = seconds_left(&text, hint.given, moment)?;
@@ -296,8 +319,8 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
 fn time_line(moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let limit = mission.head.time_limit.duration();
-    let left = limit.saturating_sub(state.time);
-    Line::Time(whole_seconds(left)).to_string()
+    let left = whole_seconds(limit.saturating_sub(state.time));
+    Line::Time { left, stands: state.end.is_some() }.to_string()
 }
 
 fn voice(speaker: &Speaker, to: usize, language: Option<Language>, moment: Moment) -> Voice {
