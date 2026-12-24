@@ -260,6 +260,8 @@ survarium::input_entry_frame	set_input_return	0x10	u32	where player::set_input (
 survarium::native_player_input	actions	0x4	u32	input angles followed by action mask
 survarium::base_player_ctor_frame	player	0x4	u32	base_player constructor first argument; destination
 survarium::game_world	scene	0x4	obj<vostok::scene_reference>	retained render scene, artefact client update 0x25FDA6
+survarium::game_world	render_scene	0x4	ptr<vostok::render::scene>	the same reference's render scene (base_game_scene+4, as game_scene's): game::tick draws the active scene's (0x1ECD2D), and process_streaming is given that one
+survarium::game_world	camera	0x98	ptr<survarium::camera_director>	its camera director (base_game_scene+98h): set_game_project places it at the project's camera (set_position_direction 0x243370, 0x1F84E0..0x1F84F9), switch_to_player_camera hands it the player's (0x1F824B)
 survarium::weapon	model	0x1810	ptr<survarium::scene_model>	client weapon render model holder, mt_draw 0x244EDB
 survarium::weapon	world	0x180C	ptr<survarium::game_world>	client world, on_hide 0x243FB6
 survarium::weapon	transform	0x660	f32	world model matrix, scope scene add 0x244BA9
@@ -1092,6 +1094,7 @@ survarium::image	tdm_rule_vtable	0xA15DA4	u32	tdm_rule_core's vtable (written at
 survarium::image	tdm_client_rule_vtable	0xA06CBC	u32	the client's tdm rule's vtable (its cook writes it at 0x206429)
 survarium::image	respawn_rule_vtable	0xA16084	u32	player_respawn_rule_core's vtable (its constructor 0x316EC0 writes it at 0x316ECB, 0xA160EC at +108h); the respawn rule cook 0x2C6910 makes one
 survarium::image	respawn_client_rule_vtable	0xA06D1C	u32	the client's respawn rule's vtable (its cook 0x206450 writes it over the core's at 0x2064E7, 0xA06D84 at +108h)
+survarium::image	match_ready_tail	0x27AE2B	u8	network_client::on_match_ready's tail (the site match_start.built), which patch 499 runs once the match's textures are loaded
 survarium::network_client	match_connection_state	0x1F1C64	u32	2 is the live match transport, checked by late_join send_prepared
 survarium::network_client	world_generation	0x1F1C68	u8	process_dynamic_match_info 0x27C040 stores the accepted envelope generation before load
 survarium::match_options_holder	match_seed	0x577BC	u32	match_client options seed, checked by late_join send_prepared
@@ -2635,6 +2638,8 @@ survarium::victory_item_core	rule	0x2AC	u32	its rule object's address (the gathe
 survarium::victory_item_core	transform	0x204	f32	m_transform, a row-major 4x4, the translation its fourth row (+234h; serialize 0x301595)
 survarium::inventory	carried	0x178	ptr<survarium::victory_item_core>	m_carried_item: the battery it carries, set when the take is done (initialize 0x300B20: a lying one through its slot +BCh, 0x246AE0, to picked_up_by_player 0x300D19; one from a container at 0x300B81), cleared at the drop (0x300FE0); the minimap's is_carrying_item (0x239521)
 survarium::match_rule	team_2_points	0x190	ptr<survarium::respawn_point_core>	the respawn rule's (type 0) team-2 group, inline (player_respawn_rule_base's +190h); only of the respawn rule
+survarium::match_rule	team_0_points	0x188	ptr<survarium::respawn_point_core>	the respawn rule's team-0 group, inline (cook 0x2C6A1B; select_respawn_points takes [rule + team x 4 + 188h], 0x31721C), respawn0 of them; only of the respawn rule
+survarium::match_rule	team_1_points	0x18C	ptr<survarium::respawn_point_core>	its team-1 group (cook 0x2C6A12), respawn1 of them; only of the respawn rule
 survarium::gather_cook_results_frame	rule	-0x14	ptr<survarium::ctb_rule>	0x2F2880's [ebp-14h]: the rule its create (slot 9) made (0x2F28B5)
 survarium::gather_cook_results_frame	query	-0x3C	ptr<vostok::resources::query_result_for_cook>	[ebp-3Ch]: the results' +20h, the cook's own query (0x2F28A8), which 0x2F2F50 finishes (0x2F30D3)
 survarium::gather_cook_results_frame	cook	-0x40	ptr<survarium::ctb_cook>	[ebp-40h]: the cook, its ECX at entry (0x2F28B0): ours or the game's gather cook
@@ -3075,6 +3080,10 @@ skhid::sponge	loading_handle	0x364	obj<survarium::config_handle>	the same field 
 vostok::render::process_streaming_frame	eye_x	0x10	f32	eye passed at 0x15497C
 vostok::render::process_streaming_frame	eye_y	0x14	f32	the by-value eye passed to the next worker (0x15497C)
 vostok::render::process_streaming_frame	eye_z	0x18	f32	eye passed at 0x15497C
+vostok::render::process_streaming_call	scene	0x4	ptr<vostok::render::scene>	scene::process_streaming's scene at its start (0x154020), by ESP (mov edi,[ebp+8] at 0x154033)
+vostok::render::process_streaming_call	eye_x	0xC	f32	its eye by value (renderer::render copies scene_view+54A4h there, 0x13D45A..0x13D45F), what the worker measures from (0x15497C)
+vostok::render::process_streaming_call	eye_y	0x10	f32	the eye's height
+vostok::render::process_streaming_call	eye_z	0x14	f32	the eye's z
 vostok::render::request_list	accepted	0x0	ptr<vostok::render::potential_request>	requests, after cancelling those without a slot (0x154405)
 vostok::render::request_list	accepted_end	0x4	ptr<vostok::render::potential_request>	the vector's end (0x15448A)
 vostok::render::potential_request	size	0x64	size	plain record copied by the worker, stepped by process_streaming at 0x1543C4

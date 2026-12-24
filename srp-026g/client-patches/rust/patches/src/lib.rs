@@ -213,6 +213,8 @@ pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
 pub mod unplayed_match;
+// patch 499: the loading screen stays until the match's textures are loaded for where it may be seen from
+pub mod match_start;
 pub mod texture_streaming;
 // patch 182: a streamed texture with no free slot of its size takes a smaller one
 pub mod texture_pool;

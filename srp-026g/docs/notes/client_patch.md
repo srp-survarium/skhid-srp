@@ -2063,7 +2063,7 @@ A 10v10 bot match of revision 47 stopped every game in it: the dump's thread ass
   New engine row: `engine_discard_playing_order` (0x2717E0, stdcall). New fields: network_client `game` (+14h), `play_state` (+1F1C60h), game_world `loading` (+4E20h), lobby_client `status` (+1E5790h), the frames `close_match_frame` (reason, EBP+8) and `match_ready_frame` (client, ESP+18h).
 - **Each state** (PROVEN in the code; the check's runs):
   - the handshake: `31` once; nothing else (no world exists; game_world::unload of a world never loaded in the session hands 0x22140 the world's scene reference, 0 before the first load, 0x1F8C83..0x1F8C8E: not proven safe, so not done). srp's 0x85 00 then hides the match making; the lobby scene was the active one throughout;
-  - a level loading: the close waits for the load's end, then the reason's own close. srp's 0x85 00 before the load ends: the load goes on and closes as a timeout (or the reason that came first);
+  - a level loading, also while the loading screen waits for the textures with the core set (patch 499, 3.158; `ReadyMatch` and `Closing` ask the world's loading flag first): the close waits for the load's end, then the reason's own close. srp's 0x85 00 before the load ends: the load goes on and closes as a timeout (or the reason that came first);
   - loaded, no first world (NoWorldToJoin, NoWorldToResync after a new connection, a 0xEA farewell, the menu's leave): the reason's own close at once, as a played match's;
   - played (1, 2, 3, a resync): unchanged; closed: unchanged.
 - **Why not end a loading level** (the alternative not taken): the resource queries have no cancel, their callbacks (on_project_loaded with on_match_ready bound to the client) run whatever happens; the game's own abort is the lobby status 0 at the load's end, and it leaves the loading screen up on the lobby scene (show_loading_screen(false) is only lobby_menu::on_deactivate's, a scene switch that the abort does not make). Letting the load finish and closing then is the game's normal end of a loaded match: a scene switch to the world and back, every step one the game makes after any match.
@@ -2627,7 +2627,8 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   as stock.
 - **Whose the slots are** (2026-12-22): the made slots' budgets and the sizes a hidden lobby
   keeps are one owner's, by what the player sees (`texture_pool::SLOTS`; `lobby-dress.md`, "The
-  slots belong to what is on screen"). A texture left below the size it asks is a warning of the
+  slots belong to what is on screen"). They are the match's from its built match on, under the
+  loading screen (patch 499, 3.158). A texture left below the size it asks is a warning of the
   game's log without any switch, and a line says how many are when a map has loaded.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
   texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
@@ -7028,3 +7029,54 @@ compared one by one.
 - **What it changes**: fewer `res_xs_hw` (23.8 KB each), fewer device shaders and creations. The picture: the device's object for the same bytes, the same reflection, the same family name at +5D10h / +5D14h. The order of draws that are sorted by the device shader's address (`renderer-026g.md` 3.1) differs as it differs from run to run. Nothing a match computes.
 - **Seen**: `SKHID_MEMORY_PROFILE=on` writes `shaders <vertex kept> <requests answered> <pixel kept> <requests answered> <not kept>` into each snapshot (`memory-profile.md`).
 - **Checked:** `cargo test shader_share` (the table: a program's shader until its destructor, other stages, families and code, the full table, and 40,000 random requests and releases against the game's reference counts). **Not run:** Unicorn over the six sites, a game, the measurement (`renderer-026g.md` section 12).
+
+### 3.158 A match is shown with its textures loaded (written 2026-12-24, README patch 499) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
+
+The owner: "the game starts with not all textures fully loaded, can we make maps start fully loaded".
+
+- **What the game does.** The level's load ends inside one call: on_match_ready (0x27AA20) puts the level in its
+  scenes (set_game_project 0x1F83D0), which makes the game world the active scene (0x1ED170 at 0x1F8626; the
+  lobby's on_deactivate hides the loading screen, 0x21D54A, asking nothing of the textures), builds the match and
+  sends the 0xDA (0x27AEAE). Every streamed texture is then at its smallest mips. The scene is streamed from its
+  first frame drawn (process_streaming 0x154020, given the drawn scene and its eye):
+  - the first batch is for the project's own camera, which the world shows until the first world comes. Four
+    textures are made a frame (0x154A9B) and no other batch is asked until all of it is made;
+  - the player's eye comes with the first world, elsewhere on the map: a second batch, again four a frame;
+  - the scene's switch that lifts the four (+2AE1B8h, 0x154A92) is set by its constructor, and cleared by its first
+    batch, which is always empty (0x154423): it never helps a level's load.
+  Three local matches, the load's end to the last texture: 5.5, 5.2 and 3.9 s.
+- **The patch** (`match_start`; one state, `Start`, one transition):
+  - `match_start.world_shown` (0x1F8620): a live match's set_game_project leaves without the switch. The lobby
+    stays the active scene, its loading screen up. A replay has no loading screen and is shown as before.
+  - `match_start.built` (0x27AE2B): the match built, on_match_ready leaves by its epilogue: no tutorial slide, no
+    0xDA yet. The world's loading flag (+4E20h) is set again: it is what the loading bar moves by (0x220A70) and
+    what patch 120 tells a close by. The slots turn to the match (patch 182, `Event::Hidden`).
+  - `streaming.process` (0x154020): each frame of the lobby streams the match's scene from the map's camera, in
+    the call's own arguments, with the scene's switch set: every texture read is made that frame.
+  - `streaming.update` (patch 137): each object is measured from the nearest of the places the match may be seen
+    from: the map's camera and the respawn points of the player's side (`respawn::points_of`: a team's group, all
+    of the third for a side of one's own), a standing eye above each. The worker takes one eye, so the object's
+    sphere is moved to lie as far from it.
+  - `game.tick`: the first batch with nothing to load (patch 182's `Phase::Match`) ends the wait: the switch, the
+    flag cleared, then on_match_ready from 0x27AE2B in a frame of its own (`match_ready_tail`: of the frame it reads
+    [esp+18h], of the registers EBX).
+  - After that the places are still asked while the map's camera is drawn, until the player's own eye (more than 2 m
+    away) is: from there the streaming is the game's.
+- **The wait ends.** The view stays the same, so the batches converge. A dispatch marks each texture with the mips
+  it was asked (0x153DE0 hands them to the worker as those it has): one whose file cannot be read (on_textures_loaded
+  0x154C30 queues an entry with no data, 0x154AE6 passes it) is not asked again. A size with no slot takes the
+  nearest or stays. A level with no streamed texture counts as loaded. Frames of the lobby queued before the level's
+  own commands find the scene without models and tell nothing. There is no time limit.
+- **The server and the others.** To them the load takes longer: the 0xDA comes that much later, and with it the
+  player's first world. Nobody is in the world before it, so nobody can be shot there. A normal start waits for
+  80 % of the players and then counts 20 s.
+- **A close in the wait** (a kick, a lost link, 0x85 00) waits for its end, as in a load (3.74): the lobby's word is
+  asked again there (`unplayed_match::load_ended`).
+- **Memory.** No more slots than before (the table and 256 MiB). What was read is let go as it is made, not four a
+  frame, so less of it waits. In a free-for-all every respawn point counts: nearly the whole map is asked.
+- **Not covered.** The players' own models, the gun and hands among them, enter the scene with the first world
+  (player::insert 0x1F2720, 0x1F2300), so their textures are asked then and made four a frame, as at any respawn;
+  the map's no longer stand in the same queue. A respawn point of the other side, and a view far from every point,
+  are streamed as before.
+- **Not measured**: how long the wait is. The patches' log says it: `match_start: the loading screen waited for the
+  match's textures, ms N`.

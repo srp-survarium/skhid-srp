@@ -54,10 +54,11 @@ enum Phase {
     /// textures are asked at their smallest, no slot is made, and each batch lets go the
     /// lobby's own slots that are free.
     Leaving(LobbyMade),
-    /// The lobby is hidden and the match's scene is shown; its streaming has asked nothing yet.
-    Entering,
-    /// The match's textures load (its scene, whose batches tell when they have): a slot made is
-    /// the match's, and stays.
+    /// The slots are the match's, whose scene this is, and its streaming has run no batch yet.
+    /// None before the game loaded a world: the login menu hid the lobby.
+    Entering(Option<SceneKey>),
+    /// The match's textures load, its batches tell when they have: a slot made is the match's,
+    /// and stays.
     Filling(SceneKey),
     /// The match's streaming had nothing left to load once: the map has loaded.
     Match,
@@ -68,8 +69,9 @@ enum Phase {
 pub enum Event {
     /// A match's loading screen is shown (`level_loading.ui`).
     Loading,
-    /// The lobby is no longer the scene drawn (`lobby_menu.deactivate`).
-    Hidden,
+    /// What is streamed is the match's scene, no longer the lobby's: under the loading screen once
+    /// the match is built (patch 499), and when the lobby is hidden (`lobby_menu.deactivate`).
+    Hidden(Option<SceneKey>),
     /// The lobby is the scene drawn again (`lobby_menu.activated`).
     Shown,
     /// The match was closed (`match_recovery.close`): before it was entered, the lobby stays.
@@ -99,14 +101,15 @@ fn step(phase: Phase, event: Event) -> (Phase, Action) {
     match (phase, event) {
         (P::Lobby(made), E::Loading) => (P::Leaving(made), Action::Nothing),
         // a world entered without a loading screen (a replay) hides the lobby as it is
-        (P::Lobby(made) | P::Leaving(made), E::Hidden) => (P::Entering, Action::HandOver(made.bytes())),
+        (P::Lobby(made) | P::Leaving(made), E::Hidden(map)) => (P::Entering(map), Action::HandOver(made.bytes())),
         (P::Leaving(made), E::Closed | E::Shown) => (P::Lobby(made), Action::Nothing),
-        // the lobby's last batch can come after it was hidden: the scene whose loads came last
-        // is the one whose idle batch tells the map has loaded
-        (P::Entering, E::Loads(scene)) => (P::Filling(scene), Action::Nothing),
-        (P::Filling(filling), E::Loads(scene)) if filling != scene => (P::Filling(scene), Action::Nothing),
-        (P::Filling(filling), E::Idle(scene)) if filling == scene => (P::Match, Action::Summary),
-        (P::Entering | P::Filling(_) | P::Match, E::Shown) => (P::Lobby(LobbyMade::NONE), Action::Nothing),
+        // the login menu had hidden the lobby under the load
+        (P::Entering(_), E::Hidden(map)) => (P::Entering(map), Action::Nothing),
+        // a scene's first batch has no answer of the worker's to ask by: only a later one with
+        // nothing to load tells the map has loaded. (The lobby's last can come after it was hidden.)
+        (P::Entering(Some(map)), E::Loads(scene) | E::Idle(scene)) if map == scene => (P::Filling(map), Action::Nothing),
+        (P::Filling(map), E::Idle(scene)) if map == scene => (P::Match, Action::Summary),
+        (P::Entering(_) | P::Filling(_) | P::Match, E::Shown) => (P::Lobby(LobbyMade::NONE), Action::Nothing),
         (phase, _) => (phase, Action::Nothing),
     }
 }
@@ -168,7 +171,7 @@ impl Slots {
         match self.phase {
             Phase::Lobby(made) if made.bytes() + bytes <= LOBBY_BUDGET => Ok(Source::Lobby),
             Phase::Leaving(_) => Err(NotMade::Leaving),
-            Phase::Lobby(_) | Phase::Entering | Phase::Filling(_) | Phase::Match => {
+            Phase::Lobby(_) | Phase::Entering(_) | Phase::Filling(_) | Phase::Match => {
                 if self.made + bytes <= MATCH_BUDGET { Ok(Source::Match) } else { Err(NotMade::Budget) }
             }
         }
@@ -252,7 +255,7 @@ pub fn turn(thread: &Thread, event: Event) {
     let what: &[Piece] = match after {
         Phase::Lobby(_) => &[Text("the lobby is shown: its textures at its view's sizes")],
         Phase::Leaving(_) => &[Text("a match loads: the lobby's textures asked at their smallest, its own slots let go")],
-        Phase::Entering => &[Text("the lobby is hidden: the slots are the match's")],
+        Phase::Entering(_) => &[Text("the lobby is left: the slots are the match's")],
         Phase::Filling(_) => &[Text("the match's textures load")],
         Phase::Match => &[Text("the map has loaded")],
     };
@@ -276,8 +279,13 @@ pub fn turn(thread: &Thread, event: Event) {
 pub fn asked(thread: &Thread) -> Asked {
     match SLOTS.with(thread, |slots| slots.phase) {
         Phase::Leaving(_) => Asked::Smallest,
-        Phase::Lobby(_) | Phase::Entering | Phase::Filling(_) | Phase::Match => Asked::View,
+        Phase::Lobby(_) | Phase::Entering(_) | Phase::Filling(_) | Phase::Match => Asked::View,
     }
+}
+
+/// Whether the match's streaming had nothing left to load once ([`Phase::Match`]).
+pub fn map_loaded(thread: &Thread) -> bool {
+    SLOTS.with(thread, |slots| matches!(slots.phase, Phase::Match))
 }
 
 /// `level_loading.ui`: lobby_menu::switch_to_level_loading shows a match's loading screen over
@@ -293,7 +301,7 @@ pub(crate) fn made(thread: &Thread) -> (u64, u64) {
     SLOTS.with(thread, |slots| {
         let lobby = match slots.phase {
             Phase::Lobby(made) | Phase::Leaving(made) => made.bytes(),
-            Phase::Entering | Phase::Filling(_) | Phase::Match => 0,
+            Phase::Entering(_) | Phase::Filling(_) | Phase::Match => 0,
         };
         (slots.made, lobby)
     })
@@ -721,13 +729,15 @@ mod tests {
         // a match: the loading screen, the lobby hidden
         assert_eq!(turns(&mut slots, &[Loading]), [Action::Nothing]);
         assert_eq!(slots.phase, Phase::Leaving(LobbyMade::NONE));
-        assert_eq!(turns(&mut slots, &[Idle(lobby), Loads(lobby), Hidden]), [Action::Nothing, Action::Nothing, Action::HandOver(0)]);
-        assert_eq!(slots.phase, Phase::Entering);
+        assert_eq!(turns(&mut slots, &[Idle(lobby), Loads(lobby), Hidden(Some(map))]), [Action::Nothing, Action::Nothing, Action::HandOver(0)]);
+        assert_eq!(slots.phase, Phase::Entering(Some(map)));
         // the lobby's last batch, the map's first (nothing asked yet), its requests, nothing
         // left to load: the summary once, at the map's own idle batch
         assert_eq!(turns(&mut slots, &[Loads(lobby), Idle(map), Loads(map), Loads(map), Idle(lobby), Idle(map), Idle(map), Loads(map)]), [
             Action::Nothing, Action::Nothing, Action::Nothing, Action::Nothing, Action::Nothing, Action::Summary, Action::Nothing, Action::Nothing,
         ]);
+        // the lobby hidden once the map has loaded under the loading screen: nothing changes
+        assert_eq!(turns(&mut slots, &[Hidden(Some(map))]), [Action::Nothing]);
         assert_eq!(slots.phase, Phase::Match);
         // its end, and the lobby again
         assert_eq!(turns(&mut slots, &[Closed, Shown]), [Action::Nothing, Action::Nothing]);
@@ -750,8 +760,11 @@ mod tests {
         slots.turn(Event::Loading);
         assert_eq!(slots.source(slot), Err(NotMade::Leaving));
         // hidden with the two still held (a texture of the match in them): they are the match's
-        assert_eq!(slots.turn(Event::Hidden), (Phase::Entering, Action::HandOver(2 * slot)));
+        assert_eq!(slots.turn(Event::Hidden(None)), (Phase::Entering(None), Action::HandOver(2 * slot)));
         assert_eq!((slots.made, lobby_bytes(&slots)), (2 * slot, 0));
+        // by the login menu, before the first level had a scene; then the match is built
+        let map = Some(SceneKey::at(0x2000));
+        assert_eq!(slots.turn(Event::Hidden(map)), (Phase::Entering(map), Action::Nothing));
         // the match: its own, to its budget, whatever the lobby did
         assert_eq!(slots.source(slot), Ok(Source::Match));
         slots.count(Some(PoolRef::at(0x2000)), slot, Source::Match);
@@ -772,7 +785,7 @@ mod tests {
     fn lobby_bytes(slots: &Slots) -> u64 {
         match slots.phase {
             Phase::Lobby(made) | Phase::Leaving(made) => made.bytes(),
-            Phase::Entering | Phase::Filling(_) | Phase::Match => 0,
+            Phase::Entering(_) | Phase::Filling(_) | Phase::Match => 0,
         }
     }
 

@@ -25,6 +25,7 @@ use super::context::Context;
 use super::gun_cook::ProfileCopy;
 use super::hook::Thread;
 use super::lobby_call::LobbyCall;
+use super::streaming::SceneKey;
 pub use super::upgrades::{PreviewChange, Records};
 use super::upgrades::read;
 use crate::raw;
@@ -1684,6 +1685,16 @@ fn forget(thread: &Thread) {
 /// is left to end alone.
 pub fn leaving(thread: &Thread) {
     forget(thread);
+}
+
+/// The match's render scene as the lobby menu is hidden (`lobby_menu.deactivate`); none before the
+/// game loaded a world (the login menu's).
+pub fn match_scene(ctx: &Context<'_>) -> Option<SceneKey> {
+    // SAFETY: the site's ECX, the lobby menu, its game and the world inside it, on their thread.
+    unsafe {
+        let menu = raw::site::lobby_menu_deactivate::menu(ctx)?;
+        menu.game()?.world().render_scene().map(SceneKey::of)
+    }
 }
 
 /// The lobby menu is no longer the active scene (`lobby_menu.deactivate`: a match entered; the

@@ -308,6 +308,7 @@ pub mod match_message;
 pub mod packet_recovery;
 pub mod exact_world;
 pub mod match_close;
+pub mod match_start;
 pub mod seeding;
 
 mod world_context;

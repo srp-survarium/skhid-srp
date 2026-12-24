@@ -382,12 +382,11 @@ then "why cannot we fix lobby?", "we need proper fix, not just if somewhere".
   |---|---|---|---|
   | lobby | the start; `lobby_menu.activated` from any match phase; `match_recovery.close` under a loading screen | its view's sizes | the lobby's own (192 MiB), past that one that stays |
   | leaving | `level_loading.ui` from the lobby: lobby_menu::switch_to_level_loading (0x220400, process_static_match_info's call at 0x27BEA0) has shown the loading screen (show_loading_screen 0x2203A0 at 0x220433: the movie's `lobbyGameLoad` and its background) | every texture's smallest size | none |
-  | entering | `lobby_menu.deactivate` (the lobby is no longer drawn) | its view's | the match's (256 MiB for the game, stays) |
-  | filling | the match scene's first batch with requests | its view's | the match's |
-  | match | its first batch with nothing to load: the map has loaded | its view's | the match's |
-- **Leaving frees.** The lobby is still drawn under the loading screen until the load's end
-  (`lobby_menu.deactivate`, which takes the loading screen down, 0x21D54A), so its own
-  process_streaming still runs each frame. Its launch
+  | entering | `match_start.built` (the match is built and its scene streamed under the loading screen, patch 499); a replay, or the login menu: `lobby_menu.deactivate` (the lobby is no longer drawn) | its views' | the match's (256 MiB for the game, stays) |
+  | filling | the match scene's first batch | its views' | the match's |
+  | match | a later one with nothing to load: the map has loaded, and patch 499 shows it | its view's | the match's |
+- **Leaving frees.** The lobby is still drawn under the loading screen, and until the match is
+  built its own process_streaming runs each frame. Its launch
   (`streaming.launch`, patch 137's hook) gives the worker an eye 1e8 m up: every instance's
   screen size (calculate_needed_texture_mip_levels 0x1C8640) falls with the distance and the
   wanted mips are each texture's least, 5 (0x1C89A0: a 2048 x 2048 becomes 64 x 64). The next
@@ -397,7 +396,7 @@ then "why cannot we fix lobby?", "we need proper fix, not just if somewhere".
   that frame, not four. Each batch then lets go the lobby's own slots that are the last of
   their pool and free. A request for fewer mips whose small size has no free slot takes the
   nearest larger size that has one (it stayed as it was).
-- **Hidden hands over.** What the lobby could not give back before it was hidden stays where it
+- **Hidden hands over.** What the lobby could not give back before the match was built stays where it
   is: its scene is no longer streamed. Its own slots still counted are the match's from then
   (their bytes go to the match's count; the patches' log says how many MiB). A lobby load still
   on its way then is made when the lobby is shown again, and its promise is gone (each batch of
@@ -411,7 +410,7 @@ then "why cannot we fix lobby?", "we need proper fix, not just if somewhere".
   the least in the Room: some 75 frames and the read of up to 457 MiB from resources.db). The
   Room is drawn soft for that long after a match; the character and the gun too.
 - **Not covered.** A replay shows no loading screen (it never passes switch_to_level_loading):
-  the lobby is hidden as it is, as before. A lobby hidden before its small loads came keeps the
+  the lobby is hidden as it is, as before. A lobby left before its small loads came keeps the
   big slots of those textures through the match.
 - **Said in the game's log** (the console shows it; no switch): a texture left below the size it
   asks is a warning, once while what it asks and gets stays the same, `texture <path> asks
