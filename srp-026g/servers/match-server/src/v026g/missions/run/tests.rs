@@ -3,8 +3,8 @@ use std::time::Duration;
 use mission::story::{Deed, Happening};
 use mission::{Played, Seconds, Speaker, Spot, Text};
 
-use super::super::meadow::{self, Bell, Play, name};
-use super::{End, Happened, Loss, Task};
+use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
+use super::{End, Happened, Loss, NoStage, Run, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
 fn facts(names: &[&str]) -> String {
@@ -28,6 +28,28 @@ fn text(written: &str) -> Text {
 
 /// The bell's own task, for the stages that have it as their goal.
 const TASK: &str = "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}";
+
+#[test]
+fn a_mission_begins_in_its_first_stage_or_not_at_all() {
+    let win = "
+    on enter=orchard {
+        win
+    }";
+    let ring = "
+    on enter=bank {
+        goto rest
+    }";
+    let stages = &[("ring", ring), ("rest", win)];
+    let bell = Bell {
+        stages,
+        ..Bell::default()
+    };
+    assert_eq!(Play::of(&bell).run.state().stage, name("ring"));
+    let mut mission = bell.compiled();
+    mission.head.stages.clear();
+    let begun = Run::begin(drawn(mission), &Meadow::default());
+    assert_eq!(begun.err(), Some(NoStage));
+}
 
 #[test]
 fn a_rule_fires_once_and_one_with_again_each_time_but_no_sooner() {

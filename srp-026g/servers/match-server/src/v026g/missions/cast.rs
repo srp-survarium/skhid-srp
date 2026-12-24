@@ -131,6 +131,7 @@ mod tests {
     use mission::cast::People;
     use mission_content::kept_mission;
 
+    use super::super::meadow::drawn;
     use super::*;
 
     fn name(word: &str) -> Name {
@@ -156,7 +157,7 @@ mod tests {
 
     /// The point at which each man of the group begins, how far behind whom, or why he is out.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
-        let mission = mission.clone().draw(&mut |_| 0);
+        let mission = drawn(mission.clone());
         let men = mission.cast.men().into_iter().zip(begins(&mission));
         men.filter(|(man, _)| man.group.as_str() == group)
             .map(|(_, begins)| match begins {

@@ -227,7 +227,7 @@ fn with_a_patrol(men: i64) -> Mission {
     let [_, People::Unnamed { person, .. }, _] = &kept.cast.groups[&name("villagers")].people[..] else {
         panic!("{:?}", kept.cast)
     };
-    with_a_patrol_of(vec![People::Unnamed { count: men, person: person.clone() }])
+    with_a_patrol_of(vec![People::Unnamed { count: men, per_player: None, person: person.clone() }])
 }
 
 /// [`with_a_patrol`] of these men.
@@ -518,6 +518,25 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     }
     assert!(matches!(made(setup(2, missions_map())), Err(CreateError::StaticInfo(_))));
     assert!(made(setup_vs_bots(2, missions_map())).is_err());
+}
+
+/// Its patrol has one man more for each player after the first.
+#[test]
+fn a_mission_has_the_men_of_a_match_of_its_size() {
+    let mut mission = with_a_patrol(2);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    let Some(People::Unnamed { per_player, .. }) = villagers.people.last_mut() else {
+        panic!("the patrol is not the last of them");
+    };
+    *per_player = Some(1.0);
+    let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
+    let for_match = |players: u8| mission.clone().for_match(&name("normal"), players).expect("the level");
+    for players in [1, 2, 3] {
+        assert_eq!(made(roster(&for_match(players), players.into())), Ok(()), "{players} players");
+    }
+    let people = for_match(2).cast.men().len();
+    let refused = Err(CreateError::MissionRoster { humans: mission.head.humans, people });
+    assert_eq!(made(roster(&mission, 2)), refused, "the men of one player");
 }
 
 /// Nothing but its rule's verdict ends a mission. It has no score: team points in a world, more than any other mode's

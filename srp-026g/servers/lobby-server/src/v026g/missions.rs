@@ -252,6 +252,7 @@ pub(super) mod tests {
         };
         let guards = People::Unnamed {
             count: 2,
+            per_player: None,
             person: person("guard"),
         };
         mission.cast.groups = [
