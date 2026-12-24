@@ -257,9 +257,9 @@ fn a_man_goes_on_to_the_next_noise_and_his_way_still_has_its_end() {
     let mut arrives = man.clone();
     assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(second)]);
 
-    // Who has looked round and hears it again sets out once more.
+    // Who has looked round and hears it again says that there was nothing, and sets out once more.
     arrives.gets(40.0, Event::Arrived);
-    assert_eq!(arrives.gets(47.9, Event::Sign(third)), [Call::Look(third)]);
+    assert_eq!(arrives.gets(47.9, Event::Sign(third)), [Call::Nothing(second), Call::Look(third)]);
     assert_eq!(arrives.gets(92.9, Event::Quiet), [Call::Nothing(third)]);
 }
 

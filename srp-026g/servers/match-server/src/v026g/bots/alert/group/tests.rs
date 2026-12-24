@@ -157,6 +157,20 @@ fn noises_draw_one_man_then_two_and_the_third_leaves_the_group_wary_for_good() {
 }
 
 #[test]
+fn a_man_led_on_from_noise_to_noise_leaves_the_group_wary_for_good_too() {
+    let mut camp = Camp::new();
+    camp.gets(0, 0.0, Event::Sent(sign(SignKind::Heard(Noise::QuietShot), 0.0)));
+    for s in [5.0, 15.0] {
+        camp.gets(0, s, Event::Arrived);
+        camp.gets(0, s + 5.0, Event::Sign(sign(SignKind::Heard(Noise::QuietShot), s + 5.0)));
+        assert_ne!(camp.group.guard(), Guard::WARY_FOR_GOOD, "the look that ended at {} s", s + 5.0);
+    }
+    camp.gets(0, 25.0, Event::Arrived);
+    camp.gets(0, 33.0, Event::Quiet);
+    assert_eq!(camp.group.guard(), Guard::WARY_FOR_GOOD);
+}
+
+#[test]
 fn a_camp_learns_who_fell_though_the_man_who_saw_it_is_sure_of_the_enemy_since() {
     let mut camp = Camp::new();
     camp.group.step(seconds(0.0), GroupEvent::Fell { man: 1, to: Shot::Quiet }, &numbers());

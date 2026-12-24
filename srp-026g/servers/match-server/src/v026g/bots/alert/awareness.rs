@@ -409,14 +409,21 @@ impl Step<'_> {
             Awareness::Looking { phase: LookPhase::Going, since, ease, .. } => {
                 Awareness::Looking { into: sign, phase: LookPhase::Going, since, ease }
             }
+            // The first place held nothing. Without that word one noise after another would lead him on uncounted.
+            Awareness::Looking { into, phase: LookPhase::There, ease, .. } => {
+                self.calls.push(Call::Nothing(into));
+                self.sets_out(sign, ease)
+            }
             Awareness::AtPost { ease }
             | Awareness::Suspicious { ease, .. }
-            | Awareness::Looking { phase: LookPhase::Facing | LookPhase::There, ease, .. } => {
-                self.calls.push(Call::Look(sign));
-                Awareness::Looking { into: sign, phase: LookPhase::Going, since: self.now, ease }
-            }
+            | Awareness::Looking { phase: LookPhase::Facing, ease, .. } => self.sets_out(sign, ease),
             Awareness::Searching { .. } | Awareness::Fighting { .. } => man,
         }
+    }
+
+    fn sets_out(&mut self, sign: Sign, ease: Ease) -> Awareness {
+        self.calls.push(Call::Look(sign));
+        Awareness::Looking { into: sign, phase: LookPhase::Going, since: self.now, ease }
     }
 
     fn arrives(&self, man: Awareness) -> Awareness {
