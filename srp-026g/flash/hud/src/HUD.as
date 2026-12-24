@@ -2080,6 +2080,7 @@ package
          trace("update_local_player",position_x,position_y,rotation,team);
          this.minimap.updatePlayerPos(position_x,position_y,rotation,team);
          this.tabMinimap.updatePlayerPos(position_x,position_y,rotation,team);
+         this.mission.face(position_x,position_y,rotation);
          if(this._last_rotation - rotation > 0.0001 || this._last_rotation - rotation < -0.0001)
          {
             _last_rotation = rotation;
