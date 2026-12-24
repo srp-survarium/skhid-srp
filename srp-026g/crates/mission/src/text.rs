@@ -13,7 +13,7 @@ use std::{fmt, mem};
 use serde::{Deserialize, Serialize};
 
 use crate::Name;
-use crate::names::{Asks, Kind};
+use crate::names::{Asks, NameKind};
 
 /// A line for players. It is saved as it was written.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,13 +183,13 @@ impl TryFrom<String> for Text {
 }
 
 impl Asks for Text {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Text { written: _, forms } = self;
         for (_, number) in forms.iter_mut().flat_map(|form| &mut form.numbers) {
             match number {
-                Number::People(group) => each(Kind::Group, group),
-                Number::Now(counted) => each(Kind::Counted, counted),
-                Number::Left(task) => each(Kind::Objective, task),
+                Number::People(group) => each(NameKind::Group, group),
+                Number::Now(counted) => each(NameKind::Counted, counted),
+                Number::Left(task) => each(NameKind::Objective, task),
             }
         }
     }

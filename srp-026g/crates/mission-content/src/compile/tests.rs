@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::cast::People;
-use mission::{Kind, Mission, Name, NotDrawn, Text, Unloadable};
+use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -248,7 +248,7 @@ fn a_mission_that_lacks_what_it_names_is_not_loaded() {
     let mut mission = compiled(&full_texts()).unwrap();
     mission.map.routes.clear();
     let why = Mission::load(&mission.save()).unwrap_err();
-    let told = "the mission asks for the Route 'loop', which it does not have";
+    let told = "the mission asks for the route 'loop', which it does not have";
     assert_eq!(why.to_string(), told);
 }
 
@@ -269,9 +269,9 @@ fn a_line_that_counts_what_the_mission_lacks_is_not_loaded() {
         assert_eq!(with(line), Ok(()), "{line}");
     }
     for (line, kind) in [
-        ("{n:locals} men", Kind::Group),
-        ("One.|{now:find}.", Kind::Counted),
-        ("One.|{left:villagers}.", Kind::Objective),
+        ("{n:locals} men", NameKind::Group),
+        ("One.|{now:find}.", NameKind::Counted),
+        ("One.|{left:villagers}.", NameKind::Objective),
     ] {
         let why = with(line).unwrap_err();
         assert!(

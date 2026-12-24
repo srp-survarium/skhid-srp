@@ -28,12 +28,12 @@ pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
-pub use names::{Kind, NotDrawn};
+pub use names::{NameKind, NotDrawn};
 pub use saved::Unloadable;
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Played, Speaker, Spot, Whereabouts, Who};
 pub use text::Text;
-pub use units::{Degrees, Metres, Seconds, Span};
+pub use units::{Degrees, MOST_DIGITS, Metres, Seconds, Span};
 
 use std::collections::BTreeMap;
 

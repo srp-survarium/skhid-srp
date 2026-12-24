@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::{Asks, Kind, all};
+use crate::names::{Asks, NameKind, all};
 use crate::{Metres, Name, Seconds, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -83,7 +83,7 @@ pub struct Alias {
 }
 
 impl Asks for Head {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Head {
             name: _,
             version: _,
@@ -105,10 +105,10 @@ impl Asks for Head {
         } = self;
         title.asks(each);
         about.asks(each);
-        each(Kind::RespawnGroup, start);
-        all(Kind::Difficulty, difficulties, each);
-        all(Kind::Stage, stages, each);
-        all(Kind::Track, tracks, each);
+        each(NameKind::RespawnGroup, start);
+        all(NameKind::Difficulty, difficulties, each);
+        all(NameKind::Stage, stages, each);
+        all(NameKind::Track, tracks, each);
     }
 }
 

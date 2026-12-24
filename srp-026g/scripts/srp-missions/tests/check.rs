@@ -23,7 +23,10 @@ const LETTERS: &str = "# number\twidth\tletter
 
 /// The smallest mission that is played. It is about people and places that no real mission has.
 const FILES: &[(&str, &str)] = &[
-    ("names.tsv", "emblem\tloner\ndress\tloner\n"),
+    (
+        "names.tsv",
+        "emblem\tloner\ndress\tloner\nproject\tvalley/day\n",
+    ),
     ("letters.tsv", LETTERS),
     (
         "missions/shared/factions.kdl",
@@ -35,7 +38,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "missions/maps/meadow/points.kdl",
-        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\n",
+        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\nproject \"valley/day\"\n",
     ),
     (
         "missions/maps/meadow/areas.kdl",
@@ -219,10 +222,10 @@ fn a_folder_that_is_not_there_is_told_with_its_path() {
 }
 
 #[test]
-fn a_mission_that_would_load_as_another_one_is_not_written() {
+fn a_number_with_more_digits_than_a_mission_keeps_is_told_with_its_line() {
     let points = "missions/maps/meadow/points.kdl";
     let root = missions("digits", Some([points, "x=0", "x=22.407781715034765"]));
-    let told = "the mission would not load as it was compiled: a number in it has more digits than are kept, so write fewer\n";
+    let told = "maps/meadow/points.kdl:3: '22.407781715034765': a number has 15 digits at the most, those behind the point among them\n";
     assert_eq!(check(&root, "first"), Err(told.to_owned()));
     assert!(!root.join("first.json").exists());
 }

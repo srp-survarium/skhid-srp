@@ -153,13 +153,14 @@ fn nowhere<'a>(group: Given<'a>, ordered: &BTreeSet<String>) -> Option<(Given<'a
     (!has_place).then_some((group, CalmSlip::Nowhere { group: name }))
 }
 
-/// Whom some step tells what to do, by whatever name.
+/// Whom some step tells what to do in at least one way to draw the options. Where another way is drawn, nobody asks for the
+/// men of such a group, and they never come.
 fn ordered(sources: &Sources) -> BTreeSet<String> {
     let lines = sources
         .own_files()
         .flat_map(|file| file.checked.lines().deep());
     let orders = lines.filter(|line| line.step() == Some(StepKind::Order));
-    let draws = Draws::of(sources.head());
+    let draws = Draws(&sources.head().variants);
     let mut ordered = BTreeSet::new();
     for order in orders {
         let Mention(who) = order.one("w");
