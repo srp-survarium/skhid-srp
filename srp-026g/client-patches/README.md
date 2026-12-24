@@ -9071,7 +9071,8 @@ reach. Patch 103 (`subtick_hits`) traces its rays with the same code.
 `tools/check world-questions` makes worlds with the game's own functions in both exes (a ground, walls, objects of many
 parts, controllers, hit models that are posed when first asked for) and asks both the same. Rays must be the same to the
 last bit, lists must name the same, and pushes may part as the plan's Differences say. It then leaves one step out of the
-original's code, six times, and must tell each.
+original's code, six times, and must tell each. Over five seeds of 1,200 worlds: all 240,000 rays and 72,000 rays through
+everything the same, 1 to 5 of 28,800 sensors and 2 to 9 of 21,000 objects in a blast not.
 
 ## Catch the Battery (patch 270, unreleased)
 

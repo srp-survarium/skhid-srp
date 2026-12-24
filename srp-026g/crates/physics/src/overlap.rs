@@ -22,6 +22,7 @@ use engine_math::Vec3;
 
 use crate::cast::compose;
 use crate::closest_points::{Contact, closest_points};
+use crate::formulas::{Ball, Block, Capsule, ball_out_of_ball, box_out_of_box, capsule_out_of_capsule};
 use crate::pair_detector::{ClosestPointInput, Detector, Margins, Penetration, Transform, WorldShape};
 use crate::penetration::Convex;
 use crate::ray::{ConvexShape, inverse};
@@ -78,6 +79,24 @@ pub struct Held<'a> {
     pub place: &'a Transform,
 }
 
+impl Held<'_> {
+    /// As it is where it meets `other`: a ball meets a triangle itself, not its margin (`SphereTriangleDetector`).
+    fn beside(self, other: &WorldShape) -> Self {
+        match (self.shape, other) {
+            (WorldShape::Triangle(_), WorldShape::Sphere) => Held { margin: 0.0, ..self },
+            _ => self,
+        }
+    }
+
+    fn ball(&self) -> Ball {
+        Ball { middle: Vec3::from_array(self.place.origin), radius: self.margin }
+    }
+
+    fn block(&self, half: &[f32; 3]) -> Block {
+        Block::new(half.map(|half| half + self.margin), self.place)
+    }
+}
+
 /// How a shape gets out of what it is in: the shortest way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WayOut {
@@ -87,6 +106,11 @@ pub struct WayOut {
 }
 
 impl WayOut {
+    /// None when the two are `distance` from each other and not in each other.
+    pub(crate) fn of(normal: Vec3, distance: f32) -> Option<WayOut> {
+        (distance < 0.0).then_some(WayOut { normal, depth: -distance })
+    }
+
     pub fn push(&self) -> Vec3 {
         self.normal * self.depth
     }
@@ -132,15 +156,42 @@ impl WaysOut {
     }
 }
 
-/// How `one` gets out of `other`; none when it is not in it.
-pub fn way_out(one: Held<'_>, other: Held<'_>) -> Option<WayOut> {
-    nearest(one, other, 0.0)
-        .filter(|contact| contact.distance < 0.0)
-        .map(|contact| WayOut { normal: Vec3::from_array(contact.normal_on_b), depth: -contact.distance })
+/// Which of two shapes the test starts from: with a round one in it the answer is not the same the other way round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum First {
+    One,
+    Other,
+}
+
+/// How `one` gets out of `other`; none when it is not in it. A triangle is never first.
+pub fn way_out(one: Held<'_>, other: Held<'_>, first: First) -> Option<WayOut> {
+    match (first, other.shape) {
+        (First::One, _) | (_, WorldShape::Triangle(_)) => first_out_of_second(one, other),
+        (First::Other, _) => first_out_of_second(other, one).map(|way| WayOut { normal: -way.normal, ..way }),
+    }
+}
+
+fn first_out_of_second(first: Held<'_>, second: Held<'_>) -> Option<WayOut> {
+    match (first.shape, second.shape) {
+        (WorldShape::Sphere, WorldShape::Sphere) => ball_out_of_ball(first.ball(), second.ball()),
+        (WorldShape::Box { half_extents: one }, WorldShape::Box { half_extents: other }) => {
+            box_out_of_box(first.block(one), second.block(other))
+        }
+        (
+            &WorldShape::Capsule { radius, half_height, up, .. },
+            &WorldShape::Capsule { radius: other_radius, half_height: other_half, up: other_up, .. },
+        ) => capsule_out_of_capsule(
+            Capsule::new(radius, half_height, up, first.place),
+            Capsule::new(other_radius, other_half, other_up, second.place),
+        ),
+        _ => nearest(first, second, 0.0)
+            .and_then(|contact| WayOut::of(Vec3::from_array(contact.normal_on_b), contact.distance)),
+    }
 }
 
 /// The nearest points of two shapes, if they are no farther than `near` from each other.
 pub(crate) fn nearest(one: Held<'_>, other: Held<'_>, near: f32) -> Option<Contact> {
+    let (one, other) = (one.beside(other.shape), other.beside(one.shape));
     let detector = Detector {
         margins: Margins::Applied { a: one.margin, b: other.margin },
         penetration: Penetration::Solver { catch_degeneracies: true },
@@ -170,11 +221,13 @@ mod tests {
         let (ball, block) = (WorldShape::Sphere, WorldShape::Box { half_extents: [1.0, 1.0, 1.0] });
         let (there, here) = (at(0.0, 1.3, 0.0), at(0.0, 0.0, 0.0));
         let ball = Held { shape: &ball, margin: 0.5, place: &there };
-        let way = way_out(ball, Held { shape: &block, margin: 0.0, place: &here }).unwrap();
+        let floor = Held { shape: &block, margin: 0.0, place: &here };
+        let [way, other] = [First::One, First::Other].map(|first| way_out(ball, floor, first).unwrap());
+        assert!((way.push() - other.push()).length() < 1e-5, "{way:?} {other:?}");
         assert!((way.depth - 0.2).abs() < 1e-5, "{way:?}");
         assert!((way.push() - Vec3::new(0.0, 0.2, 0.0)).length() < 1e-5, "{way:?}");
         let away = at(0.0, 1.6, 0.0);
-        assert_eq!(way_out(Held { place: &away, ..ball }, Held { shape: &block, margin: 0.0, place: &here }), None);
+        assert_eq!(way_out(Held { place: &away, ..ball }, floor, First::One), None);
     }
 
     #[test]

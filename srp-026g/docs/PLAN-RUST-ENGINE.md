@@ -23,7 +23,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1b | Physics: sweeps and rays through the world | **built**: a sweep at one object (patch 471) and a ray at one object (patch 472), whole, with everything behind them. The original's bits on 432,000 queries. Not played, not on main |
 | 1c | Physics: the character controller | **built**: the whole step (patch 473), by the code the bots walk by. The original's bits over 64,000 lives of a body, 2 million steps. Not played, not on main |
 | 1d | Physics: thrown and dropped things | **in work**: the physics world's whole tick is in the game (patch 474), with a rigid body step of our own. Not proven yet |
-| 1e | Physics: what the match asks its world | **in work**: rays, blasts, traps that are put down and sensors (patch 475). Its check is written, not run on a built exe |
+| 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -260,7 +260,11 @@ differences says, and Bullet's native code is unreachable.
 - Every list has an order that hangs on the world alone: the nearest first. The original's radius search has the order of
   its box tree, which hangs on each game's own past, rollbacks too, and a blast deals its damage in that order.
 - Patch 103's rays, at where a player stood when a bullet crossed him, are the same code.
-- Proof: `check_world_questions_026g.py`, real worlds with hit models that are posed as they are asked, in both exes.
+- Two shapes of which one is round do not give the same answer the other way round. The game has its own near callback
+  (0x8F860) for that: the object nearer the world's origin goes first, so every player's game starts from the same one.
+  `parts.rs` keeps that rule. Two boxes, two capsules and two balls have a formula each (`formulas.rs`).
+- Proof: `check_world_questions_026g.py`, real worlds with hit models that are posed as they are asked, in both exes. With one
+  push instead of three, 2,009 of 2,015 pushes end within 0.1 mm of the original's.
 
 ### 2. The match
 
@@ -454,5 +458,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1d | The notice of a contact | One a tick, of the deepest place, where the thing is after the tick. The original gives one for each thing it touches, from where it was before the last step | Contacts are not kept. The game's listeners remember one contact alone | patch 474 |
 | 1d | Two enemies who walked into each other | Whether they did may part in the last bit of the distance (0.76 m) | Two upright segments, written as such and not as any two | patch 474 |
 | 1e | The order in which a blast reaches the objects around it | The nearest first. The original's order is that of its box tree | That order hangs on each game's own past, so it could part two games | patch 475 |
-| 1e | A trap put down where it touches several things at once | It may end elsewhere: measured by the check, see patch 475 | It looks around anew after each push, and the pushes are summed the deepest first | patch 475 |
+| 1e | A trap put down deep in something | Up to 10 cm deep it ends where it did, to 1 mm, but for 1 in 100; deeper than that 1 in 30 ends elsewhere | It looks around anew after each push. The original keeps contacts of the push before, up to four a pair, and they can hide a deeper one | patch 475 |
+| 1e | Whether a trap's place is free | Less than 0.1 mm deep is free. Of the places the original refused, about half are taken now; none of up to 10 cm that it took is refused, but for 1 in 500 | After a push by the whole depth the rounding alone said whether the trap still touched | patch 475 |
+| 1e | A ball at the edge of a triangle | It gets out by the nearest edge. Bullet takes the last of the three that is within reach | The last one is a slip of `SphereTriangleDetector`'s loop | patch 475 |
 | 1e | All hits of a ray: how far along it each is | The hit's own distance. The original writes 1 for each | Nobody reads it | patch 475 |

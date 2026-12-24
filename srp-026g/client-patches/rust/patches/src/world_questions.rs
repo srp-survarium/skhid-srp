@@ -14,7 +14,7 @@ use physics::pair_detector::{Transform, Vec3, WorldShape};
 use physics::ray::{ConvexShape, RayFlags};
 
 use crate::frame::flip;
-use crate::parts;
+use crate::parts::{self, Whole};
 use crate::ray_cast::Way;
 use crate::vostok::questions::{
     Answered, AskedWorld, FoundList, GamePlace, GamePoint, HeldShape, HitList, PlaceAnswer, RayAnswer, RayHit, Requester,
@@ -125,10 +125,12 @@ pub fn on_reach(
     let place = Transform { origin: centre.there(), ..IDENTITY };
     let ball = Held { shape: &WorldShape::Sphere, margin: radius, place: &place };
     let reach = Reach::of(ConvexShape::Sphere { margin: radius }, place);
-    let near = reach.in_world();
+    let (near, whole) = (reach.in_world(), Whole::alone(&place));
     world.everything().walk(|bounds| near.meets(bounds), |candidate| {
         let object = candidate.object();
-        if candidate.meets(group, mask) && parts::deepest(ball, &reach, &object.shape(), &object.place()).is_some() {
+        if candidate.meets(group, mask)
+            && parts::deepest(ball, whole, &reach, &object.shape(), &object.place()).is_some()
+        {
             found.push(object.found());
         }
     });

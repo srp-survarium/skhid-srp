@@ -173,6 +173,7 @@ def code(frame, heap):
     mov eax, [ebp]
     mov eax, [frame + {MADE} + eax * 4]
     call bullets_own
+    mov dword [eax + 0xE4], 1           ; awake, as a sensor's ghost always is: two sleeping boxes are never tested
     mov [sensor + 0x18], eax
     mov eax, [world]
     mov [sensor + 0x14], eax
@@ -409,9 +410,12 @@ def near(rng, place, far):
 
 
 def put(memory, shape):
-    """A primitive as the game makes it: a box has a pointer, to nothing, where the round ones have their axis."""
+    """A primitive as the game makes it: a box has a pointer, to nothing, where the round ones have their axis; a capsule
+    (0xA5E20) is never scaled and its margin is 4 cm."""
     if shape.kind not in (shapes.CAPSULE, shapes.CYLINDER):
         shape.up = 0
+    if shape.kind == shapes.CAPSULE:
+        shape.margin, shape.scaling = 0.04, [1.0] * 3
     return memory.put(shape.bytes(0))
 
 
@@ -534,6 +538,8 @@ def sensor(rng, placed):
 # --- the runs
 
 GROUP = 60
+#: a trap is put down where the player looks: never deeper than this in anything
+SHALLOW_M = 0.1
 
 
 def make(seed, group):
@@ -649,8 +655,14 @@ def compare(seed, group, original, built, strict=True):
                 parted("pushes turn", f"{n} push {which}")
             if way > 0:
                 told.moved.append((apart, way))
-            if way == 0 and apart > 1e-4 or bool(was) != bool(now):
-                parted("pushes part", f"{n} push {which}: {was} by {way}, built {now} by {math.dist(here[12:15], start[12:15])}")
+            else:
+                seen["pushes of what is in nothing"] += 1
+            line = f"{n} push {which}: {was} by {way}, built {now} by {math.dist(here[12:15], start[12:15])}"
+            if way == 0 and apart > 0 or way == 0 and not now:
+                parted("what is in nothing pushed", line)
+            seen["free where the original is not"] += now and not was
+            if was and not now:
+                parted("free places lost" if way <= SHALLOW_M else "free places lost deep in something", line)
     return told
 
 
@@ -660,7 +672,7 @@ GROUPS = (
     ("no second pass after a pose", 0x75F53, "743a", "eb3a", "rays part"),
     ("hits are not sorted", 0x77871, "e8ea100000", "9090909090", "hits out of order"),
     ("all a blast's box meets", 0x7624A, "0f84ce000000", "909090909090", "blasts part"),
-    ("one push", 0x7643B, "c744244c03000000", "c744244c01000000", "pushes part"),
+    ("one push", 0x7643B, "c744244c03000000", "c744244c01000000", "free places lost"),
     ("a sensor touches all", 0x357CA1, "8a44240c", "b0019090", "sensors part"),
 )
 
@@ -699,12 +711,17 @@ def main():
     moved = sorted(apart for one in told for apart, _ in one.moved)
     far = [sum(apart > by for apart in moved) for by in (1e-4, 1e-3, 1e-2, 0.1)]
     print(f"  of {len(moved)} pushes this many end more than 0.1, 1, 10, 100 mm apart: {far}")
+    seen["pushed a little"] = sum(way <= SHALLOW_M for one in told for _, way in one.moved)
+    seen["pushes a little part"] = sum(way <= SHALLOW_M and apart > 1e-3 for one in told for apart, way in one.moved)
+    seen["pushes far part"] = sum(way > SHALLOW_M and apart > 1e-3 for one in told for apart, way in one.moved)
     for what in ("rays part", "models' poses part", "rays through part", "hits out of order", "fractions wrong",
                  "blasts out of order", "pushes turn"):
         if seen[what]:
             wrong.append(f"{seen[what]} {what}")
     for what, of, share in (("sensors part", "sensors", 1e-3), ("blasts part", "blasts' objects", 1e-3),
-                            ("pushes part", "pushed", 0.05)):
+                            ("pushes a little part", "pushed a little", 0.01), ("pushes far part", "pushed", 0.05),
+                            ("free places lost", "pushed a little", 2e-3),
+                            ("what is in nothing pushed", "pushes of what is in nothing", 1e-3)):
         if seen[what] > share * seen[of]:
             wrong.append(f"{seen[what]} {what}, of {seen[of]}")
     wrong += [f"not told from the original: {what}" for what in missed]
