@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use ::mission::Humans;
 use mission_rule::tables::{Character, Kit, Point};
-use mission_rule::{Tables, Verdict};
+use mission_rule::{Side, Tables, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::match_msgs::rules::state;
@@ -35,7 +35,8 @@ fn mission_setup(humans: usize) -> MatchSetup {
 
 fn tables() -> Tables {
     let gate = Point::at([12.0, 20.5, -40.0], 1.0).expect("a point");
-    Tables::of(&[gate], &Kit::ALL.map(|kit| Character { kit })).expect("tables")
+    let characters = Kit::ALL.map(|kit| Character { kit, side: Side::PLAYERS });
+    Tables::of(&[gate], &characters, &[]).expect("tables")
 }
 
 /// A registry of a server that has a mission for so many players on the test's map of Team Deathmatch.
@@ -94,7 +95,7 @@ fn nobody_joins_a_mission() {
 }
 
 /// A mission is made with as many players as it is for, on team 0, and the server's bodies at every other of the twenty
-/// places, on a map that the server has a mission for.
+/// places, on either of the two teams, on a map that the server has a mission for.
 #[test]
 fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     let made = |setup: MatchSetup| registry(2, 3).create_growing(setup).map(drop);
@@ -114,6 +115,9 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     for setup in [one_place_short, against_the_others, test_bot] {
         assert_eq!(made(setup), refused);
     }
+    let mut a_third_side = mission_setup(3);
+    a_third_side.players[19].profile.team = 4;
+    assert_eq!(made(a_third_side), Err(CreateError::MissionTeams));
     let elsewhere = MatchSetup { played: setup(1, MAP_BATTERIES).played, ..mission_setup(3) };
     assert_eq!(made(elsewhere), Err(CreateError::NoMission(MAP_BATTERIES)));
 }
