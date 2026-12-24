@@ -20,7 +20,10 @@ use commands::{Commanded, named, settled};
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post, Strike};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Asked, Bodies, Entry, Field, Footing, Guards, News, OnGuard, Presence, Radio, RollCalls, Said, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
+use crate::v026g::missions::{
+    APART, Asked, Bodies, Entry, Field, Footing, Guards, News, OnGuard, Presence, Radio, RollCalls, Said, Stands, Wave, bots, comes_to,
+    goes_to, laid_at_the_start, life_at, pairs, sound_of_bell, spots, starts_at,
+};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -505,12 +508,19 @@ impl Game {
         self.people = Some(people);
     }
 
-    /// A bell of a mission's site is struck: the log says where, and when on the match's clock.
-    pub(super) fn note_struck_bells(&mut self) {
+    /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.
+    pub(super) fn sound_struck_bells(&mut self, now: Instant) {
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
         let strikes = self.walkers.as_mut().map(|walkers| walkers.bots.take_strikes()).unwrap_or_default();
         for Strike { at, ms } in strikes {
             log::info!("Match {:#x}: the bell at {:.1} {:.1} {:.1} is struck at {ms} ms", self.id, at.x, at.y, at.z);
+            if let Some(bell) = sound_of_bell(&people.mission.map, at) {
+                self.command(&mut people, Command::BeginSound(bell), now);
+            }
         }
+        self.people = Some(people);
     }
 
     /// The men at the radios ask the groups that are elsewhere. A group that does not answer puts the one that asked on guard, and a man of

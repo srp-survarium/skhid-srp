@@ -14,7 +14,7 @@ use ::mission::things::Trap;
 use ::mission::words::How;
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
-use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
+use mission_rule::{Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
@@ -505,10 +505,9 @@ fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
     bench.assert_no_faults();
 }
 
-/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, which is left on guard; then he walks the
-/// lodge's round. They see the player for a while, and then he is dead.
-#[test]
-fn after_an_alarm_a_sites_men_have_other_posts() {
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire. The number of the first among the mission's
+/// people.
+fn with_two_at_the_lodge() -> (Mission, usize) {
     let mut mission = with_a_patrol(1);
     let villagers = &mission.cast.groups[&name("villagers")].people;
     let two = villagers.iter().find_map(|people| match people {
@@ -519,6 +518,23 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
     herd.people = vec![two.expect("a man without a name")];
     herd.life = Some(Routine::Site(name("lodge")));
     let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+    (mission, first)
+}
+
+/// The player stands on every side of the man at the bridge by turns, 4 m from him.
+fn is_seen_from_the_bridge(bench: &mut Bench, man: usize) {
+    let [x, y, z] = bridge();
+    show(bench, man, Some([x, y, z]));
+    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
+        show(bench, 0, Some([x + east, y, z + north]));
+        bench.run(5_000);
+    }
+}
+
+/// The fire is left on guard: who sat there walks the lodge's round. They see the player for a while, and then he is dead.
+#[test]
+fn after_an_alarm_a_sites_men_have_other_posts() {
+    let (mission, first) = with_two_at_the_lodge();
     let mut bench = patrol_bench(mission, open_floor());
     let place = u8::try_from(first + 1).expect("a place");
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
@@ -526,16 +542,29 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
     bench.run(3_000);
     assert!(bench.game().post_of(first + 1).is_some(), "he sits at the fire");
 
-    let [x, y, z] = bridge();
-    show(&mut bench, usize::from(place), Some([x, y, z]));
-    for (east, north) in [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)] {
-        show(&mut bench, 0, Some([x + east, y, z + north]));
-        bench.run(5_000);
-    }
+    is_seen_from_the_bridge(&mut bench, usize::from(place));
     assert!(bench.game().post_of(first + 1).is_some(), "nobody takes another post in the fight");
     show(&mut bench, 0, None);
     assert!(bench.until(90_000, |bench| bench.game().post_of(first + 1).is_none()), "he goes no round");
     assert!(bench.game().post_of(first).is_some(), "the door is guarded as ever");
+    bench.assert_no_faults();
+}
+
+/// The lodge's bell hangs at the bridge, where the man stands who sees the player. Once that one is dead he looks for him, and rings.
+#[test]
+fn the_games_hear_the_bell_that_a_man_rings() {
+    let (mission, first) = with_two_at_the_lodge();
+    let mut bench = patrol_bench(mission, open_floor());
+    let place = u8::try_from(first + 1).expect("a place");
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
+    let bell = SoundRow::new(0).expect("a row");
+    let rings = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).sound(bell).is_some();
+    show(&mut bench, 0, None);
+    bench.run(3_000);
+    assert!(!rings(&bench));
+    is_seen_from_the_bridge(&mut bench, usize::from(place));
+    show(&mut bench, 0, None);
+    assert!(bench.until(30_000, rings));
     bench.assert_no_faults();
 }
 

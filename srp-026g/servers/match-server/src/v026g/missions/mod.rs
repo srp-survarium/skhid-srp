@@ -47,4 +47,5 @@ pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
 pub use roll_call::{Asked, Radio, RollCalls, Said};
+pub(crate) use tables::sound_of_bell;
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

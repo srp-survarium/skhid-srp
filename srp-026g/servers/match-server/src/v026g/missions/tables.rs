@@ -4,15 +4,22 @@
 //! - a point of the mission's map is the row of its place among the map's points in the order of their names;
 //! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on;
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
-//!   has them.
+//!   has them;
+//! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once.
 
 use std::fmt;
+
+use mapdata::Vec3;
 
 use mission::map::{Map, Point as MapPoint};
 use mission::{Drawn, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
-use mission_rule::{CharacterRow, Life, Places, PointRow, Side, Sides, TRAPS, Tables, TrapRow};
+use mission_rule::{
+    CharacterRow, Life, Places, PointRow, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
+
+use super::bots;
 
 /// The kit that a man of a mission brings.
 const FIRST: Kit = Kit::ALL[0];
@@ -39,6 +46,10 @@ pub enum Unfit {
     Trap(Name),
     /// More places for traps than a match has traps.
     Traps(usize),
+    /// The point of a site's bell that the map has not.
+    Bell(Name),
+    /// More bells than a match has sounds.
+    Bells(usize),
 }
 
 /// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
@@ -52,7 +63,31 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
     let characters: Vec<Character> = characters().collect();
     let traps = traps_of(mission)?;
-    Tables::of(Places::default(), &points, &characters, &traps).ok_or(Unfit::Points(points.len()))
+    let tables = Tables::of(Places::default(), &points, &characters, &traps).ok_or(Unfit::Points(points.len()))?;
+    let bells = bells(&mission.map);
+    let sound = |bell: &&Name| {
+        let point = row_at(&mission.map, bell).ok_or_else(|| Unfit::Bell((*bell).clone()))?;
+        Ok(Sound { point, kind: SoundKind::Bell })
+    };
+    let sounds = bells.iter().map(sound).collect::<Result<Vec<Sound>, Unfit>>()?;
+    tables.with_sounds(&sounds).ok_or(Unfit::Bells(sounds.len()))
+}
+
+/// The points at which the sites' bells hang, in the order of their rows.
+fn bells(map: &Map) -> Vec<&Name> {
+    let mut bells = Vec::new();
+    for bell in map.sites.values().filter_map(|site| site.alarm.as_ref()) {
+        if !bells.contains(&bell) {
+            bells.push(bell);
+        }
+    }
+    bells
+}
+
+/// The sound of the bell that hangs there.
+pub(crate) fn sound_of_bell(map: &Map, hangs_at: Vec3) -> Option<SoundRow> {
+    let row = bells(map).into_iter().position(|bell| bots::at(map, bell) == hangs_at)?;
+    SoundRow::new(u8::try_from(row).ok()?)
 }
 
 /// The rows of the mission's traps, in their order.
@@ -135,6 +170,8 @@ impl fmt::Display for Unfit {
             Unfit::Traps(count) => {
                 write!(f, "its traps have {count} places, and a match has {TRAPS} traps")
             }
+            Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
+            Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
         }
     }
 }
@@ -154,7 +191,7 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use mission::Degrees;
-    use mission::map::Position;
+    use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
     use survarium::v026g::faces::Face;
     use survarium::v026g::match_msgs::static_info::{
@@ -354,6 +391,42 @@ mod tests {
         assert!(with(vec![name("barn"); most]).is_ok());
         assert_eq!(with(vec![name("barn"); most + 1]), Err(Unfit::Traps(most + 1)));
         assert_eq!(with(vec![name("well")]), Err(Unfit::Trap(name("yard"))));
+    }
+
+    /// `mission` with sites that have their bells at these points.
+    fn with_bells(mut mission: Mission, bells: &[&str]) -> Mission {
+        let site = mission::kept_mission().map.sites[&name("lodge")].clone();
+        let sites = bells.iter().enumerate();
+        let sites = sites.map(|(n, bell)| (name(&format!("camp_{n:02}")), Site { alarm: Some(name(bell)), ..site.clone() }));
+        mission.map.sites = sites.collect();
+        mission
+    }
+
+    #[test]
+    fn a_bell_is_one_sound_for_all_its_sites() {
+        let points = [("barn", 1.0), ("mill", 2.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
+        let mission = with_bells(on(points), &["well", "barn", "well"]);
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let hangs = |row: u8| {
+            let (point, kind) = tables.sound(SoundRow::new(row).expect("a row"))?;
+            Some((point.position()[0], kind))
+        };
+        assert_eq!([0, 1, 2].map(hangs), [Some((3.0, SoundKind::Bell)), Some((1.0, SoundKind::Bell)), None]);
+        let row_of = |at: &str| sound_of_bell(&mission.map, bots::at(&mission.map, &name(at)));
+        assert_eq!(["well", "barn", "mill"].map(row_of), [SoundRow::new(0), SoundRow::new(1), None]);
+    }
+
+    #[test]
+    fn bells_that_a_match_cannot_have_are_refused() {
+        let points: Vec<String> = (0..=SOUNDS).map(|n| format!("p{n}")).collect();
+        let with = |bells: &[String]| {
+            let map = points.iter().map(|at| (name(at), point(1.0, None)));
+            let bells: Vec<&str> = bells.iter().map(String::as_str).collect();
+            tables_of(&drawn(with_bells(on(map), &bells)))
+        };
+        assert!(with(&points[1..]).is_ok());
+        assert_eq!(with(&points), Err(Unfit::Bells(points.len())));
+        assert_eq!(with(&["island".to_owned()]), Err(Unfit::Bell(name("island"))));
     }
 
     #[test]
