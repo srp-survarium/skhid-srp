@@ -251,7 +251,7 @@ fn a_hint_that_was_given_before_a_panel_spoke_is_told_to_it() {
     }));
     show.wait_until(1);
     show.hears(3, "L en");
-    assert!(show.lines().contains("H 2|The bell hangs at the bridge."));
+    assert!(show.lines().contains("H 3|The bell hangs at the bridge."));
     show.wait_until(5);
     show.hears(3, "L en");
     assert!(!show.lines().contains("H "), "its time is over");
