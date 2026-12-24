@@ -42,6 +42,7 @@ fn breach_tick(
     rules: &breach::BreachRules,
     lines: (&[threat::HeldLine], &[threat::HeldLine]),
     mates: &[threat::Mate],
+    size: usize,
     in_fight: &[Place],
     areas: &[Vec3],
     objective: objective::ObjectiveMap,
@@ -64,7 +65,7 @@ fn breach_tick(
         planned
     };
     let points = view.standing.points(side).filter(|_| objective.score() == Some(objective::ScoreKind::Items)).map(|p| [p.ours, p.theirs]);
-    let breach_team = breach::Team { mates, size: view.team(side).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
+    let breach_team = breach::Team { mates, size, objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
         #[cfg(test)]
@@ -171,7 +172,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
     let breach_rules = tuning.threat.breach.map(|b| b.rules());
     let flank_mates: Vec<threat::Mate> = mates.iter().copied().filter(|m| breach::role_in(&threat.breaches, m.place).is_none()).collect();
     let breach_roles = threat.breaches.iter().filter(|b| !b.objective).map(|b| b.places().count()).sum();
-    let size = view.team(side).count();
+    let size = view.mates_of(bots.scope()).count();
     let job_team = threat::JobTeam {
         mates: &flank_mates,
         size,
@@ -382,7 +383,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
         let held_b: Vec<threat::HeldLine> = held.iter().chain(battery_lines).cloned().collect();
         let flushed_zones = state.knowledge.combat.flushed_zones;
         let went =
-            breach_tick(tactics, threat, side, view, now, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, map_side, flushed_zones, notes);
+            breach_tick(tactics, threat, side, view, now, &rules, (&holds_b, &held_b), &mates, size, &in_fight, &areas, objective, map_side, flushed_zones, notes);
         // [take.clear_first] The battery lines refused this tick rest until what they were refused for changes.
         for spot in std::mem::take(&mut threat.battery_refused_now) {
             if let Some(line) = battery_lines.iter().find(|l| l.id == spot) {

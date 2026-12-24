@@ -83,6 +83,14 @@ struct CommanderPass<'a> {
     commits: Vec<(Place, team::Commit)>,
 }
 
+/// Who died lately, as the kill feed tells a commander: each where and when.
+struct KillFeed {
+    /// The enemies.
+    kills: Vec<(Vec3, u32)>,
+    /// Its own.
+    losses: Vec<(Vec3, u32)>,
+}
+
 /// In whose passes a stage runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Runs {
@@ -155,6 +163,22 @@ impl CommanderPass<'_> {
             }
         }
         known.into_iter().map(|k| (k.0, k.1)).collect()
+    }
+
+    /// Its kills and its losses of late.
+    fn kill_feed(&self) -> KillFeed {
+        let (mut kills, mut losses) = (Vec::new(), Vec::new());
+        for death in &self.view.deaths {
+            let Some(dead) = self.view.place(death.place) else {
+                continue;
+            };
+            if dead.scope() == self.bots.scope() {
+                losses.push((death.at, death.time));
+            } else if dead.side != self.side {
+                kills.push((death.at, death.time));
+            }
+        }
+        KillFeed { kills, losses }
     }
 }
 

@@ -19,6 +19,11 @@ impl<'a> ScopeBots<'a> {
         Self { scope, bots }
     }
 
+    /// Whose they are.
+    pub(in super::super) fn scope(&self) -> Scope {
+        self.scope
+    }
+
     /// In place order.
     pub(in super::super) fn iter(&self) -> impl Iterator<Item = &Bot> {
         scope_bots(self.bots, self.scope)

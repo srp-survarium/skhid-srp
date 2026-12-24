@@ -198,7 +198,7 @@ impl Ctx<'_> {
     /// whose actors are others (bodies in a capture zone) answers here and the post code stays as it is.
     fn objective_actors(&self) -> impl Iterator<Item = &PlaceView> {
         self.view
-            .team(self.me.side)
+            .mates_of(self.me.scope())
             .filter(|p| p.place != self.me.place && self.view.objective().escorted(p))
     }
 
@@ -314,7 +314,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     };
     let home_m = cx.num(n::NEAR_HOME_M);
     // Where the mode divides a side among its jobs, as many as go for a carrier; else every post.
-    let jobs = cx.view.objective().jobs(cx.view, cx.me.side, &cx.tuning.hunt.jobs);
+    let jobs = cx.view.objective().jobs(cx.view, cx.me.scope(), &cx.tuning.hunt.jobs);
     let sent = jobs.map_or(Post::ALL.len(), |jobs| usize::from(jobs.for_carrier));
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
     if !cx.reaches(cx.me.feet) {

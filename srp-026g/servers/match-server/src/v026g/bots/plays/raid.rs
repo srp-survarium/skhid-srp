@@ -406,7 +406,7 @@ fn teammate_raider_entries(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots:
             let claimed = cx
                 .team
                 .route_claims_of_others(cx.me.place, side, route_idx, cx.now, 15_000)
-                .any(|c| Some(c.who) != cx.bot.partner && cx.view.team(cx.me.side).any(|p| p.place == c.who && p.alive));
+                .any(|c| Some(c.who) != cx.bot.partner && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who && p.alive));
             if !claimed {
                 continue;
             }
@@ -533,7 +533,7 @@ fn choose_approach(
             let raw_cost = price(cx, container, rule, &points);
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .filter(|p| {
                     p.alive
                         && p.place != cx.me.place
@@ -549,7 +549,7 @@ fn choose_approach(
                 .filter(|c| {
                     Some(c.who) != cx.bot.partner
                         && !standing.contains(&c.who)
-                        && cx.view.team(cx.me.side).any(|p| p.place == c.who && p.alive)
+                        && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who && p.alive)
                 })
                 .count();
             let mates = standing.len() + fresh;
@@ -721,7 +721,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
             && super::super::pincer::apart_deg(my_bearing, super::super::pincer::bearing_in(pt, at)) >= 45.0
     };
     cx.team.running.raiders.iter().any(|&(who, pt)| who != cx.me.place && check_pt(pt))
-        || cx.view.team(cx.me.side).any(|p| {
+        || cx.view.mates_of(cx.me.scope()).any(|p| {
             p.place != cx.me.place
                 && p.alive
                 && p.feet.distance_xz(cx.me.feet) <= call_m
@@ -824,7 +824,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         } else {
             let mate_by = |m: f32| {
                 cx.view
-                    .team(cx.me.side)
+                    .mates_of(cx.me.scope())
                     .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
             };
             *state = match cx.tuning.mods.raid_regroup {
@@ -863,7 +863,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         let d = cx.me.feet.distance_xz(at);
         let mate_by = |m: f32| {
             cx.view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
         };
         match *state {

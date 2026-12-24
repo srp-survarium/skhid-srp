@@ -93,7 +93,7 @@ fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
         p.present
             && p.alive
             && !p.bot
-            && p.side == cx.me.side
+            && p.scope() == cx.me.scope()
             && p.place != cx.me.place
             && !cx.tactics.in_spawn_area(p.feet, None)
     })
@@ -103,7 +103,7 @@ fn human<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
 fn push_taker<'a>(cx: &Ctx<'a>, place: Place) -> Option<&'a PlaceView> {
     match cx.team.orders.push.role(cx.me.place) {
         Some(crate::v026g::bots::push::Role::Escort { taker }) if taker == place => {
-            cx.view.place(place).filter(|p| p.alive && p.side == cx.me.side && p.place != cx.me.place)
+            cx.view.place(place).filter(|p| p.alive && p.scope() == cx.me.scope() && p.place != cx.me.place)
         }
         _ => None,
     }
@@ -135,7 +135,7 @@ pub(crate) fn push_candidate(cx: &Ctx, taker: Place) -> Option<Candidate> {
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let far = cx.num(n::MAX_M);
     let support = cx.bot.personality.support >= cx.num(n::SUPPORT_BAND);
-    for p in cx.view.team(cx.me.side) {
+    for p in cx.view.mates_of(cx.me.scope()) {
         if human(cx, p.place).is_some() && p.feet.distance_xz(cx.me.feet) <= far {
             let Some(mut candidate) = cx.candidate(
                 PlayKind::CoverHuman,

@@ -82,7 +82,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
     let eye = Vec3::new(0.0, view::eye_height(false, 0.0, 0.0), 0.0);
     // Who may see a spot empty: each teammate's eye and his view cone.
     let watchers: Vec<threat::Watcher> = view
-        .team(side)
+        .mates_of(bots.scope())
         .map(|p| threat::Watcher {
             eye: p.feet + eye,
             view: threat::View::Facing { yaw: p.yaw, view_deg: tuning.sense.view_deg },

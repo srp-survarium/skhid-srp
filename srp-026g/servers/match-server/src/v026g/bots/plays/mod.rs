@@ -967,7 +967,7 @@ impl Ctx<'_> {
     /// known (the HUD shows it); an enemy's only through the memory.
     fn known_place(&self, place: Place) -> Option<Vec3> {
         let p = self.view.place(place)?;
-        if p.side == self.me.side {
+        if p.scope() == self.me.scope() {
             return p.alive.then_some(p.feet);
         }
         self.memory
@@ -1297,7 +1297,7 @@ impl Ctx<'_> {
         let mine = self.me.feet.distance_xz(to);
         !self
             .view
-            .team(self.me.side)
+            .mates_of(self.me.scope())
             .any(|p| p.place != self.me.place && p.alive && p.feet.distance_xz(to) <= mine + extra)
     }
 
@@ -1450,7 +1450,7 @@ impl Ctx<'_> {
     /// The teammates who may keep an enemy busy for a take ([`Self::take_threat`]): all but the bot and a carrier.
     fn coverers(&self) -> Vec<&PlaceView> {
         self.view
-            .team(self.me.side)
+            .mates_of(self.me.scope())
             .filter(|mate| mate.place != self.me.place && !self.view.objective().carries(mate))
             .collect()
     }
@@ -1498,7 +1498,7 @@ impl Ctx<'_> {
         let members = push.members();
         let mates = self
             .view
-            .team(self.me.side)
+            .mates_of(self.me.scope())
             .filter(|p| {
                 p.place != self.me.place && p.alive && members.contains(&p.place) && p.feet.distance_xz(self.me.feet) < rule.group_m
             })
@@ -1522,7 +1522,7 @@ impl Ctx<'_> {
     /// Teammates (alive) within `m` of `at`, the bot itself not counted.
     fn friends_near(&self, at: Vec3, m: f32) -> usize {
         self.view
-            .team(self.me.side)
+            .mates_of(self.me.scope())
             .filter(|p| p.place != self.me.place && p.feet.distance_xz(at) < m)
             .count()
     }
@@ -1643,7 +1643,7 @@ impl Ctx<'_> {
                 }
                 .to_string();
             }
-            if self.view.team(self.me.side).all(|p| p.place == self.me.place) {
+            if self.view.mates_of(self.me.scope()).all(|p| p.place == self.me.place) {
                 return "crossfire: no teammate alive".to_string();
             }
         }

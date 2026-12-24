@@ -325,7 +325,7 @@ impl Bots {
         // not at its own tick. A player alone has no such jobs, and his turn comes as ever.
         if ArtefactOnMap::news(before.artefact(), after.artefact()) {
             for slot in self.sides.slots() {
-                if after.objective().jobs(&after, self.sides.state(slot).side(), &self.sides.tuning(slot).hunt.jobs).is_some() {
+                if after.objective().jobs(&after, self.sides.state(slot).scope, &self.sides.tuning(slot).hunt.jobs).is_some() {
                     self.sides.state_mut(slot).decide_by(time);
                 }
             }
@@ -502,7 +502,7 @@ impl Bots {
         if knowledge.battery(battery).is_some() {
             return;
         }
-        let ours: Vec<Place> = killers.iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.side == side)).collect();
+        let ours: Vec<Place> = killers.iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.scope() == scope)).collect();
         let Some((killer, sensed, at)) = self.last_sensed(who, scope, &ours) else {
             return;
         };

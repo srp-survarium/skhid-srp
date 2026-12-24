@@ -237,9 +237,13 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The route searches are shared by crew.
 
 - **Whose knowledge: the scope** (`Scope`, `side.rs`). What one bot of a scope senses all its bots know, and one commander gives them
-  their plays: one `SideState` a scope. In every mode a scope is a whole side. Who is a foe goes by the side, never by the scope.
-  What bots know is never gathered by `bot.side == side`: a commander's pass reaches its scope's bots alone (`ScopeBots`), and
-  elsewhere they are asked for by the scope (`Bots::bots_of`).
+  their plays: one `SideState` a scope. In every mode a scope is a whole side. Who is a foe goes by the side, never by the scope. So
+  there are two questions about friends, and each has its own name:
+  - who shares what he knows: `Bot::scope` and `PlaceView::scope`, `MatchView::mates_of(scope)`, and for the bots `ScopeBots` (all that a
+    commander's pass reaches) and `Bots::bots_of`. A play that counts on a mate, a mate's place on the HUD, what the bots sensed together;
+  - whose body it is: `MatchView::bodies_of(side)`. Whom a shot, a grenade or a trap must miss, who stands in the way.
+
+  What bots know is never gathered by `bot.side == side`.
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
   place order, and none for a human (his side has nobody to share with).
 - **Crews.** The bots that play by one tuning and share the difficulty dial and the memory of bad ground (`CrewGround`: the

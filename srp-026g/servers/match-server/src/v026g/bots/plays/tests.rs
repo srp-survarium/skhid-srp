@@ -20,7 +20,7 @@ use mapdata::Vec3;
 use super::*;
 use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
-use crate::v026g::bots::side::Team;
+use crate::v026g::bots::side::{Scope, Team};
 use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods, TacticsSkill};
 use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
@@ -322,7 +322,7 @@ impl Scenario {
             Mode::Teams(_) => Side::FIRST,
             Mode::Lone(_) => Side::Lone(0),
         };
-        self.sig = MatchSignals::read(&self.view, side, 1e6, |_| false);
+        self.sig = MatchSignals::read(&self.view, Scope::Side(side), 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
         }
@@ -705,7 +705,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
     s.view.standing.set_points([10, 15]);
     s.sig = MatchSignals::read_full_at(
         &s.view,
-        Side::FIRST,
+        Scope::FIRST,
         1e6,
         |_| false,
         s.tuning.gap_full(s.view.mode.into()),

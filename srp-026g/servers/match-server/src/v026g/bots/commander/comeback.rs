@@ -1,7 +1,7 @@
 //! A stage of the commander pass (`commander.rs`): the attacks the comeback rule holds back or lets go (`mods.comeback`).
 
 use super::super::{Place, Vec3, plays, team, tuning};
-use super::CommanderPass;
+use super::{CommanderPass, KillFeed};
 
 impl CommanderPass<'_> {
     /// The attacks the comeback rule holds back or lets go (`mods.comeback`).
@@ -16,7 +16,7 @@ impl CommanderPass<'_> {
                 plays::TargetRef::Container(id) => view.containers.iter().find(|k| k.id == id).map(|k| k.at),
                 _ => None,
             };
-            let mates: Vec<(Place, Vec3)> = view.team(side).filter(|p| p.alive).map(|p| (p.place, p.feet)).collect();
+            let mates: Vec<(Place, Vec3)> = view.mates_of(self.bots.scope()).filter(|p| p.alive).map(|p| (p.place, p.feet)).collect();
             let raiders: Vec<(Place, Vec3, Vec3)> = self
                 .asked
                 .iter()
@@ -26,15 +26,7 @@ impl CommanderPass<'_> {
                 })
                 .collect();
             let enemies = self.known_enemies_at();
-            // The kill feed's deaths: an enemy's is our kill, ours a loss.
-            let (mut kills, mut losses) = (Vec::new(), Vec::new());
-            for d in &view.deaths {
-                match view.place(d.place).map(|p| p.side == side) {
-                    Some(true) => losses.push((d.at, d.time)),
-                    Some(false) => kills.push((d.at, d.time)),
-                    None => {}
-                }
-            }
+            let KillFeed { kills, losses } = self.kill_feed();
             let picture = team::AttackPicture { mates: &mates, raiders: &raiders, enemies: &enemies, kills: &kills, losses: &losses, now };
             for (place, candidates, current) in &mut self.asked {
                 let Some(feet) = view.place(*place).map(|p| p.feet) else {

@@ -192,7 +192,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .view
         .places
         .iter()
-        .filter(|p| p.present && p.side == cx.me.side)
+        .filter(|p| p.present && p.scope() == cx.me.scope())
         .count();
     let max_slots = if (cx.sig.score_gap.is_some_and(|gap| gap >= 3.0) && cx.sig.time_left_s > 60.0) || team_size <= 5 {
         1
@@ -244,7 +244,7 @@ fn holder_candidate(cx: &Ctx, id: u8, at: Vec3) -> Option<Candidate> {
     let need = holder_need(cx, at)?;
     // Temporary, until the role budget (CG-13) gives the same and a test
     // pins it there: the last two never hold while a battery lies loose.
-    let alive = cx.view.team(cx.me.side).count();
+    let alive = cx.view.mates_of(cx.me.scope()).count();
     let loose = (0..cx.view.batteries.len()).any(|b| cx.battery_lying(b).is_some());
     if alive <= 2 && loose {
         return None;
@@ -567,7 +567,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{Source, Theft};
-    use crate::v026g::bots::side::Side;
+    use crate::v026g::bots::side::Scope;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
     use crate::v026g::bots::view::{BatteryState, still_eye};
@@ -1261,7 +1261,7 @@ mod tests {
         }
         s_t1.view.time_left_s = 90.0;
         s_t1.view.standing.set_points([1, 4]);
-        s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, Side::SECOND, 1e6, |_| false);
+        s_t1.sig = crate::v026g::bots::signals::MatchSignals::read(&s_t1.view, Scope::SECOND, 1e6, |_| false);
         let mut t1_out = Vec::new();
         candidates(&s_t1.cx(0), &mut t1_out);
         assert_eq!(t1_out.len(), 1, "symmetric +3 cap for team 1");

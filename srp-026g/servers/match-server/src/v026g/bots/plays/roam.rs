@@ -441,7 +441,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             // Teammates out on it (not those still about the bot).
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .filter(|p| {
                     p.place != cx.me.place
                         && Some(p.place) != cx.bot.partner
@@ -457,7 +457,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                     .filter(|c| {
                         Some(c.who) != cx.bot.partner
                             && !standing.contains(&c.who)
-                            && cx.view.team(cx.me.side).any(|p| p.place == c.who)
+                            && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who)
                     })
                     .count()
             } else {

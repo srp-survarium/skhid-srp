@@ -141,7 +141,7 @@ fn mate_where<'a>(cx: &Ctx<'a>, at: Vec3, hidden: bool) -> Option<&'a PlaceView>
     let num = |number| cx.num(number);
     let mine = cx.me.feet.distance_xz(at);
     cx.view
-        .team(cx.me.side)
+        .mates_of(cx.me.scope())
         .filter(|p| {
             p.place != cx.me.place
                 && p.feet.distance_xz(at) + num(n::NEARER_BY_M) <= mine
@@ -301,7 +301,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
         State::Pair { mate, join } => {
             let Some(mate) = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .find(|p| p.place == *mate)
                 .map(|p| p.feet)
                 .filter(|at| at.distance_xz(cx.me.feet) <= num(n::MATE_MAX_M))

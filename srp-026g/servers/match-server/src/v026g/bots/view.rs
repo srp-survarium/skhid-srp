@@ -1393,15 +1393,15 @@ impl Tracker {
         self.plain_respawn_ms = Some(ms);
     }
 
-    /// [Gap 13] Whether a dead place counts as back at `view.clock` for `side`: a teammate at the world's respawn
+    /// [Gap 13] Whether a dead place counts as back at `view.clock` for `scope`: a mate at the world's respawn
     /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: by his last death
     /// in the kill feed, as the mode has the dead come back ([`super::objective::ObjectiveMap::enemy_back_at`]; a death no
     /// world placed, or no delay known: not before a world shows him).
-    pub(super) fn back(&self, view: &MatchView, side: Side, place: &PlaceView, exact: bool) -> bool {
+    pub(super) fn back(&self, view: &MatchView, scope: Scope, place: &PlaceView, exact: bool) -> bool {
         if place.alive {
             return false;
         }
-        if place.side == side || exact {
+        if place.scope() == scope || exact {
             return self.respawn_at(place.place).is_some_and(|at| at <= view.clock);
         }
         let Some(plain_ms) = self.plain_respawn_ms else {

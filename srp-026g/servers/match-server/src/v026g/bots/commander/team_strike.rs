@@ -3,8 +3,8 @@
 use super::super::objective::StrikeNow;
 use super::super::{Place, Vec3, threat};
 use super::{
-    PUSH_FRAG_TARGET_M, CommanderPass, FragCx, bot_archetype, collect_idle_strike_targets, strike_free, strike_gather_spot,
-    target_flushed_for, trigger_strike_commit_frag,
+    PUSH_FRAG_TARGET_M, CommanderPass, FragCx, KillFeed, bot_archetype, collect_idle_strike_targets, strike_free,
+    strike_gather_spot, target_flushed_for, trigger_strike_commit_frag,
 };
 
 impl CommanderPass<'_> {
@@ -111,14 +111,7 @@ impl CommanderPass<'_> {
                 } else {
                     Vec::new()
                 };
-                let (mut kills, mut losses) = (Vec::new(), Vec::new());
-                for d in &view.deaths {
-                    match view.place(d.place).map(|p| p.side == side) {
-                        Some(true) => losses.push((d.at, d.time)),
-                        Some(false) => kills.push((d.at, d.time)),
-                        None => {}
-                    }
-                }
+                let KillFeed { kills, losses } = self.kill_feed();
                 let target_flushed = team_state
                     .knowledge
                     .orders.tdm_strike

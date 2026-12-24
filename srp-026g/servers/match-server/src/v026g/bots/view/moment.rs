@@ -525,13 +525,23 @@ impl MatchView {
         self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
-    /// The living players of `side` ([`Self::enemies_of`]: not of it).
-    pub(crate) fn team(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+    /// The living bodies of `side`: whom its bots' shots and grenades must miss, and who stands in their way. Not whom a play counts on:
+    /// [`Self::mates_of`].
+    pub(crate) fn bodies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && p.side == side)
     }
 
+    /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must
+    /// miss: [`Self::bodies_of`].
+    pub(crate) fn mates_of(&self, scope: Scope) -> impl Iterator<Item = &PlaceView> {
+        self.places
+            .iter()
+            .filter(move |p| p.present && p.alive && p.scope() == scope)
+    }
+
+    /// The living enemies of `side`.
     pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
