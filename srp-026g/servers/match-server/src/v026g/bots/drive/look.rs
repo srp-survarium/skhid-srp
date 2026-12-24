@@ -56,7 +56,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // A man at his calm pace turns slowly, and looks where he goes.
     let calm = matches!(intent.pace, Pace::Calm(_)) && !look_urgent;
     if calm {
-        bot.motor.view.turn_time = Some(calm::TURN_TIME_S);
+        bot.motor.view.turn_time = Some(calm::turn_time_s(bot.features.alert.kind().calm_turn_s.map(|turn| turn.get())));
     }
     let before = bot.walking.view;
     let ask = view_schedule::Ask {

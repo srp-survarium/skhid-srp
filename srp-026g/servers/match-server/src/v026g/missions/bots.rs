@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use mapdata::Vec3;
 use mission::cast::Cast;
 use mission::map::{Leg, Map, Post, PostPlace, Stop};
-use mission::shared::Difficulty;
-use mission::words::Relation;
+use mission::shared::{Difficulty, Profile, Skill};
+use mission::words::{Bracket, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span};
 
 use super::cast::{Walker, on_patrol, pairs, posts_held};
@@ -51,25 +51,64 @@ pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
     AlertTuning::default().takes(&LevelTimes::of(level)?)
 }
 
-/// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard.
-pub(crate) fn kind(mission: &Mission, man: usize) -> bots::Kind {
-    let person = mission.cast.men()[man].person;
-    let profile = &mission.shared.profiles[&person.profile];
+/// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard, how
+/// well he fights at this match's level and how he turns while calm.
+pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
+    let level = mission.shared.difficulties[mission.level()].skill;
+    let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
+    let profile = profile(mission, man);
+    let (bracket, dialled) = skill(profile, level, friend);
     bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
+        .fighting_in(bracket, dialled)
+        .turning_in(profile.calm.turn)
+}
+
+/// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
+/// skill that his kind takes from its profile stays as it is, and a friend whose kind says none is a middle man who stays so too.
+/// Anybody else fights in the level's bracket, one above it if his kind is high and one below it if low.
+fn skill(profile: &Profile, level: Bracket, friend: bool) -> (Bracket, bool) {
+    match profile.skill {
+        Some(Skill { bracket, from: Some(SkillFrom::Profile) }) => (bracket, false),
+        None if friend => (Bracket::Mid, false),
+        said => {
+            let step = said.map_or(1, |said| rank(said.bracket));
+            (bracket_of((rank(level) + step).saturating_sub(1)), true)
+        }
+    }
+}
+
+fn rank(bracket: Bracket) -> u8 {
+    match bracket {
+        Bracket::Low => 0,
+        Bracket::Mid => 1,
+        Bracket::High => 2,
+    }
+}
+
+fn bracket_of(rank: u8) -> Bracket {
+    match rank {
+        0 => Bracket::Low,
+        1 => Bracket::Mid,
+        _ => Bracket::High,
+    }
+}
+
+fn profile(mission: &Mission, man: usize) -> &Profile {
+    &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
 /// What the life of his group has for this man while nothing is wrong: he walks with his patrol, or holds his post at the group's site,
 /// which may be a round. None: it has no place for him. `places`: of the mission's people in the match.
 pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize) -> Option<bots::Duty> {
-    let map = &mission.map;
+    let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
     if let Some(Walker { patrol, behind }) = on_patrol(mission)[man] {
         let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
         let behind = behind.map(|first| bots::Behind { first: places[first], gap });
-        return Some(bots::Duty::Round(round(map, &patrol.route, behind)));
+        return Some(bots::Duty::Round(round(map, &patrol.route, behind, calm_stop)));
     }
     let post = posts_held(mission)[man]?;
     match &post.place {
-        PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None))),
+        PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None, calm_stop))),
         PostPlace::Point(point) => {
             let mut looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();
             if looks.is_empty() {
@@ -106,11 +145,12 @@ pub(crate) fn ahead(map: &Map, point: &Name) -> Option<Vec3> {
     Some(Vec3::new(at.x + yaw.sin() * AHEAD_M, at.y, at.z + yaw.cos() * AHEAD_M))
 }
 
-/// The walk of a route: where he stops, how long, and what he looks at there.
-fn round(map: &Map, route: &Name, behind: Option<bots::Behind>) -> bots::Round {
+/// The walk of a route: where he stops, how long, and what he looks at there. At a stop that names no time he stays for `calm_stop`,
+/// the time of his kind, and walks through if it has none.
+fn round(map: &Map, route: &Name, behind: Option<bots::Behind>, calm_stop: Option<Span>) -> bots::Round {
     let stop = |stop: &Stop| {
         let looks = stop.look.iter().map(|point| at(map, point));
-        bots::Stop { at: at(map, &stop.at), wait: stop.wait, looks: looks.collect() }
+        bots::Stop { at: at(map, &stop.at), wait: stop.wait.or(calm_stop), looks: looks.collect() }
     };
     let route = &map.routes[route];
     let way = route.way.iter().map(|leg| match leg {
@@ -128,6 +168,7 @@ fn looks(post: &Post) -> impl Iterator<Item = &Name> {
 
 #[cfg(test)]
 mod tests {
+    use mission::cast::Routine;
     use mission::{Degrees, Metres};
     use mission::map::Round;
     use mission_content::kept_mission;
@@ -247,6 +288,58 @@ mod tests {
             bots::Leg::Stop(bots::Stop { at: at(point), wait, looks: looks.iter().map(|look| at(look)).collect() })
         };
         assert_eq!(before.way, [stop("bridge", &["room"]), stop("log", &[])]);
+    }
+
+    #[test]
+    fn a_man_fights_in_the_levels_bracket_moved_by_his_kind_and_a_skill_of_his_own_stays() {
+        let profile = |skill: Option<(Bracket, Option<SkillFrom>)>| {
+            let mut profile = kept_mission().shared.profiles.values().next().expect("a profile").clone();
+            profile.skill = skill.map(|(bracket, from)| Skill { bracket, from });
+            profile
+        };
+        let of = |kind, level, friend| skill(&profile(kind), level, friend);
+        let dialled = |bracket| Some((bracket, Some(SkillFrom::Dial)));
+        assert_eq!(of(dialled(Bracket::Mid), Bracket::Mid, false), (Bracket::Mid, true));
+        assert_eq!(of(dialled(Bracket::High), Bracket::Mid, false), (Bracket::High, true));
+        assert_eq!(of(dialled(Bracket::Low), Bracket::Mid, false), (Bracket::Low, true));
+        assert_eq!(of(dialled(Bracket::High), Bracket::High, false), (Bracket::High, true));
+        assert_eq!(of(dialled(Bracket::Low), Bracket::Low, false), (Bracket::Low, true));
+        assert_eq!(of(Some((Bracket::High, None)), Bracket::Low, false), (Bracket::Mid, true));
+        assert_eq!(of(None, Bracket::High, false), (Bracket::High, true));
+        assert_eq!(of(Some((Bracket::Low, Some(SkillFrom::Profile))), Bracket::High, false), (Bracket::Low, false));
+        assert_eq!(of(None, Bracket::High, true), (Bracket::Mid, false));
+    }
+
+    #[test]
+    fn a_stop_that_names_no_time_has_that_of_the_mans_kind() {
+        let mut mission = kept_mission();
+        let men = mission.cast.men();
+        let man = men.iter().position(|man| man.group.as_str() == "villagers").expect("villagers") + 1;
+        let his = men[man].person.profile.clone();
+        let Some(Routine::Patrol(patrol)) = mission.cast.groups[&name("villagers")].life.clone() else {
+            panic!("the villagers do not walk");
+        };
+        for leg in &mut mission.map.routes.get_mut(&patrol.route).expect("a route").way {
+            if let Leg::Stop(stop) = leg {
+                stop.wait = None;
+            }
+        }
+        let places: Vec<usize> = (0..mission.cast.men().len()).collect();
+        let waits = |mission: &Mission| {
+            let Some(bots::Duty::Round(round)) = duty(mission, &places, man) else {
+                panic!("he walks");
+            };
+            let wait = |leg: &bots::Leg| match leg {
+                bots::Leg::Stop(stop) => stop.wait,
+                bots::Leg::Fork(_) => panic!("the route has no fork"),
+            };
+            round.way.iter().map(wait).collect::<Vec<_>>()
+        };
+        let time = Span { low: 2.0, high: 3.0 };
+        mission.shared.profiles.get_mut(&his).expect("his profile").calm.stop = None;
+        assert_eq!(waits(&mission), [None; 2]);
+        mission.shared.profiles.get_mut(&his).expect("his profile").calm.stop = Some(time);
+        assert_eq!(waits(&mission), [Some(time); 2]);
     }
 
     #[test]

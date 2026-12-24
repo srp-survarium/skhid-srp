@@ -5,7 +5,12 @@ use super::{Bot, Decision, Pace, Vec3, key};
 use super::super::plays::Then;
 
 /// The time constant of a calm man's turns, seconds: a quarter turn takes him about one.
-pub(super) const TURN_TIME_S: f32 = 0.33;
+const TURN_TIME_S: f32 = 0.33;
+
+/// The time constant of a man whose turn takes `turn_s` seconds (none: one second), as [`TURN_TIME_S`] is for one of one second.
+pub(super) fn turn_time_s(turn_s: Option<f32>) -> f32 {
+    TURN_TIME_S * turn_s.unwrap_or(1.0)
+}
 /// Slower than this he stands, m/s: a calm stop ends in steps too small to see.
 pub(in crate::v026g::bots) const STANDS_MPS: f32 = 0.1;
 
