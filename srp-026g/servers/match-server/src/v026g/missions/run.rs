@@ -88,6 +88,11 @@ impl Run {
         &self.state
     }
 
+    /// Takes the story back to what it once remembered ([`Run::state`]).
+    pub fn put_back(&mut self, state: State) {
+        self.state = state;
+    }
+
     pub fn holds(&self, condition: &Condition, world: &dyn World) -> bool {
         self.asked(world).holds(condition)
     }

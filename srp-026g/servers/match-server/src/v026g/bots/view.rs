@@ -52,7 +52,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Part, Relations, Scope, Side, Team};
+use super::side::{Part, Relations, Scope, Side, Team, Treated};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -69,9 +69,10 @@ pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
+use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
-pub(crate) use sounds::{Heard, Sounds};
+pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -352,6 +353,7 @@ pub(super) struct Tracker {
     /// server's do; the bench's and most tests' do not), so a cloud whose grenade none showed has none.
     bodies_read: bool,
     sounds: Sounds,
+    quiet_shots: Recent<QuietShot>,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
@@ -443,6 +445,7 @@ impl Tracker {
             spent_frags: Vec::new(),
             bodies_read: false,
             sounds: Sounds::default(),
+            quiet_shots: Recent::default(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
@@ -591,6 +594,11 @@ impl Tracker {
 
     pub(super) fn body(&self, place: Place) -> Option<&BodyTrack> {
         self.places.get(place).map(|state| &state.body)
+    }
+
+    /// Whether the last world that showed `place` shows it alive.
+    pub(super) fn is_alive(&self, place: Place) -> bool {
+        self.places.get(place).is_some_and(|state| state.present && state.alive)
     }
 
     /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
@@ -794,6 +802,11 @@ impl Tracker {
         all
     }
 
+    /// The scope of every place, by place.
+    pub(super) fn scopes(&self) -> impl Iterator<Item = Scope> {
+        self.places.iter().map(|state| Scope::of(state.side, state.part))
+    }
+
     /// The side of every place, by place.
     pub(super) fn sides(&self) -> impl Iterator<Item = Side> {
         self.places.iter().map(|state| state.side)
@@ -881,6 +894,7 @@ impl Tracker {
         if pressed & key::FIRE != 0 {
             heard(SoundKind::Shot);
             state.last_shot = Some(time);
+            self.quiet_shots.extend(quiet_shot(place, time, reach_m, &estimate, keys));
         }
         if pressed & key::RELOAD != 0 {
             heard(SoundKind::Reload);
@@ -893,6 +907,9 @@ impl Tracker {
         }
         if pressed & key::JUMP != 0 {
             heard(SoundKind::Jump);
+        }
+        if pressed & key::MELEE != 0 {
+            heard(SoundKind::StockBlow);
         }
         if pressed & THROW_KEYS != 0
             && state.last_throw.is_none_or(|last| time >= last + SAME_THROW_MS)
@@ -1137,7 +1154,9 @@ impl Tracker {
             if state.keys & key::FIRE != 0 && state.last_shot.is_none_or(|last| clock >= last + 150)
             {
                 state.last_shot = Some(clock);
-                heard(SoundKind::Shot, self.shot_reach.get(place).copied().flatten());
+                let reach_m = self.shot_reach.get(place).copied().flatten();
+                heard(SoundKind::Shot, reach_m);
+                self.quiet_shots.extend(quiet_shot(place, clock, reach_m, &body, state.keys));
             }
             let held = state.keys & key::SPRINT != 0 && state.keys & key::FORWARD != 0;
             let [vx, vz] = body.velocity;
@@ -1151,6 +1170,7 @@ impl Tracker {
             }
         }
         self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
             .front()
@@ -1402,6 +1422,11 @@ impl Tracker {
         self.relations = relations;
     }
 
+    /// How his enemies treat the man at `place` from now on.
+    pub(super) fn treat(&mut self, place: Place, treated: Treated) {
+        self.relations.treat(place, treated);
+    }
+
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
     pub(super) fn round_began(&mut self) {
         self.deaths.clear();
@@ -1578,6 +1603,7 @@ impl Tracker {
             marks: self.marks.clone(),
             containers,
             sounds: self.sounds.clone(),
+            quiet_shots: self.quiet_shots.clone(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             battery_clock: self.battery_clock,
@@ -1588,6 +1614,14 @@ impl Tracker {
             smoke: Clouds::new(self.clouds.clone()),
         }
     }
+}
+
+/// The shot of a man whose body is so and who holds these keys, if his gun, which is heard so far, has a silencer.
+fn quiet_shot(by: Place, time: u32, reach_m: Option<f32>, body: &body::Estimate, keys: u32) -> Option<QuietShot> {
+    let [vx, vz] = body.velocity;
+    let pitch = body.view_pitch();
+    let eye = body.feet + Vec3::new(0.0, eye_height(keys & key::CROUCH != 0, vx.hypot(vz), pitch), 0.0);
+    is_silenced(reach_m).then_some(QuietShot { by, time, eye, yaw: body.yaw, pitch })
 }
 
 #[cfg(test)]

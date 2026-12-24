@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use mission::condition::Reading;
 use mission::story::Happening;
-use mission::words::{Alarm, Alert, Relation};
-use mission::{Company, Drawn, Mission, Name, Played, Who};
+use mission::shared::{BarkRule, Said, SaidBy};
+use mission::words::{Alarm, Alert, Bark, Caption, Relation};
+use mission::{Company, Drawn, Mission, Name, Played, Seconds, Who};
 use mission_content::{FileFault, GameData, compile, files};
 
 use super::run::{Happened, Round, Run, World};
@@ -291,6 +292,28 @@ pub fn drawn(mission: Mission) -> Arc<Drawn> {
     let level = mission.head.difficulties[0].clone();
     let mission = mission.for_match(&level, 1).unwrap();
     Arc::new(mission.draw(&mut |_| 0))
+}
+
+/// The baker's group is of the raiders, who are the players' enemies, and of these three things that one of it does the
+/// players read the first of each man, the second of one for all, and nothing of the third.
+pub fn with_a_foe(mut mission: Mission) -> Mission {
+    let rule = |event, caption, one_of_group| BarkRule {
+        event,
+        by: SaidBy::Faction(name("loners")),
+        said: Said::Texts(Vec::new()),
+        caption,
+        cooldown: Seconds(20.0),
+        one_of_group,
+    };
+    mission.shared.barks = vec![
+        rule(Bark::Suspicious, Caption::Noticed, false),
+        rule(Bark::SawYou, Caption::Alarm, true),
+        rule(Bark::ManDown, Caption::Nothing, true),
+    ];
+    mission.cast.sides.insert(name("raiders"));
+    let group = mission.cast.groups.get_mut(&name("villagers"));
+    group.expect("the villagers").side = name("raiders");
+    mission
 }
 
 pub fn name(word: &str) -> Name {

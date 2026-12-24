@@ -21,7 +21,7 @@ handler = "on_appended"
 [[hook]]
 site = "hold_keys.key"
 handler = "on_key"
-order = 1
+order = 2
 
 # Neither a new life nor a kit change closes a match.
 [[hook]]

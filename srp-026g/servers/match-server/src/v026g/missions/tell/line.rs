@@ -3,6 +3,7 @@
 use std::fmt;
 
 use mission::map::Position;
+use mission::words::{self, Word};
 
 pub(super) enum Line<'a> {
     /// The present goal: the task's number in the mission, its pin and its line.
@@ -30,6 +31,12 @@ pub(super) enum Line<'a> {
         seconds: u64,
         voice: Voice,
         words: &'a str,
+    },
+    /// An enemy, who has this name and stands there, does something. The sentence is the panel's.
+    Enemy {
+        does: words::Caption,
+        at: Position,
+        name: String,
     },
 }
 
@@ -90,6 +97,9 @@ impl fmt::Display for Line<'_> {
                 voice,
                 words,
             } => write!(f, "S {seconds} {voice}|{words}"),
+            Line::Enemy { does, at, name } => {
+                write!(f, "E {} {}|{name}", does.written(), Pin::At(*at))
+            }
         }
     }
 }

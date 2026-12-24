@@ -1,8 +1,6 @@
 //! Who of the bots goes calmly, for the match to tell the games, and what the games were told, for the bots' own reckoning
 //! (docs/notes/calm_walk.md).
 
-use mission::words::Alert;
-
 use super::super::reflex::WeaponKind;
 use super::super::view::Place;
 use super::super::{Bot, Bots};
@@ -15,10 +13,11 @@ impl Bots {
         bots.filter(is_news).collect()
     }
 
-    /// A man does as long as nothing worries him, if he can with his weapon.
+    /// A man of a group does as long as nothing worries them, if he can with his weapon.
     fn goes_calmly(&self, bot: &Bot) -> bool {
+        let is_calm = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(&bot.features.alert));
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        bot.features.alert.level() == Some(Alert::Calm) && holds().is_some_and(suits_a_calm_man)
+        is_calm && holds().is_some_and(suits_a_calm_man)
     }
 
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
