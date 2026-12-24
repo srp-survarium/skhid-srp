@@ -103,7 +103,7 @@ pub enum State {
 
 /// A thing in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Body {
+pub struct Thing {
     pub make: Make,
     pub place: Transform,
     pub motion: Motion,
@@ -181,8 +181,8 @@ pub trait Scene {
 
     fn count(&self) -> usize;
     /// None when others move it.
-    fn body(&self, which: usize) -> Option<Body>;
-    fn put(&mut self, which: usize, body: &Body);
+    fn body(&self, which: usize) -> Option<Thing>;
+    fn put(&mut self, which: usize, body: &Thing);
 
     /// Whether two of the things touch at all.
     fn touch_each_other(&self, one: usize, other: usize) -> bool;
@@ -241,7 +241,7 @@ pub fn step(scene: &mut impl Scene, ms: u32) {
     }
 }
 
-fn awake(scene: &impl Scene, which: usize) -> Option<Body> {
+fn awake(scene: &impl Scene, which: usize) -> Option<Thing> {
     scene.body(which).filter(|body| body.state != State::Asleep)
 }
 
@@ -261,7 +261,7 @@ pub fn touch<S: Scene>(scene: &S, which: usize) -> Option<Touch<S::Stands>> {
         .map(|contact| Touch { met: contact.met, at: contact.at, normal: contact.normal })
 }
 
-impl Body {
+impl Thing {
     /// 0x8C690 `integrateVelocities`, of a body only its weight pulls and nothing damps.
     fn fall(&mut self, dt: f32) {
         let push = self.make.inverse_mass * dt;
@@ -392,7 +392,7 @@ impl<M: Copy> Contacts<M> {
     }
 
     /// Takes on where a thing touches another thing.
-    fn between(&mut self, thing: &Body, other: &Body, met: M) {
+    fn between(&mut self, thing: &Thing, other: &Thing, met: M) {
         let (shape, margin) = other.make.shape.solid();
         let friction = thing.make.friction * other.make.friction;
         meet(thing, &shape, margin, &other.place, self.near, |normal, at, distance| {
@@ -402,7 +402,7 @@ impl<M: Copy> Contacts<M> {
 }
 
 /// The contacts of a body with what stands around it.
-fn contacts<S: Scene>(scene: &S, which: usize, body: &Body) -> Contacts<Met<S::Stands>> {
+fn contacts<S: Scene>(scene: &S, which: usize, body: &Thing) -> Contacts<Met<S::Stands>> {
     let near = body.near();
     let mut contacts = Contacts::new(near);
     scene.standing(which, &body.reach(), |standing| {
@@ -419,7 +419,7 @@ fn contacts<S: Scene>(scene: &S, which: usize, body: &Body) -> Contacts<Met<S::S
 /// The nearest points of the two are one place, as the original finds in a step. A body lies on more than one: so each
 /// of its ends (a capsule's two, a box's eight corners) that is near enough is another.
 fn meet(
-    body: &Body,
+    body: &Thing,
     shape: &WorldShape,
     margin: f32,
     place: &Transform,
@@ -547,7 +547,7 @@ impl Moving {
         angular_change: Vec3::ZERO,
     };
 
-    fn of(body: &Body) -> Moving {
+    fn of(body: &Thing) -> Moving {
         Moving {
             inverse_mass: body.make.inverse_mass,
             inverse_inertia: body.inverse_inertia().map(Vec3::from_array),
@@ -576,7 +576,7 @@ impl Moving {
     }
 }
 
-impl Body {
+impl Thing {
     /// `updateInertiaTensor` 0x8C2E0: one over its moment of inertia about the world's axes.
     pub fn inverse_inertia(&self) -> [[f32; 3]; 3] {
         let (rows, own) = (self.place.basis.map(Vec3::from_array), self.make.inverse_inertia);
@@ -678,7 +678,7 @@ fn beside(n: Vec3) -> Vec3 {
 }
 
 /// Two things that touch each other: whether they do. One asleep is woken.
-fn push_apart(a: &mut Body, b: &mut Body, dt: f32) -> bool {
+fn push_apart(a: &mut Thing, b: &mut Thing, dt: f32) -> bool {
     if a.state == State::Asleep && b.state == State::Asleep {
         return false;
     }
@@ -716,7 +716,7 @@ mod tests {
     const MARGIN: f32 = 0.04;
 
     struct Yard {
-        things: Vec<Body>,
+        things: Vec<Thing>,
         triangles: Vec<Triangle>,
     }
 
@@ -727,11 +727,11 @@ mod tests {
             self.things.len()
         }
 
-        fn body(&self, which: usize) -> Option<Body> {
+        fn body(&self, which: usize) -> Option<Thing> {
             Some(self.things[which])
         }
 
-        fn put(&mut self, which: usize, body: &Body) {
+        fn put(&mut self, which: usize, body: &Thing) {
             self.things[which] = *body;
         }
 
@@ -765,15 +765,15 @@ mod tests {
     }
 
     /// A floor at 0 and a wall across x = 5.
-    fn yard(things: Vec<Body>) -> Yard {
+    fn yard(things: Vec<Thing>) -> Yard {
         let floor = square([-50.0, 0.0, -50.0], [-50.0, 0.0, 50.0], [50.0, 0.0, 50.0], [50.0, 0.0, -50.0]);
         let wall = square([5.0, -1.0, -50.0], [5.0, -1.0, 50.0], [5.0, 9.0, 50.0], [5.0, 9.0, -50.0]);
         Yard { things, triangles: floor.into_iter().chain(wall).collect() }
     }
 
-    fn grenade(at: [f32; 3], linear: [f32; 3]) -> Body {
+    fn grenade(at: [f32; 3], linear: [f32; 3]) -> Thing {
         let mass = 0.3;
-        Body {
+        Thing {
             make: Make {
                 shape: ConvexShape::Capsule { implicit: [0.05, 0.05, 0.05], scaling: [1.0; 3], margin: 0.05, up: Axis::Y },
                 inverse_mass: 1.0 / mass,
@@ -790,9 +790,9 @@ mod tests {
         }
     }
 
-    fn battery(at: [f32; 3]) -> Body {
+    fn battery(at: [f32; 3]) -> Thing {
         let still = grenade(at, [0.0; 3]);
-        Body {
+        Thing {
             make: Make {
                 shape: ConvexShape::Box { implicit: [0.11, 0.06, 0.16], margin: 0.04 },
                 inverse_mass: 1.0,

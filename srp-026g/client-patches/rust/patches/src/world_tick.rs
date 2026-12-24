@@ -10,7 +10,7 @@ use physics::cast::{Cast, Sweep, compose};
 use physics::controller::in_each_other;
 use physics::pair_detector::{self, Transform, WorldShape};
 use physics::ray::ConvexShape;
-use physics::thrown::{self, Body, Met as Touched, Reach, Scene, Standing, Touch};
+use physics::thrown::{self, Met as Touched, Reach, Scene, Standing, Thing, Touch};
 
 use crate::convex_cast;
 use crate::vostok::OrigTickPhysicsForWorldTickOnTick as Original;
@@ -77,11 +77,11 @@ impl<'t> Scene for Things<'_, 't> {
         self.world.moving_count()
     }
 
-    fn body(&self, which: usize) -> Option<Body> {
+    fn body(&self, which: usize) -> Option<Thing> {
         self.world.moving(which).read()
     }
 
-    fn put(&mut self, which: usize, body: &Body) {
+    fn put(&mut self, which: usize, body: &Thing) {
         self.world.moving(which).write(body);
     }
 
