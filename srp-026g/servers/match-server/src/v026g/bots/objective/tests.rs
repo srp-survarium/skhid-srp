@@ -644,7 +644,7 @@ fn a_mission_answers_every_question() {
     assert!(!objective.may_respawn(&s.view, side) && objective.last_stand(&s.view, side));
     assert_eq!(objective.enemy_back_at(&s.view, players, 5_000, 8_000), None);
     assert_eq!((objective.progress(&s.view, 0), objective.quarry(&s.view, 0)), (None, None));
-    assert_eq!(objective.dial_reads(), None);
+    assert_eq!(objective.dial_reads(), Some(DialReads::Duels(Sides::Teams)));
     assert!(objective.may_wait_at(&s.view, side, body.feet));
 }
 

@@ -707,6 +707,22 @@ mod tests {
     }
 
     #[test]
+    fn a_man_left_to_the_dial_follows_it_and_a_man_of_his_own_skill_stays() {
+        let tuning = SkillTuning::default();
+        let mut dial = Skill::new(&tuning, BotTier::Mid, Some(DialReads::Duels(Sides::Teams)));
+        let of = |dialled, dial: &Skill| ManSkill { bracket: SkillBracket::Mid, dialled }.life(&tuning, dial).aim;
+        let [left, own] = [of(true, &dial), of(false, &dial)];
+        assert_eq!(left, own);
+        // The players win eight duels of ten: the bots are too weak.
+        for k in 0..10 {
+            dial.duel(Duel { time: 1_000 + k * 1_000, bot_won: k >= 8 });
+        }
+        stepped(dial.balance(60_000, &tuning));
+        assert!(of(true, &dial) > left, "{} and {left}", of(true, &dial));
+        assert_eq!(of(false, &dial), own);
+    }
+
+    #[test]
     fn skill_steps_outside_the_dead_band_in_damped_steps() {
         let tuning = SkillTuning::default();
         let mut skill = Skill::new(&tuning, BotTier::default(), Some(DialReads::Duels(Sides::Teams)));
