@@ -68,8 +68,9 @@ Vostok Radar Station (v0.11), mean of the probe light over each face, luminance,
 | locker room, ceiling | 0.049 -> 0.052 | 0.069 -> 0.097 | 0.027 -> 0.035 |
 | the hall's bricks | 0.048 -> 0.059 | 0.098 -> 0.089 | 0.038 -> 0.038 |
 
-The evening's bricks: r g b 0.050 0.045 0.067 -> 0.066 0.057 0.053. The screenshot's 27 28 49 becomes 34 33 42 by 0.11e's own
-curve and grading table (computed, not drawn).
+The table is with the moved boxes and the new cubes. The evening's bricks: r g b 0.050 0.045 0.067 -> 0.066 0.057 0.053. The
+screenshot's 27 28 49 becomes 34 33 42 by 0.11e's own curve and grading table, and 37 34 48 with the boxes alone (computed,
+not drawn).
 
 Left as they are, the worst first (m2 wrong; the table has all): London's `gerkin_cylinder` (44,854 on v0.42, 42,206 on
 v0.32), `gerkin_cylinder_top` (25,822 and 23,031) and `bkg_building_box_all_floor_low_32` (3,613 and 3,388), level_02
