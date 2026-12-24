@@ -44,6 +44,7 @@ members = [
   "servers/web-server",
 
   "scripts/binary-config-cli",      # Parser for binary config files
+  "scripts/srp-missions",           # Checks and compiles the missions' files
   "scripts/ffa-mode/check-points",  # FFA spawn points against the maps' collision
   "scripts/stalker-maps/ffa-points", # STALKER maps' FFA spawn planner
 ]
@@ -108,6 +109,7 @@ research-rule = { path = "crates/research-rule" }
 catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
 mission = { path = "crates/mission" }
+mission-content = { path = "crates/mission-content" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
 srp-validate = { path = "crates/srp-validate" }

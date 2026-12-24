@@ -1,0 +1,12 @@
+[package]
+name = "srp-missions"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+mission.workspace = true
+mission-content.workspace = true

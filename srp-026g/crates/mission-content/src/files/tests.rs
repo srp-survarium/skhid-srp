@@ -224,6 +224,22 @@ fn a_mission_has_a_head_and_a_map_that_is_there() {
 }
 
 #[test]
+fn the_hash_of_a_mission_goes_with_the_files_it_is_read_from() {
+    let hash = |texts: &Texts| read(texts, "first", &Game).unwrap().hash().clone();
+    let before = hash(&files());
+    for (path, is_read) in [
+        ("shared/looks.kdl", true),
+        ("maps/meadow/areas.kdl", true),
+        ("first/cast.kdl", true),
+        ("maps/other/points.kdl", false),
+    ] {
+        let mut texts = files();
+        texts.get_mut(path).unwrap().push_str("// The end.\n");
+        assert_eq!(hash(&texts) != before, is_read, "{path}");
+    }
+}
+
+#[test]
 fn the_files_of_a_mission_have_one_format() {
     let texts = with(
         "first/cast.kdl",
