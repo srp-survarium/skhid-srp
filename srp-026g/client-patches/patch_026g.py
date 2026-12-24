@@ -623,6 +623,10 @@ Patches:
   0x2FBC14, 0x2FF57A, 0x2FF990), told by its clips (0x2FC000, 0x3384E0,
   0x341780, 0x3422A0, 0x3434A0), with whether they may sprint and jump; how
   fast (0x2DBB50, 0x2DC010), and what the last hits do to that (0x2DBCD0);
+- a player's body (part 2g): its parts between hits (patch 490, the Rust
+  patch body: 0x2E5040 to 0x2E5544, 0x2E58B0, 0x32A420, 0x32A6A0), what a hit
+  does (patch 491, player_hit: base_player::hit and all it calls) and what a
+  worn piece adds and how it wears (patch 492, armour);
 - the game's code that Rust took the place of, and what only that code
   called, is int3 (gone_026g.tsv, gone_026g.py): 443 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,

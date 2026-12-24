@@ -33,6 +33,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2d | The match: a gun's life: given to somebody, taken up, shown, shot, saved, loaded, put away | **built**, not played (patch 484), the original's bits over 20,000 lives of a gun |
 | 2e | The match: what a gun does: shown, loaded, chambered, shot, struck with, thrown past | **written**, not run (patch 485) |
 | 2f | The match: how a player stands, moves and jumps, and how fast | **written**, not proven (patch 486) |
+| 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492), the original's bits over 20,000 bodies, hits and pieces |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -463,6 +464,25 @@ In this order, because each uses the ones before:
   breaks legs, is hit, loses the ground and dies; the clips tell of steps and of a jump's parts, on time or not; a world has
   them in the middle of that. Other rows ask how fast they go every way and what the last hits do.
 
+**2g, a body and what hits it: how** (2026-12-24).
+
+- Three rules in `crates/game-core`: `body` (a part's health, how it comes back, and what is wrong with it for a time), `hit`
+  (what of a hit gets through to a part, and what it does there) and `armour` (what a worn piece adds to the parts it covers,
+  and how it wears). A hit's way is written in one function, in the order the original has it: who is safe, whose damage
+  counts how much, what protects the part, its armour, its health, what breaks, bleeds or hurts, and what is passed on to
+  other parts.
+- Between the lines of that way hung thirteen hooks of ours, some of them three patches deep: the kill with a gun's stock,
+  Blast Drill, Bear Trap, blast protection, the shared Onyx and Lifebone, isolation, a drug and a held breath that a hit ends.
+  They are calls in that one function now, and their order is the order of its lines.
+- A body's parts stay in the game's memory, and so do the pieces: they are made, saved and loaded by the game, and the
+  interface reads them. Who listens to wounds and to healing is told as before.
+- A hit can come on a thread of the bullets' own. Nothing here keeps anything between calls.
+- What hangs on the tick's length (rule 7): how much a part heals in a tick is counted in ms, so two half ticks heal what a
+  whole one does, but for a rounding.
+- Proof: `check_body_026g.py`, `check_player_hit_026g.py` and `check_armour_026g.py`. Bodies with random parts, kits and pieces
+  live, are hit by everything the game has, heal, are saved and loaded. All 120, 178 and 51 changed sums, products and
+  branches of the original's are noticed, but for those named there with their reason.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -659,3 +679,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2e | A grenade set that says more are left than it has grenades | There is none to throw. The original reads past the end of its list | The game keeps both alike. Only a broken world could have it, and those are refused | patch 485 |
 | 2f | A hit felt for longer than four and a half hours | Its age in ms is a number of 24 bits, so its end may part in the last bit | Nothing is felt for longer than a second | patch 486 |
 | 2f | A thing in the hands that is neither a gun nor a battery, a way to go that has no speed, a state, leap or part that is none | The game stops with a report. The original asserts, or reads whatever is there | A world is checked before it is loaded; nothing in the game makes one | patch 486 |
+| 2g | How long a tick is, where it heals or hurts | The same bits below 2^24 ms, four and a half hours | A tick is 50 ms | patch 490 |
+| 2g | A body part with more than eight things wrong with it, a wrong that is none of the nine, a kind of hit past the last | The game stops with a report. The original writes past a list | A world is checked before it is loaded; nothing in the game makes one | patches 490, 491 |
+| 2g | A grenade's hit that nobody dealt | It hits. The original stops with a fault | The game always names somebody | patch 491 |
