@@ -61,7 +61,7 @@ impl BotState {
         self.man.as_ref().map_or(Gun::Free, |man| man.awareness().gun())
     }
 
-    #[cfg(test)]
+    /// How worried he is. None for a bot that goes by no alarm.
     pub(crate) fn level(&self) -> Option<mission::words::Alert> {
         self.man.as_ref().map(Man::level)
     }

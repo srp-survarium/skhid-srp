@@ -6,7 +6,7 @@
 //!
 //! A tick, in its order:
 //! 1. the values that stand for it, lane by lane;
-//! 2. the bodies that enter;
+//! 2. the bodies that enter, and who goes calmly;
 //! 3. everybody's move, shot and death, as in any match;
 //! 4. the deaths told to the rule.
 //!
@@ -174,6 +174,15 @@ impl Game {
                 None => self.spawn(place),
             }
         }
+        self.mission_calm();
+    }
+
+    /// Whom the rule calls calm goes so from this tick's move on.
+    fn mission_calm(&mut self) {
+        let Some(mission) = &self.mission else { return };
+        for (place, body) in self.bodies.iter_mut().enumerate() {
+            body.calm.tell(mission.state.calm(rule_place(place)));
+        }
     }
 
     /// The rule is told of the bodies that died since it was last asked.
@@ -201,9 +210,13 @@ mod tests {
     use mission_rule::tables::{Character, Kit, Point};
     use mission_rule::{CharacterRow, PointRow, Verdict};
 
+    use super::super::super::body::{BodyTrack, Fix};
+    use super::super::super::guns::Arms;
+    use super::super::super::kin::Kinematics;
     use super::super::super::tactics::tests::field_with_solids;
     use super::super::standin::Kill;
     use super::*;
+    use crate::v026g::drive::key;
 
     /// The field's points: two in the open, one behind the wall.
     fn points() -> [Point; 3] {
@@ -348,6 +361,37 @@ mod tests {
             assert_eq!(runs::hex(&rule(&mut game).state().encode()), runs::hex(&tick.world), "after {} ms", tick.ms);
         }
         game
+    }
+
+    /// He runs until he is called calm. The server's reckoning, told so for the tick of the command's last value, stays with him.
+    #[test]
+    fn a_man_called_calm_walks_calmly_from_the_commands_last_tick_on() {
+        const RUNS_FROM: u32 = 1_000;
+        const CALLED_AT: u32 = 2_000;
+        let mut game = mission(1);
+        rule(&mut game).send(1, 50, spawn(1, 0, REGULAR));
+        rule(&mut game).enter(1, 250);
+        step_to(&mut game, RUNS_FROM);
+        let (kin, world) = (Kinematics::default(), game.world.clone());
+        let stands = &game.bodies[1];
+        let mut track = BodyTrack::default();
+        let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: RUNS_FROM, alive: true, inserted: 1, feet: Some(stands.feet), yaw: stands.yaw, pitch: 0.0, keys: 0, speed: Some(0.0) };
+        track.fixed(fix, &kin, Some(&world.grid));
+        let calm = Command::Calm { place: rule_place(1), calm: true };
+        let last = rule(&mut game).send(1, CALLED_AT, calm);
+        track.tell_calm(last, true);
+        let mut paces = Vec::new();
+        for tick in (RUNS_FROM + TICK_MS..=4_000).step_by(TICK_MS as usize) {
+            track.decided(tick, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&world.grid));
+            let before = game.bodies[1].feet;
+            let apart = track.estimate().expect("a body").feet.distance_xz(before);
+            assert!(apart < 0.03, "{apart} m apart at {tick} ms");
+            game.inputs[1].push_back((tick, key::FORWARD, (0.0, 0.0), None, Arms::fallback().primary.0));
+            game.step();
+            paces.push((tick, game.bodies[1].feet.distance_xz(before) / (TICK_MS as f32 / 1_000.0)));
+        }
+        let pace = |at: u32| paces.iter().find(|&&(tick, _)| tick == at).expect("a tick").1;
+        assert!(pace(last - TICK_MS) > 3.0 && (pace(4_000) - 1.55).abs() < 0.05, "{} m/s, then {}", pace(last - TICK_MS), pace(4_000));
     }
 
     #[test]

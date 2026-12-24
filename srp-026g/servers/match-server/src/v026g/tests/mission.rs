@@ -285,6 +285,41 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     bench.assert_no_faults();
 }
 
+/// What the game of player 0 has of the body at this place: whether he goes calmly, and how many commands came on his lane.
+fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
+    let rule = bench.clients[0].sim.mission_at(bench.clock());
+    let place = Place::new(body).expect("a place");
+    (rule.calm(place), rule.commands_done(place))
+}
+
+/// A man on watch goes calmly until he notices a player, and the games are told each once. Whoever goes by no alarm never does.
+#[test]
+fn the_games_are_told_who_goes_calmly_and_who_no_more() {
+    let man = 2;
+    let mut bench = patrol_bench(with_a_patrol(1), walking_map_of(missions_map()));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
+    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    let stands = |x: f32, z: f32| Some([bridge.x as f32 + x, bridge.y as f32, bridge.z as f32 + z]);
+    show(&mut bench, usize::from(man), stands(0.0, 0.0));
+    bench.run(2_000);
+    assert_eq!(calm_and_commands(&bench, man), (false, 1), "his life alone was commanded");
+
+    let id = bench.match_id;
+    bench.server.games.get_mut(&id).expect("the match is running").bots_keep_watch();
+    bench.run(5_000);
+    assert_eq!(calm_and_commands(&bench, man), (true, 2));
+
+    // Wherever he looks, the player comes to stand there.
+    let round = [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)];
+    let is_noticed = round.into_iter().any(|(x, z)| {
+        show(&mut bench, 0, stands(x, z));
+        bench.until(5_000, |bench| !calm_and_commands(bench, man).0)
+    });
+    assert!(is_noticed);
+    assert_eq!(calm_and_commands(&bench, man).1, 3);
+    bench.assert_no_faults();
+}
+
 /// The first man of a patrol has gone on from the bridge by its gap. The second does not come while the player sees the
 /// open ground there; he comes when the player is dead.
 #[test]

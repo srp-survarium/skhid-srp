@@ -179,6 +179,12 @@ impl People {
         is_asked_in || !self.commanded.0.is_empty() || is_waiting
     }
 
+    /// Whether the games have the body of this place, or were told to let it in.
+    fn has_body(&self, place: usize) -> bool {
+        let man = self.places.iter().position(|&of| of == place);
+        man.is_some_and(|man| matches!(self.came[man], Came::Told(_) | Came::In(_)))
+    }
+
     /// What is commanded again now, and who comes in, to stand there at the time `enters`. `present`: by the match's
     /// places, whether somebody has entered there and not left.
     fn round(&mut self, present: &[bool], enters: u32) -> (Vec<Command>, Vec<Entry>) {
@@ -230,6 +236,7 @@ impl People {
             let came = matches!(*came, Came::Told(at) | Came::In(at) if news.time > at);
             if came && news.of(self.places[man]) == Shown::Dead {
                 self.bodies.gone(man);
+                self.commanded.forget(self.places[man]);
             }
         }
     }
@@ -407,6 +414,23 @@ impl Game {
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
                 self.id
             );
+        }
+        self.people = Some(people);
+    }
+
+    /// Tells the games which of a mission's men goes calmly from now on and which no more, and the server's own reckoning of them the
+    /// same, for the tick in which the games have it.
+    pub(super) fn tell_who_is_calm(&mut self, now: Instant) {
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        let mut news = self.walkers.as_ref().map(|walkers| walkers.bots.calm_to_tell()).unwrap_or_default();
+        news.retain(|&(place, _)| people.has_body(place));
+        for (place, calm) in news {
+            let after = self.command(&mut people, Command::Calm { place: named(place), calm }, now);
+            if let Some(walkers) = self.walkers.as_mut() {
+                walkers.bots.tell_calm(place, after - TICK_MS, calm);
+            }
         }
         self.people = Some(people);
     }

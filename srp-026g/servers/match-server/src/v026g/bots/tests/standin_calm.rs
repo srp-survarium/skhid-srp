@@ -2,7 +2,6 @@
 //! reckoning of him says so ([`body::Estimate::lets_go`]). That reckoning goes by his keys alone, and has
 //! to be where he is.
 
-use super::super::reflex::WeaponKind;
 use super::*;
 
 const START: Vec3 = Vec3::new(20.0, 0.0, 4.0);
@@ -36,7 +35,7 @@ fn walks(metres: f32) -> Walked {
     let mut track = body::BodyTrack::default();
     let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: 0, alive: true, inserted: 1, feet: Some(START), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0) };
     track.fixed(fix, &kin, Some(&world.grid));
-    assert!(track.tell_calm(0, true, WeaponKind::Rifle));
+    track.tell_calm(0, true);
     let gone = |feet: Vec3| feet.z - START.z;
     let (mut keys, mut walked) = (0, Walked { metres: 0.0, ticks: 0, apart: 0.0 });
     for tick in (TICK_MS..=30_000).step_by(TICK_MS as usize) {

@@ -34,6 +34,14 @@ fn group() -> Scope {
     Scope::of_group(Party::numbered(1), 1)
 }
 
+impl Bots {
+    /// [`Bots::keep_watch`] with a startle of [`STARTLE_MS`] and a search of 30 s.
+    pub(crate) fn keep_watch_as_usual(&mut self) {
+        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), search_s: Positive::of(30.0) };
+        self.keep_watch(&times).expect("times to go by");
+    }
+}
+
 /// One match of the three men and a player who only stands there.
 struct Match {
     bots: Bots,
@@ -51,8 +59,7 @@ impl Match {
         let driven = [false, true, true, true];
         let mode = Mode::Teams(TeamMode::TeamDeathmatch);
         let mut bots = Bots::new_with(0x7A1, mode, 0, &scopes, &driven, &[None; 4], tunings, Trace::none(0));
-        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), search_s: Positive::of(30.0) };
-        bots.keep_watch(&times).expect("times to go by");
+        bots.keep_watch_as_usual();
         bots.map_ready(world.clone());
         let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);
         for place in 0..4 {
@@ -139,4 +146,38 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let [knows, as_ever] = [&game, &without_him].map(|game| format!("{:#?}", game.bots.sides.of(group())));
     let differs = knows.lines().zip(as_ever.lines()).enumerate().find(|(_, (one, other))| one != other);
     assert!(knows == as_ever, "the group's state differs from line {differs:?} on");
+}
+
+/// He has told, and has the player before him: he fires once the games show him calm no more.
+#[test]
+fn nobody_fires_whom_the_games_still_show_calm() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    game.bots.tell_calm(GUARD, 0, true);
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    let told = game.clock + STARTLE_MS;
+    while game.clock < told + 1_500 {
+        assert_eq!(game.step(GUARD) & key::FIRE, 0, "at {} ms", game.clock);
+    }
+    game.bots.tell_calm(GUARD, game.clock + 500, false);
+    while game.step(GUARD) & key::FIRE == 0 {
+        assert!(game.clock < told + 4_000, "he does not fire");
+    }
+}
+
+/// The games hear of a man only what they do not have of him yet.
+#[test]
+fn a_calm_man_goes_calmly_but_not_with_a_pistol() {
+    let mut game = Match::with_player_at(HIDDEN);
+    let bots = &mut game.bots;
+    bots.set_weapons(vec![Some(reflex::WeaponKind::Rifle); 4]);
+    bots.set_weapon(MATE, Some(reflex::WeaponKind::Pistol));
+    assert_eq!(bots.calm_to_tell(), [(GUARD, true), (FAR, true)]);
+    bots.tell_calm(GUARD, 400, true);
+    bots.tell_calm(FAR, 400, true);
+    assert_eq!(bots.calm_to_tell(), []);
+    bots.set_weapon(FAR, Some(reflex::WeaponKind::Pistol));
+    assert_eq!(bots.calm_to_tell(), [(FAR, false)]);
 }

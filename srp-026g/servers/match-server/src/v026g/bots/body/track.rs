@@ -10,7 +10,6 @@ use survarium::v026g::match_msgs::TICK_MS;
 use super::super::jump_arc::JumpArc;
 use super::super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP, SpeedBonuses, TICK_S, to_world, wrap};
 use super::super::legs::{LegDamage, LegGate};
-use super::super::reflex::WeaponKind;
 use super::super::sprint_gates::{OwnGates, Stagger};
 use super::{Carried, ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
 use super::advance::{CLIENT_FALLING_MS, StepWorld, advance, advance_held, capsule_crouched, put_down};
@@ -426,15 +425,14 @@ impl BodyTrack {
         (self.level() - self.stagger.share(time)).max(0.0)
     }
 
-    /// A mission's rule calls him calm, or no more, from the tick at `from` on, with `holds` in his hands: to be said before that
-    /// tick is decided. Whether he is calm then, and what the games are to be told: never with a pistol, for the calm clips' arms are
-    /// a rifle's, and his left arm would fold back at the elbow.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nobody calls a man calm yet"))]
-    #[must_use = "the games have to be told the same"]
-    pub(crate) fn tell_calm(&mut self, from: u32, calm: bool, holds: WeaponKind) -> bool {
-        let calm = calm && holds != WeaponKind::Pistol;
+    /// The games have been told that he goes calmly, or no more, from the tick at `from` on: to be said before that tick is decided.
+    pub(crate) fn tell_calm(&mut self, from: u32, calm: bool) {
         self.told_calm.tell(from, calm);
-        calm
+    }
+
+    /// Whether the last that the games were told of him is that he goes calmly.
+    pub(crate) fn is_told_calm(&self) -> bool {
+        self.told_calm.last()
     }
 
     /// [A318] Whether a jump the body presses next would go ([`JumpGate`]): a bot's own reckoning sets it before each tick.

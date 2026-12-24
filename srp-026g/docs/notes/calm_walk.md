@@ -54,9 +54,10 @@ The server reckons every man of its own from his keys, tick by tick, between two
 the crate's metres there (`bots/body/calm.rs`), in the game's own body and in the simple one, and in the bench's
 stand-in for the game.
 
-- **`BodyTrack::tell_calm` is the one way in:** whoever marks a man for the games says it there too, before the tick is
-  decided, and tells them what it answers. It answers no for a man with a pistol in his hands: the clips' arms are a
-  rifle's, and his left arm would fold back at the elbow.
+- **A man of a mission goes calmly as long as his alarm is calm** and he holds no pistol: the clips' arms are a rifle's,
+  and with a pistol his left arm would fold back at the elbow (`Bots::calm_to_tell`). When that changes, the match
+  commands his games so (`Command::Calm`) and tells the reckoning the same for the command's last tick
+  (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
 - **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
   move is every man's, and he goes over to it from the speed that he had.
 - **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
