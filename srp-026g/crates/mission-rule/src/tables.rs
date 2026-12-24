@@ -11,15 +11,17 @@
 //! | 15 | 1 to 36 points of 7 bytes: x, y and z (2 each, signed, little-endian, in steps of 2 cm), the heading (1, in 256 steps a turn) | as often as the table is long, each full but the last |
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
+//! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
 //!
 //! Whoever walks the block hands over at the first tag and goes on after the run; the others are
 //! no one else's to know. The same tables have one run.
 
 use core::f32::consts::TAU;
 
-use crate::command::{CharacterRow, Life, PointRow, TRAPS, TrapRow};
+use crate::command::{CharacterRow, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow};
 use crate::places::Places;
 use crate::sides::{Side, Sides};
+use crate::sounds::{Sound, SoundKind};
 use crate::wire::Layout;
 
 /// The tag of a mission's first entry in srp's block of the match options.
@@ -29,11 +31,13 @@ const POINTS: u8 = 15;
 /// else gets another tag, or a recording of a match with these would be read wrongly.
 const CHARACTERS: u8 = 16;
 const MISSIONS_TRAPS: u8 = 17;
+const SOUNDS_THERE: u8 = 18;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
+const SOUND_BYTES: usize = 3;
 /// The points of a full entry: the most whose bytes its length byte can tell.
 const POINTS_AN_ENTRY: usize = u8::MAX as usize / POINT_BYTES;
 
@@ -187,8 +191,22 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
     }
 }
 
-/// The bodies of a match, its points and characters, one of each at least, and its mission's traps,
-/// each at one of the points.
+impl Sound {
+    fn encode(self) -> [u8; SOUND_BYTES] {
+        let [low, high] = self.point.get().to_le_bytes();
+        [low, high, self.kind.number()]
+    }
+
+    fn decode([low, high, kind]: [u8; SOUND_BYTES]) -> Option<Sound> {
+        Some(Sound {
+            point: PointRow::new(u16::from_le_bytes([low, high]))?,
+            kind: SoundKind::of(kind)?,
+        })
+    }
+}
+
+/// The bodies of a match, its points and characters, one of each at least, and its mission's traps and
+/// sounds, each at one of the points.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tables {
     layout: Layout,
@@ -196,6 +214,7 @@ pub struct Tables {
     points: Rows<Point, { PointRow::COUNT }>,
     characters: Rows<Character, { CharacterRow::COUNT }>,
     traps: Rows<Trap, { TRAPS as usize }>,
+    sounds: Rows<Sound, { SOUNDS as usize }>,
 }
 
 impl Tables {
@@ -206,6 +225,7 @@ impl Tables {
             points: Rows::none(),
             characters: Rows::none(),
             traps: Rows::none(),
+            sounds: Rows::none(),
         }
     }
 
@@ -230,6 +250,17 @@ impl Tables {
             tables.traps.add(trap)?;
         }
         (!points.is_empty() && !characters.is_empty()).then_some(tables)
+    }
+
+    /// These tables with the mission's sounds. None if there are more than [`SOUNDS`], or one at a point that is
+    /// not there.
+    pub fn with_sounds(mut self, sounds: &[Sound]) -> Option<Tables> {
+        self.sounds = Rows::none();
+        for &sound in sounds {
+            self.point(sound.point)?;
+            self.sounds.add(sound)?;
+        }
+        Some(self)
     }
 
     /// The same rows in a match with these bodies.
@@ -260,6 +291,12 @@ impl Tables {
         Some((self.point(point)?, spares))
     }
 
+    /// Where `sound` is heard from, and what it is; none if the mission has fewer.
+    pub fn sound(&self, sound: SoundRow) -> Option<(Point, SoundKind)> {
+        let Sound { point, kind } = *self.sounds.all().get(usize::from(sound.get()))?;
+        Some((self.point(point)?, kind))
+    }
+
     fn point(&self, row: PointRow) -> Option<Point> {
         self.points.all().get(usize::from(row.get())).copied()
     }
@@ -282,6 +319,11 @@ impl Tables {
             out(&[MISSIONS_TRAPS, (traps.len() * TRAP_BYTES) as u8]);
             traps.iter().for_each(|trap| out(&trap.encode()));
         }
+        let sounds = self.sounds.all();
+        if !sounds.is_empty() {
+            out(&[SOUNDS_THERE, (sounds.len() * SOUND_BYTES) as u8]);
+            sounds.iter().for_each(|sound| out(&sound.encode()));
+        }
     }
 
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
@@ -292,6 +334,7 @@ impl Tables {
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
             |trap| tables.traps.add(trap),
+            |sound| tables.sounds.add(sound),
         )?;
         Some((Tables { layout, bodies, ..tables }, rest))
     }
@@ -299,7 +342,7 @@ impl Tables {
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, _, rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, _, rest)| rest)
     }
 }
 
@@ -310,6 +353,7 @@ fn walk(
     mut point: impl FnMut(Point) -> Option<()>,
     mut character: impl FnMut(Character) -> Option<()>,
     mut trap: impl FnMut(Trap) -> Option<()>,
+    mut sound: impl FnMut(Sound) -> Option<()>,
 ) -> Option<(Layout, Places, &[u8])> {
     let (head, mut rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
@@ -337,22 +381,34 @@ fn walk(
     if !fit {
         return None;
     }
-    if rest.first() != Some(&MISSIONS_TRAPS) {
-        return Some((layout, bodies, rest));
-    }
-    let (bytes, rest) = entry(rest, MISSIONS_TRAPS)?;
-    let (traps, half) = bytes.as_chunks::<TRAP_BYTES>();
-    if !(1..=TRAPS as usize).contains(&traps.len()) || !half.is_empty() {
+    let mut rest = rest;
+    if let Some((bytes, after)) = entry(rest, MISSIONS_TRAPS) {
+        for &bytes in rows::<TRAP_BYTES>(bytes, TRAPS)? {
+            let one = Trap::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            trap(one)?;
+        }
+        rest = after;
+    } else if rest.first() == Some(&MISSIONS_TRAPS) {
         return None;
     }
-    for &bytes in traps {
-        let one = Trap::decode(bytes)?;
-        if usize::from(one.point.get()) >= count {
-            return None;
+    if let Some((bytes, after)) = entry(rest, SOUNDS_THERE) {
+        for &bytes in rows::<SOUND_BYTES>(bytes, SOUNDS)? {
+            let one = Sound::decode(bytes)?;
+            (usize::from(one.point.get()) < count).then_some(())?;
+            sound(one)?;
         }
-        trap(one)?;
+        rest = after;
+    } else if rest.first() == Some(&SOUNDS_THERE) {
+        return None;
     }
     Some((layout, bodies, rest))
+}
+
+/// The rows of an entry that has from one to `most` of them; none of one that has not, or is cut in a row.
+fn rows<const BYTES: usize>(entry: &[u8], most: u8) -> Option<&[[u8; BYTES]]> {
+    let (rows, cut) = entry.as_chunks::<BYTES>();
+    (cut.is_empty() && (1..=usize::from(most)).contains(&rows.len())).then_some(rows)
 }
 
 /// The bytes of the entry of this tag that `block` begins with, and what follows it.
@@ -502,6 +558,8 @@ mod tests {
             &[trap(36, &[0, 5]), trap(1, &[])],
         )
         .unwrap();
+        let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
+        let tables = tables.with_sounds(&[bell]).unwrap();
         let run = run(&tables);
         assert_eq!(run[..8], [14, 4, 3, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
@@ -509,6 +567,7 @@ mod tests {
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
             &[16, 2, 0, 0x16],
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
+            &[18, 3, 36, 0, 1],
         ];
         assert_eq!(run[8 + 252..], after_the_full_entry.concat());
     }
@@ -523,9 +582,11 @@ mod tests {
             (1024, 64, 24),
         ] {
             let tables = tables(points, characters, traps).unwrap();
-            let block = [run(&tables), vec![5, 1, 9]].concat();
-            assert_eq!(Tables::skip(&block), Some(&[5, 1, 9][..]));
-            assert_eq!(Tables::read(&block), Some((tables, &[5, 1, 9][..])));
+            for tables in [tables.clone(), tables.with_sounds(&[Sound::default(); SOUNDS as usize]).unwrap()] {
+                let block = [run(&tables), vec![5, 1, 9]].concat();
+                assert_eq!(Tables::skip(&block), Some(&[5, 1, 9][..]));
+                assert_eq!(Tables::read(&block), Some((tables, &[5, 1, 9][..])));
+            }
         }
     }
 
@@ -547,6 +608,7 @@ mod tests {
         let points = |count: usize| [vec![15, (count * 7) as u8], vec![0; count * 7]].concat();
         let characters = |rows: &[u8]| [&[16, rows.len() as u8], rows].concat();
         let traps = |rows: &[u8]| [&[17, rows.len() as u8], rows].concat();
+        let sounds = |rows: &[u8]| [&[18, rows.len() as u8], rows].concat();
         for (why, entries) in [
             ("no bodies", vec![points(1), characters(&[0])]),
             (
@@ -616,6 +678,30 @@ mod tests {
             (
                 "a trap too many",
                 vec![bodies(), points(1), characters(&[0]), traps(&[0; 75])],
+            ),
+            (
+                "an entry of no sound",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[])],
+            ),
+            (
+                "half a sound",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0; 4])],
+            ),
+            (
+                "a sound too many",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 1].repeat(9))],
+            ),
+            (
+                "a sound that is none",
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 2])],
+            ),
+            (
+                "a sound at a point that is not there",
+                vec![bodies(), points(2), characters(&[0]), sounds(&[2, 0, 1])],
+            ),
+            (
+                "an entry of sounds that is cut",
+                vec![bodies(), points(1), characters(&[0]), vec![18, 3, 0]],
             ),
             (
                 "a trap at a point that is not there",

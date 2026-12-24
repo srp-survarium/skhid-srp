@@ -255,9 +255,9 @@ impl Sim {
         let since = |at: u32| at > self.base_time && at <= time;
         let mut rule = self.base;
         let mut mission = self.mission;
-        let play = |mission: &mut mission_rule::State, lane, value| {
+        let play = |mission: &mut mission_rule::State, at, lane, value| {
             if let Kind::Mission(tables) = &self.kind {
-                mission.step(tables, lane, value);
+                mission.step(tables, at, lane, value);
             }
         };
         let mut events: Vec<_> = self
@@ -273,8 +273,8 @@ impl Sim {
         values.sort_by_key(|(at, lane, _)| (*at, lane.get()));
         let mut values = values.into_iter().peekable();
         for (at, player, entered) in events {
-            while let Some(&(_, lane, value)) = values.next_if(|(of, ..)| *of < at) {
-                play(&mut mission, lane, value);
+            while let Some(&(of, lane, value)) = values.next_if(|(of, ..)| *of < at) {
+                play(&mut mission, of, lane, value);
             }
             rule.tick(at);
             if entered {
@@ -286,8 +286,8 @@ impl Sim {
             }
         }
         rule.tick(time);
-        for &(_, lane, value) in values {
-            play(&mut mission, lane, value);
+        for &(of, lane, value) in values {
+            play(&mut mission, of, lane, value);
         }
         (rule, mission)
     }

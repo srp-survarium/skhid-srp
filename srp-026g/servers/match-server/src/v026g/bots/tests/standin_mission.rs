@@ -136,7 +136,7 @@ impl MissionRule {
         for (lane, values) in self.lanes.iter_mut().enumerate() {
             while let Some((at, value)) = values.pop_front_if(|&mut (at, _)| at <= tick) {
                 assert_eq!(at, tick, "a value on lane {lane} for a tick already played");
-                if let Stepped::Fault(fault) = self.state.step(&self.tables, rule_place(lane), value) {
+                if let Stepped::Fault(fault) = self.state.step(&self.tables, tick, rule_place(lane), value) {
                     self.faults.push((tick, lane, fault));
                 }
             }

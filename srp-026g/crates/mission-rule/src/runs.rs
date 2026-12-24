@@ -147,10 +147,10 @@ mod tests {
             }
         }
 
-        fn play(&mut self, event: Event) {
+        fn play(&mut self, ms: u32, event: Event) {
             match event {
                 Event::Value { lane, value } => {
-                    self.state.step(&self.tables, lane, value);
+                    self.state.step(&self.tables, ms, lane, value);
                 }
                 Event::Enters(place) => {
                     let present = &mut self.present[usize::from(place.get())];
@@ -177,7 +177,8 @@ mod tests {
                     written += &format!("{ms}world {}", hex(&game.state.encode()));
                 }
                 (None, Some(event)) => {
-                    game.play(event);
+                    let (ms, _) = line.split_once(' ').expect(line);
+                    game.play(ms.parse().expect(line), event);
                     written += line;
                 }
                 (None, None) => written += line,
@@ -191,11 +192,14 @@ mod tests {
     /// is enough for a new one.
     #[test]
     fn the_worlds_of_the_runs_are_the_rules() {
-        for (name, run) in [("commands.txt", COMMANDS), ("lives.txt", LIVES), ("entries.txt", ENTRIES)] {
-            let written = with_worlds(run);
-            if let Some(folder) = std::env::var_os("SRP_WRITE_GOLDEN") {
-                std::fs::write(std::path::Path::new(&folder).join(name), &written).unwrap();
+        let runs = [("commands.txt", COMMANDS), ("lives.txt", LIVES), ("entries.txt", ENTRIES)];
+        let written = runs.map(|(name, run)| (name, run, with_worlds(run)));
+        if let Some(folder) = std::env::var_os("SRP_WRITE_GOLDEN") {
+            for (name, _, written) in &written {
+                std::fs::write(std::path::Path::new(&folder).join(name), written).unwrap();
             }
+        }
+        for (name, run, written) in written {
             assert_eq!(written, run, "{name}: write the runs anew if this is meant");
         }
     }
@@ -206,7 +210,7 @@ mod tests {
             let mut game = Match::begin();
             for tick in run {
                 for &event in tick.events.iter().rev() {
-                    game.play(event);
+                    game.play(tick.ms, event);
                 }
                 assert_eq!(hex(&game.state.encode()), hex(&tick.world), "{} ms", tick.ms);
             }
@@ -219,7 +223,7 @@ mod tests {
         let mut game = Match::begin();
         for tick in lives() {
             for event in tick.events {
-                game.play(event);
+                game.play(tick.ms, event);
                 if let Event::Enters(place) = event {
                     assert!(game.present[usize::from(place.get())], "{} ms", tick.ms);
                 }

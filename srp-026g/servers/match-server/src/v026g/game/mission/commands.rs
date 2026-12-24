@@ -96,7 +96,7 @@ mod tests {
         let bodies = (2..PLACES).filter_map(Place::new).collect();
         let tables = Tables::of(bodies, &[Point::default()], &[Character::default()], &[]).expect("rows");
         for value in commands.iter().flat_map(|command| command.values()) {
-            rule.step(&tables, named(0), value);
+            rule.step(&tables, 0, named(0), value);
         }
         rule
     }

@@ -3,8 +3,9 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 3 | each place: what it is (1), its life (2, little-endian) | 0 no life yet and a zero life, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life; the point in the life's lowest 10 bits, the character above |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), the last sign he made (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life; the point in the life's lowest 10 bits, the character above; 0 no sign, 1 halt, 2 come |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
+//! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
@@ -19,7 +20,7 @@
 use match_place::{PLACES, Place};
 
 use crate::Places;
-use crate::command::{Life, TRAPS, Verdict};
+use crate::command::{Life, SOUNDS, Sign, TRAPS, Verdict};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, State};
 use crate::value::{MOST_DATA, Value};
@@ -48,10 +49,12 @@ impl Layout {
 }
 
 const HEAD: usize = 1;
-const BODY: usize = 3;
+const BODY: usize = 8;
 /// One bit a trap.
 const LAID: usize = TRAPS as usize / 8;
 const _: () = assert!(LAID * 8 == TRAPS as usize);
+const HEARD: usize = 1 + SOUNDS as usize * 4;
+const _: () = assert!(SOUNDS == 8);
 const LANE: usize = 2 + MOST_DATA;
 const PLAYER: usize = 10;
 const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
@@ -72,13 +75,14 @@ const BEGUN: u8 = 8;
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + SQUAD;
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
         let (head, rest) = out.split_at_mut(HEAD);
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
+        let (heard, rest) = rest.split_at_mut(HEARD);
         let (lanes, squad) = rest.split_at_mut(PLACES as usize * LANE);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
@@ -86,6 +90,13 @@ impl State {
         }
         for (trap, _) in self.laid.iter().enumerate().filter(|&(_, &laid)| laid) {
             laid[trap / 8] |= 1 << (trap % 8);
+        }
+        let (playing, since) = heard.split_at_mut(1);
+        for (sound, (out, begun)) in since.chunks_exact_mut(4).zip(&self.sounds).enumerate() {
+            if let Some(begun) = begun {
+                playing[0] |= 1 << sound;
+                out.copy_from_slice(&begun.to_le_bytes());
+            }
         }
         for (out, lane) in lanes.chunks_exact_mut(LANE).zip(&self.lanes) {
             out.copy_from_slice(&encode_lane(lane));
@@ -102,24 +113,25 @@ impl State {
         let (head, rest) = bytes.split_at(HEAD);
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
+        let (heard, rest) = rest.split_at(HEARD);
         let (lanes, squad) = rest.split_at(PLACES as usize * LANE);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
         for (body, bytes) in state.bodies.iter_mut().zip(bodies.chunks_exact(BODY)) {
-            *body = match *bytes {
-                [NO_BODY, 0, 0] => None,
-                [what, low, high] if what & !(HELD | CALM | BEGUN) == A_BODY => Some(Body {
-                    life: Life::of(u16::from_le_bytes([low, high])),
-                    held: what & HELD != 0,
-                    calm: what & CALM != 0,
-                    begun: what & BEGUN != 0,
-                }),
-                _ => return None,
-            };
+            *body = decode_body(bytes)?;
         }
         for (trap, is_laid) in state.laid.iter_mut().enumerate() {
             *is_laid = laid[trap / 8] >> (trap % 8) & 1 == 1;
+        }
+        let (&playing, since) = heard.split_first()?;
+        for (sound, (plays, bytes)) in state.sounds.iter_mut().zip(since.chunks_exact(4)).enumerate() {
+            let begun = u32::from_le_bytes(bytes.try_into().ok()?);
+            *plays = match playing >> sound & 1 {
+                0 if begun == 0 => None,
+                0 => return None,
+                _ => Some(begun),
+            };
         }
         for (lane, bytes) in state.lanes.iter_mut().zip(lanes.chunks_exact(LANE)) {
             *lane = decode_lane(bytes)?;
@@ -129,13 +141,45 @@ impl State {
 }
 
 fn encode_body(body: &Option<Body>) -> [u8; BODY] {
+    let mut out = [0; BODY];
     let Some(body) = body else {
-        return [NO_BODY, 0, 0];
+        return out;
     };
-    let [low, high] = body.life.bits().to_le_bytes();
     let marks = [(body.held, HELD), (body.calm, CALM), (body.begun, BEGUN)];
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
-    [A_BODY + set.sum::<u8>(), low, high]
+    out[0] = A_BODY + set.sum::<u8>();
+    out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
+    if let Some((sign, since)) = body.sign {
+        out[3] = sign.number();
+        out[4..].copy_from_slice(&since.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that no body and no empty place writes.
+fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
+    let &[what, low, high, sign, a, b, c, d] = bytes else {
+        return None;
+    };
+    if what == NO_BODY {
+        return bytes.iter().all(|&byte| byte == 0).then_some(None);
+    }
+    if what & !(HELD | CALM | BEGUN) != A_BODY {
+        return None;
+    }
+    let since = u32::from_le_bytes([a, b, c, d]);
+    let sign = match sign {
+        0 if since == 0 => None,
+        0 => return None,
+        number => Some((Sign::of(number)?, since)),
+    };
+    Some(Some(Body {
+        life: Life::of(u16::from_le_bytes([low, high])),
+        held: what & HELD != 0,
+        calm: what & CALM != 0,
+        begun: what & BEGUN != 0,
+        sign,
+    }))
 }
 
 fn encode_outcome(outcome: Outcome) -> u8 {

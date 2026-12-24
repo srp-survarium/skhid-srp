@@ -175,7 +175,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let Some(Mission { rule, tables }) = mission else { return };
         for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
             let before = *rule;
-            match rule.step(tables, lane, value) {
+            match rule.step(tables, tick.time(), lane, value) {
                 Stepped::Done(Command::LayTrap(trap) | Command::TakeTrap(trap)) => {
                     *moved = Some((trap, rule.laid(trap))).filter(|&(_, laid)| laid != before.laid(trap));
                 }
@@ -222,7 +222,7 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::DataWithoutCode => "data with no command coming",
         Fault::NoCommand => "a code with data that are no command",
         Fault::NoBody => "a life for a player's place",
-        Fault::NoLife => "calm for a place that has had no life",
+        Fault::NoLife => "calm or a sign for a place that has had no life",
         Fault::Decided(_) => "another verdict than the one that stands",
     }
 }
