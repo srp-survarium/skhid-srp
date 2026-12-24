@@ -409,7 +409,7 @@ mod tests {
 
     use mission::cast::People;
     use mission::map::{Entry as MayEnter, Position};
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::super::meadow::drawn;
     use super::*;

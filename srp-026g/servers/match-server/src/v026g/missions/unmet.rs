@@ -252,7 +252,7 @@ impl fmt::Display for Unmet {
 mod tests {
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::{People, Routine};
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::super::meadow::{self, Bell, name};
     use super::*;

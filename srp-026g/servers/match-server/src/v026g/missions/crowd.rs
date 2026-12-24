@@ -138,7 +138,7 @@ impl Crowd<'_> {
 
 #[cfg(test)]
 mod tests {
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::*;
 

@@ -182,7 +182,7 @@ mod tests {
 
     /// A mission without traps on the map with these points.
     fn on(points: impl IntoIterator<Item = (Name, MapPoint)>) -> Mission {
-        let mut mission = mission_content::kept_mission();
+        let mut mission = mission::kept_mission();
         mission.map = map(points);
         mission.traps.clear();
         mission

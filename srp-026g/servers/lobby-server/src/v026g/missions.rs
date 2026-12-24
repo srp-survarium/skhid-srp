@@ -219,7 +219,7 @@ pub(super) mod tests {
     /// of each of two more sides, in place of the kept mission's people. It has no story: that one is of the others, and the
     /// lobby asks nothing of it.
     pub(crate) fn a_mission() -> Mission {
-        let mut mission = mission_content::kept_mission();
+        let mut mission = mission::kept_mission();
         mission.head.humans = Humans { least: 1, most: 3 };
         mission.head.stages.clear();
         mission.stages.clear();

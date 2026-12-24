@@ -171,7 +171,7 @@ mod tests {
     use mission::cast::Routine;
     use mission::{Degrees, Metres};
     use mission::map::Round;
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::*;
     use crate::v026g::bots::side::MatchShape;
