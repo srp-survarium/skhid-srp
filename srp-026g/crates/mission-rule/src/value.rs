@@ -1,7 +1,5 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::traps::{Laid, Trap};
-
 /// A number of `N` bits, eight at most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bits<const N: u32>(u8);
@@ -56,15 +54,11 @@ pub(crate) const DATA_BITS: u32 = 6;
 const SPAWN_CODE_BITS: u32 = 3;
 const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
-const LAY_TRAP_DATA: u8 = 3;
-const TAKE_TRAP_DATA: u8 = 1;
+const TRAP_DATA: u8 = 1;
 /// The most data values a command has.
 pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
 /// The bits of a spawn that its data carry; its code carries the three above them.
 pub(crate) const SPAWN_DATA_BITS: u32 = SPAWN_DATA as u32 * DATA_BITS;
-
-const _: () = assert!(LAY_TRAP_DATA as usize <= MOST_DATA);
-const _: () = assert!(Trap::BITS + Laid::BITS <= LAY_TRAP_DATA as u32 * DATA_BITS);
 
 impl Code {
     /// How many data values its command has.
@@ -72,8 +66,7 @@ impl Code {
         match self {
             Code::Spawn(_) => SPAWN_DATA,
             Code::End => END_DATA,
-            Code::LayTrap => LAY_TRAP_DATA,
-            Code::TakeTrap => TAKE_TRAP_DATA,
+            Code::LayTrap | Code::TakeTrap => TRAP_DATA,
         }
     }
 }
