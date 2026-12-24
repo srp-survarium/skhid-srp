@@ -1,0 +1,234 @@
+package survarium.mission
+{
+   import flash.display.Sprite;
+   import flash.events.Event;
+   import flash.external.ExternalInterface;
+   import flash.text.TextField;
+   import flash.utils.getTimer;
+   import survarium.data.LocalizationData;
+
+   // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
+   // mission: it shows what the match server's lines say (MissionLines), and it is empty in a match that
+   // is none.
+   public class MissionPanel extends Sprite
+   {
+      // The game's calls (a harness puts its own).
+      public var call:Function = ExternalInterface.call;
+
+      private var _goal:MissionGoal;
+      private var _caption:MissionCaption;
+      private var _clock:MissionClock;
+      // The open talk, null while there is none.
+      private var _talk:MissionTalk = null;
+      private var _sheet:MissionTalkSheet;
+      // The maps the goal's pin stands on.
+      private var _maps:Array;
+      // Tells the hud whether a talk is on the screen.
+      private var _talking:Function;
+      // The goal told last, so that a line sent again does not show it anew.
+      private var _task:int = 0;
+      private var _line:String = "";
+
+      public function MissionPanel(letters:TextField, clock:TextField, maps:Array, talking:Function)
+      {
+         mouseEnabled = mouseChildren = false;
+         var look:MissionLetters = new MissionLetters(letters);
+         _goal = new MissionGoal(look);
+         _caption = new MissionCaption(look);
+         _clock = new MissionClock(clock);
+         _sheet = new MissionTalkSheet(look);
+         _maps = maps;
+         _talking = talking;
+         addChild(_goal);
+         addChild(_caption);
+         addChild(_clock);
+         addChild(_sheet);
+      }
+
+      // A line of the match server.
+      public function hear(line:String) : void
+      {
+         MissionLines.tell(line,this);
+      }
+
+      // A line to the match server.
+      private function tell(line:String) : void
+      {
+         call("srp_mission_line",line);
+      }
+
+      // The server speaks first; it writes in the language it is told, and then tells everything the
+      // player should see.
+      public function begin() : void
+      {
+         tell("L " + LocalizationData.getName("st_srp_hud_language"));
+      }
+
+      public function get talk() : MissionTalk
+      {
+         return _talk;
+      }
+
+      public function beginTalk(number:int, emblem:String, name:String) : void
+      {
+         _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
+         _caption.clear();
+         follow();
+         showTalk();
+      }
+
+      public function endTalk() : void
+      {
+         if(_talk != null)
+         {
+            _talk = null;
+            showTalk();
+         }
+      }
+
+      private function tellPick(talk:int, row:int) : void
+      {
+         tell("P " + talk + " " + row);
+      }
+
+      // The player's keys in a talk: the wheel, 1 to 6, the use key.
+      public function turnMark(steps:int) : void
+      {
+         if(_talk != null)
+         {
+            _talk.turn(steps);
+         }
+      }
+
+      public function pickAnswer(number:int) : void
+      {
+         if(_talk != null)
+         {
+            _talk.pick(number);
+         }
+      }
+
+      public function takeAnswer() : void
+      {
+         if(_talk != null)
+         {
+            _talk.take();
+         }
+      }
+
+      // In the next frame, once, however much of the talk changes until then.
+      private function showTalk() : void
+      {
+         addEventListener(Event.ENTER_FRAME,this.drawTalk);
+      }
+
+      private function drawTalk(event:Event) : void
+      {
+         removeEventListener(Event.ENTER_FRAME,this.drawTalk);
+         _sheet.show(_talk);
+         _talking(_sheet.visible);
+      }
+
+      public function setGoal(task:int, line:String, pin:MissionPin) : void
+      {
+         pinOnMaps(pin);
+         if(task == _task && line == _line)
+         {
+            return;
+         }
+         _task = task;
+         _line = line;
+         _goal.setGoal(line,getTimer());
+         follow();
+      }
+
+      public function runClock(seconds:int) : void
+      {
+         _clock.run(seconds * 1000,getTimer());
+         follow();
+      }
+
+      public function stopClock() : void
+      {
+         _clock.stop();
+      }
+
+      public function hint(text:String, seconds:int) : void
+      {
+         _goal.setHint(text,seconds * 1000,getTimer());
+         follow();
+      }
+
+      // No caption shows while a talk is open.
+      public function say(name:String, way:String, words:String, seconds:int) : void
+      {
+         if(_talk != null)
+         {
+            return;
+         }
+         _caption.say(name,way,words,seconds * 1000,getTimer());
+         follow();
+      }
+
+      public function set tabHeld(value:Boolean) : void
+      {
+         _goal.recalled = value;
+         follow();
+      }
+
+      public function set chatOpen(value:Boolean) : void
+      {
+         _caption.overChat = value;
+      }
+
+      public function place(screenWidth:Number, screenHeight:Number) : void
+      {
+         _goal.place(screenWidth);
+         _caption.place(screenWidth,screenHeight);
+         _clock.place(screenWidth);
+         _sheet.place(screenWidth,screenHeight);
+         if(_talk != null)
+         {
+            showTalk();
+         }
+      }
+
+      // A new match.
+      public function reset() : void
+      {
+         _line = "";
+         _goal.recalled = false;
+         _goal.clear();
+         _caption.clear();
+         _clock.stop();
+         endTalk();
+         pinOnMaps(MissionPin.NONE);
+         follow();
+      }
+
+      private function pinOnMaps(pin:MissionPin) : void
+      {
+         for each(var map:Object in _maps)
+         {
+            map.missionPin = pin;
+         }
+      }
+
+      // Each frame while something of the panel runs out; none otherwise.
+      private function follow(event:Event = null) : void
+      {
+         var now:int = getTimer();
+         var running:Boolean = _goal.draw(now);
+         running = _caption.draw(now) || running;
+         running = _clock.draw(now) || running;
+         if(running)
+         {
+            addEventListener(Event.ENTER_FRAME,this.follow);
+         }
+         else
+         {
+            removeEventListener(Event.ENTER_FRAME,this.follow);
+         }
+      }
+   }
+}

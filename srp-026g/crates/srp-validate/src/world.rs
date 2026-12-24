@@ -144,7 +144,7 @@ pub struct Context<'a> {
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
     /// What the match is beyond its mode, as srp's options say.
-    pub kind: Kind,
+    pub kind: Kind<'a>,
     /// The clip pairs the match's games registered, when known: every clip
     /// id of the players' trees is an index into them, below their count. The server's, from the game data
     /// and the match's kits (`survarium::v026g::animation_registry`). The
@@ -156,22 +156,32 @@ pub struct Context<'a> {
 
 /// What a match is beyond its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub enum Kind<'a> {
     /// A match of its mode and nothing else.
     Plain,
     /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
     /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
-    /// A mission: its rules carry the mission's own ([`mission_rule::State`]) after the respawn rule.
-    Mission,
+    /// A mission (options tag [`mission_rule::TAG`]): its rules carry the mission's own
+    /// ([`mission_rule::State`]) after the respawn rule, whose lives name rows of these tables.
+    Mission(&'a mission_rule::Tables),
 }
 
-impl Kind {
+impl Kind<'_> {
     /// Whether the match has the range's weapon desk.
     pub fn has_desk(self) -> bool {
         match self {
             Kind::Range => true,
-            Kind::Plain | Kind::Mission => false,
+            Kind::Plain | Kind::Mission(_) => false,
+        }
+    }
+
+    /// The bytes of srp's own state between the respawn rule and Team Deathmatch's.
+    pub fn state_bytes(self) -> usize {
+        match self {
+            Kind::Plain => 0,
+            Kind::Range => range_desk::State::BYTES,
+            Kind::Mission(_) => mission_rule::State::BYTES,
         }
     }
 }

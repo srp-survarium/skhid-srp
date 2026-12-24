@@ -262,7 +262,7 @@ impl MatchHost for RegistryHost {
 }
 
 /// The match server's result as the rewards take it: the same fields.
-/// `None` for a match whose kind settles nothing (the shooting range): no
+/// `None` for a match whose kind settles nothing (the shooting range, a mission): no
 /// field of it reaches the rewards.
 pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult> {
     let paid_as = result.kind.paid_as()?;
@@ -410,10 +410,11 @@ impl matches::ResultsSink for Settler {
     fn match_ended(&mut self, result: matches::MatchResult) {
         let match_id = result.match_id;
         let not_made = result.end == matches::MatchEnd::NotMade;
-        // A kind that settles nothing (the shooting range): no rewards, no
-        // history; the lobby is still told the match is finished.
+        let kind = result.kind;
+        // A kind that settles nothing (the shooting range, a mission): no
+        // rewards, no history; the lobby is still told the match is finished.
         let Some(result) = match_result(result) else {
-            log::info!("Match {match_id:#x}: a shooting range; nothing to settle");
+            log::info!("Match {match_id:#x}: {kind:?}; nothing to settle");
             log::logger().flush();
             self.accounts.flush();
             self.inbox.match_finished(MatchFinished { match_id, not_made });
@@ -701,13 +702,18 @@ impl Stack {
         let pool_race_tier =
             matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
                 .map_err(io::Error::other)?;
+        // A folder of missions with a fault starts nothing.
+        let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
+        let by_map = missions.by_map().map(|(map, mission)| (map, mission.clone()));
+        options.lobby.rooms.missions = by_map.collect();
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
         let registry = Arc::new(
             MatchRegistry::new(&options.match_public_host, match_addr.port())
                 .with_bot_pockets(bot_tuning.at_start().kit.pockets())
-                .with_pool_race_tier(pool_race_tier),
+                .with_pool_race_tier(pool_race_tier)
+                .with_missions(missions),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {

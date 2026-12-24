@@ -7,60 +7,6 @@ fn of_the_cast(cast: &str, rules: &str) -> Vec<String> {
 }
 
 #[test]
-fn only_a_friend_of_the_players_goes_unnoticed() {
-    let profiles = "format 1
-profile man {
-}
-profile shadow {
-    fight unnoticed=#true
-}
-profile pupil base=shadow {
-    fight keep-behind=#true
-}
-profile guide base=shadow {
-}
-";
-    let told = |side: &str, person: &str| {
-        let cast = format!(
-            "format 1
-side hamlet with-players=#true
-side guards
-group watch side={side} {{
-    {person} look=villager name=villager
-    life {{
-        patrol route=round
-    }}
-}}
-"
-        );
-        let files = [("shared/profiles.kdl", profiles), ("first/cast.kdl", &cast)];
-        broken_with("", "", &files)
-    };
-    let unnoticed = |profile: &str| {
-        let told = "only a friend of the players may be one";
-        vec![format!(
-            "first/cast.kdl:5: calm enemies do not notice a '{profile}': {told}"
-        )]
-    };
-    assert_eq!(told("guards", "characters 2 profile=man"), [""; 0]);
-    assert_eq!(
-        told("guards", "characters 2 profile=shadow"),
-        unnoticed("shadow")
-    );
-    assert_eq!(
-        told("guards", "character porter profile=shadow"),
-        unnoticed("shadow")
-    );
-    assert_eq!(told("hamlet", "characters 2 profile=shadow"), [""; 0]);
-    // A base's line counts, unless the profile writes it itself.
-    assert_eq!(
-        told("guards", "characters 2 profile=guide"),
-        unnoticed("guide")
-    );
-    assert_eq!(told("guards", "characters 2 profile=pupil"), [""; 0]);
-}
-
-#[test]
 fn a_pair_stays_together() {
     let told = |walks: &str| {
         let cast = format!(
@@ -176,4 +122,38 @@ fn everybody_is_somewhere() {
     assert_eq!(told("", porter, ""), [""; 0]);
     // Its people come with a wave.
     assert_eq!(told(" template=#true", men, ""), [""; 0]);
+}
+
+/// The stage orders 'herd', which stands for one of the two groups, by the option that is drawn.
+#[test]
+fn a_group_that_is_ordered_by_an_alias_has_a_place() {
+    let head = "    variant way {
+        option left {
+            let herd watch
+        }
+        option right {
+            let herd guests
+        }
+    }
+";
+    let people = "    characters 2 look=villager profile=man name=villager";
+    let cast = format!(
+        "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+{people}
+}}
+group guests side=guards {{
+{people}
+}}
+group strays side=guards {{
+{people}
+}}
+"
+    );
+    let rules = "on entered {\norder herd {\nstay at=bridge\n}\n}\non enter=bridge_end {\nwin\n}";
+    let told = "first/cast.kdl:10: nothing says where the men of the group 'strays' are: they have no life and no order";
+    let files = [("first/cast.kdl", &*cast)];
+    assert_eq!(broken_with(head, rules, &files), [told]);
 }

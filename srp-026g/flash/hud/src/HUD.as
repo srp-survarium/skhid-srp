@@ -50,6 +50,7 @@ package
    import survarium.controls.ForcedView;
    import survarium.controls.HoldCharge;
    import survarium.controls.PerfReadout;
+   import survarium.mission.MissionPanel;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -285,6 +286,10 @@ package
       // the match timer alone (FfaProgress).
       protected const GAME_MODE_ARMS_RACE:uint = 20;
 
+      // A mission (mode 200, docs/notes/mission_panel.md): nothing of the match's progress shows, neither
+      // a score nor its clock; what the player needs to know the mission's panel says.
+      protected const GAME_MODE_MISSION:uint = 200;
+
       // Artifact Hunt (mode 13, docs/notes/artefact_hunt.md "HUD calls"): the teams' points in Team
       // Deathmatch's bars as Research's, the artefact under them (huntRow), the bases, the artefact and
       // the carrier on the minimaps, the round's fade (roundFade); all of it
@@ -298,6 +303,9 @@ package
       public var researchUnits:ResearchUnits;
 
       private var _researchCountdowns:ResearchCountdownLayout;
+
+      // What a mission tells the player, over the match screen.
+      public var mission:MissionPanel;
 
       // Voice chat: the teammates talking now (srp_voice_talking).
       public var voiceSpeakers:VoiceSpeakers;
@@ -514,6 +522,9 @@ package
          addChild(this.contextInfo);
          player_list = new SrvPlayerList();
          addChild(this.player_list);
+         mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
+            [this.minimap,this.player_list.minimap],this.stepAsideForTalk);
+         addChild(this.mission);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
          gameInfo = new GameInfo();
@@ -1374,6 +1385,7 @@ package
                this.chat.stopEnterMessage();
             }
          }
+         this.mission.chatOpen = bool;
          // forced (Blackout): the chat shows while typed in (keptWhileTyping)
          this._forcedView.typing = bool;
       }
@@ -1711,6 +1723,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
+         this.mission.tabHeld = bool;
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -1791,9 +1804,39 @@ package
       
       public function show_game_info(bool:Boolean) : void
       {
-         this.progress_indicator.visible = bool;
+         this.progress_indicator.visible = bool && this._gameType != this.GAME_MODE_MISSION;
       }
       
+      // A line of the match server for the mission's panel (the exe's call).
+      public function mission_line(line:String) : void
+      {
+         this.mission.hear(line);
+      }
+
+      // What belongs to the gun is off the screen while a talk is open. (By alpha: the game shows and
+      // hides these parts by `visible` meanwhile.)
+      private function stepAsideForTalk(talking:Boolean) : void
+      {
+         this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = talking ? 0 : 1;
+      }
+
+      // The player's keys while a talk is open: the mark up or down the answers, one answer by its
+      // number, the marked answer.
+      public function mission_talk_turn(steps:int) : void
+      {
+         this.mission.turnMark(steps);
+      }
+
+      public function mission_talk_pick(number:uint) : void
+      {
+         this.mission.pickAnswer(number);
+      }
+
+      public function mission_talk_take() : void
+      {
+         this.mission.takeAnswer();
+      }
+
       public function show_crosshair(bool:Boolean) : void
       {
          if(this.crosshair)
@@ -1902,6 +1945,7 @@ package
          this._pregameText = "";
          this._roomHistory.reset();
          this.followRoomHistory();
+         this.mission.reset();
          // a new match starts with the interface shown (the movie is the last match's; the exe's
          // patch 62 shows the player icons' with it); a forced one stays forced until patch 65
          // tells the movie the new match's state
@@ -2092,6 +2136,12 @@ package
          {
             this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             this.set_game_progress(0,0);
+            return;
+         }
+         if(type == this.GAME_MODE_MISSION)
+         {
+            // the frame with the label that takes the match's time (matchTime)
+            this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             return;
          }
          if(this.topRow() != null)
@@ -2332,12 +2382,13 @@ package
       }
 
       // The match's time left as the mode shows it: Team Deathmatch's, Research's and free for all's
-      // label, or the other modes' (progress_indicator's frames).
+      // label (a mission's is off the screen), or the other modes' (progress_indicator's frames).
       private function matchTime() : Object
       {
          if(this._gameType == this.GAME_MODE_TEAMDEATHMATCH || this._gameType == this.GAME_MODE_RESEARCH
             || this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == 12 || this._gameType == this.GAME_MODE_ARTEFACT_HUNT
-            || this._gameType == this.GAME_MODE_CATCH_BATTERY || this._gameType == this.GAME_MODE_ARMS_RACE)
+            || this._gameType == this.GAME_MODE_CATCH_BATTERY || this._gameType == this.GAME_MODE_ARMS_RACE
+            || this._gameType == this.GAME_MODE_MISSION)
          {
             return this.progress_indicator.match_time_2_tdm;
          }
@@ -2525,6 +2576,11 @@ package
       public function set_game_progress(team1:uint, team2:uint) : void
       {
          trace("set_game_progress::",team1,team2);
+         // the game tells it in every mode; a mission has no points
+         if(this._gameType == this.GAME_MODE_MISSION)
+         {
+            return;
+         }
          if((this._gameType == this.GAME_MODE_RESEARCH || this._gameType == 12) && this.progress_indicator.team_1_score)
          {
             this.progress_indicator.team1Progress.visible = this.progress_indicator.team_1_score.visible = true;
@@ -3161,6 +3217,7 @@ package
          this._profilePanel.y = int(this.stageHeight - 120);
          this.layout.reflow();
          this.placeTopRow();
+         this.mission.place(this.stageWidth,this.stageHeight);
       }
    }
 }

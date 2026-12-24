@@ -5,6 +5,7 @@ use std::fmt;
 use mission::Name;
 
 use super::Breach;
+use super::draws::Draws;
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::{EventKind, StepKind};
@@ -18,6 +19,8 @@ pub enum Clash {
     WrittenTwice { first: String },
     /// This rule and the one at this place come on one event, and both leave the stage.
     BothLeave { other: String },
+    /// This rule and the one at this place are on one use, and each has other words for the players.
+    OtherWords { other: String },
     /// The rule comes once, and one at this place starts its clock again and again.
     ClockStartsAgain { clock: Name, start: String },
     /// The rule opens the talk once, and a talk can be left.
@@ -34,11 +37,14 @@ struct Rule<'a> {
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let rules = rules(sources);
+    let draws = Draws(&sources.head().variants);
     let mut faults = Vec::new();
     for (place, rule) in rules.iter().enumerate() {
         let before = &rules[..place];
         let clashes = [
-            before.iter().find_map(|other| rule.with(other, sources)),
+            before
+                .iter()
+                .find_map(|other| rule.with(other, sources, draws)),
             rule.clock_starts_again(&rules),
             rule.opens_once(),
         ];
@@ -65,25 +71,58 @@ fn rules(sources: &Sources) -> Vec<Rule<'_>> {
     rules.collect()
 }
 
+fn words<'a>(named: &[&'a (String, Value)]) -> Vec<&'a str> {
+    let words = named.iter().filter_map(|(_, value)| match value {
+        Value::Word(word) => Some(word.as_str()),
+        _ => None,
+    });
+    words.collect()
+}
+
 impl Rule<'_> {
     fn place(&self) -> String {
         format!("{}:{}", self.file.path, self.line.node.line)
     }
 
     /// What is wrong between this rule and an `other` one that stands before it.
-    fn with(&self, other: &Rule, sources: &Sources) -> Option<Clash> {
+    fn with(&self, other: &Rule, sources: &Sources, draws: Draws) -> Option<Clash> {
         if self.file.path == other.file.path && same(self.line.node, other.line.node) {
             return Some(Clash::WrittenTwice {
                 first: other.place(),
             });
         }
-        let both_leave = self.is_live_with(other)
-            && self.event() == other.event()
-            && self.leaves()
-            && other.leaves()
-            && !self.shuts_out(other, sources);
-        both_leave.then(|| Clash::BothLeave {
-            other: other.place(),
+        let clash = if self.comes_with(other, draws) && self.leaves() && other.leaves() {
+            Clash::BothLeave {
+                other: other.place(),
+            }
+        } else if self.offers_with(other, draws) && self.offer() != other.offer() {
+            Clash::OtherWords {
+                other: other.place(),
+            }
+        } else {
+            return None;
+        };
+        let meet = self.is_live_with(other) && !self.shuts_out(other, sources);
+        meet.then_some(clash)
+    }
+
+    /// Whether players use one thing for both, however long they have to hold the key for the one and the other.
+    fn offers_with(&self, other: &Rule, draws: Draws) -> bool {
+        let spot = |rule: &Rule| {
+            let event = rule.line.event();
+            let is_use = EventKind::of(event.word()) == Some(EventKind::Use);
+            is_use.then(|| event.one::<Name>("use"))
+        };
+        let spots = spot(self).zip(spot(other));
+        spots.is_some_and(|(own, others)| draws.can_be_same(&[own.as_str()], &[others.as_str()]))
+    }
+
+    /// What players read where they use it.
+    fn offer(&self) -> [Option<&Value>; 2] {
+        ["prompt", "needs"].map(|key| {
+            let mut named = self.line.node.named.iter();
+            let said = named.find(|(own, _)| own == key);
+            said.map(|(_, value)| value)
         })
     }
 
@@ -99,10 +138,26 @@ impl Rule<'_> {
                 && self.file.layer.lasts_beside(&other.file.layer)
     }
 
-    /// The event with everything that is said of it.
+    /// Whether one event can call both, by one name or by two that stand for one thing.
+    fn comes_with(&self, other: &Rule, draws: Draws) -> bool {
+        let ((event, own), (others_event, others)) = (self.event(), other.event());
+        let alike =
+            |((key, value), (others_key, others)): (&&(String, Value), &&(String, Value))| {
+                let names = matches!((value, others), (Value::Word(_), Value::Word(_)));
+                key == others_key && (value == others || names)
+            };
+        event == others_event
+            && own.len() == others.len()
+            && own.iter().zip(&others).all(alike)
+            && draws.can_be_same(&words(&own), &words(&others))
+    }
+
+    /// The event with everything that parts it from another one: not what players read there, nor what they have
+    /// to find before.
     fn event(&self) -> (&'static str, Vec<&(String, Value)>) {
         let named = self.line.node.named.iter();
-        let mut named: Vec<_> = named.filter(|(key, _)| !self.line.is_own(key)).collect();
+        let parts = |key: &str| !self.line.is_own(key) && !matches!(key, "prompt" | "needs");
+        let mut named: Vec<_> = named.filter(|(key, _)| parts(key)).collect();
         named.sort_by_key(|(key, _)| key);
         (self.line.event().word(), named)
     }
@@ -196,6 +251,10 @@ impl fmt::Display for Clash {
             Clash::BothLeave { other } => write!(
                 f,
                 "this rule and the one at {other} come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'"
+            ),
+            Clash::OtherWords { other } => write!(
+                f,
+                "this rule and the one at {other} are on one use and have other words for it, and players read one line there: say the same in both, or part the two with if="
             ),
             Clash::ClockStartsAgain { clock, start } => write!(
                 f,

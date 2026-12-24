@@ -20,6 +20,7 @@ use std::process::ExitCode;
 
 use match_server::v026g::record::{self, NOTE};
 use match_server::v026g::world_check;
+use srp_validate::world::Kind;
 use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{self, Battery, BatteryRecords};
 
@@ -107,7 +108,7 @@ fn main() -> ExitCode {
             }
             let decoded = sizes.iter().find_map(|&players| {
                 [BatteryRecords::Patch92, BatteryRecords::BeforePatch92].into_iter().find_map(|layout| {
-                    snapshot::decode_as(upload.time, &upload.body, players, RuleMode::TimedBatteries, batteries, layout)
+                    snapshot::decode_as(upload.time, &upload.body, players, RuleMode::TimedBatteries, batteries, Kind::Plain, layout)
                         .and_then(|decoded| decoded.rules)
                         .and_then(|rules| rules.gather)
                 })

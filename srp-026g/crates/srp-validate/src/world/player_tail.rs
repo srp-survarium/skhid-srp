@@ -2239,7 +2239,8 @@ mod tests {
             player_head(&block(&state), &Context { kind, ..context(None) }).map_err(|refusal| refusal.reason)
         };
         assert_eq!(check(Kind::Range), Ok(()));
-        for other in [Kind::Plain, Kind::Mission] {
+        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]).unwrap();
+        for other in [Kind::Plain, Kind::Mission(&tables)] {
             assert_eq!(check(other), Err(Reason::PickupRecord), "{other:?}");
         }
     }

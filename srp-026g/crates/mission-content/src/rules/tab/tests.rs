@@ -1,12 +1,11 @@
-use mission::Name;
+use mission::{Name, Text};
 
 use super::{Row, TEXT, Task, page, rows};
 use crate::files::tests::Game;
 use crate::rules::tests::broken_with;
-use crate::shown_text::ShownText;
 
-fn text(written: &str) -> ShownText {
-    ShownText::read(written).unwrap()
+fn text(written: &str) -> Text {
+    Text::read(written).unwrap()
 }
 
 fn near(high: f64, expected: f64) {

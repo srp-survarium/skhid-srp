@@ -61,6 +61,7 @@ given), LIKELY or GUESS.
 | [kd-balance.md](kd-balance.md) | The sides of a match by K/D at the match's equipment level (the owner, 2026-11-01): squads 1.3 times, a small noise, late joiners, what a match counts |
 | [matchmaking.md](matchmaking.md) | The player's level as the client computes it, the search screen, srp's queue rules (sides of 8, level range, match level, least-played map) |
 | [modes_maps.md](modes_maps.md) | Maps, game modes, map ids, rule classes, match settings now in data |
+| [mission_maps.md](mission_maps.md) | The missions' maps: Rudnya's own project (map 800), what differs from Batteries', its config, how it is made and built |
 | [data.md](data.md) | `resources.db`: items, skills, drops, quests, item configs |
 | [client_patch.md](client_patch.md) | Porting the srp client patch, the function map |
 | [memory-report.md](memory-report.md) | Memory reports (exe patch 126): what each game tells the match server of its arenas, address space and video budget, when (the first world, the match's end), the generic client-report channel, `release/moderate memory`, the edge cases |

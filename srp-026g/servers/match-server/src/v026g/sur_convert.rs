@@ -38,7 +38,7 @@ use survarium::v026g::item_params::item_params;
 use survarium::v026g::lzma2;
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join;
-use survarium::v026g::match_msgs::snapshot;
+use survarium::v026g::match_msgs::snapshot::{self, BatteryRecords};
 use survarium::v026g::match_msgs::static_info;
 use survarium::v026g::match_msgs::upload::{Chunk, Pushed, Reassembler};
 use survarium::v026g::match_msgs::{mask_bytes, tick_time};
@@ -304,6 +304,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         ladder: equipment.ladder(),
         factions: equipment.factions(),
         start: static_info::Start::Countdown,
+        kind: map.map().beyond_mode(),
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -429,6 +430,7 @@ impl<'a> Judge<'a> {
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
                 ladder: options.ladder,
+                kind: options.kind.world(),
                 desk: &[],
             },
             places,
@@ -460,7 +462,8 @@ impl<'a> Judge<'a> {
                 let (options, places) = (*roster)?;
                 let map = options.map.map();
                 let batteries = map.victory_items_count as usize;
-                let handed_out = snapshot::decode(time, body, places, map.mode.rules(), batteries)?
+                let layout = BatteryRecords::Patch92;
+                let handed_out = snapshot::decode_as(time, body, places, map.mode.rules(), batteries, options.kind.world(), layout)?
                     .with_nothing_found()?;
                 taken.contains(&AcceptedWorld::of(time, &handed_out)).then_some(Cow::Owned(handed_out))
             }
@@ -1734,6 +1737,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
+            kind: static_info::Kind::Plain,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -2196,6 +2200,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
+            kind: static_info::Kind::Plain,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {
