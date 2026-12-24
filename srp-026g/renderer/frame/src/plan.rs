@@ -9,7 +9,7 @@ use shaders::target::Target;
 use thiserror::Error;
 
 use crate::camera::Size;
-use crate::pass::{Pass, PassId, Read, Write};
+use crate::pass::{Pass, PassId, Read, Write, own};
 
 /// A frame's passes in an order in which every read finds what it asks for.
 ///
@@ -85,6 +85,13 @@ pub enum PlanError {
     /// Each needs what another of them writes.
     #[error("no order satisfies {0:?}")]
     Circle(Vec<PassId>),
+}
+
+impl Step {
+    /// The targets that its program reads, in the order of their bindings.
+    pub fn own(&self) -> Vec<Target> {
+        own(&self.reads)
+    }
 }
 
 impl Plan {

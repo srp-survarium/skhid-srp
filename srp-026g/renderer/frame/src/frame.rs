@@ -146,14 +146,14 @@ impl Frame {
         &self.instances
     }
 
-    /// The groups of which something may be in the picture, in the map's order, and their parts of
+    /// The groups of which something may be in the picture, in the map's order: their numbers there, and their parts of
     /// [`Self::instances`].
     pub fn draws<'map>(
         &self,
         map: &'map Map,
-    ) -> impl Iterator<Item = (&'map Group, Range<u32>)> + use<'_, 'map> {
+    ) -> impl Iterator<Item = (usize, &'map Group, Range<u32>)> + use<'_, 'map> {
         let groups = map.draws().groups();
-        (self.draws.iter()).map(|draw| (&groups[draw.group], draw.instances.clone()))
+        (self.draws.iter()).map(|draw| (draw.group, &groups[draw.group], draw.instances.clone()))
     }
 
     /// Of each placed model. Only the views that colour by it read them.

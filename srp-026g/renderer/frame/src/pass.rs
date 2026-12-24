@@ -58,15 +58,12 @@ impl Write {
     }
 }
 
-impl Pass {
-    /// The targets that its program reads, in the order of their bindings.
-    pub fn own(&self) -> Vec<Target> {
-        let own = self.reads.iter().filter_map(|read| match read {
-            Read::Own(target) => Some(*target),
-            Read::SameDepth => None,
-        });
-        own.collect()
-    }
+pub(crate) fn own(reads: &[Read]) -> Vec<Target> {
+    let own = reads.iter().filter_map(|read| match read {
+        Read::Own(target) => Some(*target),
+        Read::SameDepth => None,
+    });
+    own.collect()
 }
 
 /// All passes that there are so far, in no order that matters.
@@ -116,14 +113,12 @@ mod tests {
     use naga::valid::{Capabilities, ValidationFlags, Validator};
     use shaders::show;
 
-    use super::{PassId, passes};
+    use super::{PassId, own, passes};
 
     #[test]
     fn a_program_has_what_its_pass_reads_and_no_more() {
-        let reads = (passes().into_iter())
-            .find(|pass| pass.id == PassId::Show)
-            .expect("there is one")
-            .own();
+        let show = (passes().into_iter()).find(|pass| pass.id == PassId::Show);
+        let reads = own(&show.expect("there is one").reads);
         let source = show::source(&reads);
         let module =
             wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));

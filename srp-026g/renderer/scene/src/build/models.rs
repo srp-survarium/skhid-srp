@@ -168,7 +168,7 @@ impl Models {
         })?;
         Ok(Map {
             stills,
-            rules: self.models.map(|model| model.rule),
+            rules: self.models.map(|_, model| model.rule),
             lamps,
             stations,
             objects,

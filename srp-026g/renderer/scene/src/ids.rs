@@ -113,12 +113,23 @@ impl<I: Id, T> Column<I, T> {
         self.rows[id.row()] = row;
     }
 
-    /// Something else of the same things.
-    pub fn map<U>(&self, of: impl Fn(&T) -> U) -> Column<I, U> {
+    /// Something else of each of the same things.
+    pub fn map<U>(&self, mut of: impl FnMut(I, &T) -> U) -> Column<I, U> {
         Column {
-            rows: self.rows.iter().map(of).collect(),
+            rows: self.iter().map(|(id, row)| of(id, row)).collect(),
             by: PhantomData,
         }
+    }
+
+    /// [`Self::map`] to the first error.
+    pub fn try_map<U, E>(
+        &self,
+        mut of: impl FnMut(I, &T) -> Result<U, E>,
+    ) -> Result<Column<I, U>, E> {
+        Ok(Column {
+            rows: (self.iter().map(|(id, row)| of(id, row))).collect::<Result<_, E>>()?,
+            by: PhantomData,
+        })
     }
 
     pub fn rows(&self) -> &[T] {
