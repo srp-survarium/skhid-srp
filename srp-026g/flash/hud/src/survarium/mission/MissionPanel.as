@@ -5,6 +5,7 @@ package survarium.mission
    import flash.external.ExternalInterface;
    import flash.text.TextField;
    import flash.utils.getTimer;
+   import survarium.controls.Minimap;
    import survarium.data.LocalizationData;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
@@ -12,15 +13,24 @@ package survarium.mission
    // is none.
    public class MissionPanel extends Sprite
    {
+      // How long a warning of the mission's time stands.
+      private static const WARNING_MS:int = 8000;
+
       // The game's calls (a harness puts its own).
       public var call:Function = ExternalInterface.call;
 
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
       private var _clock:MissionClock;
+      private var _time:MissionTime = new MissionTime();
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      private var _prompt:MissionPrompt = MissionPrompt.NONE;
+      // The prompt's text as the hud has it, and what tells the hud of another.
+      private var _prompted:String = "";
+      private var _prompting:Function;
+      private var _tab:MissionTab;
       // The maps the goal's pin stands on.
       private var _maps:Array;
       // Tells the hud whether a talk is on the screen.
@@ -29,7 +39,8 @@ package survarium.mission
       private var _task:int = 0;
       private var _line:String = "";
 
-      public function MissionPanel(letters:TextField, clock:TextField, maps:Array, talking:Function)
+      public function MissionPanel(letters:TextField, clock:TextField, minimap:Minimap, list:SrvPlayerList,
+         talking:Function, prompting:Function)
       {
          mouseEnabled = mouseChildren = false;
          var look:MissionLetters = new MissionLetters(letters);
@@ -37,12 +48,20 @@ package survarium.mission
          _caption = new MissionCaption(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
-         _maps = maps;
+         _tab = new MissionTab(look,list);
+         _maps = [minimap,list.minimap];
          _talking = talking;
+         _prompting = prompting;
          addChild(_goal);
          addChild(_caption);
          addChild(_clock);
          addChild(_sheet);
+      }
+
+      // Its page of the Tab list, which the hud has under the list.
+      public function get tab() : MissionTab
+      {
+         return _tab;
       }
 
       // A line of the match server.
@@ -91,7 +110,7 @@ package survarium.mission
          tell("P " + talk + " " + row);
       }
 
-      // The player's keys in a talk: the wheel, 1 to 6, the use key.
+      // The player's keys in a talk: the wheel, 1 to 6.
       public function turnMark(steps:int) : void
       {
          if(_talk != null)
@@ -108,11 +127,38 @@ package survarium.mission
          }
       }
 
-      public function takeAnswer() : void
+      // The use key pressed: in a talk it takes the marked answer, else it begins the prompt's hold.
+      public function pressUse() : void
       {
          if(_talk != null)
          {
             _talk.take();
+         }
+         else
+         {
+            _prompt.hold(getTimer());
+            follow();
+         }
+      }
+
+      public function releaseUse() : void
+      {
+         _prompt.letGo();
+         follow();
+      }
+
+      public function get prompt() : MissionPrompt
+      {
+         return _prompt;
+      }
+
+      // Told again, it goes on as it stands.
+      public function setPrompt(prompt:MissionPrompt) : void
+      {
+         if(!prompt.equals(_prompt))
+         {
+            _prompt = prompt;
+            follow();
          }
       }
 
@@ -138,6 +184,7 @@ package survarium.mission
          }
          _task = task;
          _line = line;
+         _tab.goal = line;
          _goal.setGoal(line,getTimer());
          follow();
       }
@@ -151,6 +198,12 @@ package survarium.mission
       public function stopClock() : void
       {
          _clock.stop();
+      }
+
+      public function tellTime(seconds:int, runs:Boolean) : void
+      {
+         _time.tell(seconds * 1000,runs,getTimer());
+         follow();
       }
 
       public function hint(text:String, seconds:int) : void
@@ -170,12 +223,6 @@ package survarium.mission
          follow();
       }
 
-      public function set tabHeld(value:Boolean) : void
-      {
-         _goal.recalled = value;
-         follow();
-      }
-
       public function set chatOpen(value:Boolean) : void
       {
          _caption.overChat = value;
@@ -187,6 +234,7 @@ package survarium.mission
          _caption.place(screenWidth,screenHeight);
          _clock.place(screenWidth);
          _sheet.place(screenWidth,screenHeight);
+         _tab.place(screenWidth,screenHeight);
          if(_talk != null)
          {
             showTalk();
@@ -196,11 +244,12 @@ package survarium.mission
       // A new match.
       public function reset() : void
       {
-         _line = "";
-         _goal.recalled = false;
+         _tab.goal = _line = "";
          _goal.clear();
          _caption.clear();
          _clock.stop();
+         _time = new MissionTime();
+         _prompt = MissionPrompt.NONE;
          endTalk();
          pinOnMaps(MissionPin.NONE);
          follow();
@@ -218,7 +267,18 @@ package survarium.mission
       private function follow(event:Event = null) : void
       {
          var now:int = getTimer();
-         var running:Boolean = _goal.draw(now);
+         var warning:String = _time.warning(now);
+         if(warning.length > 0)
+         {
+            _goal.setHint(LocalizationData.getName(warning),WARNING_MS,now);
+         }
+         _tab.timeLeft = _time.left(now);
+         if(_prompt.text(now) != _prompted)
+         {
+            _prompted = _prompt.text(now);
+            _prompting();
+         }
+         var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
          running = _caption.draw(now) || running;
          running = _clock.draw(now) || running;
          if(running)

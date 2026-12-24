@@ -6,6 +6,7 @@ use crate::files::Filing;
 use crate::format::NoFormat;
 use crate::kdl::Slip;
 use crate::names::Naming;
+use crate::reach::Unreached;
 use crate::rules::Breach;
 use crate::unfit::Unfit;
 
@@ -27,6 +28,7 @@ pub(crate) enum What {
     Mismatch(Mismatch),
     Breach(Breach),
     Unfit(Unfit),
+    Unreached(Unreached),
 }
 
 impl Fault {
@@ -54,6 +56,7 @@ impl fmt::Display for What {
             What::Mismatch(mismatch) => mismatch.fmt(f),
             What::Breach(breach) => breach.fmt(f),
             What::Unfit(unfit) => unfit.fmt(f),
+            What::Unreached(unreached) => unreached.fmt(f),
         }
     }
 }
@@ -103,5 +106,11 @@ impl From<Breach> for What {
 impl From<Unfit> for What {
     fn from(unfit: Unfit) -> What {
         What::Unfit(unfit)
+    }
+}
+
+impl From<Unreached> for What {
+    fn from(unreached: Unreached) -> What {
+        What::Unreached(unreached)
     }
 }
