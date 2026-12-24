@@ -403,6 +403,9 @@ pub(crate) struct Body {
     /// Arms Race: whether it holds up the battery of the last rung, its own and never a lying one (`standin_race.rs`), as of the tick's
     /// start. None in a match of another rule.
     pub(crate) rung_battery: Option<bool>,
+    /// Artifact Hunt: it carries the artefact, which adds this to the sum of its speed factor and takes its sprint, and leaves it its
+    /// weapons (`standin_hunt.rs`), as of the tick's start.
+    pub(crate) artefact: Option<f32>,
     /// No shot before this tick: the weapon coming up after a drop
     /// ([`draw_ms`]).
     pub(crate) drawn_at: u32,
@@ -496,9 +499,22 @@ impl Body {
         self.carrying.is_some() || self.rung_battery == Some(true)
     }
 
+    /// Whether what it carries takes its sprint: a battery in its hands, or Artifact Hunt's artefact.
+    fn carries_a_load(&self) -> bool {
+        self.holds_battery() || self.artefact.is_some()
+    }
+
     /// The share of its speed a battery in its hands leaves it.
     fn carrier_factor(&self) -> f32 {
         if self.holds_battery() { 0.95 } else { 1.0 }
+    }
+
+    /// The speed factor its kit and what it carries leave it. A battery takes a share of it, the artefact is a term of its sum.
+    fn carried_level(&self) -> f32 {
+        match self.artefact {
+            Some(term) => (self.speed_level + term).max(0.0),
+            None => self.carrier_factor() * self.speed_level,
+        }
     }
 
     /// [legs] The legs' `leg_damage` wounds at `now` as the client counts them, by the bots' own port of the rule
@@ -634,6 +650,8 @@ pub(crate) struct Game {
     pub(crate) timed: Option<super::standin_timed::TimedRule>,
     /// Research: the game's rule ([`super::standin_research`]); its scores are [`Self::points`].
     pub(crate) research: Option<super::standin_research::ResearchRule>,
+    /// Artifact Hunt: the game's rule ([`super::standin_hunt`]); its rounds won are [`Self::points`].
+    pub(crate) hunt: Option<super::standin_hunt::HuntRule>,
     /// A match of lone players: its points and what wins it ([`super::standin_ffa`]). None: two teams.
     pub(crate) lone: Option<super::standin_ffa::LoneRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
@@ -1083,6 +1101,7 @@ impl Game {
             zone_armour: Vec::new(),
             carrying: None,
             rung_battery: None,
+            artefact: None,
             drawn_at: 0,
             moved: 0.0,
             air_until: 0,
@@ -1130,6 +1149,7 @@ impl Game {
             tickets: tickets.map(|t| [t, t]),
             timed,
             research: None,
+            hunt: None,
             lone,
             inputs: vec![VecDeque::new(); seats.len()],
             kits: vec![None; seats.len()],
@@ -1394,6 +1414,16 @@ impl Game {
         body.feet + Vec3::new(0.0, up, 0.0)
     }
 
+    /// An input a bot of `bots` made, to its body's queue, with what the shot it may be has in sight and in hand.
+    pub(crate) fn take_input(&mut self, bots: &Bots, made: &Made) {
+        let r = made.input.rotation;
+        let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
+        let bot = bots.bots[made.place].as_ref();
+        let target = bot.and_then(|bot| bot.reflex.target());
+        let gun = bot.map_or(Arms::fallback().primary.0, |bot| bot.reflex.held_gun());
+        self.inputs[made.place].push_back((made.time, made.input.actions, turn, target, gun));
+    }
+
     /// One tick: each weapon's kick moves on, each body takes its input
     /// (the world of the tick shows it, before the move; a downward turn
     /// is taken off the kick first), then moves; shots, uses, drops,
@@ -1404,6 +1434,7 @@ impl Game {
         self.put_in.clear();
         self.team_hit_shots.clear();
         self.catch_tick();
+        self.hunt_tick();
         self.race_kits();
         let n = self.bodies.len();
         let mut pressed = vec![0u32; n];
@@ -1455,6 +1486,9 @@ impl Game {
                 }
                 body.keys = keys;
                 body.target = target;
+                if body.alive && let Some(hunt) = self.hunt.as_mut() {
+                    hunt.given(place, keys, turn, tick);
+                }
                 // Arms Race: the gun its client put in its hands, whatever the bot takes it to hold; drawn when it is another.
                 let gun = match self.lone.as_mut().map(|lone| &mut lone.goal) {
                     Some(super::standin_ffa::Goal::Race(rule)) => {
@@ -1496,12 +1530,12 @@ impl Game {
                     let staggered = body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
                     // [2e] With the client's sprint gates, a busy weapon or the sights coming down take the sprint jump too.
                     let gated = self.sprint_gates && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
-                    body.jump_due = Some((tick, keys, body.yaw, body.step_m / TICK_S, !body.holds_battery() && !staggered && !gated));
+                    body.jump_due = Some((tick, keys, body.yaw, body.step_m / TICK_S, !body.carries_a_load() && !staggered && !gated));
                 } else if jump && body.alive && body.node.is_some() && body.flight.is_none() {
                     let staggered =
                         body.last_hit != 0 && tick < body.last_hit + STAND_IN_STAGGER_MS;
                     let gated = self.sprint_gates && (body.stock.busy() || (keys & key::AIM == 0 && tick < body.aim_out_until));
-                    let may_sprint = !body.holds_battery() && !staggered && !gated;
+                    let may_sprint = !body.carries_a_load() && !staggered && !gated;
                     let (clip, dir) = jump_of(keys, body.yaw, body.step_m / TICK_S, may_sprint);
                     let u = press_draw(tick, place);
                     let prepare = if std::ptr::eq(clip, &SPRINT_CLIP) {
@@ -1527,7 +1561,7 @@ impl Game {
                             body.feet,
                             keys,
                             body.step_m / TICK_S,
-                            body.carrier_factor() * body.speed_level,
+                            body.carried_level(),
                             may_sprint,
                         ),
                         kept_fall: false,
@@ -1549,7 +1583,7 @@ impl Game {
             // `player_logic_stand_jump_state::initialize` 0x337040 reads it at 0x33705A): the jump state is in force for the press
             // tick's own step (its sprint flag is down), so that step is not the one read. The census of 116 traced jumps
             // (`notes-jump-state.md` §8.3): that step gives the traced kind in 116 of 116, the press tick's own step in 114.
-            let level = body.carrier_factor() * body.speed_level;
+            let level = body.carried_level();
             if super::standin_jump::stand_in_client_body()
                 && self.world.grid.has_client_walker()
                 && let Some(client) = body.client.as_mut()
@@ -1632,8 +1666,8 @@ impl Game {
             }
             if !self.bodies[place].alive {
                 let respawn = self.respawn_ms_of_body(place) + self.placed_walk_ms(place);
-                // Lone players respawn together, after every body's move (`respawn_lone`).
-                if self.lone.is_none() && self.may_respawn(place) && tick >= self.bodies[place].dead_at + respawn {
+                // Lone players respawn together, after every body's move (`respawn_lone`); Artifact Hunt's before the step (`hunt_tick`).
+                if self.lone.is_none() && self.hunt.is_none() && self.may_respawn(place) && tick >= self.bodies[place].dead_at + respawn {
                     self.spawn(place);
                 }
                 continue;
@@ -1647,7 +1681,7 @@ impl Game {
                 }
             }
             standin_heal::advance(body, tick);
-            let mut level = body.carrier_factor() * body.speed_level;
+            let mut level = body.carried_level();
             if standin_stagger::model_on() {
                 // [A364 P11] The client takes the stagger off the factor (`F = 1 + S4 - stagger`), not as a share of it.
                 level = (level - body.stagger.share(tick)).max(0.0);
@@ -1683,7 +1717,7 @@ impl Game {
             let gate = body.leg_damage(tick).at(tick);
             let leg_affect = gate != super::super::legs::LegGate::Free;
             let moving = gate.keys(moving);
-            let mut keys = if body.holds_battery() || caught || leg_affect || !body.stamina.may_sprint() {
+            let mut keys = if body.carries_a_load() || caught || leg_affect || !body.stamina.may_sprint() {
                 moving & !key::SPRINT
             } else {
                 moving
@@ -1713,7 +1747,7 @@ impl Game {
                     || body.stagger.share(tick) > 1e-5
                     || (body.keys & key::AIM == 0 && tick < body.aim_out_until));
             let sprint_state = Kinematics::sprints(body.keys)
-                && !body.holds_battery()
+                && !body.carries_a_load()
                 && !caught
                 && !leg_affect
                 && body.stamina.may_sprint()
@@ -2078,7 +2112,7 @@ impl Game {
                         _ => None,
                     };
                 }
-                if body.carrying.is_some() {
+                if body.carrying.is_some() || body.artefact.is_some() {
                     self.carry_m += body.step_m;
                     self.carry_ticks += 1;
                 }
@@ -2097,6 +2131,7 @@ impl Game {
         self.strikes(tick);
         self.use_and_drop(&pressed);
         self.catch_keys(&pressed);
+        self.hunt_keys(&pressed);
         self.resupply(&pressed);
         if let Some((m, next)) = self.nudge
             && tick >= next
@@ -3627,12 +3662,15 @@ impl Game {
             .collect();
         let health = self.bodies.iter().map(|b| b.health).collect();
         // [Gap 13] The dead bodies that will respawn and when, as the client's respawn rule holds them.
-        let respawns = (0..self.bodies.len())
-            .filter(|&place| {
-                !self.bodies[place].alive && self.may_respawn(place)
-            })
-            .map(|place| (place, self.bodies[place].dead_at + self.respawn_ms_of_body(place) + self.placed_walk_ms(place)))
-            .collect();
+        let respawns = match &self.hunt {
+            Some(hunt) => hunt.waiting(),
+            None => (0..self.bodies.len())
+                .filter(|&place| {
+                    !self.bodies[place].alive && self.may_respawn(place)
+                })
+                .map(|place| (place, self.bodies[place].dead_at + self.respawn_ms_of_body(place) + self.placed_walk_ms(place)))
+                .collect(),
+        };
         let facts = WorldFacts {
             // [Gap 2] Who carries a battery, as each place's inventory says it (`m_carried_item`).
             holders: (0..self.bodies.len())
@@ -3647,11 +3685,15 @@ impl Game {
             kills: Some(self.deaths.places().iter().take(self.bodies.len()).copied().collect()),
             // The two teams' of the score display; a match of lone players has none.
             points: self.lone.is_none().then(|| self.tickets.unwrap_or(self.points)),
-            can_respawn: self.lone.is_none().then(|| self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
+            can_respawn: self.lone.is_none().then(|| match &self.hunt {
+                Some(hunt) => [hunt.deaths_respawn(); 2],
+                None => self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0]),
+            }),
             battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
             // Research: what the HUD shows of the rule's state, as the server makes it from a world's rule.
             research: self.research.as_ref().map(super::standin_research::ResearchRule::shown),
-            hunt: None,
+            // Artifact Hunt: the same of its rule.
+            hunt: self.hunt.as_ref().map(|hunt| hunt.shown(self.tick)),
             lone: self.lone.as_ref().and_then(super::standin_ffa::LoneRule::shown),
             batteries: self
                 .batteries

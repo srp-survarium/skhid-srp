@@ -55,7 +55,7 @@ fn position(at: Vec3) -> Position {
 /// The ground under `feet`, where an artefact let go of there comes to lie, as the game has it (exe patch 78's ray,
 /// `HuntWorld::ground_under`): the first of the walkers' level straight down from a little over them. A body at the edge of a platform
 /// hangs over it, and the artefact falls to the platform's foot.
-fn ground_under(grid: &WalkGrid, feet: Vec3) -> Vec3 {
+pub(super) fn ground_under(grid: &WalkGrid, feet: Vec3) -> Vec3 {
     const OVER_M: f32 = 0.23;
     let from = feet + Vec3::new(0.0, OVER_M, 0.0);
     let down = grid.walkers_level_along(from, Vec3::new(0.0, -1.0, 0.0), 200.0);
@@ -213,10 +213,10 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::sync::Arc;
 
-    use mapdata::{RayTree, Triangle, World};
+    use mapdata::{MapData, RayTree, Triangle, World};
 
     use super::super::super::body::tests::{floor, wall_x};
     use super::super::super::tactics::tests::{field_with_level, solo_points};
@@ -296,16 +296,16 @@ mod tests {
     /// fall to the platform's foot, one whose middle stands on it does not. What only bullets meet is no ground.
     #[test]
     fn it_falls_to_the_ground_under_its_carrier() {
-        let world = with_only_for_bullets(&floor(10.0, 5.0, 15.0, 10.0, 0.8), &floor(15.0, 5.0, 25.0, 10.0, 0.1));
+        let world = with_only_for_bullets(&floor(10.0, 5.0, 15.0, 10.0, 0.8), &floor(15.0, 5.0, 25.0, 10.0, 0.1), solo_points);
         let falls_to = |x: f32, y: f32| ground_under(&world.grid, Vec3::new(x, y, 7.0)).y;
         for (x, y, ground_m) in [(20.0, 0.0, 0.0), (20.0, 2.0, 0.0), (20.0, 9.0, 0.0), (14.9, 0.8, 0.8), (15.1, 0.8, 0.0)] {
             assert!((falls_to(x, y) - ground_m).abs() < 0.01, "from ({x}, {y}): {}", falls_to(x, y));
         }
     }
 
-    /// The field for lone players with `solids`, and with `bullets_only`, which only bullets meet: a bush, a net.
-    fn with_only_for_bullets(solids: &[Triangle], bullets_only: &[Triangle]) -> Arc<World> {
-        let World { map, grid, .. } = Arc::try_unwrap(field_with_level(solids, solo_points)).ok().expect("a new world");
+    /// The field with `solids` and its map changed by `edit`, and with `bullets_only`, which only bullets meet: a bush, a net.
+    pub(in super::super) fn with_only_for_bullets(solids: &[Triangle], bullets_only: &[Triangle], edit: impl FnOnce(&mut MapData)) -> Arc<World> {
+        let World { map, grid, .. } = Arc::try_unwrap(field_with_level(solids, edit)).ok().expect("a new world");
         Arc::new(World::assemble(map, grid, RayTree::build(&[solids, bullets_only].concat()).into()))
     }
 
@@ -372,7 +372,7 @@ mod tests {
     fn the_key_takes_it_through_a_bush_and_not_through_a_wall() {
         let between = wall_x(20.4, 5.0, 20.0);
         let taken_on = |world| catch(&after_his_use(&world)).carrier();
-        assert_eq!(taken_on(with_only_for_bullets(&[], &between)), Some(0));
-        assert_eq!(taken_on(with_only_for_bullets(&between, &[])), None);
+        assert_eq!(taken_on(with_only_for_bullets(&[], &between, solo_points)), Some(0));
+        assert_eq!(taken_on(with_only_for_bullets(&between, &[], solo_points)), None);
     }
 }

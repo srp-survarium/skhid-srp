@@ -8,6 +8,7 @@ use survarium::v026g::maps::{self, MapMode, RuleMode, Sides};
 
 use super::super::standin_catch::CatchRule;
 use super::super::standin_ffa::{Goal, LoneRule};
+use super::super::standin_hunt::{Begun, HuntRule};
 use super::super::standin_race::RaceRule;
 use crate::v026g::bots::objective::{Mode, ModeRules, Score};
 
@@ -57,6 +58,24 @@ pub(super) fn research_rule(map: &MapBench, size: RoomSize) -> Option<super::sup
 /// The units of the map's config of `mode` (none but in Research: `MapMode::research`).
 pub(super) fn research_units(level: u8, mode: RuleMode) -> Option<&'static research_rule::Params> {
     survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into()).and_then(|row| row.research)
+}
+
+/// Artifact Hunt by the game's rule (`standin_hunt.rs`): the points, the bases and the numbers of the map's config, the match begun as
+/// `SRP_BENCH_HUNT_START` says. The rule's draws go by the map, the size and the run's seed, as each live match's go by its id.
+fn hunt_rule(run: &Run, map: &MapBench, size: RoomSize, seats: &[Seat]) -> Option<HuntRule> {
+    let MapBench { level, mode, .. } = *map;
+    (mode == RuleMode::ArtefactHunt).then(|| {
+        let row = map_row(level, mode);
+        let numbers = row.artefact_hunt.zip(row.artefact_carrier_movement);
+        let (params, carrier_term) = numbers.expect("the config of the mode has its rule's numbers");
+        let begun = Begun::of(bench_settings());
+        eprintln!("  artifact hunt: {} points, {} rounds win; {begun:?}", params.spawner_count(), params.goal());
+        // The rule draws by a plain generator, which gives the points in turn to seeds in a row: the cell's bits are spread first.
+        let cell = u64::from(run.seed) << 32 | u64::from(level) << 8 | u64::from(size.number());
+        let seed = Rng::new(cell).next_u64() as u32;
+        let sides: Vec<_> = seats.iter().map(|seat| seat.side).collect();
+        HuntRule::new(params, carrier_term, &sides, seed, begun)
+    })
 }
 
 /// The rules the bots play by: a mode of two teams as the stock configs have it, with the tickets the match is played with, a lone
@@ -137,6 +156,10 @@ pub(super) fn stand_in_game(run: &Run, map: &MapBench, size: RoomSize, seated: &
         lone,
     );
     game.research = research_rule(map, size);
+    game.hunt = hunt_rule(run, map, size, seats);
+    if let Some(hunt) = &game.hunt {
+        game.points = hunt.score();
+    }
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
     if protection_on {
