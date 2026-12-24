@@ -788,11 +788,15 @@ def check_thrown(seed, group, original, built, program=None):
     return rows, lines
 
 
+#: a controller's m_islandTag1, which only Bullet's own tick wrote and read
+ISLAND = 0x14C
+
+
 def check_enemies(seed, group, original, built):
     cases, job = make(seed, group, ENEMIES)
     runner, lines, seen = native.Runner(), [], Counter()
     one, other = (runner.run(exe, job) for exe in (walk.reference(original), built))
-    skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.FOURTH}
+    skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.FOURTH or place == ISLAND}
     marked = walk.PLACES.index(0x204)
     for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other)):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (case.what, left_a, left_b)
