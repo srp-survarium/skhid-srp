@@ -1360,7 +1360,7 @@ impl Ctx<'_> {
             self.view.place(who).filter(|enemy| {
                 enemy.alive
                     && enemy.present
-                    && enemy.side != self.me.side
+                    && self.view.is_foe(self.me.side, enemy)
                     && !self.reloading(who, reload_ms)
             })
         };

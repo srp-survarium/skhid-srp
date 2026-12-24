@@ -495,7 +495,7 @@ pub(super) fn sense_looks(
         let Some(enemy) = view.place(who) else {
             continue;
         };
-        if enemy.side == me.side {
+        if !view.is_foe(me.side, enemy) {
             continue;
         }
         if !enemy.alive || !enemy.present {
@@ -555,7 +555,7 @@ pub(super) fn sense_looks(
         let Some(enemy) = view.place(sound.from) else {
             continue;
         };
-        if enemy.side == me.side {
+        if !view.is_foe(me.side, enemy) {
             continue;
         }
         let Carries { to_m: range, flat_m } = senses.hearing.sound(sound, enemy);
@@ -603,7 +603,7 @@ pub(super) fn sense_looks(
     for enemy in &view.places {
         if !enemy.alive
             || !enemy.present
-            || enemy.side == me.side
+            || !view.is_foe(me.side, enemy)
             || enemy.speed() <= tuning.step_speed
             || out.iter().any(|p| p.who == enemy.place)
         {
@@ -843,7 +843,7 @@ pub(super) fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_f
 mod tests {
     use super::*;
     use crate::v026g::bots::body::Carried;
-    use crate::v026g::bots::side::Side;
+    use crate::v026g::bots::side::{Relations, Side};
     use crate::v026g::bots::tuning::Tuning;
     use crate::v026g::bots::objective::{Mode, TeamMode};
     use crate::v026g::bots::view::Sound;
@@ -857,6 +857,7 @@ mod tests {
         PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: place == 0,
             present: true,
             alive: true,
@@ -926,6 +927,22 @@ mod tests {
         );
         assert!(percepts.iter().any(|p| p.who == 1 && p.source == Source::Seen));
         assert_eq!((none.left, none.starved(), none.exempt), (0, 0, 1));
+    }
+
+    /// A man of a party that this one leaves alone is no enemy to its senses, before its eyes and firing; of a party it fights he is.
+    #[test]
+    fn a_man_of_a_side_at_peace_is_not_sensed() {
+        let me = PlaceView { side: Side::party(1), ..place(0, 0, Vec3::ZERO, 0.0) };
+        let him = PlaceView { side: Side::party(5), ..place(1, 0, Vec3::new(0.0, 0.0, 30.0), 0.0) };
+        let shot = Sound { from: 1, kind: SoundKind::Shot, at: him.feet, time: 900, reach_m: None };
+        let sight = RayTree::build(&[]);
+        let sensed = |relations: Relations| {
+            let view = MatchView { relations, ..view(vec![me.clone(), him.clone()], vec![shot]) };
+            let look = LookFrom { me: &me, view: &view, sight: &sight, veil: Veil::Clear, tuning: &off().sense };
+            sense(&look, &off().cheats, 500, &[1], &mut RayBudget::new(10), &mut Rng::new(1)).len()
+        };
+        assert_eq!(sensed(Relations::at_peace_for_test(&[[1, 5]])), 0);
+        assert!(sensed(Relations::default()) > 0);
     }
 
     /// A man aims at a point when his view, up and down too, lies within the angle of the line from his eye to it.

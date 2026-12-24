@@ -1,13 +1,12 @@
 //! The missions a server has: a folder of compiled ones (`srp-missions check --out`), which `SRP_MISSIONS` names. A
-//! server without it, or with an empty one, has none and plays none. A map can have one mission.
+//! server without it, or with an empty one, has none and plays none. A map can have one mission, the one that a room
+//! which chooses the map gets.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
-#[cfg(test)]
-use mission::Humans;
 use mission::{Mission, Name, Unloadable};
 use mission_rule::Tables;
 use srp_validate::MAX_PLAYERS;
@@ -55,7 +54,7 @@ pub enum Refused {
         people: usize,
         bodies: usize,
     },
-    /// Nobody could choose between them.
+    /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
         missions: [Name; 2],
@@ -125,15 +124,10 @@ impl Missions {
         Ok(Missions { by_map })
     }
 
-    /// One mission on this map, for so many players and with these tables: for the tests of what a match does with it.
+    /// This mission alone, on this map, which its project need not be: for the tests of what a match does with it.
     #[cfg(test)]
-    pub(crate) fn one(map: MapId, humans: Humans, tables: Tables) -> Missions {
-        let mut mission = mission_content::kept_mission();
-        mission.head.humans = humans;
-        let on_map = OnMap {
-            mission: Arc::new(mission),
-            tables: Arc::new(tables),
-        };
+    pub(crate) fn one(map: MapId, mission: Mission) -> Missions {
+        let on_map = OnMap::of(mission).expect("a mission that a server takes");
         Missions {
             by_map: [(map, on_map)].into(),
         }

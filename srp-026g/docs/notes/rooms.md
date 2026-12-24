@@ -295,9 +295,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   equipment changes. If the
   match cannot start, the countdown restarts, full (a lone player's too), and the
   room keeps its votes. Every member is told why, once, with its next state (since 2026-12-23; the
-  codes 9 and 18 to 22, `lobby.md`): a maintenance near, as many matches with bots as the server
-  allows, the bots without that map, too few who can play (an owner alone whose kit can not), or no
-  match made at the match server. A private room's owner has it as the answer to its Start.
+  codes 9 and 18 to 23, `lobby.md`): a maintenance near, as many matches with bots as the server
+  allows, the bots without that map, too few who can play (an owner alone whose kit can not), more
+  than the map's mission takes, or no match made at the match server. A private room's owner has it as the answer to its Start.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new

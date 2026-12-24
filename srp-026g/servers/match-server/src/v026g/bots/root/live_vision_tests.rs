@@ -63,12 +63,7 @@ fn bots_stamina_propagates_low_stamina_to_human_tracker() {
         bots.fixed(1, alive_fix(1_000, Vec3::ZERO), Some(1.0));
         bots.tracker
             .input(1, 1_050, key::FORWARD | key::SPRINT, (0.0, 0.0), 0.0, &tuning.kin, None);
-        let clock = view::Clock {
-            clock: 2_550,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let clock = view::Clock::running(2_550, 600.0, 900.0);
         bots.tracker.view(&clock, &tuning.kin, None).place(1).unwrap().feet.z
     };
     let sprinting_z = run(false);

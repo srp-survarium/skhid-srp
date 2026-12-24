@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::cast::{Character, People};
 use crate::saved::{Loaded, read};
-use crate::{Alias, Mission, Name, NameKind, Text};
+use crate::{Alias, Company, Counted, Mission, Name, NameKind, Text};
 
 /// It has everything that a mission can have.
 const KEPT: &str = include_str!("../../../mission-content/src/compile/first.json");
@@ -49,6 +49,21 @@ fn every_name_that_asks_for_something_is_looked_up() {
     let of_the_game = ["clip", "lies", "map", "model", "sit_down"];
     assert_eq!(others, given.into_iter().chain(of_the_game).collect());
     assert!(missed > 100, "{missed}");
+}
+
+#[test]
+fn a_name_counts_a_fact_or_who_lives_of_a_group_or_a_side() {
+    let Loaded { mut mission } = read(KEPT).unwrap();
+    let group = Counted::Living(Company::Group(name("villagers")));
+    let side = Counted::Living(Company::Side(name("locals")));
+    assert_eq!(mission.counted(&name("bell_rung")), Some(Counted::Fact));
+    assert_eq!(mission.counted(&name("villagers")), Some(group.clone()));
+    assert_eq!(mission.counted(&name("locals")), Some(side));
+    assert_eq!(mission.counted(&name("bridge")), None);
+    mission.cast.sides.insert(name("villagers"));
+    assert_eq!(mission.counted(&name("villagers")), Some(group));
+    mission.head.facts[0].name = name("villagers");
+    assert_eq!(mission.counted(&name("villagers")), Some(Counted::Fact));
 }
 
 #[test]

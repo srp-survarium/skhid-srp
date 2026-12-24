@@ -1,0 +1,234 @@
+use std::time::Duration;
+
+use mission::story::Happening;
+use mission::{Name, Played, Seconds, Spot};
+
+use super::super::meadow::{self, Bell, Play, name};
+use super::{Around, Moment, Teller};
+
+pub struct Nobody;
+
+impl Around for Nobody {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        None
+    }
+
+    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        None
+    }
+}
+
+/// The one character has the body at place 7, as far as this from the player at place 3 and ten times as far from others.
+struct Baker {
+    metres: f64,
+}
+
+impl Around for Baker {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        Some(7)
+    }
+
+    fn distance(&self, player: usize, _: &Name) -> Option<f64> {
+        Some(if player == 3 {
+            self.metres
+        } else {
+            self.metres * 10.0
+        })
+    }
+}
+
+/// A story and what the players' panels are told of it.
+struct Show {
+    play: Play,
+    teller: Teller,
+    /// How many of the story's deeds the teller knows.
+    deeds: usize,
+    around: Box<dyn Around>,
+    /// Every line, behind the second at which it was told, and for whom if he is not the player at place 3.
+    lines: String,
+}
+
+impl Show {
+    fn of(play: Play) -> Show {
+        Show {
+            play,
+            teller: Teller::default(),
+            deeds: 0,
+            around: Box::new(Nobody),
+            lines: String::new(),
+        }
+    }
+
+    fn after(&mut self, does: impl FnOnce(&mut Play)) {
+        does(&mut self.play);
+        let deeds = &self.play.round.deeds;
+        let moment = moment(&self.play, &*self.around);
+        let told = self.teller.round(&deeds[self.deeds..], moment);
+        self.deeds = deeds.len();
+        self.keep(told);
+    }
+
+    fn wait_until(&mut self, second: u32) {
+        let now = self.play.run.state().time.as_secs();
+        for second in now + 1..=u64::from(second) {
+            self.after(|play| play.wait_until(u32::try_from(second).unwrap()));
+        }
+    }
+
+    fn hears(&mut self, from: usize, line: &str) {
+        let moment = moment(&self.play, &*self.around);
+        let told = self.teller.hears(from, line, moment);
+        self.keep(told);
+    }
+
+    fn keep(&mut self, told: Vec<super::Told>) {
+        let now = self.play.run.state().time.as_secs_f64();
+        for told in told {
+            let to = if told.to == 3 {
+                String::new()
+            } else {
+                format!("to {}: ", told.to)
+            };
+            self.lines += &format!("{now:5.1} {to}{}\n", told.line);
+        }
+    }
+
+    /// The lines since the last time this was asked.
+    fn lines(&mut self) -> String {
+        std::mem::take(&mut self.lines)
+    }
+}
+
+fn moment<'a>(play: &'a Play, around: &'a dyn Around) -> Moment<'a> {
+    Moment {
+        run: &play.run,
+        world: &play.world,
+        around,
+    }
+}
+
+/// A stage without a goal that says these steps when a player comes to the bank.
+fn says(steps: &str) -> Show {
+    let ring = format!(
+        "
+    on enter=bank {{
+        {steps}
+    }}
+    on enter=orchard {{
+        win
+    }}"
+    );
+    let mut show = Show::of(Play::of(&Bell {
+        stages: &[("ring", &ring)],
+        ..Bell::default()
+    }));
+    show.wait_until(1);
+    show.hears(3, "L en");
+    show.lines();
+    show
+}
+
+/// The kept lines have one of each kind that the server writes. The movie's own check reads them, too.
+#[test]
+fn a_whole_mission_is_shown() {
+    let mut show = Show::of(meadow::whole());
+    show.around = Box::new(Baker { metres: 30.0 });
+    show.wait_until(1);
+    show.hears(3, "L en");
+    show.wait_until(26);
+    show.after(|play| play.enter(30, "bank"));
+    show.around = Box::new(Baker { metres: 2.0 });
+    let chat = Played::Talk(name("chat"));
+    show.play.world.ended.push(chat.clone());
+    show.after(|play| play.happens(Duration::from_secs(41), Happening::Done(chat)));
+    let rings = Happening::Use {
+        spot: Spot::Point(name("bridge")),
+        hold: Some(Seconds(2.0)),
+    };
+    show.after(|play| play.happens(Duration::from_secs(50), rings));
+    assert_eq!(show.lines(), include_str!("tests/whole.txt"));
+}
+
+#[test]
+fn a_panel_is_told_nothing_before_it_has_said_its_language() {
+    let mut show = Show::of(meadow::whole());
+    for line in ["hello", "L", "L ", "L english", "L EN", "P 1 2"] {
+        show.hears(3, line);
+        show.wait_until(2);
+        assert_eq!(show.lines(), "", "{line}");
+    }
+    show.hears(3, "L uk");
+    assert!(show.lines().contains("Find the baker."));
+}
+
+#[test]
+fn a_game_that_comes_back_gets_the_goal_and_the_rest_of_what_is_being_said() {
+    let mut show = says(
+        "hint \"The bell hangs at the bridge.\"\n        say baker \"Come here, all of you, and mind the rope.\"",
+    );
+    show.after(|play| play.enter(2, "bank"));
+    let told = "  2.0 H 3|The bell hangs at the bridge.
+  2.0 S 4 loner r|Villager|Come here, all of you, and mind the rope.
+";
+    assert_eq!(show.lines(), told);
+    show.after(|play| play.round(Duration::from_millis(4500), Vec::new()));
+    show.hears(3, "L en");
+    let told = "  4.5 G 0 - -|
+  4.5 N 596 r|
+  4.5 S 2 loner r|Villager|Come here, all of you, and mind the rope.
+";
+    assert_eq!(show.lines(), told);
+    show.wait_until(6);
+    show.hears(3, "L en");
+    assert_eq!(show.lines(), "  6.0 G 0 - -|\n  6.0 N 594 r|\n");
+}
+
+#[test]
+fn each_player_hears_a_man_himself_or_by_radio() {
+    let mut show = says("say baker \"Mind the rope.\"");
+    show.around = Box::new(Baker { metres: 20.0 });
+    show.hears(4, "L uk");
+    show.lines();
+    show.after(|play| play.enter(2, "bank"));
+    let told = "  2.0 S 2 loner n|Villager|Mind the rope.
+  2.0 to 4: S 2 loner r|Villager|Mind the rope.
+";
+    assert_eq!(show.lines(), told);
+}
+
+#[test]
+fn a_voice_without_a_body_has_no_name() {
+    let mut show = says("say radio \"Go on.\"");
+    show.after(|play| play.enter(2, "bank"));
+    assert_eq!(show.lines(), "  2.0 S 2 - v||Go on.\n");
+}
+
+#[test]
+fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
+    let ring = "
+    goal find_baker marker=baker
+    on enter=bank again=0 {
+        add traces 1
+    }
+    on when=\"traces == 9\" {
+        win
+    }";
+    let mut show = Show::of(Play::of(&Bell {
+        head: "fact traces 0 min=0 max=9",
+        tasks: "objective find_baker order=1 {\n    goal \"Find him: one trace.|Find him: {now:traces} traces.\"\n}",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    }));
+    show.wait_until(1);
+    show.hears(3, "L en");
+    show.lines();
+    show.wait_until(2);
+    assert_eq!(show.lines(), "");
+    show.around = Box::new(Baker { metres: 2.0 });
+    show.wait_until(3);
+    show.after(|play| play.enter(4, "bank"));
+    let told = "  3.0 G 0 - @7|Find him: 0 traces.
+  4.0 G 0 - @7|Find him: one trace.
+";
+    assert_eq!(show.lines(), told);
+}

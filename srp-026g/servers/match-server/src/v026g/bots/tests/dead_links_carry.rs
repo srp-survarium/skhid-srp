@@ -14,6 +14,7 @@
 
 use super::dead_links::{DeadLinks, FailedKind, FailedLink};
 use super::*;
+use survarium::v026g::maps::Sides;
 
 /// A link of the live log: its kind, take-off and landing as printed (0.1 m), and the players that failed it.
 type Logged = (FailedKind, [f32; 3], [f32; 3], [usize; 2]);

@@ -20,7 +20,13 @@ impl Bots {
     /// ([`Self::tactics_ready`]). Returns a line for the log.
     #[cfg(test)]
     pub(crate) fn map_ready(&mut self, world: Arc<World>) -> String {
-        let line = self.tactics_ready(self.base_on(world));
+        self.map_ready_on(self.base_on(world))
+    }
+
+    /// [`Self::map_ready`] with the base built ([`Self::base_on`] of a match with the same marking): many matches on one map share it.
+    #[cfg(test)]
+    pub(crate) fn map_ready_on(&mut self, base: Arc<TacticsBase>) -> String {
+        let line = self.tactics_ready(base);
         // [sliced load] Made at once, as the map's load was: the bots have their map now.
         let parts = self.finish_load_now();
         format!("{line}{parts}")
@@ -34,10 +40,10 @@ impl Bots {
 
     /// [`Self::map_ready`] with the base built ([`TacticsBase::build`] with
     /// this match's `tuning.hazard.margin_m`): the match's tactics on it, by
-    /// its mode's sides; the routes, the anomalies' clocks and the
+    /// its shape; the routes, the anomalies' clocks and the
     /// containers, a few ms.
     pub(crate) fn tactics_ready(&mut self, base: Arc<TacticsBase>) -> String {
-        let mut tactics = Tactics::of(base, self.rules.mode().sides());
+        let mut tactics = Tactics::of(base, self.sides.shape());
         tactics.spawns.keep_clear(self.sides.match_wide().traps.lone_clear_m);
         std::mem::take(&mut self.layers).attach(&mut tactics);
         self.tracker.set_walker_walls(tactics.walker_walls());

@@ -46,10 +46,11 @@ package survarium.constants
       // are greyed by the same rule (LocalPlayerProfile.squadSoldier).
       public static const SQUAD_LEADER:int = 17;
       
-      // Why a room's match did not start (18, 19, 21, 22), or no room with
-      // bots is made (20); 18, 20 and 22 come with numbers (`X;<a>;<b>`):
-      // the matches with bots that run and the most, the seconds left, the
-      // members who can play and those the match takes.
+      // Why a room's match did not start (18, 19, 21 to 23), or no room with
+      // bots is made (20); 18, 20, 22 and 23 come with numbers
+      // (`X;<a>;<b>`): the matches with bots that run and the most, the
+      // seconds left, the members who can play and the fewest that the match
+      // needs or the most that its mission takes.
       public static const BOTS_AT_LIMIT:int = 18;
       
       public static const BOTS_NOT_READY:int = 19;
@@ -59,6 +60,8 @@ package survarium.constants
       public static const NOT_MADE:int = 21;
       
       public static const TOO_FEW:int = 22;
+      
+      public static const TOO_MANY_FOR_MISSION:int = 23;
       
       public function RoomCode()
       {

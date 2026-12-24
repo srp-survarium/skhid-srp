@@ -44,6 +44,8 @@ pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
         Body::Timeline(_) => {}
         // Played, not logged here: the match's weapon desk (`game::desk`).
         Body::Desk(_) => {}
+        // Heard by the mission: `game::panel`.
+        Body::Panel(_) => {}
     }
 }
 

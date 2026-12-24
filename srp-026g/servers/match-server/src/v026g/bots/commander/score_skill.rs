@@ -10,14 +10,14 @@ impl CommanderPass<'_> {
     /// take.
     pub(super) fn stage_score_skill(&mut self) {
         let Self { side, slot, now, view, tuning, rules, .. } = *self;
-        let (ModeRules::Teams { mode, score, .. }, Some(points)) = (rules, view.standing.points(side)) else {
+        let (ModeRules::Teams { mode, score, .. }, Some(points), Some(end)) = (rules, view.standing.points(side), view.time.end) else {
             return;
         };
         // A team with no bot has nobody to give it to.
         if self.bots.iter().next().is_none() {
             return;
         }
-        let score = ScoreNow { mode, score, points, time_left_s: view.time_left_s, total_s: view.total_s };
+        let score = ScoreNow { mode, score, points, played_s: view.time.played_s, end };
         let crew = self.sides.crew_of_mut(slot);
         let Some(Look { before, after, share, left_min }) = crew.by_score.look(now, &score, &tuning.skill) else {
             return;

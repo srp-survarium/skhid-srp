@@ -142,7 +142,7 @@ pub(super) fn presence(lanes: &HumanLanes, at: Vec3, now: u32) -> f32 {
 /// `TeamKnowledge::learn_humans_as` takes for the humans: its bots' own senses only (no callout), within a lane cell of error, the
 /// latest place of each enemy at each poll, at most one a second into his lane (`HumanLanes::knew`).
 pub(crate) fn learn_enemy_lanes<'a>(lanes: &mut HumanLanes, side: Side, view: &super::super::view::MatchView, tracks: impl Iterator<Item = &'a Track>) {
-    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| p.side != side);
+    let enemy = |who: super::super::view::Place| view.place(who).is_some_and(|p| view.is_foe(side, p));
     let mut latest: Vec<(super::super::view::Place, Vec3, u32, f32)> = Vec::new();
     for t in tracks {
         if !t.source.own() || t.error_m > LANE_CELL_M || !enemy(t.who) {
