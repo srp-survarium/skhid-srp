@@ -6,7 +6,7 @@ use crate::shown_text::Garbled;
 
 /// A line that the closed lists do not allow as it stands.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Misuse {
+pub(crate) enum Misuse {
     /// The lists have no such line in this block.
     NotHere { word: String, block: &'static str },
     /// A line without which its block is not whole.
@@ -38,7 +38,7 @@ pub enum Misuse {
 
 /// How a line differs from its form.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Unlike {
+pub(crate) enum Unlike {
     TooFew,
     TooMany,
     NoSuchKey(String),
@@ -51,7 +51,7 @@ pub enum Unlike {
 
 /// What a value is not, with the value as it is written.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Not {
+pub(crate) enum Not {
     AName(String),
     AWholeNumber(String),
     ANumber(String),
