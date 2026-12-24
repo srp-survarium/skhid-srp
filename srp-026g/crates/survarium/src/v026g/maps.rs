@@ -2069,6 +2069,8 @@ mod tests {
         assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_mission", &[93, 91, 94][..]));
         assert_eq!((map.mode.sides(), map.mode.notice()), (Sides::Teams, None));
         assert_eq!(map.mode.lobby_number(), srp_validate::mode::MISSION);
+        // An hour, begun by the first who enters: most of its places are the server's bodies.
+        assert_eq!((map.match_time, map.wait_player_percent), (3600, 0.0));
         assert!(MatchMap::of(map.id).is_some());
         assert_eq!(playable_in(GameMode::Mission).count(), 0);
         assert!(all().iter().filter(|other| other.id != map.id).all(|other| other.is_offered() == other.is_playable()));
