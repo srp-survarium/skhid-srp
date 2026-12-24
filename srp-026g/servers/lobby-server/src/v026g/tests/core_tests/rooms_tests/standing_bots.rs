@@ -29,11 +29,12 @@ fn release_data_has_four_complete_ballots() {
     // Free for All's fourteen among them, which its versions share, and Artifact Hunt's eight.
     assert_eq!(projects.len(), 74);
     let dir = std::env::temp_dir().join(format!("srp-bot-ballots-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for project in projects {
-        std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
-    }
-    let all = pvb::bot_maps(pvb::offered_maps(), &dir);
+    // The maps for bots when the match server has the files of every project but `lacking`.
+    let without = |lacking: Option<&str>| {
+        let there = projects.iter().copied().filter(|&project| Some(project) != lacking);
+        pvb::Config::default().with_built(pvb::BuiltMaps::made_up(&dir, there)).bot_maps
+    };
+    let all = without(None);
     // 221 of two teams, 8 of them Artifact Hunt's; 30 free-for-alls, and as many maps of Catch the Battery and of Arms Race
     // but Close Combat's.
     assert_eq!(all.len(), 221 + 30 + 2 * 29);
@@ -57,14 +58,11 @@ fn release_data_has_four_complete_ballots() {
         (2, maps::weather::DAY, maps::GameMode::ArtefactHunt, 1),
     ] {
         let source = maps::find(level, weather, mode).unwrap().project;
-        let file = dir.join(mapdata::format::file_name(source));
-        std::fs::remove_file(&file).unwrap();
-        let remaining = pvb::bot_maps(pvb::offered_maps(), &dir);
+        let remaining = without(Some(source));
         assert_eq!(remaining.len(), all.len() - lost);
         for map in pvb::offered_maps() {
             assert_eq!(remaining.contains(&map.id), pvb::bot_project(map) != source);
         }
-        std::fs::write(file, b"").unwrap();
     }
     std::fs::remove_dir_all(&dir).unwrap();
     world.core.settings.pvb.bot_maps = all;
