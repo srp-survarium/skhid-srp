@@ -54,10 +54,6 @@ site = "mech.shot_cost"
 handler = "on_shot_cost"
 
 [[hook]]
-site = "mech.bullet_init"
-handler = "on_bullet_init"
-
-[[hook]]
 site = "mech.pierce_clamp"
 handler = "on_pierce_clamp"
 

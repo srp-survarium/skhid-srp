@@ -50,10 +50,19 @@ survarium::bullet	quiet	0x80	u8	set: no hit sound (process_front_face_piercing 0
 survarium::bullet	segment	0x84	u32	its segments past the first (pierces and ricochets; change_trajectory 0x32EE20)
 survarium::bullet_owner	place	0x4	u8	the shooter's place (add_shootmark's table index, 0x32E562)
 survarium::ammo_data	mass	0x14	f32	the ammo config's data.mass (ammo_data::load 0x33251F)
+survarium::ammo_data	falls_from	0x18	f32	the distance its damage begins to fall at, m, times its gun's (compute_damage_speed 0x32C5FC)
+survarium::ammo_data	falls_to	0x1C	f32	the distance its damage is least from (0x32C648)
+survarium::ammo_data	pierce	0x24	f32	its piercing, times its gun's (0x32BB6F)
+survarium::ammo_data	drag	0x28	f32	its air resistance (0x32BB05)
+survarium::ammo_data	material	0x46	u16	its material's id (0x32BB80)
 survarium::bullet_manager	engine	0x90	ptr<survarium::bullet_manager_engine>	the game world's interface (the world's +0ECh; its slot +24h get_player, bullet::bullet 0x32BD3E); 0: no effects (play_particle 0x3223EB)
 survarium::bullet_manager	materials	0x94	ptr<survarium::game_material_manager>	the game material manager (check_collision 0x32D845)
 survarium::game_material	id	0x64	u16	its id (the material pair's index, 0x306D50)
 survarium::game_material_manager	default_id	0x1030C	u16	the default material's id, 11 (the constructor 0x306BBF; the manager is 10310h bytes, 0x2CD1F2): material_pair's master and second for an id whose slot is empty. The manager's tables: +108h 128 material slots by id (0x200 bytes zeroed at 0x306BC6; find by name 0x306E00 walks 128), +308h 128 x 128 pair slots, [master x 128 + second] (0x10000 bytes, 0x306BD8), +10308h the default material
+survarium::game_material_manager	materials	0x108	obj<survarium::game_material_slot>	its materials by id (0x32BB97)
+survarium::game_material_manager	default_material	0x10308	ptr<survarium::game_material>	what an id of 0FFFFh or without a material is (0x32BBA2)
+survarium::game_material_slot	material	0x0	ptr<survarium::game_material>	the material of an id, 0 for none
+survarium::game_material_slot	size	0x4	size	a pointer
 survarium::game_material	master	0x66	u16	its pair master's id, 0FFFFh itself (material_pair 0x306D5F)
 survarium::material_pair	sound	0x18	u32	its sound's resource slot (process_front_face_piercing 0x32E6BA)
 survarium::material_pair	particles	0x24	ptr<survarium::particle_slot>	its particles' slots, begin (0x32E6E9)
@@ -248,6 +257,7 @@ survarium::artefact	id	0x27E	u8	anomaly registry ID serialized by inventory; 255
 survarium::artefact	state	0x280	u32	native artefact state; 3 passive, 4 active
 survarium::image	weapon_vtable	0xA04174	u32	client weapon active interface; constructor 0x243640
 survarium::image	weapon_core_vtable	0xA11094	u32	weapon_core active interface; constructor 0x2DF116
+survarium::image	bullet_vtable	0xA19160	u32	a bullet's (the constructors 0x32BA79, 0x32BBDF)
 survarium::player	world_core	0x120	ptr<survarium::core_world>	world core, generate_killed_event 0x2DA170
 survarium::player	time	0x324	u32	simulation milliseconds, tick 0x2DAA7F
 survarium::player	actions	0x330	u32	current input action mask, set_input 0x2D876C
@@ -1718,7 +1728,12 @@ survarium::image	carry_state_name	0xAE1E50	u32	the carry state's type descriptor
 survarium::image	fsm_function_predicate	0xA13CAC	u32	the functor vtable of a plain bool(*)() predicate: manager 0x303420, invoker 0x303450 (initialize_logic 0x301A7A, tagged | 1)
 survarium::player	bullet_owner	0x110	obj<survarium::bullet_owner>	its bullets' owner interface: emit_bullet's sixth argument (the gun-stock hit 0x33AB8C, weapon_core::set_user 0x2E299D)
 survarium::player	bullet_subject	0x118	u32	its second interface a bullet keeps: emit_bullet's seventh argument (0x33AB7E, weapon_core::set_user 0x2E29B1); taken by its address
+survarium::player	collision_owner	0x118	obj<survarium::collision_owner>	itself as what a hit is of: bullet_subject's place (0x32BD89)
 survarium::weapon	melee_data	0x53C	u32	the gun-stock hit's bullet data (melee/data: blunt, combat_log_icon 48): emit_bullet's data (0x33ABC4), a kill's melee test [bullet+40h] == it (0x2DA2CD); taken by its address
+survarium::weapon	blow	0x53C	obj<survarium::ammo_data>	melee_data as the round of a blow with it, which its other numbers do not change (0x32BB53)
+survarium::weapon	bullet_pierce	0x520	f32	what its rounds' piercing is multiplied by (0x32BB67)
+survarium::weapon	falls_from	0x52C	f32	max_damage_distance: what the round's is multiplied by (0x32C5F4)
+survarium::weapon	falls_to	0x530	f32	min_damage_distance (0x32C640)
 survarium::weapon	melee_distance	0x578	f32	melee/data/distance (1.7 m): the gun-stock bullet's speed, the eye's forward times it (0x33AB9B)
 survarium::victory_item_core	user_animations	0x1AC	ptr<survarium::user_animations>	its carrier's clip set (gameplay/victory_items/default.user_animations), ticked with it (victory_item_core::tick 0x301250); +20h its posture now (selected_animations 0x3012C1)
 survarium::weapon	user	0x8	ptr<survarium::player>	its user (weapon_core::set_user 0x2E2996); 0 once deactivated (0x2E2EE0), as a gun is while its player carries a battery; the bullet's constructor reads it through the gun's vtable +7Ch (0x2E43A0) and melee damage (0x2E1CFD)
@@ -3247,6 +3262,30 @@ survarium::bullet	position	0x10	f32	m_current_position, a float3 (ctor 0x32BA80,
 survarium::bullet	damage	0x70	f32	m_damage, written in ctor 0x32BB3D and serialized +48
 survarium::bullet	pierce	0x74	f32	m_pierce, written in ctor 0x32BB7B and serialized +52
 survarium::bullet	tracer_id	0x8A	u16	m_tracer_id, 0xFFFF for none (add_tracer 0x25B71F, update_tracer 0x25B7ED)
+survarium::bullet	vtable	0x0	u32	its table (the constructors 0x32BA79, 0x32BBDF)
+survarium::bullet	start	0x28	f32	m_start_position, a float3: where its stretch began (change_trajectory 0x32EE2A)
+survarium::bullet	start_velocity	0x34	f32	m_start_velocity, a float3; zeros end it (tick 0x32C1F7, find_and_free_first_stopped_bullet 0x322F50)
+survarium::bullet	ignored	0x50	ptr<survarium::collision_owner>	m_ignorable_object: whom it does not hit, its shooter's player (0x32BAC8, 0x32BD92)
+survarium::bullet	dealt	0x54	f32	m_max_damage_dealt (0x32BAD4)
+survarium::bullet	stance	0x58	u32	m_initiator_stance: how its shooter stood (0x32BAED); a world keeps its low byte, signed
+survarium::bullet	life	0x64	f32	m_life_time: how far along its stretch it is, s (update_bullet_position 0x32F008)
+survarium::bullet	flown	0x68	f32	m_flown_distance, m (0x32EF58)
+survarium::bullet	drag	0x6C	f32	its round's air resistance, copied (0x32BB0F)
+survarium::bullet	most_speed	0x78	f32	m_max_damage_speed: over it its damage is whole (compute_damage_speed 0x32C843)
+survarium::bullet	least_speed	0x7C	f32	m_min_damage_speed: under it its damage is the least (0x32C948)
+survarium::make_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at the constructor 0x32BA60: its memory (0x32BA6B)
+survarium::make_bullet_arguments	id	0x8	u32	its id (0x32BA60)
+survarium::make_bullet_arguments	manager	0xC	ptr<survarium::bullet_manager>	its manager (0x32BABC)
+survarium::make_bullet_arguments	now	0x10	u32	the time of the shot, ms (0x32BAE2)
+survarium::make_bullet_arguments	ammo	0x14	ptr<survarium::ammo_data>	its round (0x32BA66)
+survarium::make_bullet_arguments	shooter	0x18	ptr<survarium::bullet_owner>	who fired (0x32BA72)
+survarium::make_bullet_arguments	ignored	0x1C	ptr<survarium::collision_owner>	whom it does not hit (0x32BAB0)
+survarium::make_bullet_arguments	quiet	0x20	u8	whether its hits are silent (0x32BAE9)
+survarium::load_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at the loading constructor 0x32BBC0: its memory (0x32BBCA)
+survarium::load_bullet_arguments	gravity	0x8	ptr<f32>	the manager's gravity, a float3 (0x32BE68)
+survarium::load_bullet_arguments	reader	0xC	ptr<vostok::buffer_reader>	the world's reader (0x32BBC5)
+survarium::save_bullet_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at bullet::serialize 0x32BEC0: the world's writer (0x32BEC1)
+vostok::math::float3	numbers	0x0	f32	its x, y and z
 survarium::bullet_manager	bullets_begin	0x8	ptr<survarium::bullet_slot>	m_bullets.begin vector pointer (serialize 0x321BF6, tick 0x3226F7)
 survarium::bullet_manager	bullets_end	0xC	ptr<survarium::bullet_slot>	m_bullets.end vector pointer
 survarium::bullet_manager	current_time	0x84	u32	m_current_time_in_ms (serialize 0x321B90, tick 0x322739)

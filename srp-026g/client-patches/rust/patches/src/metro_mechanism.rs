@@ -97,11 +97,6 @@ pub fn on_shot_cost(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_bullet_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_bullet_init(ctx);
-    Flow::Continue
-}
-
 pub fn on_pierce_clamp(ctx: &mut Context<'_>) -> Flow<NoExit> {
     mechanism::on_pierce_clamp(ctx);
     Flow::Continue

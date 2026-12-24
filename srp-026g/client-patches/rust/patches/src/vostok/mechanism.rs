@@ -628,26 +628,18 @@ pub fn on_shot_cost(ctx: &Context<'_>) {
     });
 }
 
-pub fn on_bullet_init(ctx: &Context<'_>) {
-    // SAFETY: `mech.bullet_init` ESI is live bullet right after storing m_damage & m_pierce.
-    unsafe {
-        let Some(bullet) = raw::site::mech_bullet_init::bullet(ctx) else { return };
-        let Some(item) = bullet.weapon_item() else { return };
-        let weapon_addr = item.address().wrapping_sub(0x10);
-        let Some(snap) = snapshot(ctx.thread(), weapon_addr) else { return };
-        let scale = ballistic_scale(snap.spec.kind, snap.state.pressure);
-        if (scale - 1.0).abs() < 1e-4 {
-            return;
-        }
-        let dmg = read(bullet.damage()) * scale;
-        let prc = read(bullet.pierce()) * scale;
-        if dmg.is_finite() && dmg >= 0.0 {
-            *bullet.damage() = dmg;
-        }
-        if prc.is_finite() && prc >= 0.0 {
-            *bullet.pierce() = prc;
-        }
+/// The damage and the piercing of a shot of `gun`, by its pressure.
+pub(super) fn shot_by(thread: &Thread, gun: raw::Weapon, damage: f32, pierce: f32) -> (f32, f32) {
+    let Some(snap) = snapshot(thread, gun.address()) else { return (damage, pierce) };
+    let scale = ballistic_scale(snap.spec.kind, snap.state.pressure);
+    if (scale - 1.0).abs() < 1e-4 {
+        return (damage, pierce);
     }
+    let scaled = |value: f32| {
+        let by = value * scale;
+        if by.is_finite() && by >= 0.0 { by } else { value }
+    };
+    (scaled(damage), scaled(pierce))
 }
 
 pub fn on_pierce_clamp(ctx: &mut Context<'_>) {

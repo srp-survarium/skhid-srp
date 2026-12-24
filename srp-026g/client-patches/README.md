@@ -4910,9 +4910,8 @@ loaded stack by the game's bags rule, for free.
 
 **The bullets.** A bullet record names its weapon by the shooter's slot and
 the ammo's ordinal; after a swap the slot holds another gun. Its quiet byte
-(+80h) is always written and read (`bullet.save_quiet` 0x32C148,
-`bullet.load_quiet` 0x32BE12), and an ordinal past the loading gun's ammo is
-its none (`bullet.load_ordinal` 0x32BDBA).
+(+80h) is always written and read, and an ordinal past the loading gun's ammo
+is its none (both by patch 495, which makes and saves a bullet).
 
 **The local client** (nothing a match computes). At `carry.weapon`
 (0x2477C8) the gun of an open drop is kept by place (its transform and the

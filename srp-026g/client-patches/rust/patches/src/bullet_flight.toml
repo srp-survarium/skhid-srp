@@ -1,0 +1,18 @@
+# Patch 495: a bullet is Rust (bullet_flight.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "bullet_flight"
+patch = 495
+
+[[hook]]
+site = "bullet.make"
+handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "bullet.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "bullet.load"
+handler = "on_load"
+replaces = true

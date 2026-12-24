@@ -2,11 +2,14 @@
 //! and the world. Every game of a match computes the same, to the bit. Nothing here knows the game's memory: the client's
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
+//! - [`bullet`]: its path through the air, and what is left of it on the way;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
+#![feature(core_float_math)]
 
+pub mod bullet;
 pub mod modifiers;
 pub mod stamina;

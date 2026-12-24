@@ -1334,7 +1334,7 @@ va	name	source	ret_cleanup	result
 0x002e4010	survarium::weapon_core::reload_to_idle_pred	manual	0	AL 1 when the reload state ended, or the selector state is 4, or the user is not alive
 0x002e4280	survarium::weapon_core::time_calculator_id	manual	4	
 0x002e4300	survarium::weapon_core::time_calculator	manual	8	
-0x002e43a0	survarium::weapon_core::player_stance	manual	0	
+0x002e43a0	survarium::weapon_core::player_stance	manual	0	EAX: how its user stands (0..7: twice their posture's number, one more while the gun is aimed; 0 for a dead one): a bullet's m_initiator_stance
 0x002e4850	boost::random::normal_distribution<float>::operator()<boost::random::minstd_rand>	manual	0	XMM0: mean + sigma x Box-Muller sample; EDI = {mean +0, sigma +4, r1 +8, r2 +0Ch, rho +10h, cached +14h}, EAX = the generator; rho = sqrt(-2 ln(1 - r2)), cos/sin of 2 pi r1 by the cached flag
 0x002e49f0	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>	manual	0	XMM0: uniform in [a, b) (stack+4, stack+8), rejection on b; ESI = minstd_rand state (x 48271 mod 2^31 - 1)
 0x002e4d80	survarium::damage_model::damage_model	manual	0	

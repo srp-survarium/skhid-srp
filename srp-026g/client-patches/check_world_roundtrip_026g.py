@@ -194,11 +194,10 @@ OWN_CHECKS = {
     (0x321C3B, 5): "bullet_history.saved: patch 75's lamp words after the bullets' history (the bullets section, "
                    "no decoder); check_lamps_026g.py (a rollback's and a late joiner's load: the lamps the words say)",
     (0x321D01, 7): "bullet_history.loaded: as bullet_history.saved",
-    (0x32C148, 7): "bullet.save_quiet: the quiet byte always written (the bullets section, no decoder); "
-                   "check_weapon_pickup_026g.py `bullet_record` (written and read in step)",
-    (0x32BE12, 7): "bullet.load_quiet: the quiet byte always read, as bullet.save_quiet",
-    (0x32BDBA, 5): "bullet.load_ordinal: an ordinal past the loading gun's ammo is none (the same in a world whose "
-                   "guns match); check_weapon_pickup_026g.py `bullet_record`",
+    (0x32BEC0, 5): "bullet.save (patch 495): the bullet's record is Rust's, its quiet byte always written (the bullets "
+                   "section, no decoder); check_bullet_flight_026g.py (its bytes, and the bullet made of them)",
+    (0x32BBC0, 5): "bullet.load: as bullet.save; an ordinal past the loading gun's ammo is none (the same in a world whose "
+                   "guns match)",
     (0x321CA0, 6): "bullets.load_record: a record whose shooter has no gun in its slot passed over, no bullet made "
                    "(none in a world whose guns match); check_weapon_pickup_026g.py `bullet_record`",
     (0x334F66, 10): "battery.save: patch 92's life after each battery's record (the statistics, modes 2 and 3; "

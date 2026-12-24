@@ -100,6 +100,8 @@ vtable	slot	va	class	base	basis
 0x00a10b24	0x04	0x00300040	survarium::base_player	vostok::collision::game_object	observed: RTTI (the locator at -4 names survarium::base_player, the vostok::collision::game_object at +118h); cast_to_collision_geometry (0.10b collision::game_object slot 1)
 0x00a10b70	0x04	0x00300040	vostok::collision::game_object	vostok::collision::game_object	observed: RTTI (the locator at -4 names vostok::collision::game_object); cast_to_collision_geometry (0.10b collision::game_object slot 1)
 0x00a11094	0x2c	0x002e0ba0	survarium::weapon_core	survarium::weapon_core	observed: update_logic (the selector's tick), called through the hands' object only at 0x2D768A and 0x2D772D
+0x00a11094	0x7c	0x002e43a0	survarium::weapon_core	survarium::weapon_core	observed: player_stance: how its user stands (the bullet's constructor 0x32BADB)
+0x00a04174	0x7c	0x002e43a0	survarium::weapon	survarium::weapon_core	observed: player_stance, not overridden
 0x00a12d24	0x20	0x00300040	survarium::players_checker	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::players_checker); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a1327c	0x20	0x00246380	survarium::resupply_zone_core	survarium::collision_geometry_subscriber	observed: RTTI (the locator at -4 names survarium::resupply_zone_core); cast_to_usable (detect_usable_object 0x2D85B3 by the thunk 0x2DD730)
 0x00a1327c	0x30	0x002f8080	survarium::resupply_zone_core	survarium::usable_object	observed: RTTI (the locator at -4 names survarium::resupply_zone_core); can_use (detect_usable_object 0x2D85CE)

@@ -806,9 +806,8 @@ cooked gun).
   than one pellet (0x32C148) and read only for the loading gun's such ammo
   (0x32BE15): a rifle's bullets in flight across a swap to a shotgun
   (+44h = 10) were read one byte out of step, then a slot of 0 (a helmet)
-  and an ordinal of 16 into a null table. Now (`bullet.save_quiet`,
-  `bullet.load_quiet`) the byte is always written and read, and
-  (`bullet.load_ordinal`) an ordinal at or past the loading gun's ammo
+  and an ordinal of 16 into a null table. Now (patch 495, `bullet_flight`)
+  the byte is always written and read, and an ordinal at or past the loading gun's ammo
   count is that count, its own none (+53Ch). A record is one byte longer
   for a one-pellet ammo; the server keeps the bullets' section opaque.
 - **A record whose slot is empty** (the 0x2E2753 crash, rev62,

@@ -4245,10 +4245,9 @@ addresses it rests on (Unicorn: `check_weapon_pickup_026g.py`):
 - **The bullets:** a record names its weapon by the shooter's slot (+254h,
   0x32C0B5) and the ammo's ordinal (0x2E26B0); the loader takes the slot's
   gun (0x32BDA1) and its ammo (0x2E2750). The quiet byte (+80h) is always
-  written and read (`bullet.save_quiet` 0x32C148, `bullet.load_quiet`
-  0x32BE12; natively only for multi-pellet ammo, so a rifle's record read
-  with a shotgun in the slot went out of step), an ordinal past the loading
-  gun's ammo is its none (`bullet.load_ordinal` 0x32BDBA).
+  written and read (patch 495; natively only for multi-pellet ammo, so a
+  rifle's record read with a shotgun in the slot went out of step), an
+  ordinal past the loading gun's ammo is its none.
 - **The local client:** the ragdoll's gun at `carry.weapon` (0x2477C8; the
   copy's model box weapon+1810h -> +108h -> +0 -> +62B4h -> +108h, turned by
   Y(pi)); the prompt at `player_icons.update_start` (0x23AA10; the eye

@@ -77,8 +77,7 @@ use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed,
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
-use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnLoadQuietExit, WeaponPickupOnLoadRecordExit,
-                    WeaponPickupOnSaveQuietExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
+use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnLoadRecordExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
 
 /// The longest a wait runs the callbacks before it gives up (the pickup is
 /// then refused, logged).
@@ -3034,24 +3033,6 @@ fn log_recipe(what: &str, recipe: Recipe, rest: &[Piece<'_>]) {
 }
 
 // ---- a bullet's record (vostok::pickup's "a bullet's record") --------------------------------
-
-/// `bullet.save_quiet`: the quiet byte always written, whatever the ammo.
-pub fn on_save_quiet(_: &mut Context<'_>) -> Flow<WeaponPickupOnSaveQuietExit> {
-    Flow::Exit(WeaponPickupOnSaveQuietExit::Write)
-}
-
-/// `bullet.load_quiet`: the quiet byte always read, whatever the ammo
-/// the record's slot resolves to now.
-pub fn on_load_quiet(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnLoadQuietExit> {
-    native::load_quiet(ctx);
-    Flow::Exit(WeaponPickupOnLoadQuietExit::Read)
-}
-
-/// `bullet.load_ordinal`: an ordinal past the resolved gun's ammo is none.
-pub fn on_load_ordinal(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    native::clamp_bullet_ordinal(ctx);
-    Flow::Continue
-}
 
 /// `bullets.load_record`: a bullet whose shooter has no gun in its slot is
 /// not made ([`native::load_record`]), with a line saying so.
