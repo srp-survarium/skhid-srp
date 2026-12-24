@@ -69,7 +69,7 @@ Notes for whoever writes it:
 - With reflections on, the lamps' specular goes to target 7. Dumps are made with reflections off.
 - A lamp's diffuse term does not depend on the eye, its specular term does (RN 4.4). This is what makes 4.3 possible.
 - The tone curve's exponential is `exp2`: `stock/sm_4_0/complex_post_process_blend.ps`, whose 12 programs rebuild byte for byte.
-  RN 10 writes it as `exp`, the name of the instruction. Taken for the natural one, the curve is wrong by a factor of 1.44 in the exponent.
+  RN 10 had it as `exp`, the name of the instruction. Taken for the natural one, the curve is wrong by a factor of 1.44 in the exponent.
 
 ### 1.3 Formulas
 
@@ -135,6 +135,16 @@ lists every surface that the ray meets or passes by less than a pixel, with its 
   half pixel stands as it was set.
 - **What it does not say.** A hole that the card's filter decides (0.3 to 37 % of the pixels, leaves mostly) counts for neither side: there the picture's surface must be one that the ray meets, but it may be the wrong one of two. The wide ranges of albedo
   and normal find a wrong texture and a wrong axis, not a wrong last bit; the formulas themselves are held by `shader-proof`, and the mips by the squares of texels.
+
+**Decals.** The same pass, worked out for each pixel in 64-bit numbers from the box, the angle, the texels under the footprint and the surface's own range: every decal in its turn, over what the one before left. Albedo and normal must lie between the least and the most of
+that. Each pixel is worked out three more times, as a wrong renderer would have it, and counted where its colour lies outside of the wrong one: these counts say how much the proof can see.
+
+| Map | Pixels under a decal, colour and normal | Outside | Of those, seen as another than bare | ...than in the reversed order | ...than upside down | ...than painted on all in front and behind |
+|---|---|---|---|---|---|---|
+| London, 4 cameras | 140,627 and 134,526 | 0 | 111,195 at one | 356 | 16,142 | 693 |
+| Radar Station, 4 cameras | 143,349 and 2 | 0 | 15,318 at one | 929 | 19,805 | 0 |
+
+Vector and Rudnya have 0 pixels outside too, but few decals in the pictures. The order is seen in few pixels, as few decals lie over each other; it is also held by a test in `scene` on made-up rows.
 
 **Broken on purpose,** on Vector, four cameras:
 

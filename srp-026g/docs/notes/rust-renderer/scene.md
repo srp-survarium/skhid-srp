@@ -38,13 +38,13 @@ some meaning still to be read in the exe. L: a part of its own.
 | Terrain | A still model with vertex blending. The own effect `g_stage_terrain` (7 textures, 2 constants, note 3.4) is in 29 materials and on none of the four maps; the 0.11 Radar Station has it | as still models | the terrain effect's texture set | S |
 | Trees | Still models: `wind_motion` 1, 2 or 3 (852 materials), alpha test, translucency (267). No SpeedTree file is in the archive | as still models; `use_ttranslucency` in `scene.rs:303` `material_of` | the wind's parameters | S |
 | Grass | `.veg` beside the project: chunk 0x58 positions, 0x59 normals (float3 each); 0x4D, 0x4E for the editor. Layers in the client object `vegetation` | `scripts/foliage-volumes/foliage_volumes.py`; bots `grass.rs` (a derived file); `resources-db/src/checked.rs:271` walks its files | the placement as the game makes it (section 1.1) | S |
-| Decals | client object `decal`; material with stage `decals` (209 materials) | only the material's file, for the check of files | all | S |
+| Decals | client object `decal`; material with stage `decals` (209 materials) | `game-files` `decals.rs` | nothing | done |
 | Particles, effects | client object `particle`; `particles/<name>.particle`, 451 files | nobody | all: 3,303 emitters, 23 kinds of action | L |
 | Water | material effect `forward_default_simpe_water` (29 materials) on a still model | `ao-bake` leaves it out as not solid | all | M |
 | Glass, other blended | stage `forward` (`forward_default` 525 materials, `blend_mode` 0 to 3) | as above | all | M |
-| Sky, clouds | client object `environment`: `sky_clouds_*`, `stratosphere_*`; textures 4096x1024 BC3. The dome is code (0x1D1C60) | nobody | all. Clouds, sun and moon pictures are not read in the exe either (note 8) | M |
-| Fog, weather, wind, grading, bloom | the same object, 77 to 113 keys a map, 113 distinct on the four; `volume_fog` objects | nobody | all | M |
-| Sun | `environment`: `sun_position_azimut`, `sun_angle`, `sun_color`, `sun_intensity`, `sun_size`, `sun_shadow_*` | nobody | all | S |
+| Sky, clouds | client object `environment`: `sky_clouds_*`, `stratosphere_*`; textures 4096x1024 BC3. The dome is code (0x1D1C60) | `game-files` `weather.rs` | 0.21d's, in 64 projects of ports | done |
+| Fog, weather, wind, grading, bloom | the same object, 77 to 113 keys a map, 113 distinct on the four; `volume_fog` objects | the same: fog, grading, tone curve, sharpening | bloom, exposure, wind, rain, `volume_fog` | M |
+| Sun | `environment`: `sun_position_azimut`, `sun_angle`, `sun_color`, `sun_intensity`, `sun_size`, `sun_shadow_*` | the same: where it stands and its light | `sun_shadow_*` | S |
 | Lamps | client object `light` (0x291720, 0x34F940, 0x1BD7F0) | nobody | all | S |
 | Breakable lamps | our key `srp_lamps`: intact and broken visuals, loose pieces, by index; lights, ambient lights, particles and probes by place | `game-files` `lamps.rs`; `ao-bake` (which visuals change); the patch in the game, whose code defines the table | the pieces' motion, from outside | done |
 | Battery stations | `temporary_render_visuals`, and lights, particles, sounds, wires and moving things with `is_temporary`; a `victory_item_spawn_points` entry names those that are its own | `game-files` `stations.rs` | `temporary_collision_objects`, not the renderer's | done |
@@ -346,6 +346,14 @@ Minimal sets, or High: at Maximum, which every other preset and a new profile ha
 (`graphics-options.md`). Proposed: a model never goes out, and past its second number it stays its last level.
 A model whose first level names no surface would be drawn with all of its surfaces at any distance (0x16F413..0x16F462). No project places one.
 
+**Decals and weather,** built:
+
+- `Map::decals()`: one row a decal in the order in which they are painted (`draw_priority`, then the file), with its box as a matrix, and one row and its textures a look, which decals share. Vector has 2, London 266 (and 4 without a depth), the Radar Station 86, Rudnya 16. A decal
+  that cannot be drawn has a name in the list of what is missing: without a box (116 in 29 of 292 projects), on people or glass only (72 in 18), or with a material without a stage for decals (`level_01`'s `moss_2`, in 18).
+- `Map::weather()`: the `environment` object as one row of numbers in the shader's units, a table of 256 angles, three textures, the last picture's row and its cube. Exactly one a project, else an error.
+- Of the 292 projects 201 have 0.26g's sky, 27 0.11e's (`srp_renderer_v011w`), and **64 0.21d's, refused as `SkyOf021d`**: they carry keys that 0.26g never reads (`mie_fog_height_falloff`, `rayleigh_fog_color`), and their numbers mean something else.
+  54 have a stratosphere, 7 no grading texture. They hold 43 different weathers besides those of 0.21d.
+
 ### 3.3 On an event: `Changing`
 
 Built, in `renderer/scene`:
@@ -598,7 +606,7 @@ point at which a comparison says something. Vector first (most placements), Lond
 | 3 | Whether the owner takes two of the plan's rows: a model that never goes out, and no grey where a material is missing | the owner |
 | 4 | Most skeletons, movables and particles alive in a match | a counter in the game over some recorded matches |
 | 5 | Where a surface's flags "drawn" and "casts a sun shadow" (record +44h) come from in the data | their writers, from `on_materials_loaded` 0x1242B0 on |
-| 6 | Clouds, sun and moon pictures: how they are drawn | reading the forward sky's callers (note 8 says not read) |
+| 6 | Settled: clouds and stratosphere are read and drawn (frame.md 10.2). No project names a picture of the sun or the moon | - |
 | 7 | What players' files lack (1.1): 125 projects are no map until the content is released, and a relief that follows the game's stand-in is nobody's picture | the owner's word: release the mended content, and leave the stand-in heights out of it or not |
 | 8 | Whether a mirrored model is inside out in the game (3.2) | one placed in a test map; no map needs it |
 

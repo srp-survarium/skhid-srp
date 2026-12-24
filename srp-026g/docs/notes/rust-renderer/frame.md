@@ -258,7 +258,7 @@ render size.
 | 9 | `Wet` | `RainCover`, copy of `Normal` | `Normal`, `Params` | samples | rain |
 | 10 | `Ambient` | 3.3 | adds to `Light` | samples | always |
 | 11 | `Direct` | 3.3 | `Light` = lit x t + in-scatter + `Light` x t | samples | always |
-| 12 | `Sky` | sky tables, clouds | `Light` where depth is 0 | samples | always |
+| 12 | `Sky` | `Own(SampleDepth)`, sky tables, clouds | `Light` where depth is 0; the fog everywhere else until `Direct` has it | samples | always |
 | 13 | `Resolve` | samples' colour, depth, surface; the thin pass's four; history | `Scene`, `History` | out | samples are not pixels |
 | 14 | `Behind` | `Scene` | copy | out | water in view |
 | 15 | `SeeThrough` | `Own(Depth)`, `Whole(Behind)` for water, 3.3 | `Scene`, `Offsets` `rg16float` | out | always |
@@ -369,6 +369,7 @@ Cells of the world hold the list of lamps, probes and ambient lights that touch 
   weight of samples in `Resolve` (the curve's slope), which uses the number of the frame before.
 - The formulas are the original's (proof.md 1.3; the curve's exponential is `exp2`). What the meter may look at is an owner's question there (proof.md 11).
 - One sharpen, in `Present`, by the environment's `sharpen_amount`. RA found three in a row.
+- Two things have their place in `wgsl/finish.wgsl` already: bloom is added to the light before `curved`, and another curve of the player's choice (Filmic) stands in place of `curved`.
 - **Sun rays** are drawn twice today and spread from the sun's place on the screen, so they go when the sun leaves it. They do not pass rule 3. First version: none. Later, if
   wanted: light scattered in the fog along the ray, shaded by the sun's tiles. Owner's decision, section 11.
 - Lens flares (`use_dynamic_lens_flare`, 48 of 68 weathers), blur by distance (`use_bokeh_dof`, 25 of 68) and the lobby's effect when an item is upgraded (cut.md 1.4) are effects on the picture, like bloom. They come
@@ -425,6 +426,7 @@ the fog's part added by a second draw; how many materials need that is open 5.
 ### 5.3 Fog
 
 One function of the place, for solids (in `Direct`), sky (its own end), sheets, particles and the fog volumes' boxes. No pass draws fog over a finished picture.
+It is `fog(from_eye, eye_height)` in `wgsl/lib/fog.wgsl`, with a map's numbers in one `WeatherRow`: 0.26g's formula, and 0.11e's for the maps of our packs that have it. Until `Direct` exists, the pass `Sky` lays it over the solids.
 
 ### 5.4 Reflections
 
@@ -637,6 +639,38 @@ The textures are all mips of all files. scene.md 5.4 says what fits the old game
 
 The window (a free camera, one key a view) compiles and has not been opened, and no graphics card has drawn this: the card was not free. Nothing here has been timed.
 
+### 10.2 Steps 3 and 4 as built
+
+The viewer shows the game's picture (`--show game`, key G) beside each target. The passes are now `Thin`, `Materials`, `Decals`, `Sky`, `Finish`, `Show`, `Lacking`, `Present`.
+**There is no light yet.** What does not shine by itself is black, and has the fog's colour over it.
+
+**Decals** (`decal.wgsl`, one draw for each, a box seen from inside)
+
+- They paint over what the materials left, before light: albedo and normal and the two parameters, each by its own cover. The normal comes from a copy, so that a decal reads what lay there and writes the mixed one.
+- **Order:** the project's `draw_priority`, then the order of the file. The game sorts by the number alone and leaves equal ones to chance.
+- **Which stills:** every one that the solid passes draw. In the game a mark in the stencil keeps them off grass, and here the pixel's kind in the surface word does, which will also keep them off people. The format has four flags that say on what a decal may lie. The game reads them and uses
+  none; here a decal that is not for still models is not on them: 72 in 18 of 292 projects, none of the four maps.
+- **What the original does wrongly,** each a row in the plan's table: normals bent towards the eye; seams along the edges of things, where the mip comes from two pixels far apart; the texture's far edge
+  bleeding in at the box's border; an order left to chance. Where a decal lies is right in the game, and equal here: the program cuts at the box and at the angle. Kept with it is the angle's odd measure, a cosine held to the degrees over 90.
+- Four decals of London have a box 1 cm deep, `decal_far_distance` equal to the near plane: they are no box. They are counted by name and not drawn. The game paints them with numbers that are none.
+
+**Sky and fog** (`sky.wgsl`, `fog.wgsl`; one triangle)
+
+- **One weather a project.** `scene::weather` makes one row of numbers, a table of 256 angles for air and haze, three textures and the last picture's row from the `environment` object. Of the 292 projects 228 are read: 201 by 0.26g's formulas and 27 of our
+  packs by 0.11e's. **The other 64 are ports with 0.21d's sky, which has programs of its own: such a map is refused by name.** Nothing is put in its place.
+- **The sky is a function of the direction,** without the game's dome of 16 rings and its ball for the clouds. It ends nowhere: below the dome's edge its last colour goes on.
+- The table has no angle around the sun, as the game's has one that changes nothing worth seeing (the row in the plan).
+- Two layers of clouds, the upper one first. The lower one has light from the sun where the project says so, with its normal map. No project has a picture of the sun or the moon.
+
+**The last picture** (`finish.wgsl`, `present.wgsl`)
+
+- **One fixed light that the eye is used to,** 0.18, in place of `Meter`. It goes into one number of the row, so step 10 only has to write that number.
+- The curve is `1 - 2^(-a c^1.2)`; London, Rudnya and the shooting range have their own `a` as today, 0.11e's maps have its curve. Then the dark turned blue, the encoding, the cube of 16 colours a side and the darker edges.
+- `Picture` has 10 bits a colour. `Present` sharpens it, and gives it the player's gamma in the same power, into a window or into `Shown` for a host without one. One program for both.
+- Not there: bloom, the meter, grain, the coloured edges, blur by distance, Filmic.
+
+**Proven** (`shader-proof`, the tables of shaders.md 6.5; `still-proof` for the decals, proof.md 1.6).
+
 ## 11. For the plan
 
 **Decisions proposed**
@@ -663,7 +697,7 @@ The window (a free camera, one key a view) compiles and has not been opened, and
 | Sharpen | once |
 | Particles | full size; lit by all lights with their shadows |
 
-Decals, grading and curve are meant to be equal.
+Grading and curve are equal, within the limits of shaders.md 6.5. Of a decal the colours and the parameters are; its normal is not, and is not meant to be (10.2).
 
 ## 12. Open
 
@@ -675,7 +709,7 @@ Decals, grading and curve are meant to be equal.
 | 4 | Rules of `Resolve`: never run in any build | step 13 |
 | 5 | How many see-through materials need three numbers for T and add light too | the blend modes of the 525 `forward_default` materials |
 | 6 | How many lights particles make at once | a count of the library's calls to add a light (cut.md 8.2) in recorded matches |
-| 7 | How a decal blends normals (into a copy, encoded) | the decal programs |
+| 7 | Settled: a decal reads a copy of the normals and writes the mixed one with the blend that all three targets share, alpha over what is there. The game shortens its normal by the strength first, which bends it towards the eye (10.2) | - |
 | 8 | Whether hands and gun cast sun or lamp shadows today, and the player's own body | the casters' mask in 0x1750C0 and 0x193AFA for the first person's models |
 | 9 | Settled: the sun's direction, `sky_shadows_*` and the fog do not change during a match (cut.md 2b). A still thing's sun shadow is drawn once | - |
 | 10 | Texture layers that Vulkan drivers of players' cards allow | the adapter's limits, in the players' reports |

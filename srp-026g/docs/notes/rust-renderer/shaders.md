@@ -246,7 +246,7 @@ Counted from the materials of each map's surfaces, with the split above. In brac
 | `terrain` | fragment | `terrain_gbuffer_pass` |
 | `decal` | box, fragment | `decal_base`, `deferred_decal` |
 | `ambient`, `direct` | whole picture | ambient, probes, occlusion; lights and the sun |
-| `sky`, `fog` | dome, clouds, sun and moon; a function that others call | sky and air |
+| `sky`, `lib/fog` | whole picture: air, two layers of clouds, fog over the solids; the fog is a function that others call | sky and air |
 | `see_through` | vertex: world, skinned, sprite, trail; fragment: unlit, lit, water, cone | forward and glass, particles, water |
 | `distort`, `wet`, `rain` | | distortion, wet surfaces, rain |
 | `finish`, `bloom`, `meter`, `blur`, `edges`, `resolve`, `present` | whole picture | post effects, copies |
@@ -584,6 +584,58 @@ What a card may do otherwise by Direct3D's own documents is not counted as beyon
 **NaNs.** The shipped programs make them in 1,544 of the quads at the ends of their arguments (0 times infinity in the weight of two layers) and with most broken inputs. Ours gives a number at each.
 
 Not proven: a card. Filters, mips and sRGB are the card's (6.2), and another driver may fuse and reorder otherwise.
+
+### 6.5 What it says, for steps 3 and 4
+
+The same program and the same rules. The inputs: all 209 materials of decals on made-up surfaces, and the weather of every project that is read, 43 different ones, of both kinds. The programs are those that players have: 0.26g's stock ones, and
+the released ones for the maps with 0.11e's sky and for London, Rudnya and the shooting range, whose tone curve a release changed.
+
+| Compared | Numbers | Beyond | Limit | Worst, share of it |
+|---|---|---|---|---|
+| Decals: in the box or not, painted or not, cover, colour, parameters | 191,744 pixels, 94,826 of them painted | 0 | equal; 0.1 %, or 1e-6 where that is more | 0.04 |
+| Decals: places in textures, samplers | 731,844 | 0 | 1/1024 of a texel | 0.05 |
+| Decals: normal, turned into the shipped one | 189,652 | 0 | 0.1 %, or 1e-6 | 0.98 |
+| The table of air and haze | 31,488 | 0 | 1 % | 0.93 |
+| Sky without clouds, 5,504 directions | 16,512 | 0 | 0.1 %, and what 2e-5 of a radian changes | 0.33 |
+| Clouds: places, seam, samplers, mips of the normal map | 112,912 | 0 | the same angle | 0.23 |
+| Sky with both layers of clouds | 16,512 | 0 | as without | 0.43 |
+| Fog: what it leaves and what it adds | 22,016 | 0 | 0.1 %, and the steps of a float at the place | 0.18 |
+| Tone curve, dark turned blue, encoding, darker edges | 55,728 | 0 | half a step of 10 bits | 0.001 |
+| Place in the cube of colours, sampler | 74,304 | 0 | the same half step; equal | 0.82 |
+| Sharpening; the player's gamma | 24,576 | 0 | 1e-4; a quarter of that half step | 0.004 |
+
+- **The limit of the table** is the shipped program's own: it adds ten to twenty steps to a place 6,357 km from the ground's middle, where a 32-bit float has steps of half a metre. That is 4 m, 0.4 % of the haze's density, once sent and once taken. Ours is worked out in 64 bits at loading.
+- **The limit of the sky was corrected once.** The angle comes from `atan2`, which lavapipe has to 2e-5 of a radian. That was first allowed near the sun only; three numbers at the horizon were over by up to 4.3 limits, as the haze is steep there. Now the shipped program is run at both ends of that
+  angle, and what it changes there is added.
+- **What it found in ours:** the light that the eye is used to was held within its bounds after it had been raised to 0.001 and not before (70 numbers). Mended.
+
+| Planted fault | Numbers beyond, where it shows most; 0 without the fault |
+|---|---|
+| The picture upside down | places: 243,937 |
+| Painted behind the box | painted: 5,765 |
+| Fades from where it is cut | covers: 176,573 |
+| What covers the colour covers the parameters | covers: 84,280 |
+| Roughness in place of its opposite | parameters: 94,817 |
+| The flat normal under a bumped one | normal, as shipped: 83,432 |
+| A normal on the far side of the octahedron's seam | blends between: 3,279 |
+| The clouds turned by a quarter | places: 23,236 |
+| The sky upside down | with its clouds: 15,988 |
+| The glow opposite the sun | air, haze and glow: 13,927 |
+| Fog in kilometres | with its clouds: 13,017 |
+| Dust as dense above as below | with its clouds: 1,899 |
+| The clouds behind the stratosphere | with its clouds: 3,763 |
+| The other table | air, haze and glow: 15,267 |
+| A row of the table farther | air, haze and glow: 14,739 |
+| A seam across the clouds' normals | steps of normals: 226 |
+| Gamma twice | in the cube: 40,436 |
+| 0.11e's colours with 0.26g's gamma | in the cube: 5,177 |
+| The dark turned blue before the curve | in the cube: 28,503 |
+| The cube read from edge to edge | in the cube: 55,510 |
+| The darker edges on encoded colours | encoded: 3,819 |
+| No lens | in the cube: 927 |
+| Sharpened by encoded colours | sharpened: 4,445 |
+| Around the next pixel | sharpened: 7,449 |
+| The player's gamma on a colour with its toe | gamma: 6,127 |
 
 ## 7. Order
 
