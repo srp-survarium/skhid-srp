@@ -30,6 +30,10 @@ pub(crate) struct Kind {
     pub(crate) skill: Option<ManSkill>,
     /// How long a turn takes him while he is calm, seconds; none: as any man.
     pub(crate) calm_turn_s: Option<Positive>,
+    /// Whether he presses the spot key: a man of a mission only if he is the players' friend and his kind says so.
+    pub(crate) spots: bool,
+    /// At a foe behind cover he throws a grenade before he fires.
+    pub(crate) grenade_first: bool,
 }
 
 impl Kind {
@@ -43,6 +47,8 @@ impl Kind {
         fires_with_players: false,
         skill: None,
         calm_turn_s: None,
+        spots: true,
+        grenade_first: false,
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
@@ -70,6 +76,12 @@ impl Kind {
             Bracket::High => SkillBracket::High,
         };
         self.skill = Some(ManSkill { bracket, dialled });
+        self
+    }
+
+    /// `spots`: whether he presses the spot key; `grenade_first`: whether he throws before he fires.
+    pub(crate) fn fighting_as(mut self, spots: bool, grenade_first: bool) -> Self {
+        (self.spots, self.grenade_first) = (spots, grenade_first);
         self
     }
 

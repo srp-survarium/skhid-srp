@@ -121,7 +121,6 @@ pub struct Follow {
 /// How a man walks while nothing is wrong.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Calm {
-    pub metres_per_second: Option<f64>,
     /// Seconds at a stop that names no time.
     pub stop: Option<Span>,
     /// Seconds to turn over.

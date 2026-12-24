@@ -58,7 +58,10 @@ pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
-    senses_of(profile).expect("a mission that the server has taken").fighting_in(bracket, dialled)
+    senses_of(profile)
+        .expect("a mission that the server has taken")
+        .fighting_in(bracket, dialled)
+        .fighting_as(friend && profile.fight.spots, profile.fight.grenade_first)
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
@@ -229,6 +232,7 @@ mod tests {
         let his = kind(&drawn, man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
         assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
+        assert_eq!((his.spots, his.grenade_first), (false, false));
         assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
     }
 

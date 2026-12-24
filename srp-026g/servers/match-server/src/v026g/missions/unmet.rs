@@ -12,7 +12,6 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::map::PostPlace;
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
-use mission::words::SkillFrom;
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
@@ -216,15 +215,10 @@ fn in_order(order: &Order) -> Option<&'static str> {
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
-    let is_dialled = |his: &Profile| his.skill.is_some_and(|skill| skill.from == Some(SkillFrom::Dial));
     let said = [
-        (of_a_profile(is_dialled), "the dial that moves a man inside his bracket (`from=dial`)"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.fight.spots), "the profiles' `spots`"),
-        (of_a_profile(|his| his.fight.grenade_first), "the profiles' `grenade-first`"),
         (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
-        (of_a_profile(|his| his.calm.metres_per_second.is_some()), "the profiles' calm `pace`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes"),
@@ -254,7 +248,7 @@ impl fmt::Display for Unmet {
 #[cfg(test)]
 mod tests {
     use mission::shared::Skill;
-    use mission::words::{Bracket, OpensFire};
+    use mission::words::{Bracket, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::{People, Routine};
     use mission::kept_mission;
@@ -391,9 +385,9 @@ mod tests {
         let his = mission.shared.profiles.values_mut().next().expect("a profile");
         his.skill = Some(Skill { bracket: Bracket::Mid, from: Some(SkillFrom::Dial) });
         his.fight.spots = true;
-        his.calm.metres_per_second = Some(1.5);
-        let dial = "the dial that moves a man inside his bracket (`from=dial`)";
-        assert_eq!(without_effect(&mission), [dial, "the profiles' `spots`", "the profiles' calm `pace`"]);
+        his.fight.keep_behind = true;
+        his.fight.fire = Some(OpensFire::Free);
+        assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
     }
 
     #[test]

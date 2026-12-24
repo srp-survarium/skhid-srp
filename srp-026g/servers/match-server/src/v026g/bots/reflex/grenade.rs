@@ -115,6 +115,11 @@ impl Reflex {
         self.grenades.on_hold = hold;
     }
 
+    /// Whether he presses the spot key.
+    pub(crate) fn set_spotting(&mut self, spots: bool) {
+        self.spotting.keeps_quiet = !spots;
+    }
+
     /// [fix-team 5 T7] The held-spot frag's share at the bot's skill (`skill.tactics.frags`; 1 with the tactics off).
     pub(crate) fn set_held_frag_share(&mut self, share: f32) {
         self.grenades.held_frag_share = HeldFragShare(share.clamp(0.0, 1.0));
