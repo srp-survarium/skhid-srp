@@ -361,12 +361,12 @@ def source_digest(source):
 
 
 # What rustc gets for a Rust crate (`Cargo.toml` source), and for the `core`
-# it is built against: the game's i686, no position-independent code, size
+# and `alloc` it is built against: the game's i686, no position-independent code, size
 # first, aborts, one codegen unit, no debug information, the paths in the
 # bytes made relative (they do not depend on the folder). No cargo:
 # `-Zbuild-std` resolves the whole standard library's workspace (proc_macro's
 # crates.io dependencies among them), which needs the network or a warm cache;
-# rustc alone builds `core` from the toolchain's rust-src, offline.
+# rustc alone builds the two from the toolchain's rust-src, offline.
 RUST_TARGET = "i686-unknown-linux-gnu"
 RUST_EDITION = "2024"
 RUSTFLAGS = ["--target", RUST_TARGET, "-C", "relocation-model=static", "-C", "target-cpu=pentium4",
@@ -582,16 +582,18 @@ def prune_cache(root):
 
 def rust_sysroot(tools):
     """A sysroot of our own for i686 (built once a toolchain, in the cache's
-    folder, or in srp-026g/target-arena when it is off): core from the
+    folder, or in srp-026g/target-arena when it is off): core and alloc from the
     toolchain's rust-src with RUSTFLAGS, and the empty compiler_builtins."""
     version = first_line([tools["rustc"], "--version"])
     toolchain_root = first_line([tools["rustc"], "--print", "sysroot"])
-    key = hashlib.sha256(repr((version, toolchain_root, RUSTFLAGS, COMPILER_BUILTINS_STUB)).encode()).hexdigest()[:16]
+    key = hashlib.sha256(repr((version, toolchain_root, RUSTFLAGS, COMPILER_BUILTINS_STUB, "core", "alloc")).encode())
+    key = key.hexdigest()[:16]
     root = (cache_root() or HERE.parent / "target-arena") / f"sysroot-{key}"
     lib = root / "lib" / "rustlib" / RUST_TARGET / "lib"
-    if (lib / "libcompiler_builtins.rlib").is_file():
+    if (lib / "liballoc.rlib").is_file():
         return root
-    core = Path(toolchain_root) / "lib" / "rustlib" / "src" / "rust" / "library" / "core" / "src" / "lib.rs"
+    library = Path(toolchain_root) / "lib" / "rustlib" / "src" / "rust" / "library"
+    core, alloc = (library / name / "src" / "lib.rs" for name in ("core", "alloc"))
     if not core.is_file():
         raise LinkError(f"{core}: no rust-src in the toolchain (the dev shell's has it)")
     root.parent.mkdir(parents=True, exist_ok=True)
@@ -607,10 +609,13 @@ def rust_sysroot(tools):
         rustc(tools, ["--edition", RUST_EDITION, "--crate-name", "compiler_builtins", "--crate-type", "rlib",
                       *RUSTFLAGS, "--sysroot", str(building), str(stub),
                       "-o", str(blib / "libcompiler_builtins.rlib")], "compiler_builtins")
+        rustc(tools, ["--edition", RUST_EDITION, "--crate-name", "alloc", "--crate-type", "rlib", *RUSTFLAGS, *remap,
+                      "-Zforce-unstable-if-unmarked", "--sysroot", str(building), str(alloc),
+                      "-o", str(blib / "liballoc.rlib")], "alloc")
         try:
             building.rename(root)
         except OSError:                                   # another build made it meanwhile
-            if not (lib / "libcompiler_builtins.rlib").is_file():
+            if not (lib / "liballoc.rlib").is_file():
                 raise
     finally:
         shutil.rmtree(building, ignore_errors=True)
@@ -630,7 +635,7 @@ def crate_of(manifest):
 def build_crate(manifest, tools, out):
     """The crate's own object of the staticlib `manifest` describes, built by
     rustc against rust_sysroot(): the crates it names by path as rlibs, then
-    it with fat LTO (one object; the archive's core and compiler_builtins
+    it with fat LTO (one object; the archive's core, alloc and compiler_builtins
     members are left out: a symbol the crate would need from them is an
     undefined symbol, which the link refuses). Each of them built once for
     the same inputs (rustc_built)."""

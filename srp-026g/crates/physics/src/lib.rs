@@ -2,8 +2,8 @@
 //! executable (`docs/PLAN-RUST-ENGINE.md`, part 1). The game's executable runs it through the patches crate and the
 //! match server's bots walk by it (`mapdata`), so both have one code.
 //!
-//! `no_std`, no allocation, no addresses used, no clock and no threads: what goes in decides what comes out, to the
-//! last bit, on every machine.
+//! `no_std`, no addresses used, no clock and no threads: what goes in decides what comes out, to the last bit, on every
+//! machine. Only [`space`] and its [`box_tree`] ask for memory.
 //!
 //! - [`pair_detector`]: the closest points of two convex shapes (`btGjkPairDetector`), and the shapes;
 //! - [`penetration`]: how deep two shapes are in each other (`btGjkEpaPenetrationDepthSolver`);
@@ -14,12 +14,16 @@
 //! - [`overlap`]: what a shape held somewhere is in, and the way out;
 //! - [`thrown`]: what falls, lands, rolls and lies: a grenade, a battery;
 //! - [`ray`]: where a ray meets a shape;
-//! - [`trees`]: which triangles of a mesh and which children of a compound a ray or a sweep is offered.
+//! - [`trees`]: which triangles of a mesh and which children of a compound a ray or a sweep is offered;
+//! - [`space`]: what is in a world, found by the box around it.
 
 #![no_std]
 #![forbid(unsafe_code)]
 #![feature(core_float_math)]
 
+extern crate alloc;
+
+pub mod box_tree;
 pub mod cast;
 pub mod closest_points;
 pub mod controller;
@@ -29,6 +33,7 @@ pub mod overlap;
 pub mod pair_detector;
 pub mod penetration;
 pub mod ray;
+pub mod space;
 pub mod thrown;
 pub mod trees;
 
