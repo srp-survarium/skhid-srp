@@ -15,7 +15,7 @@ victim (made-up memory, the game's own code around the sites):
 - the saved state: grenade_core::serialize (0x303DA0) writes bit 3 and the cloud's 16 bytes after
   the thrown fields; the load (0x30406C to 0x30419D) reads them back to the same cloud and the
   reader's end; without bit 3 a load clears a cloud the grenade held (a rollback's);
-- the hits (player_tick::on_tick, 0x2DAAD3): a player whose eyes are in the cloud gets
+- the hits (base_player::tick, 0x2DAA60, whole: quiet_player_026g.py): a player whose eyes are in the cloud gets
   base_player::hit (stubbed) with the face, kind 4, the tick's dose, the thrower's place and no source
   item for either team. Outside, dead or before the cloud is full, there is no hit.
 - the presentation: the play (0x248908) gives the green instance in EAX for Toxic Smoke and the
@@ -35,11 +35,14 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 
 import patch_026g as base
 import check_hide_ui_026g as hide
+import quiet_player_026g as quiet_player
 from a_hit_026g import RANGED, Victim
 
 DATA = 0x30000000
 STACK = hide.STACK + 0x8000
 GRENADE_VTABLE, GRENADE_SET_VTABLE = 0xA046A0, 0xA0B56C
+HOLDER_VTABLE = 0xA10B04    # an inventory's holder in a player
+LOAD = 0x303F80            # grenade_core::deserialize: ECX the grenade + 10h (reader, effects, context); ret 0Ch
 INFLICTOR_VTABLE = 0xA13FB8  # a grenade as what hits: no bullet
 QUERY, RELEASE, HIT, W_U8, W_U32 = 0xE5B60, 0xE0210, 0x2D9AE0, 0x1F3DE0, 0x1F48A0
 TOXIC, DENSE = 995328, 4  # a rank of Toxic Smoke (441), of Dense Smoke (402) in modifier 47
@@ -126,6 +129,7 @@ class Smoke(hide.Run):
         self.word(profile + 0xF4 + 0xBC, f32(float(ranks)))
         self.word(player + 0x10C, inventory)
         self.word(inventory + 0x174, player + 0x108)
+        self.word(player + 0x108, HOLDER_VTABLE)
         self.emu.mem_write(player + 0x43C, struct.pack('<3f', *feet))
         return player
 
@@ -142,6 +146,7 @@ class Smoke(hide.Run):
         self.word(inventory + 0x10C + 4 * slot, item)
         self.word(grenade, GRENADE_VTABLE)
         self.word(grenade + 0xC, item)
+        self.word(grenade + 0x14C, 0xFFFFFFFF)       # not armed
         return item, grenade
 
     def cloud(self, grenade):
@@ -218,22 +223,22 @@ def check_blast_and_save(data):
         cloud = struct.pack('<I3f', 12_050, 4.0, 1.25, -9.5)
         head = bytes([2 | 8]) + struct.pack('<II', 20_000, 77) if thrown else bytes([4 | 8])
         assert bytes(s.written) == head + cloud, bytes(s.written).hex()
-        # the load, after the thrown fields: the same cloud, the reader at its end
+        # the load: the same cloud, the reader at its end
         loaded = s.player(1, 0)
         _, other = s.stack_of(loaded)
+        s.word(other + 0x14C, 19_000 if thrown else 0xFFFFFFFF)          # already as the world has it: arming is not this check's
         stream = s.block(0x40)
         s.emu.mem_write(stream, bytes(s.written))
         reader = s.block(0x10)
         s.word(reader, stream)
-        s.word(reader + 4, stream + len(head))
+        s.word(reader + 4, stream)
         s.word(reader + 8, len(s.written))
-        stack = [0] * 4 + [s.written[0] << 24] + [0] * 0x20
-        s.at(0x30406C, 0x30419D, {UC_X86_REG_EBX: other + 0x10, UC_X86_REG_ESI: reader}, stack=stack)
+        s.call(LOAD, [reader, 0, 0], {UC_X86_REG_ECX: other + 0x10})
         assert s.cloud(other) == (12_050, (4.0, 1.25, -9.5)) and s.read(reader + 4) == stream + len(s.written)
         # a world without the bit clears the grenade's cloud
-        s.word(reader + 4, stream + len(head))
-        s.at(0x30406C, 0x30419D, {UC_X86_REG_EBX: other + 0x10, UC_X86_REG_ESI: reader},
-             stack=[0] * 4 + [(s.written[0] & 7) << 24] + [0] * 0x20)
+        s.word(reader + 4, stream)
+        s.emu.mem_write(stream, bytes([s.written[0] & 7]))
+        s.call(LOAD, [reader, 0, 0], {UC_X86_REG_ECX: other + 0x10})
         assert s.cloud(other) is None and s.read(reader + 4) == stream + len(head)
     print('the saved cloud: bit 3 and 16 bytes after the thrown fields, read back to the same cloud; '
           'a world without it clears it: PASS')
@@ -256,8 +261,9 @@ def check_hits(data):
         s.word(core + 0x18FD8, 0b110)
         s.word(places + 0x30, thrower)
         s.word(places + 0x60, victim)
-        s.at(0x2DAAD3, 0x2DAAD8, {UC_X86_REG_EBX: victim, UC_X86_REG_EDI: now, UC_X86_REG_EBP: elapsed},
-             stack=[0] * 16)
+        quiet_player.quiet(s.emu, victim, s.block(quiet_player.SIZE))
+        s.word(victim + 0x324, now - elapsed)
+        s.call(quiet_player.TICK, [now], {UC_X86_REG_ECX: victim})
         return s, thrower, victim
 
     # Zone hits use the thrower for credit, without an initiator or source item.
@@ -344,7 +350,7 @@ def check_particle_gate(data):
     site = 0x35DAF5
     assert s.read(site, 1)[0] == 0xE9
     entry = (site + 5 + s.read(site + 1)) & 0xFFFFFFFF
-    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x0f\xae\x04\x24')
+    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x9c\x60')      # pushfd, pushad: the handler runs
     saves = 0
 
     def saved(*_):

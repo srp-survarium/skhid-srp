@@ -43,6 +43,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_EDI, UC_X86_REG_ESP, UC_X86_REG_EBX, UC_X86_REG_EBP, UC_X86_REG_EIP, UC_X86_REG_XMM0
 
 import patch_026g as base
+import quiet_player_026g as quiet_player
 
 SPRING_LOADER = 0x33ACF0                 # (esi = config at +340h; data), `ret 4`
 PASSIVE_LINK, PASSIVE_UNLINK = 0x311AD0, 0x311D10   # eax = the Spring; stdcall (the Spring)
@@ -146,7 +147,7 @@ class Game:
         self.word(DM, DM + 0x100)              # the owner: its pools at +108h
         self.word(PLAYER + 0x2E0, DM + 0x100)
         self.next = MEMORY + 0xA0000
-        self.pressed = []
+        self.pressed, self.quiet = [], {}
         emu.hook_add(UC_HOOK_CODE, self.on_code, begin=STUB, end=STUB + 0x100)
 
     def word(self, at, value):
@@ -178,6 +179,16 @@ class Game:
         for name, value in regs.items():
             self.emu.reg_write(REGISTER[name], value)
         self.emu.emu_start(va, STOP, count=2_000_000)
+
+    def player_tick(self, now, player=PLAYER, passed=50):
+        """A whole tick of a player, with whom nothing goes on but what the check gave them."""
+        hands = self.read(player + quiet_player.HANDS)
+        if player not in self.quiet:
+            self.quiet[player] = quiet_player.quiet(self.emu, player, self.block(quiet_player.SIZE))
+        self.word(player + quiet_player.HANDS, hands or self.quiet[player])
+        self.word(player + 0x324, now - passed)
+        self.call(quiet_player.TICK, (now,), ecx=player)
+        self.word(player + quiet_player.HANDS, hands)
 
     @contextmanager
     def without(self, *functions):

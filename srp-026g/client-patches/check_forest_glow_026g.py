@@ -8,7 +8,7 @@ the built exe.
 Requires Python `unicorn`. On the medical checks' player fixture (players
 with profiles and kits, their world core; for the quarters the artefact
 checks' match around it, with containers and Resonance carriers), the
-player's simulation tick (`player_tick::on_tick` 0x2DAAD3, the whole chain)
+player's simulation tick (0x2DAA60, the whole of it: quiet_player_026g.py)
 and the default clock (0x2E5D80, Medic's handler, then the glow's) are run as
 the game runs them, with the game's own query_resources stubbed (recorded)
 and its game effect player's add 0x2DE090 stubbed (recorded); the rest
@@ -61,7 +61,6 @@ import patch_026g as base
 from check_artefacts_026g import PLAYER
 from check_medical_skills_026g import MedicalGame, bits
 
-TICK = 0x2DAAD3              # player_tick::on_tick: EBX the player, a 5-byte span
 QUERY = 0xE5B60              # query_resources (cdecl: eax requests, ecx count; function, allocator, user, parent, flag)
 INVOKER = 0x3AAA20           # the bound cdecl function's invoker (vtable 0x9DB9E0 slot 1)
 FUNCTION_VTABLE = 0x9DB9E0
@@ -151,7 +150,7 @@ class Glow(MedicalGame):
 
     def tick(self, at):
         self.played = []
-        self.step(TICK, 5, stack=[0] * 8, ebx=at)
+        self.player_tick(self.read(at + 0x324) + 50, at)
         return self.played
 
     def clock(self, at, effect, start=1000, now=5000):
@@ -261,7 +260,7 @@ def check_quarters(data):
     g.word(PLAYER + 0x394, DEFAULT_CLOCK_VT)
     g.word(PLAYER + 0x324, 9000)
     g.emu.mem_write(PLAYER + 0x2E4, b"\0")                     # no zone: no Forest Protection
-    tick = lambda who=PLAYER: (g.step(TICK, 5, stack=[0] * 8, ebx=who), [g.read(e + 0x10) for e in g.effect_instances])
+    tick = lambda who=PLAYER: (g.player_tick(g.read(who + 0x324) + 50, who), [g.read(e + 0x10) for e in g.effect_instances])
     g.effect_instances.clear()
     tick()
     resources = asked_and_kept(g)

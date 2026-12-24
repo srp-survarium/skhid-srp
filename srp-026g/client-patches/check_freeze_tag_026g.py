@@ -12,6 +12,7 @@ import check_free_for_all_026g as ffa
 import check_blackout_026g as blackout
 import check_hide_ui_026g as hide
 import check_kit_change_026g as kits
+import quiet_player_026g as quiet_player
 import scored_026g as scored
 from check_ragdoll_026g import DEATH_QUERIES
 
@@ -36,6 +37,7 @@ WEAPON_VTABLE = 0xA04174   # the client weapon's (fields_026g.tsv survarium::ima
 # A world player of its own size (the harness's players are 1000h), for player::insert and
 # player::remove themselves: their fields run to +0F540h, the player effect.
 WHOLE = 0x37000000
+QUIET = WHOLE + 0x18000    # what goes on with every player in a tick
 INSERT, REMOVE, BASE_INSERT, BASE_REMOVE, CLIENT_REMOVE = 0x1F2720, 0x1F2870, 0x2DA850, 0x2DA790, 0x1F3670
 NULL_EFFECT = 0x2DE36D   # game_effect_player::stop's read of the effect it did not find
 # The hud told no place revealed (freeze_tag::on_hud, every frame of a Freeze Tag match).
@@ -231,20 +233,24 @@ class Run(ffa.Run):
     def player_tick(self, place, time):
         sp = hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<2I", ffa.RETURN, time))
-        self.run(0x2DAA60, (0x2DAA65, ffa.RETURN), sp,
+        quiet_player.quiet(self.emu, ffa.player(place), QUIET)
+        self.run(quiet_player.TICK, (QUIET + quiet_player.DIES_AT, quiet_player.TICK_GOES_ON, ffa.RETURN), sp,
                  {**hide.GAME, UC_X86_REG_ECX: ffa.player(place)})
+        assert self.stopped is not None
         return self.stopped == ffa.RETURN
 
     def input(self, place, time=0):
-        # set_input's entry (patch 78's player_input::on_input): held is its own ret 8
-        # back to the caller; otherwise the chain goes on to patch 78 and
-        # the game's bytes, past the site.
+        # held is set_input's ret 8 back to the caller; otherwise it goes on to what they press
         sp = hide.STACK + 0x8000
         packet = sp + 0x100
-        self.emu.mem_write(packet, bytes(8))
+        self.emu.mem_write(packet, quiet_player.WALKS)
         self.emu.mem_write(sp, struct.pack("<3I", ffa.RETURN, time, packet))
-        _, after = self.run(0x2D86E0, (0x2D86E6, ffa.RETURN), sp,
+        quiet_player.quiet(self.emu, ffa.player(place), QUIET)
+        self.word(ffa.player(place) + 0x330, 0)
+        self.word(ffa.player(place) + quiet_player.HANDS, 0)
+        _, after = self.run(quiet_player.INPUT, (quiet_player.INPUT_GOES_ON, ffa.RETURN), sp,
                             {**hide.GAME, UC_X86_REG_ECX: ffa.player(place)})
+        assert self.stopped is not None
         held = self.stopped == ffa.RETURN
         assert not held or after == sp + 12, "ret 8 gives back both arguments"
         return held
