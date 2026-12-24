@@ -22,8 +22,46 @@ package survarium.mission
             case "M":
                panel.begin();
                break;
+            case "G":
+               tellGoal(fields,text,panel);
+               break;
+            case "H":
+               tellHint(fields,text,panel);
+               break;
             case "S":
                tellSpeech(fields,text,panel);
+         }
+      }
+
+      // G <task> <seconds left or -> <pin>|<the goal's line>
+      private static function tellGoal(fields:Array, text:String, panel:MissionPanel) : void
+      {
+         var task:Number = whole(fields[1]);
+         var timed:Boolean = fields[2] != "-";
+         var seconds:Number = timed ? whole(fields[2]) : 0;
+         var pin:MissionPin = fields.length == 4 ? MissionPin.parse(fields[3]) : null;
+         if(isNaN(task) || isNaN(seconds) || pin == null)
+         {
+            return;
+         }
+         panel.setGoal(task,text,pin);
+         if(timed)
+         {
+            panel.runClock(seconds);
+         }
+         else
+         {
+            panel.stopClock();
+         }
+      }
+
+      // H <seconds>|<the hint>
+      private static function tellHint(fields:Array, text:String, panel:MissionPanel) : void
+      {
+         var seconds:Number = whole(fields[1]);
+         if(!isNaN(seconds) && text.length > 0)
+         {
+            panel.hint(text,seconds);
          }
       }
 
@@ -40,7 +78,7 @@ package survarium.mission
       }
 
       // The whole number a field writes with at most DIGITS digits and nothing else, NaN for any other field.
-      private static function whole(field:String) : Number
+      public static function whole(field:String) : Number
       {
          if(field == null || field.length == 0 || field.length > DIGITS)
          {

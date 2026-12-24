@@ -10,6 +10,8 @@ package survarium.mission
    public class MissionLetters
    {
       public static const WHITE:uint = 0xFFFFFF;
+      // Small lines under a white one.
+      public static const SOFT:uint = 0xDDE2E0;
       // A speaker's name.
       public static const GREY:uint = 0xA9B0AD;
 

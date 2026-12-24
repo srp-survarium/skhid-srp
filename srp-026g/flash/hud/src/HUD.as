@@ -518,7 +518,8 @@ package
          addChild(this.contextInfo);
          player_list = new SrvPlayerList();
          addChild(this.player_list);
-         mission = new MissionPanel(this.pregameInfo.contextText);
+         mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
+            [this.minimap,this.player_list.minimap]);
          addChild(this.mission);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
@@ -1718,6 +1719,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
+         this.mission.tabHeld = bool;
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }

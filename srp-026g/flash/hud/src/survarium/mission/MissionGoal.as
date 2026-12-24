@@ -1,0 +1,123 @@
+package survarium.mission
+{
+   import flash.display.Sprite;
+   import flash.text.TextField;
+
+   // The top of the screen, in the middle: the goal's line for its first seconds and while Tab is held,
+   // and a hint, small under it or alone in its place.
+   public class MissionGoal extends Sprite
+   {
+      private static const SHOWN_MS:int = 8000;
+
+      private static const TOP:Number = 58;
+      private static const GOAL_SIZE:Number = 32;
+      private static const HINT_SIZE:Number = 23;
+      // A hint alone stands so much lower that its capitals begin where the goal's do.
+      private static const ALONE_LOWER:Number = 3;
+      // A hint under the goal: the fields' own margins overlap.
+      private static const OVERLAP:Number = 2;
+
+      // The widest line, and what the corners of the screen keep of its width.
+      private static const WIDEST:Number = 900;
+      private static const CORNERS:Number = 620;
+
+      // The ground reaches past the text, and lets so much of the world through.
+      private static const GROUND_SIDE:Number = 190;
+      private static const GROUND_ABOVE:Number = 22;
+      private static const GROUND_ALPHA:Number = 0.5;
+
+      private var _ground:MissionShade = new MissionShade();
+      private var _goal:TextField;
+      private var _hint:TextField;
+      private var _goalSpan:MissionSpan = MissionSpan.OVER;
+      private var _hintSpan:MissionSpan = MissionSpan.OVER;
+      private var _recalled:Boolean = false;
+      private var _screen:Number = 0;
+
+      public function MissionGoal(letters:MissionLetters)
+      {
+         _goal = letters.field(GOAL_SIZE,MissionLetters.WHITE);
+         _hint = letters.field(HINT_SIZE,MissionLetters.SOFT);
+         visible = _goal.visible = _hint.visible = false;
+         addChild(_ground);
+         addChild(_goal);
+         addChild(_hint);
+      }
+
+      // An empty text: there is no goal now.
+      public function setGoal(text:String, now:int) : void
+      {
+         _goal.text = text;
+         _goalSpan = new MissionSpan(now + SHOWN_MS);
+         lay();
+      }
+
+      public function setHint(text:String, ms:int, now:int) : void
+      {
+         _hint.text = text;
+         _hintSpan = new MissionSpan(now + ms);
+         lay();
+      }
+
+      // Tab held: the goal's line is there again.
+      public function set recalled(value:Boolean) : void
+      {
+         _recalled = value;
+      }
+
+      public function place(screen:Number) : void
+      {
+         _screen = screen;
+         lay();
+      }
+
+      public function clear() : void
+      {
+         _goal.text = _hint.text = "";
+         _goalSpan = _hintSpan = MissionSpan.OVER;
+      }
+
+      // The frame at `now`; false once nothing of it runs out any more.
+      public function draw(now:int) : Boolean
+      {
+         var goal:Number = _goal.text.length == 0 ? 0 : _recalled ? 1 : _goalSpan.strength(now);
+         var hint:Number = _hintSpan.strength(now);
+         var laid:Boolean = _goal.visible == goal > 0 && _hint.visible == hint > 0;
+         _goal.visible = goal > 0;
+         _hint.visible = hint > 0;
+         _goal.alpha = goal;
+         _hint.alpha = hint;
+         _ground.alpha = GROUND_ALPHA * Math.max(goal,hint);
+         visible = goal > 0 || hint > 0;
+         if(!laid)
+         {
+            lay();
+         }
+         return _goalSpan.strength(now) > 0 || hint > 0;
+      }
+
+      private function lay() : void
+      {
+         var bottom:Number = TOP;
+         var wide:Number = 0;
+         if(_goal.visible)
+         {
+            MissionLetters.fill(_goal,_goal.text,Math.min(WIDEST,_screen - CORNERS));
+            MissionLetters.centre(_goal,_screen / 2);
+            _goal.y = TOP;
+            wide = _goal.textWidth;
+            bottom += _goal.height;
+         }
+         if(_hint.visible)
+         {
+            MissionLetters.fill(_hint,_hint.text,Math.min(WIDEST,_screen - CORNERS));
+            MissionLetters.centre(_hint,_screen / 2);
+            _hint.y = _goal.visible ? bottom - OVERLAP : TOP + ALONE_LOWER;
+            wide = Math.max(wide,_hint.textWidth);
+            bottom = _hint.y + _hint.height;
+         }
+         _ground.cover((_screen - wide) / 2 - GROUND_SIDE,TOP - GROUND_ABOVE,wide + 2 * GROUND_SIDE,
+            bottom - TOP + 2 * GROUND_ABOVE);
+      }
+   }
+}

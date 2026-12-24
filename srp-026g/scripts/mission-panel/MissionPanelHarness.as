@@ -23,7 +23,7 @@ package
       private var _sent:Array = [];
       private var _until:int = 0;
       private var _frames:int = 0;
-      private var _case:String;
+      private var _case:String = "[before the first match]";
       private var _failures:int = 0;
 
       public function MissionPanelHarness()
@@ -94,8 +94,14 @@ package
             case "<":
                _hud.mission_line(rest);
                break;
+            case "tab":
+               _hud.show_player_list(rest == "held");
+               break;
             case "chat":
                _hud.focus_chat(rest == "open");
+               break;
+            case "players":
+               _hud.update_players(players(rest));
                break;
             case "wait":
                _until = getTimer() + int(rest);
@@ -120,10 +126,24 @@ package
          _hud.set_localization_data({st_srp_hud_language:"en"});
          _hud.reset();
          _hud.set_game_type(4);
+         _hud.set_minimap_props({map:"level_01"});
+         _hud.update_local_player(0,0,0,0);
+         _hud.update_players([]);
          _hud.mission.call = function(name:String, line:String):void
          {
             _sent.push(name == "srp_mission_line" ? line : "no such call: " + name);
          };
+      }
+
+      // "<place> <x> <y>, ..." in the minimap's metres.
+      private static function players(list:String) : Array
+      {
+         return list.split(", ").map(function(one:String, i:int, all:Array):Object
+         {
+            var at:Array = one.split(" ");
+            return {player_id:int(at[0]),team:0,type:1,player_pos_x:Number(at[1]),player_pos_y:Number(at[2]),
+               player_rotation_in_rad:0,is_local_player:false,is_carrying_item:false,is_squad_player:false};
+         });
       }
 
       private function expect(what:String) : void
@@ -146,10 +166,16 @@ package
       {
          switch(name)
          {
+            case "goal": return words("MissionGoal",0);
+            case "hint": return words("MissionGoal",1);
+            case "goal-ground": return part("MissionGoal").visible ? "there" : "gone";
             case "speaker": return words("MissionCaption",0);
             case "words": return words("MissionCaption",1);
+            case "clock": return words("MissionClock",0);
             case "words-foot": return String(foot(field("MissionCaption",1)));
             case "sent": return _sent.join(", ");
+            case "pins": return pins(_hud.minimap);
+            case "tab-pins": return pins(_hud.player_list.minimap);
             default: return "no such thing";
          }
       }
@@ -186,6 +212,18 @@ package
       private static function foot(text:TextField) : int
       {
          return Math.round(text.y + text.height);
+      }
+
+      // Each goal's pin on a map: its place in the map's metres.
+      private static function pins(map:*) : String
+      {
+         var found:Array = [];
+         for(var i:int = 0; i < map.minimap.numChildren; i++)
+         {
+            var child:* = map.minimap.getChildAt(i);
+            if(getQualifiedClassName(child) == "survarium.mission::MissionMapPin") found.push(child.xx + " " + child.yy);
+         }
+         return found.join(", ");
       }
 
       private function fail(what:String) : void
