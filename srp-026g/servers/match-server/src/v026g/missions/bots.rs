@@ -176,6 +176,7 @@ mod tests {
     use super::*;
     use crate::v026g::bots::side::MatchShape;
     use crate::v026g::missions::cast::tests::with_a_herd;
+    use crate::v026g::missions::meadow::drawn;
 
     fn name(word: &str) -> Name {
         Name::new(word).expect("a name")
@@ -196,7 +197,7 @@ mod tests {
         let profile = men[man].person.profile.clone();
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
-        assert_eq!(kind(&mission, man), bots::Kind::said(Some(90.0), Some(0.7), true));
+        assert_eq!(kind(&drawn(mission), man), bots::Kind::said(Some(90.0), Some(0.7), true));
     }
 
     /// The herd and the idle are of one side and still two groups.
