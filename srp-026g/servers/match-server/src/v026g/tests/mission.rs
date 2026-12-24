@@ -114,8 +114,8 @@ fn a_mission_for_one_begins_with_one_player() {
     bench.assert_no_faults();
 }
 
-/// Its games are told that it is a mission; it plays at once; its bodies enter and do nothing, for no bot of the server
-/// plays them; the worlds with the mission's own state are taken.
+/// Its games are told that it is a mission; it plays at once; its bodies enter and do nothing, for the server has no map
+/// by which its bots could play them; the worlds with the mission's own state are taken.
 #[test]
 fn a_mission_plays_at_once_and_its_bodies_stand() {
     let mut bench = mission_bench(2);
@@ -125,7 +125,7 @@ fn a_mission_plays_at_once_and_its_bodies_stand() {
     assert!(matches!(options.kind, Kind::Mission(_)), "{:?}", options.kind);
     assert_eq!(options.start, static_info::Start::AtOnce);
     assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
-    assert!(!bench.game().has_walkers(), "no fighting bot");
+    assert!(!bench.game().has_walkers(), "no bot");
 
     let world_in_play = |bench: &Bench| bench.game().observed().is_some_and(|(time, _)| time > 30_000);
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
@@ -250,6 +250,27 @@ fn let_the_first_go_on(bench: &mut Bench) {
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
     let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
     show(bench, 2, Some([bridge.x as f32 - 4.5, bridge.y as f32, bridge.z as f32]));
+}
+
+/// With the map the server's bots play a mission's people: a man stands where he came in, and walks back when his body is
+/// found somewhere else.
+#[test]
+fn a_man_of_a_mission_keeps_to_his_place() {
+    let mut bench = patrol_bench(with_a_patrol(1), walking_map_of(missions_map()));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    let mut walks_when_shown_at = |away: f32| {
+        show(&mut bench, 2, Some([bridge.x as f32 - away, bridge.y as f32, bridge.z as f32]));
+        bench.run(5_000);
+        let before = bench.clients[0].relays_of(2).len();
+        bench.run(5_000);
+        let inputs = bench.clients[0].relays_of(2).split_off(before);
+        assert!(!inputs.is_empty(), "no bot plays him");
+        let legs = keys::FORWARD | keys::BACK | keys::LEFT | keys::RIGHT;
+        inputs.iter().any(|input| input.actions & legs != 0)
+    };
+    assert_eq!([0.0, 8.0].map(&mut walks_when_shown_at), [false, true]);
+    bench.assert_no_faults();
 }
 
 /// The first man of a patrol has gone on from the bridge by its gap. The second does not come while the player sees the

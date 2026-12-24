@@ -4,7 +4,7 @@ use std::fmt;
 use std::slice;
 
 use mission::cast::{Man, Patrol, Routine, Start};
-use mission::map::{Leg, Map, PostPlace, Site};
+use mission::map::{Leg, Map, Post, PostPlace, Site};
 use mission::words::Formation;
 use mission::{Arrival, Drawn, Mission, Name};
 
@@ -46,7 +46,6 @@ type Numbered<'a> = (usize, Man<'a>);
 
 /// For these men, who are a whole group. Whoever the story brings has no part in how the others share its life.
 fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
-    let is_there = |(_, man): &&Numbered| own_start(man).is_none_or(|start| start.has_body);
     let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
     let by_life = match mission.cast.groups[men[0].1.group].life.as_ref() {
         Some(Routine::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], &there),
@@ -62,6 +61,29 @@ fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
         }
     });
     begins.collect()
+}
+
+/// The post that each of the mission's people holds while his group's site is calm, in the order of its match's bodies.
+/// Whoever the story brings has none.
+pub fn posts_held(mission: &Mission) -> Vec<Option<&Post>> {
+    let men: Vec<Numbered> = mission.cast.men().into_iter().enumerate().collect();
+    let groups = men.chunk_by(|(_, man), (_, next)| man.group == next.group);
+    let of_group = |men: &[Numbered<'_>]| {
+        let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
+        let held = match mission.cast.groups[men[0].1.group].life.as_ref() {
+            Some(Routine::Site(site)) => held(&mission.map.sites[site], &there),
+            Some(Routine::Patrol(_)) | None => Vec::new(),
+        };
+        let mut held = held.into_iter();
+        let posts = men.iter().map(|man| if is_there(&man) { held.next().flatten() } else { None });
+        posts.collect::<Vec<_>>()
+    };
+    groups.flat_map(of_group).collect()
+}
+
+/// Whether the man has a body when the mission begins.
+fn is_there((_, man): &&Numbered) -> bool {
+    own_start(man).is_none_or(|start| start.has_body)
 }
 
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
@@ -92,11 +114,16 @@ fn ways_in(site: &Site) -> &[Name] {
     }
 }
 
-/// Each at the post that he holds while the site is calm.
-fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[&Numbered]) -> Vec<Begins<'a>> {
+/// The post that each of these men holds while the site is calm.
+fn held<'a>(site: &'a Site, men: &[&Numbered]) -> Vec<Option<&'a Post>> {
     let prefers = men.iter().map(|(_, man)| man.character?.prefers.as_ref());
     let prefers: Vec<Option<&Name>> = prefers.collect();
-    let held = posts::held(site, &prefers).into_iter();
+    posts::held(site, &prefers)
+}
+
+/// Each at the post that he holds.
+fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[&Numbered]) -> Vec<Begins<'a>> {
+    let held = held(site, men).into_iter();
     held.map(|post| match post.map(|post| &post.place) {
         Some(PostPlace::Point(point)) => Begins::At(point),
         Some(PostPlace::Route(route)) => Begins::At(first_stop(map, route)),
@@ -152,7 +179,7 @@ impl fmt::Display for Out {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use mission::cast::People;
     use mission_content::kept_mission;
 
@@ -164,7 +191,7 @@ mod tests {
 
     /// The kept mission with so many people without a name in its group `herd`, who live at the site `lodge`. It has a
     /// door at the bridge, a round for after an alarm, a fire at the log and a bed inside.
-    fn with_a_herd(count: i64) -> Mission {
+    pub(in super::super) fn with_a_herd(count: i64) -> Mission {
         let mut mission = kept_mission();
         let villagers = &mission.cast.groups[&name("villagers")];
         let people = villagers.people.iter();
