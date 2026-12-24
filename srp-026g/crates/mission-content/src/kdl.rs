@@ -68,6 +68,11 @@ impl fmt::Display for Value {
     }
 }
 
+/// A number that is written plainly.
+pub(crate) fn plain_number(word: &str) -> Option<Number> {
+    line::number(word).ok()
+}
+
 /// The nodes of a file, without those that `/-` switches off.
 ///
 /// The faults of its lines are found together, one for each line. The blocks are looked at only when every
