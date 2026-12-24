@@ -961,8 +961,7 @@ pub enum ModeRule {
     /// A shooting range (mode 4 with the desk, `shooting-range-desk.md`): the desk's state after
     /// the respawn rule, then the tdm rule.
     Range(Range),
-    /// Mode 22: a mission's rule, read by its own crate (`mission_rule::State`, the one definition of
-    /// its bytes).
+    /// A mission's rule, read by its own crate (`mission_rule::State`, the one definition of its bytes).
     Mission(mission_rule::State),
 }
 
@@ -1105,7 +1104,7 @@ impl<'a> Rules<'a> {
     /// for each respawn point of the map, and nothing says how many: in
     /// mode 4 the rest is the tdm rule's 12 bytes; in mode 5 Research's 21
     /// plus 96 a unit (its unit count is its byte 20); in a free-for-all
-    /// (mode 8) the spawn history's 40; in a mission (mode 22) its rule's 162; in modes 2 and 3 it
+    /// (mode 8) the spawn history's 40; in a mission its rule's 162; in modes 2 and 3 it
     /// is the number with which the gather rule after it reads to the kd
     /// stats exactly (the map's when known, else the smallest that does).
     pub fn read(section: &Section<'a>, context: &Context) -> Result<Self, Refusal> {

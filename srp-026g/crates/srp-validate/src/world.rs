@@ -162,8 +162,9 @@ pub enum Kind {
     /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
     /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
-    /// A mission (options tag [`mission_rule::TAG`]), the kind of every match of mode 22 and of no
-    /// other: its mode's rule is the mission's own ([`mission_rule::State`]).
+    /// A mission (options tag [`mission_rule::TAG`]), the kind of every match of mode
+    /// [`crate::mode::MISSION`] and of no other: its mode's rule is the mission's own
+    /// ([`mission_rule::State`]).
     Mission,
 }
 

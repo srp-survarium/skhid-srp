@@ -11072,7 +11072,7 @@ original and the build). See
 
 ## A mission's rule (patch 600, unreleased)
 
-A mission is a mode of its own (number 22) with none of the engine's mode rules:
+A mission is a mode of its own (number 200) with none of the engine's mode rules:
 its options carry an entry of their own (`mission_rule::TAG`, 14), by which the
 game knows it. The match server tells its story and commands the
 games: where and as whom a body's next life begins, how the mission ended. The
