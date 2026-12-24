@@ -143,6 +143,12 @@ pub fn turn(ctx: &Context<'_>) -> Turn {
     unsafe { turn_of(scene) }
 }
 
+/// Whose records update_streaming_data writes (`streaming.update`).
+pub fn updated_scene(ctx: &Context<'_>) -> SceneKey {
+    // SAFETY: the site's EAX, process_streaming's scene.
+    SceneKey::of(unsafe { raw::site::streaming_update::scene(ctx) }.expect("update_streaming_data's scene"))
+}
+
 /// # Safety
 /// `scene` is process_streaming's, on the render thread.
 unsafe fn turn_of(scene: raw::Scene) -> Turn {

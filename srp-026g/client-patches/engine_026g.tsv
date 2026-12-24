@@ -370,6 +370,7 @@ engine_shift_animation_node_time	0x3a6cb0	ESP+4:node ESP+8:elapsed	void engine_s
 engine_freeze_reset_health	0x2e5290	EDI:receiver ESP+4:time	void engine_freeze_reset_health(struct medical_damage *receiver, unsigned int time)	thunk
 engine_switch_to_warmup_camera	0x1f8190	EDX:world	void engine_switch_to_warmup_camera(struct game_world *world)	thunk
 engine_switch_to_player_camera	0x1f8200	EAX:world ESP+4:first_person	void engine_switch_to_player_camera(struct game_world *world, unsigned char first_person)	thunk
+engine_switch_to_game_world	0x1ed170	EAX:game	void engine_switch_to_game_world(struct game *game)	thunk
 engine_play_particle_system	0x22660	ESP+4:receiver ESP+8:scene ESP+12:particle ESP+16:first ESP+20:matrix ESP+24:object ESP+28:skeleton	void engine_play_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *particle, const float *first_matrix, const float *second_matrix, struct hit_model *const *animated_object, struct player_model *const *skeleton)	stdcall	
 engine_remove_particle_system	0x229d0	ESP+4:receiver ESP+8:scene ESP+12:particle	void engine_remove_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *const *particle)	stdcall	
 engine_update_particle_system	0x22b30	ESP+4:receiver ESP+8:scene ESP+12:particle ESP+16:first ESP+20:matrix	void engine_update_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *const *particle, const float *first_matrix, const float *second_matrix)	stdcall	

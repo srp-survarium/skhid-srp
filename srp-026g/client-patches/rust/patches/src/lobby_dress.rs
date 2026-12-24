@@ -1422,7 +1422,7 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
         memory_line(thread, "before the lobby is hidden", true);
     }
     // whatever the menu: the scene drawn is no longer the lobby's
-    crate::texture_pool::turn(thread, crate::texture_pool::Event::Hidden);
+    crate::texture_pool::turn(thread, crate::texture_pool::Event::Hidden(engine::match_scene(ctx)));
     if engine::hidden(ctx) {
         take(thread, Event::Hidden);
     }
