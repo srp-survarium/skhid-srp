@@ -1,0 +1,55 @@
+What a bot at his post comes to know of a player, his skill 0.75. Each way is walked 20 times.
+`9: 5.5 m`: it was so in 9 of them, and at the middle one the player was 5.5 m off. The seconds are from the way's begin.
+Heard: for the first time. Turned: from his post to the player. Sure: he has him in sight and would fire; the try ends.
+Reached: tries in which the player came within the reach of a gun's stock before the man was sure of him; they end too.
+
+the player                                                | heard      | turned     | sure               | reached
+sprints at his front from 60 m                            | -          | -          | 20: 56.8 m, 0.5 s  | -
+walks at his front from 60 m                              | -          | -          | 20: 57.3 m, 0.5 s  | -
+crouch-walks at his front from 60 m                       | -          | -          | 20: 57.7 m, 0.5 s  | -
+sprints across his view at 5 m                            | 20: 12.0 m | 15: 7.6 m  | 20: 6.5 m, 2.5 s   | -
+walks across his view at 5 m                              | 20: 9.5 m  | 20: 8.4 m  | 20: 7.9 m, 3.3 s   | -
+crouch-walks across his view at 5 m                       | -          | -          | 20: 6.6 m, 5.2 s   | -
+sprints across his view at 10 m                           |  5: 14.8 m | -          | 20: 12.7 m, 1.6 s  | -
+walks across his view at 10 m                             | -          | -          | 20: 13.2 m, 2.2 s  | -
+crouch-walks across his view at 10 m                      | -          | -          | 20: 13.5 m, 3.3 s  | -
+sprints across his view at 20 m                           | -          | -          | 20: 25.3 m, 0.3 s  | -
+walks across his view at 20 m                             | -          | -          | 20: 25.6 m, 0.3 s  | -
+crouch-walks across his view at 20 m                      | -          | -          | 20: 25.7 m, 0.3 s  | -
+sprints out from behind a wall, 10 m ahead                |  6: 14.6 m | -          | 20: 12.9 m, 2.5 s  | -
+walks out from behind a wall, 10 m ahead                  | -          | -          | 20: 12.9 m, 3.7 s  | -
+crouch-walks out from behind a wall, 10 m ahead           | -          | -          | 20: 13.1 m, 4.7 s  | -
+sprints at his back from 30 m                             | 20: 12.1 m | 20: 5.0 m  | 19: 3.9 m, 4.9 s   | 1
+walks at his back from 30 m                               | 20: 9.4 m  | 20: 7.5 m  | 20: 6.5 m, 6.3 s   | -
+crouch-walks at his back from 30 m                        | 20: 5.1 m  | 20: 3.8 m  | 20: 3.2 m, 9.6 s   | -
+stands 10 m ahead                                         | -          | -          | 20: 10.0 m, 0.3 s  | -
+crouches 10 m ahead                                       | -          | -          | 20: 10.0 m, 0.3 s  | -
+stands 20 m ahead                                         | -          | -          | 20: 20.0 m, 0.3 s  | -
+crouches 20 m ahead                                       | -          | -          | 20: 20.0 m, 0.3 s  | -
+stands 40 m ahead                                         | -          | -          | 20: 40.0 m, 0.4 s  | -
+crouches 40 m ahead                                       | -          | -          | 20: 40.0 m, 0.4 s  | -
+stands 60 m ahead                                         | -          | -          | 20: 60.0 m, 0.5 s  | -
+crouches 60 m ahead                                       | -          | -          | 20: 60.0 m, 0.5 s  | -
+stands 10 m off, 30 degrees aside                         | -          | -          | 20: 10.0 m, 0.3 s  | -
+crouches 10 m off, 30 degrees aside                       | -          | -          | 20: 10.0 m, 0.3 s  | -
+stands 20 m off, 30 degrees aside                         | -          | -          | 20: 20.0 m, 0.3 s  | -
+crouches 20 m off, 30 degrees aside                       | -          | -          | 20: 20.0 m, 0.3 s  | -
+stands 10 m off, 50 degrees aside                         | -          | -          | -                  | -
+crouches 10 m off, 50 degrees aside                       | -          | -          | -                  | -
+stands 20 m off, 50 degrees aside                         | -          | -          | -                  | -
+crouches 20 m off, 50 degrees aside                       | -          | -          | -                  | -
+walks across his view at 10 m, 50 % behind leaves         | -          | -          | 20: 10.1 m, 4.2 s  | -
+crouch-walks across his view at 10 m, 50 % behind leaves  | -          | -          | 20: 10.7 m, 5.1 s  | -
+crouches 10 m ahead, 50 % behind leaves                   | -          | -          | 20: 10.0 m, 2.2 s  | -
+walks across his view at 10 m, 100 % behind leaves        | -          | -          | -                  | -
+crouch-walks across his view at 10 m, 100 % behind leaves | -          | -          | -                  | -
+crouches 10 m ahead, 100 % behind leaves                  | -          | -          | 20: 10.0 m, 12.2 s | -
+reloads 4 m behind him                                    | 18: 4.0 m  | 18: 4.0 m  | 18: 4.0 m, 1.0 s   | -
+reloads 8 m behind him                                    | 18: 8.0 m  | 18: 8.0 m  | 18: 8.0 m, 1.0 s   | -
+reloads 15 m behind him                                   | -          | -          | -                  | -
+presses use 4 m behind him                                | 18: 4.0 m  | 18: 4.0 m  | 18: 4.0 m, 1.0 s   | -
+presses use 8 m behind him                                | 18: 8.0 m  | 18: 8.0 m  | 18: 8.0 m, 1.0 s   | -
+presses use 15 m behind him                               | -          | -          | -                  | -
+fires a silenced gun 4 m behind him                       | 18: 4.0 m  | 18: 4.0 m  | 18: 4.0 m, 1.0 s   | -
+fires a silenced gun 8 m behind him                       | 18: 8.0 m  | 18: 8.0 m  | 18: 8.0 m, 1.0 s   | -
+fires a silenced gun 15 m behind him                      | 18: 15.0 m | 18: 15.0 m | 18: 15.0 m, 1.0 s  | -
