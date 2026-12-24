@@ -572,6 +572,23 @@ impl<'t> Player<'t> {
         unsafe { self.this.eye() as usize as u32 }
     }
 
+    /// Where the camera on it is; `None` while the camera is on another player.
+    pub fn camera_eye(&self) -> Option<[f32; 3]> {
+        // SAFETY: as inserted; its input handler's view, 16 f32.
+        let view: [f32; 16] = unsafe { floats(self.this.camera_handler()?.view()) };
+        Some([view[12], view[13], view[14]])
+    }
+
+    /// It aims the weapon it holds.
+    pub fn aims(&self) -> bool {
+        // SAFETY: as inserted; the held item is read as a client weapon only after its vtable says so.
+        unsafe {
+            self.this.held_item().is_some_and(|held| {
+                read(held.vtable()) == raw::image::WEAPON_VTABLE && read(held.weapon().aimed()) != 0
+            })
+        }
+    }
+
     /// The physics world (the level's ray).
     pub fn physics_world(&self) -> Option<PhysicsWorld<'t>> {
         // SAFETY: as inserted.

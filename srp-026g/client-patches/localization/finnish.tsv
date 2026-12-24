@@ -4458,6 +4458,7 @@ st_srp_hud_freeze_win	Voitto
 st_srp_hud_friend_not_sent	Kaveripyyntöä ei lähetetty
 st_srp_hud_friend_sent	Kaveripyyntö lähetetty
 st_srp_hud_language	fi
+st_srp_hud_metres	m
 st_srp_hud_mute_hide	Piilota chat
 st_srp_hud_mute_mask	Näytä chat muodossa <muted>
 st_srp_hud_mute_not_sent	Ei lähetetty

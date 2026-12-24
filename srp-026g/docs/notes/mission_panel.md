@@ -60,6 +60,8 @@ shows nothing, so a newer server can send more than this movie knows.
   `ExternalInterface.call("srp_mission_pin", ...)` with no value, x, y and z in metres, or a person's place.
   `root.mission_pin(x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
   metres and faded while the player aims; without values it goes. `root.mission_pin_unit` is the word for metres.
+  Exe patch 602 does what lies between: every frame it finds the place on the screen, 2 m over the point or the
+  person's feet, and tells the player icons movie a change.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
@@ -85,4 +87,4 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 
 `tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
 what must show after each. What Ruffle cannot tell is how the game's Scaleform sets the letters. `mission-pin`
-shows the pin in the player icons movie.
+shows the pin in the player icons movie, `mission-pin-native` runs patch 602.

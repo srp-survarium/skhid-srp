@@ -11132,3 +11132,16 @@ stand in the match's options. No other match makes the set.
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
 (`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
 [the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).
+
+## The goal's pin in the world (patch 602, unreleased)
+
+The goal of a mission has a pin where it is, always with its metres. The match server's lines are read
+by the hud movie alone, so the movie says where the pin stands: `srp_mission_pin` with no value, a point
+or a person's place in the match (`hud.callback`, 0x233D30). Each frame (`player_icons.update_start`,
+0x23AA10, before the icons' own 40 ms) the game's point_to_screen (0x23DEC0) finds that place on the
+screen, 2 m over the thing or the person's feet, and a change goes to the player icons movie, which
+draws the pin (`root.mission_pin`). It fades while the player aims, as Research's markers do.
+
+Presentation only: nothing the game simulates or hashes changes. Checked: `tools/check
+mission-pin-native` (Unicorn: both sites in the original and the build) and `tools/check mission-pin`
+(Ruffle: the movie). See [the note](../docs/notes/mission_panel.md).
