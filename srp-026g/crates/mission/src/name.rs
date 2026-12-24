@@ -30,7 +30,7 @@ mod tests {
 
     #[test]
     fn a_name_is_small_letters_digits_and_underscores_after_a_letter() {
-        for word in ["a", "west_way_3"] {
+        for word in ["a", "mill_way_3"] {
             assert_eq!(Name::new(word).unwrap().as_str(), word);
         }
         for word in [

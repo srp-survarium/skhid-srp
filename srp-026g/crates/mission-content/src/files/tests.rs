@@ -19,6 +19,8 @@ impl GameNames for Game {
 }
 
 /// The smallest mission that has something of everything the names are about.
+///
+/// Every mission in the tests of this crate is about people and places that no real mission has.
 const FILES: &[(&str, &str)] = &[
     (
         "shared/factions.kdl",
@@ -26,7 +28,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "shared/looks.kdl",
-        "format 1\nname scout \"Scout\" faction=loners\nlook scout faction=loners role=camper wears=\"Pack-01\"\n",
+        "format 1\nname villager \"Villager\" faction=loners\nlook villager faction=loners role=camper wears=\"Pack-01\"\n",
     ),
     (
         "shared/profiles.kdl",
@@ -41,12 +43,12 @@ const FILES: &[(&str, &str)] = &[
         "format 1\npose sit clip=\"sit_idle\"\n",
     ),
     (
-        "maps/yard/points.kdl",
-        "format 1\nmap \"yard\"\npoint start_1 x=0 y=0 z=0\npoint gate x=5 y=0 z=0\nrespawn-group yard_start {\n    start_1\n}\n",
+        "maps/meadow/points.kdl",
+        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\npoint bridge x=5 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\n",
     ),
     (
-        "maps/yard/areas.kdl",
-        "format 1\nmap \"yard\"\narea gate_front circle at=gate r=5\n",
+        "maps/meadow/areas.kdl",
+        "format 1\nmap \"meadow\"\narea bridge_end circle at=bridge r=5\n",
     ),
     (
         "maps/other/points.kdl",
@@ -58,31 +60,31 @@ const FILES: &[(&str, &str)] = &[
 mission first version=1 {
     title \"First\"
     about \"A first step.\"
-    map \"yard\"
+    map \"meadow\"
     humans 1 1
     time-limit 60
     restarts 0
-    start at=yard_start
+    start at=meadow_start
     difficulties normal
-    fact job_taken 0 min=0 max=1
+    fact bell_rung 0 min=0 max=1
     variant way {
         option left {
-            let meeting gate
+            let meeting bridge
         }
         option right {
-            let meeting start_1
+            let meeting tree_1
         }
     }
-    stages approach
+    stages crossing
 }
 ",
     ),
     (
         "first/cast.kdl",
         "format 1
-side friends with-players=#true
-group scouts side=friends {
-    character hawk name=scout look=scout profile=guide {
+side locals with-players=#true
+group villagers side=locals {
+    character baker name=villager look=villager profile=guide {
         starts at=meeting pose=sit
         needed if-dead=restart
     }
@@ -91,25 +93,25 @@ group scouts side=friends {
     ),
     (
         "first/things.kdl",
-        "format 1\nthing case carried at=\"gate start_1\" carriers=\"humans hawk\"\n",
+        "format 1\nthing sack carried at=\"bridge tree_1\" carriers=\"humans baker\"\n",
     ),
     (
-        "first/stages/approach.kdl",
+        "first/stages/crossing.kdl",
         "format 1
-stage approach {
-    on enter=gate_front who=hawk {
-        timer slow 20
-        timer slow 30
+stage crossing {
+    on enter=bridge_end who=baker {
+        timer brew 20
+        timer brew 30
         say radio \"Go on.\"
         marker at=nearest-human label=\"You\"
-        marker at=thing:case label=\"The case\"
-        sound \"crow\" at=gate
-        order scouts {
+        marker at=thing:sack label=\"The sack\"
+        sound \"crow\" at=bridge
+        order villagers {
             attack target=humans
         }
-        ask way_on hawk \"Which way?\" vote=#true no-result=stay {
+        ask way_on baker \"Which way?\" vote=#true no-result=stay {
             answer stay \"Stay\" {
-                set job_taken 1
+                set bell_rung 1
             }
         }
     }
@@ -150,7 +152,7 @@ fn a_mission_is_read_with_its_map_and_the_shared_files() {
     let mission = read(&files(), "first", &Game).unwrap();
     assert_eq!(
         (mission.name.as_str(), mission.map.as_str()),
-        ("first", "yard")
+        ("first", "meadow")
     );
 }
 
@@ -158,16 +160,16 @@ fn a_mission_is_read_with_its_map_and_the_shared_files() {
 fn all_files_go_through_a_stop_before_any_goes_on() {
     let mut texts = with("shared/looks.kdl", "role=camper", "role=farmer");
     texts.insert(
-        "first/stages/camp.kdl".to_owned(),
-        "format 1\nstage camp; {\n}\n".to_owned(),
+        "first/stages/herd.kdl".to_owned(),
+        "format 1\nstage herd; {\n}\n".to_owned(),
     );
     texts.insert("first/notes.kdl".to_owned(), "format 1\n".to_owned());
     let first = [
         "first/notes.kdl:1: no kind of file has this path",
-        "first/stages/camp.kdl:2: one node a line: ';' is no part of the language",
+        "first/stages/herd.kdl:2: one node a line: ';' is no part of the language",
     ];
     assert_eq!(said(&texts), first);
-    texts.remove("first/stages/camp.kdl");
+    texts.remove("first/stages/herd.kdl");
     texts.remove("first/notes.kdl");
     assert_eq!(
         said(&texts),
@@ -177,10 +179,14 @@ fn all_files_go_through_a_stop_before_any_goes_on() {
 
 #[test]
 fn a_fault_in_the_maps_files_is_told_too() {
-    let texts = with("maps/yard/points.kdl", "point gate x=5", "point gate x: 5");
+    let texts = with(
+        "maps/meadow/points.kdl",
+        "point bridge x=5",
+        "point bridge x: 5",
+    );
     let colon = "'x:' with a colon: a line is a word and its values, 'restarts 2'; a named value is 'key=value'";
-    assert_eq!(said(&texts), [format!("maps/yard/points.kdl:4: {colon}")]);
-    let texts = with("maps/yard/points.kdl", "point gate x=5", "point gate");
+    assert_eq!(said(&texts), [format!("maps/meadow/points.kdl:4: {colon}")]);
+    let texts = with("maps/meadow/points.kdl", "point bridge x=5", "point bridge");
     assert_eq!(said(&texts).len(), 1);
 }
 
@@ -192,7 +198,7 @@ fn a_mission_has_a_head_and_a_map_that_is_there() {
         said(&texts),
         ["first/mission.kdl:1: a mission has its head in this file"]
     );
-    let texts = with("first/mission.kdl", "map \"yard\"", "map \"yards\"");
+    let texts = with("first/mission.kdl", "map \"meadow\"", "map \"yards\"");
     assert_eq!(
         said(&texts),
         ["first/mission.kdl:5: no map named 'yards': there is no folder maps/yards"]
@@ -210,7 +216,7 @@ fn the_files_of_a_mission_have_one_format() {
         said(&texts),
         ["first/cast.kdl:2: the files of a mission have one format, that of its mission.kdl"]
     );
-    for path in ["shared/looks.kdl", "maps/yard/areas.kdl"] {
+    for path in ["shared/looks.kdl", "maps/meadow/areas.kdl"] {
         let texts = with(path, "format 1", "format proposed");
         assert_eq!(
             said(&texts),
@@ -280,19 +286,19 @@ fn a_file_is_named_like_its_path() {
         ),
         (
             with(
-                "first/stages/approach.kdl",
-                "stage approach",
+                "first/stages/crossing.kdl",
+                "stage crossing",
                 "stage arrive",
             ),
-            "first/stages/approach.kdl:2: the stage is called 'arrive' here and 'approach' by the path of this file",
+            "first/stages/crossing.kdl:2: the stage is called 'arrive' here and 'crossing' by the path of this file",
         ),
         (
             chapter("held"),
             "first/stages/hold/chapter.kdl:2: the chapter is called 'held' here and 'hold' by the path of this file",
         ),
         (
-            with("maps/yard/areas.kdl", "map \"yard\"", "map \"Yard\""),
-            "maps/yard/areas.kdl:2: the map is called 'Yard' here and 'yard' by the path of this file",
+            with("maps/meadow/areas.kdl", "map \"meadow\"", "map \"Meadow\""),
+            "maps/meadow/areas.kdl:2: the map is called 'Meadow' here and 'meadow' by the path of this file",
         ),
     ] {
         assert_eq!(said(&texts), [message]);
