@@ -372,7 +372,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
         );
         return Step::Done("safe again");
     }
-    let carrying = cx.me.carrying.is_some();
+    let carrying = cx.me.carrying().is_some();
     let going = |at: Vec3| {
         let intent = Intent::to(at, Pace::Run).within(cx.num(n::ARRIVE_M) * 0.75);
         if carrying {

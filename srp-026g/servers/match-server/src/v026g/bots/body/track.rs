@@ -11,23 +11,13 @@ use super::super::jump_arc::JumpArc;
 use super::super::kin::{Blend, FIX_ABOVE_M, Kinematics, LEVEL_REACH, LEVEL_SNAP, SpeedBonuses, TICK_S, to_world, wrap};
 use super::super::legs::{LegDamage, LegGate};
 use super::super::sprint_gates::{OwnGates, Stagger};
-use super::{ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
+use super::{Carried, ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
 use super::advance::{CLIENT_FALLING_MS, StepWorld, advance, advance_held, capsule_crouched, put_down};
 use super::counters::{carrier_levels, creep_steps};
 use super::kept::{Creep, Jump, KeptBody, WALK_CAP_MS};
 use crate::v026g::drive::key;
 #[cfg(test)]
 use super::counters::counts;
-
-/// [A388 (e) gap 18] What a body holds in its hands, for its speed level: its kit's own (a gun's term, or none, read from the
-/// worlds against the kit's values), or a battery (the gun's term unlinked: `deactivate` 0x2E2DB0 removes the gun's node, 0x2E2E9F,
-/// when `tick_active_object` 0x2D7650 switches to the carried battery; exactness notes-reckoning-inputs §2, PROVEN).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Hands {
-    #[default]
-    Kit,
-    Battery,
-}
 
 /// [F42] How far the stagger's value moves to be a selector event: `update_stagger`'s threshold [0x9CBA48] (PROVEN, the review of
 /// #1960).
@@ -126,8 +116,8 @@ pub(crate) struct BodyTrack {
     pub(super) none_level: Option<f32>,
     /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of the active kit.
     speed_bonuses: SpeedBonuses,
-    /// [A388 (e) gap 18] What the body holds in its hands for its speed level ([`Hands`]).
-    hands: Hands,
+    /// [A388 (e) gap 18] What the body has taken up, for its speed level.
+    carried: Carried,
     /// [A313] The legs' term of the speed factor (`Kinematics::speed_terms`); none is 1. Kept out of the level: a world's level is
     /// read without it and the body moves by both.
     legs: Option<f32>,
@@ -287,23 +277,25 @@ impl BodyTrack {
         self.speed_bonuses = bonuses;
     }
 
-    /// [A388 (e) gap 18] What the body holds ([`Hands`]), from the bots' word on who carries a battery (the world's
+    /// [A388 (e) gap 18] What the body has taken up, from the bots' word on who carries a battery (the world's
     /// `m_carried_item`, #1896).
-    pub(crate) fn set_hands(&mut self, hands: Hands) {
-        self.hands = hands;
+    pub(crate) fn set_carried(&mut self, carried: Carried) {
+        self.carried = carried;
     }
 
     /// [A388 (e) gap 18] A carrier's speed factor: the kit's with empty hands ([`Self::set_none_speed_level`], falling back to
     /// the last of [`Self::set_speed_candidates`]'s) with the battery's term (`bot_skills::carried_battery_term`), never under
-    /// 0. None while the body holds its kit's own, or without the kit's values or the term.
+    /// 0: the gun's own term is unlinked (`deactivate` 0x2E2DB0 removes the gun's node, 0x2E2E9F, when `tick_active_object`
+    /// 0x2D7650 switches to the carried battery; exactness notes-reckoning-inputs §2, PROVEN). None while the body holds its
+    /// kit's own (a gun's term, or none, read from the worlds against the kit's values), or without the kit's values or the term.
     fn carrier_level(&self) -> Option<f32> {
-        match self.hands {
-            Hands::Battery => {
+        match self.carried {
+            Carried::Battery(_) => {
                 let none = self.none_level.or_else(|| self.candidates.last().copied())?;
                 let term = survarium::v026g::bot_skills::carried_battery_term()?;
                 Some((none + term).max(0.0))
             }
-            Hands::Kit => None,
+            Carried::Nothing => None,
         }
     }
 
@@ -392,7 +384,7 @@ impl BodyTrack {
         // [register #24] The aimed class is the hands' aim state: never for a battery carrier (its hands put in 0,
         // 0x30130C), and not while a world showed the gun not aimed under AIM. AIM held refuses the sprint in
         // the client either way, so the sprint goes with it and nothing else reads AIM here.
-        if keys & key::AIM != 0 && (self.hands == Hands::Battery || self.own.aim_refused(tick.time)) {
+        if keys & key::AIM != 0 && (self.carried.battery().is_some() || self.own.aim_refused(tick.time)) {
             keys &= !(key::AIM | key::SPRINT);
         }
         if keys & key::SPRINT != 0 {

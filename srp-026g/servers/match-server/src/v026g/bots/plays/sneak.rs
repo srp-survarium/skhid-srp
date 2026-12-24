@@ -120,7 +120,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let target = TargetRef::Container(theirs.id);
     let slot = Some(u32::from(theirs.id));
     let running = matches!(cx.bot.current, Some((PlayKind::Sneak, t, _)) if t == target);
-    if running && cx.me.carrying.is_some() {
+    if running && cx.me.carrying().is_some() {
         // The getaway: at the top until it is out (the step ends it).
         out.push(Candidate {
             kind: PlayKind::Sneak,
@@ -135,7 +135,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         });
         return;
     }
-    if cx.me.carrying.is_some() || theirs.batteries == 0 {
+    if cx.me.carrying().is_some() || theirs.batteries == 0 {
         return;
     }
     let num = |number| cx.num(number);
@@ -470,7 +470,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     let until = state.until();
     let reach = num(n::REACH_M);
     // With the battery: out.
-    if cx.me.carrying.is_some()
+    if cx.me.carrying().is_some()
         && let State::Approach { came, .. } | State::Steal { came, .. } = *state
     {
         let Some(via) = cx.sneak_out(goal, came, rng) else {
@@ -605,7 +605,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             Step::Continue(intent)
         }
         State::Leave { via, .. } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carrying().is_none() {
                 return Step::Failed("lost it on the way out");
             }
             if me.distance_xz(via) <= num(n::VIA_REACH_M) {
@@ -628,6 +628,7 @@ mod tests {
     use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -681,7 +682,7 @@ mod tests {
         // Running and carrying: an alarm, the getaway.
         let mut s = scene();
         s.current = Some((PlayKind::Sneak, TargetRef::Container(1), s.view.clock));
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         let found = sneaks(&s, 0);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].rank, Rank::Alarm);
@@ -890,7 +891,7 @@ mod tests {
         };
         let _ = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng);
         assert!(matches!(state, State::Steal { .. }), "{state:?}");
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         let out = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut rng);
         let State::Leave { via, .. } = state else {
             panic!("{state:?}");

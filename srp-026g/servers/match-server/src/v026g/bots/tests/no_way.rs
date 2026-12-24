@@ -1,4 +1,5 @@
 use super::*;
+use crate::v026g::bots::body::Carried;
 
 /// What one bot's search proved no way to, its team leaves for
 /// `TEAM_NO_WAY_KEEP_MS` from the proof (in the owner's match of
@@ -52,7 +53,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -74,7 +75,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
     me.feet = goal + Vec3::new(0.8, 0.0, 0.0);
     assert!(!goal_shut(&intent, &me, &proved, 12_000), "within reach");
     me.feet = Vec3::new(10.0, 0.0, 10.0);
-    me.carrying = Some(0);
+    me.carried = Carried::Battery(0);
     assert!(!goal_shut(&intent, &me, &proved, 12_000), "a carrier");
 }
 

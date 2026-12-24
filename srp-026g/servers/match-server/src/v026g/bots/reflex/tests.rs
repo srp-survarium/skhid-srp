@@ -91,6 +91,7 @@ use super::matchup::{HitBy, LatestHit, OUTRANGED_MEMORY_MS, OutrangedFact, outra
 use super::smoke::{SmokePhase, SmokeThrowing};
 use super::stats::GRENADE_SOURCES;
 use super::target::Threat;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tuning::FireTuning;
@@ -187,7 +188,7 @@ fn body(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -3783,7 +3784,7 @@ fn a_smoke_is_thrown_with_its_quick_use_key_held_then_let_go() {
     // A battery picked up before the press: given up at once, the key never sent.
     assert!(reflex.start_smoke(plan(SmokeUse::CrossLane), 0, None));
     let mut carrier = body(0, 0, Vec3::ZERO, std::f32::consts::PI);
-    carrier.carrying = Some(1);
+    carrier.carried = Carried::Battery(1);
     assert!(reflex.smoke_throwing(&carrier, &view, &memory, 50, &c, 0.1).is_none());
     assert!(reflex.can_smoke());
     assert!(reflex.take_smoke_notes().iter().any(|n| n.contains("gave up a smoke for CrossLane: carrying")));
@@ -5624,7 +5625,7 @@ fn outranged_by_a_seen_sniper_a_short_weapon_hides_instead_of_stepping_in() {
         (WeaponKind::Smg, WeaponKind::Sniper, true, None),
     ] {
         let mut me = body(0, 0, start, 0.0);
-        me.carrying = carrying.then_some(0);
+        me.carried = carrying.then_some(0).into();
         let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
         let weapons = [Some(own), Some(enemy)];
         let sit = Situation {
@@ -5783,7 +5784,7 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
     ];
     for (spot, kill_m, carrying, want) in cases {
         let mut me = body(0, 0, start, 0.0);
-        me.carrying = carrying.then_some(0);
+        me.carried = carrying.then_some(0).into();
         let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
         let weapons = [Some(WeaponKind::Smg), Some(WeaponKind::Rifle)];
         let mut line = HeldLine::for_test(3, 1, spot, &[Vec3::new(10.0, 0.0, 30.0)], Some(900));
@@ -6133,7 +6134,7 @@ fn a_sniper_holds_its_ground_at_a_battery_carrier() {
         let me = body(0, 0, Vec3::new(20.0, 0.0, 32.0), 0.0);
         let enemy_at = Vec3::new(30.0, 0.0, 32.0);
         let mut enemy = body(1, 1, enemy_at, 0.0);
-        enemy.carrying = carrying.then_some(0);
+        enemy.carried = carrying.then_some(0).into();
         let view = view_of(vec![me.clone(), enemy]);
         let weapons = [Some(WeaponKind::Sniper), Some(WeaponKind::Rifle)];
         let mut team = TeamKnowledge::default();
@@ -6181,7 +6182,7 @@ fn reflex_among(
 ) -> Reflex {
     let enemies: Vec<PlaceView> = enemies
         .iter()
-        .map(|&(who, at, carrying)| PlaceView { carrying, ..body(who, 1, at, 0.0) })
+        .map(|&(who, at, carrying)| PlaceView { carried: carrying.into(), ..body(who, 1, at, 0.0) })
         .collect();
     reflex_seeing(&enemies, team, aim, Reflex::default())
 }
@@ -6506,7 +6507,7 @@ fn it_fires_only_once_the_sights_are_up_unless_the_hip_cone_fits() {
 /// reflex, the world and what the walk needs.
 fn heal_duel(enemy_at: Vec3, carrying: bool) -> (Reflex, PlaceView, MatchView, Memory, Rng) {
     let mut me = body(0, 0, Vec3::new(32.0, 0.0, 28.0), 0.0);
-    me.carrying = carrying.then_some(0);
+    me.carried = carrying.then_some(0).into();
     let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
     (Reflex::default(), me, view, Memory::default(), Rng::new(8))
 }
@@ -7011,12 +7012,12 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
     let mut rng = Rng::new(7);
     // Battery carrier: grenade_roll skips.
     let mut r = Reflex::default();
-    me.carrying = Some(0);
+    me.carried = Carried::Battery(0);
     let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
     r.grenade_roll(look, &aim, &mut rng);
     assert_eq!(r.grenades.grenade_stats.thinks, 0, "carrier skipped before roll");
     // Mid-reload: grenade_roll skips.
-    me.carrying = None;
+    me.carried = Carried::Nothing;
     r.gun.busy_until = 2_000;
     let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
     r.grenade_roll(look, &aim, &mut rng);
@@ -7260,7 +7261,7 @@ fn in_range_enemy_preferred_over_unshootable_out_of_range_target() {
     let sniper_at = Vec3::new(0.0, 0.0, 70.0); // within 80 m ceiling, outside 35 m shotgun range
     let close_at = Vec3::new(0.0, 0.0, 28.0);  // inside 35 m shotgun range
     let mut carrier_sniper = body(1, 1, sniper_at, 0.0);
-    carrier_sniper.carrying = Some(0);
+    carrier_sniper.carried = Carried::Battery(0);
     let close_enemy = body(2, 1, close_at, 0.0);
     let view = view_of(vec![me.clone(), carrier_sniper, close_enemy]);
     let sit = Situation::of(&view);

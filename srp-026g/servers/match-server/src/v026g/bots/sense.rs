@@ -759,6 +759,7 @@ pub(super) fn notice_ms(tuning: &SenseTuning, distance: f32, busy: bool, skill_f
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tuning::Tuning;
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -786,7 +787,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

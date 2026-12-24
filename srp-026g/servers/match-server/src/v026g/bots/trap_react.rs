@@ -1006,7 +1006,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut SideState) {
 fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if me.carrying.is_some() || own_health(bot, due) < SHOOT_HEALTH {
+    if me.carrying().is_some() || own_health(bot, due) < SHOOT_HEALTH {
         return;
     }
     let react = &bot.features.traps.react;
@@ -1223,7 +1223,7 @@ impl React {
 fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if me.carrying.is_some() || own_health(bot, due) < SHOOT_HEALTH || !weapon_ready(bot, due.now) {
+    if me.carrying().is_some() || own_health(bot, due) < SHOOT_HEALTH || !weapon_ready(bot, due.now) {
         return;
     }
     let react = &bot.features.traps.react;
@@ -1371,6 +1371,7 @@ pub(super) fn drive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::tuning::Tuning;
@@ -1398,7 +1399,7 @@ mod tests {
             alive: true,
             present: true,
             health: 1.0,
-            carrying: None,
+            carried: Carried::Nothing,
             spawned: 0,
             kills: 0,
             deaths: 0,

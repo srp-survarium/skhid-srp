@@ -133,7 +133,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     // A carrier brings the battery home first.
-    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
+    if cx.me.carrying().is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
     if cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0) {
@@ -357,6 +357,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn holds(s: &Scenario) -> Vec<Candidate> {
@@ -379,7 +380,7 @@ mod tests {
         s.last_ran.push((PlayKind::HoldExit, s.view.clock - 10_000));
         assert!(holds(&s).is_empty(), "cooling down");
         let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
-        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carrying = Some(0);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 35.0)).carried = Carried::Battery(0);
         assert!(holds(&s).is_empty(), "carrying");
     }
 

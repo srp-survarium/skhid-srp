@@ -213,11 +213,11 @@ impl Reflex {
     pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, rng: &mut Rng) {
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
-        if self.hands_broken(look.now) || look.me.carrying.is_some() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
+        if self.hands_broken(look.now) || look.me.carrying().is_some() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
             log::trace!(
                 "reflex: grenade_roll skipped (hands_broken={}, carrying={}, smoke_throw={}, busy={})",
                 self.hands_broken(look.now),
-                look.me.carrying.is_some(),
+                look.me.carrying().is_some(),
                 self.smoke.smoke_throw.is_some(),
                 look.now < self.gun.busy_until
             );
@@ -763,10 +763,10 @@ impl Reflex {
         let TickView { me, view, memory, now } = look;
         self.shots.held_ms = 0;
         self.gating.gates.bits |= gate::THROW;
-        if me.carrying.is_some() || (self.hands_broken(now) && throw.pressed.is_none()) {
+        if me.carrying().is_some() || (self.hands_broken(now) && throw.pressed.is_none()) {
             log::debug!(
                 "reflex: cancelling frag throw (carrying={}, hands_broken={})",
-                me.carrying.is_some(),
+                me.carrying().is_some(),
                 self.hands_broken(now)
             );
             self.grenades.throw = None;

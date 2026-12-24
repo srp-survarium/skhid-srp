@@ -1192,15 +1192,15 @@ impl Tracker {
         };
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
-        let carrying = fix.carrying.unwrap_or_else(|| self.carries.iter().any(|carry| carry.carrier == Some(place)));
-        if carrying {
+        let carried = fix.carrying.unwrap_or_else(|| self.believed_carry(place).into());
+        if carried.battery().is_some() {
             fix.keys &= !key::SPRINT;
         }
         let Some(state) = self.places.get_mut(place) else {
             return false;
         };
         // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term.
-        state.body_mut().set_hands(if carrying { super::body::Hands::Battery } else { super::body::Hands::Kit });
+        state.body_mut().set_carried(carried);
         state.alive = fix.alive;
         let new_life = state.spawned != fix.inserted;
         if new_life && let Some(pockets) = state.throws.pockets_mut() {
@@ -1502,11 +1502,6 @@ impl Tracker {
                 };
                 // Arms Race has a battery a place, its own number (`docs/notes/arms-race.md`, "The battery in the hands").
                 let own_battery = matches!(&self.standing, Standing::Lone(shown) if shown.battery_in_hands(place)).then_some(place);
-                let carrying = self
-                    .carries
-                    .iter()
-                    .position(|carry| carry.carrier == Some(place))
-                    .or(own_battery);
                 PlaceView {
                     place,
                     side: state.side,
@@ -1523,7 +1518,7 @@ impl Tracker {
                     kills: state.stats.0,
                     deaths: state.stats.1,
                     streak: state.stats.2,
-                    carrying,
+                    carried: self.believed_carry(place).or(own_battery).into(),
                     seen_at: state.body.fix().map_or(0, |fix| fix.time),
                     late_ms: state.late.map_or(0, |late| late.round() as u32),
                     known_at: estimate.map_or(clock.clock, |e| e.time),

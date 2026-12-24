@@ -28,6 +28,7 @@
 //! world's. A human's kick is not known: 0.
 
 mod advance;
+mod carried;
 mod counters;
 mod kept;
 mod pairs;
@@ -48,6 +49,7 @@ use kept::Jump;
 
 #[cfg(test)]
 pub(super) use advance::CLIENT_BLOCKED_M;
+pub(crate) use carried::Carried;
 pub(crate) use kept::{Creep, KeptBody};
 pub(crate) use pairs::{Enemy, EnemyFeet};
 pub(super) use press::{
@@ -60,7 +62,7 @@ pub(super) use slide::SUPPORT_M;
 #[cfg(test)]
 pub(super) use stop::stays_up;
 pub(super) use stop::{Stop, StopStep0, stop_path};
-pub(super) use track::{AliveSpeed, BodyTrack, Hands, HeldRun, Interval, JUMP_AIR_MS, StillKept};
+pub(super) use track::{AliveSpeed, BodyTrack, HeldRun, Interval, JUMP_AIR_MS, StillKept};
 #[cfg(test)]
 pub(super) use advance::{STEP_UP_RISE_M, jumped_to};
 #[cfg(test)]
@@ -118,8 +120,8 @@ pub(crate) struct Fix {
     /// [Gap 10] The body's jump as the world's animation selector saves it ([`super::jump_arc::WorldJump`]), if the held
     /// object's selector was read: every body's, a human's too.
     pub(crate) jump: Option<super::jump_arc::WorldJump>,
-    /// Whether this world's place block carried a battery (`m_carried_item` present), if read.
-    pub(crate) carrying: Option<bool>,
+    /// What this world's place block carries (`m_carried_item`), if read.
+    pub(crate) carrying: Option<Carried>,
 }
 
 /// The body as the bot reckons it at a tick.

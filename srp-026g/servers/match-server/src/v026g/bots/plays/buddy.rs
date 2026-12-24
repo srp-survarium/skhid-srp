@@ -161,7 +161,7 @@ pub(super) fn lagging<'a>(cx: &Ctx<'a>) -> Option<&'a PlaceView> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying.is_some() || given_up(cx) {
+    if cx.me.carrying().is_some() || given_up(cx) {
         return;
     }
     if let Some(leader) = leader(cx) {

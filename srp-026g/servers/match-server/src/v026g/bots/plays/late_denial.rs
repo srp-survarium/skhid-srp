@@ -141,7 +141,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let target = TargetRef::Container(theirs.id);
     let slot = Some(u32::from(theirs.id));
     let running = matches!(cx.bot.current, Some((PlayKind::LateDenial, t, _)) if t == target);
-    if running && cx.me.carrying.is_some() {
+    if running && cx.me.carrying().is_some() {
         // Carrying a stolen battery to drop it at their container: stay at Rank::Alarm (mirroring `plays::sneak`)
         // so Collect does not preempt LateDenial before `State::Drop` releases it.
         out.push(Candidate {
@@ -256,7 +256,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                     .into_base(),
             )
         }
-        State::Steal { .. } if cx.me.carrying.is_some() => {
+        State::Steal { .. } if cx.me.carrying().is_some() => {
             // [OB4] Dropped by the container only within `drop_within_s` of the end with another left to take; otherwise
             // carried away.
             let left = cx.sig.time_left_s;
@@ -267,7 +267,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
                 format!(
                     "{}LateDenial: battery {} taken out {left:.1} s before the end: {}",
                     nav_log::PREFIX,
-                    cx.me.carrying.map_or_else(|| "?".to_string(), |b| b.to_string()),
+                    cx.me.carrying().map_or_else(|| "?".to_string(), |b| b.to_string()),
                     if drop {
                         format!("dropped by the container ({count} left in it)")
                     } else if count == 0 {
@@ -298,7 +298,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
             Step::Continue(intent)
         }
         State::Drop { pressed } => {
-            if cx.me.carrying.is_some() {
+            if cx.me.carrying().is_some() {
                 // Mirror `Collect::LetGo`: if `key::DROP` was missed after `DROP_AGAIN_MS`, press `key::FIRE`
                 // (which drops a carried battery in the client as `key::DROP` does).
                 let mut intent = Intent::stay().let_go();
@@ -323,6 +323,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     fn denials(s: &Scenario) -> Vec<Candidate> {
@@ -397,7 +398,7 @@ mod tests {
     fn an_early_take_is_carried_home_and_a_late_one_dropped() {
         let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(67.0, 0.0, 30.0));
-        s.view.places[0].carrying = Some(2);
+        s.view.places[0].carried = Carried::Battery(2);
         let take = |s: &Scenario| {
             let mut state = State::Steal { tries: 1, last_use: 0, arrived: None };
             let step = step(&mut state, TargetRef::Container(1), &s.cx(0), &mut Rng::new(1));
@@ -539,7 +540,7 @@ mod tests {
         s.bot(0, 0, box_at - Vec3::new(1.0, 0.0, 0.0));
         s.container_count(1, 0); // Even if that was the last battery in their container!
         s.current = Some((PlayKind::LateDenial, TargetRef::Container(1), s.view.clock));
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
 
         let found = denials(&s);
         assert_eq!(found.len(), 1);

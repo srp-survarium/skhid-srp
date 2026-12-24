@@ -15,7 +15,7 @@ pub(super) fn carrier_keys(keys: u32, carrying: bool) -> u32 {
 /// within [`motor::STAGGER_SPRINT_MS`], the reckoned bar in its low state, a battery carried.
 pub(super) fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Option<motor::SprintBlock> {
     let sent = bot.keying.sent_keys;
-    if me.carrying.is_some() {
+    if me.carrying().is_some() {
         Some(motor::SprintBlock::Carrying)
     } else if sent & key::AIM != 0 {
         Some(motor::SprintBlock::Aiming)

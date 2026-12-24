@@ -106,7 +106,7 @@ impl Ctx<'_> {
     fn escort_carrier(&self, target: TargetRef) -> Option<&PlaceView> {
         match target {
             TargetRef::Place(place) => self.objective_actors().find(|p| p.place == place),
-            TargetRef::Battery(battery) => self.objective_actors().find(|p| p.carrying == Some(battery)),
+            TargetRef::Battery(battery) => self.objective_actors().find(|p| p.carrying() == Some(battery)),
             _ => None,
         }
     }
@@ -184,7 +184,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
     let stuck_in_pocket = !cx.reaches(cx.me.feet);
     for carrier in cx.objective_actors() {
-        let Some(battery) = carrier.carrying else {
+        let Some(battery) = carrier.carrying() else {
             continue;
         };
         if carrier.feet.distance_xz(home) < home_m {
@@ -337,6 +337,7 @@ mod tests {
     use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -349,7 +350,7 @@ mod tests {
     fn scene() -> Scenario {
         let mut s = Scenario::field(Mode::Teams(TeamMode::Batteries));
         s.bot(0, 0, Vec3::new(50.0, 0.0, 35.0));
-        s.human(1, 0, CARRIER).carrying = Some(0);
+        s.human(1, 0, CARRIER).carried = Carried::Battery(0);
         s.bot(2, 0, Vec3::new(47.0, 0.0, 38.0));
         s.battery(BatteryState::Carried(Some(1)));
         s
@@ -372,12 +373,12 @@ mod tests {
         assert_eq!(ranks, [Rank::Objective, Rank::Alarm]);
         // Nobody carries: none.
         let mut s = scene();
-        s.view.places[1].carrying = None;
+        s.view.places[1].carried = Carried::Nothing;
         assert!(escorts(&s, 0).is_empty());
         // The carrier escorts nobody, himself least.
         let mut s = scene();
-        s.view.places[1].carrying = None;
-        s.view.places[2].carrying = Some(0);
+        s.view.places[1].carried = Carried::Nothing;
+        s.view.places[2].carried = Carried::Battery(0);
         assert!(escorts(&s, 2).is_empty());
         assert_eq!(escorts(&s, 0).len(), 2);
         // Nearly home: none.

@@ -4,6 +4,7 @@ use super::noticing::{GivenAway, Look};
 use super::region_field::REGION_DANGER_HALF_LIFE_S;
 use super::super::view::{ArtefactShown, LoneShown, PlaceView, Standing};
 use super::*;
+use crate::v026g::bots::body::Carried;
 
 /// A throw claim holds against the teammates' rolls, not the thrower's
 /// own, for the window the roll asks, and is dropped much later.
@@ -126,7 +127,7 @@ fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,

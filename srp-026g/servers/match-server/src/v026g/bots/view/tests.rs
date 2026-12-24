@@ -1,4 +1,5 @@
 use super::*;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::objective::{LoneMode, TeamMode};
 
 fn fix(time: u32, feet: Vec3) -> Fix {
@@ -556,8 +557,8 @@ fn of_two_bots_at_their_container_the_one_whose_use_met_the_battery_carries_it()
         &at.kin,
         None,
     );
-    assert_eq!(view.place(1).unwrap().carrying, Some(0));
-    assert_eq!(view.place(0).unwrap().carrying, None);
+    assert_eq!(view.place(1).unwrap().carrying(), Some(0));
+    assert_eq!(view.place(0).unwrap().carrying(), None);
 }
 
 /// A player carries one battery: the bot at the container already
@@ -998,10 +999,10 @@ fn fix_carrying_updates_hands_and_strips_sprint_before_facts_and_entered_preserv
     tracker.set_speed_candidates(0, vec![1.05]);
     tracker.set_none_speed_level(0, Some(0.986));
 
-    // World reports carrying = Some(true) BEFORE facts() has updated self.carries.
+    // The world's place block names the battery BEFORE facts() has updated self.carries.
     let mut carrying_fix = fix(1_000, Vec3::new(5.0, 0.0, 5.0));
     carrying_fix.keys = key::FORWARD | key::SPRINT;
-    carrying_fix.carrying = Some(true);
+    carrying_fix.carrying = Some(Carried::Battery(0));
     tracker.fixed(0, carrying_fix, Some(1.0), &kin, None);
 
     let body = tracker.body(0).expect("place 0 body");
@@ -1015,7 +1016,7 @@ fn fix_carrying_updates_hands_and_strips_sprint_before_facts_and_entered_preserv
     tracker.entered(0, false);
     tracker.entered(0, true);
     let mut carrying_again = fix(2_000, Vec3::new(5.0, 0.0, 5.0));
-    carrying_again.carrying = Some(true);
+    carrying_again.carrying = Some(Carried::Battery(0));
     tracker.fixed(0, carrying_again, Some(1.0), &kin, None);
     if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
         let expected = (0.986 + term).max(0.0);
@@ -1158,7 +1159,7 @@ fn a_lone_rules_picture_reaches_the_view_with_the_battery_in_the_hands() {
     let sides = [Side::Lone(0), Side::Lone(1), Side::Lone(2)];
     let mut tracker = Tracker::new(Mode::Lone(LoneMode::ArmsRace), &sides, &[true, false, false], vec![]);
     let clock = Clock { clock: 3_000, time_left_s: 0.0, total_s: 0.0, playing: true };
-    let carrying = |view: &MatchView| [0, 1, 2].map(|place| view.places[place].carrying);
+    let carrying = |view: &MatchView| [0, 1, 2].map(|place| view.places[place].carrying());
     let race = LoneShown::Race { to_battery: 30, ladder_kills: vec![0, 30, 29] };
     tracker.facts(WorldFacts { time: 1_000, lone: Some(race.clone()), ..WorldFacts::default() });
     tracker.facts(WorldFacts { time: 2_000, points: Some([1, 2]), ..WorldFacts::default() });

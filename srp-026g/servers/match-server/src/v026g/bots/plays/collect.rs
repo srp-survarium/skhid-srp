@@ -270,7 +270,7 @@ pub(super) fn finishing(state: &State, target: TargetRef, cx: &Ctx) -> bool {
     let Some(at) = cx.battery_lying(battery).filter(|&at| cx.me.feet.distance_xz(at) <= num(n::HOLD_NEAR_M)) else {
         return false;
     };
-    if !unpressed || cx.me.carrying.is_some() {
+    if !unpressed || cx.me.carrying().is_some() {
         return false;
     }
     match take_threat(cx, at) {
@@ -728,7 +728,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // score one in hand, and a carrier given another play fires, which in
     // the game drops it. In 919 human carries under fire, those who kept
     // carrying did no worse than those who dropped.
-    if let Some(battery) = cx.me.carrying {
+    if let Some(battery) = cx.me.carrying() {
         // Yield to a running LateDenial play so it keeps Rank::Alarm to drop its stolen battery.
         if matches!(cx.bot.current, Some((PlayKind::LateDenial, _, _))) {
             return;
@@ -1041,7 +1041,7 @@ pub(crate) enum FirstPress {
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying().is_some() {
         return State::Bring { via: None };
     }
     let search = matches!(target, TargetRef::Spawner(_) | TargetRef::Point(_));
@@ -1066,7 +1066,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     let tries = num(n::TRIES) as u8;
     // A carrier (or a bot finishing `LetGo`) is never given up on by `give_up_s`:
     // stranded/trapped carriers have their own clocks (`home_no_way_ms` / `escape::GIVE_UP_MS`).
-    let keep_carrying = cx.me.carrying.is_some() || matches!(state, State::LetGo { .. });
+    let keep_carrying = cx.me.carrying().is_some() || matches!(state, State::LetGo { .. });
     if let Some((_, _, started)) = cx.bot.current
         && cx.now > started + (num(n::GIVE_UP_S) * 1000.0) as u32
         && !keep_carrying
@@ -1075,7 +1075,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
     }
     let home = cx.own_container().map(|c| c.at);
     match state {
-        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying.is_some() => {
+        State::Approach { .. } | State::Search | State::PushGather { .. } | State::Fetch { .. } | State::Take { .. } if cx.me.carrying().is_some() => {
             if matches!(state, State::Fetch { .. } | State::Take { .. }) {
                 taken_line(cx, target);
             }
@@ -1484,7 +1484,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
         },
         State::Bring { via } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carrying().is_none() {
                 return Step::Done(carry_ended(cx, target, "brought home"));
             }
             let Some(home) = home else {
@@ -1630,7 +1630,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             )
         }
         State::Stranded(strand) => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carrying().is_none() {
                 return Step::Done(carry_ended(cx, target, "stranded: the battery is gone"));
             }
             let Some(home) = home else {
@@ -1681,7 +1681,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             }
         }
         State::LetGo { pressed, why } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carrying().is_none() {
                 return match *why {
                     LetGoWhy::Trapped => Step::Done("trapped: let go of it"),
                     LetGoWhy::Stranded => Step::Failed(NO_WAY_HOME_FROM_IT),
@@ -1705,7 +1705,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
             still_since,
             passed,
         } => {
-            if cx.me.carrying.is_none() {
+            if cx.me.carrying().is_none() {
                 return Step::Done(carry_ended(cx, target, "put it in"));
             }
             // The last use not seen yet: it may have put it in; one whose

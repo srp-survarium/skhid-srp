@@ -140,7 +140,7 @@ fn came_elsewhere(cx: &Ctx, station: Vec3, before: KnownLying) -> bool {
 fn mate_carrying(cx: &Ctx, battery: usize) -> Option<Vec3> {
     cx.view
         .team(cx.me.side)
-        .find(|p| p.place != cx.me.place && p.carrying == Some(battery))
+        .find(|p| p.place != cx.me.place && p.carrying() == Some(battery))
         .map(|p| p.feet)
 }
 
@@ -172,7 +172,7 @@ fn watch_point(cx: &Ctx, station: Vec3, spot: Vec3) -> Vec3 {
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Station, ..)));
-    if cx.me.carrying.is_some() {
+    if cx.me.carrying().is_some() {
         return;
     }
     // A running wait whose battery came (a message since it began, or no mark left): it looks, covers the take or ends at
@@ -383,6 +383,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The next battery's mark `ms` from now (a rule started now with a period of `ms`, 1 s give).
@@ -594,7 +595,7 @@ mod tests {
         // The mate takes it by the station: it covers on.
         s.view.batteries = vec![crate::v026g::bots::view::BatteryState::Carried(Some(1))];
         let mate = s.bot(1, 0, Vec3::new(38.0, 0.0, 35.0));
-        mate.carrying = Some(0);
+        mate.carried = Carried::Battery(0);
         s.view.clock += 1_000;
         assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Continue(Intent { go: Go::Stay, .. })));
         assert!(matches!(state, State::Covering { take: Take::Carried, .. }), "{state:?}");
@@ -637,12 +638,12 @@ mod tests {
         assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Continue(_)));
         s.view.batteries = vec![crate::v026g::bots::view::BatteryState::Carried(Some(1))];
         let mate = s.bot(1, 0, Vec3::new(39.0, 0.0, 36.0));
-        mate.carrying = Some(0);
+        mate.carried = Carried::Battery(0);
         s.view.clock += 1_000;
         assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Continue(_)));
         // He falls: the battery lies where he fell.
         s.view.places[1].alive = false;
-        s.view.places[1].carrying = None;
+        s.view.places[1].carried = Carried::Nothing;
         s.view.batteries = vec![crate::v026g::bots::view::BatteryState::Free(Vec3::new(39.0, 0.0, 36.0))];
         s.view.clock += 1_000;
         assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done("the taker lost the battery"));

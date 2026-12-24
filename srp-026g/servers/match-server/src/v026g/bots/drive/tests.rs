@@ -6,6 +6,7 @@ use super::unstick_keys::unstick_replay;
 use super::walk_end::TIGHT_ARRIVE_MIN_M;
 use super::*;
 use super::super::World;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::side_states::SideState;
 use crate::v026g::bots::signals::LifeSkill;
@@ -250,7 +251,7 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -825,7 +826,7 @@ fn a_carrier_a_hurt_leg_and_a_fresh_hit_are_not_at_full_pace() {
         super::gait::full_pace(&bot, me, now)
     };
     assert!(of(&me, hurt([0.5, 0.5], 0)));
-    assert!(!of(&PlaceView { carrying: Some(0), ..me.clone() }, hurt([0.5, 0.5], 0)), "a battery in its hands");
+    assert!(!of(&PlaceView { carried: Carried::Battery(0), ..me.clone() }, hurt([0.5, 0.5], 0)), "a battery in its hands");
     assert!(!of(&me, hurt([0.5, 0.05], 0)), "a hurt leg slows it");
     assert!(!of(&me, hurt([0.5, 0.5], 0).with_leg_damage(LegDamage::One { until: now + 1_000 })), "a leg wound lets it no sprint");
     assert!(!of(&me, hurt([0.5, 0.5], now - 100)), "a hit's stagger");
@@ -1115,7 +1116,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     assert!(run(&mut fresh, &me, &other, true, 5_000)[0]);
     assert_eq!(fresh.playing.use_pressed.map(|p| (p.first, p.count)), Some((5_000, 3)));
     // A carrier: no press (and no ray).
-    let carrier = PlaceView { carrying: Some(0), ..me.clone() };
+    let carrier = PlaceView { carried: Carried::Battery(0), ..me.clone() };
     assert_eq!(run(&mut fresh, &carrier, &asks, true, 6_000), [false; 6]);
     // A press the tick's keys lost (the escape's strip) is not kept as one.
     let mut stripped = Bot::new(1, 0, Side::FIRST, None, &tuning);
@@ -1727,7 +1728,7 @@ fn own_trap_refusal_sets_short_per_bot_backoff_instead_of_500ms_spin() {
         since: 1_000,
         reason: "test",
     });
-    let carrier_me = PlaceView { carrying: Some(1), ..me };
+    let carrier_me = PlaceView { carried: Carried::Battery(1), ..me };
     let (route, refused) = apply_own_trap_checked(
         &mut carrier_bot,
         &carrier_me,

@@ -1197,7 +1197,7 @@ impl Game {
                     };
                     portable.map(|portable| crate::v026g::bots::jump_arc::WorldJump::of(portable.selector()))
                 },
-                carrying: Some(world.carried.is_some()),
+                carrying: Some(world.carried.as_ref().map(|battery| usize::from(battery.id())).into()),
             };
             let health = motion
                 .damage

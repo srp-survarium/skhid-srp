@@ -5,6 +5,7 @@ use mapdata::Vec3;
 
 use crate::v026g::drive::key;
 use super::{ArtefactShown, LoneShown, Place};
+use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
 use super::super::side::{Side, Team};
@@ -131,10 +132,8 @@ pub(crate) struct PlaceView {
     pub(crate) kills: u32,
     pub(crate) deaths: u32,
     pub(crate) streak: u32,
-    /// The battery in its hands, by its number: in a team mode its place in [`MatchView::batteries`]; in Arms Race the place's own
-    /// number, for every place has a battery there and no list holds them. None for Catch the Artifact's carrier, who has his gun in
-    /// them ([`Standing::artefact_carrier`]).
-    pub(crate) carrying: Option<usize>,
+    /// What it has taken up.
+    pub(crate) carried: Carried,
     /// The time of the world (or input) the body was last put right by.
     pub(crate) seen_at: u32,
     /// For a player: how late his inputs reach the server, ms (a running
@@ -157,6 +156,13 @@ pub(crate) struct PlaceView {
     /// Whether the last world snapshot's controller reported overlapping an enemy body
     /// (`m_colliding_with_player`).
     pub(crate) colliding_with_player: bool,
+}
+
+impl PlaceView {
+    /// The battery in its hands, by its number.
+    pub(crate) fn carrying(&self) -> Option<usize> {
+        self.carried.battery()
+    }
 }
 
 /// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.

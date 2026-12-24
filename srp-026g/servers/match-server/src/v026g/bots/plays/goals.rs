@@ -126,7 +126,7 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
         Go::Stay => cx.me.feet,
     };
     let exempt = !keeps_apart(kind)
-        || cx.me.carrying.is_some()
+        || cx.me.carrying().is_some()
         || cx.now.saturating_sub(cx.me.spawned) < SETTLE_MS
         || intent.objective
         || intent.straight
@@ -781,7 +781,7 @@ pub(super) fn drive_goal(grid: &mapdata::WalkGrid, at: Vec3) -> Option<Vec3> {
 /// The proof is held at the point the drive searched; a goal the drive moves first (off a lip, onto the floor under it) is
 /// matched only when the play drew it where the drive takes it ([`drive_goal`]).
 pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, no_way_to: &[(Vec3, u32)], now: u32) -> bool {
-    me.carrying.is_none()
+    me.carrying().is_none()
         && matches!(intent.go, Go::To { at, within_m }
         if me.feet.distance_xz(at) > within_m
             && no_way_near(no_way_to, at, now))
@@ -866,6 +866,7 @@ pub(super) fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::tactics::{Access, Tactics};
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -1150,9 +1151,9 @@ mod tests {
         assert!(moves(&mut s, PlayKind::Crossfire));
         assert!(!moves(&mut s, PlayKind::Roam), "other plays");
         let carrier = s.view.places.iter().position(|p| p.place == 2).unwrap();
-        s.view.places[carrier].carrying = Some(0);
+        s.view.places[carrier].carried = Carried::Battery(0);
         assert!(!moves(&mut s, PlayKind::Crossfire), "a carrier");
-        s.view.places[carrier].carrying = None;
+        s.view.places[carrier].carried = Carried::Nothing;
         s.view.places[carrier].spawned = now;
         assert!(!moves(&mut s, PlayKind::Crossfire), "a new life");
     }
