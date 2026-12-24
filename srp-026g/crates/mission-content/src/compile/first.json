@@ -1,8 +1,8 @@
 {
   "form": 4,
-  "hash": "226a446f1955da1412eb00a9b721951cf7aa3fe8b1b5d277b1cdfea23533989c",
+  "hash": "cc734379fc594d461bff79e1519a9296c50a9795689f080de25199b29da83076",
   "mission": {
-    "sources": "ce848fa1731cb2e2b5a288dbb6a121fad7cbdff02e9b0a3884e10963ffd30558",
+    "sources": "9375fdc7a41ac23eaed4d2c0b93a52056a97e71577ed5e994e09c90a65fce124",
     "head": {
       "name": "first",
       "version": 1,
@@ -232,10 +232,16 @@
         }
       },
       "difficulties": {
+        "hard": {
+          "skill": "high",
+          "notice": 0.8,
+          "count": 1.5,
+          "respawn": 20.0
+        },
         "normal": {
           "skill": "mid",
           "notice": 1.0,
-          "count": 1.5,
+          "count": 1.0,
           "respawn": 10.0
         }
       },
