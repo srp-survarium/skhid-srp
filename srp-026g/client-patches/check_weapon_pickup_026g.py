@@ -40,8 +40,10 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
+import gun_user_026g as gun_user
 import patch_026g as base
 import check_hide_ui_026g as hide
+import quiet_player_026g as quiet_player
 
 DEATH_SITE, DEATH_AFTER = 0x1F28E0, 0x1F28E5
 # base_player::remove's callers' return addresses (fields_026g.tsv's image rows).
@@ -515,17 +517,17 @@ def a_destroyed_places_record_does_not_reach_the_next_match(patched):
 PICK = 0x37000000                           # the picker's objects
 SAVE_SITE, SAVE_AFTER = 0x2DAF70, 0x2DAF76
 LOAD_SITE, LOAD_AFTER = 0x2DB4CF, 0x2DB4D5
-FILTER_SITE, FILTER_AFTER = 0x2D876F, 0x2D8774
 REMOVE_SITE, REMOVE_AFTER = 0x2DA790, 0x2DA796
 CAN_USE, CAN_USE_AFTER, CAN_USE_AVAILABLE = 0x2F809C, 0x2F80A2, 0x2F80B3
 HINT, HINT_AFTER, HINT_AVAILABLE = 0x2F80E4, 0x2F80EA, 0x2F8116
 RESUPPLY, RESUPPLY_AFTER = 0x2F81B8, 0x2F81BE
 CLIENT_RESUPPLY, CLIENT_RESUPPLY_AFTER = 0x2954EF, 0x2954F5
 NEW_SPANS = {SAVE_SITE: 6, LOAD_SITE: 6, REMOVE_SITE: 6, CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
-             0x2D7650: 5, 0x2D76D0: 6}
+             0x2D7650: 5}
 WRITE_U8, DEACTIVATE, FORGET, SET_USER, INITIALIZE, ACTIVATE, ACTIVE_PLAYER = (
     0x1F3DE0, 0x244860, 0x3919E0, 0x2445E0, 0x2449E0, 0x244610, 0x2D0AB0)
 SET_OWNER = 0x243590                        # inventory_item::set_owner: the item's +250h/+254h (ret 8)
+WENT_ON = hide.SENTINEL + 0x40              # where a whole input or tick returns to
 CHORD = 1 << 29
 PATTERNS = [v for v in range(64) if bin(v).count("1") >= 2][:20]
 GUN_ID, BULLETS, CAPACITY = 4, 0xB0B0, 30
@@ -611,6 +613,12 @@ class Pick(Run):
         for at in (CAN_HOLD, VT4, VT_UPDATE, VT_READY):
             emu.hook_add(UC_HOOK_CODE, self.weapon_asks, begin=at, end=at)
         self.ready = True
+        # What else a tick asks of a gun is nothing. Who uses the guns so far, and with whom nothing else goes on.
+        for at in quiet_player.HELD:
+            if self.read(WEAPON_VTABLE + at) not in (CAN_HOLD, VT4, VT_UPDATE, VT_READY, DEACTIVATE, ACTIVATE, SET_USER, INITIALIZE):
+                self.word(WEAPON_VTABLE + at, 0)
+        quiet_player.held(emu, WEAPON_VTABLE, self.blk(quiet_player.CODE_SIZE))
+        self.armed, self.quiet = set(), set()
 
     def weapon_asks(self, emu, address, *_):
         """The weapon's answers to the switch: it can be held, it is ready to switch (unless `ready` is
@@ -859,18 +867,28 @@ class Pick(Run):
             self.tick(player=p)
 
     def set_input(self, p, now, actions):
-        """base_player::set_input as the game runs it: its entry (patch 78's player_input::on_input reads the
-        packet), its copy of the actions to +330h, the apply point (player_input::on_input: patch 85's command,
-        patch 78's filter, patch 85's held fire). The actions the tick then reads."""
+        """base_player::set_input, whole (player_input::on_input: patch 85's command, patch 78's filter, patch 85's
+        held fire). The actions the tick then reads."""
         packet = self.blk(0x40)
         self.word(packet + 4, actions)
-        sp = hide.STACK + 0x9000
-        self.word(sp + 4, now)
-        self.word(sp + 8, packet)
-        self.lohook(0x2D86E0, 0x2D86E6, {UC_X86_REG_ECX: p}, sp=sp)
-        self.word(p + 0x330, actions)
-        self.lohook(FILTER_SITE, FILTER_AFTER, {UC_X86_REG_EDI: p, UC_X86_REG_EAX: p + 0x32C})
+        self.goes_on(quiet_player.INPUT, p, now, packet)
         return self.read(p + 0x330)
+
+    def goes_on(self, function, p, *args, stops=()):
+        """A player's input or tick, whole, or to one of `stops`."""
+        if p not in self.quiet:
+            self.quiet.add(p)
+            quiet_player.quiet(self.emu, p, self.blk(quiet_player.SIZE))
+            self.word(p + quiet_player.CLIPS, p)
+        held, pending = self.read(p + 0x128), self.read(p + 0x12C)
+        if (p, held) not in self.armed:
+            self.armed.add((p, held))
+            gun_user.User(self.emu, held, p, self.blk(gun_user.ROOM))
+            self.word(p + 0x12C, pending)
+        sp = BIG_STACK + 0xF0000
+        for n, word in enumerate((WENT_ON, *args)):
+            self.word(sp + 4 * n, word)
+        self.lohook(function, WENT_ON, {UC_X86_REG_ECX: p}, stops=(*stops, WENT_ON), sp=sp)
 
     def save(self, player):
         """The record written: its synced part (the parked own kit after it zeroed, kept in `parked`)."""
@@ -1759,32 +1777,21 @@ def holster(patched):
           f"switch then installs it (id {PICK_ID}, the switch's calls, the donor's magazine); logged at the command "
           "and the switch; a gun in hands throughout")
 
-    # The hide starts on the command's tick, as a weapon key's: set_input sets m_need_to_select_animations
-    # (+33Eh) when the actions change (0x2D899D), and tick_animations then runs select_animations
-    # (0x2D8F42) and with it tick_active_object. The pickup's command is filtered out of the actions, so
-    # the command sets it itself. The game's own tick_animations head, run after the command, reaches
-    # select_animations; without a command it does not.
-    def tick_animations_selects(g):
-        anim_state = g.blk(0x400)
-        g.emu.mem_write(anim_state + 0x388, bytes([2]))       # no other reason to select
-        g.word(g.picker + 0x2E0, anim_state)
-        sp = hide.STACK + 0x9000
-        g.word(sp + 4, g.read(g.picker + 0x324))
-        g.word(sp + 8, g.read(g.picker + 0x324) + 50)
-        g.run(0x2D8EE0, (0x2D8F42, 0x2D8F4E), sp, {**hide.GAME, UC_X86_REG_EAX: g.picker})
-        return g.stopped == 0x2D8F42
+    # The hide starts with the command, as with a weapon key: its input has the animations selected (select_animations
+    # 0x2D9690, and with it tick_active_object), though the command is filtered out of the actions; one of nothing does not.
+    def selects(g, actions):
+        packet = g.blk(0x40)
+        g.word(packet + 4, actions)
+        g.goes_on(quiet_player.INPUT, g.picker, g.read(g.picker + 0x324), packet, stops=(quiet_player.SELECTS,))
+        return g.stopped == quiet_player.SELECTS
     k = Pick(patched)
     k.setup()
     k.emu.mem_write(k.picker + 0x33E, b"\0")
-    assert not tick_animations_selects(k), "no command: nothing to select"
-    k.emu.mem_write(k.picker + 0x33E, b"\0")
+    assert not selects(k, 0), "no command: nothing to select"
     k.ready = False
-    k.pick(switch=False)
-    assert k.read(k.picker + 0x33E, 1) == b"\1", "the command asks for the animations to be selected"
-    assert tick_animations_selects(k), "this tick's tick_animations runs select_animations (the switch looked at)"
-    print("ok the hide starts on the command's tick, as a weapon key's: the command sets m_need_to_select_animations "
-          "(+33Eh, set_input's 0x2D899D for changed actions), and the game's tick_animations then reaches "
-          "select_animations (0x2D8F42) that same tick; without a command it does not")
+    assert selects(k, command(PLACE)), "the command has the animations selected (the switch looked at)"
+    print("ok the hide starts with the command, as with a weapon key: its input reaches select_animations (0x2D9690); "
+          "one without a command does not")
 
     # A weapon key while holstering: ignored (pending and the selected slot put back).
     r = started()
@@ -1826,8 +1833,9 @@ def holster(patched):
     def apply_input(g, now, actions=0x20):
         g.word(g.picker + 0x324, now)
         g.emu.mem_write(g.picker + 0x33E, b"\0")
-        g.applied = g.set_input(g.picker, now, actions)     # fire held
-        return g.read(g.picker + 0x33E, 1) == b"\1"
+        nudged = selects(g, actions)                          # fire held
+        g.applied = g.read(g.picker + 0x330)
+        return nudged
     r = started()
     r.native, r.put_away = [], []
     r.log.clear()
@@ -2308,7 +2316,7 @@ def bullet_record(patched):
 def stage2(patched, original):
     no_branch_into(original)
     print("ok nothing in the original branches into the new spans (0x2DAF70, 0x2DB4CF, 0x2DA790, 0x2F809C, "
-          "0x2F80E4, 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650 and its switch 0x2D76D0)")
+          "0x2F80E4, 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650)")
 
     r = Pick(patched)
     r.setup()
@@ -2736,8 +2744,7 @@ def stage2b(patched):
           "kept); held, the game sees no Use until it is let go")
 
     # The command played: taken; the gun is hidden on the ragdoll, the prompt gone.
-    r.word(r.picker + 0x330, sent)
-    r.lohook(FILTER_SITE, FILTER_AFTER, {UC_X86_REG_EDI: r.picker, UC_X86_REG_EAX: r.picker + 0x32C})
+    r.set_input(r.picker, r.read(r.picker + 0x324), sent)
     r.word(r.picker + 0x330, 0)
     r.tick()
     r.installed()
