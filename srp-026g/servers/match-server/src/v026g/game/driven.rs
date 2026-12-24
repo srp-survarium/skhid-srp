@@ -38,8 +38,8 @@
 //! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
 //!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
-//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing. Its people enter where its story has them
-//!   and stand ([`PlaceDriver::Body`]).
+//! - in a mission (`MatchKind::Mission`): its people enter where its story has them. With its map's data the bots play them
+//!   (`super::super::missions::bots`), and without it they stand ([`PlaceDriver::Body`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -65,13 +65,14 @@ use crate::v026g::bots::grass::{self, Grass};
 use crate::v026g::bots::leaves::{self, Leaves, Plants};
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::side::{Relations, Scope, Side};
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::missions;
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -254,8 +255,8 @@ impl Walkers {
     /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
     /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
-        // No fighting bot: no map load, no map hold.
-        if formed.kind.server_places() != ServerPlaces::Bots {
+        // No bot: no map load, no map hold.
+        if formed.kind.server_places() == ServerPlaces::Targets {
             return None;
         }
         let maps = settings.maps.clone()?;
@@ -280,6 +281,10 @@ impl Walkers {
                 log::error!("Match {id:#x}: no bots: {error}");
                 return None;
             }
+        };
+        let (scopes, relations) = match &formed.mission {
+            Some(mission) => (missions::bots::scopes(&mission.cast, &sides), missions::bots::relations(&mission.cast, &sides)),
+            None => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -361,7 +366,7 @@ impl Walkers {
             id,
             rules,
             formed.played.map().level,
-            &sides,
+            &scopes,
             &driven,
             &identities,
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
@@ -413,6 +418,7 @@ impl Walkers {
             weapon_by_data: true,
         })
         .map(|mut walkers| {
+            walkers.bots.set_relations(relations);
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
             walkers.bots.set_throws(throws);
@@ -994,8 +1000,8 @@ pub(super) enum PlaceDriver {
     Script(Drive),
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
-    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]) and stands: no script
-    /// plays it (the stage 0 script fires).
+    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]). It stands, unless the fighting
+    /// bots ([`Walkers`]) play it: it has no script, as the stage 0 script fires.
     Body,
 }
 

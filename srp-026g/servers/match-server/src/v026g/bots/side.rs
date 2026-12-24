@@ -147,21 +147,19 @@ impl Side {
 /// has leave each other alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Relations {
-    /// Each two parties that leave each other alone.
-    at_peace: Vec<[Party; 2]>,
+    /// Each two sides that leave each other alone.
+    at_peace: Vec<[Side; 2]>,
 }
 
 impl Relations {
-    /// Whether `one`'s men fight `other`'s. The same both ways round.
-    pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
-        one != other && !self.at_peace(one, other)
+    /// Of a match in which these leave each other alone, two by two.
+    pub(crate) fn with_peace_between(pairs: impl IntoIterator<Item = [Side; 2]>) -> Self {
+        Self { at_peace: pairs.into_iter().collect() }
     }
 
-    fn at_peace(&self, one: Side, other: Side) -> bool {
-        let (Side::Party(one), Side::Party(other)) = (one, other) else {
-            return false;
-        };
-        self.at_peace.iter().any(|&pair| pair == [one, other] || pair == [other, one])
+    /// Whether `one`'s men fight `other`'s. The same both ways round.
+    pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
+        one != other && !self.at_peace.iter().any(|&pair| pair == [one, other] || pair == [other, one])
     }
 }
 
@@ -202,12 +200,6 @@ impl Scope {
     /// All of `side`.
     pub(crate) fn whole(side: Side) -> Self {
         Self { side, part: Part::Whole }
-    }
-
-    /// The group `number` of `party`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "for whoever sets up a match of parties, and the server has none"))]
-    pub(crate) fn of_group(party: Party, number: u8) -> Self {
-        Self { side: Side::Party(party), part: Part::Group(number) }
     }
 
     /// The side its bots play for.
@@ -346,7 +338,7 @@ impl Party {
 #[cfg(test)]
 impl Relations {
     pub(crate) fn at_peace_for_test(pairs: &[[u8; 2]]) -> Self {
-        Self { at_peace: pairs.iter().map(|pair| pair.map(Party::numbered)).collect() }
+        Self::with_peace_between(pairs.iter().map(|pair| pair.map(Side::party)))
     }
 }
 
@@ -355,6 +347,11 @@ impl Relations {
 impl Scope {
     pub(crate) const FIRST: Self = Self { side: Side::FIRST, part: Part::Whole };
     pub(crate) const SECOND: Self = Self { side: Side::SECOND, part: Part::Whole };
+
+    /// The group `number` of `party`.
+    pub(crate) fn of_group(party: Party, number: u8) -> Self {
+        Self::of(Side::Party(party), Part::Group(number))
+    }
 }
 
 /// The sides the tests name.
