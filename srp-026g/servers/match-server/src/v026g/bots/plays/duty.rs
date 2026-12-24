@@ -1,6 +1,7 @@
 //! What a man of a mission does while nothing is wrong, as the mission has it (`Bots::give_duty`).
 
 use super::Ctx;
+use super::follow::Follow;
 use super::round::Round;
 use super::sentry::Post;
 
@@ -10,6 +11,8 @@ pub(crate) enum Duty {
     Post(Post),
     /// He goes round (`Round`).
     Round(Round),
+    /// He goes with the players (`Follow`).
+    Follow(Follow),
 }
 
 impl Duty {
@@ -21,14 +24,21 @@ impl Duty {
     pub(in super::super) fn post(&self) -> Option<&Post> {
         match self {
             Self::Post(post) => Some(post),
-            Self::Round(_) => None,
+            Self::Round(_) | Self::Follow(_) => None,
         }
     }
 
     pub(in super::super) fn round(&self) -> Option<&Round> {
         match self {
             Self::Round(round) => Some(round),
-            Self::Post(_) => None,
+            Self::Post(_) | Self::Follow(_) => None,
+        }
+    }
+
+    pub(super) fn follow(&self) -> Option<Follow> {
+        match self {
+            Self::Follow(follow) => Some(*follow),
+            Self::Post(_) | Self::Round(_) => None,
         }
     }
 }

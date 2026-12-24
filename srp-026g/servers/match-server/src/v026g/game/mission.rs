@@ -28,7 +28,9 @@ pub(super) struct People {
     bodies: Bodies,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
-    /// Where each man has his post. None: he has had none yet, or goes a round.
+    /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
+    orders: Vec<Option<Order>>,
+    /// Where each man has his post. None: he has had none yet, goes a round or goes with somebody.
     posts: Vec<Option<Vec3>>,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
@@ -91,6 +93,7 @@ impl People {
             commanded: Commanded::default(),
             mission,
             bodies,
+            orders: vec![None; men],
             posts: vec![None; men],
             places: places.map(|(index, _)| index).collect(),
             news: None,
@@ -123,19 +126,15 @@ impl People {
     }
 
     /// The story sends the wave of this number at the time `time`; it comes `after` that from these entries, and after
-    /// `entry_wait` by any other too. Its men go to the point where its `order` has them stay, or stay where they come in. A
-    /// wave comes once.
+    /// `entry_wait` by any other too. Without an `order` its men stay where they come in. A wave comes once.
     pub(super) fn send(&mut self, wave: u16, from: &[Name], after: Option<Seconds>, entry_wait: Seconds, order: Option<&Order>, time: u32) {
         let due = time.saturating_add(after.map_or(0, millis));
-        let goes_to = match order {
-            Some(Order::Stay(point)) => Some(point.clone()),
-            Some(Order::Follow(_)) | None => None,
-        };
-        let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait), goes_to };
+        let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait) };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.bodies.send(man, &its_way, due) {
                 log::info!("The story brings the mission's man {man} at {due} ms: he waits for an entry");
+                self.orders[man] = order.cloned();
                 is_anybody_sent = true;
             }
         }
@@ -213,7 +212,14 @@ impl People {
     /// life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
         let map = &self.mission.map;
-        let sent_to = self.bodies.goes_to(man);
+        let sent_to = match &self.orders[man] {
+            Some(Order::Follow(_)) => {
+                self.posts[man] = None;
+                return Duty::Follow(bots::follow(&self.mission, man));
+            }
+            Some(Order::Stay(point)) => Some(point),
+            None => self.bodies.goes_to(man),
+        };
         let his = if sent_to.is_none() { bots::duty(&self.mission, &self.places, man) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
@@ -231,7 +237,7 @@ impl People {
         });
         self.posts[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) => None,
+            Duty::Round(_) | Duty::Follow(_) => None,
         };
         duty
     }
@@ -310,18 +316,43 @@ impl Game {
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.bodies.enters(man, enters);
-            let duty = people.duty(man, &at);
             if let Some(walkers) = self.walkers.as_mut() {
                 walkers.bots.set_kind(place, bots::kind(&people.mission, man));
-                walkers.bots.give_duty(place, Some(duty));
-                walkers.bots.put_beside(place, bots::beside(&people.mission, &people.places, man));
             }
+            self.has_a_duty(&mut people, man, &at);
             log::info!(
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
                 self.id
             );
         }
         self.people = Some(people);
+    }
+
+    /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
+    pub(super) fn order(&mut self, men: &[usize], order: Option<&Order>) {
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        for &man in men {
+            people.orders[man] = order.cloned();
+            if let Some(entry) = people.bodies.entry_of(man).cloned() {
+                self.has_a_duty(&mut people, man, &entry);
+            }
+        }
+        self.people = Some(people);
+    }
+
+    /// The server's bot that plays this man, who came in at `entry`, does his duty from now on.
+    fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
+        let duty = people.duty(man, entry);
+        let Some(walkers) = self.walkers.as_mut() else {
+            return;
+        };
+        let is_ordered = people.orders[man].is_some();
+        let beside = if is_ordered { Vec::new() } else { bots::beside(&people.mission, &people.places, man) };
+        let place = people.places[man];
+        walkers.bots.give_duty(place, Some(duty));
+        walkers.bots.put_beside(place, beside);
     }
 
     /// Tells the games which of a mission's men goes calmly from now on and which no more, and the server's own reckoning of them the

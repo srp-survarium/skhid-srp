@@ -94,8 +94,6 @@ pub struct Wave {
     pub from: Vec<Name>,
     /// So long only those will do, in milliseconds.
     pub entry_wait: u32,
-    /// The point to which it is sent. None: its men stay where they come in.
-    pub goes_to: Option<Name>,
 }
 
 /// Where a man may come in besides the points where he is wanted.
@@ -167,7 +165,6 @@ impl Bodies {
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
             member.is_needed = true;
-            member.goes_to = wave.goes_to.clone();
             member.state = State::Sent {
                 due,
                 wave: wave.clone(),
@@ -201,6 +198,20 @@ impl Bodies {
             (had_body && !member.has_body()).then_some(man)
         });
         over.collect()
+    }
+
+    /// Where he came into the match, or its games were told to let him in. None: he has no body.
+    pub fn entry_of(&self, man: usize) -> Option<&Name> {
+        match &self.0[man].state {
+            State::Told { at, .. } | State::In { at, .. } => Some(at),
+            State::Out(_)
+            | State::First { .. }
+            | State::Behind { .. }
+            | State::Sent { .. }
+            | State::Looks { .. }
+            | State::Dead
+            | State::NeverCame => None,
+        }
     }
 
     /// Whether the match has him, or its games were told to let him in.
@@ -243,7 +254,7 @@ impl Bodies {
         }
     }
 
-    /// The point to which the story sends him. None: it names none.
+    /// The point to which the story brought him. None: it named none.
     pub fn goes_to(&self, man: usize) -> Option<&Name> {
         self.0[man].goes_to.as_ref()
     }
@@ -712,7 +723,6 @@ mod tests {
         let wave = Wave {
             from: vec![name("bridge"), name("log")],
             entry_wait: 20_000,
-            goes_to: None,
         };
         let due = play.now + 5_000;
         assert!(play.bodies.send(0, &wave, due));
@@ -733,10 +743,9 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait, goes_to: Some(name("room")) }, play.now);
+        play.bodies.send(0, &Wave { from, entry_wait }, play.now);
         play.bodies.waves_come(play.now);
         assert_eq!(play.round(), [at(0, "log")]);
-        assert_eq!(play.bodies.goes_to(0), Some(&name("room")));
     }
 
     #[test]

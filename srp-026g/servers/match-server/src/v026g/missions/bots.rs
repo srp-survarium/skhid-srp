@@ -95,6 +95,15 @@ fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
 }
 
+/// How this man keeps to those whom he follows, as his profile says it.
+pub(crate) fn follow(mission: &Mission, man: usize) -> bots::Follow {
+    let person = mission.cast.men()[man].person;
+    let said = &mission.shared.profiles[&person.profile].follow;
+    let usual = bots::Follow::default();
+    let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
+    bots::Follow { near_m: metres(said.near, usual.near_m), far_m: metres(said.far, usual.far_m) }
+}
+
 /// What the life of his group has for this man while nothing is wrong: he walks with his patrol, or holds his post at the group's site,
 /// which may be a round. None: it has no place for him. `places`: of the mission's people in the match.
 pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize) -> Option<bots::Duty> {

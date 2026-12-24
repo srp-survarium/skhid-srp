@@ -10,10 +10,10 @@ use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::map::PostPlace;
-use mission::shared::{Follow, Profile};
+use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
 use mission::words::OpensFire;
-use mission::{DeadEnd, Drawn, ForMatch, Mission, Name};
+use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
 use super::folder::matches_of;
@@ -197,13 +197,18 @@ fn in_step(step: &Step) -> Option<&'static str> {
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Bring { .. } => None,
-        Deed::Wave { order, .. } => match order {
-            Some(Order::Follow(_)) => Some("order follow"),
-            Some(Order::Stay(_)) | None => None,
-        },
+        Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
+        Deed::Order { who: _, order } => in_order(order),
+        Deed::Release(_) => None,
         Deed::Talk(_) => Some("talk"),
-        Deed::Order { .. } => Some("order"),
-        Deed::Release(_) => Some("release"),
+    }
+}
+
+/// A man goes with the players, and with nobody else yet.
+fn in_order(order: &Order) -> Option<&'static str> {
+    match order {
+        Order::Stay(_) | Order::Follow(Who::Humans) => None,
+        Order::Follow(Who::Character(_) | Who::Company(_)) => Some("follow <who is no player>"),
     }
 }
 
@@ -218,7 +223,8 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.fight.spots), "the profiles' `spots`"),
         (of_a_profile(|his| his.fight.unnoticed), "the profiles' `unnoticed`"),
         (of_a_profile(|his| his.fight.grenade_first), "the profiles' `grenade-first`"),
-        (of_a_profile(|his| his.follow != Follow::default()), "the profiles' `follow`"),
+        (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
+        (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (of_a_profile(|his| his.calm.metres_per_second.is_some()), "the profiles' calm `pace`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
@@ -321,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wave_that_is_to_follow_somebody_is_told() {
+    fn a_man_goes_with_the_players_and_with_nobody_else() {
         let wave = |order| {
             let mut mission = with("");
             let rules = &mut mission.stages.get_mut(&name("ring")).expect("its stage").rules;
@@ -338,7 +344,9 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
-        assert_eq!(wave(Some(Order::Follow(mission::Who::Humans))), Some("order follow"));
+        assert_eq!(wave(Some(Order::Follow(Who::Humans))), None);
+        let baker = Who::Character(name("baker"));
+        assert_eq!(wave(Some(Order::Follow(baker))), Some("follow <who is no player>"));
     }
 
     #[test]

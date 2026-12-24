@@ -250,6 +250,7 @@ use plays::Running;
 use plays::Step;
 pub(super) use alert::Kind;
 pub(super) use plays::duty::Duty;
+pub(super) use plays::follow::Follow;
 use plays::goals::goal_shut;
 pub(super) use plays::round::{Behind, Leg, Round, Stop};
 pub(super) use plays::sentry::Post;
