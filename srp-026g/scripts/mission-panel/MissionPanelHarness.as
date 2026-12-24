@@ -100,7 +100,7 @@ package
          }
       }
 
-      // A match's start, as the game tells it: Team Deathmatch's mode, with its bars and its clock.
+      // A match's start, as the game tells it.
       private function begin(name:String) : void
       {
          _case = name;
@@ -108,8 +108,6 @@ package
          _hud.set_localization_data({st_srp_hud_language:"en"});
          _hud.reset();
          _hud.set_game_type(4);
-         _hud.show_game_info(true);
-         _hud.set_match_time("12:10");
          _hud.mission.call = function(name:String, line:String):void
          {
             _sent.push(name == "srp_mission_line" ? line : "no such call: " + name);
@@ -139,7 +137,6 @@ package
             case "speaker": return words("MissionCaption",0);
             case "words": return words("MissionCaption",1);
             case "words-foot": return String(foot(field("MissionCaption",1)));
-            case "match-clock": return _hud.progress_indicator.visible ? "there" : "gone";
             case "sent": return _sent.join(", ");
             default: return "no such thing";
          }

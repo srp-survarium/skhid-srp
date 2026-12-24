@@ -18,7 +18,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 
 | Line | Means |
 |---|---|
-| `M\|` | This match is a mission. The server's first line; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
+| `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem, how his words reach this player, his name, his words, for so long. A caption shows the name and the words |
 
 A number has at most six digits. A line of an unknown kind, or with a field out of its domain, is taken and
@@ -28,8 +28,6 @@ shows nothing, so a newer server can send more than this movie knows.
 
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
   one replaces the older; over the chat's lines while the player types.
-- **Team Deathmatch's bars and clock** are off the screen from `M` on (`HUD.hideMatchProgress`): a
-  mission is played in that mode and has neither its score nor its time.
 
 A new match (`HUD.reset`) empties the panel.
 

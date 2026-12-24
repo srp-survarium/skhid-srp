@@ -16,15 +16,11 @@ package survarium.mission
       public var call:Function = ExternalInterface.call;
 
       private var _caption:MissionCaption;
-      // Tells the hud that this match is a mission.
-      private var _begun:Function;
-      private var _running:Boolean = false;
 
-      public function MissionPanel(letters:TextField, begun:Function)
+      public function MissionPanel(letters:TextField)
       {
          mouseEnabled = mouseChildren = false;
          _caption = new MissionCaption(new MissionLetters(letters));
-         _begun = begun;
          addChild(_caption);
       }
 
@@ -40,18 +36,10 @@ package survarium.mission
          call("srp_mission_line",line);
       }
 
-      // Whether this match has told the panel that it is a mission.
-      public function get running() : Boolean
-      {
-         return _running;
-      }
-
       // The server speaks first; it writes in the language it is told, and then tells everything the
       // player should see.
       public function begin() : void
       {
-         _running = true;
-         _begun();
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -74,7 +62,6 @@ package survarium.mission
       // A new match.
       public function reset() : void
       {
-         _running = false;
          _caption.clear();
          follow();
       }

@@ -1,5 +1,5 @@
 ; The mission panel's test (MissionPanelHarness.as), a step a line:
-;   [name]                       a new match, in Team Deathmatch's mode
+;   [name]                       a new match
 ;   < <line>                     a line of the match server
 ;   chat open | closed           the player types in the chat
 ;   wait <ms>                    time that goes by
@@ -7,13 +7,11 @@
 ;   = <what> <value>             what must show now; without a value: nothing
 
 [a match that is no mission]
-= match-clock there
 = sent
 
 [the server speaks first and is told the language]
 < M|
 = sent L en
-= match-clock gone
 
 [a speaker's words, the newer in place of the older]
 < M|
@@ -47,4 +45,3 @@ chat closed
 < S 20 border n|Miller|Good morning. The water is high today.
 [no mission after a mission]
 = words
-= match-clock there

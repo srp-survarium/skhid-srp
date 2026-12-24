@@ -518,7 +518,7 @@ package
          addChild(this.contextInfo);
          player_list = new SrvPlayerList();
          addChild(this.player_list);
-         mission = new MissionPanel(this.pregameInfo.contextText,this.hideMatchProgress);
+         mission = new MissionPanel(this.pregameInfo.contextText);
          addChild(this.mission);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
@@ -1798,19 +1798,13 @@ package
       
       public function show_game_info(bool:Boolean) : void
       {
-         this.progress_indicator.visible = bool && !this.mission.running;
+         this.progress_indicator.visible = bool;
       }
       
       // A line of the match server for the mission's panel (the exe's call).
       public function mission_line(line:String) : void
       {
          this.mission.hear(line);
-      }
-
-      // A mission is played in Team Deathmatch's mode and has neither its score nor its time.
-      private function hideMatchProgress() : void
-      {
-         this.progress_indicator.visible = false;
       }
 
       public function show_crosshair(bool:Boolean) : void
