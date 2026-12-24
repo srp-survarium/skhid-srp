@@ -7111,3 +7111,27 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **Why the kit in use too.** The spawn (0x316DA0) is a change from it to the next one: patch 10 starts the guns anew
   at a change alone, and Courier (patch 109) brings the artefacts of the kit the place was in along. The next kit is
   3.158's.
+
+### 3.161 A bullet at a falling battery (patch 604)
+
+PROVEN in the code and in the game's own physics under Unicorn; not run in a game.
+
+- **The fault, the stock game's.** `check_collision` casts a bullet's flight into the physics world. Bullet's broadphase
+  (`btDbvt::rayTestInternal` 0xB5CA0) hands on the bodies whose boxes the ray meets, and only those are asked
+  themselves. A battery's box is brought up to date by `victory_item_core::tick` alone (0x301140, its call of the
+  physics world's vtable +20h, `update_single_aabb` 0x750F0). That tick is in the step's list 6, the bullets' in list 5
+  (0x321D10): while a battery falls they meet the box of the tick before.
+- **Why games part.** The tree's own box is wider than the body's by what `btDbvt::update` (0xAA710) leaves for the next
+  moves, 5 cm on every side. A game that has just put the battery in, as a load does, has it without. No world tells
+  which. A bullet in those 5 cm hits the battery in one game and passes it in the other; the flight and the bullets'
+  dice differ from then on. The strip is at the lower edge as the fall begins and over the middle at its end (4 to
+  8.5 cm above it, of 11), for the box is the further behind the faster the battery falls.
+- **What was never at stake.** A lying battery is well inside its box, a carried one has no body, and no bullet meets a
+  grenade (group 818h, mask 8, against the ray's 10h).
+- **The patch.** At the entry of the bullets' tick, after the physics step has moved the bodies, 0x750F0 is called for
+  every battery in the world: the bodies of group 0A18h (`activate_physics` 0x301CB0) among those that are not static
+  (the Bullet world's array at +0CCh, which `addRigidBody` 0x9B6C0 fills; the one at +0F8h that the physics tick
+  itself walks holds the players' controllers). Both boxes, the wide and the narrow, then hold the whole battery, so
+  whichever a game has, the ray goes on to the body. The battery's own tick does the same again a little later, which
+  changes nothing: no solver runs in between.
+- **When.** Only in a step in which a bullet moves: on the 50 ms grid (0x321D29) and with one in the air.
