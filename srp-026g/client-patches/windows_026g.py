@@ -17,7 +17,7 @@ from unicorn.x86_const import UC_X86_REG_ESP
 AT, SIZE, STUB = 0x3E000000, 0x2000, 0x20
 ONE_TO_THE_POINTER = "8b442404c70001000000c7400400000000b801000000c20400"
 # By their names in engine_026g.tsv. One thread that has set nothing of its own, a clock that
-# stands, no switch set, and a log that cannot be opened.
+# stands, no switch set, no module by its name, and a log that cannot be opened.
 ANSWERS = {
     "engine_get_current_thread_id": "b801000000c3",
     "engine_get_current_process_id": "b82a000000c3",
@@ -26,6 +26,7 @@ ANSWERS = {
     "engine_query_performance_frequency": ONE_TO_THE_POINTER,
     "engine_get_environment_variable_a": "31c0c20c00",
     "engine_tls_get_value": "31c0c20400",
+    "engine_get_module_handle_a": "31c0c20400",
     "engine_create_file_a": "b8ffffffffc21c00",
 }
 

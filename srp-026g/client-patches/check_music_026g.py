@@ -54,6 +54,7 @@ thread). Checked:
   own setter (0xECB70) takes a line's value within its range; the bus gets
   fade x slider / 100 from the next frame.
 """
+import os
 import pathlib
 import struct
 import sys
@@ -75,6 +76,7 @@ LIST_HEAD, FIND, SET_FLOAT, CC_FLOAT_VTABLE = 0x1F1D66C, 0xEB7C0, 0xECB70, 0x9E7
 SSCANF = 0x422B46                       # the CRT's sscanf (cdecl text, format, place): its "%f" made here
 INVALID = 0xEC530                       # on_invalid_syntax (eax the variable; the text, ret 4): the console's message
 QUERY, EMIT, PLAY, FREE_VOICE, RELEASE = 0xE5B60, 0x65630, 0x5ABA0, 0x5B390, 0x11540
+FIRST_TRACK = 5                          # its tag: 0 to 3 are other queries', and the music counts on from the first serial, 4
 INVOKER = 0x3AAA20                       # the bound cdecl function's invoker (vtable 0x9DB9E0 slot 1)
 FUNCTION_VTABLE, PARAMS_HELPER = 0x9DB9E0, 0x9FC7C0
 QPC_SLOT, QPF_SLOT, THREAD_SLOT = 0x870158, 0x870150, 0x870118
@@ -184,7 +186,7 @@ class Game:
         if address == QUERY:              # eax requests, ecx count; (&function, allocator, &user data, parent, flag)
             requests, count = reg(UC_X86_REG_EAX), reg(UC_X86_REG_ECX)
             function = self.read(arg(1), 0x20)
-            user = self.read(arg(3))                        # the first request's user data: a variant or 0
+            user = self.read(arg(3)) if arg(3) else 0       # the first request's user data: a variant or none
             variant = self.read(user, 0x30) if user else None
             self.calls.append(("query", self.text(self.read(requests)), self.read(requests + 4), count, function,
                                arg(2), user, variant, arg(4), arg(5)))
@@ -299,6 +301,7 @@ def cfg_table(game, entries):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
+    os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
@@ -400,10 +403,10 @@ def main():
     calls = game.callback(bus_function + 8, results(SCENE))
     main_q = calls[0] if calls else None
     check(game.read(SCENE + 0xD0) == 2 and len(calls) == 1 and main_q[1:4] == ("music/main_theme", 256, 1)
-          and struct.unpack_from("<4xI", main_q[4])[0] == 0 and struct.unpack_from("<8xII", main_q[4])[1] == 3
+          and struct.unpack_from("<4xI", main_q[4])[0] == 0 and struct.unpack_from("<8xII", main_q[4])[1] == FIRST_TRACK
           and main_q[6] == 0,
           "the bus arrives (its scene taken: one reference more); the waiting main theme asked: "
-          "music/main_theme (class 256), tag 3 (the first track's, after the bus's 0 and the game effect's 1), "
+          "music/main_theme (class 256), the first track's tag, "
           "no user data")
     half = lambda at: struct.unpack("<3H", game.read(at, 6))
     check(game.read(SCENE + 0x2FA, 1) == b"\x01" and half(SCENE + 0x120) == (0, 0, 0)

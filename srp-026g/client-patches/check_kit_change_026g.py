@@ -500,8 +500,9 @@ def check_view(data, patched):
 
 # The hud: game_world_ui (esi) and the local player (ebp), from 0x23B7B3
 # (the alive flag compared with the one the hud saw) to the player's
-# release (0x23B814).
-UI_FROM, UI_TO = 0x23B7B3, 0x23B814
+# release (0x23B814). Its quick cells are drawn, the tank's too, the seventh
+# (patch 254, which goes on from here while there is a cell left).
+UI_FROM, UI_TO, CELLS_DRAWN = 0x23B7B3, 0x23B814, 7
 UI, WORLD, HGAME, LOCAL = (HEAP + 0x20000 + i * 0x1000 for i in range(4))
 NET = CLIENTS + 0x200000
 SHOWN = 0x2DF
@@ -537,6 +538,7 @@ class Hud(Emu):
         emu.reg_write(UC_X86_REG_ESI, UI)
         emu.reg_write(UC_X86_REG_EBP, LOCAL)
         emu.reg_write(UC_X86_REG_EBX, 0x12345678)
+        emu.reg_write(UC_X86_REG_EDI, CELLS_DRAWN)
         emu.emu_start(UI_FROM, UI_TO, count=1000)
         assert emu.reg_read(UC_X86_REG_EIP) == UI_TO and emu.reg_read(UC_X86_REG_ESP) == STACK
         assert (emu.reg_read(UC_X86_REG_ESI), emu.reg_read(UC_X86_REG_EBP), emu.reg_read(UC_X86_REG_EBX)) \
