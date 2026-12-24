@@ -1,5 +1,5 @@
 use super::{
-    BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Source, Vec3, WorldFacts,
+    BatteryState, Bot, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Source, Vec3, WorldFacts,
     death_log, know, plays, threat, view,
 };
 use super::alert::Shot;
@@ -117,6 +117,39 @@ impl Bots {
         }
     }
 
+    /// The player at `dead` died at the hands of `killers`: whoever knows it looks for him no more. A whole side reads it in the kill feed.
+    /// In a group those know it who did it or had him in sight, and the mates within the shout of one of them who can tell.
+    fn forget_the_dead(&mut self, dead: Place, killers: &[Place], after: &MatchView) {
+        for slot in self.sides.slots() {
+            let state = self.sides.state_mut(slot);
+            let (scope, reads) = (state.scope, state.knowledge.reads_of_deaths());
+            let bots = || self.bots.iter().flatten().filter(|bot| bot.scope() == scope);
+            let stands = |bot: &Bot| after.place(bot.place).filter(|me| me.alive).map(|me| me.feet);
+            let saw = |bot: &&Bot| killers.contains(&bot.place) || bot.memory.has_in_sight(dead);
+            let witnesses: Vec<(Place, Vec3, bool)> =
+                bots().filter(saw).filter_map(|bot| Some((bot.place, stands(bot)?, bot.features.alert.has_told()))).collect();
+            let is_told = |bot: &Bot| {
+                stands(bot).is_some_and(|me| witnesses.iter().any(|&(_, at, tells)| tells && state.knowledge.reach(know::Word::Call, at).reaches(me)))
+            };
+            let knows = |bot: &&Bot| reads || witnesses.iter().any(|&(place, ..)| place == bot.place) || is_told(bot);
+            let who_know: Vec<Place> = bots().filter(knows).map(|bot| bot.place).collect();
+            for &place in &who_know {
+                if let Some(bot) = &mut self.bots[place] {
+                    bot.memory.forget(dead);
+                }
+            }
+            if !reads && who_know.is_empty() {
+                continue;
+            }
+            // Nor do the team's callouts of him bring him back (match 0x5402a730: 115 of 125 bot lines 1.5-5 s after a death still knew the
+            // dead enemy, told), nor is his weapon known any more: his next life may bring another kit.
+            state.knowledge.forget_callouts(dead);
+            if let Some(kind) = state.knowledge.enemies.weapons.forget(dead) {
+                log::debug!("{}: player {dead} died: his weapon ({kind:?}) forgotten", state.side());
+            }
+        }
+    }
+
     pub(crate) fn facts(&mut self, mut facts: WorldFacts) -> Vec<Note> {
         let mut notes = Vec::new();
         let time = facts.time;
@@ -165,7 +198,7 @@ impl Bots {
                 _ => None,
             };
             // [fix-team logging] The death's record, for the match log and the bot trace (`death_log.rs`): logging only.
-            let record = self.death_record(a, hands, (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
+            let record = self.death_record(a, hands.clone(), (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
             self.trace.line(record.json());
             self.features.holds.death(&record);
             notes.push(super::death_log::note(usize::MAX, time, record.line()));
@@ -311,19 +344,7 @@ impl Bots {
                     );
                 }
             }
-            for bot in self.bots.iter_mut().flatten() {
-                bot.memory.forget(a.place);
-            }
-            // Nor do the team's callouts of him bring him back (match
-            // 0x5402a730: 115 of 125 bot lines 1.5-5 s after a death still
-            // knew the dead enemy, told).
-            for state in self.sides.iter_mut() {
-                state.knowledge.forget_callouts(a.place);
-                // [#1913] Nor his weapon: his next life may bring another kit.
-                if let Some(kind) = state.knowledge.enemies.weapons.forget(a.place) {
-                    log::debug!("{}: player {} died at {time} ms: his weapon ({kind:?}) forgotten", state.side(), a.place);
-                }
-            }
+            self.forget_the_dead(a.place, hands.places(), &after);
         }
         // Research: what each team's HUD shows of the units.
         if let Some(shown) = &after.research {

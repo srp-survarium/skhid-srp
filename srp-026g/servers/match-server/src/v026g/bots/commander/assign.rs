@@ -43,12 +43,9 @@ impl CommanderPass<'_> {
             .map(|l| l.shooter)
             .collect();
         let top_rule = plays::pair_up::TopRule::of(|number| tuning.number(number));
-        if let Some(top) = top_rule.top(
-            view.places
-                .iter()
-                .filter(|p| p.present && view.is_foe(side, p))
-                .map(|p| (p.place, p.kills, p.streak)),
-        ) {
+        let reads = self.bots.scope().reads_the_screen();
+        let shown = view.places.iter().filter(|p| reads && p.present && view.is_foe(side, p));
+        if let Some(top) = top_rule.top(shown.map(|p| (p.place, p.kills, p.streak))) {
             focus.push(top);
         }
         focus.sort_unstable();

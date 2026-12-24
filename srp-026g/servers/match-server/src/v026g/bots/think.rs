@@ -94,10 +94,13 @@ impl Bots {
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
         let mut sensed = sense(&due, bot, self.sides.state(slot), rays);
-        sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
+        let reads_of_deaths = self.sides.state(slot).knowledge.reads_of_deaths();
+        // A man of a group who does not know that a foe is dead goes by what he heard of him before.
+        let living = |percepts, me| if reads_of_deaths { know::living(percepts, view, me) } else { percepts };
+        sensed.percepts = living(std::mem::take(&mut sensed.percepts), bot.place);
         let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);
-        let percepts = know::living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons, rays), view, bot.place);
+        let percepts = living(share(&due, bot, state, &self.tracker, sensed, &self.features.weapons, rays), bot.place);
         sense_batteries(&due, bot, state, rays, notes);
         rays.allow(None);
         remember(&due, bot, &state.knowledge, &percepts);
@@ -535,12 +538,13 @@ fn share(
         vulnerable,
         quiet,
     } = sensed;
-    for cue in vulnerable {
+    let tells = bot.features.alert.has_told();
+    for cue in vulnerable.into_iter().filter(|_| tells) {
         state.knowledge.note_vulnerable(cue, now);
     }
     for percept in &percepts {
         // [#1861] A sight of him, or his shot heard, shows the team his weapon.
-        if percept.source == Source::Seen || (percept.source == Source::Heard && percept.busy) {
+        if tells && (percept.source == Source::Seen || (percept.source == Source::Heard && percept.busy)) {
             state.knowledge.enemies.weapons.learn(percept.who, weapons.get(percept.who).copied().flatten(), percept.time);
         }
         state

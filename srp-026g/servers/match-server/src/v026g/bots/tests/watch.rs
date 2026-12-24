@@ -55,7 +55,12 @@ struct Match {
 
 impl Match {
     fn with_player_at(player: [f32; 2]) -> Self {
-        let scopes = [Scope::whole(Side::party(0)), group(), group(), group()];
+        Self::of(player, group())
+    }
+
+    /// The three men are `scope`: with a whole side nobody goes by an alarm.
+    fn of(player: [f32; 2], scope: Scope) -> Self {
+        let scopes = [Scope::whole(Side::party(0)), scope, scope, scope];
         let tunings = CrewTunings::new(Arc::new(Tuning::bench()));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
         let world = field_with(|map| map.spawns = party_points(&[(0, 8.0, 10.0), (1, 34.0, 5.0)]));
@@ -286,4 +291,32 @@ fn a_man_who_is_hit_says_from_where_once_he_has_told() {
     assert_eq!(told(&game), 0);
     game.until(hit + STARTLE_MS + 1_000);
     assert_eq!(told(&game), 1);
+}
+
+/// Whether the guard, who has fought the player for a moment, still looks for him two seconds after he dies: before the guard's eyes, or
+/// behind the wall two seconds after he ran there.
+fn is_looked_for(scope: Scope, dies_in_sight: bool) -> bool {
+    let mut game = Match::of(IN_SIGHT, scope);
+    let has_track = |game: &Match| game.bots.bots[GUARD].as_ref().is_some_and(|bot| bot.memory.tracks().iter().any(|track| track.who == PLAYER));
+    for _ in 0..240 {
+        game.step(GUARD);
+        game.game.bodies[PLAYER].health = 1.0;
+    }
+    if !dies_in_sight {
+        let hidden = at(HIDDEN);
+        (game.game.bodies[PLAYER].feet, game.game.bodies[PLAYER].node) = (hidden, game.game.world.grid.locate(hidden, 1.0));
+        game.until(game.clock + 3_000);
+    }
+    assert!(has_track(&game), "he does not know of the player");
+    game.game.kill(PLAYER, PLAYER, standin::Kill::Own, game.game.tick);
+    game.until(game.clock + 2_000);
+    has_track(&game)
+}
+
+/// A whole side reads of a foe's death wherever it was. The men of a group know what one of them saw.
+#[test]
+fn a_group_looks_on_for_a_player_who_died_where_none_of_it_saw() {
+    assert!(is_looked_for(group(), false));
+    assert!(!is_looked_for(group(), true));
+    assert!(!is_looked_for(Scope::whole(Side::party(1)), false));
 }

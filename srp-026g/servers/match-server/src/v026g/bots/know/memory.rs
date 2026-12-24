@@ -622,6 +622,11 @@ impl Memory {
         Self { tracks, ..Self::default() }
     }
 
+    /// Whether it has him in sight, noticed or not.
+    pub(crate) fn has_in_sight(&self, who: Place) -> bool {
+        self.tracks.iter().any(|track| track.who == who && track.source == Source::Seen && track.sight_since.is_some())
+    }
+
     /// An enemy died: it is not where it was.
     pub(crate) fn forget(&mut self, who: Place) {
         self.tracks.retain(|track| track.who != who);

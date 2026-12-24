@@ -210,6 +210,15 @@ impl Scope {
     pub(crate) fn part(self) -> Part {
         self.part
     }
+
+    /// Whether its bots read the match's screen: the score, who lives, and the kill feed. A mission's men have none, and know what they
+    /// see, hear and are told.
+    pub(crate) fn reads_the_screen(self) -> bool {
+        match self.part {
+            Part::Whole => true,
+            Part::Group(_) => false,
+        }
+    }
 }
 
 impl fmt::Display for Scope {

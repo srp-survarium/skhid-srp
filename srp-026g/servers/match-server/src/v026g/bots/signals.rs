@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
-use super::side::{Part, Scope};
+use super::side::Scope;
 use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
 
@@ -54,11 +54,8 @@ impl MatchSignals {
     /// [`Self::read`] with the gap fully behind where `full` says (`ObjectiveMap::score_gap_full_at`).
     pub(super) fn read_full_at(view: &MatchView, scope: Scope, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full: GapFull) -> Self {
         let side = scope.side();
-        // Who lives is on the screen of every team and of a player alone. A group of a party has no such screen: it reckons with everybody.
-        let alive = |p: &&PlaceView| match scope.part() {
-            Part::Whole => p.alive || back(p),
-            Part::Group(_) => true,
-        };
+        // Whoever does not read who lives reckons with everybody.
+        let alive = |p: &&PlaceView| !scope.reads_the_screen() || p.alive || back(p);
         let ours = view.places.iter().filter(|p| p.present && p.scope() == scope);
         let theirs = || view.places.iter().filter(|p| p.present && view.is_foe(side, p));
         let alive_theirs = theirs().filter(alive).count();
@@ -69,7 +66,10 @@ impl MatchSignals {
             progress: view.time.gone(),
             alive_ours: ours.filter(alive).count(),
             alive_theirs,
-            enemies_dead: 1.0 - alive_theirs as f32 / theirs().count().max(1) as f32,
+            enemies_dead: match theirs().count() {
+                0 => 0.0,
+                all => 1.0 - alive_theirs as f32 / all as f32,
+            },
             since_theft_s,
             humans: view.places.iter().filter(|p| p.present && !p.bot).count(),
         }
@@ -534,6 +534,14 @@ mod tests {
         let reads = |scope: Scope| MatchSignals::read(&view, scope, 1e6, |_| false);
         assert_eq!(reads(Scope::whole(Side::party(1))).enemies_dead, 0.5);
         assert_eq!(reads(Scope::of_group(Party::numbered(1), 1)).enemies_dead, 0.0);
+    }
+
+    #[test]
+    fn without_a_foe_no_foe_is_dead() {
+        use crate::v026g::bots::side::Side;
+        let me = PlaceView::for_test(0, Side::FIRST, mapdata::Vec3::ZERO);
+        let view = MatchView::for_test(1_000, vec![me]);
+        assert_eq!(MatchSignals::read(&view, Scope::FIRST, 1e6, |_| false).enemies_dead, 0.0);
     }
 
     /// Whoever plays without a known end is neither more aggressive nor in more of a hurry than at a long match's start.

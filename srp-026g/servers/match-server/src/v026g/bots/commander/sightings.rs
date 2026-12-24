@@ -17,6 +17,7 @@ impl CommanderPass<'_> {
             .learn_humans_as(side, view, tracks, now, self.enemy_human_lanes);
         // Compact per-region danger & live presence map (exponential ~20 s half-life decay, zero raycasts).
         {
+            let scope = self.bots.scope();
             let friendlies: Vec<Vec3> = view.mates_of(self.bots.scope()).filter(|p| p.alive).map(|p| p.feet).collect();
             let mut region_tracks: Vec<(Place, Vec3, u32)> = Vec::new();
             let mut heavy_hits: Vec<(Vec3, u32)> = Vec::new();
@@ -24,7 +25,7 @@ impl CommanderPass<'_> {
                 for t in bot.told() {
                     if let Some((at, time)) = t.own
                         && now.saturating_sub(time) <= 12_000
-                        && view.place(t.who).is_some_and(|p| p.alive && view.is_foe(side, p))
+                        && view.place(t.who).is_some_and(|p| (p.alive || !scope.reads_the_screen()) && view.is_foe(side, p))
                     {
                         match region_tracks.iter_mut().find(|r| r.0 == t.who) {
                             Some(r) if r.2 < time => *r = (t.who, at, time),
