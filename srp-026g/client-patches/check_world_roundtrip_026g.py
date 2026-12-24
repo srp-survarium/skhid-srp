@@ -108,6 +108,8 @@ RUN = {
 # trip. Not run here = the bytes it owns are in a section no decoder of this repository locates (bullets,
 # objects, the statistics' batteries), or it owns no bytes.
 OWN_CHECKS = {
+    (0x741A0, 0x70): "btConvexInternalShape::serialize, Bullet's writer of files of its own: nobody asked for it, and it is gone; "
+                     "check_gone_026g.py",
     (0x33DD65, 6): "medical.duration_restore: derives painkiller duration from config and kit ranks, "
                    "does not read/write serialized bytes; check_medical_skills_026g.py executes start, tick "
                    "and restore with identical config duration for ranks 0..5 and two client memory layouts",
@@ -200,10 +202,10 @@ OWN_CHECKS = {
 # Functions of the codec that are Rust now, whole: (start, end) -> the check that calls them in both exes and compares what
 # they write and read.
 PORTED = {
+    "check_world_things_026g.py": ((0x7F7F0, 0x7FB0A), (0x7FB10, 0x7FE35)),
     "check_player_numbers_026g.py": ((0x329310, 0x3293FE), (0x329400, 0x329598)),
     "check_gun_life_026g.py": ((0x2E3130, 0x2E338D), (0x2E3490, 0x2E37F2), (0x32FEE0, 0x32FF62), (0x32FF70, 0x32FFEB),
-                               (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x3320B0),
-                               (0x3320B0, 0x33213A)),
+                               (0x3312F0, 0x33132E), (0x31DA30, 0x31DAFC), (0x31DB00, 0x31DBF6), (0x331FF0, 0x33213A)),
     "check_gun_states_026g.py": STATES,
 }
 CODEC = re.compile(r"::(de)?serialize")
