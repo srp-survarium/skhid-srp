@@ -34,7 +34,9 @@ pub enum Volume {
 /// Of one [`LightKind`]: its row, and where it is. In the order that the cells list them in.
 pub type Reaching = Vec<(u32, Volume)>;
 
-/// In metres. It doubles where that would make more than [`MOST_CELLS`].
+/// In metres. A map mostly has a probe or two that light all of it, mountains included, and rooms with many in them. So
+/// where cells of this side would be more than [`MOST_CELLS`], those that reach furthest have no part in where the cells
+/// end: a light is listed in each cell that it touches, and past the cells in the one of all other places.
 const SIDE: f64 = 4.0;
 const MOST_CELLS: f64 = (1 << 20) as f64;
 
@@ -48,15 +50,9 @@ impl Cells {
         drawn: Option<WorldBox>,
         lights: &[Reaching; LightKind::ALL.len()],
     ) -> Result<Self, TooMany> {
-        let all = || lights.iter().flatten();
-        let bounds: Vec<_> = all().map(|(_, volume)| volume.bounds()).collect();
-        let lit = bounds.iter().copied().reduce(Bounds::join);
-        let within = match (lit, drawn) {
-            (Some(lit), Some(drawn)) => lit.meet(Bounds::of(&drawn)),
-            (Some(one), None) => one,
-            (None, _) => Bounds::POINT,
-        };
-        let grid = Grid::over(within);
+        let all = lights.iter().flatten();
+        let bounds: Vec<_> = all.map(|(_, volume)| volume.bounds()).collect();
+        let grid = Grid::over(&bounds, drawn.map(|drawn| Bounds::of(&drawn)));
 
         let mut hits = Vec::new();
         let kinds = LightKind::ALL.iter().zip(lights);
@@ -139,6 +135,15 @@ impl Bounds {
         }
     }
 
+    fn longest(&self) -> f64 {
+        let sides = self
+            .most
+            .iter()
+            .zip(self.least)
+            .map(|(most, least)| most - least);
+        sides.fold(0.0, f64::max)
+    }
+
     /// A point where they do not meet.
     fn meet(self, other: Self) -> Self {
         let least = std::array::from_fn(|axis| self.least[axis].max(other.least[axis]));
@@ -214,27 +219,40 @@ fn cross([a, b, c]: [f64; 3], [x, y, z]: [f64; 3]) -> [f64; 3] {
     [b * z - c * y, c * x - a * z, a * y - b * x]
 }
 
-/// Its corner and its side are whole numbers of metres, so 24 bits have them as they are.
+/// Its corner is at whole numbers of metres, so 24 bits have it as it is.
 struct Grid {
     least: [f64; 3],
-    side: f64,
     count: [u32; 3],
 }
 
 impl Grid {
-    fn over(within: Bounds) -> Self {
-        let mut side = SIDE;
-        loop {
-            let least = within.least.map(|least| (least / side).floor() * side);
-            let count: [f64; 3] = std::array::from_fn(|axis| {
-                ((within.most[axis] - least[axis]) / side).ceil().max(1.0)
+    fn over(lights: &[Bounds], drawn: Option<Bounds>) -> Self {
+        let mut lights: Vec<_> = (lights.iter())
+            .map(|light| drawn.map_or(*light, |drawn| light.meet(drawn)))
+            .collect();
+        lights.sort_by(|one, other| one.longest().total_cmp(&other.longest()));
+        // Around the narrowest, the two narrowest and so on.
+        let around = lights
+            .into_iter()
+            .scan(None, |around: &mut Option<Bounds>, light| {
+                *around = Some(around.map_or(light, |around| around.join(light)));
+                *around
             });
-            if count.iter().product::<f64>() <= MOST_CELLS {
-                let count = count.map(|count| count as u32);
-                return Self { least, side, count };
-            }
-            side *= 2.0;
+        let grids = std::iter::once(Bounds::POINT).chain(around).map(Self::of);
+        let fits = grids.take_while(|(_, count)| count.iter().product::<f64>() <= MOST_CELLS);
+        let (least, count) = fits.last().expect("a point has one cell");
+        Self {
+            least,
+            count: count.map(|count| count as u32),
         }
+    }
+
+    /// The corner and the count of the cells over a box.
+    fn of(within: Bounds) -> ([f64; 3], [f64; 3]) {
+        let least = within.least.map(|least| (least / SIDE).floor() * SIDE);
+        let count =
+            std::array::from_fn(|axis| ((within.most[axis] - least[axis]) / SIDE).ceil().max(1.0));
+        (least, count)
     }
 
     fn outside(&self) -> u32 {
@@ -243,7 +261,7 @@ impl Grid {
 
     fn holds(&self, bounds: &Bounds) -> bool {
         (0..3).all(|axis| {
-            let most = self.least[axis] + self.side * f64::from(self.count[axis]);
+            let most = self.least[axis] + SIDE * f64::from(self.count[axis]);
             self.least[axis] <= bounds.least[axis] && bounds.most[axis] <= most
         })
     }
@@ -251,7 +269,7 @@ impl Grid {
     /// The cells that the volume, which these bounds hold, has a place in.
     fn touched(&self, volume: &Volume, bounds: &Bounds) -> impl Iterator<Item = u32> {
         let cells = |axis: usize| {
-            let at = |place: f64| ((place - self.least[axis]) / self.side).floor();
+            let at = |place: f64| ((place - self.least[axis]) / SIDE).floor();
             let first = at(bounds.least[axis]).max(0.0) as u32;
             let end = (at(bounds.most[axis]) + 1.0).clamp(0.0, f64::from(self.count[axis])) as u32;
             first..end
@@ -262,8 +280,8 @@ impl Grid {
             (y.clone()).flat_map(move |y| x.clone().map(move |x| [x, y, z]))
         });
         all.filter(|cell| {
-            let middle = |axis: usize| self.least[axis] + self.side * (f64::from(cell[axis]) + 0.5);
-            volume.touches(std::array::from_fn(middle), self.side / 2.0)
+            let middle = |axis: usize| self.least[axis] + SIDE * (f64::from(cell[axis]) + 0.5);
+            volume.touches(std::array::from_fn(middle), SIDE / 2.0)
         })
         .map(move |[x, y, z]| (z * high + y) * wide + x)
     }
@@ -271,7 +289,7 @@ impl Grid {
     fn row(&self) -> GridRow {
         GridRow {
             least: self.least.map(|least| least as f32),
-            cells_per_metre: (1.0 / self.side) as f32,
+            cells_per_metre: (1.0 / SIDE) as f32,
             count: self.count,
             outside: self.outside(),
         }
