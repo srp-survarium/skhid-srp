@@ -119,6 +119,8 @@ fn full_texts() -> Texts {
     let mut texts = files();
     // A site and a group do not share a name, and an answer needs a question that nobody can ask yet.
     let cast = cast::tests::CAST.replace("meadow_herd", "barn");
+    // Nobody of his group can come to hold a post: they walk a patrol.
+    let cast = cast.replace(" prefers=door", "");
     // What asks for a name in few places asks for one here.
     let weaver = "        starts at=bridge\n    }";
     let cast = cast.replace(

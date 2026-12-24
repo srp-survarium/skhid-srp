@@ -7,6 +7,7 @@ mod cast;
 mod clocks;
 mod draws;
 mod facts;
+mod props;
 mod rule;
 mod stages;
 mod tab;
@@ -27,6 +28,7 @@ pub use calm::CalmSlip;
 pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
 pub use facts::FactMisuse;
+pub use props::IdleLies;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
@@ -55,6 +57,7 @@ use crate::shown_text::{checked, forms};
 pub enum Breach {
     Settled(Settled),
     Fact(FactMisuse),
+    Prop(IdleLies),
     Rule(RuleSlip),
     Stage(StageSlip),
     Task(TaskSlip),
@@ -82,6 +85,7 @@ pub enum Breach {
 /// Every breach in the mission and on its map, in the order of the files and their lines.
 pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
+    faults.extend(props::faults(sources));
     faults.extend(rule::faults(sources));
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
@@ -154,6 +158,7 @@ impl fmt::Display for Breach {
         match self {
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
+            Breach::Prop(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),

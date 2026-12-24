@@ -157,3 +157,52 @@ group strays side=guards {{
     let files = [("first/cast.kdl", &*cast)];
     assert_eq!(broken_with(head, rules, &files), [told]);
 }
+
+#[test]
+fn whoever_prefers_a_post_can_come_to_hold_it() {
+    let sites = "format 1
+map \"meadow\"
+site mill center=bridge {
+    post door guard prio=1 at=bridge
+}
+site barn center=tree_1 {
+    post stall inside prio=1
+}
+";
+    let told = |life: &str, rules: &str| {
+        let cast = format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+    character porter name=villager look=villager profile=man prefers=door
+    life {{
+        {life}
+    }}
+}}
+"
+        );
+        let files = [("maps/meadow/sites.kdl", sites), ("first/cast.kdl", &*cast)];
+        broken_with("", rules, &files)
+    };
+    let man =
+        |who: &str, site: &str| format!("on entered {{\norder {who} {{\nman site={site}\n}}\n}}");
+    let never = |why: &str| {
+        vec![format!(
+            "first/cast.kdl:5: 'porter' can never take the post 'door': his group {why}"
+        )]
+    };
+    let nowhere = never("lives at no site and is never told to man one");
+    let walks = "patrol route=round";
+    assert_eq!(told("site mill", ""), [""; 0]);
+    assert_eq!(
+        told("site barn", ""),
+        never("holds the posts of barn alone")
+    );
+    assert_eq!(told(walks, ""), nowhere);
+    for who in ["porter", "watch", "guards"] {
+        assert_eq!(told(walks, &man(who, "mill")), [""; 0], "{who}");
+    }
+    assert_eq!(told("site barn", &man("watch", "mill")), [""; 0]);
+    assert_eq!(told(walks, &man("hamlet", "mill")), nowhere);
+}

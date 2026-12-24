@@ -1,8 +1,8 @@
 {
   "form": 13,
-  "hash": "422e8c2d7eb9fa3dca3f8199080755e234391d40f4f250ba2cc74fe83d54eca9",
+  "hash": "53709bde634d0f4f2416912007162d10cb54ff5762e3f1b8ef6bbe8a1247b413",
   "mission": {
-    "sources": "172cd336bbd4d5c2e9837c8a1e94f0c66f3bdc960c4413c09ace259f9a6e2a04",
+    "sources": "edc915a917794ef16ae55132beb9defe97d539b36263f9f0e61c48564f34f868",
     "head": {
       "name": "first",
       "version": 1,
@@ -879,7 +879,7 @@
                   "look": "villager",
                   "profile": "guide"
                 },
-                "prefers": "door",
+                "prefers": null,
                 "starts": {
                   "at": "bridge",
                   "has_body": false

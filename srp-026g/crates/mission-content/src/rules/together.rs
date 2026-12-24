@@ -6,6 +6,7 @@ use mission::Name;
 
 use super::Breach;
 use super::draws::Draws;
+use super::rule::is_said_at_once;
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::{EventKind, StepKind};
@@ -19,6 +20,8 @@ pub enum Clash {
     WrittenTwice { first: String },
     /// This rule and the one at this place come on one event, and both leave the stage.
     BothLeave { other: String },
+    /// This rule and the one at this place come on one event, and both say a line at once.
+    BothSpeak { other: String },
     /// This rule and the one at this place are on one use, and each has other words for the players.
     OtherWords { other: String },
     /// The rule comes once, and one at this place starts its clock again and again.
@@ -93,6 +96,10 @@ impl Rule<'_> {
         }
         let clash = if self.comes_with(other, draws) && self.leaves() && other.leaves() {
             Clash::BothLeave {
+                other: other.place(),
+            }
+        } else if self.comes_with(other, draws) && self.speaks() && other.speaks() {
+            Clash::BothSpeak {
                 other: other.place(),
             }
         } else if self.offers_with(other, draws) && self.offer() != other.offer() {
@@ -175,6 +182,10 @@ impl Rule<'_> {
         self.holds(StepKind::Goto) || self.holds(StepKind::Win)
     }
 
+    fn speaks(&self) -> bool {
+        is_said_at_once(self.line.block())
+    }
+
     /// Whether the conditions of the two can never hold together.
     fn shuts_out(&self, other: &Rule, sources: &Sources) -> bool {
         let conditions = [self, other].map(|rule| rule.line.at_most_one::<Written>("if"));
@@ -251,6 +262,10 @@ impl fmt::Display for Clash {
             Clash::BothLeave { other } => write!(
                 f,
                 "this rule and the one at {other} come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'"
+            ),
+            Clash::BothSpeak { other } => write!(
+                f,
+                "this rule and the one at {other} come on one event, and both say a line at once: players read the last one alone. Say both in one do {{ }}, or part the two with if="
             ),
             Clash::OtherWords { other } => write!(
                 f,

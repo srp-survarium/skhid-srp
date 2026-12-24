@@ -699,6 +699,11 @@ fn rules_do_not_come_in_each_others_way() {
             "6: this rule and the one at {first} come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'"
         )
     };
+    let speak = || {
+        format!(
+            "6: this rule and the one at {first} come on one event, and both say a line at once: players read the last one alone. Say both in one do {{ }}, or part the two with if="
+        )
+    };
     let clock = || {
         format!(
             "6: the clock 'brew' is started again and again at {first}, and this rule comes once: say again=0"
@@ -708,6 +713,7 @@ fn rules_do_not_come_in_each_others_way() {
         "3: this rule opens the talk 'buy' once, and a talk can be left: after that nothing opens it. Say again=0".to_owned()
     };
     let hint = "hint \"Ring the bell.\"";
+    let (come, stop) = ("say porter \"Come.\"", "say porter \"Stay on the bridge.\"");
     for (one, other, told) in [
         (
             ("enter=bridge_end", hint),
@@ -763,6 +769,26 @@ fn rules_do_not_come_in_each_others_way() {
             ("enter=bridge_end if=\"alive(watch) > 1\"", "win"),
             ("enter=bridge_end", "goto crossing"),
             vec![both()],
+        ),
+        (
+            ("enter=bridge_end", come),
+            ("enter=bridge_end", stop),
+            vec![speak()],
+        ),
+        (("enter=bridge_end", come), ("use=porter", stop), vec![]),
+        (
+            ("enter=bridge_end if=\"alive(watch) > 1\"", come),
+            ("enter=bridge_end if=\"alive(watch) <= 1\"", stop),
+            vec![],
+        ),
+        // Two seconds later.
+        (
+            ("enter=bridge_end", come),
+            (
+                "enter=bridge_end",
+                "do {\nwait 2\nsay porter \"Stay on the bridge.\"\n}",
+            ),
+            vec![],
         ),
         (
             ("enter=bridge_end again=5", "timer brew 5"),
@@ -1016,4 +1042,21 @@ fn what_a_mission_gives_a_name_to_it_uses() {
         broken_with(variant, "", &[("first/tests/run.kdl", trial)]),
         ["first/mission.kdl:11: nothing uses the variant 'way'"]
     );
+}
+
+#[test]
+fn only_a_prop_in_the_hand_is_left_lying() {
+    let slip = "shared/props.kdl:2: lies= is the model that is left lying of a prop in the hand, and only a prop of the kind 'hand' is ever there";
+    for (kind, slips) in [
+        ("hand", vec![]),
+        ("carried", vec![slip]),
+        ("find", vec![slip]),
+    ] {
+        let props = format!("format 1\nprop bottle {kind} model=\"bottle\" lies=\"bottle\"\n");
+        assert_eq!(
+            broken_with("", "", &[("shared/props.kdl", &props)]),
+            slips,
+            "{kind}"
+        );
+    }
 }
