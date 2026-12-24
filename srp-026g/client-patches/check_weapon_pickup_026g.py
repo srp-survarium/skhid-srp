@@ -8,7 +8,7 @@ profile code (player_profile::player_profile 0x2F73F0, operator= 0x284D10,
 callback 0x27D280 (with its store 0x2FFB20) and invoker 0x202300 unstubbed,
 on a made-up player, game world, game, network client, match and profile:
 
-- the client death (carry.client_death 0x1F28E0, artefact_carry's handler
+- the client death (0x1F28E0, player_life's handler
   composing weapon_pickup::died) of a player holding a client weapon in slot
   10: one query of one request {"inventory" 0x9FD55C, 41h}, its user data an
   inventory variant (vtable 0x9FD808, its own address at +28h, the type id
@@ -38,14 +38,16 @@ Usage: python check_weapon_pickup_026g.py <original survarium.exe>
 """
 import struct
 import sys
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_PROT_ALL
 from unicorn.x86_const import *
 import gun_user_026g as gun_user
 import patch_026g as base
 import check_hide_ui_026g as hide
 import quiet_player_026g as quiet_player
 
-DEATH_SITE, DEATH_AFTER = 0x1F28E0, 0x1F28E5
+# The game's own player's death (0x1F28E0, ECX the player; when) and what it asks for once each patch has had its say: what
+# makes their body go; and what base_player::remove (0x2DA790) writes first then: that they are in no world.
+DEATH, CONTROLLER, INSERTED = 0x1F28E0, 0x494, 0x33F
 # base_player::remove's callers' return addresses (fields_026g.tsv's image rows).
 REMOVE_ON_RESPAWN = 0x3169A2                     # player::remove's return address in the respawn tick
 PLAYER_REMOVE = 0x1F2870                        # player::remove, vtable 0x9FB35C +24h: calls base_player::remove
@@ -59,7 +61,7 @@ TICK_ACTIVE, CAN_HOLD, VT4, VT_UPDATE, VT_READY = 0x2D7650, 0x301CA0, 0x2E3800, 
 IAT = {"memory": 0x870164, "pid": 0x8701B8, "qpc": 0x870158, "qpf": 0x870150, "thread": 0x870118,
        "create": 0x870048, "write": 0x870108, "close": 0x870040}
 ALLOCATOR_SLOT = 0x1F1D9C4
-ORIGINAL = {DEATH_SITE: "578bf96a01", STEP_SITE: "807c240f00", DESTROY_SITE: "558bec83e4f8"}
+ORIGINAL = {DEATH: "578bf96a01", STEP_SITE: "807c240f00", DESTROY_SITE: "558bec83e4f8"}
 WEAPON_VTABLE, BATTERY_VTABLE = 0xA04174, 0xA042AC
 
 DATA = 0x30000000
@@ -230,15 +232,29 @@ class Run(hide.Run):
         if slot is not None:
             self.word(INVENTORY + 0x10C + 4 * slot, WEAPON + 0x10)
 
+    def up_to(self, function, this, *arguments, reads=0, writes=0, back=hide.SENTINEL):
+        """`function` of `this` from its start, until it first reads or writes there: what a patch does before is done."""
+        came = []
+
+        def comes(emu, *_):
+            came.append(True)
+            emu.emu_stop()
+
+        at, kind = (reads, UC_HOOK_MEM_READ) if reads else (writes, UC_HOOK_MEM_WRITE)
+        hook = self.emu.hook_add(kind, comes, begin=at, end=at)
+        sp = hide.STACK + 0x9000
+        for n, value in enumerate((back, *arguments)):
+            self.word(sp + 4 * n, value)
+        self.run(function, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: this})
+        self.emu.hook_del(hook)
+        assert came, (hex(function), hex(self.stopped or 0))
+
+    def dies(self, player):
+        self.up_to(DEATH, player, self.read(player + 0x324), reads=player + CONTROLLER)
+
     def death(self):
         self.queries = []
-        regs = {**hide.GAME, UC_X86_REG_ECX: PLAYER}
-        after, sp = self.run(DEATH_SITE, (DEATH_AFTER,), hide.STACK + 0x9000, regs)
-        assert self.stopped == DEATH_AFTER, hex(self.stopped or 0)
-        assert sp == hide.STACK + 0x9000 - 8, hex(sp)          # the replayed push edi / push 1
-        assert after[UC_X86_REG_EDI] == PLAYER                  # the replayed mov edi,ecx
-        for r in (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EBP, UC_X86_REG_ECX):
-            assert after[r] == regs[r], (r, hex(after[r]))
+        self.dies(PLAYER)
 
     def complete(self, query, inventory, references=1):
         """The query's completion as dispatch_callbacks runs it: the boost function's
@@ -273,15 +289,11 @@ class Run(hide.Run):
 
     def remove(self, player, at=None, flag=1):
         """player::remove(flag) 0x1F2870 of `player` (at its tick time `at`), as the game's virtual call
-        (vtable +24h) makes it, up to base_player::remove's hook (its call at 0x1F2879), from the respawn
+        (vtable +24h) makes it, up to where base_player::remove goes on by itself, from the respawn
         tick (0x3169A0): its body leaves the world, its drop stays."""
         if at is not None:
             self.word(player + 0x324, at)
-        sp = hide.STACK + 0x9000
-        self.word(sp, REMOVE_ON_RESPAWN)
-        self.word(sp + 4, flag)
-        self.run(PLAYER_REMOVE, (0x2DA796,), sp, {**hide.GAME, UC_X86_REG_ECX: player})
-        assert self.stopped == 0x2DA796, hex(self.stopped or 0)
+        self.up_to(PLAYER_REMOVE, player, flag, writes=player + INSERTED, back=REMOVE_ON_RESPAWN)
 
 
 def slot_word(snapshot, kit, slot):
@@ -515,15 +527,14 @@ def a_destroyed_places_record_does_not_reach_the_next_match(patched):
 # ---- stage 2a: the record, the pickup, the restore, the crate --------------------------------------
 
 PICK = 0x37000000                           # the picker's objects
-SAVE_SITE, SAVE_AFTER = 0x2DAF70, 0x2DAF76
-LOAD_SITE, LOAD_AFTER = 0x2DB4CF, 0x2DB4D5
-REMOVE_SITE, REMOVE_AFTER = 0x2DA790, 0x2DA796
+SAVE, LOAD = 0x2DAF60, 0x2DB490              # base_player::serialize and deserialize: the record is a player's first
 CAN_USE, CAN_USE_AFTER, CAN_USE_AVAILABLE = 0x2F809C, 0x2F80A2, 0x2F80B3
 HINT, HINT_AFTER, HINT_AVAILABLE = 0x2F80E4, 0x2F80EA, 0x2F8116
 RESUPPLY, RESUPPLY_AFTER = 0x2F81B8, 0x2F81BE
 CLIENT_RESUPPLY, CLIENT_RESUPPLY_AFTER = 0x2954EF, 0x2954F5
-NEW_SPANS = {SAVE_SITE: 6, LOAD_SITE: 6, REMOVE_SITE: 6, CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
+NEW_SPANS = {CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
              0x2D7650: 5}
+WRITE_U32, WRITE_BOOL = 0x1F48A0, 0x80FA0     # a world's writers of what comes behind the record
 WRITE_U8, DEACTIVATE, FORGET, SET_USER, INITIALIZE, ACTIVATE, ACTIVE_PLAYER = (
     0x1F3DE0, 0x244860, 0x3919E0, 0x2445E0, 0x2449E0, 0x244610, 0x2D0AB0)
 SET_OWNER = 0x243590                        # inventory_item::set_owner: the item's +250h/+254h (ret 8)
@@ -896,18 +907,24 @@ class Pick(Run):
     def save(self, player):
         """The record written: its synced part (the parked own kit after it zeroed, kept in `parked`)."""
         self.written = bytearray()
-        self.lohook(SAVE_SITE, SAVE_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: 0x5A5A0000})
+        sp = hide.STACK + 0x9000
+        for n, value in enumerate((hide.SENTINEL, 0x5A5A0000, 0, self.blk(16), self.blk(16))):      # a writer, none of its own
+            self.word(sp + 4 * n, value)
+        self.lohook(SAVE, None, {UC_X86_REG_ECX: player}, stops=(WRITE_U32, WRITE_BOOL), sp=sp)
         assert len(self.written) == RECORD, len(self.written)
         self.parked = bytes(self.written[SYNCED:])
         return bytes(self.written[:SYNCED]) + bytes(RECORD - SYNCED)
 
     def load(self, player, data, size=None):
+        """The record read, `size` bytes of it being there: how far the reader comes before the game's own is read."""
+        behind = 0x20
         bytes_at, reader = self.blk(0x40), self.blk(12)
         self.emu.mem_write(bytes_at, data)
-        for off, value in ((0, bytes_at), (4, bytes_at), (8, len(data) if size is None else size)):
+        for off, value in ((0, bytes_at), (4, bytes_at), (8, len(data) + behind if size is None else size)):
             self.word(reader + off, value)
         self.native = []
-        self.lohook(LOAD_SITE, LOAD_AFTER, {UC_X86_REG_EBX: player, UC_X86_REG_ESI: reader})
+        self.up_to(LOAD, player, reader, 0, self.blk(16), self.read(player + 0x324), 0, 0, 0,
+                   reads=bytes_at + (len(data) if size is None else 0))
         return self.read(reader + 4) - bytes_at
 
     def installed(self):
@@ -942,7 +959,7 @@ class Pick(Run):
 
     def reader(self, held_id, player=None):
         """What base_player::deserialize does after the record: held and pending from the state's ids
-        through the registry (0x2DB626, 0x2DB796)."""
+        through the registry."""
         p = player or self.picker
         held = self.read(self.registry + 4 * held_id)
         self.word(p + 0x128, held)
@@ -1627,7 +1644,7 @@ def a_cancel_reopens_the_drop_everywhere(patched):
     game's copy is marked to lie: a game whose copy came from a loaded record (a late joiner, a resync) had it
     marked gone, and there the drop stayed taken."""
     def died(g):
-        g.lohook(DEATH_SITE, DEATH_AFTER, {UC_X86_REG_ECX: g.picker})
+        g.dies(g.picker)
     r = Pick(patched)
     r.setup()
     r.pick(switch=False)
@@ -1927,7 +1944,7 @@ def holster(patched):
     # The picker's death while holstering: the only cancel. The gun back in the drop (open again).
     r = started()
     r.log.clear()
-    r.run(DEATH_SITE, (DEATH_AFTER,), hide.STACK + 0x9000, {**hide.GAME, UC_X86_REG_ECX: r.picker})
+    r.dies(r.picker)
     assert r.read(r.picker + 0x128) == r.own_gun and r.read(r.picker + 0x12C) == r.own_gun
     assert r.read(r.registry + 4 * PENDING_ID) == 0 and r.read(r.new_gun + 0xC, 1)[0] == 0
     assert r.slot(r.inventory, 10) == r.own_gun + 0x10 and r.slot(r.cooked, 10) == r.new_gun + 0x10
@@ -2318,8 +2335,8 @@ def bullet_record(patched):
 
 def stage2(patched, original):
     no_branch_into(original)
-    print("ok nothing in the original branches into the new spans (0x2DAF70, 0x2DB4CF, 0x2DA790, 0x2F809C, "
-          "0x2F80E4, 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650)")
+    print("ok nothing in the original branches into the new spans (0x2F809C, 0x2F80E4, "
+          " 0x2F81B8, 0x2954EF, tick_active_object 0x2D7650)")
 
     r = Pick(patched)
     r.setup()
@@ -2875,12 +2892,11 @@ class Death(Prompt):
         self.queries, self.completed, self.inventories = [], 0, list(inventories)
 
     def die(self, p, at):
-        """carry.client_death of `p` at `at` (its death hook, the player intact), then dead (+33Ch):
+        """The death of `p` at `at` (as far as the patches', the player intact), then dead (+33Ch):
         the cooks it asked for."""
         self.word(p + 0x324, at)
         self.queries = []
-        self.run(DEATH_SITE, (DEATH_AFTER,), hide.STACK + 0x9000, {**hide.GAME, UC_X86_REG_ECX: p})
-        assert self.stopped == DEATH_AFTER, hex(self.stopped or 0)
+        self.dies(p)
         self.emu.mem_write(p + 0x33C, b"\0")
         return self.queries
 
@@ -3490,7 +3506,7 @@ LEFT_MATCH, PLAYER_VTABLE = 0x316BE0, 0x9FB35C
 def left_match(r, place, player, kit, at):
     """A 0xEA leave of `place` as tick_events' process_events (0x2D22C5) plays it: the rule's
     on_player_left_match 0x316BE0 (its place's slot emptied, the place's current kit player's remove(1)
-    through its vtable +24h, player::remove 0x1F2870), up to base_player::remove's hook."""
+    through its vtable +24h, player::remove 0x1F2870), up to where base_player::remove goes on by itself."""
     assert r.read(PLAYER_VTABLE + 0x24) == PLAYER_REMOVE, "the player's vtable +24h is player::remove"
     vtable, rule, holder, entries = r.blk(0x40), r.blk(0x200), r.blk(0x18460), r.blk(0x30 * 20)
     r.word(vtable + 0x24, PLAYER_REMOVE)
@@ -3500,11 +3516,7 @@ def left_match(r, place, player, kit, at):
     r.emu.mem_write(entries + 0x30 * place + 0xC, bytes([kit]))
     r.word(entries + 0x30 * place + 4 * kit, player)
     r.word(player + 0x324, at)
-    sp = hide.STACK + 0x9000
-    r.word(sp, hide.SENTINEL)
-    r.word(sp + 4, place)
-    r.run(LEFT_MATCH, (0x2DA796,), sp, {**hide.GAME, UC_X86_REG_ECX: rule})
-    assert r.stopped == 0x2DA796, hex(r.stopped or 0)
+    r.up_to(LEFT_MATCH, rule, place, writes=player + INSERTED)
     assert r.read(rule + 0x138 + 4 * place) == 0xFFFFFFFF
     # Then game_world_core::on_player_left_match 0x2D2040 clears the place's bit of the active places
     # (core+18FD8h, 0x2D214E), before the tick's players: core_active_player 0x2D0AB0 refuses it from then on.
