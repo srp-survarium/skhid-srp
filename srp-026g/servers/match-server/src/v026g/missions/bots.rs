@@ -71,8 +71,11 @@ pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize) -> Option<bo
     match &post.place {
         PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None))),
         PostPlace::Point(point) => {
-            let looks = looks(post).map(|point| at(map, point));
-            Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: looks.collect() }))
+            let mut looks: Vec<Vec3> = looks(post).map(|point| at(map, point)).collect();
+            if looks.is_empty() {
+                looks.extend(ahead(map, point));
+            }
+            Some(bots::Duty::Post(bots::Post { at: at(map, point), looks }))
         }
         PostPlace::Inside => None,
     }
@@ -92,6 +95,15 @@ pub(crate) fn beside(mission: &Mission, places: &[usize], man: usize) -> Vec<usi
 pub(crate) fn at(map: &Map, point: &Name) -> Vec3 {
     let position = map.points[point].position;
     Vec3::new(position.x as f32, position.y as f32, position.z as f32)
+}
+
+/// What a man at this point has before him, if the map says which way the point looks.
+pub(crate) fn ahead(map: &Map, point: &Name) -> Option<Vec3> {
+    /// Far enough that a step aside at his post does not turn him, metres.
+    const AHEAD_M: f32 = 20.0;
+    let yaw = map.points[point].yaw?.0.to_radians() as f32;
+    let at = at(map, point);
+    Some(Vec3::new(at.x + yaw.sin() * AHEAD_M, at.y, at.z + yaw.cos() * AHEAD_M))
 }
 
 /// The walk of a route: where he stops, how long, and what he looks at there.
@@ -116,7 +128,7 @@ fn looks(post: &Post) -> impl Iterator<Item = &Name> {
 
 #[cfg(test)]
 mod tests {
-    use mission::Metres;
+    use mission::{Degrees, Metres};
     use mission::map::Round;
     use mission_content::kept_mission;
 
@@ -177,7 +189,8 @@ mod tests {
         assert!(are_foes(&cast), "two of whom it says nothing");
     }
 
-    /// The lodge has a door at the bridge, a fire at the log and a bed inside, and no post for a fourth.
+    /// The lodge has a door at the bridge, a fire at the log and a bed inside, and no post for a fourth. The fire's has nothing to
+    /// look at, and the log looks south.
     #[test]
     fn a_man_stands_at_his_post_if_his_group_has_one_for_him() {
         let mission = with_a_herd(4);
@@ -185,10 +198,29 @@ mod tests {
         let first = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
         let at = |point: &str| at(&mission.map, &name(point));
         let posts = [0, 1, 2, 3].map(|man| duty(&mission, &[], first + man));
-        let of = |point, looks: &[&str]| {
-            Some(bots::Duty::Post(bots::Post { at: at(point), looks: looks.iter().map(|look| at(look)).collect() }))
-        };
-        assert_eq!(posts, [of("bridge", &["room", "log"]), of("log", &[]), None, None]);
+        let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks }));
+        let south = ahead(&mission.map, &name("log")).expect("the log's yaw");
+        assert_eq!(posts, [of("bridge", vec![at("room"), at("log")]), of("log", vec![south]), None, None]);
+    }
+
+    /// The second of the lodge has a post with nothing to look at.
+    #[test]
+    fn a_man_with_nothing_to_look_at_looks_the_way_his_point_does() {
+        let mut mission = with_a_herd(2);
+        let second = 1 + mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let log = at(&mission.map, &name("log"));
+        for (yaw, east, north) in [(0.0, 0.0, 1.0), (90.0, 1.0, 0.0), (180.0, 0.0, -1.0), (270.0, -1.0, 0.0)] {
+            mission.map.points.get_mut(&name("log")).expect("a log").yaw = Some(Degrees(yaw));
+            let Some(bots::Duty::Post(post)) = duty(&mission, &[], second) else {
+                panic!("he has no post");
+            };
+            let [look] = post.looks[..] else {
+                panic!("he looks at {:?}", post.looks);
+            };
+            let far = look.distance_xz(log);
+            let off = Vec3::new(log.x + east * far, log.y, log.z + north * far).distance_xz(look);
+            assert!(far > 5.0 && off < 0.01, "{yaw}: {look:?} from {log:?}");
+        }
     }
 
     /// The villagers walk along the brook, there and back, but for the one whom the story brings.

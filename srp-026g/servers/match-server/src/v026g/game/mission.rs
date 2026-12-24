@@ -209,7 +209,8 @@ impl People {
         let his = if sent_to.is_none() { bots::duty(&self.mission, &self.places, man) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
-            let point = sent_to.or_else(|| starts_at(&men[man])).map(|point| bots::at(map, point));
+            let his_point = sent_to.or_else(|| starts_at(&men[man]));
+            let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
             let round = self.sight.map().map(|world| spots::round(&world, near));
             let mut spots = point.into_iter().chain(round.into_iter().flatten());
@@ -217,7 +218,8 @@ impl People {
             let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
             let is_free = |spot: &Vec3| taken.iter().all(|other| distance(position(*spot), position(*other)) >= APART);
             let at = spots.find(is_free).unwrap_or(near);
-            Duty::Post(Post { at, looks: Vec::new() })
+            let looks = his_point.and_then(|point| bots::ahead(map, point));
+            Duty::Post(Post { at, looks: looks.into_iter().collect() })
         });
         self.posts[man] = match &duty {
             Duty::Post(post) => Some(post.at),
