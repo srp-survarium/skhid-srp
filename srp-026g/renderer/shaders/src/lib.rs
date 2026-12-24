@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bind;
+pub mod present;
 pub mod seen;
 pub mod shared;
 pub mod show;

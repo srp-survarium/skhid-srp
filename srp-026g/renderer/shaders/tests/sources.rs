@@ -8,8 +8,8 @@ use naga::{AddressSpace, Module, ShaderStage, TypeInner};
 use shaders::bind::{Bound, Stages};
 use shaders::shared::{SharedStruct, Struct};
 use shaders::surface::{self, Form, Pass, Program, SurfaceRow};
-use shaders::texels;
 use shaders::view::{Moment, View};
+use shaders::{present, texels};
 
 fn read(source: &str) -> Module {
     let module = wgsl::parse_str(source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(source)));
@@ -94,6 +94,7 @@ fn every_program_has_its_entry_points_and_uses_only_what_its_stage_sees() {
 }
 
 #[test]
-fn the_tool_programs_are_wgsl() {
+fn the_programs_of_one_draw_are_wgsl() {
     read(&texels::source());
+    read(&present::source());
 }
