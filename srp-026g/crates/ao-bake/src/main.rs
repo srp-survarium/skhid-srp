@@ -25,9 +25,8 @@ use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
 use ao_bake::join::{Comes, Join, Means};
 use ao_bake::lights::Lights;
-use ao_bake::look::{Point, View, Way};
+use ao_bake::look::{Point, Way};
 use ao_bake::math::Vec3;
-use ao_bake::paint::brightness;
 use ao_bake::picture;
 use ao_bake::scene::{self, Placed, Resources, Scene};
 use ao_bake::shine::{Shade, Shine};
@@ -681,17 +680,20 @@ fn bake_project(
             let views = traced.look(&seen);
             (Means::of(&light.shine.lights, &seen, &views), seen, views)
         });
-        let join = |at, normal, comes: &Comes| {
-            let (light, (means, ..)) = (light?, means.as_ref()?);
+        let join = light.zip(means.as_ref()).map(|(light, (means, ..))| {
             let join = match light.join {
                 Light::Spread => Join::Spread(means),
                 Light::Alone => Join::Alone,
             };
-            join.holds(&light.shine.lights, at, normal, comes)
-        };
-        if let Some((_, points, views)) = &means {
-            say_light(points, views, join);
+            (&light.shine.lights, join)
+        });
+        if let (Some((lights, join)), Some((_, points, views))) = (join, &means) {
+            say_light(points, |i| join.changes(lights, &points[i], &views[i]));
         }
+        let holds = |at, normal, comes: &Comes| {
+            let (lights, join) = join?;
+            join.holds(lights, at, normal, comes)
+        };
         let started = Instant::now();
         let values = texels::bake(
             &charts,
@@ -702,7 +704,7 @@ fn bake_project(
             &traced,
             of_texels,
             &settings,
-            light.map(|_| texels::Light { holds: &join }),
+            light.map(|_| texels::Light { holds: &holds }),
             |progress| println!("  texels: {progress}"),
         );
         println!("  texels baked in {:.1} s", started.elapsed().as_secs_f32());
@@ -734,40 +736,34 @@ fn bake_project(
 /// One point to this many square metres of the surfaces is what the light's means are taken over.
 const EACH: f32 = 0.5;
 
-/// Says what the texels hold of the map's own light at the points its means were taken over: how far the game's light
-/// there is changed, and where the most.
-fn say_light(points: &[Point], views: &[View], holds: impl Fn(Vec3, Vec3, &Comes) -> Option<Vec3>) {
+/// Says how many times as bright as in a bake without it the map's own light makes the points its means were taken over,
+/// and where the most and the least.
+fn say_light(points: &[Point], changes: impl Fn(usize) -> Option<f32>) {
     let mut held: Vec<(f32, Vec3)> = points
         .iter()
-        .zip(views)
-        .filter_map(|(point, view)| {
-            let comes = Comes::over(view.light, view.shine, view.open)?;
-            let held = holds(point.at, point.normal, &comes);
-            Some((
-                held.map_or(f32::INFINITY, |held| brightness(held.array())),
-                point.at,
-            ))
-        })
+        .enumerate()
+        .filter_map(|(i, point)| Some((changes(i)?, point.at)))
         .collect();
     held.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let of = |share: f64| {
-        held.get((held.len() as f64 * share) as usize)
-            .map_or(0.0, |one| one.0)
-    };
+    let under = |times: f32| held.partition_point(|one| one.0 < times);
+    let part = |count: usize| 100.0 * count as f64 / held.len() as f64;
     println!(
-        "  the map's own light at {} points an eye sees: the game's times {:.2} at the middle one, {:.2} at 1 %, {:.2} at 10 %, {:.2} at 90 %, {:.2} at 99 %",
+        "  the map's own light at {} of {} points an eye sees, over the bake without it: {:.2} % are under 0.05, {:.2} % under 0.2",
         held.len(),
-        of(0.5),
-        of(0.01),
-        of(0.1),
-        of(0.9),
-        of(0.99)
+        points.len(),
+        part(under(0.05)),
+        part(under(0.2))
     );
-    for from in [4.0, 16.0, 64.0, f32::INFINITY] {
-        let over = &held[held.partition_point(|one| one.0 < from)..];
-        println!("    {from} times or more at {}", over.len());
-        for (times, at) in over.iter().step_by((over.len() / 8).max(1)) {
-            println!("      {times:.0} at {:.1} {:.1} {:.1}", at.x, at.y, at.z);
+    for share in [0.01, 0.1, 0.5, 0.9, 0.99] {
+        if let Some(one) = held.get((held.len() as f64 * share) as usize) {
+            println!("    {:.2} at {} %", one.0, 100.0 * share);
+        }
+    }
+    let ends = [&held[..under(0.5)], &held[under(2.0)..]];
+    for (of, end) in ["under a half", "twice or more"].into_iter().zip(ends) {
+        println!("    {of} at {:.2} %", part(end.len()));
+        for (times, at) in end.iter().step_by((end.len() / 12).max(1)) {
+            println!("      {times:.2} at {:.1} {:.1} {:.1}", at.x, at.y, at.z);
         }
     }
 }

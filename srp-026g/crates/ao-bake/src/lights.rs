@@ -96,28 +96,31 @@ pub enum Light {
 /// ([`Lights::ambient`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AmbientAt {
-    /// The sum of its parts.
+    /// The sum of its parts and of what is placed.
     pub light: Rgb,
-    /// What each source adds, tinted and changed with the height.
-    pub parts: Vec<(Part, Rgb)>,
-    /// The probes that light it, by their place in [`Lights::probes`], each with the part of its light that is left
-    /// under the probes drawn after it; the ambient lights go over them all.
-    pub probes: Vec<(usize, f32)>,
-    /// The part no probe takes: 1 less their shares.
-    pub rest: f32,
-    /// What lights that part: 0.11e's skylight. `None`: nothing, the target is cleared to black (0x13C777).
-    pub under: Option<Rgb>,
+    /// The probes that light it, and what is under them, in the order drawn.
+    pub parts: Vec<PartAt>,
+    /// What the ambient lights that add give ([`Lights::placed`]).
+    pub placed: Rgb,
 }
 
-/// A source of the ambient light.
+/// What one of the sources that share a point gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartAt {
+    pub part: Part,
+    /// How much of the point is its own: what the probes drawn after it leave. The shares are 1 in all.
+    pub share: f32,
+    /// Its light by that share, tinted and changed with the height.
+    pub light: Rgb,
+}
+
+/// A source that shares each point with the others of its kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Part {
     /// By its place in [`Lights::probes`].
     Probe(usize),
-    /// What is under the probes ([`AmbientAt::under`]).
+    /// What is under the probes: 0.11e's skylight, else nothing, for the target is cleared to black (0x13C777).
     Under,
-    /// An ambient light that adds, by its place in [`Lights::sources`].
-    Added(usize),
 }
 
 /// The way from a point to a source that casts shadows.
@@ -594,9 +597,9 @@ impl Lights {
             }
         }
         probes.reverse();
-        let mut under = None;
-        let (mut tint, mut added, mut scale) = ([1.0; 3], Vec::new(), [1.0; 3]);
-        for (index, source) in self.sources.iter().enumerate() {
+        let mut under = [0.0; 3];
+        let (mut tint, mut scale) = ([1.0; 3], [1.0; 3]);
+        for source in &self.sources {
             if !matches!(
                 source.kind,
                 Kind::Ambient(_) | Kind::HeightAmbient(_) | Kind::Skylight(_)
@@ -605,31 +608,30 @@ impl Lights {
             }
             match source.at(surface) {
                 Light::Tints { toward, share } => tint = mixed(tint, toward, share),
-                Light::Adds([0.0, 0.0, 0.0]) => {}
-                Light::Adds(light) => added.push((Part::Added(index), light)),
-                Light::Under(light) => under = Some(light),
+                Light::Adds(_) => {}
+                Light::Under(light) => under = light,
                 Light::Scales(factor) => scale = factor,
             }
         }
-        let tinted = |light: Rgb, share: f32| std::array::from_fn(|i| light[i] * share * tint[i]);
-        let mut parts: Vec<(Part, Rgb)> = probes
+        let own = |part, share: f32, light: Rgb| PartAt {
+            part,
+            share,
+            light: std::array::from_fn(|i| light[i] * share * tint[i] * scale[i]),
+        };
+        let mut parts: Vec<_> = probes
             .iter()
             .map(|&(index, share)| {
-                let light = self.probes[index].light(surface);
-                (Part::Probe(index), tinted(light, share))
+                own(Part::Probe(index), share, self.probes[index].light(surface))
             })
             .collect();
-        parts.extend(under.map(|light| (Part::Under, tinted(light, rest))));
-        parts.extend(added);
-        for (_, light) in &mut parts {
-            *light = std::array::from_fn(|i| light[i] * scale[i]);
-        }
+        parts.push(own(Part::Under, rest, under));
+        let placed = self.placed(surface);
         AmbientAt {
-            light: std::array::from_fn(|i| parts.iter().map(|(_, light)| light[i]).sum()),
+            light: parts.iter().fold(placed, |sum, part| {
+                std::array::from_fn(|i| sum[i] + part.light[i])
+            }),
             parts,
-            probes,
-            rest,
-            under,
+            placed,
         }
     }
 
@@ -1600,20 +1602,27 @@ pub(crate) mod tests {
         );
         let sum = lights.ambient(&surface([0.0; 3], [0.0, 1.0, 0.0]));
         // The small probe's edge is half through at its half length: it takes half, the large one the rest.
-        assert_eq!(sum.probes, [(0, 0.5), (1, 0.5)]);
-        assert_eq!((sum.rest, sum.under), (0.0, None));
+        let shares = |sum: &AmbientAt| -> Vec<_> {
+            let parts = sum.parts.iter();
+            parts.map(|own| (own.part, own.share)).collect()
+        };
+        assert_eq!(
+            shares(&sum),
+            [
+                (Part::Probe(0), 0.5),
+                (Part::Probe(1), 0.5),
+                (Part::Under, 0.0)
+            ]
+        );
         // Grey gives 0.25 · 0.96 times each multiplier: 0.36 in all. The wide tint makes it red, the near one half as
         // red; 0.5 red is added; half way up the height takes half.
         near(sum.light, [(0.36 * 0.5 + 0.5) / 2.0, 0.0, 0.0]);
-        let parts: Vec<_> = sum.parts.iter().map(|part| part.0).collect();
-        assert_eq!(parts, [Part::Probe(0), Part::Probe(1), Part::Added(2)]);
-        near(sum.parts[2].1, [0.25, 0.0, 0.0]);
-        near(
-            lights.placed(&surface([0.0; 3], [0.0, 1.0, 0.0])),
-            sum.parts[2].1,
-        );
+        near(sum.placed, [0.25, 0.0, 0.0]);
+        let own: f32 = sum.parts.iter().map(|own| own.light[0]).sum();
+        near([own + 0.25, 0.0, 0.0], sum.light);
         let outside = lights.ambient(&surface([0.0, 3.0, 0.0], [0.0, 1.0, 0.0]));
-        assert_eq!((outside.probes, outside.rest), (vec![], 1.0));
+        assert_eq!(shares(&outside), [(Part::Under, 1.0)]);
+        assert_eq!(outside.parts[0].light, [0.0; 3]);
         let Light::Adds(sun) = lights.sources[4].at(&surface([0.0; 3], [0.0, 1.0, 0.0])) else {
             panic!("the sun adds");
         };

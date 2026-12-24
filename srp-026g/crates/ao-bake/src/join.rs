@@ -4,12 +4,14 @@
 //! The ambient lights that add are lamps of a kind: their authors put that light there, and a room may have no other. So
 //! it stays where it is, with the share of it the near faces leave open; what those give back of it is in the traced light.
 //!
-//! The probes' pictures already have all of the map's lights in them, at a level the authors chose for each probe, so the
-//! traced light is never added to theirs. The ambient lights that tint change the probes' light alone, and go with it.
+//! A probe's picture already has all of the map's lights in it, at a level its authors chose, so the traced light is never
+//! added to it. What a probe gives in all stays, and is split: the traced light is a part of it, as and where the rays bring
+//! it, and what is missing to the authors' level comes from nowhere, over all the probe lights, with the shade the bake has
+//! there without the map's own light. The ambient lights that tint change the probes' light alone, and go with it.
 
 use std::collections::HashMap;
 
-use crate::lights::{AmbientAt, Lights, Part, Rgb, Surface};
+use crate::lights::{Lights, Part, PartAt, Surface};
 use crate::look::{Point, View};
 use crate::math::Vec3;
 use crate::paint::brightness;
@@ -18,29 +20,43 @@ use crate::shine::MIRRORS;
 /// What comes to a place, over the share it receives of an even light: the game multiplies that in for each pixel.
 #[derive(Clone, Copy, Debug)]
 pub struct Comes {
-    /// The traced light.
+    /// The traced light, as the ambient light counts it: less what is mirrored.
     pub traced: Vec3,
     /// The share the faces near it leave open.
     pub open: f32,
+    /// The tint of an even light there.
+    pub tint: Vec3,
+}
+
+/// The colour of the share a place receives of an even light, at a brightness of 1; `None`: no light comes there.
+pub fn tint(colour: Vec3) -> Option<Vec3> {
+    let bright = brightness(colour.array());
+    (bright > 0.0).then(|| colour * (1.0 / bright))
 }
 
 impl Comes {
     /// The least received share to divide by: under it the parts are a few rays each.
     const LEAST: f32 = 0.02;
 
-    pub fn over(received: f32, shine: Vec3, open: f32) -> Option<Self> {
-        (received > Self::LEAST).then(|| Self {
-            traced: shine * (1.0 / received),
+    /// Of what a point sees: [`View::light`], [`View::colour`], [`View::open`] and [`View::shine`], or their means.
+    pub fn over(received: f32, colour: Vec3, open: f32, shine: Vec3) -> Option<Self> {
+        (received > Self::LEAST).then_some(())?;
+        Some(Self {
+            traced: shine * ((1.0 - MIRRORS) / received),
             open: open / received,
+            tint: tint(colour)?,
         })
+    }
+
+    fn of(view: &View) -> Option<Self> {
+        Self::over(view.light, view.colour, view.open, view.shine)
     }
 }
 
 /// How the map's own light is joined to the game's.
 #[derive(Clone, Copy, Debug)]
 pub enum Join<'a> {
-    /// The probes' light spread anew: each one's times the traced light over its mean on what that probe lights. A probe
-    /// gives as much as before in all, and a room lit evenly stays as it was.
+    /// The probes' light split into what the rays bring and what comes from nowhere.
     Spread(&'a Means),
     /// The traced light in place of the probes'.
     Alone,
@@ -50,22 +66,24 @@ impl Join<'_> {
     /// What the texel at `at`, with this normal, holds of what comes there; `None`: the game draws no light there that could
     /// be multiplied to it.
     pub fn holds(&self, lights: &Lights, at: Vec3, normal: Vec3, comes: &Comes) -> Option<Vec3> {
-        let AmbientAt { light, parts, .. } = lights.ambient(&surface(at, normal));
-        match self {
-            Self::Spread(means) => Some(means.spread(&parts, normal, comes)),
-            Self::Alone => {
-                let traced = comes.traced.array();
-                let placed = parts
-                    .iter()
-                    .filter(|(part, _)| matches!(part, Part::Added(_)));
-                let placed = placed.fold([0.0; 3], |sum: Rgb, (_, light)| {
-                    std::array::from_fn(|i| sum[i] + light[i])
-                });
-                let all = |i: usize| placed[i] * comes.open + traced[i] * (1.0 - MIRRORS);
-                (light.iter().all(|&light| light > 0.0))
-                    .then(|| Vec3::from_array(std::array::from_fn(|i| all(i) / light[i])))
-            }
-        }
+        let ambient = lights.ambient(&surface(at, normal));
+        let of_probes = match self {
+            Self::Spread(means) => means.split(&ambient.parts, normal, comes),
+            Self::Alone => comes.traced,
+        };
+        let all = (of_probes + Vec3::from_array(ambient.placed) * comes.open).array();
+        let light = ambient.light;
+        (light.iter().all(|&light| light > 0.0))
+            .then(|| Vec3::from_array(std::array::from_fn(|i| all[i] / light[i])))
+    }
+
+    /// How many times as bright as with the tint of an even light the ambient light of a point is.
+    pub fn changes(&self, lights: &Lights, point: &Point, view: &View) -> Option<f32> {
+        let comes = Comes::of(view)?;
+        let light = lights.ambient(&surface(point.at, point.normal)).light;
+        let bright = |held: Vec3| brightness(Vec3::from_array(light).times(held).array());
+        let held = self.holds(lights, point.at, point.normal, &comes)?;
+        Some(bright(held) / bright(comes.tint))
     }
 }
 
@@ -77,18 +95,6 @@ fn surface(point: Vec3, normal: Vec3) -> Surface {
     }
 }
 
-/// The traced light's means on what each probe lights, and what is under them, by the six ways a surface can face: a probe
-/// gives a floor another light than a ceiling, and so does the traced light.
-#[derive(Clone, Debug, Default)]
-pub struct Means(HashMap<Part, [Mean; 6]>);
-
-/// Of the traced light, by what a surface receives of an even one.
-#[derive(Clone, Copy, Debug, Default)]
-struct Mean {
-    light: Vec3,
-    received: f32,
-}
-
 /// The three of the six ways (+x, -x, +y, -y, +z, -z) a unit normal is made of, with its shares.
 fn ways(normal: Vec3) -> [(usize, f32); 3] {
     let normal = normal.array();
@@ -98,122 +104,141 @@ fn ways(normal: Vec3) -> [(usize, f32); 3] {
     })
 }
 
+/// What each probe, and what is under them, gives in all, by the six ways a surface can face: a probe gives a floor
+/// another light than a ceiling, and so does the traced light.
+#[derive(Clone, Debug, Default)]
+pub struct Means(HashMap<Part, [Given; 6]>);
+
+/// Sums over the surfaces that a probe lights, of what they receive.
+#[derive(Clone, Copy, Debug, Default)]
+struct Given {
+    /// The probe's light, with the shade.
+    authored: Vec3,
+    /// The traced light, by the probe's shares.
+    traced: Vec3,
+}
+
+/// What a probe's light is made of.
+#[derive(Clone, Copy, Debug, Default)]
+struct Split {
+    /// How much of the traced light is taken.
+    traced: f32,
+    /// How much of the probe's own light is left, from nowhere.
+    nowhere: Vec3,
+}
+
+impl Given {
+    /// The traced light as it is, or as much of it as brings no colour over what the authors gave in all: a colour's own
+    /// measure would take the hue out of a coloured lamp's light. Each colour is then filled up. Of a probe nothing was
+    /// counted of, all stays as it is.
+    fn split(&self) -> Split {
+        let (authored, by_rays) = (self.authored.array(), self.traced.array());
+        let most = |i: usize| authored[i] / by_rays[i].max(f32::MIN_POSITIVE);
+        let traced = (0..3).map(most).fold(1.0, f32::min);
+        let left = |i: usize| {
+            if authored[i] > 0.0 {
+                (1.0 - traced * by_rays[i] / authored[i]).max(0.0)
+            } else {
+                1.0
+            }
+        };
+        Split {
+            traced,
+            nowhere: Vec3::from_array(std::array::from_fn(left)),
+        }
+    }
+}
+
 impl Means {
     /// Of what the points see.
     pub fn of(lights: &Lights, points: &[Point], views: &[View]) -> Self {
         let mut means = Self::default();
         for (point, view) in points.iter().zip(views) {
-            let ambient = lights.ambient(&surface(point.at, point.normal));
-            means.add(&ambient.parts, point.normal, view);
+            if let Some(comes) = Comes::of(view) {
+                let ambient = lights.ambient(&surface(point.at, point.normal));
+                means.add(&ambient.parts, point.normal, view.light, &comes);
+            }
         }
         means
     }
 
-    /// Counts what a point of a surface sees, for each probe as much as it lights the point.
-    fn add(&mut self, parts: &[(Part, Rgb)], normal: Vec3, view: &View) {
-        for &(part, light) in parts {
-            if let Part::Added(_) = part {
-                continue;
-            }
-            let means = self.0.entry(part).or_default();
+    /// Counts what comes to a point of a surface.
+    fn add(&mut self, parts: &[PartAt], normal: Vec3, received: f32, comes: &Comes) {
+        for own in parts {
+            let given = self.0.entry(own.part).or_default();
+            let light = Vec3::from_array(own.light).times(comes.tint) * received;
+            let traced = comes.traced * (own.share * received);
             for (way, share) in ways(normal) {
-                let share = share * brightness(light);
-                means[way].light = means[way].light + view.shine * share;
-                means[way].received += view.light * share;
+                given[way].authored = given[way].authored + light * share;
+                given[way].traced = given[way].traced + traced * share;
             }
         }
     }
 
-    /// The mean on the surfaces of this normal that a probe lights; black where no point of them was counted.
-    fn at(&self, part: Part, normal: Vec3) -> Vec3 {
-        let Some(means) = self.0.get(&part) else {
-            return Vec3::default();
-        };
-        let (mut sum, mut whole) = (Vec3::default(), 0.0);
-        for (way, share) in ways(normal) {
-            let mean = means[way];
-            if mean.received > 0.0 {
-                sum = sum + mean.light * (share / mean.received);
-                whole += share;
-            }
-        }
-        if whole > 0.0 {
-            sum * (1.0 / whole)
-        } else {
-            sum
-        }
-    }
-
-    /// What the parts together are multiplied by. A probe whose mean is black has nothing to be spread by and stays as it is.
-    fn spread(&self, parts: &[(Part, Rgb)], normal: Vec3, comes: &Comes) -> Vec3 {
-        let traced = comes.traced.array();
-        let (mut before, mut after) = ([0.0; 3], [0.0; 3]);
-        for &(part, light) in parts {
-            let placed = matches!(part, Part::Added(_));
-            let mean = self.at(part, normal).array();
-            for i in 0..3 {
-                let times = if placed {
-                    comes.open
-                } else if mean[i] > 0.0 {
-                    traced[i] / mean[i]
-                } else {
-                    1.0
-                };
-                before[i] += light[i];
-                after[i] += light[i] * times;
-            }
-        }
-        // A colour the game's light has nothing of has nothing to multiply.
-        Vec3::from_array(std::array::from_fn(|i| {
-            if before[i] > 0.0 {
-                after[i] / before[i]
-            } else {
-                1.0
-            }
-        }))
+    /// The light in place of the probes', over the received share.
+    fn split(&self, parts: &[PartAt], normal: Vec3, comes: &Comes) -> Vec3 {
+        parts.iter().fold(Vec3::default(), |sum, own| {
+            let given = self.0.get(&own.part).copied().unwrap_or_default();
+            let split = ways(normal).map(|(way, share)| (given[way].split(), share));
+            let split = split
+                .iter()
+                .fold(Split::default(), |sum, (one, share)| Split {
+                    traced: sum.traced + one.traced * share,
+                    nowhere: sum.nowhere + one.nowhere * *share,
+                });
+            let nowhere = Vec3::from_array(own.light).times(split.nowhere);
+            sum + comes.traced * (own.share * split.traced) + nowhere.times(comes.tint)
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lights::Source;
-    use crate::shine::{Shine, tests::added};
+    use crate::lights::{Kind, Rgb, Source};
+    use crate::shine::Shine;
+    use crate::shine::tests::{added, under};
 
     const UP: Vec3 = Vec3::new(0.0, 1.0, 0.0);
     const DOWN: Vec3 = Vec3::new(0.0, -1.0, 0.0);
     const DIM: Part = Part::Probe(0);
     const BRIGHT: Part = Part::Probe(1);
+    const WHITE: Rgb = [1.0; 3];
 
-    fn comes(traced: Rgb) -> Comes {
-        Comes::over(1.0, Vec3::from_array(traced), 1.0).unwrap()
-    }
-
-    fn view(light: f32, shine: Rgb) -> View {
-        View {
-            light,
-            shine: Vec3::from_array(shine),
-            ..View::default()
+    fn comes(tint: Rgb, traced: Rgb) -> Comes {
+        Comes {
+            traced: Vec3::from_array(traced),
+            open: 1.0,
+            tint: Vec3::from_array(tint),
         }
     }
 
-    /// A floor through two probes, one ten times as bright as the other, which go over into each other in its middle third,
-    /// and an ambient light that adds a little blue at the far end.
-    fn floor() -> impl Iterator<Item = (f32, Vec<(Part, Rgb)>)> {
+    fn own(part: Part, share: f32, light: Rgb) -> PartAt {
+        PartAt {
+            part,
+            share,
+            light: light.map(|light| light * share),
+        }
+    }
+
+    fn sum(parts: &[PartAt]) -> Rgb {
+        std::array::from_fn(|i| parts.iter().map(|own| own.light[i]).sum())
+    }
+
+    #[track_caller]
+    fn near(a: Vec3, b: Rgb, by: f32) {
+        let off = |i: usize| (a.array()[i] - b[i]).abs();
+        assert!((0..3).all(|i| off(i) <= by * b[i].max(1e-3)), "{a:?} {b:?}");
+    }
+
+    /// A floor through two probes, one ten times as bright as the other, which go over into each other in its middle third.
+    fn floor() -> impl Iterator<Item = (f32, Vec<PartAt>)> {
         (0..=300).map(|step| {
             let along = step as f32 / 300.0;
             let share = (along * 3.0 - 1.0).clamp(0.0, 1.0);
             let parts = vec![
-                (
-                    DIM,
-                    [
-                        0.1 * (1.0 - share),
-                        0.08 * (1.0 - share),
-                        0.06 * (1.0 - share),
-                    ],
-                ),
-                (BRIGHT, [share, share, 0.5 * share]),
-                (Part::Added(4), [0.0, 0.0, 0.3 * along]),
+                own(DIM, 1.0 - share, [0.1, 0.08, 0.06]),
+                own(BRIGHT, share, [1.0, 1.0, 0.5]),
             ];
             (along, parts)
         })
@@ -221,97 +246,125 @@ mod tests {
 
     #[test]
     fn a_floor_lit_evenly_keeps_the_games_light_where_two_probes_overlap() {
-        let mut means = Means::default();
-        for (along, parts) in floor() {
-            // What stands near closes a part of the light, not of the same share of it everywhere.
-            let received = 0.3 + 0.7 * along;
-            means.add(
-                &parts,
-                UP,
-                &view(received, [2.0 * received, received, 0.5 * received]),
-            );
-            // The ceiling's light is another.
-            means.add(&parts, DOWN, &view(received, [received; 3]));
-        }
-        for (along, parts) in floor() {
-            for (normal, traced) in [(UP, [2.0, 1.0, 0.5]), (DOWN, [1.0; 3])] {
-                let times = means.spread(&parts, normal, &comes(traced)).array();
-                assert!(
-                    times.iter().all(|times| (times - 1.0).abs() < 1e-4),
-                    "{along}: {times:?}"
-                );
+        // Under the authors' level, between that of the two, and over both; a ceiling's is another.
+        for traced in [[0.05, 0.02, 0.01], [0.3, 0.4, 0.2], [3.0, 2.0, 1.0]] {
+            let (on_floor, on_ceiling) = (comes(WHITE, traced), comes(WHITE, [0.2; 3]));
+            let mut means = Means::default();
+            for (along, parts) in floor() {
+                // What stands near closes a part of the light, not of the same share of it everywhere.
+                means.add(&parts, UP, 0.3 + 0.7 * along, &on_floor);
+                means.add(&parts, DOWN, 1.0, &on_ceiling);
+            }
+            for (_, parts) in floor() {
+                near(means.split(&parts, UP, &on_floor), sum(&parts), 1e-3);
+                near(means.split(&parts, DOWN, &on_ceiling), sum(&parts), 1e-3);
             }
         }
     }
 
     #[test]
     fn each_probe_gives_as_much_as_before_and_nothing_jumps() {
-        let traced = |along: f32| [0.1 + 3.0 * along * along, 1.0 + along, 0.2];
+        // The dim probe's mean is under that of the traced light, the bright one's over it.
+        let at = |along: f32| comes([1.1, 1.0, 0.7], [0.1 + along * along, 0.2 + along, 0.1]);
         let mut means = Means::default();
         for (along, parts) in floor() {
-            means.add(&parts, UP, &view(1.0, traced(along)));
+            means.add(&parts, UP, 1.0, &at(along));
         }
-        let (mut before, mut after) = ([0.0f32; 3], [0.0f32; 3]);
-        let mut last: Option<[f32; 3]> = None;
+        assert!(means.0[&DIM][2].split().traced < 0.5);
+        assert_eq!(means.0[&BRIGHT][2].split().traced, 1.0);
+        let (mut before, mut after) = (Vec3::default(), Vec3::default());
+        let mut last: Option<Vec3> = None;
         for (along, parts) in floor() {
-            let times = means.spread(&parts, UP, &comes(traced(along))).array();
-            for i in 0..3 {
-                let light: f32 = parts.iter().map(|part| part.1[i]).sum();
-                before[i] += light;
-                after[i] += light * times[i];
-                assert!(
-                    last.is_none_or(|last| (times[i] / last[i] - 1.0).abs() < 0.07),
-                    "{along}: {times:?} after {last:?}"
-                );
+            let light = means.split(&parts, UP, &at(along));
+            before = before + Vec3::from_array(sum(&parts)).times(at(along).tint);
+            after = after + light;
+            if let Some(last) = last {
+                near(light, last.array(), 0.1);
             }
-            last = Some(times);
+            last = Some(light);
         }
-        for i in 0..3 {
-            assert!(
-                (after[i] / before[i] - 1.0).abs() < 1e-3,
-                "{before:?} {after:?}"
-            );
+        near(after, before.array(), 1e-3);
+    }
+
+    #[test]
+    fn a_strong_lamp_keeps_its_hue_and_the_probe_its_own() {
+        let (dark, lit) = (comes(WHITE, [0.0; 3]), comes(WHITE, [8.0, 4.0, 2.0]));
+        let probe = [own(DIM, 1.0, WHITE)];
+        let mut means = Means::default();
+        means.add(&probe, UP, 1.0, &dark);
+        means.add(&probe, UP, 1.0, &lit);
+        // Of the lamp comes a quarter, that red gives as much as the authors did; green and blue are filled up.
+        near(means.split(&probe, UP, &dark), [0.0, 0.5, 0.75], 1e-5);
+        near(means.split(&probe, UP, &lit), [2.0, 1.5, 1.25], 1e-5);
+    }
+
+    #[test]
+    fn a_probe_nothing_was_counted_of_stays_as_it_is() {
+        let mut means = Means::default();
+        let lit = comes([1.2, 1.0, 0.8], [5.0; 3]);
+        means.add(&[own(DIM, 1.0, WHITE)], UP, 1.0, &lit);
+        for (part, normal) in [(DIM, DOWN), (BRIGHT, UP), (Part::Under, UP)] {
+            let light = means.split(&[own(part, 1.0, WHITE)], normal, &lit);
+            assert_eq!(light, lit.tint);
+        }
+    }
+
+    fn lights(kinds: Vec<Kind>) -> Lights {
+        let source = |kind| Source {
+            name: String::new(),
+            kind,
+            fixture: None,
+        };
+        Lights {
+            sources: kinds.into_iter().map(source).collect(),
+            ..Shine::none().lights
         }
     }
 
     #[test]
-    fn a_probe_the_trace_says_nothing_of_stays_as_it_is() {
-        let mut means = Means::default();
-        means.add(&[(DIM, [1.0; 3])], UP, &view(1.0, [0.0; 3]));
-        // The first was counted and is black; the second and the first one's walls were not.
-        for (part, normal) in [(DIM, UP), (BRIGHT, UP), (DIM, Vec3::new(1.0, 0.0, 0.0))] {
-            assert_eq!(
-                means.spread(&[(part, [1.0; 3])], normal, &comes([5.0; 3])),
-                Vec3::new(1.0, 1.0, 1.0)
-            );
+    fn with_no_light_of_its_own_a_map_is_as_without_this() {
+        let lights = lights(vec![under([0.3, 0.7, 0.2])]);
+        let seen = |i: usize| {
+            let part = i as f32 / 100.0;
+            View {
+                light: 0.03 + 0.9 * part,
+                colour: Vec3::new(0.1 + part, 0.3, 0.2 + 0.5 * part),
+                open: 0.02 + 0.5 * part,
+                ..View::default()
+            }
+        };
+        let views: Vec<View> = (0..100).map(seen).collect();
+        let point = |i: usize| Point {
+            at: Vec3::default(),
+            skip: 0.0,
+            normal: [UP, DOWN, Vec3::new(0.6, 0.0, -0.8)][i % 3],
+            way: 0,
+            face: UP,
+            model: 0,
+        };
+        let points: Vec<Point> = (0..100).map(point).collect();
+        let means = Means::of(&lights, &points, &views);
+        for (point, view) in points.iter().zip(&views) {
+            let comes = Comes::of(view).unwrap();
+            let held = Join::Spread(&means).holds(&lights, point.at, point.normal, &comes);
+            near(held.unwrap(), tint(view.colour).unwrap().array(), 2e-7);
         }
     }
 
     /// Of the received share a third is what near faces give back.
     #[test]
     fn an_ambient_light_stays_where_it_is_with_the_open_share() {
-        const OPEN: f32 = 2.0 / 3.0;
-        let near = |held: Vec3, should: f32| assert!((held.y - should).abs() < 1e-5, "{held:?}");
-        let mut lights = Shine::none().lights;
-        lights.sources = vec![Source {
-            name: String::new(),
-            kind: added([0.2, 0.4, 0.8]),
-            fixture: None,
-        }];
-        let means = Means::default();
+        let lights = lights(vec![added([0.2, 0.4, 0.8])]);
         let holds = |join: Join, traced: f32| {
-            let comes = Comes::over(0.6, Vec3::new(traced, traced, traced), 0.4).unwrap();
+            let colour = Vec3::new(0.6, 0.6, 0.6);
+            let shine = Vec3::new(1.0, 2.0, 4.0) * (traced / (1.0 - MIRRORS));
+            let comes = Comes::over(0.6, colour, 0.4, shine).unwrap();
             join.holds(&lights, Vec3::default(), UP, &comes).unwrap()
         };
-        near(holds(Join::Spread(&means), 0.06), OPEN);
-        near(holds(Join::Alone, 0.0), OPEN);
+        let means = Means::default();
+        near(holds(Join::Spread(&means), 0.06), [2.0 / 3.0; 3], 1e-5);
+        near(holds(Join::Alone, 0.0), [2.0 / 3.0; 3], 1e-5);
         // The traced light is beside it there.
-        near(holds(Join::Alone, 0.06), OPEN + 0.1 * (1.0 - MIRRORS) / 0.4);
-        // A probe's light is spread, with it at the same place or not.
-        let mut means = Means::default();
-        means.add(&[(DIM, [1.0; 3])], UP, &view(1.0, [1.0; 3]));
-        let parts = [(DIM, [1.0; 3]), (Part::Added(0), [3.0; 3])];
-        let comes = Comes::over(0.6, Vec3::new(1.2, 1.2, 1.2), 0.4).unwrap();
-        near(means.spread(&parts, UP, &comes), (2.0 + 3.0 * OPEN) / 4.0);
+        near(holds(Join::Alone, 0.06), [2.0 / 3.0 + 0.5; 3], 1e-5);
     }
 }

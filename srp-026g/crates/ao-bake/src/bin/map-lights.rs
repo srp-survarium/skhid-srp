@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::PathBuf;
 
-use ao_bake::lights::{Effect, Glow, Kind, LeftOut, Light, Lights, PointShadows, Source, Surface};
+use ao_bake::lights::{
+    Effect, Glow, Kind, LeftOut, Light, Lights, Part, PartAt, PointShadows, Source, Surface,
+};
 use ao_bake::math::Vec3;
 use ao_bake::probes::Volume;
 use ao_bake::scene::Resources;
@@ -128,12 +130,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         for surface in &at {
             let ambient = lights.ambient(surface);
             println!(
-                "  ambient {:?}, {} left, on {:?}",
-                ambient.light, ambient.rest, ambient.under
+                "  ambient {:?}, {:?} of it placed",
+                ambient.light, ambient.placed
             );
-            for (index, share) in ambient.probes {
-                let probe = &lights.probes[index];
-                println!("    {share} of {}: {:?}", probe.name, probe.light(surface));
+            for PartAt { part, share, light } in ambient.parts {
+                let name = match part {
+                    Part::Probe(index) => &lights.probes[index].name,
+                    Part::Under => "what is under the probes",
+                };
+                println!("    {share} of {name}: {light:?}");
             }
             for source in &lights.sources {
                 if let (Kind::Point(_) | Kind::Spot(_) | Kind::Sun(_), Light::Adds(light)) =

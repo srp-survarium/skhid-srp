@@ -278,7 +278,7 @@ pub(crate) mod tests {
     }
 
     /// The same light from every side, that lies under the probes.
-    fn under(light: Rgb) -> Kind {
+    pub fn under(light: Rgb) -> Kind {
         Kind::Skylight(Skylight {
             light,
             lower: -2.0,

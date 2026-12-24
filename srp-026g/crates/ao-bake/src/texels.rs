@@ -33,10 +33,10 @@ use crate::bc6h::half;
 use crate::bvh::{AlphaMap, Bvh, Face, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
-use crate::join::Comes;
+use crate::join::{Comes, tint};
 use crate::look::{Point, View, Way};
 use crate::math::Vec3;
-use crate::paint::{Gives, brightness};
+use crate::paint::Gives;
 use crate::scene::Placed;
 use crate::threads::parallel;
 use crate::verify::Model;
@@ -899,17 +899,15 @@ fn values(
     let mut blocked: Vec<Option<[f32; 3]>> = coarsely.iter().map(|lit| lit.map(parts)).collect();
     fill(&mut blocked, coarse.rect, [0.0; 3]);
     // Where no light comes there is no tint: its neighbours'.
-    let tint = |lit: &Option<Lit>| {
-        let colour = (*lit)?.colour;
-        let bright = brightness(colour.array());
-        (bright > 0.0).then(|| (colour * (1.0 / bright)).array())
-    };
     let mut tints: Vec<Option<[f32; 3]>> = match light {
-        None => coarsely.iter().map(tint).collect(),
+        None => coarsely
+            .iter()
+            .map(|lit| tint((*lit)?.colour).map(Vec3::array))
+            .collect(),
         Some((light, places)) => (coarsely.iter().zip(places))
             .map(|(lit, place)| {
                 let (lit, place) = ((*lit)?, (*place)?);
-                let comes = Comes::over(lit.light, lit.shine, lit.open)?;
+                let comes = Comes::over(lit.light, lit.colour, lit.open, lit.shine)?;
                 (light.holds)(place.at, place.normal, &comes).map(Vec3::array)
             })
             .collect(),
@@ -1127,8 +1125,10 @@ pub(crate) mod tests {
     use crate::card::tests::CARD;
     use crate::charts;
     use crate::eyes::Eyes;
+    use crate::join::{Join, Means};
+    use crate::lights::Source;
     use crate::look::Plain;
-    use crate::shine::{Shine, SkyMap};
+    use crate::shine::{MIRRORS, Shine, SkyMap, tests::under};
     use crate::volume::Box3;
 
     /// [`super::bake`] of a scene without alpha maps, whole.
@@ -1419,20 +1419,43 @@ pub(crate) mod tests {
         let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &all, 2).unwrap();
         let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
         let light = Light {
-            holds: &|_, _, comes| Some(comes.traced),
+            holds: &|_, _, comes| Some(comes.traced * (1.0 / (1.0 - MIRRORS))),
         };
-        let values = super::bake(
-            &charts,
-            &placed,
-            &lattice,
-            meshes,
-            &Bvh::build(&faces, Vec::new()),
-            &scene,
-            ways,
-            &settings,
-            Some(light),
-            |_| (),
-        );
+        let bvh = Bvh::build(&faces, Vec::new());
+        let bake = |scene: &Scene, light: Option<Light>| {
+            super::bake(
+                &charts,
+                &placed,
+                &lattice,
+                meshes,
+                &bvh,
+                scene,
+                ways,
+                &settings,
+                light,
+                |_| (),
+            )
+        };
+        let values = bake(&scene, Some(light));
+        // Where the map has no light of its own its texels are as without any.
+        let none = Shine::none();
+        let dark = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &none, &all, 2).unwrap();
+        let mut lights = Shine::none().lights;
+        lights.sources = vec![Source {
+            name: String::new(),
+            kind: under([0.2, 0.7, 0.3]),
+            fixture: None,
+        }];
+        let means = Means::default();
+        let holds =
+            |at, normal, comes: &Comes| Join::Spread(&means).holds(&lights, at, normal, comes);
+        let of_dark = Light { holds: &holds };
+        let tints = |light| -> Vec<_> {
+            let values = bake(&dark, light);
+            let tiles = values.iter().flatten();
+            tiles.flat_map(|tile| tile.tint.clone()).collect()
+        };
+        assert_eq!(tints(Some(of_dark)), tints(None));
         // The floor is seen along y: u is z, v is x. As the game reads it at (x, z), along a line from the wall.
         let squares = (lattice.tile() / lattice.spacing).round() as i32;
         let coarse_spacing = lattice.spacing_of(COARSE);
