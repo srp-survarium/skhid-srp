@@ -1,0 +1,14 @@
+[package]
+name = "mission-rule"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+weapon-pickup = { path = "../weapon-pickup" }
+
+[dev-dependencies]
+range-desk = { path = "../range-desk" }
+technical-skills = { path = "../technical-skills" }
