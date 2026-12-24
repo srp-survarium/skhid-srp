@@ -473,7 +473,7 @@ fn question_rows(talk: &Talk, moment: Moment) -> Vec<TalkLine> {
                     .is_some_and(|only_if| !moment.run.holds(only_if, moment.world));
                 let kind = if shut {
                     Kind::Closed
-                } else if moment.run.state().asked.contains_key(&topic.name) {
+                } else if moment.run.was_asked(&topic.name) {
                     Kind::Asked
                 } else {
                     Kind::Other

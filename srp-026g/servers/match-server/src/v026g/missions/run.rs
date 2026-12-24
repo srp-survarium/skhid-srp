@@ -93,6 +93,10 @@ impl Run {
         *self.state.asked.entry(question.clone()).or_default() += 1;
     }
 
+    pub fn was_asked(&self, question: &Name) -> bool {
+        self.state.asked.contains_key(question)
+    }
+
     /// The talk was held to its end.
     pub fn talk_ends(&mut self, talk: &Name) {
         self.state.talked.insert(talk.clone());
