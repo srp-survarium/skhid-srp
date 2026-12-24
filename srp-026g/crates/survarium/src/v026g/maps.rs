@@ -2590,7 +2590,7 @@ mod tests {
                 dict_ids: None,
                 artefact_hunt: None,
                 catch_the_battery: None,
-                desk: srp_validate::world::Desk::Off,
+                kind: srp_validate::world::Kind::Plain,
                 clips: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };
