@@ -4,6 +4,7 @@ mod candidates;
 mod clock;
 mod comeback;
 mod lone_traps;
+mod outing;
 mod partners;
 mod preempt;
 mod research_plan;
@@ -137,6 +138,8 @@ const COMMANDER_STAGES: &[(Runs, Stage)] = &[
     (Runs::With(Has::Base), |pass| pass.stage_swing()),
     (Runs::With(Has::Base), |pass| pass.stage_research_plan()),
     (Runs::With(Has::Base), |pass| pass.stage_unit_answers()),
+    // Who of a mission's group goes to look, before the plays are offered.
+    (Runs::With(Has::Mates), |pass| pass.stage_outing()),
     (Runs::With(Has::Itself), |pass| pass.stage_candidates()),
     (Runs::With(Has::Base), |pass| pass.stage_comeback()),
     // Who leaves a quiet post for a mate's fight.
@@ -1647,7 +1650,7 @@ mod tests {
             assert_eq!(runs, at != lone_traps, "stage {at}");
         }
         let alone: Vec<usize> = of(Side::Lone(3)).into_iter().enumerate().filter(|&(_, runs)| runs).map(|(at, _)| at).collect();
-        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 18, 21]);
+        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 19, 22]);
     }
 
     /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no

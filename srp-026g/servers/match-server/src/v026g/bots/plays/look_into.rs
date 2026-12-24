@@ -1,6 +1,7 @@
 //! A man who has noticed something ([`Errand`]): he stops and faces it, goes there, looks round there, or goes round to find an enemy
 //! who was there. It is the first thing he would do until his alarm says otherwise (`alert.rs`), and then he goes back to his duty.
 
+use super::duty::Duty;
 use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Where};
@@ -67,6 +68,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::GoesTo(at) => goes(at, cx),
         Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
         Errand::Searches(of) => state.searches(of, cx),
+        Errand::StandsTo(at) => stands_to(at, cx),
     })
 }
 
@@ -83,6 +85,12 @@ fn place_of(at: Where, cx: &Ctx) -> Vec3 {
 fn goes(at: Vec3, cx: &Ctx) -> Intent {
     let look = if cx.me.feet.distance_xz(at) <= cx.num(n::WATCHES_M) { Look::Watch(at) } else { Look::Path };
     Intent::to(at, Pace::Walk).within(THERE_M).looking(look)
+}
+
+/// He goes back to his post if he is off it.
+fn stands_to(at: Vec3, cx: &Ctx) -> Intent {
+    let off_it = cx.bot.duty.and_then(Duty::post).filter(|post| cx.me.feet.distance_xz(post.at) > THERE_M);
+    off_it.map_or(Intent::stay(), |post| Intent::to(post.at, Pace::Walk).within(THERE_M)).looking(Look::At(at))
 }
 
 /// He sees nothing at his own feet.
@@ -110,6 +118,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use super::super::sentry::Post;
     use super::super::tests::Scenario;
     use super::super::Go;
     use super::*;
@@ -171,6 +180,17 @@ mod tests {
             let intents = does(&mut field(Errand::LooksRound(Where::At(at))), 20);
             assert!(intents.iter().all(|intent| (intent.go, intent.look) == (Go::Stay, look)));
         }
+    }
+
+    #[test]
+    fn while_others_go_he_is_at_his_post_and_faces_the_place() {
+        let post = Vec3::new(20.0, 0.0, 30.0);
+        let mut s = field(Errand::StandsTo(THING));
+        s.duty = Some(Duty::Post(Post { at: post, looks: vec![STANDS] }));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::LookInto);
+        assert!(does(&mut s, 60).iter().all(|intent| intent.look == Look::At(THING)));
+        assert!(s.view.places[0].feet.distance_xz(post) <= THERE_M);
+        assert!(does(&mut s, 20).iter().all(|intent| intent.go == Go::Stay));
     }
 
     /// He goes on for as long as he is told to, at one place after another, and to the new place when it moves.

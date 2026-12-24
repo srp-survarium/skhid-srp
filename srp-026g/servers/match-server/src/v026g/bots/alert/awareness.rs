@@ -80,6 +80,8 @@ pub(crate) enum Event {
     Silent { mate: Place, at: Where },
     /// His group sends him to look into this.
     Sent(Sign),
+    /// His group sends this mate, who stands there, to look into what he has turned to.
+    MateSent { mate: Place, stands: Where },
     /// He is at the place he went to look at.
     Arrived,
     Order(Order),
@@ -163,7 +165,7 @@ impl Awareness {
         let mut step = Step { now, numbers, calls: Vec::new() };
         let man = step.time_passes(self);
         let man = match event {
-            Event::Quiet | Event::Dead(_) | Event::Silent { .. } => man,
+            Event::Quiet | Event::Dead(_) | Event::Silent { .. } | Event::MateSent { .. } => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
             Event::Heard { call, .. } => step.hears(man, call),
@@ -413,7 +415,13 @@ impl Step<'_> {
             Awareness::AtPost { ease }
             | Awareness::Suspicious { ease, .. }
             | Awareness::Looking { phase: LookPhase::Facing, ease, .. } => self.sets_out(sign, ease),
-            Awareness::Searching { .. } | Awareness::Fighting { .. } => man,
+            // Whoever sent him hears that he is there, unless he has something to tell anyway.
+            Awareness::Searching { ref tell, .. } | Awareness::Fighting { ref tell, .. } => {
+                if *tell == Tell::Told {
+                    self.calls.push(Call::BreaksOff);
+                }
+                man
+            }
         }
     }
 

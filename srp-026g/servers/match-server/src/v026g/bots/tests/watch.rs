@@ -3,7 +3,7 @@
 use mission::words::Alert;
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::alert::{Event, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::Duty;
 use super::plays::sentry::Post;
@@ -124,6 +124,28 @@ impl Match {
         self.bots.sides.of(group()).features.alert.as_ref().expect("a watch").known(man)
     }
 
+    /// This man senses a thing at `at_xz`, now.
+    fn senses(&mut self, man: Place, kind: SignKind, at_xz: [f32; 2]) {
+        let time = Time::of_clock(self.clock);
+        let me = PlaceView::for_test(man, group().side(), self.game.bodies[man].feet);
+        let watch = self.bots.sides.of_mut(group()).features.alert.as_mut().expect("a group on watch");
+        let bot = self.bots.bots[man].as_mut().expect("a bot");
+        bot.features.alert.happens(Event::Sign(Sign { kind, at: Where::At(at(at_xz)), time }), time, &me, watch);
+    }
+
+    /// The farthest that each of these men gets from where he stands in so many ms.
+    fn goes_m(&mut self, men: [Place; 2], ms: u32) -> [f32; 2] {
+        let until = self.clock + ms;
+        let mut farthest = [0.0_f32; 2];
+        while self.clock < until {
+            self.step(men[0]);
+            for (far, man) in farthest.iter_mut().zip(men) {
+                *far = far.max(self.game.bodies[man].feet.distance_xz(at(STANDS[man])));
+            }
+        }
+        farthest
+    }
+
     fn level(&self, man: Place) -> Alert {
         self.bots.bots[man].as_ref().and_then(|bot| bot.features.alert.level()).expect("a man on watch")
     }
@@ -188,7 +210,7 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
         game.step(MATE);
     }
     let sign = Sign { kind: SignKind::Heard(Noise::Step), at: Where::At(at(NOISE)), time: Time::of_clock(2_000) };
-    game.bots.bots[MATE].as_mut().expect("a bot").features.alert.send(sign);
+    game.bots.bots[MATE].as_mut().expect("a bot").features.alert.send(sign, sign.time);
     let mut comes_near = |place: [f32; 2], within_m: f32, by: u32| {
         while game.game.bodies[MATE].feet.distance_xz(at(place)) > within_m {
             game.step(MATE);
@@ -200,6 +222,52 @@ fn a_man_sent_to_look_goes_there_and_comes_back() {
     assert_eq!(level, Alert::Looking);
     let (back, level) = comes_near(STANDS[MATE], 1.5, there + 22_000);
     assert!(back > there + 8_000 && level == Alert::Wary, "back after {} ms, {level:?}", back - there);
+}
+
+/// Two men hear one noise. One of them goes to look, and the other stays where he is and watches.
+#[test]
+fn one_man_of_two_goes_to_a_noise_that_both_hear() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.goes_m([GUARD, MATE], 2_000);
+    for man in [GUARD, MATE] {
+        game.senses(man, SignKind::Heard(Noise::QuietShot), [34.0, 24.0]);
+    }
+    let mut went = game.goes_m([GUARD, MATE], 6_000);
+    went.sort_by(f32::total_cmp);
+    assert!(went[0] < 1.5 && went[1] > 4.0, "{went:?}");
+}
+
+/// His mate died unseen. The guard turns to a noise nearer to where the mate stood, and the group has the mate go: the guard stays. Nobody
+/// sets out, and he misses the mate. To a noise nearer to himself he goes, and misses nobody. He faces neither so that he has the mate in
+/// his view.
+#[test]
+fn a_mate_who_died_unseen_is_still_chosen_to_go_and_look() {
+    for (noise, goes) in [([29.0, 26.0], false), ([19.0, 19.0], true)] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.until(1_000);
+        game.kills(MATE, STANDS[MATE], Shot::Quiet);
+        game.until(game.clock + 1_500);
+        assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Calm, Some(Known::Present)));
+        game.senses(GUARD, SignKind::Heard(Noise::QuietShot), noise);
+        let [guard_m, _] = game.goes_m([GUARD, MATE], 7_000);
+        assert!(if goes { guard_m > 4.0 } else { guard_m < 1.5 }, "to {noise:?} he goes {guard_m} m");
+        game.until(game.clock + 2_500);
+        assert_eq!(game.known(MATE) == Some(Known::Present), goes, "{noise:?}");
+    }
+}
+
+/// A shot from far away draws nobody out: they believe in an enemy, stay at their posts and face the place. To a mate who falls they go.
+#[test]
+fn a_shot_from_far_away_draws_nobody_from_his_post() {
+    for (kind, go) in [(SignKind::ShotAt, false), (SignKind::MateFell(FAR), true)] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.goes_m([GUARD, MATE], 2_000);
+        game.senses(GUARD, kind, [34.0, 24.0]);
+        game.goes_m([GUARD, MATE], STARTLE_MS + 500);
+        assert_eq!([GUARD, MATE].map(|man| game.level(man)), [Alert::Searching; 2], "{kind:?}");
+        let went = game.goes_m([GUARD, MATE], 8_000);
+        assert!(went.iter().all(|&far| if go { far > 4.0 } else { far < 1.5 }), "{kind:?}: {went:?}");
+    }
 }
 
 /// He has told, and has the player before him: he fires once the games show him calm no more.
