@@ -1,7 +1,7 @@
 //! A mission match (`MatchKind::Mission`): its players and the server's places, the bodies of its people, on a mission's
 //! map.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -453,33 +453,41 @@ fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
     bench.assert_no_faults();
 }
 
-/// The line is silent from his life on. His entry is dropped after a while, but the values of a command are sent until the game has
-/// acknowledged them (0xF3 in the transport's table), so his old life comes late. By then the server has given him a new one: he
-/// comes in once, and no life is sent a third time.
+/// The line is silent from his life on. The values of the life and the entry go no more once the game could not take them at
+/// their ticks: a copy that came later would be a new value for the game, and the old life could come after the new one. So the
+/// game is told of one life alone, the new one, and on another lane, where no old value can come between its own.
 #[test]
-fn a_man_whose_life_comes_too_late_is_given_one_new_life_and_comes_in_once() {
+fn a_man_whose_life_is_lost_is_told_of_a_new_one_alone_and_comes_in_once() {
     let mut bench = patrol_bench(with_a_patrol(2), open_floor());
     let second = 3;
     let_the_first_go_on(&mut bench);
     show(&mut bench, 0, None);
-    lose_from(&mut bench, id::PROFILE_INPUT_RELAY, second, 1_500);
+    lose_from(&mut bench, id::PROFILE_INPUT_RELAY, second, 2_000);
     run_with_lives(&mut bench, 1, 5_000);
     let game = &bench.clients[0];
     let life = life(&bench, 0, second).expect("his life");
     let spawn = Command::Spawn { place: Place::new(second).expect("a place"), life };
-    let begins = spawn.values().next().map(Value::byte);
+    let spawn: Vec<u8> = spawn.values().map(Value::byte).collect();
     // A message comes again until it is acknowledged: each is of a tick of its own.
-    let lives = game.got(|message| match *message {
-        ServerMessage::ProfileInputRelay { tick, player, value } if player == second && Some(value) == begins => Some(tick),
+    let values = game.got(|message| match *message {
+        ServerMessage::ProfileInputRelay { tick, player, value } => Some((player, tick, value)),
         _ => None,
     });
+    let mut lanes: BTreeMap<u8, Vec<u8>> = BTreeMap::new();
+    let mut had = BTreeSet::new();
+    for (lane, tick, value) in values {
+        if had.insert((lane, tick)) {
+            lanes.entry(lane).or_default().push(value);
+        }
+    }
+    let lives_on = |values: &Vec<u8>| values.windows(spawn.len()).filter(|&values| values == spawn).count();
+    let lives: Vec<(u8, usize)> = lanes.iter().map(|(&lane, values)| (lane, lives_on(values))).filter(|&(_, lives)| lives > 0).collect();
+    assert!(matches!(lives[..], [(lane, 1)] if lane != second), "his lives by their lanes: {lives:?}, all: {lanes:?}");
     let entries = game.got(|message| match *message {
         ServerMessage::PlayerEntered { tick, player } if player == second => Some(tick),
         _ => None,
     });
-    let [lives, entries] = [lives, entries].map(BTreeSet::from_iter);
-    assert_eq!((lives.len(), entries.len()), (2, 1), "lives at {lives:?}, entries at {entries:?}");
-    assert!(lives.last() < entries.last(), "the new life is there before he is");
+    assert_eq!(BTreeSet::from_iter(entries).len(), 1);
     bench.assert_no_faults();
 }
 
