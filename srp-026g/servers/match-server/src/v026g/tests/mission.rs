@@ -4,16 +4,17 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use mission_rule::Verdict;
+use mission_rule::tables::{Character, Kit, Point};
+use mission_rule::{Tables, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
-use srp_validate::world::Kind;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
-use survarium::v026g::match_msgs::static_info::Start;
+use survarium::v026g::match_msgs::static_info::{Kind, Start};
 
 use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
+use crate::v026g::missions::Missions;
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
@@ -31,9 +32,19 @@ fn mission_setup(humans: usize) -> MatchSetup {
     setup
 }
 
+fn tables() -> Tables {
+    let gate = Point::at([12.0, 20.5, -40.0], 1.0).expect("a point");
+    Tables::of(&[gate], &Kit::ALL.map(|kit| Character { kit })).expect("tables")
+}
+
+/// A registry of a server that has a mission on the test's map of Team Deathmatch.
+fn registry() -> MatchRegistry {
+    MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::one(MAP_TDM, "yard", tables()))
+}
+
 fn mission_bench(humans: usize, settings: Settings) -> Bench {
     let bodies: Vec<usize> = (humans..MAX_PLAYERS).collect();
-    Bench::with_registry(MatchRegistry::new("127.0.0.1", 1236), mission_setup(humans), settings, &[], &bodies, true)
+    Bench::with_registry(registry(), mission_setup(humans), settings, &[], &bodies, true)
 }
 
 /// Everybody is in the game of place 0 and the match plays.
@@ -41,7 +52,7 @@ fn playing(bench: &Bench) -> bool {
     bench.clients[0].entered().len() == MAX_PLAYERS && bench.game().rule_state() == state::IN_PROCESS
 }
 
-/// Its games are told that it is a mission; it plays at once; its bodies enter and do nothing, for no bot of the server
+/// Its games are told that it is a mission, with the tables of the one on its map; it plays at once; its bodies enter and do nothing, for no bot of the server
 /// plays them; the worlds with the mission's own state are taken.
 #[test]
 fn a_mission_plays_at_once_and_its_bodies_stand() {
@@ -49,7 +60,7 @@ fn a_mission_plays_at_once_and_its_bodies_stand() {
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
-    assert_eq!((options.kind, options.start), (Kind::Mission, Start::AtOnce));
+    assert_eq!((&options.kind, options.start), (&Kind::Mission(tables().into()), Start::AtOnce));
     assert!(bench.until(3_000, playing), "{:?}", bench.clients[0].entered());
     assert!(!bench.game().has_walkers(), "no fighting bot");
 
@@ -81,10 +92,10 @@ fn nobody_joins_a_mission() {
 }
 
 /// A mission is made with one to three players on team 0 and the server's bodies at every other of the twenty places, on
-/// a map of Team Deathmatch.
+/// a map that the server has a mission for.
 #[test]
-fn a_mission_needs_its_roster_and_a_map_of_its_mode() {
-    let made = |setup: MatchSetup| MatchRegistry::new("127.0.0.1", 1236).create_growing(setup).map(drop);
+fn a_mission_needs_its_roster_and_a_map_that_has_one() {
+    let made = |setup: MatchSetup| registry().create_growing(setup).map(drop);
     for humans in 1..=3 {
         assert_eq!(made(mission_setup(humans)), Ok(()), "{humans} players");
     }
@@ -101,7 +112,7 @@ fn a_mission_needs_its_roster_and_a_map_of_its_mode() {
         assert_eq!(made(setup), Err(CreateError::MissionRoster));
     }
     let elsewhere = MatchSetup { played: setup(1, MAP_BATTERIES).played, ..mission_setup(3) };
-    assert!(matches!(made(elsewhere), Err(CreateError::StaticInfo(_))));
+    assert_eq!(made(elsewhere), Err(CreateError::NoMission(MAP_BATTERIES)));
 }
 
 /// No death ends a mission, though the tickets are gone and a whole team is dead, which ends a match of Team Deathmatch;
@@ -148,7 +159,7 @@ fn recorded(setup: MatchSetup, dir: &Path) -> PathBuf {
         ..Settings::default()
     };
     let driven: Vec<usize> = (1..setup.players.len()).collect();
-    let mut bench = Bench::with_registry(MatchRegistry::new("127.0.0.1", 1236), setup, settings, &[], &driven, true);
+    let mut bench = Bench::with_registry(registry(), setup, settings, &[], &driven, true);
     bench.join(0);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() == driven.len() + 1));
     bench.run(1_000);

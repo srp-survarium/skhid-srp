@@ -1402,7 +1402,7 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
-            self.sim.kind = options.kind;
+            self.sim.kind = options.kind.clone();
             self.sim.profile_items = options
                 .players
                 .iter()

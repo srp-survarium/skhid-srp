@@ -82,7 +82,6 @@
 //! | variable | default | meaning |
 //! |---|---|---|
 //! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
-//! | `SRP_MISSIONS` | `off` | `on`: a room with a PIN and bots may be made on a mission's map and plays the mission. For trials on a local server: it goes when missions are released |
 
 use survarium::v026g::equipment_level::EquipmentLevel;
 use std::collections::{HashMap, HashSet};
@@ -233,8 +232,8 @@ pub struct Config {
     /// `SRP_ROOMS_EXTRA_MAPS`: playable ids a pool may hold besides the
     /// match pool.
     pub extra_maps: Vec<maps::MapId>,
-    /// The missions' maps while `SRP_MISSIONS` is on, else none: what a room with a PIN and bots
-    /// may hold besides the bots' maps.
+    /// The maps that the match server has a mission for: what a room with a PIN and bots may hold
+    /// besides the bots' maps. None in the environment: whoever starts both servers sets them.
     pub missions: Vec<maps::MapId>,
 }
 
@@ -263,32 +262,11 @@ impl Config {
             }),
             None => Vec::new(),
         };
-        let missions = if missions_on(var("SRP_MISSIONS").as_deref()) {
-            maps::missions().map(|map| map.id).collect()
-        } else {
-            Vec::new()
-        };
-        log::info!(
-            "Rooms: {max_rooms} at most, {} experimental maps, {} missions' maps",
-            extra_maps.len(),
-            missions.len(),
-        );
+        log::info!("Rooms: {max_rooms} at most, {} experimental maps", extra_maps.len());
         Self {
             max_rooms,
             extra_maps,
-            missions,
-        }
-    }
-}
-
-/// `SRP_MISSIONS`: `on`; unset, empty and `off` are off, and so is anything else, with an error in the log.
-fn missions_on(value: Option<&str>) -> bool {
-    match value.map(str::trim) {
-        Some("on") => true,
-        None | Some("" | "off") => false,
-        Some(other) => {
-            log::error!("SRP_MISSIONS is `{other}`; it must be on or off. Using off");
-            false
+            ..Self::default()
         }
     }
 }
@@ -3410,14 +3388,6 @@ fn phase_of(room: &model::Room, now: Instant) -> (RoomPhase, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn missions_are_on_by_the_word_on_alone() {
-        assert!(missions_on(Some(" on ")));
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(!missions_on(off), "{off:?}");
-        }
-    }
 
     #[test]
     fn public_brackets_include_level_ten_in_the_lower_one() {

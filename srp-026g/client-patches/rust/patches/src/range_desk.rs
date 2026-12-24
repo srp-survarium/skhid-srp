@@ -85,7 +85,7 @@ pub fn picked_primary(thread: &Thread, place: range_desk::Place) {
 }
 
 /// The world check's view of the match (patch 87).
-pub fn context(thread: &Thread) -> srp_validate::world::Kind {
+pub fn context(thread: &Thread) -> srp_validate::world::Kind<'static> {
     match DESK.get(thread) {
         Desk::Off => srp_validate::world::Kind::Plain,
         Desk::Range { .. } => srp_validate::world::Kind::Range,

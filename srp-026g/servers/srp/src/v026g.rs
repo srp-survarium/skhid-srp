@@ -702,13 +702,17 @@ impl Stack {
         let pool_race_tier =
             matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
                 .map_err(io::Error::other)?;
+        // A folder of missions with a fault starts nothing.
+        let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
+        options.lobby.rooms.missions = missions.maps().map(|(map, _)| map).collect();
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
         let registry = Arc::new(
             MatchRegistry::new(&options.match_public_host, match_addr.port())
                 .with_bot_pockets(bot_tuning.at_start().kit.pockets())
-                .with_pool_race_tier(pool_race_tier),
+                .with_pool_race_tier(pool_race_tier)
+                .with_missions(missions),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {

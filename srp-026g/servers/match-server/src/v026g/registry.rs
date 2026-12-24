@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use srp_validate::{Team, world};
+use srp_validate::Team;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -187,6 +187,8 @@ pub enum CreateError {
     Range(RangeError),
     /// A mission whose roster is not a mission's ([`mission_roster`]).
     MissionRoster,
+    /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
+    NoMission(maps::MapId),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -214,6 +216,7 @@ impl std::fmt::Display for CreateError {
                 f,
                 "a mission's roster is not one to {MOST_MISSION_PLAYERS} players on team 0 and the server's places up to {MAX_PLAYERS}"
             ),
+            Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -317,6 +320,9 @@ pub(crate) struct Formed {
     /// The stations its targets play: Some exactly for a [`MatchKind::ShootingRange`] match (the map's, checked when it
     /// is made: [`range_stations`]).
     pub range: Option<&'static Stations>,
+    /// What its options say it is beyond its mode: a mission, with the tables its games were given; a shooting range by
+    /// its map.
+    pub beyond: static_info::Kind,
 }
 
 /// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
@@ -387,20 +393,6 @@ impl Formed {
     /// When its play begins: decided by its kind and the places it was made with, whoever joined later.
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
-    }
-
-    /// What its options say it is beyond its mode ([`world_kind`]).
-    pub fn world_kind(&self) -> world::Kind {
-        world_kind(self.kind, self.played.map())
-    }
-}
-
-/// What a match of `kind` on `map` is beyond its mode, as its games are told: a mission by its kind, a shooting range by
-/// its map.
-fn world_kind(kind: MatchKind, map: &maps::MapMode) -> world::Kind {
-    match kind {
-        MatchKind::Mission => world::Kind::Mission,
-        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => map.world_kind(),
     }
 }
 
@@ -720,6 +712,8 @@ pub struct MatchRegistry {
     bot_pockets: BotPocketKit,
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
     pool_race_tier: arms_race::Tier,
+    /// The missions that can be played ([`Self::with_missions`]); none unless given.
+    missions: Missions,
     /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
     /// range map). Also in the tests of the crates that enable `test-support`.
     #[cfg(any(test, feature = "test-support"))]
@@ -755,9 +749,16 @@ impl MatchRegistry {
             }),
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
+            missions: Missions::default(),
             #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
         }
+    }
+
+    /// The missions a match of [`MatchKind::Mission`] is one of: that of its map.
+    pub fn with_missions(mut self, missions: Missions) -> Self {
+        self.missions = missions;
+        self
     }
 
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]; the full tier unless set).
@@ -857,15 +858,22 @@ impl MatchRegistry {
         let played = setup.played;
         let map = played.map();
         // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
-        let range = match setup.kind {
+        // A mission: one the server has for the map.
+        let (range, beyond) = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                Some(self.range_stations_of(map).map_err(CreateError::Range)?)
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), map.world_kind())
             }
-            MatchKind::Mission if !mission_roster(&setup.players) => return Err(CreateError::MissionRoster),
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::Mission => None,
+            MatchKind::Mission => {
+                if !mission_roster(&setup.players) {
+                    return Err(CreateError::MissionRoster);
+                }
+                let tables = self.missions.tables(map.id).ok_or(CreateError::NoMission(map.id))?;
+                (None, static_info::Kind::Mission(tables))
+            }
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, map.world_kind()),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -970,7 +978,7 @@ impl MatchRegistry {
             ladder,
             factions: equipment.factions(),
             start: start_of(setup.kind, places.len()),
-            kind: world_kind(setup.kind, map),
+            kind: beyond.clone(),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -1007,6 +1015,7 @@ impl MatchRegistry {
                 keeper,
                 equipment,
                 range,
+                beyond,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -1147,7 +1156,7 @@ impl MatchRegistry {
                 ladder: next.equipment.ladder(),
                 factions: next.equipment.factions(),
                 start: next.start(),
-                kind: next.world_kind(),
+                kind: next.beyond.clone(),
             },
             Dictionary::shared(),
         )

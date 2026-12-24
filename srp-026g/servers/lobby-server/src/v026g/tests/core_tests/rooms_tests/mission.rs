@@ -1,4 +1,4 @@
-//! A mission played from a player's own room, while `SRP_MISSIONS` is on.
+//! A mission played from a player's own room, on a map that the match server has one for.
 
 use session::MAX_PLAYERS_PER_MATCH;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
