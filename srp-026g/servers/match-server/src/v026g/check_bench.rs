@@ -49,6 +49,7 @@ impl Match {
             keeper: survarium::v026g::keeper::draw(0),
             equipment: super::registry::Equipment::AsPlayed,
             range: None,
+            beyond: options.kind.clone(),
         }))
     }
 

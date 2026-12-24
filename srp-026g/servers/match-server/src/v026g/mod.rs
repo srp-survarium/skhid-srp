@@ -164,6 +164,8 @@ pub mod world_check;
 pub mod world_diff;
 /// A player's kills of one enemy pay at most 10 times a match.
 mod kill_cap;
+/// The missions against bots.
+pub mod missions;
 /// What the humans of a public match against the server's bots did to each
 /// other, from the games' own record of who killed whom: the K/D and the
 /// site count that of it alone.

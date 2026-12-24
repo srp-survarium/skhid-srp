@@ -58,8 +58,8 @@ impl Match {
     /// The world check's context: a mode-13 world takes the hunt's own
     /// parameters (none: refused as `NoArtefactHuntParams`), a mode-19 world
     /// its rule's own limits (none: `NoCatchTheBatteryLimits`).
-    fn context(self, time: u32, artefact_hunt: Option<&artefact_hunt_rule::Params>,
-               catch_the_battery: Option<catch_battery_rule::Limits>, kind: world::Kind) -> world::Context<'_> {
+    fn context<'a>(self, time: u32, artefact_hunt: Option<&'a artefact_hunt_rule::Params>,
+                   catch_the_battery: Option<catch_battery_rule::Limits>, kind: world::Kind<'a>) -> world::Context<'a> {
         let artefact_hunt = artefact_hunt.filter(|_| self.game_mode == srp_validate::mode::ARTEFACT_HUNT);
         let catch_the_battery = catch_the_battery.filter(|_| self.game_mode == srp_validate::mode::CATCH_THE_BATTERY);
         world::Context {
@@ -122,8 +122,8 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     let hunt = crate::artefact_hunt::params(thread);
     // Patch 270: Catch the Battery's with its rule's limits.
     let catch = crate::catch_battery::limits(thread);
-    // The range desk: a shooting range's world carries its state.
-    let kind = crate::range_desk::context(thread);
+    let tables = crate::mission_rule::tables(thread);
+    let kind = kind_of_match(thread, tables.as_ref());
     let parsed = parse(load.state(), load.match_context(), hunt.as_ref(), catch, kind, load.receiver());
     let state = load.state();
     breadcrumbs::record(load.thread(), Crumb::World {
@@ -168,6 +168,16 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
             log(thread, error, len);
             false
         }
+    }
+}
+
+/// What the match's options say of it beyond its mode: a shooting range's world carries its desk's
+/// state, a mission's its rule's, whose lives are rows of the match's `tables`.
+fn kind_of_match<'a>(thread: &Thread, tables: Option<&'a mission_rule::Tables>) -> world::Kind<'a> {
+    match tables {
+        Some(tables) => world::Kind::Mission(tables),
+        None if crate::range_desk::running(thread) => world::Kind::Range,
+        None => world::Kind::Plain,
     }
 }
 

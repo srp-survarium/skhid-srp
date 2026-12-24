@@ -1,4 +1,4 @@
-use super::side::{Crew, Side};
+use super::side::{Crew, Scope};
 use super::side_states::SideStates;
 use super::tactics::Access;
 use super::{Bot, Bots, MATCHES_WITH_BOTS, MatchView, NodeId, Place, RouteFilter, Vec3, crossing, path};
@@ -272,7 +272,7 @@ impl Searching {
     /// one bot of each, the lane that goes first first, each lane from its round
     /// robin's place on. A bot's lane is its crew's (`sides`).
     pub(super) fn order(&self, bots: &[Option<Bot>], sides: &SideStates) -> Vec<usize> {
-        let crews: Vec<Option<Crew>> = bots.iter().map(|b| b.as_ref().map(|b| sides.of(b.side).crew)).collect();
+        let crews: Vec<Option<Crew>> = bots.iter().map(|b| b.as_ref().map(|b| sides.of(b.scope()).crew)).collect();
         self.order_of(&crews)
     }
 
@@ -406,7 +406,7 @@ pub(super) fn living(bots: &[Option<Bot>], sides: &SideStates, view: &MatchView)
     let mut n = vec![0usize; sides.crews().count()];
     for bot in bots.iter().flatten() {
         if bot.life.entered.is_some() && view.place(bot.place).is_some_and(|p| p.alive) {
-            n[sides.of(bot.side).crew.index()] += 1;
+            n[sides.of(bot.scope()).crew.index()] += 1;
         }
     }
     n
@@ -559,30 +559,30 @@ impl Bots {
     pub(super) fn go_on_searching(&mut self) {
         for lane in self.features.searching.lanes() {
             for pending in self.features.searching.take_under_way(lane) {
-                let side = self.bots.get(pending.place).and_then(Option::as_ref).map(|bot| bot.side);
+                let scope = self.bots.get(pending.place).and_then(Option::as_ref).map(Bot::scope);
                 // TEST ONLY: the work counters count a pending search for the team of the bot it is for.
                 #[cfg(test)]
-                if let Some(side) = side {
-                    super::bench_work::set(super::bench_work::Who::Side(side));
+                if let Some(scope) = scope {
+                    super::bench_work::set(super::bench_work::Who::Side(scope.side()));
                 }
-                self.go_on_searching_with(lane, side, pending);
+                self.go_on_searching_with(lane, scope, pending);
                 bench!(super::bench_work::set(super::bench_work::Who::Shared));
             }
         }
     }
 
-    /// A search under way of the lane at `lane` (`bot_side` its bot's, none when
+    /// A search under way of the lane at `lane` (`bot_scope` its bot's, none when
     /// the bot left) goes on, on a search and the floors its grant lends. A bot
-    /// keeps its side for the match (a place that joins late is never a bot's),
+    /// keeps its scope for the match (a place that joins late is never a bot's),
     /// so its lane is the lane of the search it asked for.
-    fn go_on_searching_with(&mut self, lane: usize, bot_side: Option<Side>, pending: Pending) {
+    fn go_on_searching_with(&mut self, lane: usize, bot_scope: Option<Scope>, pending: Pending) {
         // [S6] Isolate `mapdata`'s thread-local closed-falls buffer to this slice on this grid so a
         // paused slice or early return cannot leak raw `NodeId`s into another match on the same thread.
         let _falls_scope = FallsClosedScope::enter();
         let Some(tactics) = self.tactics.as_ref() else {
             return;
         };
-        let Some(bot_side) = bot_side else {
+        let Some(bot_scope) = bot_scope else {
             bench!(queue::add_at(lane, queue::DROPPED_GONE, 1));
             return;
         };
@@ -779,7 +779,7 @@ impl Bots {
         let last_end = super::path::last_end();
         // [lane draw] A search kept to a drawn lane's room (`lane_draw`) that found no way proves nothing of the goal: its bot
         // takes L1 for the goal and plans again at its next tick (no no-way line, no cool-down, no answer).
-        let lane_set = self.sides.tuning_of(bot_side).spacing.lane_draw;
+        let lane_set = self.sides.tuning_of(bot_scope).spacing.lane_draw;
         if route.is_none()
             && let (Some(set), Some(Some(bot))) = (lane_set, self.bots.get_mut(pending.place))
             && bot.features.lane.second_for(pending.goal, set.away_m.get())
@@ -904,13 +904,14 @@ pub(super) mod asks {
 mod queue_tests {
     use std::sync::Arc;
 
+    use super::super::side::Side;
     use super::super::tuning::{CrewTunings, Tuning};
     use super::*;
 
     /// The crews of a match of two teams, the first team's and the second's, as `SideStates` makes them.
     fn two_crews() -> [Crew; 2] {
         let states = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], CrewTunings::new(Arc::new(Tuning::default())));
-        [Side::FIRST, Side::SECOND].map(|side| states.of(side).crew)
+        [Scope::FIRST, Scope::SECOND].map(|scope| states.of(scope).crew)
     }
 
     /// Fair: the floors by living bots; a team's rest lent once its bots are done; a botless team none; a grant books
@@ -1153,7 +1154,7 @@ mod queue_tests {
             for roster in rosters {
                 let places: Vec<(Side, bool)> = roster.iter().map(|&side| (side, true)).collect();
                 let states = SideStates::new(&places, CrewTunings::new(Arc::new(Tuning::default())));
-                let crews: Vec<Crew> = roster.iter().map(|&side| states.of(side).crew).collect();
+                let crews: Vec<Crew> = roster.iter().map(|&side| states.of(Scope::Side(side)).crew).collect();
                 let mut living = vec![0; states.crews().count()];
                 crews.iter().for_each(|crew| living[crew.index()] += 1);
                 for kind in 0..3u64 {
@@ -1242,7 +1243,7 @@ mod queue_tests {
         bots.tactics = Some(tactics);
         bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = bots.features.searching.grant(bots.sides.of(Side::FIRST).crew, 0).expect("grant");
+            let mut grant = bots.features.searching.grant(bots.sides.of(Scope::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal,
@@ -1283,7 +1284,7 @@ mod queue_tests {
             .expect_err("1-floor budget leaves search pending");
         bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = bots.features.searching.grant(bots.sides.of(Side::FIRST).crew, 0).expect("grant");
+            let mut grant = bots.features.searching.grant(bots.sides.of(Scope::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal,
@@ -1416,7 +1417,7 @@ mod queue_tests {
             .expect_err("1-floor budget leaves small search pending");
         small_bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = small_bots.features.searching.grant(small_bots.sides.of(Side::FIRST).crew, 0).expect("grant");
+            let mut grant = small_bots.features.searching.grant(small_bots.sides.of(Scope::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal: s_goal,
@@ -1468,7 +1469,7 @@ mod queue_tests {
         let initial_closed = mapdata::take_falls_closed();
         large_bots.features.searching.new_poll(10_000, &[1, 0]);
         {
-            let mut grant = large_bots.features.searching.grant(large_bots.sides.of(Side::FIRST).crew, 0).expect("grant");
+            let mut grant = large_bots.features.searching.grant(large_bots.sides.of(Scope::FIRST).crew, 0).expect("grant");
             grant.leave_under_way(Pending {
                 place: 0,
                 goal: l_goal,
