@@ -52,6 +52,16 @@ fn the_carrier_is_offered_it_before_everything_else() {
     assert!(!offered(&batteries, 0));
 }
 
+/// The way home is reckoned at the slower walk of a man with the artefact; a battery's at the walk of everyone.
+#[test]
+fn his_way_is_reckoned_at_his_slower_walk() {
+    let of_the_walk = |s: &Scenario| s.cx(0).carrier_mps() / s.tuning.kin.walk[0];
+    assert!((of_the_walk(&hunt(Some(0))) - 0.8).abs() < 1e-6);
+    let mut batteries = Scenario::field(Mode::Teams(TeamMode::Batteries));
+    batteries.bot(0, 0, Vec3::new(30.0, 0.0, 30.0));
+    assert_eq!(of_the_walk(&batteries), 1.0);
+}
+
 /// He runs to a stand at his own base with USE asked of the drive on the way, and looks at the base from a few metres off. There he stays and
 /// asks on, whatever he has pressed, until a world shows him without it; at another stand after a while.
 #[test]

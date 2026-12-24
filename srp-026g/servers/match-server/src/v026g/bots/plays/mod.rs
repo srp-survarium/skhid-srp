@@ -937,6 +937,12 @@ impl Ctx<'_> {
         }
     }
 
+    /// How fast one who brings the mode's item home walks, m/s: as everyone, less what Artifact Hunt's artefact slows him by.
+    pub(super) fn carrier_mps(&self) -> f32 {
+        let term = self.view.hunt.map_or(0.0, |hunt| hunt.map.carrier_term());
+        self.tuning.kin.walk[0] * (1.0 + term)
+    }
+
     /// The other map side.
     fn enemy_side(&self, side: i32) -> Option<i32> {
         self.tactics.spawns.other_side(side)

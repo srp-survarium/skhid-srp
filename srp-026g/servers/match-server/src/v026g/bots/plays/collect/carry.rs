@@ -65,7 +65,7 @@ fn forecast_of_carry(
     let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
     let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
     let (forecast, way) = cx.tactics.carrier_forecast_way(
-        &HomeCarry { stand, home, taken, side: cx.bot.map_side, speed: cx.tuning.kin.walk[0], max_hold_ms },
+        &HomeCarry { stand, home, taken, side: cx.bot.map_side, speed: cx.carrier_mps(), max_hold_ms },
         search,
     )?;
     if forecast.refused() {
@@ -251,7 +251,7 @@ pub(crate) enum Strand {
 /// [bot traps] The forecast of the carry `cx`'s bot is on, from where it stands now, its waits at most `max_hold_ms`.
 pub(super) fn forecast_from_here(cx: &Ctx, home: Vec3, max_hold_ms: u32) -> Option<crate::v026g::bots::carrier_home::Forecast> {
     let (stand, taken) = (cx.me.feet, cx.now);
-    cx.tactics.carrier_forecast(&HomeCarry { stand, home, taken, side: cx.bot.map_side, speed: cx.tuning.kin.walk[0], max_hold_ms }, true)
+    cx.tactics.carrier_forecast(&HomeCarry { stand, home, taken, side: cx.bot.map_side, speed: cx.carrier_mps(), max_hold_ms }, true)
 }
 
 /// Cached diagnostics from [`Strand::of_with_why`] so the `carrier home:` log line does not repeat `gate_walk` or `carrier_forecast`.
