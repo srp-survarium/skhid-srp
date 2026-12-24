@@ -63,7 +63,7 @@ fn plays(kind: PlayKind) -> bool {
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Heal
         | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
         | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => false,
     }
 }
 

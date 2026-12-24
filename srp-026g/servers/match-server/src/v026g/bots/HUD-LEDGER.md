@@ -186,7 +186,8 @@ Never when the artefact will appear, nor where: that is on no screen. A lone mod
 - `RoundShown::own_time_left_ms` → `MatchView::time_left_s`: sudden death's clock, which the screen shows in place of the match's.
 - `MatchView::round_clock` → `ObjectiveMap::may_respawn` and `ObjectiveMap::last_stand` (sudden death or not), `ObjectiveMap::enemy_back_at`
   (the wave the clock counted to when an enemy died).
-- The goal beside the score → `ObjectiveMap::score_gap_full_at`; the bases, which the maps show → `ObjectiveMap::home`, `plays::Ctx::homes`.
+- The goal beside the score → `ObjectiveMap::score_gap_full_at`; the bases, which the maps show → `ObjectiveMap::home`, `plays::Ctx::home_of`,
+  and `MatchView::put_by` → `plays::bring` (where the bot's own carrier puts the artefact in, by the mode's own rule).
 - The rounds won by team → `WorldFacts::points` → `MatchView::standing` (`Standing::Teams`), as the other modes' points.
 
 ## `HeldTimes`

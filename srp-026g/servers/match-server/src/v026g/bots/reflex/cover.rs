@@ -262,6 +262,10 @@ impl Reflex {
             };
             return Sought::Began;
         }
+        // One with free hands keeps its way before the enemy it fights too, for it shoots back.
+        if sit.view.objective().keeps_way(me) && !me.carried.hands_full() {
+            return Sought::Declined;
+        }
         // The enemy it fights: hit, the threat that shot it (not the
         // target it sees); else the target, else the last one seen.
         let threat = self

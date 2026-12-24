@@ -273,6 +273,10 @@ fn drive_tick_inner(
     ctx.decision
 }
 
+/// USE for a mode's artefact is pressed again this long after a press while the play still asks, ms: the bots' view runs ahead of the game's,
+/// so a press may be lost, most often as the body comes to a stand, and it stands by then.
+const PRESS_AGAIN_MS: u32 = 500;
+
 /// [take.on_the_move, phase 2 #11, take.press_on_meet] USE pressed on every tick the view ray meets the box of the battery the
 /// play names ([`Intent::use_on_meet`]), the key let go on the tick after each press: the client starts a use only on the key's
 /// down edge with the ray on the object and no use running (`apply_new_input` 0x2D86E0, the edge 0x2D88B1..0x2D88DF;
@@ -294,7 +298,8 @@ fn drive_tick_inner(
 /// throw ([`Gates::using`]: no press) are counted (`take_counts`).
 ///
 /// A mode's artefact ([`plays::UseOn::Press`]) is taken by the same press from the same eye, with the mode's own test
-/// ([`plays::press::PressFor::done_within`]); one press at a time (`Bot::use_pressed`). The ray's counts are the batteries' alone.
+/// ([`plays::press::PressFor::done_within`]), and put into a base so; pressed again after [`PRESS_AGAIN_MS`] while the play still asks. The
+/// ray's counts are the batteries' alone.
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<plays::UseOn> {
     use plays::collect::{RayMeets, take_counts};
     // Full hands take nothing more (`can_use` 0x300710 refuses a battery to a carrier of one): no test.
@@ -331,7 +336,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
             }
         }
         plays::UseOn::Press { press, margin_m } => {
-            let pressed = bot.playing.use_pressed.is_some_and(|presses| presses.were_at(press.place()));
+            let pressed = bot.playing.use_pressed.is_some_and(|p| p.were_at(press.place()) && time < p.last + PRESS_AGAIN_MS);
             let view = super::geom::view_dir(me.yaw, me.pitch);
             let meets = !key_down && !pressed && using && press.done_within(&tactics.world.grid, eye, view, margin_m);
             meets.then(|| {
@@ -439,15 +444,15 @@ impl Gates {
     /// `goals::keep_apart` counts it (a use look, a straight step to a take's stand, a press, the way into their base), and the
     /// whole walk of a play that goes to pick something up (`play`: a take, a raid of their pile, a resupply), whose walk in
     /// looks along its path until the last step, and of an intercept, whose walk cuts a carrier or a thief off (standing, the
-    /// interceptor fought from where it was and the battery he dropped lay farther than another). The bot still aims and fires
-    /// on its way.
+    /// interceptor fought from where it was and the battery he dropped lay farther than another), and of a carrier's way home with free
+    /// hands. The bot still aims and fires on its way.
     fn stand_yields(legs: &Legs, intent: &Intent, play: Option<PlayKind>) -> bool {
         matches!(legs.why, LegsWhy::Stand)
             && (intent.objective
                 || intent.straight
                 || intent.press != 0
                 || matches!(intent.look, Look::Use(_))
-                || matches!(play, Some(PlayKind::Collect | PlayKind::Raid | PlayKind::Resupply | PlayKind::Intercept)))
+                || matches!(play, Some(PlayKind::Collect | PlayKind::Raid | PlayKind::Resupply | PlayKind::Intercept | PlayKind::Bring)))
     }
 
     /// Whether the route stays while the legs stand with no goal: standing to throw a smoke, with

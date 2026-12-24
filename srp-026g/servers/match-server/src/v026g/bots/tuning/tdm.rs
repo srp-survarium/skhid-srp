@@ -97,7 +97,7 @@ impl BehindHolds {
             | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt
             | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy | PlayKind::Resupply | PlayKind::Breach
             | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-            | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => None,
+            | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => None,
         }
     }
 }

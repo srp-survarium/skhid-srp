@@ -11,7 +11,8 @@
 //! - **Taking it** is the mode's own rule, asked by the drive on every tick ([`PressFor::done_within`], `drive::press_on_meet`): USE with the
 //!   view entering its sphere within the key's reach, nothing of the walkers' level before it. No time passes: the press is the take.
 //! - **After the press** it goes as the carrier goes ([`After`]), for a world that shows who has the artefact comes up to 2 s
-//!   later. One that shows it lying there still sends the bot back, to another stand.
+//!   later. One that shows it lying there still sends the bot back, to another stand. A team's taker stays at it for a second press first
+//!   ([`PRESSES_MS`]).
 //! - **The stand** ([`super::press`], [`Approach`]): a floor from which the rule takes it (it may lie on a shelf, on a crate no way leads onto,
 //!   or at the foot of a platform) and to which this bot can go. Once all have failed twice the play fails.
 //! - **Through a zone** that is on all match, where nothing else leads to it: at the price a battery there is taken at, the walk in and out
@@ -20,10 +21,10 @@
 //!   (`holds`).
 
 use super::approach::{Approach, Failed, ShutStands, near};
-use super::collect::use_seen;
+use super::collect::{UsePresses, use_seen};
 use super::press::PressFor;
 use super::{
-    Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, considerations, evade,
+    Candidate, Ctx, Family, Intent, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, bring, considerations, evade,
 };
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
@@ -213,18 +214,31 @@ pub(crate) enum After {
     /// It is held: away from everyone.
     Away(evade::State),
     /// It is brought home.
-    Home,
+    Home(bring::State),
 }
+
+/// A team's taker goes this long after his first press, ms: the drive has pressed once more by then (`drive::PRESS_AGAIN_MS`). A lost press
+/// costs him the way there again, and his mates are with him. A player alone goes at once, for everyone comes to where he took it.
+const PRESSES_MS: u32 = 600;
 
 impl After {
     fn new(cx: &Ctx) -> Self {
-        if cx.view.objective().prize_is_held() { Self::Away(evade::State::default()) } else { Self::Home }
+        if cx.view.objective().prize_is_held() { Self::Away(evade::State::default()) } else { Self::Home(bring::State::begin(cx)) }
+    }
+
+    /// Whether the bot, which has `pressed`, goes now. A press is its step's, a little ahead of the think that reads it.
+    fn goes(&self, cx: &Ctx, pressed: UsePresses) -> bool {
+        match self {
+            Self::Away(_) => true,
+            Self::Home(_) => cx.now >= pressed.first + PRESSES_MS,
+        }
     }
 
     fn legs(&mut self, cx: &Ctx) -> Intent {
         match self {
             Self::Away(away) => away.away(cx),
-            Self::Home => cx.home_of(cx.me.side).map_or_else(Intent::stay, |home| Intent::to(home, Pace::Run)),
+            // The drive presses for nothing yet: a world may still show the artefact lying there.
+            Self::Home(home) => home.go(cx).map_or_else(Intent::stay, |intent| Intent { use_on_meet: None, ..intent }),
         }
     }
 }
@@ -271,11 +285,13 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(stand) = approach.stand(cx, press) else {
         return Step::Failed("no stand takes it");
     };
-    if let Some(pressed) = cx.bot.use_pressed.filter(|pressed| pressed.at == at) {
+    if let Some(pressed) = cx.bot.use_pressed.filter(|pressed| pressed.were_at(at)) {
         let mut after = After::new(cx);
-        let intent = after.legs(cx);
-        *state = State::Pressed { at_ms: pressed.last, failed: approach.pressed(stand), after };
-        return Step::Continue(intent);
+        if after.goes(cx, pressed) {
+            let intent = after.legs(cx);
+            *state = State::Pressed { at_ms: pressed.last, failed: approach.pressed(stand), after };
+            return Step::Continue(intent);
+        }
     }
     let go = approach.go(cx, press, stand);
     let fight = if near(cx, press) { None } else { evade::fights(cx, cx.num(n::FIGHT_M)) };

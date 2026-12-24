@@ -609,7 +609,7 @@ impl ObjectiveMap {
     }
 
     /// What a side brings the mode's item home to: the plays that go with a carrier or against one are offered where there is a
-    /// home (`plays::Ctx::homes` finds each side's). None where nothing is brought home.
+    /// home (`plays::Ctx::home_of` finds each side's). None where nothing is brought home.
     pub(super) fn home(self) -> Option<Home> {
         match self.mode {
             Mode::Teams(mode) => mode.shape().home,
@@ -687,9 +687,9 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether the body keeps its way whatever happens to it: hit from a known bearing or healing it seeks no cover and reloads where
-    /// it stands, it does not rush or push, does not break sight of a weapon that outranges it, waits for no man at a battery,
-    /// and is never calm to stop for a trap.
+    /// Whether the body keeps its way whatever happens to it: hit from a known bearing or healing it seeks no cover (with free hands
+    /// none from the enemy it fights either) and reloads where it stands, it does not rush or push, does not break sight of a weapon
+    /// that outranges it, waits for no man at a battery, and is never calm to stop for a trap.
     pub(super) fn keeps_way(self, body: &PlaceView) -> bool {
         self.carrier(body)
     }

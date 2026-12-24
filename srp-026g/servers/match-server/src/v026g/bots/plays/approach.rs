@@ -1,4 +1,4 @@
-//! The way to a stand of `press` and the press from it ([`Approach`]).
+//! The way to a stand of `press` and the press from it ([`Approach`]): `grab`'s to the artefact, and `bring`'s with it to the base.
 //!
 //! - **Which stand**: one this bot can go to now ([`closed`]); first those the press does it from a step off too, then the nearest. The next
 //!   one as the drive finds no way there, after a while at it without a press, or without getting nearer. Once all have failed each has one
