@@ -34,7 +34,7 @@ package survarium.mission
       private var _tab:MissionTab;
       // The maps the goal's pin stands on.
       private var _maps:Array;
-      // Tells the hud how high a talk stands on the screen, 0 while there is none.
+      // Tells the hud how high a talk stands on the screen (0 while there is none) and where its words begin.
       private var _talking:Function;
       // The goal told last, so that a line sent again does not show it anew.
       private var _task:int = 0;
@@ -174,7 +174,7 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
-         _talking(_sheet.high);
+         _talking(_sheet.high,_sheet.wordsLeft);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
