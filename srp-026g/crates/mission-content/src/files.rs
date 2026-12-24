@@ -1,10 +1,12 @@
 //! The files of one mission, read together: its own, those of its map and the shared ones.
 
 mod filing;
+mod layer;
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use filing::{FileFault, Filing};
+pub(crate) use layer::{Layer, Part};
 
 use std::collections::BTreeMap;
 
@@ -16,20 +18,10 @@ use crate::lists::{Holds, lists};
 use crate::mission::{self, Mission};
 use crate::names::{GameNames, Names};
 use crate::read::Checked;
-use crate::{Fault, format};
+use crate::{Fault, Name, format};
 
 /// The texts of files by their paths from the missions' folder: `first/mission.kdl`.
 pub type Texts = BTreeMap<String, String>;
-
-/// To whom a file belongs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Layer {
-    /// To every mission.
-    Shared,
-    /// To every mission on its map.
-    Map,
-    Mission,
-}
 
 /// A file whose lines are as the lists say.
 pub(crate) struct File {
@@ -52,8 +44,8 @@ struct Lines {
 /// the map's files come after the head of the mission, which names the map.
 pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, Vec<FileFault>> {
     let path = format!("{name}/mission.kdl");
-    let mut lines = read_lines(texts, Layer::Shared, "shared")?;
-    lines.extend(read_lines(texts, Layer::Mission, name)?);
+    let mut lines = read_lines(texts, "shared")?;
+    lines.extend(read_lines(texts, name)?);
     let Some(format) = lines
         .iter()
         .find(|file| file.path == path)
@@ -75,6 +67,8 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, 
     })?;
     let map = map_files(texts, head, &mission.map)?;
     files.extend(map);
+    // What is wrong between two files is told in the mission's own.
+    files.sort_by_key(|file| matches!(file.layer, Layer::Mission(_)));
 
     let names = Names::of(&files, &mission)?;
     let faults = names.faults(&files, game);
@@ -87,7 +81,7 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, 
 
 /// The files of the `map` that the `head` of a mission names.
 fn map_files(texts: &Texts, head: &File, map: &str) -> Result<Vec<File>, Vec<FileFault>> {
-    let lines = read_lines(texts, Layer::Map, &format!("maps/{map}"))?;
+    let lines = read_lines(texts, &format!("maps/{map}"))?;
     if lines.is_empty() {
         let mission = head.checked.lines().once("mission").block();
         let line = mission.once("map").node.line;
@@ -97,7 +91,7 @@ fn map_files(texts: &Texts, head: &File, map: &str) -> Result<Vec<File>, Vec<Fil
 }
 
 /// The first stop: the files of lines in a `folder`, each of a kind the lists know and with a format it may have.
-fn read_lines(texts: &Texts, layer: Layer, folder: &str) -> Result<Vec<Lines>, Vec<FileFault>> {
+fn read_lines(texts: &Texts, folder: &str) -> Result<Vec<Lines>, Vec<FileFault>> {
     let mut files = Vec::new();
     let mut faults = Vec::new();
     let inside = |path: &str| {
@@ -118,7 +112,8 @@ fn read_lines(texts: &Texts, layer: Layer, folder: &str) -> Result<Vec<Lines>, V
         };
         let read = kdl::read(text).and_then(|nodes| {
             let (format_line, format) = format::read(&nodes).map_err(|fault| vec![fault])?;
-            if layer != Layer::Mission && format != Format::One {
+            let layer = Layer::of(path);
+            if !matches!(layer, Layer::Mission(_)) && format != Format::One {
                 return Err(vec![Fault::new(format_line, Filing::NotForAll)]);
             }
             Ok(Lines {
@@ -149,7 +144,7 @@ fn read_lines(texts: &Texts, layer: Layer, folder: &str) -> Result<Vec<Lines>, V
 fn one_format(files: &[Lines], own: Format) -> Result<(), Vec<FileFault>> {
     let other = files
         .iter()
-        .filter(|file| file.layer == Layer::Mission && file.format != own);
+        .filter(|file| matches!(file.layer, Layer::Mission(_)) && file.format != own);
     let faults: Vec<FileFault> = other
         .map(|file| FileFault {
             file: file.path.clone(),
@@ -163,7 +158,7 @@ fn one_format(files: &[Lines], own: Format) -> Result<(), Vec<FileFault>> {
     }
 }
 
-/// The second stop: every line of the files against the lists.
+/// The second stop: every line of the files against the lists, and what a file is named against its path.
 fn check_lines(files: Vec<Lines>) -> Result<Vec<File>, Vec<FileFault>> {
     let mut good = Vec::new();
     let mut faults = Vec::new();
@@ -177,11 +172,15 @@ fn check_lines(files: Vec<Lines>) -> Result<Vec<File>, Vec<FileFault>> {
     } in files
     {
         match check(nodes, block, format) {
-            Ok(checked) => good.push(File {
-                layer,
-                path,
-                checked,
-            }),
+            Ok(checked) => {
+                let file = File {
+                    layer,
+                    path,
+                    checked,
+                };
+                faults.extend(file.named_otherwise());
+                good.push(file);
+            }
             Err(found) => faults.extend(found.into_iter().map(|fault| FileFault {
                 file: path.clone(),
                 fault,
@@ -196,6 +195,30 @@ fn check_lines(files: Vec<Lines>) -> Result<Vec<File>, Vec<FileFault>> {
 }
 
 impl File {
+    /// The fault of a file whose path gives another name than its lines do.
+    fn named_otherwise(&self) -> Option<FileFault> {
+        let (word, by_path) = match &self.layer {
+            Layer::Map(name) => ("map", name),
+            Layer::Mission(Part::Head(name)) => ("mission", name),
+            Layer::Mission(Part::Stage { name, .. }) => ("stage", name),
+            Layer::Mission(Part::Chapter(name)) => ("chapter", name),
+            Layer::Shared | Layer::Mission(Part::Other) => return None,
+        };
+        let line = self.checked.lines().once(word);
+        let name = match &self.layer {
+            Layer::Map(_) => line.one::<String>("id"),
+            _ => line.one::<Name>("id").to_string(),
+        };
+        (name != *by_path).then(|| {
+            let named = Filing::NamedOtherwise {
+                word,
+                name,
+                by_path: by_path.clone(),
+            };
+            self.fault(line.node.line, named)
+        })
+    }
+
     pub fn fault(&self, line: u32, what: impl Into<What>) -> FileFault {
         self.with(Fault::new(line, what))
     }

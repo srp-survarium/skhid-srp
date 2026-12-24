@@ -37,6 +37,11 @@ pub enum Naming {
         other: Name,
         things: Vec<Thing>,
     },
+    /// Every line that starts the clock belongs to another stage or chapter, which is over by then.
+    ClockIsOver {
+        clock: Name,
+        start: String,
+    },
     NotInTheGame {
         data: &'static str,
         name: String,
@@ -99,6 +104,12 @@ impl fmt::Display for Naming {
                     f,
                     "'{alias}' stands for '{other}' in one of the options, and that is {}",
                     none_of(things)
+                )
+            }
+            Naming::ClockIsOver { clock, start } => {
+                write!(
+                    f,
+                    "the clock '{clock}' never runs here: it ends with the stage or chapter that starts it, at {start}"
                 )
             }
             Naming::NotInTheGame { data, name } => {

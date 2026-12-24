@@ -1,5 +1,6 @@
-use super::{Texts, read};
+use super::{Layer, Part, Texts, read};
 use crate::GameNames;
+use crate::lists::{Holds, lists};
 
 /// The game's data of these tests.
 pub(crate) struct Game;
@@ -240,4 +241,60 @@ fn a_mission_in_the_proposed_format_reads_the_release_s_shared_files() {
         said(&texts),
         ["shared/looks.kdl:1: shared files and map files are read by the release: 'format 1'"]
     );
+}
+
+/// A new kind of file in the lists has to be answered here.
+#[test]
+fn a_path_says_what_the_lists_say_of_it() {
+    let name = || "a_name".to_owned();
+    for file in lists().files() {
+        let expected = match file.holds {
+            _ if file.path.starts_with("shared/") => Layer::Shared,
+            _ if file.path.starts_with("maps/") => Layer::Map(name()),
+            Holds::Lines("mission-file") => Layer::Mission(Part::Head(name())),
+            Holds::Lines("stage-file") => Layer::Mission(Part::Stage {
+                name: name(),
+                chapter: (file.path.split('/').count() == 4).then(name),
+            }),
+            Holds::Lines("chapter-file") => Layer::Mission(Part::Chapter(name())),
+            Holds::Lines(_) | Holds::Table(_) => Layer::Mission(Part::Other),
+        };
+        let path = file.path.replace('*', "a_name");
+        assert_eq!(Layer::of(&path), expected, "{path}");
+    }
+}
+
+#[test]
+fn a_file_is_named_like_its_path() {
+    let chapter = |name: &str| {
+        let mut texts = files();
+        let chapter = format!("format 1\nchapter {name} {{\n}}\n");
+        texts.insert("first/stages/hold/chapter.kdl".to_owned(), chapter);
+        texts
+    };
+    assert_eq!(said(&chapter("hold")), [""; 0]);
+    for (texts, message) in [
+        (
+            with("first/mission.kdl", "mission first", "mission second"),
+            "first/mission.kdl:2: the mission is called 'second' here and 'first' by the path of this file",
+        ),
+        (
+            with(
+                "first/stages/approach.kdl",
+                "stage approach",
+                "stage arrive",
+            ),
+            "first/stages/approach.kdl:2: the stage is called 'arrive' here and 'approach' by the path of this file",
+        ),
+        (
+            chapter("held"),
+            "first/stages/hold/chapter.kdl:2: the chapter is called 'held' here and 'hold' by the path of this file",
+        ),
+        (
+            with("maps/yard/areas.kdl", "map \"yard\"", "map \"Yard\""),
+            "maps/yard/areas.kdl:2: the map is called 'Yard' here and 'yard' by the path of this file",
+        ),
+    ] {
+        assert_eq!(said(&texts), [message]);
+    }
 }

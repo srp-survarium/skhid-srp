@@ -1,15 +1,15 @@
 //! What a word stands for where a name is asked for.
 
-use super::{Names, Naming};
+use super::{Names, Naming, Origin, TIMER};
 use crate::Name;
-use crate::files::Layer;
+use crate::files::{Layer, Part};
 use crate::lists::{Kind, THING, Thing};
 
-/// The names as the files of one layer see them.
+/// The names as one file sees them.
 #[derive(Clone, Copy)]
 pub(crate) struct Seen<'a> {
     names: &'a Names,
-    from: Layer,
+    from: &'a Layer,
 }
 
 /// What a word stands for.
@@ -54,7 +54,7 @@ pub enum Place {
 }
 
 impl<'a> Seen<'a> {
-    pub fn new(names: &'a Names, from: Layer) -> Seen<'a> {
+    pub fn new(names: &'a Names, from: &'a Layer) -> Seen<'a> {
         Seen { names, from }
     }
 
@@ -71,14 +71,14 @@ impl<'a> Seen<'a> {
 
     /// The one `thing` that is called `word`.
     pub fn one(self, thing: Thing, word: &str) -> Option<Name> {
-        Name::new(word).filter(|name| self.names.origin(thing, name).is_some())
+        Name::new(word).filter(|name| !self.names.origins(thing, name).is_empty())
     }
 
     /// The `thing` that is called `word` and is given in the block of the line that names `outer`.
     pub fn inside(self, outer: &Name, thing: Thing, word: &str) -> Option<Name> {
         Name::new(word).filter(|name| {
-            let origin = self.names.origin(thing, name);
-            origin.is_some_and(|origin| origin.inside.as_ref() == Some(outer))
+            let mut origins = self.names.origins(thing, name).iter();
+            origins.any(|origin| origin.inside.as_ref() == Some(outer))
         })
     }
 
@@ -94,14 +94,17 @@ impl<'a> Seen<'a> {
         let name = Name::new(name).unwrap_or_else(|| panic!("a checked name '{name}' is none"));
         let of = |name: &Name| {
             let mut things = things.iter();
-            things.find(|thing| self.names.origin(**thing, name).is_some())
+            things.find(|thing| !self.names.origins(**thing, name).is_empty())
         };
         if let Some(thing) = of(&name) {
-            return Ok(Found::Named(*thing, name));
+            return self.lasting(*thing, name);
         }
         let stands_for = match self.from {
-            Layer::Mission => self.names.stands_for(&name),
-            Layer::Shared | Layer::Map => &[],
+            Layer::Mission(Part::Stage { .. } | Part::Chapter(_) | Part::Other) => {
+                self.names.stands_for(&name)
+            }
+            // An alias does not stand for another one.
+            Layer::Mission(Part::Head(_)) | Layer::Shared | Layer::Map(_) => &[],
         };
         if let Some(other) = stands_for.iter().find(|other| of(other).is_none()) {
             return Err(Naming::AliasOfAnother {
@@ -118,6 +121,19 @@ impl<'a> Seen<'a> {
                 name,
             }),
         }
+    }
+
+    /// The `thing` of this name, unless it is a clock that has ended whenever this file asks for it.
+    fn lasting(self, thing: Thing, name: Name) -> Result<Found, Naming> {
+        let starts = self.names.origins(thing, &name);
+        let lasts = |start: &Origin| start.layer.lasts_beside(self.from);
+        if thing != TIMER || starts.iter().any(lasts) {
+            return Ok(Found::Named(thing, name));
+        }
+        Err(Naming::ClockIsOver {
+            start: starts[0].to_string(),
+            clock: name,
+        })
     }
 }
 

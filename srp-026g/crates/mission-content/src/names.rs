@@ -1,6 +1,7 @@
 //! The names of a mission. Each is given once for its kind, in the mission, its map and the shared files
-//! together. By the lists each kind is given in one of the three, and no file asks for a kind of a narrower
-//! one, so a name can neither hide another nor be out of sight.
+//! together, and once for all the kinds that one value can take. By the lists each kind is given in one of the
+//! three, and no file asks for a kind of a narrower one, so a name can neither hide another nor be out of
+//! sight.
 
 mod naming;
 mod seen;
@@ -12,11 +13,12 @@ pub use seen::{Company, Place, Who};
 pub(crate) use seen::{Seen, Stands};
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 use crate::Name;
 use crate::condition::{Asked, Condition, Quantity, Written};
 use crate::fault::What;
-use crate::files::{File, FileFault};
+use crate::files::{File, FileFault, Layer};
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing, lists};
 use crate::mission::Mission;
@@ -26,13 +28,15 @@ use crate::read::Held;
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Origin {
     file: String,
+    layer: Layer,
     line: u32,
     /// The name that the line around it gives, as a variant is around its options.
     inside: Option<Name>,
 }
 
 pub(crate) struct Names {
-    given: BTreeMap<(Thing, Name), Origin>,
+    /// One origin each; for a clock, every line that starts it.
+    given: BTreeMap<(Thing, Name), Vec<Origin>>,
     /// The things an alias stands for, one for each option that gives it. One that does not exist is left
     /// out: it is told where the alias is given.
     aliases: BTreeMap<Name, Vec<Name>>,
@@ -46,10 +50,8 @@ pub trait GameNames {
 const ALIAS: Thing = Thing("alias");
 const ANSWER: Thing = Thing("answer");
 const FACT: Thing = Thing("fact");
-const GROUP: Thing = Thing("group");
 const OPTION: Thing = Thing("option");
-const SIDE: Thing = Thing("side");
-/// A clock is named by every line that starts it, and ends with its stage.
+/// A clock. Every line that starts it names it, and it ends with the stage or the chapter of that line.
 const TIMER: Thing = Thing("timer");
 
 impl Names {
@@ -65,6 +67,7 @@ impl Names {
             for (held, thing, name) in file.checked.values.iter().filter_map(given) {
                 let origin = Origin {
                     file: file.path.clone(),
+                    layer: file.layer.clone(),
                     line: held.line,
                     inside: held.inside.clone(),
                 };
@@ -104,10 +107,11 @@ impl Names {
         let given = things.iter().map(|(thing, word, outer)| {
             let origin = Origin {
                 file: String::new(),
+                layer: Layer::Shared,
                 line: 1,
                 inside: outer.map(name),
             };
-            ((Thing(thing), name(word)), origin)
+            ((Thing(thing), name(word)), vec![origin])
         });
         Names {
             given: given.collect(),
@@ -122,14 +126,24 @@ impl Names {
         if thing == ALIAS {
             return Ok(());
         }
-        match self.given.get(&(thing, name.clone())) {
+        for other in mistakable().get(&thing).into_iter().flatten() {
+            if let Some(first) = self.origins(*other, &name).first() {
+                return Err(Naming::Confused {
+                    thing,
+                    name,
+                    other: *other,
+                    place: first.to_string(),
+                });
+            }
+        }
+        match self.origins(thing, &name).first() {
             Some(first) if thing != TIMER => Err(Naming::Twice {
                 thing,
                 name,
                 first: first.to_string(),
             }),
             _ => {
-                self.given.insert((thing, name), origin);
+                self.given.entry((thing, name)).or_default().push(origin);
                 Ok(())
             }
         }
@@ -138,19 +152,17 @@ impl Names {
     /// What else a name given to `thing` could be taken for.
     fn confused(&self, thing: Thing, name: &Name) -> Option<Naming> {
         let given = |other: Thing| {
-            self.given
-                .get(&(other, name.clone()))
-                .map(|origin| (other, origin.to_string()))
+            let first = self.origins(other, name).first();
+            first.map(|origin| (other, origin.to_string()))
         };
         let taken = match thing {
             FACT if compared(name) => return Some(Naming::FactLikeAWord(name.clone())),
             FACT => given(OPTION).or_else(|| given(ANSWER)),
-            SIDE => given(GROUP),
             ALIAS => self
                 .given
                 .iter()
                 .find(|((_, other), _)| other == name)
-                .map(|((thing, _), origin)| (*thing, origin.to_string())),
+                .map(|((thing, _), origins)| (*thing, origins[0].to_string())),
             _ => None,
         };
         taken.map(|(other, place)| Naming::Confused {
@@ -165,7 +177,7 @@ impl Names {
     pub fn faults(&self, files: &[File], game: &dyn GameNames) -> Vec<FileFault> {
         let mut faults = Vec::new();
         for file in files {
-            let names = Seen::new(self, file.layer);
+            let names = Seen::new(self, &file.layer);
             for held in &file.checked.values {
                 let asked = ask(held.kind, &held.value, names, game);
                 faults.extend(asked.err().map(|what| file.fault(held.line, what)));
@@ -174,8 +186,9 @@ impl Names {
         faults
     }
 
-    fn origin(&self, thing: Thing, name: &Name) -> Option<&Origin> {
-        self.given.get(&(thing, name.clone()))
+    fn origins(&self, thing: Thing, name: &Name) -> &[Origin] {
+        let origins = self.given.get(&(thing, name.clone()));
+        origins.map_or(&[], Vec::as_slice)
     }
 
     fn stands_for(&self, alias: &Name) -> &[Name] {
@@ -212,6 +225,22 @@ fn ask_word(kind: &Kind, word: &str, names: Seen, game: &dyn GameNames) -> Resul
         kind if kind.things().is_empty() => Ok(()),
         kind => names.find(kind, word).map(drop),
     }
+}
+
+/// For each kind of thing, the others whose names can stand where its own can: a value could not tell two of
+/// one name apart.
+fn mistakable() -> &'static BTreeMap<Thing, BTreeSet<Thing>> {
+    static MISTAKABLE: LazyLock<BTreeMap<Thing, BTreeSet<Thing>>> = LazyLock::new(|| {
+        let mut mistakable: BTreeMap<Thing, BTreeSet<Thing>> = BTreeMap::new();
+        for things in lists().kinds().map(Kind::things) {
+            for thing in things {
+                let others = things.iter().filter(|other| *other != thing);
+                mistakable.entry(*thing).or_default().extend(others);
+            }
+        }
+        mistakable
+    });
+    &MISTAKABLE
 }
 
 /// A value that gives a name, with the name and what it is given to.
