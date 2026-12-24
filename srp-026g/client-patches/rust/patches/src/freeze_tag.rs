@@ -17,7 +17,7 @@ enum Match {
     Freeze(FreezeTag),
 }
 static MATCH: GameCell<Match> = GameCell::new(Match::Other);
-static CAMERA: GameCell<vostok::freeze::Camera> = GameCell::new(vostok::freeze::Camera::Native);
+static CAMERA: vostok::freeze::OutsideCamera = vostok::freeze::OutsideCamera::NEW;
 // Presentation ownership only: clear labels on a reused movie when leaving
 // this mode. Ordinary matches that never displayed them make no extra calls.
 static MARKERS: GameCell<Option<usize>> = GameCell::new(None);
@@ -45,7 +45,7 @@ const TAG_FREEZE_TAG: u8 = 6;
 
 fn options(ctx: &Context<'_>, options: Option<OptionsRead<'_>>) {
     REVEALED.set(ctx.thread(), Places::EMPTY);
-    CAMERA.set(ctx.thread(), vostok::freeze::Camera::Native);
+    CAMERA.new_match(ctx.thread());
     let on = options.is_some_and(|options| freeze_tag_in(options.rest()));
     if on && matches!(GLOWING.get(ctx.thread()), Halos::Closed) {
         GLOWING.set(ctx.thread(), Halos::Open([None; PLAYERS]));
@@ -215,12 +215,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Match::Freeze(state) => Some(state),
         Match::Other => None,
     };
-    let camera = CAMERA.get(ctx.thread());
-    if rule.is_none() && matches!(camera, vostok::freeze::Camera::Native) {
-        return Flow::Continue;
-    }
-    let next = camera.update(ctx, |place| rule.is_some_and(|rule| is_frozen(&rule, place)));
-    CAMERA.set(ctx.thread(), next);
+    CAMERA.on_frame(ctx, rule.map(|rule| move |place| is_frozen(&rule, place)));
     Flow::Continue
 }
 

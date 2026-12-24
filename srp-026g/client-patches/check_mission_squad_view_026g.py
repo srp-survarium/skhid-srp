@@ -14,7 +14,8 @@ word and the two changes of the camera, which are written down; so is what the m
 2. The one who lies is told his own seconds and who helps him, and is seen from outside until he stands again.
 3. He gives up once he has held the key for a second: from then on the key's bit is in his input. Nobody else's is.
 4. When the fight is over he who lies has no seconds any more, and the key does nothing.
-5. In the first frame of the next match the movies are told that all of it is over.
+5. In the first frame of the next match the movies are told that all of it is over. Its opening view, which is
+   from outside too, is left alone.
 6. In another match nothing is told, and neither the camera nor the input is touched.
 """
 import struct
@@ -246,6 +247,22 @@ def the_next_match(exe):
         assert match.shows() == ([("helping", -1, 0), nothing], [nothing]), entries
         assert match.shows() == ([], [])
     print("ok: what the movies were told of a match is taken back in the first frame of the next one")
+
+    # He leaves as he lies, or as he gets up; the next match begins with its own view from outside.
+    for gets_up in (False, True):
+        for begin in (rule.Game.begin, rule.Game.begin_replay):
+            for entries in ((), squad.MISSION):
+                match = Match(exe, FALLEN)
+                match.he_falls()
+                assert match.game.looks_on() == ["outside"]
+                if gets_up:
+                    match.game.holds(MATE, squad.USE)
+                    match.step(squad.HELP + 2 * rule.TICK_MS)
+                    assert match.game.looks_on() == []
+                begin(match.game, *entries)
+                assert match.game.looks_on() == match.game.looks_on() == [], (gets_up, begin.__name__, entries)
+                assert match.game.read(HANDLER + MODE) == OUTSIDE
+    print("ok: the opening view of the next match is its own, whoever lay when the last one was left")
 
 
 def in_another_match(exe):

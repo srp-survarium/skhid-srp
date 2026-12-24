@@ -8,7 +8,8 @@ Requires Python `unicorn`. Two players of a mission, made up, and the game's own
 check_mission_rule_026g.py has them: the respawn rule's tick, save, load and what it hears of a kill run
 whole; of the player's tick (0x2DAA60) and his input (0x2D86E0) it is seen whether the game goes on with
 them, of a hit (0x2D9CB1) that it does. Played for the game are a ray through the map and a body's health
-made whole. Each step is played twice: by a game that stayed, and by one that has just loaded the world.
+made whole. Each step is played twice: by a game that stayed, and by one that has just loaded the world. That
+one is given the players' memory whole; in the game a load reckons a player's eye anew (0x2DB8CC), which is not run here.
 
 1. One who is hit dead has no tick, no input and no time of a next life while he lies. A mate who looks at him
    with the use key held for 5 s spends one medkit, the fallen player's own first; 1.9 s later he is whole,

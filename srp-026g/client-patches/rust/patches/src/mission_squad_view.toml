@@ -4,6 +4,17 @@ name = "mission_squad_view"
 patch = 610
 uses = ["mission_squad"]
 
+# a match begins: the camera and the held key of the one before are over
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 14
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 14
+
 # after the simulation's move: the camera of one who lies
 [[hook]]
 site = "game_world.after_move"

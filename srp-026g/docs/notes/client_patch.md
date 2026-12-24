@@ -7234,7 +7234,9 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_view_026g.py`). Not 
   something of it changes: who lies and the seconds left, whom the player could help and with whose medkit, and how
   far a help and a giving up have come. It is all read from the rule's state of this game's world (patch 609).
 - **The camera** is the one of the warmup (mode 3), which Freeze Tag uses for a frozen player. It is taken and given back
-  after the simulation's move (`game_world.after_move`).
+  after the simulation's move (`game_world.after_move`). Who has it is one type's for both (`OutsideCamera`), which
+  forgets it as a match's options are read: the game world is one object for every match, so a player who left as he lay
+  would else lose the next match's own opening view.
 - **The key.** That camera builds no input of the keys (0x2411EE). But what stands in the handler's keys (+33Ch) is sent
   whatever the camera is (0x1F78DC), and it is emptied before the next frame's keys (0x2410D1). So the patch puts the
   bit there once the key has been held long enough. A help that begins to run does not stop it.

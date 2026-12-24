@@ -6,19 +6,21 @@
 
 use core::ffi::CStr;
 
-use mission_rule::{DOWN_MS, HELP_MS, Help, MEDKITS, PLACES, Place, Stance, State, in_reach};
+use mission_rule::{DOWN_MS, HELP_MS, Help, MEDKITS, PLACES, Place, REACH_M, Stance, State, in_reach};
 
 use crate::mission_rule::with_rule;
 use crate::mission_squad::looked_at;
 use crate::vostok::clock::RealTime;
-use crate::vostok::freeze::Camera;
+use crate::vostok::freeze::{OutsideCamera, REACH_OF_CLEAR_M};
 use crate::vostok::world::Player;
 use crate::vostok::{Action, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Movie, NoExit, Thread};
 
 /// How long the key is held before he gives up.
 const GIVE_UP_MS: u32 = 1000;
 
-static CAMERA: GameCell<Camera> = GameCell::new(Camera::Native);
+static CAMERA: OutsideCamera = OutsideCamera::NEW;
+// Whether a mate is clear of the map is asked within this distance alone; farther a help would stop without a word.
+const _: () = assert!(REACH_M <= REACH_OF_CLEAR_M);
 /// Since when he who lies holds the key.
 static GIVES_UP: GameCell<Option<RealTime>> = GameCell::new(None);
 
@@ -30,18 +32,32 @@ fn lies(rule: &State, place: Place) -> bool {
     matches!(rule.stance(place), Stance::Down { .. })
 }
 
+/// The options of a match are read.
+pub fn on_static_info(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    new_match(ctx.thread())
+}
+
+/// A recording's options are read.
+pub fn on_replay_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    new_match(ctx.thread())
+}
+
+/// Nothing of the match before goes on.
+fn new_match(thread: &Thread) -> Flow<NoExit> {
+    CAMERA.new_match(thread);
+    GIVES_UP.set(thread, None);
+    Flow::Continue
+}
+
 /// Every frame after the simulation's move: one who lies or gets up is seen from outside, as before a match's start.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let rule = rule(ctx.thread());
-    let camera = CAMERA.get(ctx.thread());
-    if rule.is_none() && matches!(camera, Camera::Native) {
-        return Flow::Continue;
-    }
-    let from_outside = |place: srp_validate::Place| {
-        rule.zip(Place::new(place.get()))
-            .is_some_and(|(rule, place)| matches!(rule.stance(place), Stance::Down { .. } | Stance::Rising { .. }))
-    };
-    CAMERA.set(ctx.thread(), camera.update(ctx, from_outside));
+    let held = rule(ctx.thread()).map(|rule| {
+        move |place: srp_validate::Place| {
+            let stance = Place::new(place.get()).map(|place| rule.stance(place));
+            matches!(stance, Some(Stance::Down { .. } | Stance::Rising { .. }))
+        }
+    });
+    CAMERA.on_frame(ctx, held);
     Flow::Continue
 }
 
@@ -49,19 +65,13 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// what stands in the input's keys, whatever the camera (0x1F78DC), and empties them before the next frame (0x2410D1).
 pub fn on_keys(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let since = GIVES_UP.get(thread);
-    let Some(rule) = rule(thread) else {
-        if since.is_some() {
-            GIVES_UP.set(thread, None);
-        }
-        return Flow::Continue;
-    };
+    let Some(rule) = rule(thread) else { return Flow::Continue };
     let Some(mut handler) = InputHandler::at_frame_keys_done(ctx) else { return Flow::Continue };
     let own = handler.game_world().and_then(|world| world.network_client()?.local_place()).and_then(Place::new);
     let may = !rule.fight_over() && own.is_some_and(|own| lies(&rule, own));
     let held = may && handler.action_present(Action::COMMIT_SUICIDE);
     let now = RealTime::now(thread);
-    let since = held.then(|| since.unwrap_or(now));
+    let since = held.then(|| GIVES_UP.get(thread).unwrap_or(now));
     GIVES_UP.set(thread, since);
     if since.is_some_and(|since| now.since(since) >= GIVE_UP_MS) {
         handler.add_actions(ActionMask::SUICIDE);
@@ -209,7 +219,7 @@ pub fn on_hud(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let told = TOLD.get(thread);
     let rule = rule(thread);
-    if rule.is_none() && told.hud.is_none() {
+    if rule.is_none() && told.hud.is_none() && told.icons.is_none() {
         return Flow::Continue;
     }
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };

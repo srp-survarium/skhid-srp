@@ -4,14 +4,38 @@ use super::round_countdown::Play;
 use super::statistics::{Score, ScoreEvent};
 use super::world::{floats, read};
 use super::types::GameTime;
-use super::{Context, Thread};
+use super::{Context, GameCell, Thread};
 use crate::raw;
 use ragdoll::math::Vec3;
 use srp_validate::world::freeze::{Body, Condition, PLAYERS, RADIUS};
 use srp_validate::{Place, Team};
 
+/// The camera of a player whom a rule shows from outside while it holds him, as before a match's start. Each rule has
+/// one of its own, and no match runs two of them.
+pub struct OutsideCamera(GameCell<Camera>);
+
+impl OutsideCamera {
+    pub const NEW: OutsideCamera = OutsideCamera(GameCell::new(Camera::Native));
+
+    /// A match's options are read: whatever was taken is over with the match before. The game world is the same object
+    /// in every match, so nothing else would say that this one's opening view is not the rule's.
+    pub fn new_match(&self, thread: &Thread) {
+        self.0.set(thread, Camera::Native);
+    }
+
+    /// Every frame after the simulation's move. `held`: whom the rule holds; none in a match that is not the rule's,
+    /// in which the camera is given back and then left alone.
+    pub fn on_frame(&self, ctx: &Context<'_>, held: Option<impl Fn(Place) -> bool>) {
+        let camera = self.0.get(ctx.thread());
+        if held.is_some() || !matches!(camera, Camera::Native) {
+            let next = camera.update(ctx, |place| held.as_ref().is_some_and(|held| held(place)));
+            self.0.set(ctx.thread(), next);
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
-pub enum PlayerView {
+enum PlayerView {
     FirstPerson,
     ThirdPerson,
 }
@@ -19,13 +43,13 @@ pub enum PlayerView {
 /// Own only the temporary camera override, never the camera's orbit math,
 /// collision, zoom limits or input processing. Those stay the warmup's.
 #[derive(Clone, Copy)]
-pub enum Camera {
+enum Camera {
     Native,
     Frozen { world: u32, restore: PlayerView },
 }
 impl Camera {
     /// `frozen`: whether whoever is at a place is to be seen from outside.
-    pub fn update(self, ctx: &Context<'_>, frozen: impl Fn(Place) -> bool) -> Self {
+    fn update(self, ctx: &Context<'_>, frozen: impl Fn(Place) -> bool) -> Self {
         let Some(world) = super::world::GameWorld::at_after_move(ctx) else {
             return Self::Native;
         };
@@ -377,6 +401,9 @@ pub(super) fn team(core: raw::CoreWorld, place: Place) -> Option<Team> {
 
 /// Whether the static world leaves a clear line between two bodies' chests,
 /// within the thaw radius; the HUD asks the same as the rule.
+/// [`World::clear`] says no of two who are farther apart than this.
+pub const REACH_OF_CLEAR_M: f32 = RADIUS;
+
 pub(super) fn clear(core: raw::CoreWorld, from: Place, to: Place) -> bool {
     let (Some(a), Some(b)) = (player_at(core, from), player_at(core, to)) else {
         return false;
