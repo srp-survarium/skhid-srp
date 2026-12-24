@@ -49,6 +49,7 @@ mod shown_text;
 mod story;
 mod tables;
 mod talk;
+mod things;
 mod translations;
 mod trial;
 mod unfit;

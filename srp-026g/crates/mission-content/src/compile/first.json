@@ -1,8 +1,8 @@
 {
-  "form": 12,
-  "hash": "76c5be5ee9a5484013da1c456b383e198dbe0955bc53d1ecf4f93e02013442ec",
+  "form": 13,
+  "hash": "422e8c2d7eb9fa3dca3f8199080755e234391d40f4f250ba2cc74fe83d54eca9",
   "mission": {
-    "sources": "ee82dc0281c962bf7570bf1717a0df59b700c7975d6e9c27c33fe330319680ab",
+    "sources": "172cd336bbd4d5c2e9837c8a1e94f0c66f3bdc960c4413c09ace259f9a6e2a04",
     "head": {
       "name": "first",
       "version": 1,
@@ -928,6 +928,23 @@
             }
           }
         }
+      }
+    },
+    "traps": {
+      "ditch": {
+        "at": [
+          "room",
+          "meeting"
+        ],
+        "spares": [
+          "millers"
+        ]
+      },
+      "gate": {
+        "at": [
+          "bridge"
+        ],
+        "spares": []
       }
     },
     "objectives": {

@@ -21,6 +21,7 @@ pub mod story;
 mod subject;
 pub mod talk;
 pub mod text;
+pub mod things;
 pub mod trial;
 mod units;
 pub mod words;
@@ -53,6 +54,7 @@ pub struct Mission {
     pub shared: Shared,
     pub map: Map,
     pub cast: Cast,
+    pub traps: BTreeMap<Name, things::Trap>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,
     pub talks: BTreeMap<Name, talk::Talk>,

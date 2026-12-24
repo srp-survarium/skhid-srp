@@ -7,11 +7,12 @@ use mission::Mission;
 
 use crate::definitions::Definitions;
 use crate::files::{FileFault, Sources};
-use crate::{Fault, GameData, Unfit, cast, map, rules, shared, story, talk, translations, trial};
+use crate::{
+    Fault, GameData, Unfit, cast, map, rules, shared, story, talk, things, translations, trial,
+};
 
 /// The kinds of file whose lines are not compiled yet.
-const NOT_YET: [&str; 6] = [
-    "things",
+const NOT_YET: [&str; 5] = [
     "remarks",
     "chapter-file",
     "track-file",
@@ -33,6 +34,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         shared: shared::read(&mut definitions),
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),
+        traps: things::traps(&mut definitions),
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions),
         talks: talk::read(&mut definitions),

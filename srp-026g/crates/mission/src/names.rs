@@ -183,6 +183,7 @@ impl Mission {
             shared,
             map,
             cast,
+            traps,
             objectives,
             stages,
             talks,
@@ -235,6 +236,7 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Topic, topics.collect()),
+            (NameKind::Trap, keys(traps)),
             (
                 NameKind::Variant,
                 head.variants.iter().map(|variant| &variant.name).collect(),
@@ -256,6 +258,7 @@ impl Asks for Mission {
             shared,
             map,
             cast,
+            traps,
             objectives,
             stages,
             talks,
@@ -266,6 +269,7 @@ impl Asks for Mission {
         shared.asks(each);
         map.asks(each);
         cast.asks(each);
+        traps.asks(each);
         objectives.asks(each);
         stages.asks(each);
         talks.asks(each);

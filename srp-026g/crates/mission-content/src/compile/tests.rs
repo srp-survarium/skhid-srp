@@ -5,7 +5,7 @@ use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
-use crate::{FileFault, cast, compile, map, shared, story, talk, translations, trial};
+use crate::{FileFault, cast, compile, map, shared, story, talk, things, translations, trial};
 
 /// The small mission without what cannot be compiled yet.
 fn texts() -> Texts {
@@ -117,7 +117,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
 /// A mission with everything that can be compiled, out of the files that the readers' own tests read.
 fn full_texts() -> Texts {
     let mut texts = files();
-    texts.remove("first/things.kdl");
     // A site and a group do not share a name, and an answer needs a question that nobody can ask yet.
     let cast = cast::tests::CAST.replace("meadow_herd", "barn");
     // What asks for a name in few places asks for one here.
@@ -150,6 +149,7 @@ fn full_texts() -> Texts {
         ("maps/meadow/sites.kdl", &sites),
         ("first/mission.kdl", &head),
         ("first/cast.kdl", &cast),
+        ("first/things.kdl", things::tests::THINGS),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
         ("first/stages/crossing.kdl", story::tests::STAGE),
         ("first/talks/buy.kdl", &talk),
