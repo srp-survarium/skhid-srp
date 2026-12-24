@@ -218,7 +218,7 @@ says what of this design is built, and what turned out otherwise).
 | waiting for players, the 20 s countdown, "in play" | the native time rule (93), unchanged | nothing: 0.46c2's states 0, 1 and 9 |
 | the match clock past 900 s, rounds, the end | the new rule, and the match server | the hud's seconds; nothing in the client stops at 900 s |
 | respawn points, the spawn and what it resets | the native respawn rule (91) | a death's time (waves), the places due in a round restart (held, then everyone), the blackboard's two flags in sudden death |
-| the input in a round's countdown | the new rule's state | the input not applied |
+| the input in a round's countdown | the player's own game, as before the match | the core's time state (the countdown's camera); no input is dropped |
 | the artefact, the scores, sudden death, who is in | the new rule's state, in the rules blob | everything |
 | the carrier's speed, sprint, glow, markers | derived from the rule's carrier each time they are asked | hooks that ask |
 | kills and deaths | the native kd rule (94), unchanged | nothing |
@@ -423,39 +423,26 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   (`Entered`). The other hooks of the respawn rule (kit change's at 0x316820, Free for All's
   `respawn.*`) are at other spans; Free for All's act on teams of 2 and more only.
 
-### The round's countdown: frozen
+### The round's countdown: the match start's own
 
 - **0.46c2** zeroes every player's input command while its state has flag 4 (states 0, 1, 8;
   0x7B0BA0 writes the player slot's +3Ah, the player's tick clears the input at 0x72C1CE).
-  0.26g's own pre-match does it otherwise: the client builds no movement input in the warmup
-  camera's mode 3 (`process_warmup_mode` 0x242200, client_patch.md 3.29); nothing in the simulation
-  reads the time rule's state but the batteries. That is no way for a round: the players are in
-  play, the camera is theirs, and a client that builds an input anyway would move.
-- **The patch drops every input in the simulation** while `Rule::frozen()` (`Round::Countdown`).
-  PROVEN, `base_player::apply_new_input` 0x2D86E0 (each player's node, at his input's time): an
-  input with the stored mask (+330h) and no turn (both its halves 0.0) or of a dead
-  player leaves at once (0x2D86F5, 0x2D8741 to the common epilogue 0x2D8A06) and nothing of the
-  player changes; so an input not applied is the native "nothing new". The site is patch 78's
-  `carry.input` (0x2D86E0, the entry, before its early returns), whose handler already asks this
-  patch first (below, the use key): it gains the exit `held@0x2D8A0C`, the function's own `ret 8`
-  (0x2D8A09 `mov esp,ebp / pop ebp` gives back the entry's stack, so the entry's stack is what that
-  `ret 8` expects). Freeze Tag holds a frozen body's input at the same entry with the same exit
-  (its handler order 0, patch 78's order 1), so a frozen player's Use takes no artefact.
-- **Why the player stands still:** the round start's spawn zeroes the stored input (0x2DAC8D,
-  0x2DAC99), and none is applied until the countdown ends: no move, no turn, no fire, no use, no
-  drop. Gravity, the animations and the player's own tick go on (his tick is not stopped, unlike
-  Freeze Tag's frozen body). A player who enters in the countdown spawns into it and stands too.
-- **A key held at the countdown's end** acts at the client's next input change (a mouse move, a key
-  pressed or let go): a client sends an input only when it differs from the last it sent (0x1F64C0:
-  the mask +33Ch against +344h, or a turn +338h; recorded as sent at 0x1F793E..0x1F7944 even while
-  dead or not sent). The same holds at every 0.26g respawn (the spawn zeroes the input, the client
-  sent W long before), so it is left as the game's. A one-line nudge is possible (the local input
-  handler's +344h made unequal to +33Ch at the hud frame the countdown ends, so that frame sends);
-  not proposed unless the owner wants the held key to act at once.
-- **The camera** stays the player's first person at his spawn: what switches to the warmup camera
-  follows the time rule's state, which stays 3 (the client time rule's 0x27B1A0 and patch 31's
-  `kit_view` at 0x26794D, client_patch.md 3.29). The screen's fade and the
-  countdown's "Awaiting match start" are the hud movie's, from the update call ("HUD calls").
+- **Here each player's own game holds him**, as before the match: in the fade and the countdown the
+  core's time state is 4, the client time rule's camera test reads it as the countdown's 2, and the
+  client builds no movement input in the warmup camera's mode 3 (`process_warmup_mode` 0x242200,
+  client_patch.md 3.29; "The implementation" below, after the second local test).
+- **Nothing in the simulation drops an input.** One that comes in the countdown goes on into the game
+  and moves its player (`check_artefact_hunt_026g.py`, "in the countdown an input goes on into the
+  game"). No game sends one, but the server's bots are no game's players: the match server has to hold
+  them itself from the black screen to the countdown's end, or they would walk and shoot at people who
+  cannot move. The first design dropped every input at `carry.input` (0x2D86E0) by an exit `held` of
+  the hunt's; that is gone since 2026-11-21. Freeze Tag's `held`, for a frozen body, is its own and
+  stays.
+- **What stands still:** the round start's spawn zeroes the stored input (0x2DAC8D, 0x2DAC99), and
+  none follows until the countdown ends. Gravity, the animations and the player's own tick go on. A
+  player who enters in the countdown spawns into it and stands too.
+- **The screen's fade** and the countdown's "Awaiting match start" are the hud movie's, from the
+  update call ("HUD calls").
 
 ### The artefact in the world
 
@@ -478,15 +465,15 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   ownership, the statistics' battery records and the world's battery parts (patch 92's too): more to
   switch off than the artefact needs. Nor is a native artefact item (patch 78's ground artefacts):
   it is an inventory item with its world record and its skills.
-- **The use key, the Drop key and the freeze: one site** (PROVEN). Use is action 35h, input bit 21
+- **The use key and the Drop key: one site** (PROVEN). Use is action 35h, input bit 21
   (200000h), Drop action 36h, bit 22 (400000h; the input builder 0x2420F1..0x242118: the game's own
   `drop` key, default V, `st_drop_action` in the controls list, rebindable, the same bit as
   0.46c2's). Each player's node calls `apply_new_input` 0x2D86E0 at his input's time. Patch 78
   takes the press there before the game (`carry.input`, the function's entry: `artefact_carry::
   on_input` sees the raw new mask against the applied one, +330h) and `consume_use` keeps the
   native scan from seeing it; patch 85 rides the same handler. Artifact Hunt is asked first there,
-  through one `pub fn` (`artefact_hunt::input(player, now, mask) -> Held | Used | Game`):
-  - frozen: `Held`, the handler exits at `held@0x2D8A0C` (above);
+  through one `pub fn` (`artefact_hunt::input(player, now, use, drop) -> Used | Game`), which holds no
+  input back (above):
   - Use pressed now (bit 21 set in the raw mask, clear in the last one patch 78's machine kept) by a living player in the world (+33Ch, +33Fh)
     whose view takes the artefact or his own base (below): `Take` or `Deliver`, then `Used`
     (`consume_use`: no take of patch 78, no pickup of patch 85, no native use of the same press);
@@ -499,7 +486,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   not needed. An edge, not the battery's level: a player who held V while taking it drops it only
   at his next press. The edges are against patch 78's last raw mask (its machine, saved with the
   player), not +330h: +330h is the filtered mask, Use cleared after a consumed press, so a held Use
-  would read as pressed again at every input. A frozen countdown does not update that machine.
+  would read as pressed again at every input.
 - **A take:** `Take { place }` when the artefact lies, his view ray (the eye matrix player+44Ch:
   position m[12..14], forward m[8..10]) enters the artefact's sphere (`usable_radius` 0.3 m about
   its position) within 2.0 m (`usable_objects_detection_distance`, 0xA710D8, the native use reach),
@@ -649,9 +636,8 @@ does otherwise, each open to the owner's word:
   state); 0.46c2 shuffles with the rule's rng and orders by nearby enemies (0x7858C0). So the rule's
   rng here draws only the waits and the spawners: 0.46c2's sequence of draws differs once a respawn
   has drawn from it.
-- **The countdown drops the inputs** where 0.46c2 zeroes them each tick: the same standing still; a
-  key held at its end acts at the next input change, as at every 0.26g respawn. The camera is the
-  player's own (0.46c2's was not read).
+- **In the countdown a player's own game makes no input** where 0.46c2 zeroes them each tick: the same
+  standing still, and the camera is the match start's (0.46c2's was not read).
 - **Sudden death's fallen** count from the round's countdown (and from the hunt's step it began in);
   deaths in the fade do not count, since everyone respawns at its end. When 0.46c2 refills its
   "players still in" (+0x380) was not read.
@@ -713,7 +699,7 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
 (Unicorn, through the game's own callers) and the crate's tests. Not run in a game.
 
 - **Built:** the cook and its registration, the rule and its slots 7, 8, 9, 11, 15, 16, 17, 18, the tick,
-  the respawn rule's two sites, the input (freeze, take, delivery, Drop), the carrier's two modifiers,
+  the respawn rule's two sites, the input (take, delivery, Drop), the carrier's two modifiers,
   no sprint, his minimap dot for both teams (his head marker for both until 2026-11-26: the other
   team's now the game's own), `root.srp_show_carriers` at every match start (true in a hunt, false
   otherwise: the carrier mark the artefact's), the hud's update call, the messages, the prompt, the
@@ -1069,9 +1055,12 @@ What the servers do for the mode. Nothing of it was played: no world of the mode
   floats. Another type, or what `Params::parse` refuses, stops the data with the key's name.
 - **The lobby:** rooms, private rooms and the match vote offer its maps as every mode's (nothing
   there is of a mode); the lobby movie's `GameMode.ARTEFACT_HUNT` 13, after Free for All in the
-  create window, named `st_srp_mode_artefact_hunt`; its loading icon the config's `ui.icon`. Player
-  vs Bots does not offer it (its maps' whitelist), and the match server refuses a match of it with
-  the server's bots (as Research).
+  create window, named `st_srp_mode_artefact_hunt`; its loading icon the config's `ui.icon`.
+- **With the server's bots** (`session::v026g::pvb::BOT_PLAYS`, its last row): in rooms made with bots,
+  in the bot row of public ballots and offline, on the eight original levels by day (300, 303, 306, 309,
+  312, 315, 318, 321). Its evening and rain, the ports' maps and both Londons are played by people alone:
+  their projects are not in `bot-projects.tsv`. A delivery counts for two of the eight actions the flat
+  silver and the drop of a match with bots ask for (`SRP_PVB_MIN_ACTIONS`: event 20, a battery's put).
 - **Late joiners** are taken until 30 s before the end of play by the rule's own clock in the last
   trusted world (the match time, in sudden death its own; none once over), not the time rule's
   900 s. A point of lead weighs by its share of the goal where they are put (`balance::Weights::lead`):
