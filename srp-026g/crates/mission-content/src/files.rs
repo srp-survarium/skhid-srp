@@ -334,10 +334,10 @@ impl File {
         })
     }
 
-    /// Its name without what stands behind the point.
+    /// Its name without the ending.
     pub fn stem(&self) -> &str {
         let name = self.path.rsplit('/').next().unwrap_or(&self.path);
-        name.split('.').next().unwrap_or(name)
+        name.rsplit_once('.').map_or(name, |(stem, _)| stem)
     }
 
     pub fn fault(&self, line: u32, what: impl Into<What>) -> FileFault {

@@ -110,6 +110,11 @@ forms! {
         Where = "where", Who = "who", Time = "time", Pay = "pay",
     }
 
+    /// What takes a target's lives.
+    HurtBy in Words("hurt-by") {
+        Work = "work", Fire = "fire", Both = "both",
+    }
+
     /// What an area looks like from above.
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",

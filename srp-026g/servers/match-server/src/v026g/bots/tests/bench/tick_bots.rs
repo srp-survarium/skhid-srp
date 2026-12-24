@@ -7,7 +7,7 @@ pub(super) fn bots(m: &mut MatchBench, _: &mut Tick) {
     let MatchBench { ref bots, ref game, clock, ref mut by, ref mut stood, .. } = *m;
     for bot in bots.bots.iter().flatten() {
         let body = &game.bodies[bot.place];
-        at_its_play(by, bot, body, bots.sides.of(bot.side).crew);
+        at_its_play(by, bot, body, bots.sides.of(bot.scope()).crew);
         if clock % 1_000 == 0 && body.alive {
             enemies_close_by(stood, game, bot, body);
         }
@@ -82,7 +82,7 @@ fn no_way_found(stood: &mut Stood, game: &Game, bots: &Bots, bot: &Bot, body: &B
         if no_way_lines[bot.place] < 3 {
             no_way_lines[bot.place] += 1;
             // [#2081] The team's own known trap nearest the feet: how far from the feet and from the goal, and its phase.
-            let own_trap = bots.sides.of(body.side)
+            let own_trap = bots.sides.of(Scope::Side(body.side))
                 .knowledge
                 .trapping.traps
                 .all()

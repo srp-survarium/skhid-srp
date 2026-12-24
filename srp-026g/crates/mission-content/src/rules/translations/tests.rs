@@ -62,6 +62,11 @@ fn a_translation_has_room_in_the_narrowest_place_of_its_line() {
 
 #[test]
 fn a_table_is_called_like_a_language_of_the_game() {
-    let slip = "1: a table is called like the game calls its language, and 'ua' is none of be hr cs fi de hu pl pt ru sr uk";
-    assert_eq!(told("first/text/ua.tsv", "First\tnew"), [slip]);
+    for name in ["ua", "de.old"] {
+        let slip = format!(
+            "1: a table is called like the game calls its language, and '{name}' is none of be hr cs fi de hu pl pt ru sr uk"
+        );
+        let path = format!("first/text/{name}.tsv");
+        assert_eq!(told(&path, "First\tnew"), [slip]);
+    }
 }

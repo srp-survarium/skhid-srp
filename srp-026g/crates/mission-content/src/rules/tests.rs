@@ -493,6 +493,49 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 }
 
 #[test]
+fn a_target_that_no_fire_hurts_counts_no_damage() {
+    let slip = "life= counts the damage of shots and blasts, and only work hurts this target: hurt-by=fire or hurt-by=both";
+    for (values, is_right) in [
+        ("life=300 hurt-by=fire", true),
+        ("life=300 hurt-by=both", true),
+        ("hurt-by=work", true),
+        ("life=300 hurt-by=work", false),
+        ("life=300", false),
+    ] {
+        let things =
+            format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let rule = "on destroyed=drums {\nwin\n}";
+        let told = (!is_right).then(|| format!("first/things.kdl:2: {slip}"));
+        let files = [("first/things.kdl", &*things)];
+        assert_eq!(
+            broken_with("", rule, &files),
+            Vec::from_iter(told),
+            "{values}"
+        );
+    }
+}
+
+#[test]
+fn a_blast_says_whether_it_hurts() {
+    let slip = "a blast has range= and damage=, or it is harmless=#true: one of the two, for nothing is harmless by silence";
+    for (values, is_clear) in [
+        ("range=6 damage=80", true),
+        ("range=6 damage=80 harmless=#false", true),
+        ("harmless=#true", true),
+        ("", false),
+        ("harmless=#false", false),
+        ("range=6", false),
+        ("damage=80", false),
+        ("range=6 damage=80 harmless=#true", false),
+        ("range=6 harmless=#true", false),
+    ] {
+        let rule = format!("on entered {{\nblast at=bridge {values}\n}}");
+        let told = (!is_clear).then(|| format!("first/stages/crossing.kdl:4: {slip}"));
+        assert_eq!(broken("", &rule), Vec::from_iter(told), "{values}");
+    }
+}
+
+#[test]
 fn only_a_clock_that_can_stand_says_what_it_does_then() {
     let slip = |key| format!("{key}= without while=: a clock with no condition runs all the time");
     for (values, told) in [
@@ -836,6 +879,21 @@ fn one_side_of_the_cast_is_the_players_own() {
         "first/cast.kdl:3: the players have a side already, at line 2: only one can be their own";
     let sides = "side hamlet with-players=#true\nside guards with-players=#true";
     assert_eq!(told(sides), [two]);
+}
+
+#[test]
+fn a_cast_has_no_more_sides_than_a_trap_can_spare() {
+    let told = |others: usize| {
+        let others = (1..=others).map(|side| format!("side guards_{side}\n"));
+        let sides = format!(
+            "side hamlet with-players=#true\n{}",
+            others.collect::<String>()
+        );
+        broken_with("", "", &[("first/cast.kdl", &format!("format 1\n{sides}"))])
+    };
+    assert_eq!(told(7), [""; 0]);
+    let slip = "first/cast.kdl:10: no room for the side 'guards_8': the cast has 10, and a mission has 8 at the most, the players' own among them";
+    assert_eq!(told(9), [slip]);
 }
 
 #[test]

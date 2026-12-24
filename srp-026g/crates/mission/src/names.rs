@@ -102,6 +102,15 @@ impl fmt::Display for NameKind {
     }
 }
 
+impl NameKind {
+    /// Whether an alias can stand for it; for what a line counts, as that can be a group. Who somebody is, how he looks
+    /// and whose side he is on is known before a match draws anything: its people are seated and dressed by then.
+    fn can_be_drawn(self) -> bool {
+        use NameKind::{Area, Counted, Group, Point, Route, Scene, Site};
+        matches!(self, Area | Counted | Group | Point | Route | Scene | Site)
+    }
+}
+
 /// A part of a mission that can ask for others.
 pub(crate) trait Asks {
     /// Gives `each` every name by which it asks for something. The name of a clock is none: a clock is there while it
@@ -150,7 +159,7 @@ impl Mission {
             let is_given = |name: &Name| names.is_some_and(|names| names.contains(name));
             let is_alias = || {
                 let mut things = variants.iter().filter_map(|variant| variant.things(name));
-                things.any(|things| things.into_iter().all(is_given))
+                kind.can_be_drawn() && things.any(|things| things.into_iter().all(is_given))
             };
             if unknown.is_none() && !is_given(name) && !is_alias() {
                 unknown = Some((kind, name.clone()));
