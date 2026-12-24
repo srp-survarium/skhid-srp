@@ -20,6 +20,11 @@ pub fn running(thread: &Thread) -> bool {
     RULE.get(thread).is_some()
 }
 
+/// Whether the man of `place` is calm. A stand-in for a first try in the game, not to be merged.
+pub fn calm(thread: &Thread, place: Place) -> bool {
+    crate::calm_clips::calm(thread, place)
+}
+
 /// process_static_match_info after its deserialize.
 pub fn on_static_info(ctx: &mut Context<'_>) -> Flow<NoExit> {
     options_read(ctx, OptionsRead::at_static_info(ctx))

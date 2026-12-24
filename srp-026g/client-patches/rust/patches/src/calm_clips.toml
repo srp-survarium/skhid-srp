@@ -1,0 +1,8 @@
+# A stand-in for a first try in the game (calm_clips.rs). Not to be merged.
+name = "calm_clips"
+patch = 605
+
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_tick"
+order = 10
