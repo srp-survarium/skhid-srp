@@ -4982,8 +4982,8 @@ mod tests {
         assert_eq!(more.played.iter().map(|played| played.matches).sum::<u64>(), 5);
         assert!(more.steps.contains(&ModeStep { mode: KeptMode::Known(tdm), step: 2, matches: 1 }));
         assert_eq!(KeptMode::of_number(tdm.number()), KeptMode::Known(tdm));
-        assert_eq!(KeptMode::of_number(200), KeptMode::Unknown(200), "a mode srp no longer plays");
-        assert_eq!(KeptMode::Unknown(200).number(), 200);
+        assert_eq!(KeptMode::of_number(250), KeptMode::Unknown(250), "a mode srp no longer plays");
+        assert_eq!(KeptMode::Unknown(250).number(), 250);
     }
 
     #[test]

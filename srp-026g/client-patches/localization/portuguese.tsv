@@ -3152,10 +3152,10 @@ st_mode_13_description	Encontre o artefato "Brilho da Floresta" e leve-o para a 
 st_mode_13_name	Caça ao Artefato
 st_mode_19_description	Cada um por si. O tempo em que você carrega um artefato conta e não se perde com a morte nem ao perder o artefato. Vence quem primeiro segurar um artefato por tempo suficiente no total; se o tempo acabar, vence quem o segurou por mais tempo. Segundos a segurar: 180.
 st_mode_19_name	FFA: Pegue o artefato
+st_mode_200_description	Uma história só para o seu esquadrão. Cumpra as tarefas dela: são elas que decidem como termina.
+st_mode_200_name	Missão
 st_mode_20_description	Cada um por si. Todos sobem a mesma escada de 15 armas, da mais forte à mais fraca: duas eliminações com cada arma dão a próxima. Depois da última, a bateria fica nas suas mãos; uma eliminação com o golpe dela vence.
 st_mode_20_name	FFA: Corrida armamentista
-st_mode_22_description	Uma história só para o seu esquadrão. Cumpra as tarefas dela: são elas que decidem como termina.
-st_mode_22_name	Missão
 st_modification_screen_edit_decal_hint	Para alterar o tamanho e a posição de um decalque, clique nele
 st_modification_screen_hint	Arraste uma camuflagem ou um decalque de seu inventário para o slot de modificação do item
 st_modified	Melhorado

@@ -37,7 +37,7 @@ package survarium.constants
       public static const ARMS_RACE:int = 20;
 
       // A mission: a squad and the server's bodies, on maps of its own (docs/notes/mission_maps.md)
-      public static const MISSION:int = 22;
+      public static const MISSION:int = 200;
       
       public function GameMode()
       {

@@ -3152,10 +3152,10 @@ st_mode_13_description	Keresd meg az "Erdő Ragyogása" artefaktumot, és vidd a
 st_mode_13_name	Artefaktumvadászat
 st_mode_19_description	Mindenki magáért harcol. Az idő, amíg artefaktumot viszel, számít, és halál vagy az artefaktum elvesztése után is megmarad. Az nyer, aki elsőként összesen elég ideig tart artefaktumot; ha lejár az idő, az nyer, aki a legtovább tartotta. Tartandó másodpercek: 180.
 st_mode_19_name	FFA: Kapd el az artefaktumot
+st_mode_200_description	Történet, amelyet csak a te osztagod játszik. Teljesítsd a feladatait: ezeken múlik, hogyan ér véget.
+st_mode_200_name	Küldetés
 st_mode_20_description	Mindenki magáért harcol. Mindenki ugyanazon a 15 fegyverből álló létrán halad, a legerősebbtől a leggyengébbig: minden fegyverrel két ölés hozza a következőt. Az utolsó után az akkumulátor van a kezedben; egy ölés az ütésével győz.
 st_mode_20_name	FFA: Fegyverkezési verseny
-st_mode_22_description	Történet, amelyet csak a te osztagod játszik. Teljesítsd a feladatait: ezeken múlik, hogyan ér véget.
-st_mode_22_name	Küldetés
 st_modification_screen_edit_decal_hint	A matrica méretéhez és helyéhez kattints a rekeszére
 st_modification_screen_hint	Húzd az álcázást vagy matricát a leltárból a tárgy módosítási rekeszébe
 st_modified	Módosítva
