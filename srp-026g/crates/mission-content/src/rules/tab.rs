@@ -14,7 +14,7 @@ use mission::words::{TaskVerb, ThingKind};
 use mission::{Name, Text};
 
 use super::Breach;
-use super::stages::StageFile;
+use super::stages::{self, StageFile};
 use super::tongue::Tongue;
 use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
@@ -98,7 +98,8 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData, tongue: &Tongue) ->
     let mut faults = of_things(sources, game, tongue);
     let tasks = tasks(sources, tongue);
     let stashes = things(sources, ThingKind::Stash).len();
-    for stage in StageFile::all(sources) {
+    let parts = StageFile::all(sources);
+    for stage in &parts {
         let Some(goal) = stage.line.block().at_most_once("goal") else {
             continue;
         };
@@ -107,7 +108,8 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData, tongue: &Tongue) ->
         let Some(present) = tasks.iter().find(|task| task.id == id) else {
             continue;
         };
-        let shown = shown_beside(sources, stage.file);
+        let earlier = stages::before(sources, &parts, stage.file);
+        let shown = shown_beside(sources, &[earlier.as_slice(), &[stage.file]].concat());
         let rows = rows(&tasks, present, &shown, stashes);
         let pages = present.texts.iter();
         let highest = pages
@@ -161,11 +163,12 @@ fn of_things(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<Fil
     faults.collect()
 }
 
-/// The tasks that a step beside the stage of this file shows.
-fn shown_beside(sources: &Sources, stage: &File) -> BTreeSet<Name> {
-    let beside = sources
-        .own_files()
-        .filter(|file| file.layer.lasts_beside(&stage.layer));
+/// The tasks that a step shows beside one of these stages: what an earlier one has shown can still be open.
+fn shown_beside(sources: &Sources, stages: &[&File]) -> BTreeSet<Name> {
+    let beside = sources.own_files().filter(|file| {
+        let is_beside = |stage: &&File| file.layer.lasts_beside(&stage.layer);
+        stages.iter().any(is_beside)
+    });
     let lines = beside.flat_map(|file| file.checked.lines().deep());
     let shows = lines.filter(|line| {
         line.step() == Some(StepKind::Objective) && line.one::<TaskVerb>("verb") == TaskVerb::Show
