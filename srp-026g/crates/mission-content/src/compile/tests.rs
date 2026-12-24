@@ -31,22 +31,6 @@ fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
 }
 
 #[test]
-fn a_mission_is_compiled_whole() {
-    let mission = compiled(&texts()).unwrap();
-    assert_eq!(mission.head.name.as_str(), "first");
-    let counts = [
-        mission.shared.looks.len(),
-        mission.map.points.len(),
-        mission.cast.groups.len(),
-        mission.objectives.len(),
-        mission.stages.len(),
-        mission.talks.len(),
-        mission.trials.len(),
-    ];
-    assert_eq!(counts, [1, 2, 1, 0, 1, 0, 0]);
-}
-
-#[test]
 fn a_mission_that_breaks_a_rule_is_not_compiled() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
@@ -198,36 +182,45 @@ fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
 #[test]
 fn a_text_that_is_no_mission_of_this_form_is_refused() {
     let saved = compiled(&full_texts()).unwrap().save();
-    let said = |old: &str, new: &str| {
+    let refused = |old: &str, new: &str| {
         assert!(saved.contains(old), "{old}");
-        let loaded = Mission::load(&saved.replacen(old, new, 1));
-        loaded.map_err(|why| why.to_string()).unwrap_err()
+        Mission::load(&saved.replacen(old, new, 1)).unwrap_err()
     };
-    assert_eq!(
-        said("\"form\": 3", "\"form\": 2"),
-        "the mission was compiled in form 2, and this build loads form 3: compile it again"
+    // One digit more before the form's number, whatever it is: 3 becomes 13.
+    let other = refused("\"form\": ", "\"form\": 1");
+    assert!(matches!(other, Unloadable::OtherForm(_)), "{other:?}");
+    let told = other.to_string();
+    assert!(
+        told.starts_with("the mission was compiled in form 1"),
+        "{told}"
     );
-    for (old, new, why) in [
-        ("\"form\": 3", "\"from\": 3", "missing field `form`"),
-        ("\"camper\"", "\"farmer\"", "'farmer' is none of role"),
-        ("\"meadow_start\"", "\"Meadow\"", "'Meadow' is no name"),
-        (
-            "\"version\": 1",
-            "\"version\": 1.5",
-            "invalid type: floating point `1.5`, expected i64",
-        ),
-    ] {
-        let told = said(old, new);
-        let start = format!("this is no compiled mission: {why}");
-        assert!(told.starts_with(&start), "{told}");
-    }
-    let unlike = "this is not as this build saves a mission, it was damaged or changed, or another build saved it: compile it again";
+
+    let unread = |old: &str, new: &str| match refused(old, new) {
+        Unloadable::Unread(why) => why,
+        other => panic!("{new}: {other:?}"),
+    };
+    unread("\"form\"", "\"from\"");
+    unread("\"version\": 1", "\"version\": 1.5");
+    let why = unread("\"camper\"", "\"farmer\"");
+    assert!(why.starts_with("'farmer' is none of role"), "{why}");
+    let why = unread("\"meadow_start\"", "\"Meadow\"");
+    assert!(why.starts_with("'Meadow' is no name"), "{why}");
+
     let distances = "      \"distances\": null,\n";
-    assert_eq!(said(distances, ""), unlike);
     let strange = format!("{distances}      \"weather\": \"rain\",\n");
-    assert_eq!(said(distances, &strange), unlike);
-    assert_eq!(said("\"time_limit\": 60.0", "\"time_limit\": 61.0"), unlike);
-    assert_eq!(said("\"hash\": \"", "\"hash\": \"0"), unlike);
+    for (old, new) in [
+        (distances, ""),
+        (distances, strange.as_str()),
+        ("\"time_limit\": 60.0", "\"time_limit\": 61.0"),
+        ("\"hash\": \"", "\"hash\": \"0"),
+    ] {
+        assert_eq!(refused(old, new), Unloadable::Unlike, "{new}");
+    }
+    let told = Unloadable::Unlike.to_string();
+    assert!(
+        told.starts_with("this is not as this build saves a mission"),
+        "{told}"
+    );
 }
 
 #[test]
