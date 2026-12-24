@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::{Drawn, Name};
+use ::mission::{Arrival, Drawn, Name};
 use mapdata::{Vec3, World, motion};
 use mission_rule::{Command, Life, Place, State, Value};
 use session::v026g::pvb;
@@ -14,7 +14,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use super::{Game, RELAY_TAKEN_MS, Settings, TICK_MS};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
-use crate::v026g::missions::{Bodies, Entry, Field, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, comes_to, life_at};
 use crate::v026g::range_targets::{Body, Shown};
 use crate::v026g::registry::Formed;
 
@@ -27,6 +27,8 @@ pub(super) struct People {
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
     came: Vec<Came>,
+    /// Whether the story cannot do without him: the cast says so, or the story has brought him.
+    needed: Vec<bool>,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<News>,
@@ -41,13 +43,13 @@ enum Came {
     Told(u32),
     /// He came in at this time.
     In(u32),
-    /// What his games were sent for his entry got lost. He comes again by an entry that no player sees, and looks for
-    /// one until this time.
-    Lost { until: u32 },
+    /// The story has asked for him, or what his games were sent for his entry got lost. He comes by an entry that no
+    /// player sees, and looks for one until this time.
+    Looks { until: u32 },
 }
 
-/// In milliseconds. A man who got lost on the way to his games and finds no entry unseen for so long does not come; one
-/// whom the story needs takes any point of the map that no player sees, however long that lasts.
+/// In milliseconds. A man who looks for an entry unseen for so long and finds none does not come; one whom the story
+/// needs takes any point of the map that no player sees, however long that lasts.
 const LOOKS_FOR_AN_ENTRY: u32 = 60_000;
 
 /// Whether no game can change any more what it played at the time `at`, in a world of the time `now`.
@@ -125,8 +127,12 @@ impl People {
         if sight.maps.is_none() {
             sight.has_none("the server has no map data");
         }
+        let men = mission.cast.men().into_iter();
+        let needed = men.map(|man| man.character.is_some_and(|character| character.needed.is_some()));
+        let needed: Vec<bool> = needed.collect();
         Some(People {
-            came: vec![Came::No; mission.cast.men().len()],
+            came: vec![Came::No; needed.len()],
+            needed,
             commanded: Commanded::default(),
             mission,
             bodies,
@@ -145,6 +151,20 @@ impl People {
             in_match: rules.timelimit.players_mask,
             rule: rules.mission,
         });
+    }
+
+    /// The story wants these men in the match from this time on, at this place or where each of them belongs. Nothing
+    /// changes for one who has a body already, waits for one or is dead.
+    pub(super) fn bring(&mut self, men: &[usize], at: Option<&Arrival>, time: u32) {
+        let all = self.mission.cast.men();
+        for &man in men {
+            let points = comes_to(&self.mission, &all[man], at);
+            if self.bodies.bring(man, points.to_vec()) {
+                log::info!("The story brings the mission's man {man} at {time} ms: he waits for an entry");
+                self.needed[man] = true;
+                self.came[man] = Came::Looks { until: time + LOOKS_FOR_AN_ENTRY };
+            }
+        }
     }
 
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
@@ -172,19 +192,17 @@ impl People {
 
     /// Whoever was asked in and is not there at a time that no game can change any more, comes again.
     fn see_who_came(&mut self, news: &News) {
-        let men = self.mission.cast.men();
-        let is_needed = |man: usize| men[man].character.is_some_and(|character| character.needed.is_some());
         for (man, came) in self.came.iter_mut().enumerate() {
             match *came {
                 Came::Told(at) if news.has(self.places[man]) => *came = Came::In(at),
                 Came::Told(at) if is_settled(at, news.time) => {
                     log::warn!("The mission's man {man} was to enter at {at} ms and did not: he comes again");
-                    *came = Came::Lost { until: news.time + LOOKS_FOR_AN_ENTRY };
+                    *came = Came::Looks { until: news.time + LOOKS_FOR_AN_ENTRY };
                     self.bodies.lost(man);
                 }
-                Came::Lost { until } if news.time > until => {
+                Came::Looks { until } if news.time > until => {
                     *came = Came::No;
-                    if is_needed(man) {
+                    if self.needed[man] {
                         log::error!("The mission's man {man} finds no entry unseen: he comes at any point that is");
                         self.bodies.open_every_way(man);
                     } else {
@@ -192,7 +210,7 @@ impl People {
                         self.bodies.gone(man);
                     }
                 }
-                Came::No | Came::Told(_) | Came::In(_) | Came::Lost { .. } => {}
+                Came::No | Came::Told(_) | Came::In(_) | Came::Looks { .. } => {}
             }
         }
     }

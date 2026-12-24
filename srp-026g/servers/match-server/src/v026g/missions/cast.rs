@@ -1,11 +1,12 @@
 //! Where each of a mission's people is when it begins.
 
 use std::fmt;
+use std::slice;
 
 use mission::cast::{Man, Patrol, Routine, Start};
 use mission::map::{Leg, Map, PostPlace, Site};
 use mission::words::Formation;
-use mission::{Drawn, Mission, Name};
+use mission::{Arrival, Drawn, Mission, Name};
 
 use super::entries::APART;
 use super::posts;
@@ -65,6 +66,34 @@ fn of_group<'a>(mission: &'a Mission, men: &[Numbered<'a>]) -> Vec<Begins<'a>> {
 
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
     man.character?.starts.as_ref()
+}
+
+/// The points at one of which a man comes in whom the story brings: where it says, or else where he belongs. Empty: he
+/// belongs nowhere.
+pub fn comes_to<'a>(
+    mission: &'a Mission,
+    man: &Man<'a>,
+    at: Option<&'a Arrival>,
+) -> &'a [Name] {
+    let map = &mission.map;
+    match (at, own_start(man), &mission.cast.groups[man.group].life) {
+        (Some(Arrival::Point(point)), _, _) => slice::from_ref(point),
+        (Some(Arrival::Site(site)), _, _) => ways_in(&map.sites[site]),
+        (None, Some(start), _) => slice::from_ref(&start.at),
+        (None, None, Some(Routine::Site(site))) => ways_in(&map.sites[site]),
+        (None, None, Some(Routine::Patrol(patrol))) => {
+            slice::from_ref(first_stop(map, &patrol.route))
+        }
+        (None, None, None) => &[],
+    }
+}
+
+/// Where the site's people may get a body. One that names no entry has its centre.
+fn ways_in(site: &Site) -> &[Name] {
+    match site.entries.as_slice() {
+        [] => slice::from_ref(&site.center),
+        entries => entries,
+    }
 }
 
 /// Each at the post that he holds while the site is calm.
@@ -189,6 +218,43 @@ mod tests {
         let villagers = mission.cast.groups.get_mut(&name("villagers"));
         villagers.expect("villagers").life = None;
         assert_eq!(begin(&mission), ["Awaited", "NoPlace", "NoPlace", "log"]);
+    }
+
+    /// Where the man of this number comes in if the story brings him.
+    fn comes(mission: &Mission, man: usize, at: Option<Arrival>) -> Vec<String> {
+        let points = comes_to(mission, &mission.cast.men()[man], at.as_ref());
+        points.iter().map(Name::to_string).collect()
+    }
+
+    /// The baker's own line has him at the bakery, and the villager after him walks a route from the bridge.
+    #[test]
+    fn whoever_is_brought_comes_where_the_story_says_and_else_where_he_belongs() {
+        let mut mission = kept_mission();
+        let bakery = mission.cast.men()[0].character.expect("the baker");
+        let bakery = bakery.starts.as_ref().expect("his line").at.to_string();
+        assert_eq!(comes(&mission, 0, Some(Arrival::Point(name("log")))), ["log"]);
+        assert_eq!(comes(&mission, 0, None), [bakery]);
+        assert_eq!(comes(&mission, 1, None), ["bridge"]);
+        let villagers = mission.cast.groups.get_mut(&name("villagers"));
+        villagers.expect("villagers").life = None;
+        assert!(comes(&mission, 1, None).is_empty());
+    }
+
+    #[test]
+    fn whoever_is_brought_to_a_site_comes_by_its_entries_and_else_at_its_centre() {
+        let mut mission = with_a_herd(1);
+        let men = mission.cast.men();
+        let herdsman = men.iter().position(|man| man.group.as_str() == "herd");
+        let herdsman = herdsman.expect("a herdsman");
+        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+        lodge.center = name("bridge");
+        lodge.entries = vec![name("log"), name("bridge")];
+        assert_eq!(comes(&mission, herdsman, None), ["log", "bridge"]);
+        let to_the_lodge = Some(Arrival::Site(name("lodge")));
+        assert_eq!(comes(&mission, 0, to_the_lodge.clone()), ["log", "bridge"]);
+        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+        lodge.entries.clear();
+        assert_eq!(comes(&mission, 0, to_the_lodge), ["bridge"]);
     }
 
     #[test]
