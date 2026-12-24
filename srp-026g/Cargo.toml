@@ -100,6 +100,9 @@ quote = "1.0.40"
 syn = { version = "2.0.105", features = ["full"] }
 # The Unicode categories a user name may not hold (`session::client_text`).
 unicode-general-category = "1.1.0"
+# A whole KDL 2 reader that somebody else wrote, for the tests of `mission-content` alone: our own reader of a part of the
+# language has to read a file as this one does.
+kdl = { version = "=6.7.1", default-features = false, features = ["span"] }
 
 log = "0.4"
 
