@@ -346,7 +346,7 @@ fn head_line(header: &serde_json::Value) -> String {
         header["map"],
         header["mode"],
         header["places"].as_array().map_or(0, Vec::len),
-        if header["mission"].as_bool() == Some(true) { " mission" } else { "" }
+        if record::is_mission(header) { " mission" } else { "" }
     )
 }
 

@@ -114,8 +114,8 @@ pub struct Sim {
     /// world that is a Team Deathmatch in play until its next world
     /// (match.md section 21; `Decoded::first_load_loses_the_standing`).
     stale_tickets_from: Option<u32>,
-    /// A mission's own state, in a mission's match.
-    mission: Option<mission_rule::State>,
+    /// What the match is beyond its mode.
+    kind: Kind,
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -204,7 +204,7 @@ impl Sim {
             player_tails: vec![None; players],
             first_world: true,
             stale_tickets_from: None,
-            mission: None,
+            kind: Kind::Plain,
         }
     }
 
@@ -268,11 +268,6 @@ impl Sim {
     fn take_start(&mut self, start: Start) {
         let map = maps::map_mode(self.map_id).expect("a map of the tests");
         self.base.params = TimelimitParams::of(map, self.base.params.roster, start);
-    }
-
-    /// The rule a match of `kind` plays beside its mode's: a mission's, which nothing has moved yet.
-    fn take_kind(&mut self, kind: Kind) {
-        self.mission = (kind == Kind::Mission).then_some(mission_rule::State::EMPTY);
     }
 
     /// The rule is as `rule` from now on, whatever came before (a test's
@@ -475,7 +470,7 @@ impl Sim {
             }),
             gather,
             tdm,
-            mission: self.mission,
+            mission: (self.kind == Kind::Mission).then_some(mission_rule::State::EMPTY),
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
@@ -1391,7 +1386,7 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
-            self.sim.take_kind(options.kind);
+            self.sim.kind = options.kind;
             self.sim.profile_items = options
                 .players
                 .iter()
