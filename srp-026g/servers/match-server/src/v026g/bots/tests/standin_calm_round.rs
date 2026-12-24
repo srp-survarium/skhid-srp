@@ -3,6 +3,7 @@
 use mission::Span;
 use mission::map::Round as Order;
 
+use super::alert::Kind;
 use super::objective::{Mode, TeamMode};
 use super::plays::round::{Behind, Leg, Round, Stop};
 use super::side::Scope;
@@ -27,6 +28,11 @@ struct Seen {
 
 /// The two men, tick by tick.
 fn walked() -> [Vec<Seen>; 2] {
+    walked_as([Kind::ANY_MAN; 2])
+}
+
+/// The two of these kinds.
+fn walked_as(kinds: [Kind; 2]) -> [Vec<Seen>; 2] {
     let looks = vec![Vec3::new(20.0, 0.0, 22.0), Vec3::new(2.0, 0.0, 36.0)];
     let way = STOPS.map(|at| Leg::Stop(Stop { at, wait: Some(WAIT), looks: looks.clone() }));
     let round = |behind| Round { way: way.to_vec(), order: Order::OneWay, behind };
@@ -44,6 +50,7 @@ fn walked() -> [Vec<Seen>; 2] {
         body.calm.tell(true);
         bots.entered(place, true, 0);
         bots.tell_calm(place, 0, true);
+        bots.set_kind(place, kinds[place]);
         bots.give_duty(place, Some(Duty::Round(round(behind))));
     }
     let mut seen = [Vec::new(), Vec::new()];
@@ -114,4 +121,13 @@ fn two_calm_men_walk_slowly_turn_slowly_and_never_stop_or_set_off_together() {
         let together = other[1..].iter().any(|&(stops, goes)| [stops, goes].iter().any(|at| at.abs_diff(tick) < 2 && tick + 2 < seen[0].len()));
         assert!(!together, "both {what} at the tick {tick}");
     }
+}
+
+/// The first turns three times as slowly as any man, the second three times as fast.
+#[test]
+fn a_man_turns_as_slowly_as_his_kind_does() {
+    let kinds = [3.0, 1.0 / 3.0].map(|seconds| Kind::ANY_MAN.turning_in(Some(seconds)).expect("a turn"));
+    let fastest = walked_as(kinds)
+        .map(|seen| seen.windows(2).map(|two| kin::wrap(two[1].yaw - two[0].yaw).abs()).fold(0.0_f32, f32::max));
+    assert!(fastest[0] < fastest[1], "{fastest:?}");
 }

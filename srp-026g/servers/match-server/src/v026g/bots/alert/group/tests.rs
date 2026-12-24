@@ -249,9 +249,11 @@ fn a_camp_searches_once_for_a_man_who_falls_to_a_loud_shot_as_he_goes_to_look() 
 fn a_camp_learns_who_fell_though_the_man_who_saw_it_is_sure_of_the_enemy_since() {
     let mut camp = Camp::new();
     camp.group.step(seconds(0.0), GroupEvent::Fell { man: 1, to: Shot::Quiet }, &numbers());
+    let before_he_tells = camp.group.clone();
+    assert_eq!(before_he_tells.known(1), Some(Known::Present));
     camp.gets(2, 0.0, Event::Sign(sign(SignKind::MateFell(1), 0.0)));
     camp.gets(2, 1.0, Event::Enemy(place(7.0)));
-    assert_eq!(camp.group, group());
+    assert_eq!(camp.group, before_he_tells);
     camp.gets(2, 2.0, Event::Quiet);
     assert_eq!((camp.group.known(1), camp.group.was_alarmed()), (Some(Known::Dead), Alarm::Fighting));
 }

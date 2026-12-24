@@ -2,7 +2,7 @@
 
 use mission::Span;
 use mission::map::Round as Order;
-use mission::words::{Alarm, Alert};
+use mission::words::{Alarm, Alert, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
@@ -243,6 +243,15 @@ fn a_man_sees_as_far_as_his_kind_does() {
     assert_ne!(level_of(Kind::ANY_MAN), Alert::Calm);
     let short_sighted = Kind { ahead_m: Some(Metres::of(10.0)), ..Kind::ANY_MAN };
     assert_eq!(level_of(short_sighted), Alert::Calm);
+}
+
+#[test]
+fn a_man_of_a_higher_bracket_fights_better_than_his_mate() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(GUARD, Kind::ANY_MAN.fighting_in(Bracket::High, false));
+    game.bots.set_kind(MATE, Kind::ANY_MAN.fighting_in(Bracket::Low, false));
+    let skill = |man: Place| game.bots.bots[man].as_ref().expect("a bot").skill;
+    assert!(skill(GUARD) > skill(MATE), "{} and {}", skill(GUARD), skill(MATE));
 }
 
 #[test]

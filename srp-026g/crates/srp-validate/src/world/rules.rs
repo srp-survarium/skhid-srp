@@ -1892,7 +1892,8 @@ mod tests {
         let tables = |points: usize, characters: usize, traps: usize| {
             let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);
             let all_traps = [Default::default(); 6];
-            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters], &all_traps[..traps]).unwrap()
+            let points = &all_points[..points];
+            mission_rule::Tables::of(Default::default(), points, &all_characters[..characters], &all_traps[..traps]).unwrap()
         };
         let a_body = Reason::MissionLife { place: 7 };
         let short_tables = [
@@ -1921,9 +1922,21 @@ mod tests {
         }
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
-        let world = [&[0; 10][..], &length, &whole, &[0; 4]].concat();
+        let world = [&[0; 12][..], &length, &whole, &[0; 2]].concat();
         let frame = crate::world::frame(&world, 2).unwrap();
         assert_eq!(crate::world::desk(&frame, &mission), Ok(()));
+
+        // Whoever is in the match: a player needs no life of the rule's, a body one, and the next life of the one
+        // at place 8 is still coming.
+        let of_two_bodies = tables(301, 10, 6).of_bodies([7, 8].map(place).into_iter().collect());
+        let mission = of(mode::MISSION, Kind::Mission(&of_two_bodies));
+        let bodies_of = |mask: u32| {
+            let blocks = [1, 0, 0, 0].repeat(mask.count_ones() as usize);
+            let world = [&mask.to_le_bytes()[..], &blocks, &[0; 8], &length, &whole, &[0; 2]].concat();
+            crate::world::bodies(&crate::world::frame(&world, 20).unwrap(), &mission).map_err(|refusal| refusal.reason)
+        };
+        assert_eq!([0, 1 << 7, 1 << 7 | 1 << 9].map(bodies_of), [Ok(()); 3]);
+        assert_eq!(bodies_of(1 << 7 | 1 << 8), Err(Reason::MissionBody { place: 8 }));
 
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
         let mut newer = rule.encode();

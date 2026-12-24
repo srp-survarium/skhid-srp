@@ -1,13 +1,13 @@
-//! The match's tables: where lives begin and as whom, which a [`Life`] names rows of, and the
-//! mission's own traps, which a [`TrapRow`] does. A mission match's options carry them, so every game
-//! has the same ones for the whole of the match.
+//! The match's tables: which places are bodies, where lives begin and as whom, which a [`Life`] names
+//! rows of, and the mission's own traps, which a [`TrapRow`] does. A mission match's options carry
+//! them, so every game has the same ones for the whole of the match.
 //!
 //! They travel in srp's block of the options as a run of its entries, each a tag, a length byte and
 //! that many bytes:
 //!
 //! | tag | bytes | how often |
 //! |---|---|---|
-//! | [`TAG`] | 1: the match is a mission | once |
+//! | [`TAG`] | the places that are bodies (3 bytes, little-endian), a bit each, the first place's the lowest | once, in every mission |
 //! | 15 | 1 to 36 points of 7 bytes: x, y and z (2 each, signed, little-endian, in steps of 2 cm), the heading (1, in 256 steps a turn) | as often as the table is long, each full but the last |
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
@@ -18,11 +18,11 @@
 use core::f32::consts::TAU;
 
 use crate::command::{CharacterRow, Life, PointRow, TRAPS, TrapRow};
+use crate::places::Places;
 use crate::sides::{Side, Sides};
 
 /// The tag of a mission's first entry in srp's block of the match options.
 pub const TAG: u8 = 14;
-const MARK: [u8; 3] = [TAG, 1, 1];
 const POINTS: u8 = 15;
 /// The bytes of one character have no number of their own form: a character whose bytes mean something
 /// else gets another tag, or a recording of a match with these would be read wrongly.
@@ -184,10 +184,11 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
     }
 }
 
-/// The points and the characters of a match, one of each at least, and its mission's traps, each at
-/// one of the points.
+/// The bodies of a match, its points and characters, one of each at least, and its mission's traps,
+/// each at one of the points.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tables {
+    bodies: Places,
     points: Rows<Point, { PointRow::COUNT }>,
     characters: Rows<Character, { CharacterRow::COUNT }>,
     traps: Rows<Trap, { TRAPS as usize }>,
@@ -196,17 +197,23 @@ pub struct Tables {
 impl Tables {
     fn none() -> Tables {
         Tables {
+            bodies: Places::default(),
             points: Rows::none(),
             characters: Rows::none(),
             traps: Rows::none(),
         }
     }
 
-    /// Tables of these rows, numbered from 0 as they stand. None if there are no points or no
-    /// characters, more of either than a [`Life`] can name, more traps than [`TRAPS`], or one at a
-    /// point that is not there.
-    pub fn of(points: &[Point], characters: &[Character], traps: &[Trap]) -> Option<Tables> {
-        let mut tables = Tables::none();
+    /// Tables of these bodies and rows, the rows numbered from 0 as they stand. None if there are no
+    /// points or no characters, more of either than a [`Life`] can name, more traps than [`TRAPS`], or
+    /// one at a point that is not there.
+    pub fn of(
+        bodies: Places,
+        points: &[Point],
+        characters: &[Character],
+        traps: &[Trap],
+    ) -> Option<Tables> {
+        let mut tables = Tables::none().of_bodies(bodies);
         for &point in points {
             tables.points.add(point)?;
         }
@@ -218,6 +225,16 @@ impl Tables {
             tables.traps.add(trap)?;
         }
         (!points.is_empty() && !characters.is_empty()).then_some(tables)
+    }
+
+    /// The same rows in a match with these bodies.
+    pub fn of_bodies(self, bodies: Places) -> Tables {
+        Tables { bodies, ..self }
+    }
+
+    /// The places whose lives the match server gives out. Whoever is at any other is a player.
+    pub fn bodies(&self) -> Places {
+        self.bodies
     }
 
     /// What `life` names; none if a row of it is not there.
@@ -239,7 +256,8 @@ impl Tables {
 
     /// Hands the bytes of the tables' run to `out`, piece by piece.
     pub fn write(&self, mut out: impl FnMut(&[u8])) {
-        out(&MARK);
+        out(&[TAG, Places::BYTES as u8]);
+        out(&self.bodies.encode());
         for points in self.points.all().chunks(POINTS_AN_ENTRY) {
             out(&[POINTS, (points.len() * POINT_BYTES) as u8]);
             points.iter().for_each(|point| out(&point.encode()));
@@ -259,31 +277,32 @@ impl Tables {
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let rest = walk(
+        let (bodies, rest) = walk(
             block,
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
             |trap| tables.traps.add(trap),
         )?;
-        Some((tables, rest))
+        Some((tables.of_bodies(bodies), rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()))
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, rest)| rest)
     }
 }
 
-/// Hands on the rows of the run that `block` begins with, and gives what follows it. None if it
-/// begins with no run, or as soon as a row is not taken.
+/// Hands on the rows of the run that `block` begins with, and gives its bodies and what follows it.
+/// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
     mut point: impl FnMut(Point) -> Option<()>,
     mut character: impl FnMut(Character) -> Option<()>,
     mut trap: impl FnMut(Trap) -> Option<()>,
-) -> Option<&[u8]> {
-    let mut rest = block.strip_prefix(&MARK)?;
+) -> Option<(Places, &[u8])> {
+    let (bodies, mut rest) = entry(block, TAG)?;
+    let bodies = Places::decode(bodies.try_into().ok()?)?;
     let mut count = 0;
     while let Some((bytes, after)) = entry(rest, POINTS) {
         let (points, half) = bytes.as_chunks::<POINT_BYTES>();
@@ -307,7 +326,7 @@ fn walk(
         return None;
     }
     if rest.first() != Some(&MISSIONS_TRAPS) {
-        return Some(rest);
+        return Some((bodies, rest));
     }
     let (bytes, rest) = entry(rest, MISSIONS_TRAPS)?;
     let (traps, half) = bytes.as_chunks::<TRAP_BYTES>();
@@ -321,7 +340,7 @@ fn walk(
         }
         trap(one)?;
     }
-    Some(rest)
+    Some((bodies, rest))
 }
 
 /// The bytes of the entry of this tag that `block` begins with, and what follows it.
@@ -335,6 +354,8 @@ fn entry(block: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
 
 #[cfg(test)]
 mod tests {
+    use weapon_pickup::Place;
+
     use super::*;
 
     fn point(x: f32, yaw: f32) -> Point {
@@ -355,6 +376,10 @@ mod tests {
         }
     }
 
+    fn bodies() -> Places {
+        [1, 9, 19].into_iter().filter_map(Place::new).collect()
+    }
+
     fn tables(points: usize, characters: usize, traps: usize) -> Option<Tables> {
         let last_point = points.saturating_sub(1);
         let points: Vec<Point> = (0..points).map(|n| point(n as f32 / 2.0, 0.0)).collect();
@@ -364,7 +389,7 @@ mod tests {
         let traps: Vec<Trap> = (0..traps)
             .map(|n| trap(last_point - n.min(last_point), &[n as u8 % 8, 3]))
             .collect();
-        Tables::of(&points, &characters, &traps)
+        Tables::of(bodies(), &points, &characters, &traps)
     }
 
     fn run(tables: &Tables) -> Vec<u8> {
@@ -377,7 +402,7 @@ mod tests {
     fn a_life_has_the_rows_it_names_or_none() {
         let points = [point(1.0, 0.0), point(31.5, 1.0)];
         let characters = [character(0, 7), character(1, 0), character(2, 3)];
-        let tables = Tables::of(&points, &characters, &[]).unwrap();
+        let tables = Tables::of(bodies(), &points, &characters, &[]).unwrap();
         let rows = |point: u16, character: u8| {
             let point = PointRow::new(point).unwrap();
             let character = CharacterRow::new(character).unwrap();
@@ -434,13 +459,13 @@ mod tests {
             assert_eq!(tables(points, characters, traps), None);
         }
         let too_many = vec![point(0.0, 0.0); 1025];
-        assert_eq!(Tables::of(&too_many, &[character(0, 0)], &[]), None);
+        assert_eq!(Tables::of(bodies(), &too_many, &[character(0, 0)], &[]), None);
     }
 
     #[test]
     fn a_trap_has_its_point_and_its_sides_or_there_is_no_table() {
         let points = [point(1.0, 0.0), point(31.5, 1.0)];
-        let of = |traps: &[Trap]| Tables::of(&points, &[character(0, 0)], traps);
+        let of = |traps: &[Trap]| Tables::of(bodies(), &points, &[character(0, 0)], traps);
         let tables = of(&[trap(1, &[]), trap(0, &[0, 7])]).unwrap();
         let row = |n: u8| tables.trap(TrapRow::new(n).unwrap());
         assert_eq!(row(0), Some((points[1], Sides::default())));
@@ -459,20 +484,21 @@ mod tests {
         let mut points = vec![point(0.0, 0.0); 36];
         points.push(Point::at([1.0, -0.02, 300.0], -TAU / 4.0).unwrap());
         let tables = Tables::of(
+            bodies(),
             &points,
             &[character(0, 0), character(2, 5)],
             &[trap(36, &[0, 5]), trap(1, &[])],
         )
         .unwrap();
         let run = run(&tables);
-        assert_eq!(run[..5], [14, 1, 1, 15, 252]);
+        assert_eq!(run[..7], [14, 3, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
             &[16, 2, 0, 0x16],
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
         ];
-        assert_eq!(run[5 + 252..], after_the_full_entry.concat());
+        assert_eq!(run[7 + 252..], after_the_full_entry.concat());
     }
 
     #[test]
@@ -505,35 +531,39 @@ mod tests {
 
     #[test]
     fn what_no_tables_write_is_no_run() {
-        let mark = || vec![14, 1, 1];
+        let bodies = || vec![14, 3, 2, 0, 0];
         let points = |count: usize| [vec![15, (count * 7) as u8], vec![0; count * 7]].concat();
         let characters = |rows: &[u8]| [&[16, rows.len() as u8], rows].concat();
         let traps = |rows: &[u8]| [&[17, rows.len() as u8], rows].concat();
         for (why, entries) in [
-            ("no mark", vec![points(1), characters(&[0])]),
+            ("no bodies", vec![points(1), characters(&[0])]),
             (
-                "another mark",
-                vec![vec![14, 1, 2], points(1), characters(&[0])],
+                "a body at place 20",
+                vec![vec![14, 3, 0, 0, 0x10], points(1), characters(&[0])],
             ),
-            ("the mark alone", vec![mark()]),
-            ("no points", vec![mark(), characters(&[0])]),
-            ("no characters", vec![mark(), points(1)]),
+            (
+                "bodies that are cut",
+                vec![vec![14, 2, 2, 0], points(1), characters(&[0])],
+            ),
+            ("the bodies alone", vec![bodies()]),
+            ("no points", vec![bodies(), characters(&[0])]),
+            ("no characters", vec![bodies(), points(1)]),
             (
                 "an entry of no point",
-                vec![mark(), points(36), points(0), characters(&[0])],
+                vec![bodies(), points(36), points(0), characters(&[0])],
             ),
             (
                 "an entry after one that is not full",
-                vec![mark(), points(35), points(1), characters(&[0])],
+                vec![bodies(), points(35), points(1), characters(&[0])],
             ),
             (
                 "half a point",
-                vec![mark(), vec![15, 10], vec![0; 10], characters(&[0])],
+                vec![bodies(), vec![15, 10], vec![0; 10], characters(&[0])],
             ),
             (
                 "a point too many",
                 [
-                    vec![mark()],
+                    vec![bodies()],
                     vec![points(36); 28],
                     vec![points(17), characters(&[0])],
                 ]
@@ -541,43 +571,43 @@ mod tests {
             ),
             (
                 "an entry of no character",
-                vec![mark(), points(1), characters(&[])],
+                vec![bodies(), points(1), characters(&[])],
             ),
             (
                 "a character too many",
-                vec![mark(), points(1), characters(&[0; 65])],
+                vec![bodies(), points(1), characters(&[0; 65])],
             ),
             (
                 "a kit that no place has",
-                vec![mark(), points(1), characters(&[0, 3])],
+                vec![bodies(), points(1), characters(&[0, 3])],
             ),
             (
                 "a kit that no place has, of side 7",
-                vec![mark(), points(1), characters(&[0x1F])],
+                vec![bodies(), points(1), characters(&[0x1F])],
             ),
             (
                 "a side that no mission has",
-                vec![mark(), points(1), characters(&[0, 0x20])],
+                vec![bodies(), points(1), characters(&[0, 0x20])],
             ),
             (
                 "an entry of no trap",
-                vec![mark(), points(1), characters(&[0]), traps(&[])],
+                vec![bodies(), points(1), characters(&[0]), traps(&[])],
             ),
             (
                 "half a trap",
-                vec![mark(), points(1), characters(&[0]), traps(&[0; 4])],
+                vec![bodies(), points(1), characters(&[0]), traps(&[0; 4])],
             ),
             (
                 "a trap too many",
-                vec![mark(), points(1), characters(&[0]), traps(&[0; 75])],
+                vec![bodies(), points(1), characters(&[0]), traps(&[0; 75])],
             ),
             (
                 "a trap at a point that is not there",
-                vec![mark(), points(2), characters(&[0]), traps(&[2, 0, 0])],
+                vec![bodies(), points(2), characters(&[0]), traps(&[2, 0, 0])],
             ),
             (
                 "an entry that is cut",
-                vec![mark(), points(1), vec![16, 2, 0]],
+                vec![bodies(), points(1), vec![16, 2, 0]],
             ),
         ] {
             let block = entries.concat();

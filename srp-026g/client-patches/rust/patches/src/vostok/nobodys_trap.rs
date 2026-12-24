@@ -31,7 +31,7 @@ pub fn stepped_on(ctx: &Context<'_>) -> bool {
     }
 }
 
-/// A player who has stepped on a trap of nobody's.
+/// A player who meets a trap of nobody's.
 pub struct Step {
     pub(super) trap: raw::BoobyTrapCore,
     /// The player's place.
@@ -39,17 +39,34 @@ pub struct Step {
 }
 
 impl Step {
-    /// At `trap.victim_side`; none for a trap with an owner.
+    /// At `artefact.trap_contact`, where every sensor's new contacts pass before the sensor is asked
+    /// who is nearest; none for another sensor's, for a trap with an owner and for what is no player.
     pub fn at(ctx: &Context<'_>) -> Option<Step> {
-        use raw::site::trap_victim_side as site;
-        // SAFETY: on_enter's live sensor, its trap and set; the live player it met.
+        use raw::site::artefact_trap_contact as site;
+        // SAFETY: query_overlapping_objects keeps its sensor and this contact alive until its loop is
+        // over; a trap's sensor is a part of its trap; the owner's cast is the one the trap measures
+        // distance by.
         unsafe {
-            let trap = site::sensor(ctx)?.trap();
+            let sensor = site::sensor(ctx)?;
+            if *sensor.vtable() != raw::image::TRAP_SENSOR_VTABLE {
+                return None;
+            }
+            let trap = sensor.trap();
             if !nobodys(trap.set()?) {
                 return None;
             }
-            Some(Step { trap, victim: Place::new(read(site::victim(ctx)?.place())) })
+            let owner = site::contact(ctx)?.holder()?.object()?.owner()?;
+            let player = raw::engine_collision_owner(Some(owner))?;
+            Some(Step { trap, victim: Place::new(read(player.place())) })
         }
+    }
+}
+
+/// At `trap.victim_side`: whether the trap that a player has stepped on is nobody's.
+pub fn nobodys_step(ctx: &Context<'_>) -> bool {
+    // SAFETY: on_enter's live sensor, its trap and set.
+    unsafe {
+        raw::site::trap_victim_side::sensor(ctx).and_then(|sensor| sensor.trap().set()).is_some_and(|set| nobodys(set))
     }
 }
 

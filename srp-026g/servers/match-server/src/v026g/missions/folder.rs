@@ -7,26 +7,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
-use mission::{Humans, Mission, Name, Unloadable};
-use mission_rule::Tables;
+use mission::{ForMatch, Humans, Mission, Name, Unloadable};
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
 use super::bots;
 use super::tables::{self, Unfit};
+use super::unmet::{Unmet, first_unmet, without_effect};
 
 /// The missions that can be played, by their maps. The default: none.
 #[derive(Clone, Debug, Default)]
 pub struct Missions {
-    by_map: BTreeMap<MapId, OnMap>,
-}
-
-/// The mission of a map.
-#[derive(Clone, Debug)]
-pub struct OnMap {
-    pub mission: Arc<Mission>,
-    /// Of each of its matches.
-    pub tables: Arc<Tables>,
+    by_map: BTreeMap<MapId, Arc<Mission>>,
 }
 
 /// Why a server does not start with a folder of missions.
@@ -49,12 +41,20 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
+    /// It asks for something that no match of this server has.
+    Unmet { mission: Name, what: Unmet },
     /// It has more people than a match has bodies beside its players.
     Crowded { mission: Name, seats: Seats },
     /// The server's bots cannot go by the times of a level that it offers.
     Level {
         mission: Name,
         level: Name,
+        why: String,
+    },
+    /// The server's bots cannot go by a number of a kind of people that it has.
+    Profile {
+        mission: Name,
+        profile: Name,
         why: String,
     },
     /// A room chooses a map and gets its mission: nobody could choose between two on one.
@@ -84,7 +84,7 @@ impl Missions {
         let missions = Missions::read(Path::new(&folder))?;
         for map in maps::missions() {
             match missions.by_map.get(&map.id) {
-                Some(OnMap { mission, .. }) => {
+                Some(mission) => {
                     log::info!("Map {}: the mission '{}'", map.id, mission.head.name)
                 }
                 None => log::warn!(
@@ -109,7 +109,16 @@ impl Missions {
                 continue;
             }
             let text = fs::read_to_string(&path).map_err(unreadable(&path))?;
-            missions.push(Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?);
+            let mission = Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?;
+            let name = &mission.head.name;
+            if let Some(what) = first_unmet(&mission) {
+                let mission = name.clone();
+                return Err(Refused::Unmet { mission, what });
+            }
+            for what in without_effect(&mission) {
+                log::warn!("The mission '{name}': nobody on this server goes by {what} yet");
+            }
+            missions.push(mission);
         }
         Missions::on(missions, maps::missions())
     }
@@ -119,7 +128,7 @@ impl Missions {
         maps: impl Iterator<Item = &'static MapMode>,
     ) -> Result<Missions, Refused> {
         let maps: BTreeMap<&str, MapId> = maps.map(|map| (map.project, map.id)).collect();
-        let mut by_map: BTreeMap<MapId, OnMap> = BTreeMap::new();
+        let mut by_map: BTreeMap<MapId, Arc<Mission>> = BTreeMap::new();
         for mission in missions {
             let name = mission.head.name.clone();
             let Some(&map) = maps.get(mission.map.project.as_str()) else {
@@ -128,9 +137,9 @@ impl Missions {
                     project: mission.map.project,
                 });
             };
-            let on_map = OnMap::of(mission)?;
-            if let Some(before) = by_map.insert(map, on_map) {
-                let missions = [before.mission.head.name.clone(), name];
+            check(&mission)?;
+            if let Some(before) = by_map.insert(map, Arc::new(mission)) {
+                let missions = [before.head.name.clone(), name];
                 return Err(Refused::OneMap { map, missions });
             }
         }
@@ -140,61 +149,59 @@ impl Missions {
     /// This mission alone, on this map, which its project need not be: for the tests of what a match does with it.
     #[cfg(test)]
     pub(crate) fn one(map: MapId, mission: Mission) -> Missions {
-        let on_map = OnMap::of(mission).expect("a mission that a server takes");
+        check(&mission).expect("a mission that a server takes");
         Missions {
-            by_map: [(map, on_map)].into(),
+            by_map: [(map, Arc::new(mission))].into(),
         }
     }
 
     /// Each mission with its map.
     pub fn by_map(&self) -> impl Iterator<Item = (MapId, &Arc<Mission>)> {
-        let by_map = self.by_map.iter();
-        by_map.map(|(&map, on_map)| (map, &on_map.mission))
+        self.by_map.iter().map(|(&map, mission)| (map, mission))
     }
 
-    pub fn on_map(&self, map: MapId) -> Option<&OnMap> {
+    pub fn on_map(&self, map: MapId) -> Option<&Arc<Mission>> {
         self.by_map.get(&map)
     }
 }
 
-impl OnMap {
-    fn of(mission: Mission) -> Result<OnMap, Refused> {
-        let name = || mission.head.name.clone();
-        if let Some(seats) = too_few_seats(&mission) {
-            return Err(Refused::Crowded {
-                mission: name(),
-                seats,
-            });
-        }
-        let tables = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
+/// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
+fn check(mission: &Mission) -> Result<(), Refused> {
+    let name = || mission.head.name.clone();
+    if let Some(seats) = too_few_seats(mission) {
+        return Err(Refused::Crowded {
             mission: name(),
+            seats,
+        });
+    }
+    for level in &mission.head.difficulties {
+        let times = &mission.shared.difficulties[level];
+        bots::can_go_by(times).map_err(|why| Refused::Level {
+            mission: name(),
+            level: level.clone(),
             why,
         })?;
-        for level in &mission.head.difficulties {
-            let times = &mission.shared.difficulties[level];
-            bots::can_go_by(times).map_err(|why| Refused::Level {
-                mission: name(),
-                level: level.clone(),
-                why,
-            })?;
-        }
-        Ok(OnMap {
-            tables: Arc::new(tables),
-            mission: Arc::new(mission),
-        })
     }
+    for (profile, says) in &mission.shared.profiles {
+        bots::senses_of(says).map_err(|why| Refused::Profile {
+            mission: name(),
+            profile: profile.clone(),
+            why,
+        })?;
+    }
+    // Its traps and their points are those of every match of it, so the first options of its first one show whether a
+    // match can have its tables. A mission without a level makes no match.
+    let Some((_, _, first)) = matches_of(mission).next() else {
+        return Ok(());
+    };
+    let tables = tables::tables_of(&first.draw(&mut |_| 0));
+    tables.map(|_| ()).map_err(|why| Refused::Unfit { mission: name(), why })
 }
 
 /// The first match that the mission offers, by its levels and the number of its players, whose people are more than its
 /// bodies.
 fn too_few_seats(mission: &Mission) -> Option<Seats> {
-    let Humans { least, most } = mission.head.humans;
-    let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
-    let levels = mission.head.difficulties.iter();
-    let mut matches = levels.flat_map(|level| players.clone().map(move |players| (level, players)));
-    matches.find_map(|(level, players)| {
-        let of_match = mission.clone().for_match(level, players);
-        let of_match = of_match.expect("a level that the mission offers");
+    matches_of(mission).find_map(|(level, players, of_match)| {
         let men = of_match.cast.men();
         let seats = Seats {
             level: level.clone(),
@@ -203,6 +210,18 @@ fn too_few_seats(mission: &Mission) -> Option<Seats> {
             in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
         };
         (seats.people > seats.bodies()).then_some(seats)
+    })
+}
+
+/// Every match that the mission offers, with its level and the number of its players.
+pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
+    let Humans { least, most } = mission.head.humans;
+    let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
+    let levels = mission.head.difficulties.iter();
+    let matches = levels.flat_map(move |level| players.clone().map(move |players| (level, players)));
+    matches.map(move |(level, players)| {
+        let of_match = mission.clone().for_match(level, players);
+        (level, players, of_match.expect("a level that the mission offers"))
     })
 }
 
@@ -226,6 +245,7 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
             Refused::Crowded { mission, seats } => write!(
                 f,
                 "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
@@ -240,6 +260,11 @@ impl fmt::Display for Refused {
                 level,
                 why,
             } => write!(f, "the mission '{mission}' at its level '{level}': {why}"),
+            Refused::Profile {
+                mission,
+                profile,
+                why,
+            } => write!(f, "the mission '{mission}' has the profile '{profile}': {why}"),
             Refused::OneMap {
                 map,
                 missions: [first, second],
@@ -259,7 +284,7 @@ mod tests {
     use super::*;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = mission_content::kept_mission();
+        let mut mission = mission::kept_mission();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
         mission
@@ -321,6 +346,22 @@ mod tests {
         let told = refused(vec![yard]);
         assert!(told.starts_with(&format!("the mission 'yard' at its level '{level}': ")), "{told}");
         assert!(told.contains("search_s"), "{told}");
+    }
+
+    #[test]
+    fn a_mission_with_a_profile_that_no_man_can_go_by_is_refused() {
+        let [here, _] = two_maps();
+        let told = |change: fn(&mut mission::shared::Profile)| {
+            let mut yard = mission("yard", here.project);
+            let profile = yard.shared.profiles.values_mut().next().expect("a profile");
+            change(profile);
+            refused(vec![yard])
+        };
+        let first = mission("yard", here.project).shared.profiles.into_keys().next();
+        let says = |what: &str| format!("the mission 'yard' has the profile '{}': {what}", first.clone().expect("a profile"));
+        assert_eq!(told(|his| his.notice = Some(0.0)), says("notice: 0 is not above nothing"));
+        assert_eq!(told(|his| his.calm.turn = Some(0.0)), says("a calm turn: 0 is not above nothing"));
+        assert_eq!(told(|his| his.sight = Some(mission::Metres(-1.0))), says("how far he sees: -1 m is below nothing"));
     }
 
     /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.

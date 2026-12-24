@@ -3289,3 +3289,7 @@ va	status	ref_021d	name
 0x003046f0	observed	0x001e9cc8	survarium::booby_trap_core::load
 0x00304e80	observed	0x001ea06a	survarium::booby_trap_core::insert
 0x003056d0	observed		survarium::booby_trap_core::explode
+0x002cee50	observed		survarium::weapon_user_animations_container_cook::delete_resource
+0x002ceef0	observed		survarium::weapon_user_animations_container_cook::translate_query
+0x002ceff0	observed		survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]
+0x002cf370	observed		survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]

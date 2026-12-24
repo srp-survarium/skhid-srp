@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
-use mission::words::Alert;
+use mission::words::{Alert, Bracket};
 
-use super::super::tuning::{EyesTuning, Metres, Positive};
+use super::super::signals::ManSkill;
+use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
 
 /// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,19 +17,45 @@ pub(crate) struct Kind {
     pub(crate) notice: Positive,
     /// His group is on guard from the beginning.
     pub(crate) starts_wary: bool,
+    /// How well he fights; none: as the bots of his side.
+    pub(crate) skill: Option<ManSkill>,
+    /// How long a turn takes him while he is calm, seconds; none: as any man.
+    pub(crate) calm_turn_s: Option<Positive>,
 }
 
 impl Kind {
     /// One of whom nothing is said.
-    pub(crate) const ANY_MAN: Self = Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false };
+    pub(crate) const ANY_MAN: Self =
+        Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
 
-    /// As a mission's author says it, within the bounds that its checker holds. None: as for any man.
-    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Self {
-        Self {
-            ahead_m: sight_m.map(|metres| Metres::of(metres as f32)),
-            notice: notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
+    /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
+    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Result<Self, String> {
+        let ahead_m = sight_m.map(|metres| Metres::try_from(metres as f32)).transpose();
+        let notice = notice.map(|factor| Positive::try_from(factor as f32)).transpose();
+        Ok(Self {
+            ahead_m: ahead_m.map_err(|why| format!("how far he sees: {why}"))?,
+            notice: notice.map_err(|why| format!("notice: {why}"))?.unwrap_or(Self::ANY_MAN.notice),
             starts_wary,
-        }
+            ..Self::ANY_MAN
+        })
+    }
+
+    /// He fights in `bracket`; `dialled`: the mission's dial moves him inside it.
+    pub(crate) fn fighting_in(mut self, bracket: Bracket, dialled: bool) -> Self {
+        let bracket = match bracket {
+            Bracket::Low => SkillBracket::Low,
+            Bracket::Mid => SkillBracket::Mid,
+            Bracket::High => SkillBracket::High,
+        };
+        self.skill = Some(ManSkill { bracket, dialled });
+        self
+    }
+
+    /// A turn takes him `seconds` while he is calm; an error as for [`Self::said`].
+    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Result<Self, String> {
+        let turn = seconds.map(|seconds| Positive::try_from(seconds as f32)).transpose();
+        self.calm_turn_s = turn.map_err(|why| format!("a calm turn: {why}"))?;
+        Ok(self)
     }
 }
 
@@ -97,7 +124,8 @@ impl Eyes {
             Act::KeepsStill => tuning.keeps_still.get(),
         };
         let in_the_open = tuning.sure_near_s.get() + tuning.sure_far_s.get() * far.clamp(0.0, 1.0);
-        Duration::from_secs_f32(in_the_open * stance * act * self.slowness)
+        // Factors of a mission's author can make it longer than any time.
+        Duration::try_from_secs_f32(in_the_open * stance * act * self.slowness).unwrap_or(Duration::MAX)
     }
 }
 
@@ -157,6 +185,13 @@ mod tests {
             let eyes = eyes(level, &kind, Positive::of(notice));
             assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
         }
+    }
+
+    #[test]
+    fn a_factor_beyond_all_times_makes_a_man_who_is_never_sure() {
+        let blind = Kind { notice: Positive::of(1e30), ..Kind::ANY_MAN };
+        let walks = figure(Stance::Upright, Act::Walks);
+        assert_eq!(eyes(Alert::Calm, &blind, NORMAL).sure_after(1.0, walks, &EyesTuning::default()), Duration::MAX);
     }
 
     #[test]

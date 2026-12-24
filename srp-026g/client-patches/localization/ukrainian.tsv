@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Чорний Ринок
 st_srp_hud_blackout_intro	Блекаут: несіть батареї до пристрою своєї команди. Інтерфейс і маркери влучань приховані для занурення. Утримуйте Tab: боєзапас, здоров’я, чат; після смерті — вибір комплекту.
 st_srp_hud_blackout_start	Блекаут\nНесіть батареї до пристрою своєї команди.\nІнтерфейс і маркери влучань приховані. Утримуйте Tab, щоб побачити боєзапас і здоров’я.
 st_srp_hud_border_faction	Поселення "Край"
-st_srp_hud_brief_pay	Плата
+st_srp_hud_brief_pay	Нагорода
 st_srp_hud_brief_pay_value	%1$s срібла в кінці
 st_srp_hud_brief_time	Час
 st_srp_hud_brief_time_value	до %1$s хв

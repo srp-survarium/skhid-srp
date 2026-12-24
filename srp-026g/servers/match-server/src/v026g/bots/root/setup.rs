@@ -390,6 +390,10 @@ impl Bots {
     pub(crate) fn set_kind(&mut self, place: Place, kind: Kind) {
         if let Some(bot) = &mut self.bots[place] {
             bot.features.alert.is_of(kind);
+            if kind.skill.is_some() {
+                let slot = self.sides.slot_of(bot.scope());
+                bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
+            }
         }
     }
 

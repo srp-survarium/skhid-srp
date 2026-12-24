@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Patch 606 (calm_walk): how a calm man of a mission stands and walks (docs/notes/client_patch.md).
+
+    python check_calm_walk_026g.py <original survarium.exe>
+
+Requires Python `unicorn`. The game's own makers of a standing man's and of a walking man's clips
+(0x335A50, 0x335F10) run in the original and in the build up to the node of the picked clip
+(0x394BB0), over a made-up man: his gun with its clips, his tree of clips. The calm list is the one
+that the mission's world loaded, and the rule says who is calm, both by the build's own code. Played
+for the game are how many pieces a clip has and their making, and his speed. Compared is the whole
+request, and who holds the clips.
+
+1. The original's request has a man who is not calm, whatever he plays; a calm one with his sights up,
+   firing, or going another way than ahead; and everyone in another match.
+2. A calm man who stands has the calm stand. After a walk in its first step he has the stop, which
+   plays as a walk does (the gait's time group, his body moved); late in the step the walk goes on to
+   the next one.
+3. A calm man who walks has the start after a stand, from its first step; near the start's end, and
+   after any walk of his weapon's, the walk.
+4. A clip that was picked and is not used has given its reference back.
+5. The man's tick (0x2DAAD3) asks for a new pick when a clip of a moment nears its end and when he is
+   told to be calm or no more; not for one who aims or crouches, and never between two ticks of the
+   world.
+"""
+import struct
+import sys
+from pathlib import Path
+
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_ESP,
+                               UC_X86_REG_XMM0)
+
+import check_calm_clips_026g as clips
+import check_hide_ui_026g as hide
+import check_mission_rule_026g as rule
+import patch_026g as base
+
+STANDS, WALKS = 0x335A50, 0x335F10       # (state, where the lexeme goes, the pieces' room, request, -); EAX the way
+COUNT_PIECES, MAKE_PIECES = 0x395070, 0x394E20
+NODE = 0x394BB0                          # EDI the filled request
+SPEED = 0x2DBB50                         # XMM0 the clips' rate, ret 10h
+TICK, TICKED, TICK_ANIMATIONS = 0x2DAAD3, 0x2DAAE0, 0x2D8EE0
+ASK_FOR_RESOURCES = 0xE5B60              # cdecl: other patches' effects at a player's first tick
+WEAPON_TABLE = 0xA04174
+
+MAN = 0x37000000
+PLAYER, INVENTORY, GUN, OWN, STATE, SELECTOR, REQUEST, TREE, CLIPS = (MAN + 0x10000 * at for at in range(9))
+CLIP_SIZE, REFERENCES, HOLDERS = 0x100, 0xDC, 1000   # a clip is a managed resource
+CALM = clips.LIST
+STAND, AHEAD, START, RIGHT, STOP = 0, 6, 12, 18, 48
+SLOTS = 54                               # of each block, and as many again with the sights up
+BLOCKS = {"eye": 0x108, "body": 0x598}
+FIRING, NOT_FIRING, IDLE = 5, 1, 3
+CROUCHED, ON_SITE, RUN = 1, 0, 2
+GAIT, NO_GROUP = 0, 0xFFFFFFFF           # the time groups
+ENDS, COMES = 0x102, 0x100               # the next weight events of a clip on its way out, and in
+SECONDS = {STAND: (13.3, 13.3), AHEAD: (0.63, 0.63), START: (2.05, 0.63), STOP: (0.63, 3.46)}
+CLIPS_TREE = 0xE034                      # the registry's tree of clips, an empty one its own first node
+# A request from its animated object's key on, and what of it the patch sets.
+REQUEST_SIZE, FIRST_PIECE, GROUP, MOVES = 0x64, 0x3C, 0x4C, 0x60
+
+LIVES = rule.rules_of(rule.read_run("lives.txt"))
+PLACE = 1                                # its body lives, and is calm from 2200 ms on
+IS_TENSE, IS_CALM = LIVES[2150], LIVES[2200]
+
+
+class Request:
+    """What reached the node."""
+
+    def __init__(self, first, second, piece, group, moves, rest):
+        self.pair, self.piece, self.group, self.moves, self.rest = (first, second), piece, group, moves, rest
+
+    def __eq__(self, other):
+        return vars(self) == vars(other)
+
+    def __repr__(self):
+        return f"{self.pair} from piece {self.piece}, group {self.group:#x}, moves {self.moves}"
+
+
+class Game(clips.World):
+    """A match with the options' `entries`, its world made, and in it a man with a gun."""
+
+    def __init__(self, exe, *entries, world=b""):
+        super().__init__(exe, *entries)
+        self.emu.mem_map(MAN, 0x100000, UC_PROT_ALL)
+        for at, played in ((COUNT_PIECES, self._count_pieces), (MAKE_PIECES, self._make_pieces), (SPEED, self._speed),
+                           (TICK_ANIMATIONS, self._tick_animations), (ASK_FOR_RESOURCES, self._ask_for_resources)):
+            self.emu.hook_add(UC_HOOK_CODE, played, begin=at, end=at)
+        self._make_clips()
+        self._make_man()
+        self.word(clips.REGISTRY + CLIPS_TREE + 4, clips.REGISTRY + CLIPS_TREE)
+        self.makes(self.asks()[0])
+        if world:
+            self.load(world)
+
+    def _make_clips(self):
+        """The clips of his gun's set and of the calm list, each with a name."""
+        self.names = {}
+        for of, clip_set in (("own", OWN), ("calm", CALM)):
+            for view, block in BLOCKS.items():
+                for slot in range(2 * SLOTS):
+                    clip = CLIPS + CLIP_SIZE * len(self.names)
+                    self.names[clip] = f"{of}{' aimed' if slot >= SLOTS else ''} {slot % SLOTS} {view}"
+                    self.word(clip_set + block + 4 * slot, clip)
+
+    def _make_man(self):
+        animations, self.posture, weapon_state = (GUN + 0x2000 + 0x200 * at for at in range(3))
+        for at, value in ((PLAYER + 0x10C, INVENTORY), (PLAYER + 0x128, GUN), (GUN, WEAPON_TABLE), (GUN + 0x278, animations),
+                          (GUN + 0x330, weapon_state), (animations + 0x20, self.posture), (animations + 0x48, OWN),
+                          (weapon_state + 0x124, IDLE), (STATE + 0x18, SELECTOR), (STATE + 0x1C, PLAYER), (SELECTOR + 0x40, OWN)):
+            self.word(at, value)
+        self.emu.mem_write(PLAYER + 0x33C, b"\1")
+        self.emu.mem_write(PLAYER + 0x114, bytes([PLACE]))
+
+    # ---- played for the game
+
+    def _count_pieces(self, emu, *_):
+        emu.reg_write(UC_X86_REG_EAX, 2)
+        self.leave(emu, 0)
+
+    def _make_pieces(self, emu, *_):
+        """(the request, the picked pair)"""
+        request, pair = struct.unpack("<2I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP) + 4, 8))
+        first, second = self.read(pair), self.read(pair + 4)
+        for piece in range(2):
+            emu.mem_write(self.read(request + 0x1C) + 0x14 * piece, struct.pack("<3I2f", first, second, piece, 0, 0.5))
+        self.leave(emu, 8)
+
+    def _speed(self, emu, *_):
+        emu.reg_write(UC_X86_REG_XMM0, struct.unpack("<I", struct.pack("<f", 1.06))[0])
+        self.leave(emu, 16)
+
+    def _tick_animations(self, emu, *_):
+        self.leave(emu, 8)
+
+    def _ask_for_resources(self, emu, *_):
+        self.leave(emu, 0)
+
+    # ---- the man
+
+    def plays(self, *tree):
+        """His tree of clips: (the set, the slot, the piece it is in, its seconds left, its next weight event) each."""
+        self.word(PLAYER + 0xE850, TREE if tree else 0)
+        self.word(TREE + 0x10, TREE + 0x100)
+        self.word(TREE + 0x20, len(tree))
+        for at, (clip_set, slot, piece, left, event) in enumerate(tree):
+            animation, node = TREE + 0x100 + 0xB0 * at, TREE + 0x1000 + 0x100 * at
+            pieces, lengths = node + 0x80, SECONDS[slot]
+            for where, value in ((animation + 0x5C, piece), (animation + 0xA8, node), (node + 0x18, pieces),
+                                 (node + 0x30, PLAYER), (node + 0x40, NO_GROUP if slot == STAND else GAIT),
+                                 (node + 0x48, len(lengths))):
+                self.word(where, value)
+            self.emu.mem_write(animation + 0x64, struct.pack("<f", lengths[piece] - left))
+            self.emu.mem_write(animation + 0x94, struct.pack("<H", event))
+            clip = self.read(clip_set + BLOCKS["eye"] + 4 * slot)
+            for n, length in enumerate(lengths):
+                self.emu.mem_write(pieces + 0x14 * n, struct.pack("<3I2f", clip, 0, n, 0, length))
+
+    def picks(self, walks, way=AHEAD, aimed=False, fires=False):
+        """The request of his next clip; and the clips that it holds, by their names, with how often each."""
+        for clip in self.names:
+            self.word(clip + REFERENCES, HOLDERS)
+        room, pieces = REQUEST + 0x100, REQUEST + 0x1000
+        self.emu.mem_write(REQUEST, struct.pack("<3I4B", 0, FIRING if fires else NOT_FIRING, 0, aimed, 0, 0, 0))
+        self.emu.mem_write(room, struct.pack("<2I", pieces, 0x1000))
+        sp = hide.STACK + 0x9000
+        self.emu.mem_write(hide.STACK, bytes(0x9000))        # the request has gaps that nobody fills
+        self.emu.mem_write(sp, struct.pack("<6I", rule.respawn.RETURN, STATE, REQUEST + 0x200, room, REQUEST, REQUEST + 0x300))
+        after, _ = self.run(WALKS if walks else STANDS, (NODE,), sp, {**hide.GAME, UC_X86_REG_EAX: way})
+        assert self.stopped == NODE, hex(self.stopped or 0)
+        held = {name: count for clip, name in self.names.items() if (count := self.read(clip + REFERENCES) - HOLDERS)}
+        return self._request(after[UC_X86_REG_EDI]), held
+
+    def _request(self, at):
+        first, second = (self.names[clip] for clip in struct.unpack("<2I", self.emu.mem_read(self.read(at + 0x1C), 8)))
+        whole = bytearray(self.emu.mem_read(at, REQUEST_SIZE))
+        moves, whole[MOVES] = whole[MOVES], 0
+        fields = [self.read(at + field) for field in (FIRST_PIECE, GROUP)]
+        for field in (FIRST_PIECE, GROUP):
+            whole[field:field + 4] = bytes(4)
+        return Request(first, second, *fields, moves, bytes(whole))
+
+    def is_asked_again(self, walks, time=5000, crouched=False, aimed=False):
+        """Whether his tick asks for a new pick."""
+        self.word(self.posture + 0x20, CROUCHED if crouched else 0)
+        self.word(self.posture + 0x24, RUN if walks else ON_SITE)
+        self.emu.mem_write(GUN + 0x5E8, bytes([aimed]))
+        self.word(PLAYER + 0x324, time)
+        self.emu.mem_write(PLAYER + 0x33E, b"\0")
+        after, _ = self.run(TICK, (TICKED,), hide.STACK + 0x9000,
+                            {**hide.GAME, UC_X86_REG_EBX: PLAYER, UC_X86_REG_EDI: time, UC_X86_REG_EBP: rule.TICK_MS})
+        assert self.stopped == TICKED and after[UC_X86_REG_EBX] == PLAYER, hex(self.stopped or 0)
+        return self.emu.mem_read(PLAYER + 0x33E, 1) == b"\1"
+
+
+STANDS_CALMLY, WALKS_CALMLY, WALKS_LATE = (CALM, STAND, 0, 9.0, 0), (CALM, AHEAD, 0, 0.5, 0), (CALM, AHEAD, 0, 0.2, 0)
+SECOND_STEP = (CALM, AHEAD, 1, 0.5, 0)
+STARTS, HAS_STARTED = (CALM, START, 0, 1.5, 0), (CALM, START, 1, 0.35, 0)
+STOPS, HAS_STOPPED = (CALM, STOP, 1, 2.0, 0), (CALM, STOP, 1, 0.35, 0)
+STOOD, RAN = (OWN, STAND, 0, 5.0, 0), (OWN, AHEAD, 0, 0.3, 0)
+FADES_OUT, FADES_IN = (CALM, STAND, 0, 9.0, ENDS), (CALM, STAND, 0, 9.0, COMES)
+
+
+def the_originals(stock, tense, calm, other):
+    trees = {"nothing": (), "the calm walk": (WALKS_CALMLY,), "his run": (RAN,), "his stand": (STOOD,)}
+    for what, game in (("a man who is not calm", tense), ("another match", other)):
+        for plays, tree in trees.items():
+            for walks in (False, True):
+                game.plays(*tree)
+                assert game.picks(walks) == stock.picks(walks), (what, plays, walks, game.picks(walks), stock.picks(walks))
+    for more in ({"aimed": True}, {"fires": True}, {"way": RIGHT}):
+        for walks in (True,) if "way" in more else (False, True):
+            calm.plays(WALKS_CALMLY)
+            assert calm.picks(walks, **more) == stock.picks(walks, **more), (more, walks)
+    print("ok: a man who is not calm, a calm one who aims, fires or goes aside, and everyone in another match: the original's "
+          "request, its clips held as often")
+
+
+def the_calm_clips(stock, calm):
+    own_walk, own_stand = stock.picks(True)[0], stock.picks(False)[0]
+    assert (own_walk.piece, own_walk.group, own_walk.moves) == (1, GAIT, 1), own_walk
+    assert (own_stand.group, own_stand.moves) == (NO_GROUP, 0), own_stand
+    stands, walks = False, True
+    for what, does, tree, slot in (
+            ("he stood in his own way", stands, (STOOD,), STAND),
+            ("in the walk's first step", stands, (WALKS_CALMLY,), STOP),
+            ("late in the walk's first step", stands, (WALKS_LATE,), AHEAD),
+            ("in the walk's second step", stands, (SECOND_STEP,), AHEAD),
+            ("the stop goes on", stands, (STOPS,), STOP),
+            ("the stop is over", stands, (HAS_STOPPED,), STAND),
+            ("he had only begun to set off", stands, (STARTS,), STAND),
+            ("he stood", walks, (STANDS_CALMLY,), START),
+            ("he stood in his own way", walks, (STOOD,), START),
+            ("he sets off", walks, (STARTS,), START),
+            ("he has set off", walks, (HAS_STARTED,), AHEAD),
+            ("he ran", walks, (RAN,), AHEAD),
+            ("he was stopping", walks, (STOPS,), AHEAD),
+            ("the stand fades out as he sets off", walks, (FADES_OUT, STARTS), START),
+            ("the stand's own fade is not over as he sets off", walks, (FADES_IN, STARTS), START)):
+        calm.plays(*tree)
+        request, held = calm.picks(does)
+        pair, own = (f"calm {slot} eye", f"calm {slot} body"), own_walk if does else own_stand
+        as_a_walk = does or slot != STAND
+        want = Request(*pair, 0 if slot == START else own.piece, GAIT if as_a_walk else NO_GROUP, int(as_a_walk), own.rest)
+        assert request == want, (what, request, want)
+        assert held == dict.fromkeys(pair, 1), (what, held)
+    print("ok: a calm man stands, sets off from the first step, walks, and stops with the walk's first step, his body "
+          "moved until he stands; each picked clip is held once, the game's own pick by nobody")
+
+
+def the_tick(tense, calm, other):
+    stands, walks = False, True
+    for what, game, does, tree, more, asked in (
+            ("his own stand", calm, stands, (STOOD,), {}, True),
+            ("his own run", calm, walks, (RAN,), {}, True),
+            ("the calm stand", calm, stands, (STANDS_CALMLY,), {}, False),
+            ("the walk", calm, walks, (WALKS_CALMLY,), {}, False),
+            ("the start goes on", calm, walks, (STARTS,), {}, False),
+            ("the start is over", calm, walks, (HAS_STARTED,), {}, True),
+            ("the stop goes on", calm, stands, (STOPS,), {}, False),
+            ("the stop is over", calm, stands, (HAS_STOPPED,), {}, True),
+            ("the keys are up in the second step", calm, stands, (SECOND_STEP,), {}, False),
+            ("and then the first one comes", calm, stands, (WALKS_CALMLY,), {}, True),
+            ("he aims", calm, walks, (RAN,), {"aimed": True}, False),
+            ("he crouches", calm, stands, (STOOD,), {"crouched": True}, False),
+            ("between two ticks", calm, walks, (HAS_STARTED,), {"time": 5020}, False),
+            ("no more calm, in the walk", tense, walks, (WALKS_CALMLY,), {}, True),
+            ("no more calm, the walk fades out", tense, walks, ((CALM, AHEAD, 0, 0.5, ENDS), RAN), {}, False),
+            ("not calm, his own run", tense, walks, (RAN,), {}, False),
+            ("another match", other, walks, (RAN,), {}, False)):
+        game.plays(*tree)
+        assert game.is_asked_again(does, **more) == asked, what
+    print("ok: his tick asks for a new pick as a clip of a moment nears its end and as the rule's word changes, "
+          "and for no one else")
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    original = Path(sys.argv[1]).read_bytes()
+    built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(), None,
+                          Path(base.late_join_bin()).read_bytes())
+    exe = bytes(built)
+    stock, other = Game(original), Game(exe)
+    plain = stock.serialize()
+    tense, calm = (Game(exe, *rule.MISSION, world=plain + told) for told in (IS_TENSE, IS_CALM))
+    the_originals(stock, tense, calm, other)
+    the_calm_clips(stock, calm)
+    the_tick(tense, calm, other)
+
+
+if __name__ == "__main__":
+    main()

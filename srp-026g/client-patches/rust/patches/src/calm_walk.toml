@@ -1,0 +1,28 @@
+# Patch 606: a calm man of a mission stands and walks with the clips of the calm list, his own weapon
+# in his hands (calm_walk.rs; docs/notes/calm_walk.md). The sites are sites_026g.tsv's.
+name = "calm_walk"
+patch = 606
+
+# a man who stands: the picked clips, then their request
+[[hook]]
+site = "calm_walk.stand_clips"
+handler = "on_stand_clips"
+
+[[hook]]
+site = "calm_walk.stand_request"
+handler = "on_stand_request"
+
+# a man who walks: the same
+[[hook]]
+site = "calm_walk.run_clips"
+handler = "on_run_clips"
+
+[[hook]]
+site = "calm_walk.run_request"
+handler = "on_run_request"
+
+# every player's tick before his animations: a clip of a moment is over, or he is calm no more or anew
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_tick"
+order = 11

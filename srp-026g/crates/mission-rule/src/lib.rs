@@ -7,7 +7,11 @@
 //! command each lane is in the middle of. All of it is in the world, so a game that is set right,
 //! rolls back or comes back misses nothing.
 //!
-//! What a life's two rows mean, where and as whom, and what each trap is, stands in the match's
+//! No body comes into the match without a whole life ([`State::entry`]): a value that got lost on the
+//! way to one game would else put another body into it than into the rest.
+//!
+//! Which places are bodies, what a life's two rows mean, where and as whom, and what each trap is,
+//! stands in the match's
 //! tables ([`Tables`]), which its options carry.
 //!
 //! Pure Rust, no engine pointers and no allocation: the exe patch, srp-validate, the match server
@@ -17,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 mod command;
+mod places;
 #[cfg(any(test, feature = "runs"))]
 pub mod runs;
 mod sides;
@@ -26,8 +31,9 @@ mod value;
 mod wire;
 
 pub use command::{CharacterRow, Command, Life, PointRow, TRAPS, TrapRow, Verdict};
+pub use places::Places;
 pub use sides::{Side, Sides};
-pub use state::{Fault, State, Stepped};
+pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};
 pub use weapon_pickup::{PLACES, Place};

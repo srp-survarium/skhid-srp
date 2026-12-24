@@ -34,7 +34,7 @@ package survarium.mission
       private var _tab:MissionTab;
       // The maps the goal's pin stands on.
       private var _maps:Array;
-      // Tells the hud whether a talk is on the screen.
+      // Tells the hud how high a talk stands on the screen, 0 while there is none.
       private var _talking:Function;
       // The goal told last, so that a line sent again does not show it anew.
       private var _task:int = 0;
@@ -78,9 +78,10 @@ package survarium.mission
       }
 
       // The server speaks first; it writes in the language it is told, and then tells everything the
-      // player should see.
+      // player should see. A talk from before (the game has come back) is over until it is told anew.
       public function begin() : void
       {
+         endTalk();
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -173,7 +174,7 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
-         _talking(_sheet.visible);
+         _talking(_sheet.high);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void

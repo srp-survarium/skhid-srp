@@ -93,7 +93,7 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
         play.round(scene);
         play.panel_says(PLAYER, "L en", scene)
     });
-    let shown: Vec<_> = shown.iter().map(|told| (told.to, told.line.as_str())).collect();
+    let shown: Vec<_> = shown.told.iter().map(|told| (told.to, told.line.as_str())).collect();
     assert_eq!(shown, [(PLAYER, "G 0 - 500,0,0|Find the bridge."), (PLAYER, "N 599 r|"), (PLAYER, "U - -|")]);
 
     let at_the_bank = with_scene(secs(2), 4.5, &[], |scene| play.round(scene));

@@ -14,6 +14,15 @@ pub(crate) fn position(at: Vec3) -> Position {
     Position { x, y, z }
 }
 
+fn on_map(at: Position) -> Vec3 {
+    Vec3::new(at.x as f32, at.y as f32, at.z as f32)
+}
+
+/// Whether nothing of the map stands between two places.
+pub(crate) fn is_clear(map: &World, from: Position, to: Position) -> bool {
+    map.sight.visible(on_map(from), on_map(to))
+}
+
 /// In metres: a player's way is followed so far at a time.
 const STEP: f32 = 1.0;
 /// What a player sees on his way is asked at its end and at every so many steps before.
@@ -126,7 +135,7 @@ const SHOULDERS: [f32; 3] = [-0.3, 0.0, 0.3];
 
 /// Whether a player who stands at the first place has a clear line to any part of a man at the second.
 pub(crate) fn sees(map: &World, player: Position, man: Position) -> bool {
-    let [player, man] = [player, man].map(|at| Vec3::new(at.x as f32, at.y as f32, at.z as f32));
+    let [player, man] = [player, man].map(on_map);
     let eyes = still_eye(player, false);
     let line = man - player;
     let length = line.x.hypot(line.z).max(f32::EPSILON);

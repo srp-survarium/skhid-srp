@@ -13,9 +13,9 @@ package survarium.mission
    import survarium.data.LocalizationData;
    import survarium.modes.WarFaction;
 
-   // A talk as it stands low in the middle of the screen, on the Tab list's own ground, as high as its
-   // words: who speaks, what he says, the brief's rows, the answers with one marked, the keys. It is built
-   // from the foot up, anew at each change.
+   // A talk as it stands low in the middle of the screen, on the soft dark ground of the goal and the
+   // captions, as high as its words: who speaks, what he says, the brief's rows, the answers with one
+   // marked, the keys. It is built from the foot up, anew at each change.
    public class MissionTalkSheet extends Sprite
    {
       private static const WIDE:Number = 960;
@@ -39,8 +39,8 @@ package survarium.mission
       private static const REASON_SIZE:Number = 21;
       private static const REASON_COLOUR:uint = 0xC08F7D;
       private static const MARK:BitmapData = new MissionMark();
-      // The mark begins with the ground's even part.
-      private static const MARK_LEFT:Number = -34;
+      // The mark fades in far left of the words' column.
+      private static const MARK_LEFT:Number = -170;
       private static const MARK_ABOVE:Number = 9;
 
       private static const BRIEF_SIZE:Number = 26;
@@ -62,12 +62,20 @@ package survarium.mission
       private static const PAGES_SIZE:Number = 24;
       private static const PAGES_COLOUR:uint = 0xA4AAA8;
 
-      private static const GROUND_ABOVE:Number = 36;
+      // So far the ground reaches past the words on both sides, over the head's row and under the screen:
+      // its soft edges lie there.
+      private static const GROUND_SIDE:Number = 250;
+      private static const GROUND_ABOVE:Number = 52;
+      private static const GROUND_BELOW:Number = 60;
+      // What stands over a talk begins so far above its head's row.
+      private static const ABOVE:Number = 36;
 
       private var _letters:MissionLetters;
+      private var _ground:MissionShade = new MissionShade();
       private var _screenWidth:Number = 0;
       private var _screenHeight:Number = 0;
       private var _left:Number = 0;
+      private var _high:Number = 0;
 
       public function MissionTalkSheet(letters:MissionLetters)
       {
@@ -80,6 +88,12 @@ package survarium.mission
          _screenWidth = screenWidth;
          _screenHeight = screenHeight;
          _left = (screenWidth - WIDE) / 2;
+      }
+
+      // From the screen's foot to where what stands over the talk begins; 0 while it does not show.
+      public function get high() : Number
+      {
+         return visible ? _high : 0;
       }
 
       // Null: no talk is open.
@@ -100,7 +114,10 @@ package survarium.mission
          top = addBrief(talk.briefRows,top);
          top = addWords(talk.words,top) - HEAD;
          addHead(talk,top);
-         addGround(top - GROUND_ABOVE);
+         _high = _screenHeight - top + ABOVE;
+         _ground.cover(_left - GROUND_SIDE,top - GROUND_ABOVE,WIDE + 2 * GROUND_SIDE,
+            _screenHeight - top + GROUND_ABOVE + GROUND_BELOW);
+         addChildAt(_ground,0);
       }
 
       // From the right: each key on its dark ground before the word for what it does.
@@ -246,16 +263,6 @@ package survarium.mission
          var page:TextField = add(String(words.page),WORDS_SIZE,MissionLetters.WHITE,0,top);
          all.x = Math.round(_left + WIDE - all.width);
          page.x = Math.round(all.x - page.width + 3);
-      }
-
-      private function addGround(top:Number) : void
-      {
-         top = Math.round(top);
-         // its lower edge is under the screen's
-         var ground:MissionGround = new MissionGround(MissionGround.NARROWEST,_screenHeight - top + MissionGround.EDGE_HIGH);
-         ground.x = Math.round(_screenWidth / 2);
-         ground.y = top;
-         addChildAt(ground,0);
       }
 
       // A text from `x` on, in several lines where it is wider than the sheet.

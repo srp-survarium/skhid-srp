@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use mission_rule::{Command, Place, Value, Verdict};
+use mission_rule::{Entry, Place, Value};
 use srp_validate::panel::{Line, Said};
 use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
@@ -123,8 +123,6 @@ pub struct Sim {
     mission: mission_rule::State,
     /// The values taken since that a mission's rule plays: time, lane.
     mission_values: Vec<(u32, Place, Value)>,
-    /// From a tick on: how the mission ended, in a mission's match.
-    pub verdict_from: Option<(u32, Verdict)>,
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -216,7 +214,6 @@ impl Sim {
             kind: Kind::Plain,
             mission: mission_rule::State::EMPTY,
             mission_values: Vec::new(),
-            verdict_from: None,
         }
     }
 
@@ -244,44 +241,64 @@ impl Sim {
 
     /// The timelimit rule as it stands at `time`.
     pub fn rule_at(&self, time: u32) -> TimelimitRule {
+        self.played(time).0
+    }
+
+    /// The mission's rule as it stands at `time`.
+    pub fn mission_at(&self, time: u32) -> mission_rule::State {
+        self.played(time).1
+    }
+
+    /// The timelimit rule, which knows who is in the match, and the mission's rule, which says what body comes into it. In a
+    /// tick the game plays the entries and leaves before the values.
+    fn played(&self, time: u32) -> (TimelimitRule, mission_rule::State) {
+        let since = |at: u32| at > self.base_time && at <= time;
         let mut rule = self.base;
+        let mut mission = self.mission;
         let mut events: Vec<_> = self
             .events
             .iter()
-            .filter(|(at, _, _)| *at > self.base_time && *at <= time)
+            .filter(|(at, _, _)| since(*at))
             .copied()
             .collect();
         // As the game takes a tick's roster changes: by place, an entry
         // before a leave (0x2D2180).
         events.sort_by_key(|&(at, player, entered)| (at, player, !entered));
+        let mut values: Vec<_> = self.mission_values.iter().filter(|(at, ..)| since(*at)).collect();
+        values.sort_by_key(|(at, lane, _)| (*at, lane.get()));
+        let mut values = values.into_iter().peekable();
         for (at, player, entered) in events {
+            while let Some(&(_, lane, value)) = values.next_if(|(of, ..)| *of < at) {
+                mission.step(lane, value);
+            }
             rule.tick(at);
             if entered {
-                rule.on_player_entered(player, at);
+                if self.lets_in(&rule, &mut mission, player) {
+                    rule.on_player_entered(player, at);
+                }
             } else {
                 rule.on_player_left(player, at);
             }
         }
         rule.tick(time);
-        rule
+        for &(_, lane, value) in values {
+            mission.step(lane, value);
+        }
+        (rule, mission)
     }
 
-    /// The mission's rule as it stands at `time`.
-    pub fn mission_at(&self, time: u32) -> mission_rule::State {
-        let since = |at: u32| at > self.base_time && at <= time;
-        let mut values: Vec<_> = self.mission_values.iter().filter(|(at, ..)| since(*at)).collect();
-        values.sort_by_key(|(at, lane, _)| (*at, lane.get()));
-        let mut rule = self.mission;
-        for &&(_, lane, value) in &values {
-            rule.step(lane, value);
+    /// Whether the place comes into the match when it is let in. In a mission's a body comes for a whole life that waits for
+    /// it and for no other (exe patch 600), and the life is begun then.
+    fn lets_in(&self, rule: &TimelimitRule, mission: &mut mission_rule::State, player: u8) -> bool {
+        let (Kind::Mission(tables), Some(place)) = (&self.kind, Place::new(player)) else {
+            return true;
+        };
+        let is_in = rule.mask >> player & 1 == 1;
+        let comes = !is_in && mission.entry(place, tables) != Entry::Nobody;
+        if comes {
+            mission.entered(place);
         }
-        if let Some((_, verdict)) = self.verdict_from.filter(|(from, _)| since(*from)) {
-            let lane = Place::new(0).expect("the first place");
-            for value in Command::End(verdict).values() {
-                rule.step(lane, value);
-            }
-        }
-        rule
+        comes
     }
 
     /// The entries taken since the last snapshot: time, player.

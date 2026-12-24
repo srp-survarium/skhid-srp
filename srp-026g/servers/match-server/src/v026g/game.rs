@@ -150,11 +150,13 @@ mod late_join;
 mod late_watch;
 mod live;
 mod mission;
+mod mission_view;
 mod panel;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
 mod start;
+mod story;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
 use round_lives::RoundLives;
@@ -1289,7 +1291,18 @@ enum Recipients {
     /// Every game but the player's own (its own input is its game's already).
     Others,
     /// Every game: a value that the server made ([`Game::relay_own`]).
-    Everyone,
+    Everyone(TooLate),
+}
+
+/// What becomes of a value of the server's own that a game has not acknowledged by the time at which it can take it at the
+/// value's tick no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TooLate {
+    /// It goes on until it is acknowledged, and the game plays it at a tick near its present. Every copy that comes then is
+    /// another value for the game, as it knows a copy by its tick.
+    StillGoes,
+    /// It goes no more. Whoever sent it sees in the worlds that it is missing.
+    IsGivenUp,
 }
 
 pub(crate) struct Game {
@@ -1372,6 +1385,8 @@ pub(crate) struct Game {
     range: Option<super::range_targets::RangeTargets>,
     /// A mission's people (`MatchKind::Mission`). None in any other match.
     people: Option<mission::People>,
+    /// The story of a mission. None in any other match.
+    story: Option<story::Story>,
     /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
     /// other match.
     desk: Option<desk::Desk>,
@@ -1409,6 +1424,8 @@ impl Game {
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
         let people = mission::People::of(&formed, &settings);
+        let story = formed.mission.clone().zip(people.as_ref());
+        let story = story.map(|(mission, people)| story::Story::of(mission, people.places().to_vec()));
         // Once for the match: a non-bot private room removes nobody; normal
         // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
         // `pvb_zero_activity`.
@@ -1477,6 +1494,7 @@ impl Game {
             drives,
             range,
             people,
+            story,
             desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
             formed,
@@ -4513,7 +4531,11 @@ impl Game {
                 Stage::Live => {
                     let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
                     let until = relay_deadline(round_trip, clock, time, now);
-                    if let Some(serial) = send_until(peer, &message, until) {
+                    let serial = match to {
+                        Recipients::Everyone(TooLate::IsGivenUp) => send_ending(peer, &message, until),
+                        Recipients::Everyone(TooLate::StillGoes) | Recipients::Others => send_until(peer, &message, until),
+                    };
+                    if let Some(serial) = serial {
                         track_sent(peer, serial, Flight::Relay, time, Some(now));
                     }
                 }
@@ -4551,7 +4573,7 @@ impl Game {
     /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
     /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
     /// Gives the first time after the last of them.
-    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, now: Instant) -> u32 {
+    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, too_late: TooLate, now: Instant) -> u32 {
         let mut time = self.own_values_from(free_from, now);
         for value in values {
             // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
@@ -4560,7 +4582,7 @@ impl Game {
                 time += TICK_MS;
             }
             let what = Relayed::Profile { tick: tick_byte(time), value };
-            self.relay_to(index, &what, time, now, Recipients::Everyone);
+            self.relay_to(index, &what, time, now, Recipients::Everyone(too_late));
             self.inputs.push((time, index, what));
             time += TICK_MS;
         }
@@ -4953,12 +4975,8 @@ impl Game {
             .map(|at| at.ms());
         let over = playing
             && match self.game_mode() {
-                // A mission's end is its own rule's verdict, whoever died.
-                RuleMode::Mission => decoded
-                    .rules
-                    .as_ref()
-                    .and_then(|read| read.mission)
-                    .is_some_and(|mission| mission.verdict().is_some()),
+                // The server ends a mission itself (`Game::end_mission`).
+                RuleMode::Mission => false,
                 RuleMode::TeamDeathmatch => decoded
                     .rules
                     .as_ref()
@@ -6182,7 +6200,10 @@ impl Game {
             twist: self.formed.played.armed(),
             match_level: self.formed.match_level,
             end,
-            winner: standing.map(|standing| standing.winner),
+            winner: match &self.story {
+                Some(story) => story.winner(),
+                None => standing.map(|standing| standing.winner),
+            },
             team_points: standing.map_or([0, 0], |standing| standing.points),
             duration_ms: clock,
             played_ms: self
@@ -6751,6 +6772,7 @@ impl Game {
 
         self.poll_start(now);
         self.check_rejoin_window(now);
+        self.play_story(now);
         self.check_end(clock, now);
         self.check_world_lost(now);
         self.check_bots_alone(now);
@@ -6847,14 +6869,15 @@ impl Game {
 
     /// How long after the start of play the end of a match can come that
     /// plays past the time rule's end, for its end is its own rule's:
-    /// Artifact Hunt's (rounds, sudden death) and a mission's (its time limit
-    /// with every restart, and the moment in which its verdict is shown).
-    /// Only one whose worlds never showed that end by then is stopped by the
-    /// time. `None`: the time rule ends the match.
+    /// Artifact Hunt's (rounds, sudden death) and a mission's (the longest
+    /// wait for its map, its time limit with every restart, and the moment
+    /// in which its verdict is shown). Only one that never came to that end
+    /// is stopped by the time. `None`: the time rule ends the match.
     fn latest_own_end(&self) -> Option<u32> {
         if let Some(mission) = &self.formed.mission {
             let longest = mission.head.longest().duration().as_millis();
-            return Some(u32::try_from(longest).unwrap_or(u32::MAX).saturating_add(rules::END_DELAY_MS));
+            let longest = u32::try_from(longest).unwrap_or(u32::MAX);
+            return Some(longest.saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(rules::END_DELAY_MS));
         }
         self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }
@@ -7698,6 +7721,13 @@ fn send_until(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Optio
             None
         }
     }
+}
+
+/// As [`send`], given up at `until` whatever the table says (`Transport::send_ending`).
+fn send_ending(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Option<u64> {
+    peer.transport
+        .send_ending(message.id(), &message.payload(), until)
+        .ok()
 }
 
 /// When a drop order for the own input at `time`, queued at match clock
