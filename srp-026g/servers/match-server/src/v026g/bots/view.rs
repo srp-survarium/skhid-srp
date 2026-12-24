@@ -56,7 +56,7 @@ use super::live_grenades::{
 use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, SmokeThrow};
 use crate::v026g::drive::key;
 
-pub(crate) use artefact::{ArtefactOnMap, TakeRule};
+pub(crate) use artefact::{ArtefactOnMap, PutRule, TakeRule};
 use carriers::{Carry, UsePress};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;

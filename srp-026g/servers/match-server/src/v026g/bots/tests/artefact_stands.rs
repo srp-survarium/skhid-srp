@@ -101,7 +101,7 @@ fn print_the_floors(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3) {
             let tests = [
                 (SaysNo::NoWalk, tactics.walkable(floor)),
                 (SaysNo::Lip, super::super::path::off_lip(grid, feet).is_none()),
-                (SaysNo::Rule, grab::stand(tactics, rule, feet, crouch, at).is_some()),
+                (SaysNo::Rule, grab::stand(tactics, grab::PressFor::Take { at, rule }, feet, crouch).is_some()),
             ];
             let says_no = tests.into_iter().find(|&(_, passes)| !passes).map(|(test, _)| test);
             *kept.entry((crouch, says_no)).or_insert(0) += 1;

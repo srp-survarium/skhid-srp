@@ -20,6 +20,7 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
+use super::grab::{PressFor, StandsBuild};
 use super::trade::{CoverCounts, NoCover};
 use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
@@ -173,9 +174,22 @@ fn crossing_key(to: Vec3, side: Option<i32>, stop_m: f32, armour: Option<&ZoneAr
     (to.x.to_bits(), to.y.to_bits(), to.z.to_bits(), side, stop_m.to_bits(), armour.map_or(0, ZoneArmour::key), routed)
 }
 
-/// Where the artefact lies, as the key of its stands.
-fn artefact_key(at: Vec3) -> (u32, u32, u32) {
-    (at.x.to_bits(), at.y.to_bits(), at.z.to_bits())
+/// What USE is pressed for, as the key of its stands ([`Memo::press_stands`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum PressKey {
+    /// The artefact lying there.
+    Take([u32; 3]),
+    /// The base of the team of this number.
+    Put(usize),
+}
+
+impl PressKey {
+    fn of(press: PressFor) -> Self {
+        match press {
+            PressFor::Take { at, .. } => Self::Take(at.to_array().map(f32::to_bits)),
+            PressFor::Put(rule) => Self::Put(rule.team().index()),
+        }
+    }
 }
 
 /// An escort's post off the line: the carrier's floor, the wanted post in whole metres, the side, a time bucket.
@@ -207,8 +221,8 @@ pub(crate) struct Memo {
     unit_spots: OnceLock<crate::v026g::bots::unit_spots::UnitSpots>,
     /// The map's look spots, for a player alone ([`Memo::look_spots`]).
     look_spots: OnceLock<super::ground::LookSpots>,
-    /// The floors the mode's artefact is taken from, by where it lies ([`Memo::artefact_stands`]).
-    artefact_stands: QueryMemo<(u32, u32, u32), std::sync::Arc<[super::grab::Stand]>>,
+    /// The floors the mode's artefact is taken from, by where it lies, and those it is put into a base from ([`Memo::press_stands`]).
+    press_stands: QueryMemo<PressKey, std::sync::Arc<[super::grab::Stand]>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1476,11 +1490,11 @@ enum LoadPart {
         left: std::collections::VecDeque<LoadEntry>,
         running: Option<(LoadEntry, crate::v026g::bots::zone_search::EntrySearch)>,
     },
-    /// The stands at the places where Catch the Artifact's artefact appears ([`Memo::artefact_stands`]'s): the places left, and the
-    /// one looked at. Only in that mode.
+    /// The stands at the places where the mode's artefact appears and at the teams' bases ([`Memo::press_stands`]'s): those left, and the
+    /// one looked at. Only in a mode with an artefact.
     ArtefactStands {
-        left: std::collections::VecDeque<Vec3>,
-        running: Option<(Vec3, super::grab::StandsBuild)>,
+        left: std::collections::VecDeque<PressFor>,
+        running: Option<StandsBuild>,
     },
     Done,
 }
@@ -1551,7 +1565,7 @@ pub(crate) struct LoadCounts {
     priced_ms: f32,
     /// The routed crossings' entries.
     pub(super) entries: EntryPrewarm,
-    /// The artefact's stands: places, floors looked at, and their time.
+    /// The artefact's stands: places (the teams' bases too), floors looked at, and their time.
     pub(crate) artefact_places: usize,
     artefact_floors: u64,
     artefact_ms: f32,
@@ -1575,8 +1589,9 @@ pub(crate) struct MapLoad {
     stands: (([f32; 2], [f32; 2]), f32),
     /// Research's units (`MapMode::research`), whose spots the load makes; none on another map.
     units: Option<LoadUnits>,
-    /// Catch the Artifact's numbers of the map (`MapMode::catch_battery`), whose places' stands the load makes; none in another mode.
-    artefact: Option<&'static catch_battery_rule::Params>,
+    /// The rule of the mode's artefact on the map ([`TakeRule::of_map`]), at whose places the load makes the stands; none in a mode without
+    /// one.
+    artefact: Option<TakeRule>,
     part: LoadPart,
     counts: LoadCounts,
 }
@@ -1621,7 +1636,7 @@ impl MapLoad {
     }
 
     /// With the stands at the places of `artefact`, the last part.
-    pub(crate) fn with_artefact(self, artefact: Option<&'static catch_battery_rule::Params>) -> Self {
+    pub(crate) fn with_artefact(self, artefact: Option<TakeRule>) -> Self {
         Self { artefact, ..self }
     }
 
@@ -1716,7 +1731,7 @@ impl MapLoad {
                 }
                 LoadPart::ArtefactStands { left, running } => {
                     let floors = budget.map_or(u64::MAX, |b| b.artefact_floors);
-                    let ended = artefact.is_none_or(|rule| Self::run_artefact_stands(memo, tactics, TakeRule::Catch(rule), (left, running), floors, counts));
+                    let ended = Self::run_artefact_stands(memo, tactics, (left, running), floors, counts);
                     counts.artefact_ms += started.elapsed().as_secs_f32() * 1000.0;
                     ended
                 }
@@ -1742,10 +1757,7 @@ impl MapLoad {
                 },
                 LoadPart::PricedStands(_) => LoadPart::entries(tactics),
                 LoadPart::Entries { .. } => match artefact {
-                    Some(rule) => LoadPart::ArtefactStands {
-                        left: rule.spawners().iter().map(|place| Vec3::from_array(place.metres())).collect(),
-                        running: None,
-                    },
+                    Some(rule) => LoadPart::ArtefactStands { left: PressFor::of_map(*rule).into(), running: None },
                     None => LoadPart::Done,
                 },
                 LoadPart::ArtefactStands { .. } | LoadPart::Done => LoadPart::Done,
@@ -1810,24 +1822,23 @@ impl MapLoad {
     fn run_artefact_stands(
         memo: &Memo,
         tactics: &Tactics,
-        rule: TakeRule,
-        (left, running): (&mut std::collections::VecDeque<Vec3>, &mut Option<(Vec3, super::grab::StandsBuild)>),
+        (left, running): (&mut std::collections::VecDeque<PressFor>, &mut Option<StandsBuild>),
         mut floors: u64,
         counts: &mut LoadCounts,
     ) -> bool {
         loop {
-            let Some((at, mut build)) = running.take().or_else(|| left.pop_front().map(|at| (at, super::grab::StandsBuild::begin(tactics, at)))) else {
+            let Some(mut build) = running.take().or_else(|| left.pop_front().map(|press| StandsBuild::begin(tactics, press))) else {
                 return true;
             };
-            let looked = build.look(tactics, rule, floors);
+            let looked = build.look(tactics, floors);
             floors -= looked;
             counts.artefact_floors += looked;
             if floors == 0 {
-                *running = Some((at, build));
+                *running = Some(build);
                 return false;
             }
             counts.artefact_places += 1;
-            memo.artefact_stands.insert(std::iter::empty(), artefact_key(at), build.done().into());
+            memo.press_stands.insert(std::iter::empty(), PressKey::of(build.press), build.done().into());
         }
     }
 
@@ -2080,11 +2091,11 @@ impl Memo {
         self.look_spots.get_or_init(|| super::ground::LookSpots::of(tactics))
     }
 
-    /// The map's floors that the artefact lying at `at` is taken from, made by the map's load for the places where it appears and at the
-    /// first ask for one where it was dropped: every bot asks for the same ones at each think. The rule is the match's own, one for all
-    /// of it.
-    pub(super) fn artefact_stands(&self, tactics: &Tactics, rule: TakeRule, at: Vec3) -> std::sync::Arc<[super::grab::Stand]> {
-        self.artefact_stands.get(std::iter::empty(), artefact_key(at), || super::grab::stands(tactics, rule, at).into())
+    /// The map's floors from which USE does `press`, made by the map's load for the places where the artefact appears and the teams' bases, and
+    /// at the first ask for a place where it was dropped: every bot asks for the same ones at each think. The rule is the match's own, one
+    /// for all of it.
+    pub(super) fn press_stands(&self, tactics: &Tactics, press: PressFor) -> std::sync::Arc<[super::grab::Stand]> {
+        self.press_stands.get(std::iter::empty(), PressKey::of(press), || super::grab::stands_for(tactics, press).into())
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],
@@ -2445,27 +2456,28 @@ mod tests {
         }
     }
 
-    /// The map's load makes the stands at the places where the artefact appears, a few floors a poll, and they are those a play's own ask
-    /// makes: none is left to make in play.
+    /// The map's load makes the stands at the places where the artefact appears and at the teams' bases, a few floors a poll, and they are
+    /// those a play's own ask makes: none is left to make in play.
     #[test]
     fn the_load_makes_the_stands_at_the_artefacts_places() {
-        use crate::v026g::bots::view::LoneShown;
-        let (rule, mut tactics) = (LoneShown::rule_for_test(), hurting(0.01));
-        let memo = Memo::default();
-        let mut load = MapLoad::begin(&tactics, Vec::new(), stand_eyes(), 1.0, None).with_artefact(Some(rule));
-        let mut polls = 0;
-        while !load.run(&memo, &mut tactics, Some(LoadBudget::POLL), 0) {
-            polls += u64::from(matches!(load.part, LoadPart::ArtefactStands { .. }));
+        let hunt = TakeRule::hunt_for_test(0.3, &[Vec3::new(30.0, 0.13, 30.0)], [Vec3::new(10.0, 0.0, 15.0), Vec3::new(70.0, 0.0, 15.0)]);
+        for (rule, bases) in [(TakeRule::for_test(), 0), (hunt, 2)] {
+            let (mut tactics, memo) = (hurting(0.01), Memo::default());
+            let mut load = MapLoad::begin(&tactics, Vec::new(), stand_eyes(), 1.0, None).with_artefact(Some(rule));
+            let mut polls = 0;
+            while !load.run(&memo, &mut tactics, Some(LoadBudget::POLL), 0) {
+                polls += u64::from(matches!(load.part, LoadPart::ArtefactStands { .. }));
+            }
+            let (counts, presses) = (load.counts(), PressFor::of_map(rule));
+            assert_eq!(presses.len(), rule.places().len() + bases);
+            assert_eq!((counts.artefact_places, memo.press_stands.kept()), (presses.len(), presses.len()));
+            assert!(polls > 1 && polls >= counts.artefact_floors / ARTEFACT_FLOORS_A_POLL, "{polls} polls, {counts:?}");
+            for &press in &presses {
+                let made = memo.press_stands(&tactics, press);
+                assert_eq!(made[..], super::super::grab::stands_for(&tactics, press)[..], "{press:?}");
+            }
+            assert_eq!(memo.press_stands.kept(), presses.len(), "none made in play");
         }
-        let (counts, places) = (load.counts(), rule.spawners());
-        assert_eq!((counts.artefact_places, memo.artefact_stands.kept()), (places.len(), places.len()));
-        assert!(polls > 1 && polls >= counts.artefact_floors / ARTEFACT_FLOORS_A_POLL, "{polls} polls, {counts:?}");
-        for place in places {
-            let at = Vec3::from_array(place.metres());
-            let made = memo.artefact_stands(&tactics, TakeRule::Catch(rule), at);
-            assert_eq!(made[..], super::super::grab::stands(&tactics, TakeRule::Catch(rule), at)[..], "{at:?}");
-        }
-        assert_eq!(memo.artefact_stands.kept(), places.len(), "none made in play");
     }
 
     /// Kept answers are the question's own, for each stand, side and stop

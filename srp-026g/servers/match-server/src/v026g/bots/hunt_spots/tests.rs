@@ -1,0 +1,151 @@
+//! The unit tests of `hunt_spots.rs`, and the check run over built maps ([`real_hunt_maps`]).
+
+use super::*;
+use crate::v026g::bots::body::tests::wall_x;
+use crate::v026g::bots::maps::AtLoad;
+use crate::v026g::bots::tactics::tests::field_with_level;
+use crate::v026g::bots::tuning::Tuning;
+use mapdata::{RayTree, World};
+use std::sync::Arc;
+
+/// Where the bases stand on the test field (80 by 40 m, side 0 spawning at x 5, side 1 at x 75, a wall across x 40 from z 0 to 25): each in its
+/// own side's spawn area.
+const BASES: [Vec3; 2] = [Vec3::new(12.0, 0.0, 15.0), Vec3::new(68.0, 0.0, 15.0)];
+/// The artefact's places there: one on open ground, one by the wall.
+const PLACES: [Vec3; 2] = [Vec3::new(40.0, 0.13, 32.0), Vec3::new(37.0, 0.13, 10.0)];
+
+/// The field with `solids` in its level.
+fn field(solids: &[mapdata::Triangle]) -> Tactics {
+    Tactics::new(field_with_level(solids, |_| {}), 1.0)
+}
+
+/// A square of walls round `at`, `half_m` from it. They reach a little past each other: where two only touch, a view along the diagonal may pass
+/// between them, by the rounding of its numbers.
+fn walls_round(at: Vec3, half_m: f32) -> Vec<mapdata::Triangle> {
+    const PAST_M: f32 = 0.05;
+    let turned = |triangle: mapdata::Triangle| mapdata::Triangle { v: triangle.v.map(|v| Vec3::new(v.z, v.y, v.x)), ..triangle };
+    let [x, z] = [at.x, at.z].map(|c| [c - half_m, c + half_m]);
+    let walls = |ats: [f32; 2], [from, to]: [f32; 2]| ats.into_iter().flat_map(move |wall| wall_x(wall, from - PAST_M, to + PAST_M));
+    walls(x, z).chain(walls(z, x).map(turned)).collect()
+}
+
+fn hunt(places: &[Vec3], bases: [Vec3; 2]) -> TakeRule {
+    TakeRule::hunt_for_test(0.3, places, bases)
+}
+
+/// On the field each side reaches every place and its own base, and has a way home from each place, whose length the report says. The bases
+/// lie in ground closed to the other side; the places do not. From open ground every man there is seen.
+#[test]
+fn a_field_with_two_bases_is_a_map_for_the_bots() {
+    let report = check(&field(&[]), hunt(&PLACES, BASES)).expect("a map for the bots");
+    let line = |start: &str| report.iter().find(|line| line.starts_with(start)).unwrap_or_else(|| panic!("{start}: {report:#?}"));
+    for k in 0..PLACES.len() {
+        assert!(!line(&format!("place {k} at ")).contains("closed"), "{report:#?}");
+        for (team, base) in TEAMS.into_iter().zip(BASES) {
+            let home = line(&format!("home from place {k} for side {}: ", team.index()));
+            let metres: f32 = home.split(": ").nth(1).and_then(|said| said.split(" m").next()).and_then(|said| said.parse().ok()).expect("metres");
+            assert!(metres >= PLACES[k].distance_xz(base) - 2.0 * TakeRule::REACH_M && metres < 100.0, "{home}");
+        }
+    }
+    for team in TEAMS {
+        let base = line(&format!("base {} at ", team.index()));
+        assert!(base.ends_with(&format!("closed to side {}", team.other().index())), "{base}");
+        let ground = line(&format!("the ground of side {} ", team.index()));
+        assert!(ground.contains(" on 0 of them seen from no open ground"), "{ground}");
+    }
+}
+
+/// A place over every floor fails the check by its name, and so does a base.
+#[test]
+fn a_place_or_a_base_off_the_floors_fails_the_check() {
+    let up = Vec3::new(0.0, 20.0, 0.0);
+    let why = check(&field(&[]), hunt(&[PLACES[0], PLACES[1] + up], BASES)).unwrap_err();
+    assert!(why.starts_with("place 1 at (37.0, 20.1, 10.0) has no stand. The report: "), "{why}");
+    let why = check(&field(&[]), hunt(&PLACES, [BASES[0], BASES[1] + up])).unwrap_err();
+    assert!(why.starts_with("base 1 at (68.0, 20.6, 15.0) has no stand. The report: "), "{why}");
+}
+
+/// With the one gap in the field's wall shut a side reaches no place on the other half, and has no way home from it.
+#[test]
+fn a_place_one_side_cannot_reach_fails_the_check() {
+    let why = check(&field(&wall_x(40.0, 25.0, 40.0)), hunt(&[Vec3::new(30.0, 0.13, 30.0)], BASES)).unwrap_err();
+    assert!(why.starts_with("side 1 reaches none of the ") && why.contains("; no way home from place 0 for side 1. The report: "), "{why}");
+    assert!(!why.contains("side 0 reaches none") && !why.contains("no way home from place 0 for side 0"), "{why}");
+}
+
+/// The game's ray for USE meets the walkers' level: walls close round a base leave it no stand outside them, and what only bullets meet, as a
+/// bush, takes none away.
+#[test]
+fn walls_take_a_bases_stands_and_a_bush_takes_none() {
+    let walls = walls_round(BASES[0], 1.0);
+    let count = |tactics: &Tactics| {
+        let press = PressFor::Put(hunt(&PLACES, BASES).put_by(Team::First).expect("a base"));
+        stands_for(tactics, press).iter().filter(|stand| stand.feet.distance_xz(BASES[0]) > 1.5).count()
+    };
+    let open = count(&field(&[]));
+    assert!(open > 0);
+    assert_eq!(count(&field(&walls)), 0, "walls");
+    let bare = Arc::try_unwrap(field_with_level(&[], |_| {})).ok().expect("a new world");
+    let bush = World::assemble(bare.map, bare.grid, RayTree::build(&walls).into());
+    assert_eq!(count(&Tactics::new(Arc::new(bush), 1.0)), open, "a bush");
+}
+
+/// In a walled yard of a side's spawn area, whose door leads away from the open ground, a man is seen from none of it; before the yard he is.
+/// The report says how many places are so.
+#[test]
+fn closed_ground_nobody_sees_is_in_the_report() {
+    let yard = Vec3::new(8.0, 0.0, 30.0);
+    // Its wall at x 5 has a door from z 29 to 31.
+    let mut walls = walls_round(yard, 3.0);
+    walls.retain(|wall| !wall.v.iter().all(|v| v.x == 5.0));
+    walls.extend(wall_x(5.0, 27.0, 29.0).into_iter().chain(wall_x(5.0, 31.0, 33.0)));
+    let ground = closed_ground(&field(&walls), Team::First);
+    let inside = |at: &Vec3| (at.x - yard.x).abs() < 3.0 && (at.z - yard.z).abs() < 3.0;
+    assert!(ground.unseen.iter().any(inside) && !ground.unseen.iter().any(|at| at.x > 13.0), "{:?}", ground.unseen);
+    let said = format!("on {} of them seen from no open ground within 60 m, most of them (", ground.unseen.len());
+    assert!(ground.men > ground.unseen.len() && ground.line(Team::First).contains(&said), "{}", ground.line(Team::First));
+}
+
+/// The check over built maps, nothing built: every Artifact Hunt map of the game data whose map file is in `SRP_MAPDATA_DIR`, or those named
+/// in `SRP_HUNT_CHECK` (`,`-joined projects), from the first folder of `SRP_MAPDATA_BUILT` (`:`-joined) that holds its built files. Prints
+/// each map's report; fails for a map that is no map for the bots.
+///
+/// ```text
+/// SRP_GAME_DATA=<server game data> SRP_MAPDATA_DIR=<maps> SRP_MAPDATA_BUILT=<built>[:<built>...] [SRP_HUNT_CHECK=<project>,...] \
+///     cargo test -p match-server --release --lib real_hunt_maps -- --ignored --nocapture
+/// ```
+#[test]
+#[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
+fn real_hunt_maps() {
+    let maps = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
+    let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
+    let named = std::env::var("SRP_HUNT_CHECK").ok();
+    let asked = |project: &str| match &named {
+        Some(named) => named.split(',').any(|name| name == project),
+        None => maps.join(mapdata::format::file_name(project)).exists(),
+    };
+    let (mut looked, mut wrong) = (0, Vec::new());
+    for map in survarium::v026g::maps::all().iter().filter(|map| asked(map.project)) {
+        let Some(params) = map.artefact_hunt else { continue };
+        looked += 1;
+        let began = std::time::Instant::now();
+        let mut answer = Err("no folder of SRP_MAPDATA_BUILT".to_owned());
+        for folder in built.split(':').filter(|folder| !folder.is_empty()) {
+            // A store of its own a map, so one map is held at a time.
+            let store = crate::v026g::bot_maps(maps.clone(), 1, 1, Some(folder.into()), &Tuning::default(), AtLoad::Refuse);
+            answer = check_built(&store, map.project, params);
+            if !answer.as_ref().is_err_and(|why| why.starts_with(super::super::unit_spots::NOT_PREBUILT)) {
+                break;
+            }
+        }
+        println!("{} (map {}), in {:.1} s:", map.project, map.id, began.elapsed().as_secs_f32());
+        match answer {
+            Ok(report) => report.iter().for_each(|line| println!("  {line}")),
+            Err(why) => {
+                println!("  WRONG: {}", why.replace("; ", "\n    "));
+                wrong.push(map.project);
+            }
+        }
+    }
+    assert!(looked > 0 && wrong.is_empty(), "{looked} maps looked at, no map for the bots: {wrong:?}");
+}
