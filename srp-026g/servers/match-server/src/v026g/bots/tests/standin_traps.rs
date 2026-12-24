@@ -965,7 +965,7 @@ mod tests {
             for z in (0..=36).step_by(6) {
                 who += 1;
                 for k in 0..8 {
-                    bots.sides.of_mut(Side::FIRST).knowledge.enemies.humans.knew(who, Vec3::new(x as f32, 0.0, z as f32), k * 1_000);
+                    bots.sides.of_mut(Scope::FIRST).knowledge.enemies.humans.knew(who, Vec3::new(x as f32, 0.0, z as f32), k * 1_000);
                 }
             }
         }
@@ -1004,7 +1004,7 @@ mod tests {
             }
         }
         assert_eq!(game.traps.counts()[0], 1, "{:?}", game.traps.events);
-        let known = bots.sides.of(Side::FIRST).knowledge.trapping.traps.all();
+        let known = bots.sides.of(Scope::FIRST).knowledge.trapping.traps.all();
         assert_eq!(known.len(), 1);
         assert_eq!(known[0].phase, Known::Armed, "the world confirmed it");
         let at = game.traps.list[0].at;

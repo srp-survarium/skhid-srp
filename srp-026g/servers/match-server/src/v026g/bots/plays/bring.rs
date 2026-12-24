@@ -22,7 +22,7 @@
 use super::approach::Approach;
 use super::collect::{LET_GO_AGAIN_MS, Strand, no_way_home};
 use super::press::PressFor;
-use super::{Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::curve::{Explain, Score};
 use crate::v026g::drive::key;
 
@@ -39,7 +39,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: &[],
 };
