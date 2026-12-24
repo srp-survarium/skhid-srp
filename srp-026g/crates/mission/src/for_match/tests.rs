@@ -128,3 +128,11 @@ fn a_waves_people_are_in_the_cast_of_a_match_by_the_shares_of_its_mix() {
         [of(0, "raider", 3), of(0, "scout", 2), of(1, "raider", 1)].concat()
     );
 }
+
+#[test]
+#[should_panic(expected = "which is no group of the cast")]
+fn a_wave_of_nobody_is_not_lost_in_silence() {
+    let mut mission = with_waves();
+    mission.cast.groups.remove(&name("raiders"));
+    let _ = mission.for_match(&name("normal"), 1);
+}

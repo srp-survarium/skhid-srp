@@ -1132,3 +1132,87 @@ group watch side=guards {{
     let none = "first/stages/crossing.kdl:4: a wave brings new people of a template group with a mix, and 'watch' has none";
     assert_eq!(broken_with("", rule, &[("first/cast.kdl", &cast)]), [none]);
 }
+
+#[test]
+fn a_wave_names_its_group_itself() {
+    let template = |name: &str| {
+        format!(
+            "group {name} side=guards template=#true {{
+    mix look=villager profile=man name=villager share=1
+}}
+"
+        )
+    };
+    let cast = format!(
+        "format 1
+side hamlet with-players=#true
+side guards
+{}{}",
+        template("raiders"),
+        template("hunters")
+    );
+    let head = "    variant way {
+        option left {
+            let herd raiders
+        }
+        option right {
+            let herd hunters
+        }
+    }
+";
+    let told = |group: &str| {
+        let rule = format!("on entered {{\nwave {group} count=1 from=\"bridge\" timing=now\n}}");
+        broken_with(head, &rule, &[("first/cast.kdl", &cast)])
+    };
+    // Named itself, the wave says nothing: the alias of this head is then what nothing uses.
+    assert_eq!(
+        told("raiders"),
+        ["first/mission.kdl:13: nothing uses the alias 'herd'"]
+    );
+    let slip = "first/stages/crossing.kdl:4: a wave names its group itself: 'herd' is an alias, and how many men a match has stands before anything is drawn";
+    assert_eq!(told("herd"), [slip]);
+}
+
+#[test]
+fn a_wave_is_not_in_a_part_of_a_talk_that_is_said_again() {
+    let cast = "format 1
+side hamlet with-players=#true
+side guards
+group raiders side=guards template=#true {
+    mix look=villager profile=man name=villager share=1
+}
+group watch side=hamlet {
+    character porter name=villager look=villager profile=man {
+        starts at=bridge
+    }
+}
+";
+    let wave = "wave raiders count=1 from=\"bridge\" timing=now";
+    let told = |part: &str| {
+        let talk = format!(
+            "format 1
+talk buy with=porter {{
+    {part}
+}}
+"
+        );
+        let files = [("first/cast.kdl", cast), ("first/talks/buy.kdl", &talk)];
+        broken_with("", "on use=porter {\ntalk buy\n}", &files)
+    };
+    let slip = "this part of a talk can be said again, and a wave comes once: its men are in the cast once";
+    let parting = "leave \"Bye.\"";
+    for again in [
+        format!("greet {{\n{wave}\n}}\n    {parting}"),
+        format!("leave \"Bye.\" {{\n{wave}\n}}"),
+        format!("topic who \"Who?\" repeat=#true {{\n{wave}\n}}\n    {parting}"),
+        format!("cleanup {{\n{wave}\n}}\n    {parting}"),
+    ] {
+        let faults = told(&again);
+        assert!(
+            faults.iter().any(|fault| fault.ends_with(slip)),
+            "{again}: {faults:?}"
+        );
+    }
+    let once = format!("topic who \"Who?\" {{\n{wave}\n}}\n    {parting}");
+    assert!(!told(&once).iter().any(|fault| fault.ends_with(slip)));
+}
