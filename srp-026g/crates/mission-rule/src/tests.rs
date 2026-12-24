@@ -52,6 +52,32 @@ fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
     }
 }
 
+/// By it the server finds out what got lost on the way to the games.
+#[test]
+fn a_state_has_a_command_once_its_last_value_is_played() {
+    for command in [spawn(7, 37, 5), Command::End(Verdict::Won)] {
+        let mut state = State::EMPTY;
+        send(&mut state, 3, spawn(7, 1, 1));
+        for value in command.values() {
+            assert!(!state.has(command));
+            state.step(place(3), value);
+        }
+        assert!(state.has(command));
+        state.died(place(7));
+        assert!(through_the_world(&state).has(command));
+    }
+}
+
+#[test]
+fn a_command_replaces_an_earlier_one_of_its_kind_for_the_same_place() {
+    let end = Command::End(Verdict::Won);
+    assert!(spawn(7, 37, 5).replaces(spawn(7, 1, 1)) && end.replaces(end));
+    for earlier in [spawn(8, 37, 5), end] {
+        assert!(!spawn(7, 37, 5).replaces(earlier));
+    }
+    assert!(!end.replaces(spawn(7, 37, 5)));
+}
+
 #[test]
 fn a_spawn_names_one_place_and_the_lane_it_travels_on_stays_a_player() {
     let mut state = State::EMPTY;

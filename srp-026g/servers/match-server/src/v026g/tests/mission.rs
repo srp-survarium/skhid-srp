@@ -253,9 +253,9 @@ fn lose_the_entry(bench: &mut Bench, place: u8, silence_ms: u64) {
     bench.clients[0].lose = None;
 }
 
-/// No other game is there to put the only one right. The match's world shows that the man is not in it.
-#[test]
-fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
+/// The bench of a patrol whose second man, at the place given with it, got lost on the way to the only game. The first is
+/// dead, and so is the player.
+fn with_a_lost_man() -> (Bench, u8) {
     let mut bench = patrol_bench(mission_setup(1));
     let (first, second) = (2, 3);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&first) && plays(bench)));
@@ -263,8 +263,27 @@ fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
     show(&mut bench, 0, None);
     lose_the_entry(&mut bench, second, 1_500);
     assert!(!bench.clients[0].entered().contains(&second));
+    (bench, second)
+}
+
+/// No other game is there to put the only one right. The match's world shows that the man is not in it.
+#[test]
+fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
+    let (mut bench, lost) = with_a_lost_man();
     run_with_lives(&mut bench, 1, 5_000);
-    assert!(bench.clients[0].entered().contains(&second));
+    assert!(bench.clients[0].entered().contains(&lost));
+    bench.assert_no_faults();
+}
+
+/// The player stands in sight of every way in for longer than a lost man tries.
+#[test]
+fn a_lost_man_whom_a_player_would_always_see_come_does_not_come() {
+    let (mut bench, lost) = with_a_lost_man();
+    show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
+    bench.run_long(65_000);
+    show(&mut bench, 0, None);
+    bench.run(5_000);
+    assert!(!bench.clients[0].entered().contains(&lost));
     bench.assert_no_faults();
 }
 

@@ -115,6 +115,24 @@ impl Command {
         once(Value::Code(code)).chain(payload.values(code.data()))
     }
 
+    /// The place it is about. None: it is about the whole mission.
+    pub fn place(self) -> Option<Place> {
+        match self {
+            Command::Spawn { place, .. } => Some(place),
+            Command::End(_) => None,
+        }
+    }
+
+    /// Whether it sets what the `earlier` one set, so that nothing is left of that one.
+    pub fn replaces(self, earlier: Command) -> bool {
+        match self {
+            Command::Spawn { place, .. } => {
+                matches!(earlier, Command::Spawn { place: of, .. } if of == place)
+            }
+            Command::End(_) => matches!(earlier, Command::End(_)),
+        }
+    }
+
     fn pack(self) -> (Code, Payload) {
         match self {
             Command::Spawn { place, life } => {
