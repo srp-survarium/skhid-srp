@@ -47,9 +47,8 @@ pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Toxic Smoke's hits, each player's tick.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::toxic_tick(ctx);
-    Flow::Continue
+pub fn on_tick(tick: &crate::vostok::player_tick::Ticked<'_>) {
+    technical_smoke::toxic_tick(tick);
 }
 
 /// The cloud saved with its grenade: the state's bit, the bytes, and their load.

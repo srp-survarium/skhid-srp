@@ -185,6 +185,8 @@ pub mod effect_ready;
 pub mod pool_upload;
 pub mod posture;
 pub mod landing;
+pub mod player_input;
+pub mod player_tick;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;
@@ -206,7 +208,6 @@ pub mod sign_in_cipher;
 pub mod offline;
 // patch 390: the user folder is <game>\user, not <Documents>\survarium
 pub mod user_folder;
-pub mod tick_parts;
 pub mod player_hit;
 pub mod player_kit;
 pub mod start_at_once;

@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::effect;
+use crate::vostok::player_tick::Ticked;
 use crate::vostok::{Context, Flow, NoExit, medical};
 
 /// What the kit's items add to passive regeneration (the Regeneration
@@ -625,9 +626,8 @@ impl Skills {
 
 /// A player's simulation tick: the painkiller's relief and a medkit's at
 /// once, the overlap's toxic dose of this tick (`Overdose::toxic_dose`).
-pub fn on_overdose_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::overdose_tick(ctx);
-    Flow::Continue
+pub fn on_overdose_tick(tick: &Ticked<'_>) {
+    medical::overdose_tick(tick);
 }
 
 /// Every frame of a match: the overdose's look on the player the hud shows

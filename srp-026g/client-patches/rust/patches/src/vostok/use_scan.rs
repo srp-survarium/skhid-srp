@@ -19,6 +19,7 @@ use core::ptr::NonNull;
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::questions::Answers;
+use super::types::GameTime;
 use super::world::{floats, read, write_floats, Player};
 use crate::raw;
 
@@ -109,6 +110,36 @@ impl<'t> Player<'t> {
         Some(hits.map_while(|hit| Some(UseHit { object: hit.object?, point: hit.point, thread: PhantomData })))
     }
 
+    /// Whether they are at something they use, which takes its time.
+    pub fn uses_something(&self) -> bool {
+        // SAFETY: a live player's own.
+        unsafe { self.use_user().used().is_some() }
+    }
+
+    /// They begin to use what they look at, `at` a point of it.
+    pub fn begin_use(&self, what: Usable<'_>, at: [f32; 3], now: GameTime) {
+        let user = self.use_user();
+        let (eye, feet) = (self.eye_transform(), self.feet());
+        // SAFETY: a live player's own, and a live thing.
+        unsafe {
+            write_floats(user.offset(), core::array::from_fn::<f32, 3, _>(|axis| eye[12 + axis] - feet[axis]));
+            write_floats(user.point(), at);
+            raw::engine_use_begins(Some(what.this), Some(user), now.0);
+        }
+    }
+
+    /// What they are at goes on, now that they look at `found`, or ends.
+    pub fn go_on_with_a_use(&self, found: Option<Usable<'_>>, now: GameTime) {
+        let user = self.use_user();
+        // SAFETY: a live player's own; what they are at is alive while they are.
+        unsafe {
+            let used = user.used();
+            if raw::engine_use_goes_on(used, Some(user), now.0, found.map(|found| found.this)) == 0 {
+                raw::engine_use_ends(used, Some(user));
+            }
+        }
+    }
+
     /// The user data a usable object's can_use gets (+130h).
     fn use_user(&self) -> raw::UsableUser {
         // SAFETY: an object inside the live player.
@@ -141,24 +172,33 @@ impl<'t> UseHit<'t> {
     /// object, is no collision geometry or has none (where the game would
     /// read a null).
     pub fn usable(&self) -> Option<Usable<'t>> {
-        // SAFETY: the hit's live object and its user data; the list is
-        // ours, set up as detect_usable_object's (0x2D859F..0x2D85AF), and
-        // freed as it frees it (0x2D85FC).
-        unsafe {
-            let geometry = raw::engine_collision_geometry(Some(self.object.user()?))?;
-            let mut room = raw::UsableListStorage::zeroed();
-            let list = room.handle();
-            list.set_allocator(Some(raw::image::mt_allocator()));
-            raw::engine_query_usables(Some(list), Some(geometry), raw::image::USABLE_CAST as usize as *const c_void, 0);
-            let (begin, end) = (list.begin(), list.end());
-            let first = begin.filter(|&b| end != Some(b)).and_then(|b| b.object());
-            if let (Some(begin), Some(allocator)) = (begin, list.allocator()) {
-                raw::engine_mt_free(Some(allocator), begin.address() as usize as *mut c_void,
-                                    raw::image::USABLES_DEALLOCATE as usize as *const u8,
-                                    raw::image::STD_ALLOCATOR_FILE as usize as *const u8, FREE_LINE);
-            }
-            Some(Usable { this: first?, thread: PhantomData })
+        // SAFETY: the hit's live object and its user data.
+        let first = unsafe { first_of(self.object.user()?, raw::image::USABLE_CAST, |slot| slot.object()) };
+        first.map(|this| Usable { this, thread: PhantomData })
+    }
+}
+
+/// The first of what belongs to a geometry that `cast` finds to be one of its kind, if it is a geometry.
+///
+/// # Safety
+/// `object` is alive, and `cast` is the image's, whose answers are what `kind` reads.
+pub(super) unsafe fn first_of<T>(object: raw::GameObject, cast: u32, kind: impl FnOnce(raw::UsableSlot) -> Option<T>) -> Option<T> {
+    // SAFETY: the caller's; the list is ours, set up as detect_usable_object's (0x2D859F..0x2D85AF), and freed as it frees it
+    // (0x2D85FC).
+    unsafe {
+        let geometry = raw::engine_collision_geometry(Some(object))?;
+        let mut room = raw::UsableListStorage::zeroed();
+        let list = room.handle();
+        list.set_allocator(Some(raw::image::mt_allocator()));
+        raw::engine_query_usables(Some(list), Some(geometry), cast as usize as *const c_void, 0);
+        let (begin, end) = (list.begin(), list.end());
+        let first = begin.filter(|&b| end != Some(b)).and_then(kind);
+        if let (Some(begin), Some(allocator)) = (begin, list.allocator()) {
+            raw::engine_mt_free(Some(allocator), begin.address() as usize as *mut c_void,
+                                raw::image::USABLES_DEALLOCATE as usize as *const u8,
+                                raw::image::STD_ALLOCATOR_FILE as usize as *const u8, FREE_LINE);
         }
+        first
     }
 }
 

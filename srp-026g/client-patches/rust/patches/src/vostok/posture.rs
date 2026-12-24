@@ -69,7 +69,7 @@ impl<'t> Mover<'t> {
         }
     }
 
-    fn controller(&self) -> raw::BulletCharacterController {
+    pub(super) fn controller(&self) -> raw::BulletCharacterController {
         // SAFETY: `of`'s contract: a player has its body in the physics world.
         unsafe { self.player.controller().and_then(|holder| holder.controller()) }.expect("posture: a player's body")
     }

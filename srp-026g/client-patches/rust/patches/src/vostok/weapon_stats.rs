@@ -30,7 +30,7 @@ use srp_validate::world::{Decimetres, DictId, Killing};
 use super::context::Context;
 use super::hook::Thread;
 use super::inventory::SLOTS;
-use super::world::{floats, read};
+use super::world::{Player, floats, read};
 use crate::raw;
 
 /// The places a statistics has records of, and a world's statistics hold
@@ -296,8 +296,7 @@ impl Fired {
     }
 }
 
-/// A live player ticked, at `battery.carrier_tick` (base_player::tick, once
-/// a simulation tick for each player in the world): what is in its hands.
+/// A live player ticked (once a simulation tick for each player in the world): what is in its hands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Held {
     pub of: Statistics,
@@ -307,11 +306,10 @@ pub struct Held {
 
 impl Held {
     /// None for a dead player, and where the match has no statistics.
-    pub fn at(ctx: &Context<'_>) -> Option<Held> {
-        // SAFETY: the context is this site's: the player base_player::tick
-        // ticks, alive on the game's thread.
+    pub fn of(player: &Player<'_>) -> Option<Held> {
+        let player = player.this;
+        // SAFETY: a live player on the game's thread.
         unsafe {
-            let player = raw::site::battery_carrier_tick::player(ctx)?;
             if read(player.alive()) == 0 {
                 return None;
             }

@@ -16,10 +16,3 @@ handler = "on_hit"
 site = "weapon_stats.fired"
 handler = "on_fired"
 order = 0
-
-# base_player::tick: the weapon a live player holds, a tick. After the other
-# patches of the site (92, 109, 111): Resonance's re-selection first.
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_tick"
-order = 5

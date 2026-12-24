@@ -6,7 +6,7 @@
 //! world). Nothing here keeps state.
 
 use super::context::Context;
-use super::world::read;
+use super::world::{Player, read};
 use crate::raw;
 
 /// The killer byte of a kill with no killer (an anomaly, a fall's own).
@@ -75,16 +75,6 @@ pub struct Hands<'t> {
     thread: core::marker::PhantomData<&'t ()>,
 }
 
-/// Where the arming looks at a player's hands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandsSite {
-    /// base_player::tick's entry (`freeze.player_tick`), each tick of each player.
-    Tick,
-    /// tick_active_object's entry (`pickup.tick_active`), before the pending object is asked or
-    /// the held one updated.
-    TickActive,
-}
-
 /// The battery registered for `place` in `player`'s world, when it is a battery of `rule`.
 ///
 /// # Safety
@@ -104,20 +94,14 @@ unsafe fn battery_of(player: raw::Player, place: u8, rule: RuleAddress) -> Optio
     }
 }
 
-/// The player at `site`, with its place's battery of `rule`.
-pub fn hands<'t>(ctx: &'t Context<'_>, site: HandsSite, rule: RuleAddress) -> Option<Hands<'t>> {
-    // SAFETY: each site's typed register, the live player it ticks, on the game's thread.
-    let player = unsafe {
-        match site {
-            HandsSite::Tick => raw::site::freeze_player_tick::player(ctx),
-            HandsSite::TickActive => raw::site::pickup_tick_active::player(ctx),
-        }
-    }?;
+/// A player's hands, with its place's battery of `rule`.
+pub fn hands<'t>(player: &Player<'t>, rule: RuleAddress) -> Hands<'t> {
+    let player = player.this;
     // SAFETY: the live player's place, a byte of its own.
     let place = unsafe { read(player.place()) };
     // SAFETY: as above.
     let battery = unsafe { battery_of(player, place, rule) };
-    Some(Hands { player, battery, thread: core::marker::PhantomData })
+    Hands { player, battery, thread: core::marker::PhantomData }
 }
 
 impl Hands<'_> {
@@ -162,44 +146,19 @@ impl Hands<'_> {
     }
 }
 
-/// The player base_player::tick's entry ticks (`freeze.player_tick`), whose
-/// slot 7 the arming makes its rung's gun.
-pub fn ticked<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
-    // SAFETY: the site's typed register, the live player it ticks.
-    super::world::Player::of(ctx, unsafe { raw::site::freeze_player_tick::player(ctx) })
-}
-
 /// The player base_player::initialize spawns (`arms_race.spawn_gun`: its
 /// inventory set up from the profile, nothing taken in hand yet).
-pub fn spawning<'t>(ctx: &'t Context<'_>) -> Option<super::world::Player<'t>> {
+pub fn spawning<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     // SAFETY: the site's typed register, the live player being initialized.
-    super::world::Player::of(ctx, unsafe { raw::site::arms_race_spawn_gun::player(ctx) })
+    Player::of(ctx, unsafe { raw::site::arms_race_spawn_gun::player(ctx) })
 }
 
-/// tick_active_object's two asks whether the pending object may be held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ask {
-    /// `arms_race.may_take`, before the held object's update.
-    Take,
-    /// `arms_race.may_switch`, once the held object may be put away.
-    Switch,
-}
-
-/// The asking player's place and whether it is alive in the world, when the object asked about
-/// is that place's battery of `rule`.
-pub fn asked_own_battery(ctx: &Context<'_>, ask: Ask, rule: RuleAddress) -> Option<(u8, bool)> {
-    // SAFETY: the site's typed registers: the live player and its pending object, on the game's
-    // thread.
-    unsafe {
-        let (player, pending) = match ask {
-            Ask::Take => (raw::site::arms_race_may_take::player(ctx)?, raw::site::arms_race_may_take::pending(ctx)?),
-            Ask::Switch => (raw::site::arms_race_may_switch::player(ctx)?, raw::site::arms_race_may_switch::pending(ctx)?),
-        };
-        let place = read(player.place());
-        let own = battery_of(player, place, rule)?;
-        let playing = read(player.alive()) != 0 && read(player.inserted()) != 0;
-        (own == pending).then_some((place, playing))
-    }
+/// A player's place and whether it is alive in the world, when its pending object is that place's battery of `rule`.
+pub fn asked_own_battery(player: &Player<'_>, rule: RuleAddress) -> Option<(u8, bool)> {
+    let place = player.place();
+    // SAFETY: the live player's pending object, compared only.
+    let own = unsafe { battery_of(player.this, place, rule)? == player.this.pending_item()? };
+    own.then(|| (place, player.alive() && player.inserted()))
 }
 
 /// A battery of `rule` that victory_item_core::deactivate has just laid in the world

@@ -13,7 +13,9 @@ use artefact_carry::keeper;
 use game_core::hit::HitKind;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
+use crate::vostok::player_tick::Ticked;
 use crate::vostok::types::GameTime;
+use crate::vostok::world::Player;
 
 /// The match's Keeper of the Artifacts draw, 1..=6, as srp rolls it once a match and writes it
 /// into every kit of every player (modifier 40 bits 9..11), with the skill or not: every game
@@ -612,17 +614,16 @@ pub const MOVEMENT_LIST: u32 = 4;
 /// load did not give (a place it omits, a kit it switched) is gone (`vostok::side`).
 static MOVEMENTS: PlayerRecords<SharedSpringMovement, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
 
-pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
+pub fn on_movement_tick(player: &Player<'_>) {
+    if let Some(tick) = artefact_skills::MovementTick::of(player) {
         let key = tick.owner();
         let value = tick.shared();
-        let previous = MOVEMENTS.get(ctx.thread(), key);
-        MOVEMENTS.set(ctx.thread(), key, value);
+        let previous = MOVEMENTS.get(player.thread(), key);
+        MOVEMENTS.set(player.thread(), key, value);
         if previous.is_some_and(|previous| previous != value) {
             tick.reselect();
         }
     }
-    Flow::Continue
 }
 
 pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -698,9 +699,8 @@ pub fn on_wear_glow(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkills
 }
 
 /// The Pilgrim container's restoration at each player's tick ([`Restoration`]).
-pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::restore(ctx);
-    Flow::Continue
+pub fn on_restore_tick(tick: &Ticked<'_>) {
+    artefact_skills::restore(tick);
 }
 
 #[cfg(test)]

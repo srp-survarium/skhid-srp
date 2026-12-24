@@ -14,13 +14,6 @@ order = 12
 # activation reached (Medic's path) keep the copy's active to its end, wherever they go. Those places
 # are saved with each active copy (4 bytes after its cooldown, state 4 only; vostok::artefact_base).
 
-# The shared Springs' movement: a recipient's animations selected again when it changes (each
-# player's tick before tick_animations; after the battery carrier's).
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_movement_tick"
-order = 2
-
 # After the carry and optional sight record, save or restore this life's last sample.
 [[hook]]
 site = "carry.save"
@@ -54,10 +47,3 @@ handler = "on_trap_contact"
 [[hook]]
 site = "artefact.rattle_gains"
 handler = "on_rattle_gains"
-
-# The Pilgrim container's restoration: each player's tick gives its worn resting copies the uses
-# whose instants of game time it reaches; after the site's other handlers (orders 1-8).
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_restore_tick"
-order = 9

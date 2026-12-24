@@ -99,16 +99,15 @@ fn paid<'a>(held: &'a Held, into: Team, team_of: impl Fn(Cell) -> Option<Team> +
     held.cells().filter(move |&(cell, _)| team_of(cell) == Some(into)).map(|(cell, steps)| (cell, u16::from(steps) * POINT))
 }
 
-/// base_player::tick after the held object's tick.
-pub fn on_carrier_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(carry) = BatteryCarry::at_tick(ctx) {
+/// A player's tick, after what they hold.
+pub fn on_carrier_tick(player: &Player<'_>) {
+    if let Some(carry) = BatteryCarry::of(player) {
         let now = carry.distances().map(band);
-        LIVES.with(ctx.thread(), |lives| {
+        LIVES.with(player.thread(), |lives| {
             let life = lives.life(carry.battery());
             *life = carried(*life, carry.cell(), carry.team(), now);
         });
     }
-    Flow::Continue
 }
 
 /// The match's start: every battery's life begins.

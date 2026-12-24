@@ -307,6 +307,8 @@ mod hearing;
 pub mod pace;
 pub mod posture;
 pub mod landing;
+pub mod player_input;
+pub mod player_tick;
 pub mod protection;
 pub mod duplet;
 mod artefact;

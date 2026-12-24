@@ -33,6 +33,7 @@ use srp_validate::world::DictId;
 
 use crate::vostok::carry_runtime::Key;
 use crate::vostok::second_sight::{self as game, Holder, WeaponId};
+use crate::vostok::world::Player;
 use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, GameCell, InputHandler, Lock, NoExit, Thread};
 
 /// A weapon slot's state, for the gun it was made for.
@@ -343,13 +344,6 @@ pub fn view(thread: &Thread, holder: &Holder, now: GameTime) -> Option<View> {
     SIGHTS.with(thread, |table| table.view(holder, now))
 }
 
-fn step(ctx: &Context<'_>, holder: Option<(Holder, Event)>) -> Flow<NoExit> {
-    if let Some((holder, event)) = holder {
-        SIGHTS.with(ctx.thread(), |table| table.step(&holder, event));
-    }
-    Flow::Continue
-}
-
 /// Only the local input builder remembers a choice across lives. A recorded
 /// switch is sufficient for prediction, other clients and playback.
 #[derive(Clone, Copy)]
@@ -434,8 +428,10 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// apply_new_input: the press, in every game, for every player.
-pub fn on_press(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    step(ctx, game::pressed(ctx).map(|(holder, now)| (holder, Event::Press(now))))
+pub fn on_press(player: &Player<'_>, before: ActionMask, now: crate::vostok::types::GameTime) {
+    if let Some(holder) = game::pressed(player, before) {
+        SIGHTS.with(player.thread(), |table| table.step(&holder, Event::Press(GameTime(now.0))));
+    }
 }
 
 /// A weapon's tick: a switch ends at its time.

@@ -113,25 +113,17 @@ pub(super) unsafe fn holder(thread: &Thread, weapon: raw::Weapon) -> Option<(Hol
     }
 }
 
-/// The second sight's press in the input `sights.press` applies: its bit
-/// set now and clear in the actions before. The weapon is what the player
-/// holds, when one of its weapon slots does; its time the input's.
-pub fn pressed(ctx: &Context<'_>) -> Option<(Holder, GameTime)> {
-    use raw::site::sights_press as site;
-    // SAFETY: the site's typed registers: EDI the player apply_new_input
-    // runs for, ESP its frame (the actions before at +24h), EBP its frame
-    // (the time at +8); all alive while it runs on the game's thread.
+/// The second sight's press in the input a player has just got: its bit set now and clear in the actions before. The
+/// weapon is what the player holds, when one of its weapon slots does.
+pub fn pressed(player: &Player<'_>, before: ActionMask) -> Option<Holder> {
+    // SAFETY: a live player on the game's thread, and what it holds.
     unsafe {
-        let player = site::player(ctx)?;
-        let before = read(site::before(ctx)?.before_actions());
-        let now = read(player.actions());
-        let time = GameTime(read(site::time(ctx)?.time()));
+        let now = read(player.this.actions());
         let bit = ActionMask::SCOPE_NEXT.bits();
-        if before & bit != 0 || now & bit == 0 {
+        if before.bits() & bit != 0 || now & bit == 0 {
             return None;
         }
-        let weapon = player.held_item()?.weapon();
-        Some((holder_of(ctx.thread(), player, weapon)?, time))
+        holder_of(player.thread(), player.this, player.this.held_item()?.weapon())
     }
 }
 

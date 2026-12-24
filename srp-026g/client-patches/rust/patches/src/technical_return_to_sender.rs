@@ -15,13 +15,14 @@ use technical_skills::throw_back;
 use weapon_pickup::{CHORD, USE};
 
 use crate::vostok::log::{self, Piece::{Dec, Text}};
+use crate::vostok::player_input::Applied;
 use crate::vostok::technical_return_to_sender::{self as native, NameKey, Played};
 use crate::vostok::world::Player;
-use crate::vostok::{ActionMask, Context, Flow, GameCell, InputHandler, NoExit, Thread};
+use crate::vostok::{ActionMask, GameCell, InputHandler, Thread};
 
 /// set_input past its early-outs, in every game: a throw-back command is played.
-pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((place, time, played)) = native::input(ctx) {
+pub fn on_input(input: &Applied<'_>) {
+    if let Some(played) = native::input(input) {
         let what = match played {
             Played::NoSkill => "refused: no Return to Sender in its kit",
             Played::NoGrenade => "found no live enemy grenade in reach",
@@ -31,10 +32,9 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Played::Thrown { owner } => Dec(u32::from(owner)),
             Played::NoSkill | Played::NoGrenade => Text(""),
         };
-        log::line(&[Text("return_to_sender: place "), Dec(u32::from(place)), Text(" at "), Dec(time), Text(" ms "),
+        log::line(&[Text("return_to_sender: place "), Dec(u32::from(input.player.place())), Text(" at "), Dec(input.now.0), Text(" ms "),
                     Text(what), owner]);
     }
-    Flow::Continue
 }
 
 /// What the prompt shows: "Pick up <grenade> ({USE})" (`st_weapon_pick_up`, patch 85's line), its

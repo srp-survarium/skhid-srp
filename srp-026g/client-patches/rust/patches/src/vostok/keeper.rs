@@ -12,7 +12,7 @@
 //! - What the pool's artefacts are is native: the anomaly ticks them, its save writes them in
 //!   every world (their activation time too, the gift's mark), the inventory's save names the one
 //!   a container holds.
-use super::world::read;
+use super::world::{Player, read};
 use super::{Context, GameCell, Reg, Thread, artefact_skills, match_statistics};
 use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Standing};
 use crate::artefact_skills::Skills;
@@ -151,8 +151,7 @@ pub fn register(ctx: &Context<'_>) {
     });
 }
 
-/// A player at its tick (base_player::tick before tick_animations, `battery.carrier_tick`), its
-/// world core's.
+/// A player at its tick, before its animations go on, its world core's.
 pub struct Recipient<'t> {
     player: raw::Player,
     world: raw::CoreWorld,
@@ -160,11 +159,10 @@ pub struct Recipient<'t> {
 }
 
 impl<'t> Recipient<'t> {
-    pub fn at_tick(ctx: &'t Context<'_>) -> Option<Recipient<'t>> {
-        // SAFETY: base_player::tick's EBX, its live player; its world core.
-        let player = unsafe { raw::site::battery_carrier_tick::player(ctx)? };
-        let world = unsafe { player.world_core()? };
-        Some(Recipient { player, world, thread: ctx.thread() })
+    pub fn of(player: &Player<'t>) -> Option<Recipient<'t>> {
+        // SAFETY: a live player's world core.
+        let world = unsafe { player.this.world_core()? };
+        Some(Recipient { player: player.this, world, thread: player.thread() })
     }
 
     pub fn place(&self) -> u8 {

@@ -250,24 +250,22 @@ pub fn explode(ctx: &Context<'_>) {
     }
 }
 
-/// Toxic Smoke's hits at a player's tick (`battery.carrier_tick`, EDI the tick's time, EBP the ms
-/// since its last): a living player whose eyes are in a toxic cloud, anyone's (the thrower's and its
+/// Toxic Smoke's hits at a player's tick: a living player whose eyes are in a toxic cloud, anyone's (the thrower's and its
 /// team's too: the owner, 2026-11-22), takes that cloud's dose of the tick as a gas zone's hit: the
 /// face, toxic, no piercing, the thrower's place the attacker (the kill the thrower's), no initiator
 /// and no source item, as a zone's. An item without an initiator ends the game: hit_impl reads the
 /// initiator's vtable once a hit with an item was applied (0x2D9CD5). An active oxygen tank protects
 /// by the stock rule. The places, their kits'
 /// players, the slots and the stacks' objects are taken in order, so every game hits alike.
-pub fn toxic_tick(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    let now = Clock(ctx.reg(Reg::Edi));
-    let since = Clock(now.0.wrapping_sub(ctx.reg(Reg::Ebp)));
-    // SAFETY: base_player::tick's live player and its world core; the core's places own their kit
+pub fn toxic_tick(tick: &super::player_tick::Ticked<'_>) {
+    let now = Clock(tick.now.0);
+    let since = Clock(now.0.wrapping_sub(tick.elapsed));
+    let victim = tick.player.this;
+    // SAFETY: a live player and its world core; the core's places own their kit
     // players for the match (kept when a place's player leaves), each with its inventory, whose
     // slots' stacks own their grenade objects (made at the cook). The hit is the game's own call,
     // as base_player's own quick-slot suicide makes it inside the tick.
     unsafe {
-        let Some(victim) = site::player(ctx) else { return };
         if read(victim.alive()) == 0 {
             return;
         }

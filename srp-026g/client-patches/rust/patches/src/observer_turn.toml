@@ -2,11 +2,6 @@ name = "observer_turn"
 patch = 266
 
 [[hook]]
-site = "sights.press"
-handler = "on_input"
-order = 1
-
-[[hook]]
 site = "carry.construct"
 handler = "on_construct"
 order = 3
@@ -25,9 +20,3 @@ order = -1
 site = "carry.damage_bones"
 handler = "on_damage"
 order = 1
-
-[[hook]]
-site = "freeze.player_tick"
-handler = "on_step_start"
-order = 1
-

@@ -3956,3 +3956,9 @@ survarium::time_arguments	time	0x4	u32	by ESP at the start of base_player::tick 
 survarium::delegate_arguments	elapsed	0x4	u32	a tick delegate's by ESP at its start (update_to 0x2DA9A0, assign_physics_transform 0x2D93A0): how long the step is, ms
 survarium::delegate_arguments	time	0x8	u32	when it ends, ms
 survarium::delegate_arguments	ends_tick	0xC	u8	1 when the step ends on a 50 ms boundary, 0 at a frame's part (atomic_tick 0x2D1E32)
+survarium::native_player_input	size	0x8	size	an input's turn and keys, as the player's input's two words (apply_new_input copies them, 0x2D8753..0x2D8779)
+survarium::core_world	player_inputs	0x2FCC	ptr<survarium::player_input_list>	the players' inputs, a list a place (next_input_after 0x2DC4B4)
+survarium::player_input_list	size	0x480	size	a place's list (lea eax,[eax+eax*8] / shl eax,7 at 0x2DC4BD)
+survarium::player_input_list	oldest	0x4	ptr<survarium::player_input_node>	its oldest input, 0 for none (0x2DC4C3)
+survarium::player_input_node	rotation	0x8	u32	the turn of the input, two half floats (0x2DC541)
+survarium::player_input_node	actions	0xC	u32	its keys (0x2DC541)

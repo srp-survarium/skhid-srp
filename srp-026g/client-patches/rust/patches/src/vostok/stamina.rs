@@ -152,22 +152,42 @@ pub fn start(ctx: &mut Context<'_>) {
 /// A tick of a player who lives.
 pub fn tick(ctx: &mut Context<'_>) {
     use site::stamina_tick as at;
-    // SAFETY: at tick's start EAX is a player's stamina and the rest is on the stack; whoever hears of a tired player was
-    // put there by the game.
-    unsafe {
-        let kept = Kept::of(at::stamina(ctx), ctx.thread());
+    // SAFETY: at tick's start EAX is a player's stamina and the rest is on the stack.
+    let changed = unsafe {
         let told = at::arguments(ctx).expect("stamina: tick's arguments");
-        let price = (read(told.sprints()) != 0).then(|| {
+        let exertion = if read(told.sprints()) != 0 { Exertion::Sprints } else { Exertion::Rests };
+        let stamina = at::stamina(ctx).expect("stamina: whose");
+        go_on(stamina, ctx.thread(), GameTime(read(told.time())), exertion, read(told.quiet()) != 0)
+    };
+    ctx.set_reg(Reg::Eax, u32::from(changed));
+}
+
+/// What a player does while their stamina goes on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Exertion {
+    Sprints,
+    Rests,
+}
+
+/// It goes on to a time; whether that changes how its player goes. `again`: the match has been through that time before, and
+/// nobody hears of it twice.
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread that ticks it.
+pub(super) unsafe fn go_on(stamina: raw::PlayerStamina, thread: &Thread, now: GameTime, does: Exertion, again: bool) -> bool {
+    // SAFETY: the caller's; whoever hears of a tired player was put there by the game.
+    unsafe {
+        let kept = Kept::of(Some(stamina), thread);
+        let price = (does == Exertion::Sprints).then(|| {
             let price = sprint_price(&kept.settings, &kept.kit);
-            technical::sprint_cost(kept.raw, medical::sprint(ctx.thread(), kept.raw, price))
+            technical::sprint_cost(kept.raw, medical::sprint(thread, kept.raw, price))
         });
-        let now = GameTime(read(told.time()));
         let changed = kept.change(|bar, settings, kit| bar.tick(settings, kit, now, price));
         let event = kept.raw.tired_event();
-        if changed == Told::Tired && read(told.quiet()) == 0 && read(event.target()) != 0 {
+        if changed == Told::Tired && !again && read(event.target()) != 0 {
             raw::engine_call_event(Some(event));
         }
-        ctx.set_reg(Reg::Eax, u32::from(changed != Told::Nothing));
+        changed != Told::Nothing
     }
 }
 
@@ -211,11 +231,21 @@ pub(super) unsafe fn can_jump(stamina: raw::PlayerStamina, thread: &Thread) -> b
 /// What the weight a player carries costs them now.
 pub fn burden(ctx: &mut Context<'_>) {
     use site::stamina_burden as at;
-    // SAFETY: at update_weight_modifiers' start EAX is a player's stamina, its nodes in their kit's lists, and the weight on
-    // the stack.
+    // SAFETY: at update_weight_modifiers' start EAX is a player's stamina and the weight is on the stack.
     unsafe {
-        let kept = Kept::of(at::stamina(ctx), ctx.thread());
         let weight = read(at::arguments(ctx).expect("stamina: the weight").weight());
+        weigh_down(at::stamina(ctx).expect("stamina: whose"), ctx.thread(), weight);
+    }
+}
+
+/// As [`burden`].
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread that ticks it.
+pub(super) unsafe fn weigh_down(stamina: raw::PlayerStamina, thread: &Thread, weight: f32) {
+    // SAFETY: the caller's: its nodes are in their kit's lists.
+    unsafe {
+        let kept = Kept::of(Some(stamina), thread);
         let cost = cost(&kept.settings, &kept.kit, weight);
         kept.kit.set(kept.raw.spending(), cost.spending_speed);
         kept.kit.set(kept.raw.movement(), cost.movement_speed);

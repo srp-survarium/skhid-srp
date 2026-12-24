@@ -241,13 +241,12 @@ pub(super) unsafe fn tank_turned_on(tank: raw::OxygenTank) {
     unsafe { count_use(tank, TankEvent::On) };
 }
 
-/// Oxygen Rush's end, each simulation tick of each player (`battery.carrier_tick`): a boost whose
+/// Oxygen Rush's end, each simulation tick of each player: a boost whose
 /// end the player's stamina clock reached is over, and the movement selected again.
-pub fn oxygen_rush_tick(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    // SAFETY: base_player::tick's live player, its inventory's tank and its embedded stamina.
+pub fn oxygen_rush_tick(player: &super::world::Player<'_>) {
+    let player = player.this;
+    // SAFETY: a live player, its inventory's tank and its embedded stamina.
     unsafe {
-        let Some(player) = site::player(ctx) else { return };
         let Some(tank) = tank_of(player) else { return };
         let rush = OxygenRush::parse(read(tank.oxygen_rush_until()));
         let next = rush.at(Clock(read(player.stamina().clock())));

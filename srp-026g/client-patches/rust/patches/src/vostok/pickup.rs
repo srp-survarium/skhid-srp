@@ -299,8 +299,6 @@ pub enum Site {
     Resupply,
     ClientResupply,
     Destroy,
-    TickActive,
-    Switch,
 }
 
 pub fn player<'t>(ctx: &'t Context<'_>, site: Site) -> Option<Player<'t>> {
@@ -315,8 +313,6 @@ pub fn player<'t>(ctx: &'t Context<'_>, site: Site) -> Option<Player<'t>> {
             Site::Resupply => raw::site::pickup_resupply::player(ctx),
             Site::ClientResupply => raw::site::pickup_client_resupply::player(ctx),
             Site::Destroy => raw::site::player_destroy::player(ctx),
-            Site::TickActive => raw::site::pickup_tick_active::player(ctx),
-            Site::Switch => raw::site::pickup_switch::player(ctx),
         }
     };
     Player::of(ctx, raw)

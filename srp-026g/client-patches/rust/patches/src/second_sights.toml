@@ -24,11 +24,6 @@ site = "lobby_menu.activated"
 handler = "on_return"
 order = 11
 
-[[hook]]
-site = "sights.press"
-handler = "on_press"
-order = 0
-
 # first of weapon_core's constructor (patch 317's wall_pierce.toml, order 1)
 [[hook]]
 site = "sights.made"

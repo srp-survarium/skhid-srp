@@ -89,7 +89,7 @@ impl Mover<'_> {
     }
 
     /// The hits which are not felt any more are forgotten.
-    fn stagger_at(&self, now: GameTime) -> bool {
+    pub(super) fn stagger_at(&self, now: GameTime) -> bool {
         let player = self.player;
         // SAFETY: `Mover::of`'s contract: the hits are a vector of the player's, and what they come to is in its kit.
         unsafe {

@@ -488,10 +488,22 @@ pub fn tick(ctx: &mut Context<'_>) {
     // SAFETY: at update's start a live player's damage model and the tick's length are on the stack, and the time in ESI.
     unsafe {
         let told = at::arguments(ctx).expect("body: update's arguments");
-        let (body, now) = (Body::of(told.model(), ctx.thread()), GameTime(at::now(ctx)));
-        let sharing = artefact_skills::resonance_candidates(ctx.thread(), body.owner());
+        let model = told.model().expect("body: whose");
+        go_on(model, ctx.thread(), GameTime(at::now(ctx)), read(told.elapsed()));
+    }
+}
+
+/// `elapsed` more ms of a life.
+///
+/// # Safety
+/// `model` is a live player's, on the thread that ticks them.
+pub(super) unsafe fn go_on(model: raw::MedicalDamage, thread: &Thread, now: GameTime, elapsed: u32) {
+    // SAFETY: the caller's.
+    unsafe {
+        let body = Body::of(Some(model), thread);
+        let sharing = artefact_skills::resonance_candidates(thread, body.owner());
         for part in body.parts() {
-            part.regenerate(read(told.elapsed()), now, sharing);
+            part.regenerate(elapsed, now, sharing);
         }
         body.raw.ticked().write(now.0);
     }

@@ -62,16 +62,3 @@ handler = "on_resupply"
 [[hook]]
 site = "pickup.client_resupply"
 handler = "on_client_resupply"
-
-# the game's weapon switch: a pickup waits for it (the picked gun the
-# pending object, under its own registry id; another pending object is put
-# back, only the picker's death cancels); at the switch the gun takes the slot
-[[hook]]
-site = "pickup.tick_active"
-handler = "on_tick_active"
-order = 0
-
-[[hook]]
-site = "pickup.switch"
-handler = "on_switch"
-

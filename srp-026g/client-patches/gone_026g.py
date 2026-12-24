@@ -64,6 +64,12 @@ CALLED = {
 #: what engine_026g.tsv names for its convention alone: ours are called as it was, and nothing calls it
 CONVENTIONS = {0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears", 0x341780: "engine_jump_hears"}
 
+#: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
+PROVED_ALONE = {
+    0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do", 0x2E5040: "a tick of a body",
+    0x329790: "a tick of a player's stamina", 0x329B20: "what a player's burden costs them",
+}
+
 #: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick alone
 MAKERS = ((0x2FAB70, 0x2FB8A0),        # how a player stands and moves
           (0x336E60, 0x337040))        # the parts of a jump
@@ -214,7 +220,7 @@ class Reach:
 
     def idle(self):
         """The replaced functions nobody gets to: their hooks can go too."""
-        asked = {*CALLED, *ours()}
+        asked = {*CALLED, *PROVED_ALONE, *ours()}
         return [low for low, _ in self.replaced
                 if in_regions(low) and self.owner(low) == low and low not in asked and not self._is_reached(low)]
 

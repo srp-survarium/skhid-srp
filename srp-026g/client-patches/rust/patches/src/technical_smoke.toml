@@ -31,11 +31,6 @@ handler = "on_cook_ready"
 site = "smoke.explode"
 handler = "on_explode"
 
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_tick"
-order = 7
-
 # The cloud saved with its grenade.
 [[hook]]
 site = "smoke.save_state"

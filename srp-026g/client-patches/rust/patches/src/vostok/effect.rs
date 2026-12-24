@@ -222,15 +222,6 @@ impl Drop for OwnedEffect<'_> {
 }
 
 impl<'t> Player<'t> {
-    /// The player base_player::tick ticks (`battery.carrier_tick`): every
-    /// player of the world, every simulation tick (a re-simulation's too).
-    pub fn at_tick(ctx: &'t Context<'_>) -> Option<Player<'t>> {
-        // SAFETY: the context is this site's: the player base_player::tick
-        // ticks, alive on the game's thread.
-        let this = unsafe { raw::site::battery_carrier_tick::player(ctx) }?;
-        Some(Player { this, thread: ctx.thread() })
-    }
-
     /// The damage zones it is inside (+2E4h): what the anomaly hit reads.
     pub fn damage_zones(&self) -> u8 {
         // SAFETY: the live player's byte, on the hook's thread.

@@ -36,9 +36,8 @@ pub fn on_kit_parameter(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Oxygen Rush's end, every simulation tick of every player.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::oxygen_rush_tick(ctx);
-    Flow::Continue
+pub fn on_tick(player: &crate::vostok::world::Player<'_>) {
+    technical::oxygen_rush_tick(player);
 }
 
 /// A new tank has no boost, and its own modifiers' nodes.

@@ -13,6 +13,7 @@ use crate::{
 };
 use super::effect::OwnedEffect;
 use super::medkit::Medicine;
+use super::player_tick::Ticked;
 use engine_math::GameTime;
 use game_core::medicine;
 use srp_validate::Places;
@@ -299,16 +300,12 @@ const PAST_ANY_ARMOUR: f32 = 1000.0;
 /// The box a dose is taken on: the face, as Toxic Smoke's (its toxic
 /// damage goes to the infection pool).
 const FACE: &CStr = c"face";
-/// A player's simulation tick (`battery.carrier_tick`: EDI now, EBP the
-/// tick's ms): both reliefs at once, the infection pool's dose of the
+/// A player's simulation tick: both reliefs at once, the infection pool's dose of the
 /// overlap's time in this tick ([`Overdose::toxic_dose`]), a real toxic hit
 /// with no attacker, as a gas zone's.
-pub fn overdose_tick(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    // SAFETY: base_player::tick's live player.
-    let Some(at) = (unsafe { site::player(ctx) }) else { return };
-    let thread = ctx.thread();
-    // SAFETY: as above: its alive byte and its place.
+pub fn overdose_tick(tick: &Ticked<'_>) {
+    let (at, thread) = (tick.player.this, tick.player.thread());
+    // SAFETY: the live player's alive byte and its place.
     let (alive, place) = unsafe { (*at.alive() != 0, Place::new(u32::from(*at.place()))) };
     let overdose = if alive { Player::new(thread, at).overdose() } else { Overdose::None };
     if let Some(place) = place {
@@ -320,7 +317,7 @@ pub fn overdose_tick(ctx: &Context<'_>) {
             overlaps
         });
     }
-    let dose = overdose.toxic_dose(ctx.reg(Reg::Ebp));
+    let dose = overdose.toxic_dose(tick.elapsed);
     if dose <= 0.0 {
         return;
     }
@@ -334,7 +331,7 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     // face that lives for the call.
     unsafe {
         part.handle().set_name(FACE.as_ptr().cast_mut().cast());
-        raw::engine_player_hit(Some(at.hit_receiver()), ctx.reg(Reg::Edi), None, Some(part.handle()), TOXIC, dose,
+        raw::engine_player_hit(Some(at.hit_receiver()), tick.now.0, None, Some(part.handle()), TOXIC, dose,
             PAST_ANY_ARMOUR, core::ptr::null::<core::ffi::c_void>(), None);
     }
     DOSE.set(thread, Dose::Idle);

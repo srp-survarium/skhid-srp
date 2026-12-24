@@ -150,26 +150,8 @@ pub struct Player<'t> {
     _thread: &'t Thread,
 }
 impl<'t> Player<'t> {
-    pub fn at_tick(ctx: &'t Context<'_>) -> Option<(Self, u32)> {
-        // SAFETY: base_player::tick's entry and untouched stack argument.
-        unsafe {
-            Some((
-                Self {
-                    native: raw::site::freeze_player_tick::player(ctx)?,
-                    _thread: ctx.thread(),
-                },
-                read(raw::site::freeze_player_tick::frame(ctx)?.time()),
-            ))
-        }
-    }
-    pub fn at_input(ctx: &'t Context<'_>) -> Option<Self> {
-        // SAFETY: set_input's entry (patch 78's site): its ECX player.
-        unsafe {
-            Some(Self {
-                native: raw::site::carry_input::player(ctx)?,
-                _thread: ctx.thread(),
-            })
-        }
+    pub fn of(player: &super::world::Player<'t>) -> Self {
+        Self { native: player.this, _thread: player.thread() }
     }
     /// update_minimap_players' enemy at its spotted test (`minimap.enemy_spotted`, EAX).
     pub fn at_minimap_enemy(ctx: &'t Context<'_>) -> Option<Self> {

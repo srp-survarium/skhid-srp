@@ -18,12 +18,6 @@ handler = "on_registry_room"
 site = "keeper.registry_release"
 handler = "on_registry_release"
 
-# every player's simulation tick (after the battery carrier's, Resonance's and the glow's)
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_tick"
-order = 4
-
 # the end of every world's load: every kit's artefact slots made the world's (a world holds the
 # artefacts' inventory and slot, but only the current kit's inventory, and that only in its saved
 # container range)

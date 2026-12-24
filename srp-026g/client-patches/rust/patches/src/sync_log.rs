@@ -24,9 +24,12 @@
 
 use crate::vostok::log::{line, Piece, Piece::*};
 use crate::vostok::memory_profile::environment;
+use crate::vostok::player_input::Applied;
+use crate::vostok::types::GameTime;
+use crate::vostok::world::Player;
 use crate::vostok::desync::{self, Input, InputCaller, Load, LoadKind, MapView, Newest, Return, Tick, TickCaller};
 use srp_validate::{Place, Team};
-use crate::vostok::{Context, Flow, GameCell, NoExit, SyncLogOnInputExit, SyncLogOnMinimapTestExit, Thread};
+use crate::vostok::{Context, Flow, GameCell, NoExit, SyncLogOnMinimapTestExit, Thread};
 
 /// The simulation's tick, ms (`core_world.tick_ms`).
 const TICK_MS: u32 = 50;
@@ -126,12 +129,11 @@ impl Event {
 }
 
 /// Whether a tick is listed: one an input makes off the grid, one a step makes from an off-grid
-/// time, any other caller's off the grid; not a step's to a frame's part (off-grid from on-grid).
+/// time; not a step's to a frame's part (off-grid from on-grid).
 fn listed(tick: &Tick) -> bool {
     match tick.caller {
         TickCaller::Step => off_grid(tick.previous),
         TickCaller::Input => off_grid(tick.time),
-        TickCaller::Other(_) => off_grid(tick.time) || off_grid(tick.previous),
     }
 }
 
@@ -259,7 +261,6 @@ fn write_tick(tick: &Tick, phase: Phase, write: &mut impl FnMut(&[Piece<'_>])) {
     let by = match tick.caller {
         TickCaller::Step => Text("step"),
         TickCaller::Input => Text("input"),
-        TickCaller::Other(Return(at)) => Hex(at),
     };
     let head = [
         Text("sync: tick p"),
@@ -281,27 +282,23 @@ fn record(thread: &Thread, event: Event) {
     }
 }
 
-/// apply_new_input's entry (`carry.input`, before Freeze Tag's and patch 78's handlers): an input
-/// applied off the grid.
-pub fn on_input(ctx: &mut Context<'_>) -> Flow<SyncLogOnInputExit> {
-    if let Log::On { .. } = state(ctx.thread())
-        && let Some(input) = Input::at(ctx)
-        && off_grid(input.time)
+/// An input as it comes to a player: one off the grid.
+pub fn on_input(input: &Applied<'_>) {
+    if let Log::On { .. } = state(input.player.thread())
+        && off_grid(input.now.0)
     {
-        record(ctx.thread(), Event::Input(input));
+        record(input.player.thread(), Event::Input(Input::of(input)));
     }
-    Flow::Continue
 }
 
-/// tick_animations' entry (`sync.animations`).
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Log::On { .. } = state(ctx.thread())
-        && let Some(tick) = Tick::at(ctx)
-        && listed(&tick)
-    {
-        record(ctx.thread(), Event::Tick(tick));
+/// A player's animations go on from `previous` to `now`.
+pub fn on_tick(player: &Player<'_>, previous: GameTime, now: GameTime, caller: TickCaller) {
+    if let Log::On { .. } = state(player.thread()) {
+        let tick = Tick::of(player, previous, now, caller);
+        if listed(&tick) {
+            record(player.thread(), Event::Tick(tick));
+        }
     }
-    Flow::Continue
 }
 
 /// game_world_core::deserialize's entry (`sync.world_load`): the load each later line is after;
@@ -558,7 +555,6 @@ mod tests {
         assert!(!listed(&tick(334697, 334650, TickCaller::Step)));
         assert!(listed(&tick(334700, 334697, TickCaller::Step)));
         assert!(!listed(&tick(334700, 334650, TickCaller::Step)));
-        assert!(listed(&tick(334700, 334697, TickCaller::Other(Return(1)))));
     }
 
     #[test]

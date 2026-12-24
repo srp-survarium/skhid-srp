@@ -5,19 +5,6 @@
 name = "sync_log"
 patch = 210
 
-# apply_new_input's entry, before Freeze Tag's held exit (0) and patch 78's carry (1)
-[[hook]]
-gate = "Log"
-site = "carry.input"
-handler = "on_input"
-order = -1
-
-# base_player::tick_animations' entry (0x2D8EE0): it ticks the stamina too
-[[hook]]
-gate = "Log"
-site = "sync.animations"
-handler = "on_tick"
-
 # game_world_core::deserialize's entry (0x2D2770): which load a replay is after
 [[hook]]
 gate = "Log"

@@ -3,11 +3,6 @@ name = "metro_flamethrower"
 patch = 421
 
 [[hook]]
-site = "carry.tick"
-handler = "on_player_tick"
-order = 1
-
-[[hook]]
 site = "bullets.made"
 handler = "on_bullets_made"
 

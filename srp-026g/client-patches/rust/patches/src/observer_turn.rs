@@ -9,14 +9,13 @@ use crate::vostok::carry_runtime::{self, Key, PlayerSite};
 use crate::vostok::draw::DrawnBones;
 use crate::vostok::observer_turn as game;
 use crate::vostok::types::GameTime;
-use crate::vostok::ObserverTurnOnStepStartExit;
+use crate::vostok::world::Player;
 
-/// A whole step's start (`freeze.player_tick`): the native hit pose's cache told stale, so the
+/// A player's tick begins: the native hit pose's cache told stale, so the
 /// step's bullets pose the player at its end (patch 266 posed every living player here for
 /// fractional crossings that never took the pose; it no longer poses).
-pub fn on_step_start(ctx: &mut Context<'_>) -> Flow<ObserverTurnOnStepStartExit> {
-    crate::vostok::ray_test::reset_pose_cache(ctx);
-    Flow::Continue
+pub fn on_step_start(player: &Player<'_>, end: GameTime) {
+    crate::vostok::ray_test::reset_pose_cache(player, end);
 }
 
 #[derive(Clone, Copy, Default)]
@@ -112,16 +111,15 @@ pub(crate) fn remaining_turn(elapsed: f32) -> f32 {
 struct Life { key: Key, history: History }
 static LIVES: [Lock<Option<Life>>; 60] = [const { Lock::new(None) }; 60];
 
-pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((key, time, delta)) = game::applied(ctx) && delta != 0.0 {
-        LIVES[key.index].with(ctx.thread(), |slot| {
+pub fn on_input(player: &Player<'_>, time: GameTime) {
+    if let Some((key, delta)) = game::turned(player) && delta != 0.0 {
+        LIVES[key.index].with(player.thread(), |slot| {
             if slot.as_ref().is_none_or(|life| life.key != key) {
                 *slot = Some(Life { key, history: History::EMPTY });
             }
             if let Some(life) = slot { life.history.record(time, delta); }
         });
     }
-    Flow::Continue
 }
 
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {

@@ -517,6 +517,18 @@ impl<'t> Player<'t> {
         unsafe { read(self.this.alive()) != 0 }
     }
 
+    /// The keys they hold, as their last input has them.
+    pub fn keys(&self) -> game_core::posture::Keys {
+        // SAFETY: as inserted.
+        game_core::posture::Keys(unsafe { read(self.this.actions()) })
+    }
+
+    /// How far their ticks have come.
+    pub fn time(&self) -> super::types::GameTime {
+        // SAFETY: as inserted.
+        super::types::GameTime(unsafe { read(self.this.time()) })
+    }
+
     /// The life's spawn time (m_inserted_time_in_ms): one death a life.
     pub fn spawned(&self) -> u32 {
         // SAFETY: as inserted.

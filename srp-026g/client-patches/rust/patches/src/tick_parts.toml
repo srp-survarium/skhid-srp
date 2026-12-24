@@ -3,7 +3,3 @@
 # read from it"). The site is sites_026g.tsv's; the logic is tick_parts.rs.
 name = "tick_parts"
 patch = 168
-
-[[hook]]
-site = "player.speed_measured"
-handler = "on_speed_measured"

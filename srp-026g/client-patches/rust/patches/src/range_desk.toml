@@ -23,12 +23,6 @@ site = "technical.place_tick"
 handler = "on_place_tick"
 order = 1
 
-# base_player::tick's entry: slot 7 made the place's chosen build
-[[hook]]
-site = "freeze.player_tick"
-handler = "on_player_tick"
-order = 3
-
 # base_player::initialize at a spawn: the chosen build installed before the spawn takes slot 7's gun
 [[hook]]
 site = "arms_race.spawn_gun"

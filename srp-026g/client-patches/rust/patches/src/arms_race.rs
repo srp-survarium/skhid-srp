@@ -43,8 +43,8 @@ use crate::vostok::arms_race::{self as native, Killing};
 use crate::vostok::catch_battery::{self as ctb, CatchWorld, CtbCook, CtbRule, RuleKey};
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
-use crate::vostok::world::{GameWorld, WorldKey};
-use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit, ArmsRaceOnMaySwitchExit, ArmsRaceOnMayTakeExit,
+use crate::vostok::world::{GameWorld, Player, WorldKey};
+use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit, 
                     Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
 
 /// What the rule of class 482 plays, decided at the options' read (patch 142's goal): Catch the
@@ -377,20 +377,27 @@ fn arming(rung: Rung, holds: bool, pending: bool) -> Arming {
     }
 }
 
-fn arm(ctx: &Context<'_>, site: native::HandsSite) {
-    let thread = ctx.thread();
+/// Where a player's hands are looked at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// As their tick begins,
+    Tick,
+    /// and as what they hold goes on, before the pending object is asked and the held one updated.
+    Hands,
+}
+
+fn arm(player: &Player<'_>, look: Look) {
+    let thread = player.thread();
     let Some((_, race)) = playing(thread) else { return };
-    let Some(hands) = native::hands(ctx, site, native::RuleAddress(race.rule.address())) else { return };
+    let hands = native::hands(player, native::RuleAddress(race.rule.address()));
     let Some(place) = Place::new(hands.place()) else { return };
     if !hands.playing() {
         return;
     }
     let rung = race.state.rung(place);
     // A gun's rung at the tick's entry: slot 7 made its gun (patch 85's switch).
-    if site == native::HandsSite::Tick && let Rung::Gun { gun, .. } = rung {
-        if let Some(player) = native::ticked(ctx) {
-            crate::weapon_pickup::ladder_arm(&player, thread, LadderGun::new(gun.get()));
-        }
+    if look == Look::Tick && let Rung::Gun { gun, .. } = rung {
+        crate::weapon_pickup::ladder_arm(player, thread, LadderGun::new(gun.get()));
         return;
     }
     match arming(rung, hands.holds_battery(), hands.battery_pending()) {
@@ -409,9 +416,8 @@ fn arm(ctx: &Context<'_>, site: native::HandsSite) {
 
 /// base_player::tick's entry, each tick of each player: a living player on the battery rung has
 /// its battery pending (given, or kept).
-pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    arm(ctx, native::HandsSite::Tick);
-    Flow::Continue
+pub fn on_player_tick(player: &Player<'_>) {
+    arm(player, Look::Tick);
 }
 
 /// base_player::initialize at a spawn (`arms_race.spawn_gun`, its kit set up, nothing in hand
@@ -464,29 +470,19 @@ fn ladder_place(rung: Rung, place: Place) -> Option<LadderPlace> {
 
 /// tick_active_object's entry, before the pending object is asked and the held one updated: the
 /// same, so nothing set between the tick's entry and here (the input's quick slots) is seen.
-pub fn on_tick_active(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    arm(ctx, native::HandsSite::TickActive);
-    Flow::Continue
+pub fn on_tick_active(player: &Player<'_>) {
+    arm(player, Look::Hands);
 }
 
-/// Whether tick_active_object's ask may say yes for the pending object without asking it: a
+/// Whether the pending object may be held without asking it: a
 /// living player's own battery on the battery rung (the battery's own ask says yes only through
 /// a use, `use_initialize` 0x3007E0, which the arming does not make).
-fn may_hold(ctx: &Context<'_>, ask: native::Ask) -> bool {
-    let thread = ctx.thread();
-    let Some((_, race)) = playing(thread) else { return false };
-    let Some((place, alive)) = native::asked_own_battery(ctx, ask, native::RuleAddress(race.rule.address())) else {
+pub fn may_hold(player: &Player<'_>) -> bool {
+    let Some((_, race)) = playing(player.thread()) else { return false };
+    let Some((place, alive)) = native::asked_own_battery(player, native::RuleAddress(race.rule.address())) else {
         return false;
     };
     alive && Place::new(place).is_some_and(|place| race.state.rung(place) == Rung::Battery)
-}
-
-pub fn on_may_take(ctx: &mut Context<'_>) -> Flow<ArmsRaceOnMayTakeExit> {
-    if may_hold(ctx, native::Ask::Take) { Flow::Exit(ArmsRaceOnMayTakeExit::May) } else { Flow::Continue }
-}
-
-pub fn on_may_switch(ctx: &mut Context<'_>) -> Flow<ArmsRaceOnMaySwitchExit> {
-    if may_hold(ctx, native::Ask::Switch) { Flow::Exit(ArmsRaceOnMaySwitchExit::May) } else { Flow::Continue }
 }
 
 /// victory_item_core::deactivate's drop of a battery of the race (its holder's death or

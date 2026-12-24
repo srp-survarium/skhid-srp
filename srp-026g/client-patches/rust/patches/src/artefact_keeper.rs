@@ -43,6 +43,7 @@ use artefact_carry::keeper::Kind;
 use crate::artefact_skills::Skills;
 use crate::vostok::keeper::Recipient;
 use crate::vostok::log::{Piece::{Dec, Text}, line};
+use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, NoExit};
 
 /// Whether a pool artefact was given this match (its activation time, the mark).
@@ -131,12 +132,12 @@ pub fn on_registry_release(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Each player's tick (base_player::tick before tick_animations, after the glow's).
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(recipient) = Recipient::at_tick(ctx) else { return Flow::Continue };
+pub fn on_tick(player: &Player<'_>) {
+    let Some(recipient) = Recipient::of(player) else { return };
     let skills = recipient.skills();
     // Only a Keeper's tick reads the match (time rule, statistics, containers, the pool).
     if !skills.keeper() {
-        return Flow::Continue;
+        return;
     }
     if let Gift::Take(id, kind) = gift(skills, recipient.place(), recipient.standing(), recipient.containers(), recipient.pool()) {
         let given = recipient.give(id);
@@ -145,7 +146,6 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Text(kind.name()), Text(" id "), Dec(id.get().into()),
         ]);
     }
-    Flow::Continue
 }
 
 /// What a world's load changed in one slot of a kit (`on_world_loaded`).

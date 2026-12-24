@@ -1,7 +1,9 @@
 //! The sync log's reads (patch 210, `sync_log`; SKHID_SYNC_LOG): what an input's apply, an
 //! animation tick and a world load are given, read once at their sites into plain values. Nothing
 //! here writes the game's memory.
-use super::world::read;
+use super::player_input::Applied;
+use super::types::GameTime;
+use super::world::{Player, read};
 use super::Context;
 use crate::raw;
 
@@ -17,24 +19,13 @@ pub enum InputCaller {
     Other(Return),
 }
 
-/// Who called tick_animations.
+/// What a player's animations go on for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TickCaller {
-    /// base_player::tick: a step of the world.
+    /// A step of the world.
     Step,
-    /// apply_new_input: an input applied at its own time.
+    /// An input applied at its own time.
     Input,
-    Other(Return),
-}
-
-impl TickCaller {
-    pub fn parse(at: u32) -> TickCaller {
-        match at {
-            raw::image::STEP_TICKED => TickCaller::Step,
-            raw::image::INPUT_TICKED => TickCaller::Input,
-            other => TickCaller::Other(Return(other)),
-        }
-    }
 }
 
 /// Who loaded a world (game_world_core::deserialize's caller).
@@ -69,7 +60,7 @@ impl LoadKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Newest(pub u32);
 
-/// apply_new_input's entry (`carry.input`).
+/// An input as it comes to a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Input {
     pub place: u8,
@@ -81,30 +72,37 @@ pub struct Input {
     pub newest: Option<Newest>,
 }
 
-impl Input {
-    pub fn at(ctx: &Context<'_>) -> Option<Input> {
-        use raw::site::carry_input as site;
-        // SAFETY: apply_new_input's entry: ECX the live player, the stack its return address, its
-        // two arguments and (when player::set_input called it) set_input's saved ESI and return;
-        // the player's core lives as long as the player. Only reads.
+impl InputCaller {
+    /// # Safety
+    /// `told` is the arguments of apply_new_input as it begins.
+    pub(super) unsafe fn of(told: raw::InputEntryFrame) -> InputCaller {
+        // SAFETY: the caller's; when player::set_input called it, its saved ESI and its return are above.
         unsafe {
-            let (player, frame) = (site::player(ctx)?, site::frame(ctx)?);
-            let caller = match read(frame.return_address()) {
-                raw::image::SET_INPUT_APPLIED => InputCaller::SetInput(Return(read(frame.set_input_return()))),
+            match read(told.return_address()) {
+                raw::image::SET_INPUT_APPLIED => InputCaller::SetInput(Return(read(told.set_input_return()))),
                 other => InputCaller::Other(Return(other)),
-            };
-            Some(Input {
-                place: read(player.place()),
-                time: read(frame.time()),
-                previous: read(player.time()),
-                caller,
-                newest: player.world_core().map(|core| Newest(read(core.maximum_time()))),
-            })
+            }
         }
     }
 }
 
-/// base_player::tick_animations' entry (`sync.animations`).
+impl Input {
+    pub fn of(input: &Applied<'_>) -> Input {
+        let Player { this: player, .. } = input.player;
+        // SAFETY: a live player, whose core lives as long as it. Only reads.
+        unsafe {
+            Input {
+                place: read(player.place()),
+                time: input.now.0,
+                previous: read(player.time()),
+                caller: input.caller,
+                newest: player.world_core().map(|core| Newest(read(core.maximum_time()))),
+            }
+        }
+    }
+}
+
+/// A player's animations going on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tick {
     pub place: u8,
@@ -115,20 +113,10 @@ pub struct Tick {
 }
 
 impl Tick {
-    pub fn at(ctx: &Context<'_>) -> Option<Tick> {
-        use raw::site::sync_animations as site;
-        // SAFETY: tick_animations' entry: EAX the live player, the stack its return address and
-        // two arguments; the player's core lives as long as the player. Only reads.
-        unsafe {
-            let (player, frame) = (site::player(ctx)?, site::frame(ctx)?);
-            Some(Tick {
-                place: read(player.place()),
-                time: read(frame.now()),
-                previous: read(frame.previous()),
-                caller: TickCaller::parse(read(frame.return_address())),
-                newest: player.world_core().map(|core| Newest(read(core.maximum_time()))),
-            })
-        }
+    pub fn of(player: &Player<'_>, previous: GameTime, now: GameTime, caller: TickCaller) -> Tick {
+        // SAFETY: a live player's core lives as long as the player. Only reads.
+        let newest = unsafe { player.this.world_core().map(|core| Newest(read(core.maximum_time()))) };
+        Tick { place: player.place(), time: now.0, previous: previous.0, caller, newest }
     }
 }
 

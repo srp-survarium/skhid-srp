@@ -1,10 +1,16 @@
 //! How a player's body goes along with their clips: so far in a step of the world, and in the air as their keys steer it.
 
 use crate::posture::{Leap, Way};
-use engine_math::Vec3;
+use engine_math::{Vec3, trig};
 
 /// Three directions, a row each: a player's right, up and ahead, as the world has them.
 pub type Facing = [[f32; 3]; 3];
+
+/// How a body that has turned by `yaw`, in radians, faces.
+pub fn turned(yaw: f32) -> Facing {
+    let (sine, cosine) = (trig::sine(yaw) as f32, trig::cosine(yaw) as f32);
+    [[cosine, 0.0, sine], [0.0, 1.0, 0.0], [-sine, 0.0, cosine]]
+}
 
 /// Whoever stands or walks goes where their clip has them, but on the ground no further than `most`. Up and down it is
 /// the clip alone that says.
@@ -71,6 +77,13 @@ mod tests {
         let to_the_left = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]];
         assert_eq!(in_the_air(Way::Forward, Leap::Up, &to_the_left, 2.0).to_array(), [-2.0, 0.0, 0.0]);
         assert_eq!(in_the_air(Way::Right, Leap::Up, &to_the_left, 2.0).to_array(), [0.0, 0.0, 2.0]);
+    }
+
+    #[test]
+    fn a_turn_goes_round() {
+        assert_eq!(turned(0.0), AHEAD);
+        let [right, up, ahead] = turned(core::f32::consts::FRAC_PI_2);
+        assert_eq!((right[2], up, ahead[0]), (1.0, [0.0, 1.0, 0.0], -1.0));
     }
 
     #[test]

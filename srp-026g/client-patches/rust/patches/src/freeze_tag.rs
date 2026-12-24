@@ -1,7 +1,7 @@
 //! Freeze Tag: snapshot-owned best-of-nine rule and native player lifecycle.
 #![forbid(unsafe_code)]
 use crate::vostok::{self, Context, Flow, GameCell, NoExit, OptionsRead};
-use crate::vostok::{FreezeTagOnEnemyExit, FreezeTagOnInputExit, FreezeTagOnPlayerTickExit};
+use crate::vostok::FreezeTagOnEnemyExit;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::resources::{self, Arrived, KeptParticle, QueryResults, QueryTag};
 use crate::vostok::parse::Reader;
@@ -214,21 +214,19 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Whom the rule holds (his tick and input skipped): a lethal body and a frozen player, in every
 /// phase; everyone else moves on, after a round too (the owner, 2026-11-22: "only frozen people
 /// do"), as in Artifact Hunt, whose round countdown holds everyone's input by the warmup camera.
-fn held(state: &FreezeTag, player: &vostok::freeze::Player<'_>) -> bool {
-    player.playing() && (player.lethal() || is_frozen(state, player.place()))
+pub fn holds(player: &vostok::world::Player<'_>) -> bool {
+    let Match::Freeze(state) = MATCH.get(player.thread()) else { return false };
+    let player = vostok::freeze::Player::of(player);
+    player.playing() && (player.lethal() || is_frozen(&state, player.place()))
 }
-pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<FreezeTagOnPlayerTickExit> {
-    let Match::Freeze(state) = MATCH.get(ctx.thread()) else {
-        return Flow::Continue;
-    };
-    let Some((mut player, time)) = vostok::freeze::Player::at_tick(ctx) else {
-        return Flow::Continue;
-    };
-    if held(&state, &player) {
-        player.hold(time);
-        return Flow::Exit(FreezeTagOnPlayerTickExit::Frozen);
+
+/// A player's tick: whether the rule holds them. Then it has their time and nothing else.
+pub fn on_player_tick(player: &vostok::world::Player<'_>, now: vostok::types::GameTime) -> bool {
+    let held = holds(player);
+    if held {
+        vostok::freeze::Player::of(player).hold(now.0);
     }
-    Flow::Continue
+    held
 }
 
 // ---- the frozen glow -----------------------------------------------------
@@ -374,15 +372,6 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_input(ctx: &mut Context<'_>) -> Flow<FreezeTagOnInputExit> {
-    if let Match::Freeze(state) = MATCH.get(ctx.thread())
-        && let Some(player) = vostok::freeze::Player::at_input(ctx)
-        && held(&state, &player)
-    {
-        return Flow::Exit(FreezeTagOnInputExit::Held);
-    }
-    Flow::Continue
-}
 pub fn save(thread: &vostok::Thread, world: &vostok::respawn::Saving<'_>) {
     if let Match::Freeze(state) = MATCH.get(thread) {
         world.bytes(&state.bytes());

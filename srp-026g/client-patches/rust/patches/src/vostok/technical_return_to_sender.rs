@@ -7,8 +7,8 @@ use technical_skills::Clock;
 use technical_skills::throw_back::{self, Grenade, Nearest};
 
 use super::config::{ConfigError, ConfigValue};
-use super::context::Context;
 use super::medical::Player as Roster;
+use super::player_input::Applied;
 use super::technical::grenade_set;
 use super::world::{Player, floats, read};
 use crate::raw;
@@ -138,27 +138,20 @@ pub enum Played {
     Thrown { owner: u8 },
 }
 
-/// A set_input past its early-outs (`technical.throw_back`, before patch 78's filter): the place,
-/// its input's time, and what a throw-back command in it did; none without a command.
-pub fn input(ctx: &Context<'_>) -> Option<(u8, u32, Played)> {
-    use raw::site::technical_throw_back as site;
-    // SAFETY: set_input's live player, its new input and its frame's time argument.
-    let (player, time) = unsafe {
-        let (player, input, frame) = (site::player(ctx)?, site::input(ctx)?, site::frame(ctx)?);
-        if !throw_back::command(read(input.actions())) {
-            return None;
-        }
-        (Player::of(ctx, Some(player))?, read(frame.time()))
-    };
-    let played = if !super::technical::skills(player.this).return_to_sender() {
+/// An input that changes something, before it is the player's: what a throw-back command in it did; none without one.
+pub fn input(input: &Applied<'_>) -> Option<Played> {
+    if !throw_back::command(input.keys.0) {
+        return None;
+    }
+    let player = input.player;
+    Some(if !super::technical::skills(player.this).return_to_sender() {
         Played::NoSkill
     } else {
-        match target(&player, Clock(time)) {
+        match target(&player, Clock(input.now.0)) {
             Some(found) if throw(&player, found) => Played::Thrown { owner: found.owner },
             Some(_) | None => Played::NoGrenade,
         }
-    };
-    Some((player.place(), time, played))
+    })
 }
 
 /// The local player's offer: its current kit's modifier 47 (what the server's check reads) when it

@@ -297,10 +297,9 @@ fn presenter_first_back(thread: &Thread, player: &Player<'_>) -> bool {
 
 /// A player's simulation tick: each effect it shows played when none of it
 /// plays; the effects asked for at the first tick.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(player) = Player::at_tick(ctx) else { return Flow::Continue };
-    let thread = ctx.thread();
-    if player.take_its_presenter() && presenter_first_back(thread, &player) {
+pub fn on_tick(player: &Player<'_>) {
+    let thread = player.thread();
+    if player.take_its_presenter() && presenter_first_back(thread, player) {
         log::line(&[Text("forest_glow: place "), Dec(player.place().into()), Text("'s presenter back on its current kit")]);
     }
     let (load, action) = LOAD.get(thread).step(Event::Frame);
@@ -312,8 +311,8 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         Action::Show(kept) => {
             let legs = Legs {
-                forest: glow(&player),
-                quarters: (Quarters::seen_in(&player) == Quarters::Shown).then(|| player.passive_copies()),
+                forest: glow(player),
+                quarters: (Quarters::seen_in(player) == Quarters::Shown).then(|| player.passive_copies()),
             };
             for (effect, kept) in EFFECTS.into_iter().zip(kept) {
                 if effect.shown(legs) && !player.plays_effect(kept) {
@@ -323,7 +322,6 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         Action::Nothing | Action::Report | Action::Arrived => {}
     }
-    Flow::Continue
 }
 
 /// The effect's query came back (on the thread that asked: the game's).

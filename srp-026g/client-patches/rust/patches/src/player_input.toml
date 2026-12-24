@@ -1,0 +1,9 @@
+# Patch 488: what an input makes a player do is Rust (player_input.rs for its order, vostok/player_input.rs over
+# crates/game-core). Part 2k of docs/PLAN-RUST-ENGINE.md.
+name = "player_input"
+patch = 488
+
+[[hook]]
+site = "player_input.applies"
+handler = "on_input"
+replaces = true

@@ -17,7 +17,7 @@ use game_core::statistics::{Cell, Event, Place};
 use super::context::Context;
 use super::hook::Thread;
 use super::match_statistics::Kept;
-use super::world::{floats, read};
+use super::world::{Player, floats, read};
 use crate::raw;
 
 /// A player's cells of the match's statistics: its place's record, the
@@ -254,7 +254,7 @@ impl Battery {
     }
 }
 
-/// A player carrying a battery, at `battery.carrier_tick`: which battery,
+/// A player carrying a battery, at its tick: which battery,
 /// its cell, its team and where it stands against both containers.
 pub struct BatteryCarry<'t> {
     battery: Battery,
@@ -265,16 +265,15 @@ pub struct BatteryCarry<'t> {
 }
 
 impl<'t> BatteryCarry<'t> {
-    /// The player the site ticks, if it holds one of the match's batteries;
+    /// Of a player, if it holds one of the match's batteries;
     /// None without a statistics handler or a battery rule (a mode without
     /// batteries), or for a place, kit or team that is none of the match's.
-    pub fn at_tick(ctx: &'t Context<'_>) -> Option<BatteryCarry<'t>> {
-        // SAFETY: the context is this site's: the player base_player::tick
-        // ticks, its held item, world core and statistics alive on the
+    pub fn of(player: &Player<'t>) -> Option<BatteryCarry<'t>> {
+        // SAFETY: a live player, its held item, world core and statistics on the
         // game's thread; the manager's rule, items and options are the ones
         // on_event reads (0x334AC0).
         unsafe {
-            let player = raw::site::battery_carrier_tick::player(ctx)?;
+            let player = player.this;
             let held = player.held_item()?;
             let shared = player.world_core()?.statistics()?.shared();
             let manager = shared.victory_items();

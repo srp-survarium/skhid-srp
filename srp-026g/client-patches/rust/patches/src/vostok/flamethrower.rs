@@ -696,15 +696,15 @@ pub(super) unsafe fn shoots(thread: &Thread, weapon: raw::Weapon, now_ms: u32) -
     }
 }
 
-/// `carry.tick` (`0x2DAAC1`, `order = 1`): ticks player burning DoT (250 ms grid),
+/// A player's tick: ticks player burning DoT (250 ms grid),
 /// extinguishes in water or on death, and starts `effect_burning.options` presentation.
-pub fn on_player_tick(ctx: &Context<'_>) {
+pub fn on_player_tick(player: &Player<'_>) {
+    let (p, thread) = (player.this, player.thread());
     unsafe {
-        let Some(p) = raw::site::carry_tick::player(ctx) else { return };
         let place = read(p.place());
         let alive = read(p.alive()) != 0;
         let now_ms = read(p.time());
-        let burn = WORLD.with(ctx.thread(), |w| {
+        let burn = WORLD.with(thread, |w| {
             w.burning.iter().flatten().find(|b| b.place == place).copied()
         });
         let Some(b) = burn else { return };
@@ -713,24 +713,23 @@ pub fn on_player_tick(ctx: &Context<'_>) {
         let in_water = p
             .world_core()
             .and_then(|_| p.game_world())
-            .and_then(|gw| GameWorld::of(gw, ctx.thread()).physics_world())
+            .and_then(|gw| GameWorld::of(gw, thread).physics_world())
             .is_some_and(|pw| is_submerged(pw.raw(), feet));
 
         if !alive || now_ms >= b.expires_ms || in_water {
-            WORLD.with(ctx.thread(), |w| w.extinguish(place));
+            WORLD.with(thread, |w| w.extinguish(place));
             return;
         }
 
         // Apply 250 ms burn DoT deterministically on simulation tick boundary.
         if now_ms % 250 == 0 {
-            let attacker = find_player_by_place(ctx.thread(), p.world_core(), b.attacker_place);
+            let attacker = find_player_by_place(thread, p.world_core(), b.attacker_place);
             deal_fire_hit(p, now_ms, attacker, 4.5, feet, None);
         }
 
         // Ensure 1P/3P `effect_burning` game effect is playing on burning player.
-        let kept = ASSETS.with(ctx.thread(), |a| a.burning_effect);
+        let kept = ASSETS.with(thread, |a| a.burning_effect);
         if let Some(effect) = kept {
-            let player = Player { this: p, thread: ctx.thread() };
             if !player.plays_effect(effect) {
                 player.hold_effect(effect);
             }

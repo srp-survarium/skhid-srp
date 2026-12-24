@@ -30,6 +30,7 @@ use srp_validate::world::weapon_block::{encode, MAX_BLOCK};
 use srp_validate::world::{death_block, Counted, Deaths, PlaceWeapons, Weapons};
 
 use crate::vostok::weapon_stats::{Fired, Held, Hit, Killed, Loading, Saving, Statistics, PLACES};
+use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// Whether the live statistics' events are counted per weapon too.
@@ -169,9 +170,11 @@ pub fn on_fired(ctx: &mut Context<'_>) -> Flow<NoExit> {
     apply(ctx, Fired::at(ctx).map(Event::Fired))
 }
 
-/// base_player::tick: a tick of whatever a live player holds.
-pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Held::at(ctx).map(Event::Held))
+/// A tick of whatever a live player holds.
+pub fn on_tick(player: &Player<'_>) {
+    if let Some(held) = Held::of(player) {
+        tell(player.thread(), Event::Held(held));
+    }
 }
 
 /// The statistics are empty: made, or reset between matches.

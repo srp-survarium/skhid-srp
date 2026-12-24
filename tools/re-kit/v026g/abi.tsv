@@ -1478,7 +1478,7 @@ va	name	source	ret_cleanup	result
 0x0031cb10	survarium::victory_items_container_core::can_use	manual	4	AL: 0 when the rule's byte +0x160 is 0; own team's container: 1 when the user carries; the other's: 1 when he carries none, it holds one (+0x148 != +0x14C), his hand is not broken (byte +0x389 of [user+0x108] vtable+8) and [user+0x128] vtable+0x50 says no; no timer (0x31CB53 mov al,cl: the high bytes of EAX are not set)
 0x0031cbb0	survarium::victory_items_container_core::use_info	manual	4	EAX: the prompt's string id in can_use's order (st_cannot_pickup_item_broken_hand 0xA13A00 for the hand; empty 0x9DB708 where it cannot be used)
 0x0031cc40	survarium::victory_items_container_core::use_initialize	manual	8	
-0x0031ccf0	survarium::victory_items_container_core::update_use	manual	12	EAX = 1 to go on: can_use again and the same distance test
+0x0031ccf0	survarium::victory_items_container_core::update_use	manual	12	AL: 1 to go on: can_use again and the same distance test
 0x0031cdb0	survarium::victory_items_container_core::put_item	manual	4	
 0x0031cdf0	survarium::victory_items_container_core::take_item	manual	8	
 0x0031ce40	survarium::victory_items_container_core::serialize	manual	4	
@@ -2657,7 +2657,7 @@ va	name	source	ret_cleanup	result
 0x00300710	survarium::victory_item_core::can_use	manual	4	AL: 1 when the user carries nothing ([user+0x10C]+0x178 is 0), his hand is not broken (byte +0x389 of [user+0x108] vtable+8, the damage model's broken hands) and [user+0x128] vtable+0x50 says no; else 0
 0x00300770	survarium::victory_item_core::use_info	manual	4	EAX: the prompt's string in can_use's order: st_cannot_pickup_item 0xA139E8 (carrying), st_cannot_pickup_item_broken_hand 0xA13A00, empty 0x9DB708, st_pickup_item 0xA13A24
 0x003007e0	survarium::victory_item_core::use_initialize	manual	8	
-0x00300830	survarium::victory_item_core::update_use	manual	12	EAX = 1 to go on, 0 to end: no hand broken and the start's eye offset carried with the feet within the use distance of the point
+0x00300830	survarium::victory_item_core::update_use	manual	12	AL: 1 to go on, 0 to end (0 as `xor al,al`, 0x300853): no hand broken and the start's eye offset carried with the feet within the use distance of the point
 0x00305070	survarium::booby_trap_core::can_use	manual	4	AL: the trap can be used by the user
 0x00246ed0	[thunk]:survarium::victory_item_core::get_transform`adjustor{20}'	manual	4	EAX = the out matrix (sub ecx,14h / jmp 0x300A20: its ret 4)
 0x002d84c0	survarium::base_player::detect_usable_object	manual	8	EAX: the usable object Use would take (the first in the ray whose can_use says yes), else the first usable object met (for the prompt), else 0
@@ -3980,3 +3980,9 @@ va	name	source	ret_cleanup	result
 0x00075aa0	vostok::physics::bullet_physics_world::move	manual	8	none
 0x002dd8a0	survarium::game_effect_player::tick	manual	8	none; its nodes to the time
 0x002d9690	survarium::base_player::select_animations	manual	4	none; ticks what is held (0x2D7650), then builds its clips' tree and sets it to the animation player
+0x002e3800	survarium::weapon_core::could_be_used	manual	4	AL: whether the player may have it in the hands
+0x002e2f00	survarium::weapon_core::can_be_deactivated	manual	0	AL: whether it can be put away: its state (+330h) lets it (+12Ch) and what its user does (+278h's +20h) does too (+2Bh)
+0x002e30a0	survarium::weapon_core::is_sprinting	manual	0	AL: whether its user sprints: the byte +2Ch of the posture they are in (+278h's +20h)
+0x0031c780	survarium::artefact_container_core::use_execute	manual	12	AL: whether the use goes on
+0x0039f360	vostok::animation::mixing::n_ary_tree::get_object_transform	manual	12	EAX: the matrix it wrote
+0x002fcaa0	survarium::inventory::action	manual	12	AL: whether the slot's thing was used or taken in hand (0 at 0x2FCB64 without one)

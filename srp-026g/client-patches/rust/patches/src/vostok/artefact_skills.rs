@@ -762,8 +762,7 @@ pub fn shared_modifier(thread: &Thread, modifiers: raw::PlayerParamsModifiersCon
     shared_springs(thread, modifiers, kind).filter(|&sum| sum != 0.0)
 }
 
-/// A player at its tick before its animations (base_player::tick, battery.carrier_tick
-/// 0x2DAAD3, EBX; tick_animations 0x2D8EE0 is called right after): its place, the tick of its
+/// A player at its tick before its animations go on: its place, the tick of its
 /// time (+324h) and what the shared Springs add to its movement list now. Only for the hook.
 pub struct MovementTick<'c> {
     player: Player<'c>,
@@ -774,17 +773,16 @@ pub struct MovementTick<'c> {
 impl<'c> MovementTick<'c> {
     /// Only completed grid ticks select new movement animations. The native
     /// getters still see any change while rendering a predicted frame.
-    pub fn at(ctx: &'c Context<'_>) -> Option<Self> {
-        // SAFETY: base_player::tick's EBX is its live player before tick_animations.
-        let at = unsafe { raw::site::battery_carrier_tick::player(ctx) }?;
+    pub fn of(player: &super::world::Player<'c>) -> Option<Self> {
+        let at = player.this;
         // SAFETY: the player's own current simulation time.
         let time = GameTime(unsafe { *at.time() });
         if time.tick().start() != time {
             return None;
         }
-        let owner = super::world::Player::of(ctx, Some(at))?.carry_key()?;
-        let sum = shared_springs(ctx.thread(), kit_modifiers(at)?, MOVEMENT_LIST)?;
-        Some(Self { player: Player::new(ctx.thread(), at), owner, shared: SharedSpringMovement::from_value(sum)? })
+        let owner = player.carry_key()?;
+        let sum = shared_springs(player.thread(), kit_modifiers(at)?, MOVEMENT_LIST)?;
+        Some(Self { player: Player::new(player.thread(), at), owner, shared: SharedSpringMovement::from_value(sum)? })
     }
 
     pub fn owner(&self) -> Key {
@@ -1004,29 +1002,25 @@ pub(super) fn load_wear(item: raw::Artefact, reader: raw::BufferReader) -> Optio
     Some(state)
 }
 
-/// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
-/// tick's ms): a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
+/// The Pilgrim container's restoration at a player's tick: a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
 /// the tick's uses back on each worn copy in its passive, at the same rate the quick slot
 /// shows. Armed copies and the clouds of earlier throws keep the charge they fired with. A
 /// restored Spring's movement node is read at the next selection of the holder's animations, so
 /// one is asked for this tick, as a Spring linked or unlinked is.
-pub fn restore(ctx: &Context<'_>) {
-    use raw::site::battery_carrier_tick as site;
-    // SAFETY: base_player::tick's live player.
-    let Some(player) = (unsafe { site::player(ctx) }) else { return };
-    // SAFETY: the live player's alive byte.
-    if unsafe { *player.alive() } == 0 {
+pub fn restore(tick: &super::player_tick::Ticked<'_>) {
+    if !tick.player.alive() {
         return;
     }
+    let (player, thread) = (tick.player.this, tick.player.thread());
     let resting = || contained(player).filter(|&(_, _, state)| state == State::Passive);
     if resting().all(|(copy, ..)| wear(copy) == ArtefactWear::FRESH) {
         return;
     }
-    let Some(restoration) = Restoration::per_second(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
+    let Some(restoration) = Restoration::per_second(super::srp_modifiers::of(thread, player, SrpModifier::ArtefactRestore))
     else {
         return;
     };
-    let (rate, now, elapsed) = (holder_rate(ctx.thread(), player), GameTime(ctx.reg(Reg::Edi)), ctx.reg(Reg::Ebp));
+    let (rate, now, elapsed) = (holder_rate(thread, player), tick.now, tick.elapsed);
     let mut spring = false;
     for (copy, kind, _) in resting() {
         let worn = wear(copy);
@@ -1037,7 +1031,7 @@ pub fn restore(ctx: &Context<'_>) {
         }
     }
     if spring {
-        Player::new(ctx.thread(), player).refresh();
+        Player::new(thread, player).refresh();
     }
 }
 

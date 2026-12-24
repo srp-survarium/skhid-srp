@@ -194,7 +194,8 @@ def rows_of(va, abi=None, inputs=None):
         out["names"].add(row["name"])
         if " at 0x" in row["location"] or row["location"].startswith("at 0x"):
             continue                     # a register inside the function (a site's), no input
-
+        if row["location"] == "EFLAGS&0x400":
+            continue                     # the direction flag, which the ABI has clear at every call
         out["locations"].add(location(row["location"]))
         out["roles"].setdefault(location(row["location"]), []).append(row["role"])
     out["names"].discard("")

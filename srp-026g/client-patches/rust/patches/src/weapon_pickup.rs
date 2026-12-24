@@ -78,7 +78,7 @@ use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed,
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
-use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
+use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnUseHintExit};
 
 /// The longest a wait runs the callbacks before it gives up (the pickup is
 /// then refused, logged).
@@ -1319,15 +1319,12 @@ const SWITCH_DEADLINE_MS: u32 = 3_000;
 /// object (a weapon key, or anything else that set another, is ignored until
 /// the swap: the pending object and the inventory's selected slot +170h are
 /// put back).
-pub fn on_tick_active(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Some(player) = native::player(ctx, Site::TickActive) else { return Flow::Continue };
-    let Some((_, pending, registered, _)) = pending_of(thread, player.id()) else { return Flow::Continue };
+pub fn on_tick_active(player: &Player<'_>) {
+    let Some((_, pending, registered, _)) = pending_of(player.thread(), player.id()) else { return };
     if !player.pending_is(&registered) {
-        native::select_pending(&player, &registered, pending.slot);
-        log_pick(Pickup::Ignored, &player, pending.slot, pending.pick, "");
+        native::select_pending(player, &registered, pending.slot);
+        log_pick(Pickup::Ignored, player, pending.slot, pending.pick, "");
     }
-    Flow::Continue
 }
 
 /// At the input's apply point, each tick: a pickup waiting for its switch
@@ -1352,17 +1349,11 @@ fn nudge(player: &Player<'_>, thread: &Thread) {
     }
 }
 
-/// `pickup.switch` (tick_active_object's switch: the gun in hands is
-/// holstered): the picked gun pending takes its slot, the switch's calls
+/// The gun in hands is holstered for the pending one: the picked gun pending takes its slot, the switch's calls
 /// made here; on a defensive refusal the pickup is cancelled and the native
-/// switch draws the gun in hands again.
-pub fn on_switch(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnSwitchExit> {
-    let thread = ctx.thread();
-    let Some(player) = native::player(ctx, Site::Switch) else { return Flow::Continue };
-    match switch(&player, thread) {
-        Some(true) => Flow::Exit(WeaponPickupOnSwitchExit::Switched),
-        Some(false) | None => Flow::Continue,
-    }
+/// switch draws the gun in hands again. Whether the hands are changed.
+pub fn on_switch(player: &Player<'_>) -> bool {
+    switch(player, player.thread()) == Some(true)
 }
 
 /// `player`'s pickup waiting for its switch installed now: Some(true)

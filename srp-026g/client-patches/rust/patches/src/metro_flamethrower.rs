@@ -10,9 +10,8 @@ use crate::vostok::{
     NoExit, metro_flamethrower_on_loaded_entry,
 };
 
-pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    flamethrower::on_player_tick(ctx);
-    Flow::Continue
+pub fn on_player_tick(player: &Player<'_>) {
+    flamethrower::on_player_tick(player);
 }
 
 pub fn on_bullets_made(ctx: &mut Context<'_>) -> Flow<NoExit> {

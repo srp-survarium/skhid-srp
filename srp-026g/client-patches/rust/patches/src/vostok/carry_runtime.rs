@@ -74,13 +74,10 @@ impl Player<'_> {
     }
 }
 
-pub enum PlayerSite { Input, Filter, Tick, Save, Load, Weapon, Death, Spawn }
+pub enum PlayerSite { Save, Load, Weapon, Death, Spawn }
 pub fn player<'t>(ctx: &'t Context<'_>, site: PlayerSite) -> Option<Player<'t>> {
     // SAFETY: each caller names the hook whose live player it borrows.
     let raw = unsafe { match site {
-        PlayerSite::Input => raw::site::carry_input::player(ctx),
-        PlayerSite::Filter => raw::site::carry_filter::player(ctx),
-        PlayerSite::Tick => raw::site::carry_tick::player(ctx),
         PlayerSite::Save => raw::site::carry_save::player(ctx),
         PlayerSite::Load => raw::site::carry_load::player(ctx),
         PlayerSite::Weapon => raw::site::carry_weapon::player(ctx),
@@ -96,14 +93,6 @@ pub fn local_player<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
         let ui = raw::site::player_icons_update_start::frame(ctx)?.ui()?;
         let client = ui.world()?.game()?.network_client()?;
         Some(Player { this: client.local_player()?, thread: ctx.thread() })
-    }
-}
-
-pub fn incoming(ctx: &Context<'_>) -> Option<(Time, u32)> {
-    // SAFETY: set_input's entry frame, before its prologue.
-    unsafe {
-        let frame = raw::site::carry_input::frame(ctx)?;
-        Some((Time(read(frame.time())), read(frame.input()?.actions())))
     }
 }
 

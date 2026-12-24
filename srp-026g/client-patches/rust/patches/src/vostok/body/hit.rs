@@ -6,6 +6,7 @@ use core::iter::successors;
 
 use engine_math::GameTime;
 use game_core::body::{Affect, Change};
+use game_core::hands::Gun;
 use game_core::hit::{self, HitKind, Invulnerability, Standing, handicapped, once_more, through_armour};
 use game_core::modifiers::{Modifier, Modifiers};
 
@@ -15,8 +16,10 @@ use crate::vostok::context::Context;
 use crate::vostok::drug::AppliedHit;
 use crate::vostok::effect::OwnedEffect;
 use crate::vostok::hook::Thread;
+use crate::vostok::inventory::KitSlots;
 use crate::vostok::melee::DealingHit;
 use crate::vostok::modifiers::KitModifiers;
+use crate::vostok::player_input::slot_of;
 use crate::vostok::world::{floats, read, write_floats};
 use crate::vostok::{artefact_skills, medical, srp_modifiers, stamina, technical, technical_smoke};
 use crate::{breath_hit, drug_interrupt, hand_kill};
@@ -566,20 +569,54 @@ pub fn on_part(ctx: &mut Context<'_>) {
 pub(in crate::vostok) unsafe fn fall(player: raw::Player, thread: &Thread, leg: &CStr, damage: f32) {
     // SAFETY: the caller's.
     unsafe {
-        let told = Told {
-            time: read(player.time()),
-            attacker: read(player.place()),
-            name: leg.as_ptr().cast(),
-            kind: HitKind::Blunt as u32,
-            damage,
-            piercing: 0.0,
-            initiator: None,
-            position: [0.0; 3],
-            direction: 0,
-            item: None,
-        };
-        let mut record = raw::HitInfoStorage::zeroed();
-        Victim { raw: player, thread }.hit(Hit::new(record.handle(), &told));
+        let hit = OwnHit { part: leg, kind: HitKind::Blunt, damage, piercing: 0.0, item: None };
+        hit.on(player, thread, read(player.time()));
+    }
+}
+
+/// Who wants to die shoots themselves in the head with their first gun.
+///
+/// # Safety
+/// As [`fall`]'s.
+pub(in crate::vostok) unsafe fn suicide(player: raw::Player, thread: &Thread, now: u32) {
+    // SAFETY: the caller's.
+    unsafe {
+        let slots = KitSlots::of_player(player, thread).expect("hit: what they have");
+        let item = slots.item(slot_of(Gun::First));
+        OwnHit { part: c"brain", kind: HitKind::Ranged, damage: 1.0, piercing: 1.0, item }.on(player, thread, now);
+    }
+}
+
+/// A hit of a player's own doing.
+struct OwnHit<'a> {
+    part: &'a CStr,
+    kind: HitKind,
+    damage: f32,
+    piercing: f32,
+    item: Option<raw::Item>,
+}
+
+impl OwnHit<'_> {
+    /// # Safety
+    /// As [`fall`]'s.
+    unsafe fn on(self, player: raw::Player, thread: &Thread, now: u32) {
+        // SAFETY: the caller's.
+        unsafe {
+            let told = Told {
+                time: now,
+                attacker: read(player.place()),
+                name: self.part.as_ptr().cast(),
+                kind: self.kind as u32,
+                damage: self.damage,
+                piercing: self.piercing,
+                initiator: None,
+                position: [0.0; 3],
+                direction: 0,
+                item: self.item,
+            };
+            let mut record = raw::HitInfoStorage::zeroed();
+            Victim { raw: player, thread }.hit(Hit::new(record.handle(), &told));
+        }
     }
 }
 

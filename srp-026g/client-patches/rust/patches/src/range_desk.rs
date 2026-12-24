@@ -225,20 +225,18 @@ fn catch_up(thread: &Thread, player: &crate::vostok::world::Player<'_>) {
     }
 }
 
-/// base_player::tick's entry (`freeze.player_tick`): a living player of a range match has slot 7
+/// A player's tick begins: a living player of a range match has slot 7
 /// made its chosen build.
-pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Desk::Range { state, .. } = DESK.get(thread) else { return Flow::Continue };
-    let Some(player) = crate::vostok::arms_race::ticked(ctx) else { return Flow::Continue };
-    catch_up(thread, &player);
+pub fn on_player_tick(player: &Player<'_>) {
+    let thread = player.thread();
+    let Desk::Range { state, .. } = DESK.get(thread) else { return };
+    catch_up(thread, player);
     if !player.alive() {
-        return Flow::Continue;
+        return;
     }
     if let Some((index, _)) = range_desk::Place::new(player.place()).and_then(|place| state.chosen(place)) {
-        crate::weapon_pickup::desk_arm(&player, thread, index);
+        crate::weapon_pickup::desk_arm(player, thread, index);
     }
-    Flow::Continue
 }
 
 /// base_player::initialize at a spawn (`arms_race.spawn_gun`): a place with a chosen build respawns

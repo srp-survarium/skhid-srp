@@ -2,18 +2,14 @@
 use super::carry_runtime::{self, Key};
 use super::world::{Player, read};
 use super::Context;
-use super::types::GameTime;
 use crate::raw;
 use srp_validate::world::turn::TurnRecord;
 
-pub fn applied(ctx: &Context<'_>) -> Option<(Key, GameTime, f32)> {
-    use raw::site::sights_press as site;
-    // SAFETY: apply_new_input's EDI and EBP supply the live player and input time.
-    let (p, time) = unsafe { (site::player(ctx)?, GameTime(read(site::time(ctx)?.time()))) };
-    let player = Player::of(ctx, Some(p))?;
+/// How far the input a player has now turns them.
+pub fn turned(player: &Player<'_>) -> Option<(Key, f32)> {
     if !player.alive() { return None }
     // SAFETY: the applied input is the player's native packed yaw/pitch.
-    let bits = unsafe { read(p.input_rotation()) } as u16;
+    let bits = unsafe { read(player.this.input_rotation()) } as u16;
     let exponent = u32::from((bits >> 10) & 31);
     let fraction = u32::from(bits & 1023);
     let magnitude = match exponent {
@@ -21,7 +17,7 @@ pub fn applied(ctx: &Context<'_>) -> Option<(Key, GameTime, f32)> {
         0 => fraction as f32 / 16_777_216.0,
         _ => f32::from_bits(((exponent + 112) << 23) | (fraction << 13)),
     };
-    Some((player.carry_key()?, time, if bits & 0x8000 == 0 { magnitude } else { -magnitude }))
+    Some((player.carry_key()?, if bits & 0x8000 == 0 { magnitude } else { -magnitude }))
 }
 
 /// mt_draw resolves world clips through game_world::animation_resolver, the

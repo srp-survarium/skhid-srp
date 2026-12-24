@@ -40,14 +40,6 @@ handler = "on_reload_pistol"
 site = "medical.reload_shotgun"
 handler = "on_reload_shotgun"
 
-# The overdose (the painkiller's relief and the Black Market Medkit's at once): its toxic dose at
-# each player's tick, as a damage zone's, after the artefacts' glows and the technical skills
-# (orders 1-7).
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_overdose_tick"
-order = 8
-
 # The overdose's look on the player the hud shows (every frame of a match):
 # its heartbeat fed to the picture and heard, after the other patches'
 # handlers there (orders 1 to 10).

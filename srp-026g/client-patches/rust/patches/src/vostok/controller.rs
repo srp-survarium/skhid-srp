@@ -1,6 +1,6 @@
 //! The character controller of a player or a bot (a bullet_character_controller), for patch 473 (walk_step): its body as
-//! crates/physics steps it, read once when the physics world asks for a step (updateAction 0x7B730) and put back once;
-//! and where a step of the world ends, for patch 168 (tick_parts). What the game does with it between its steps is in
+//! crates/physics steps it, read once when the physics world asks for a step (updateAction 0x7B730) and put back once.
+//! What the game does with it between its steps is in
 //! `vostok::walker`. Every game runs every controller's step in its simulation, so what is decided there is decided alike
 //! everywhere. Bullet's frame (z negated).
 
@@ -206,32 +206,6 @@ impl<'t> SteppedController<'t> {
             // What the logic asks of a step is asked of one (0x7B7BA).
             write_floats(c.walk(), [0.0; 4]);
             write_floats(c.air_control(), [0.0; 4]);
-        }
-    }
-}
-
-/// Where a step of the world ends: on a tick's boundary or inside the tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StepEnd {
-    Tick,
-    Part,
-}
-
-/// A player's speed being stored after its controller's step
-/// (`player.speed_measured`, base_player::assign_physics_transform 0x2D93A0).
-pub struct SpeedMeasure;
-
-impl SpeedMeasure {
-    /// The end of the step the speed is of. The world tells every tick
-    /// delegate whether its step ends a tick (atomic_tick 0x2D1E32).
-    pub fn at(ctx: &Context<'_>) -> StepEnd {
-        use raw::site::player_speed_measured as site;
-        // SAFETY: the context is this site's: EBP is
-        // assign_physics_transform's frame, alive while it runs.
-        let ends_tick = unsafe { site::frame(ctx).map(|frame| frame.ends_tick().read_unaligned()) };
-        match ends_tick {
-            Some(0) => StepEnd::Part,
-            _ => StepEnd::Tick,
         }
     }
 }

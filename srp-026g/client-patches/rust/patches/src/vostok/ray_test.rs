@@ -82,18 +82,15 @@ pub struct Body<'t> {
     _thread: &'t Thread,
 }
 
-/// At base_player::tick's entry for a whole step (`freeze.player_tick`): the native hit pose's
+/// As a player's tick to `end` begins, for a whole step: the native hit pose's
 /// cache (+344h, recompute_damage_collision_bones 0x2DA605) told that no pose is current, so the
 /// first query of the step's bullets poses the player at the step's end even when this game posed
 /// it at that same time before a rollback's load. For the players patch 266 posed at this point
 /// (until it stopped posing them here): living, inserted, with a skeleton, a held item and a hit
 /// model.
-pub fn reset_pose_cache(ctx: &Context<'_>) {
-    use raw::site::freeze_player_tick as site;
-    // SAFETY: this is the live player and target time at base_player::tick entry.
-    let Some((p, end)) = (unsafe { site::player(ctx).zip(site::frame(ctx).map(|f| GameTime(read(f.time())))) }) else { return };
+pub fn reset_pose_cache(player: &super::world::Player<'_>, end: GameTime) {
     if !end.0.is_multiple_of(Tick::MS) { return }
-    let Some(player) = super::world::Player::of(ctx, Some(p)) else { return };
+    let p = player.this;
     if player.carry_key().is_none() || Step::new(GameTime(player.carry_time().0), end).is_none() { return }
     if !player.alive() || !player.inserted() || player.core_skeleton().is_none() { return }
     // SAFETY: a living inserted player's held item, hit model and its pose time, at its tick.

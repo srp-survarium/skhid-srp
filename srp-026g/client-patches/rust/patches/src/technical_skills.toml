@@ -14,14 +14,6 @@ site = "pickup.remove"
 handler = "on_kit_remove"
 order = -1
 
-# Oxygen Rush, which starts in the tank's tick (patch 501): its end each tick (after the battery,
-# Resonance, Forest glow, Keeper and weapon stats handlers, orders 1-5); its speed after the medical
-# tree's (order 1).
-[[hook]]
-site = "battery.carrier_tick"
-handler = "on_tick"
-order = 6
-
 [[hook]]
 site = "technical.tank_construct"
 handler = "on_tank_construct"
