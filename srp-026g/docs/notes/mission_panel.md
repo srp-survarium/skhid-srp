@@ -68,6 +68,10 @@ shows nothing, so a newer server can send more than this movie knows.
   one replaces the older; over the chat's lines while the player types.
 - **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has
   "Radio" for a name.
+- **What an enemy does** (`E`: alarm, grenade, noticed, searching, calmed) stands in one line over the captions:
+  a dart to where he was, which turns as the player turns, his name in the kill list's red and what he does.
+  An alarm and a grenade are bigger and stay 3.6 s, the others 2.6 s, and never take a bigger one's place. Not in
+  a talk.
 - **A talk** stands low in the middle on the soft ground of the goal and the captions, as high as its words:
   emblem, name and faction, the question, his words, the brief, the answers, the keys. Nothing shows before his
   first words, and no answers before the last page. The crosshair, the ammunition and the quick slots are away

@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Где
 st_srp_hud_brief_who	Кто
 st_srp_hud_by_radio	по рации
 st_srp_hud_catch_artifact_start	FFA: Поймай артефакт\nНайдите артефакт и удержите его: побеждает тот, кто первым продержит его 3 минуты в сумме!
+st_srp_hud_enemy_alarm	поднял тревогу!
+st_srp_hud_enemy_calmed	успокоился
+st_srp_hud_enemy_grenade	бросил гранату!
+st_srp_hud_enemy_noticed	что-то заметил
+st_srp_hud_enemy_searching	ищет вас
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Войны группировок\nНесите батареи к устройству своей команды.\nУзнавайте своих по форме. Меток союзников нет.
 st_srp_hud_faction_wars_support	Поддержка

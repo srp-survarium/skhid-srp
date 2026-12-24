@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Gdzie
 st_srp_hud_brief_who	Kto
 st_srp_hud_by_radio	przez radio
 st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
+st_srp_hud_enemy_alarm	podniósł alarm!
+st_srp_hud_enemy_calmed	uspokoił się
+st_srp_hud_enemy_grenade	rzucił granat!
+st_srp_hud_enemy_noticed	coś zauważył
+st_srp_hud_enemy_searching	szuka cię
 st_srp_hud_faction_wars_attack	Atak
 st_srp_hud_faction_wars_start	Wojny frakcji\nPrzynoś baterie do urządzenia swojej drużyny.\nRozpoznawaj sojuszników po mundurach. Nie mają znaczników.
 st_srp_hud_faction_wars_support	Wsparcie

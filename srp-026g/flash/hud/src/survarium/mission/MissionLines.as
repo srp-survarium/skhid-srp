@@ -26,6 +26,8 @@ package survarium.mission
                return tellGoal(fields,text,panel);
             case "H":
                return tellHint(fields,text,panel);
+            case "E":
+               return tellEnemy(fields,text,panel);
             case "U":
                return tellPrompt(fields,text,panel);
             case "N":
@@ -75,6 +77,18 @@ package survarium.mission
             return false;
          }
          panel.hint(text,seconds);
+         return true;
+      }
+
+      // E <kind> <x>,<y>,<z>|<his name>: what an enemy does, where he was (whole centimetres)
+      private static function tellEnemy(fields:Array, name:String, panel:MissionPanel) : Boolean
+      {
+         var point:Array = fields.length == 3 ? String(fields[2]).split(",").map(centimetres) : [];
+         if(MissionEnemy.words(fields[1]) == null || point.length != 3 || point.some(isNotNumber) || name.length == 0)
+         {
+            return false;
+         }
+         panel.enemy(fields[1],name,point[0] / 100,point[2] / 100);
          return true;
       }
 
