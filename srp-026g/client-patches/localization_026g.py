@@ -63,7 +63,9 @@ KEY_ACTIONS = {'USE': 'kE', 'SCOPE_NEXT': 'kY', 'HIDE_INTERFACE': 'kF9',
                'QUICK_USE_1': 'k3', 'QUICK_USE_2': 'k4', 'QUICK_USE_3': 'k5', 'QUICK_USE_4': 'k6',
                'QUICK_USE_5': 'k7', 'QUICK_USE_6': 'k8',
                # the worn oxygen tank's own key, which the hud's tank cell shows (patch 254)
-               'USE_OXYGEN_TANK': 'kZ'}
+               'USE_OXYGEN_TANK': 'kZ',
+               # the key that kills one's own player: a fallen player's hold gives up with it
+               'COMMIT_SUICIDE': 'kK'}
 KEY_UNBOUND = 'st_srp_key_unbound'
 KEY_PLACEHOLDER = re.compile(r'\{([^{}]*)\}')
 # A number of the game data in a text (README "Numbers from the game data"), filled in by the content

@@ -87,17 +87,28 @@ shows nothing, so a newer server can send more than this movie knows.
 
 ## The squad's fallen
 
-The game tells them, not the server's lines. Each call of the hud movie's root is made on a change only, and
-once with its empty value at a match's start and end; places are the players' (0 to 19).
+The game tells them, not the server's lines: it knows each frame whom its player looks at. Each call of the hud
+movie's root is made on a change only, and once with its empty value at a match's start and end; places are the
+players' (0 to 19).
 
 | Call | What |
 |---|---|
-| `mission_mate(place, ms)` | a mate lies, `ms` left (told each new second); -1: up, dead or gone |
+| `mission_down(ms)` | the player lies, `ms` left (told each new second); -1: he does not; -2: he lies and, the fight over, nothing kills him any more |
+| `mission_help(place, medkit)` | he could help that place up, -1 nobody; `medkit`: 0 neither has one, 1 the fallen player's would be taken, 2 his own |
+| `mission_helping(place, part)` | he helps or is helped: the other's place, 0 to 1 of the 5 s; -1 and 0 when it breaks off or ends |
+| `mission_giving_up(part)` | 0 to 1 of the 1 s he holds the key that gives up |
+| `mission_mate(place, ms)` | a mate lies, `ms` left (told each new second), 0 with no clock; -1: up, dead or gone |
 
 The player icons movie gets `mission_mate` too, and once `mission_seconds_unit(word)`.
 
+- **The fallen player** reads where captions stand, on the soft shade: "You are down: 24 s", a thin bar that runs
+  down and "Hold K to give up" (the key bound to `commit_suicide`), with a bar while he holds it. Somebody helping
+  stands over it in the squad's green ("Marta is helping you"); how far the help is, only the helper sees. Once his seconds are over while he is helped: "If the help stops, you die." The crosshair, the
+  ammunition and the quick slots are away, no use is offered, a talk ends, and captions stand over these words.
 - **A mate's fall** is told once, large, with a dart ("Rook is down!"). While he lies his name is orange on the
   Tab rows and the maps, and over his head stand his name and seconds (the name alone once they are over).
+- **Helping up**: "Help Rook (E)", ", your medkit" where it would take the helper's, or "No medkit"; while he
+  helps, the "Progress" bar, and his gun's parts of the screen are away.
 
 The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
 progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.

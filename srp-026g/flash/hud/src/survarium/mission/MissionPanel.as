@@ -29,7 +29,9 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
-      // The squad's fallen mates, as the game tells them (not the server's lines).
+      // The squad's fallen, as the game tells them (not the server's lines): the player himself, his mates, and
+      // the help he could give or gives.
+      private var _down:MissionDown;
       private var _fallen:MissionFallen = new MissionFallen();
       private var _minimap:Minimap;
       private var _list:SrvPlayerList;
@@ -38,6 +40,11 @@ package survarium.mission
       private var _screenHeight:Number = 0;
       // How far the chat stands higher than over an open talk: the room of a fall's line there.
       private var _lift:Number = 0;
+      private var _helpPlace:int = -1;
+      private var _helpKit:int = 0;
+      private var _helpDone:Number = 0;
+      private var _screenWidth:Number = 0;
+      private var _overChat:Boolean = false;
       private var _pin:MissionPin = MissionPin.NONE;
       private var _prompt:MissionPrompt = MissionPrompt.NONE;
       // The prompt's text as the hud has it, and what tells the hud of another.
@@ -64,6 +71,7 @@ package survarium.mission
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
+         _down = new MissionDown(look);
          _minimap = minimap;
          _list = list;
          _tab = new MissionTab(look,list);
@@ -73,9 +81,62 @@ package survarium.mission
          addChild(_goal);
          addChild(_caption);
          addChild(_clock);
+         addChild(_down);
          addChild(_sheet);
          // over the talk's ground, under nothing: a mate's fall is told over a talk too
          addChild(_enemy);
+      }
+
+      // Whether the player's hands are busy: a talk, he lies, or he helps somebody up. The crosshair, the ammunition
+      // and the quick slots are away meanwhile.
+      public function get handsBusy() : Boolean
+      {
+         return _talk != null || _down.lies || _helpDone > 0;
+      }
+
+      // The player himself lies with `ms` left, below 0 he does not.
+      public function down(ms:int) : void
+      {
+         var lay:Boolean = _down.lies;
+         _down.tell(ms,getTimer());
+         if(lay != _down.lies)
+         {
+            if(_down.lies)
+            {
+               endTalk();
+            }
+            showTalk();
+         }
+         follow();
+      }
+
+      // Whom he could help, -1 nobody; `kit`: 0 neither of the two has a medkit, 1 the fallen player's would be taken,
+      // 2 his own.
+      public function help(place:int, kit:int) : void
+      {
+         _helpPlace = place;
+         _helpKit = kit;
+         follow();
+      }
+
+      // He helps the player at `place`, or that one helps him: `part` of the help is done; -1 and 0 when it breaks off or
+      // ends. A fallen player reads who helps him, and no more of it.
+      public function helping(place:int, part:Number) : void
+      {
+         var busy:Boolean = _helpDone > 0;
+         _helpDone = place < 0 ? 0 : Math.max(0,Math.min(1,part));
+         _down.helpedBy = _helpDone > 0 ? _minimap.nameOf(place) : "";
+         if(busy != _helpDone > 0)
+         {
+            showTalk();
+         }
+         follow();
+      }
+
+      public function givingUp(part:Number) : void
+      {
+         _down.givingUp = part;
+         follow();
       }
 
       // A mate at `place` lies with `ms` left, below 0 he is up, dead or gone.
@@ -150,6 +211,11 @@ package survarium.mission
 
       public function beginTalk(number:int, emblem:String, name:String) : void
       {
+         // a talk's line that was on its way when the player fell
+         if(_down.lies)
+         {
+            return;
+         }
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
          _caption.clear();
          _enemy.clearEnemy();
@@ -189,13 +255,20 @@ package survarium.mission
       }
 
       // The use key pressed: in a talk it takes the marked answer, else it begins the prompt's hold.
+      // Whether the player himself lies.
+      public function get lies() : Boolean
+      {
+         return _down.lies;
+      }
+
       public function pressUse() : void
       {
          if(_talk != null)
          {
             _talk.take();
          }
-         else
+         // the key holds the server's prompt only while that one shows, not the offer of a fallen mate
+         else if(this.prompt == _prompt)
          {
             _prompt.hold(getTimer());
             follow();
@@ -208,8 +281,24 @@ package survarium.mission
          follow();
       }
 
+      // What stands beside the crosshair: helping somebody up, or the help he could give, before what the server
+      // says. A fallen player has nothing there: how far the help is, only the helper sees.
       public function get prompt() : MissionPrompt
       {
+         if(_down.lies)
+         {
+            return MissionPrompt.NONE;
+         }
+         if(_helpDone > 0)
+         {
+            return MissionPrompt.progress(_helpDone * 100);
+         }
+         // without a medkit the mate cannot be helped: what the server offers there stands first
+         if(_helpPlace >= 0 && (_helpKit != 0 || _prompt == MissionPrompt.NONE))
+         {
+            var kind:String = _helpKit == 0 ? "nokit" : _helpKit == 2 ? "help_own" : "help";
+            return new MissionPrompt(kind,_minimap.nameOf(_helpPlace),0);
+         }
          return _prompt;
       }
 
@@ -303,12 +392,15 @@ package survarium.mission
 
       public function set chatOpen(value:Boolean) : void
       {
+         _overChat = value;
          _caption.overChat = value;
+         follow();
       }
 
       public function place(screenWidth:Number, screenHeight:Number) : void
       {
          _screenHeight = screenHeight;
+         _screenWidth = screenWidth;
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
          _enemy.place(screenWidth);
@@ -332,10 +424,14 @@ package survarium.mission
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
+         _down.tell(-1,0);
          _fallen.clear();
+         _helpPlace = -1;
+         _helpDone = 0;
          _places = {};
          markFallen();
          endTalk();
+         showTalk();
          placePin(MissionPin.NONE);
          follow();
       }
@@ -365,13 +461,16 @@ package survarium.mission
             _goal.setHint(LocalizationData.getName(warning),WARNING_MS,now);
          }
          _tab.timeLeft = _time.left(now);
-         if(_prompt.text(now) != _prompted)
+         var prompted:String = this.prompt.text(now);
+         if(prompted != _prompted)
          {
-            _prompted = _prompt.text(now);
+            _prompted = prompted;
             _prompting();
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
-         running = _caption.draw(now) || running;
+         var fallen:Boolean = _down.draw(now,_screenWidth,_caption.ownFoot);
+         _caption.floor = fallen ? _down.top : NaN;
+         running = _caption.draw(now) || fallen || running;
          // over an open talk a fall's line stands, and the chat over the line
          var overTalk:Boolean = _talk != null && _sheet.high > 0;
          running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top) || running;

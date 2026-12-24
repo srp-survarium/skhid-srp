@@ -533,7 +533,7 @@ package
          player_list = new SrvPlayerList();
          addChild(this.player_list);
          mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
-            this.minimap,this.player_list,this.stepAsideForTalk,this.refresh_context);
+            this.minimap,this.player_list,this.stepAside,this.refresh_context);
          addChild(this.mission);
          addChildAt(this.mission.tab,getChildIndex(this.player_list));
          _rowMenu = new PlayerRowMenu(this.player_list.players);
@@ -1824,12 +1824,15 @@ package
          this.mission.hear(line);
       }
 
-      // While a talk is on the screen (`high`: from the screen's foot to over it; 0: none), what belongs
-      // to the gun is away, by `alpha` (the game shows and hides these parts by `visible` meanwhile), and
+      // While the player's hands are busy in a mission (a talk, fallen, helping somebody up), what belongs to
+      // the gun is away, by `alpha` (the game shows and hides these parts by `visible` meanwhile). A fallen
+      // player has no prompt, the game's own neither. While a talk is on the screen (`high`: from the screen's foot to over it; 0: none) the prompt is away too, and
       // the chat stands over the talk, its messages beginning where the talk's words do (`left`).
-      private function stepAsideForTalk(high:Number, left:Number) : void
+      private function stepAside(high:Number, left:Number) : void
       {
-         this.crosshair.alpha = this.contextInfo.alpha = this.playerInfo.alpha = this.quick_slots.alpha = high > 0 ? 0 : 1;
+         var away:Number = this.mission.handsBusy ? 0 : 1;
+         this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = away;
+         this.contextInfo.alpha = high > 0 || this.mission.lies ? 0 : 1;
          this.chat.layoutData.alignH = high > 0 ? "left" : "center";
          this.chat.layoutData.offsetH = high > 0 ? left - this.chat.messageContainer.x : 0;
          this.chat.layoutData.offsetV = -Math.max(CHAT_FOOT,high);
@@ -1856,7 +1859,32 @@ package
          this.mission.pickAnswer(number);
       }
 
-      // A mission's squad, as the game tells it: a mate at `place` lies with `ms` left, -1 he is up, dead or gone.
+      // The squad's fallen, as the game tells them in a mission (each on a change): the player himself lies with
+      // `ms` left, -1 he does not.
+      public function mission_down(ms:int) : void
+      {
+         this.mission.down(ms);
+      }
+
+      // Whom he could help up, -1 nobody; `medkit`: 0 neither has one, 1 the fallen player's would be taken, 2 his own.
+      public function mission_help(place:int, medkit:int) : void
+      {
+         this.mission.help(place,medkit);
+      }
+
+      // The other one's place and how much of the help is done, 0 to 1; -1 and 0 once it breaks off or ends.
+      public function mission_helping(place:int, part:Number) : void
+      {
+         this.mission.helping(place,part);
+      }
+
+      // How much of the hold that gives up is done, 0 to 1.
+      public function mission_giving_up(part:Number) : void
+      {
+         this.mission.givingUp(part);
+      }
+
+      // A mate at `place` lies with `ms` left, -1 he is up, dead or gone.
       public function mission_mate(place:int, ms:int) : void
       {
          this.mission.mate(place,ms);

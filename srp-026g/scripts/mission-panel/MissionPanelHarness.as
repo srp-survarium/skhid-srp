@@ -33,8 +33,12 @@ package
          st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
          st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
          st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down",
-         st_srp_hud_mate_down:"is down!",
-         st_srp_hud_mates_down:"%1$s and %2$s are down!"};
+         st_srp_hud_down:"You are down: %1$s s",st_srp_hud_down_give_up:"Hold %1$s to give up",
+         st_srp_hud_down_give_up_key:"K",st_srp_hud_down_help_stops:"If the help stops, you die.",
+         st_srp_hud_down_helping:"%1$s is helping you",st_srp_hud_mate_down:"is down!",
+         st_srp_hud_mates_down:"%1$s and %2$s are down!",
+         st_srp_hud_use_help:"Help %1$s (E)",st_srp_hud_use_help_own:"Help %1$s (E), your medkit",
+         st_srp_hud_use_nokit:"No medkit",st_srp_hud_use_open:"Open (E)"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -143,6 +147,18 @@ package
                break;
             case "type":
                _hud.chat.text_inpput.text = rest;
+               break;
+            case "down":
+               _hud.mission_down(int(rest));
+               break;
+            case "help":
+               _hud.mission_help(int(rest.split(" ")[0]),int(rest.split(" ")[1]));
+               break;
+            case "helping":
+               _hud.mission_helping(int(rest.split(" ")[0]),Number(rest.split(" ")[1]));
+               break;
+            case "giving":
+               _hud.mission_giving_up(Number(rest));
                break;
             case "mate":
                _hud.mission_mate(int(rest.split(" ")[0]),int(rest.split(" ")[1]));
@@ -274,6 +290,8 @@ package
             case "dart": return dart() != null ? String(Math.round(dart().rotation)) : "none";
             case "fall-over-talk": return overTalk();
             case "chat-over-line": return chatOverLine();
+            case "down": return fallenWords();
+            case "down-place": return fallenPlace();
             case "fallen": return fallenPlaces();
             case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
             case "message": return newestMessage();
@@ -393,6 +411,27 @@ package
          var foot:Number = message.localToGlobal(new Point(0,message.textHeight)).y;
          var line:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).top;
          return foot <= line ? "clear" : "under the line by " + Math.round(foot - line);
+      }
+
+      // The fallen player's own words from the top: who helps, his seconds, the key to give up.
+      private function fallenWords() : String
+      {
+         var block:DisplayObjectContainer = part("MissionDown");
+         if(!block.visible) return "";
+         var texts:Array = [];
+         if(textOn(block,1).visible) texts.push(textOn(block,1).text);
+         if(textOn(block,0).visible) texts.push(textOn(block,0).text);
+         if(textOn(block,2).visible) texts.push(textOn(block,2).text + textOn(block,3).text + textOn(block,4).text);
+         return texts.join(" / ");
+      }
+
+      // Where the fallen player's words stand on the screen, by their soft ground (the block's first child).
+      private function fallenPlace() : String
+      {
+         var block:Rectangle = part("MissionDown").getChildAt(0).getBounds(_hud.stage);
+         var centred:Boolean = Math.abs(block.x + block.width / 2 - _hud.stage.stageWidth / 2) <= 2;
+         var low:Boolean = block.bottom < _hud.stage.stageHeight && block.y > _hud.stage.stageHeight / 2;
+         return (centred ? "centred" : "off centre " + block) + (low ? ", above the screen's foot" : ", at " + block);
       }
 
       // The places whose Tab rows are in a fallen player's colour.

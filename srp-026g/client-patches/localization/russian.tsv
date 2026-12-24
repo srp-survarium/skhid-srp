@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Где
 st_srp_hud_brief_who	Кто
 st_srp_hud_by_radio	по рации
 st_srp_hud_catch_artifact_start	FFA: Поймай артефакт\nНайдите артефакт и удержите его: побеждает тот, кто первым продержит его 3 минуты в сумме!
+st_srp_hud_down	Вы при смерти: %1$s с
+st_srp_hud_down_give_up	Сдаться: удерживайте %1$s
+st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
+st_srp_hud_down_help_stops	Если помощь прервётся, вы погибнете.
+st_srp_hud_down_helping	%1$s вам помогает
 st_srp_hud_enemy_alarm	поднял тревогу!
 st_srp_hud_enemy_calmed	успокоился
 st_srp_hud_enemy_grenade	бросил гранату!
@@ -4488,6 +4493,7 @@ st_srp_hud_perf_worst	Худшее за %3$s с: %1$s FPS, кадр %2$s мс
 st_srp_hud_radio	Рация
 st_srp_hud_renaissance_faction	Армия Возрождения
 st_srp_hud_scavengers_faction	Бродяги
+st_srp_hud_seconds	с
 st_srp_hud_talk_choose	выбрать
 st_srp_hud_talk_move	строка
 st_srp_hud_talk_next	далее
@@ -4501,9 +4507,12 @@ st_srp_hud_unmuted	Чат включён
 st_srp_hud_use_close	Закрыть ({USE})
 st_srp_hud_use_follow	Иди за мной ({USE})
 st_srp_hud_use_give	Отдать ({USE})
+st_srp_hud_use_help	Помочь: %1$s ({USE})
+st_srp_hud_use_help_own	Помочь: %1$s ({USE}), ваша аптечка
 st_srp_hud_use_lead	Веди дальше ({USE})
 st_srp_hud_use_locked	Заперто
 st_srp_hud_use_needs	Нужно: %1$s
+st_srp_hud_use_nokit	Нет аптечки
 st_srp_hud_use_open	Открыть ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Прогресс: %1$s%
