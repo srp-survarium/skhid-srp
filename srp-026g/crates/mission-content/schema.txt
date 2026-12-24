@@ -112,7 +112,7 @@ node | built | profile | calm | | pace:number stop:span turn:number | - | The ca
 # shared/difficulty.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | difficulties | difficulty | id:def(difficulty) | | difficulty | One level
-node | built | difficulty | enemies |  | skill:@bracket! notice:number! count:number! | - | The enemies' bracket; a factor on every time to be sure (easy 1.3, hard 0.75); a factor on every count. A man's two seconds and the search's length follow from the level and are not written. What is heard from how far never changes
+node | built | difficulty | enemies |  | skill:@bracket! notice:number! startle:seconds[0.1..7.9]! search:seconds[8..52]! count:number! | - | The enemies' bracket; a factor on every time to be sure (easy 1.3, hard 0.75); how long a man takes from the first thing he has to tell to his first shot or shout, in which a player can still stop him (easy 3, normal 2, hard 1.2); how long he searches after he last knew of an enemy (easy 20, normal 30, hard 45); a factor on every count. What is heard from how far never changes
 node | built | difficulty | humans | | respawn:seconds! | - | Seconds until a dead player comes back at the checkpoint
 
 # ---------------------------------------------------------------------------------------------------------

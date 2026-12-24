@@ -265,6 +265,23 @@ fn a_file_of_format_1_uses_built_forms_only() {
     }
 }
 
+/// The bots take these times and no others: a man is back at his post soon, and searches for longer than he is startled.
+#[test]
+fn a_level_says_two_times_that_the_bots_can_keep() {
+    let level = |startle, search| {
+        let enemies = format!(
+            "enemies skill=mid notice=1.0 startle={startle} search={search} count=1.0\nhumans respawn=10\n"
+        );
+        said("difficulty", Format::One, &enemies).len()
+    };
+    for (startle, search) in [("0.1", "8"), ("2", "30"), ("7.9", "52")] {
+        assert_eq!(level(startle, search), 0, "{startle} {search}");
+    }
+    for (startle, search) in [("0", "30"), ("8", "30"), ("2", "7.9"), ("2", "52.1")] {
+        assert_eq!(level(startle, search), 1, "{startle} {search}");
+    }
+}
+
 #[test]
 fn a_target_that_fire_hurts_is_a_built_form() {
     let target = |hurt_by| {

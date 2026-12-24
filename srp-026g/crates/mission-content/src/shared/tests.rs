@@ -46,11 +46,11 @@ profile nobody {
 ";
 pub(crate) const DIFFICULTIES: &str = "format 1
 difficulty normal {
-    enemies skill=mid notice=1.0 count=1.0
+    enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
 }
 difficulty hard {
-    enemies skill=high notice=0.8 count=1.5
+    enemies skill=high notice=0.8 startle=1.2 search=45 count=1.5
     humans respawn=20
 }
 ";
@@ -372,12 +372,16 @@ fn a_level_has_its_numbers() {
     let normal = Difficulty {
         skill: Bracket::Mid,
         notice: 1.0,
+        startle: Seconds(2.0),
+        search: Seconds(30.0),
         count: 1.0,
         respawn: Seconds(10.0),
     };
     let hard = Difficulty {
         skill: Bracket::High,
         notice: 0.8,
+        startle: Seconds(1.2),
+        search: Seconds(45.0),
         count: 1.5,
         respawn: Seconds(20.0),
     };

@@ -64,6 +64,8 @@ fn difficulty(line: Given) -> Difficulty {
     Difficulty {
         skill: enemies.one("skill"),
         notice: enemies.one("notice"),
+        startle: enemies.one("startle"),
+        search: enemies.one("search"),
         count: enemies.one("count"),
         respawn: line.block().once("humans").one("respawn"),
     }

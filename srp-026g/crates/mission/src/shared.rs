@@ -121,6 +121,10 @@ pub struct Difficulty {
     pub skill: Bracket,
     /// A factor on every time an enemy needs to be sure.
     pub notice: f64,
+    /// From the first thing an enemy has to tell to his first shot or shout: a player can still stop him.
+    pub startle: Seconds,
+    /// How long an enemy searches after he last knew of a foe.
+    pub search: Seconds,
     /// A factor on every count of enemies.
     pub count: f64,
     /// Until a dead player comes back at the checkpoint.

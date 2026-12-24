@@ -34,7 +34,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "missions/shared/difficulty.kdl",
-        "format 1\ndifficulty normal {\n    enemies skill=mid notice=1.0 count=1.0\n    humans respawn=10\n}\n",
+        "format 1\ndifficulty normal {\n    enemies skill=mid notice=1.0 startle=2 search=30 count=1.0\n    humans respawn=10\n}\n",
     ),
     (
         "missions/maps/meadow/points.kdl",
