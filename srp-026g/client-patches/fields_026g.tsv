@@ -3172,3 +3172,15 @@ survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool 
 survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
+survarium::match_core_query_frame	requests	-0x6C	obj<survarium::resource_requests>	pvp_match_core_cook::translate_query 0x2CC270's requests by EBP (begin, -68h end, -64h capacity end): the scene, two of its settings, the rules, the players; the room an alloca of the count (0x2CC395)
+survarium::match_core_query_frame	parameters	-0x5C	obj<survarium::request_parameters>	what it gives with each request, by EBP (-58h end, -54h capacity end), pushed by 0x126FB0
+survarium::request_parameters	begin	0x0	ptr<survarium::request_parameter>	a buffer_vector of pointers to variants, one a request: the first
+survarium::request_parameters	end	0x4	ptr<survarium::request_parameter>	past the last
+survarium::request_parameters	capacity	0x8	ptr<survarium::request_parameter>	past the room
+survarium::request_parameter	given	0x0	u32	the variant given with a request, 0 none (0x2CC519)
+survarium::request_parameter	size	0x4	size	a pointer
+survarium::match_core_results_frame	results	0x8	ptr<vostok::resources::queries_result>	pvp_match_core_cook::on_subresources_loaded 0x2CBC60's first argument by EBP: the results in the requests' order
+survarium::match_core_results_frame	registry	-0x18	ptr<survarium::animations_registry>	the match's animations registry (its argument [ebp+18h], kept at 0x2CBD58), what each rule and player registers its animations with (0x2CBE18, 0x2CBF9A)
+vostok::query_result	class	-0x58	u32	the class that was asked for (a query's +84h, printed by its log_string at 0xF064F; this row counts from the query's +0DCh)
+vostok::query_result	clip_list	0x0	ptr<survarium::locomotion_clips>	a class 7Ah request's result: a list of a body's clips (made at 0x2CF3B5, handed back at 0x2CF976)
+survarium::locomotion_clips	references	0xD0	u32	its reference count (0x2CF963, 0x2DF065)

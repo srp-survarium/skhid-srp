@@ -7162,3 +7162,29 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   time is read, each held place's time goes back to -1 (`RespawnTick::void`), so the game never brings a body back. An
   entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
   in the world until the server takes the place out of the match, which removes it (0x316BE0).
+
+### 3.162 The clips of a calm man (patch 605)
+
+PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.
+
+- **What it is.** Whoever walks calmly takes his body's clips from a list of their own,
+  `gameplay/srp/calm_walk.user_animations`, as the carrier of a battery takes his from the battery's. No item names it,
+  so nothing of the game loads it.
+- **How such a list loads.** It is a resource of a class of its own, 7Ah (`weapon_user_animations_container`), whose cook
+  (made at 0x2CEDE0) wants a path and nothing else: it reads the config `resources/<path>` (0x2CEEF0), asks for every clip that it names (0x2CEFF0) and
+  makes the list of them (0x2CF370). If the config or a single clip does not come, the query ends with an error and
+  there is no list. `user_animations` of a weapon (0x30AE17) and of a battery (0x2FA099) are asked for in the same way.
+- **When.** `pvp_match_core_cook::translate_query` (0x2CC270) asks for the scene, two settings, the mode's rules and a
+  player for each kit in one query. It counts them first (0x2CC385) and makes room for so many. The patch adds one to
+  the count, and one request after the last player's. The callback (0x2CBC60) reads each result by its place and never
+  looks at how many there are, so it does not notice. The match waits for the list as for its rules, in a live match, for
+  one who joins late and in a replay, for all of them make their world here.
+- **The numbers.** A world names a clip by its number in the match's registry. The callback has each rule register its
+  animations (its vtable +28h, 0x2CBE19), then each player, and numbers them all in one go, sorted by name (0x2EF280,
+  called at 0x2CBFD7). The patch registers the list between the two, with the function that weapons and batteries use
+  (0x3388A0). The match server counts the same pairs (`animation_registry.rs`).
+- **Whose list it is.** The callback looks at the class of its last request, not at the match that is on now: the options
+  of another match may have come since the world was asked for.
+- **A game without the list** would number every other clip as a match without it does and take one for another, and the
+  server could not tell, for it only knows how many there are. So the game says so in its log and stops.
+- **Kept** by a reference of the patch's own until the next world is made.

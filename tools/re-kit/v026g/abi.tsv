@@ -3801,3 +3801,7 @@ va	name	source	ret_cleanup	result
 0x00248130	survarium::booby_trap::insert	manual	12	void
 0x003046f0	survarium::booby_trap_core::load	manual	4	
 0x003056d0	survarium::booby_trap_core::explode	manual	4	void
+0x002cee50	survarium::weapon_user_animations_container_cook::delete_resource	manual	4	frees the list (its two arrays of deaths, 0x11450 each clip)
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	manual	4	class 7Ah: asks for the config resources/<the request's path> (class 1Fh)
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	manual	4	asks for every clip the config names, class 31h each (death_hud, death, then the hud and the body list of stand, aimed_stand, crouch, aimed_crouch, sprint, jump, stand_hit); an error ends the query
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	manual	12	makes the list (0A28h bytes and the deaths) if every clip came, an error ends the query

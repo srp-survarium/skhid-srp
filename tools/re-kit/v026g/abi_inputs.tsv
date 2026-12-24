@@ -8859,3 +8859,11 @@ va	name	location	role	basis
 0x003046f0	survarium::booby_trap_core::load	the config at 0x304849..0x3049AB	is_explosive (+220h); only when it is true: splash_radius +208h, splash_max_damage +210h, splash_min_damage +20Ch, splash_pierce +214h, splash_damage_type +204h, splash_affected_bodies +1E4h, delay_explosion +270h (ms: added to the step's time at 0x304D7E)	observed
 0x003056d0	survarium::booby_trap_core::explode	ECX	the trap: out of the world, state 0, action time -1, then bullet_manager::explode 0x339630 at its +1D0h with 0x3055F0's parameters	observed
 0x003056d0	survarium::booby_trap_core::explode	entry ESP+4	the time, passed on to 0x339630	observed
+0x002cee50	survarium::weapon_user_animations_container_cook::delete_resource	entry ESP+4	the list	observed
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	ECX	the cook	observed
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	entry ESP+4	the query	observed
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	ECX	the cook	observed
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	entry ESP+4	the results, the config's	observed
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	entry ESP+4	the clips' results	observed
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	entry ESP+8	how many death clips the body has	observed
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	entry ESP+12	how many death_hud clips	observed

@@ -638,3 +638,5 @@ engine_source_voice_set_frequency_ratio	IXAudio2SourceVoice+0x68	-	unsigned int 
 engine_bullet_add_decal	0x321fa0	EAX:manager ESP+4:decal ESP+8:size ESP+12:second ESP+16:position ESP+20:direction ESP+24:normal ESP+28:argument ESP+32:flag	void engine_bullet_add_decal(struct bullet_manager *manager, const void *decal, float size, float second_size, const float *position, const float *direction, const float *normal, const void *body, unsigned int flag)	thunk
 engine_scene_add_light	0x024750	ESP+4:receiver ESP+8:scene ESP+12:ID ESP+16:light_props	void engine_scene_add_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id, const void *props)	stdcall
 engine_scene_remove_light	0x024890	ESP+4:receiver ESP+8:scene ESP+12:ID	void engine_scene_remove_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id)	stdcall
+engine_register_clip_list	0x3388a0	EDI:set ESP+4:registry	void engine_register_clip_list(struct locomotion_clips *set, struct animations_registry *registry)	thunk
+engine_release_clip_list	0x011540	ECX:pointer	void engine_release_clip_list(struct locomotion_clips **pointer)	thunk
