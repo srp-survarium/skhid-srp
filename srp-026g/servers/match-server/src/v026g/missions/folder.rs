@@ -175,12 +175,8 @@ impl fmt::Display for Refused {
 mod tests {
     use super::*;
 
-    /// A compiled mission as the tool writes it.
-    const COMPILED: &str =
-        include_str!("../../../../../crates/mission-content/src/compile/first.json");
-
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = Mission::load(COMPILED).expect("the kept mission loads");
+        let mut mission = super::super::kept_mission();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
         mission
