@@ -23,6 +23,8 @@ quick-order = { path = "../quick-order" }
 weapon-pickup = { path = "../weapon-pickup" }
 # The shooting range desk's build and state (`shooting-range-desk.md`).
 range-desk = { path = "../range-desk" }
+# A mission's own state in its worlds' rules (`v026g::match_msgs::snapshot::Rules`).
+mission-rule = { path = "../mission-rule" }
 # A weapon's upgrades packed as the client reads them (`v026g::weapon_kit`;
 # the client's arena builds the same crate, patch 68).
 weapon-kit = { workspace = true }
