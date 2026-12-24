@@ -137,6 +137,11 @@ impl<'t> OptionsRead<'t> {
         unsafe { unread(self.reader) }
     }
 
+    /// The entries of srp's block after the options from the first of `tag` on, if the block has one.
+    pub fn srp_entries_from(&self, tag: u8) -> Option<&'t [u8]> {
+        entries_from(self.rest(), tag)
+    }
+
     /// Where these options' places are.
     pub fn place_array(&self) -> Places {
         // SAFETY: the options are alive for the hook; only the address of
@@ -186,5 +191,40 @@ impl<'t> OptionsRead<'t> {
         // SAFETY: the options are alive for the hook; the mark is in their
         // unused "Mode" string.
         unsafe { *self.options.srp_blackout() = if blackout { mark } else { 0 } }
+    }
+}
+
+/// srp's block after the options begins with this; its entries follow, `{u8 tag, u8 length, bytes}`.
+const SRPX: [u8; 4] = *b"SRPX";
+
+/// The block's entries from the first of `tag` on. An entry that is cut ends the block.
+fn entries_from<'a>(mut block: Reader<'a>, tag: u8) -> Option<&'a [u8]> {
+    if block.array::<4>()? != SRPX {
+        return None;
+    }
+    loop {
+        let entries = block.remaining();
+        let (of, length) = (block.u8()?, block.u8()?);
+        block.take(usize::from(length))?;
+        if of == tag {
+            return Some(entries);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_entries_from_a_tag_on_are_found_and_a_cut_block_has_none_past_the_cut() {
+        let from = |block, tag| entries_from(Reader::new(block), tag);
+        assert_eq!(from(b"SRPX\x04\x02\x2c\x01\x0e\x01\x01\x0f\x00", 14), Some(&b"\x0e\x01\x01\x0f\x00"[..]));
+        assert_eq!(from(b"SRPX\x0e\x00", 14), Some(&b"\x0e\x00"[..]), "an entry of no bytes");
+        for (block, why) in [(&b""[..], "no block"), (b"SRPY\x0e\x01\x01", "another block"), (b"SRPX", "no entry"),
+                             (b"SRPX\x04\x02\x0e\x01", "the tag in another's bytes"), (b"SRPX\x0e", "no length"),
+                             (b"SRPX\x0e\x02\x01", "cut"), (b"SRPX\x04\x05\x01\x0e\x01\x01", "after a cut one")] {
+            assert_eq!(from(block, 14), None, "{why}");
+        }
     }
 }

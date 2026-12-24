@@ -122,8 +122,7 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
     let hunt = crate::artefact_hunt::params(thread);
     // Patch 270: Catch the Battery's with its rule's limits.
     let catch = crate::catch_battery::limits(thread);
-    // The range desk: a shooting range's world carries its state.
-    let kind = crate::range_desk::context(thread);
+    let kind = kind_of_match(thread);
     let parsed = parse(load.state(), load.match_context(), hunt.as_ref(), catch, kind, load.receiver());
     let state = load.state();
     breadcrumbs::record(load.thread(), Crumb::World {
@@ -168,6 +167,18 @@ fn check(thread: &Thread, load: Option<WorldLoad<'_>>) -> bool {
             log(thread, error, len);
             false
         }
+    }
+}
+
+/// What the match's options say of it beyond its mode: a shooting range's world carries its desk's
+/// state, a mission's its rule's, whose lives are rows of the match's tables.
+fn kind_of_match(thread: &Thread) -> world::Kind<'_> {
+    if crate::range_desk::running(thread) {
+        world::Kind::Range
+    } else if let Some(tables) = crate::mission_rule::tables(thread) {
+        world::Kind::Mission(tables)
+    } else {
+        world::Kind::Plain
     }
 }
 
