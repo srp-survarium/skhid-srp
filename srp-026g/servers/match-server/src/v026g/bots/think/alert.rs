@@ -282,7 +282,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
         watch.group.stands_guard();
     }
     events.push(Event::Group(watch.group.guard()));
-    events.extend(fallen::events(due, eyes.as_ref(), watch, &bot.playing.beside, had.fallen));
+    let round = bot.features.alert.keeps(bot.playing.duty.as_ref()).and_then(Duty::round);
+    let with = fallen::Company { beside: &bot.playing.beside, follows: round.and_then(|round| round.behind).map(|behind| behind.first) };
+    events.extend(fallen::events(due, eyes.as_ref(), watch, with, had.fallen));
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
         events.push(Event::Enemy(hit_from(bot, me)));

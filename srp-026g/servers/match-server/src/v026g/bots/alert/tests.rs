@@ -442,9 +442,12 @@ fn nobody_waits_for_a_mate_who_is_known_to_be_gone_or_calls_out() {
 fn a_man_misses_the_mate_beside_him_who_does_not_answer() {
     let silent = Event::Silent { mate: MATE, at: place(9.0) };
     let mut man = Soldier::calm();
-    man.gets(10.0, silent);
+    for s in 100..150 {
+        assert_eq!(man.gets(s as f32 / 10.0, silent), []);
+    }
     assert_eq!((man.level_at(14.9), man.level_at(15.0)), (Calm, Searching));
-    assert_eq!(man.gets(17.0, Event::Quiet), [trouble(News::Missed(MATE), place(9.0))]);
+    assert_eq!((man.gets(16.9, silent), man.gets(17.0, silent)), (vec![], vec![trouble(News::Missed(MATE), place(9.0))]));
+    assert_eq!(man.gets(30.0, silent), [], "he has said it");
     for learns in [Event::Dead(MATE), Event::Heard { by: OTHER_MATE, call: trouble(News::Missed(MATE), place(50.0)) }] {
         let mut man = Soldier::calm();
         man.gets(10.0, silent);

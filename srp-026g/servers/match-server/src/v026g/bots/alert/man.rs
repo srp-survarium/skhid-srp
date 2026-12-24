@@ -3,7 +3,7 @@
 use mission::words::Alert;
 
 use super::super::view::Place;
-use super::{Awareness, Call, Event, Guard, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
+use super::{Awareness, Call, Event, Guard, Gun, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Man {
@@ -99,8 +99,13 @@ impl Man {
                 Strength::Grave(news) => news.mate(),
                 Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => None,
             },
+            // He is as silent at every think. Whoever searches or fights already does not mark it.
             Event::Silent { mate, at } => {
-                self.waits_for.push(Awaited { mate, at, due: now.after(numbers.answer), why: Why::IsSilent });
+                let due = now.after(numbers.answer);
+                let misses_him_sooner = self.waits_for.iter().any(|awaited| awaited.mate == mate && awaited.due <= due);
+                if self.awareness.gun() == Gun::Down && !misses_him_sooner {
+                    self.waits_for.push(Awaited { mate, at, due, why: Why::IsSilent });
+                }
                 None
             }
             Event::Dead(mate) => Some(mate),
