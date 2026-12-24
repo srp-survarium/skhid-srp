@@ -82,6 +82,15 @@ pub struct Alias {
     pub names: Name,
 }
 
+impl Head {
+    /// The longest that it can be played. A restart sets the mission's clock back to the checkpoint, so the squad has at
+    /// most the whole time limit again.
+    pub fn longest(&self) -> Seconds {
+        let tries = self.restarts + 1;
+        Seconds(tries as f64 * self.time_limit.0)
+    }
+}
+
 impl Asks for Head {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Head {
@@ -122,5 +131,22 @@ impl Variant {
         });
         let things: Vec<_> = things.collect::<Option<_>>()?;
         (!things.is_empty()).then_some(things)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Mission, Seconds};
+
+    #[test]
+    fn every_restart_may_take_the_whole_time_again() {
+        let kept = include_str!("../../mission-content/src/compile/first.json");
+        let mut head = Mission::load(kept).unwrap().head;
+        head.time_limit = Seconds(1020.0);
+        let mut longest = |restarts| {
+            head.restarts = restarts;
+            head.longest()
+        };
+        assert_eq!([0, 2].map(&mut longest), [Seconds(1020.0), Seconds(3060.0)]);
     }
 }
