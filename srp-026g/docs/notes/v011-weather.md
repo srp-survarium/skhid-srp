@@ -1005,6 +1005,45 @@ hangs in the room above; its light passed the ceiling and reached the walls down
 which reads a tenth of their `z_bias` (renderer-026g.md 4.4); `v011w-lamp-bias-1.json` gives the 13 lamps that tenth.
 Their brightness is as it was.
 
+## The crickets (2026-12-24)
+
+The owner, on the evening: the cicadas never stop and are "deafening". The four `object_sound` crickets
+(`scapes/creatures/crickets_01` at (-57.8, 5.8, 30.9) and (78.6, 8.8, -41.5), `crickets_02` at (14.1, 1.1, -70.1) and (78.6, 1.2, 31.5)) stand
+where 0.11e's `level_03_evn` has them, and the recordings are 0.11e's byte for byte: one stereo loop each, 33 and 30 s,
+no pauses or variations in either build. The two engines read their `.raw_options` (`spl_preset` default, `spl_value` 25)
+differently.
+
+- **0.11e** (`calculate_hdr_audio_frame` 0x0014d700, PDB names) works in decibels: loudness L = `spl_value`
+  + 4 log10(the sample's `.rms` now, at least 0.01) - 20 log10(distance, at least 1 m); volume = 2^((L - top) / 20). The top is
+  the power sum of all sounds now, at least 62 dB, and falls by at most 30 dB a second. The preset's curve is not used for the volume. A sound
+  gets a voice only while L is over 2 dB, so the crickets start within 11.3 m (`_01`) and 11.7 m (`_02`) at their loudest moment,
+  8.2 and 9.2 m at the median one. A voice once given is kept until the volume falls under 0.01.
+- **0.26g** (0x5C7A0) never makes a volume from `spl_value`: the gain is 1 to 2 m, then 2 / distance (preset `default`), times
+  `volume_k` (absent: 1), heard to 200 m. 0.26g's own options for the same two recordings say `volume_k` 0.09.
+- **Stereo:** 0.11e sends the two channels to the two ears whole (0x00142f04); 0.26g pans them at constant power, 3 dB less.
+
+`v011w-crickets-1.json` gives the two sounds a preset of their own, `sounds/spl/v011w_crickets`, that holds 0.11e's volume in
+a quiet scene, 0.251 x 2^-log10(distance), x 1.414 for the pan; from 8.7 m (the median start) it falls to 0 at 11.5 m (the loudest).
+
+| distance | 0.11e, x 1.414 | before | now |
+| --- | --- | --- | --- |
+| 2 m | 0.29 | 1.00 | 0.29 |
+| 5 m | 0.22 | 0.40 | 0.22 |
+| 8.7 m | 0.19 | 0.23 | 0.19 |
+| 20 m | silent; 0.14 once started | 0.10 | silent |
+| 50 m | silent; 0.11 once started | 0.04 | silent |
+
+Left out: 0.11e keeps a started cricket playing when the player walks away, quieter by only 1.8 dB for each doubling of the
+distance, and gunfire turns it down for some seconds or, from far enough, ends it. 0.26g has nothing for the gunfire, so a kept cricket
+would play to the end of the match. It could be kept: 0.26g starts a voice on the curve alone over 0.01 and never ends one with
+`can_be_displaced` false, so the whole of 0.11e's curve divided by 17 with `volume_k` 17 starts at 11.5 m and stays. Computed
+from the code and the files; neither build was listened to for this.
+
+The same reading makes the other sounds of the v0.11 ports with only `spl_value` too loud near their source
+(`ported/v011w` and `ported/v011e`: `creatures_line`, `metal_construction`, `industrial_space`, `wind_in_trees_wood_squeak`,
+`wind_whistle`, `rain_inside_building_point`, `thunder_big_line`); they are unchanged. Chemical Plant's evening crickets are 0.26g's own
+(`crickets_main_lvl_01_01` to `_03`, `volume_k` 0.05, 0.05 and 0.1) and are not affected.
+
 ## The shade on the walls (2026-12-14)
 
 The owner, in the checkpoint's ground-floor room by the stairs (pos 9.1 0.9 27.3 on the day's map 512, then
