@@ -407,7 +407,7 @@ impl Tracker {
             carries: Vec::new(),
             batteries_time: 0,
             notes: Vec::new(),
-            standing: Standing::start(&rules, sides.len()),
+            standing: Standing::start(&rules, scopes.len()),
             relations: Relations::default(),
             battery_clock: None,
             research: None,
