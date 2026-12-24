@@ -265,17 +265,16 @@ impl Bodies {
         self.0.iter().any(|member| is_told(&member.state))
     }
 
-    /// Whether it is certain that he never comes into the match. `may_come`: whether anybody can still be let in while players
-    /// are about.
-    pub fn never_comes(&self, man: usize, may_come: bool) -> bool {
-        match self.0[man].state {
-            State::NeverCame => true,
-            State::Behind { .. } | State::Sent { .. } | State::Looks { .. } => !may_come,
-            State::Out(_)
-            | State::First { .. }
-            | State::Told { .. }
-            | State::In { .. }
-            | State::Dead => false,
+    /// Nobody can be let in any more while players are about: whoever waits to come in never comes.
+    pub fn shut(&mut self) {
+        for member in &mut self.0 {
+            let waits = matches!(
+                member.state,
+                State::Behind { .. } | State::Sent { .. } | State::Looks { .. }
+            );
+            if waits {
+                member.state = State::NeverCame;
+            }
         }
     }
 
@@ -692,16 +691,14 @@ mod tests {
 
     /// The second man of the patrol waits for the first one, and the baker for the story.
     #[test]
-    fn whoever_waits_never_comes_if_nobody_can_be_let_in_any_more() {
+    fn whoever_waits_never_comes_once_nobody_can_be_let_in_any_more() {
         let mut play = Play::begin();
-        let never = |play: &Play, may_come| {
-            [0, 1, 2].map(|man| play.bodies.never_comes(man, may_come))
-        };
-        assert_eq!(never(&play, true), [false; 3]);
-        assert_eq!(never(&play, false), [false, false, true]);
-        play.kill(1);
-        play.bodies.refuse(2);
-        assert_eq!(never(&play, true), [false, false, true], "the first is dead: he came");
+        play.bodies.shut();
+        let presence = [0, 1, 2].map(|man| play.bodies.presence(man));
+        assert_eq!(presence, [Presence::Awaited, Presence::Alive, Presence::NeverCame]);
+        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.shut();
+        assert_eq!(play.bodies.presence(0), Presence::NeverCame);
     }
 
     /// A wave comes from the bridge and then the log, 5 s after it is sent, and waits 20 s for these two. The room is an entry

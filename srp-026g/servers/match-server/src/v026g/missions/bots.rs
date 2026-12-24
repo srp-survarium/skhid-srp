@@ -58,27 +58,24 @@ pub(crate) fn kind(mission: &Mission, man: usize) -> bots::Kind {
     bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
 }
 
-/// What this man does while nothing is wrong: he goes to the point to which the story has sent him and stands there, walks with his
-/// patrol, or holds his post at his group's site, which may be a round. Whoever has none of these stands where he came in. `places`: of
-/// the mission's people in the match.
-pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize, sent_to: Option<&Name>, came_in_at: &Name) -> bots::Duty {
+/// What the life of his group has for this man while nothing is wrong: he walks with his patrol, or holds his post at the group's site,
+/// which may be a round. None: it has no place for him. `places`: of the mission's people in the match.
+pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize) -> Option<bots::Duty> {
     let map = &mission.map;
-    if let Some(point) = sent_to {
-        return bots::Duty::Post(bots::Post { at: at(map, point), looks: Vec::new() });
-    }
     if let Some(Walker { patrol, behind }) = on_patrol(mission)[man] {
         let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
         let behind = behind.map(|first| bots::Behind { first: places[first], gap });
-        return bots::Duty::Round(round(map, &patrol.route, behind));
+        return Some(bots::Duty::Round(round(map, &patrol.route, behind)));
     }
-    let held = posts_held(mission)[man];
-    let stands = match held.map(|post| &post.place) {
-        Some(PostPlace::Route(route)) => return bots::Duty::Round(round(map, route, None)),
-        Some(PostPlace::Point(point)) => point,
-        Some(PostPlace::Inside) | None => came_in_at,
-    };
-    let looks = held.into_iter().flat_map(looks).map(|point| at(map, point));
-    bots::Duty::Post(bots::Post { at: at(map, stands), looks: looks.collect() })
+    let post = posts_held(mission)[man]?;
+    match &post.place {
+        PostPlace::Route(route) => Some(bots::Duty::Round(round(map, route, None))),
+        PostPlace::Point(point) => {
+            let looks = looks(post).map(|point| at(map, point));
+            Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: looks.collect() }))
+        }
+        PostPlace::Inside => None,
+    }
 }
 
 /// The mates with whom this man walks or sits meanwhile. `places`: as for [`duty`].
@@ -91,7 +88,8 @@ pub(crate) fn beside(mission: &Mission, places: &[usize], man: usize) -> Vec<usi
     pairs(mission).into_iter().filter_map(mate).collect()
 }
 
-fn at(map: &Map, point: &Name) -> Vec3 {
+/// Where a point is.
+pub(crate) fn at(map: &Map, point: &Name) -> Vec3 {
     let position = map.points[point].position;
     Vec3::new(position.x as f32, position.y as f32, position.z as f32)
 }
@@ -181,16 +179,16 @@ mod tests {
 
     /// The lodge has a door at the bridge, a fire at the log and a bed inside, and no post for a fourth.
     #[test]
-    fn a_man_stands_at_his_post_and_whoever_has_none_where_he_came_in() {
+    fn a_man_stands_at_his_post_if_his_group_has_one_for_him() {
         let mission = with_a_herd(4);
         let men = mission.cast.men();
         let first = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
         let at = |point: &str| at(&mission.map, &name(point));
-        let posts = [0, 1, 2, 3].map(|man| duty(&mission, &[], first + man, None, &name("tree_1")));
+        let posts = [0, 1, 2, 3].map(|man| duty(&mission, &[], first + man));
         let of = |point, looks: &[&str]| {
-            bots::Duty::Post(bots::Post { at: at(point), looks: looks.iter().map(|look| at(look)).collect() })
+            Some(bots::Duty::Post(bots::Post { at: at(point), looks: looks.iter().map(|look| at(look)).collect() }))
         };
-        assert_eq!(posts, [of("bridge", &["room", "log"]), of("log", &[]), of("tree_1", &[]), of("tree_1", &[])]);
+        assert_eq!(posts, [of("bridge", &["room", "log"]), of("log", &[]), None, None]);
     }
 
     /// The villagers walk along the brook, there and back, but for the one whom the story brings.
@@ -200,11 +198,11 @@ mod tests {
         let men = mission.cast.men();
         let places: Vec<usize> = (2..2 + men.len()).collect();
         let first = men.iter().position(|man| man.group.as_str() == "villagers").expect("villagers");
-        let round = |man: usize| match duty(&mission, &places, man, None, &name("log")) {
-            bots::Duty::Round(round) => round,
-            bots::Duty::Post(post) => panic!("the man {man} stands at {post:?}"),
+        let round = |man: usize| match duty(&mission, &places, man) {
+            Some(bots::Duty::Round(round)) => round,
+            other => panic!("the man {man} does {other:?}"),
         };
-        assert!(matches!(duty(&mission, &places, first, None, &name("log")), bots::Duty::Post(_)), "the baker");
+        assert_eq!(duty(&mission, &places, first), None, "the baker");
         let [before, after] = [first + 1, first + 2].map(round);
         let gap = Span { low: 3.0, high: 6.0 };
         assert_eq!((before.behind, after.behind), (None, Some(bots::Behind { first: places[first + 1], gap })));
@@ -224,7 +222,7 @@ mod tests {
         let mut mission = with_a_herd(1);
         mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts[0].place = PostPlace::Route(name("loop"));
         let man = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
-        let bots::Duty::Round(round) = duty(&mission, &[], man, None, &name("log")) else {
+        let Some(bots::Duty::Round(round)) = duty(&mission, &[], man) else {
             panic!("he stands");
         };
         let stops = |leg: &bots::Leg| match leg {
@@ -233,16 +231,6 @@ mod tests {
         };
         assert_eq!(round.way.iter().map(stops).collect::<Vec<_>>(), [vec![1], vec![2, 1], vec![1]]);
         assert_eq!((round.order, round.behind), (Round::EitherWay, None));
-    }
-
-    /// The lodge has a post for him, and the story has sent him to the tree.
-    #[test]
-    fn a_man_whom_the_story_sends_somewhere_stands_there_and_not_at_his_post() {
-        let mission = with_a_herd(1);
-        let herdsman = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
-        let sent_to = Some(name("tree_1"));
-        let duty = duty(&mission, &[], herdsman, sent_to.as_ref(), &name("log"));
-        assert_eq!(duty, bots::Duty::Post(bots::Post { at: at(&mission.map, &name("tree_1")), looks: Vec::new() }));
     }
 
     #[test]

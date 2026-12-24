@@ -26,7 +26,7 @@ use super::driven::{walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
-use crate::v026g::missions::Missions;
+use crate::v026g::missions::{Missions, distance};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
@@ -681,6 +681,31 @@ fn a_waves_men_have_places_and_are_not_in_the_match_yet() {
     bench.run(2_000);
     let entered = bench.clients[0].entered();
     assert!(!of_the_wave.iter().any(|place| entered.contains(place)), "{entered:?}");
+    bench.assert_no_faults();
+}
+
+/// The kept mission's wave of four comes from the bridge alone and has no order. Each man goes off the entry to a spot of his
+/// own, so that the next one can come in.
+#[test]
+fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
+    let mut mission = mission_content::kept_mission();
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
+    let entry = mission.map.points[&name("bridge")].position;
+    let setup = roster(&mission.for_players(1).expect("its level"), 1);
+    let mut bench = patrol_bench_of(mission, setup, walking_map_of(missions_map()));
+    assert!(bench.until(3_000, plays));
+    show(&mut bench, 0, None);
+    let now = bench.clock();
+    let game = bench.server.games.get_mut(&bench.match_id).expect("the match is running");
+    game.story_sends(0, &[name("bridge")], now);
+    let mut stand = vec![entry];
+    for place in 2..=5 {
+        assert!(bench.until(5_000, |bench| bench.clients[0].entered().contains(&place)), "place {place}");
+        let spot = bench.game().post_of(usize::from(place) - 1).expect("his post");
+        assert!(stand.iter().all(|&other| distance(spot, other) > 2.0), "{spot:?} of {stand:?}");
+        show(&mut bench, place.into(), Some([spot.x, spot.y, spot.z].map(|metres| metres as f32)));
+        stand.push(spot);
+    }
     bench.assert_no_faults();
 }
 

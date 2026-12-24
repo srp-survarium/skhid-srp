@@ -38,6 +38,12 @@ pub(crate) fn can_be_at(map: &World, from: Vec3, seconds: f32) -> Vec<Vec3> {
     places
 }
 
+/// Where a man is who has gone so many metres this way: a direction on the ground, one metre long. None: he cannot go so far.
+pub(super) fn walks(map: &World, from: Vec3, way: Vec3, metres: f32) -> Option<Vec3> {
+    let steps = (metres / STEP).round() as usize;
+    (0..steps).try_fold(from, |at, _| goes_on(map, at, way * STEP))
+}
+
 /// Where a step takes whoever stands `at`. None: a wall is in the way, or there is no floor.
 fn goes_on(map: &World, at: Vec3, step: Vec3) -> Option<Vec3> {
     let next = at + step;
