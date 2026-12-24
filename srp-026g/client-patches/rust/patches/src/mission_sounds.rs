@@ -11,6 +11,7 @@ use mission_rule::tables::Point;
 use mission_rule::{SOUNDS, SoundKind, Stroke, sounds};
 
 use crate::mission_rule::with_rule;
+use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
@@ -64,8 +65,7 @@ impl Heard {
     }
 }
 
-/// None out of a mission.
-static HEARD: GameCell<Option<Heard>> = GameCell::new(None);
+static HEARD: GameCell<ThisMatch<Heard>> = GameCell::new(ThisMatch::NONE);
 
 /// Every frame after the simulation's move: the strokes that have come due are heard from their places.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -78,20 +78,14 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             (now.0, places, row_by_row(|row| rule.stroke(tables, row, now.0)))
         })
     });
-    let heard = HEARD.get(thread);
-    let Some((now, places, due)) = due else {
-        if heard.is_some() {
-            HEARD.set(thread, None);
-        }
-        return Flow::Continue;
-    };
+    let Some((now, places, due)) = due else { return Flow::Continue };
     if places.iter().flatten().next().is_none() {
         return Flow::Continue;
     }
     ask(thread);
     // What is due as the game comes in has begun without it.
-    let (heard, new) = heard.map_or((Heard { time: now, last: due }, Strokes::default()), |heard| heard.on(now, due));
-    HEARD.set(thread, Some(heard));
+    let (heard, new) = HEARD.get(thread).of(thread).map_or((Heard { time: now, last: due }, Strokes::default()), |heard| heard.on(now, due));
+    HEARD.set(thread, ThisMatch::now(thread, heard));
     for (stroke, (point, kind)) in new.iter().zip(places).filter_map(|(stroke, place)| (*stroke).zip(place)) {
         play(thread, &world, kind, stroke, point);
     }

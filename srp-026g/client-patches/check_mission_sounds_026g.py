@@ -4,11 +4,13 @@
     python check_mission_sounds_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. The match of check_mission_squad_view_026g.py with bells at two points. The rule's tick and the
-end of the simulation's move (0x1F7C3C) run as the game's own code; a take that is asked for (0xE5B60) is there at once, and what the game's play_sound (0x25B940) is given is written down.
+end of the simulation's move (0x1F7C3C) run as the game's own code; a take that is asked for (0xE5B60) is there at once, and what
+the game's play_sound (0x25B940) is given is written down.
 
 1. A bell that the match server begins is heard eight times, 750 ms apart, from its own point: the seven strikes and
    the stroke that rings out. The other bell is silent until it is begun.
-2. A game that comes in hears the strokes from the next one on, and nobody hears one twice.
+2. A game that comes in hears the strokes from the next one on, and nobody hears one twice; so too in the
+   second mission of a game, whose takes are there already and whose last match had a bell that was begun later.
 3. A bell that is ended falls silent, and one begun anew rings from its first stroke.
 4. A mission without a sound asks for no take, and another match for none and plays none.
 """
@@ -110,9 +112,13 @@ class Match:
                 of_it += game.frame(self.time) + game.frame(self.time)
         return heard
 
-    def comes_in(self):
-        """Another game, from the world of the first."""
-        game = Ears(self.exe, *self.entries)
+    def comes_in(self, game=None):
+        """Another game, from the world of the first: a new one, or `game` out of a match that it has left."""
+        if game is None:
+            game = Ears(self.exe, *self.entries)
+        else:
+            game.match_closes()
+            game.begin(*self.entries)
         game.lanes({LANE: self.values})
         game.load(self.games[0].serialize())
         self.games.append(game)
@@ -146,6 +152,22 @@ def who_comes_in(exe):
     print("ok: a game that comes in while a stroke rings hears the next one, at the step in which the others do")
 
 
+def a_second_mission(exe):
+    last = Match(exe, *MISSION)
+    last.plays(2_000)
+    last.says(BEGIN, 0)
+    assert last.plays(300)[0], "its first stroke"
+
+    match = Match(exe, *MISSION)
+    match.plays(1_800)
+    begun = match.says(BEGIN, 0)
+    match.plays(last.time + 100 - match.time)
+    match.comes_in(last.games[0])
+    stayed, came = match.plays(9_000)
+    assert came == stayed == strokes(begun, 0, first=1), (came, stayed)
+    print("ok: so does a game in its second mission, whatever it has heard in the first")
+
+
 def the_end(exe):
     match = Match(exe, *MISSION)
     begun = match.says(BEGIN, 0)
@@ -173,6 +195,7 @@ def main():
     exe = bytes(built)
     a_bell(exe)
     who_comes_in(exe)
+    a_second_mission(exe)
     the_end(exe)
     who_hears_none(exe)
 
