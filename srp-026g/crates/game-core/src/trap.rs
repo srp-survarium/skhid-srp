@@ -26,7 +26,8 @@ impl State {
     }
 }
 
-/// How long a trap of a set stays in each state, ms.
+/// How long a trap of a set stays in each state, ms. 0 is for as long as nothing happens to it: the game's sets say so of an
+/// armed one alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lives {
     pub armed: u32,
@@ -35,25 +36,14 @@ pub struct Lives {
 }
 
 impl Lives {
-    /// How long a trap that becomes this stays so, none for as long as nothing happens to it.
-    pub fn of(self, state: State) -> Stay {
-        let (left, or) = match state {
-            State::Gone => (0, Stay::Ever),
-            State::Armed => (self.armed, Stay::Ever),
-            State::Fired => (self.fired, Stay::Not),
-            State::Disarmed => (self.disarmed, Stay::Not),
-        };
-        if left == 0 { or } else { Stay::For(left) }
+    pub fn of(self, state: State) -> u32 {
+        match state {
+            State::Gone => 0,
+            State::Armed => self.armed,
+            State::Fired => self.fired,
+            State::Disarmed => self.disarmed,
+        }
     }
-}
-
-/// How long a trap stays what it becomes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay {
-    Ever,
-    For(u32),
-    /// It is gone at once.
-    Not,
 }
 
 /// What is left of a trap's time in its state a tick later. None when it is over; one without a time (0) has none.
@@ -161,12 +151,8 @@ pub fn stands(normal: Vec3, side: Vec3, ahead: Vec3) -> [Vec3; 3] {
 mod tests {
     use super::*;
 
-    const LIVES: Lives = Lives { armed: 0, fired: 5000, disarmed: 0 };
-
     #[test]
-    fn an_armed_trap_waits_and_the_others_do_not() {
-        let stays = [State::Gone, State::Armed, State::Fired, State::Disarmed].map(|state| LIVES.of(state));
-        assert_eq!(stays, [Stay::Ever, Stay::Ever, Stay::For(5000), Stay::Not]);
+    fn a_trap_without_a_time_stays() {
         assert_eq!([left(0, 50), left(100, 50), left(50, 50), left(20, 50)], [Some(0), Some(50), None, None]);
     }
 

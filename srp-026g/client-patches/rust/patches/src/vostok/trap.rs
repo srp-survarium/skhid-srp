@@ -6,7 +6,7 @@ use core::ffi::c_void;
 
 use engine_math::{GameTime, Vec3};
 use game_core::hit::HitKind;
-use game_core::trap::{self as rule, Disarming, Ground, Lives, Needs, State, Stay, disarming, laid_next, left};
+use game_core::trap::{self as rule, Disarming, Ground, Lives, Needs, State, disarming, laid_next, left};
 
 use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
@@ -132,19 +132,13 @@ impl<'t> Trap<'t> {
                 }
                 self.leave(true);
             }
-            let (becomes, ms) = match self.set().lives().of(to) {
-                Stay::Ever => (to, 0),
-                Stay::For(ms) => (to, ms),
-                Stay::Not => (State::Gone, 0),
-            };
-            if to != State::Gone {
-                self.raw.state_timer().write(ms);
-            }
-            if becomes == State::Gone {
+            if to == State::Gone {
                 ticks::leave(self.world(), self.raw.node());
                 self.act_at(None);
+            } else {
+                self.raw.state_timer().write(self.set().lives().of(to));
             }
-            self.raw.state().write(becomes as u32);
+            self.raw.state().write(to as u32);
         }
     }
 
@@ -258,7 +252,7 @@ impl<'t> Trap<'t> {
                 return raw::engine_trap_explodes(Some(self.raw), now.0);
             }
             self.turn(State::Disarmed);
-            if let Some(ms) = technical::skills(self.set().owner()).rearm_ms().filter(|_| self.state() == State::Disarmed) {
+            if let Some(ms) = technical::skills(self.set().owner()).rearm_ms() {
                 self.raw.state_timer().write(0);
                 self.act_at(Some(now.after(ms)));
             }
