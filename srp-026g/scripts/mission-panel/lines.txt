@@ -10,6 +10,7 @@
 ;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat
 ;   type <text>                  what stands in the chat's input line
+;   say <name>|<text>            a message comes into the chat
 ;   wait <ms>                    time that goes by
 ;   shot <name>                  a picture for check.sh
 ;   = <what> <value>             what must show now; without a value: nothing
@@ -208,6 +209,14 @@ mode 4
 < M|
 = talk
 = chat-place 688 805
+
+[a message that pushes out the one before takes its row, clear of the typed line]
+< M|
+say Miller|The water is high today.
+say Miller|Bring the boat round.
+wait 1500
+chat open
+= chat-line clear
 
 [a speaker's words stand over the chat while the player types]
 < M|
