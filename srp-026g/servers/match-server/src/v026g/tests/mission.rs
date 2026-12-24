@@ -69,9 +69,11 @@ fn roster(mission: &Mission, humans: usize) -> MatchSetup {
         player.profile.team = 0;
     }
     for (body, man) in bodies.iter_mut().zip(men) {
-        (body.driven, body.session_id, body.account_id) = (true, 0, 0);
         body.profile.team = Side::new(man.side).expect("a side").team();
     }
+    // Armed as the server's bots are: it plays them, and arms nobody with an empty gun.
+    let bodies: Vec<usize> = (humans..setup.players.len()).collect();
+    seat_bots(&mut setup, &bodies);
     setup
 }
 
