@@ -58,7 +58,10 @@ pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
-    senses_of(profile).expect("a mission that the server has taken").fighting_in(bracket, dialled)
+    senses_of(profile)
+        .expect("a mission that the server has taken")
+        .fighting_in(bracket, dialled)
+        .fighting_as(friend && profile.fight.spots, profile.fight.grenade_first)
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
@@ -200,7 +203,12 @@ mod tests {
         let profile = men[man].person.profile.clone();
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
-        assert_eq!(Ok(kind(&mission, man)), bots::Kind::said(Some(90.0), Some(0.7), true));
+        let turn = his.calm.turn;
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
+        let his = bots::Kind { skill: None, ..kind(&drawn, man) };
+        let said = bots::Kind::said(Some(90.0), Some(0.7), true).and_then(|said| said.turning_in(turn));
+        assert_eq!(Ok(his), said.map(|said| said.fighting_as(false, false)));
     }
 
     /// The herd and the idle are of one side and still two groups.

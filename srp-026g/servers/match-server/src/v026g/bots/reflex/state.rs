@@ -314,6 +314,8 @@ pub(super) struct ReflexFootwork {
 /// The enemies it calls out with the spot key. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexSpotting {
+    /// He is one who presses no spot key (set by the think before each reflex think).
+    pub(super) keeps_quiet: bool,
     pub(super) spot_pending: Option<Place>,
     pub(super) last_spot: Option<u32>,
     pub(super) spotted: Vec<(Place, u32)>,

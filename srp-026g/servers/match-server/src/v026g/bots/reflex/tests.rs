@@ -2222,8 +2222,8 @@ fn a_wounded_enemy_is_preferred_among_the_seen() {
     assert_eq!(reflex.target(), Some(1));
 }
 
-#[test]
-fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
+/// When the spot key goes down, and at whom, of a man who has one enemy in sight, then another; `spots`: whether he presses it at all.
+fn spots_of(spots: bool) -> (Vec<(u32, Option<Place>)>, u32) {
     let mut me = body(0, 0, Vec3::ZERO, 0.0);
     let a = body(1, 1, Vec3::new(0.0, 0.0, 20.0), 0.0);
     let b = body(2, 1, Vec3::new(1.0, 0.0, 20.0), 0.0);
@@ -2233,7 +2233,8 @@ fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
     let mut memory = Memory::default();
     let mut reflex = Reflex::default();
     let mut rng = Rng::new(6);
-    let mut spots = Vec::new();
+    reflex.set_spotting(spots);
+    let mut pressed = Vec::new();
     for k in 0..200u32 {
         let now = 1_000 + k * 50;
         // A at first; from 1.5 s only B is in sight (A gone behind
@@ -2267,15 +2268,22 @@ fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
         let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
         if o.keys & key::SPOT != 0 {
             // The tick may take a target it noticed since the think.
-            spots.push((now, reflex.target().or(target)));
+            pressed.push((now, reflex.target().or(target)));
         }
     }
+    (pressed, aim.combat.spot_cooldown_ms)
+}
+
+#[test]
+fn spot_is_pressed_once_per_new_enemy_and_keeps_the_cooldown() {
     // A once, B once (after A's cooldown), A not again within
     // `spot_again_ms`.
+    let (spots, cooldown) = spots_of(true);
     assert_eq!(spots.len(), 2, "{spots:?}");
     assert_eq!(spots[0].1, Some(1));
     assert_eq!(spots[1].1, Some(2));
-    assert!(spots[1].0 >= spots[0].0 + aim.combat.spot_cooldown_ms);
+    assert!(spots[1].0 >= spots[0].0 + cooldown);
+    assert_eq!(spots_of(false).0, [], "a man who presses no spot key");
 }
 
 #[test]
