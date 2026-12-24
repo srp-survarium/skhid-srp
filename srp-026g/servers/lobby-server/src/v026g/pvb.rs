@@ -1038,9 +1038,9 @@ mod tests {
         assert_eq!(versions_on("v010b_cop_close_combat/day_8"), without(&[Version::CatchTheBattery, Version::ArmsRace]));
         // Artifact Hunt on the eight original levels by day, each with a bot project of its own.
         let hunt: Vec<&MapMode> = offered_maps().filter(|map| map.mode == maps::GameMode::ArtefactHunt).collect();
-        let ids: Vec<u16> = hunt.iter().map(|map| map.id.get()).collect();
-        assert_eq!(ids, [300, 303, 306, 309, 312, 315, 318, 321]);
-        assert!(hunt.iter().zip(1..).all(|(map, level)| map.level == level && bot_project(map) == map.project));
+        let levels: Vec<_> = hunt.iter().map(|map| (map.level, map.weather)).collect();
+        assert_eq!(levels, (1..=8).map(|level| (level, maps::weather::DAY)).collect::<Vec<_>>());
+        assert!(hunt.iter().all(|map| bot_project(map) == map.project));
         // Timed batteries and Research on the eight original levels in all three weathers.
         for (mode, days) in [
             (maps::GameMode::TimedBatteries, [62, 68, 74, 80, 86, 92, 98, 104]),

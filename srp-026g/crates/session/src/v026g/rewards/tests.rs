@@ -5112,8 +5112,8 @@ fn assert_paid_under_the_offline_ceiling(map: &survarium::v026g::maps::MapMode, 
 }
 
 /// On every map each plays alone, a rich offline win pays under the most the real server takes for that map: thirty kills,
-/// all headshots, everything else that scores and the map's whole time. The ceiling was fifty to a hundred times such a win
-/// on 2026-12-22, so this finds a ceiling that has lost its measure, not one that is a little low.
+/// all headshots, everything else that scores and the map's whole time. The ceiling is some fifty to a hundred times such a
+/// win: this finds one that has lost its measure, not one that is a little low.
 fn thirty_kills_are_under_the_offline_ceiling() {
     use survarium::v026g::arms_race::Climb;
     use survarium::v026g::maps::{self, Sides};

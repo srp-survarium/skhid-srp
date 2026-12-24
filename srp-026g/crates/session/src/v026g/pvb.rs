@@ -374,7 +374,7 @@ mod tests {
         763..=763, 268..=269, 723..=723, 764..=764,
     ];
 
-    /// The original levels' Artifact Hunt by day: all its maps with bots (since 2026-12-24).
+    /// The original levels' Artifact Hunt by day: all its maps with bots.
     const HUNT: [u16; 8] = [300, 303, 306, 309, 312, 315, 318, 321];
 
     /// Every place offers the maps of two teams `before` lists, in its order, and beside them [`HUNT`]'s that the game data
@@ -392,9 +392,9 @@ mod tests {
             .collect();
         alone.sort_unstable();
         assert_eq!(!alone.is_empty(), OFFER.lone_sizes);
+        let other_teams = |mode: GameMode| mode.sides() == Sides::Teams && mode != GameMode::ArtefactHunt;
         for (maps, place) in EVERYWHERE.iter().map(|&from| (maps(from), format!("{from:?}"))).chain([(&MAPS[..], "all".into())]) {
-            let then = |mode: GameMode| mode.sides() == Sides::Teams && mode != GameMode::ArtefactHunt;
-            assert_eq!(of(maps, &then), before, "{place}");
+            assert_eq!(of(maps, &other_teams), before, "{place}");
             assert_eq!(of(maps, &|mode| mode == GameMode::ArtefactHunt), hunt, "{place}");
             let mut lone = of(maps, &|mode| mode.sides() == Sides::Own);
             lone.sort_unstable();
