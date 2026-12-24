@@ -11145,3 +11145,16 @@ draws the pin (`root.mission_pin`). It fades while the player aims, as Research'
 Presentation only: nothing the game simulates or hashes changes. Checked: `tools/check
 mission-pin-native` (Unicorn: both sites in the original and the build) and `tools/check mission-pin`
 (Ruffle: the movie). See [the note](../docs/notes/mission_panel.md).
+
+## The keys of a talk (patch 603, unreleased)
+
+While a mission's talk is open the mouse wheel moves the mark on its answers, the keys 1 to 6 pick one and
+the use key takes the marked one, and no key changes the weapon or uses an item; with no talk every key does
+what it always does, and the use key is told to the hud movie too. The movie says when a talk is open
+(`srp_mission_talk`, `hud.callback`). The keys are taken where they enter the player's input handler: a key
+(`hold_keys.key`, 0x23FE37, before patch 258's holds), a mouse button (0x23FF82) and a wheel notch
+(0x24104B), so no event of theirs is queued.
+
+Only what the player's game makes of its own keys changes. Checked: `tools/check mission-keys-native`
+(Unicorn: the game's keyboard, mouse button and wheel paths in the original and the build). See [the
+note](../docs/notes/mission_panel.md).

@@ -227,7 +227,10 @@ pub use context::{Context, Exit, Flag, Flow, NoExit, Reg, Ret};
 pub use generated::*;
 pub(crate) use hook::GateState;
 pub use hook::{CallbackEntry, Handle, InstallRefused, OnDemand, Out, Regs, Thread};
-pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation, UnknownActionState};
+pub use input::{
+    Action, ActionMask, ActionState, ButtonAction, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation,
+    UnknownActionState, WheelAction,
+};
 pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents, KeyKind, KeyMoves, KeyName, TabTest};
 pub use hud_input::{CursorMovie, Hud, HudCall, HudView, MenuChange, MenuClose};
 pub use lobby::{Lobby, MuteChoice, Muted, NotConnected};
