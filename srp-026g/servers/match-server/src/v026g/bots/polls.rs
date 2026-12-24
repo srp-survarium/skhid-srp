@@ -149,12 +149,7 @@ impl Bots {
         place: super::Place,
         clock: u32,
     ) -> Option<(PlaceView, Option<u32>, usize)> {
-        let clock = super::view::Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        };
+        let clock = super::view::Clock::running(clock, 600.0, 900.0);
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let view = self.tracker.view(&clock, &self.sides.match_wide().kin, world.as_deref());
         view.place(place).cloned().map(|body| {

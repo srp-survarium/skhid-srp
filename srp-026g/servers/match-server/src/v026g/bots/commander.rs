@@ -1243,8 +1243,7 @@ mod tests {
         MatchView {
             world_time: clock,
             mode: super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
-            time_left_s: 300.0,
-            total_s: 600.0,
+            time: super::super::view::MatchTime::before_the_end(300.0, 600.0),
             standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },
             ..MatchView::for_test(clock, places)
         }

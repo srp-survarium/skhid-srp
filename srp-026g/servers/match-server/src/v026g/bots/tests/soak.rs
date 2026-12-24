@@ -279,12 +279,7 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
                 out.carry.world(&game, &bots);
             }
         }
-        let (made, notes) = bots.poll(Clock {
-            clock,
-            time_left_s: (limit_ms - clock) as f32 / 1000.0,
-            total_s: limit_s as f32,
-            match_runs: true,
-        });
+        let (made, notes) = bots.poll(Clock::running(clock, (limit_ms - clock) as f32 / 1000.0, limit_s as f32));
         notes.iter().for_each(|note| out.decisions.note(note));
         notes.iter().for_each(|note| out.carry.note(note));
         raids.polled(&bots, &notes, &made);

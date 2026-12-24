@@ -117,12 +117,7 @@ pub(crate) fn the_bots_rest_through_the_start_countdown() {
                 );
             }
         }
-        let (made, _) = bots.poll(Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 600.0,
-            match_runs: playing,
-        });
+        let (made, _) = bots.poll(Clock { match_runs: playing, ..Clock::running(clock, 600.0, 600.0) });
         for made in made {
             let moves =
                 made.input.actions & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0;

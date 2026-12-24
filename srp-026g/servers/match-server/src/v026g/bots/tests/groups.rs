@@ -48,7 +48,7 @@ fn meeting(relations: Relations) -> (u32, [String; 2]) {
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made.iter().filter(|made| !CAMP.contains(&made.place)) {
             game.take_input(&bots, made);
         }

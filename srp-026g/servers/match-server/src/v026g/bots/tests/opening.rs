@@ -63,7 +63,7 @@ fn poll_shown(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool, shown
         facts.hunt = shown(facts.time);
         bots.facts(facts);
     }
-    let (made, notes) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: playing });
+    let (made, notes) = bots.poll(Clock { match_runs: playing, ..Clock::running(clock, 600.0, 900.0) });
     (made, notes.into_iter().map(|n| n.text).collect())
 }
 

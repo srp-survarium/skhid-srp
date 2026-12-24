@@ -108,12 +108,7 @@ impl Bots {
     pub(crate) fn facts(&mut self, mut facts: WorldFacts) -> Vec<Note> {
         let mut notes = Vec::new();
         let time = facts.time;
-        let at = |clock| Clock {
-            clock,
-            time_left_s: 0.0,
-            total_s: 0.0,
-            match_runs: true,
-        };
+        let at = |clock| Clock::running(clock, 0.0, 0.0);
         let before = self.tracker.view(&at(time), &self.sides.match_wide().kin, None);
         // [fix-team logging] The kills by kind this world shows, against the last one's, for the death record.
         let kill_kinds = std::mem::take(&mut facts.kill_kinds);

@@ -29,7 +29,7 @@ use mapdata::Vec3;
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::side::Side;
-use super::super::view::{HuntArtefact, Place, RoundShown};
+use super::super::view::{HuntArtefact, KnownEnd, MatchTime, Place, RoundShown};
 use super::key;
 use super::settings::BenchSettings;
 use super::standin::Game;
@@ -278,16 +278,17 @@ impl HuntRule {
         self.rule.result()
     }
 
-    /// The match's clock at `tick`, s: what is left of the match time, 0 through sudden death, and the whole of it. As the game's time rule
-    /// has it, which the live server gives its bots; sudden death's own clock they read off the picture ([`Self::shown`]).
-    pub(crate) fn clock_s(&self, tick: u32) -> [f32; 2] {
+    /// The match's time at `tick`: nothing is left of it through sudden death. As the game's time rule has it, which the live server gives
+    /// its bots; sudden death's own clock they read off the picture ([`Self::shown`]).
+    pub(crate) fn match_time(&self, tick: u32) -> MatchTime {
         let whole = self.params.match_time().get();
         let played = match self.rule.stage() {
             Stage::Idle => 0,
             Stage::Play(play) => Time::from_ms(tick).elapsed(play.start()),
             Stage::Over(_) => whole,
         };
-        [whole.saturating_sub(played), whole].map(|ms| ms as f32 / 1000.0)
+        let [left_s, over_s, total_s] = [whole.saturating_sub(played), played.saturating_sub(whole), whole].map(|ms| ms as f32 / 1000.0);
+        MatchTime { played_s: total_s - left_s + over_s, end: Some(KnownEnd { left_s, total_s }) }
     }
 }
 
@@ -633,8 +634,8 @@ mod tests {
                 }
                 bots.facts(facts);
             }
-            let [time_left_s, total_s] = hunt(&game).clock_s(clock);
-            let (made, said) = bots.poll(Clock { clock, time_left_s, total_s, match_runs: true });
+            let time = hunt(&game).match_time(clock);
+            let (made, said) = bots.poll(Clock { clock, time, match_runs: true });
             made.iter().for_each(|made| game.take_input(&bots, made));
             if countdown(&game) {
                 held.push((clock, at_rest(&bots, game.tick)));
@@ -660,11 +661,11 @@ mod tests {
     #[test]
     fn sudden_death_brings_nobody_back_and_ends_with_a_team() {
         let mut game = game_on(field_with_level(&[], |_| {}), &[0, 0, 1], Begun { score: [0, 0], played_ms: 119_000 });
-        assert!(hunt(&game).deaths_respawn() && hunt(&game).clock_s(0) == [1.0, 120.0]);
+        assert!(hunt(&game).deaths_respawn() && hunt(&game).match_time(0) == MatchTime::before_the_end(1.0, 120.0));
         assert_eq!(hunt(&game).story.sudden_death, None);
         run_until(&mut game, 2, |game| !hunt(game).deaths_respawn());
         assert_eq!(hunt(&game).story.sudden_death, Some(game.tick as i32));
-        assert_eq!(hunt(&game).clock_s(game.tick), [0.0, 120.0]);
+        assert_eq!(hunt(&game).match_time(game.tick).left_s(), 0.0);
         let tick = game.tick;
         game.kill(0, 2, Kill::Enemy, tick);
         for _ in 0..400 {
@@ -720,7 +721,7 @@ mod tests {
         let sides = [0, 0, 1, 1].map(Side::of_byte);
         let of = |seed, begun| HuntRule::new(&PARAMS, CARRIER_TERM, &sides, seed, begun);
         let hunt = of(7, Begun { score: [1, 0], played_ms: 60_000 });
-        assert_eq!((hunt.score(), hunt.carrier(), hunt.clock_s(0)), ([1, 0], None, [60.0, 120.0]));
+        assert_eq!((hunt.score(), hunt.carrier(), hunt.match_time(0)), ([1, 0], None, MatchTime::before_the_end(60.0, 120.0)));
         assert!(hunt.story.carries.is_empty() && hunt.story.rounds.len() == 1, "{:?}", hunt.story);
         assert!(hunt.story.rounds[0].from < 0 && hunt.story.rounds[0].won.is_none(), "{:?}", hunt.story);
         assert!(hunt.story.appearances.iter().all(|artefact| artefact.gone.is_none()), "{:?}", hunt.story);

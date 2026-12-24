@@ -91,12 +91,7 @@ pub(super) fn run_on(
                 bots.traps_from_world(&objects_with(at, 1, 1_000), clock);
             }
         }
-        let (made, _) = bots.poll(Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (
@@ -336,7 +331,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
             bots.facts(facts);
         }
     }
-    let clock = Clock { clock: 5_000, time_left_s: 0.0, total_s: 0.0, match_runs: true };
+    let clock = Clock::running(5_000, 0.0, 0.0);
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
     let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, world.as_deref());
     let team = 0u8;
@@ -364,12 +359,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
 #[test]
 pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let (_, mut bots) = run(None, Tuning::all_off(), 4);
-    let clock = Clock {
-        clock: 5_000,
-        time_left_s: 0.0,
-        total_s: 0.0,
-        match_runs: true,
-    };
+    let clock = Clock::running(5_000, 0.0, 0.0);
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
     let view = bots.tracker.view(&clock, &bots.match_wide_tuning().kin, world.as_deref());
     let feet = view.place(0).unwrap().feet;

@@ -827,7 +827,6 @@ fn react(
         target_vulnerable,
         pinning_target,
         behind_late: state.signals.behind_late(),
-        time_left_s: state.signals.time_left_s,
     };
     let worn = std::sync::Arc::clone(&bot.features.crossing.armour);
     let armour = move |hit_box: &str| worn.against(hit_box, "ranged");
@@ -1007,7 +1006,7 @@ fn self_kill(due: &Due, bot: &mut Bot, body: Option<stuck::BodySeen>, memo: &pla
         quiet_ms: sensed.map_or(u32::MAX, |at| now.saturating_sub(at)),
         hit_quiet_ms: bot.hits.fight_hit_ms.filter(|&at| at >= me.spawned).map_or(u32::MAX, |at| now.saturating_sub(at)),
         life_ms: now.saturating_sub(me.spawned),
-        match_ms: ((view.total_s - view.time_left_s).max(0.0) * 1_000.0) as u32,
+        match_ms: (view.time.played_s * 1_000.0) as u32,
         carrying: view.objective().carries(me),
         tickets: view.objective().tickets(view, bot.side),
         comes_back: view.objective().may_respawn(view, bot.side),

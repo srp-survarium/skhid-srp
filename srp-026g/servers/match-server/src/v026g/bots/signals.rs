@@ -31,6 +31,7 @@ pub(super) struct MatchSignals {
     /// Our points less the one enemy's (`ObjectiveMap::score_gap_full_at`); none for a lone side, which is behind no one, and
     /// before the commander's first pass.
     pub(super) score_gap: Option<f32>,
+    /// Infinite in a match whose end nobody knows.
     pub(super) time_left_s: f32,
     /// `[0, 1]` of the play time gone.
     progress: f32,
@@ -60,12 +61,8 @@ impl MatchSignals {
         Self {
             mode: Some(view.mode),
             score_gap: view.objective().score_gap_full_at(view, side, full),
-            time_left_s: view.time_left_s,
-            progress: if view.total_s > 0.0 {
-                (1.0 - view.time_left_s / view.total_s).clamp(0.0, 1.0)
-            } else {
-                0.0
-            },
+            time_left_s: view.time.left_s(),
+            progress: view.time.gone(),
             alive_ours: ours.filter(alive).count(),
             alive_theirs,
             enemies_dead: 1.0 - alive_theirs as f32 / theirs().count().max(1) as f32,
@@ -520,6 +517,19 @@ mod tests {
         assert!((500..700).contains(&used), "{used} of 2000 at 0.3");
         let both = keys.iter().filter(|&&k| life_uses(k, Tactic::Smoke, 0.3) && life_uses(k, Tactic::Traps, 0.3)).count();
         assert!(both < used, "the tactics draw apart");
+    }
+
+    /// Whoever plays without a known end is neither more aggressive nor in more of a hurry than at a long match's start.
+    #[test]
+    fn nobody_hurries_to_an_end_that_is_not_known() {
+        let settled = |time_left_s: f32| {
+            let mut mods = Mods::default();
+            let signals = MatchSignals { time_left_s, ..MatchSignals::default() };
+            (0..100).for_each(|_| mods.update(&signals, &ModTuning::default()));
+            (mods.aggression, mods.objective_urgency)
+        };
+        assert_eq!(settled(f32::INFINITY), settled(900.0));
+        assert_ne!(settled(f32::INFINITY), settled(0.0));
     }
 
     #[test]

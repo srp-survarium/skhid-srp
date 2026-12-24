@@ -1982,12 +1982,7 @@ mod tests {
                 inputs.remove(0);
                 tracker.input(1, tick, keys, (0.0, 0.0), 0.0, &kin, Some(&world));
             }
-            let clock = Clock {
-                clock,
-                time_left_s: 600.0,
-                total_s: 900.0,
-                match_runs: true,
-            };
+            let clock = Clock::running(clock, 600.0, 900.0);
             let view = tracker.view(&clock, &kin, Some(&world));
             let body = view.place(1).unwrap();
             Enemy {
@@ -2080,7 +2075,6 @@ mod tests {
         };
         let view = MatchView {
             mode: Mode::Teams(TeamMode::Batteries),
-            total_s: 600.0,
             world_time: full,
             smoke: clouds,
             ..MatchView::for_test(full, vec![me.clone(), enemy.clone()])

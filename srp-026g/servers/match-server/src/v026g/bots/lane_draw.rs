@@ -1138,7 +1138,7 @@ fn flank(
     let cap_ms = objective.cap_ms();
     if !view.objective().free_for_a_job(me)
         || bot.reflex.target().is_some()
-        || view.time_left_s * 1000.0 <= cap_ms as f32
+        || view.time.ends_within(cap_ms)
         || bot.features.lane.refused_for(walk.goal, away)
     {
         return None;
@@ -1703,8 +1703,7 @@ mod tests {
         let view = MatchView {
             world_time: 10_000,
             mode: Mode::Teams(TeamMode::Batteries),
-            time_left_s: 300.0,
-            total_s: 600.0,
+            time: crate::v026g::bots::view::MatchTime::before_the_end(300.0, 600.0),
             standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },
             ..MatchView::for_test(
                 10_000,

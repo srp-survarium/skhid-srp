@@ -26,7 +26,7 @@ use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
-use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchView, PlaceView, Standing};
+use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchTime, MatchView, PlaceView, Standing};
 
 /// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
 fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
@@ -304,7 +304,7 @@ impl Scenario {
     }
 
     pub(super) fn time_left(&mut self, s: f32) -> &mut Self {
-        self.view.time_left_s = s;
+        self.view.time = MatchTime::before_the_end(s, 900.0);
         self.signals();
         self
     }
@@ -702,7 +702,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
     s.bot(2, 0, Vec3::new(25.0, 0.0, 20.0));
     s.enemy(1, 1, Vec3::new(50.0, 0.0, 30.0), Some(Source::Seen));
     // 60%+ match time gone and 5 tickets behind: BehindLate >= 0.8 and aggression high.
-    s.view.time_left_s = 250.0;
+    s.view.time = MatchTime::before_the_end(250.0, 900.0);
     s.view.standing.set_points([10, 15]);
     s.sig = MatchSignals::read_full_at(
         &s.view,

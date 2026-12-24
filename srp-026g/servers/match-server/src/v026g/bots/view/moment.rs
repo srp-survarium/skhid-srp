@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundClock, RoundShown};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, RoundClock, RoundShown};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -433,9 +433,8 @@ impl Standing {
 pub(crate) struct MatchView {
     pub(crate) clock: u32,
     pub(crate) mode: Mode,
-    /// Seconds left in play; the whole play time.
-    pub(crate) time_left_s: f32,
-    pub(crate) total_s: f32,
+    /// By the clock on the screen: sudden death's own once it is on.
+    pub(crate) time: MatchTime,
     /// What the score display shows.
     pub(crate) standing: Standing,
     /// Who fights whom.

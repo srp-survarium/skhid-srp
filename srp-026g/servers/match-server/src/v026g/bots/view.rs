@@ -32,6 +32,7 @@ mod carriers;
 mod hunt;
 mod kill_feed;
 mod lone;
+mod match_time;
 mod moment;
 pub(super) mod research;
 mod rounds;
@@ -62,6 +63,7 @@ use carriers::{Carry, UsePress};
 pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
+pub(crate) use match_time::{KnownEnd, MatchTime};
 pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
@@ -90,10 +92,17 @@ pub(super) use super::objective::Mode;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Clock {
     pub(crate) clock: u32,
-    pub(crate) time_left_s: f32,
-    pub(crate) total_s: f32,
+    pub(crate) time: MatchTime,
     /// The game's time rule runs: the start countdown is over and the match has not ended.
     pub(crate) match_runs: bool,
+}
+
+#[cfg(test)]
+impl Clock {
+    /// At `clock`, `left_s` before the end of a match of `total_s`.
+    pub(crate) fn running(clock: u32, left_s: f32, total_s: f32) -> Self {
+        Self { clock, time: MatchTime::before_the_end(left_s, total_s), match_runs: true }
+    }
 }
 
 /// What a trusted world says beyond the bodies (from the decoded
@@ -1577,8 +1586,7 @@ impl Tracker {
         MatchView {
             clock: clock.clock,
             mode: self.mode,
-            time_left_s: own_time_left_ms.map_or(clock.time_left_s, |ms| ms as f32 / 1000.0),
-            total_s: clock.total_s,
+            time: own_time_left_ms.map_or(clock.time, |ms| clock.time.ending_in(ms as f32 / 1000.0)),
             standing: self.standing.clone(),
             relations: self.relations.clone(),
             places,
