@@ -412,8 +412,8 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     (rule.calm(place), rule.commands_done(place))
 }
 
-/// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before
-/// the man comes in: he would stand before his eyes, and the server hears only by the next world that he is dead.
+/// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The
+/// player is dead before the man comes in: he would stand before his eyes, and the server hears only by the next world that he is dead.
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
