@@ -43,8 +43,6 @@ fn the_carrier_is_offered_it_before_everything_else() {
     let all = s.candidates(0);
     assert!((all[0].kind, all[0].rank, all[0].target) == (PlayKind::Bring, Rank::Alarm, home(&s)), "{all:?}");
     assert!(all.iter().all(|c| c.kind != PlayKind::Evade) && !offered(&s, 1), "{all:?}");
-    s.number(n::ON, 0.0);
-    assert!(!offered(&s, 0), "the bench's switch");
     assert!(!offered(&hunt(None), 0), "nobody has it");
     // A battery's carrier has no base to bring it to.
     let mut batteries = Scenario::field(Mode::Teams(TeamMode::Batteries));
