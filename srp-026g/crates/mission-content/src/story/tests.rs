@@ -1,5 +1,5 @@
 use mission::condition::{Comparison, Condition, Quantity};
-use mission::story::{Event, Goal, Objective, Order, Rule, Stage, Step};
+use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
 use mission::{Arrival, Company, Name, Place, Played, Seconds, Speaker, Spot, Who};
 
@@ -66,6 +66,11 @@ stage crossing {
     on no-progress=120 {
         hint \"The oven is behind the mill.\"
     }
+    on use=tree_1 from-now=#true {
+        add bell_rung -1
+        cancel brew
+        fail \"Burnt.\"
+    }
 }
 ";
 const TALK: &str = "format 1
@@ -113,10 +118,12 @@ fn an_objective_has_a_place_and_a_line() {
 
 #[test]
 fn a_stage_has_a_goal_and_rules() {
-    let rule = |on, steps| Rule {
+    let on = |happening| Event::Happening(happening);
+    let rule = |line, on, steps| Rule {
+        line,
         on,
         only_if: None,
-        again: None,
+        fires: Fires::Once,
         steps,
     };
     let text = |text: &str| text.to_owned();
@@ -131,48 +138,60 @@ fn a_stage_has_a_goal_and_rules() {
             clock: name("brew"),
             runs: Seconds(25.5),
         },
-        Step::Hint(text("More flour.")),
-        Step::Bring {
+        Step::Deed(Deed::Hint(text("More flour."))),
+        Step::Deed(Deed::Bring {
             who: villagers(),
             at: Some(Arrival::Point(name("bridge"))),
-        },
-        Step::Bring {
+        }),
+        Step::Deed(Deed::Bring {
             who: baker(),
             at: None,
-        },
+        }),
     ];
     let enter = vec![
-        Step::Talk(name("buy")),
+        Step::Deed(Deed::Talk(name("buy"))),
         Step::Set {
             fact: name("bell_rung"),
             value: 1,
         },
-        Step::Say {
+        Step::Deed(Deed::Say {
             speaker: Speaker::Character(name("baker")),
             line: text("Hot!"),
-        },
-        Step::Order {
+        }),
+        Step::Deed(Deed::Order {
             who: villagers(),
             order: Order::Follow(Who::Humans),
-        },
-        Step::Order {
+        }),
+        Step::Deed(Deed::Order {
             who: baker(),
             order: Order::Stay(name("meeting")),
-        },
-        Step::Release(Who::Company(Company::Side(name("locals")))),
+        }),
+        Step::Deed(Deed::Release(Who::Company(Company::Side(name("locals"))))),
     ];
-    let use_baker = Event::Use {
+    let use_baker = Happening::Use {
         spot: Spot::Character(name("baker")),
         hold: Some(Seconds(2.0)),
     };
-    let use_bridge = Event::Use {
+    let use_bridge = Happening::Use {
         spot: Spot::Point(name("bridge")),
         hold: None,
     };
-    let noon = Step::Say {
+    let use_tree = Happening::Use {
+        spot: Spot::Point(name("tree_1")),
+        hold: None,
+    };
+    let burnt = vec![
+        Step::Add {
+            fact: name("bell_rung"),
+            by: -1,
+        },
+        Step::Cancel(name("brew")),
+        Step::Fail(text("Burnt.")),
+    ];
+    let noon = Step::Deed(Deed::Say {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
-    };
+    });
     let show_wait = Step::Objective {
         objective: name("wait"),
         verb: TaskVerb::Show,
@@ -185,33 +204,48 @@ fn a_stage_has_a_goal_and_rules() {
         objective: name("find"),
         verb: TaskVerb::Done,
     };
-    let hint = |line| vec![Step::Hint(text(line))];
+    let hint = |line| vec![Step::Deed(Deed::Hint(text(line)))];
     let crossing = Stage {
         goal: Some(Goal {
             objective: name("find"),
             marker: Some(Place::At(Spot::Point(name("bridge")))),
         }),
         rules: vec![
-            rule(Event::Entered, entered),
+            rule(4, Event::Entered, entered),
             Rule {
-                on: Event::Enter(name("bridge_end")),
+                line: 11,
+                on: Event::Happening(Happening::Enter(name("bridge_end"))),
                 only_if: Some(bell_rung()),
-                again: Some(Seconds(0.0)),
+                fires: Fires::Again(Seconds(0.0)),
                 steps: enter,
             },
-            rule(use_baker, vec![Step::Win]),
-            rule(use_bridge, vec![Step::Goto(name("crossing"))]),
-            rule(Event::Seen(name("villagers")), vec![noon, show_wait]),
+            rule(23, on(use_baker), vec![Step::Win]),
+            rule(26, on(use_bridge), vec![Step::Goto(name("crossing"))]),
             rule(
-                Event::Timer(name("brew")),
-                vec![Step::Hint(text("Take it out.")), wait_done],
+                29,
+                on(Happening::Seen(name("villagers"))),
+                vec![noon, show_wait],
             ),
-            rule(Event::When(bell_rung()), hint("Noon.")),
-            rule(Event::Done(Played::Talk(name("buy"))), vec![found]),
             rule(
+                33,
+                Event::Timer(name("brew")),
+                vec![Step::Deed(Deed::Hint(text("Take it out."))), wait_done],
+            ),
+            rule(37, Event::When(bell_rung()), hint("Noon.")),
+            rule(
+                40,
+                on(Happening::Done(Played::Talk(name("buy")))),
+                vec![found],
+            ),
+            rule(
+                43,
                 Event::NoProgress(Seconds(120.0)),
                 hint("The oven is behind the mill."),
             ),
+            Rule {
+                fires: Fires::OnceFromNow,
+                ..rule(46, on(use_tree), burnt)
+            },
         ],
     };
     assert_eq!(
@@ -271,8 +305,8 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
     for (old, new, told) in [
         (
             "        win\n",
-            "        add bell_rung 1\n",
-            vec![(24, "add")],
+            "        end-fight\n",
+            vec![(24, "end-fight")],
         ),
         (
             "    on seen=villagers {",

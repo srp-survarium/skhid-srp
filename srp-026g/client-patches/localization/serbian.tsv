@@ -4448,6 +4448,7 @@ st_srp_hud_freeze_thawing	Odmrzavanje saigrača…
 st_srp_hud_freeze_win	Pobeda
 st_srp_hud_friend_not_sent	Zahtev za prijateljstvo nije poslat
 st_srp_hud_friend_sent	Zahtev za prijateljstvo je poslat
+st_srp_hud_language	sr
 st_srp_hud_mute_hide	Sakrij čet
 st_srp_hud_mute_mask	Prikaži čet kao <muted>
 st_srp_hud_mute_not_sent	Nije poslato

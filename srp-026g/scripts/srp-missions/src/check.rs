@@ -5,7 +5,7 @@ use mission::Mission;
 use mission_content::{FileFault, compile, files};
 
 use crate::folder::{Unusable, texts};
-use crate::game::{Listed, NoLetter};
+use crate::game::{Listed, NoLists};
 
 /// Why a mission is not compiled.
 #[derive(Debug)]
@@ -13,10 +13,8 @@ pub enum Refusal {
     /// This path does not end with the name of a folder, and a mission is named like its own.
     NoName(PathBuf),
     Unusable(Unusable),
-    NoLetter(NoLetter),
+    NoLists(NoLists),
     Faults(Vec<FileFault>),
-    /// What is saved of it does not load as it was compiled.
-    LoadsOtherwise,
 }
 
 /// Compiles the mission in the folder `mission`, and writes it to the file `out`.
@@ -37,9 +35,12 @@ pub fn check(
     let mission = compile(&sources, &game)?;
 
     let saved = mission.save();
-    if Mission::load(&saved).as_ref() != Ok(&mission) {
-        return Err(Refusal::LoadsOtherwise);
-    }
+    let loaded = Mission::load(&saved)
+        .unwrap_or_else(|why| panic!("a mission was compiled that does not load: {why}"));
+    assert!(
+        loaded == mission,
+        "a mission was compiled that loads as another"
+    );
     if let Some(out) = out {
         fs::write(out, saved).map_err(Unusable::new(out))?;
     }
@@ -52,9 +53,9 @@ impl From<Unusable> for Refusal {
     }
 }
 
-impl From<NoLetter> for Refusal {
-    fn from(no_letter: NoLetter) -> Refusal {
-        Refusal::NoLetter(no_letter)
+impl From<NoLists> for Refusal {
+    fn from(no_lists: NoLists) -> Refusal {
+        Refusal::NoLists(no_lists)
     }
 }
 
@@ -73,14 +74,11 @@ impl fmt::Display for Refusal {
                 path.display()
             ),
             Refusal::Unusable(unusable) => unusable.fmt(f),
-            Refusal::NoLetter(no_letter) => no_letter.fmt(f),
+            Refusal::NoLists(no_lists) => no_lists.fmt(f),
             Refusal::Faults(faults) => {
                 let faults: Vec<String> = faults.iter().map(ToString::to_string).collect();
                 f.write_str(&faults.join("\n"))
             }
-            Refusal::LoadsOtherwise => f.write_str(
-                "the mission would not load as it was compiled: a number in it has more digits than are kept, so write fewer",
-            ),
         }
     }
 }
