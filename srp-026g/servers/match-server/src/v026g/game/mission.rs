@@ -242,7 +242,7 @@ impl People {
         let players = players.into_iter().filter_map(|player| news.body(player));
         self.bodies.round(&Field {
             map: &self.mission.map,
-            players: players.flat_map(|player| can_be_at(&map, &player, by_then)).map(position).collect(),
+            players: players.flat_map(|player| can_be_at(&map, feet(&player), by_then)).map(position).collect(),
             sees: &|player, man| sees(&map, player, man),
             men: self.places.iter().map(|&place| Some(position(feet(&news.body(place)?)))).collect(),
         })
@@ -263,24 +263,20 @@ fn position(at: Vec3) -> Position {
 const STEP: f32 = 1.0;
 /// What a player sees on his way is asked at its end and at every so many steps before.
 const STEPS_APART: usize = 3;
-/// In radians: so far aside from his way of now a player may go on.
-const ASIDE: [f32; 3] = [-0.4, 0.0, 0.4];
+/// So many ways lie evenly round a player.
+const WAYS: u8 = 8;
+/// In metres a second: no player is faster, with all at once that makes him faster: a skill, a booster, a light weapon, an
+/// artefact, a drug and what he wears.
+const FASTEST: f32 = 1.5 * motion::SPRINT_MS;
 
-/// Where a player can be within so many seconds: where he stands, and along the way that his keys take him, straight on
-/// and a little to both sides, as far as a wall or an edge.
-fn can_be_at(map: &World, player: &Body, seconds: f32) -> Vec<Vec3> {
-    let from = feet(player);
+/// Where a player can be within so many seconds: where he stands, and along every way round him, as far as a wall or an
+/// edge. What he does now says nothing of it: he can start, stop and turn at any time.
+fn can_be_at(map: &World, from: Vec3, seconds: f32) -> Vec<Vec3> {
+    let steps = (FASTEST * seconds / STEP).ceil() as usize;
     let mut places = vec![from];
-    let local = motion::target_local(player.keys, 1.0);
-    let by_keys = local[0].hypot(local[1]);
-    if by_keys == 0.0 {
-        return places;
-    }
-    let speed = player.speed.unwrap_or(0.0).max(by_keys);
-    let steps = (speed * seconds / STEP).ceil() as usize;
-    for aside in ASIDE {
-        let [x, z] = motion::to_world(local, player.yaw + aside).map(|metres| metres / by_keys * STEP);
-        let step = |at: &Vec3| goes_on(map, *at, Vec3::new(x, 0.0, z));
+    for way in 0..WAYS {
+        let (z, x) = (std::f32::consts::TAU * f32::from(way) / f32::from(WAYS)).sin_cos();
+        let step = |at: &Vec3| goes_on(map, *at, Vec3::new(x, 0.0, z) * STEP);
         let way: Vec<Vec3> = std::iter::successors(step(&from), step).take(steps).collect();
         places.extend(way.iter().rev().step_by(STEPS_APART));
     }
