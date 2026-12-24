@@ -6,6 +6,7 @@ use super::super::{Ctx, Pace, Tactics, Vec3, memo};
 use super::super::super::side::Side;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::HurtTest;
+use crate::v026g::bots::objective::GapFull;
 use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::view;
@@ -179,7 +180,8 @@ pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneE
     if view.research.is_some() {
         ZoneErrand::Capture
     } else if view.objective().walk_is_objective(me) {
-        let score_gap = view.standing.points(me.side).map(view::TeamPoints::gap);
+        // In batteries, as the humans' spend was counted; what a round apart is worth to a carrier nobody has counted, so there is none.
+        let score_gap = view.objective().score_gap_full_at(view, me.side, GapFull::default());
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {
         let outside = view.batteries.iter().filter(|b| !matches!(b, view::BatteryState::Home(_))).count();

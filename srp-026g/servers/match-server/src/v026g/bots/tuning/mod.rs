@@ -34,6 +34,7 @@ use serde::Serialize;
 use super::curve::Consideration;
 use super::kin::Kinematics;
 use super::motor::Feel;
+use super::objective::GapFull;
 use super::plays;
 use super::plays::PlayKind;
 use super::plays::Rank;
@@ -79,6 +80,8 @@ pub struct Tuning {
     pub(super) take: TakeTuning,
     /// A297: team tactics in Team Deathmatch (`tdm.rs`).
     pub(super) tdm: TdmTuning,
+    /// Artifact Hunt's score and jobs (`hunt.rs`).
+    pub(super) hunt: HuntTuning,
 }
 
 /// The bots' tier (`survarium::v026g::loadouts::BotTier`, from the
@@ -94,6 +97,7 @@ mod friendly_fire;
 mod grid;
 mod hazard;
 mod heal;
+mod hunt;
 mod kit;
 mod legacy;
 mod limits;
@@ -146,6 +150,9 @@ pub use grid::fastest_level_warning;
 pub(super) use hazard::HazardTuning;
 pub(super) use heal::HealTuning;
 pub(super) use heal::NeedWeights;
+use hunt::HuntTuning;
+pub(super) use hunt::Jobs;
+pub(super) use hunt::JobsTable;
 use kit::KitTuning;
 pub(super) use limits::Metres;
 pub(super) use limits::Positive;
@@ -319,6 +326,7 @@ impl Tuning {
         self.feel.check()?;
         self.grid.check()?;
         self.heal.check()?;
+        self.hunt.check()?;
         self.personalities.check()?;
         self.plays.check()?;
         self.sense.check()?;
@@ -375,6 +383,11 @@ impl Tuning {
     /// Always `None`: `Edge::ClientWalksOff` is removed and the kept controller handles edges.
     pub fn needs_open_sides(&self) -> Option<f32> {
         None
+    }
+
+    /// How far behind is fully behind, in the modes whose tuning says it.
+    pub(super) fn gap_full(&self) -> GapFull {
+        GapFull { tickets: self.tdm.gap_full_tickets.map(Positive::get), goal_share: self.hunt.gap_full_share.map(Positive::get) }
     }
 
     /// The hash of the tuning as it runs (its JSON), for the traces.
@@ -487,6 +500,7 @@ const ALL_OFF: &[(&str, &str)] = &[
     ("cheats", include_str!("all_off/cheats.json")),
     ("feel", include_str!("all_off/feel.json")),
     ("grid", include_str!("all_off/grid.json")),
+    ("hunt", include_str!("all_off/hunt.json")),
     ("kit", include_str!("all_off/kit.json")),
     ("mods", include_str!("all_off/mods.json")),
     ("pace", include_str!("all_off/pace.json")),

@@ -101,6 +101,17 @@ fn clock(hud: &Hud, time: u32) -> RoundClock {
 
 #[cfg(test)]
 impl HuntShown {
+    /// A round played on its regular clock at `now`, 10 s before a wave, the artefact awaited; the teams' bases at `bases`.
+    pub(crate) fn awaited_for_test(now: u32, bases: [Vec3; 2]) -> Self {
+        let rule = TakeRule::hunt_for_test(0.3, &[Vec3::ZERO], bases);
+        let clock = RoundClock::Regular { next_wave: now + 10_000, every_ms: 20_000 };
+        Self {
+            goal: 5,
+            bases: [Team::First, Team::Second].map(|team| rule.put_by(team).expect("the hunt's rule has bases")),
+            round: RoundShown::Play { clock, of: HuntArtefact::Awaited },
+        }
+    }
+
     /// A map's numbers of the mode as the eight maps have them (`docs/notes/artefact_hunt.md`, "Data"): one point at the origin, team 0's
     /// base 30 m to the west and team 1's 30 m to the east.
     pub(crate) fn rule_for_test() -> &'static Params {

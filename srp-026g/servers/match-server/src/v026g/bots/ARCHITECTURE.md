@@ -443,7 +443,7 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
      `<Name>(<name>, slot)` when its `start` needs the assignment's slot (`guard_lead`).
 3. Its numbers (`plays/num.rs`): `super::num::numbers! { <Kind> { /// What it is. FRESH_S = 60.0, .. } }` makes `n::FRESH_S`, read with
    `cx.num(n::FRESH_S)` (a misspelt one does not compile), and the list `NUMBERS`; `fresh_s` is its name in the tuning's JSON.
-   A weight per team mode is a `ByMode` of four of them: `cx.num(cx.view.objective().by_mode(WEIGHT)?)` (`plays/crossfire.rs`);
+   A weight per team mode is a `ByMode` with one of each: `cx.num(cx.view.objective().by_mode(WEIGHT)?)` (`plays/crossfire.rs`);
    it is none in a lone mode, so such a play is a team's (`lone: false`).
 4. The tuning needs no new code: `PlaysTuning::default()` holds every `PlayKind::ALL` entry, and the JSON key is the
    play's snake_case name under `plays`.
@@ -464,18 +464,20 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
    refused arm of `Mode::of_rules`; its row in `TeamMode::shape` (what the mode has; every number is read from the map's
    `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and `TeamMode::by_mode()` with its field in `ByMode`
    (the plays that have a number per team mode then need theirs); its stock numbers in the tests' `From<Mode> for ModeRules`.
-2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, the body questions
+2. Answer every `ObjectiveMap` question for it: `has_items`, `home`, `score`, `may_respawn`, `home_spots`, the body questions
    (`carries`, `keeps_way`, `shaky_slot`, `busy_with_objective`, `escorted`: each the carrier of a battery or of the artefact;
    `wins_by_strike`: Arms Race's last rung; a mode whose
    scoring act is a play's state answers `busy_with_objective` from that play too, through `objective::AtObjective` on
    `plays::Running` (Research's capturer on its stand), a body running it at the objective being busy for the
    commander's jobs and pre-emption, and the others for no body), `refills_on_a_clock`, `clock`,
    `tickets`, `score_gap`,
-   `last_stand`, `enemy_back_at`; and `TeamObjectiveView`.
-3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)
-   and `may_respawn(view, side)` each answer one thing, from the mode's `TeamShape`. A mode with items but no tickets, or
-   with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
-   for what the new mode means by it.
+   `last_stand`, `enemy_back_at`, `jobs`; and `TeamObjectiveView`.
+3. **Items, a home, score and respawn are four questions.** `has_items()` (batteries, carried to a container), `home()` (what a side
+   brings the mode's item to: a container, or Artifact Hunt's base), `score()` (items, tickets, points or rounds) and
+   `may_respawn(view, side)` (always, while tickets last, or in the waves of a round) each answer one thing, from the mode's
+   `TeamShape`. A mode with items but no tickets, or with neither, gets each right by its row; check the callers of each
+   (`git grep -n "has_items()\|home()\|score()\|may_respawn"`) for what the new mode means by it. A mode of rounds shows them as a
+   `RoundShown` (`view/rounds.rs`), which `MatchView::round_clock` reads.
 4. Offer it only once it is benched: the mode gets its row in `session::v026g::pvb::BOT_PLAYS` (`What::team`, or
    `What::Lone` for a version of the free-for-all, and the places it is offered from) and its projects
    (their own lines, or a variant of a benched project) join `crates/session/src/v026g/bot-projects.tsv`; together they

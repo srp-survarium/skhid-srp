@@ -252,7 +252,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         return Step::Done("topped up");
     }
     if !cx.view.objective().free_for_a_job(cx.me) {
-        return Step::Done("carrying a battery");
+        return Step::Done("carrying");
     }
     if cx.bot.ammo.missing() == 0 {
         return Step::Done("nothing to refill");

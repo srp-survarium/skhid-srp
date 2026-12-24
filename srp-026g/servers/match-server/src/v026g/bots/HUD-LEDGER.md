@@ -179,6 +179,9 @@ in", the fade and the countdown with what comes after them, sudden death with it
 Never when the artefact will appear, nor where: that is on no screen. A lone mode has no rounds.
 
 - `view::HuntShown::of` → `MatchView::hunt` (`view/rounds.rs`, `RoundShown`): the rule's state stops at the boundary.
+- `MatchView::round_clock` → `ObjectiveMap::may_respawn` and `ObjectiveMap::last_stand` (sudden death or not), `ObjectiveMap::enemy_back_at`
+  (the wave the clock counted to when an enemy died).
+- The goal beside the score → `ObjectiveMap::score_gap_full_at`; the bases, which the maps show → `ObjectiveMap::home`, `plays::Ctx::homes`.
 - The rounds won by team → `WorldFacts::points` → `MatchView::standing` (`Standing::Teams`), as the other modes' points.
 
 ## `HeldTimes`

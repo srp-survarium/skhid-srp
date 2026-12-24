@@ -310,7 +310,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Done("he is home or down");
     };
     let Some(home) = cx.home_of(cx.me.side) else {
-        return Step::Failed("no container of ours");
+        return Step::Failed("no home of ours");
     };
     let him = carrier.feet;
     let left = him.distance_xz(home);

@@ -107,8 +107,8 @@ pub(crate) struct Spend {
 pub(crate) enum ZoneErrand {
     /// A take, with this many batteries outside the bases (not in a container).
     Take { outside: usize },
-    /// A carrier's way in, `time_left_s` before the end, the carrier's team `score_gap` points ahead (behind: negative); no gap
-    /// for a lone carrier, whose carry is never the close one.
+    /// A carrier's way in, `time_left_s` before the end, the carrier's team `score_gap` batteries ahead (behind: negative); no gap
+    /// for a lone carrier and in rounds, where no carry is the close one.
     Carry { time_left_s: f32, score_gap: Option<f32> },
     /// [Research] A zone walk in Research: a capturer's way to a unit's stand under zones on all match and its stay there
     /// (level_03's C in toxic gas), and every other walk through zones of the mode.

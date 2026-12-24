@@ -78,6 +78,7 @@ fn the_side_behind_plays_better_and_the_side_ahead_aims_worse_from_the_next_life
         TeamMode::Batteries | TeamMode::TimedBatteries => [1, 8],
         TeamMode::TeamDeathmatch => [15, 45],
         TeamMode::Research => [5, 85],
+        TeamMode::ArtefactHunt => [0, 4],
     };
     for mode in TeamMode::ALL {
         for driven in [[true; 4], [false, true, false, true]] {

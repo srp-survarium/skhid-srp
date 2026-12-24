@@ -78,13 +78,20 @@ super::num::numbers! { Flank {
     WEIGHT_TIMED = 0.8,
     /// Research: Team Deathmatch's until a bench says otherwise (a fight for the map around the units).
     WEIGHT_RESEARCH = 1.0,
+    /// Artifact Hunt: Team Deathmatch's until a bench says otherwise.
+    WEIGHT_HUNT = 1.0,
     /// Spot samples per query.
     SAMPLES = 64.0,
 }}
 
 /// Its weight in each mode.
-pub(crate) const WEIGHT: ByMode<Num> =
-    ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED, research: n::WEIGHT_RESEARCH };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode {
+    tdm: n::WEIGHT_TDM,
+    batteries: n::WEIGHT_BATTERIES,
+    timed: n::WEIGHT_TIMED,
+    research: n::WEIGHT_RESEARCH,
+    hunt: n::WEIGHT_HUNT,
+};
 
 fn tuning() -> PlayTuning {
     PlayTuning {
