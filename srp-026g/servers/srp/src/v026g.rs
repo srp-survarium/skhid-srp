@@ -262,7 +262,7 @@ impl MatchHost for RegistryHost {
 }
 
 /// The match server's result as the rewards take it: the same fields.
-/// `None` for a match whose kind settles nothing (the shooting range): no
+/// `None` for a match whose kind settles nothing (the shooting range, a mission): no
 /// field of it reaches the rewards.
 pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult> {
     let paid_as = result.kind.paid_as()?;
@@ -410,10 +410,11 @@ impl matches::ResultsSink for Settler {
     fn match_ended(&mut self, result: matches::MatchResult) {
         let match_id = result.match_id;
         let not_made = result.end == matches::MatchEnd::NotMade;
-        // A kind that settles nothing (the shooting range): no rewards, no
-        // history; the lobby is still told the match is finished.
+        let kind = result.kind;
+        // A kind that settles nothing (the shooting range, a mission): no
+        // rewards, no history; the lobby is still told the match is finished.
         let Some(result) = match_result(result) else {
-            log::info!("Match {match_id:#x}: a shooting range; nothing to settle");
+            log::info!("Match {match_id:#x}: {kind:?}; nothing to settle");
             log::logger().flush();
             self.accounts.flush();
             self.inbox.match_finished(MatchFinished { match_id, not_made });
