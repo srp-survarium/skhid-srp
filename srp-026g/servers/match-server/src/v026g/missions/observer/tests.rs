@@ -8,13 +8,11 @@ use mission::{Mission, Name};
 use mission::kept_mission;
 
 use super::super::bodies::Presence;
+use super::super::men_in_places::MenInPlaces;
 use super::super::tell::Does;
 use super::super::watch::{Eye, Press};
 use super::{Observer, Reckoned};
 use crate::v026g::bots::Did;
-
-/// Where the mission's people are in the match: behind the two players.
-const PLACES: [usize; 4] = [2, 3, 4, 5];
 
 fn name(word: &str) -> Name {
     Name::new(word).expect("a name")
@@ -50,7 +48,7 @@ impl Match {
         places[1] = alive(25.0);
         Match {
             mission: kept_mission(),
-            observer: Observer::new(PLACES.to_vec()),
+            observer: Observer::default(),
             places,
             presence: [Presence::Alive; 4],
             done: Vec::new(),
@@ -62,7 +60,7 @@ impl Match {
         let at = Duration::from_millis(millis);
         let look = self
             .observer
-            .look(&self.mission, at, &self.places, |man| presence[man], &self.done);
+            .look(&self.mission, &MenInPlaces::behind(2, &self.mission.cast), at, &self.places, |man| presence[man], &self.done);
         asks(&look)
     }
 

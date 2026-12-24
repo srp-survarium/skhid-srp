@@ -10,6 +10,8 @@ use survarium::v026g::maps::MapMode;
 use survarium::v026g::match_msgs::static_info::OptionsBeyond;
 use survarium::v026g::shooting_range::Stations;
 
+use super::missions::MenInPlaces;
+
 /// What a match is beyond its mode, with what the server needs to be that.
 #[derive(Clone)]
 pub(crate) enum Beyond {
@@ -17,8 +19,8 @@ pub(crate) enum Beyond {
     Plain,
     /// A shooting range: the stations its targets play (the map's, checked when the match is made).
     Range(&'static Stations),
-    /// A mission: what was drawn for this match, and the tables its games are given.
-    Mission { drawn: Arc<Drawn>, tables: Arc<Tables> },
+    /// A mission: what was drawn for this match, which of its people has which place as it begins, and the tables its games are given.
+    Mission { drawn: Arc<Drawn>, men: MenInPlaces, tables: Arc<Tables> },
 }
 
 impl Beyond {

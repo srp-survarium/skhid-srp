@@ -34,7 +34,7 @@ impl Stand {
 }
 
 /// The places of the men whose groups stay on guard, by their numbers in the mission's list.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Guards {
     stands: BTreeMap<usize, Stand>,
     /// The men who shared the posts of each group's site when they were given out.

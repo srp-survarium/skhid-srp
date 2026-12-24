@@ -283,9 +283,11 @@ impl Walkers {
                 return None;
             }
         };
-        let (scopes, relations) = match formed.beyond.mission() {
-            Some(mission) => (missions::bots::scopes(&mission.cast, &sides), missions::bots::relations(&mission.cast, &sides)),
-            None => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
+        let (scopes, relations) = match &formed.beyond {
+            Beyond::Mission { drawn, men, .. } => {
+                (missions::bots::scopes(&drawn.cast, men, &sides), missions::bots::relations(&drawn.cast, men, &sides))
+            }
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();

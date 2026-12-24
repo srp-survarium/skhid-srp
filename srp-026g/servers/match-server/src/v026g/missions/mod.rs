@@ -4,6 +4,7 @@
 //! - [`tables`]: what a mission's games are told of its points and its people's kits;
 //! - [`bodies`]: when and where its people come into the match;
 //! - [`bots`]: what the server's bots, who play them, are told of them;
+//! - [`men_in_places`]: which of them has which place of the match;
 //! - [`entries`]: where one can come in while players are about;
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
@@ -29,6 +30,7 @@ mod guard;
 pub mod in_play;
 #[cfg(test)]
 mod meadow;
+mod men_in_places;
 pub mod observer;
 mod posts;
 mod respawn;
@@ -46,5 +48,6 @@ pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};
 pub use guard::{Guards, OnGuard};
+pub use men_in_places::MenInPlaces;
 pub(crate) use respawn::comes_back_after;
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};
