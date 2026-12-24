@@ -351,7 +351,7 @@ impl Game {
 
     /// For the tests: where this man has his post.
     #[cfg(test)]
-    pub(crate) fn post_of(&self, man: usize) -> Option<Position> {
+    pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
         self.people.as_ref()?.posts[man].map(position)
     }
 
