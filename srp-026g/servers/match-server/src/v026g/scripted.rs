@@ -255,6 +255,11 @@ impl Sim {
         let since = |at: u32| at > self.base_time && at <= time;
         let mut rule = self.base;
         let mut mission = self.mission;
+        let play = |mission: &mut mission_rule::State, lane, value| {
+            if let Kind::Mission(tables) = &self.kind {
+                mission.step(tables, lane, value);
+            }
+        };
         let mut events: Vec<_> = self
             .events
             .iter()
@@ -269,7 +274,7 @@ impl Sim {
         let mut values = values.into_iter().peekable();
         for (at, player, entered) in events {
             while let Some(&(_, lane, value)) = values.next_if(|(of, ..)| *of < at) {
-                mission.step(lane, value);
+                play(&mut mission, lane, value);
             }
             rule.tick(at);
             if entered {
@@ -282,7 +287,7 @@ impl Sim {
         }
         rule.tick(time);
         for &(_, lane, value) in values {
-            mission.step(lane, value);
+            play(&mut mission, lane, value);
         }
         (rule, mission)
     }

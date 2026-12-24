@@ -39,7 +39,8 @@ pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, Member, REACH_M, RI
 pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};
-pub use weapon_pickup::{PLACES, Place};
+pub use wire::Layout;
+pub use match_place::{PLACES, Place};
 
 #[cfg(test)]
 mod tests;

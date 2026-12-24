@@ -2,7 +2,7 @@
 
 use core::iter::once;
 
-use weapon_pickup::Place;
+use match_place::Place;
 
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 

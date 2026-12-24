@@ -390,6 +390,7 @@ impl Game {
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.places);
+        let lane = lane.expect("a mission has a body, and commands no place but its bodies'");
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
         after

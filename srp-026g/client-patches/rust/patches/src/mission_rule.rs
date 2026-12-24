@@ -94,7 +94,7 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     MISSION.with(ctx.thread(), |mission| {
         let Some(mission) = mission else { return };
-        let loaded = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(&bytes));
+        let loaded = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(mission.tables.layout(), &bytes));
         let Some(rule) = loaded else { panic!("mission rule: a mission's world loaded without its rule") };
         mission.rule = rule;
     });
@@ -172,10 +172,10 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // At most one command a lane ends in a tick.
     let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     MISSION.with(thread, |mission| {
-        let Some(Mission { rule, .. }) = mission else { return };
+        let Some(Mission { rule, tables }) = mission else { return };
         for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
             let before = *rule;
-            match rule.step(lane, value) {
+            match rule.step(tables, lane, value) {
                 Stepped::Done(Command::LayTrap(trap) | Command::TakeTrap(trap)) => {
                     *moved = Some((trap, rule.laid(trap))).filter(|&(_, laid)| laid != before.laid(trap));
                 }
@@ -221,6 +221,7 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::Dropped => "a command began before the one coming was whole",
         Fault::DataWithoutCode => "data with no command coming",
         Fault::NoCommand => "a code with data that are no command",
+        Fault::NoBody => "a life for a player's place",
         Fault::NoLife => "calm for a place that has had no life",
         Fault::Decided(_) => "another verdict than the one that stands",
     }

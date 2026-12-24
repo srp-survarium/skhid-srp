@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
@@ -39,14 +41,14 @@ fn trap(n: u8) -> TrapRow {
 fn send(state: &mut State, lane: u8, command: Command) -> Stepped {
     command
         .values()
-        .map(|value| state.step(place(lane), value))
+        .map(|value| state.step(everybody(), place(lane), value))
         .last()
         .unwrap()
 }
 
 /// The state as a game has it that loaded the world of `state`.
 fn through_the_world(state: &State) -> State {
-    State::decode(&state.encode()).unwrap()
+    State::decode(Layout::NOW, &state.encode()).unwrap()
 }
 
 fn places() -> impl Iterator<Item = Place> {
@@ -58,6 +60,12 @@ fn tables() -> Tables {
     let points = [1.0, 2.0].map(|x| Point::at([x, 0.0, 0.0], 0.0).unwrap());
     let characters = Kit::ALL.map(|kit| Character { kit, ..Default::default() });
     Tables::of((4..PLACES).map(place).collect(), &points, &characters, &[]).unwrap()
+}
+
+/// A match in which every place is a body's.
+fn everybody() -> &'static Tables {
+    static EVERYBODY: OnceLock<Tables> = OnceLock::new();
+    EVERYBODY.get_or_init(|| tables().of_bodies(places().collect()))
 }
 
 #[test]
@@ -92,7 +100,7 @@ fn a_state_has_a_command_once_its_last_value_is_played() {
         send(&mut state, 3, Command::LayTrap(trap(6)));
         for value in command.values() {
             assert!(!state.has(command));
-            state.step(place(3), value);
+            state.step(everybody(), place(3), value);
         }
         assert!(state.has(command));
         state.entered(place(7));
@@ -227,8 +235,8 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
                 let Some(value) = values.next() else { continue };
                 loaded = through_the_world(&loaded);
                 assert_eq!(
-                    loaded.step(place(lane as u8), value),
-                    stayed.step(place(lane as u8), value)
+                    loaded.step(everybody(), place(lane as u8), value),
+                    stayed.step(everybody(), place(lane as u8), value)
                 );
                 assert_eq!(loaded, stayed);
             }
@@ -243,19 +251,28 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
 }
 
 #[test]
+fn no_command_gives_a_player_a_life() {
+    let mut state = State::EMPTY;
+    let mut play = |command: Command| command.values().map(|value| state.step(&tables(), place(0), value)).last();
+    assert_eq!(play(spawn(3, 1, 0)), Some(Stepped::Fault(Fault::NoBody)));
+    assert_eq!(play(spawn(4, 1, 0)), Some(Stepped::Done(spawn(4, 1, 0))));
+    assert_eq!((state.life(place(3)), state.life(place(4))), (None, Some(life(1, 0))));
+}
+
+#[test]
 fn a_new_code_drops_the_command_before_it_and_says_so() {
     let mut state = State::EMPTY;
     let lane = place(2);
     for value in spawn(7, 37, 5).values().take(3) {
-        state.step(lane, value);
+        state.step(everybody(), lane, value);
     }
     let mut next = Command::End(Verdict::Won).values();
     assert_eq!(
-        state.step(lane, next.next().unwrap()),
+        state.step(everybody(), lane, next.next().unwrap()),
         Stepped::Fault(Fault::Dropped)
     );
     assert_eq!(
-        state.step(lane, next.next().unwrap()),
+        state.step(everybody(), lane, next.next().unwrap()),
         Stepped::Done(Command::End(Verdict::Won))
     );
     assert_eq!(state.life(place(7)), None);
@@ -287,7 +304,7 @@ fn a_body_comes_only_for_a_whole_life_whose_rows_are_there() {
     for come in 0..values.len() {
         let mut state = State::EMPTY;
         for &value in &values[..come] {
-            state.step(place(0), value);
+            state.step(everybody(), place(0), value);
         }
         assert_eq!(state.entry(place(7), &tables), Entry::Nobody, "{come} of its values");
     }
@@ -354,7 +371,7 @@ fn a_lost_value_costs_its_own_command_and_no_other() {
     for (lost, &(of, _)) in values.iter().enumerate() {
         let mut state = State::EMPTY;
         for (_, value) in values.iter().enumerate().filter(|&(at, _)| at != lost) {
-            state.step(place(0), value.1);
+            state.step(everybody(), place(0), value.1);
         }
         for (number, command) in (0..).zip(sent) {
             if let Command::Spawn { place, .. } = command {
@@ -442,7 +459,7 @@ fn the_first_verdict_stands() {
 fn a_fault_leaves_the_state_as_it_was() {
     let data = |byte| Value::parse(byte).unwrap();
     let mut state = State::EMPTY;
-    let played = state.step(place(0), data(0x40));
+    let played = state.step(everybody(), place(0), data(0x40));
     assert_eq!(
         (played, state),
         (Stepped::Fault(Fault::DataWithoutCode), State::EMPTY)
@@ -451,7 +468,7 @@ fn a_fault_leaves_the_state_as_it_was() {
     for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x13, 0x60 + 20], &[0x10, 0x40]] {
         let played = bytes
             .iter()
-            .map(|&byte| state.step(place(0), data(byte)))
+            .map(|&byte| state.step(everybody(), place(0), data(byte)))
             .last();
         assert_eq!(
             (played, state),
@@ -474,23 +491,23 @@ fn the_worlds_bytes_are_these() {
         send(&mut state, 0, Command::LayTrap(trap(n)));
     }
     for value in spawn(2, 0x3FF, 0x3F).values().take(3) {
-        state.step(place(19), value);
+        state.step(everybody(), place(19), value);
     }
     let help = Some(Help { by: place(3), since: 0x0807_0605 });
     state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
     state.hit(place(0));
     state.gives_up(place(9));
     let mut bytes = [0; State::BYTES];
-    bytes[..2].copy_from_slice(&[3, 2]);
-    bytes[5..8].copy_from_slice(&[3, 0x55, 0xA9]);
-    bytes[14..17].copy_from_slice(&[13, 0x01, 0x02]);
-    bytes[62..65].copy_from_slice(&[0x01, 0x02, 0x80]);
-    bytes[65..67].copy_from_slice(&[7, 0]);
-    bytes[160..165].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
-    bytes[185..195].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[365..].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[0] = 2;
+    bytes[4..7].copy_from_slice(&[3, 0x55, 0xA9]);
+    bytes[13..16].copy_from_slice(&[13, 0x01, 0x02]);
+    bytes[61..64].copy_from_slice(&[0x01, 0x02, 0x80]);
+    bytes[64..66].copy_from_slice(&[7, 0]);
+    bytes[159..164].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
+    bytes[184..194].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[364..].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 371);
+    assert_eq!(State::BYTES, 370);
 }
 
 /// No byte of a world can be another and still be taken, but as another state's own writing.
@@ -501,7 +518,7 @@ fn a_state_has_one_writing() {
     state.died(place(1));
     send(&mut state, 0, Command::LayTrap(trap(4)));
     for value in spawn(2, 700, 40).values().take(2) {
-        state.step(place(3), value);
+        state.step(everybody(), place(3), value);
     }
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
@@ -512,7 +529,7 @@ fn a_state_has_one_writing() {
         for byte in 0..=u8::MAX {
             let mut bytes = written;
             bytes[at] = byte;
-            if let Some(other) = State::decode(&bytes) {
+            if let Some(other) = State::decode(Layout::NOW, &bytes) {
                 assert_eq!(other.encode(), bytes, "byte {at} as {byte:#x}");
                 taken += 1;
             }
@@ -525,16 +542,16 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 160;
+    let lane = 159;
     for (whole, part) in [
         ([0x08, 0x40, 0x40, 0x40], [0x08, 0x40, 0x40, 0]),
         ([0x10, 0x41, 0, 0], [0x10, 0, 0, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
         bytes[lane + 1..lane + 5].copy_from_slice(&part);
-        assert!(State::decode(&bytes).is_some());
+        assert!(State::decode(Layout::NOW, &bytes).is_some());
         bytes[lane + 1..lane + 5].copy_from_slice(&whole);
-        assert_eq!(State::decode(&bytes), None);
+        assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }
 }
 
@@ -556,7 +573,7 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         } else {
             0x40 + draw(64)
         } as u8;
-        match state.step(lane, Value::parse(byte).unwrap()) {
+        match state.step(everybody(), lane, Value::parse(byte).unwrap()) {
             Stepped::Done(Command::Spawn { place, .. }) => state.died(place),
             Stepped::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
             Stepped::Done(Command::Calm { .. } | Command::FightEnded | Command::LayTrap(_) | Command::TakeTrap(_)) => {}

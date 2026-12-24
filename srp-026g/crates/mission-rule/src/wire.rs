@@ -2,7 +2,6 @@
 //!
 //! | bytes | what | values |
 //! |---|---|---|
-//! | 1 | the version of this layout | 3 |
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
 //! | 20 x 3 | each place: what it is (1), its life (2, little-endian) | 0 no life yet and a zero life, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life; the point in the life's lowest 10 bits, the character above |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
@@ -10,10 +9,14 @@
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //!
+//! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
+//! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
+//! Another layout is another [`Layout`] here, with its own bytes and its own reading.
+//!
 //! Every state has one writing: [`State::decode`] takes no bytes that [`State::encode`] does not
 //! write.
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::command::{Life, TRAPS, Verdict};
@@ -21,8 +24,30 @@ use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, State};
 use crate::value::{MOST_DATA, Value};
 
-const VERSION: u8 = 3;
-const HEAD: usize = 2;
+/// One of the ways a state's bytes were laid out since missions were played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout(u8);
+
+impl Layout {
+    /// What this build writes.
+    pub const NOW: Layout = Layout(3);
+
+    /// None for a number that this build does not know.
+    pub(crate) fn of(number: u8) -> Option<Layout> {
+        (number == Self::NOW.0).then_some(Self::NOW)
+    }
+
+    pub(crate) const fn number(self) -> u8 {
+        self.0
+    }
+
+    /// The bytes of a state.
+    pub const fn bytes(self) -> usize {
+        State::BYTES
+    }
+}
+
+const HEAD: usize = 1;
 const BODY: usize = 3;
 /// One bit a trap.
 const LAID: usize = TRAPS as usize / 8;
@@ -46,6 +71,7 @@ const CALM: u8 = 4;
 const BEGUN: u8 = 8;
 
 impl State {
+    /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + SQUAD;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
@@ -54,7 +80,7 @@ impl State {
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
         let (lanes, squad) = rest.split_at_mut(PLACES as usize * LANE);
-        head.copy_from_slice(&[VERSION, encode_outcome(self.outcome)]);
+        head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
         }
@@ -68,17 +94,17 @@ impl State {
         out
     }
 
-    /// The state of the bytes [`encode`](Self::encode) writes; none for any other.
-    pub fn decode(bytes: &[u8; Self::BYTES]) -> Option<State> {
+    /// The state of the bytes that [`encode`](Self::encode) wrote in this layout; none for any other.
+    pub fn decode(layout: Layout, bytes: &[u8]) -> Option<State> {
+        if bytes.len() != layout.bytes() {
+            return None;
+        }
         let (head, rest) = bytes.split_at(HEAD);
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
         let (lanes, squad) = rest.split_at(PLACES as usize * LANE);
         let mut state = State::EMPTY;
-        state.outcome = match *head {
-            [VERSION, number] => decode_outcome(number)?,
-            _ => return None,
-        };
+        state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
         for (body, bytes) in state.bodies.iter_mut().zip(bodies.chunks_exact(BODY)) {
             *body = match *bytes {

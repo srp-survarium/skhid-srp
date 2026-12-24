@@ -1,6 +1,6 @@
 //! The rule's state, and what changes it: a command's value, a body's death, a body's entry.
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
 use crate::command::{Command, Life, TRAPS, TrapRow, Verdict};
 use crate::sides::Side;
@@ -105,6 +105,8 @@ pub enum Fault {
     DataWithoutCode,
     /// The code and its data are no command.
     NoCommand,
+    /// A life for the place of a player, whose lives are the game's own.
+    NoBody,
     /// Calm, for a place that has had no life: a player's, or a body's whose first got lost.
     NoLife,
     /// Another verdict than the one that stands.
@@ -137,7 +139,7 @@ impl State {
     };
 
     /// `lane`'s value at its tick played: the one transition, total over the values.
-    pub fn step(&mut self, lane: Place, value: Value) -> Stepped {
+    pub fn step(&mut self, tables: &Tables, lane: Place, value: Value) -> Stepped {
         let at = usize::from(lane.get());
         match (value, self.lanes[at].coming) {
             (Value::Code(code), before) => {
@@ -155,7 +157,7 @@ impl State {
                     return Stepped::Received;
                 }
                 self.lanes[at].coming = None;
-                match self.finish(coming) {
+                match self.finish(tables, coming) {
                     Ok(command) => {
                         self.lanes[at].done = self.lanes[at].done.wrapping_add(1);
                         Stepped::Done(command)
@@ -167,9 +169,10 @@ impl State {
     }
 
     /// The effect of a command that has come whole.
-    fn finish(&mut self, whole: Coming) -> Result<Command, Fault> {
+    fn finish(&mut self, tables: &Tables, whole: Coming) -> Result<Command, Fault> {
         let command = Command::unpack(whole.code, whole.payload).ok_or(Fault::NoCommand)?;
         match command {
+            Command::Spawn { place, .. } if !tables.bodies().contains(place) => return Err(Fault::NoBody),
             Command::Spawn { place, life } => {
                 let body = self.bodies[usize::from(place.get())].get_or_insert(Body {
                     life,

@@ -24,7 +24,7 @@ use std::format;
 use std::string::String;
 use std::vec::Vec;
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
 use crate::{Places, State, Value};
 
@@ -150,7 +150,7 @@ mod tests {
         fn play(&mut self, event: Event) {
             match event {
                 Event::Value { lane, value } => {
-                    self.state.step(lane, value);
+                    self.state.step(&self.tables, lane, value);
                 }
                 Event::Enters(place) => {
                     let present = &mut self.present[usize::from(place.get())];

@@ -999,7 +999,10 @@ impl Range {
 
 /// A mission's rule from the end of `middle`, in a match of `tables`: where it starts, or why not.
 fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(usize, mission_rule::State), Reason> {
-    let rule = middle.last_chunk().and_then(mission_rule::State::decode).ok_or(Reason::NoMissionRule)?;
+    let layout = tables.layout();
+    let at = middle.len().checked_sub(layout.bytes()).ok_or(Reason::NoMissionRule)?;
+    let bytes = middle.get(at..).unwrap_or_default();
+    let rule = mission_rule::State::decode(layout, bytes).ok_or(Reason::NoMissionRule)?;
     let places = (0..mission_rule::PLACES).filter_map(mission_rule::Place::new);
     for place in places {
         if rule.life(place).is_some_and(|life| tables.rows(life).is_none()) {
@@ -1011,7 +1014,7 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
             return Err(Reason::MissionTrap { trap: trap.get() });
         }
     }
-    Ok((middle.len().saturating_sub(mission_rule::State::BYTES), rule))
+    Ok((at, rule))
 }
 
 /// Arms Race's rule as a world has it: each place's rung and the outcome.
@@ -1902,10 +1905,11 @@ mod tests {
             (tables(301, 10, 5), Reason::MissionTrap { trap: 5 }),
         ];
         let whole_tables = tables(301, 10, 6);
+        let of_two_bodies = whole_tables.clone().of_bodies([7, 8].map(place).into_iter().collect());
         let mut rule = mission_rule::State::EMPTY;
         let trap = mission_rule::Command::LayTrap(mission_rule::TrapRow::new(5).unwrap());
         for value in spawn(7).values().chain(trap.values()).chain(spawn(8).values().take(2)) {
-            rule.step(place(0), value);
+            rule.step(&of_two_bodies, place(0), value);
         }
         rule.died(place(7));
         let whole = bytes(&rule.encode());
@@ -1928,7 +1932,6 @@ mod tests {
 
         // Whoever is in the match: a player needs no life of the rule's, a body one, and the next life of the one
         // at place 8 is still coming.
-        let of_two_bodies = tables(301, 10, 6).of_bodies([7, 8].map(place).into_iter().collect());
         let mission = of(mode::MISSION, Kind::Mission(&of_two_bodies));
         let bodies_of = |mask: u32| {
             let blocks = [1, 0, 0, 0].repeat(mask.count_ones() as usize);

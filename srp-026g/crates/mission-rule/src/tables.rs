@@ -7,7 +7,7 @@
 //!
 //! | tag | bytes | how often |
 //! |---|---|---|
-//! | [`TAG`] | the places that are bodies (3 bytes, little-endian), a bit each, the first place's the lowest | once, in every mission |
+//! | [`TAG`] | the number of the layout of the rule's state in the match's worlds (1, [`Layout`]), the places that are bodies (3, little-endian), a bit each, the first place's the lowest | once, in every mission |
 //! | 15 | 1 to 36 points of 7 bytes: x, y and z (2 each, signed, little-endian, in steps of 2 cm), the heading (1, in 256 steps a turn) | as often as the table is long, each full but the last |
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
@@ -20,6 +20,7 @@ use core::f32::consts::TAU;
 use crate::command::{CharacterRow, Life, PointRow, TRAPS, TrapRow};
 use crate::places::Places;
 use crate::sides::{Side, Sides};
+use crate::wire::Layout;
 
 /// The tag of a mission's first entry in srp's block of the match options.
 pub const TAG: u8 = 14;
@@ -29,6 +30,8 @@ const POINTS: u8 = 15;
 const CHARACTERS: u8 = 16;
 const MISSIONS_TRAPS: u8 = 17;
 
+/// The first entry: the layout and the bodies.
+const HEAD: usize = 1 + Places::BYTES;
 const POINT_BYTES: usize = 7;
 const TRAP_BYTES: usize = 3;
 /// The points of a full entry: the most whose bytes its length byte can tell.
@@ -188,6 +191,7 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
 /// each at one of the points.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tables {
+    layout: Layout,
     bodies: Places,
     points: Rows<Point, { PointRow::COUNT }>,
     characters: Rows<Character, { CharacterRow::COUNT }>,
@@ -197,6 +201,7 @@ pub struct Tables {
 impl Tables {
     fn none() -> Tables {
         Tables {
+            layout: Layout::NOW,
             bodies: Places::default(),
             points: Rows::none(),
             characters: Rows::none(),
@@ -232,6 +237,11 @@ impl Tables {
         Tables { bodies, ..self }
     }
 
+    /// How the rule's state is laid out in the worlds of the match.
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
     /// The places whose lives the match server gives out. Whoever is at any other is a player.
     pub fn bodies(&self) -> Places {
         self.bodies
@@ -256,7 +266,7 @@ impl Tables {
 
     /// Hands the bytes of the tables' run to `out`, piece by piece.
     pub fn write(&self, mut out: impl FnMut(&[u8])) {
-        out(&[TAG, Places::BYTES as u8]);
+        out(&[TAG, HEAD as u8, self.layout.number()]);
         out(&self.bodies.encode());
         for points in self.points.all().chunks(POINTS_AN_ENTRY) {
             out(&[POINTS, (points.len() * POINT_BYTES) as u8]);
@@ -277,31 +287,33 @@ impl Tables {
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (bodies, rest) = walk(
+        let (layout, bodies, rest) = walk(
             block,
             |point| tables.points.add(point),
             |character| tables.characters.add(character),
             |trap| tables.traps.add(trap),
         )?;
-        Some((tables.of_bodies(bodies), rest))
+        Some((Tables { layout, bodies, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(())).map(|(_, _, rest)| rest)
     }
 }
 
-/// Hands on the rows of the run that `block` begins with, and gives its bodies and what follows it.
+/// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies and what follows it.
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
     mut point: impl FnMut(Point) -> Option<()>,
     mut character: impl FnMut(Character) -> Option<()>,
     mut trap: impl FnMut(Trap) -> Option<()>,
-) -> Option<(Places, &[u8])> {
-    let (bodies, mut rest) = entry(block, TAG)?;
+) -> Option<(Layout, Places, &[u8])> {
+    let (head, mut rest) = entry(block, TAG)?;
+    let (&layout, bodies) = head.split_first()?;
+    let layout = Layout::of(layout)?;
     let bodies = Places::decode(bodies.try_into().ok()?)?;
     let mut count = 0;
     while let Some((bytes, after)) = entry(rest, POINTS) {
@@ -326,7 +338,7 @@ fn walk(
         return None;
     }
     if rest.first() != Some(&MISSIONS_TRAPS) {
-        return Some((bodies, rest));
+        return Some((layout, bodies, rest));
     }
     let (bytes, rest) = entry(rest, MISSIONS_TRAPS)?;
     let (traps, half) = bytes.as_chunks::<TRAP_BYTES>();
@@ -340,7 +352,7 @@ fn walk(
         }
         trap(one)?;
     }
-    Some((bodies, rest))
+    Some((layout, bodies, rest))
 }
 
 /// The bytes of the entry of this tag that `block` begins with, and what follows it.
@@ -354,7 +366,7 @@ fn entry(block: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
 
 #[cfg(test)]
 mod tests {
-    use weapon_pickup::Place;
+    use match_place::Place;
 
     use super::*;
 
@@ -531,7 +543,7 @@ mod tests {
 
     #[test]
     fn what_no_tables_write_is_no_run() {
-        let bodies = || vec![14, 3, 2, 0, 0];
+        let bodies = || vec![14, 4, Layout::NOW.number(), 2, 0, 0];
         let points = |count: usize| [vec![15, (count * 7) as u8], vec![0; count * 7]].concat();
         let characters = |rows: &[u8]| [&[16, rows.len() as u8], rows].concat();
         let traps = |rows: &[u8]| [&[17, rows.len() as u8], rows].concat();
@@ -539,11 +551,15 @@ mod tests {
             ("no bodies", vec![points(1), characters(&[0])]),
             (
                 "a body at place 20",
-                vec![vec![14, 3, 0, 0, 0x10], points(1), characters(&[0])],
+                vec![vec![14, 4, Layout::NOW.number(), 0, 0, 0x10], points(1), characters(&[0])],
             ),
             (
                 "bodies that are cut",
-                vec![vec![14, 2, 2, 0], points(1), characters(&[0])],
+                vec![vec![14, 3, Layout::NOW.number(), 2, 0], points(1), characters(&[0])],
+            ),
+            (
+                "a layout that is not known",
+                vec![vec![14, 4, Layout::NOW.number() + 1, 2, 0, 0], points(1), characters(&[0])],
             ),
             ("the bodies alone", vec![bodies()]),
             ("no points", vec![bodies(), characters(&[0])]),

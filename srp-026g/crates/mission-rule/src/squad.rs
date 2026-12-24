@@ -9,7 +9,7 @@
 //!
 //! Times are the world's, in ms.
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
 use crate::state::State;
 use crate::tables::Tables;
