@@ -1,11 +1,13 @@
-//! What every mission can use: people, levels, pastimes and motions.
+//! What every mission can use: people, levels, pastimes, motions and short lines.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::{Armour, Bark, Bracket, Gun, OpensFire, PropKind, Role, SkillFrom};
+use crate::words::{
+    Armour, BarePart, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom,
+};
 use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -18,6 +20,8 @@ pub struct Shared {
     pub pastimes: BTreeMap<Name, Pastime>,
     pub props: BTreeMap<Name, Prop>,
     pub motions: Motions,
+    /// One at the most for an event and the same men.
+    pub barks: Vec<BarkRule>,
 }
 
 /// Names of the game's own data.
@@ -38,19 +42,30 @@ pub struct ShownName {
     pub faction: Name,
 }
 
-/// The outfit that bots of this role have at the tier of the players' gear, in the faction's clothes.
+/// The outfit that bots of this role have, in the faction's clothes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub faction: Name,
     pub role: Role,
-    /// So many tiers above the players'.
-    pub tier_up: i64,
+    pub gear: Gear,
     /// None, here and below: as the outfit has it.
     pub armour: Option<Armour>,
     pub mask: Option<bool>,
     /// Pieces of clothing, by the game's own names, each in place of the outfit's.
     pub wears: Vec<String>,
-    pub grenades: Option<i64>,
+    /// These parts of the body are bare.
+    pub without: BTreeSet<BarePart>,
+    /// Whether he has hand grenades.
+    pub grenades: Option<bool>,
+}
+
+/// For which squad an outfit is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Gear {
+    /// The players' own, and then so many tiers up.
+    OfPlayers { tiers_up: i64 },
+    /// One of this level, whatever the players' own is.
+    OfLevel(i64),
 }
 
 /// A kind of person. What is None is as it is for every man.
@@ -119,6 +134,10 @@ pub struct Difficulty {
     pub skill: Bracket,
     /// A factor on every time an enemy needs to be sure.
     pub notice: f64,
+    /// From the first thing an enemy has to tell to his first shot or shout: a player can still stop him.
+    pub startle: Seconds,
+    /// How long an enemy searches after he last knew of a foe.
+    pub search: Seconds,
     /// A factor on every count of enemies.
     pub count: f64,
     /// Until a dead player comes back at the checkpoint.
@@ -162,6 +181,35 @@ pub struct SmallAct {
     pub every: Span,
 }
 
+/// What is said, and what the players read, as something happens to a man.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BarkRule {
+    pub event: Bark,
+    pub by: SaidBy,
+    pub said: Said,
+    pub caption: Caption,
+    /// How long until this rule may speak again.
+    pub cooldown: Seconds,
+    /// One of his group says it, not each of them.
+    pub one_of_group: bool,
+}
+
+/// Whose short line it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SaidBy {
+    Faction(Name),
+    /// Anybody of the players' side.
+    Friend,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Said {
+    /// This kind of take, in the voice of his faction.
+    Take(String),
+    /// One of these.
+    Texts(Vec<Text>),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prop {
     pub kind: PropKind,
@@ -182,11 +230,34 @@ impl Asks for Shared {
             pastimes,
             props: _,
             motions,
+            barks,
         } = self;
         shown_names.asks(each);
         looks.asks(each);
         pastimes.asks(each);
         motions.asks(each);
+        barks.asks(each);
+    }
+}
+
+impl Asks for BarkRule {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let BarkRule {
+            event: _,
+            by,
+            said,
+            caption: _,
+            cooldown: _,
+            one_of_group: _,
+        } = self;
+        match by {
+            SaidBy::Faction(name) => each(NameKind::Faction, name),
+            SaidBy::Friend => {}
+        }
+        match said {
+            Said::Texts(texts) => texts.asks(each),
+            Said::Take(_) => {}
+        }
     }
 }
 
@@ -203,10 +274,11 @@ impl Asks for Look {
         let Look {
             faction,
             role: _,
-            tier_up: _,
+            gear: _,
             armour: _,
             mask: _,
             wears: _,
+            without: _,
             grenades: _,
         } = self;
         each(NameKind::Faction, faction);

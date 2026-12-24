@@ -4,11 +4,11 @@ use crate::files::tests::{Game, files};
 
 const DIFFICULTIES: &str = "format 1
 difficulty normal {
-    enemies skill=mid notice=1.0 count=1.0
+    enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
 }
 difficulty hard {
-    enemies skill=high notice=0.8 count=1.2
+    enemies skill=high notice=0.8 startle=1.2 search=45 count=1.2
     humans respawn=20
 }
 ";
@@ -493,6 +493,49 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 }
 
 #[test]
+fn a_target_that_no_fire_hurts_counts_no_damage() {
+    let slip = "life= counts the damage of shots and blasts, and only work hurts this target: hurt-by=fire or hurt-by=both";
+    for (values, is_right) in [
+        ("life=300 hurt-by=fire", true),
+        ("life=300 hurt-by=both", true),
+        ("hurt-by=work", true),
+        ("life=300 hurt-by=work", false),
+        ("life=300", false),
+    ] {
+        let things =
+            format!("format 1\ntarget drums at=\"bridge\" title=\"The drums\" lives=2 {values}\n");
+        let rule = "on destroyed=drums {\nwin\n}";
+        let told = (!is_right).then(|| format!("first/things.kdl:2: {slip}"));
+        let files = [("first/things.kdl", &*things)];
+        assert_eq!(
+            broken_with("", rule, &files),
+            Vec::from_iter(told),
+            "{values}"
+        );
+    }
+}
+
+#[test]
+fn a_blast_says_whether_it_hurts() {
+    let slip = "a blast has range= and damage=, or it is harmless=#true: one of the two, for nothing is harmless by silence";
+    for (values, is_clear) in [
+        ("range=6 damage=80", true),
+        ("range=6 damage=80 harmless=#false", true),
+        ("harmless=#true", true),
+        ("", false),
+        ("harmless=#false", false),
+        ("range=6", false),
+        ("damage=80", false),
+        ("range=6 damage=80 harmless=#true", false),
+        ("range=6 harmless=#true", false),
+    ] {
+        let rule = format!("on entered {{\nblast at=bridge {values}\n}}");
+        let told = (!is_clear).then(|| format!("first/stages/crossing.kdl:4: {slip}"));
+        assert_eq!(broken("", &rule), Vec::from_iter(told), "{values}");
+    }
+}
+
+#[test]
 fn only_a_clock_that_can_stand_says_what_it_does_then() {
     let slip = |key| format!("{key}= without while=: a clock with no condition runs all the time");
     for (values, told) in [
@@ -656,6 +699,11 @@ fn rules_do_not_come_in_each_others_way() {
             "6: this rule and the one at {first} come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'"
         )
     };
+    let speak = || {
+        format!(
+            "6: this rule and the one at {first} come on one event, and both say a line at once: players read the last one alone. Say both in one do {{ }}, or part the two with if="
+        )
+    };
     let clock = || {
         format!(
             "6: the clock 'brew' is started again and again at {first}, and this rule comes once: say again=0"
@@ -665,6 +713,7 @@ fn rules_do_not_come_in_each_others_way() {
         "3: this rule opens the talk 'buy' once, and a talk can be left: after that nothing opens it. Say again=0".to_owned()
     };
     let hint = "hint \"Ring the bell.\"";
+    let (come, stop) = ("say porter \"Come.\"", "say porter \"Stay on the bridge.\"");
     for (one, other, told) in [
         (
             ("enter=bridge_end", hint),
@@ -720,6 +769,26 @@ fn rules_do_not_come_in_each_others_way() {
             ("enter=bridge_end if=\"alive(watch) > 1\"", "win"),
             ("enter=bridge_end", "goto crossing"),
             vec![both()],
+        ),
+        (
+            ("enter=bridge_end", come),
+            ("enter=bridge_end", stop),
+            vec![speak()],
+        ),
+        (("enter=bridge_end", come), ("use=porter", stop), vec![]),
+        (
+            ("enter=bridge_end if=\"alive(watch) > 1\"", come),
+            ("enter=bridge_end if=\"alive(watch) <= 1\"", stop),
+            vec![],
+        ),
+        // Two seconds later.
+        (
+            ("enter=bridge_end", come),
+            (
+                "enter=bridge_end",
+                "do {\nwait 2\nsay porter \"Stay on the bridge.\"\n}",
+            ),
+            vec![],
         ),
         (
             ("enter=bridge_end again=5", "timer brew 5"),
@@ -836,6 +905,21 @@ fn one_side_of_the_cast_is_the_players_own() {
         "first/cast.kdl:3: the players have a side already, at line 2: only one can be their own";
     let sides = "side hamlet with-players=#true\nside guards with-players=#true";
     assert_eq!(told(sides), [two]);
+}
+
+#[test]
+fn a_cast_has_no_more_sides_than_a_trap_can_spare() {
+    let told = |others: usize| {
+        let others = (1..=others).map(|side| format!("side guards_{side}\n"));
+        let sides = format!(
+            "side hamlet with-players=#true\n{}",
+            others.collect::<String>()
+        );
+        broken_with("", "", &[("first/cast.kdl", &format!("format 1\n{sides}"))])
+    };
+    assert_eq!(told(7), [""; 0]);
+    let slip = "first/cast.kdl:10: no room for the side 'guards_8': the cast has 10, and a mission has 8 at the most, the players' own among them";
+    assert_eq!(told(9), [slip]);
 }
 
 #[test]
@@ -958,4 +1042,177 @@ fn what_a_mission_gives_a_name_to_it_uses() {
         broken_with(variant, "", &[("first/tests/run.kdl", trial)]),
         ["first/mission.kdl:11: nothing uses the variant 'way'"]
     );
+}
+
+#[test]
+fn only_a_prop_in_the_hand_is_left_lying() {
+    let slip = "shared/props.kdl:2: lies= is the model that is left lying of a prop in the hand, and only a prop of the kind 'hand' is ever there";
+    for (kind, slips) in [
+        ("hand", vec![]),
+        ("carried", vec![slip]),
+        ("find", vec![slip]),
+    ] {
+        let props = format!("format 1\nprop bottle {kind} model=\"bottle\" lies=\"bottle\"\n");
+        assert_eq!(
+            broken_with("", "", &[("shared/props.kdl", &props)]),
+            slips,
+            "{kind}"
+        );
+    }
+}
+
+#[test]
+fn a_death_that_loses_the_mission_has_its_line() {
+    let told = |needed: &str| {
+        let person = "character porter name=villager look=villager profile=man";
+        let cast = CAST.replace(person, &format!("{person} {{\nneeded {needed}\n}}"));
+        broken_with("", "", &[("first/cast.kdl", &cast)])
+    };
+    let why = "why=\"The porter is dead.\"";
+    let none = "first/cast.kdl:6: this death can lose the mission, so it needs why=, the line that players read then";
+    for word in ["restart", "fail"] {
+        assert_eq!(told(&format!("if-dead={word}")), [none], "{word}");
+        assert_eq!(told(&format!("if-dead={word} {why}")), [""; 0], "{word}");
+    }
+    let idle = "first/cast.kdl:6: why= is what players read when the mission is lost, and after this death it goes on in a stage";
+    assert_eq!(told("if-dead=crossing"), [""; 0]);
+    assert_eq!(told(&format!("if-dead=crossing {why}")), [idle]);
+}
+
+#[test]
+fn a_template_group_has_a_mix_and_nobody_of_its_own() {
+    let group = |settings: &str, people: &str| {
+        let cast = format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+    characters 1 look=villager profile=man name=villager
+    life {{
+        patrol route=round
+    }}
+}}
+group raiders side=guards{settings} {{
+{people}
+}}
+"
+        );
+        broken_with("", "", &[("first/cast.kdl", &cast)])
+    };
+    let mix = "    mix look=villager profile=man name=villager share=1";
+    let men = "    characters 2 look=villager profile=man name=villager";
+    let life = "    life {\n        patrol route=round\n    }";
+    assert_eq!(group(" template=#true", mix), [""; 0]);
+    let slip = |told: &str| vec![format!("first/cast.kdl:10: {told}")];
+    let people =
+        "the template group 'raiders' has nobody of its own: waves make its people, from its mix";
+    assert_eq!(
+        group(" template=#true", &format!("{mix}\n{men}")),
+        slip(people)
+    );
+    let no_template =
+        "mix is the people of a template group, and 'raiders' is none: it needs template=#true";
+    assert_eq!(
+        group("", &format!("{men}\n{life}\n{mix}")),
+        slip(no_template)
+    );
+    let cast = format!(
+        "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+{men}
+    life {{
+        patrol route=round
+    }}
+}}
+"
+    );
+    let rule = "on entered {\nwave watch count=1 from=\"bridge\" timing=now\n}";
+    let none = "first/stages/crossing.kdl:4: a wave brings new people of a template group with a mix, and 'watch' has none";
+    assert_eq!(broken_with("", rule, &[("first/cast.kdl", &cast)]), [none]);
+}
+
+#[test]
+fn a_wave_names_its_group_itself() {
+    let template = |name: &str| {
+        format!(
+            "group {name} side=guards template=#true {{
+    mix look=villager profile=man name=villager share=1
+}}
+"
+        )
+    };
+    let cast = format!(
+        "format 1
+side hamlet with-players=#true
+side guards
+{}{}",
+        template("raiders"),
+        template("hunters")
+    );
+    let head = "    variant way {
+        option left {
+            let herd raiders
+        }
+        option right {
+            let herd hunters
+        }
+    }
+";
+    let told = |group: &str| {
+        let rule = format!("on entered {{\nwave {group} count=1 from=\"bridge\" timing=now\n}}");
+        broken_with(head, &rule, &[("first/cast.kdl", &cast)])
+    };
+    // Named itself, the wave says nothing: the alias of this head is then what nothing uses.
+    assert_eq!(
+        told("raiders"),
+        ["first/mission.kdl:13: nothing uses the alias 'herd'"]
+    );
+    let slip = "first/stages/crossing.kdl:4: a wave names its group itself: 'herd' is an alias, and how many men a match has stands before anything is drawn";
+    assert_eq!(told("herd"), [slip]);
+}
+
+#[test]
+fn a_wave_is_not_in_a_part_of_a_talk_that_is_said_again() {
+    let cast = "format 1
+side hamlet with-players=#true
+side guards
+group raiders side=guards template=#true {
+    mix look=villager profile=man name=villager share=1
+}
+group watch side=hamlet {
+    character porter name=villager look=villager profile=man {
+        starts at=bridge
+    }
+}
+";
+    let wave = "wave raiders count=1 from=\"bridge\" timing=now";
+    let told = |part: &str| {
+        let talk = format!(
+            "format 1
+talk buy with=porter {{
+    {part}
+}}
+"
+        );
+        let files = [("first/cast.kdl", cast), ("first/talks/buy.kdl", &talk)];
+        broken_with("", "on use=porter {\ntalk buy\n}", &files)
+    };
+    let slip = "this part of a talk can be said again, and a wave comes once: its men are in the cast once";
+    let parting = "leave \"Bye.\"";
+    for again in [
+        format!("greet {{\n{wave}\n}}\n    {parting}"),
+        format!("leave \"Bye.\" {{\n{wave}\n}}"),
+        format!("topic who \"Who?\" repeat=#true {{\n{wave}\n}}\n    {parting}"),
+        format!("cleanup {{\n{wave}\n}}\n    {parting}"),
+    ] {
+        let faults = told(&again);
+        assert!(
+            faults.iter().any(|fault| fault.ends_with(slip)),
+            "{again}: {faults:?}"
+        );
+    }
+    let once = format!("topic who \"Who?\" {{\n{wave}\n}}\n    {parting}");
+    assert!(!told(&once).iter().any(|fault| fault.ends_with(slip)));
 }

@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, Start};
 use ::mission::map::Position;
-use ::mission::{Humans, Mission, Name, Seconds};
+use ::mission::story::{Deed, Step};
+use ::mission::{Arrival, Humans, Mission, Name, Seconds};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Side, Verdict};
 use session::v026g::match_kind::MatchKind;
@@ -39,10 +40,13 @@ fn name(word: &str) -> Name {
 }
 
 /// A mission for so many players: first a man whom its story brings later, then so many who stand at its `meeting`, which
-/// is the bridge or a tree, as it is drawn for the match.
+/// is the bridge or a tree, as it is drawn for the match. It has no wave.
 fn mission(humans: Humans, standing: usize) -> Mission {
     let mut mission = mission_content::kept_mission();
     mission.head.humans = humans;
+    for rule in mission.stages.values_mut().flat_map(|stage| &mut stage.rules) {
+        rule.steps.retain(|step| !matches!(step, Step::Deed(Deed::Wave { .. })));
+    }
     let villagers = mission.cast.groups.get_mut(&name("villagers"));
     let people = &mut villagers.expect("villagers").people;
     let [baker, .., People::Character(weaver)] = &people[..] else { panic!("{people:?}") };
@@ -230,7 +234,7 @@ fn with_a_patrol(men: i64) -> Mission {
     let [_, People::Unnamed { person, .. }, _] = &kept.cast.groups[&name("villagers")].people[..] else {
         panic!("{:?}", kept.cast)
     };
-    with_a_patrol_of(vec![People::Unnamed { count: men, person: person.clone() }])
+    with_a_patrol_of(vec![People::Unnamed { count: men, per_player: None, person: person.clone() }])
 }
 
 /// [`with_a_patrol`] of these men.
@@ -275,16 +279,45 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     let mut bench = patrol_bench(with_a_patrol(1), walking_map_of(missions_map()));
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
     let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
-    let mut walks_when_shown_at = |away: f32| {
-        show(&mut bench, 2, Some([bridge.x as f32 - away, bridge.y as f32, bridge.z as f32]));
-        bench.run(5_000);
-        let before = bench.clients[0].relays_of(2).len();
-        bench.run(5_000);
-        let inputs = bench.clients[0].relays_of(2).split_off(before);
-        let legs = keys::FORWARD | keys::BACK | keys::LEFT | keys::RIGHT;
-        inputs.iter().any(|input| input.actions & legs != 0)
-    };
-    assert_eq!([0.0, 8.0].map(&mut walks_when_shown_at), [false, true]);
+    let away = |metres: f64| Position { x: bridge.x - metres, ..bridge };
+    assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
+    assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
+    bench.assert_no_faults();
+}
+
+/// Whether the body at this place walks when the game of player 0 shows it here for a while.
+fn walks_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
+    show(bench, place.into(), Some([at.x, at.y, at.z].map(|metres| metres as f32)));
+    bench.run(5_000);
+    let before = bench.clients[0].relays_of(place).len();
+    bench.run(5_000);
+    let inputs = bench.clients[0].relays_of(place).split_off(before);
+    let legs = keys::FORWARD | keys::BACK | keys::LEFT | keys::RIGHT;
+    inputs.iter().any(|input| input.actions & legs != 0)
+}
+
+/// The log lies 15 m past the wall's end, where the player sees it; the wall hides the map's two entries from him. The story
+/// brings the baker to the log.
+#[test]
+fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place() {
+    let mut mission = with_a_patrol(1);
+    let log = &mut mission.map.points.get_mut(&name("log")).expect("a log").position;
+    *log = Position { x: 5.0, y: 0.0, z: 15.0 };
+    let (log, room) = (*log, mission.map.points[&name("room")].position);
+    let row_of_the_log = mission.map.points.keys().position(|point| *point == name("log"));
+    let mut bench = patrol_bench(mission, walled_map_of(missions_map()));
+    let baker = 1;
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+    show(&mut bench, 0, Some([-21.0, 0.0, -20.0]));
+    bench.run(2_000);
+    let now = bench.clock();
+    let game = bench.server.games.get_mut(&bench.match_id).expect("the match is running");
+    game.story_brings(&[0], &Arrival::Point(name("log")), now);
+    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&baker)));
+    let came_in_at = life(&bench, 0, baker).expect("his life").point;
+    assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
+    assert!(walks_when_shown_at(&mut bench, baker, room));
+    assert!(!walks_when_shown_at(&mut bench, baker, log));
     bench.assert_no_faults();
 }
 
@@ -586,7 +619,7 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     let mut mission = mission(Humans { least: 2, most: 3 }, STANDING);
     let stranger = mission.cast.groups[&name("villagers")].people[..1].to_vec();
     mission.cast.sides.insert(name("strangers"));
-    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, life: None });
+    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
     let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, people });
@@ -617,6 +650,43 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     }
     assert!(matches!(made(setup(2, missions_map())), Err(CreateError::StaticInfo(_))));
     assert!(made(setup_vs_bots(2, missions_map())).is_err());
+}
+
+/// Its patrol has one man more for each player after the first.
+#[test]
+fn a_mission_has_the_men_of_a_match_of_its_size() {
+    let mut mission = with_a_patrol(2);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    let Some(People::Unnamed { per_player, .. }) = villagers.people.last_mut() else {
+        panic!("the patrol is not the last of them");
+    };
+    *per_player = Some(1.0);
+    let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
+    let for_match = |players: u8| mission.clone().for_match(&name("normal"), players).expect("the level");
+    for players in [1, 2, 3] {
+        assert_eq!(made(roster(&for_match(players), players.into())), Ok(()), "{players} players");
+    }
+    let people = for_match(2).cast.men().len();
+    let refused = Err(CreateError::MissionRoster { humans: mission.head.humans, people });
+    assert_eq!(made(roster(&mission, 2)), refused, "the men of one player");
+}
+
+/// The kept mission has a wave: its men have their places in the match from the start, and none of them is in it before
+/// the story sends them.
+#[test]
+fn a_waves_men_have_places_and_are_not_in_the_match_yet() {
+    let mission = mission_content::kept_mission();
+    let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
+    let men = of_match.cast.men().into_iter().zip(1..);
+    let of_the_wave: Vec<u8> = men.filter(|(man, _)| man.wave.is_some()).map(|(_, place)| place).collect();
+    assert!(!of_the_wave.is_empty());
+    let mut bench = bench_of(mission, roster(&of_match, 1), Settings::default());
+    bench.join(0);
+    assert!(bench.until(3_000, plays));
+    bench.run(2_000);
+    let entered = bench.clients[0].entered();
+    assert!(!of_the_wave.iter().any(|place| entered.contains(place)), "{entered:?}");
+    bench.assert_no_faults();
 }
 
 /// Nothing but its rule's verdict ends a mission. It has no score: team points in a world, more than any other mode's

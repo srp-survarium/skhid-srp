@@ -11,10 +11,10 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mission::Drawn;
 use mission::story::Deed;
-use mission::{Drawn, Name};
 
-use super::run::{End, Note, Round, Run, Unplayable, Use, World};
+use super::run::{End, NoStage, Note, Round, Run, Use, World};
 use super::tell::{Around, Moment, Teller, Told};
 use super::watch::{Sight, Watch, offered};
 
@@ -46,12 +46,8 @@ pub struct InPlay {
 }
 
 impl InPlay {
-    pub fn begin(
-        mission: Arc<Drawn>,
-        difficulty: Name,
-        scene: &Scene,
-    ) -> Result<(InPlay, Due), Unplayable> {
-        let (run, round) = Run::begin(mission, difficulty, scene.world)?;
+    pub fn begin(mission: Arc<Drawn>, scene: &Scene) -> Result<(InPlay, Due), NoStage> {
+        let (run, round) = Run::begin(mission, scene.world)?;
         let mut play = InPlay {
             run,
             watch: Watch::default(),

@@ -39,10 +39,14 @@ pub(crate) fn relations(cast: &Cast, sides: &[Side]) -> Relations {
     Relations::with_peace_between(at_peace.map(|pair| pair.map(|(_, &side)| side)))
 }
 
-/// What this man does while nothing is wrong: he walks with his patrol, or holds his post at his group's site, which may be a round.
-/// Whoever has neither stands where he came in. `places`: of the mission's people in the match.
-pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize, came_in_at: &Name) -> bots::Duty {
+/// What this man does while nothing is wrong: he goes to the point to which the story has sent him and stands there, walks with his
+/// patrol, or holds his post at his group's site, which may be a round. Whoever has none of these stands where he came in. `places`: of
+/// the mission's people in the match.
+pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize, sent_to: Option<&Name>, came_in_at: &Name) -> bots::Duty {
     let map = &mission.map;
+    if let Some(point) = sent_to {
+        return bots::Duty::Post(bots::Post { at: at(map, point), looks: Vec::new() });
+    }
     if let Some(Walker { patrol, behind }) = on_patrol(mission)[man] {
         let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
         let behind = behind.map(|first| bots::Behind { first: places[first], gap });
@@ -151,7 +155,7 @@ mod tests {
         let men = mission.cast.men();
         let first = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
         let at = |point: &str| at(&mission.map, &name(point));
-        let posts = [0, 1, 2, 3].map(|man| duty(&mission, &[], first + man, &name("tree_1")));
+        let posts = [0, 1, 2, 3].map(|man| duty(&mission, &[], first + man, None, &name("tree_1")));
         let of = |point, looks: &[&str]| {
             bots::Duty::Post(bots::Post { at: at(point), looks: looks.iter().map(|look| at(look)).collect() })
         };
@@ -165,11 +169,11 @@ mod tests {
         let men = mission.cast.men();
         let places: Vec<usize> = (2..2 + men.len()).collect();
         let first = men.iter().position(|man| man.group.as_str() == "villagers").expect("villagers");
-        let round = |man: usize| match duty(&mission, &places, man, &name("log")) {
+        let round = |man: usize| match duty(&mission, &places, man, None, &name("log")) {
             bots::Duty::Round(round) => round,
             bots::Duty::Post(post) => panic!("the man {man} stands at {post:?}"),
         };
-        assert!(matches!(duty(&mission, &places, first, &name("log")), bots::Duty::Post(_)), "the baker");
+        assert!(matches!(duty(&mission, &places, first, None, &name("log")), bots::Duty::Post(_)), "the baker");
         let [before, after] = [first + 1, first + 2].map(round);
         let gap = Span { low: 3.0, high: 6.0 };
         assert_eq!((before.behind, after.behind), (None, Some(bots::Behind { first: places[first + 1], gap })));
@@ -189,7 +193,7 @@ mod tests {
         let mut mission = with_a_herd(1);
         mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts[0].place = PostPlace::Route(name("loop"));
         let man = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
-        let bots::Duty::Round(round) = duty(&mission, &[], man, &name("log")) else {
+        let bots::Duty::Round(round) = duty(&mission, &[], man, None, &name("log")) else {
             panic!("he stands");
         };
         let stops = |leg: &bots::Leg| match leg {
@@ -198,6 +202,16 @@ mod tests {
         };
         assert_eq!(round.way.iter().map(stops).collect::<Vec<_>>(), [vec![1], vec![2, 1], vec![1]]);
         assert_eq!((round.order, round.behind), (Round::EitherWay, None));
+    }
+
+    /// The lodge has a post for him, and the story has sent him to the tree.
+    #[test]
+    fn a_man_whom_the_story_sends_somewhere_stands_there_and_not_at_his_post() {
+        let mission = with_a_herd(1);
+        let herdsman = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+        let sent_to = Some(name("tree_1"));
+        let duty = duty(&mission, &[], herdsman, sent_to.as_ref(), &name("log"));
+        assert_eq!(duty, bots::Duty::Post(bots::Post { at: at(&mission.map, &name("tree_1")), looks: Vec::new() }));
     }
 
     #[test]

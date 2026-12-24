@@ -1,0 +1,138 @@
+use super::*;
+use crate::Seconds;
+use crate::story::{Deed, Step};
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+/// The kept mission. Its people are the players' own side, two of them without a name of their own, and it offers the
+/// level `normal`.
+fn kept() -> Mission {
+    Mission::load(include_str!(
+        "../../../mission-content/src/compile/first.json"
+    ))
+    .unwrap()
+}
+
+/// So many men are in the group in a match with so many `players`, of a line with this count and so many more for each
+/// player. The level has this `factor`, and the group is of a side that `stands` so to the players; allied: their own.
+fn men(line: (i64, Option<f64>), factor: f64, players: u8, stands: Relation) -> usize {
+    let mut mission = kept();
+    let level = name("normal");
+    mission.shared.difficulties.get_mut(&level).unwrap().count = factor;
+    mission.cast.relations[0].relation = stands;
+    let group = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let is_own = stands == Relation::Allied;
+    group.side = name(if is_own { "locals" } else { "millers" });
+    group
+        .people
+        .retain(|people| matches!(people, People::Unnamed { .. }));
+    let [
+        People::Unnamed {
+            count, per_player, ..
+        },
+    ] = &mut group.people[..]
+    else {
+        panic!("one line of the kept mission has people without a name");
+    };
+    (*count, *per_player) = line;
+    let mission = mission.for_match(&level, players).unwrap();
+    let men = mission.cast.men();
+    let villagers = men.iter().filter(|man| man.group.as_str() == "villagers");
+    villagers.count()
+}
+
+#[test]
+fn a_line_has_more_men_for_more_players_and_then_the_levels_factor() {
+    for (line, factor, players, count) in [
+        ((4, None), 1.0, 3, 4),
+        ((4, Some(1.0)), 1.0, 1, 4),
+        ((4, Some(1.0)), 1.0, 3, 6),
+        ((2, Some(0.5)), 1.0, 2, 3),
+        ((2, Some(0.5)), 1.0, 3, 3),
+        ((6, None), 1.2, 1, 7),
+        ((2, None), 0.8, 1, 2),
+        // Rounded both times: 2.5 to 3, and 4.5 to 5.
+        ((2, Some(0.5)), 1.5, 2, 5),
+        // On paper 103.5.
+        ((90, None), 1.15, 1, 104),
+        ((1, None), 0.3, 1, 1),
+    ] {
+        assert_eq!(
+            men(line, factor, players, Relation::Hostile),
+            count,
+            "{line:?} times {factor} for {players}"
+        );
+    }
+}
+
+#[test]
+fn the_levels_factor_is_for_those_who_are_hostile_at_the_start() {
+    for (stands, count) in [
+        (Relation::Hostile, 12),
+        (Relation::Neutral, 6),
+        (Relation::Allied, 6),
+    ] {
+        assert_eq!(men((4, Some(1.0)), 2.0, 3, stands), count, "{stands:?}");
+    }
+}
+
+#[test]
+fn a_match_has_a_level_that_the_mission_offers() {
+    let hard = name("hard");
+    assert_eq!(kept().for_match(&hard, 1), Err(NotOffered(hard)));
+    let mission = kept().for_match(&name("normal"), 1).unwrap();
+    assert_eq!(*mission.draw(&mut |_| 0).level(), name("normal"));
+}
+
+/// The kept mission, which has the group `raiders` of two shares of one kind and one of another, and a wave of them in a
+/// stage (four, one more for each further player). A second wave of one is added to a talk.
+fn with_waves() -> Mission {
+    let mut mission = kept();
+    let wave = Step::Deed(Deed::Wave {
+        wave: 9,
+        group: name("raiders"),
+        from: vec![name("bridge")],
+        after: None,
+        entry_wait: Seconds(20.0),
+        order: None,
+        count: 1,
+        per_player: None,
+    });
+    let talk = mission.talks.values_mut().next().unwrap();
+    talk.leave.steps.push(wave);
+    mission.number_waves();
+    mission
+}
+
+#[test]
+fn a_waves_people_are_in_the_cast_of_a_match_by_the_shares_of_its_mix() {
+    let men = |players| {
+        let mission = with_waves().for_match(&name("normal"), players).unwrap();
+        let men = mission.cast.men();
+        let raiders = men.iter().filter(|man| man.group.as_str() == "raiders");
+        let raiders =
+            raiders.map(|man| (man.wave.unwrap(), man.person.profile.as_str().to_owned()));
+        raiders.collect::<Vec<_>>()
+    };
+    let of = |wave, profile: &str, count| vec![(wave, profile.to_owned()); count];
+    // Four in shares of 2 to 1 are 2.67 and 1.33: the one man left over goes to the kind that was cut the most.
+    assert_eq!(
+        men(1),
+        [of(0, "raider", 3), of(0, "scout", 1), of(1, "raider", 1)].concat()
+    );
+    // Five are 3.33 and 1.67; the stage's wave is numbered before the talk's.
+    assert_eq!(
+        men(2),
+        [of(0, "raider", 3), of(0, "scout", 2), of(1, "raider", 1)].concat()
+    );
+}
+
+#[test]
+#[should_panic(expected = "which is no group of the cast")]
+fn a_wave_of_nobody_is_not_lost_in_silence() {
+    let mut mission = with_waves();
+    mission.cast.groups.remove(&name("raiders"));
+    let _ = mission.for_match(&name("normal"), 1);
+}

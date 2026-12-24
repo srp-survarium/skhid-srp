@@ -115,6 +115,11 @@ words! {
         Arms = "arms", Whole = "whole",
     }
 
+    /// A part of the body on which a man wears nothing.
+    BarePart in "bare-part" {
+        Helmet = "helmet", Back = "back", Gloves = "gloves",
+    }
+
     /// A kind of short line.
     Bark in "bark" {
         Chat = "chat", Suspicious = "suspicious", SawYou = "saw-you", LostSight = "lost-sight",
@@ -125,6 +130,12 @@ words! {
         GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
         StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
         StillHere = "still-here",
+    }
+
+    /// Which of the lines that say what an enemy does the players read.
+    Caption in "caption-kind" {
+        Alarm = "alarm", Grenade = "grenade", Noticed = "noticed", Searching = "searching",
+        Calmed = "calmed", Reloading = "reloading", Nothing = "none",
     }
 
     /// What a man does at his post.

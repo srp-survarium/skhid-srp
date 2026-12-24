@@ -4,12 +4,13 @@
 //!
 //! A look names clothes by the game's own names. They are looked up once, when the server starts.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
 use mission::cast::Man;
-use mission::shared::Look;
-use mission::words::{Armour, Role};
+use mission::shared::{Gear, Look};
+use mission::words::{Armour, Role, Word};
 use mission::{Humans, Mission, Name};
 use mission_rule::Side;
 use survarium::v026g::clothes::{Clothes, OwnPiece, Vest};
@@ -27,26 +28,31 @@ struct Person {
     outfit: Outfit,
 }
 
-/// Who a room's match of a mission is made with.
+/// Who the matches of a mission are made with: it has other people with two players than with one.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Roster {
+pub struct Rosters {
     humans: Humans,
-    /// In the order of the match's bodies.
-    people: Arc<[Person]>,
+    by_players: BTreeMap<u8, Roster>,
 }
 
-impl Roster {
-    pub fn of(mission: &Mission) -> Result<Roster, NotInGame> {
-        let men = mission.cast.men().into_iter();
-        let people = men.map(|man| Person::of(mission, man));
-        Ok(Roster {
-            humans: mission.head.humans,
-            people: people.collect::<Result<_, _>>()?,
+/// Who a room's match of a mission is made with, in the order of the match's bodies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Roster(Arc<[Person]>);
+
+impl Rosters {
+    pub fn of(mission: &Mission) -> Result<Rosters, NotInGame> {
+        let humans = mission.head.humans;
+        let players = (humans.least..=humans.most).filter_map(|players| u8::try_from(players).ok());
+        let matches = players.filter_map(|players| Some((players, mission.for_players(players)?)));
+        let by_players = matches.map(|(players, mission)| Ok((players, Roster::of(&mission)?)));
+        Ok(Rosters {
+            humans,
+            by_players: by_players.collect::<Result<_, _>>()?,
         })
     }
 
-    /// Whether so many players may play it; if not, what their room is told.
-    pub(super) fn takes(&self, ready: u32) -> Result<(), RoomCode> {
+    /// The roster of a match of so many players; if they may not play it, what their room is told.
+    pub(super) fn with(&self, ready: u32) -> Result<&Roster, RoomCode> {
         let Humans { least, most } = self.humans;
         let told = |players: i64| u32::try_from(players).unwrap_or(u32::MAX);
         if i64::from(ready) < least {
@@ -60,20 +66,30 @@ impl Roster {
                 most: told(most),
             })
         } else {
-            Ok(())
+            let players = u8::try_from(ready).ok();
+            let roster = players.and_then(|players| self.by_players.get(&players));
+            roster.ok_or(RoomCode::NotMade)
         }
+    }
+}
+
+impl Roster {
+    fn of(mission: &Mission) -> Result<Roster, NotInGame> {
+        let men = mission.cast.men().into_iter();
+        let people = men.map(|man| Person::of(mission, man));
+        Ok(Roster(people.collect::<Result<_, _>>()?))
     }
 
     /// How many of its people are with the players, and how many are of all the other sides together.
     pub(super) fn beside_and_against(&self) -> [usize; 2] {
-        let people = self.people.iter();
+        let people = self.0.iter();
         let beside = people.filter(|person| person.side == Side::PLAYERS).count();
-        [beside, self.people.len() - beside]
+        [beside, self.0.len() - beside]
     }
 
     /// Each of its people's profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier, rushers: RusherKits) -> Vec<MatchProfile> {
-        let people = self.people.iter();
+        let people = self.0.iter();
         let profiles = people
             .map(|Person { name, side, outfit }| outfit.profile(name, side.team(), tier, rushers));
         profiles.collect()
@@ -87,7 +103,7 @@ impl Person {
             mission: mission.head.name.clone(),
             look: man.person.look.clone(),
             kind,
-            name: name.to_owned(),
+            name,
         })?;
         let shown = &mission.shared.shown_names[&man.person.shown_name].shown;
         Ok(Person {
@@ -99,19 +115,26 @@ impl Person {
     }
 }
 
-/// The outfit of a look, or what it names that the game does not have.
-fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing, &'a str)> {
+/// The outfit of a look, or what it asks for that no man can be dressed in.
+fn outfit(mission: &Mission, look: &Look) -> Result<Outfit, (Clothing, String)> {
     let faction = match &mission.shared.factions[&look.faction].dress {
         Some(word) => {
             let faction = Dictionary::shared().faction_named(word);
-            Some(faction.ok_or((Clothing::Dress, word.as_str()))?)
+            Some(faction.ok_or_else(|| (Clothing::Dress, word.clone()))?)
         }
         None => None,
     };
     let own = look.wears.iter().map(|name| {
         let piece = OwnPiece::named(name);
-        piece.ok_or((Clothing::Piece, name.as_str()))
+        piece.ok_or_else(|| (Clothing::Piece, name.clone()))
     });
+    let tiers_up = match look.gear {
+        Gear::OfPlayers { tiers_up } => tiers_up,
+        Gear::OfLevel(level) => return Err((Clothing::Level, level.to_string())),
+    };
+    if let Some(part) = look.without.first() {
+        return Err((Clothing::Bare, part.written().to_owned()));
+    }
     Ok(Outfit {
         role: match look.role {
             Role::Rusher => BotRole::Rusher,
@@ -119,7 +142,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             Role::Camper => BotRole::Camper,
             Role::Flanker => BotRole::Flanker,
         },
-        tiers_up: look.tier_up,
+        tiers_up,
         clothes: Clothes {
             faction,
             vest: look.armour.map(|armour| match armour {
@@ -130,11 +153,11 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             mask: look.mask,
             own: own.collect::<Result<_, _>>()?,
         },
-        grenades: look.grenades.map(|count| count > 0),
+        grenades: look.grenades,
     })
 }
 
-/// A look asks for clothes that the game does not have.
+/// A look asks for clothes that no man can be dressed in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotInGame {
     mission: Name,
@@ -147,6 +170,10 @@ pub struct NotInGame {
 enum Clothing {
     Dress,
     Piece,
+    /// An outfit of one level whatever the players' is, and a part of the body that stays bare: the game's outfits
+    /// have no such form yet.
+    Level,
+    Bare,
 }
 
 impl std::error::Error for NotInGame {}
@@ -159,13 +186,15 @@ impl fmt::Display for NotInGame {
             kind,
             name,
         } = self;
-        let kind = match kind {
-            Clothing::Dress => "the dress",
-            Clothing::Piece => "the piece of clothing",
+        let (kind, why) = match kind {
+            Clothing::Dress => ("the dress", "the game does not have"),
+            Clothing::Piece => ("the piece of clothing", "the game does not have"),
+            Clothing::Level => ("the outfit of level", "no man can be dressed in yet"),
+            Clothing::Bare => ("a bare part", "no man can be dressed in yet"),
         };
         write!(
             f,
-            "the mission '{mission}': its look '{look}' asks for {kind} '{name}', which the game does not have"
+            "the mission '{mission}': its look '{look}' asks for {kind} '{name}', which {why}"
         )
     }
 }
@@ -177,6 +206,7 @@ pub(super) mod tests {
     use mission::Text;
     use mission::cast::{Character, Group, People, Person as Role};
     use mission::shared::{Faction, ShownName};
+    use mission::words::BarePart;
 
     use super::*;
 
@@ -185,10 +215,14 @@ pub(super) mod tests {
     }
 
     /// For one to three players: a friend of theirs, a camp of two guards and their lookout, and a guard
-    /// of each of two more sides, in place of the kept mission's people.
+    /// of each of two more sides, in place of the kept mission's people. It has no story: that one is of the others, and the
+    /// lobby asks nothing of it.
     pub(crate) fn a_mission() -> Mission {
         let mut mission = mission_content::kept_mission();
         mission.head.humans = Humans { least: 1, most: 3 };
+        mission.head.stages.clear();
+        mission.stages.clear();
+        mission.talks.clear();
         let shared = &mut mission.shared;
         let faction = |dress: &str| Faction {
             emblem: None,
@@ -214,10 +248,11 @@ pub(super) mod tests {
         let look = |faction: &str, role, mask| Look {
             faction: name(faction),
             role,
-            tier_up: 0,
+            gear: Gear::OfPlayers { tiers_up: 0 },
             armour: None,
             mask,
             wears: Vec::new(),
+            without: BTreeSet::new(),
             grenades: None,
         };
         shared.looks = [
@@ -249,10 +284,12 @@ pub(super) mod tests {
         let group = |side: &str, people| Group {
             side: name(side),
             people,
+            mix: Vec::new(),
             life: None,
         };
         let guards = |count| People::Unnamed {
             count,
+            per_player: None,
             person: person("guard"),
         };
         mission.cast.sides = ["locals", "millers", "herders", "weavers"].map(name).into();
@@ -273,7 +310,7 @@ pub(super) mod tests {
     fn refused(change: impl FnOnce(&mut Mission)) -> String {
         let mut mission = a_mission();
         change(&mut mission);
-        Roster::of(&mission)
+        Rosters::of(&mission)
             .expect_err("a look the game cannot dress")
             .to_string()
     }
@@ -330,5 +367,18 @@ pub(super) mod tests {
         assert_eq!(lookout_wears("ren_helmet_6"), [].into());
         // The pack of their dress marks nobody: the guard has it too.
         assert_eq!(lookout_wears("bm_back_1"), [name("guard")].into());
+    }
+
+    #[test]
+    fn what_no_man_can_be_dressed_in_yet_is_refused_too() {
+        let change = |change: fn(&mut Look)| {
+            refused(|mission| change(mission.shared.looks.get_mut(&name("wren")).unwrap()))
+        };
+        let start = "the mission 'first': its look 'wren' asks for";
+        let end = "which no man can be dressed in yet";
+        let of_level = change(|look| look.gear = Gear::OfLevel(3));
+        assert_eq!(of_level, format!("{start} the outfit of level '3', {end}"));
+        let bare = change(|look| look.without = [BarePart::Back].into());
+        assert_eq!(bare, format!("{start} a bare part 'back', {end}"));
     }
 }

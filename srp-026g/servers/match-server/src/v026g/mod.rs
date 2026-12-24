@@ -182,6 +182,7 @@ pub mod replay;
 mod research_cap;
 mod reward_caps;
 mod server;
+mod shown;
 pub mod sur;
 pub mod sur_convert;
 /// Voice chat: the team push-to-talk relay beside the match server

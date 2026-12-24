@@ -123,9 +123,11 @@ fn of_profiles(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
     let groups = sources.groups();
     for (file, group) in groups.filter(|(_, group)| !sources.is_players_side(&group.one("side"))) {
-        for line in group.block().in_order(&["character", "characters"]) {
+        for line in group.block().in_order(&["character", "characters", "mix"]) {
             let profile: Name = line.one("profile");
-            faults.extend(settings[&profile].iter().map(|setting| {
+            // A profile that is refused by itself is not here, and it has been told.
+            let own = settings.get(&profile).into_iter().flatten();
+            faults.extend(own.map(|setting| {
                 let slip = TreatSlip::ProfileOfAFriend {
                     profile: profile.clone(),
                     setting: *setting,

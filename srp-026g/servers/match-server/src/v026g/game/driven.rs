@@ -74,7 +74,8 @@ use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact,
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::missions;
-use crate::v026g::range_targets::{self, RangeTargets, Shown};
+use crate::v026g::range_targets::RangeTargets;
+use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
@@ -963,7 +964,7 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
             None => Shown::Unseen,
             Some(motion) if !motion.alive => Shown::Dead,
             Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
-                Shown::Alive(range_targets::Body {
+                Shown::Alive(Body {
                     feet: body.feet(),
                     yaw: motion.rotation_y,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),

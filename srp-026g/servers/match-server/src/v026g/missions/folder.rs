@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
-use mission::{Mission, Name, Unloadable};
+use mission::{Humans, Mission, Name, Unloadable};
 use mission_rule::Tables;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
@@ -48,17 +48,23 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
-    /// It has more people than a match has bodies beside the most players it takes.
-    Crowded {
-        mission: Name,
-        people: usize,
-        bodies: usize,
-    },
+    /// It has more people than a match has bodies beside its players.
+    Crowded { mission: Name, seats: Seats },
     /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
         missions: [Name; 2],
     },
+}
+
+/// The people of a match that has too few bodies for them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seats {
+    level: Name,
+    players: u8,
+    people: usize,
+    /// So many of the people come in waves.
+    in_waves: usize,
 }
 
 impl Missions {
@@ -147,14 +153,10 @@ impl Missions {
 impl OnMap {
     fn of(mission: Mission) -> Result<OnMap, Refused> {
         let name = || mission.head.name.clone();
-        let people = mission.cast.men().len();
-        let players = usize::try_from(mission.head.humans.most).unwrap_or(MAX_PLAYERS);
-        let bodies = MAX_PLAYERS.saturating_sub(players);
-        if people > bodies {
+        if let Some(seats) = too_few_seats(&mission) {
             return Err(Refused::Crowded {
                 mission: name(),
-                people,
-                bodies,
+                seats,
             });
         }
         let tables = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
@@ -165,6 +167,33 @@ impl OnMap {
             tables: Arc::new(tables),
             mission: Arc::new(mission),
         })
+    }
+}
+
+/// The first match that the mission offers, by its levels and the number of its players, whose people are more than its
+/// bodies.
+fn too_few_seats(mission: &Mission) -> Option<Seats> {
+    let Humans { least, most } = mission.head.humans;
+    let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
+    let levels = mission.head.difficulties.iter();
+    let mut matches = levels.flat_map(|level| players.clone().map(move |players| (level, players)));
+    matches.find_map(|(level, players)| {
+        let of_match = mission.clone().for_match(level, players);
+        let of_match = of_match.expect("a level that the mission offers");
+        let men = of_match.cast.men();
+        let seats = Seats {
+            level: level.clone(),
+            players,
+            people: men.len(),
+            in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
+        };
+        (seats.people > seats.bodies()).then_some(seats)
+    })
+}
+
+impl Seats {
+    fn bodies(&self) -> usize {
+        MAX_PLAYERS.saturating_sub(self.players.into())
     }
 }
 
@@ -182,13 +211,14 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
-            Refused::Crowded {
-                mission,
-                people,
-                bodies,
-            } => write!(
+            Refused::Crowded { mission, seats } => write!(
                 f,
-                "the mission '{mission}' has {people} people, and a match with the most players it takes has {bodies} bodies for them"
+                "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
+                seats.people,
+                seats.players,
+                seats.level,
+                seats.in_waves,
+                seats.bodies()
             ),
             Refused::OneMap {
                 map,
@@ -261,7 +291,7 @@ mod tests {
         assert!(two.contains("'yard'") && two.contains("'barn'"), "{two}");
     }
 
-    /// The kept mission has four people, two of them without a name, and is for one player.
+    /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.
     #[test]
     fn a_mission_with_a_man_too_many_is_refused_with_both_numbers() {
         let [here, _] = two_maps();
@@ -275,11 +305,13 @@ mod tests {
             }
             mission
         };
-        assert!(Missions::on(vec![with_unnamed(17)], two_maps().into_iter()).is_ok());
-        let crowd = refused(vec![with_unnamed(18)]);
+        assert!(Missions::on(vec![with_unnamed(13)], two_maps().into_iter()).is_ok());
+        let crowded = refused(vec![with_unnamed(14)]);
         assert!(
-            crowd.contains("'yard' has 20 people") && crowd.contains("has 19 bodies"),
-            "{crowd}"
+            crowded.contains("'yard' has 20 people with 1 players")
+                && crowded.contains("4 of them in its waves")
+                && crowded.contains("has 19 bodies"),
+            "{crowded}"
         );
     }
 

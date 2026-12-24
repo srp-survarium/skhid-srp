@@ -5,10 +5,11 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
-use mission::{Cast, Name};
+use mission::cast::{Character, Group, Mix, Patrol, People, Person, Routine, Standing, Start};
+use mission::{Cast, DeadEnd, Name};
 
 use crate::definitions::Definitions;
+use crate::names::IfDead;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
@@ -57,15 +58,28 @@ fn relations(reader: &mut Reader, lines: Lines) -> Vec<Standing> {
 
 fn group(reader: &mut Reader, line: Given) -> Group {
     let block = line.block();
-    reader.not_yet_values(line, &["template"]);
-    reader.not_yet_lines(block, &["mix", "missing"]);
+    // A template is a group with a mix, so the word says nothing more; the rules hold the two together.
+    line.flag("template");
+    reader.not_yet_lines(block, &["missing"]);
     let people = block.in_order(&["character", "characters"]);
     Group {
         side: line.one("side"),
         people: people.map(|line| people_of(reader, line)).collect(),
+        mix: block.all("mix").map(mix).collect(),
         life: block
             .at_most_once("life")
             .and_then(|line| life(reader, line)),
+    }
+}
+
+fn mix(line: Given) -> Mix {
+    Mix {
+        person: Person {
+            shown_name: line.one("name"),
+            look: line.one("look"),
+            profile: line.one("profile"),
+        },
+        share: line.one("share"),
     }
 }
 
@@ -76,9 +90,9 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
         profile: line.one("profile"),
     };
     if line.word() == "characters" {
-        reader.not_yet_values(line, &["per-player"]);
         return People::Unnamed {
             count: line.one("n"),
+            per_player: line.at_most_one("per-player"),
             person,
         };
     }
@@ -95,8 +109,20 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
             at: line.one("at"),
             has_body: line.at_most_one("body").unwrap_or(true),
         }),
-        needed: needed.map(|line| reader.one(line, "if-dead")),
+        needed: needed.map(|line| dead_end(reader, line)),
     })
+}
+
+fn dead_end(reader: &Reader, line: Given) -> DeadEnd {
+    let why = || {
+        let why = line.at_most_one("why");
+        why.unwrap_or_else(|| panic!("a checked death that can lose the mission says why"))
+    };
+    match reader.one(line, "if-dead") {
+        IfDead::Restart => DeadEnd::Restart(why()),
+        IfDead::Fail => DeadEnd::Fail(why()),
+        IfDead::Stage(stage) => DeadEnd::Stage(stage),
+    }
 }
 
 fn life(reader: &mut Reader, line: Given) -> Option<Routine> {

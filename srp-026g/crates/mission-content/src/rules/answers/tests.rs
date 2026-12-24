@@ -44,9 +44,14 @@ fn an_answer_that_is_voted_on_leaves_room_for_the_votes() {
 
 /// What is told of a talk with these lines, its way out besides. They begin in line 3.
 fn talk(lines: &str) -> Vec<String> {
+    talk_in("", lines)
+}
+
+/// The same with these lines in the mission's head.
+fn talk_in(head: &str, lines: &str) -> Vec<String> {
     let talk = format!("format 1\ntalk ferry with=porter {{\n{lines}leave \"Farewell.\"\n}}\n");
     let rules = "on entered {\ntalk ferry\n}";
-    broken_with("", rules, &[("first/talks/ferry.kdl", &talk)])
+    broken_with(head, rules, &[("first/talks/ferry.kdl", &talk)])
 }
 
 #[test]
@@ -79,15 +84,30 @@ fn a_closed_answer_stands_in_one_row_with_its_reason() {
     assert_eq!(topic(&format!("{thirty}x")), [told]);
 }
 
+/// What is told of a brief with these rows in a mission with these lines in its head. They begin in line 5.
+fn brief(head: &str, rows: &str) -> Vec<String> {
+    let job = format!(
+        "job work \"And now?\" {{\nbrief {{\n{rows}}}\nstart \"Go.\" {{\n}}\nback \"Wait.\"\n}}\n"
+    );
+    talk_in(head, &job)
+}
+
 #[test]
-fn a_brief_has_four_rows() {
-    let job = |rows: usize| {
-        let rows = "row \"{n:watch} men\"\n".repeat(rows);
-        talk(&format!(
-            "job work \"And now?\" {{\nbrief {{\n{rows}}}\nstart \"Go.\" {{\n}}\nback \"Wait.\"\n}}\n"
-        ))
-    };
-    assert_eq!(job(4), [""; 0]);
-    let told = "first/talks/ferry.kdl:4: a brief has 4 rows at the most, and this one has 5";
-    assert_eq!(job(5), [told]);
+fn a_word_stands_once_in_a_brief() {
+    let rows = "row where \"the bridge\"\nrow who \"{n:watch} men\"\nrow time\nrow pay\n";
+    let pays = "    pay bonus=500\n";
+    assert_eq!(brief(pays, rows), [""; 0]);
+    let more = format!("{rows}row who \"a dog\"\nrow time \"all day\"\n");
+    let told = [(9, 6), (10, 7)].map(|(line, first)| {
+        format!("first/talks/ferry.kdl:{line}: the brief has a row with this word already (line {first})")
+    });
+    assert_eq!(brief(pays, &more), told);
+}
+
+#[test]
+fn a_mission_that_pays_nothing_has_no_row_about_it() {
+    let told = "first/talks/ferry.kdl:5: the mission pays nothing more than its match: its file has no 'pay'";
+    assert_eq!(brief("", "row pay\n"), [told]);
+    assert_eq!(brief("", "row pay \"a good deal\"\n"), [told]);
+    assert_eq!(brief("", "row time\n"), [""; 0]);
 }
