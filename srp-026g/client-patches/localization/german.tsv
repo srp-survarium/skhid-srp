@@ -4448,6 +4448,7 @@ st_srp_hud_freeze_thawing	Teammitglied wird aufgetaut…
 st_srp_hud_freeze_win	Sieg
 st_srp_hud_friend_not_sent	Freundschaftsanfrage nicht gesendet
 st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
+st_srp_hud_language	de
 st_srp_hud_mute_hide	Chat ausblenden
 st_srp_hud_mute_mask	Chat als <muted> zeigen
 st_srp_hud_mute_not_sent	Nicht gesendet

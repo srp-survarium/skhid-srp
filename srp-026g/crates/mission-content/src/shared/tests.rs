@@ -6,7 +6,7 @@ use mission::shared::{
 use mission::words::{
     Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
 };
-use mission::{Metres, Name, Seconds, Shared, Span};
+use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -46,8 +46,12 @@ profile nobody {
 ";
 pub(crate) const DIFFICULTIES: &str = "format 1
 difficulty normal {
-    enemies skill=mid notice=1.0 count=1.5
+    enemies skill=mid notice=1.0 count=1.0
     humans respawn=10
+}
+difficulty hard {
+    enemies skill=high notice=0.8 count=1.5
+    humans respawn=20
 }
 ";
 pub(crate) const PASTIMES: &str = "format 1
@@ -153,7 +157,7 @@ fn people_are_read_with_what_they_look_like() {
         .into()
     );
     let villager = ShownName {
-        shown: text("Villager"),
+        shown: Text::read("Villager").unwrap(),
         faction: name("loners"),
     };
     assert_eq!(shared.shown_names, [(name("villager"), villager)].into());
@@ -301,10 +305,17 @@ fn a_level_has_its_numbers() {
     let normal = Difficulty {
         skill: Bracket::Mid,
         notice: 1.0,
-        count: 1.5,
+        count: 1.0,
         respawn: Seconds(10.0),
     };
-    assert_eq!(shared().difficulties, [(name("normal"), normal)].into());
+    let hard = Difficulty {
+        skill: Bracket::High,
+        notice: 0.8,
+        count: 1.5,
+        respawn: Seconds(20.0),
+    };
+    let levels = [(name("normal"), normal), (name("hard"), hard)];
+    assert_eq!(shared().difficulties, levels.into());
 }
 
 #[test]
