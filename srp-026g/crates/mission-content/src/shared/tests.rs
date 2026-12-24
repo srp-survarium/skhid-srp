@@ -6,7 +6,7 @@ use mission::shared::{
 use mission::words::{
     Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
 };
-use mission::{Metres, Name, Seconds, Shared, Span};
+use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -157,7 +157,7 @@ fn people_are_read_with_what_they_look_like() {
         .into()
     );
     let villager = ShownName {
-        shown: text("Villager"),
+        shown: Text::read("Villager").unwrap(),
         faction: name("loners"),
     };
     assert_eq!(shared.shown_names, [(name("villager"), villager)].into());

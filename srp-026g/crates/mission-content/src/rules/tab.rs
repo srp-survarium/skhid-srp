@@ -9,15 +9,15 @@ mod tests;
 
 use std::fmt;
 
-use mission::Name;
 use mission::words::ThingKind;
+use mission::{Name, Text};
 
 use super::Breach;
 use super::stages::StageFile;
 use crate::files::{File, FileFault, Sources};
 use crate::game::GameData;
 use crate::read::Given;
-use crate::shown_text::ShownText;
+use crate::shown_text::{checked, forms, letters};
 
 /// The column that all of a page stands in.
 const WIDE: f64 = 392.0;
@@ -76,7 +76,7 @@ struct Letters {
 
 /// One of the tasks below the text of the present one.
 struct Row {
-    name: ShownText,
+    name: Text,
     /// The word at the right.
     side: Option<String>,
     done: bool,
@@ -87,8 +87,8 @@ struct Task {
     id: Name,
     order: i64,
     optional: bool,
-    name: ShownText,
-    texts: Vec<ShownText>,
+    name: Text,
+    texts: Vec<Text>,
 }
 
 pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
@@ -137,10 +137,10 @@ fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
 
 /// The keys and the notes, each in a row of its own.
 fn of_things(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
-    let title = |thing: Given| thing.at_most_one::<ShownText>("title");
+    let title = |thing: Given| thing.at_most_one::<Text>("title");
     let mut slips = Vec::new();
     for (file, key) in things(sources, ThingKind::Key) {
-        let letters = title(key).map_or(0, |title| title.letters());
+        let letters = title(key).map_or(0, |title| letters(&title));
         if letters > KEY {
             slips.push((file, key, TabSlip::KeyName(letters)));
         }
@@ -194,7 +194,7 @@ fn rows(tasks: &[Task], present: &Task, stashes: usize) -> Vec<Row> {
         done: !task.optional,
     });
     let find_stashes = (stashes > 0).then(|| Row {
-        name: ShownText::checked(FIND_STASHES),
+        name: checked(FIND_STASHES),
         side: Some(format!("0 / {stashes}")),
         done: false,
     });
@@ -202,12 +202,7 @@ fn rows(tasks: &[Task], present: &Task, stashes: usize) -> Vec<Row> {
 }
 
 /// The height of a page. An error is a word that is wider than its column.
-fn page(
-    name: &ShownText,
-    text: &ShownText,
-    rows: &[Row],
-    game: &dyn GameData,
-) -> Result<f64, String> {
+fn page(name: &Text, text: &Text, rows: &[Row], game: &dyn GameData) -> Result<f64, String> {
     // Between the parts, and around the line above the rows.
     let mut high = NAME.high(name, WIDE, game)? + 1.0 + TEXT.high(text, WIDE, game)? + 10.0 + 9.0;
     for row in rows.iter().filter(|row| !row.done) {
@@ -220,7 +215,7 @@ fn page(
         let is_last = place + 1 == done.len();
         if !is_last && high + 2.0 * own > HIGH {
             let all_left = Row {
-                name: ShownText::checked(MORE_DONE),
+                name: checked(MORE_DONE),
                 side: None,
                 done: true,
             };
@@ -241,8 +236,9 @@ impl Row {
 
 impl Letters {
     /// The width of the broadest form of a text, each in one line.
-    fn widest(&self, text: &ShownText, game: &dyn GameData) -> f64 {
-        let widths = text.forms().map(|form| self.width(form, game));
+    fn widest(&self, text: &Text, game: &dyn GameData) -> f64 {
+        let widths = forms(text).into_iter();
+        let widths = widths.map(|form| self.width(&form, game));
         widths.fold(0.0, f64::max)
     }
 
@@ -253,8 +249,8 @@ impl Letters {
     }
 
     /// The height of the highest form of a text in a column so `wide`.
-    fn high(&self, text: &ShownText, wide: f64, game: &dyn GameData) -> Result<f64, String> {
-        text.forms().try_fold(0.0, |highest: f64, form| {
+    fn high(&self, text: &Text, wide: f64, game: &dyn GameData) -> Result<f64, String> {
+        forms(text).iter().try_fold(0.0, |highest: f64, form| {
             Ok(highest.max(self.high_of(form, wide, game)?))
         })
     }

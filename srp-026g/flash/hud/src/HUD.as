@@ -50,6 +50,7 @@ package
    import survarium.controls.ForcedView;
    import survarium.controls.HoldCharge;
    import survarium.controls.PerfReadout;
+   import survarium.mission.MissionPanel;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -299,6 +300,9 @@ package
 
       private var _researchCountdowns:ResearchCountdownLayout;
 
+      // What a mission tells the player, over the match screen.
+      public var mission:MissionPanel;
+
       // Voice chat: the teammates talking now (srp_voice_talking).
       public var voiceSpeakers:VoiceSpeakers;
 
@@ -514,6 +518,9 @@ package
          addChild(this.contextInfo);
          player_list = new SrvPlayerList();
          addChild(this.player_list);
+         mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
+            [this.minimap,this.player_list.minimap]);
+         addChild(this.mission);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
          gameInfo = new GameInfo();
@@ -1374,6 +1381,7 @@ package
                this.chat.stopEnterMessage();
             }
          }
+         this.mission.chatOpen = bool;
          // forced (Blackout): the chat shows while typed in (keptWhileTyping)
          this._forcedView.typing = bool;
       }
@@ -1711,6 +1719,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
+         this.mission.tabHeld = bool;
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -1794,6 +1803,12 @@ package
          this.progress_indicator.visible = bool;
       }
       
+      // A line of the match server for the mission's panel (the exe's call).
+      public function mission_line(line:String) : void
+      {
+         this.mission.hear(line);
+      }
+
       public function show_crosshair(bool:Boolean) : void
       {
          if(this.crosshair)
@@ -1902,6 +1917,7 @@ package
          this._pregameText = "";
          this._roomHistory.reset();
          this.followRoomHistory();
+         this.mission.reset();
          // a new match starts with the interface shown (the movie is the last match's; the exe's
          // patch 62 shows the player icons' with it); a forced one stays forced until patch 65
          // tells the movie the new match's state
@@ -3161,6 +3177,7 @@ package
          this._profilePanel.y = int(this.stageHeight - 120);
          this.layout.reflow();
          this.placeTopRow();
+         this.mission.place(this.stageWidth,this.stageHeight);
       }
    }
 }

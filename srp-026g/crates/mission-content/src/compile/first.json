@@ -1,8 +1,8 @@
 {
-  "form": 4,
-  "hash": "cc734379fc594d461bff79e1519a9296c50a9795689f080de25199b29da83076",
+  "form": 5,
+  "hash": "88a648bf8fec0503879bab21d3019a7d059be90f5a7255ea4da636dc21e3137d",
   "mission": {
-    "sources": "9375fdc7a41ac23eaed4d2c0b93a52056a97e71577ed5e994e09c90a65fce124",
+    "sources": "88f701395fa97da685715e730a625acb9bc18aa4f392e71272d00b600dfad893",
     "head": {
       "name": "first",
       "version": 1,
@@ -678,7 +678,17 @@
       "sites": {
         "barn": {
           "center": "room",
-          "posts": [],
+          "posts": [
+            {
+              "name": "stall",
+              "kind": "inside",
+              "priority": 1,
+              "place": "Inside",
+              "look": [],
+              "face": null,
+              "behind": null
+            }
+          ],
           "gatherings": {},
           "reliefs": [],
           "radio": null,
@@ -686,7 +696,7 @@
           "entries": [],
           "when_wary": {
             "keep": [
-              "door"
+              "stall"
             ],
             "man": [],
             "leave": [],
@@ -787,14 +797,11 @@
       }
     },
     "cast": {
-      "sides": {
-        "locals": {
-          "with_players": true
-        },
-        "millers": {
-          "with_players": false
-        }
-      },
+      "sides": [
+        "locals",
+        "millers"
+      ],
+      "players": "locals",
       "relations": [
         {
           "sides": [
@@ -859,7 +866,9 @@
                   "at": "bridge",
                   "has_body": true
                 },
-                "needed": null
+                "needed": {
+                  "Stage": "crossing"
+                }
               }
             }
           ],
@@ -1322,7 +1331,11 @@
         "cleanup": [
           {
             "Deed": {
-              "Hint": "The shop is closed."
+              "Release": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
             }
           }
         ]
