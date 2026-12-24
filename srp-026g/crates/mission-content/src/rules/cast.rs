@@ -28,6 +28,10 @@ pub enum CastSlip {
     MixOfNoTemplate { group: Name },
     /// A wave of a group that has no mix to draw its people from.
     WaveOfNoMix { group: Name },
+    /// A wave whose group is an alias: a match's men are counted before anything is drawn.
+    WaveOfAlias { alias: Name },
+    /// A wave in a talk's line that can be said again, and the men of a wave are in the cast once.
+    WaveSaidAgain,
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -48,6 +52,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     }
     faults.extend(templates(sources));
     faults.extend(waves(sources));
+    faults.extend(waves_said_again(sources));
     let mut first = None;
     for (file, side) in sides.iter().filter(|(_, side)| side.flag("with-players")) {
         let line = side.node.line;
@@ -97,20 +102,47 @@ fn waves(sources: &Sources) -> Vec<FileFault> {
     for file in sources.own_files() {
         let lines = file.checked.lines().deep().into_iter();
         for wave in lines.filter(|line| line.step() == Some(StepKind::Wave)) {
-            faults.extend(without_mix(wave, &mixed, draws).map(|group| {
-                let slip = CastSlip::WaveOfNoMix { group };
-                file.fault(wave.node.line, Breach::Cast(slip))
-            }));
+            let slip = of_the_group(wave, &mixed, draws);
+            faults.extend(slip.map(|slip| file.fault(wave.node.line, Breach::Cast(slip))));
         }
     }
     faults
 }
 
-fn without_mix(wave: Given, mixed: &[Name], draws: Draws) -> Option<Name> {
+/// A wave names a group itself, and one that has a mix.
+fn of_the_group(wave: Given, mixed: &[Name], draws: Draws) -> Option<CastSlip> {
     let Mention(word) = wave.one("g");
-    let mut names = draws.names(&word).into_iter();
-    let none = names.find(|name| !mixed.iter().any(|own| own.as_str() == *name))?;
-    Name::new(none)
+    let name = Name::new(&word)?;
+    if draws.names(&word) != [word.as_str()].into() {
+        return Some(CastSlip::WaveOfAlias { alias: name });
+    }
+    let has_mix = mixed.contains(&name);
+    (!has_mix).then_some(CastSlip::WaveOfNoMix { group: name })
+}
+
+/// A talk says its greeting every time it opens, its parting and what it leaves when cut whenever that comes, and a
+/// question with `repeat` as often as players ask it.
+fn waves_said_again(sources: &Sources) -> Vec<FileFault> {
+    let mut faults = Vec::new();
+    let files = sources.own_files();
+    for file in files.filter(|file| file.checked.block() == "talk-file") {
+        let talks = file
+            .checked
+            .lines()
+            .every()
+            .filter(|line| line.word() == "talk");
+        let parts = talks.flat_map(|talk| talk.block().every());
+        let parts = parts.filter(|line| {
+            matches!(line.word(), "greet" | "leave" | "cleanup")
+                || line.word() == "topic" && line.flag("repeat")
+        });
+        let steps = parts.flat_map(|line| line.block().deep());
+        let waves = steps.filter(|line| line.step() == Some(StepKind::Wave));
+        faults.extend(
+            waves.map(|wave| file.fault(wave.node.line, Breach::Cast(CastSlip::WaveSaidAgain))),
+        );
+    }
+    faults
 }
 
 impl fmt::Display for CastSlip {
@@ -134,6 +166,13 @@ impl fmt::Display for CastSlip {
             CastSlip::MixOfNoTemplate { group } => write!(
                 f,
                 "mix is the people of a template group, and '{group}' is none: it needs template=#true"
+            ),
+            CastSlip::WaveOfAlias { alias } => write!(
+                f,
+                "a wave names its group itself: '{alias}' is an alias, and how many men a match has stands before anything is drawn"
+            ),
+            CastSlip::WaveSaidAgain => f.write_str(
+                "this part of a talk can be said again, and a wave comes once: its men are in the cast once",
             ),
             CastSlip::WaveOfNoMix { group } => write!(
                 f,

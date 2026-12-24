@@ -46,6 +46,15 @@ impl Mission {
             half_up(written * factor).max(1.0) as i64
         };
         let waves = self.waves();
+        // A wave that is lost here would leave a match short of its men, and nothing would say so.
+        for wave in &waves {
+            assert!(
+                self.cast.groups.contains_key(&wave.group),
+                "the wave {} is of '{}', which is no group of the cast",
+                wave.wave,
+                wave.group
+            );
+        }
         for (name, group) in &mut self.cast.groups {
             let factor = if foes.contains(&group.side) {
                 factor
