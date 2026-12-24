@@ -382,6 +382,7 @@ mod tests {
     use super::*;
 
     const NOBODY: [(usize, String); 0] = [];
+    const NO_MAN: [usize; 0] = [];
     /// In milliseconds.
     const SETTLES_AFTER: u32 = 950;
 
@@ -475,7 +476,7 @@ mod tests {
         /// The next world shows him dead.
         fn kill(&mut self, man: usize) {
             self.men[man] = Stands::Dead;
-            assert_eq!(self.hear(1_000), []);
+            assert_eq!(self.hear(1_000), NO_MAN);
         }
 
         /// What told the games to let him in got lost.
@@ -582,7 +583,7 @@ mod tests {
         play.lose(0);
         assert_eq!(play.round(), [at(0, "log")]);
         play.men[0] = Stands::Unread;
-        assert_eq!(play.hear(1_000), []);
+        assert_eq!(play.hear(1_000), NO_MAN);
         assert_eq!(baker(&play), Presence::Alive);
         play.kill(0);
         assert_eq!(baker(&play), Presence::Dead);
@@ -608,7 +609,7 @@ mod tests {
         assert_eq!(play.round(), [at(0, "log")]);
         play.bodies.enters(0, 2_000);
         play.men[0] = Stands::Dead;
-        assert_eq!(play.hear(1_000), []);
+        assert_eq!(play.hear(1_000), NO_MAN);
         assert_eq!(play.bodies.presence(0), Presence::Alive, "his old body");
 
         let mut play = Play::begin();
@@ -616,7 +617,7 @@ mod tests {
         play.round();
         play.bodies.enters(0, 2_000);
         play.men[0] = Stands::Nowhere;
-        assert_eq!(play.hear(SETTLES_AFTER + 999), [], "it may still come");
+        assert_eq!(play.hear(SETTLES_AFTER + 999), NO_MAN, "it may still come");
         assert!(play.bodies.is_anybody_told());
         assert_eq!(play.hear(1), [0]);
         assert!(!play.bodies.is_anybody_told());
