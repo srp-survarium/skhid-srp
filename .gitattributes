@@ -12,3 +12,7 @@ srp-026g/scripts/content-edit/items.tsv whitespace=-blank-at-eol
 srp-026g/scripts/content-edit/ammo.tsv whitespace=-blank-at-eol
 # The re-kit tables grow by a row a finding: when two branches add rows at the same place, both are kept.
 tools/re-kit/**/*.tsv merge=union
+# The kept mission holds a hash of its own content. Joined out of two, line by line or by git's memory of an earlier
+# clash (rerere), it loads nowhere. So git stops with a conflict and leaves the file whole: go on with either side, and
+# let the reader's test write it anew (SRP_WRITE_GOLDEN, in compile/tests.rs).
+srp-026g/crates/mission-content/src/compile/first.json -merge
