@@ -437,30 +437,30 @@ event | built | human       | @human-event        |                        | A p
 # highest); a relation, an option, a difficulty or an answer with its own word, and only with == and !=.
 # A reading is asked at the moment the rule or step runs; to remember an answer, set a fact.
 # ---------------------------------------------------------------------------------------------------------
-reading | built | alive           | one(group/side) | int      | Members alive
-reading | built | killed          | who              | int      | Members dead; for one character 0 or 1
-reading | built | humans          |                  | int      | Players in the match
-reading | built | humans-standing |                  | int      | Players who are neither down nor dead
-reading | built | humans-down     |                  | int      | Players who lie and wait for help
-reading | built | humans-in       | area             | int      | Living players inside an area
+reading | built | alive           | one(group/side) | int[0..] | Members alive
+reading | built | killed          | who              | int[0..] | Members dead; for one character 0 or 1
+reading | built | humans          |                  | int[1..3] | Players in the match
+reading | built | humans-standing |                  | int[0..3] | Players who are neither down nor dead
+reading | built | humans-down     |                  | int[0..3] | Players who lie and wait for help
+reading | built | humans-in       | area             | int[0..3] | Living players inside an area
 reading | built | alert | group | @alert | Now: the higher of the group's alarm and its most aware man. A man inside his two seconds counts as looking: nobody else knows yet. So "alert(g) >= fighting" says that the group is raised
 reading | built | was-alarmed | group | @alarm | The group's alarm alone, the highest it has been in this run: calm, wary or fighting. A man who was sure and was stopped before he told anybody leaves it where it was. A restart takes it back to the checkpoint's copy
 reading | built | health          | character        | percent  | A character's health, as the last world showed it
 reading | built | near            | place place      | metres   | The distance between two things
-reading | built | carried         | thing            | int      | 1 while somebody carries the thing
-reading | built | waiting         | character        | int      | 1 while a player's "Wait here" holds him. He stays until a player tells him to follow, at him or by the call key from afar; he never comes by himself
-reading | built | held-by         | thing who        | int      | Who carries it: 1 while that character, a member of that group, or a player (humans) carries the thing
+reading | built | carried         | thing            | int[0..1] | 1 while somebody carries the thing
+reading | built | waiting         | character        | int[0..1] | 1 while a player's "Wait here" holds him. He stays until a player tells him to follow, at him or by the call key from afar; he never comes by himself
+reading | built | held-by         | thing who        | int[0..1] | Who carries it: 1 while that character, a member of that group, or a player (humans) carries the thing
 reading | built | relation        | side side        | @relation | How the two sides stand to each other now
-reading | built | delivered       | thing            | int      | 1 once it was put down where a carry order named, or at its "deliver" place
-reading | built | found           | thing            | int      | 1 once the stash, the document or the key was found
-reading | built | armed           | trap             | int      | 1 while the traps are laid and none has gone off or been disarmed
-reading | built | open            | door             | int      | 1 while the door is open
-reading | built | done            | objective        | int      | 1 once the task is ticked
-reading | built | asked           | topic            | int      | 1 once the question was asked in its talk
+reading | built | delivered       | thing            | int[0..1] | 1 once it was put down where a carry order named, or at its "deliver" place
+reading | built | found           | thing            | int[0..1] | 1 once the stash, the document or the key was found
+reading | built | armed           | trap             | int[0..1] | 1 while the traps are laid and none has gone off or been disarmed
+reading | built | open            | door             | int[0..1] | 1 while the door is open
+reading | built | done            | objective        | int[0..1] | 1 once the task is ticked
+reading | built | asked           | topic            | int[0..1] | 1 once the question was asked in its talk
 reading | built | answer          | question         | answer   | The answer a question got: one of its answers, or "none" while it has none
-reading | built | radio           | site             | int      | 1 while the site's radio works; 0 once it is cut
+reading | built | radio           | site             | int[0..1] | 1 while the site's radio works; 0 once it is cut
 reading | built | variant         | variant          | option   | Which option was drawn
-reading | built | restarts-used   |                  | int      | Restarts used so far
+reading | built | restarts-used   |                  | int[0..] | Restarts used so far
 reading | built | difficulty      |                  | difficulty | The level of this match
 
 # ---------------------------------------------------------------------------------------------------------
@@ -578,11 +578,11 @@ event | built | damaged   | target   |  | A target has lost a life | moment
 event | built | destroyed | target   |  | A target has lost its last life | lasting
 event | built | mended    | target   |  | A player has given a target a life back | moment
 event | built | thrown    | thing    |  | All the levers that are asked for are held at once | lasting
-reading | built | left      | one(group/side) | int | The living, and those of waves and pressures that are ordered and have not come yet
-reading | built | foes-in   | area            | int | Living people of sides hostile to the players inside an area, with or without a body
-reading | built | failed    | objective       | int | 1 once the task has failed
-reading | built | lives     | target          | int | The lives a target has left
-reading | built | thrown    | thing           | int | 1 once the levers were thrown
+reading | built | left      | one(group/side) | int[0..] | The living, and those of waves and pressures that are ordered and have not come yet
+reading | built | foes-in   | area            | int[0..] | Living people of sides hostile to the players inside an area, with or without a body
+reading | built | failed    | objective       | int[0..1] | 1 once the task has failed
+reading | built | lives     | target          | int[0..] | The lives a target has left
+reading | built | thrown    | thing           | int[0..1] | 1 once the levers were thrown
 enum | built | at-win | done | What "win" does to an optional task that is still open: it is ticked
 enum | built | hurt-by | work ~fire | What takes a target's lives: a man who works at it, or bullets and grenades
 enum | built | paused | stands back zero | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once

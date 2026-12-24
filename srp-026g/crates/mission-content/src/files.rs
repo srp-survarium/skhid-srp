@@ -18,7 +18,7 @@ use crate::fault::What;
 use crate::forms::Format;
 use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
-use crate::names::{GameNames, Names};
+use crate::names::{GameNames, Names, Seen};
 use crate::read::Checked;
 use crate::{Fault, format, head};
 
@@ -42,6 +42,23 @@ pub struct Sources {
 impl Sources {
     pub fn head(&self) -> &Head {
         &self.head
+    }
+
+    /// The mission's own files.
+    pub(crate) fn own_files(&self) -> impl Iterator<Item = &File> {
+        let own = |file: &&File| matches!(file.layer, Layer::Mission(_));
+        self.files.iter().filter(own)
+    }
+
+    pub(crate) fn head_file(&self) -> &File {
+        let is_head = |file: &&File| matches!(file.layer, Layer::Mission(Part::Head(_)));
+        let head = self.files.iter().find(is_head);
+        head.unwrap_or_else(|| panic!("a mission was read without its head"))
+    }
+
+    /// The names as the `file` sees them.
+    pub(crate) fn seen_from<'a>(&'a self, file: &'a File) -> Seen<'a> {
+        Seen::new(&self.names, &file.layer)
     }
 
     pub(crate) fn definitions(&self) -> Definitions<'_> {

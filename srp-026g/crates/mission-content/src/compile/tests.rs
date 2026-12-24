@@ -8,7 +8,16 @@ use crate::{FileFault, cast, compile, map, shared, story, talk, trial};
 fn texts() -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
-    let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+    let stage = "format 1
+stage crossing {
+    on entered {
+        set bell_rung 1
+    }
+    on enter=bridge_end if=\"bell_rung == 1\" {
+        win
+    }
+}
+";
     texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
     let cast = texts.get_mut("first/cast.kdl").unwrap();
     *cast = cast.replace(" pose=sit", "");
@@ -35,6 +44,18 @@ fn a_mission_is_compiled_whole() {
         mission.trials.len(),
     ];
     assert_eq!(counts, [1, 2, 1, 0, 1, 0, 0]);
+}
+
+#[test]
+fn a_mission_that_breaks_a_rule_is_not_compiled() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace(
+        "set bell_rung 1",
+        "set bell_rung 2\n        checkpoint bridge at=meadow_start",
+    );
+    let told = "first/stages/crossing.kdl:4: 'bell_rung' cannot become 2: its range is 0 to 1";
+    assert_eq!(compiled(&texts), Err(vec![told.to_owned()]));
 }
 
 #[test]

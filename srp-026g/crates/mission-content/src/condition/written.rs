@@ -36,6 +36,7 @@ pub(crate) enum Side {
 /// A reading with the names it is asked about, as many as its form in the lists has.
 #[derive(Debug)]
 pub(crate) struct Asked {
+    name: String,
     pub kind: ReadingKind,
     pub form: &'static Reading,
     pub about: Vec<String>,
@@ -78,6 +79,24 @@ impl Written {
         let mut words = Words::of(text);
         let written = words.joined()?;
         words.end(written)
+    }
+
+    /// Its facts, and the words that readings are compared with.
+    pub fn words(&self) -> Vec<&str> {
+        match self {
+            Written::All(parts) | Written::Any(parts) => {
+                parts.iter().flat_map(Written::words).collect()
+            }
+            Written::Not(part) => part.words(),
+            Written::Compared { left, right, .. } => {
+                let sides = [left, right].into_iter();
+                let words = sides.filter_map(|side| match side {
+                    Side::Word(word) => Some(word.as_str()),
+                    Side::Number(_) | Side::Reading(_) => None,
+                });
+                words.collect()
+            }
+        }
     }
 }
 
@@ -245,7 +264,12 @@ impl<'a> Words<'a> {
             return Err(Unread::NoName(word.to_string()));
         }
         let about = about.into_iter().map(str::to_owned).collect();
-        Ok(Asked { kind, form, about })
+        Ok(Asked {
+            name: name.to_owned(),
+            kind,
+            form,
+            about,
+        })
     }
 
     /// Names with commas between them, and the closing bracket.
@@ -263,6 +287,12 @@ impl<'a> Words<'a> {
                 None => return Err(Unread::NotClosed),
             }
         }
+    }
+}
+
+impl fmt::Display for Asked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}({})", self.name, self.about.join(", "))
     }
 }
 

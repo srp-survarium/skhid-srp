@@ -6,6 +6,7 @@ use crate::files::Filing;
 use crate::format::NoFormat;
 use crate::kdl::Slip;
 use crate::names::Naming;
+use crate::rules::Breach;
 use crate::unfit::Unfit;
 
 /// What is wrong in a file, and in which of its lines.
@@ -24,6 +25,7 @@ pub enum What {
     Misuse(Misuse),
     Naming(Naming),
     Mismatch(Mismatch),
+    Breach(Breach),
     Unfit(Unfit),
 }
 
@@ -50,6 +52,7 @@ impl fmt::Display for What {
             What::Misuse(misuse) => misuse.fmt(f),
             What::Naming(naming) => naming.fmt(f),
             What::Mismatch(mismatch) => mismatch.fmt(f),
+            What::Breach(breach) => breach.fmt(f),
             What::Unfit(unfit) => unfit.fmt(f),
         }
     }
@@ -88,6 +91,12 @@ impl From<Mismatch> for What {
 impl From<Misuse> for What {
     fn from(misuse: Misuse) -> What {
         What::Misuse(misuse)
+    }
+}
+
+impl From<Breach> for What {
+    fn from(breach: Breach) -> What {
+        What::Breach(breach)
     }
 }
 

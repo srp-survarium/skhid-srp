@@ -6,7 +6,7 @@ mod tests;
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
-use crate::{cast, map, shared, story, talk, trial};
+use crate::{cast, map, rules, shared, story, talk, trial};
 
 /// The kinds of file whose lines are not compiled yet.
 const NOT_YET: [&str; 6] = [
@@ -18,8 +18,13 @@ const NOT_YET: [&str; 6] = [
     "encounters",
 ];
 
-/// What the language has and nothing plays yet is told, each form where it stands.
+/// A mission that breaks a rule is not compiled. In one that keeps them all, what the language has and nothing
+/// plays yet is told, each form where it stands.
 pub fn compile(sources: &Sources) -> Result<Mission, Vec<FileFault>> {
+    let breaches = rules::faults(sources);
+    if !breaches.is_empty() {
+        return Err(breaches);
+    }
     let mut definitions = sources.definitions();
     let mission = Mission {
         head: sources.head().clone(),

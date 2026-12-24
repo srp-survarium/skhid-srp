@@ -11,7 +11,11 @@
 //! 5. `names`: every name is given once and means one thing; then every name that is asked for is given, and
 //!    the two sides of every comparison in a [`condition`] are of one kind.
 //!
-//! That is a mission's check. [`compile`] makes a [`mission::Mission`] of its files.
+//! [`compile`] goes on from there.
+//!
+//! 6. `rules`: what the lines say together makes sense. No condition is decided before the match, every fact is
+//!    set and asked.
+//! 7. The [`mission::Mission`] that the match server plays.
 
 mod cast;
 mod check;
@@ -29,6 +33,7 @@ mod map;
 mod names;
 mod read;
 mod reader;
+mod rules;
 #[cfg(test)]
 mod sample;
 mod shared;
@@ -43,4 +48,5 @@ pub use fault::{Fault, What};
 pub use files::{FileFault, Filing};
 pub use format::NoFormat;
 pub use names::{GameNames, Naming};
+pub use rules::{Breach, FactMisuse};
 pub use unfit::Unfit;
