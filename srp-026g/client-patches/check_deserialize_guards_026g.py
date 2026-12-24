@@ -318,6 +318,7 @@ def check_guns(ours, align):
         assert ours.grenades == ([("flies", SET, index)] if has else []), (slot, index, ours.grenades)
         for n in range(4):
             ours.spent(n)
+        ours.word(INVENTORY + 0x17C, NO_GRENADE_SLOT)                      # they do not want another
         assert (user.goes_on(ours.whole) == gun_user.IDLE) == has, (slot, index)
         checks += 1
     return checks

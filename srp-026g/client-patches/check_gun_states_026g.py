@@ -111,6 +111,10 @@ class Doing(Life):
     def shoots_its_own(self):
         self.hears_its_own(SHOOT, 0.95)
 
+    def left(self):
+        """A burst of so many shots finds as many rounds."""
+        return (self.capacity,) if self.what == FIRE else super().left()
+
     def something_happens(self):
         """While it does that."""
         rng, program = self.rng, self.program
