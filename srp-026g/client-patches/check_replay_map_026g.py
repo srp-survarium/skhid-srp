@@ -38,6 +38,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
+import windows_026g as windows
 
 THREAD_SLOT = 0x870118                    # GetCurrentThreadId's import
 LIVE_CLIENT, REPLAY_CLIENT, NO_CLIENT = 0x9FFB14, 0x9FF344, None   # network_client's, replay_network_client's
@@ -67,6 +68,7 @@ class Game:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(DATA, DATA_SIZE, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
         emu.hook_add(UC_HOOK_CODE, self.stop)

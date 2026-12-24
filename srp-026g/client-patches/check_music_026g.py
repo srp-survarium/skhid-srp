@@ -64,6 +64,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
                                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EIP)
 
 import patch_026g as base
+import windows_026g as windows
 
 SITES = {  # the site, its span, its handler
     "frame": (0x1EC8EC, 6), "login": (0x21EAC8, 6), "lobby": (0x21D31D, 6), "loading": (0x2204B3, 6),
@@ -106,6 +107,7 @@ class Game:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         for at in (HEAP, STUBS, STACK - 0x100000):
             emu.mem_map(at, 0x100000, UC_PROT_ALL)
         self.ticks = 0

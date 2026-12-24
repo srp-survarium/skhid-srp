@@ -50,6 +50,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
 import patch_026g as base
+import windows_026g as windows
 
 CONSTRUCT, DESTROY, HASH, DESERIALIZE = 0x324510, 0x324910, 0x325150, 0x324D80
 WRITE, REALLOCATE = 0x7AC10, 0x7AB70
@@ -78,6 +79,7 @@ class Run:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         for at, size in ((ITEMS, 0x400000), (DATA, 0x100000), (HEAP, HEAP_ROOM), (STACK, STACK_ROOM),
                          (STOP, 0x1000)):
             emu.mem_map(at, size, UC_PROT_ALL)

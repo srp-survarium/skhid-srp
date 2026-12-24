@@ -35,6 +35,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
+import windows_026g as windows
 
 ON_MATCH_DISCONNECTED = 0x21BE50
 NETWORK_CLIENT_VTABLE = 0x9FFB14              # +3Ch lobby_client 0x219960, +58h close_current_match
@@ -60,6 +61,7 @@ class Client:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(NET, 0x200000, UC_PROT_ALL)
         emu.mem_map(SCRATCH, 0x10000, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)

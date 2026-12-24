@@ -19,6 +19,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
     UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_XMM0)
 import patch_026g as base
+import windows_026g as windows
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('content_edit', ROOT / 'scripts/content-edit/content_edit.py')
@@ -102,6 +103,7 @@ class Game:
             addr = base.IMAGE_BASE + rva
             u.mem_map(addr, (max(vsize, rsize) + 0xfff) & ~0xfff)
             u.mem_write(addr, bytes(built[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(u)
         u.mem_map(HEAP, 0xa00000)
         self.active, self.events, self.output, self.probes = set(), [], bytearray(), {}
         self.effects, self.decals, self.traces, self.bursts = [], [], [], []
