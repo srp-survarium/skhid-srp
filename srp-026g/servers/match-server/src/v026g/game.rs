@@ -4905,6 +4905,12 @@ impl Game {
             .map(|at| at.ms());
         let over = playing
             && match self.game_mode() {
+                // A mission's end is its own rule's verdict, whoever died.
+                RuleMode::TeamDeathmatch if self.formed.kind == MatchKind::Mission => decoded
+                    .rules
+                    .as_ref()
+                    .and_then(|read| read.mission)
+                    .is_some_and(|mission| mission.verdict().is_some()),
                 RuleMode::TeamDeathmatch => decoded
                     .rules
                     .as_ref()
