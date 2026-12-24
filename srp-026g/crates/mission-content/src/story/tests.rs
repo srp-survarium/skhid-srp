@@ -367,6 +367,20 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
 }
 
 #[test]
+fn a_use_of_a_crate_waits_for_whoever_sees_the_ammunition() {
+    let mut texts = texts();
+    let points = texts.get_mut("maps/meadow/points.kdl").unwrap();
+    points.push_str("crate box at=bridge\n");
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let used = "on use=baker hold=2 {";
+    assert_eq!(stage.matches(used).count(), 1);
+    *stage = stage.replace(used, "on use=box {");
+    let told =
+        "first/stages/crossing.kdl:23: 'on use=<crate>' cannot be compiled yet: nothing plays it";
+    assert_eq!(compiled(&texts, super::stages), Err(vec![told.to_owned()]));
+}
+
+#[test]
 fn an_order_is_one_line() {
     for (order, count) in [
         ("", 0),

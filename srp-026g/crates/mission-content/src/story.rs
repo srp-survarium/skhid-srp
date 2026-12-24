@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
-use mission::{Name, Speaker, Text};
+use mission::{Name, Speaker, Spot, Text};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -95,8 +95,14 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }
         EventKind::Use => {
             reader.not_yet_values(line, &["motion", "needs"]);
+            let spot = reader.one(line, "use");
+            if let Spot::Crate(_) = spot {
+                let form = Unfit::NotYet("on use=<crate>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
             Event::Happening(Happening::Use {
-                spot: reader.one(line, "use"),
+                spot,
                 hold: line.at_most_one("hold"),
             })
         }
