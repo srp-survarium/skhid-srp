@@ -20,8 +20,16 @@ import patch_026g as patch
 
 #: our sections of data: an address there is a word of its own
 DATA = {".srpd", ".srpxd"}
-#: in code: what stands before a number an instruction takes: push, mov to a register, mov to memory
+#: in code, but for the constants after each block's: what stands before a number an instruction takes: push, mov to a register, mov to memory
 TAKES = re.compile(rb"(?s).*(?:[\xb8-\xbf\x68]|\xc7[\x00-\x07]|\xc7[\x40-\x47].|\xc7\x05.{4}|\xc7[\x80-\x87].{4})\Z")
+
+
+def constants():
+    """Where in the arena's code blocks their constants are: words of their own too. (world_sections' are distances in the
+    saved world's room and sizes: one may happen to be the number of a function.)"""
+    linked = patch.arena()
+    return [(linked.symbols[start], block.va + block.size) for name, block in linked.blocks.items()
+            if (start := patch.linker.rodata_symbol(name)) in linked.symbols]
 
 
 def main():
@@ -50,7 +58,8 @@ def main():
     inside = lambda va: any(low <= va < high for low, high in listed)
     answered = {h["site"] for h in hooked if h.get("replaces")}
     entries = {f for f in reach.functions if inside(f) and f not in answered}
-    looked = 0
+    looked, own = 0, constants()
+    distances = patch.arena().blocks["world_sections.code"]
     for name, (start, raw, size) in now.sections.items():
         code = built[raw:raw + size]
         if name in was.sections:
@@ -61,10 +70,11 @@ def main():
         looked += len(places)
         for at in places:
             word, = struct.unpack_from("<I", code, at)
-            if word in entries and not inside(start + at) \
-                    and ((start + at) % 4 == 0 if name in DATA else TAKES.match(code[max(at - 6, 0):at])):
+            data = name in DATA or any(low <= start + at < high for low, high in own)
+            if word in entries and not inside(start + at) and not 0 <= start + at - distances.va < distances.size \
+                    and ((start + at) % 4 == 0 if data else TAKES.match(code[max(at - 6, 0):at])):
                 bad.append(f"{start + at:#x} ({name}) names {word:#x}, which is gone")
-            if at and re.match(rb"[\xe8\xe9]", code[at - 1:at]) and (start + at + 4 + word) % 2**32 in entries:
+            if not data and at and re.match(rb"[\xe8\xe9]", code[at - 1:at]) and (start + at + 4 + word) % 2**32 in entries:
                 bad.append(f"{start + at - 1:#x} ({name}) goes to {(start + at + 4 + word) % 2**32:#x}, which is gone")
     for h in hooked:
         onward = [va for _, va in h.get("exits") or ()] + ([] if h.get("replaces") else [h["site"] + len(h["original"])])

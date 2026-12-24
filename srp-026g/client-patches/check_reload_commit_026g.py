@@ -143,6 +143,7 @@ class Machine:
         self.word(EVENTS + CHANNELS_ROOM, ROOM)
         self.word(EVENTS + CHANNELS_LEFT, 0x10000)
         self.word(WEAPON + 0x8, PLAYER)                 # its user
+        self.word(WEAPON + 0x468, WEAPON)               # its recoil knows whose it is
         self.word(WEAPON + 0x538, AMMO)                 # the retained ammunition stack
         self.byte(WEAPON + 0x5E4, capacity)
         self.byte(WEAPON + 0x5E5, loaded)

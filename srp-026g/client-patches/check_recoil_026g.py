@@ -148,6 +148,7 @@ class Run(sights.Run):
         values = RANGES + (8.0, POWER) + GAINS + (60.0 / rpm,)
         self.emu.mem_write(PARAMETERS, struct.pack("<14f", *values))
         self.emu.mem_write(CALC, struct.pack("<III", GUN, seed, 0xFFFFFFFF))
+        self.word(GUN + 8, sights.PLAYER)    # a shooter whose kit changes nothing
         self.word(GUN + 0x5A4, 0xFFFFFFFF)
         self.emu.mem_write(GUN + 0x5E8, bytes([aimed]))
         if crouched:                         # its clip set's posture now, a crouch (kind 1)
