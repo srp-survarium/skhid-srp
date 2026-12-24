@@ -169,9 +169,8 @@ mod tests {
         let mut bodies = Bodies::begin(&kept_mission());
         let mut field = Told::default();
         assert_eq!(come(&mut bodies, 0, &field), [1, 3]);
-        assert_eq!(
-            come(&mut bodies, 1, &field),
-            [],
+        assert!(
+            come(&mut bodies, 1, &field).is_empty(),
             "no game has shown the first"
         );
         field.gone.insert(1, 4.4);
