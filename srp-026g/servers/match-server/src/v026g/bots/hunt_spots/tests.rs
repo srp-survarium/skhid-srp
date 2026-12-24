@@ -19,7 +19,7 @@ fn field(solids: &[mapdata::Triangle]) -> Tactics {
 
 /// A square of walls round `at`, `half_m` from it. They reach a little past each other: where two only touch, a view along the diagonal may pass
 /// between them, by the rounding of its numbers.
-fn walls_round(at: Vec3, half_m: f32) -> Vec<mapdata::Triangle> {
+pub(crate) fn walls_round(at: Vec3, half_m: f32) -> Vec<mapdata::Triangle> {
     const PAST_M: f32 = 0.05;
     let turned = |triangle: mapdata::Triangle| mapdata::Triangle { v: triangle.v.map(|v| Vec3::new(v.z, v.y, v.x)), ..triangle };
     let [x, z] = [at.x, at.z].map(|c| [c - half_m, c + half_m]);
@@ -78,14 +78,20 @@ fn the_ground_at_a_base_is_beside_its_box() {
     check(&tactics, hunt(&PLACES, BASES)).expect("a map for the bots");
 }
 
-/// A place over every floor fails the check by its name, and so does a base.
+/// A place that no floor of the bots' takes, here one high over all of them, is a line in the report: nobody goes there. More than one such
+/// place in three fails the check, and so does a base like that.
 #[test]
-fn a_place_or_a_base_off_the_floors_fails_the_check() {
-    let up = Vec3::new(0.0, 20.0, 0.0);
-    let why = check(&field(&[]), hunt(&[PLACES[0], PLACES[1] + up], BASES)).unwrap_err();
-    assert!(why.starts_with("place 1 at (37.0, 20.1, 10.0) has no stand. The report: "), "{why}");
+fn a_place_out_of_reach_is_left_and_a_base_out_of_reach_is_a_fault() {
+    let (up, third) = (Vec3::new(0.0, 20.0, 0.0), Vec3::new(30.0, 0.13, 36.0));
+    let out = PLACES[1] + up;
+    let report = check(&field(&[]), hunt(&[PLACES[0], out, third], BASES)).expect("one of three left");
+    let said: Vec<&str> = report.iter().map(String::as_str).filter(|line| line.contains("place 1")).collect();
+    let left = "place 1: no bot goes there, for no floor that a side walks to takes it";
+    assert_eq!(said, ["place 1 at (37.0, 20.1, 10.0): 0 stands (0 sure), side 0 reaches 0, side 1 reaches 0", left]);
+    let why = check(&field(&[]), hunt(&[PLACES[0], out], BASES)).unwrap_err();
+    assert!(why.starts_with("no bot goes for 1 of the 2 places. The report: "), "{why}");
     let why = check(&field(&[]), hunt(&PLACES, [BASES[0], BASES[1] + up])).unwrap_err();
-    assert!(why.starts_with("base 1 at (68.0, 20.6, 15.0) has no stand. The report: "), "{why}");
+    assert!(why.starts_with("side 1 reaches none of the 0 stands of base 1 at (68.0, 20.6, 15.0). The report: "), "{why}");
 }
 
 /// With the one gap in the field's wall shut a side reaches no place on the other half, and has no way home from it.

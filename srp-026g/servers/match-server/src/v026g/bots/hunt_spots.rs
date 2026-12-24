@@ -3,7 +3,7 @@
 //! load makes (`plays::press::stands_for`, kept in `plays::memo`), and no file or key hangs on it.
 //!
 //! **The build fails** when
-//! - a place where the artefact appears has no stand (a floor bots walk to, from which USE takes it), or a side's spawns reach none of them;
+//! - one side's spawns alone reach a stand of a place where the artefact appears (a floor bots walk to, from which USE takes it);
 //! - a base has no stand, or its own side's spawns reach none: a base whose box is larger, or farther from its place, than the search
 //!   looks is found here and not in a match;
 //! - a side has no way home from a place it can take the artefact at, zones or not, for a body that cannot sprint, as its carrier cannot
@@ -12,11 +12,13 @@
 //! - no bot goes for more than one place in three ([`MOST_LEFT`]).
 //!
 //! No bot goes for a place in zones that are on all match, from which no man in full health in any of the bots' kits would come home
-//! ([`HealthyMan::fetches`]: the plays ask each bot the same), nor for one with more of such zones round it than a carrier's search walks out
-//! of. It is no fault of the map by itself: the artefact lies there for its time and is gone, and the bots fight on.
+//! ([`HealthyMan::fetches`]: the plays ask each bot the same), for one with more of such zones round it than a carrier's search walks out of,
+//! nor for one without a stand that any side reaches: people get there by a jump the grid lacks. It is no fault of the map by itself: the
+//! artefact lies there for its time and is gone.
 //!
 //! **The report** says, and does not judge,
 //! - of each place in such zones, in how many of the bots' kits a man in full health fetches the artefact from there, for each side;
+//! - of each place, whether no bot of either side reaches a stand of it;
 //! - of each place and each base, how many of its stands lie in ground closed to a side (the other side's spawn area);
 //! - of each place and side, how long the walk home is, how much of it goes through zones that are on all match, and whether another passage
 //!   leads there too: where there is none, nobody can be sent to a carrier's next-best way;
@@ -129,30 +131,37 @@ fn check(tactics: &Tactics, rule: TakeRule, pace: f32) -> Result<Vec<String>, St
     let (places, bases): (Vec<Spot>, Vec<Spot>) = spots.partition(|spot| matches!(spot.press, PressFor::Take { .. }));
     let bases: [Spot; 2] = bases.try_into().map_err(|_| "a mode with no base a team".to_owned())?;
 
-    let mut look = |name: &str, spot: &Spot, teams: &[Team]| {
+    // The sides of `teams` that reach none of the stands of `spot`, each as the check says it.
+    let mut look = |name: &str, spot: &Spot, teams: &[Team]| -> Vec<String> {
         let where_ = said(spot.press.middle());
         let counts: Vec<(usize, usize)> = teams.iter().map(|&team| (team.index(), reached(tactics, team, spot))).collect();
         let reach: Vec<String> = counts.iter().map(|(side, count)| format!("side {side} reaches {count}")).collect();
         let (all, sure) = (spot.stands.len(), spot.stands.iter().filter(|(_, stand)| stand.sure).count());
         let zones = if spot.in_zones() { ", all of them through zones" } else { "" };
         report.push(format!("{name} at {where_}: {all} stands ({sure} sure){zones}, {}{}", reach.join(", "), spot.closed_line(tactics)));
-        if all == 0 {
-            wrong.push(format!("{name} at {where_} has no stand"));
-        } else {
-            let none = counts.iter().filter(|&&(_, count)| count == 0);
-            wrong.extend(none.map(|(side, _)| format!("side {side} reaches none of the {all} stands of {name} at {where_}")));
-        }
+        let none = counts.iter().filter(|&&(_, count)| count == 0);
+        none.map(|(side, _)| format!("side {side} reaches none of the {all} stands of {name} at {where_}")).collect()
     };
+    let mut out_of_reach = Vec::new();
     for (k, place) in places.iter().enumerate() {
-        look(&format!("place {k}"), place, &TEAMS);
+        let shut_out = look(&format!("place {k}"), place, &TEAMS);
+        out_of_reach.push(shut_out.len() == TEAMS.len());
+        if shut_out.len() < TEAMS.len() {
+            wrong.extend(shut_out);
+        }
     }
     for (team, base) in TEAMS.into_iter().zip(&bases) {
-        look(&format!("base {}", team.index()), base, &[team]);
+        wrong.extend(look(&format!("base {}", team.index()), base, &[team]));
     }
 
     let men = HealthyMen { armours: bots_armours(), pace, tuning: Tuning::default(), memo: Memo::default() };
     let mut left = 0;
     for (k, place) in places.iter().enumerate() {
+        if out_of_reach[k] {
+            report.push(format!("place {k}: no bot goes there, for no floor that a side walks to takes it"));
+            left += 1;
+            continue;
+        }
         // By how many of each side's men.
         let mut fetched = [0; 2];
         for (team, base) in TEAMS.into_iter().zip(&bases) {

@@ -271,6 +271,102 @@ fn a_team_sends_for_it_who_bears_the_way_home_through_the_zone() {
     assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Failed(_)));
 }
 
+/// For an artefact that no floor the bots walk to takes, here high over all of them, nobody is sent.
+#[test]
+fn nobody_is_sent_for_one_out_of_the_bots_reach() {
+    let high = AT + Vec3::new(0.0, 8.0, 0.0);
+    let mut s = hunt(4);
+    let sent = |s: &Scenario| s.candidates(0).iter().any(|c| c.kind == PlayKind::Grab);
+    for (artefact, goes) in [(lies(AT, 360_000), true), (lies(high, 360_000), false)] {
+        let artefact = artefact.expect("it is on the maps");
+        shows(&mut s, artefact);
+        assert_eq!(sent(&s), goes, "{artefact:?}");
+    }
+}
+
+/// Where the plays offered to bot 0 lead it at their first step, each begun some times for what it draws.
+fn leads(s: &mut Scenario) -> Vec<(PlayKind, Vec3)> {
+    const DRAWS: u64 = 20;
+    let mut goals = Vec::new();
+    for offered in s.candidates(0) {
+        (s.slot, s.current) = (offered.slot, Some((offered.kind, offered.target, s.view.clock)));
+        for mut rng in (0..DRAWS).map(Rng::new) {
+            let cx = s.cx(0);
+            let mut running = super::super::start(offered.kind, offered.target, offered.slot, &cx, &mut rng);
+            if let Step::Continue(Intent { go: Go::To { at, .. }, .. }) = super::super::step(&mut running, offered.target, &cx, &mut rng) {
+                goals.push((offered.kind, at));
+            }
+        }
+    }
+    (s.slot, s.current) = (None, None);
+    goals
+}
+
+/// The places of the built maps (`hunt_spots::tests::each_built_map`) that no floor of the bots' takes. While the artefact lies there a bot of
+/// either side, at its spawn and on the walked floor nearest to it, is not sent for it, and no play leads it to a floor that nobody walks to.
+/// Once an enemy has it there he is gone for as any carrier: he has a way home, and the bots posts on it, on floors they walk to. Prints how
+/// many plays led where.
+#[test]
+#[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
+fn real_places_out_of_reach() {
+    use crate::v026g::bots::body::Carried;
+    use crate::v026g::bots::hunt_spots::tests::each_built_map;
+    use crate::v026g::bots::path::goal_floor;
+    use crate::v026g::bots::side::{Side, TEAMS};
+    use crate::v026g::bots::view::PutRule;
+    const NEAR_M: f32 = 8.0;
+    const HIM: usize = 1;
+    const MATES: std::ops::Range<usize> = 2..9;
+    each_built_map(|map, rule, tactics| {
+        let mut s = hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project)));
+        for (k, at) in rule.places().into_iter().enumerate() {
+            if !stands_for(&s.tactics, PressFor::Take { at, rule }).is_empty() {
+                continue;
+            }
+            // By the floor the drive goes to for such a goal.
+            let astray = |s: &Scenario, goals: &[(PlayKind, Vec3)]| -> Vec<(PlayKind, Vec3)> {
+                let walked = |point| goal_floor(&s.tactics.world.grid, point).is_some_and(|node| s.tactics.walkable(node));
+                goals.iter().copied().filter(|&(_, goal)| !walked(goal)).collect()
+            };
+            let grid = &s.tactics.world.grid;
+            let up_there = grid.position(grid.locate(at, 1.5).expect("the floor it lies on"));
+            let near = grid.floors_in([at.x - NEAR_M, at.z - NEAR_M, at.x + NEAR_M, at.z + NEAR_M]).filter(|&node| s.tactics.walkable(node));
+            let below = near.map(|node| grid.position(node)).min_by(|a, b| a.distance_xz(at).total_cmp(&b.distance_xz(at))).expect("a walked floor");
+            for team in TEAMS {
+                s.side = Some(PutRule::side_of(team));
+                let spawn = s.tactics.spawns.of_side(s.side).next().expect("a spawn point").position;
+                for feet in [spawn, below] {
+                    let name = format!("{} place {k}, side {}, from {feet:?}", map.project, team.index());
+                    for mate in MATES {
+                        s.bot(mate, team.index() as u8, spawn);
+                    }
+                    s.bot(0, team.index() as u8, feet);
+                    s.enemy(HIM, team.other().index() as u8, up_there, None);
+                    shows(&mut s, ArtefactOnMap::Lying { at, until: 900_000, take: rule });
+                    let goals = leads(&mut s);
+                    assert!(!goals.is_empty() && goals.iter().all(|(kind, _)| *kind != PlayKind::Grab), "{name}: {goals:?}");
+                    let off = astray(&s, &goals);
+                    assert!(off.is_empty(), "{name}, it lies there: {off:?}");
+
+                    s.enemy(HIM, team.other().index() as u8, up_there, Some(Source::Hud));
+                    s.view.places[HIM].carried = Carried::Artefact;
+                    shows(&mut s, ArtefactOnMap::Carried { by: HIM });
+                    let his_home = s.memo.home_of(&s.tactics, &s.view, Side::Team(team.other())).expect("his base");
+                    let his_side = Some(PutRule::side_of(team.other()));
+                    assert!(s.memo.lanes_home(&s.tactics, up_there, his_home, his_side).is_some(), "{name}: no way home for him");
+                    let after = leads(&mut s);
+                    let sent = after.iter().filter(|(kind, _)| *kind == PlayKind::Intercept).count();
+                    let off = astray(&s, &after);
+                    assert!(sent > 0 && off.is_empty(), "{name}, he has it there, {sent} sent at him: {off:?}");
+                    println!("{name}: {} first steps while it lies there; {} once he has it, {sent} at him", goals.len(), after.len());
+                    s.view.places[HIM].carried = Carried::Nothing;
+                    s.memory = Default::default();
+                }
+            }
+        }
+    });
+}
+
 /// A round of the hunt on the built map `map`, as its load leaves `tactics`.
 fn hunt_on(map: &survarium::v026g::maps::MapMode, tactics: crate::v026g::bots::tactics::Tactics) -> Scenario {
     let mut s = hunt(1);

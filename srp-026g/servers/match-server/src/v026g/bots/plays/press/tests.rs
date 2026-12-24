@@ -67,3 +67,13 @@ fn the_rule_takes_it_from_every_stand() {
     assert!(!all.iter().max_by_key(away).expect("open ground").sure && all.iter().filter(|stand| stand.sure).count() > all.len() / 2);
     assert!(stands_for(&open, PressFor::Take { at: AT + Vec3::new(0.0, 5.0, 0.0), rule }).is_empty());
 }
+
+/// Behind four walls it has no stand: none inside, for nobody walks there, and none outside, for the walls stop the view.
+#[test]
+fn no_floor_takes_it_through_a_wall() {
+    use crate::v026g::bots::hunt_spots::tests::walls_round;
+    let walled = Vec3::new(12.0, 0.13, 15.0);
+    let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field_with_level(&walls_round(walled, 0.6), |_| {}), 1.0);
+    let stands = stands_for(&tactics, PressFor::Take { at: walled, rule: TakeRule::for_test() });
+    assert!(stands.is_empty(), "{} stands: {:?}", stands.len(), stands.first());
+}
