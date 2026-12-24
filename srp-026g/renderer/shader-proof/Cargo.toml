@@ -1,0 +1,18 @@
+[package]
+name = "shader-proof"
+version.workspace = true
+edition.workspace = true
+description = "Holds the renderer's WGSL to the programs that the game shipped, on the processor"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0"
+game-files = { path = "../../crates/game-files" }
+pollster = "0.4"
+programs = { path = "../programs" }
+resources-db = { path = "../../crates/resources-db" }
+shaders = { path = "../shaders" }
+# Vulkan alone: the driver that computes on the processor is one of its.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }

@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Holds the renderer's WGSL to the programs that the game shipped (shaders.md, 6).
+//!
+//! `VK_DRIVER_FILES=<lavapipe's lvp_icd.*.json> cargo run --release -p shader-proof -- <folder of the shipped programs>
+//! <game folder>`
+//!
+//! Ours runs as a compute program on the processor, the shipped one in the interpreter `programs`, both with the same
+//! numbers and the same answers from their textures. The materials are the game folder's; vertices and texels are made
+//! up. Ends with 1 where a number is beyond its limit, and where a fault that was planted is not found.
+
+#![forbid(unsafe_code)]
+
+mod card;
+mod game;
+mod harness;
+mod limits;
+mod neutral;
+mod pixels;
+mod random;
+mod shipped;
+mod vertices;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result};
+use shaders::surface::{SurfaceKey, Undrawn, undrawn};
+
+use card::Card;
+use game::Solid;
+use harness::Change;
+use limits::Tallies;
+use pixels::{Beyond, Found, Inputs, Ours, Set};
+use shipped::{DEPTH, EMISSION, Library, MATERIALS, VERTICES, Vertices, switches};
+use vertices::{NORMALS_AS_SHIPPED, Scales};
+
+/// Faults that the proof has to find: what each is, and where it is put into the source.
+const PLANTED: [(&str, Change); 4] = [
+    (
+        "roughness from the texture's red",
+        (
+            "textureSample(t_roughness, anisotropic, in.uv).g",
+            "textureSample(t_roughness, anisotropic, in.uv).r",
+        ),
+    ),
+    (
+        "mix in place of lerp",
+        (
+            "fn lerp3(a: vec3f, b: vec3f, share: f32) -> vec3f {\n    return a + share * (b - a);",
+            "fn lerp3(a: vec3f, b: vec3f, share: f32) -> vec3f {\n    return mix(a, b, share);",
+        ),
+    ),
+    (
+        "alpha test on the second layer",
+        (
+            "return first.texel.a - row.alpha_cut;",
+            "return textureSample(t_second_base, anisotropic, vec2f()).a - row.alpha_cut;",
+        ),
+    ),
+    (
+        "projection transposed",
+        (
+            "position_view * view.clip_from_view",
+            "view.clip_from_view * position_view",
+        ),
+    ),
+];
+
+const ALL: [Inputs; 4] = [
+    Inputs::Materials,
+    Inputs::Ends,
+    Inputs::Random,
+    Inputs::Breaking,
+];
+
+fn main() -> Result<ExitCode> {
+    let mut folders = std::env::args_os().skip(1);
+    let mut folder = |what| folders.next().with_context(|| format!("which {what}?"));
+    let (programs, game) = (
+        folder("folder of the shipped programs")?,
+        folder("game folder")?,
+    );
+    let card = Card::open()?;
+    let library = Library::open(programs.as_ref(), &[MATERIALS, EMISSION, DEPTH, VERTICES])?;
+    let solids = game::surfaces(game.as_ref())?;
+    let sets = sets(&library, &solids)?;
+
+    let mut fine = true;
+    fine &= prove_vertices(&card, &library)?;
+    fine &= prove_pixels(&card, &library, &sets)?;
+    fine &= prove_neutral(&library, &sets)?;
+    fine &= find_planted(&card, &library, &sets)?;
+    println!(
+        "\n{}",
+        if fine {
+            "all within their limits"
+        } else {
+            "BEYOND A LIMIT"
+        }
+    );
+    Ok(if fine {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+/// The materials by the shipped programs that draw them. What a surface emits is a program of its own, so a program of
+/// the materials pass can have several sets.
+fn sets<'a>(library: &Library, solids: &'a [Solid]) -> Result<Vec<Set<'a>>> {
+    let mut sets = BTreeMap::<_, Vec<&Solid>>::new();
+    let mut left = BTreeMap::<Undrawn, usize>::new();
+    let (mut drawn, mut missing) = (0, Vec::new());
+    for solid in solids {
+        // The wind and the skin have no part in these programs.
+        let undrawn: Vec<Undrawn> = (undrawn(&solid.surface).into_iter())
+            .filter(|what| !matches!(what, Undrawn::Wind | Undrawn::Skin))
+            .collect();
+        for &what in &undrawn {
+            *left.entry(what).or_default() += 1;
+        }
+        if !undrawn.is_empty() {
+            continue;
+        }
+        drawn += 1;
+        for vertices in [Vertices::Plain, Vertices::Coloured] {
+            if vertices == Vertices::Coloured && !solid.made_for.coloured {
+                continue;
+            }
+            if let Some(key) = library.pixel_key(MATERIALS, &solid.surface, vertices)? {
+                let emission = switches(&solid.surface, vertices, "EMISSIVE");
+                (sets.entry((key, vertices, emission)).or_default()).push(solid);
+            } else {
+                let key = library.key(MATERIALS, |name| switches(&solid.surface, vertices, name));
+                missing.push(format!("{}: {}", key?, solid.name));
+            }
+        }
+    }
+    println!(
+        "materials with a surface: {}, drawn whole: {drawn}",
+        solids.len()
+    );
+    println!("left for later, by what they ask for: {left:?}");
+    println!(
+        "on some kind of vertices without a shipped program: {}",
+        missing.len()
+    );
+    for missing in &missing {
+        println!("  {missing}");
+    }
+    let forms: BTreeMap<_, usize> = solids.iter().fold(BTreeMap::new(), |mut forms, solid| {
+        *forms
+            .entry(SurfaceKey::of(&solid.surface).form)
+            .or_default() += 1;
+        forms
+    });
+    println!("forms: {forms:?}");
+    Ok((sets.into_iter())
+        .map(|((key, vertices, _), solids)| Set {
+            key,
+            vertices,
+            solids,
+        })
+        .collect())
+}
+
+fn prove_vertices(card: &Card, library: &Library) -> Result<bool> {
+    let mut tallies = Tallies::default();
+    for scales in [Scales::Even, Scales::Uneven] {
+        vertices::prove(card, library, scales, &NORMALS_AS_SHIPPED, &mut tallies)?;
+    }
+    println!("\nvertices, with normals as shipped\n{tallies}");
+    let mut fine = tallies.beyond() == 0;
+    for scales in [Scales::Even, Scales::Uneven] {
+        let mut tallies = Tallies::default();
+        let mut angles = vertices::prove(card, library, scales, &[], &mut tallies)?;
+        fine &= tallies.beyond() == 0 && angles.to_true < 0.01;
+        println!(
+            "our normals, {scales:?} scale: {:.5} degrees from the true one at most; from the shipped one {}",
+            angles.to_true,
+            spread(&mut angles.to_shipped)
+        );
+    }
+    Ok(fine)
+}
+
+fn prove_pixels(card: &Card, library: &Library, sets: &[Set<'_>]) -> Result<bool> {
+    let ours = Ours::new(card, &[])?;
+    let mut found = Found::default();
+    for set in sets {
+        pixels::prove(card, &ours, library, set, &ALL, &mut found)?;
+    }
+    let materials: usize = sets.iter().map(|set| set.solids.len()).sum();
+    let programs: BTreeSet<&str> = sets.iter().map(|set| set.key.as_str()).collect();
+    println!(
+        "\npixels: {} programs, {materials} materials on their kinds of vertices, {} pixels\n{}",
+        programs.len(),
+        found.pixels,
+        found.tallies
+    );
+    println!(
+        "  cut or kept within 1e-6 of the threshold: {}",
+        found.at_the_edge
+    );
+    println!("  cut or kept left open by Direct3D: {}", found.open);
+    println!(
+        "  NaNs made by the shipped programs, in quads: {:?}",
+        found.nans
+    );
+    let Beyond { apart, from_away } = found.normals_beyond;
+    println!(
+        "  normals beyond the limit: {apart:.5} degrees apart at most, {from_away:.1} from straight away at most"
+    );
+    println!(
+        "  degrees from our mixed normal to what the shipped target gives back: {}",
+        spread(&mut found.mixed_normals)
+    );
+    Ok(found.tallies.beyond() == 0)
+}
+
+fn prove_neutral(library: &Library, sets: &[Set<'_>]) -> Result<bool> {
+    let claims = neutral::prove(library, sets)?;
+    println!("\nneutral values, shipped program with against without");
+    for (slot, claim) in &claims.0 {
+        println!(
+            "  {slot:?}: {} pairs, {} numbers, {} apart; {} without a program to compare",
+            claim.pairs, claim.numbers, claim.apart, claim.untried
+        );
+    }
+    Ok(claims
+        .0
+        .values()
+        .all(|claim| claim.pairs > 0 && claim.apart == 0))
+}
+
+/// A fault is found where some kind of number lies beyond its limit more often than without the fault.
+fn find_planted(card: &Card, library: &Library, sets: &[Set<'_>]) -> Result<bool> {
+    let beyond = |changes: &[Change]| -> Result<BTreeMap<&'static str, u64>> {
+        let ours = Ours::new(card, changes)?;
+        let mut found = Found::default();
+        for set in sets {
+            pixels::prove(card, &ours, library, set, &ALL[1..], &mut found)?;
+        }
+        let changes = [NORMALS_AS_SHIPPED.as_slice(), changes].concat();
+        vertices::prove(card, library, Scales::Even, &changes, &mut found.tallies)?;
+        let tallies = found.tallies.0.into_iter();
+        Ok(tallies.map(|(kind, tally)| (kind, tally.beyond)).collect())
+    };
+    println!("\nplanted faults: numbers beyond their limits, and how many are without the fault");
+    let sound = beyond(&[])?;
+    let mut fine = true;
+    for (what, change) in PLANTED {
+        let by: Vec<String> = (beyond(&[change])?.into_iter())
+            .map(|(kind, count)| (kind, count, sound[kind]))
+            .filter(|(_, count, sound)| count > sound)
+            .map(|(kind, count, sound)| format!("{kind} {count} and {sound}"))
+            .collect();
+        fine &= !by.is_empty();
+        let by = if by.is_empty() {
+            "NOT FOUND".to_owned()
+        } else {
+            by.join(", ")
+        };
+        println!("  {what}: {by}");
+    }
+    Ok(fine)
+}
+
+/// The median, the hundredth largest of each hundred, and the largest.
+fn spread(degrees: &mut [f32]) -> String {
+    degrees.sort_by(f32::total_cmp);
+    let at = |share: f64| degrees.get((share * (degrees.len().max(1) - 1) as f64) as usize);
+    match (at(0.5), at(0.99), at(1.0)) {
+        (Some(half), Some(most), Some(all)) => {
+            format!("{half:.3} at the median, {most:.3} at p99, {all:.3} at most")
+        }
+        _ => "none".to_owned(),
+    }
+}
