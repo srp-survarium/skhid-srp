@@ -200,7 +200,10 @@ impl People {
     fn see_who_came(&mut self, news: &News) {
         for (man, came) in self.came.iter_mut().enumerate() {
             match *came {
-                Came::Told(at) if news.has(self.places[man]) => *came = Came::In(at),
+                Came::Told(at) if news.has(self.places[man]) => {
+                    *came = Came::In(at);
+                    self.bodies.came(man);
+                }
                 Came::Told(at) if is_settled(at, news.time) => {
                     log::warn!("The mission's man {man} was to enter at {at} ms and did not: he comes again");
                     *came = Came::Looks { until: news.time + LOOKS_FOR_AN_ENTRY };
