@@ -7216,7 +7216,9 @@ PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a
 - **Whose list it is.** The callback looks at the class of its last request, not at the match that is on now: the options
   of another match may have come since the world was asked for.
 - **A game without the list** would number every other clip as a match without it does and take one for another, and the
-  server could not tell, for it only knows how many there are. So the game names the file in its log and stops.
+  server could not tell, for it only knows how many there are. So the game names the file in its log, makes the world
+  without the list and gives the match up (`unplayed_match::give_up`, patch 120): it is back in the lobby once the level is
+  loaded, before it takes a world of the others. A recording has no match to give up: there the game stops.
 - **Kept** by a reference of the patch's own until the next world is made.
 
 ### 3.163 How a calm man stands and walks (patch 606)

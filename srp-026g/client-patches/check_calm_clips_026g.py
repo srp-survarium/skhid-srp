@@ -15,7 +15,9 @@ binds its callback with, and how a rule, a player and a pair of clips are regist
    match keeps the list until another world is made, and lets it go then.
 3. Any other match asks and registers as the original does, to the last register.
 4. What is registered is what was asked for, though another match's options came in between.
-5. A game that has not got the list names the file and stops before anything is registered with it.
+5. A game that has not got the list names the file. In a match that it has connected to it makes the world
+   without the list, for it leaves the match once that is loaded (patch 120); one that plays a recording
+   stops before anything is registered.
 """
 import struct
 import sys
@@ -39,6 +41,7 @@ BOUND, ERASED = 0x2CC9D0, 0x2CCD20       # the callback bound; its functor kept,
 PLAYER_REGISTERS = 0x2CBF9B              # EDI a kit's player, the registry pushed: the call, another's in the build (late join)
 PAIR_REGISTERS = 0x2EF130                # (registry, the first view's clip, the body's), ret 0Ch
 LET_GO = 0xE0210                         # ECX a resource nobody holds
+CONNECTS, CONNECTED = 0x21C07C, 0x21C086 # connect_to_match connects, EBX the network client
 
 SCENE, PLAYER, CLIP_LIST = 0x40, 0x54, 0x7A
 RULES = (93, 91, 90, 94)                 # a Team Deathmatch's, by their classes
@@ -52,6 +55,7 @@ RESOURCES, RESOURCE_SIZE, REFERENCES = PARTS + 0x80000, 0x200, 0xD0
 LIST = PARTS + 0xA0000
 VALUES, QUERY, REGISTRY, COOK = (PARTS + 0xB0000 + 0x1000 * at for at in range(4))
 RULE_TABLE, RULE_REGISTERS = PARTS + 0xB4000, PARTS + 0xB4100
+NETWORK_CLIENT, NETWORK_CLIENT_SIZE = 0x37000000, 0x200000
 FRAME = hide.STACK + 0xE000
 
 
@@ -124,6 +128,10 @@ class World(rule.Game):
         after, sp_after = self.run(start, (stop,), sp, {**hide.GAME, **registers})
         assert self.stopped == stop, hex(self.stopped or 0)
         return tuple(after.values()), sp_after
+
+    def connects(self):
+        self.emu.mem_map(NETWORK_CLIENT, NETWORK_CLIENT_SIZE, UC_PROT_ALL)
+        self._run(CONNECTS, CONNECTED, FRAME, {UC_X86_REG_EBX: NETWORK_CLIENT})
 
     def asks(self):
         """What the world's query asks for: (path, class, whether something is given with it) each; and where the cook
@@ -214,15 +222,22 @@ def what_was_asked_for_counts(exe, own):
 
 
 def without_the_list(exe, own):
+    says = f"calm clips: this game's files have not {LIST_PATH.decode()}, "
+    game = World(exe, *rule.MISSION, kits=ALL)
+    game.connects()
+    registered, _ = game.makes([*own, THE_LIST], missing=True)
+    assert registered == game.parts[3:-1] and len(game.said) == 1 and says in game.said[0], (len(registered), game.said)
+    print(f"ok: a game without the list makes a world without it and gives the match up: {game.said[0]}")
+
     game = World(exe, *rule.MISSION, kits=ALL)
     try:
         game.makes([*own, THE_LIST], missing=True)
     except UcError:
         pass
     assert game.stopped is None and len(game.registered) == len(RULES)
-    assert len(game.said) == 2 and f"calm clips: this game's files have not {LIST_PATH.decode()}, " in game.said[0], game.said
+    assert len(game.said) == 2 and says in game.said[0], game.said
     assert "a patch panicked at " in game.said[1], game.said[1]
-    print(f"ok: a game without the list stops: {game.said[0]}")
+    print("ok: one that plays a recording stops")
 
 
 def main():

@@ -236,6 +236,8 @@ pub enum Reason {
     NoMissionRule,
     /// A mission's body whose life names a row that the match's tables do not have.
     MissionLife { place: usize },
+    /// A mission's body that is in the match without a life.
+    MissionBody { place: usize },
     /// A trap laid in a mission's world that the match's tables do not have.
     MissionTrap { trap: u8 },
     NoFreezeTagRule,
@@ -762,6 +764,7 @@ impl fmt::Display for Reason {
             Reason::MissionLife { place } => {
                 write!(f, "a mission's body at place {place} whose life has no row in the match's tables")
             }
+            Reason::MissionBody { place } => write!(f, "a mission's body at place {place} is in the match without a life"),
             Reason::MissionTrap { trap } => {
                 write!(f, "a mission's trap {trap} is laid, which the match's tables do not have")
             }

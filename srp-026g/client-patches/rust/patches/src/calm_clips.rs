@@ -5,13 +5,14 @@
 //! Its clips get their numbers with those of the rules, before any player's. A world names the clips
 //! that its players play by these numbers, so every game of a mission has to have them alike: the one
 //! that joins late and the one that plays a recording too, as both make their world in the same way. A
-//! game in which the list does not load would take one clip for another, and stops instead. Any other
+//! game in which the list does not load would take one clip for another. It leaves the match instead,
+//! once its level is loaded; one that plays a recording has no match to leave, and stops. Any other
 //! match asks for nothing.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use crate::mission_rule;
+use crate::{mission_rule, unplayed_match};
 use crate::vostok::calm_clips::{self as native, ClipList, Missing};
 use crate::vostok::calm_walk::List;
 use crate::vostok::log::{Piece::Text, line};
@@ -44,17 +45,26 @@ pub fn on_asked(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// The world's parts have come, and its rules have registered their clips.
 pub fn on_rules_registered(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let list = native::arrived(ctx).map(|came| match came {
-        Ok(list) => list,
-        Err(Missing) => {
-            let path = PATH.to_str().unwrap_or_default();
-            line(&[Text("calm clips: this game's files have not "), Text(path), Text(", or not a clip that it names")]);
-            panic!("a mission without its clips")
+    let list = match native::arrived(ctx) {
+        Some(Ok(list)) => Some(list),
+        Some(Err(Missing)) => {
+            leave_the_match(ctx.thread());
+            None
         }
-    });
+        None => None,
+    };
     if let Some(list) = &list {
         list.register(ctx);
     }
     LIST.with(ctx.thread(), |kept| *kept = list);
     Flow::Continue
+}
+
+/// A mission's match whose list did not load is not played.
+fn leave_the_match(thread: &Thread) {
+    let path = PATH.to_str().unwrap_or_default();
+    line(&[Text("calm clips: this game's files have not "), Text(path), Text(", or not a clip that it names: the match is given up")]);
+    if !unplayed_match::give_up(thread) {
+        panic!("a mission's recording without the clips of its calm men");
+    }
 }
