@@ -3152,10 +3152,10 @@ st_mode_13_description	Etsi Metsän Hohde -artefakti ja vie se tukikohtaasi. Art
 st_mode_13_name	Artefaktijahti
 st_mode_19_description	Jokainen taistelee itsensä puolesta. Aika, jonka kannat artefaktia, lasketaan, ja se säilyy kuoleman ja artefaktin menettämisen jälkeenkin. Ensimmäisenä yhteensä tarpeeksi kauan artefaktia pitänyt voittaa; jos aika loppuu, voittaa se, joka piti artefaktia pisimpään. Pidettäviä sekunteja: 180.
 st_mode_19_name	FFA: Nappaa artefakti
+st_mode_200_description	Tarina vain omalle ryhmällesi. Tee sen tehtävät: ne ratkaisevat, miten se päättyy.
+st_mode_200_name	Tehtävä
 st_mode_20_description	Jokainen taistelee itsensä puolesta. Kaikki nousevat samoja 15 aseen tikkaita vahvimmasta heikoimpaan: kaksi tappoa kullakin aseella antaa seuraavan. Viimeisen jälkeen käsissäsi on akku; yksi tappo sen iskulla voittaa.
 st_mode_20_name	FFA: Asevarustelu
-st_mode_22_description	Tarina vain omalle ryhmällesi. Tee sen tehtävät: ne ratkaisevat, miten se päättyy.
-st_mode_22_name	Tehtävä
 st_modification_screen_edit_decal_hint	Muuta merkin kokoa ja sijaintia klikkaamalla sen paikkaa
 st_modification_screen_hint	Vedä maastokuvio tai merkki tavaroistasi esineen muokkauspaikkaan
 st_modified	Muokattu

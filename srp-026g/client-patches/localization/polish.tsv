@@ -3152,10 +3152,10 @@ st_mode_13_description	Odnajdź artefakt "Leśny Blask" i dostarcz go do swojej 
 st_mode_13_name	Poszukiwanie artefaktów
 st_mode_19_description	Każdy walczy sam za siebie. Czas, przez który niesiesz artefakt, się liczy i nie przepada po śmierci ani po utracie artefaktu. Wygrywa ten, kto pierwszy utrzyma artefakt łącznie wystarczająco długo; gdy skończy się czas, wygrywa ten, kto trzymał go najdłużej. Sekund trzymania: 180.
 st_mode_19_name	FFA: Złap artefakt
+st_mode_200_description	Historia tylko dla twojej drużyny. Wykonuj jej zadania: od nich zależy, jak się skończy.
+st_mode_200_name	Misja
 st_mode_20_description	Każdy walczy sam za siebie. Wszyscy wspinają się po tej samej drabinie 15 broni, od najsilniejszej do najsłabszej: dwa zabójstwa każdą bronią dają następną. Po ostatniej w rękach jest bateria; jedno zabójstwo jej uderzeniem daje zwycięstwo.
 st_mode_20_name	FFA: Wyścig zbrojeń
-st_mode_22_description	Historia tylko dla twojej drużyny. Wykonuj jej zadania: od nich zależy, jak się skończy.
-st_mode_22_name	Misja
 st_modification_screen_edit_decal_hint	Aby zmienić rozmiar i pozycję naszywki, kliknij na jej okno
 st_modification_screen_hint	Przeciągnij kamuflaż lub naszywkę z ekwipunku do okna ulepszenia przedmiotu
 st_modified	Zmodyfikowano
