@@ -821,3 +821,20 @@ fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_
     assert_eq!(said([38.0, 33.0]), [Bark::GuideWait]);
     assert_eq!(said(LOOKS[GUARD]).last(), Some(&Bark::GuideNow));
 }
+
+/// He walks his round close behind the wall that hides the stretch from him, and looks that way often enough.
+#[test]
+fn a_man_who_walks_behind_a_wall_keeps_no_guide_waiting() {
+    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([45.0, 10.0]) }.begins();
+    let round = [[34.0, 4.0], [34.0, 20.0]].map(|stop| Leg::Stop(Stop { at: at(stop), wait: None, looks: Vec::new() }));
+    game.bots.give_duty(GUARD, Some(Duty::Round(Round { way: round.into(), order: Order::ThereAndBack, behind: None })));
+    let [starts, next] = [[44.0, 6.0], [60.0, 6.0]].map(at);
+    (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
+    let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
+    game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default() })));
+    let says_now = |game: &mut Match| game.bots.take_done().iter().any(|did| did.by == MATE && did.what == Bark::GuideNow);
+    while !says_now(&mut game) {
+        game.step(MATE);
+        assert!(game.clock < 12_000, "the stretch is free");
+    }
+}

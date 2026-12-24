@@ -4,8 +4,11 @@
 //! will draw (`plays/round.rs`, `plays/sentry.rs`). His legs are reckoned: he goes the bots' own way to his next stop by his own calm
 //! walk, and turns as slowly as he does. He never goes quite so, a step sooner or later: whoever asks has to allow for that.
 
+use std::collections::HashMap;
+
 use calm_walk::{Doing, Gait};
-use mapdata::Vec3;
+
+use mapdata::{NodeId, Vec3};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::drive::{REPLAN_MOVED_M, STANDS_MPS};
@@ -67,6 +70,25 @@ impl Man<'_> {
 /// The ways of the bots' own search from one place to another. None: there is none.
 pub(in super::super) type FindsWay<'a> = dyn FnMut(Vec3, Vec3) -> Option<Route> + 'a;
 
+/// The ways that were found lately, by the floors at their two ends: men on their duty go the same few again and again.
+#[derive(Clone, Debug, Default)]
+pub(in super::super) struct Ways {
+    found: HashMap<(NodeId, NodeId), Option<Route>>,
+    since: u32,
+}
+
+impl Ways {
+    /// The way between these floors as it was found before, or as `find` finds it now.
+    pub(in super::super) fn between(&mut self, now: u32, ends: (NodeId, NodeId), find: impl FnOnce() -> Option<Route>) -> Option<Route> {
+        /// A zone may have come on or gone off since, ms.
+        const HOLDS_MS: u32 = 60_000;
+        if now >= self.since + HOLDS_MS {
+            *self = Self { found: HashMap::new(), since: now };
+        }
+        self.found.entry(ends).or_insert_with(find).clone()
+    }
+}
+
 /// Where each of these men stands now and after every [`STEP_MS`], so many times. They are of one group: one goes by what another means
 /// to do.
 pub(in super::super) fn run_ahead(mut men: Vec<Man>, steps: usize, finds_way: &mut FindsWay) -> Vec<Vec<Stand>> {
@@ -100,10 +122,18 @@ pub(in super::super) struct Body {
     pub(in super::super) feet: Vec3,
     pub(in super::super) yaw: f32,
     pub(in super::super) speed_mps: f32,
-    /// The time constant of his turns (`drive::calm::turn_time_s`).
-    pub(in super::super) turn_time_s: f32,
+    pub(in super::super) turns: Turns,
     pub(in super::super) legs: Legs,
     pub(in super::super) walk: Option<Walk>,
+}
+
+/// The time constants of his turns, seconds.
+#[derive(Clone, Copy, Debug)]
+pub(in super::super) struct Turns {
+    /// At a calm pace (`drive::calm::turn_time_s`).
+    pub(in super::super) calm_s: f32,
+    /// At any other, as at a post.
+    pub(in super::super) usual_s: f32,
 }
 
 /// How his legs carry him.
@@ -162,7 +192,8 @@ impl Body {
             walk.gone_m = (walk.gone_m + self.speed_mps * TICK_S).min(walk.route.length());
             self.feet = walk.route.point_at(walk.gone_m);
         }
-        self.yaw = wrap(self.yaw + wrap(looks - self.yaw) * (TICK_S / self.turn_time_s).min(1.0));
+        let takes_s = if matches!(intent.pace, Pace::Calm(_)) { self.turns.calm_s } else { self.turns.usual_s };
+        self.yaw = wrap(self.yaw + wrap(looks - self.yaw) * (TICK_S / takes_s).min(1.0));
     }
 
     /// Which way he looks on his way, and whether he holds the key. One who stands turns to his way before he sets off.

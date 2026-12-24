@@ -14,8 +14,15 @@ const ASKS_EVERY_MS: u32 = 500;
 /// What a match keeps of the questions of its guides.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Guides {
-    pub(super) lines: passage::Lines,
+    pub(super) ground: Ground,
     asked: BTreeMap<Place, u32>,
+}
+
+/// What was found out about the map for an ask, and holds for the next one.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Ground {
+    pub(super) lines: passage::Lines,
+    pub(super) ways: men::Ways,
 }
 
 impl Guides {

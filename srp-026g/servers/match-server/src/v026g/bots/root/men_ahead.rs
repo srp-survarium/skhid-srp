@@ -2,7 +2,7 @@
 
 use super::super::commander::bot_facts;
 use super::super::drive::calm::turn_time_s;
-use super::super::foresight::men::{Body, Legs, Man, Stand, Walk, run_ahead};
+use super::super::foresight::men::{Body, Legs, Man, Stand, Turns, Walk, Ways, run_ahead};
 use super::super::path::{self, Route};
 use super::super::plays::Ctx;
 use super::super::side::Scope;
@@ -19,7 +19,7 @@ const MOST_FLOORS: usize = 40_000;
 impl Bots {
     /// Where the men of this group who are on their duty will stand, and which way each will look: now, and so many times after it
     /// (`foresight::men::STEP_MS`). Who does anything else is not among them.
-    pub(in super::super) fn on_duty_ahead(&self, view: &MatchView, group: Scope, steps: usize) -> Vec<(Place, Vec<Stand>)> {
+    pub(in super::super) fn on_duty_ahead(&self, view: &MatchView, group: Scope, steps: usize, ways: &mut Ways) -> Vec<(Place, Vec<Stand>)> {
         let Some(tactics) = self.tactics.as_ref() else {
             return Vec::new();
         };
@@ -57,7 +57,7 @@ impl Bots {
         let on_duty: Vec<Man> = on_duty.collect();
         let access = Access { time: view.clock, side: on_duty.first().and_then(|man| man.cx.bot.map_side), objective: false };
         let places: Vec<Place> = on_duty.iter().map(|man| man.cx.me.place).collect();
-        let stands = run_ahead(on_duty, steps, &mut |from, to| finds_way(tactics, access, from, to));
+        let stands = run_ahead(on_duty, steps, &mut |from, to| finds_way(tactics, access, (from, to), ways));
         places.into_iter().zip(stands).collect()
     }
 
@@ -71,15 +71,18 @@ impl Bots {
             None => Legs::Plain { mps: self.sides.match_wide().kin.walk[0] * level },
         };
         let walk = bot.routing.route.as_ref().map(|(route, to)| Walk::from(route.clone(), *to, feet));
-        let turn_time_s = turn_time_s(bot.features.alert.kind().calm_turn_s.map(|turn| turn.get()));
-        Some(Body { feet, yaw: now.yaw, speed_mps: now.velocity[0].hypot(now.velocity[1]), turn_time_s, legs, walk })
+        let calm_s = turn_time_s(bot.features.alert.kind().calm_turn_s.map(|turn| turn.get()));
+        let turns = Turns { calm_s, usual_s: bot.motor.feel.turn_time_s };
+        Some(Body { feet, yaw: now.yaw, speed_mps: now.velocity[0].hypot(now.velocity[1]), turns, legs, walk })
     }
 }
 
 /// The way that a calm man's own search finds, from where he stands (`drive/route_search/plain.rs`): nothing that he keeps off is asked.
-pub(super) fn finds_way(tactics: &Tactics, access: Access, from: Vec3, to: Vec3) -> Option<Route> {
+pub(super) fn finds_way(tactics: &Tactics, access: Access, (from, to): (Vec3, Vec3), ways: &mut Ways) -> Option<Route> {
     let grid = &tactics.world.grid;
     let (from, to) = (path::goal_floor(grid, from)?, path::goal_floor(grid, to)?);
-    let route = tactics.start_route(from, to, access, &RouteFilter::open(), &mut { MOST_FLOORS }).ok()??;
-    Some(route.wall_cleared(grid))
+    ways.between(access.time, (from, to), || {
+        let route = tactics.start_route(from, to, access, &RouteFilter::open(), &mut { MOST_FLOORS }).ok()??;
+        Some(route.wall_cleared(grid))
+    })
 }

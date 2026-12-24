@@ -60,8 +60,8 @@ pub(crate) struct Scenario {
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
     /// `BotFacts::hunters`.
     pub(super) hunters: Vec<Vec3>,
-    /// `BotFacts::free`.
-    pub(super) free: Vec<Vec3>,
+    /// `BotFacts::gaps`.
+    pub(super) gaps: Vec<(Vec3, crate::v026g::bots::alert::Gap)>,
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (`BotFacts::paired`).
     pub(super) paired: bool,
@@ -162,7 +162,7 @@ impl Scenario {
             duty: None,
             errand: None,
             hunters: Vec::new(),
-            free: Vec::new(),
+            gaps: Vec::new(),
             partner: None,
             paired: true,
             personality: 0,
@@ -365,7 +365,7 @@ impl Scenario {
                 duty: self.duty.as_ref(),
                 errand: self.errand,
                 hunters: &self.hunters,
-                free: &self.free,
+                gaps: &self.gaps,
                 partner: self.partner,
                 paired: self.paired,
                 pantry: &self.pantry,

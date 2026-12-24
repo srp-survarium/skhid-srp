@@ -712,8 +712,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) errand: Option<super::alert::Errand>,
     /// Where the enemies are who search or fight, if it goes with the players.
     pub(super) hunters: &'a [Vec3],
-    /// The stops to which nobody would notice the players go now, of those that it wants to lead them to.
-    pub(super) free: &'a [Vec3],
+    /// What is known of the stops to which it wants to lead the players past calm enemies.
+    pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (a pair, play 25); a
