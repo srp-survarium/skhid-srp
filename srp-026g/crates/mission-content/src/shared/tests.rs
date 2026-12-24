@@ -590,20 +590,23 @@ fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
     assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
 }
 
-/// The servers ask for a factor above nothing, and a very small number is nothing to them.
+/// The servers ask for a factor above nothing, a very small number is nothing to them, and a very large one is a time
+/// that they cannot count.
 #[test]
-fn a_factor_on_the_time_to_be_sure_or_to_turn_is_more_than_nothing() {
+fn a_factor_on_the_time_to_be_sure_or_to_turn_has_a_floor_and_a_ceiling() {
     for (path, written) in [
         ("shared/profiles.kdl", "notice=0.7"),
         ("shared/profiles.kdl", "turn=0.9"),
         ("shared/difficulty.kdl", "notice=0.8"),
     ] {
-        let mut texts = texts();
-        let file = texts.get_mut(path).unwrap();
-        let (key, _) = written.split_once('=').unwrap();
-        *file = file.replace(written, &format!("{key}=0.01"));
-        let told = said(&texts);
-        assert_eq!(told.len(), 1, "{path} {key}: {told:?}");
-        assert!(told[0].contains("0.1"), "{}", told[0]);
+        for (beyond, bound) in [("0.01", "0.1"), ("11", "over 10")] {
+            let mut texts = texts();
+            let file = texts.get_mut(path).unwrap();
+            let (key, _) = written.split_once('=').unwrap();
+            *file = file.replace(written, &format!("{key}={beyond}"));
+            let told = said(&texts);
+            assert_eq!(told.len(), 1, "{path} {key}={beyond}: {told:?}");
+            assert!(told[0].contains(bound), "{}", told[0]);
+        }
     }
 }
