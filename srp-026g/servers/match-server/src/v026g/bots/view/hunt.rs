@@ -311,6 +311,37 @@ mod tests {
         assert_eq!(game.now, from + 1_000);
     }
 
+    /// The rule as real games wrote it into their worlds, over one match of level_05 (its start at 20.8 s), is read as their screens showed it.
+    #[test]
+    fn the_worlds_of_a_real_match_are_read_as_its_screens() {
+        let mut places = [Vec3::ZERO; 10];
+        places[7] = Vec3::new(0.2, 6.723, -28.049);
+        let take = TakeRule::hunt_for_test(0.3, &places, [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
+        let TakeRule::Hunt(params) = take else { panic!("it is the hunt's") };
+        let shown = include_str!("../tests/data/hunt_worlds.txt").lines().skip(1).map(|line| {
+            let (time, bytes) = line.split_once(' ').expect("a time and the bytes");
+            let bytes: Vec<u8> = (0..bytes.len()).step_by(2).map(|k| u8::from_str_radix(&bytes[k..k + 2], 16).expect("a byte")).collect();
+            let time = time.parse().expect("a time");
+            let (rule, _) = Rule::read_back(params, &bytes).unwrap_or_else(|why| panic!("the world of {time}: {why:?}"));
+            Round::of_hunt(&rule.hud(params, Time::from_ms(time)), params, time)
+        });
+        let played = |next_wave, of| Round::Play { clock: RoundClock::Regular { next_wave, every_ms: 20_000 }, of };
+        let restart = |step, until| Round::Restart(RestartShown { step, until });
+        let lies = |at, until| HuntArtefact::OnMap(ArtefactOnMap::Lying { at, until, take });
+        let screens = [
+            Round::NotBegun,
+            played(40_800, HuntArtefact::Awaited),
+            played(100_800, lies(places[7], 206_900)),
+            played(120_800, HuntArtefact::OnMap(ArtefactOnMap::Carried { by: 6 })),
+            restart(RestartStep::Decided, 123_900),
+            restart(RestartStep::Fade, 124_900),
+            restart(RestartStep::Countdown { next: NextRound::Regular }, 129_900),
+            played(500_800, lies(Vec3::new(-2.672, 6.906, 43.043), 548_450)),
+            Round::Over,
+        ];
+        assert_eq!(shown.collect::<Vec<_>>(), screens);
+    }
+
     /// Two rules that differ only in what no screen shows, when the artefact appears and what the points are drawn from, give the same
     /// picture until it does.
     #[test]
