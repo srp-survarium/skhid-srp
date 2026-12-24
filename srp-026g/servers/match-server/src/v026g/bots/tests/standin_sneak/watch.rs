@@ -247,6 +247,20 @@ fn levels(tries: &[Met]) -> String {
     if told.is_empty() { "-".to_owned() } else { told.join(", ").to_lowercase() }
 }
 
+/// Told: in how many tries, how far off the walker was in the middle one, and how long after a man was sure of him the
+/// others knew, in the same try: the middle one of those times over the tries that had both. A man may tell of a shot or a
+/// mate's fall before anybody sees the walker, and the time is then less than nothing.
+fn told_cell(tries: &[Met]) -> String {
+    let told = cell(tries.iter().map(|met| met.told), |moment| format!("{:.1} m", moment.apart_m));
+    let mut after_sure: Vec<i64> =
+        tries.iter().filter_map(|met| Some(i64::from(met.told?.after_ms) - i64::from(met.sure?.after_ms))).collect();
+    after_sure.sort_unstable();
+    match after_sure.get(after_sure.len() / 2) {
+        None => told,
+        Some(&ms) => format!("{told}, {:+.1} s", ms as f32 / 1000.0),
+    }
+}
+
 /// A line of a watch table.
 fn watch_line(way: &str, [heard, stirs, goes, sure, told, highest, throws, reached]: [&str; 8]) -> String {
     format!("{way:<62} | {heard:<10} | {stirs:<10} | {goes:<15} | {sure:<18} | {told:<18} | {highest:<26} | {throws:<10} | {reached}\n")
@@ -255,7 +269,11 @@ fn watch_line(way: &str, [heard, stirs, goes, sure, told, highest, throws, reach
 fn watch_row(way: &Way, state: State, company: Company) -> String {
     let tries: Vec<Met> = (0..TRIES).map(|n| meet(way, state, company, n)).collect();
     let metres = |moment: Moment| format!("{:.1} m", moment.apart_m);
-    let metres_and_seconds = |moment: Moment| format!("{:.1} m, {:.1} s", moment.apart_m, moment.after_ms as f32 / 1000.0);
+    // On his round each try begins at another point of it: the time of the middle try by distance says nothing there.
+    let sure = |moment: Moment| match company {
+        Company::Round => metres(moment),
+        Company::Alone | Company::Pair => format!("{}, {:.1} s", metres(moment), moment.after_ms as f32 / 1000.0),
+    };
     let both = tries.iter().filter(|met| met.set_out == [true; 2]).count();
     let mut goes = cell(tries.iter().map(|met| met.goes), metres);
     if both > 0 {
@@ -276,8 +294,8 @@ fn watch_row(way: &Way, state: State, company: Company) -> String {
             &cell(tries.iter().map(|met| met.heard), metres),
             &stirs,
             &goes,
-            &cell(tries.iter().map(|met| met.sure), metres_and_seconds),
-            &cell(tries.iter().map(|met| met.told), metres_and_seconds),
+            &cell(tries.iter().map(|met| met.sure), sure),
+            &told_cell(&tries),
             &levels(&tries),
             &cell(tries.iter().map(|met| met.throws), metres),
             &reached,
@@ -286,9 +304,11 @@ fn watch_row(way: &Way, state: State, company: Company) -> String {
 }
 
 const HEAD: &str = "Each way is walked 16 times. `9: 5.5 m`: it was so in 9 of them, and at the middle one the player was 5.5 m off the nearest man.\n\
+    The middle one is the middle by that distance, taken for each column by itself.\n\
     Heard: for the first time. Stirs: a man's level rises; `first a/b/c`: of two men, it rose first of the man, of his mate, of both at once.\n\
-    Goes: a man sets out to look or to search; `both`: of two men, in so many tries. Sure: a man has him in sight.\n\
-    Told: the others know it, and the man may fire. Highest: the levels the tries reached before anybody was sure, and as he was.\n\
+    Goes: a man sets out to look or to search; `both`: of two men, in so many tries. Sure: a man has him in sight, and how long after the way's begin\n\
+    (not told of a man on his round: each try begins at another point of it).\n\
+    Told: the others know it, and the man may fire; `+2.2 s`: so long after he was sure, in the same try. Highest: the levels the tries reached before anybody was sure, and as he was.\n\
     Throws: a grenade left a man's hand. Reached: the player came within the reach of a gun's stock before anybody was sure of him.\n";
 
 fn heading() -> String {
