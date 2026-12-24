@@ -18,29 +18,38 @@ package survarium.mission
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
       private var _clock:MissionClock;
+      private var _talk:MissionTalk;
+      private var _sheet:MissionTalkSheet;
       // The maps the goal's pin stands on.
       private var _maps:Array;
+      // Tells the hud whether a talk is on the screen.
+      private var _talking:Function;
       // The goal told last, so that a line sent again does not show it anew.
       private var _task:int = 0;
       private var _line:String = "";
 
-      public function MissionPanel(letters:TextField, clock:TextField, maps:Array)
+      public function MissionPanel(letters:TextField, clock:TextField, maps:Array, talking:Function)
       {
          mouseEnabled = mouseChildren = false;
          var look:MissionLetters = new MissionLetters(letters);
          _goal = new MissionGoal(look);
          _caption = new MissionCaption(look);
          _clock = new MissionClock(clock);
+         _talk = new MissionTalk();
+         _sheet = new MissionTalkSheet(look);
          _maps = maps;
+         _talking = talking;
          addChild(_goal);
          addChild(_caption);
          addChild(_clock);
+         addChild(_sheet);
       }
 
       // A line of the match server.
       public function hear(line:String) : void
       {
          MissionLines.tell(line,this);
+         showTalk();
       }
 
       // A line to the match server.
@@ -54,6 +63,24 @@ package survarium.mission
       public function begin() : void
       {
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
+      }
+
+      public function get talk() : MissionTalk
+      {
+         return _talk;
+      }
+
+      private function showTalk() : void
+      {
+         if(_talk.isOpen)
+         {
+            _caption.clear();
+         }
+         if(_talk.isOpen || _sheet.visible)
+         {
+            _sheet.show(_talk);
+            _talking(_sheet.visible);
+         }
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
@@ -86,8 +113,13 @@ package survarium.mission
          follow();
       }
 
+      // No caption shows while a talk is open.
       public function say(name:String, words:String, seconds:int) : void
       {
+         if(_talk.isOpen)
+         {
+            return;
+         }
          _caption.say(name,words,seconds * 1000,getTimer());
          follow();
       }
@@ -108,6 +140,8 @@ package survarium.mission
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
          _clock.place(screenWidth);
+         _sheet.place(screenWidth,screenHeight);
+         showTalk();
       }
 
       // A new match.
@@ -118,6 +152,8 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _clock.stop();
+         _talk.end();
+         showTalk();
          pinOnMaps(MissionPin.NONE);
          follow();
       }

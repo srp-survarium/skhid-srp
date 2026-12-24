@@ -519,7 +519,7 @@ package
          player_list = new SrvPlayerList();
          addChild(this.player_list);
          mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
-            [this.minimap,this.player_list.minimap]);
+            [this.minimap,this.player_list.minimap],this.stepAsideForTalk);
          addChild(this.mission);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
@@ -1807,6 +1807,13 @@ package
       public function mission_line(line:String) : void
       {
          this.mission.hear(line);
+      }
+
+      // What belongs to the gun is off the screen while a talk is open. (By alpha: the game shows and
+      // hides these parts by `visible` meanwhile.)
+      private function stepAsideForTalk(talking:Boolean) : void
+      {
+         this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = talking ? 0 : 1;
       }
 
       public function show_crosshair(bool:Boolean) : void

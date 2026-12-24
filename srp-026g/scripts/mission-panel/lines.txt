@@ -128,6 +128,54 @@ wait 1500
 < G 3 - -|Board the ferry
 = clock
 
+[a talk opens with his words, its list comes whole, the gun steps aside]
+< M|
+< S 20 border n|Miller|You there. Come closer.
+= gun there
+< T 4 border|Miller
+= talk
+= words
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 3 *|We will repair the wheel.
+< A 2 w 3|Who owns the mill?
+= talk Miller / Settlers / Good morning. What brings you here?
+< A 3 w 3|Not now.
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now.
+= marked We will repair the wheel.
+= gun away
+shot talk
+wait 1700
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now.
+< T -|
+= talk
+= gun there
+
+[the mark begins where the server says, a closed answer says why]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 4|We will repair the wheel.
+< A 2 g 4 *|Who owns the mill?
+< A 3 d 4|What is in the cellar?|He does not know you yet.
+< A 4 w 4|Not now.
+= marked Who owns the mill?
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / What is in the cellar? / He does not know you yet. / 4 / Not now.
+shot talk-closed
+
+[words of two pages show their question, and the answers after the last]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 1 *|Who owns the mill?
+< Q|Who owns the mill?
+< S - border 1 2|Miller|My father built it, and his brother dug the pond.
+= talk Miller / Settlers / 1 / /2 / Who owns the mill? / My father built it, and his brother dug the pond.
+shot talk-pages
+< S - border 2 2|Miller|Now it is mine.
+= talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine. / 1 / Who owns the mill?
+< S - border 1 1|Miller|Anything else?
+= talk Miller / Settlers / Anything else? / 1 / Who owns the mill?
+
 [a line that is not whole, or of an unknown kind, shows nothing]
 < M|
 < S 1000000 border n|Miller|No such time
@@ -139,6 +187,17 @@ wait 1500
 < S 3 border n|Miller|
 < H 5|
 < Z 1|Something newer
+< T x border|No number
+< S 3 border n|Miller|A caption, as no talk is open.
+= talk
+= words A caption, as no talk is open.
+< T 4 border|Miller
+< S - border 3 2|Miller|No such page
+< S 3 border n|Miller|No caption while a talk is open
+< A 7 w 6|No such row
+< A 1 x 1|No such kind
+= talk
+< T -|
 < G 0 - -
 = goal
 = hint
@@ -148,9 +207,12 @@ wait 1500
 [the next match starts with an empty panel]
 < M|
 < G 0 90 5340,0,-4940|Reach the old mill by the river.
-< S 20 border n|Miller|Good morning. The water is high today.
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. The water is high today.
 [no mission after a mission]
 = goal
 = words
+= talk
+= gun there
 = clock
 = pins
