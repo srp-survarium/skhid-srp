@@ -1,5 +1,5 @@
-//! How alarmed a man of a mission's group gets (`alert`): what he hears while he is not fighting and from how far, and the times
-//! he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
+//! How alarmed a man of a mission's group gets (`alert`): what he hears and sees while he is not fighting and from how far, and
+//! the times he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
 
 use super::limits::{Metres, Positive};
 use super::{Check, Deserialize, Serialize, check};
@@ -49,6 +49,51 @@ impl Default for HearingTuning {
     }
 }
 
+/// How a man who neither searches nor fights sees, and how soon he is sure of somebody.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct EyesTuning {
+    /// The whole width of his view, degrees.
+    pub(crate) cone_deg: Positive,
+    /// So far he sees straight ahead...
+    pub(crate) ahead_m: Metres,
+    /// ...and at the edge of his view while he is calm...
+    pub(crate) edge_calm_m: Metres,
+    /// ...or not any more. Unease makes him faster, and no better at seeing far ahead.
+    pub(crate) edge_uneasy_m: Metres,
+    /// He is sure of a man who walks upright close to him after this...
+    pub(crate) sure_near_s: Positive,
+    /// ...and of one as far off as he sees after so much more.
+    pub(crate) sure_far_s: Positive,
+    /// Factors on that time, by what the other does...
+    pub(crate) crouched: Positive,
+    pub(crate) keeps_still: Positive,
+    pub(crate) sprints: Positive,
+    pub(crate) fires: Positive,
+    /// ...and by the man himself: he is suspicious or looks into something, or he is wary.
+    pub(crate) uneasy: Positive,
+    pub(crate) wary: Positive,
+}
+
+impl Default for EyesTuning {
+    fn default() -> Self {
+        Self {
+            cone_deg: Positive::of(110.0),
+            ahead_m: Metres::of(70.0),
+            edge_calm_m: Metres::of(15.0),
+            edge_uneasy_m: Metres::of(25.0),
+            sure_near_s: Positive::of(0.25),
+            sure_far_s: Positive::of(3.25),
+            crouched: Positive::of(1.5),
+            keeps_still: Positive::of(1.5),
+            sprints: Positive::of(0.5),
+            fires: Positive::of(0.3),
+            uneasy: Positive::of(0.6),
+            wary: Positive::of(0.5),
+        }
+    }
+}
+
 /// The times that a mission's difficulty sets. Its file gives them, for as many levels as it likes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LevelTimes {
@@ -65,6 +110,7 @@ const BACK_WITHIN_S: f32 = 60.0;
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct AlertTuning {
     pub(crate) hears: HearingTuning,
+    pub(crate) eyes: EyesTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -93,6 +139,7 @@ impl Default for AlertTuning {
     fn default() -> Self {
         Self {
             hears: HearingTuning::default(),
+            eyes: EyesTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),
@@ -121,6 +168,9 @@ impl AlertTuning {
 impl Check for AlertTuning {
     /// Whoever is left alone is soon at his post, and nobody holds a man at a place by walking round him.
     fn check(&self) -> Result<(), String> {
+        let EyesTuning { cone_deg, ahead_m, edge_calm_m, edge_uneasy_m, .. } = self.eyes;
+        check(cone_deg.get() <= 360.0, "alert.eyes.cone_deg (360 at the most)")?;
+        check(edge_calm_m <= edge_uneasy_m && edge_uneasy_m <= ahead_m, "alert.eyes: edge_calm_m, edge_uneasy_m, ahead_m (none under the one before)")?;
         check(self.walk_s.get() + self.look_s.get() <= BACK_WITHIN_S, "alert.walk_s and look_s (60 together at the most)")?;
         check(self.look_s.get() < self.report_s.get(), "alert.look_s (under report_s)")?;
         check(self.turn_s.get() < self.faces_s.get(), "alert.turn_s (under faces_s)")?;
@@ -144,6 +194,9 @@ mod tests {
         assert!(!with(|t| t.look_s = Positive::of(20.0)));
         assert!(!with(|t| t.turn_s = Positive::of(5.0)));
         assert!(!with(|t| t.one_look_m = Metres::of(8.9)));
+        assert!(!with(|t| t.eyes.cone_deg = Positive::of(361.0)));
+        assert!(!with(|t| t.eyes.edge_calm_m = Metres::of(26.0)));
+        assert!(!with(|t| t.eyes.ahead_m = Metres::of(24.0)));
     }
 
     #[test]
