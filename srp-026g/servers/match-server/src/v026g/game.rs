@@ -7034,7 +7034,7 @@ impl Game {
             && !self.rejoin.holds()
             && self.first_entered.is_some_and(|first| {
                 // A mission's body comes when its story wants it, or never: nobody waits for it.
-                let is_body = |index: usize| matches!(self.drives[index], Some(driven::PlaceDriver::Body(_)));
+                let is_body = |index: usize| matches!(self.drives[index], Some(driven::PlaceDriver::Body));
                 let all_came = (0..self.players()).all(|index| {
                     is_body(index)
                         || self.players_events()
