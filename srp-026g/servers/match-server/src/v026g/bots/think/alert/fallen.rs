@@ -30,12 +30,11 @@ impl Watch {
 }
 
 /// What a man of the group who sees by `eyes` learns of his mates' deaths in this think. `beside`: the mates he walks or sits with.
-/// `has_heard`: of how many of the dead he had news.
-pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, beside: &[Place], has_heard: &mut usize) -> Vec<Event> {
-    let news_from = std::mem::replace(has_heard, watch.fallen.len());
+/// `had`: of how many of the dead he had news before.
+pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, beside: &[Place], had: usize) -> Vec<Event> {
     let sees = Sees { due, senses: Senses::by(eyes, due.tuning) };
     let of_one = |(nth, fallen): (usize, &Fallen)| {
-        let is_news = nth >= news_from;
+        let is_news = nth >= had;
         if fallen.man == due.me.place {
             return None;
         }
@@ -119,7 +118,7 @@ mod tests {
             let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
             let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
             let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
-            assert_eq!(events(&due, None, &watch, &[MATE], &mut 1), want, "{away_m} m away, {hidden} of him hidden");
+            assert_eq!(events(&due, None, &watch, &[MATE], 1), want, "{away_m} m away, {hidden} of him hidden");
         }
     }
 
@@ -137,11 +136,10 @@ mod tests {
             let tuning = Tuning::default();
             let due = Due { now: 1_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &tuning };
             let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, watch.numbers.notice, &tuning.alert.eyes);
-            let mut has_heard = 0;
-            let mut learns = || events(&due, eyes.as_ref(), &watch, &beside, &mut has_heard);
+            let learns = |had| events(&due, eyes.as_ref(), &watch, &beside, had);
             let silent = Event::Silent { mate: MATE, at: Where::At(falls) };
-            assert_eq!(learns(), if is_struck { vec![silent] } else { vec![] }, "{away_m} m away, beside {beside:?}");
-            assert_eq!(learns(), [], "once");
+            assert_eq!(learns(0), if is_struck { vec![silent] } else { vec![] }, "{away_m} m away, beside {beside:?}");
+            assert_eq!(learns(1), [], "once");
         }
     }
 }

@@ -3,7 +3,8 @@
 //! rather do.
 //!
 //! The second man of a pair goes where the first goes, a moment after him, and stands beside him. He knows it as any bot knows
-//! where its mates mean to be (`TeamKnowledge::claims_of_others`). Whoever has lost the man before him goes on by himself.
+//! where its mates mean to be (`TeamKnowledge::claims_of_others`). A man whose group has lost the man before him goes on by himself
+//! ([`Round::follows_only`]); until then he waits for him.
 //!
 //! Every time and every choice is drawn from the man's own numbers, so no two men stop, turn or set off together.
 
@@ -112,12 +113,17 @@ impl Round {
         })
     }
 
+    /// He goes by himself from now on if the group does not count on the man before him.
+    pub(crate) fn follows_only(&mut self, counts_on: impl Fn(Place) -> bool) {
+        self.behind = self.behind.filter(|behind| counts_on(behind.first));
+    }
+
     fn nearest(&self, at: Vec3) -> Option<&Stop> {
         self.stops().min_by(|one, other| one.at.distance_xz(at).total_cmp(&other.at.distance_xz(at)))
     }
 }
 
-/// The man before him, while he lives.
+/// The man before him, once he is in the match.
 struct First<'a> {
     him: &'a PlaceView,
     gap: Span,
@@ -127,7 +133,7 @@ struct First<'a> {
 
 fn first<'a>(round: &'a Round, cx: &Ctx<'a>) -> Option<First<'a>> {
     let Behind { first, gap } = round.behind?;
-    let him = cx.view.place(first).filter(|him| him.alive)?;
+    let him = cx.view.place(first).filter(|him| him.present)?;
     let claim = cx.team.claims_of_others(cx.me.place, cx.now).find(|claim| claim.who == first);
     let stop = claim.and_then(|claim| round.nearest(claim.at).filter(|stop| stop.at.distance_xz(claim.at) < cx.num(n::SHORTEST_M)));
     Some(First { him, gap, stop })
@@ -537,12 +543,16 @@ mod tests {
         }
     }
 
+    /// The first dies. The second does not go on before his group knows it.
     #[test]
     fn who_has_lost_the_man_before_him_goes_on_by_himself() {
         let mut yard = pair(7);
         yard.runs(60);
         yard.s.view.places[0].alive = false;
         let before = yard.men[1].stays.len();
+        yard.runs(60);
+        assert!(yard.men[1].stays.len() <= before + 1, "he knows it: {:?}", yard.men[1].stays);
+        yard.men[1].round.follows_only(|_| false);
         yard.runs(120);
         assert!(yard.men[1].stays.len() > before + 3, "{:?}", yard.men[1].stays);
     }
