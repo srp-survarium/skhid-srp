@@ -7,7 +7,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Relation};
-use mission::{Drawn, Mission, Name, Played};
+use mission::{Company, Drawn, Mission, Name, Played};
 use mission_content::{FileFault, GameData, compile, files};
 
 use super::run::{Happened, Round, Run, World};
@@ -135,7 +135,7 @@ fn refuse(faults: &[FileFault]) -> ! {
     panic!("{}", lines.join("\n"))
 }
 
-/// The match as these stories see it.
+/// The match as these stories see it: the baker and one player live, who are of one side.
 #[derive(Default)]
 pub struct Meadow {
     /// The areas where a player is.
@@ -147,6 +147,8 @@ impl World for Meadow {
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
             Reading::HumansIn(area) => f64::from(u8::from(self.inside.contains(area))),
+            Reading::Alive(Company::Group(_)) => 1.0,
+            Reading::Alive(Company::Side(_)) => 2.0,
             other => panic!("no story here asks for {other:?}"),
         }
     }
@@ -185,8 +187,12 @@ pub struct Play {
 
 impl Play {
     pub fn of(bell: &Bell) -> Play {
+        Play::begin(bell.compiled())
+    }
+
+    pub fn begin(mission: Mission) -> Play {
         let world = Meadow::default();
-        let begun = Run::begin(drawn(bell.compiled()), name("normal"), &world);
+        let begun = Run::begin(drawn(mission), name("normal"), &world);
         let (run, round) = begun.unwrap_or_else(|why| panic!("{why}"));
         Play { run, world, round }
     }
