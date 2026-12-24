@@ -777,15 +777,17 @@ va	name	location	role	basis
 0x001113f0	vostok::animation::find_bone_by_name	entry ESP+8	the name	observed
 0x00111860	vostok::logging::has_passed_filters	entry ESP+4	the channel's name ("game" 0x9FA4E4)	observed
 0x00111860	vostok::logging::has_passed_filters	entry ESP+8	the level (4 info)	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+4	&a boost::function (empty: its manager 0)	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+8	[0x1F1D610]	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+0Ch	0x21E73B8	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+4	&a boost::function, the sink the line goes to (empty: its manager 0)	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+8	the context word [0x1F1D610]	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+0Ch	the template helper 0x21E73B8	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+10h	the source file's name	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+14h	the line	observed
-0x00111ed0	vostok::logging::log_message	entry ESP+18h	the function's name	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+18h	the caller: its function's name	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+1Ch	the channel's name	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+20h	the level (4 info)	observed
 0x00111ed0	vostok::logging::log_message	entry ESP+24h	the format, its arguments after it (cdecl)	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+28h	the first argument of a format that takes one	observed
+0x00111ed0	vostok::logging::log_message	entry ESP+2Ch	the second argument of a format that takes two	observed
 0x00113580	vostok::debug::terminate	entry ESP+4	printf-like format of the fatal message; its arguments follow	observed
 0x001166f0	vostok::render::renderer_cook::allocate_resource	entry ESP+4	output pointer/size buffer	observed
 0x00116730	vostok::render::renderer_cook::deallocate_resource	entry ESP+4	resource pointer	observed
@@ -9067,3 +9069,5 @@ va	name	location	role	basis
 0x001f2540	survarium::player::initialize	entry ESP+10h	the pitch, a float (0.0 from the respawn rule)	observed
 0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	ECX	the rule	observed
 0x00075af0	survarium::player_respawn_rule_core::on_kit_changed [descriptive]	entry ESP+4	the place	observed
+0x002d37c0	survarium::game_world_core::play_start_effect [descriptive]	entry ESP+4	the world core	observed
+0x002d37c0	survarium::game_world_core::play_start_effect [descriptive]	entry ESP+8	the time the effect is played from	observed

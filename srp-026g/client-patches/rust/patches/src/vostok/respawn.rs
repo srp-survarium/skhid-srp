@@ -17,6 +17,7 @@ use super::context::Context;
 use super::hook::Thread;
 use super::inventory::SLOTS;
 use super::save::Writer;
+use super::step_list::{self, StepList};
 use super::world::{Places, floats, read};
 use super::{courier, freeze, medical};
 use crate::raw::{self, site};
@@ -129,6 +130,25 @@ impl At {
     }
 }
 
+/// # Safety
+/// `core` is a live match's, which has the place.
+unsafe fn entry_of(core: raw::CoreWorld, place: Place) -> raw::CorePlace {
+    // SAFETY: the caller's.
+    unsafe { core.places().expect("a match's places").at(place.index()) }
+}
+
+/// The player of the kit the place has now.
+///
+/// # Safety
+/// `core` is a live match's, which has the place.
+pub(super) unsafe fn player_of(core: raw::CoreWorld, place: Place) -> raw::Player {
+    // SAFETY: the caller's; an entry has a player of each kit the place may have.
+    unsafe {
+        let entry = entry_of(core, place);
+        entry.kits().at(usize::from(read(entry.kit()))).player().expect("a place's player")
+    }
+}
+
 /// The rule, of a match that goes on.
 #[derive(Clone, Copy)]
 pub(super) struct Rule<'t> {
@@ -164,15 +184,13 @@ impl<'t> Rule<'t> {
     }
 
     fn entry(self, place: Place) -> raw::CorePlace {
-        // SAFETY: `of`'s contract; the match asks only for places it has.
-        unsafe { self.core().places().expect("respawn: a match's places").at(place.index()) }
+        // SAFETY: `of`'s contract.
+        unsafe { entry_of(self.core(), place) }
     }
 
-    /// The player of the kit the place has now.
     fn player(self, place: Place) -> raw::Player {
-        let entry = self.entry(place);
-        // SAFETY: a live entry, which has a player of each kit the place may have.
-        unsafe { entry.kits().at(usize::from(read(entry.kit()))).player() }.expect("respawn: a place's player")
+        // SAFETY: `of`'s contract.
+        unsafe { player_of(self.core(), place) }
     }
 
     /// The points of a group: those of teams 0 and 1, and nobody's.
@@ -494,26 +512,12 @@ pub(super) unsafe fn as_new(gun: raw::Weapon, another_kit: bool) {
 /// The match takes the rule in: it is asked at every step.
 pub fn set_core(ctx: &mut Context<'_>) {
     use site::respawn_rule_set_core as at;
-    // SAFETY: at set_game_world_core's start ECX is the rule, and the core is on the stack; the core's list of what it asks
-    // at every step is the rule's to join, once.
+    // SAFETY: at set_game_world_core's start, which comes once, ECX is the rule, and the core is on the stack.
     unsafe {
         let rule = at::rule(ctx).expect("respawn: whose rule");
         let core = at::arguments(ctx).and_then(|told| told.core()).expect("respawn: a rule's world");
         rule.set_core(Some(core));
-        let (tick, counter) = (rule.tick(), core.tick_counter().expect("respawn: the core's count"));
-        let order = read(counter.value());
-        tick.order().write(order);
-        counter.value().write(order.wrapping_add(1));
-        tick.enabled().write(0);
-        let list = core.place_ticks();
-        list.count().write(read(list.count()).wrapping_add(1));
-        tick.set_previous(list.tail());
-        tick.set_next(None);
-        match list.head() {
-            None => list.set_head(Some(tick)),
-            Some(_) => list.tail().expect("respawn: the core's last").set_next(Some(tick)),
-        }
-        list.set_tail(Some(tick));
+        step_list::join(core, StepList::Players, rule.tick());
     }
 }
 

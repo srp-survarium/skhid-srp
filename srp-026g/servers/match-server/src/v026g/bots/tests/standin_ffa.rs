@@ -6,7 +6,7 @@
 //!   test whether a point is clear, native code in the game: `ffa_spawn::clear_of`, "no living player within the point's enemy
 //!   radius", stands for it (**model**).
 //! - **What wins** ([`Goal`]): the first to the map's `kills_to_win`, and the kill that reaches it is the last one counted (the patch's
-//!   `on_kill_event`); or the rule of one of the two modes that have their own, Catch the Artifact ([`super::standin_catch`]) and Arms
+//!   `counts_a_death`); or the rule of one of the two modes that have their own, Catch the Artifact ([`super::standin_catch`]) and Arms
 //!   Race ([`super::standin_race`]).
 
 use mapdata::{MapData, Vec3};

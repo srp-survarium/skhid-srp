@@ -684,3 +684,6 @@ engine_player_insert	survarium::player+0x20	ECX:player ESP+4:link	void engine_pl
 engine_player_take_out	survarium::player+0x24	ECX:player ESP+4:flag	void engine_player_take_out(struct player *player, unsigned int flag)	virtual	
 engine_zone_count	survarium::players_checker+0x30	ECX:checker ESP+4:elapsed ESP+8:time	void engine_zone_count(struct players_checker *checker, unsigned int elapsed, unsigned int time)	virtual	
 engine_sensor_remove	0x308170	ESP+4:sensor	void engine_sensor_remove(void *sensor)	thunk	
+engine_rules_on_event	0x2d1ea0	EDI:core ESP+4:event ESP+8:data	void engine_rules_on_event(struct core_world *core, unsigned int event, const struct kill_event *data)	thunk	
+engine_play_start_effect	0x2d37c0	ESP+4:core ESP+8:time	void engine_play_start_effect(struct core_world *core, unsigned int time)	stdcall	
+engine_log_message	0x111ed0	ESP+4:sink ESP+8:context ESP+12:template ESP+16:file ESP+20:line ESP+24:caller ESP+28:channel ESP+32:level ESP+36:format ESP+40:first ESP+44:second	void engine_log_message(const struct log_function *sink, unsigned int context, const struct log_helper *template_helper, const char *file, unsigned int line, const char *caller, const char *channel, unsigned int level, const char *format, unsigned int first, unsigned int second)	cdecl	

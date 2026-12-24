@@ -182,6 +182,9 @@ OWN_CHECKS = {
     **{at: "respawn.save and respawn.load, and the base rule's (patch 506): the rule's section whole; "
            "check_respawn_rule_026g.py (what is saved and what a load makes of it, against the original's)"
        for at in ((0x316C90, 182), (0x316D50, 69), (0x316F10, 173), (0x316FC0, 124))},
+    **{at: "time_rule, tdm_rule and kd_rule .save and .load (patch 507): the rules' sections whole; "
+           "check_match_rules_026g.py (what is saved and what a load makes of it, against the original's)"
+       for at in ((0x316340, 137), (0x3163D0, 81), (0x317F30, 148), (0x317FD0, 120), (0x323870, 151), (0x323910, 97))},
     (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
     (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
     (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "

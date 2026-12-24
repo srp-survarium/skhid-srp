@@ -336,6 +336,7 @@ pub mod replay_read;
 pub mod side;
 pub mod respawn;
 mod save;
+mod step_list;
 pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
 pub(crate) mod startup_arenas;
 pub mod item_roll;

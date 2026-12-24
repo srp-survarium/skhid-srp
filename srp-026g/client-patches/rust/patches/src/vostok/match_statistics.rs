@@ -106,7 +106,7 @@ impl Kept {
             for index in 0..2 {
                 self.shared.team_points().add(index).write(0);
                 self.shared.team_victory_items().add(index).write(0);
-                self.shared.idle().add(index).write(0);
+                self.shared.players_left().add(index).write(0);
             }
             self.shared.present().write(0);
             self.shared.winner().write(NO_MATCH);

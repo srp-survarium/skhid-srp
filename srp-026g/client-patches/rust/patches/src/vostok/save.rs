@@ -27,6 +27,12 @@ impl Writer {
         unsafe { raw::engine_write_u8((&raw const value).cast(), self.raw, self.who(), 0, self.who(), name.as_ptr().cast()) }
     }
 
+    pub(super) fn bool(&self, name: &CStr, value: bool) {
+        let value = u8::from(value);
+        // SAFETY: as `u8`.
+        unsafe { raw::engine_write_bool((&raw const value).cast(), self.raw, self.who(), 0, self.who(), name.as_ptr().cast()) }
+    }
+
     pub(super) fn u16(&self, name: &CStr, value: u16) {
         let writer = self.raw.map_or(core::ptr::null_mut(), |writer| writer.address() as usize as *mut c_void);
         // SAFETY: as `u8`.

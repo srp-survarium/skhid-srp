@@ -1661,7 +1661,8 @@ completed the rule leaves it set and the replay of that death is skipped
 **The patch.** The `jnz` at 0x3160F1 (six bytes) after `cmp dword
 [esi+12Ch],-1` becomes six nops: every death is counted (the ticket, the
 alive mask, the respawn flag, the end test, which sets the time again,
-later). Nothing else reads the time; the match's end is the server's, which
+later). Since patch 507 the rule is Rust (`match_rules`) and counts them
+itself, with no byte patched. Nothing else reads the time; the match's end is the server's, which
 reads the alive mask.
 
 **Not compatible with 10 or before:** a game of 10 does not count the death

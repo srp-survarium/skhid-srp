@@ -525,7 +525,7 @@ Reported by the analysis of the evening matches of 2026-10-14 (players' server):
 ### 3.21 Team Deathmatch's rule counts a death after its own end (found and written 2026-10-15, patch revision 11) — PROVEN: the handler run outside the game, the live signature made again; not run in a game
 
 - **Why.** match.md §37: in two live matches a team ran out of tickets and its players died one by one, and one dead player of that team stayed in the rule's alive mask for the rest of the match; the server saw a player alive and the match ran to the time limit (930 s and 925 s). The same mechanism as §3.9: the death handler (`tdm_rule_core` event 1, 0x316090) returns at once when the rule's completion time (+0x12C) is not -1; the end test 0x316470 sets it (now + 3000) when a team has no tickets and no player alive; the constructor (0x31601D) is the only other writer and the time is not serialized. A rollback over the death that completed the rule loads the tickets and the masks and not the time, and the replay of that death is skipped: the bit is back and stays, and so do the tickets.
-- **Where.** 0x3160F1 `0F 85 E6 00 00 00` (`jnz 3161DDh`, after `cmp dword [esi+12Ch],-1`) → six `90`. The jump of the other event (0x3160E4, "not event 1") stays.
+- **Where.** 0x3160F1 `0F 85 E6 00 00 00` (`jnz 3161DDh`, after `cmp dword [esi+12Ch],-1`) → six `90`. The jump of the other event (0x3160E4, "not event 1") stays. Since patch 507 the whole rule is Rust (`match_rules`), which counts every death; no byte of the handler is patched.
 - **What is left:** the handler counts every death: the ticket, the alive mask, the respawn flag, the recount and the end test, which sets the time again, later, at every death after the first end (the end test also writes it into the field +32Ch of every player in the alive mask, 0x316500, and 0 into +330h; the respawn rule writes the spawn time plus the spawn point's +20h there, 0x316E90, when that is not 0; the player's constructor sets -1 and 0, 0x2E5303, and its load reads both from the world, 0x2E54D3: a serialized field, LIKELY the protection after a spawn, so the end protects who is still alive until the completion time; what reads it was not traced). Nothing reads the time but the rule (`rule_completed` 0x316520, the end test and the guard; the world's save copies `rule_completed` into a history byte nothing reads, modes_maps.md §11); the match's end is the server's, which sets it 3 s after the first snapshot with a team out.
 - **What changes in the 3 s after a real end** (checked 2026-10-15 for the merge): a death there now costs its ticket, clears its bit and runs the end test again, which moves the completion time and the survivors' +32Ch to that death + 3 s. A ticket never goes below 0 (the handler takes one only from a team that has one, 0x31612C). The one case where the result can change: both teams at 0 tickets, one team out, and the other team's last alive players also die in those 3 s: the original's server counted that team the winner (by alive players, 0x316301), revision 11 and the server count a draw (`winner_tdm`). With the survivors protected by +32Ch (LIKELY) such a death should be rare; not seen in the data. Left as it was in 10 and before: a completion time from a world a rollback threw away in which a team was out, but is not out in the replay, stays set (no serialization takes it back); in 10 that client then skips every later death, in 11 it counts them and only writes that stale time into the survivors' +32Ch at each death (a world difference at each such death, which a resync puts right, not a stuck match). Such a rollback was not seen.
 - **Checked** (`selftest_026g.py` check 22): the six bytes are the original's in the build without the late join and nops in the default build; the instructions around them; the handler's only jumps to its return are the two named; no relocation under the six bytes and no branch into them; the rule's code touches +12Ch at seven places (the constructor, the guard, the end test's four, `rule_completed`).
@@ -3915,17 +3915,14 @@ equality.
   subtraction of rule_completed 0x318360. Its roster count is read live through the
   match wrapper's options (+124h), the exact object late-join installation updates.
   This does not assume it aliases the client's options ([nc+1F1C48h]+0Ch).
-- **The terminal KD standing (2026-11-12).** `kd_stats.event` hooks on_event's entry
-  0x3237E0 (ECX the rule, ESP+4 event, +8 payload, +0Ch completed world time). For
-  FFA death events (1), the safe Rust hook reads its record count (+1B0h; the
-  growing-roster constructor fixes it at 20), inline KD
-  records (+110h, stride 8), and owning core (+1B4h). Once the target is present,
-  or the time rule is outside play, it returns through the original ret 0Ch at
-  0x323861. Otherwise the full original handler counts the victim's death and an
-  enemy killer's kill. The winning event finishes in full; later events change no
-  KD counters. Those native serialized records are the only completion state, so
-  deserialize 0x323910 restores both a pre-win world and a terminal world correctly.
-  Other modes and other event kinds run the original handler.
+- **The terminal KD standing (2026-11-12).** The rule of kills and deaths (patch 507,
+  `match_rules::kd_event`, for on_event 0x3237E0) asks `free_for_all::counts_a_death`
+  at every death. In free-for-all, once the target is among its records, or the time
+  rule is outside play, the death counts nothing. Otherwise the victim's death and an
+  enemy killer's kill are counted. The winning event finishes in full; later events
+  change no KD counters. Those serialized records are the only completion state, so a
+  loaded world restores both a pre-win world and a terminal world correctly. Other
+  modes count every death.
 - **The world check** (patch 87, `world_check::Match::of`): the game names its match's mode by its
   rule objects; a match with one respawn rule and no rule of a mode is a free-for-all's
   (srp-validate's `mode::FREE_FOR_ALL`: no rule between the respawn points and the kd stats).

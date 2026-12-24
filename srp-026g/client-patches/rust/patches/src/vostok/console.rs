@@ -136,33 +136,87 @@ pub fn execute(_: &Thread, line: &CStr) {
     unsafe { raw::engine_console_execute(line.as_ptr().cast(), 2, CONSOLE) }
 }
 
+/// The log's sink as every caller of log_message makes it on its stack: the
+/// function {its manager | 1, 0, the sink} (trivially copied), or an empty one.
+fn sink() -> raw::LogFunctionStorage {
+    let mut function = raw::LogFunctionStorage::zeroed();
+    // SAFETY: the logging globals are the image's; the function is ours.
+    unsafe {
+        let to = *raw::image::log_state().sink();
+        if to != 0 {
+            *function.handle().manager() = raw::image::LOG_FUNCTION_MANAGER | 1;
+            *function.handle().sink() = to;
+        }
+    }
+    function
+}
+
+/// Whether a line of the channel is written at all.
+fn passes(channel: &CStr) -> bool {
+    // SAFETY: the logging globals are the image's; the name is terminated.
+    // The answer is a byte: the word's rest is whatever was there.
+    unsafe {
+        *raw::image::log_state().filtered() == 0 || raw::engine_log_passes(channel.as_ptr().cast(), INFO) as u8 != 0
+    }
+}
+
+/// The code a line of the game's log comes from.
+pub(super) struct Source {
+    pub channel: &'static CStr,
+    pub file: &'static CStr,
+    pub line: u32,
+    pub function: &'static CStr,
+}
+
+/// Writes a line of the game's own, as the code it replaces did.
+///
+/// # Safety
+/// `format` takes no more than the two words, as numbers.
+pub(super) unsafe fn log(_: &Thread, from: &Source, format: &CStr, words: [u32; 2]) {
+    if !passes(from.channel) {
+        return;
+    }
+    let state = raw::image::log_state();
+    // SAFETY: the logging globals are the image's, on the game's thread; the
+    // names are terminated statics, and the sink is ours until the call
+    // returns; the format's words are the caller's promise.
+    unsafe {
+        raw::engine_log_message(
+            Some(sink().handle()),
+            *state.context(),
+            Some(raw::image::log_template()),
+            from.file.as_ptr().cast(),
+            from.line,
+            from.function.as_ptr().cast(),
+            from.channel.as_ptr().cast(),
+            INFO,
+            format.as_ptr().cast(),
+            words[0],
+            words[1],
+        );
+    }
+}
+
 /// Writes `text` as a line of the game's log, channel "game", info, as
 /// log_message (0x111ED0) writes its callers' with the format "%s": only when
 /// the filters pass it (has_passed_filters, asked only while the log is
 /// filtered), through the log's sink (none: nothing written).
 pub fn game_line(_: &Thread, text: &CStr) {
+    if !passes(c"game") {
+        return;
+    }
     let state = raw::image::log_state();
-    let mut function = raw::LogFunctionStorage::zeroed();
+    let mut function = sink();
     let mut helper = raw::LogHelperStorage::zeroed();
     // SAFETY: the logging globals are the image's, read as every caller of
     // log_message reads them, on the game's thread. The function and the
     // helper are ours, alive until helper::write returns, which is the
-    // line's whole life (log_message's own, on its stack): the function is
-    // {its manager | 1, 0, the sink} (trivially copied) or empty, as the
-    // callers make it; the helper is the template's copy (helper::helper
-    // 0x111C90). The format "%s" takes one C string, the va_list's one word.
+    // line's whole life (log_message's own, on its stack); the helper is the
+    // template's copy (helper::helper 0x111C90). The format "%s" takes one C
+    // string, the va_list's one word.
     unsafe {
-        if *state.filtered() != 0 && raw::engine_log_passes(c"game".as_ptr().cast(), INFO) == 0 {
-            return;
-        }
-        let f = function.handle();
-        let sink = *state.sink();
-        if sink != 0 {
-            *f.manager() = raw::image::LOG_FUNCTION_MANAGER | 1;
-            *f.sink() = sink;
-        }
         let line = raw::engine_log_helper(
-            Some(f),
+            Some(function.handle()),
             *state.context(),
             Some(helper.handle()),
             Some(raw::image::log_template()),

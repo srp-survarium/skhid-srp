@@ -6,11 +6,6 @@
 name = "free_for_all"
 patch = 142
 
-# Freeze the serialized standings at the kill target or exact time limit.
-[[hook]]
-site = "kd_stats.event"
-handler = "on_kill_event"
-
 # the kill target: srp's block after the match's options
 [[hook]]
 site = "static_info.options_read"

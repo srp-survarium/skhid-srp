@@ -58,7 +58,7 @@ use srp_validate::world::SpawnHistory;
 use crate::vostok::parse::Reader;
 use crate::vostok::types::Place;
 use crate::vostok::{
-    respawn, Context, Due, Flow, FreeForAllOnKillEventExit, GameCell, GameWorldUi,
+    respawn, Context, Due, Flow, GameCell, GameWorldUi,
     MatchClock, NoExit, OptionsRead, Point, RespawnSelect, Side, Thread,
 };
 use crate::mode_welcome::{MESSAGE_MS, Welcome};
@@ -287,29 +287,21 @@ fn step(phase: Phase, clock: MatchClock, standing: Standing, target: NonZeroU16)
     }
 }
 
-/// Kill/death records are the terminal standings themselves. Once the
-/// target is reached, later death events cannot change them. They already
-/// serialize with the world, so rollback, a late join and replay need no
-/// second, unsaved winner flag. The death which reaches the target still
-/// runs the complete native handler (both the death and the kill).
-pub fn on_kill_event(ctx: &mut Context) -> Flow<FreeForAllOnKillEventExit> {
-    if let Match::FreeForAll(FreeForAll { goal: Goal::Ladder(_), .. }) = MATCH.get(ctx.thread()) {
+/// Whether a death still changes the kills and deaths, given the match's clock
+/// and the most kills anybody has: they are the final standings themselves,
+/// so none does once the target is reached or the time is up. They are saved
+/// with the world, so rollback, a late join and replay need no second,
+/// unsaved winner flag. The death that reaches the target counts whole.
+pub fn counts_a_death(thread: &Thread, standing: impl FnOnce() -> Option<(MatchClock, u16)>) -> bool {
+    let Match::FreeForAll(FreeForAll { goal, .. }) = MATCH.get(thread) else { return true };
+    match goal {
         // Arms Race: the kill that wins is counted (its kd event comes before the rule hears it), none
         // after.
-        return match crate::arms_race::won(ctx.thread()) {
-            true => Flow::Exit(FreeForAllOnKillEventExit::Done),
-            false => Flow::Continue,
-        };
-    }
-    let Match::FreeForAll(FreeForAll { goal: Goal::Kills(target), .. }) = MATCH.get(ctx.thread()) else {
-        return Flow::Continue;
-    };
-    let Some(event) = crate::vostok::match_rules::KillEvent::at(ctx) else { return Flow::Continue };
-    let Some((clock, top)) = event.standing() else { return Flow::Continue };
-    if matches!(clock, MatchClock::Playing { .. }) && top < target.get() {
-        Flow::Continue
-    } else {
-        Flow::Exit(FreeForAllOnKillEventExit::Done)
+        Goal::Ladder(_) => !crate::arms_race::won(thread),
+        Goal::Kills(target) => {
+            standing().is_none_or(|(clock, top)| matches!(clock, MatchClock::Playing { .. }) && top < target.get())
+        }
+        Goal::Holding => true,
     }
 }
 

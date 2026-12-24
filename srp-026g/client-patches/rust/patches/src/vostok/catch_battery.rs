@@ -21,6 +21,7 @@ use super::context::Context;
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::match_rules::{MatchClock, clock_of};
 use super::project::NativeVtable;
+use super::step_list::{self, StepList};
 use super::world::read;
 use crate::raw;
 
@@ -170,7 +171,7 @@ impl<'t> CtbCook<'t> {
             tick.set_previous(None);
             tick.set_next(None);
             *tick.order() = 0;
-            *tick.enabled() = 0;
+            *tick.list() = 0;
             Some(RuleKey(rule.address()))
         }
     }
@@ -216,20 +217,7 @@ impl<'t> CtbRule<'t> {
             let delegate = self.native.tick();
             *delegate.object() = self.native.address();
             *delegate.function() = tick.entry() as usize as u32;
-            if let Some(counter) = core.tick_counter() {
-                *delegate.order() = read(counter.value());
-                *counter.value() = read(counter.value()).wrapping_add(1);
-            }
-            *delegate.enabled() = 1;
-            let list = core.logic_ticks();
-            *list.count() = read(list.count()).wrapping_add(1);
-            delegate.set_previous(list.tail());
-            delegate.set_next(None);
-            match list.tail() {
-                Some(tail) if list.head().is_some() => tail.set_next(Some(delegate)),
-                _ => list.set_head(Some(delegate)),
-            }
-            list.set_tail(Some(delegate));
+            step_list::join(core, StepList::Rules, delegate);
         }
     }
 

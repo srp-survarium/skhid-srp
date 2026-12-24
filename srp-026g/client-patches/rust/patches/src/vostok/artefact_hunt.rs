@@ -21,6 +21,7 @@ use super::project::NativeVtable;
 use super::respawn::{NO_TIME, Rule, Step};
 use super::ScoreEvent;
 use super::statistics::Score;
+use super::step_list::{self, StepList};
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 
@@ -190,7 +191,7 @@ impl HuntCook<'_> {
             tick.set_previous(None);
             tick.set_next(None);
             *tick.order() = 0;
-            *tick.enabled() = 0;
+            *tick.list() = 0;
             rule.set_core(None);
             rule.set_game(self.native.game());
             Some(RuleKey(rule.address()))
@@ -224,20 +225,7 @@ impl<'t> HuntRule<'t> {
             let delegate = self.native.tick();
             *delegate.object() = self.native.address();
             *delegate.function() = tick.entry() as usize as u32;
-            if let Some(counter) = core.tick_counter() {
-                *delegate.order() = read(counter.value());
-                *counter.value() = read(counter.value()).wrapping_add(1);
-            }
-            *delegate.enabled() = 1;
-            let list = core.logic_ticks();
-            *list.count() = read(list.count()).wrapping_add(1);
-            delegate.set_previous(list.tail());
-            delegate.set_next(None);
-            match list.tail() {
-                Some(tail) if list.head().is_some() => tail.set_next(Some(delegate)),
-                _ => list.set_head(Some(delegate)),
-            }
-            list.set_tail(Some(delegate));
+            step_list::join(core, StepList::Rules, delegate);
         }
     }
 
@@ -534,22 +522,10 @@ impl<'t> HuntWorld<'t> {
         Some(hit.point)
     }
 
-    /// The time rule's start of play (its +12Ch), the rules vector's entry of
-    /// type 2.
+    /// The time rule's start of play.
     pub fn play_start(&self) -> Option<u32> {
-        // SAFETY: the live core's rules vector; each rule's base type read
-        // before its layout is taken for the time rule's.
-        unsafe {
-            let first = self.core.rules_begin()?;
-            let count = self.core.rules_end()?.index_from(first)?;
-            for index in 0..count.min(64) {
-                let rule = first.at(index).rule()?;
-                if read(rule.rule_type()) == 2 {
-                    return Some(read(rule.time_start()));
-                }
-            }
-            None
-        }
+        // SAFETY: the live core, with its rules.
+        unsafe { Some(read(super::match_rules::time_rule(self.core)?.since())) }
     }
 
     /// Counts a score event for `place`'s cell of the kit it plays, and tells

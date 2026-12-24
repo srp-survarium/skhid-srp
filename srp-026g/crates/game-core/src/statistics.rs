@@ -27,6 +27,11 @@ impl Place {
         usize::from(self.0)
     }
 
+    /// Its bit in the words that have one of every place.
+    pub fn bit(self) -> u32 {
+        1 << self.0
+    }
+
     pub fn all() -> impl Iterator<Item = Place> + Clone {
         (0..Self::COUNT as u8).map(Place)
     }
