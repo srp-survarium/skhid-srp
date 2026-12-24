@@ -35,7 +35,7 @@
 //! ([`Counted`]): the per-weapon counts ([`Weapons`], their layout and
 //! domains in `weapons.rs`), then who killed whom ([`Deaths`], `deaths.rs`);
 //! last what the places that are out of the match left behind (exe patch
-//! 425; [`Departed`], `departed.rs`). A world of a game that keeps none ends
+//! 425; [`Notes`], `departed.rs`: what does not read there refuses nothing). A world of a game that keeps none ends
 //! with the tail; one of a game of before the deaths, with the weapons; one
 //! of a game of before the last, with the deaths.
 //!
@@ -75,7 +75,7 @@
 use core::num::{NonZeroU8, NonZeroU32};
 
 use super::deaths::{self, Deaths};
-use super::departed::Departed;
+use super::departed::Notes;
 use super::weapons::{self, Totals, Weapons};
 use super::{Context, Section, battery_records};
 use crate::reader::{Reader, Short};
@@ -538,23 +538,23 @@ impl Tail {
 pub struct Counted<'a> {
     weapons: Weapons<'a>,
     deaths: Option<Deaths<'a>>,
-    departed: Option<Departed<'a>>,
+    departed: Notes<'a>,
 }
 
 impl<'a> Counted<'a> {
     /// What follows the tail in `rest`, to the section's exact end, of a
     /// match of `places` places; else the block that does not read
-    /// ("weapons", "deaths", "departed") and why. `Ok(None)`: no bytes, the
-    /// world of a game that counts nothing.
+    /// ("weapons", "deaths") and why; never for what stands after the two
+    /// ([`Notes::Unread`]). `Ok(None)`: no bytes, the world of a game that
+    /// counts nothing.
     pub fn read(rest: &'a [u8], places: usize) -> Result<Option<Self>, (&'static str, weapons::Fault)> {
         let Some((weapons, rest)) = Weapons::read(rest, places).map_err(|fault| ("weapons", fault))? else {
             return Ok(None);
         };
         let Some((deaths, rest)) = Deaths::read(rest, places).map_err(|fault| ("deaths", fault))? else {
-            return Ok(Some(Self { weapons, deaths: None, departed: None }));
+            return Ok(Some(Self { weapons, deaths: None, departed: Notes::None }));
         };
-        let departed = Departed::read(rest, places).map_err(|fault| ("departed", fault))?;
-        Ok(Some(Self { weapons, deaths: Some(deaths), departed }))
+        Ok(Some(Self { weapons, deaths: Some(deaths), departed: Notes::read(rest, places) }))
     }
 
     pub fn weapons(&self) -> Weapons<'a> {
@@ -566,9 +566,8 @@ impl<'a> Counted<'a> {
         self.deaths
     }
 
-    /// What the places that are out left behind; `None`: the world of a
-    /// game that notes nothing of them.
-    pub fn departed(&self) -> Option<Departed<'a>> {
+    /// What the places that are out left behind.
+    pub fn departed(&self) -> Notes<'a> {
         self.departed
     }
 }
@@ -723,9 +722,9 @@ impl<'a> Statistics<'a> {
     }
 
     /// What the places that are out of the match left behind (exe patch
-    /// 425); `None`: the world's game notes nothing of them.
-    pub fn departed(&self) -> Option<Departed<'a>> {
-        self.counted.and_then(|counted| counted.departed)
+    /// 425).
+    pub fn departed(&self) -> Notes<'a> {
+        self.counted.map_or(Notes::None, |counted| counted.departed)
     }
 }
 

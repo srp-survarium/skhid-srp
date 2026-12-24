@@ -766,8 +766,9 @@ pub struct Statistics {
     /// without them, and from a game of before the table.
     pub deaths: Option<Vec<PlaceDeaths>>,
     /// What the places that are out of the match left behind (exe patch
-    /// 425). It follows the deaths: `None` without them, and from a game
-    /// that notes nothing of such places.
+    /// 425). It follows the deaths: `None` without them, from a game that
+    /// notes nothing of such places, and for notes that do not read (they
+    /// refuse no world).
     pub departed: Option<Box<departed_block::Table>>,
 }
 
@@ -814,7 +815,7 @@ impl Statistics {
                 .and_then(|counted| counted.deaths())
                 .map(|deaths| deaths.places().collect()),
             departed: counted
-                .and_then(|counted| counted.departed())
+                .and_then(|counted| counted.departed().departed())
                 .map(|departed| Box::new(departed_block::Table::of(&departed))),
         })
     }
@@ -2467,7 +2468,8 @@ mod tests {
             let bytes = noted.encode();
             assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&noted));
             assert_eq!(check(&bytes), Ok(()));
-            assert_eq!(Statistics::decode(&bytes[..bytes.len() - 1], 2, 0), None);
+            // Notes cut short: the statistics are read, without a note.
+            assert_eq!(Statistics::decode(&bytes[..bytes.len() - 1], 2, 0).as_ref(), Some(&killed));
         }
         // A death the records do not count: refused.
         table.count(Place::new(1).unwrap(), shot);

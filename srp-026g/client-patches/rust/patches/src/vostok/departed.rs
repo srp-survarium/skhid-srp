@@ -21,7 +21,7 @@ use weapon_pickup::Kit;
 use super::context::Context;
 use super::hook::Thread;
 use super::weapon_stats::Statistics;
-use super::world::{read, WorldKey};
+use super::world::{read, Player, WorldKey};
 use crate::raw;
 
 /// A place's kits.
@@ -98,18 +98,10 @@ impl<'t> Turn<'t> {
         Kit::new(unsafe { read(self.entry.kit()) })
     }
 
-    /// Puts the place in `kit`, one it has: what its next spawn is a change
-    /// from. The spawn takes the player of this kit unasked (0x316DD7).
-    pub fn put_in(&self, kit: Kit) -> bool {
-        // SAFETY: the live entry, its kit's player there; the place is out of
-        // the world, so no player of it is in use.
-        unsafe {
-            let has = self.entry.kits().at(usize::from(kit.get())).player().is_some();
-            if has {
-                self.entry.kit().write(kit.get());
-            }
-            has
-        }
+    /// The place's player of `kit`, if it has one.
+    fn player_of(&self, kit: Kit) -> Option<raw::Player> {
+        // SAFETY: the live entry's three kits, as in `players`.
+        unsafe { self.entry.kits().at(usize::from(kit.get())).player() }
     }
 
     /// The items of the place's profile, one for its three kits, and their
@@ -130,16 +122,24 @@ impl<'t> Turn<'t> {
         Stored::of((0..count).map(|at| unsafe { read(items.at(at).condition_or_stack()) }))
     }
 
-    /// Puts `stored` into the profile's items; false for one of another
-    /// profile, by its count, nothing put.
-    pub fn store(&self, stored: &Stored) -> bool {
+    /// Puts the place in `kit`, what its next spawn is a change from, with
+    /// `stored` in its profile's items: its player of that kit then. None, and
+    /// nothing put, where the place has no such kit or its profile another
+    /// count of items.
+    pub fn give_back(&self, kit: Kit, stored: &Stored) -> Option<Player<'t>> {
         let values = stored.items();
-        let Some((items, _)) = self.items().filter(|&(_, count)| count == values.len()) else { return false };
-        for (at, &value) in values.iter().enumerate() {
-            // SAFETY: `at` is under the profile's count.
-            unsafe { items.at(at).condition_or_stack().write(value) };
+        // The spawn takes the player of the kit unasked (0x316DD7).
+        let this = self.player_of(kit)?;
+        let (items, _) = self.items().filter(|&(_, count)| count == values.len())?;
+        // SAFETY: the live entry, out of the world, so no player of it is in
+        // use; each `at` is under the profile's count.
+        unsafe {
+            self.entry.kit().write(kit.get());
+            for (at, &value) in values.iter().enumerate() {
+                items.at(at).condition_or_stack().write(value);
+            }
         }
-        true
+        Some(Player { this, thread: self.thread })
     }
 
     /// The place's kits as new ones: every gun as a spawn into another kit

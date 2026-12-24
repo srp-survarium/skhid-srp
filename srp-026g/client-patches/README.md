@@ -11060,6 +11060,8 @@ place's kits start anew: their guns as at a change of kit, no grenade chosen. Th
 block of a world's statistics, after patch 165's (order 1 at its save, before it
 at its load), so a rollback, a resync and a late joiner have them.
 
+A bad note refuses no world: it is dropped, with a line in the log.
+
 A player who comes back finds what they left, as before. A game that loaded a world
 without the notes keeps none, so recorded matches play as they did, and
 `simulation_changes.tsv` has no row. Checked: `tools/check departed` (Unicorn: the

@@ -487,6 +487,21 @@ pub fn set_kept_record(thread: &Thread, world: WorldKey, place: srp_validate::Pl
     }
 }
 
+/// The gun of the open drop that `player`'s place came back with, asked for
+/// now by a game that has no copy of it (it loaded the match while the place
+/// was out). So its pickup finds it made: it neither waits for it in a tick
+/// nor is refused there, in this game alone, for a player made just then
+/// ([`take`]). Nothing waits here.
+pub fn prepare_drop(player: &Player<'_>, thread: &Thread) {
+    let Some((world, place)) = located(player) else { return };
+    let Some(recipe) = record_at(thread, world, place).drop.available().map(|gun| gun.recipe) else { return };
+    if body_drop(thread, place, recipe).is_none()
+        && let Some(cook_from) = donor(player, recipe)
+    {
+        ask(&cook_from, thread, recipe, At::Drop(DropOf { place, body: player.id(), life: None, lies: Lies::Current }));
+    }
+}
+
 /// A destroyed player's place no longer owns a record. The native world
 /// address can be reused by the next match, so leaving even an empty
 /// pickup list here would let its old drop become that match's drop.

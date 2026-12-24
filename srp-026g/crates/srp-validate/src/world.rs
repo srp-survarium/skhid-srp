@@ -63,7 +63,7 @@ pub use statistics::{
     Winner, statistics,
 };
 pub use deaths::{Death, DeathCounts, Deaths, PlaceDeaths};
-pub use departed::{Departed, Kept, Stored};
+pub use departed::{BadNote, Departed, Kept, Notes, Stored};
 pub use weapons::{Decimetres, DictId, Killing, PlaceWeapons, TICK_MS, Totals, WEAPONS, WeaponCounts, Weapons};
 /// The weapons block alone: what a game writes ([`weapons::encode`]) and
 /// loads after the statistics' tail.
@@ -269,7 +269,6 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
     // [`validate_kept`] repeats these sections: a new one goes in both.
     bullets(frame, context)?;
     statistics(&frame.statistics(), context)?;
-    departed(frame, context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(frame, context)?;
@@ -304,39 +303,33 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The places the statistics section has a note of (exe patch 425: what a
-/// place that left the match left behind) are out of it: the game notes it
-/// where it takes the place out of the world and forgets it where it puts
-/// the place in, so none has a state in the world. A note's kit and items
-/// are the place's profile's, where the context has it.
-pub fn departed(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
-    let section = frame.statistics();
-    let Some(departed) = statistics::Statistics::read(&section, context.places, battery_records(context))?.departed()
-    else {
-        return Ok(());
+/// What is wrong with the notes of the places that are out (exe patch 425),
+/// the first found; `None`: nothing, or no notes. Beside a block that does
+/// not read: a place with a note has no state in the world (a game notes it
+/// where it takes the place out and forgets it where it puts the place in),
+/// and the note's kit and items are the place's profile's, where the context
+/// has it.
+///
+/// It is no check of a world: none is refused for a note
+/// (`departed.rs` says why), and neither [`validate_frame`]
+/// nor [`validate_kept`] asks it. The match server logs it.
+pub fn bad_note(frame: &Frame<'_>, context: &Context<'_>) -> Option<BadNote> {
+    let read = statistics::Statistics::read(&frame.statistics(), context.places, battery_records(context)).ok()?;
+    let departed = match read.departed() {
+        Notes::None => return None,
+        Notes::Unread(fault) => return Some(BadNote::Unread(fault)),
+        Notes::Read(departed) => departed,
     };
-    let field = |place: Place, field| {
-        Err(Refusal::new(
-            Part::Statistics,
-            section.at,
-            Reason::StatisticsField { record: "departed", index: place.index(), field },
-        ))
-    };
-    for (place, kept) in departed.places() {
+    departed.places().find_map(|(place, kept)| {
         if frame.has_block(place.get()) {
-            return field(place, "place (its state is in the world)");
+            return Some(BadNote::InTheWorld(place));
         }
-        let Some(profile) = context.profiles.and_then(|profiles| profiles.get(place.index())) else {
-            continue;
-        };
+        let profile = context.profiles?.get(place.index())?;
         if !profile.usable(kept.kit().get()) {
-            return field(place, "kit (none of the place's)");
+            return Some(BadNote::Kit(place));
         }
-        if profile.items != kept.stored().items().len() {
-            return field(place, "n (not its profile's items)");
-        }
-    }
-    Ok(())
+        (profile.items != kept.stored().items().len()).then_some(BadNote::Items(place))
+    })
 }
 
 /// Mode 13: the statistics' standing is the rule's
@@ -531,7 +524,6 @@ pub fn validate_kept<'a>(
     // [`validate_frame`]'s sections, repeated so that the game's path stays as it is (the exe's arena links it).
     bullets(&frame, context)?;
     statistics(&frame.statistics(), context)?;
-    departed(&frame, context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(&frame, context)?;

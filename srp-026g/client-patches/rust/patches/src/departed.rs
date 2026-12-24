@@ -18,6 +18,16 @@
 //!   leave left behind. Its kits start anew: their guns as at a change of kit,
 //!   no grenade chosen.
 //!
+//! A bad note refuses no world. One that does not read, or is of a place that
+//! is in, is dropped where the world is loaded, with a line in the log, and
+//! this game goes on noting: it writes a block as the others do. One that is
+//! not of the place's kits or its profile's count of items stays in the
+//! worlds, as in every game's, and is ignored whole at the entry.
+//!
+//! The place is the player: a place keeps its profile and its kits' players
+//! for the match, whoever comes (the match server gives a newcomer a place of
+//! its own, never one that was used; its stand-ins play a place's own kits).
+//!
 //! A game that loaded a world without the notes (one recorded before this
 //! patch) notes nothing from there on and gives nothing back: such a match
 //! plays as it was recorded.
@@ -25,8 +35,8 @@
 #![forbid(unsafe_code)]
 
 use srp_validate::world::departed_block::{encode, Table, MAX_BLOCK};
-use srp_validate::world::{Counted, Kept};
-use srp_validate::Place;
+use srp_validate::world::{BadNote, Counted, Departed, Kept, Notes};
+use srp_validate::{Place, Places};
 
 use crate::vostok::departed::{self as game, Turn};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
@@ -53,12 +63,29 @@ impl Noting {
     /// Patch 165 counts wherever this notes: the same events begin both, and
     /// a world with the notes has its tables. So a block is never written
     /// with none before it.
-    fn loaded(&mut self, of: Statistics, left: Option<Table>) {
-        match left {
-            Some(left) => *self = Noting::On { of, left },
-            // Another statistics' load says nothing of the ones noted.
-            None if self.table(of).is_some() => *self = Noting::Off,
-            None => {}
+    ///
+    /// Of the world's notes those are kept that are no place's `in_world`. What
+    /// was dropped, for the log. Only a world without a block turns this off:
+    /// with a bad one, the others write a block on, and so does this game.
+    fn loaded(&mut self, of: Statistics, notes: Notes<'_>, in_world: Places) -> Option<BadNote> {
+        match notes {
+            Notes::Read(departed) => {
+                let mut left = Table::of(&departed);
+                let dropped = left.forget(in_world);
+                *self = Noting::On { of, left };
+                dropped.map(BadNote::InTheWorld)
+            }
+            Notes::Unread(fault) => {
+                self.zeroed(of);
+                Some(BadNote::Unread(fault))
+            }
+            Notes::None => {
+                // Another statistics' load says nothing of the ones noted.
+                if self.table(of).is_some() {
+                    *self = Noting::Off;
+                }
+                None
+            }
         }
     }
 
@@ -80,9 +107,18 @@ impl Noting {
         self.table(of)?.take(place)
     }
 
-    /// What a save writes after patch 165's tables.
-    fn block<'b>(&mut self, of: Statistics, out: &'b mut [u8; MAX_BLOCK]) -> Option<&'b [u8]> {
-        Some(encode(self.table(of)?, out))
+    /// What a save writes after patch 165's tables: the notes, read back with
+    /// the reader of every game and the server. Notes that did not read there
+    /// would be in this game's worlds and in no other's; the block of none is
+    /// written then. (No table is known that does not read: the types hold
+    /// every domain of the block.)
+    fn block(&mut self, of: Statistics, out: &mut [u8; MAX_BLOCK]) -> Option<usize> {
+        let table = self.table(of)?;
+        let block = encode(table, out);
+        if matches!(Departed::read(block, PLACES), Ok(Some(_))) {
+            return Some(block.len());
+        }
+        Some(encode(&Table::NONE, out).len())
     }
 }
 
@@ -112,15 +148,19 @@ pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The note given back whole, or not at all: a kit of one player with the
+/// store of another would be worse than the place as this game has it.
 fn give_back(ctx: &Context<'_>, turn: &Turn<'_>, kept: &Kept) {
-    let (kit, items) = (turn.put_in(kept.kit()), turn.store(kept.stored()));
-    if !kit || !items {
+    let thread = ctx.thread();
+    let Some(player) = turn.give_back(kept.kit(), kept.stored()) else {
         log::line(&[Text("departed: place "), Dec(u32::from(turn.place().get())), Text(" came back with a note of kit "),
-                    Dec(u32::from(kept.kit().get())), Text(" and "), Dec(kept.stored().items().len() as u32), Text(" items: "),
-                    Text(if kit { "its profile has other items" } else { "it has no such kit" })]);
-    }
-    weapon_pickup::set_kept_record(ctx.thread(), turn.world(), turn.place(), kept.record());
+                    Dec(u32::from(kept.kit().get())), Text(" and "), Dec(kept.stored().items().len() as u32),
+                    Text(" items, not its own: ignored")]);
+        return;
+    };
+    weapon_pickup::set_kept_record(thread, turn.world(), turn.place(), kept.record());
     turn.renew_kits();
+    weapon_pickup::prepare_drop(&player, thread);
 }
 
 /// The statistics' constructor: a match begins.
@@ -147,7 +187,7 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let mut out = [0; MAX_BLOCK];
         let of = saving.of();
         // The engine's append runs outside the lock.
-        let len = NOTING.with(ctx.thread(), |noting| Some(noting.block(of, &mut out)?.len()));
+        let len = NOTING.with(ctx.thread(), |noting| noting.block(of, &mut out));
         if let Some(block) = len.and_then(|len| out.get(..len)) {
             saving.write(block);
         }
@@ -155,18 +195,24 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The notes in what followed a world's tail; none for a world without
-/// them, and for blocks that do not read.
-fn loaded(rest: &[u8]) -> Option<Table> {
-    Some(Table::of(&Counted::read(rest, PLACES).ok()??.departed()?))
+/// The notes in what followed a world's tail; none without patch 165's two
+/// tables before them, or where those do not read.
+fn notes(rest: &[u8]) -> Notes<'_> {
+    Counted::read(rest, PLACES).ok().flatten().map_or(Notes::None, |counted| counted.departed())
 }
 
 /// The statistics deserialized, before patch 165 takes what followed their
 /// tail: the notes in it.
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(loading) = Loading::before_taken(ctx) {
-        let (of, left) = (loading.of(), loaded(loading.rest()));
-        NOTING.with(ctx.thread(), |noting| noting.loaded(of, left));
+        let (of, in_world) = (loading.of(), loading.places_in_world());
+        let bad = NOTING.with(ctx.thread(), |noting| noting.loaded(of, notes(loading.rest()), in_world));
+        match bad {
+            None => {}
+            Some(BadNote::InTheWorld(place)) => log::line(&[Text("departed: a world loaded with a note of place "),
+                Dec(u32::from(place.get())), Text(", which is in it: dropped")]),
+            Some(_) => log::line(&[Text("departed: a world loaded with notes that do not read: none is kept of it")]),
+        }
     }
     Flow::Continue
 }
@@ -198,7 +244,9 @@ mod tests {
     /// What follows the tail in a world the game saves now.
     fn world(noting: &mut Noting) -> Vec<u8> {
         let mut bytes = TABLES.to_vec();
-        bytes.extend(noting.block(MATCH, &mut [0; MAX_BLOCK]).unwrap_or_default());
+        let mut out = [0; MAX_BLOCK];
+        let len = noting.block(MATCH, &mut out).unwrap_or(0);
+        bytes.extend(&out[..len]);
         bytes
     }
 
@@ -210,7 +258,7 @@ mod tests {
         there.left(MATCH, place(3), kept(7));
         let mut newcomer = Noting::Off;
         newcomer.zeroed(OTHER);
-        newcomer.loaded(OTHER, loaded(&world(&mut there)));
+        assert_eq!(newcomer.loaded(OTHER, notes(&world(&mut there)), Places::EMPTY.with(place(1))), None);
         // Told of the leave again, it has nothing of its own to say of it.
         newcomer.left(OTHER, place(3), kept(100));
         assert_eq!(there.entered(MATCH, place(3)), Some(kept(7)));
@@ -229,10 +277,10 @@ mod tests {
         let out = world(&mut noting);
         assert_eq!(noting.entered(MATCH, place(5)), Some(kept(7)));
         // Back to before the entry: it is played again with the same note.
-        noting.loaded(MATCH, loaded(&out));
+        noting.loaded(MATCH, notes(&out), Places::EMPTY);
         assert_eq!(noting.entered(MATCH, place(5)), Some(kept(7)));
         // Back to before the leave: another leave is noted then.
-        noting.loaded(MATCH, loaded(&in_the_match));
+        noting.loaded(MATCH, notes(&in_the_match), Places::EMPTY.with(place(5)));
         noting.left(MATCH, place(5), kept(6));
         assert_eq!(noting.entered(MATCH, place(5)), Some(kept(6)));
     }
@@ -245,15 +293,59 @@ mod tests {
         noting.zeroed(MATCH);
         noting.left(MATCH, place(1), kept(7));
         // Another statistics' load changes nothing of this one's.
-        noting.loaded(OTHER, loaded(&TABLES));
+        noting.loaded(OTHER, notes(&TABLES), Places::EMPTY);
         assert_eq!(world(&mut noting).len(), TABLES.len() + 3 + 2 + ::weapon_pickup::Record::BYTES + 1 + 8);
-        noting.loaded(MATCH, loaded(&TABLES));
+        assert_eq!(noting.loaded(MATCH, notes(&TABLES), Places::EMPTY), None);
         noting.left(MATCH, place(2), kept(7));
         assert_eq!((noting.entered(MATCH, place(2)), world(&mut noting).len()), (None, TABLES.len()));
         // Until the next match.
         noting.zeroed(MATCH);
         assert_eq!(world(&mut noting).len(), TABLES.len() + 3);
-        // Notes that do not read are none.
-        assert!(loaded(&[&TABLES[..], &[1, 1, 0, 3]].concat()).is_none() && loaded(&TABLES[..23]).is_none());
+        // Patch 165's first table alone, and tables that do not read: a world without notes.
+        assert_eq!((notes(&TABLES[..23]), notes(&TABLES[..30])), (Notes::None, Notes::None));
+    }
+
+    #[test]
+    fn a_bad_note_is_dropped_and_the_noting_goes_on() {
+        let mut there = Noting::Off;
+        there.zeroed(MATCH);
+        there.left(MATCH, place(3), kept(7));
+        there.left(MATCH, place(8), kept(9));
+        let good = world(&mut there);
+        let nobody_out = [&TABLES[..], &[1, 0, 0]].concat();
+        // Cut anywhere, of another version, or with a length past the end: none of it is kept, and the
+        // next world has a block all the same.
+        let mut bad: Vec<Vec<u8>> = (TABLES.len() + 1..good.len()).map(|len| good[..len].to_vec()).collect();
+        for (at, value) in [(0, 2), (1, 0xFF), (3, 20)] {
+            let mut bytes = good.clone();
+            bytes[TABLES.len() + at] = value;
+            bad.push(bytes);
+        }
+        for bytes in bad {
+            let mut newcomer = Noting::Off;
+            newcomer.zeroed(MATCH);
+            newcomer.left(MATCH, place(1), kept(5));
+            assert!(matches!(newcomer.loaded(MATCH, notes(&bytes), Places::EMPTY), Some(BadNote::Unread(_))));
+            assert_eq!(world(&mut newcomer), nobody_out);
+            newcomer.left(MATCH, place(3), kept(7));
+            assert_eq!(newcomer.entered(MATCH, place(3)), Some(kept(7)));
+        }
+        // A place that is in the world: its note alone is dropped.
+        let mut newcomer = Noting::Off;
+        let in_world = Places::EMPTY.with(place(8)).with(place(0));
+        assert_eq!(newcomer.loaded(MATCH, notes(&good), in_world), Some(BadNote::InTheWorld(place(8))));
+        assert_eq!((newcomer.entered(MATCH, place(8)), newcomer.entered(MATCH, place(3))), (None, Some(kept(7))));
+    }
+
+    #[test]
+    fn a_place_that_leaves_twice_has_the_later_note() {
+        let mut noting = Noting::Off;
+        noting.zeroed(MATCH);
+        for amount in [7, 6] {
+            noting.left(MATCH, place(5), kept(amount));
+            // Told again while it is out, whatever this game has of it by then.
+            noting.left(MATCH, place(5), kept(1));
+            assert_eq!(noting.entered(MATCH, place(5)), Some(kept(amount)));
+        }
     }
 }

@@ -1150,6 +1150,8 @@ struct Peer {
     /// The share of real time by which its game brings its clock up or
     /// down (`game_clock::factor` of the patch revision it signed in with).
     clock_factor: f32,
+    /// The patch revision it signed in with, 0 when that is not known.
+    revision: u8,
     correcting_until: Option<Instant>,
     inputs_received: u32,
     inputs_late: u32,
@@ -1345,6 +1347,8 @@ pub(crate) struct Game {
     next_refresh: Option<Instant>,
     disagreement_logged: Option<Instant>,
     respawn_points_logged: bool,
+    /// A world with a bad note of a place that is out was logged ([`world_validation::Checked::bad_note`]).
+    bad_note_logged: bool,
     doubtful_dumps: u32,
     /// Worlds of players out of step asked for (`ask_wrong_world`).
     wrong_worlds_asked: u32,
@@ -1443,6 +1447,7 @@ impl Game {
             next_refresh: None,
             disagreement_logged: None,
             respawn_points_logged: false,
+            bad_note_logged: false,
             doubtful_dumps: 0,
             wrong_worlds_asked: 0,
             captures: Captures::default(),
@@ -1824,6 +1829,7 @@ impl Game {
             round_trip: 0,
             round_trips: VecDeque::new(),
             clock_factor: game_clock::factor(revision),
+            revision,
             correcting_until: None,
             inputs_received: 0,
             inputs_late: 0,
@@ -4584,6 +4590,16 @@ impl Game {
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
+        // A bad note refuses no world (`srp_validate::world::bad_note`): it is said once a match.
+        if let Some(bad) = checked.bad_note.filter(|_| !self.bad_note_logged) {
+            self.bad_note_logged = true;
+            log::warn!(
+                "Match {id:#x}: player {index}'s world at {} ms (patch revision {}) has a bad note of a place that is \
+                 out: {bad}; the world is taken, the note counts for nothing",
+                snapshot.time,
+                peer.revision
+            );
+        }
         let asked = peer.asked.take();
         peer.unanswered_since = None;
         if !initial

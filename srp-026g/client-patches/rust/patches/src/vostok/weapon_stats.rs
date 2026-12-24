@@ -24,7 +24,7 @@
 
 use core::marker::PhantomData;
 
-use srp_validate::Place;
+use srp_validate::{Place, Places};
 use srp_validate::world::{Decimetres, DictId, Killing};
 
 use super::context::Context;
@@ -406,6 +406,15 @@ impl<'t> Loading<'t> {
 
     pub fn of(&self) -> Statistics {
         Statistics::of(self.shared)
+    }
+
+    /// The places in the world being loaded: the core has its mask before it
+    /// reads the statistics (0x2D2862, 0x2D28F0, then 0x2D2AEE).
+    pub fn places_in_world(&self) -> Places {
+        // SAFETY: the statistics are inline in their live handler, whose core
+        // is 0 outside a match.
+        let mask = unsafe { self.shared.handler().core().map(|core| read(core.active_places())) };
+        mask.and_then(Places::new).unwrap_or(Places::EMPTY)
     }
 
     /// What followed the tail.

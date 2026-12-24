@@ -274,9 +274,9 @@ fn the_context_bounds_the_clip_ids_by_the_registered_pairs() {
 }
 
 #[test]
-fn a_place_with_a_note_of_what_it_left_is_out_of_the_world() {
-    use srp_validate::world::{Kept, Stored, departed_block::Table};
-    use srp_validate::{Part, Place, Reason, Refusal};
+fn a_bad_note_of_a_place_that_is_out_is_told_and_refuses_nothing() {
+    use srp_validate::world::{BadNote, Kept, Stored, departed_block::Table};
+    use srp_validate::Place;
     // Two places, place 0 in the world; the note is of `place`.
     let world = |place: u8, kit: u8, items: &[u32]| {
         let mut left = Table::NONE;
@@ -300,25 +300,30 @@ fn a_place_with_a_note_of_what_it_left_is_out_of_the_world() {
         body
     };
     let profiles = [1, 3].map(|items| world::Profile { usable_kits: 1, items, ..world::Profile::default() });
-    let check = |body: &[u8], profiles| {
+    let told = |body: &[u8], profiles| {
         let context = Context { profiles, ..context(2, mode::TEAM_DEATHMATCH, 0) };
         let frame = world::frame(body, 2).unwrap();
         assert_eq!(world::statistics(&frame.statistics(), &context), Ok(()));
-        world::departed(&frame, &context)
+        world::bad_note(&frame, &context)
     };
-    let refused = |body: &[u8], index, field| {
-        let at = world::frame(body, 2).unwrap().statistics().at;
-        Err(Refusal::new(Part::Statistics, at, Reason::StatisticsField { record: "departed", index, field }))
-    };
-    let out = world(1, 0, &[100_000, 1, 0]);
-    assert_eq!(check(&out, Some(&profiles[..])), Ok(()));
+    let known = Some(&profiles[..]);
+    let one = Place::new(1).unwrap();
+    assert_eq!(told(&world(1, 0, &[100_000, 1, 0]), known), None);
     // A game knows no profile here: the server does.
-    let (short, other) = (world(1, 0, &[100_000]), world(1, 2, &[100_000, 1, 0]));
-    assert_eq!((check(&short, None), check(&other, None)), (Ok(()), Ok(())));
-    assert_eq!(check(&other, Some(&profiles[..])), refused(&other, 1, "kit (none of the place's)"));
-    assert_eq!(check(&short, Some(&profiles[..])), refused(&short, 1, "n (not its profile's items)"));
+    for (body, bad) in [(world(1, 0, &[100_000]), BadNote::Items(one)), (world(1, 2, &[100_000, 1, 0]), BadNote::Kit(one))] {
+        assert_eq!((told(&body, None), told(&body, known)), (None, Some(bad)));
+    }
     let both = world(0, 0, &[100_000]);
-    for profiles in [None, Some(&profiles[..])] {
-        assert_eq!(check(&both, profiles), refused(&both, 0, "place (its state is in the world)"));
+    for profiles in [None, known] {
+        assert_eq!(told(&both, profiles), Some(BadNote::InTheWorld(Place::FIRST)));
+    }
+    // Every byte of the note broken, one at a time: the statistics are taken.
+    let good = world(1, 0, &[100_000, 1, 0]);
+    let section = world::frame(&good, 2).unwrap().statistics();
+    let end = section.at + section.bytes.len();
+    for at in end - (3 + 32 + 12)..end {
+        let mut broken = good.clone();
+        broken[at] ^= 0xFF;
+        told(&broken, known);
     }
 }

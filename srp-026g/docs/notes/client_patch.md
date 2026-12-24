@@ -7089,7 +7089,20 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **In the world.** The notes are the last block of the statistics' section, after patch 165's two
   (`snapshot_rules.md` 3.7): the statistics are one object a match, made, reset, saved and loaded with it, and their
   length is their own. So a rollback, a resync and a late joiner have the notes as every game does. The one definition
-  of the layout is `crates/srp-validate/src/world/departed.rs`, for the game's table and for the server's check.
+  of the layout is `crates/srp-validate/src/world/departed.rs`, for the game's table and for the server's check. A game
+  reads its block back before it writes it.
+- **A bad note refuses no world**, in no game and not in the server (`snapshot_rules.md` 3.7). Where it does not fit the
+  place that enters (the kit, the count of items), it is ignored whole.
+- **The place is the player.** A place keeps its profile and its kits' players for the match: the match server appends a
+  newcomer's place and never gives a used one again (`registry.rs`, "Appended slots are never reused"), so a newcomer
+  who comes for a bot has a place of their own, and the bot's stays out. A stand-in of the server's (`start.rs`) enters
+  a place with that place's own profile: the note is right for its body, and its leave is noted again.
+- **Leaves of every kind.** Twice: the later note, for the first went with the entry; told again while the place is out,
+  the first stands. Dead with the gun on the ground: the drop, lying alone, as the removal of the body leaves it. At a
+  round's change: what the place had at the leave; what a round gives the profiles while it is away does not matter.
+- **The gun of the returned drop.** A game that loaded meanwhile has the drop from the note and no copy of its gun. It
+  asks for one at the entry, without waiting (`weapon_pickup::prepare_drop`): a pickup would else cook it inside the
+  tick (up to 2 s) and could be refused in that game alone, for a player made just then.
 - **A match recorded before the patch plays as it did.** A game that loads a world without the block notes nothing,
   gives nothing back, starts no gun anew and writes no block, until the next match. (A replay begins without a world:
   until its first key frame, some 10 s, the notes are on. Only a leave and a return both in that time would meet it.) `simulation_changes.tsv` has no

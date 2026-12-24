@@ -2166,6 +2166,86 @@ fn an_upload_is_one_of_a_game_that_has_installed_the_newcomers_or_not() {
     bench.assert_no_faults();
 }
 
+/// Notes of places that are out (exe patch 425), good and bad, in a whole world: the upload is taken with each of them,
+/// what is wrong is told for the log, and everything before the notes is read as strictly as without them.
+#[test]
+fn an_upload_is_taken_whatever_its_notes_of_the_places_that_are_out() {
+    use crate::v026g::world_validation::{Roster, check_kept};
+    use srp_validate::world::{BadNote, Kept, Stored, departed_block};
+    use survarium::v026g::match_msgs::players::PlayerState;
+    let mut bench = running_three();
+    // Place 1 in the world, in its kit 0 with its one item; place 2 out of it.
+    bench.clients[0].sim.player_states[1] = Some(PlayerState {
+        current_index: 0,
+        target_index: 0,
+        pickup: weapon_pickup::Record::EMPTY,
+        items: vec![1],
+        alive: true,
+        has_to_die: false,
+        look_pitch: 0.0,
+        rotation_y: 0.0,
+        actions_mask: 0,
+        effects: 0,
+    });
+    let formed = bench.registry.formed(bench.match_id).unwrap();
+    let time = bench.clients[0].clock();
+    let world = bench.clients[0].sim.world(time);
+    let places = srp_validate::MAX_PLAYERS;
+    let check = |body: &[u8]| {
+        let plain = same_verdict_kept(body, time, &formed);
+        let kept = check_kept(body, time, places, Roster::of(&formed));
+        plain.and(kept).map(|checked| checked.bad_note)
+    };
+    // The statistics end with patch 165's two tables of no entries, then `notes`.
+    let section = srp_validate::world::frame(&world, places).unwrap().statistics();
+    let (at, end) = (section.at, section.at + section.bytes.len());
+    let table = [&[1, places as u8, 0][..], &vec![0; places]].concat();
+    let with = |tables: &[u8], notes: &[u8]| {
+        let statistics = [&world[at..end], tables, notes].concat();
+        let mut body = world[..at - 2].to_vec();
+        body.extend((statistics.len() as u16).to_le_bytes());
+        body.extend(statistics);
+        body.extend(&world[end..]);
+        body
+    };
+    let tables = [&table[..], &table].concat();
+    let note = |place: u8, kit: u8, items: &[u32]| {
+        let mut left = departed_block::Table::NONE;
+        let stored = Stored::of(items.iter().copied()).unwrap();
+        let kept = Kept::new(weapon_pickup::Kit::new(kit).unwrap(), weapon_pickup::Record::EMPTY, stored);
+        left.note(srp_validate::Place::new(place).unwrap(), kept);
+        departed_block::encode(&left, &mut [0; departed_block::MAX_BLOCK]).to_vec()
+    };
+    let place = |place| srp_validate::Place::new(place).unwrap();
+    let good = note(2, 0, &[2_000_000]);
+    for (notes, bad) in [
+        (Vec::new(), None),
+        (vec![1, 0, 0], None),
+        (good.clone(), None),
+        (note(1, 0, &[1]), Some(BadNote::InTheWorld(place(1)))),
+        (note(2, 1, &[1]), Some(BadNote::Kit(place(2)))),
+        (note(2, 0, &[1, 1]), Some(BadNote::Items(place(2)))),
+    ] {
+        assert_eq!(check(&with(&tables, &notes)).unwrap(), bad, "{notes:?}");
+    }
+    // Every byte of it broken, and the notes cut at every length: each such world is taken.
+    let mut unread = 0;
+    for broken in (0..good.len()).flat_map(|at| [1, 0x80, 0xFF].map(|bits| (at, bits))) {
+        let mut notes = good.clone();
+        notes[broken.0] ^= broken.1;
+        unread += usize::from(matches!(check(&with(&tables, &notes)).unwrap(), Some(BadNote::Unread(_))));
+    }
+    assert!(unread > good.len(), "{unread}");
+    for len in 1..good.len() {
+        assert!(matches!(check(&with(&tables, &good[..len])).unwrap(), Some(BadNote::Unread(_))), "{len}");
+    }
+    // The tables before the notes, and a world with neither, are held as before.
+    let mut other = tables.clone();
+    other[table.len()] = 2;
+    assert!(check(&with(&other, &good)).is_err());
+    assert!(check(&with(&[], &good)).is_err());
+}
+
 #[test]
 fn an_upload_whose_player_state_reads_otherwise_than_its_kit_is_refused() {
     let mut bench = running_three();

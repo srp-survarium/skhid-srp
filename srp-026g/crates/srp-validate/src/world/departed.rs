@@ -8,9 +8,10 @@
 //! per roster place that left and is out, rising:
 //!     u8  place
 //!     u8  kit             the kit it was in
-//!     29  weapon_pickup::Record   its last drop, if it lies open; no more
+//!     29  weapon_pickup::Record   its last drop, open or taken; no more
 //!     u8  n               the items of the place's profile, at most 69
-//!     n x u32             each item's amount in store, or its condition
+//!     n x u32             each item's amount in store, or its condition in
+//!                         millionths (over 1,000,000 is seen too)
 //! ```
 //!
 //! The world has the state of the places that are in alone. A game that was
@@ -31,15 +32,23 @@
 //! - a record is what a removal leaves of one: its drop, alone, or nothing;
 //! - a place has at most 69 items.
 //!
-//! What the world says of it elsewhere is [`super::departed`]'s: such a
+//! What the world says of it elsewhere is [`super::bad_note`]'s: such a
 //! place has no state in the world, and its kit and its items are its
 //! profile's.
+//!
+//! **A bad note refuses no world.** It is of a player who is away; a world
+//! refused for it would keep everybody out of the match. A block that does
+//! not read is [`Notes::Unread`], a value beside none and read, and the
+//! statistics before it read as strictly as without it; the block is the
+//! section's last, so nothing after it depends on its length. The match
+//! server takes the world and logs what is wrong ([`BadNote`]); a game drops
+//! the note, and goes on noting.
 
 use weapon_pickup::{Kit, Record};
 
 use super::weapons::{Fault, Writer};
 use crate::reader::Reader;
-use crate::{MAX_PLAYERS, Place};
+use crate::{MAX_PLAYERS, Place, Places};
 
 /// The block's version.
 pub const VERSION: u8 = 1;
@@ -51,8 +60,8 @@ const HEAD: usize = 3;
 pub const MAX_BLOCK: usize = HEAD + MAX_PLAYERS * (2 + Record::BYTES + 1 + MAX_ITEMS * 4);
 
 /// What a profile's items have in store, by item: a stack's amount or a
-/// condition's bits (the item's +8h, which a removal puts the kit back into
-/// and a spawn takes it from).
+/// condition in millionths (the item's +8h, which a removal puts the kit back
+/// into and a spawn takes it from).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stored {
     /// At most [`MAX_ITEMS`].
@@ -170,6 +179,17 @@ impl Table {
         self.places.get_mut(place.index())?.take()
     }
 
+    /// Forgets the notes of `places`; the first there was, if any.
+    pub fn forget(&mut self, places: Places) -> Option<Place> {
+        let mut first = None;
+        for (note, place) in self.places.iter_mut().zip(Place::all()) {
+            if places.contains(place) && note.take().is_some() {
+                first = first.or(Some(place));
+            }
+        }
+        first
+    }
+
     /// The places that are out with what they left, rising.
     pub fn places(&self) -> impl Iterator<Item = (Place, &Kept)> {
         self.places.iter().zip(0u8..).filter_map(|(kept, place)| Some((Place::new(place)?, kept.as_ref()?)))
@@ -232,9 +252,65 @@ impl<'a> Departed<'a> {
     }
 }
 
+/// What a world says of the places that are out: what stands after who
+/// killed whom, to the section's end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notes<'a> {
+    /// Nothing: the world of a game that notes nothing.
+    None,
+    Read(Departed<'a>),
+    /// Something there that does not read. The world is a world all the
+    /// same, without a note.
+    Unread(Fault),
+}
+
+impl<'a> Notes<'a> {
+    pub fn read(bytes: &'a [u8], places: usize) -> Self {
+        match Departed::read(bytes, places) {
+            Ok(None) => Self::None,
+            Ok(Some(departed)) => Self::Read(departed),
+            Err(fault) => Self::Unread(fault),
+        }
+    }
+
+    /// The notes, where they read.
+    pub fn departed(&self) -> Option<Departed<'a>> {
+        match self {
+            Self::Read(departed) => Some(*departed),
+            Self::None | Self::Unread(_) => None,
+        }
+    }
+}
+
+/// What is wrong with a world's notes. It is said in a log, and the note is
+/// dropped; no world is refused for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BadNote {
+    /// The block does not read: no note of it is one.
+    Unread(Fault),
+    /// The place's state is in the world.
+    InTheWorld(Place),
+    /// The place has no such kit.
+    Kit(Place),
+    /// The place's profile has another count of items.
+    Items(Place),
+}
+
+impl core::fmt::Display for BadNote {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Unread(fault) => write!(f, "the notes do not read ({fault:?})"),
+            Self::InTheWorld(place) => write!(f, "place {}'s, whose state is in the world", place.get()),
+            Self::Kit(place) => write!(f, "place {}'s, of a kit it has not", place.get()),
+            Self::Items(place) => write!(f, "place {}'s, not of its profile's count of items", place.get()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::string::ToString;
     use std::vec::Vec;
     use weapon_pickup::{Drop, Dropped, KitGun, Lying, PairReload, Recipe, WeaponSlot};
 
@@ -254,6 +330,30 @@ mod tests {
         Record { drop, ..Record::EMPTY }.respawned()
     }
 
+    #[test]
+    fn what_does_not_read_is_a_value_beside_none_and_read() {
+        let mut table = Table::NONE;
+        table.note(place(1), kept(dropped(1), &[1, 2]));
+        let bytes = block(&table);
+        assert_eq!(Notes::read(&[], 20), Notes::None);
+        assert_eq!(Notes::read(&bytes, 20).departed().map(|read| Table::of(&read)), Some(table));
+        let cut = Notes::read(&bytes[..bytes.len() - 1], 20);
+        assert_eq!((cut, cut.departed()), (Notes::Unread(Fault::Unread), None));
+        assert_eq!(BadNote::Unread(Fault::Version(2)).to_string(), "the notes do not read (Version(2))");
+        assert_eq!(BadNote::InTheWorld(place(3)).to_string(), "place 3's, whose state is in the world");
+    }
+
+    #[test]
+    fn notes_of_places_that_are_in_are_forgotten() {
+        let mut table = Table::NONE;
+        for each in [2, 7, 19] {
+            table.note(place(each), kept(Record::EMPTY, &[u32::from(each)]));
+        }
+        assert_eq!(table.forget(Places::EMPTY.with(place(1))), None);
+        assert_eq!(table.forget(Places::EMPTY.with(place(1)).with(place(7)).with(place(19))), Some(place(7)));
+        assert_eq!(table.places().map(|(place, _)| place.get()).collect::<Vec<_>>(), [2]);
+    }
+
     fn kept(record: Record, items: &[u32]) -> Kept {
         Kept::new(Kit::new(1).unwrap(), record, Stored::of(items.iter().copied()).unwrap())
     }
@@ -267,7 +367,7 @@ mod tests {
         let mut table = Table::NONE;
         assert_eq!(block(&table), [1, 0, 0]);
         assert_eq!(Departed::read(&[1, 0, 0], 20).unwrap().unwrap().places().count(), 0);
-        table.note(place(7), kept(dropped(7), &[100_000, 1.0f32.to_bits(), 0]));
+        table.note(place(7), kept(dropped(7), &[100_000, 2_000_000, 0]));
         table.note(place(2), kept(Record::EMPTY, &[]));
         let bytes = block(&table);
         assert_eq!(bytes.len(), 3 + (2 + 29 + 1) + (2 + 29 + 1 + 12));

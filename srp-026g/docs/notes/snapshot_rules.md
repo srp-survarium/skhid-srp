@@ -280,7 +280,7 @@ Mode 4 has no such records. The class is `victory_item_event_manager` (its strin
 
 1. Chain five u16 prefixes from the end of the body; the statistics blob is the one before them.
 2. Empty statistics blob: the client had no statistics object; take the rules blob only (as 0.21d).
-3. Otherwise walk N player records (§3.1), then V battery records (V = 10 in modes 2/3, 0 in mode 4), then 11 bytes, then the per-weapon counts when any byte is left (§3.5, by their own length) who killed whom when any byte is left after them (§3.6, by its own length) and what the places that are out left behind when any byte is left after that (§3.7: its own length must be the bytes left): the walk must end exactly at the blob's end. That is the same exact-fit test `snapshot.rs` uses to pick the right chain.
+3. Otherwise walk N player records (§3.1), then V battery records (V = 10 in modes 2/3, 0 in mode 4), then 11 bytes, then the per-weapon counts when any byte is left (§3.5, by their own length) who killed whom when any byte is left after them (§3.6, by its own length): what is left then is the notes of the places that are out (§3.7), which are the blob's end whatever they read as. That is the same exact-fit test `snapshot.rs` uses to pick the right chain.
 4. Cross-check: modes 2/3 `m_team_points` equal the rule's two u8; mode 4 they equal `m_team_tickets`; `m_winner_team` follows from them.
 
 ### 3.5 The per-weapon counts — exe patch 165 (`weapon_stats`), added 2026-11-20
@@ -354,7 +354,9 @@ for each roster place that left and is out, rising:
 
 - **A game that notes writes the block always**, of length 0 with nobody out. A world without it is a game's of before the patch, and a game that loads one neither notes nor writes until its statistics are made or reset.
 - **Its values are those of the head's item list** (a u32 for each item of the profile), which a world has for a place that is in: the last of them, with what the kit had left put back.
-- **The domains** (refused otherwise): the places rise, each of the match, none with a state in the same world; a record is one a removal leaves (`Record::respawned`); the kit is one the place has and n is its profile's count of items, where the reader has the profile (the match server; the game checks both when it gives them back).
+- **An old world is told for certain:** the two blocks before it have their lengths, so nothing after the deaths' block means no notes.
+- **The domains:** the version is 1 and the length the bytes left; the places rise, each of the match; a kit is 0..2; a record is one a removal leaves (`Record::respawned`: its drop, open or taken); n is at most 69. No value of an item is refused: a condition of 2,000,000 is seen. Beside the block: no such place has a state in the same world, the kit is one it has, and n is its profile's count of items.
+- **A bad note refuses no world.** It is of a player who is away; a refusal would keep everybody out of the match. A block that does not read is `Notes::Unread`, and the statistics before it are held as strictly as without it. The match server takes the world and logs once a match what is wrong (`world::bad_note`: revision, place, which rule). A game drops an unread block, and the note of a place that is in the world, where it loads the world, says so in its log and writes a block on, as the others do. A note of another kit or count of items stays in the worlds, as in every game's, and is ignored whole at the entry.
 
 ## 4. What `snapshot.rs` must change
 
