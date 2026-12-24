@@ -16,7 +16,7 @@
 use std::collections::VecDeque;
 
 use mapdata::Vec3;
-use mission_rule::{Arrival, Command, PLACES, Place as RulePlace, Played, State, Value};
+use mission_rule::{Command, Fault, Life, PLACES, Place as RulePlace, State, Stepped, Value};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::Place;
@@ -39,7 +39,7 @@ pub(crate) struct Role {
 }
 
 /// The tables a match's options hold for the whole of it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Tables {
     pub(crate) points: Vec<EntryPoint>,
     pub(crate) characters: Vec<Role>,
@@ -47,7 +47,7 @@ pub(crate) struct Tables {
 
 /// What a place is to the match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Life {
+enum Presence {
     /// It has not entered: nobody is there.
     Out,
     In,
@@ -65,9 +65,9 @@ pub(crate) struct MissionRule {
     /// The entries no tick has played yet, in the order of their ticks.
     entries: VecDeque<(u32, Place)>,
     /// By place.
-    lives: Vec<Life>,
-    /// What came of a value that the server never sends, with its tick and its lane: a fault of whoever sent it.
-    faults: Vec<(u32, Place, Played)>,
+    presence: Vec<Presence>,
+    /// The values that the server never sends, each with its tick and its lane: a fault of whoever sent it.
+    faults: Vec<(u32, Place, Fault)>,
 }
 
 fn rule_place(place: Place) -> RulePlace {
@@ -82,7 +82,7 @@ impl MissionRule {
             state: State::EMPTY,
             lanes: vec![VecDeque::new(); usize::from(PLACES)],
             entries: VecDeque::new(),
-            lives: (0..places).map(|place| if players.contains(&place) { Life::In } else { Life::Out }).collect(),
+            presence: (0..places).map(|place| if players.contains(&place) { Presence::In } else { Presence::Out }).collect(),
             faults: Vec::new(),
         }
     }
@@ -115,15 +115,15 @@ impl MissionRule {
 
     /// Whether `place` is in the match: a body until it first enters is not.
     pub(crate) fn in_match(&self, place: Place) -> bool {
-        self.lives[place] != Life::Out
+        self.presence[place] != Presence::Out
     }
 
     /// Whether the game's own rule brings `place` back after a death: a player, never a body.
     pub(super) fn comes_back(&self, place: Place) -> bool {
-        self.in_match(place) && self.state.arrival(rule_place(place)).is_none()
+        self.in_match(place) && self.state.life(rule_place(place)).is_none()
     }
 
-    pub(crate) fn faults(&self) -> &[(u32, Place, Played)] {
+    pub(crate) fn faults(&self) -> &[(u32, Place, Fault)] {
         &self.faults
     }
 
@@ -132,35 +132,34 @@ impl MissionRule {
         for (lane, values) in self.lanes.iter_mut().enumerate() {
             while let Some((at, value)) = values.pop_front_if(|&mut (at, _)| at <= tick) {
                 assert_eq!(at, tick, "a value on lane {lane} for a tick already played");
-                let played = self.state.step(rule_place(lane), value);
-                if matches!(played, Played::Fault(_) | Played::Begun { dropped: true }) {
-                    self.faults.push((tick, lane, played));
+                if let Stepped::Fault(fault) = self.state.step(rule_place(lane), value) {
+                    self.faults.push((tick, lane, fault));
                 }
             }
         }
     }
 
     /// Who enters at `tick`, and as what: none for a player, whose spawn is the game's own.
-    fn entering(&mut self, tick: u32) -> Vec<(Place, Option<Arrival>)> {
+    fn entering(&mut self, tick: u32) -> Vec<(Place, Option<Life>)> {
         let mut entered = Vec::new();
         while let Some((_, place)) = self.entries.pop_front_if(|&mut (at, _)| at <= tick) {
-            assert_ne!(self.lives[place], Life::In, "place {place} enters at {tick} ms and lives in the match");
-            self.lives[place] = Life::In;
+            assert_ne!(self.presence[place], Presence::In, "place {place} enters at {tick} ms and lives in the match");
+            self.presence[place] = Presence::In;
             self.state.entered(rule_place(place));
-            entered.push((place, self.state.arrival(rule_place(place))));
+            entered.push((place, self.state.life(rule_place(place))));
         }
         entered
     }
 
     /// The rule is told who died since it was last asked, by whether `place` is `alive`; a player who is alive again is a new life.
     fn told_of(&mut self, place: Place, alive: bool) {
-        match (self.lives[place], alive) {
-            (Life::In, false) => {
+        match (self.presence[place], alive) {
+            (Presence::In, false) => {
                 self.state.died(rule_place(place));
-                self.lives[place] = Life::Dead;
+                self.presence[place] = Presence::Dead;
             }
-            (Life::Dead, true) => self.lives[place] = Life::In,
-            (Life::In, true) | (Life::Dead, false) | (Life::Out, _) => {}
+            (Presence::Dead, true) => self.presence[place] = Presence::In,
+            (Presence::In, true) | (Presence::Dead, false) | (Presence::Out, _) => {}
         }
     }
 }
@@ -183,9 +182,9 @@ impl Game {
         self.mission_deaths();
         let Some(mission) = self.mission.as_mut() else { return };
         mission.play_values(self.tick);
-        for (place, arrival) in mission.entering(self.tick) {
-            match arrival {
-                Some(arrival) => self.arrive(place, arrival),
+        for (place, life) in mission.entering(self.tick) {
+            match life {
+                Some(life) => self.arrive(place, life),
                 None => self.spawn(place),
             }
         }
@@ -200,10 +199,10 @@ impl Game {
     }
 
     /// A body's life begins at the point its command named, as the character it named.
-    fn arrive(&mut self, place: Place, arrival: Arrival) {
+    fn arrive(&mut self, place: Place, life: Life) {
         let tables = &self.mission.as_ref().expect("a mission").tables;
-        let EntryPoint { at, yaw } = tables.points[usize::from(arrival.point.get())];
-        let Role { seat, kit } = tables.characters[usize::from(arrival.character.get())];
+        let EntryPoint { at, yaw } = tables.points[usize::from(life.point.get())];
+        let Role { seat, kit } = tables.characters[usize::from(life.character.get())];
         let body = &mut self.bodies[place];
         (body.side, body.crew) = (seat.side, seat.crew);
         body.heal.kit_next = kit;
@@ -215,7 +214,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use mission_rule::runs::{self, Event, Tick};
-    use mission_rule::{Character, Fault, Point, Verdict};
+    use mission_rule::{CharacterRow, PointRow, Verdict};
 
     use super::super::super::tactics::tests::field_with_solids;
     use super::super::standin::Kill;
@@ -240,8 +239,8 @@ mod tests {
     }
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
-        let arrival = Arrival { point: Point::new(point).expect("a row"), character: Character::new(character).expect("a row") };
-        Command::Spawn { place: rule_place(place), arrival }
+        let life = Life { point: PointRow::new(point).expect("a row"), character: CharacterRow::new(character).expect("a row") };
+        Command::Spawn { place: rule_place(place), life }
     }
 
     /// A mission with one player, at place 0, and `bodies` bodies after him.
@@ -362,9 +361,8 @@ mod tests {
     #[test]
     fn a_run_of_commands_leaves_the_worlds_it_says() {
         let mut game = play(&runs::commands());
-        let faults: Vec<Played> = rule(&mut game).faults().iter().map(|&(_, _, played)| played).collect();
-        let decided = Played::Fault(Fault::Decided(Verdict::Won));
-        assert_eq!(faults, [Played::Begun { dropped: true }, Played::Fault(Fault::DataWithoutCode), decided]);
+        let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
+        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, Fault::Decided(Verdict::Won)]);
     }
 
     #[test]

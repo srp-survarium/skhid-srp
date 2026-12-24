@@ -19,8 +19,8 @@ mod state;
 mod value;
 mod wire;
 
-pub use command::{Arrival, Character, Command, Point, Verdict};
-pub use state::{Fault, Played, State};
+pub use command::{CharacterRow, Command, Life, PointRow, Verdict};
+pub use state::{Fault, State, Stepped};
 pub use value::{Bits, Code, Value};
 pub use weapon_pickup::{PLACES, Place};
 
