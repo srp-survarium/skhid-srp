@@ -24,8 +24,8 @@ fn a_mission_that_the_world_can_finish_is_not_shut() {
 /// A fact that is never set to what the win asks: no way leads to it.
 #[test]
 fn a_mission_without_a_way_to_a_win_is_told() {
-    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp=0\n    }";
-    let report = found(&Bell { head: "fact lamp=0 range=\"0 1\"", stages: &[("crossing", stage)], ..Bell::default() });
+    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }";
+    let report = found(&Bell { head: "fact lamp 0 min=0 max=1", stages: &[("crossing", stage)], ..Bell::default() });
     assert_eq!(shut(&report), Some(&Shut::NoWin));
     assert_eq!(report.unfired, BTreeSet::from([(name("crossing"), 2)]));
 }
@@ -33,8 +33,8 @@ fn a_mission_without_a_way_to_a_win_is_told() {
 /// Who goes to the orchard first loses the way for good: the lamp can be put out, and nothing lights it again.
 #[test]
 fn a_place_from_which_no_win_can_be_reached_is_told_with_the_way_there() {
-    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp=0\n    }";
-    let report = found(&Bell { head: "fact lamp=1 range=\"0 1\"", stages: &[("crossing", stage)], ..Bell::default() });
+    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }";
+    let report = found(&Bell { head: "fact lamp 1 min=0 max=1", stages: &[("crossing", stage)], ..Bell::default() });
     let way = vec![Move::Comes(Happening::Enter(name("orchard")))];
     assert_eq!(shut(&report), Some(&Shut::DeadEnd(way)));
 }
@@ -52,7 +52,7 @@ fn what_a_condition_asks_of_the_match_may_be_so_or_not() {
 /// A clock runs out only once it has been started, and time that stands still wakes its rule.
 #[test]
 fn clocks_and_standstills_move_the_story_on() {
-    let stage = "\n    on enter=orchard {\n        timer brew=5\n    }\n    on timer=brew {\n        goto far\n    }";
+    let stage = "\n    on enter=orchard {\n        timer brew 5\n    }\n    on timer=brew {\n        goto far\n    }";
     let far = "\n    on no-progress=20 {\n        win\n    }";
     let report = found(&Bell { stages: &[("crossing", stage), ("far", far)], ..Bell::default() });
     assert_eq!(shut(&report), None);

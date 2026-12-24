@@ -295,7 +295,6 @@ impl Playing<'_> {
             return;
         };
         self.run.talk_ends(&talk);
-        self.world.talked.borrow_mut().insert(talk.clone());
         let done = Happened { at: Duration::ZERO, what: Happening::Done(Played::Talk(talk)) };
         let round = self.run.round(Duration::ZERO, vec![done], self.world);
         self.absorb(round);
@@ -357,7 +356,7 @@ impl Search {
         let mut places = BTreeSet::new();
         let odometer = RefCell::new(Odometer::default());
         loop {
-            let world = Free::new(values, &odometer, BTreeSet::new());
+            let world = Free::new(values, &odometer);
             let (run, round) = Run::begin(self.mission.clone(), &world).expect("a compiled mission has a stage");
             let mut playing = self.playing(run, None, &world);
             playing.absorb(round);
@@ -374,7 +373,7 @@ impl Search {
         let mut places = BTreeSet::new();
         let odometer = RefCell::new(Odometer::default());
         loop {
-            let world = Free::new(values, &odometer, going.talked.clone());
+            let world = Free::new(values, &odometer);
             let (state, now) = restored(going, one);
             let run = Run { mission: self.mission.clone(), state };
             let mut playing = self.playing(run, going.open.clone(), &world);
@@ -610,13 +609,11 @@ struct Free<'a> {
     values: &'a Values,
     odometer: &'a RefCell<Odometer>,
     said: RefCell<Vec<(Asked, usize)>>,
-    /// The talks held to their end: that they are done is so for good.
-    talked: RefCell<BTreeSet<Name>>,
 }
 
 impl<'a> Free<'a> {
-    fn new(values: &'a Values, odometer: &'a RefCell<Odometer>, talked: BTreeSet<Name>) -> Free<'a> {
-        Free { values, odometer, said: RefCell::default(), talked: RefCell::new(talked) }
+    fn new(values: &'a Values, odometer: &'a RefCell<Odometer>) -> Free<'a> {
+        Free { values, odometer, said: RefCell::default() }
     }
 
     fn one_of(&self, asked: Asked, of: usize) -> usize {
@@ -659,11 +656,9 @@ impl World for Free<'_> {
         picked.checked_sub(1).map(|place| answers[place].clone())
     }
 
+    // That a talk is done the story knows itself.
     fn is_so(&self, happening: &Happening) -> bool {
-        match happening {
-            Happening::Done(Played::Talk(talk)) => self.talked.borrow().contains(talk),
-            _ => self.one_of(Asked::So(happening.clone()), 2) == 1,
-        }
+        self.one_of(Asked::So(happening.clone()), 2) == 1
     }
 }
 
