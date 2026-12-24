@@ -33,9 +33,17 @@ pub(crate) struct File {
     pub checked: Checked,
 }
 
+/// A table of the mission or of the shared files. Its rows are not read yet.
+pub(crate) struct Table {
+    pub path: String,
+    /// What the lists call it.
+    pub name: &'static str,
+}
+
 /// The files of a mission, with everything in them as the language allows and every name given.
 pub struct Sources {
     files: Vec<File>,
+    tables: Vec<Table>,
     names: Names,
     head: Head,
     hash: TextHash,
@@ -54,6 +62,10 @@ impl Sources {
     /// All of them: the shared ones, the map's and the mission's own.
     pub(crate) fn files(&self) -> &[File] {
         &self.files
+    }
+
+    pub(crate) fn tables(&self) -> &[Table] {
+        &self.tables
     }
 
     /// The files of the mission's map.
@@ -138,6 +150,7 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameData) -> Result<Sources, V
     let hash = hash(texts, &files);
     Ok(Sources {
         files,
+        tables: tables(texts, name),
         names,
         head,
         hash,
@@ -155,6 +168,26 @@ fn hash(texts: &Texts, files: &[File]) -> TextHash {
     TextHash::of(&list)
 }
 
+/// The tables of the mission in the folder `name`: its own and the shared ones.
+fn tables(texts: &Texts, name: &str) -> Vec<Table> {
+    let paths = texts.keys();
+    let paths = paths.filter(|path| stands_in(path, "shared") || stands_in(path, name));
+    let table = |path: &String| match lists().file(path)?.holds {
+        Holds::Table(name) => Some(Table {
+            path: path.clone(),
+            name,
+        }),
+        Holds::Lines(_) => None,
+    };
+    paths.filter_map(table).collect()
+}
+
+/// Whether the file at `path` stands in this `folder`, however deep.
+fn stands_in(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// The files of the `map` that the `head` of a mission names.
 fn map_files(texts: &Texts, head: &File, map: &str) -> Result<Vec<File>, Vec<FileFault>> {
     let lines = read_lines(texts, &format!("maps/{map}"))?;
@@ -170,11 +203,7 @@ fn map_files(texts: &Texts, head: &File, map: &str) -> Result<Vec<File>, Vec<Fil
 fn read_lines(texts: &Texts, folder: &str) -> Result<Vec<Lines>, Vec<FileFault>> {
     let mut files = Vec::new();
     let mut faults = Vec::new();
-    let inside = |path: &str| {
-        path.strip_prefix(folder)
-            .is_some_and(|rest| rest.starts_with('/'))
-    };
-    for (path, text) in texts.iter().filter(|(path, _)| inside(path)) {
+    for (path, text) in texts.iter().filter(|(path, _)| stands_in(path, folder)) {
         let block = match lists().file(path).map(|file| file.holds) {
             Some(Holds::Lines(block)) => block,
             Some(Holds::Table(_)) => continue,
