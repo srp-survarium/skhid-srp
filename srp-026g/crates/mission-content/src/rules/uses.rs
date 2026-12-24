@@ -22,15 +22,15 @@ pub enum UseSlip {
     NotFound { thing: Name },
     /// What it asks for has no words to call it by.
     NoTitle { thing: Name },
+    /// A remark says this. It listens to the use that a rule offers, and offers none itself.
+    AtRemark(&'static str),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.own_files() {
-        let lines = file.checked.lines().deep().into_iter();
-        let rules = lines.filter(|line| line.word() == "on");
-        let events = rules.map(Given::event);
-        for event in events.filter(|event| EventKind::of(event.word()) == Some(EventKind::Use)) {
+        let lines = file.checked.lines().deep();
+        for event in uses(&lines, "on") {
             let slips = [
                 no_prompt(sources, file, event),
                 of_what_it_needs(sources, event),
@@ -38,8 +38,21 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             let slips = slips.into_iter().flatten();
             faults.extend(slips.map(|slip| file.fault(event.node.line, Breach::Use(slip))));
         }
+        for event in uses(&lines, "remark") {
+            let own = ["prompt", "needs"].into_iter().filter(|key| event.has(key));
+            let slips = own.map(|key| Breach::Use(UseSlip::AtRemark(key)));
+            faults.extend(slips.map(|slip| file.fault(event.node.line, slip)));
+        }
     }
     faults
+}
+
+/// The uses that the lines of this `word` wait for.
+fn uses<'a>(lines: &[Given<'a>], word: &str) -> Vec<Given<'a>> {
+    let waiting = lines.iter().filter(|line| line.word() == word);
+    let events = waiting.map(|line| line.event());
+    let uses = events.filter(|event| EventKind::of(event.word()) == Some(EventKind::Use));
+    uses.collect()
 }
 
 fn no_prompt(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
@@ -55,11 +68,7 @@ fn no_prompt(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
 
 fn of_what_it_needs(sources: &Sources, event: Given) -> Option<UseSlip> {
     let thing: Name = event.at_most_one("needs")?;
-    let files = sources.own_files();
-    let files = files.filter(|file| file.checked.block() == "things");
-    let mut things = files.flat_map(|file| file.checked.lines().all("thing"));
-    let line = things.find(|line| line.one::<Name>("id") == thing);
-    let line = line.unwrap_or_else(|| panic!("the thing '{thing}' was looked up"));
+    let line = sources.thing(&thing);
     match line.one("kind") {
         ThingKind::Carried | ThingKind::Stash | ThingKind::Levers => {
             Some(UseSlip::NotFound { thing })
@@ -84,6 +93,10 @@ impl fmt::Display for UseSlip {
             UseSlip::NoTitle { thing } => write!(
                 f,
                 "needs=: '{thing}' has no title=, and players without it read \"Needs: \" and its title"
+            ),
+            UseSlip::AtRemark(key) => write!(
+                f,
+                "{key}= at a remark: it only listens, and the rule that offers the use says it"
             ),
         }
     }
