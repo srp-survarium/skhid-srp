@@ -16,7 +16,8 @@
 //! - **The stand** ([`super::press`], [`Approach`]): a floor from which the rule takes it (it may lie on a shelf, on a crate no way leads onto,
 //!   or at the foot of a platform) and to which this bot can go. Once all have failed twice the play fails.
 //! - **Through a zone** that is on all match, where nothing else leads to it: at the price a battery there is taken at, the walk in and out
-//!   with no stay ([`Ctx::bears_walk_through`]).
+//!   with no stay ([`Ctx::bears_walk_through`]), and the way home with it where it is brought home ([`Ctx::bears_carry_home`]). Asked again at
+//!   each think on the way: who has lost too much for it leaves it to a mate.
 //! - **Why not** ([`Refusal`]): the test that kept the play from the bot, for the log's line about an artefact that nobody is offered
 //!   (`holds`).
 
@@ -164,11 +165,12 @@ fn offer(cx: &Ctx, Lying { at, until, rule }: Lying, needs: f32) -> Result<Candi
         return Err(if cx.set_aside(PlayKind::Grab, target) { Refusal::SetAside } else { Refusal::Unfit });
     };
     // The way there last: it costs the most.
-    let all = cx.memo.press_stands(cx.tactics, PressFor::Take { at, rule });
+    let press = PressFor::Take { at, rule };
+    let all = cx.memo.press_stands(cx.tactics, press);
     if all.is_empty() {
         return Err(Refusal::NoStand);
     }
-    if let Some(shut) = ShutStands::all(cx, &all) {
+    if let Some(shut) = ShutStands::all(cx, press, &all) {
         return Err(Refusal::Shut(shut));
     }
     candidate.score = Score::new(candidate.score.get() * needs * first(cx, at));

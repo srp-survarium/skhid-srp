@@ -7,6 +7,7 @@
 //!   as it comes within reach, at a run; it never stands for it unless that failed. It reckons its own place between two worlds, so it presses
 //!   only once the view would do it from a little beside that place too.
 
+use super::collect::WalkIn;
 use super::grab::n;
 use super::press::{AT_STAND_M, PressFor, Stand};
 use super::{Ctx, Intent, Look, Pace, UseOn, goals};
@@ -35,10 +36,10 @@ impl ShutStands {
         false
     }
 
-    /// What shuts all of `stands` to this bot now; none if one is open.
-    pub(super) fn all(cx: &Ctx, stands: &[Stand]) -> Option<Self> {
+    /// What shuts all of `stands`, those for `press`, to this bot now; none if one is open.
+    pub(super) fn all(cx: &Ctx, press: PressFor, stands: &[Stand]) -> Option<Self> {
         let mut shut = Self::default();
-        (!stands.iter().any(|stand| shut.open(closed(cx, stand)))).then_some(shut)
+        (!stands.iter().any(|stand| shut.open(closed(cx, press, stand)))).then_some(shut)
     }
 }
 
@@ -52,14 +53,15 @@ impl std::fmt::Display for ShutStands {
 /// Those of the stands for `press` this bot can go to now.
 fn open_stands<'a>(cx: &'a Ctx, press: PressFor) -> impl Iterator<Item = Stand> + 'a {
     let all = cx.memo.press_stands(cx.tactics, press);
-    (0..all.len()).map(move |k| all[k]).filter(move |stand| closed(cx, stand).is_none())
+    (0..all.len()).map(move |k| all[k]).filter(move |stand| closed(cx, press, stand).is_none())
 }
 
 /// What keeps a bot from a stand now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Closed {
     /// A zone is on there as it comes, or its floor is no floor for it. Or only a walk through a zone leads there and it is more than
-    /// the bot bears, or not priced yet ([`Ctx::bears_walk_through`]).
+    /// the bot bears, or not priced yet ([`Ctx::bears_walk_through`]), and so is the way home from there with the artefact
+    /// ([`bears_home`]).
     Zone,
     /// The floors have no way there for it, whatever a search found ([`Ctx::reachable`]).
     NoWayEver,
@@ -72,11 +74,11 @@ enum Closed {
     NoRoute,
 }
 
-/// What keeps this bot from `stand` now; none: it can go there. The cheapest test first.
-fn closed(cx: &Ctx, stand: &Stand) -> Option<Closed> {
+/// What keeps this bot from `stand`, one for `press`, now; none: it can go there. The cheapest test first.
+fn closed(cx: &Ctx, press: PressFor, stand: &Stand) -> Option<Closed> {
     let (feet, floor) = (stand.feet, cx.tactics.world.grid.locate(stand.feet, 0.1));
     let open = if stand.through_zones {
-        cx.bears_walk_through(feet)
+        cx.bears_walk_through(feet) && bears_home(cx, press, stand, &mut None)
     } else {
         floor.is_some_and(|floor| cx.tactics.allowed_on_arrival(floor, cx.me.feet, cx.now, cx.bot.map_side, false))
     };
@@ -84,6 +86,15 @@ fn closed(cx: &Ctx, stand: &Stand) -> Option<Closed> {
         Some(Closed::Zone)
     } else {
         no_way(cx, stand).or_else(|| cx.search_refuses(feet, true).then_some(Closed::NoRoute))
+    }
+}
+
+/// Whether this bot, once it has done `press` at `stand`, bears its way on: with the artefact taken in zones that are on all match, the way home
+/// ([`Ctx::bears_carry_home`]).
+fn bears_home(cx: &Ctx, press: PressFor, stand: &Stand, walk_in: &mut WalkIn) -> bool {
+    match press {
+        PressFor::Take { .. } => !stand.through_zones || cx.bears_carry_home(stand.feet, walk_in),
+        PressFor::Put(_) => true,
     }
 }
 
@@ -175,12 +186,14 @@ pub(crate) struct Approach {
     stand: Option<Stand>,
     failed: Failed,
     headway: Headway,
+    /// The walk in through zones to `stand`, once begun ([`Ctx::bears_carry_home`]).
+    walk_in: WalkIn,
 }
 
 impl Approach {
     /// To none: there is nothing to press for.
     pub(super) fn nowhere(cx: &Ctx) -> Self {
-        Self { stand: None, failed: Failed::default(), headway: Headway::new(cx.now) }
+        Self { stand: None, failed: Failed::default(), headway: Headway::new(cx.now), walk_in: None }
     }
 
     /// To the first stand for `press`.
@@ -191,12 +204,15 @@ impl Approach {
     /// To the next one after those that `failed`.
     pub(super) fn after(cx: &Ctx, press: PressFor, mut failed: Failed) -> Self {
         let stand = next_stand(cx, press, &mut failed);
-        Self { stand, failed, headway: Headway::new(cx.now) }
+        Self { stand, failed, headway: Headway::new(cx.now), walk_in: None }
     }
 
-    /// The stand it goes to: another one if the drive found no way to it. None: it can go to none that has not had its turns.
+    /// The stand it goes to: another one if the drive found no way to it, or the zones and the enemies have left the bot too little for the way
+    /// home from there. None: it can go to none that has not had its turns.
     pub(super) fn stand(&mut self, cx: &Ctx, press: PressFor) -> Option<Stand> {
-        if self.stand.is_some_and(|stand| no_way(cx, &stand).is_some()) {
+        if let Some(stand) = self.stand
+            && (no_way(cx, &stand).is_some() || !bears_home(cx, press, &stand, &mut self.walk_in))
+        {
             *self = Self::after(cx, press, std::mem::take(&mut self.failed));
         }
         self.stand

@@ -175,8 +175,8 @@ impl Bots {
     /// [carrier ahead] A poll's part of the queue, after the load: the batteries come to lie at new places listed, the ways
     /// the thinks wait for put first, then [`carrier_ahead::POPS_A_POLL`] floors of its searches.
     fn carrier_ahead_poll(&mut self) {
-        // Only a mode with items has carriers; where every player is alone no bot ever has a side to begin with.
-        if !self.rules.mode().objective().has_items() || !self.begin_carrier_ahead() {
+        // Only a mode with a home has carriers; where every player is alone no bot ever has a side to begin with.
+        if self.rules.mode().objective().home().is_none() || !self.begin_carrier_ahead() {
             return;
         }
         let (Some(tactics), Some(ahead)) = (self.tactics.as_ref(), self.carrier_ahead.as_mut()) else {

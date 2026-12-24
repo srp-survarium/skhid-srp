@@ -10,6 +10,7 @@ use crate::v026g::bots::plays::tests::Scenario;
 use crate::v026g::bots::plays::{Go, Intent, Look, Running, UseOn};
 use crate::v026g::bots::tactics::tests::{field_with_level, solo_points};
 use crate::v026g::bots::view::{HuntArtefact, LoneShown, RoundShown, Standing, still_eye};
+use mapdata::{Damage, Rotation, Shape, ShapeKind, Zone, ZoneKind};
 
 /// Where the artefact lies in these tests: dropped on the floor (`Params::dropped_at`).
 const AT: Vec3 = Vec3::new(30.0, 0.13, 30.0);
@@ -214,27 +215,127 @@ fn one_whose_middle_the_level_hides_is_taken_by_a_part_that_shows() {
     assert!(matches!(did, Step::Continue(Intent { look: Look::Use(part), .. }) if all.iter().any(|stand| stand.part == part)), "{did:?}");
 }
 
+/// The field with gas that is on all match, of `max_hit` a second for each of two parts, in a shape of `half` about `center`.
+fn gas(kind: ShapeKind, center: Vec3, half: Vec3, max_hit: f32, more: impl FnOnce(&mut mapdata::MapData)) -> std::sync::Arc<mapdata::World> {
+    crate::v026g::bots::tactics::tests::field_with(|map| {
+        more(map);
+        map.zones.push(Zone {
+            kind: ZoneKind::Damage,
+            name: "gas".into(),
+            team: -1,
+            position: center,
+            protection: None,
+            damage_type: "toxic".into(),
+            damage: Some(Damage { max_hit, interval_ms: 1_000, parts: 2, ..Damage::default() }),
+            shapes: vec![Shape { kind, center, rotation: Rotation::IDENTITY, half }],
+        });
+    })
+}
+
+/// Where it lies at the far edge of a wide zone the way in is short and the way home is not. A player alone, who brings it nowhere, goes by the
+/// way in and out. A team's bot goes only if it bears the way home with it as well: one in full health does where one that is hurt does not,
+/// and then that one is sent. Who has lost too much on his way there leaves it.
+#[test]
+fn a_team_sends_for_it_who_bears_the_way_home_through_the_zone() {
+    // From x 20 to 32 across the whole field: the bots come from the one side, their base is on the other.
+    let (center, half) = (Vec3::new(26.0, 0.0, 20.0), Vec3::new(6.0, 4.0, 20.0));
+    let from = Vec3::new(36.0, 0.0, 30.0);
+    let goes = |s: &Scenario, place: usize| s.candidates(place).iter().any(|c| c.kind == PlayKind::Grab);
+    let alone = |max_hit: f32, health: f32| {
+        let mut s = catch(lies(AT, 360_000), &[]);
+        s.play_on(gas(ShapeKind::Box, center, half, max_hit, solo_points));
+        s.bot(0, 0, from).health = health;
+        s
+    };
+    let team = |max_hit: f32| {
+        let mut s = hunt(4);
+        s.play_on(gas(ShapeKind::Box, center, half, max_hit, |_| {}));
+        s.bot(0, 0, from);
+        s.bot(1, 0, from + Vec3::new(0.0, 0.0, 2.0)).health = 0.75;
+        s
+    };
+    let hits: Vec<f32> = (1..20).map(|k| k as f32 * 0.01).collect();
+    let ask = |&hit: &f32| {
+        let team = team(hit);
+        [goes(&alone(hit, 0.75), 0), goes(&team, 0), goes(&team, 1)]
+    };
+    let asked: Vec<[bool; 3]> = hits.iter().map(ask).collect();
+    assert!(asked.iter().all(|[alone, _, hurt]| *alone || !hurt), "{asked:?}");
+    let k = asked.iter().position(|asked| *asked == [true, true, false]).unwrap_or_else(|| panic!("{asked:?}"));
+    // On his way there a man shot him.
+    let mut s = team(hits[k]);
+    let (target, mut rng) = (TargetRef::Point(AT), Rng::new(5));
+    let mut state = start(target, &s.cx(0), &mut rng);
+    assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Continue(_)));
+    s.view.places[0].health = 0.75;
+    assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Failed(_)));
+}
+
+/// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables), for
+/// each side by the bots' kits: how many of them send a man in full health there, and one of half his health. Prints them. A hurt man goes
+/// nowhere a man in full health in the same kit does not; and where one goes, a hurt mate in the same kit beside him leaves it to him.
+#[test]
+#[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
+fn real_places_in_zones() {
+    use crate::v026g::bots::hunt_spots::tests::each_built_map;
+    use crate::v026g::bots::pools::Pools;
+    use crate::v026g::bots::side::TEAMS;
+    use crate::v026g::bots::view::PutRule;
+    use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
+    let profiles = [BotTier::Low, BotTier::Mid, BotTier::High].into_iter().flat_map(|tier| {
+        BotRole::ALL.map(|role| bot_profile(0, 0, role, BotEquipment::of(tier, RusherKits::owners())))
+    });
+    let kits: Vec<_> = profiles
+        .flat_map(|profile| {
+            let armours = (0..profile.kits.len()).map(|kit| std::sync::Arc::new(crate::v026g::game::zone_armour_of(&profile, kit)));
+            armours.collect::<Vec<_>>()
+        })
+        .collect();
+    each_built_map(|map, rule, tactics| {
+        let mut s = hunt(2);
+        s.pools = Some(Pools::FULL);
+        s.tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
+        s.memo = Default::default();
+        s.view.hunt.as_mut().expect("the hunt's map").bases = TEAMS.map(|team| rule.put_by(team).expect("a base a team"));
+        let in_zones = |at: &Vec3| stands_for(&s.tactics, PressFor::Take { at: *at, rule }).iter().any(|stand| stand.through_zones);
+        let places: Vec<(usize, Vec3)> = rule.places().into_iter().enumerate().filter(|(_, at)| in_zones(at)).collect();
+        for (k, at) in places {
+            shows(&mut s, ArtefactOnMap::Lying { at, until: 900_000, take: rule });
+            for team in TEAMS {
+                s.side = Some(PutRule::side_of(team));
+                let spawn = s.tactics.spawns.of_side(s.side).next().expect("a spawn point").position;
+                let sent = kits.iter().map(|kit| {
+                    s.zone_armour = kit.clone();
+                    s.bot(0, team.index() as u8, spawn).health = 1.0;
+                    s.bot(1, team.index() as u8, spawn).health = 0.5;
+                    let goes = |s: &Scenario, place| s.candidates(place).iter().any(|c| c.kind == PlayKind::Grab);
+                    // The crossings are worked out a few a poll.
+                    (0..20).any(|_| {
+                        s.memo.new_poll(Some(&s.tactics), 100_000);
+                        goes(&s, 0)
+                    });
+                    [goes(&s, 0), goes(&s, 1)]
+                });
+                let sent: Vec<[bool; 2]> = sent.collect();
+                let count = |who: usize| sent.iter().filter(|sent| sent[who]).count();
+                println!(
+                    "{} place {k} at ({:.1}, {:.1}, {:.1}), side {}: in {} of {} kits a man in full health goes, in {} one of half",
+                    map.project, at.x, at.y, at.z, team.index(), count(0), kits.len(), count(1)
+                );
+                assert!(sent.iter().all(|[full, half]| *full || !half), "{sent:?}");
+            }
+        }
+    });
+}
+
 /// In a zone that is on all match it is gone for at a price the bot bears, the walk in and out with no stay there: not where the zone takes
 /// too much, nor by one hurt too much for it. The walk in is the play's own choice; the bot in there goes on while its way out leaves it
 /// enough.
 #[test]
 fn through_a_zone_on_all_match_it_is_gone_for_at_a_price() {
-    use mapdata::{Damage, Rotation, Shape, ShapeKind, Zone, ZoneKind};
     let in_zone = |max_hit: f32, health: f32, feet: Vec3| {
         let mut s = catch(lies(AT, 360_000), &[]);
-        s.play_on(crate::v026g::bots::tactics::tests::field_with(|map| {
-            solo_points(map);
-            map.zones.push(Zone {
-                kind: ZoneKind::Damage,
-                name: "gas".into(),
-                team: -1,
-                position: AT,
-                protection: None,
-                damage_type: "toxic".into(),
-                damage: Some(Damage { max_hit, interval_ms: 1_000, parts: 2, ..Damage::default() }),
-                shapes: vec![Shape { kind: ShapeKind::Sphere, center: AT, rotation: Rotation::IDENTITY, half: Vec3::new(4.0, 4.0, 4.0) }],
-            });
-        }));
+        s.play_on(gas(ShapeKind::Sphere, AT, Vec3::new(4.0, 4.0, 4.0), max_hit, solo_points));
         s.bot(0, 0, feet).health = health;
         s
     };
