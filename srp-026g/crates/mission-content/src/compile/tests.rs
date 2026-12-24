@@ -127,6 +127,23 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     }
 }
 
+#[test]
+fn a_table_is_told_like_every_form_that_nothing_plays_yet() {
+    let mut texts = texts();
+    for path in [
+        "first/text/uk.tsv",
+        "shared/barks.tsv",
+        "first_steps/text/uk.tsv",
+    ] {
+        texts.insert(path.to_owned(), "any row\n".to_owned());
+    }
+    let told = [
+        "first/text/uk.tsv:1: 'table text' cannot be compiled yet: nothing plays it",
+        "shared/barks.tsv:1: 'table barks' cannot be compiled yet: nothing plays it",
+    ];
+    assert_eq!(compiled(&texts), Err(told.map(str::to_owned).to_vec()));
+}
+
 /// A mission with everything that can be compiled, out of the files that the readers' own tests read.
 fn full_texts() -> Texts {
     let mut texts = files();
