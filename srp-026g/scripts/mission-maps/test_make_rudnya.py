@@ -1,9 +1,13 @@
 """The missions' Rudnya is Batteries' with what a mission needs, and no other map is touched."""
 import json
 import math
+import sys
 import unittest
 
 import make_rudnya as m
+
+sys.path.insert(0, str(m.HERE.parents[2] / 'release'))
+import build_content  # noqa: E402
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
@@ -30,6 +34,11 @@ class Rudnya(unittest.TestCase):
                 changed.update([files] if isinstance(files, str) else files)
         self.assertEqual(changed, {m.PROJECT, m.CONFIG, m.DICTIONARY})
         self.assertEqual([e['values']['id'] for e in self.edits('add_entry', 'maps_dict')], [m.MAP_ID])
+
+    def test_the_release_reads_the_project_that_the_stairs_come_from(self):
+        sources = {e['source'] for e in self.list['copy_entries']}
+        self.assertTrue(sources)
+        self.assertLessEqual(sources, set(build_content.edit_paths(self.list, [m.BATTERIES, m.CONFIG_FROM, *sources])))
 
     def test_the_config_is_a_missions_without_the_tickets_rule(self):
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
