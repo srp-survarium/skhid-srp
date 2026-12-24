@@ -405,11 +405,31 @@ build_maps_bin() {
     host_tool match-server srp-build-maps
 }
 
-# The final two components of a dump's name are <weather>_<mode>.
+# The final two components of a dump's name are <weather>_<mode>: day_2, or day_ah (Artifact Hunt's).
 # Everything before them is the project folder, including version and weather prefixes.
 bot_map_project() {
-    [[ $1 =~ ^mapdata/([a-z0-9_]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || return 1
+    [[ $1 =~ ^mapdata/([a-z0-9_]+)_([a-z]+_[a-z0-9]+)\.mapdata$ ]] || return 1
     printf '%s/%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+}
+
+# The offered maps of the bots' data list (read_bot_data_list): its
+# mapdata/*.mapdata rows into OFFERED_FILES, the project of each into
+# OFFERED_PROJECTS. Fails, one line a row, where a map file's name does not say
+# which map it is: passed over, such a map would be missing from every build
+# and check that asks here.
+read_offered_maps() {
+    local path project bad=0
+    OFFERED_FILES=() OFFERED_PROJECTS=()
+    for path in "${BD_PATH[@]}"; do
+        [[ $path == mapdata/*.mapdata ]] || continue
+        if project=$(bot_map_project "$path"); then
+            OFFERED_FILES+=("$path") OFFERED_PROJECTS+=("$project")
+        else
+            say "the bots' data list: $path: its name is no <level>_<weather>_<mode>.mapdata, so which map it is is not known"
+            bad=1
+        fi
+    done
+    return "$bad"
 }
 
 # The built files (mapdata/built/<name>) the server reads each offered map
@@ -423,15 +443,11 @@ bot_map_project() {
 # is the names alone.
 # <bin> <mapdata folder> <server data> <log>.
 bot_maps_built_check() {
-    local bin=$1 maps=$2 data=$3 log=$4 path project rest names name i listed bad=0
-    local projects=()
+    local bin=$1 maps=$2 data=$3 log=$4 project rest names name i listed bad=0
     [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
-    for path in "${BD_PATH[@]}"; do
-        project=$(bot_map_project "$path") || continue
-        projects+=("$project")
-    done
-    ((${#projects[@]})) || return 0
-    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${projects[@]}" 2>"$log") || {
+    read_offered_maps || return 1
+    ((${#OFFERED_PROJECTS[@]})) || return 0
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${OFFERED_PROJECTS[@]}" 2>"$log") || {
         say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
         return 1
     }
@@ -473,13 +489,11 @@ fastest_band_warning() {
 # could not be checked and counts as off. One line a map off (or not
 # checked); fails when there is one. <bin> <maps folder> <server data> <log>.
 pvb_volume_check() {
-    local bin=$1 maps=$2 data=$3 log=$4 path project rest name names there file sha i
-    local projects=() files=() bad=0 readable=() missing=()
+    local bin=$1 maps=$2 data=$3 log=$4 project rest name names there file sha i
+    local projects files bad=0 readable=() missing=()
     [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
-    for path in "${BD_PATH[@]}"; do
-        project=$(bot_map_project "$path") || continue
-        projects+=("$project") files+=("$path")
-    done
+    read_offered_maps || return 1
+    projects=("${OFFERED_PROJECTS[@]}") files=("${OFFERED_FILES[@]}")
     ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
     # shellcheck disable=SC2016 # the host's shell expands it
     there=$(on_target "cd $(q "$RUN_VOLUME_DIR") || exit 3; for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {

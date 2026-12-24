@@ -43,7 +43,7 @@ const KEPT: usize = 256;
 
 /// What a static way holds for: the take's stand floor, the home container's floor, the carrier's side, the zones that
 /// never switch off ([`fixed_key`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
     pub(super) stand: NodeId,
     pub(super) home: NodeId,

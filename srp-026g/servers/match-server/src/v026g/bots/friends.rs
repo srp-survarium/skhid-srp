@@ -397,6 +397,7 @@ fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
 
     /// The spread from the data is half the game's cone (`player_bots_weapons.md` §9): the base alone with the sights
@@ -443,7 +444,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,

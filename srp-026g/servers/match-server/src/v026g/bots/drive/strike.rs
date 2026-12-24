@@ -98,6 +98,7 @@ mod tests {
     use super::super::tests::on_the_slab;
     use super::super::{Bot, DriveTick, Intent, MatchView, RouteProgressCache, Searching, Tactics, Tuning, body, lane_draw, motor, threat};
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{Percept, Source};
     use crate::v026g::bots::objective::Mode;
     use crate::v026g::bots::side::Side;
@@ -132,7 +133,7 @@ mod tests {
         /// It stands at (20, 30) and looks along +x; every place alone, on its last rung.
         fn new() -> Self {
             let tuning = Tuning::default();
-            let me = PlaceView { side: Side::Lone(0), carrying: Some(0), feet: Vec3::new(20.0, 0.0, 30.0), ..on_the_slab(20.0, kin::yaw_of([1.0, 0.0]), 0.0) };
+            let me = PlaceView { side: Side::Lone(0), carried: Carried::Battery(0), feet: Vec3::new(20.0, 0.0, 30.0), ..on_the_slab(20.0, kin::yaw_of([1.0, 0.0]), 0.0) };
             let mut bot = Bot::new(1, 0, Side::Lone(0), None, &tuning);
             bot.walking.strikes_since = Some(40_000);
             Self {
@@ -149,7 +150,7 @@ mod tests {
         fn sees(&mut self, x: f32, z: f32) {
             let place = self.men.len() + 1;
             let feet = self.me.feet + Vec3::new(x, 0.0, z);
-            self.men.push(PlaceView { place, side: Side::Lone(place), carrying: None, feet, ..self.me.clone() });
+            self.men.push(PlaceView { place, side: Side::Lone(place), carried: Carried::Nothing, feet, ..self.me.clone() });
             self.look(self.time - 400);
         }
 
@@ -261,7 +262,7 @@ mod tests {
         assert!(goes_elsewhere(&carrier.tick()));
         let mut gunner = Rig::new();
         gunner.sees(1.5, 0.0);
-        gunner.me.carrying = None;
+        gunner.me.carried = Carried::Nothing;
         assert!(goes_elsewhere(&gunner.tick()));
         let mut off = Rig::new();
         off.sees(1.5, 0.0);

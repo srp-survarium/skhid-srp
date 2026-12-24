@@ -49,6 +49,16 @@ level_05/day_5	level_05/evening_5	level_05/rain_5
 level_06/day_5	level_06/evening_5	level_06/rain_5
 level_07/day_5	level_07/evening_5	level_07/rain_5
 level_08/day_5	level_08/evening_5	level_08/prerain_5
+# Artifact Hunt (day_ah) by day alone on the eight original levels. Each is its own: its bases are two boxes in the
+# collision, and its spawns are not Team Deathmatch's. Its evening and rain are left out, so they are not offered.
+level_01/day_ah
+level_02/day_ah
+level_03/day_ah
+level_04/day_ah
+level_05/day_ah
+level_06/day_ah
+level_07/day_ah
+level_08/day_ah
 # London 0.32 rain has additional collision around a barrel. Give it its own grid and sight.
 v032a_level_09/day_2	v032a_level_09/evening_2
 v032a_level_09/rain_2

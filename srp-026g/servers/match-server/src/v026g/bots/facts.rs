@@ -4,6 +4,7 @@ use super::{
 };
 use super::objective::DialReads;
 use super::signals::Gain;
+use super::view::ArtefactOnMap;
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
 /// recent, ms.
@@ -110,7 +111,7 @@ impl Bots {
             clock,
             time_left_s: 0.0,
             total_s: 0.0,
-            playing: true,
+            match_runs: true,
         };
         let before = self.tracker.view(&at(time), &self.sides.match_wide().kin, None);
         // [fix-team logging] The kills by kind this world shows, against the last one's, for the death record.
@@ -312,9 +313,21 @@ impl Bots {
                 }
             }
         }
-        // Catch the Artifact: the man on every map, to each side, its bot alive or dead.
+        // The man on every map with the mode's artefact, to each side, its bot alive or dead.
         for state in self.sides.iter_mut() {
-            state.knowledge.mark(state.side, &before.standing, &after, time);
+            state.knowledge.mark(state.side, before.artefact(), &after, time);
+            if let Some(tactics) = &self.tactics {
+                state.knowledge.mark_way_home(time, |who, at| self.memo.way_home_m(tactics, &after, who, at));
+            }
+        }
+        // What becomes of the artefact changes the jobs of a side that goes for it together: its commander gives them at its next poll,
+        // not at its own tick. A player alone has no such jobs, and his turn comes as ever.
+        if ArtefactOnMap::news(before.artefact(), after.artefact()) {
+            for slot in self.sides.slots() {
+                if after.objective().jobs(&after, self.sides.side(slot).side, &self.sides.tuning(slot).hunt.jobs).is_some() {
+                    self.sides.side_mut(slot).decide_by(time);
+                }
+            }
         }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
@@ -420,11 +433,33 @@ impl Bots {
             }
         }
         self.artefact_shown(&after, time, &mut notes);
+        // Last: what this world told of the round before goes with the rest of it.
+        if let (Some(was), Some(is)) = (&before.hunt, &after.hunt)
+            && was.round.placed_anew_by(&is.round)
+        {
+            self.round_began(&after, &mut notes);
+        }
         // [fix-team logging] The kills by kind of this world: the next one's deaths are told against them.
         if !kill_kinds.is_empty() {
             self.kill_kinds = kill_kinds;
         }
         notes
+    }
+
+    /// Everyone was put at a spawn point for a new round, as the world of `view` shows. What the sides knew of each other goes with the round
+    /// before, and so do its deaths; while the players are held in the countdown each side opens again, from where its bots stand now. The bots
+    /// themselves have started afresh: the game took every body out and spawned it in the fade ([`Self::fixed`]).
+    fn round_began(&mut self, view: &MatchView, notes: &mut Vec<Note>) {
+        let now = view.clock;
+        let opens = view.play_now(true).opens();
+        self.tracker.round_began();
+        for state in self.sides.iter_mut() {
+            state.round_began();
+            if opens {
+                state.clock.open_again(now);
+            }
+        }
+        notes.push(Note::decision(usize::MAX, now, "a new round: the sides forget the one before".to_owned()));
     }
 
     /// The enemy at `who` died (at the hands of `killers`), and `side` (his enemies) knew he
@@ -598,6 +633,7 @@ impl Bots {
 #[cfg(test)]
 mod tests {
     use super::super::signals::Balance;
+    use super::super::body::Carried;
     use super::super::tests::kill_feed::table_of;
     use super::super::{Arc, Fix, Trace, Tuning};
     use super::*;
@@ -626,7 +662,7 @@ mod tests {
             controller: None,
             gates: None,
             jump: None,
-            carrying: None,
+            carried: None,
             time,
             alive,
             inserted: 100,
@@ -686,15 +722,14 @@ mod tests {
     #[test]
     fn a_thief_who_came_back_between_two_worlds_dropped_nothing_alive() {
         use super::super::side::Team;
-        use view::Holding;
         let looks = |died: bool| {
             let mut bots = two_bots();
             bots.tracker.set_containers(vec![(Team::First, Vec3::ZERO)]);
             let mut world = |time: u32, inserted: u32, deaths: u32, battery: BatteryState| {
                 bots.fixed(0, body(time, 5.0, 0.0, true), Some(1.0));
                 bots.fixed(1, Fix { inserted, ..body(time, 2.0, 0.0, true) }, Some(1.0));
-                let holds = if matches!(battery, BatteryState::Carried(_)) { Holding::Battery(0) } else { Holding::Nothing };
-                bots.facts(WorldFacts { batteries: vec![battery], holders: vec![Holding::Nothing, holds], ..stats(time, vec![(0, 0, 0), (0, deaths, 0)]) })
+                let holds = if matches!(battery, BatteryState::Carried(_)) { Carried::Battery(0) } else { Carried::Nothing };
+                bots.facts(WorldFacts { batteries: vec![battery], holders: vec![Some(Carried::Nothing), Some(holds)], ..stats(time, vec![(0, 0, 0), (0, deaths, 0)]) })
             };
             world(1_000, 100, 0, BatteryState::Home(0));
             world(2_000, 100, 0, BatteryState::Carried(None));
@@ -704,6 +739,46 @@ mod tests {
         };
         assert!(looks(false));
         assert!(!looks(true));
+    }
+
+    /// What becomes of Artifact Hunt's artefact wakes both teams' commanders at once: it appears, is taken, falls, is gone. A world that shows
+    /// nothing new of it wakes nobody.
+    #[test]
+    fn the_artefacts_news_wakes_both_commanders() {
+        use super::super::view::{HuntArtefact, HuntShown, RoundShown, TakeRule};
+        let sides = [Side::FIRST, Side::SECOND];
+        let mode = survarium::v026g::maps::RuleMode::ArtefactHunt;
+        let mut bots = Bots::new(0x7A1, mode, 0, &sides, &[true; 2], &[None; 2], Arc::new(Tuning::default()), Trace::none(0));
+        for place in 0..2 {
+            bots.entered(place, true, 100);
+        }
+        let bases = [Vec3::ZERO, Vec3::new(50.0, 0.0, 0.0)];
+        let HuntShown { map, mut round } = HuntShown::awaited_for_test(1_000, bases);
+        bots.tracker.set_hunt(map);
+        // When each commander's pass is due after the world of `time`, which shows `of`: at 100 s if that world wakes it not.
+        let mut due_after = |time: u32, of: HuntArtefact| {
+            for slot in bots.sides.slots() {
+                bots.sides.side_mut(slot).clock.next = 100_000;
+            }
+            let RoundShown::Play { of: shown, .. } = &mut round else { panic!("a round is played") };
+            *shown = of;
+            bots.facts(WorldFacts { hunt: Some(round), ..stats(time, vec![(0, 0, 0); 2]) });
+            bots.sides.iter().map(|state| state.clock.next).collect::<Vec<u32>>()
+        };
+        let at = Vec3::new(25.0, 0.13, 0.0);
+        let lies = HuntArtefact::OnMap(ArtefactOnMap::Lying { at, until: 60_000, take: TakeRule::hunt_for_test(0.3, &[at], bases) });
+        let taken = HuntArtefact::OnMap(ArtefactOnMap::Carried { by: 0 });
+        for (time, of, wakes) in [
+            (1_000, HuntArtefact::Awaited, false),
+            (2_000, lies, true),
+            (3_000, lies, false),
+            (4_000, taken, true),
+            (5_000, taken, false),
+            (6_000, lies, true),
+            (7_000, HuntArtefact::Awaited, true),
+        ] {
+            assert_eq!(due_after(time, of), [if wakes { time } else { 100_000 }; 2], "{of:?}");
+        }
     }
 
     /// A match of `sides`, place 0 a human's, all alive at 1 s; then the world at 1.5 s with `deaths`, each `(victim, killer)`: its
@@ -780,7 +855,7 @@ mod tests {
     /// Every side knows how long the man with the artefact has stayed, its bot dead or alive through it, but his own.
     #[test]
     fn every_side_but_his_own_knows_where_the_artefacts_holder_stays() {
-        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        use crate::v026g::bots::view::{ArtefactOnMap, LoneShown, TakeRule};
         let mode = survarium::v026g::maps::RuleMode::CatchTheBattery;
         let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
         let taken = Vec3::new(10.0, 2.0, 0.0);
@@ -789,8 +864,8 @@ mod tests {
                 bots.entered(place, true, 100);
                 bots.fixed(place, body(s * 1_000, 10.0 * place as f32, 0.0, place != 3 || s < 5), Some(1.0));
             }
-            let lies = ArtefactShown::Lying { at: taken, returns_at: 60_000, rule: LoneShown::rule_for_test() };
-            let artefact = if s < 2 { lies } else { ArtefactShown::Carried { by: 1 } };
+            let lies = Some(ArtefactOnMap::Lying { at: taken, until: 60_000, take: TakeRule::for_test() });
+            let artefact = if s < 2 { lies } else { Some(ArtefactOnMap::Carried { by: 1 }) };
             let lone = Some(LoneShown::catch_for_test(artefact, &[]));
             bots.facts(WorldFacts { time: s * 1_000, lone, ..WorldFacts::default() });
         }
@@ -824,7 +899,7 @@ mod tests {
     /// Catch the Artifact's dial has every second a player's held time grew by, a bot's and a human's told apart, and no kill.
     #[test]
     fn the_held_time_is_booked_where_the_match_is_won_by_it() {
-        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        use crate::v026g::bots::view::LoneShown;
         let dial_after = |mode| {
             let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[false, true, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
             for place in 0..4 {
@@ -834,7 +909,7 @@ mod tests {
                 for place in 0..4 {
                     bots.fixed(place, body(time, 10.0 * place as f32, 0.0, place != 0 || time != 60_000), Some(1.0));
                 }
-                let lone = LoneShown::catch_for_test(ArtefactShown::NotYet, &[(0, held[0]), (2, held[1])]);
+                let lone = LoneShown::catch_for_test(None, &[(0, held[0]), (2, held[1])]);
                 let kills = Some(table_of(4, if time < 60_000 { &[] } else { &[(0, Some(1))] }));
                 bots.facts(WorldFacts { kills, lone: Some(lone), ..stats(time, vec![(0, u32::from(time >= 60_000), 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]) });
             }
@@ -852,7 +927,7 @@ mod tests {
     /// won by kills.
     #[test]
     fn a_person_leads_by_the_whole_matchs_held_time() {
-        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        use crate::v026g::bots::view::LoneShown;
         let mut bots = Bots::new(0x7A1, survarium::v026g::maps::RuleMode::CatchTheBattery, 0, &LONE, &[false, false, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
         for place in 0..4 {
             bots.entered(place, true, 100);
@@ -862,7 +937,7 @@ mod tests {
                 bots.fixed(place, body(time, 10.0 * place as f32, 0.0, true), Some(1.0));
             }
             let held: Vec<_> = held.into_iter().enumerate().collect();
-            bots.facts(WorldFacts { lone: Some(LoneShown::catch_for_test(ArtefactShown::NotYet, &held)), ..stats(time, vec![(0, 0, 0); 4]) });
+            bots.facts(WorldFacts { lone: Some(LoneShown::catch_for_test(None, &held)), ..stats(time, vec![(0, 0, 0); 4]) });
             bots.sides.crew_of_mut(bots.sides.slot_of(LONE[2])).dial.person_leads
         };
         assert!(!leads(&mut bots, 1_000, [0, 0, 0, 0]), "nobody held it");

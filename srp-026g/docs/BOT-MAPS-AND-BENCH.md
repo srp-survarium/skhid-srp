@@ -64,7 +64,7 @@ These 16 projects are the team bench's: the day of all 8 levels in Batteries (`d
 Deathmatch (`day_4`, mode 4). Every project the offered maps need is a first name of a line of
 `crates/session/src/v026g/bot-projects.tsv`; what is offered is `session::v026g::pvb::BOT_PLAYS`. Lone play
 (Free for All and its versions) is on projects of its own, `day_8` of the levels, `v010b_cs_mp_bath/day_8` and
-`v010b_cs_training_camp/day_8`, dumped the same way.
+`v010b_cs_training_camp/day_8`, dumped the same way. So are Artifact Hunt's, `day_ah` of the 8 levels.
 
 | Level | Real map name | Projects |
 |---|---|---|

@@ -68,7 +68,7 @@ fn held_at_an_edge(off: Vec3) -> Held {
             controller: None,
             gates: None,
             jump: None,
-            carrying: None,
+            carried: None,
         };
         bots.fixed(0, fix, None);
         // The first world begins its life, which has no route, and each catch ends the one it has.

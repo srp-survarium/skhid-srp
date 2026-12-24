@@ -1,5 +1,5 @@
 use super::super::TeamKnowledge;
-use super::super::super::view::{ArtefactShown, LoneShown};
+use super::super::super::view::{LoneShown, Standing, TakeRule};
 use super::*;
 
 /// The worlds of a walk along x, by second and metre, each with whether he stays after it.
@@ -42,6 +42,35 @@ fn a_stay_ends_ten_metres_from_where_it_began() {
     // And begins again where he is then.
     let moved = stays_after((0..=40).map(|s| (s, if s <= 20 { 0.0 } else { 30.0 })));
     assert_eq!(moved.iter().rposition(|&stays| !stays), Some(30));
+}
+
+/// Since when he is late, after a walk: by second how much he has left of his way home, metres.
+fn late_after(walk: impl IntoIterator<Item = (u32, f32)>, stays_since: Option<u32>) -> Option<u32> {
+    let mut walk = walk.into_iter();
+    let (_, nearest_m) = walk.next().expect("he took it somewhere");
+    let end = walk.fold(Homeward::Comes { nearest_m, at: 0 }, |till, (s, left_m)| till.walked(left_m, s * 1_000, stays_since));
+    match end {
+        Homeward::Late { since, .. } => Some(since),
+        Homeward::Comes { .. } => None,
+    }
+}
+
+/// He is late once he has come no nearer to his home for fifteen seconds, wherever he walks in between, until he is five metres nearer than
+/// ever. Who comes slowly but steadily never is.
+#[test]
+fn a_man_who_comes_no_nearer_to_his_home_is_late() {
+    assert_eq!(late_after((0..=60).map(|s| (s, 90.0 - s as f32)), None), None, "at a metre a second");
+    let to_and_fro = |s: u32| if (s / 10).is_multiple_of(2) { 55.0 + (s % 10) as f32 * 3.0 } else { 85.0 - (s % 10) as f32 * 3.0 };
+    assert_eq!(late_after((0..=14).map(|s| (s, to_and_fro(s))), None), None);
+    assert_eq!(late_after((0..=60).map(|s| (s, to_and_fro(s))), None), Some(15_000), "and he stays late");
+    let then = |last_m: f32| late_after((0..=20).map(|s| (s, 55.0)).chain([(21, last_m)]), None);
+    assert_eq!([then(50.1), then(50.0)], [Some(15_000), None]);
+}
+
+/// A man who stays before he is late is late since his stay began: it is one time that he is gone for.
+#[test]
+fn who_stays_is_late_since_he_stays() {
+    assert_eq!(late_after((0..=20).map(|s| (s, 55.0)), Some(10_000)), Some(10_000));
 }
 
 /// A hold of a recorded match (`tests/data/catch_holds.tsv`).
@@ -100,7 +129,7 @@ const HE: Place = 1;
 const TAKEN: Vec3 = Vec3::new(20.0, 3.0, 30.0);
 
 /// A world of single players in which each stands at [`TAKEN`]'s place on the map, 4 m over its height.
-fn world(artefact: ArtefactShown) -> MatchView {
+fn world(artefact: Option<ArtefactOnMap>) -> MatchView {
     let body = |place| PlaceView::for_test(place, Side::Lone(place), TAKEN + Vec3::new(0.0, 4.0, 0.0));
     let standing = Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
     MatchView { standing, ..MatchView::for_test(0, vec![body(0), body(HE), body(2)]) }
@@ -109,20 +138,20 @@ fn world(artefact: ArtefactShown) -> MatchView {
 /// Place 0's side after `worlds`, one a second, and where it says place `who` stays after the last.
 fn told(who: Place, worlds: impl IntoIterator<Item = MatchView>) -> Option<Vec3> {
     let mut side = TeamKnowledge::default();
-    let mut before = world(ArtefactShown::NotYet).standing;
+    let mut before = None;
     for (s, view) in (0..).zip(worlds) {
-        side.mark(Side::Lone(0), &before, &view, s * 1_000);
-        before = view.standing;
+        side.mark(Side::Lone(0), before, &view, s * 1_000);
+        before = view.artefact();
     }
     side.stays(who, 0, 0, 0.0)
 }
 
 fn lies() -> MatchView {
-    world(ArtefactShown::Lying { at: TAKEN, returns_at: 60_000, rule: LoneShown::rule_for_test() })
+    world(Some(ArtefactOnMap::Lying { at: TAKEN, until: 60_000, take: TakeRule::for_test() }))
 }
 
 fn has_it(by: Place) -> MatchView {
-    world(ArtefactShown::Carried { by })
+    world(Some(ArtefactOnMap::Carried { by }))
 }
 
 /// A side has the marked man at the height he took the artefact at: his own height is not on the map, and with none known he stays

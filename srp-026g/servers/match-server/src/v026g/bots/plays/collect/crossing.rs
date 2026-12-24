@@ -6,6 +6,7 @@ use super::super::{Ctx, Pace, Tactics, Vec3, memo};
 use super::super::super::side::Side;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::HurtTest;
+use crate::v026g::bots::objective::GapFull;
 use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::view;
@@ -178,8 +179,9 @@ pub(crate) fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> Zo
 pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
     if view.research.is_some() {
         ZoneErrand::Capture
-    } else if me.carrying.is_some() {
-        let score_gap = view.standing.points(me.side).map(view::TeamPoints::gap);
+    } else if view.objective().walk_is_objective(me) {
+        // In batteries, as the humans' spend was counted; what a round apart is worth to a carrier nobody has counted, so there is none.
+        let score_gap = view.objective().score_gap_full_at(view, me.side, GapFull::default());
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {
         let outside = view.batteries.iter().filter(|b| !matches!(b, view::BatteryState::Home(_))).count();
@@ -333,6 +335,18 @@ pub(crate) fn routed_crossing_to(
 pub(crate) enum CrossingAsk {
     Known(Option<Crossing>),
     Pending,
+}
+
+/// What a bot is told of a walk through the zones on all match to a stand and out again ([`Ctx::walk_through`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum WalkThrough {
+    Borne,
+    /// It takes more than the bot spends on it.
+    TooDear,
+    /// No way over the zones' floors leads there.
+    NoWay,
+    /// Its price waits for a later poll ([`memo::Memo::crossing_in_turn`]).
+    Unpriced,
 }
 
 impl CrossingAsk {
@@ -571,19 +585,22 @@ impl Ctx<'_> {
 
     /// Whether this bot walks through the zones on all match to `stand`, which needs a crossing, and out again, with no stay there: a
     /// take that is one press. In there already it goes on for as long as the way out leaves it [`Self::zone_give_up_left`].
-    /// Not yet while its price waits for a later poll ([`Memo::crossing_in_turn`]).
-    pub(in super::super) fn bears_walk_through(&self, stand: Vec3) -> bool {
-        let crossing = counted_for(self.me.side, || {
+    pub(in super::super) fn walk_through(&self, stand: Vec3) -> WalkThrough {
+        let asked = counted_for(self.me.side, || {
             self.memo.crossing_in_turn(self.tactics, stand, self.bot.map_side, 0.0, self.zone_armour(), self.rules())
         });
-        crossing.answer().is_some_and(|crossing| {
-            let budget = self.budget();
-            if self.in_fixed_zone() {
-                budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())
-            } else {
-                crossing.bears_stay(&budget, 0.0, self.zone_spend())
-            }
-        })
+        let crossing = match asked {
+            CrossingAsk::Known(Some(crossing)) => crossing,
+            CrossingAsk::Known(None) => return WalkThrough::NoWay,
+            CrossingAsk::Pending => return WalkThrough::Unpriced,
+        };
+        let budget = self.budget();
+        let borne = if self.in_fixed_zone() {
+            budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())
+        } else {
+            crossing.bears_stay(&budget, 0.0, self.zone_spend())
+        };
+        if borne { WalkThrough::Borne } else { WalkThrough::TooDear }
     }
 
     /// Whether this bot stands in a zone that is on all match.

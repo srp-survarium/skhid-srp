@@ -91,6 +91,7 @@ use super::matchup::{HitBy, LatestHit, OUTRANGED_MEMORY_MS, OutrangedFact, outra
 use super::smoke::{SmokePhase, SmokeThrowing};
 use super::stats::GRENADE_SOURCES;
 use super::target::Threat;
+use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tuning::FireTuning;
@@ -187,7 +188,7 @@ fn body(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         kills: 0,
         deaths: 0,
         streak: 0,
-        carrying: None,
+        carried: Carried::Nothing,
         seen_at: 0,
         late_ms: 0,
         known_at: 0,
@@ -2591,7 +2592,7 @@ fn kit_run_heard(combat: CombatTuning, frags: Option<u16>, heard_after: Option<u
 /// one the senses know; one the senses have camping too is one place, the map's. No stay, no place.
 #[test]
 fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
-    use super::super::view::{ArtefactShown, LoneShown, Standing};
+    use super::super::view::{ArtefactOnMap, LoneShown, Standing, TakeRule};
     const HE: Place = 1;
     let [me, he] = [(0, Vec3::ZERO), (HE, Vec3::new(0.0, 0.0, 18.0))].map(|(place, feet)| PlaceView { side: Side::Lone(place), ..body(place, 0, feet, 0.0) });
     let standing = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
@@ -2599,11 +2600,11 @@ fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
     // `heard` its own ears have him camping 3 m beside.
     let rolls = |there: Vec3, held_s: u32, heard: bool| {
         let he = PlaceView { feet: there, ..he.clone() };
-        let view = MatchView { standing: standing(ArtefactShown::Carried { by: HE }), ..MatchView::for_test(0, vec![me.clone(), he]) };
+        let view = MatchView { standing: standing(Some(ArtefactOnMap::Carried { by: HE })), ..MatchView::for_test(0, vec![me.clone(), he]) };
         let mut team = TeamKnowledge::default();
-        let lies = standing(ArtefactShown::Lying { at: there, returns_at: 60_000, rule: LoneShown::rule_for_test() });
+        let lies = Some(ArtefactOnMap::Lying { at: there, until: 60_000, take: TakeRule::for_test() });
         for s in 0..=held_s {
-            team.mark(me.side, &lies, &view, 40_000 - (held_s - s) * 1_000);
+            team.mark(me.side, lies, &view, 40_000 - (held_s - s) * 1_000);
         }
         let combat = CombatTuning { grenade_chance: 1.0, grenade_track_chance: 0.0, grenade_roll_ms: 500, ..CombatTuning::default() };
         let aim = AimTuning { combat, ..AimTuning::default() };
@@ -3783,7 +3784,7 @@ fn a_smoke_is_thrown_with_its_quick_use_key_held_then_let_go() {
     // A battery picked up before the press: given up at once, the key never sent.
     assert!(reflex.start_smoke(plan(SmokeUse::CrossLane), 0, None));
     let mut carrier = body(0, 0, Vec3::ZERO, std::f32::consts::PI);
-    carrier.carrying = Some(1);
+    carrier.carried = Carried::Battery(1);
     assert!(reflex.smoke_throwing(&carrier, &view, &memory, 50, &c, 0.1).is_none());
     assert!(reflex.can_smoke());
     assert!(reflex.take_smoke_notes().iter().any(|n| n.contains("gave up a smoke for CrossLane: carrying")));
@@ -4588,10 +4589,10 @@ fn it_breaks_sight_before_reloading_and_reloads_tactically_when_quiet() {
 /// look of the reflex's, the client's sprint; else 2.5 m/s, its side step): the enemy is seen until `seen_until`. For each
 /// tick: the time, the keys, the legs' why, whether the reflex held a look of its own, and where the body stood.
 #[allow(clippy::type_complexity)]
-fn walked_duel(combat: &CombatTuning, seen_until: u32, until: u32) -> (Vec<(u32, u32, Option<LegsWhy>, bool, Vec3)>, Reflex, Tactics, Vec3) {
+fn walked_duel(combat: &CombatTuning, carried: Carried, seen_until: u32, until: u32) -> (Vec<(u32, u32, Option<LegsWhy>, bool, Vec3)>, Reflex, Tactics, Vec3) {
     let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
     let enemy_at = Vec3::new(55.0, 0.0, 30.0);
-    let mut me = body(0, 0, Vec3::new(32.0, 0.0, 28.0), 0.0);
+    let mut me = PlaceView { carried, ..body(0, 0, Vec3::new(32.0, 0.0, 28.0), 0.0) };
     let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
     let mut aim = AimTuning { fire_within_deg: 180.0, combat: combat.clone(), ..AimTuning::default() };
     let short_pt = HeldPoint { at_m: 20.0, q: [400; 13] };
@@ -4627,6 +4628,39 @@ fn walked_duel(combat: &CombatTuning, seen_until: u32, until: u32) -> (Vec<(u32,
     (out, reflex, tactics, enemy_at)
 }
 
+/// Artifact Hunt's carrier fights and reloads as he goes: neither a hit nor a reload sends him to cover.
+#[test]
+fn the_artefacts_carrier_reloads_where_he_is() {
+    let (ticks, reflex, ..) = walked_duel(&CombatTuning::default(), Carried::Artefact, 4_500, 12_000);
+    let did = |key: u32| ticks.iter().any(|t| t.1 & key != 0);
+    assert!(did(key::RELOAD), "he reloads");
+    assert!(ticks.iter().all(|t| t.2 != Some(LegsWhy::BreakSight)), "and seeks no cover for it");
+    let stats = reflex.reload_cover_stats();
+    assert!(stats.went == 0 && stats.kept_way > 0, "{stats:?}");
+}
+
+/// Hit from a side it knows, a body in a duel breaks sight; Artifact Hunt's carrier walks on, and shoots back.
+#[test]
+fn hit_in_a_duel_the_artefacts_carrier_seeks_no_cover() {
+    let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
+    let enemy_at = Vec3::new(55.0, 0.0, 30.0);
+    let aim = AimTuning::default();
+    let legs = |carried: Carried| {
+        let (mut reflex, mut me, view, mut memory, mut rng) = heal_duel(enemy_at, carried);
+        let sit = Situation { tactics: Some(&tactics), side: Some(0), ..Situation::of(&view) };
+        for (now, health) in [(1_000, 1.0), (1_300, 1.0), (1_600, 0.7)] {
+            me.health = health;
+            sense(&mut memory, &[percept(1, enemy_at, now, Source::Seen)], now);
+            reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
+        }
+        let o = reflex.tick(&me, &view, &memory, 1_650, true, &aim, 0.5, &mut rng);
+        assert_eq!(reflex.target(), Some(1), "{carried:?}");
+        o.legs.map(|legs| legs.why)
+    };
+    assert_eq!(legs(Carried::Nothing), Some(LegsWhy::BreakSight));
+    assert_ne!(legs(Carried::Artefact), Some(LegsWhy::BreakSight));
+}
+
 /// [reload in cover] A tactical reload due where a known enemy has a line of fire goes to cover first, with no look of
 /// the reflex's and no aim key on the way, and begins out of his line.
 #[test]
@@ -4635,7 +4669,7 @@ fn a_tactical_reload_in_a_known_enemys_line_goes_to_cover_first() {
     let in_line = |tactics: &Tactics, enemy: Vec3, at: Vec3| tactics.shot_reaches(None, still_eye(enemy, false), still_eye(at, false));
     // A little fire, then nothing seen (`it_breaks_sight_before_reloading_and_reloads_tactically_when_quiet`'s second half,
     // on the map).
-    let (ticks, mut reflex, tactics, enemy) = walked_duel(&on, 4_500, 12_000);
+    let (ticks, mut reflex, tactics, enemy) = walked_duel(&on, Carried::Nothing, 4_500, 12_000);
     let reload = ticks.iter().find(|t| t.1 & key::RELOAD != 0).expect("reloads");
     assert!(!in_line(&tactics, enemy, reload.4), "the reload begins out of his line: {reload:?}");
     assert!(in_line(&tactics, enemy, ticks[0].4), "it stood in his line");
@@ -4655,7 +4689,7 @@ fn a_tactical_reload_in_a_known_enemys_line_goes_to_cover_first() {
 #[test]
 fn an_empty_weapons_reload_and_hide_are_as_they_were() {
     let on = CombatTuning::default();
-    let (ticks, reflex, ..) = walked_duel(&on, 12_000, 12_000);
+    let (ticks, reflex, ..) = walked_duel(&on, Carried::Nothing, 12_000, 12_000);
     let reload = ticks.iter().find(|t| t.1 & key::RELOAD != 0).expect("reloads").0;
     let to_its_end: Vec<_> = ticks.into_iter().filter(|t| t.0 <= reload + guns::gun("uzi").unwrap().reload_ms(0, 32)).collect();
     assert!(to_its_end.iter().any(|t| t.2 == Some(LegsWhy::BreakSight) && t.0 > reload && t.3), "it heads for cover with the view on him");
@@ -5624,7 +5658,7 @@ fn outranged_by_a_seen_sniper_a_short_weapon_hides_instead_of_stepping_in() {
         (WeaponKind::Smg, WeaponKind::Sniper, true, None),
     ] {
         let mut me = body(0, 0, start, 0.0);
-        me.carrying = carrying.then_some(0);
+        me.carried = carrying.then_some(0).into();
         let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
         let weapons = [Some(own), Some(enemy)];
         let sit = Situation {
@@ -5762,7 +5796,8 @@ fn the_players_hit_reach_is_the_measured_tables() {
 /// back; the bots out of their trigger's range stepped in at him in the open (play 11), since only a "Sniper" by his
 /// kind outranged them. An Uzi bot 46 m from a rifleman (past the Uzi's 40 m) who stands on a held kill spot of his with
 /// a 60 m kill breaks his sight and does not step in (by his kind alone, a rifleman, it stepped in: that rule is gone); a
-/// kill within its range, a man off his spot: it steps in as before; a carrier keeps its way (no step, no hide).
+/// kill within its range, a man off his spot: it steps in as before; a carrier keeps its way (no step, no hide), and Artifact Hunt's from
+/// whomever he sees.
 #[test]
 fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_stepping_in() {
     use crate::v026g::bots::threat::{HeldLine, Picture, REACH_PLUS_M};
@@ -5774,16 +5809,19 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
     let uzi_range = aim.combat.fire_range_m(guns::gun("uzi").unwrap(), aim.range_m);
     assert!(uzi_range < start.distance_xz(enemy_at), "{uzi_range}");
     let moved = Vec3::new(70.0, 0.0, 42.0);
-    // (his spot, its longest kill, carrying, the legs)
+    // (his spot, its longest kill, what it carries, the legs)
     let cases = [
-        (enemy_at, 60.0, false, Some(LegsWhy::BreakSight)),
-        (enemy_at, 38.0, false, Some(LegsWhy::Range)),
-        (moved, 60.0, false, Some(LegsWhy::Range)),
-        (enemy_at, 60.0, true, None),
+        (enemy_at, 60.0, Carried::Nothing, Some(LegsWhy::BreakSight)),
+        (enemy_at, 38.0, Carried::Nothing, Some(LegsWhy::Range)),
+        (moved, 60.0, Carried::Nothing, Some(LegsWhy::Range)),
+        (enemy_at, 60.0, Carried::Battery(0), None),
+        (enemy_at, 60.0, Carried::Artefact, None),
+        (enemy_at, 38.0, Carried::Artefact, None),
+        (moved, 60.0, Carried::Artefact, None),
     ];
-    for (spot, kill_m, carrying, want) in cases {
+    for (spot, kill_m, carried, want) in cases {
         let mut me = body(0, 0, start, 0.0);
-        me.carrying = carrying.then_some(0);
+        me.carried = carried;
         let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
         let weapons = [Some(WeaponKind::Smg), Some(WeaponKind::Rifle)];
         let mut line = HeldLine::for_test(3, 1, spot, &[Vec3::new(10.0, 0.0, 30.0)], Some(900));
@@ -5807,7 +5845,7 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
         }
         let o = reflex.tick(&me, &view, &memory, 1_350, true, aim, 0.5, &mut rng);
         let why = o.legs.map(|l| l.why);
-        assert_eq!(why, want, "spot {spot:?}, kill {kill_m} m, carrying {carrying}");
+        assert_eq!(why, want, "spot {spot:?}, kill {kill_m} m, {carried:?}");
         let stats = reflex.outranged_stats();
         if want == Some(LegsWhy::BreakSight) {
             let eye = |p: Vec3| still_eye(p, false);
@@ -5820,8 +5858,9 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
             let note = "outranged by player 1 (Rifle, 46 m, killed from there at 60 m): out of his sight";
             assert!(notes.iter().any(|n| n == note), "{notes:?}");
         }
-        if carrying {
-            assert!(stats.hides == 0 && stats.task_kept > 0, "{stats:?}");
+        if carried != Carried::Nothing {
+            assert_eq!(stats.hides, 0, "{stats:?}");
+            assert_eq!(stats.task_kept > 0, spot == enemy_at && kill_m > uzi_range, "it hides from who outranges it and from nobody else: {stats:?}");
         }
     }
 }
@@ -6133,7 +6172,7 @@ fn a_sniper_holds_its_ground_at_a_battery_carrier() {
         let me = body(0, 0, Vec3::new(20.0, 0.0, 32.0), 0.0);
         let enemy_at = Vec3::new(30.0, 0.0, 32.0);
         let mut enemy = body(1, 1, enemy_at, 0.0);
-        enemy.carrying = carrying.then_some(0);
+        enemy.carried = carrying.then_some(0).into();
         let view = view_of(vec![me.clone(), enemy]);
         let weapons = [Some(WeaponKind::Sniper), Some(WeaponKind::Rifle)];
         let mut team = TeamKnowledge::default();
@@ -6181,7 +6220,7 @@ fn reflex_among(
 ) -> Reflex {
     let enemies: Vec<PlaceView> = enemies
         .iter()
-        .map(|&(who, at, carrying)| PlaceView { carrying, ..body(who, 1, at, 0.0) })
+        .map(|&(who, at, carrying)| PlaceView { carried: carrying.into(), ..body(who, 1, at, 0.0) })
         .collect();
     reflex_seeing(&enemies, team, aim, Reflex::default())
 }
@@ -6504,9 +6543,9 @@ fn it_fires_only_once_the_sights_are_up_unless_the_hip_cone_fits() {
 /// The heal habit: the field of `hit_in_a_duel_it_breaks_sight...`, the
 /// bot west of the wall at (32, 28) with a target 23 m off. Returns the
 /// reflex, the world and what the walk needs.
-fn heal_duel(enemy_at: Vec3, carrying: bool) -> (Reflex, PlaceView, MatchView, Memory, Rng) {
+fn heal_duel(enemy_at: Vec3, carried: Carried) -> (Reflex, PlaceView, MatchView, Memory, Rng) {
     let mut me = body(0, 0, Vec3::new(32.0, 0.0, 28.0), 0.0);
-    me.carrying = carrying.then_some(0);
+    me.carried = carried;
     let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
     (Reflex::default(), me, view, Memory::default(), Rng::new(8))
 }
@@ -6525,7 +6564,7 @@ fn a_heal_wish_presses_the_key_once_beside_everything_else_the_bot_does() {
     let enemy_at = Vec3::new(55.0, 0.0, 30.0);
     let aim = AimTuning::default();
     let run = |wished: bool| {
-        let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, false);
+        let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, Carried::Nothing);
         let sit = Situation {
             tactics: Some(&tactics),
             side: Some(0),
@@ -6555,27 +6594,31 @@ fn a_heal_wish_presses_the_key_once_beside_everything_else_the_bot_does() {
     }
 }
 
+/// No carrier walks off to heal. A battery's presses nothing either, for the key does nothing with full hands; the artefact's heals on
+/// his way.
 #[test]
-fn a_carrier_presses_nothing_and_walks_nowhere() {
+fn a_carrier_walks_nowhere_to_heal_and_presses_if_its_hands_are_free() {
     let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
     let enemy_at = Vec3::new(55.0, 0.0, 30.0);
     let aim = AimTuning::default();
-    let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, true);
-    let sit = Situation {
-        tactics: Some(&tactics),
-        side: Some(0),
-        ..Situation::of(&view)
-    };
-    for now in [1_000, 1_300] {
-        sense(&mut memory, &[percept(1, enemy_at, now, Source::Seen)], now);
-        reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
+    for (carried, presses) in [(Carried::Battery(0), 0), (Carried::Artefact, 1)] {
+        let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, carried);
+        let sit = Situation {
+            tactics: Some(&tactics),
+            side: Some(0),
+            ..Situation::of(&view)
+        };
+        for now in [1_000, 1_300] {
+            sense(&mut memory, &[percept(1, enemy_at, now, Source::Seen)], now);
+            reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
+        }
+        reflex.set_heal(Some(wish(7.0)));
+        let o = reflex.tick(&me, &view, &memory, 1_350, true, &aim, 0.5, &mut rng);
+        assert_eq!(o.keys & key::QUICK[0] != 0, presses == 1, "{carried:?}");
+        assert_eq!(reflex.heal.heal_presses, presses, "{carried:?}");
+        reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.5, &mut rng);
+        assert_eq!(reflex.heal.heal_walks, 0, "{carried:?}");
     }
-    reflex.set_heal(Some(wish(7.0)));
-    let o = reflex.tick(&me, &view, &memory, 1_350, true, &aim, 0.5, &mut rng);
-    assert_eq!(o.keys & key::QUICK[0], 0, "a battery in the hands: the key does nothing");
-    assert_eq!(reflex.heal.heal_presses, 0);
-    reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.5, &mut rng);
-    assert_eq!(reflex.heal.heal_walks, 0);
 }
 
 #[test]
@@ -6585,7 +6628,7 @@ fn in_a_duel_it_walks_to_cover_within_the_items_delay_and_not_when_it_should_not
     let aim = AimTuning::default();
     // Press, then the next think: the reflex's own cover search, within the reach, the key not blocked by it.
     let walk = |reach_m: f32, enemy_at: Vec3, think_at: u32| {
-        let (mut reflex, mut me, view, mut memory, mut rng) = heal_duel(enemy_at, false);
+        let (mut reflex, mut me, view, mut memory, mut rng) = heal_duel(enemy_at, Carried::Nothing);
         me.feet = Vec3::new(32.0, 0.0, 28.0);
         let sit = Situation {
             tactics: Some(&tactics),
@@ -7011,12 +7054,12 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
     let mut rng = Rng::new(7);
     // Battery carrier: grenade_roll skips.
     let mut r = Reflex::default();
-    me.carrying = Some(0);
+    me.carried = Carried::Battery(0);
     let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
     r.grenade_roll(look, &aim, &mut rng);
     assert_eq!(r.grenades.grenade_stats.thinks, 0, "carrier skipped before roll");
     // Mid-reload: grenade_roll skips.
-    me.carrying = None;
+    me.carried = Carried::Nothing;
     r.gun.busy_until = 2_000;
     let look = ThinkView { me: &me, sit: &Situation::of(&view), memory: &memory, now: 1_000 };
     r.grenade_roll(look, &aim, &mut rng);
@@ -7260,7 +7303,7 @@ fn in_range_enemy_preferred_over_unshootable_out_of_range_target() {
     let sniper_at = Vec3::new(0.0, 0.0, 70.0); // within 80 m ceiling, outside 35 m shotgun range
     let close_at = Vec3::new(0.0, 0.0, 28.0);  // inside 35 m shotgun range
     let mut carrier_sniper = body(1, 1, sniper_at, 0.0);
-    carrier_sniper.carrying = Some(0);
+    carrier_sniper.carried = Carried::Battery(0);
     let close_enemy = body(2, 1, close_at, 0.0);
     let view = view_of(vec![me.clone(), carrier_sniper, close_enemy]);
     let sit = Situation::of(&view);
@@ -7425,7 +7468,9 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
     let enemy_at = Vec3::new(45.0, 0.0, 35.0); // 15 m away (<= 18 m)
     let enemy = body(1, 1, enemy_at, 0.0);
 
+    // The bot is the first of `places`.
     let setup = |places: Vec<PlaceView>, can_respawn: bool, tempo: CombatTempo, held_kills: usize| -> Option<(Place, u32)> {
+        let me = places[0].clone();
         let mut view = view_of(places);
         view.mode = super::super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::TeamDeathmatch);
         view.standing.set_can_respawn([can_respawn, true]);
@@ -7457,6 +7502,10 @@ fn paired_urgency_finish_push_triggers_with_mate_and_respects_solo_no_respawn_an
     let urgent = CombatTempo { behind_late: 0.5, ..Default::default() };
     // Paired + trailing + wounded + open: triggers bounded 4_000 ms push (4_500 + 4_000 = 8_500)!
     assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_near.clone()], true, urgent, 0), Some((1, 8_500)));
+
+    // Artifact Hunt's carrier keeps his way: his mate finishes him.
+    let carrier = PlaceView { carried: Carried::Artefact, ..me.clone() };
+    assert_eq!(setup(vec![carrier, enemy.clone(), mate_near.clone()], true, urgent, 0), None, "a carrier must not push");
 
     // Solo (no mate within 20 m): NEVER triggers!
     assert_eq!(setup(vec![me.clone(), enemy.clone(), mate_far], true, urgent, 0), None, "solo must not push");
@@ -7820,9 +7869,9 @@ fn empty_reload_sent_defers_during_throw_smoke_carry_or_use_keys() {
     assert_eq!(r.keys_sent(1_000, 0), 0);
     assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
 
-    // Carrying objective defers empty reload.
+    // Full hands defer the empty reload.
     let mut r = prime_empty();
-    r.moment.carrying = true;
+    r.moment.hands_full = true;
     assert_eq!(r.keys_sent(1_000, 0), 0);
     assert_eq!(r.empty_reloads(), EmptyReloads { begun: 0, blocked: 1 });
 
@@ -8040,6 +8089,11 @@ fn vulnerable_cue_cuts_hide_wait_and_pushes_off_duel_blocking_held_lines() {
     let mut r = Reflex::default();
     r.punish(ThinkView { me: &me, sit: &Situation::of(&v_pin), memory: &mem_pin, now: 1_450 }, &c, &mut Rng::new(1));
     assert!(r.maneuver.push.is_some_and(|p| p.why == LegsWhy::Punish && p.run));
+    // Artifact Hunt's carrier rushes nobody.
+    let carrier = PlaceView { carried: Carried::Artefact, ..me.clone() };
+    let mut keeps_way = Reflex::default();
+    keeps_way.punish(ThinkView { me: &carrier, sit: &Situation::of(&v_pin), memory: &mem_pin, now: 1_450 }, &c, &mut Rng::new(1));
+    assert!(keeps_way.maneuver.push.is_none(), "a carrier keeps his way");
     // Over 8 m away: `legs()` marks run: true; within 8 m slows to Walk (`run: false`).
     assert!(r.legs(Vec3::ZERO, 1_500).is_some_and(|l| l.why == LegsWhy::Punish && l.run));
     assert!(r.legs(Vec3::new(0.0, 0.0, 4.0), 1_500).is_some_and(|l| l.why == LegsWhy::Punish && !l.run));

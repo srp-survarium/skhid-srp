@@ -478,7 +478,7 @@ First to {0} rounds wins.	Ensimmäinen joukkue, joka voittaa {0} erää, voittaa
 Time limit {0}: an unfinished series is a draw.	Aikaraja {0}: kesken jäänyt sarja on tasapeli.
 One artefact at a time, {0}–{1} s into a round.	Yksi artefakti kerrallaan, {0}–{1} s erän alusta.
 Bring it to your own base: 1 point, and the round ends.	Vie se omaan tukikohtaasi: 1 piste, ja erä päättyy.
-The carrier is slower and seen by everyone.	Kantaja on hitaampi ja kaikkien nähtävissä.
+The carrier is slower and always shown on both teams' maps.	Kantaja on hitaampi ja näkyy aina molempien joukkueiden kartalla.
 Respawn in waves every {0} s.	Uudelleensyntyminen aalloissa {0} s:n välein.
 Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Aikaraja {0}: suurempi tulos voittaa; tasatilanteessa {1} äkkikuolemaa ilman uudelleensyntymistä.
 Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Kaikki taistelevat rynnäkkökivääreillä: tarkkuuskiväärit, äänenvaimennetut aseet ja aseet ilman sarjatulta vaihdetaan aseeseen {0} (huoneet tasolle {1} asti) tai {2} (korkeammat huoneet).

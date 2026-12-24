@@ -1,12 +1,11 @@
-//! Coordinated 2–3 bot split-angle strike for trailing teams in Team Deathmatch.
+//! Coordinated 2–4 bot split-angle strike at men, for trailing teams in Team Deathmatch.
 //!
 //! `push.rs` only runs in battery modes (`has_items()`), leaving trailing TDM teams
 //! under `tdm.behind_holds` with no coordinated offensive play to break an enemy
 //! hold before the clock expires. `TdmStrike` fills that gap without feeding solo:
 //!
-//! - **When:** TDM only (`score() == Tickets`), `may_respawn` (never when tickets
-//!   are out), and trailing (`ticket_gap <= -behind_tickets`, or `<= -late_tickets`
-//!   with `time_left_s < late_left_s`).
+//! - **When:** the mode's word ([`StrikeNow`], `ObjectiveMap::strike_now`): in Team
+//!   Deathmatch while the side trails and has tickets left.
 //! - **What:** an active enemy `HeldLine` (`kills >= 1`) not currently under a
 //!   `Breach`, else the most recently sensed enemy cluster (`Track::own` within
 //!   `sensed_s`, outside enemy spawn).
@@ -21,6 +20,7 @@
 use mapdata::Vec3;
 use survarium::v026g::loadouts::BotRole;
 
+use super::objective::StrikeNow;
 use super::plays::{PlayKind, TargetRef};
 use super::team::to_segment;
 use super::tuning::TdmStrikeTuning;
@@ -94,11 +94,7 @@ pub(super) struct Member {
 /// Commander-tick snapshot for [`TdmStrike::next`].
 pub(super) struct Picture<'a> {
     pub(super) now: u32,
-    /// True only when `score() == Tickets && may_respawn(view, team)`.
-    pub(super) tdm_can_respawn: bool,
-    /// Raw TDM ticket gap: `ours - theirs` (negative when trailing).
-    pub(super) ticket_gap: f32,
-    pub(super) time_left_s: f32,
+    pub(super) strike_now: StrikeNow,
     /// Team's living bots.
     pub(super) bots: &'a [Member],
     /// Eligible targets in priority order (`HeldLine` first, then sensed clusters), each paired
@@ -213,7 +209,8 @@ impl Role {
 /// Why an active TDM strike ended or aborted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AbortReason {
-    CannotRespawn,
+    /// The mode shut it ([`StrikeNow::No`]).
+    NotNow,
     NotEnoughMembers,
     GatherTimedOut,
     LowConfidence,
@@ -238,12 +235,6 @@ pub(super) enum Event {
     Ended {
         reason: AbortReason,
     },
-}
-
-/// Whether the team's TDM ticket deficit qualifies for launching a strike.
-pub(super) fn trailing_for_strike(ticket_gap: f32, time_left_s: f32, rule: &TdmStrikeTuning) -> bool {
-    ticket_gap <= -rule.behind_tickets
-        || (ticket_gap <= -rule.late_tickets && time_left_s < rule.late_left_s)
 }
 
 /// Local strength ratio `(ours + faded_kills) / max(theirs + faded_losses, 1.0)` around
@@ -347,7 +338,7 @@ impl TdmStrike {
                 }
             }
             Self::Idle => {
-                if !pic.tdm_can_respawn || !trailing_for_strike(pic.ticket_gap, pic.time_left_s, rule) {
+                if pic.strike_now != StrikeNow::MayBegin {
                     return (Self::Idle, None);
                 }
                 let Some(&(target, gather_at)) = pic.targets.first() else {
@@ -418,8 +409,8 @@ impl TdmStrike {
                 (Self::Gather { target, members, gather_at, since: pic.now }, Some(event))
             }
             Self::Gather { target, mut members, gather_at, since } => {
-                if !pic.tdm_can_respawn {
-                    return rest(AbortReason::CannotRespawn);
+                if pic.strike_now == StrikeNow::No {
+                    return rest(AbortReason::NotNow);
                 }
                 members.retain(|&place| pic.bot(place).is_some());
                 if members.len() < min_group {
@@ -456,8 +447,8 @@ impl TdmStrike {
                 (Self::Gather { target, members, gather_at, since }, None)
             }
             Self::Commit { target, anchor, mut members, since, short_since } => {
-                if !pic.tdm_can_respawn {
-                    return rest(AbortReason::CannotRespawn);
+                if pic.strike_now == StrikeNow::No {
+                    return rest(AbortReason::NotNow);
                 }
                 members.retain(|&place| pic.bot(place).is_some());
                 if members.is_empty() {
@@ -511,18 +502,14 @@ mod tests {
 
     fn pic<'a>(
         now: u32,
-        tdm_can_respawn: bool,
-        ticket_gap: f32,
-        time_left_s: f32,
+        strike_now: StrikeNow,
         bots: &'a [Member],
         targets: &'a [(StrikeTarget, Vec3)],
         known_enemies: &'a [(Place, Vec3)],
     ) -> Picture<'a> {
         Picture {
             now,
-            tdm_can_respawn,
-            ticket_gap,
-            time_left_s,
+            strike_now,
             bots,
             targets,
             known_enemies,
@@ -533,37 +520,36 @@ mod tests {
         }
     }
 
+    /// It begins only where the mode says that one may, not where one under way may go on.
     #[test]
-    fn does_not_fire_when_cannot_respawn_or_ahead_or_small_early_deficit() {
+    fn a_strike_begins_only_when_one_may_begin() {
         let rule = TdmStrikeTuning::default();
         let bots = [bot(0, 20.0, 50.0), bot(1, 22.0, 50.0)];
         let targets = [(held_target(), gather_spot())];
         let enemies = [(10, Vec3::new(50.0, 0.0, 50.0))];
+        let begun = |strike_now| TdmStrike::Idle.next(&pic(10_000, strike_now, &bots, &targets, &enemies), &rule);
+        assert_eq!(begun(StrikeNow::No), (TdmStrike::Idle, None));
+        assert_eq!(begun(StrikeNow::GoesOn), (TdmStrike::Idle, None));
+        assert!(matches!(begun(StrikeNow::MayBegin), (TdmStrike::Gather { .. }, Some(Event::Started { .. }))));
+    }
 
-        // Cannot respawn: never fires even when far behind.
-        let p = pic(10_000, false, -5.0, 120.0, &bots, &targets, &enemies);
-        let (state, event) = TdmStrike::Idle.next(&p, &rule);
-        assert_eq!(state, TdmStrike::Idle);
-        assert!(event.is_none());
-
-        // Ahead or level: never fires.
-        for gap in [3.0, 0.0, -1.0] {
-            let p = pic(10_000, true, gap, 100.0, &bots, &targets, &enemies);
-            let (state, event) = TdmStrike::Idle.next(&p, &rule);
-            assert_eq!(state, TdmStrike::Idle, "gap {gap} must not fire");
-            assert!(event.is_none());
+    /// One under way goes on while it may, and ends at once when the mode shuts it, gathering or committed.
+    #[test]
+    fn a_strike_under_way_ends_when_the_mode_shuts_it() {
+        let rule = TdmStrikeTuning::default();
+        let bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0)];
+        let targets = [(held_target(), gather_spot())];
+        let enemies = [(10, Vec3::new(50.0, 0.0, 50.0))];
+        let next = |state: &TdmStrike, now, strike_now| state.clone().next(&pic(now, strike_now, &bots, &targets, &enemies), &rule);
+        let (gathering, _) = next(&TdmStrike::Idle, 10_000, StrikeNow::MayBegin);
+        let (committed, _) = next(&gathering, 11_000, StrikeNow::GoesOn);
+        assert!(matches!(committed, TdmStrike::Commit { .. }), "{committed:?}");
+        assert!(matches!(next(&committed, 12_000, StrikeNow::GoesOn), (TdmStrike::Commit { .. }, None)));
+        for under_way in [&gathering, &committed] {
+            let (state, event) = next(under_way, 12_000, StrikeNow::No);
+            assert!(matches!(state, TdmStrike::Resting { since: 12_000, .. }), "{state:?}");
+            assert_eq!(event, Some(Event::Ended { reason: AbortReason::NotNow }));
         }
-
-        // -2 tickets early (>= 180 s left): does not fire yet.
-        let p = pic(10_000, true, -2.0, 300.0, &bots, &targets, &enemies);
-        let (state, _) = TdmStrike::Idle.next(&p, &rule);
-        assert_eq!(state, TdmStrike::Idle);
-
-        // -2 tickets late (< 180 s left): fires into Gather!
-        let p = pic(10_000, true, -2.0, 170.0, &bots, &targets, &enemies);
-        let (state, event) = TdmStrike::Idle.next(&p, &rule);
-        assert!(matches!(state, TdmStrike::Gather { .. }));
-        assert!(matches!(event, Some(Event::Started { .. })));
     }
 
     #[test]
@@ -574,14 +560,14 @@ mod tests {
 
         // Recruit two bots far from gather_at (30, 50): bot 0 at x=0 (30 m away), bot 1 at x=5 (25 m away).
         let far_bots = [bot(0, 0.0, 50.0), bot(1, 5.0, 50.0)];
-        let p = pic(10_000, true, -3.0, 400.0, &far_bots, &targets, &enemies);
+        let p = pic(10_000, StrikeNow::MayBegin, &far_bots, &targets, &enemies);
         let (state, event) = TdmStrike::Idle.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }));
         assert!(matches!(event, Some(Event::Started { .. })));
 
         // Only one bot arrived within 14 m: stays in Gather.
         let one_ready = [bot(0, 28.0, 50.0), bot(1, 10.0, 50.0)];
-        let p = pic(12_000, true, -3.0, 398.0, &one_ready, &targets, &enemies);
+        let p = pic(12_000, StrikeNow::MayBegin, &one_ready, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }), "only 1 within 14 m must stay in Gather");
         assert!(event.is_none());
@@ -591,14 +577,14 @@ mod tests {
             Member { in_enemy_sight: true, ..bot(0, 28.0, 50.0) },
             bot(1, 26.0, 50.0),
         ];
-        let p = pic(13_000, true, -3.0, 397.0, &seen_bots, &targets, &enemies);
+        let p = pic(13_000, StrikeNow::MayBegin, &seen_bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }), "striker in enemy sight must not commit yet");
         assert!(event.is_none());
 
         // Both within 14 m and out of sight with confidence >= 1.0: transitions to Commit!
         let ready_bots = [bot(0, 28.0, 50.0), bot(1, 26.0, 52.0)];
-        let p = pic(14_000, true, -3.0, 396.0, &ready_bots, &targets, &enemies);
+        let p = pic(14_000, StrikeNow::MayBegin, &ready_bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Commit { .. }));
         assert!(matches!(event, Some(Event::Committed { ready: 2, .. })));
@@ -612,7 +598,7 @@ mod tests {
 
         // Start against 1 enemy -> enters Gather.
         let one_enemy = [(10, Vec3::new(50.0, 0.0, 50.0))];
-        let p = pic(10_000, true, -3.0, 300.0, &bots, &targets, &one_enemy);
+        let p = pic(10_000, StrikeNow::MayBegin, &bots, &targets, &one_enemy);
         let (state, _) = TdmStrike::Idle.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }));
 
@@ -624,7 +610,7 @@ mod tests {
             (13, Vec3::new(51.0, 0.0, 53.0)),
             (14, Vec3::new(49.0, 0.0, 47.0)),
         ];
-        let p = pic(11_000, true, -3.0, 299.0, &bots, &targets, &five_enemies);
+        let p = pic(11_000, StrikeNow::MayBegin, &bots, &targets, &five_enemies);
         let (state, event) = state.next(&p, &rule);
         assert_eq!(state, TdmStrike::Resting { since: 11_000, until: 23_000 });
         assert_eq!(event, Some(Event::Ended { reason: AbortReason::LowConfidence }));
@@ -632,20 +618,20 @@ mod tests {
         // 2 strikers vs 4 enemies (confidence 0.50: >= 0.45 drop, < 0.75 start): holds in Gather!
         let two_bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0)];
         let four_enemies = &five_enemies[..4];
-        let p = pic(30_000, true, -3.0, 280.0, &two_bots, &targets, four_enemies);
+        let p = pic(30_000, StrikeNow::MayBegin, &two_bots, &targets, four_enemies);
         let (state, _) = TdmStrike::Idle.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }));
-        let p = pic(31_000, true, -3.0, 279.0, &two_bots, &targets, four_enemies);
+        let p = pic(31_000, StrikeNow::MayBegin, &two_bots, &targets, four_enemies);
         let (state, event) = state.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }), "confidence 0.50 < 0.75 must not commit");
         assert!(event.is_none());
 
         // 3 strikers vs 4 enemies (confidence 0.75 >= 0.75 start_confidence): commits!
         let three_bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0), bot(2, 29.0, 48.0)];
-        let p = pic(40_000, true, -3.0, 270.0, &three_bots, &targets, four_enemies);
+        let p = pic(40_000, StrikeNow::MayBegin, &three_bots, &targets, four_enemies);
         let (state, _) = TdmStrike::Idle.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Gather { .. }));
-        let p = pic(41_000, true, -3.0, 269.0, &three_bots, &targets, four_enemies);
+        let p = pic(41_000, StrikeNow::MayBegin, &three_bots, &targets, four_enemies);
         let (state, event) = state.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Commit { .. }), "confidence 0.75 >= 0.75 should launch 3v4 commit: {state:?}");
         assert!(matches!(event, Some(Event::Committed { ready: 3, .. })));
@@ -658,26 +644,26 @@ mod tests {
         let bots = [bot(0, 28.0, 50.0), bot(1, 27.0, 52.0)];
         let enemies = [(10, Vec3::new(50.0, 0.0, 50.0))];
 
-        let p = pic(10_000, true, -3.0, 300.0, &bots, &targets, &enemies);
+        let p = pic(10_000, StrikeNow::MayBegin, &bots, &targets, &enemies);
         let (state, _) = TdmStrike::Idle.next(&p, &rule);
-        let p = pic(11_000, true, -3.0, 299.0, &bots, &targets, &enemies);
+        let p = pic(11_000, StrikeNow::MayBegin, &bots, &targets, &enemies);
         let (state, _) = state.next(&p, &rule);
         assert!(matches!(state, TdmStrike::Commit { since: 11_000, .. }));
 
         // At +15 s commit expires -> Resting for 12 s (until 38_000).
-        let p = pic(26_000, true, -3.0, 284.0, &bots, &targets, &enemies);
+        let p = pic(26_000, StrikeNow::MayBegin, &bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
         assert_eq!(state, TdmStrike::Resting { since: 26_000, until: 38_000 });
         assert_eq!(event, Some(Event::Ended { reason: AbortReason::CommitTimedOut }));
 
         // Before 38_000: stays Resting even though trailing and bots are ready.
-        let p = pic(37_500, true, -4.0, 272.0, &bots, &targets, &enemies);
+        let p = pic(37_500, StrikeNow::MayBegin, &bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
         assert_eq!(state, TdmStrike::Resting { since: 26_000, until: 38_000 });
         assert!(event.is_none());
 
         // At 38_000: transitions back to Idle, then next tick can recruit again.
-        let p = pic(38_000, true, -4.0, 272.0, &bots, &targets, &enemies);
+        let p = pic(38_000, StrikeNow::MayBegin, &bots, &targets, &enemies);
         let (state, event) = state.next(&p, &rule);
         assert_eq!(state, TdmStrike::Idle);
         assert!(event.is_none());
@@ -716,12 +702,12 @@ mod tests {
         ];
 
         // 1. 4v5 (confidence 0.80 >= 0.75) launches into Commit, preferring Rusher as entry (members[0]).
-        let p = pic(10_000, true, -3.0, 300.0, &four_bots, &targets, &five_enemies);
+        let p = pic(10_000, StrikeNow::MayBegin, &four_bots, &targets, &five_enemies);
         let (st, _) = TdmStrike::Idle.next(&p, &rule);
         let TdmStrike::Gather { members, .. } = &st else { panic!("{st:?}") };
         assert_eq!(members.len(), 4);
         assert_eq!(members[0], 2, "Rusher preferred as Commit entry: {members:?}");
-        let p = pic(11_000, true, -3.0, 299.0, &four_bots, &targets, &five_enemies);
+        let p = pic(11_000, StrikeNow::MayBegin, &four_bots, &targets, &five_enemies);
         let (st, ev) = st.next(&p, &rule);
         let TdmStrike::Commit { anchor, .. } = st else { panic!("{st:?}") };
         assert!(matches!(ev, Some(Event::Committed { ready: 4, .. })));
@@ -736,7 +722,7 @@ mod tests {
             short_since: None,
         };
         let near_backup = [(11, Vec3::new(62.0, 0.0, 50.0))]; // 12 m <= 18 m handoff
-        let p_handoff = pic(12_000, true, -3.0, 298.0, &four_bots, &[], &near_backup);
+        let p_handoff = pic(12_000, StrikeNow::MayBegin, &four_bots, &[], &near_backup);
         (st_cluster, _) = st_cluster.next(&p_handoff, &rule);
         assert!(matches!(
             st_cluster,
@@ -745,11 +731,11 @@ mod tests {
 
         // 3. Commit confidence drop (< 0.45) uses 3_000 ms grace: holds briefly, resets if strength returns, else aborts.
         let one_alive = [four_bots[0]];
-        let p_dip = pic(13_000, true, -3.0, 297.0, &one_alive, &[], &five_enemies[..3]); // 1/3 = 0.33 < 0.45
+        let p_dip = pic(13_000, StrikeNow::MayBegin, &one_alive, &[], &five_enemies[..3]); // 1/3 = 0.33 < 0.45
         let (st_short, ev_dip) = st_cluster.next(&p_dip, &rule);
         assert!(ev_dip.is_none() && matches!(st_short, TdmStrike::Commit { short_since: Some(13_000), .. }));
         // Aborts after >= 3_000 ms short grace.
-        let p_abort = pic(16_000, true, -3.0, 294.0, &one_alive, &[], &five_enemies[..3]);
+        let p_abort = pic(16_000, StrikeNow::MayBegin, &one_alive, &[], &five_enemies[..3]);
         let (st_rest, ev_abort) = st_short.next(&p_abort, &rule);
         assert_eq!(ev_abort, Some(Event::Ended { reason: AbortReason::LowConfidence }));
         assert!(matches!(st_rest, TdmStrike::Resting { .. }));
@@ -773,12 +759,12 @@ mod tests {
             gather_at: gather_spot(),
             since: 10_000,
         };
-        let (stay, _) = gather.clone().next(&pic(11_000, true, -3.0, 280.0, &one_ready, &targets, &four_enemies), &rule);
+        let (stay, _) = gather.clone().next(&pic(11_000, StrikeNow::MayBegin, &one_ready, &targets, &four_enemies), &rule);
         assert!(matches!(stay, TdmStrike::Gather { .. }), "unflushed stays in Gather: {stay:?}");
 
         let flushed_pic = Picture {
             target_flushed: true,
-            ..pic(11_000, true, -3.0, 280.0, &one_ready, &targets, &four_enemies)
+            ..pic(11_000, StrikeNow::MayBegin, &one_ready, &targets, &four_enemies)
         };
         let (commit, ev) = gather.next(&flushed_pic, &rule);
         assert!(matches!(commit, TdmStrike::Commit { .. }), "flushed target commits early with 1 ready: {commit:?}");
@@ -796,21 +782,21 @@ mod tests {
         // Below 0.35 dead share at +6 s: stays Resting.
         let calm = Picture {
             enemies_dead_share: 0.34,
-            ..pic(16_000, true, -3.0, 280.0, &bots, &targets, &enemies)
+            ..pic(16_000, StrikeNow::MayBegin, &bots, &targets, &enemies)
         };
         assert_eq!(resting.clone().next(&calm, &rule).0, resting);
 
         // At 0.50 dead share at +5.999 s: still Resting (doesn't bypass half cooldown).
         let wipe_early = Picture {
             enemies_dead_share: 0.50,
-            ..pic(15_999, true, -3.0, 280.0, &bots, &targets, &enemies)
+            ..pic(15_999, StrikeNow::MayBegin, &bots, &targets, &enemies)
         };
         assert_eq!(resting.clone().next(&wipe_early, &rule).0, resting);
 
         // At 0.35 dead share at +6.0 s: wakes into Idle immediately!
         let wipe_ready = Picture {
             enemies_dead_share: 0.35,
-            ..pic(16_000, true, -3.0, 280.0, &bots, &targets, &enemies)
+            ..pic(16_000, StrikeNow::MayBegin, &bots, &targets, &enemies)
         };
         let (woken, ev) = resting.next(&wipe_ready, &rule);
         assert_eq!(woken, TdmStrike::Idle);

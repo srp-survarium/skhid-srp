@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::maps::{Sides, SpawnProtection};
+use survarium::v026g::maps::{MapMode, Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::twist::Armed;
 
@@ -298,10 +298,13 @@ impl Bots {
         self.research_units = units.copied();
     }
 
-    /// Catch the Artifact's numbers of the match's map (`MapMode::catch_battery`): the map's load makes the stands at its places
-    /// (`plays/grab.rs`). Before the map is ready.
-    pub(crate) fn set_artefact(&mut self, artefact: Option<&'static catch_battery_rule::Params>) {
-        self.artefact = artefact;
+    /// What the match's `map` says of the mode's artefact: the rule that takes it, by which the map's load makes the stands at its places and
+    /// at the teams' bases (`plays/press.rs`), and Artifact Hunt's numbers. Before the map is ready.
+    pub(crate) fn set_artefact_of(&mut self, map: &MapMode) {
+        self.artefact = view::TakeRule::of_map(map);
+        if let Some(hunt) = view::HuntMap::of_map(map) {
+            self.tracker.set_hunt(hunt);
+        }
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.
@@ -339,7 +342,7 @@ impl Bots {
     /// The human routes of the match's map and mode (play 17), from
     /// `SRP_BOT_ROUTES`; before [`Self::map_ready`].
     pub(crate) fn set_routes(&mut self, table: &routes::RouteTable) {
-        self.layers.routes = table.for_map(self.level, self.rules.mode().rules());
+        self.layers.routes = table.for_map(self.level, self.rules.mode().routes_of());
         self.layers.perches = table.perches_for(self.level);
         self.layers.perch_share = self.rules.mode().objective().score().and_then(|score| table.perch_share(self.level, score));
     }

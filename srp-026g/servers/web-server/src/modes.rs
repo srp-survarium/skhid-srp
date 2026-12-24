@@ -391,7 +391,7 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
                     &[("0", &earliest), ("1", &latest)],
                 ),
                 lang.t("Bring it to your own base: 1 point, and the round ends."),
-                lang.t("The carrier is slower and seen by everyone."),
+                lang.t("The carrier is slower and always shown on both teams' maps."),
                 lang.tf("Respawn in waves every {0} s.", &[("0", &respawn)]),
                 lang.tf("First to {0} points wins.", &[("0", &goal)]),
                 lang.tf(

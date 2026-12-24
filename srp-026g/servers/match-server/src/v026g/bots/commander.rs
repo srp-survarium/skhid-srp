@@ -262,6 +262,7 @@ fn bot_facts<'a>(
         weapon: bot.weapon(weapons, tuning),
         map_side: bot.map_side,
         current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
+        slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
         last_ran: &bot.playing.last_ran,
         partner: bot.playing.partner,
         paired: bot.playing.paired,
@@ -274,6 +275,7 @@ fn bot_facts<'a>(
         set_aside: &bot.features.memory.set_aside,
         failed_stands: &bot.features.memory.failed_stands,
         prowling: &bot.features.memory.prowling,
+        at_stay: bot.features.memory.at_stay.as_deref(),
         use_pressed: bot.playing.use_pressed,
         dry: bot.reflex.dry(),
         hit: bot.reflex.last_hit(),
@@ -599,7 +601,7 @@ fn job_busy(
     } else if strike.role(b.place).is_some() {
         // [PL3] The strike holds its members on its own play (`apply_tdm_strike_preemption`).
         Some(Busy::Strike)
-    } else if running.is_some_and(|a| super::team::held(a.kind, a.target, a.since, now))
+    } else if running.is_some_and(|a| super::team::held(a, now))
         || (running.is_some() && b.features.lane.pincer().is_some_and(|pc| pc.phase != super::pincer::Phase::In))
         || (running.is_some() && objective == Some(objective::ObjectiveBusy::Holding))
     {
@@ -781,7 +783,7 @@ fn pick_eligible_squad_thrower(
         .filter(|b| b.side == side && candidates.contains(&b.place) && Some(b.place) != exclude)
         .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
         .filter_map(|b| {
-            let p = view.place(b.place).filter(|p| p.alive && p.carrying.is_none())?;
+            let p = view.place(b.place).filter(|p| p.alive && view.objective().free_for_a_job(p))?;
             let defender_at = defenders
                 .iter()
                 .copied()
@@ -893,7 +895,7 @@ fn assign_breach_throw_first(
         .iter()
         .flatten()
         .filter(|b| crossers.contains(&Some(b.place)))
-        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && p.carrying.is_none()))
+        .filter(|b| view.place(b.place).is_some_and(|p| p.alive && view.objective().free_for_a_job(p)))
         .filter(|b| b.reflex.frags_left().is_none_or(|frags| frags > 0))
         .min_by_key(|b| (u8::from(b.reflex.frags_left().is_none()), u8::from(b.reflex.frags_left().is_none_or(|f| f < 2)), b.place))
         .map(|b| b.place)?;
@@ -1120,6 +1122,7 @@ pub(super) fn dead_links_poll(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::curve::{Explain, Score};
     use crate::v026g::bots::plays::{Candidate, PlayKind, Rank, TargetRef};
     use crate::v026g::bots::push::{Role, Target};
@@ -1204,7 +1207,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
@@ -1477,7 +1480,7 @@ mod tests {
         // `Trade(TargetRef::Point(_))` is not in `team::held_kind`, yet `tdm.strike` grants it `Commit::Held`.
         // Verify the suspension filter accepts any interrupted `Commit::Held` play while keeping `Retreat` running.
         let strike_point = TargetRef::Point(Vec3::new(-44.99, 20.94, -18.79));
-        assert!(!team::held_kind(PlayKind::Trade, strike_point));
+        assert!(!team::held_kind(PlayKind::Trade, strike_point, None));
 
         let old = Assignment {
             kind: PlayKind::Trade,

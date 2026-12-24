@@ -305,6 +305,7 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::Source;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -352,7 +353,7 @@ mod tests {
         assert!(ambushes(&s, 0).is_empty());
         // Carrying, or in Team Deathmatch: never.
         let mut s = scene(true);
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(ambushes(&s, 0).is_empty());
         let mut s = scene(true);
         s.view.mode = Mode::Teams(TeamMode::TeamDeathmatch);

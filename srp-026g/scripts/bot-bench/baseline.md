@@ -204,3 +204,69 @@ What the table leaves to the reader's rules:
 - No limit: the stuck spots of the ON arm itself, a map's matches together. `lockouts and loops` cannot see a spot that both arms have, or
   one that holds many bots for a few seconds each, and on the first builds no arm is what players have. A limit is written from the A/A run.
 - No limit: a match's length and the kills by role, printed by map and size beside the humans' band. The default size is chosen from them.
+
+# Artifact Hunt
+
+The limits were written on 23 and 24 December 2026, before the first match; one that was set anew after it says by what. They are read by
+`hunt_read.py` (a test holds this table and its own together). **Must hold**: the run fails by it. A miss of another line is printed and is a
+decision. To change a limit: write the new number and its reason here before the next run, never after the run that missed it.
+
+*People* are the players of the 14 recorded matches of 10 to 13 December 2026: 195 minutes, 520 living players at an appearance, 177 carries. The
+reader was held against them: read by it, their matches have 42 % past the middle, 12 % at their base, 14 s to the first take, 46 % of the
+carries delivered. **GUESS**: no measurement stands behind the number.
+
+A value is the mean of the matches, each match's own first; with *all* in the last column, all cases of the run together. The longest cut round
+is the longest of them all.
+
+The cells are a live match's (`cells-hunt.env`): the game's hits, zones that hurt, and the skill that follows the score on, for the side behind
+gets better bots by it and that is in how matches end. A head-to-head is played without that rule.
+
+| line | limit | must hold | why this number |
+|---|---|---|---|
+| keys and turns a bot is given in a round's fade and countdown | at most 0 | yes | the mode's rule: nobody acts till the round begins. The bench's game applies them, so that a bot that does not wait is seen |
+| matches won with five deliveries | - |  | people 6 of 14. The skill that follows the score holds equal sides together, so few of them get to five: 18 % by the calculation below, 33 % without that rule |
+| matches that the side behind at half time wins | at most 33 % |  | the skill that follows the score helps the side behind on purpose. The limit is the upper end of the 28 to 33 % that a calculation round by round gives equal sides; 22 % without that rule. 142 matches had 31 %, with 4 points of chance either way; 45 matches have 7 |
+| matches that come to sudden death | at most 35 % | yes | the match's pace; people 3 of 14, and sides of equal bots are level more often: GUESS |
+| matches that end in a draw | at most 10 % |  | people 1 of 14: GUESS |
+| a round, from its start to its delivery | at most 196 s | yes | the match's pace; people's slowest match, by the median of its rounds |
+| the longest round that a match's end cut | - |  | of all matches together; such a round is not in the line before. People's longest took 313 s |
+| artefacts delivered in 10 minutes | at least 2.5 |  | people 4.0: GUESS |
+| at the appearance: bots past the middle | 30 % to 50 % |  | people 40 %: the margin a GUESS |
+| at the appearance: bots within 20 m of their base | at most 19 % |  | people 13 %, 7 to 19 over the matches |
+| at the appearance: bots on the ground of a point | 35 % to 65 % |  | the ground is 25 m across (`objective::GROUND_M`); people stand a median 23 m from the nearest: the margin a GUESS |
+| the wait from 20 s on: a bot's time in stays of 15 s within 6 m | at most 25 % |  | people 17 %: the margin a GUESS |
+| the wait: deaths in a minute that a bot lives | 0.45 to 1 |  | people 0.68: the margin a GUESS. Not by everybody's minute, living or dead: of the people not all were in their match to its end |
+| from the appearance to the first take | 9.5 s to 16.6 s |  | the middle half of people's matches |
+| it lies and is offered to no bot of a side that has one near | at most 0 s | yes | the fault that Catch the Artifact had. `bots/holds.rs` counts it: near is 30 m. As there, only times of 10 s and more: under that it is a side between two asks, after the one it sent has died |
+| it lies and zones keep every bot near from it | - |  | told apart from the line before: a bot goes into no zone that it does not bear in what it wears, so where the artefact lies deep in one the lowest level of the bots leaves it |
+| artefacts nobody takes | at most 5 % |  | of those a bot could have had: people 2 of 85, the margin a GUESS |
+| artefacts that zones put out of every bot's reach | - |  | no bot was ever offered it, for its suit bears no way there or none home: it leaves such a one, as a player of sense does |
+| takers dead within 10 s | at most 39 % |  | the middle half of people's matches, 25 to 39 % |
+| until a dropped one is taken again | at most 10 s |  | people 4 s by an enemy, 9 s by a mate |
+| bots' carries that end in a delivery | 33 % to 62 % | yes | people's lowest and highest match; how many hunt a carrier is set by it |
+| bots' carries longer than two minutes, a match | at most 0 | yes | the one that the match's end cut too: a bot that never lets go of it stops the match, and is in no other line. People's longest of 177 took 67 s |
+| bots' deliveries through a zone that hurt the carrier, a match | - |  | the ways home on levels 1, 3, 4 and 5 lead through some |
+| bots a zone killed with it, a match | - |  | a carrier goes only where his suit bears the way |
+| 5 s after a far take: an enemy nearer to the taker's base than he is | at least 60 % |  | bots cut a carrier off as well as they can, at every level; people 39 %. Far is more than 45 m from the taker's base: GUESS |
+| carries with an enemy at the base while its carrier is far off | at most 5 % |  | nobody waits in the other side's base: within 20 m of it, its carrier more than 40 m from it; people 6 % |
+| carries with two of the bots sent to cut him off side by side | at most 10 % |  | within 6 m for 5 s: they are sent to posts apart. Not while he stays or is late, when they are sent to him: GUESS |
+| mates ahead of a bot that carries it | at least 0.5 |  | of his four or more living, within 30 m: people 0.6 to 0.7 |
+| carries with the carrier stuck for 5 s | at most 2 % | yes | he means to walk and stays within a metre: GUESS |
+| a bot's way with it over the straight line | - |  | people 1.2 |
+| where a carrier falls: the nearest enemy behind him | - |  | people 24 m |
+| lives ended within 10 s of a wave | at most 15 % |  | people 7 to 12 % in Free for All: GUESS |
+| from a wave to its last bot's first step | at most 1 s |  | a side's bots share the searches of a poll: GUESS |
+| bots' traps by a base or by a point | at most 0 | yes | the bots' rule: none within 20 m of a base's box (`objective::BASE_KEEP_M`) or 5 m of a point, over the ground, less the 0.7 m that one may land beside the place chosen for it |
+| matches that end in a draw, begun level near the end | at most 25 % | yes | the limit on draws over the limit on sudden deaths, by matches begun at 2:2 with 30 s to go |
+| he dies with it once in | at most 25 s | yes | the model holder, *all*: people 20 s in Catch the Artifact |
+| matches his side wins by the clock while he has it | at most 10 % | yes | keeping it must not win: GUESS |
+| his speed with it | 2.5 m/s to 3.1 m/s | yes | the model carrier's check, without which the run says nothing: people 2.7 to 2.8 |
+| his way with it over the straight line | at most 1.3 | yes | the same: people 1.1 to 1.2 |
+| his steps with it that he stands | at most 5 % | yes | the same, *all*: steps of 5 s under 0.4 m/s; people 1 % |
+| his steps with it that he shoots in | 5 % to 12 % | yes | the same, *all*: people 8 % |
+| his carries that end in a delivery, bots of 13-15 | 15 % to 62 % |  | *all*. The floor is 33 % against the lowest level, 25 % against a middle one: people 44 % between themselves; the floors a GUESS |
+| his deaths a minute | 0.5 to 1.3 |  | people 0.6 to 1.3 by the phase of a round |
+| rounds won by the side that has the change | at least 60 % | yes | *all*: a head-to-head, the bots sent to cut the carrier off on one side alone: GUESS |
+
+Read with `ab-read.py` on the same cells, by the team gate's limits: `verdict stuck: SPREAD`, `zone deaths`, `deaths dry`, the worst poll. The
+load is held to the Batteries cells of the same maps in the same run, alone on the machine.

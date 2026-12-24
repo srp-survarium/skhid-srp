@@ -27,8 +27,10 @@
 //! through the considerations and the commander.
 
 mod ambush;
+mod approach;
 mod at_stay;
 mod breach;
+mod bring;
 mod buddy;
 pub(super) mod capture;
 pub(super) mod clear_first;
@@ -55,6 +57,7 @@ pub(super) mod memory;
 pub(super) mod num;
 pub(super) mod objective_way;
 pub(super) mod pair_up;
+pub(super) mod press;
 pub(super) mod prowl;
 pub(super) mod raid;
 pub(super) mod resupply;
@@ -66,6 +69,7 @@ mod station;
 pub(super) mod strike;
 mod trade;
 mod trap_spot;
+pub(super) mod ways_home;
 pub(super) mod zone_take;
 
 use std::borrow::Cow;
@@ -236,7 +240,7 @@ plays! {
     Capture(capture, slot),
     /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
     Contest(contest),
-    /// Catch the Artifact: take the artefact where it lies.
+    /// Take the mode's artefact where it lies (Catch the Artifact, Artifact Hunt).
     Grab(grab),
     /// Catch the Artifact: carry the artefact and stay alive.
     Evade(evade),
@@ -244,6 +248,8 @@ plays! {
     Strike(strike),
     /// Every player alone: look for a fight, all match long (Hunt is Team Deathmatch's endgame).
     Prowl(prowl),
+    /// Artifact Hunt: carry the artefact home and put it into the base.
+    Bring(bring),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -417,6 +423,12 @@ pub(super) enum Look {
     Around,
 }
 
+/// A play's use look ([`Look::Use`]) this near the eye wins over the
+/// reflex's aim (`drive::Gates::using`): the client's use reaches 2 m from the eye
+/// (`base_player::detect_usable_object`, PROVEN), and the half metre more
+/// turns the view while the bot walks in.
+pub(super) const USE_LOOK_M: f32 = 2.5;
+
 impl Look {
     /// At a container's use box, from its use point (`Container::use_point`,
     /// the box's middle less a metre): a put-in or a steal.
@@ -445,10 +457,10 @@ pub(super) struct Leash {
 pub(super) enum UseOn {
     /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
     Battery(Vec3),
-    /// Catch the Artifact's artefact lying `at`: its sphere, by the mode's own rule, from `margin_m` beside the eye too
-    /// (`grab::view_takes_within`). One press is asked at a time: the press is the take, and one more could pick up a gun that lies
-    /// there.
-    Artefact { at: Vec3, rule: &'static catch_battery_rule::Params, margin_m: f32 },
+    /// What the mode's artefact is taken or brought home by: by the mode's own rule, from `margin_m` beside the eye too
+    /// ([`press::PressFor::done_within`]). The press does it, and one more could pick up a gun that lies there: the drive presses again only
+    /// after a while (`drive::PRESS_AGAIN_MS`), for a press may be lost.
+    Press { press: press::PressFor, margin_m: f32 },
 }
 
 /// What a play wants of the body until its next step.
@@ -659,6 +671,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) map_side: Option<i32>,
     /// Its present play, target and when it started.
     pub(super) current: Option<(PlayKind, TargetRef, u32)>,
+    /// The slot it has at it, if the play has any: another play's start or a mate's fall may give it another at the same target.
+    pub(super) slot: Option<SlotKey>,
     /// When it last ran each play.
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// Its partner (play 21), if it has one.
@@ -675,7 +689,7 @@ pub(super) struct BotFacts<'a> {
     pub(super) zone_armour: &'a std::sync::Arc<super::zone_cost::ZoneArmour>,
     /// Goals its searches proved no way to lately, and until when.
     pub(super) no_way_to: &'a [(Vec3, u32)],
-    /// Those of them its own searches proved, its crew's left out: for the log alone (`grab::Closed`).
+    /// Those of them its own searches proved, its crew's left out: for the log alone (`approach::ShutStands`).
     pub(super) own_no_way_to: &'a [(Vec3, u32)],
     /// Goal the motor is currently backing off after a failed or own-trap-refused search (`NoWayMemory::held`).
     pub(super) no_way: Option<(Vec3, u32)>,
@@ -686,6 +700,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) failed_stands: &'a [collect::FailedStand],
     /// The ground it has seen and the shooters it has heard, for its Prowl; empty for a bot of a team.
     pub(super) prowling: &'a prowl::Prowling,
+    /// What it did at the stay of the last man it went for where he stayed (`memory::BotState::at_stay`).
+    pub(super) at_stay: Option<&'a at_stay::AtStay>,
     /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for [`Intent::use_on_meet`]
     /// (`Bot::use_pressed`); none once the play asks for no such press.
     pub(super) use_pressed: Option<collect::UsePresses>,
@@ -720,6 +736,17 @@ pub(super) const QUICK_FAIL_MS: u32 = 2_000;
 /// dropped every poll ("ends GuardLead: no spot with a sight line" four
 /// times a second in the owner's match of 2026-10-16).
 pub(super) const SET_ASIDE_MS: u32 = 8_000;
+
+/// How long what a play that failed for `why` was about is left, ms, however long the play had run: it proved that out of the bot's reach for now.
+/// None for any other failure.
+pub(super) fn left_ms(why: &str) -> Option<u32> {
+    if why == bring::NO_WAY_HOME {
+        // His mates leave a goal so long to which one of them proved no way.
+        Some(super::search::TEAM_NO_WAY_KEEP_MS)
+    } else {
+        collect::fails_aside(why).then_some(super::search::NO_WAY_KEEP_MS)
+    }
+}
 
 /// Whether each threat has a teammate of his own to cover him: `sees[t][m]`
 /// is whether teammate `m` may cover threat `t`. The first threat left
@@ -914,6 +941,21 @@ impl Ctx<'_> {
     /// The container of the bot's team; a player alone has none.
     fn own_container(&self) -> Option<&ContainerView> {
         self.view.container_of(self.me.side.team()?)
+    }
+
+    /// Where `side` brings the mode's item ([`Memo::home_of`](memo::Memo::home_of)).
+    pub(super) fn home_of(&self, side: Side) -> Option<Vec3> {
+        self.memo.home_of(self.tactics, self.view, side)
+    }
+
+    /// The share of everyone's walk that one who brings the mode's item home has: Artifact Hunt's artefact slows him.
+    pub(super) fn carrier_pace(&self) -> f32 {
+        self.view.hunt.map_or(1.0, |hunt| hunt.map.carrier_pace())
+    }
+
+    /// How fast he walks, m/s.
+    pub(super) fn carrier_mps(&self) -> f32 {
+        self.tuning.kin.walk[0] * self.carrier_pace()
     }
 
     /// The other map side.
@@ -1660,7 +1702,7 @@ impl Ctx<'_> {
             return 1.0;
         };
         if !matches!(kind, PlayKind::Collect | PlayKind::Escort | PlayKind::Intercept)
-            || self.me.carrying.is_some()
+            || self.view.objective().walk_is_objective(self.me)
             || self.team.orders.threat.sniper_regions.is_empty()
         {
             return 1.0;
@@ -1958,9 +2000,15 @@ impl Running {
         matches!(self, Self::Collect(collect::State::Take { .. }))
     }
 
-    /// [A394 (b)] Whether this is a Collect take to finish before another play ([`collect::finishing`]).
-    pub(super) fn finishing_take(&self, target: TargetRef, cx: &Ctx) -> bool {
-        matches!(self, Self::Collect(state) if collect::finishing(state, target, cx))
+    /// [A394 (b)] Whether this, on `target` by `slot`, is to finish before another play: a Collect's take ([`collect::finishing`]), the
+    /// artefact's by a bot its team sends ([`grab::finishing`]; a player alone has no slot), or its delivery ([`bring::finishing`]).
+    pub(super) fn finishing(&self, target: TargetRef, slot: Option<SlotKey>, cx: &Ctx) -> bool {
+        match self {
+            Self::Collect(state) => collect::finishing(state, target, cx),
+            Self::Grab(state) => slot.is_some() && grab::finishing(state, target, cx),
+            Self::Bring(state) => bring::finishing(state, cx),
+            _ => false,
+        }
     }
 
     /// [Research] Whether this is a capturer inside its unit with its team's ring running (`capture::capturing`): held as a
@@ -2024,11 +2072,22 @@ impl Running {
         }
     }
 
+    /// What the play did at the stay of the man it goes for, if it goes for one who stays: kept over its runs (`memory::BotState::at_stay`).
+    pub(super) fn at_stay(&self) -> Option<&at_stay::AtStay> {
+        match self {
+            Self::Prowl(state) => state.at_stay(),
+            Self::Intercept(state) => state.at_stay(),
+            _ => None,
+        }
+    }
+
     /// The state's step name, for the trace.
     pub(super) fn step_name(&self) -> String {
         let text = format!("{self:?}");
-        text.split(['(', '{', ' '])
-            .nth(1)
+        // Intercept's is a state of its own inside the play's, by what its man's hands can do.
+        let inside = if matches!(self, Self::Intercept(_)) { 2 } else { 1 };
+        text.split(['(', '{', ' ', ','])
+            .nth(inside)
             .unwrap_or("")
             .trim()
             .to_owned()
@@ -2061,7 +2120,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring, _) => None,
     }
 }
 
