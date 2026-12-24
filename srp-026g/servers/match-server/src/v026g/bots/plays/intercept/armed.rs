@@ -77,7 +77,7 @@ impl Ctx<'_> {
     /// The posts at him that the side's bots take now, each with its slot's key. At one who stays or is late the slots are all the same: who has
     /// one goes for him, and where nobody can come at him it is behind him.
     fn intercept_posts(&self, carry: &Carry, him: &Hunted) -> Vec<(u32, Post)> {
-        let jobs = self.view.objective().jobs(self.view, self.me.side, &self.tuning.hunt.jobs);
+        let jobs = self.view.objective().jobs(self.view, self.me.scope(), &self.tuning.hunt.jobs);
         let sent = jobs.map_or(0, |jobs| jobs.for_carrier);
         if him.stay.is_some() {
             return (0..sent.into()).map(|key| (key, Post::Behind)).collect();

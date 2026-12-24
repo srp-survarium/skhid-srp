@@ -50,7 +50,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Side, Team};
+use super::side::{Scope, Side, Team};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -1044,8 +1044,8 @@ impl Tracker {
     }
 
     /// The alive human player nearest `at` within `within` metres on the same floor (`|dy| < NEAR_FLOOR_M`),
-    /// returning `(place, side)`: used to attribute a newly appeared armed bear trap to its human placer's side.
-    pub(super) fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, Side)> {
+    /// returning `(place, scope)`: used to attribute a newly appeared armed bear trap to its human placer's scope.
+    pub(super) fn nearest_human(&self, at: Vec3, within: f32) -> Option<(Place, Scope)> {
         self.places
             .iter()
             .enumerate()
@@ -1053,10 +1053,10 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let feet = state.body.estimate()?.feet;
                 let d = feet.distance_xz(at);
-                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, state.side, d))
+                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, Scope::Side(state.side), d))
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
-            .map(|(place, side, _)| (place, side))
+            .map(|(place, scope, _)| (place, scope))
     }
 
     /// The sounds of keys held: fire held is a shot every 150 ms, a sprint
@@ -1393,15 +1393,15 @@ impl Tracker {
         self.plain_respawn_ms = Some(ms);
     }
 
-    /// [Gap 13] Whether a dead place counts as back at `view.clock` for `side`: a teammate at the world's respawn
+    /// [Gap 13] Whether a dead place counts as back at `view.clock` for `scope`: a mate at the world's respawn
     /// time; an enemy, with `exact` (`cheats.enemy_respawn_exact`) the same, else as a player can know it: by his last death
     /// in the kill feed, as the mode has the dead come back ([`super::objective::ObjectiveMap::enemy_back_at`]; a death no
     /// world placed, or no delay known: not before a world shows him).
-    pub(super) fn back(&self, view: &MatchView, side: Side, place: &PlaceView, exact: bool) -> bool {
+    pub(super) fn back(&self, view: &MatchView, scope: Scope, place: &PlaceView, exact: bool) -> bool {
         if place.alive {
             return false;
         }
-        if place.side == side || exact {
+        if place.scope() == scope || exact {
             return self.respawn_at(place.place).is_some_and(|at| at <= view.clock);
         }
         let Some(plain_ms) = self.plain_respawn_ms else {
