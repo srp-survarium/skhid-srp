@@ -83,7 +83,13 @@ impl Match {
         }
         if self.clock >= self.next_world {
             self.next_world += 1_000;
-            if let Some((_, fixes, health, facts)) = self.game.world_at(self.clock / TICK_MS * TICK_MS - 300) {
+            let world = self.clock / TICK_MS * TICK_MS - 300;
+            if let Some((_, fixes, health, facts)) = self.game.world_at(world) {
+                self.bots.received_damage(self.game.received_at(world));
+                for (place, hurt) in self.game.hurts_at(world).unwrap_or_default().into_iter().enumerate() {
+                    self.bots.hurt(place, hurt);
+                    self.bots.hit_kind(place, world);
+                }
                 for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
                     self.bots.fixed(place, fix, Some(health));
                 }
@@ -205,8 +211,8 @@ fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
     assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
 }
 
-/// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then, to the last field, is what it
-/// knows on a day without him.
+/// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
+/// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see.)
 #[test]
 fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let mut game = Match::with_player_at(IN_SIGHT);
@@ -223,9 +229,15 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
         without_him.step(GUARD);
     }
     assert_eq!(without_him.level(GUARD), Alert::Calm);
-    let [knows, as_ever] = [&game, &without_him].map(|game| format!("{:#?}", game.bots.sides.of(group())));
-    let differs = knows.lines().zip(as_ever.lines()).enumerate().find(|(_, (one, other))| one != other);
-    assert!(knows == as_ever, "the group's state differs from line {differs:?} on");
+    let of_its_enemies = |game: &Match| {
+        let state = game.bots.sides.of(group());
+        let (knows, features) = (&state.knowledge, &state.features);
+        let told = (&knows.calls, &knows.enemies, &knows.combat, &knows.fights, &knows.orders);
+        format!("{:#?}", (told, &features.alert, &features.threat.spots, &state.signals))
+    };
+    let [knows, as_ever] = [&game, &without_him].map(of_its_enemies);
+    let differ: Vec<_> = knows.lines().zip(as_ever.lines()).enumerate().filter(|(_, (one, other))| one != other).take(40).collect();
+    assert!(knows == as_ever, "what the group knows differs in the lines {differ:#?}");
 }
 
 /// He goes there, looks round for 8 s, finds nothing, and is back at his post.
@@ -418,7 +430,8 @@ fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
 fn a_man_who_is_hit_says_from_where_once_he_has_told() {
     let mut game = Match::with_player_at(HIDDEN);
     game.until(2_000);
-    game.game.bodies[MATE].health = 0.6;
+    let mate = &mut game.game.bodies[MATE];
+    (mate.health, mate.last_hit, mate.received) = (0.6, game.game.tick, mate.received + 1.0);
     while game.level(MATE) != Alert::Fighting {
         game.step(MATE);
         assert!(game.clock < 5_000, "he does not feel it");

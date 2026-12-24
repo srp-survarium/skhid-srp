@@ -34,7 +34,8 @@ impl CommanderPass<'_> {
                         }
                     }
                 }
-                if let Some(hit_ms) = bot.hits.fight_hit_ms
+                if bot.features.alert.has_told()
+                    && let Some(hit_ms) = bot.hits.fight_hit_ms
                     && now.saturating_sub(hit_ms) <= 2_000
                     && let Some(p) = view.place(bot.place).filter(|p| p.alive && p.health <= 0.65)
                 {
