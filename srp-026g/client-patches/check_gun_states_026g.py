@@ -19,7 +19,7 @@ from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, KEPT, MOTION, 
 #: a grenade's, once it is no more; a state's, up to the clips that a case puts behind it; a recoil
 SPENT, OF_A_STATE, RECOIL_SIZE = 0x154, 0x188, 0x48
 #: what a user has a gun do, and how often
-WISHES = {RELOAD: 6, FIRE: 5, THROW: 5, STRIKE: 4, HIDE: 2, CHAMBERS: 3}
+WISHES = {RELOAD: 6, FIRE: 5, THROW: 5, STRIKE: 4, HIDE: 3, CHAMBERS: 3}
 
 
 class Doing(Life):
@@ -42,7 +42,7 @@ class Doing(Life):
         """It does nothing, and nothing is in its way: its user stands there with it in their hands, whole."""
         program, weapon, posture = self.program, self.weapon, self.postures[0]
         self.holds()
-        for at, value in ((posture + MOTION - 4, 1), (posture + MOTION, 0), (posture + MOTION + 4, 0), (self.clips + POSTURE, posture),
+        for at, value in ((posture + MOTION - 4, 1), (posture + MOTION, 0), (posture + MOTION + 4, 1 << 24), (self.clips + POSTURE, posture),
                           (self.wounds + BROKEN, 0), (self.player + WANTED, weapon), (self.player + ALIVE, 1), (self.controller + 0x204, 1),
                           (self.inventory + GRENADE_SLOT, HOLDS_NOTHING), (weapon + AT_HAND, 6)):
             program.write(at, value)
@@ -77,6 +77,17 @@ class Doing(Life):
             self.holds("strike")
         elif what == HIDE:
             program.write(self.player + WANTED, self.player)
+        self.goes_on()
+        if what == THROW and rng.random() < 0.6:
+            self.lets_go()
+        if rng.random() < 0.15:
+            self.is_put_back()
+
+    def lets_go(self):
+        """The pin is out, and the hand opens: its last part."""
+        self.hears(CLIP_OVER, 0, self.player)
+        self.goes_on()
+        self.program.write(self.inventory + GRENADE_SLOT, HOLDS_NOTHING)
         self.goes_on()
 
     def goes_on(self):
@@ -169,6 +180,7 @@ def of_what_it_does(rng):
             doing.goes_on()
     program.call(PUT_AWAY, 1, ecx=weapon)
     doing.is_kept()
+    program.dump("inventory", "what its user has", 0x190, esi=doing.inventory)
     program.dump("log", "what was told", LOGGED, esi=LOG)
     for item in doing.items:
         program.dump("item", "its ammunition", 4, esi=item + COUNT)
@@ -192,6 +204,17 @@ CHECK = Check(
     ported=STATES,
     entry=UPDATE,
     told=1.0,
+    untold=frozenset((
+        # who listens to a channel is a small object of the game's own: it is always of some method, and only its manager's one answer
+        # is asked for, that it goes
+        0x30DD0B, 0x30ED3B, 0x30ED67, 0x30ED94, 0x30ED99, 0x30ED9E, 0x30EDA3, 0x30EDCC, 0x3106EB, 0x310717, 0x310744, 0x310749,
+        0x31074E, 0x310753, 0x31077C, 0x310D7B, 0x310DA7, 0x310DD4, 0x310DD9, 0x310DDE, 0x310DE3, 0x310E0C, 0x33AC3B, 0x33AC67,
+        0x33AC94, 0x33AC99, 0x33AC9E, 0x33ACA3, 0x33ACCC,
+        0x30EC0E, 0x30EC1F, 0x30EC61, 0x30EC68,                            # what it writes to its log of a shot with none left
+        0x31013B,                                                          # a place inside a state, never nowhere
+        0x33A612, 0x33A84A,                                                # who keeps a clip is counted, never nobody
+        0x30FDC7, 0x30FDD0,                                                # a beginning that no gun of the game's has: each has its own
+    )),
     setup=OF_A_LIFE.setup + stands_in(STOP_SOUNDS, "stops"),
     extra=TOLD + """
 stops: opens 20                         ; esi: whose sounds stop

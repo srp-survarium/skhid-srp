@@ -55,7 +55,8 @@ static u8 *file(const char *path, u32 *size) {
     return (u8 *)got;
 }
 
-/* a crash in the exe's code: where, at which address, in which calls (by the frames' EBP) */
+/* a crash in the exe's code: where, at which address, in which calls (by the frames' EBP); and what our own code says as it
+   stops for a bug of its own, which it has put together to write it to a log there is none of here */
 static char *hex(char *at, u32 value) {
     for (int shift = 28; shift >= 0; shift -= 4) *at++ = "0123456789ABCDEF"[value >> shift & 15];
     *at++ = ' ';
@@ -70,6 +71,13 @@ __attribute__((force_align_arg_pointer)) static void crashed(int signal, u32 *in
     for (int n = 0; n < 24 && ebp >= STACK && ebp < STACK + STACK_SIZE - 8; n++) {
         at = hex(at, ((u32 *)ebp)[1]);
         ebp = *(u32 *)ebp;
+    }
+    for (const char *p = (const char *)left[7]; p < (const char *)(STACK + STACK_SIZE - 32); p++) {
+        const char *says = "a patch panicked", *q = p;
+        while (*says && *says == *q) says++, q++;
+        if (*says) continue;
+        for (*at++ = '\n'; *p >= ' ' && at < said + sizeof said - 1;) *at++ = *p++;
+        break;
     }
     *at = 0;
     quit(said);

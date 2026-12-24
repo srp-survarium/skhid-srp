@@ -93,13 +93,14 @@ class Runner:
             if _spent() - before < self.seconds - 1:
                 raise MemoryError("a run was killed from outside, which says nothing of the exe")
             raise Endless(f"a run took {self.seconds} s of the processor's")
-        words = done.stderr.split()
+        told, _, says = done.stderr.partition("\n")
+        words = told.split()
         if done.returncode and len(words) > 11 and all(len(w) == 8 for w in words):
             stopped, case, eip, address, *kept = (int(w, 16) for w in words)
             names = ("edi", "esi", "ebp", "esp", "ebx", "edx", "ecx", "eax")
             raise RuntimeError(f"case {case} stopped by signal {stopped} at {eip:X}, address {address:X}, "
                                f"{' '.join(f'{n} {v:X}' for n, v in zip(names, kept))}, "
-                               f"called from {' '.join(f'{v:X}' for v in kept[8:])}")
+                               f"called from {' '.join(f'{v:X}' for v in kept[8:])}{says and '; ' + says}")
         if done.returncode:
             raise RuntimeError(f"native_run ended with {done.returncode}: {done.stderr}")
         return answers.read_bytes()

@@ -140,13 +140,14 @@ class Whole(Hands):
         offset = weapon - calls.FRAME - calls.THINGS
         kept = weapon + KEPT_STATES
         self.has_ammunition = rng.random() < 0.97 or self.kinds > 1
-        # what is loaded is of some ammunition
-        rounds, chambered = (rng.choice((0, capacity, capacity - 1, capacity - 1)), rng.choice((0, 1))) if self.has_ammunition else (0, 0)
+        # what is loaded is of some ammunition, and only a gun with a chamber has a round in it
+        rounds, chambered = (rng.choice((0, capacity, capacity - 1, capacity - 1)), int(chamber and rng.random() < 0.5)) if self.has_ammunition else (0, 0)
         places = program.put(struct.pack("<3I", 2, 3, 4))
+        fires = program.put(bytes(rng.sample((1, 1, 2, 3, 255), 3) + [0]))
         program.things = patched(
             program.things,
             (offset, word(OF_A_GUN)), (offset + 0x10 + ITEM_OF, word(self.inventory)), (offset + kept - weapon, word(kept + 12) * 2 + word(kept + 44)),
-            (offset + AMMO_SLOTS, word(places)), (offset + FIRES, word(program.put(bytes(rng.sample((1, 1, 2, 3, 255), 3) + [0])))),
+            (offset + AMMO_SLOTS, word(places)), (offset + FIRES, word(fires)),
             (offset + KINDS, bytes((self.kinds, now, now))),
             (offset + 0x538, word(items[now] if self.has_ammunition else 0)),
             (offset + ROUNDS, bytes((capacity, rounds, 0, self.queues, 0, self.double, rng.choice((0, 1, 1, 1))))),
@@ -338,8 +339,17 @@ subscribes:                             ; (its name, a functor, a key, a resourc
     mov eax, [esp + 44]
     stosd
     mov esi, [esp + 40]
+    mov ecx, [esi + 12]                 ; how far into its object a method's is, then the object: or that at once
     mov eax, [esi + 16]
-    stosd
+    cmp ecx, 0x10000
+    jb .within
+    mov eax, ecx
+    xor ecx, ecx
+.within: cmp dword [esi], {function:#x} ; a function alone is of no object
+    jne .bound_to
+    xor eax, eax
+    xor ecx, ecx
+.bound_to: stosd
     mov edx, [esi + 8]
     mov eax, [esi]
     cmp edx, 0x30D000                   ; all before that are the game's in both
@@ -354,7 +364,7 @@ subscribes:                             ; (its name, a functor, a key, a resourc
     stosd
     mov eax, edx
     stosd
-    mov eax, [esi + 12]
+    mov eax, ecx
     stosd
     mov eax, [esp + 48]
     cmp dword [eax], 0
@@ -510,7 +520,7 @@ launches:                               ; al: which, (grenades, hand, eyes): the
     pop esi
     ret 12
 """.format(extra=calls.EXTRA - calls.DATA, posture=OF_A_POSTURE - calls.EXTRA, count=HEARD + LISTENS, hearers=HEARERS, heard=HEARD, does=DOES,
-           by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE)
+           function=0xA0B3B1, by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE)
 
 
 #: where the game's builder asks what a gun is for the ways between its states: the rest of it there puts functions away
@@ -522,8 +532,8 @@ def stands_in(at, label):
 
 
 #: what each exe has of its own: what the original's machine tells of a change to; its ways from a state to others; and the functions
-#: that a clip tells
-OWN = {"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14)),
+#: that a clip tells; and two words that one with parts takes from the stack, where nobody wrote them, and that nobody reads
+OWN = {"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14, 0x170, 0x174)),
        "heard": frozenset(at + n for at in range(0, LISTENS, HEARER) for n in (0x18, 0x1C))}
 SETUP = "    mov dword [0x870118], thread\n" + "".join(stands_in(at, label) for at, label in (
     (MALLOC, "malloc"), (TYPE_NAME, "yes"), (ON_GROUND, "on_ground"), (SUBSCRIBE, "subscribes"), (UNSUBSCRIBE, "unsubscribes"),
