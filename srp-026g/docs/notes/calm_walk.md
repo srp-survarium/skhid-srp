@@ -78,7 +78,7 @@ The game's last step puts a man's hands and fingers on the places that his weapo
 - **The left hand** is not. Its place wants a forearm that comes from below and behind; the arm of a man who carries the
   gun across his body comes from above and the side. On an AK-74N the wrist would be folded 72 degrees sideways.
 - So a calm man has **a place of his own for the left hand**, and fingers that close there: one row a kind of gun in
-  `client-patches/rust/patches/src/calm_hold/holds.rs`, exe patch 608. On the AK-74N the hand lies 4 cm nearer to him than
+  `crates/calm-hold`, which exe patch 608 reads. On the AK-74N the hand lies 4 cm nearer to him than
   when he aims, under the wood, the wrist bent 25 degrees.
 - **How a row is made:** from the forearm outwards. The gun stays where the clip has it; hand and forearm are turned about
   the handguard until the wrist is nearly straight, the palm and every finger lie on the gun and in nothing, and the

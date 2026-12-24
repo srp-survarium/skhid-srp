@@ -108,6 +108,11 @@ fn give_grenades(items: &mut [BotKitItem]) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use calm_hold::Hold;
+    use weapon_modules::DictId;
+
     use super::*;
     use crate::v026g::clothes::OwnPiece;
     use crate::v026g::loadouts::{POCKET_SLOTS, SlotItem, bot_profile};
@@ -198,6 +203,24 @@ mod tests {
         for tier in BotTier::ALL {
             assert_eq!(one_tier.worn_by_scar(tier), mid, "{tier}");
         }
+    }
+
+    /// Without one he holds the gun as for aiming, and his wrist folds while he carries it low.
+    #[test]
+    fn a_calm_hold_is_made_for_every_gun_that_a_man_can_get() {
+        let of_matches = RusherKit::ALL.into_iter().filter(|kit| !kit.bench_only());
+        let guns = of_matches.map(RusherKits::both).flat_map(|rushers| {
+            roles_and_tiers().map(move |(role, tier)| {
+                let man = with_own(role, &[]).profile("Scar", 1, tier, rushers);
+                held(&man, GUN).expect("a man has a gun")
+            })
+        });
+        let hold = |gun: &str| {
+            let item = Dictionary::shared().item_named(gun)?;
+            Hold::of(DictId::new(item.dict_id)?)
+        };
+        let without: BTreeSet<_> = guns.filter(|gun| hold(gun).is_none()).collect();
+        assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
     }
 
     #[test]

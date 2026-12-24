@@ -3,6 +3,7 @@ members = [
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",
+  "crates/calm-hold",
   "crates/calm-walk",
   "crates/client-body",
   "crates/mapdata",
@@ -123,6 +124,7 @@ vostok = { path = "crates/vostok" }
 world-frame = { path = "crates/world-frame" }
 weapon-kit = { path = "crates/weapon-kit" }
 weapon-modules = { path = "crates/weapon-modules" }
+calm-hold = { path = "crates/calm-hold" }
 
 # The release build (servers, grid builds, benches) as one codegen unit with
 # fat LTO: cross-crate inlining into the bots' hot paths (mapdata's casts and

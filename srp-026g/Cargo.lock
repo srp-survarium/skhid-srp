@@ -186,6 +186,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "calm-hold"
+version = "0.1.0"
+dependencies = [
+ "weapon-modules",
+]
+
+[[package]]
 name = "calm-walk"
 version = "0.1.0"
 
@@ -988,6 +995,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "binary-config-parser",
+ "calm-hold",
  "catch-battery-rule",
  "encoding_rs",
  "log",

@@ -7265,7 +7265,7 @@ PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_02
 - **What the patch does.** A calm man (`mission_rule::calm`) who plays a calm clip, his weapon at rest and his sights down,
   has his left hand and its fingers sent to the **lobby's** place, by the game's own change of a target (0x392CE0,
   0x390B50); when any of that is over they are sent back to the idle one. No clip of a match asks for the lobby's place, so
-  it is free: it holds the calm hold of his gun (`calm_hold/holds.rs`), on the bone that the idle place hangs on.
+  it is free: it holds the calm hold of his gun (the crate `calm-hold`), on the bone that the idle place hangs on.
 - **Nothing is kept.** After a rollback the hand is where it was; a game that has loaded a sent world tells it in the man's
   next whole tick. The place is written again in every step of a man whose hand has to do with it.
 - **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the

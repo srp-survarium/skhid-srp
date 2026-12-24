@@ -1,10 +1,16 @@
-//! The calm holds: for each kind of gun, where the left hand of a calm man lies on it and how its
-//! fingers close.
+//! The calm holds (docs/notes/calm_walk.md): for each kind of gun, where the left hand of a calm man of a
+//! mission lies on it, how its fingers close, how his left elbow stands and where his right forefinger lies.
 //!
 //! A row is one shape of handguard; its guns are the items of that shape. The numbers are made for a
 //! man who carries the gun across his body with the muzzle low: the hand lies under the handguard in
 //! line with the forearm that comes from there (docs/notes/calm_walk.md). The clips have the AK-74N's
 //! left elbow; a row says by how much its own gun's is turned from where the game then has it.
+//!
+//! Pure Rust, no engine pointers and no allocation: exe patch 608 puts the hands there, and srp's servers
+//! ask whether a gun that they give to a calm man has a hold. A gun without a row is held as for aiming,
+//! which folds the wrist of a man who carries it low.
+
+#![cfg_attr(not(test), no_std)]
 
 use weapon_modules::{Affine, DictId, FINGERS};
 
@@ -38,7 +44,7 @@ const FOREFINGER: [[f32; 3]; 3] = [[-0.08133, -0.00918, 0.02666], [-0.03954, 0.0
 pub struct Hold {
     /// The dict ids of the guns.
     guns: &'static [u16],
-    /// On the bone of the gun's model that its aiming place hangs on.
+    /// The left hand, on the bone of the gun's model that its aiming place hangs on.
     pub hand: Affine,
     /// Each joint in the one before it, as the finger corrector has them.
     pub fingers: [Affine; FINGERS],
