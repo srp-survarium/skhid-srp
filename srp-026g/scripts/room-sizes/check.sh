@@ -2,7 +2,7 @@
 # check.sh <lobby_menu.swf> [work dir]: a room's size in the lobby movie (srp's RoomSize) in Ruffle
 # (CPU only: lavapipe on its own virtual X display, never the GPU). RoomSizesHarness.as makes the
 # movie's own rooms window, tells it what the server tells it and checks: a room's state without a `Z`
-# row says "8 v 8" or has its two teams, with `Z;10` "10 players" and one list of 10 places; the rooms
+# row says "8 vs 8" or has its two teams, with `Z;10` "10 players" and one list of 10 places; the rooms
 # list's count of such a room's match; the size names with their numbers in every language.
 # Exits 0 when it says pass; prints its lines. A work dir given is kept.
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.

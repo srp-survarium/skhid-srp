@@ -439,7 +439,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - The match server is told a minimum of 1 (`MatchSetup::room_minimum`): no side needs a
     player; called off only with nobody in it (`match.md` §34).
   - It pays nothing, as every PIN room's match ("A PIN: no rewards", above).
-  - Its info line and banner say no "N v N" (the banner: members / 20); the list never did.
+  - Its info line and banner say no size a side (the banner: members / 20); the list never did.
   - **No max level** (the owner's of 2026-10-26: "private room shouldn't have max level
     too"): whoever has the PIN joins with any equipment (its maker too), by Join, its queue or
     a friend's menu; no join offers a loadout for its gear (only one whose kit can't play,
