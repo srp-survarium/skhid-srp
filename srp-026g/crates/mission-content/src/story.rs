@@ -151,7 +151,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             by: line.one("n"),
         },
         StepKind::Timer => {
-            reader.not_yet_values(line, &["while", "paused"]);
+            reader.not_yet_values(line, &["while", "paused", "why"]);
             Step::Timer {
                 clock: line.one("id"),
                 runs: line.one("s"),

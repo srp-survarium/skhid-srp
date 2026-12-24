@@ -493,6 +493,30 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 }
 
 #[test]
+fn only_a_clock_that_can_stand_says_what_it_does_then() {
+    let slip = |key| format!("{key}= without while=: a clock with no condition runs all the time");
+    for (values, told) in [
+        ("", vec![]),
+        ("while=\"humans-in(bridge_end) >= 1\" paused=back", vec![]),
+        (
+            "while=\"humans-in(bridge_end) >= 1\" why=\"The oven is cold\"",
+            vec![],
+        ),
+        ("paused=back", vec![slip("paused")]),
+        (
+            "why=\"The oven is cold\" paused=back",
+            vec![slip("paused"), slip("why")],
+        ),
+    ] {
+        let rule = format!("on entered {{\ntimer brew 5 {values}\n}}\non timer=brew {{\nwin\n}}");
+        let told = told
+            .iter()
+            .map(|slip| format!("first/stages/crossing.kdl:4: {slip}"));
+        assert_eq!(broken("", &rule), told.collect::<Vec<_>>(), "{values}");
+    }
+}
+
+#[test]
 fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
