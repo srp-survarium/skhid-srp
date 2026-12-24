@@ -16,7 +16,7 @@
 //! starts the count again.
 
 use super::{
-    Candidate, Ctx, Explain, Family, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef,
+    Candidate, Ctx, Explain, Family, Has, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef,
     Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
@@ -119,7 +119,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // A mate keeps his eyes while this one goes round.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };
