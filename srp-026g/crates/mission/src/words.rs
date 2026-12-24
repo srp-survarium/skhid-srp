@@ -124,11 +124,6 @@ words! {
         Calmed = "calmed", Reloading = "reloading", None = "none",
     }
 
-    /// What an area looks like from above.
-    Shape in "shape" {
-        Circle = "circle", Polygon = "polygon",
-    }
-
     /// What a man does at his post.
     PostKind in "post-kind" {
         Guard = "guard", Lookout = "lookout", Sit = "sit", Stand = "stand", Squat = "squat", Walk = "walk",
@@ -244,11 +239,6 @@ words! {
     Never in "never" {
         ShortageOfBodies = "shortage-of-bodies", Stuck = "stuck", CommandLost = "command-lost",
         OverBudget = "over-budget",
-    }
-
-    /// What a translation is worth.
-    TextState in "text-state" {
-        New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
     }
 
     /// What a win does to an optional task that is still open.

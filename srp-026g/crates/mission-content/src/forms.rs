@@ -98,6 +98,16 @@ forms! {
     TestActKind in Block("test-acts") {
         Kill = "kill", KillHumans = "kill-humans", Hurt = "hurt", Disconnect = "disconnect",
     }
+
+    /// What an area looks like from above.
+    Shape in Words("shape") {
+        Circle = "circle", Polygon = "polygon",
+    }
+
+    /// What a translation is worth.
+    TextState in Words("text-state") {
+        New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
+    }
 }
 
 #[cfg(test)]
