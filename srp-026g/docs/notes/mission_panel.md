@@ -68,13 +68,12 @@ shows nothing, so a newer server can send more than this movie knows.
   one replaces the older; over the chat's lines while the player types.
 - **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has
   "Radio" for a name.
-- **A talk** stands low in the middle on the soft ground of the goal and the captions, as high as its
-  words: emblem, name and faction, the question, his words, the brief, the answers, the keys. Nothing shows
-  before his first words, and no answers before the last page. The crosshair, the ammunition and the quick
-  slots are away meanwhile, and the chat stands over the talk, beginning
-  at the left edge of its words, its lines no wider than 380, rows rising as they are needed; the line being typed
-  goes on. A talk ends also with the
-  match, and when the server asks for the language anew (a game that came back).
+- **A talk** stands low in the middle on the soft ground of the goal and the captions, as high as its words:
+  emblem, name and faction, the question, his words, the brief, the answers, the keys. Nothing shows before his
+  first words, and no answers before the last page. The crosshair, the ammunition and the quick slots are away
+  meanwhile, and the chat stands over the talk, beginning at the left edge of its words, its lines no wider than
+  380, rows rising as they are needed; the line being typed goes on. A talk ends also with the match, and when
+  the server asks for the language anew (a game that came back).
 - **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
   bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
   in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
@@ -88,5 +87,7 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 ## The test
 
 `tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
-what must show after each. What Ruffle cannot tell is how the game's Scaleform sets the letters. `mission-pin`
-shows the pin in the player icons movie, `mission-pin-native` runs patch 602.
+what must show after each; every line the match server's telling writes for a whole mission
+(`missions/tell/tests/whole.txt`) must tell the panel something. What Ruffle cannot tell is how the game's
+Scaleform sets the letters. `mission-pin` shows the pin in the player icons movie, `mission-pin-native` runs
+patch 602.

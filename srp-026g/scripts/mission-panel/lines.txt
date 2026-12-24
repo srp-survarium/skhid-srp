@@ -11,6 +11,8 @@
 ;   chat open | closed           the player types in the chat
 ;   type <text>                  what stands in the chat's input line
 ;   say <name>|<text>            a message comes into the chat
+;   server                       every line of the server's telling, each of which the panel takes
+;   refused <line>               a line the panel takes nothing from
 ;   wait <ms>                    time that goes by
 ;   shot <name>                  a picture for check.sh
 ;   = <what> <value>             what must show now; without a value: nothing
@@ -28,6 +30,15 @@ mode 4
 = match-clock
 mode 4
 = match-clock 12:10
+
+[every line the match server's telling writes is taken]
+server
+
+[a line of no kind the panel knows, or out of its domain, is not taken]
+< M|
+refused Z 1|Nothing knows this.
+refused G 1 - nowhere|Ring the bell.
+refused S - - 1 1|Miller|No talk is open.
 
 [the server speaks first and is told the language]
 < M|
