@@ -3,11 +3,18 @@
 mod check;
 mod folder;
 mod game;
+mod given;
+mod reach;
+mod refusal;
+mod walked;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+
+use crate::given::Given;
+use crate::refusal::Refusal;
 
 #[derive(Parser)]
 #[command(about = "Reads the files of the missions against bots.")]
@@ -20,40 +27,52 @@ struct Arguments {
 enum Command {
     /// Tells what is wrong with a mission, each fault with its file and line, or compiles it.
     Check {
-        /// The folder of the mission. The folders `shared` and `maps` stand beside it.
-        mission: PathBuf,
-        /// The names of the game's own data that a mission may use: one a line, its kind, a tab and the name.
-        #[arg(long, value_name = "FILE")]
-        game_names: PathBuf,
-        /// The letters of the match screen: one a line, its number (hexadecimal, as in 0041), a tab and its
-        /// width in 1/2048 of the letters' size.
-        #[arg(long, value_name = "FILE")]
-        letters: PathBuf,
+        #[command(flatten)]
+        given: Given,
         /// Where the compiled mission is written.
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
+    /// Tells which places of a mission people cannot come to on its map.
+    Reach {
+        #[command(flatten)]
+        given: Given,
+        /// The walk grid of the map's project: grid-<key>.bin, one of the bots' map files.
+        #[arg(long, value_name = "FILE")]
+        grid: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
-    let Command::Check {
-        mission,
-        game_names,
-        letters,
-        out,
-    } = Arguments::parse().command;
-    match check::check(&mission, &game_names, &letters, out.as_deref()) {
-        Ok(mission) => {
-            let head = &mission.head;
-            println!(
-                "{} version {}: nothing is wrong. The hash of its files is {}",
-                head.name, head.version, mission.sources
-            );
+    match run(&Arguments::parse().command) {
+        Ok(said) => {
+            println!("{said}");
             ExitCode::SUCCESS
         }
         Err(refusal) => {
             eprintln!("{refusal}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// Gives what is said of a mission with nothing wrong.
+fn run(command: &Command) -> Result<String, Refusal> {
+    match command {
+        Command::Check { given, out } => {
+            let mission = check::check(given, out.as_deref())?;
+            let head = &mission.head;
+            Ok(format!(
+                "{} version {}: nothing is wrong. The hash of its files is {}",
+                head.name, head.version, mission.sources
+            ))
+        }
+        Command::Reach { given, grid } => {
+            let head = reach::reach(given, grid)?;
+            Ok(format!(
+                "{} version {}: people can come to every place where it needs them",
+                head.name, head.version
+            ))
         }
     }
 }

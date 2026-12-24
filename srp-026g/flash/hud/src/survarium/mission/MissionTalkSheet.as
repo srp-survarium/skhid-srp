@@ -62,8 +62,6 @@ package survarium.mission
       private static const PAGES_SIZE:Number = 24;
       private static const PAGES_COLOUR:uint = 0xA4AAA8;
 
-      private static const GROUND_TOP:BitmapData = new MissionTalkTop();
-      private static const GROUND_BODY:BitmapData = new MissionTalkBody();
       private static const GROUND_ABOVE:Number = 36;
 
       private var _letters:MissionLetters;
@@ -252,17 +250,11 @@ package survarium.mission
 
       private function addGround(top:Number) : void
       {
-         var ground:Sprite = new Sprite();
-         var edge:Bitmap = new Bitmap(GROUND_TOP,PixelSnapping.NEVER,true);
-         var body:Shape = new Shape();
-         body.y = edge.height;
-         body.graphics.beginBitmapFill(GROUND_BODY,null,true,true);
-         body.graphics.drawRect(0,0,GROUND_BODY.width,Math.max(0,_screenHeight - Math.round(top) - edge.height));
-         body.graphics.endFill();
-         ground.addChild(edge);
-         ground.addChild(body);
-         ground.x = Math.round((_screenWidth - GROUND_BODY.width) / 2);
-         ground.y = Math.round(top);
+         top = Math.round(top);
+         // its lower edge is under the screen's
+         var ground:MissionGround = new MissionGround(MissionGround.NARROWEST,_screenHeight - top + MissionGround.EDGE_HIGH);
+         ground.x = Math.round(_screenWidth / 2);
+         ground.y = top;
          addChildAt(ground,0);
       }
 
