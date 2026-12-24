@@ -515,8 +515,8 @@ pub(super) struct Intent {
     /// battery's crossing, `collect`, which weighs the damage): no way out
     /// of the zone is walked for it while it has no goal.
     pub(super) zone_ok: bool,
-    /// [objective way] The goal is a waypoint of a way drawn from the humans' routes (`objective_way::Via`): the leg is walked by
-    /// the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
+    /// [objective way] The goal is a waypoint of a way drawn already, from the humans' routes (`objective_way::Via`) or for a calm man
+    /// (`round`): the leg is walked by the plain search, with no second lane drawn on top of it (`lane_room`), as Roam's are.
     pub(super) way_drawn: bool,
     /// A take's stand this step gave up at (`collect`): the bot keeps it,
     /// so its next take of that battery stands elsewhere.
@@ -652,7 +652,7 @@ impl Intent {
         }
     }
 
-    /// Along a way drawn from the humans' routes ([`Intent::way_drawn`]).
+    /// Along a way that is drawn already ([`Intent::way_drawn`]).
     pub(super) fn way_drawn(self) -> Self {
         Self {
             way_drawn: true,
