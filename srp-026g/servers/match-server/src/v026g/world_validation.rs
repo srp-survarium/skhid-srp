@@ -447,7 +447,7 @@ pub fn with_contexts<R>(
             // The mode config's goal and batteries, as the game's rule reads them.
             catch_the_battery: map.catch_battery.map(|params| params.limits()),
             // A range map's match carries the desk (its options' tag 13, the same test).
-            desk: if map.is_range() { world::Desk::Range } else { world::Desk::Off },
+            kind: if map.is_range() { world::Kind::Range } else { world::Kind::Plain },
             clips: Some(clips),
         })
         .collect();

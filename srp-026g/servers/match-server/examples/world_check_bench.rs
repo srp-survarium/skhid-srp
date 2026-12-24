@@ -263,7 +263,7 @@ impl Timed {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            desk: srp_validate::world::Desk::Off,
+            kind: srp_validate::world::Kind::Plain,
             clips: None,
         };
         let game = world::validate(body, &context).map_err(|refusal| refusal.to_string());

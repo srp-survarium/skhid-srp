@@ -1484,7 +1484,7 @@ pub fn player_head(block: &Block, context: &Context) -> Result<(), Refusal> {
     };
     let Front(_, _, record) = Head::front(block.state).map_err(refuse)?;
     // A desk build only in a shooting range's world.
-    if context.desk == super::Desk::Off && names_a_desk_build(&record) {
+    if context.kind == super::Kind::Plain && names_a_desk_build(&record) {
         return Err(refuse((2, Reason::PickupRecord)));
     }
     let Some(profiles) = context.profiles else {
@@ -1699,7 +1699,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
             clips: None,
         }
     }
@@ -2165,7 +2165,7 @@ mod tests {
             inventory: Some(&inventory),
             dict_ids: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2213,7 +2213,7 @@ mod tests {
                 inventory: Some(&inventory),
                 dict_ids: None,
                 catch_the_battery: None,
-                desk: crate::world::Desk::Off,
+                kind: crate::world::Kind::Plain,
                 artefact_hunt: None,
                 ..context(Some(&profiles))
             };
@@ -2293,7 +2293,7 @@ mod tests {
         let context = Context {
             inventory: Some(&inventory),
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2649,7 +2649,7 @@ mod tests {
             let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: BODY_PARTS };
             let context = Context {
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,

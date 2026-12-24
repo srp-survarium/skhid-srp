@@ -143,10 +143,8 @@ pub struct Context<'a> {
     /// reader reads them (the game: its rule's own; the server: the mode
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
-    /// Whether the match is a shooting range's (srp's options tag 13,
-    /// `shooting-range-desk.md`): its rules carry the desk after the respawn
-    /// rule, and a player's record may name a desk build.
-    pub desk: Desk,
+    /// What the match is beyond its mode, as srp's options say.
+    pub kind: Kind,
     /// The clip pairs the match's games registered, when known: every clip
     /// id of the players' trees is an index into them, below their count. The server's, from the game data
     /// and the match's kits (`survarium::v026g::animation_registry`). The
@@ -156,12 +154,13 @@ pub struct Context<'a> {
     pub clips: Option<Clips>,
 }
 
-/// The shooting range's weapon desk in a match (`shooting-range-desk.md`).
+/// What a match is beyond its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Desk {
-    /// Every other match: no desk in its rules, no desk build in a record.
-    Off,
-    /// A range match: [`range_desk::State`] after the respawn rule's bytes.
+pub enum Kind {
+    /// A match of its mode and nothing else.
+    Plain,
+    /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
+    /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
 }
 
@@ -287,7 +286,7 @@ fn clips(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
 /// one its rules list (the game's reader installs that build's gun before it
 /// reads the state). The rules are read again; nothing in other matches.
 pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
-    if context.desk == Desk::Off {
+    if context.kind == Kind::Plain {
         return Ok(());
     }
     let read = Rules::read(&frame.rules(), context)?;

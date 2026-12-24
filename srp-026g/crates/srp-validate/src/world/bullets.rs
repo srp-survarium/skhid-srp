@@ -973,7 +973,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
             clips: None,
         }
     }

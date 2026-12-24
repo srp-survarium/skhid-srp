@@ -1142,7 +1142,7 @@ impl<'a> Rules<'a> {
                     None,
                 ),
             },
-            mode::TEAM_DEATHMATCH if context.desk == super::Desk::Range => match Range::read_back(middle) {
+            mode::TEAM_DEATHMATCH if context.kind == super::Kind::Range => match Range::read_back(middle) {
                 Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
                 Err(reason) => return Err(refuse(reason)),
             },
@@ -1596,7 +1596,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
             clips: None,
         }
     }
@@ -1819,7 +1819,7 @@ mod tests {
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
         let initial = bytes(&[&desk.encode()[..], &tdm].concat());
         let section = Section { at: 0, bytes: &initial };
-        let range = Context { desk: crate::world::Desk::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
+        let range = Context { kind: crate::world::Kind::Range, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
         let read = Rules::read(&section, &range).unwrap();
         let ModeRule::Range(read_range) = read.mode_rule() else { panic!("no range rule") };
         assert_eq!(read_range.desk(), &desk);
@@ -2049,7 +2049,7 @@ mod tests {
         fn checked(section: &[u8], params: Option<&Params>) -> Result<(), Refusal> {
             let context = Context {
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::Kind::Plain,
                 artefact_hunt: params,
                 ..context(mode::ARTEFACT_HUNT, Some(3))
             };
