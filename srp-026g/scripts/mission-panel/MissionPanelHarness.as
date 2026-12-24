@@ -1,0 +1,306 @@
+package
+{
+   import flash.display.*;
+   import flash.events.*;
+   import flash.net.URLLoader;
+   import flash.net.URLRequest;
+   import flash.system.*;
+   import flash.text.TextField;
+   import flash.utils.getQualifiedClassName;
+   import flash.utils.getTimer;
+
+   // The hud's mission panel (docs/notes/mission_panel.md) in the hud movie's own root, fed line by
+   // line from lines.txt, whose head says what a line of it does. Ends with "MISSION RESULT pass" or
+   // "MISSION RESULT fail".
+   public class MissionPanelHarness extends Sprite
+   {
+      // The hud draws a change in its next frame at the latest.
+      private static const FRAMES_BEFORE_A_LOOK:int = 2;
+      private static const MISSION:int = 200;
+      // Texts whose middles are nearer than this stand on one line of a talk.
+      private static const LINE_APART:Number = 12;
+      private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_radio:"Radio",
+         st_srp_hud_by_radio:"by radio",st_srp_hud_border_faction:"Settlers",
+         st_srp_hud_talk_use:"E",st_srp_hud_talk_choose:"choose",st_srp_hud_talk_wheel:"wheel",
+         st_srp_hud_talk_move:"move",st_srp_hud_talk_next:"next",st_srp_hud_brief_where:"Where",
+         st_srp_hud_brief_who:"Who",st_srp_hud_brief_time:"Time",st_srp_hud_brief_pay:"Pay",
+         st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver"};
+
+      private var _loader:Loader = new Loader();
+      private var _hud:*;
+      private var _steps:Array;
+      private var _sent:Array = [];
+      private var _until:int = 0;
+      private var _frames:int = 0;
+      private var _case:String = "[before the first match]";
+      private var _failures:int = 0;
+
+      public function MissionPanelHarness()
+      {
+         _loader.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
+            function(e:UncaughtErrorEvent):void
+            {
+               e.preventDefault();
+               fail("uncaught " + e.error + (e.error is Error ? " " + Error(e.error).getStackTrace() : ""));
+            });
+         _loader.contentLoaderInfo.addEventListener(Event.INIT,function(e:Event):void { stage.addChild(_loader.content); });
+         _loader.load(new URLRequest("hud.swf"),new LoaderContext(false,new ApplicationDomain()));
+         var lines:URLLoader = new URLLoader();
+         lines.addEventListener(Event.COMPLETE,function(e:Event):void { _steps = String(lines.data).split("\n"); });
+         lines.load(new URLRequest("lines.txt"));
+         addEventListener(Event.ENTER_FRAME,this.tick);
+      }
+
+      private function tick(e:Event) : void
+      {
+         if(_hud == null)
+         {
+            if(_steps == null || _loader.content == null || Object(_loader.content).mission == null) return;
+            _hud = _loader.content;
+         }
+         if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
+         if(_steps.length == 0)
+         {
+            removeEventListener(Event.ENTER_FRAME,this.tick);
+            trace("MISSION RESULT " + (_failures == 0 ? "pass" : "fail: " + _failures));
+            return;
+         }
+         // What is done between two looks is done in one frame: a slow machine stretches no time in it.
+         var step:String;
+         do
+         {
+            step = _steps.shift();
+            try
+            {
+               take(step);
+            }
+            catch(error:Error)
+            {
+               fail(step + ": " + error.getStackTrace());
+            }
+         }
+         while(_steps.length > 0 && getTimer() >= _until && looks(step) == looks(_steps[0]));
+      }
+
+      private static function looks(step:String) : Boolean
+      {
+         return step.charAt(0) == "=";
+      }
+
+      private function take(step:String) : void
+      {
+         var gap:int = step.indexOf(" ");
+         var word:String = gap < 0 ? step : step.substring(0,gap);
+         var rest:String = gap < 0 ? "" : step.substr(gap + 1);
+         if(step.length == 0 || word == ";") return;
+         if(step.charAt(0) == "[")
+         {
+            begin(step,MISSION);
+            return;
+         }
+         switch(word)
+         {
+            case "<":
+               _hud.mission_line(rest);
+               break;
+            case "tab":
+               _hud.show_player_list(rest == "held");
+               break;
+            case "chat":
+               _hud.focus_chat(rest == "open");
+               break;
+            case "turn":
+               _hud.mission_talk_turn(int(rest));
+               break;
+            case "pick":
+               _hud.mission_talk_pick(int(rest));
+               break;
+            case "take":
+               _hud.mission_talk_take();
+               break;
+            case "mode":
+               begin(_case,int(rest));
+               break;
+            case "players":
+               _hud.update_players(players(rest));
+               break;
+            case "wait":
+               _until = getTimer() + int(rest);
+               break;
+            case "shot":
+               trace("MISSION SHOT " + rest);
+               _until = getTimer() + 2000;
+               break;
+            case "=":
+               expect(rest);
+               break;
+            default:
+               fail("no such step: " + step);
+         }
+      }
+
+      // A match's start, as the game tells it.
+      private function begin(name:String, mode:int) : void
+      {
+         _case = name;
+         _sent = [];
+         _hud.set_localization_data(TEXTS);
+         _hud.reset();
+         _hud.set_game_type(mode);
+         _hud.show_game_info(true);
+         _hud.set_match_time("12:10");
+         _hud.set_game_progress(3,1);
+         _hud.set_minimap_props({map:"level_01"});
+         _hud.update_local_player(0,0,0,0);
+         _hud.update_players([]);
+         _hud.mission.call = function(name:String, line:String):void
+         {
+            _sent.push(name == "srp_mission_line" ? line : "no such call: " + name);
+         };
+      }
+
+      // "<place> <x> <y>, ..." in the minimap's metres.
+      private static function players(list:String) : Array
+      {
+         return list.split(", ").map(function(one:String, i:int, all:Array):Object
+         {
+            var at:Array = one.split(" ");
+            return {player_id:int(at[0]),team:0,type:1,player_pos_x:Number(at[1]),player_pos_y:Number(at[2]),
+               player_rotation_in_rad:0,is_local_player:false,is_carrying_item:false,is_squad_player:false};
+         });
+      }
+
+      private function expect(what:String) : void
+      {
+         var gap:int = what.indexOf(" ");
+         var name:String = gap < 0 ? what : what.substring(0,gap);
+         var wanted:String = gap < 0 ? "" : what.substr(gap + 1);
+         var got:String = shown(name);
+         if(got == wanted)
+         {
+            trace("MISSION ok " + _case + " " + what);
+         }
+         else
+         {
+            fail(name + ": \"" + got + "\", wanted \"" + wanted + "\"");
+         }
+      }
+
+      private function shown(name:String) : String
+      {
+         switch(name)
+         {
+            case "goal": return words("MissionGoal",0);
+            case "hint": return words("MissionGoal",1);
+            case "goal-ground": return part("MissionGoal").visible ? "there" : "gone";
+            case "speaker": return speaker();
+            case "words": return words("MissionCaption",0);
+            case "clock": return words("MissionClock",0);
+            case "talk": return sheet();
+            case "marked": return marked();
+            case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
+            case "words-foot": return String(foot(field("MissionCaption",0)));
+            case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
+            case "sent": return _sent.join(", ");
+            case "pins": return pins(_hud.minimap);
+            case "tab-pins": return pins(_hud.player_list.minimap);
+            default: return "no such thing";
+         }
+      }
+
+      private function part(name:String) : DisplayObjectContainer
+      {
+         for(var i:int = 0; i < _hud.mission.numChildren; i++)
+         {
+            var child:DisplayObject = _hud.mission.getChildAt(i);
+            if(getQualifiedClassName(child) == "survarium.mission::" + name) return child as DisplayObjectContainer;
+         }
+         return null;
+      }
+
+      // A part's `index`-th text.
+      private function field(name:String, index:int) : TextField
+      {
+         var parent:DisplayObjectContainer = part(name);
+         for(var i:int = 0; i < parent.numChildren; i++)
+         {
+            var found:TextField = parent.getChildAt(i) as TextField;
+            if(found != null && index-- == 0) return found;
+         }
+         return null;
+      }
+
+      // What it says, "" while it does not show.
+      private function words(name:String, index:int) : String
+      {
+         var text:TextField = field(name,index);
+         return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      private function marked() : String
+      {
+         var talk:* = _hud.mission.talk;
+         return talk != null && talk.answers.length > 0 ? talk.answers[talk.mark].label : "";
+      }
+
+      // Who speaks in the caption, with a "~" for the sign of waves; "" while there is none.
+      private function speaker() : String
+      {
+         var caption:DisplayObjectContainer = part("MissionCaption");
+         var row:DisplayObjectContainer;
+         var shown:Array = [];
+         for(var i:int = 0; caption.visible && i < caption.numChildren; i++)
+         {
+            if(getQualifiedClassName(caption.getChildAt(i)) == "survarium.mission::MissionSpeaker")
+               row = caption.getChildAt(i) as DisplayObjectContainer;
+         }
+         for(i = 0; row != null && i < row.numChildren; i++)
+         {
+            var child:DisplayObject = row.getChildAt(i);
+            if(child.visible) shown.push({text:child is TextField ? TextField(child).text : "~",x:child.x});
+         }
+         shown.sortOn("x",Array.NUMERIC);
+         return shown.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" ");
+      }
+
+      // Every text of the open talk from the top down, each line from the left.
+      private function sheet() : String
+      {
+         var on:DisplayObjectContainer = part("MissionTalkSheet");
+         var texts:Array = [];
+         for(var i:int = 0; on.visible && i < on.numChildren; i++)
+         {
+            var text:TextField = on.getChildAt(i) as TextField;
+            if(text != null) texts.push({text:text.text,middle:text.y + text.height / 2,x:text.x,line:0});
+         }
+         texts.sortOn("middle",Array.NUMERIC);
+         for(i = 1; i < texts.length; i++)
+            texts[i].line = texts[i - 1].line + (texts[i].middle - texts[i - 1].middle > LINE_APART ? 1 : 0);
+         texts.sortOn(["line","x"],Array.NUMERIC);
+         return texts.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" / ");
+      }
+
+      private static function foot(text:TextField) : int
+      {
+         return Math.round(text.y + text.height);
+      }
+
+      // Each goal's pin on a map: its place in the map's metres.
+      private static function pins(map:*) : String
+      {
+         var found:Array = [];
+         for(var i:int = 0; i < map.minimap.numChildren; i++)
+         {
+            var child:* = map.minimap.getChildAt(i);
+            if(getQualifiedClassName(child) == "survarium.mission::MissionMapPin") found.push(child.xx + " " + child.yy);
+         }
+         return found.join(", ");
+      }
+
+      private function fail(what:String) : void
+      {
+         _failures++;
+         trace("MISSION FAIL " + _case + " " + what);
+      }
+   }
+}

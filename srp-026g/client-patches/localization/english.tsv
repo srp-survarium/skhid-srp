@@ -4425,6 +4425,13 @@ st_srp_hud_black_market_faction	Black Market
 st_srp_hud_blackout_intro	Blackout: bring batteries to your team’s device. HUD and hitmarkers are hidden for immersion. Hold Tab for ammo, health, chat and kit selection when dead.
 st_srp_hud_blackout_start	Blackout\nBring batteries to your team’s device.\nHUD and hit markers are hidden. Hold Tab to check ammo and health.
 st_srp_hud_border_faction	The Fringe Settlers
+st_srp_hud_brief_pay	Pay
+st_srp_hud_brief_pay_value	%1$s silver at the end
+st_srp_hud_brief_time	Time
+st_srp_hud_brief_time_value	up to %1$s minutes
+st_srp_hud_brief_where	Where
+st_srp_hud_brief_who	Who
+st_srp_hud_by_radio	by radio
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
 st_srp_hud_faction_wars_attack	Attack
 st_srp_hud_faction_wars_start	Faction Wars\nBring batteries to your team’s device.\nRecognize teammates by their uniforms. There are no teammate markers.
@@ -4448,6 +4455,7 @@ st_srp_hud_freeze_thawing	Thawing teammate…
 st_srp_hud_freeze_win	Victory
 st_srp_hud_friend_not_sent	Friend request not sent
 st_srp_hud_friend_sent	Friend request sent
+st_srp_hud_language	en
 st_srp_hud_mute_hide	Hide chat
 st_srp_hud_mute_mask	Show chat as <muted>
 st_srp_hud_mute_not_sent	Not sent
@@ -4467,8 +4475,14 @@ st_srp_hud_perf_limit_vsync	Limit: vertical sync
 st_srp_hud_perf_memory	Video memory: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
+st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
+st_srp_hud_talk_choose	choose
+st_srp_hud_talk_move	move
+st_srp_hud_talk_next	next
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	wheel
 st_srp_hud_unmute	Unmute chat
 st_srp_hud_unmuted	Chat unmuted
 st_srp_hud_voice_mute	Mute voice

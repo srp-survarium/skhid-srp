@@ -3,7 +3,7 @@
 use mapdata::Vec3;
 
 use super::super::{Bot, SideState};
-use super::super::side::{Side, TEAMS};
+use super::super::side::TEAMS;
 use super::super::know::Track;
 use super::super::plays::{PlayKind, memo::Memo, ways_home};
 use super::super::think::Due;
@@ -177,9 +177,9 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, memo: &Memo, state: &mut SideState
         }
         return;
     }
-    let mates: Vec<(Vec3, [f32; 2])> = due
+    let bodies: Vec<(Vec3, [f32; 2])> = due
         .view
-        .team(me.side)
+        .bodies_of(me.side)
         .filter(|p| p.place != me.place)
         .map(|p| (p.feet, p.velocity))
         .collect();
@@ -247,7 +247,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, memo: &Memo, state: &mut SideState
         feet: me.feet,
         staying,
         ahead: &ahead,
-        mates: &mates,
+        mates: &bodies,
         lanes: lanes_of(state),
         own: &own,
         promised: &promised,
@@ -579,7 +579,7 @@ fn lays_none_here(bot: &mut Bot, me: &PlaceView) -> bool {
         camper::count(me.side, camper::THINK_JOB_OVER);
         return true;
     }
-    let guards = matches!(bot.side, Side::Lone(_)) && is_staying(bot, me);
+    let guards = !bot.side.has_mates() && is_staying(bot, me);
     if guards {
         bot.features.traps.tally.stays();
     }

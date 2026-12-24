@@ -14,7 +14,7 @@ impl CommanderPass<'_> {
             return;
         };
         // A team with no bot has nobody to give it to.
-        if !self.bots.iter().flatten().any(|bot| bot.side == side) {
+        if self.bots.iter().next().is_none() {
             return;
         }
         let score = ScoreNow { mode, score, points, time_left_s: view.time_left_s, total_s: view.total_s };
@@ -35,7 +35,7 @@ impl CommanderPass<'_> {
         if before == after {
             return;
         }
-        let whose = self.sides.crew_name(self.sides.side(slot).crew);
+        let whose = self.sides.crew_name(self.sides.state(slot).crew);
         self.notes.push(Note::decision(
             usize::MAX,
             now,

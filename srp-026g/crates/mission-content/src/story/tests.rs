@@ -1,7 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use mission::condition::{Comparison, Condition, Quantity};
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{Arrival, Company, Name, Place, Played, Seconds, Speaker, Spot, Who};
+use mission::{Arrival, Company, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::files::tests::{compiled, files};
 use crate::files::{Layer, Part, Texts};
@@ -46,7 +48,7 @@ stage crossing {
     on use=baker hold=2 {
         win
     }
-    on use=bridge {
+    on use=bridge prompt=\"Go in\" {
         goto crossing
     }
     on seen=villagers {
@@ -66,7 +68,7 @@ stage crossing {
     on no-progress=120 {
         hint \"The oven is behind the mill.\"
     }
-    on use=tree_1 from-now=#true {
+    on use=tree_1 prompt=\"Climb\" from-now=#true {
         add bell_rung -1
         cancel brew
         fail \"Burnt.\"
@@ -107,7 +109,7 @@ fn bell_rung() -> Condition {
 fn an_objective_has_a_place_and_a_line() {
     let objective = |order, goal: &str| Objective {
         order,
-        goal: goal.to_owned(),
+        goal: Text::read(goal).unwrap(),
     };
     let expected = [
         (name("find"), objective(2, "Find the oven.")),
@@ -122,11 +124,12 @@ fn a_stage_has_a_goal_and_rules() {
     let rule = |line, on, steps| Rule {
         line,
         on,
+        prompt: None,
         only_if: None,
         fires: Fires::Once,
         steps,
     };
-    let text = |text: &str| text.to_owned();
+    let text = |text: &str| Text::read(text).unwrap();
     let baker = || Who::Character(name("baker"));
     let villagers = || Who::Company(Company::Group(name("villagers")));
     let entered = vec![
@@ -208,19 +211,23 @@ fn a_stage_has_a_goal_and_rules() {
     let crossing = Stage {
         goal: Some(Goal {
             objective: name("find"),
-            marker: Some(Place::At(Spot::Point(name("bridge")))),
+            marker: Some(Whereabouts::At(Spot::Point(name("bridge")))),
         }),
         rules: vec![
             rule(4, Event::Entered, entered),
             Rule {
                 line: 11,
                 on: Event::Happening(Happening::Enter(name("bridge_end"))),
+                prompt: None,
                 only_if: Some(bell_rung()),
                 fires: Fires::Again(Seconds(0.0)),
                 steps: enter,
             },
             rule(23, on(use_baker), vec![Step::Win]),
-            rule(26, on(use_bridge), vec![Step::Goto(name("crossing"))]),
+            Rule {
+                prompt: Some(text("Go in")),
+                ..rule(26, on(use_bridge), vec![Step::Goto(name("crossing"))])
+            },
             rule(
                 29,
                 on(Happening::Seen(name("villagers"))),
@@ -243,6 +250,7 @@ fn a_stage_has_a_goal_and_rules() {
                 hint("The oven is behind the mill."),
             ),
             Rule {
+                prompt: Some(text("Climb")),
                 fires: Fires::OnceFromNow,
                 ..rule(46, on(use_tree), burnt)
             },
@@ -374,4 +382,32 @@ fn an_order_is_one_line() {
             format!("first/stages/crossing.kdl:15: an order is one line, this one has {count}");
         assert_eq!(compiled(&texts, super::stages), Err(vec![message]));
     }
+}
+
+/// The lists say of each event whether it lasts, for whoever writes a mission.
+#[test]
+fn an_event_lasts_as_the_lists_say() {
+    let written = |event: &Event| match event {
+        Event::Entered => "entered",
+        Event::Timer(_) => "timer",
+        Event::When(_) => "when",
+        Event::NoProgress(_) => "no-progress",
+        Event::Happening(Happening::Enter(_)) => "enter",
+        Event::Happening(Happening::Use { .. }) => "use",
+        Event::Happening(Happening::Seen(_)) => "seen",
+        Event::Happening(Happening::Done(_)) => "done",
+    };
+    let schema = include_str!("../../schema.txt").lines();
+    let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
+    let rows = rows.filter(|row| row[0] == "event");
+    let lasts: BTreeMap<_, _> = rows.map(|row| (row[2], row[row.len() - 1])).collect();
+    let stages = compiled(&texts(), super::stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let mut seen = BTreeSet::new();
+    for Rule { on, .. } in rules {
+        let word = written(on);
+        assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
+        seen.insert(word);
+    }
+    assert_eq!(seen.len(), 8, "{seen:?}");
 }

@@ -141,6 +141,8 @@ pub mod side_state;
 pub mod weapon_pickup;
 // the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
 pub mod range_desk;
+// patch 600: a mission's rule, part of its world
+pub mod mission_rule;
 // patch 605: a bear trap that belongs to nobody
 pub mod nobodys_trap;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode

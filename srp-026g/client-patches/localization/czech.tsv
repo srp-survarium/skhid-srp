@@ -4425,6 +4425,13 @@ st_srp_hud_black_market_faction	Černý trh
 st_srp_hud_blackout_intro	Blackout: noste baterie k zařízení svého týmu. Rozhraní a ukazatele zásahů jsou skryté pro větší vtažení do hry. Podržte Tab: munice, zdraví, chat; po smrti výběr výbavy.
 st_srp_hud_blackout_start	Blackout\nNoste baterie k zařízení svého týmu.\nRozhraní a ukazatele zásahů jsou skryté. Podržte Tab pro zobrazení munice a zdraví.
 st_srp_hud_border_faction	Osadníci okraje
+st_srp_hud_brief_pay	Odměna
+st_srp_hud_brief_pay_value	%1$s stříbra na konci
+st_srp_hud_brief_time	Čas
+st_srp_hud_brief_time_value	nejvýše %1$s min
+st_srp_hud_brief_where	Kde
+st_srp_hud_brief_who	Kdo
+st_srp_hud_by_radio	vysílačkou
 st_srp_hud_catch_artifact_start	FFA: Chyť artefakt\nNajdi artefakt a udrž ho: vyhrává ten, kdo ho jako první udrží celkem 3 minuty!
 st_srp_hud_faction_wars_attack	Útok
 st_srp_hud_faction_wars_start	Války frakcí\nNoste baterie k zařízení svého týmu.\nSpoluhráče poznáte podle uniforem. Značky spoluhráčů jsou skryté.
@@ -4448,6 +4455,7 @@ st_srp_hud_freeze_thawing	Rozmrazování spoluhráče…
 st_srp_hud_freeze_win	Vítězství
 st_srp_hud_friend_not_sent	Žádost o přátelství nebyla odeslána
 st_srp_hud_friend_sent	Žádost o přátelství odeslána
+st_srp_hud_language	cs
 st_srp_hud_mute_hide	Skrýt chat
 st_srp_hud_mute_mask	Zobrazit chat jako <muted>
 st_srp_hud_mute_not_sent	Neodesláno
@@ -4467,8 +4475,14 @@ st_srp_hud_perf_limit_vsync	Omezuje: vertikální synchronizace
 st_srp_hud_perf_memory	Videopaměť: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Nejhorší za %3$s s: %1$s FPS, snímek %2$s ms
+st_srp_hud_radio	Vysílačka
 st_srp_hud_renaissance_faction	Armáda znovuzrození
 st_srp_hud_scavengers_faction	Mrchožrouti
+st_srp_hud_talk_choose	vybrat
+st_srp_hud_talk_move	řádek
+st_srp_hud_talk_next	další
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	kolečko
 st_srp_hud_unmute	Zapnout chat
 st_srp_hud_unmuted	Chat zapnut
 st_srp_hud_voice_mute	Ztlumit hlas

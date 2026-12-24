@@ -7111,3 +7111,46 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **Why the kit in use too.** The spawn (0x316DA0) is a change from it to the next one: patch 10 starts the guns anew
   at a change alone, and Courier (patch 109) brings the artefacts of the kit the place was in along. The next kit is
   3.158's.
+
+### 3.160 A mission's rule in the game (patch 600)
+
+PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`) and in a game: a Team Deathmatch's replay with the
+options' entry and the commands put in, 61 worlds of which hold the rule of their tick. Not run with a match server.
+
+- **What it is.** The match server decides what happens in a mission and commands the games. What a game needs of it to
+  compute the same world as the others is the state of the crate `mission-rule`; its bytes are defined in
+  `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's
+  step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
+  check reads the state.
+- **Which match.** A mission's options carry its tables of points and characters in srp's block, one run of entries
+  that begins with `{14, 1, 1}` (`mission_rule::Tables`). They are read at the match's start and at a replay's
+  (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
+  or with one that does not read, there is none, and every hook goes on as if it were not there.
+- **In the world.** After the respawn rule's own bytes and before the mode's, where a shooting range has its desk, a
+  free-for-all its spawns and Freeze Tag its round: no match has two of them. Patch 87 tells the world check which one
+  to ask for, and gives it the match's tables: a life whose rows they do not have is refused. A world without the state
+  is refused there too, so a load that finds none is a fault of ours and stops the game.
+- **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
+  server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
+- **Where they are read.** A place's own tick (0x321790) will not do: it is in the list of ticks only while the place is
+  in the match (3.158), and any place's list may carry a command. The respawn rule's tick will: it is in list 0 of the
+  world's step from the match's making (0x316A30..0x316A5A), `tick_delegates` 0x2D1D20 calls every node of a list with
+  no condition, and it comes before the places' own ticks and before the step's spawns. A step that ends off the 50 ms
+  grid (section 3.56) takes no value, as the values are on it.
+- **How many lists.** One for each of the match's places and no more: `resize` 0x2D4050 makes the core's two vectors of
+  lists (+2FCCh, +89D8h) as long as its places. The room for the others is there and never written, so the reader
+  stops at the vector's end.
+- **What the server never sends** (data with no command, a command broken off, another verdict) is the crate's to
+  refuse, alike in every game; this patch puts a line into the log, at most one a second.
+- **A body's life** begins in the same hook, after the tick's commands and before the tick reads any place's time. A
+  place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
+  a due place whose life the rule names, the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
+  world if he is in it, then the spawn 0x316DA0, which sets the place's time to -1, so the tick that follows passes it.
+  Of the point the spawn reads +8 (the feet), +14h (the yaw) and +20h (ms of protection) and nothing else, so it is
+  given a point made from the match's table; the map's points and their clear tests have no say.
+- **The kit.** The spawn takes the place's next kit (core_place +0Dh). The patch writes the character's there just
+  before, over whatever the place chose or patch 424 took at its entry.
+- **No protection.** With 0 at +20h the spawn leaves the damage model's end of protection (+32Ch) as the kit's last life
+  left it. A game that loaded a world since has it as made, -1. So "none" is given as -1 less now, which the spawn
+  adds up to -1 (`RespawnTick::respawn`, which patch 31's switch in a round's countdown shares).
+- **A life that cannot be,** of a row or a kit that the match has not, begins as the game would have it; the log says so.

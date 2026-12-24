@@ -32,6 +32,7 @@ pub use super::dictionary::MapId;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::ItemClass;
+use super::match_msgs::static_info::Kind;
 use super::shooting_range::MapStations;
 use super::twist::OpenPlay;
 
@@ -513,6 +514,9 @@ pub struct MapMode {
     /// ([`super::twist::deal`]), and one of a private room with bots; a private room of players alone plays it plain, as
     /// its every free-for-all (the owner, 2026-11-27: "fine for pub lobbies, not for private ones").
     pub open_play: OpenPlay,
+    /// Whether a mission is played on it and nothing else (srp's `mode.srp_mission`, a bool; refused on
+    /// a config that is not Team Deathmatch's and on a shooting range's map).
+    pub mission: bool,
     /// Artifact Hunt: its rule's parameters, as the game's rule reads them
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
@@ -563,10 +567,21 @@ impl MapMode {
     }
 
     /// Whether it is a shooting range's map: its project has patrol graphs ([`Self::shooting_range`], read as
-    /// stations or refused). A range map is no pool's: [`playable`] leaves it out, so no room, vote, pool or match
-    /// against bots offers it; only a range match is played on it ([`range_map`]).
+    /// stations or refused). Only a range match is played on it ([`range_map`]).
     pub fn is_range(&self) -> bool {
         !matches!(self.shooting_range, MapStations::None)
+    }
+
+    /// What a match on it is beyond its mode by the map alone: a shooting range on a range's map
+    /// (its weapon desk), no more on any other.
+    pub fn beyond_mode(&self) -> Kind {
+        if self.is_range() { Kind::Range } else { Kind::Plain }
+    }
+
+    /// Whether a match of its mode can be played on it: the pools', rooms', votes' and bots' maps. A shooting range's and
+    /// a mission's are none of them: the one place they are kept out of everything else.
+    pub fn is_offered(&self) -> bool {
+        self.is_playable() && !self.is_range() && !self.mission
     }
 
     /// One of the STALKER maps (`stalker-maps.md`): its project a `v010b_` port (Clear Sky's
@@ -1300,6 +1315,17 @@ impl MapMode {
                 "`srp_twists_only` is a free-for-all's, and it is mode {rule_mode}"
             )));
         }
+        let mission = match mode.get("srp_mission") {
+            None => false,
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| ConfigError("`srp_mission` is not a bool".into()))?,
+        };
+        if mission && game_mode != GameMode::TeamDeathmatch {
+            return Err(ConfigError(format!(
+                "`srp_mission` is Team Deathmatch's, and it is mode {rule_mode}"
+            )));
+        }
         let artefact_hunt = match rule_mode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
@@ -1363,6 +1389,7 @@ impl MapMode {
             resources_count: int(p, "resources_count")?,
             kills_to_win: int(p, "kills_to_win")?,
             open_play,
+            mission,
             artefact_hunt,
             artefact_carrier_movement,
             research,
@@ -1376,6 +1403,11 @@ impl MapMode {
                 .filter(|_| rule_mode.has_batteries()),
             world_objects: objects.world_objects,
         };
+        if row.mission && row.is_range() {
+            return Err(ConfigError(
+                "`srp_mission` on a shooting range's map".to_owned(),
+            ));
+        }
         if row.is_playable() {
             if row.respawn_points == 0 {
                 return Err(ConfigError(format!(
@@ -1497,10 +1529,14 @@ pub fn sides_of_project(project: &str) -> Result<Sides, ConfigError> {
     })
 }
 
-/// Every id a match may use, by id: the pools', rooms', votes' and bots' maps. A shooting range's map
-/// ([`MapMode::is_range`]) is none of them: the one place it is kept out of everything else.
+/// Every id a match may use, by id ([`MapMode::is_offered`]).
 pub fn playable() -> impl Iterator<Item = &'static MapMode> {
-    all().iter().filter(|map| map.is_playable() && !map.is_range())
+    all().iter().filter(|map| map.is_offered())
+}
+
+/// The missions' maps, by id ([`MapMode::mission`]).
+pub fn missions() -> impl Iterator<Item = &'static MapMode> {
+    all().iter().filter(|map| map.is_playable() && map.mission)
 }
 
 /// The shooting range's map: the one map whose data has stations (the lowest id, should the data have
@@ -2026,12 +2062,39 @@ mod tests {
         let table: &'static [MapMode] = Box::leak(fixtures::table_of(&data).unwrap().into_boxed_slice());
         let range = range_map_of(table).expect("the map with stations");
         assert_eq!(range.map().id, added.id);
-        assert!(range.map().is_range() && range.map().is_playable());
+        assert!(range.map().is_range() && range.map().is_playable() && !range.map().is_offered());
         assert!(table.iter().filter(|map| map.id != added.id).all(|map| !map.is_range()));
         // Without it: no range map; the stock data's pools are every playable map, as before.
         assert_eq!(range_map_of(all()), None);
         assert_eq!(range_map(), None);
         assert_eq!(playable().count(), all().iter().filter(|map| map.is_playable()).count());
+    }
+
+    /// A map whose config says that it is a mission's is playable and offered nowhere; every other map is as before.
+    /// Only a map of Team Deathmatch can be one.
+    #[test]
+    fn a_missions_map_is_offered_nowhere() {
+        let table = |added: &fixtures::AddedMap, mission: ConfigValue| {
+            let data = fixtures::with_map(added);
+            let path = format!("{GAME_MODES_DIR}{}", added.config);
+            let mut config = ConfigValue::parse(data.file(&path).unwrap()).unwrap();
+            let ConfigValue::Named(sections) = &mut config else { panic!("a config is a table") };
+            let (_, mode) = sections.iter_mut().find(|(name, _)| name == "mode").unwrap();
+            let ConfigValue::Named(mode) = mode else { panic!("the mode is a table") };
+            mode.push(("srp_mission".into(), mission));
+            fixtures::table_of(&data.laid_over("a mission's map", vec![(path, config.to_bytes().unwrap())]))
+        };
+        let added = fixtures::AddedMap::level_12_tdm();
+        let read = table(&added, ConfigValue::Boolean(true)).unwrap();
+        let (missions, others): (Vec<&MapMode>, Vec<&MapMode>) = read.iter().partition(|map| map.mission);
+        assert_eq!(missions.iter().map(|map| map.id).collect::<Vec<_>>(), [added.id]);
+        assert!(missions[0].is_playable() && !missions[0].is_offered());
+        assert!(others.iter().all(|map| map.is_offered() == map.is_playable()));
+
+        let plain = table(&added, ConfigValue::Boolean(false)).unwrap();
+        assert!(plain.iter().find(|map| map.id == added.id).unwrap().is_offered());
+        assert!(table(&added, ConfigValue::String("yes".into())).is_err());
+        assert!(table(&fixtures::AddedMap::level_12_research(), ConfigValue::Boolean(true)).is_err());
     }
 
     #[test]
