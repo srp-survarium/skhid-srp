@@ -12,7 +12,7 @@ use mission::words::{
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
 use crate::files::Texts;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::read::asked;
 
 pub(crate) const FACTIONS: &str = "format 1
@@ -588,4 +588,22 @@ fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
     assert_eq!(look("gear=6 tier-up=1"), Err(vec![both.to_owned()]));
     let bare = look("without=\"gloves helmet\"").unwrap().without;
     assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
+}
+
+/// The servers ask for a factor above nothing, and a very small number is nothing to them.
+#[test]
+fn a_factor_on_the_time_to_be_sure_or_to_turn_is_more_than_nothing() {
+    for (path, written) in [
+        ("shared/profiles.kdl", "notice=0.7"),
+        ("shared/profiles.kdl", "turn=0.9"),
+        ("shared/difficulty.kdl", "notice=0.8"),
+    ] {
+        let mut texts = texts();
+        let file = texts.get_mut(path).unwrap();
+        let (key, _) = written.split_once('=').unwrap();
+        *file = file.replace(written, &format!("{key}=0.01"));
+        let told = said(&texts);
+        assert_eq!(told.len(), 1, "{path} {key}: {told:?}");
+        assert!(told[0].contains("0.1"), "{}", told[0]);
+    }
 }
