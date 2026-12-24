@@ -1,11 +1,12 @@
-//! A shooting range's end and a mission's settle nothing: no result of them reaches the rewards.
+//! What reaches the rewards of a match's end by its kind: nothing of a shooting range's; of a mission's its players,
+//! whose results screen shows it with nothing paid.
 
 use std::sync::Arc;
 
 use lobby_server::v026g::Inbox;
-use match_server::v026g::{MatchEnd, MatchResult, ResultsSink};
+use match_server::v026g::{MatchEnd, MatchResult, PlayerResult, ResultsSink};
 use session::SessionStore;
-use session::v026g::match_kind::{BotsFrom, MatchKind};
+use session::v026g::match_kind::{BotsFrom, MatchKind, PaidAs};
 use session::v026g::replays::ReplayId;
 use session::v026g::{GameAccounts, rewards::Results};
 use srp::v026g::{Settler, match_result};
@@ -32,17 +33,45 @@ fn ended(kind: MatchKind) -> MatchResult {
     }
 }
 
-#[test]
-fn a_shooting_ranges_and_a_missions_end_settle_nothing_and_other_kinds_are_paid() {
-    for kind in [MatchKind::ShootingRange, MatchKind::Mission] {
-        assert!(match_result(ended(kind)).is_none(), "{kind:?}");
+/// The player at a place: the server's when `driven`, else the game of `account_id`.
+fn place(place: u8, account_id: u32, driven: bool) -> PlayerResult {
+    PlayerResult {
+        place,
+        session_id: if driven { 0 } else { account_id },
+        account_id,
+        name: format!("Place{place}"),
+        team: 0,
+        driven,
+        entered: true,
+        present_at_end: true,
+        left: false,
+        time_in_match_ms: 60_000,
+        statistics: None,
+        pay_statistics: None,
+        score: 40,
+        kills: 4,
+        deaths: 0,
+        longest_killstreak: 4,
+        kit_changes: 0,
+        round_starts: 0,
+        supplies: None,
+        weapons: Vec::new(),
+        held: None,
+        climb: None,
+        against_humans: None,
     }
-    for kind in [MatchKind::Normal, MatchKind::PrivateRoom, MatchKind::WithBots(BotsFrom::Play)] {
+}
+
+#[test]
+fn a_shooting_ranges_end_settles_nothing_and_other_kinds_are_settled() {
+    assert!(match_result(ended(MatchKind::ShootingRange)).is_none());
+    let kinds = [MatchKind::Normal, MatchKind::PrivateRoom, MatchKind::WithBots(BotsFrom::Play), MatchKind::Mission];
+    for kind in kinds {
         let paid = match_result(ended(kind)).map(|result| result.paid_as);
         assert_eq!(paid, kind.paid_as(), "{kind:?}");
         assert!(paid.is_some());
     }
-    // The settler takes such an end without settling it (the lobby is told it is finished; its notices are the
+    // The settler takes a range's end without settling it (the lobby is told it is finished; its notices are the
     // lobby crate's own, not readable here).
     let mut settler = Settler::new(
         Arc::new(SessionStore::new()),
@@ -51,5 +80,35 @@ fn a_shooting_ranges_and_a_missions_end_settle_nothing_and_other_kinds_are_paid(
         Inbox::new(),
     );
     settler.match_ended(ended(MatchKind::ShootingRange));
-    settler.match_ended(ended(MatchKind::Mission));
+}
+
+/// A mission's people are no rows of its screen; the bots of a match against bots are.
+#[test]
+fn a_missions_people_are_no_players_of_its_result() {
+    let places = |kind| MatchResult { players: vec![place(0, 10, false), place(1, 0, true)], ..ended(kind) };
+    let rows = |kind| match_result(places(kind)).expect("settled").players.len();
+    assert_eq!(rows(MatchKind::Mission), 1);
+    assert_eq!(rows(MatchKind::WithBots(BotsFrom::Play)), 2);
+}
+
+#[test]
+fn a_missions_won_end_gives_its_players_a_screen_with_nothing_paid() {
+    let accounts = Arc::new(GameAccounts::new());
+    accounts.get_or_create(10, "Alice");
+    let results = Arc::new(Results::new());
+    let mut settler = Settler::new(Arc::new(SessionStore::new()), accounts, results.clone(), Inbox::new());
+    let won = MatchResult {
+        end: MatchEnd::ModeRule,
+        winner: Some(0),
+        trusted_by: 1,
+        players: vec![place(0, 10, false), place(1, 0, true)],
+        ..ended(MatchKind::Mission)
+    };
+    settler.match_ended(won);
+
+    let report = results.find(0x1234).expect("a report");
+    assert_eq!(report.paid_as, PaidAs::Mission);
+    let [alice] = report.players.as_slice() else { panic!("one row: {}", report.players.len()) };
+    assert_eq!((alice.account_id, alice.reward.won, alice.reward.money, alice.reward.experience), (10, true, 0, 0));
+    assert!(report.screen_for(10).expect("a screen").is_ok());
 }

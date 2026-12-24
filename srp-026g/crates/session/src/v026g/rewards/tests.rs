@@ -3187,16 +3187,19 @@ fn a_private_rooms_match_takes_no_drop_card() {
     );
 }
 
-/// A report is kept with the two marks `private` and `vs_bots`, and read back
-/// as it was paid. One kept before rooms with a PIN paid nothing has no
-/// `private`: it is read as a match that paid. One kept before matches against
-/// bots were marked has no `vs_bots`: it is read as PvP.
+/// A report is kept with the marks `private`, `vs_bots` and `mission`, and read
+/// back as it was paid. One kept before missions has no `mission`: it is read as
+/// it was. A server from before missions reads a mission's as one that paid
+/// nothing. One kept before rooms with a PIN paid nothing has no `private`: it is
+/// read as a match that paid. One kept before matches against bots were marked
+/// has no `vs_bots`: it is read as PvP.
 #[test]
 fn a_report_kept_without_the_private_mark_is_not_private() {
     for (paid_as, marks) in [
-        (PaidAs::Normal, (false, false)),
-        (PaidAs::PrivateRoom, (true, false)),
-        (PaidAs::WithBots, (false, true)),
+        (PaidAs::Normal, (false, false, false)),
+        (PaidAs::PrivateRoom, (true, false, false)),
+        (PaidAs::WithBots, (false, true, false)),
+        (PaidAs::Mission, (true, false, true)),
     ] {
         let players = alice_and_bob();
         let store = accounts(&players);
@@ -3206,10 +3209,20 @@ fn a_report_kept_without_the_private_mark_is_not_private() {
             .settle(&outcome, &store, &terms(), &mut Rng::new(3))
             .unwrap();
         let mut body = serde_json::to_value(&*report).unwrap();
-        let kept_marks = (body["private"].as_bool(), body["vs_bots"].as_bool());
-        assert_eq!(kept_marks, (Some(marks.0), Some(marks.1)));
+        let kept_marks = (body["private"].as_bool(), body["vs_bots"].as_bool(), body["mission"].as_bool());
+        assert_eq!(kept_marks, (Some(marks.0), Some(marks.1), Some(marks.2)));
         let kept = kept_reports(&[(report_key(MATCH), body.to_string())]);
         assert_eq!(kept[0].paid_as, paid_as);
+        // The bytes as the server before missions wrote them, and reads them.
+        body.as_object_mut().unwrap().remove("mission").unwrap();
+        let [old] = &kept_reports(&[(report_key(MATCH), body.to_string())])[..] else {
+            panic!("one report kept");
+        };
+        let before = match paid_as {
+            PaidAs::Mission => PaidAs::PrivateRoom,
+            PaidAs::Normal | PaidAs::PrivateRoom | PaidAs::WithBots => paid_as,
+        };
+        assert_eq!(old.paid_as, before);
         body.as_object_mut().unwrap().remove("private").unwrap();
         body.as_object_mut().unwrap().remove("vs_bots").unwrap();
         let [kept] = &kept_reports(&[(report_key(MATCH), body.to_string())])[..] else {
@@ -4590,6 +4603,38 @@ fn a_settled_match_is_kept_for_the_history_without_its_bots() {
         );
     }
     assert!(alice.experience.is_some_and(|experience| experience > 0));
+}
+
+/// A mission's end as a match against the server's bots would pay it, won and
+/// played to its end: the screen's rows, nothing paid, nothing counted, no drop
+/// card, no history row.
+#[test]
+fn a_missions_end_is_shown_and_pays_and_counts_nothing() {
+    let players = alice_and_bob();
+    let store = accounts(&players);
+    let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
+    let cards = store.get(10).unwrap().locked().add_item(card, 3);
+    let before = [account(&store, 10), account(&store, 11)];
+    let results = Results::new();
+    let outcome = MatchResult { paid_as: PaidAs::Mission, ..result(players) };
+    let report = results.settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+
+    for (kept, before) in report.players.iter().zip(&before) {
+        let reward = &kept.reward;
+        assert_eq!(
+            (reward.standing, reward.experience, reward.money, reward.reputation, reward.quest_money),
+            (Standing::Finished, 0, 0, 0, 0)
+        );
+        assert_eq!((reward.daily_bonus, reward.forfeited, reward.drop.is_some()), (false, false, false));
+        let after = account(&store, kept.account_id);
+        assert_eq!((after.exp_total, after.balance, after.extras.bonus), (before.exp_total, before.balance, before.extras.bonus));
+    }
+    assert!(report.screen_for(10).expect("a screen").is_ok());
+    assert!(history_of(&results).is_empty());
+    assert_eq!(
+        use_card_of(&results, &store, MATCH, 10, cards, &mut Rng::new(5)),
+        Err(DropCardRefusal::Mission)
+    );
 }
 
 #[test]
