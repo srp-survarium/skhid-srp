@@ -30,6 +30,8 @@ SLOTS, GRENADE_SLOT, WEIGHT, WEIGHT_DIRTY, ITEM_OF, ENTRY, COUNT, STACKS = 0x10C
 # a gun's
 KEPT_STATES, MACHINE, DOES, AMMO_SLOTS, KINDS, FIRES, ROUNDS, AT_HAND, CHAMBER, LOADS_ITSELF = \
     0x2F0, 0x320, 0x330, 0x5AC, 0x5B0, 0x5E0, 0x5E4, 0x5EC, 0x5F0, 0x5F4
+#: of what shoots, how many of its burst are left
+QUEUED = 0x13C
 #: when another kind of ammunition was asked for
 CHOSEN_AT = 0x5A8
 CALLBACK = 0x338
@@ -228,7 +230,7 @@ class Whole(Hands):
                 # not at hand it does not shoot, and loads only when empty
                 program.write(self.player + ACTIONS, KEYS["fire"])
                 if self.has_ammunition and rng.random() < 0.5:
-                    program.write(self.weapon + ROUNDS, self.capacity | self.capacity - 1 << 8 | self.queues << 24)
+                    program.write(self.weapon + ROUNDS, self.capacity | self.left()[-1] << 8 | self.queues << 24)
         elif what < 0.86:
             program.write(self.controller + 0x204, rng.choice((0, 1)))
         elif what < 0.89:
@@ -270,6 +272,7 @@ class Whole(Hands):
             for item in self.items:
                 self.program.write(item + COUNT, 40)
             self.program.write(self.weapon + CHAMBER + 4, 0)                # it does not load itself
+            self.program.write(self.states[FIRE] + QUEUED, 0)               # and the burst is shot
             self.hears(CLIP_OVER, 0, self.weapon)
 
     def is_kept(self):
