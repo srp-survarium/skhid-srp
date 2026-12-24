@@ -27,6 +27,11 @@ impl Floors for Map {
     fn nearest_with_a_way(&self, place: Position) -> Position {
         nearest(&self.floors[..self.with_a_way], place)
     }
+
+    fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool {
+        let floors = self.floors[..self.with_a_way].iter();
+        floors.map(|&[x, y, z]| Position { x, y, z }).any(holds)
+    }
 }
 
 fn nearest(floors: &[[f64; 3]], place: Position) -> Position {

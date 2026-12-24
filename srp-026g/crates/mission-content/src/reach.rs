@@ -10,7 +10,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use mission::map::{Area, Ground, Position};
+use mission::map::Position;
 use mission::{Head, Name};
 
 use crate::files::{File, FileFault, Sources};
@@ -25,6 +25,8 @@ pub trait Floors {
     fn nearest(&self, place: Position) -> Position;
     /// The nearest that a way leads to from where the players begin.
     fn nearest_with_a_way(&self, place: Position) -> Position;
+    /// Whether any floor that a way leads to is one that `holds`.
+    fn is_any_with_a_way(&self, holds: &dyn Fn(Position) -> bool) -> bool;
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -98,64 +100,12 @@ fn empty_areas<'a>(
         .collect();
     lines(sources, "areas", "area").filter_map(move |(file, line)| {
         let area = area(line).unwrap_or_else(|_| panic!("a checked area has its ground"));
-        let at = |point: &Name| places[point];
-        let inside = places_inside(&area, at, places.values());
-        let mut inside = inside.into_iter();
-        let is_reached = inside.any(|place| area.holds(floors.nearest_with_a_way(place), at));
+        let is_inside = |floor| area.holds(floor, |point| places[point]);
         let name = line.one("id");
-        (!is_reached).then(|| file.fault(line.node.line, Unreached::EmptyArea(name)))
+        let is_empty = !floors.is_any_with_a_way(&is_inside);
+        is_empty.then(|| file.fault(line.node.line, Unreached::EmptyArea(name)))
     })
 }
-
-/// Places spread over the area from which to look for a floor: at each, at the heights of the map's points, which
-/// are where its floors are.
-fn places_inside<'a>(
-    area: &Area,
-    point: impl Fn(&Name) -> Position,
-    points: impl Iterator<Item = &'a Position>,
-) -> Vec<Position> {
-    let [west, south, east, north] = match &area.ground {
-        Ground::Circle { at, r } => {
-            let center = point(at);
-            [
-                center.x - r.0,
-                center.z - r.0,
-                center.x + r.0,
-                center.z + r.0,
-            ]
-        }
-        Ground::Polygon(corners) => corners.iter().fold(
-            [f64::MAX, f64::MAX, f64::MIN, f64::MIN],
-            |[west, south, east, north], &[x, z]| {
-                [west.min(x), south.min(z), east.max(x), north.max(z)]
-            },
-        ),
-    };
-    let bounds = [area.low, area.high].into_iter().flatten();
-    let heights = points.map(|point| point.y).chain(bounds);
-    let mut heights: Vec<f64> = heights
-        .map(|y| y.max(area.low.unwrap_or(y)).min(area.high.unwrap_or(y)))
-        .collect();
-    heights.sort_by(f64::total_cmp);
-    heights.dedup_by(|one, next| (*one - *next).abs() < APART);
-    let along = |from: f64, to: f64| {
-        let steps = ((to - from) / APART).ceil().clamp(1.0, MOST_STEPS);
-        (0..=steps as u32).map(move |step| from + (to - from) * f64::from(step) / steps)
-    };
-    let mut places = Vec::new();
-    for x in along(west, east) {
-        for z in along(south, north) {
-            places.extend(heights.iter().map(|&y| Position { x, y, z }));
-        }
-    }
-    places.retain(|place| area.holds(*place, &point));
-    places
-}
-
-/// How far apart the places are from which an area is looked at, in metres, and into how many steps one of its
-/// sides is cut at the most.
-const APART: f64 = 1.0;
-const MOST_STEPS: f64 = 40.0;
 
 /// Every line that gives a point, with its file.
 fn points(sources: &Sources) -> impl Iterator<Item = (&File, Given<'_>)> {
