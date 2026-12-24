@@ -224,7 +224,7 @@ package survarium.mission
             return isNaN(place) ? null : MissionPin.on(place);
          }
          var point:Array = field.split(",").map(centimetres);
-         return point.length != 3 || point.some(isNotNumber) ? null : MissionPin.at(point[0] / 100,point[2] / 100);
+         return point.length != 3 || point.some(isNotNumber) ? null : MissionPin.at(point[0] / 100,point[1] / 100,point[2] / 100);
       }
 
       private static function centimetres(value:String, index:int, all:Array) : Number
