@@ -14,7 +14,7 @@ use mission_rule::{Command, Life, Place, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
-use survarium::v026g::match_msgs::ServerMessage;
+use survarium::v026g::match_msgs::{ServerMessage, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
@@ -328,6 +328,27 @@ fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
     let (mut bench, lost) = with_a_lost_man(false);
     run_with_lives(&mut bench, 1, 5_000);
     assert!(bench.clients[0].entered().contains(&lost));
+    bench.assert_no_faults();
+}
+
+/// His entry comes to the only game and his life does not: nobody comes in there. The match's world shows it, and he is given
+/// a new life and a new entry.
+#[test]
+fn a_man_who_was_let_in_without_his_life_comes_again() {
+    let mut bench = patrol_bench(with_a_patrol(2), walking_map_of(missions_map()));
+    let second = 3;
+    let is_in = |bench: &Bench| bench.clients[0].sim.rule_at(bench.clock()).mask >> second & 1 == 1;
+    let_the_first_go_on(&mut bench);
+    show(&mut bench, 0, None);
+    bench.clients[0].lose = Some(Box::new(move |datagram| {
+        datagram.windows(3).any(|bytes| bytes[0] == id::PROFILE_INPUT_RELAY && bytes[2] == second)
+    }));
+    let was_told = |bench: &Bench| bench.clients[0].entered().contains(&second);
+    assert!(bench.until(10_000, was_told));
+    bench.run(500);
+    assert!(!is_in(&bench));
+    bench.clients[0].lose = None;
+    assert!(bench.until(10_000, is_in));
     bench.assert_no_faults();
 }
 
