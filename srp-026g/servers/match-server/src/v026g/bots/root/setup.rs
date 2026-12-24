@@ -21,7 +21,7 @@ use super::super::layers::MapLayers;
 use super::super::objective::Mode;
 use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
-use super::super::side::{BadSide, Scope, Side};
+use super::super::side::{BadSide, Relations, Scope, Side};
 use super::super::side_states::SideStates;
 use super::super::trace::Trace;
 #[cfg(test)]
@@ -305,6 +305,12 @@ impl Bots {
         if let Some(hunt) = view::HuntMap::of_map(map) {
             self.tracker.set_hunt(hunt);
         }
+    }
+
+    /// How the sides stand to each other from now on. What a side knows of one that was its foe stays with it.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for whoever sets up a match of parties, and the server has none"))]
+    pub(crate) fn set_relations(&mut self, relations: Relations) {
+        self.tracker.set_relations(relations);
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.

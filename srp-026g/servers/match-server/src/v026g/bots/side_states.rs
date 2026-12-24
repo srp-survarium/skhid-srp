@@ -13,7 +13,7 @@ use super::features::SideFeatures;
 use super::know::TeamKnowledge;
 use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
-use super::side::{Crew, MatchShape, Scope, Side, TEAMS};
+use super::side::{Crew, MatchShape, Relations, Scope, Side, TEAMS};
 use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
@@ -205,9 +205,10 @@ impl SideStates {
         (0..self.sides.len()).map(SideSlot)
     }
 
-    /// The slots of `side`'s enemies, in slot order: two teams, the other team's; else those of every other side with a bot.
-    pub(super) fn enemies(&self, side: Side) -> Vec<SideSlot> {
-        self.slots().filter(|&slot| self.state(slot).side() != side).collect()
+    /// The slots of `side`'s enemies as the sides stand to each other, in slot order: two teams, the other team's; else those of its foes
+    /// that have a bot.
+    pub(super) fn enemies(&self, side: Side, relations: &Relations) -> Vec<SideSlot> {
+        self.slots().filter(|&slot| relations.foes(side, self.state(slot).side())).collect()
     }
 
     pub(super) fn state(&self, slot: SideSlot) -> &SideState {
@@ -415,7 +416,9 @@ mod tests {
     #[test]
     fn a_sides_enemies_are_every_other_sides_state() {
         let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
-        let enemies = |states: &SideStates, side| states.enemies(side).into_iter().map(|slot| states.state(slot).side()).collect::<Vec<_>>();
+        let enemies = |states: &SideStates, side| -> Vec<Side> {
+            states.enemies(side, &Relations::default()).into_iter().map(|slot| states.state(slot).side()).collect()
+        };
         assert_eq!(enemies(&teams, Side::FIRST), [Side::SECOND]);
         assert_eq!(enemies(&teams, Side::SECOND), [Side::FIRST]);
         let places = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)];

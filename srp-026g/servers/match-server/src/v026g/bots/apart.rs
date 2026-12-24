@@ -37,7 +37,7 @@ impl Away {
 pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away {
     let mut nearest: Option<(f32, &PlaceView)> = None;
     let mut at = (0.0f32, 0.0f32);
-    for mate in view.bodies_of(me.side) {
+    for mate in view.spared_by(me.side) {
         if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
             continue;
         }
@@ -266,7 +266,7 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
     let cone = params.cone_deg.to_radians().cos();
     let mut give = Give::None;
     let carries = |body: &PlaceView| view.objective().carries(body);
-    for mate in view.bodies_of(me.side) {
+    for mate in view.spared_by(me.side) {
         if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
             continue;
         }

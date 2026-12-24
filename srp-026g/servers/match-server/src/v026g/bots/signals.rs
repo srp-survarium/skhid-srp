@@ -55,7 +55,7 @@ impl MatchSignals {
         let side = scope.side();
         let alive = |p: &&PlaceView| p.alive || back(p);
         let ours = view.places.iter().filter(|p| p.present && p.scope() == scope);
-        let theirs = || view.places.iter().filter(|p| p.present && p.side != side);
+        let theirs = || view.places.iter().filter(|p| p.present && view.is_foe(side, p));
         let alive_theirs = theirs().filter(alive).count();
         Self {
             mode: Some(view.mode),

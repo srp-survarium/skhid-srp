@@ -8,7 +8,7 @@ use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundC
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
-use super::super::side::{Scope, Side, Team};
+use super::super::side::{Relations, Scope, Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -436,6 +436,8 @@ pub(crate) struct MatchView {
     pub(crate) total_s: f32,
     /// What the score display shows.
     pub(crate) standing: Standing,
+    /// Who fights whom.
+    pub(crate) relations: Relations,
     pub(crate) places: Vec<PlaceView>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
@@ -526,27 +528,32 @@ impl MatchView {
         self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
-    /// The living bodies of `side`: whom its bots' shots and grenades must miss, and who stands in their way. Not whom a play counts on:
-    /// [`Self::mates_of`].
-    pub(crate) fn bodies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+    /// Whether `him` is a foe of `side`: whom its bots sense as an enemy, aim at, and lay a trap for.
+    pub(crate) fn is_foe(&self, side: Side, him: &PlaceView) -> bool {
+        self.relations.foes(side, him.side)
+    }
+
+    /// The living who are no foes of `side`, its own and whoever leaves it alone: whom its bots' shots, grenades and traps must miss,
+    /// and who stands in their way. Not whom a play counts on: [`Self::mates_of`].
+    pub(crate) fn spared_by(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.side == side)
+            .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
     }
 
     /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must
-    /// miss: [`Self::bodies_of`].
+    /// miss: [`Self::spared_by`].
     pub(crate) fn mates_of(&self, scope: Scope) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && p.scope() == scope)
     }
 
-    /// The living enemies of `side`.
+    /// The living foes of `side`.
     pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.side != side)
+            .filter(move |p| p.present && p.alive && self.is_foe(side, p))
     }
 
     pub(crate) fn container_of(&self, team: Team) -> Option<&ContainerView> {

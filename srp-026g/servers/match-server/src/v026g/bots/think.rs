@@ -363,7 +363,7 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
             view::SoundKind::Switch => know::VulnerableKind::Switch,
             _ => continue,
         };
-        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && p.side != me.side) else {
+        let Some(enemy) = view.place(sound.from).filter(|p| p.alive && view.is_foe(me.side, p)) else {
             continue;
         };
         if view.deaths.iter().any(|d| d.place == sound.from && sound.time <= d.time) {

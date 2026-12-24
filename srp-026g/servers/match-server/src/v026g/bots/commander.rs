@@ -177,7 +177,7 @@ impl CommanderPass<'_> {
             };
             if dead.scope() == self.bots.scope() {
                 losses.push((death.at, death.time));
-            } else if dead.side != self.side {
+            } else if self.view.is_foe(self.side, dead) {
                 kills.push((death.at, death.time));
             }
         }

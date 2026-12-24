@@ -1,5 +1,6 @@
 use super::*;
 use super::objective::{LoneMode, Mode, TeamMode};
+use super::side::Relations;
 use super::standin_catch::{self, CatchRule};
 use super::standin_ffa::Goal;
 use super::standin_race::{self, RaceRule};
@@ -170,9 +171,10 @@ pub(crate) fn lone_soak(play: LonePlay, size: RoomSize, limit_s: u32, seed: u64,
     play_soak(Soak { bots, game, name: format!("{mode:?}{}-s{seed}", seats.len()), win: 0, limit_s })
 }
 
-/// `limit_s` of Team Deathmatch between `parties`, a party a place, on the soak's field: how it went, and its bots and bodies then. The
-/// field has a corner for each party of three, and whoever falls comes back there.
-pub(crate) fn party_soak(parties: &[u8], limit_s: u32, seed: u64) -> (Outcome, Bots, Game) {
+/// `limit_s` of Team Deathmatch between `parties`, a party a place, that stand to each other by `relations`, on the soak's field: how it
+/// went, and its bots and bodies then. The field has a corner for each party of three, and party 5 stands in the gap of the wall, where
+/// the others meet. Whoever falls comes back where he began.
+pub(crate) fn party_soak(parties: &[u8], relations: Relations, limit_s: u32, seed: u64) -> (Outcome, Bots, Game) {
     let world = super::tactics::tests::field_with_solids(&[], |map| {
         let point = |team: i32, x: f32, z: f32| mapdata::project::Spawn {
             position: Vec3::new(x, 0.0, z),
@@ -182,7 +184,7 @@ pub(crate) fn party_soak(parties: &[u8], limit_s: u32, seed: u64) -> (Outcome, B
             point_id: 0,
             layer: "default".into(),
         };
-        let corners = [(0, 5.0, 5.0), (1, 75.0, 5.0), (4, 34.0, 33.0)];
+        let corners = [(0, 5.0, 5.0), (1, 75.0, 5.0), (4, 34.0, 33.0), (5, 40.0, 28.0)];
         map.spawns = corners.iter().flat_map(|&(team, x, z)| (0..5).map(move |n| point(team, x, z + n as f32))).collect();
     });
     let sides: Vec<Side> = parties.iter().map(|&party| Side::party(party)).collect();
@@ -191,6 +193,7 @@ pub(crate) fn party_soak(parties: &[u8], limit_s: u32, seed: u64) -> (Outcome, B
     let (driven, identities) = (vec![true; sides.len()], vec![None; sides.len()]);
     let mode = Mode::Teams(TeamMode::TeamDeathmatch);
     let mut bots = Bots::new_with(0x3155 + seed as u32, mode, 0, &sides, &driven, &identities, tunings, Trace::none(0));
+    bots.set_relations(relations);
     bots.map_ready(world.clone());
     let game = Game::seated(world, &seats, seed, None, None, None);
     play_soak(Soak { bots, game, name: format!("parties{}-s{seed}", sides.len()), win: 0, limit_s })

@@ -50,7 +50,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Scope, Side, Team};
+use super::side::{Relations, Scope, Side, Team};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -303,6 +303,8 @@ pub(super) struct Tracker {
     notes: Vec<String>,
     container_counts: Vec<usize>,
     standing: Standing,
+    /// Who fights whom, as the match last said.
+    relations: Relations,
     battery_clock: Option<BatteryClock>,
     research: Option<UnitsShown>,
     hunt: Option<HuntShown>,
@@ -403,6 +405,7 @@ impl Tracker {
             batteries_time: 0,
             notes: Vec::new(),
             standing: Standing::start(&rules, sides.len()),
+            relations: Relations::default(),
             battery_clock: None,
             research: None,
             hunt: None,
@@ -1358,7 +1361,7 @@ impl Tracker {
         self.places
             .iter()
             .enumerate()
-            .filter(|(_, state)| state.alive && state.side != side)
+            .filter(|(_, state)| state.alive && self.relations.foes(side, state.side))
             .filter_map(|(place, state)| {
                 let (end, _) = self.protection.get(place).copied().unwrap_or((None, 0));
                 let spawned = (state.spawned != u32::MAX && state.spawned != 0).then_some(state.spawned);
@@ -1383,6 +1386,11 @@ impl Tracker {
     /// Artifact Hunt: the map's numbers. Before the first world.
     pub(super) fn set_hunt(&mut self, map: HuntMap) {
         self.hunt = Some(HuntShown::before(map));
+    }
+
+    /// How the sides stand to each other from now on.
+    pub(super) fn set_relations(&mut self, relations: Relations) {
+        self.relations = relations;
     }
 
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
@@ -1568,6 +1576,7 @@ impl Tracker {
             time_left_s: own_time_left_ms.map_or(clock.time_left_s, |ms| ms as f32 / 1000.0),
             total_s: clock.total_s,
             standing: self.standing.clone(),
+            relations: self.relations.clone(),
             places,
             batteries,
             marks: self.marks.clone(),

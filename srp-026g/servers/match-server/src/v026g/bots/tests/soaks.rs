@@ -1,4 +1,5 @@
 use super::objective::LoneMode;
+use super::side::Relations;
 use super::standin_ffa::Goal;
 use super::standin_race::RaceRule;
 use super::*;
@@ -480,7 +481,7 @@ pub(crate) fn lone_players_race_to_the_kills_that_win() {
 /// team's: no push and no strike, no cheat, nobody's battery.
 #[test]
 pub(crate) fn parties_fight_each_other_beside_their_mates() {
-    let (_, bots, game) = party_soak(&[0, 1, 1, 1, 1, 1, 4, 4, 4, 4], 240, 5);
+    let (_, bots, game) = party_soak(&[0, 1, 1, 1, 1, 1, 4, 4, 4, 4], Relations::default(), 240, 5);
     for party in [1, 4].map(Side::party) {
         let kills: u32 = game.bodies.iter().zip(&game.stats).filter(|(body, _)| body.side == party).map(|(_, stats)| stats.0).sum();
         assert!(kills > 0, "{party}: {:?}", game.stats);
@@ -493,6 +494,20 @@ pub(crate) fn parties_fight_each_other_beside_their_mates() {
         assert_eq!((&orders.push, &orders.tdm_strike), (&Push::Idle, &TdmStrike::Idle), "{side}");
         assert!(state.cheats.is_none() && state.knowledge.stolen.thefts_match == 0, "{side}");
     }
+}
+
+/// A man whom both sides leave alone lives through their fight in its midst, and fires at nobody; as everybody's foe he falls.
+#[test]
+pub(crate) fn a_man_at_peace_with_both_sides_lives_through_their_fight() {
+    let parties = [0, 0, 0, 1, 1, 1, 5];
+    let fight = |relations: Relations| {
+        let (_, _, game) = party_soak(&parties, relations, 180, 7);
+        let falls: u32 = game.stats[..6].iter().map(|stats| stats.1).sum();
+        assert!(falls > 3, "the two sides fight: {:?}", game.stats);
+        (game.stats[6].0, game.stats[6].1)
+    };
+    assert_eq!(fight(Relations::at_peace_for_test(&[[0, 5], [1, 5]])), (0, 0));
+    assert!(fight(Relations::default()).1 > 0);
 }
 
 /// The seats of a game's bodies.

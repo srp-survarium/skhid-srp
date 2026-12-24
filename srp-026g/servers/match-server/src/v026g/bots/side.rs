@@ -79,7 +79,7 @@ pub(crate) enum Has {
     Base,
 }
 
-/// Whom a place plays for. The allies of a place are the places of an equal side, its enemies all the others.
+/// Whom a place plays for. The mates of a place are the places of an equal side; who its foes are, the match says ([`Relations`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
     Team(Team),
@@ -143,6 +143,28 @@ impl Side {
             Self::Party(Party(byte)) => byte,
             Self::Lone(place) => srp_validate::own_side(place),
         }
+    }
+}
+
+/// How the sides of a match stand to each other. Teams and players alone are all foes; so are parties, but for those that the match
+/// has leave each other alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Relations {
+    /// Each two parties that leave each other alone.
+    at_peace: Vec<[Party; 2]>,
+}
+
+impl Relations {
+    /// Whether `one`'s men fight `other`'s. The same both ways round.
+    pub(crate) fn foes(&self, one: Side, other: Side) -> bool {
+        one != other && !self.at_peace(one, other)
+    }
+
+    fn at_peace(&self, one: Side, other: Side) -> bool {
+        let (Side::Party(one), Side::Party(other)) = (one, other) else {
+            return false;
+        };
+        self.at_peace.iter().any(|&pair| pair == [one, other] || pair == [other, one])
     }
 }
 
@@ -272,6 +294,15 @@ impl Crew {
     pub(crate) const SECOND: Self = Self(1);
 }
 
+/// A match whose parties of the numbers in each pair leave each other alone.
+#[cfg(test)]
+impl Relations {
+    pub(crate) fn at_peace_for_test(pairs: &[[u8; 2]]) -> Self {
+        let party = |number| Party::of(number).expect("a number the game has for a side");
+        Self { at_peace: pairs.iter().map(|pair| pair.map(party)).collect() }
+    }
+}
+
 /// The scopes the tests name: the two teams'.
 #[cfg(test)]
 impl Scope {
@@ -354,6 +385,27 @@ mod tests {
         assert_eq!(Side::Lone(1).team(), None);
         assert_ne!(Side::Lone(1), Side::Lone(3));
         assert_ne!(Side::Lone(1), Side::SECOND);
+    }
+
+    /// Every other side is a foe, but for the parties at peace, and that holds both ways round.
+    #[test]
+    fn every_other_side_is_a_foe_but_for_the_parties_at_peace() {
+        let [players, bandits, army, captive] = [0, 1, 4, 5].map(Side::party);
+        let relations = Relations::at_peace_for_test(&[[1, 5], [5, 0]]);
+        for (one, other, foes) in [
+            (bandits, players, true),
+            (bandits, army, true),
+            (bandits, captive, false),
+            (players, captive, false),
+            (army, captive, true),
+            (bandits, bandits, false),
+            (Side::FIRST, Side::SECOND, true),
+            (Side::Lone(1), Side::Lone(5), true),
+            (Side::Lone(1), Side::Lone(1), false),
+        ] {
+            assert_eq!([relations.foes(one, other), relations.foes(other, one)], [foes; 2], "{one}, {other}");
+        }
+        assert!(Relations::default().foes(bandits, captive));
     }
 
     /// A rung has all below it: a team has mates and a base, a party mates alone, a lone player neither.

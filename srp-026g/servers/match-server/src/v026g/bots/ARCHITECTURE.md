@@ -242,12 +242,17 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   by which two teams' bots differ from the others' hang on the shape.
 - **Whose knowledge: the scope** (`Scope`, `side.rs`). What one bot of a scope senses all its bots know, and one commander gives them
   their plays: one `SideState` a scope. In every mode a scope is a whole side. Who is a foe goes by the side, never by the scope. So
-  there are two questions about friends, and each has its own name:
+  there are three questions about the others, and each has its own name:
   - who shares what he knows: `Bot::scope` and `PlaceView::scope`, `MatchView::mates_of(scope)`, and for the bots `ScopeBots` (all that a
     commander's pass reaches) and `Bots::bots_of`. A play that counts on a mate, a mate's place on the HUD, what the bots sensed together;
-  - whose body it is: `MatchView::bodies_of(side)`. Whom a shot, a grenade or a trap must miss, who stands in the way.
+  - who is a foe: `MatchView::is_foe` and `enemies_of`. Whom the bots of a side sense as an enemy, aim at and trap. How two sides stand to each
+    other is the match's to say (`Relations`, `side.rs`): teams and players alone are all foes, and so are parties, but for those that
+    the match has leave each other alone;
+  - who is none: `MatchView::spared_by(side)`, the side's own and whoever leaves it alone. Whom a shot, a grenade or a trap must miss, who
+    stands in the way.
 
-  What bots know is never gathered by `bot.side == side`.
+  What bots know is never gathered by `bot.side == side`, and `a.side != b.side` says only that two bodies block each other, as they do in the
+  game, foes or not.
 - **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Else a slot for each side with a
   bot, in the order of their first bots' places (every player alone: a slot a bot), and none for a side of people alone: nobody there
   asks it.

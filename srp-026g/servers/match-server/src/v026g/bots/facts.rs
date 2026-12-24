@@ -140,7 +140,8 @@ impl Bots {
             let team = self.sides.slot(a.scope());
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
-            let killers: Vec<Place> = hands.places().iter().copied().filter(|&k| after.place(k).is_some_and(|p| p.side != side)).collect();
+            let foe = |killer: &Place| after.place(*killer).is_some_and(|p| after.is_foe(side, p));
+            let killers: Vec<Place> = hands.places().iter().copied().filter(foe).collect();
             let killer = match killers[..] {
                 [killer] => Some(killer),
                 _ => None,
@@ -183,7 +184,7 @@ impl Bots {
             // Threat spots (K1): the killer the team sensed lately, if the
             // kill feed gave one enemy, is where this death adds to a spot;
             // a dead shooter's spots keep half.
-            for other in self.sides.enemies(side) {
+            for other in self.sides.enemies(side, &after.relations) {
                 self.sides.state_mut(other).features.threat.spots.shooter_died(a.place, time);
                 // [threat.breach] The killing team's kill feed: the enemy it killed, and its killer when it names one.
                 let winners = self.sides.tuning(other);
@@ -245,7 +246,7 @@ impl Bots {
             // An enemy known to carry a battery died: his team's HUD shows
             // where it fell, ours does not. The team looks where it last
             // sensed him itself (never the thief cheat's place).
-            for other in self.sides.enemies(side) {
+            for other in self.sides.enemies(side, &after.relations) {
                 if !self.sides.tuning(other).cheats.batteries {
                     let enemies = self.sides.state(other).scope;
                     self.lost_carrier(a.place, enemies, &killers, (&before, &after), time, &mut notes);
@@ -274,7 +275,7 @@ impl Bots {
                 // Booked once for each crew whose bots killed him (the dial is a crew's): two teams, the other team's.
                 let booked = killed_by(true);
                 let mut crews = Vec::new();
-                for other in self.sides.enemies(side) {
+                for other in self.sides.enemies(side, &after.relations) {
                     let (enemy, crew) = (self.sides.state(other).side(), self.sides.state(other).crew);
                     let theirs = booked && killers.iter().any(|&(k, _)| after.place(k).is_some_and(|p| p.side == enemy));
                     if theirs && !crews.contains(&crew) {
