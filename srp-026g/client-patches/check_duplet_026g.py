@@ -20,9 +20,10 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX,
 import check_recoil_026g as recoil
 import check_second_sights_026g as sights
 import check_hide_ui_026g as hide
+import gun_user_026g as gun_user
 import patch_026g as base
 
-SWITCH, RESET, EVENT = 0x2E0CA0, 0x30ECC0, 0x30EBF0
+RESET, EVENT = 0x30ECC0, 0x30EBF0
 END, DOUBLE_END = 0x30EA50, 0x310170
 FIRED, EMIT = 0x30EC83, 0x322830
 GUN, USER = recoil.GUN, sights.PLAYER
@@ -90,6 +91,16 @@ class Run(recoil.Run):
         for register in (UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI):
             assert out[register] == initial.get(register, hide.GAME[register])
         return out[UC_X86_REG_EAX]
+
+    def presses(self, keys):
+        """An update of the gun, idle, with `keys` down: there the keys that change how it fires are read."""
+        user = gun_user.User(self.emu, GUN, USER, sights.USER)
+        user.gun_does(gun_user.IDLE, gun_user.FIRE, gun_user.RELOAD)
+        self.word(GUN, gun_user.OF_A_GUN)
+        self.word(USER + 0x330, keys)
+        self.whole(gun_user.UPDATE, {UC_X86_REG_ECX: GUN})
+        self.word(GUN, TABLE)
+        self.word(GUN + 0x330, STATE)
 
     def report(self, gun, pair):
         self.word(FX + 0x30, GUN)
@@ -174,6 +185,7 @@ class Run(recoil.Run):
         self.word(GUN + 8, USER)
         self.word(GUN + 0x26C, entry)
         self.word(ENTRY, gun)
+        self.word(AMMO + 0x25C, ENTRY)
         self.word(GUN + 0x330, STATE)
         self.word(GUN + 0x538, AMMO)
         self.word(GUN + 0x594, OWNER)
@@ -185,12 +197,10 @@ class Run(recoil.Run):
         self.emu.mem_write(GUN + 0x270, struct.pack("<f", 1.0))
         self.emu.mem_write(AMMO + 0x2A4, struct.pack("<f", 450.0 if count == 1 else 250.0))
         self.emu.mem_write(AMMO + 0x2AC, bytes([count]))
-        self.word(STATE + 0x124, 3)  # idle
-        self.word(USER + 0x330, NEXT)
         for _ in range(1 if alternate else 2):
-            self.native(SWITCH, ecx=GUN)
-        self.word(USER + 0x330, NEXT | FIRE)
-        self.native(SWITCH, ecx=GUN)  # blocked while firing
+            self.presses(NEXT)
+        self.presses(NEXT | FIRE)  # blocked while firing
+        self.visits, self.pellets = [], []
         assert self.read(GUN + 0x5E6, 1)[0] == alternate
         self.word(USER + 0x330, FIRE if held else 0)
         self.word(STATE + 0x124, 5)

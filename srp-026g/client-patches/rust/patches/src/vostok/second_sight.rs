@@ -135,17 +135,6 @@ pub fn pressed(ctx: &Context<'_>) -> Option<(Holder, GameTime)> {
     }
 }
 
-/// The weapon `sights.tick` ticks, and the tick's time.
-pub fn ticked(ctx: &Context<'_>) -> Option<(Holder, GameTime)> {
-    use raw::site::sights_tick as site;
-    // SAFETY: the site's EBP is the weapon weapon_core::tick runs for, EBX
-    // its time.
-    unsafe {
-        let weapon = site::weapon(ctx)?;
-        Some((holder_of(ctx.thread(), weapon.user()?, weapon)?, GameTime(site::time(ctx))))
-    }
-}
-
 /// The weapon `sights.deactivate` puts away (its user still set).
 pub fn deactivated(ctx: &Context<'_>) -> Option<Holder> {
     // SAFETY: the site's ECX is the weapon at weapon_core::deactivate's entry.

@@ -24,13 +24,13 @@ site's span (or the branch after it):
   forgets it;
 - apply_new_input after process_quick_slots (0x2D877C, the press: EDI the
   player, the actions before at [esp+24h], the time at [ebp+8]),
-  weapon_core::tick's join (0x2E0A45, EBP the weapon, EBX the time) and
+  a gun's tick, whole (0x2E09E0, gun_user_026g.py: who has it), and
   weapon_core::deactivate's entry (0x2E2DB0): seen through the player's
   state's end, base_player::serialize's epilogue (0x2DB47E, the game's byte
   writer 0x1F3DE0 recorded: patch 78's 32 bytes, then the record) and its
   load (0x2DBAB5, a reader over a made-up state's end);
-- what reads the aim, called whole: a shot (0x2E1D50: where it goes) and the
-  spread's tick (0x331330: the calculator after it).
+- what reads the aim, called whole: a shot (0x2E1D50: where it goes) and a
+  gun's tick (its spread's calculator after it).
 
 Checked: a press of a weapon with a second sight switches it (once: a
 press while switching, a bit held from the input before, a weapon of one
@@ -59,15 +59,15 @@ import patch_026g as base
 import check_hide_ui_026g as hide
 import check_item_hotkeys_026g as hotkeys
 import check_reload_commit_026g as reload
+import gun_user_026g as gun_user
 
 MADE, MADE_AFTER = 0x2DF0D0, 0x2DF0D5
 DESTROYED, DESTROYED_AFTER = 0x2DF570, 0x2DF578
 PRESS, PRESS_AFTER = 0x2D877C, 0x2D8782
-TICK, TICK_AFTER = 0x2E0A45, 0x2E0A4B
 DEACTIVATE, DEACTIVATE_AFTER = 0x2E2DB0, 0x2E2DB6
 SAVE, SAVE_AFTER = 0x2DB47E, 0x2DB483
 LOAD, LOAD_AFTER = 0x2DBAB5, 0x2DBABC
-SHOT, SPREAD_TICK = 0x2E1D50, 0x331330
+SHOT = 0x2E1D50
 WRITE_U8 = 0x1F3DE0                     # the byte writer: EAX the value, [esp+4] the writer; ret 14h
 CHILD, HAS = 0x0F6B10, 0x0F6C00         # a config table's child (EAX, EDI the name) and has (EAX, ESI)
 SCOPE_NEXT, BIT = 0x5A, 1 << 30
@@ -80,6 +80,7 @@ WEAPONS = DATA + 0x50000                # 2000h each
 CONFIGS = DATA + 0x80000
 PROFILE = PLAYER + 0x2000               # its kits change nothing
 NUMBERS = DATA + 0x98000                # a gun's and its shooter's, and what a call answers
+USER = DATA + 0x9A000                   # who has a gun, for its tick
 WRITER, READER, STATE = DATA + 0x90000, DATA + 0x90100, DATA + 0x91000
 PLACE, KIT, SPAWNED = 3, 1, 90_000
 SIGHTED, SECOND, PLAIN, LOOSE = (WEAPONS + 0x2000 * n for n in range(4))   # slot 7's, slot 10's, ...
@@ -204,8 +205,11 @@ class Run(hide.Run):
         return self.site(PRESS, (PRESS_AFTER,), {UC_X86_REG_EDI: PLAYER, UC_X86_REG_EBP: ebp}, frame)
 
     def tick(self, now, weapon=SIGHTED):
-        self.word(weapon + 0x5A4, now)
-        return self.site(TICK, (TICK_AFTER,), {UC_X86_REG_EBP: weapon, UC_X86_REG_EBX: now})
+        """A tick of the gun in hand."""
+        user = gun_user.User(self.emu, weapon, PLAYER, USER)
+        user.breathes()
+        user.rested()
+        self.whole(gun_user.TICK, {UC_X86_REG_ECX: weapon}, now)
 
     def deactivate(self, weapon=SIGHTED):
         return self.site(DEACTIVATE, (DEACTIVATE_AFTER,), {UC_X86_REG_ECX: weapon})
@@ -240,7 +244,7 @@ class Run(hide.Run):
             out = self.whole(SHOT, {}, weapon, NUMBERS + 0xC0, NUMBERS + 0x80)
             assert out[UC_X86_REG_EAX] == NUMBERS + 0xC0
             return struct.unpack("<3f", self.emu.mem_read(NUMBERS + 0xC0, 12)), self.read(weapon + 0x5BC)
-        self.whole(SPREAD_TICK, {UC_X86_REG_EDI: weapon + 0x3F8, UC_X86_REG_EAX: 0}, 0, 0, 0, 0, now)
+        self.tick(now, weapon)
         return bytes(self.emu.mem_read(weapon + 0x404, 0x2C))
 
 
@@ -518,12 +522,11 @@ def main():
             report(a == b, f"{read} of the slot 10 weapon (not switching), m_aimed {aimed}, aim {progress}: the "
                            "original's")
 
-    print("the switch's end (weapon_core::tick 0x2E0A45) and putting the weapon away (deactivate 0x2E2DB0)")
+    print("the switch's end (a gun's tick 0x2E09E0) and putting the weapon away (deactivate 0x2E2DB0)")
     run.press(T + 100)
-    a, b = stock.tick(105_000), run.tick(105_000)
-    report(a == b and run.save()[CARRY:] == record((2, T)),
-           "a press while switching is nothing; a tick before the end (105000) leaves it switching; "
-           "registers the original's")
+    run.tick(105_000)
+    report(run.save()[CARRY:] == record((2, T)),
+           "a press while switching is nothing; a tick before the end (105000) leaves it switching")
     run.tick(105_050)
     report(run.save()[CARRY:] == record((1, 0)), "the tick at 105050 ms (past 105020): on the second sight")
     run.press(200_000)

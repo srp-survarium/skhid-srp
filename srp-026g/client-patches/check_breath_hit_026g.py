@@ -35,11 +35,12 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
+import gun_user_026g as gun_user
 import patch_026g as base
 
 SITE, AFTER = 0x2D9CB1, 0x2D9CB7
 SET_ACTIVE, APPLY_MODIFIER, MALLOC = 0x33D390, 0x2D5AE0, 0xE4F90
-INITIALIZE_LOGIC, CALC_TICK = 0x31D450, 0x31D6E0     # EDI the calculator; ret / (dispersion, ms) ret 8
+INITIALIZE_LOGIC = 0x31D450                          # EDI the calculator; ret
 WEAPON_VTABLE, WEAPON_CORE_VTABLE, MEDKIT_VTABLE = 0xA04174, 0xA11094, 0xA1C79C
 NORMAL, HOLDING, SHORT = 0xA16F64, 0xA16FAC, 0xA16F88
 THREAD_SLOT = 0x870118
@@ -48,6 +49,7 @@ AIM_HOLD = 0x80 | 0x100000
 DATA = 0x30000000
 PLAYER, HIT, GUN, HEAP, INVENTORY, DRUG = (DATA + 0x2000 * i for i in range(6))
 CALC = GUN + 0x288
+USER = DATA + 0x20000       # the rest of who has the gun, for its tick
 STUBS = DATA + 0x30000
 THREAD, RETURN = STUBS + 0x20, STUBS + 0x40
 STACK = 0x21000000
@@ -179,7 +181,9 @@ class Run:
         return self.read(self.read(CALC + 0x10))
 
     def tick(self, ms=100):
-        assert self.call(CALC_TICK, (struct.unpack("<I", struct.pack("<f", 0.2))[0], ms), {UC_X86_REG_EDI: CALC}) == 12
+        gun_user.User(self.emu, GUN, PLAYER, USER)
+        now = self.read(GUN + 0x5A4) + ms
+        assert self.call(gun_user.TICK, (now,), {UC_X86_REG_ECX: GUN}) == 8
 
     def hit(self, writes=None):
         before = self.read(DATA, 0x40000)

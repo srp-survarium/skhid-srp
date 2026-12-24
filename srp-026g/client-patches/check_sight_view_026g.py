@@ -14,7 +14,7 @@ through patch 161's sites (the cook 0x24A920, its callback 0x24ACF0 and
 0x24B0E1), made a weapon of two sights through patch 206's (weapon_core's
 entry 0x2DF0D0), held in its player's slot 7 and switched by a press
 (apply_new_input 0x2D877C at 104520 ms: the blend from 104550, the end at
-105020) and the tick that ends it (weapon_core::tick's join 0x2E0A45). The
+105020) and the tick that ends it (a gun's own tick, whole: 0x2E09E0, gun_user_026g.py). The
 items dictionary's callback (0x2C8AA0) gives the DeltaPoint's srp_sight_views
 row (0.8, 0.5) and the gun's srp_weapon_views row (1, 0.5). Then, each site
 run in the game's own code:
@@ -54,17 +54,17 @@ if len(sys.argv) > 1:
 from unicorn import UC_HOOK_CODE
 
 import check_attachments_026g as att
+import gun_user_026g as gun_user
 import patch_026g as base
 from check_attachments_026g import STACK, STOP, RENDERER, T_INT, T_TABLE, close, translate, rotation_y, multiply
 
 MADE, MADE_END = 0x2DF0D0, 0x2DF0D5
 PRESS, PRESS_END = 0x2D877C, 0x2D8782
-TICK, TICK_END = 0x2E0A45, 0x2E0A4B
 EYE, EYE_END = 0x295AA5, 0x295AAD
 CAMERA, CAMERA_END = 0x1F3480, 0x1F3643
 VIEW_TICK, VIEW_SET, VIEW_DONE = 0x244ABD, 0x244B2D, 0x244B5B
 NEAR_UNIT = 0x9CC878
-ENDS = (MADE_END, PRESS_END, TICK_END, EYE_END, CAMERA_END, VIEW_SET, VIEW_DONE)
+ENDS = (MADE_END, PRESS_END, STOP, EYE_END, CAMERA_END, VIEW_SET, VIEW_DONE)
 BIT = 1 << 30
 HK416, EOTECH, MIKI, DPPRO = 763, 1771, 1438, 2112
 T = 104_520
@@ -220,8 +220,13 @@ class Run(att.Run):
         assert self.run(PRESS, (PRESS_END,), sp, edi=self.player, ebp=ebp) == PRESS_END
 
     def tick(self, weapon, now):
-        self.u32(weapon + 0x5A4, now)
-        assert self.run(TICK, (TICK_END,), STACK - 0x8000, ebp=weapon, ebx=now) == TICK_END
+        user = gun_user.User(self.emu, weapon, self.player, self.block(gun_user.ROOM))
+        user.breathes()
+        user.rested()
+        sp = STACK - 0x8000
+        self.u32(sp, STOP)
+        self.u32(sp + 4, now)
+        assert self.run(gun_user.TICK, (STOP,), sp, ecx=weapon) == STOP
 
     def eye(self, weapon):
         """process_hands_ik before calculate_aim_alignment: the aim record after it."""

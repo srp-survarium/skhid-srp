@@ -26,7 +26,7 @@ Exe patch 177 (`client-patches/rust/patches/src/breath_hit.rs`).
 - The victim's held item (+128h), if it is a gun (vtable 0xA04174 or weapon_core's 0xA11094), has
   its `breath_vibration_calculator` at +288h. Its machine's current state is at +10h. When that
   state is holding (vtable 0xA16FAC), the patch sets the reserve (+50h) to 0.
-- At the gun's next tick (`breath_vibration_calculator::tick` 0x31D6E0, only while aimed; Rust since
+- At the gun's next tick (0x31D6E0 in the original, only while aimed; Rust since
   patch 482, `game_core::breath`, over the machine's three states), as the original's fsm::tick, it tries holding's two transitions in order. not_holding_breath (0x31D400) ends the hold
   in normal if the key has been up for a second or the gun is lowered. Otherwise
   insufficient_breath (0x31D430) sees the reserve at 0 and goes to short breathing. Holding's

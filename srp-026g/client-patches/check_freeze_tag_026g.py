@@ -126,6 +126,7 @@ class Run(ffa.Run):
     def camera(self):
         self.word(ffa.UI_WORLD + 0x4D58, CAMERA_INPUT)
         self.word(ffa.CLIENT + 4, ffa.player(0))
+        self.word(ffa.player(0) + 0xD0, 1)     # kept by the client: another subscriber asks for the player and lets go
         # Other after_move subscribers have no presentation roster here.
         self.emu.mem_write(ffa.STALE_OPTIONS + 0x577B5, b"\0")
         sp = CAMERA_STACK + 0xFF000
@@ -565,8 +566,9 @@ def main():
     r.word(ffa.player(0) + 0x498, hit_model)
     r.word(ffa.player(0) + 0xF290, model)
     r.word(CAMERA_INPUT + 0x358, 2)
-    # Asked once after patch 196's recordings, never answered until now.
-    assert [paths for paths, _, _ in r.queries] == [*DEATH_QUERIES, [("fx/artifacts/human_frozen", 61)] * 20], r.queries
+    # Asked once after patch 196's recordings, never answered until now; the mechanisms' sounds (patch 420) are too.
+    asked = [paths for paths, _, _ in r.queries if not paths[0][0].startswith("weapons/metro/")]
+    assert asked == [*DEATH_QUERIES, [("fx/artifacts/human_frozen", 61)] * 20], r.queries
     tag = 2                              # the particles' query word (resources.rs PARTICLES_WORD)
     answer = GLOW + 0x220000
     r.word(answer + 0x38, 20)
@@ -669,12 +671,12 @@ def main():
             assert r.stopped == ffa.RETURN
             ys.append(struct.unpack("<f", r.emu.mem_read(recoil + 0x10, 4))[0])
         return ys
-    # This historical comparison is for the stock spring. Revision 80
-    # replaced its entry with the Rust recoil rule; its own check covers it.
-    spring = 0x331A50
-    patched_entry = bytes(r.emu.mem_read(spring, 8))
+    # This historical comparison is for the stock spring, gone from the build:
+    # the recoil is a rule in Rust, with its own check.
+    spring, size = 0x331A50, 0x900
+    patched_entry = bytes(r.emu.mem_read(spring, size))
     offset = base.file_offset(spring)
-    r.emu.mem_write(spring, original[offset:offset + 8])
+    r.emu.mem_write(spring, original[offset:offset + size])
     stepped, kept = kick_after(147000 - 52250), kick_after(50)
     r.emu.mem_write(spring, patched_entry)
     assert all(y == -1.0 for y in stepped[:20]), stepped[:20]

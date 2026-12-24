@@ -6,6 +6,7 @@ game's side), the bots' `bots/recoil.rs` (the same crate), `scripts/wiki/recoil.
 simulator); the check `client-patches/check_recoil_026g.py`.
 
 - **What it replaces:** the game's recoil calculator's shot (0x331C50) and tick (0x331A50), whole.
+  The tick is called by a gun's own, Rust since patch 483 (`recoil::tick`).
   The kick still moves the view and the bullet (`look_pitch` 0x2E0F60), a downward turn still
   takes the climb first (0x2E0FB0), taking the weapon in hand and a reload still reset it
   (0x332140): none of these is touched.

@@ -683,37 +683,15 @@ pub fn reload_shotgun(ctx: &mut Context<'_>) {
     // SAFETY: the declared site's EDI.
     unsafe { reload_at(ctx, raw::site::medical_reload_shotgun::state(ctx)) }
 }
-/// Modifier 49 `aim_time`, which the sight's raising and lowering take.
-const AIM_TIME: u32 = 49;
-
-/// Sharp Eye at weapon_core::instant_aim_start / _end, after apply_modifier
-/// of aim_time (49): XMM0 the sight's time, +5F8h x max(0, 1 + S49).
+/// Sharp Eye: how long a gun takes to the eye or down, `time` with the kit's kind 49 and `factor` what that makes of 1.
 ///
 /// # Safety
-/// `weapon` is the site's weapon (EDI), live for the call.
-unsafe fn aim_at(ctx: &mut Context<'_>, weapon: Option<raw::Weapon>) {
-    // SAFETY: the weapon's user, whose kit the native just read ([EDI+8]).
-    let value = unsafe {
-        let Some(at) = weapon.and_then(|weapon| weapon.user()) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        let Some(modifiers) = player.modifiers() else {
-            return;
-        };
-        let factor = raw::engine_apply_modifier(Some(modifiers), AIM_TIME, 1.0, 1.0);
-        player.skills().aim_time(ctx.xmm_f32(0), factor, player.antitoxin())
-    };
-    ctx.set_xmm_f32(0, value);
+/// `at` is live on `thread`.
+pub(super) unsafe fn time_to_aim(at: raw::Player, thread: &Thread, time: f32, factor: f32) -> f32 {
+    let player = Player::new(thread, at);
+    player.skills().aim_time(time, factor, player.antitoxin())
 }
-pub fn aim_start(ctx: &mut Context<'_>) {
-    // SAFETY: the declared site's EDI.
-    unsafe { aim_at(ctx, raw::site::medical_aim_start::weapon(ctx)) }
-}
-pub fn aim_end(ctx: &mut Context<'_>) {
-    // SAFETY: the declared site's EDI.
-    unsafe { aim_at(ctx, raw::site::medical_aim_end::weapon(ctx)) }
-}
+
 /// Second Wind at medkit::tick's first tick of the active time (its use
 /// delay over, remove_affects just called): an antitoxin's holder gets its
 /// energy. Once a use: the native's test (remaining == the whole active time).

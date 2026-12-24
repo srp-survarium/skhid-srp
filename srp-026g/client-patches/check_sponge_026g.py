@@ -15,6 +15,7 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_XMM0
 
+import gun_user_026g as gun_user
 import patch_026g as base
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -425,6 +426,7 @@ class Game:
         self.collision = r.allocate(0x40)
         self.targets = []
         r.word(self.collision, r.vtable({19: (self.ray_query, 0x18), 24: (self.sphere_query, 0x14)}))
+        r.stub(self.sphere_query, 0x14, at=0x760C0, name="objects_in_radius")   # the same of the physics world
         self.vector_allocator = r.allocate(0x10)
         r.word(self.vector_allocator, r.vtable({6: (lambda r: None, 0x10)}))
         self.hits = r.allocate(0x100)
@@ -626,6 +628,8 @@ def check_sensor_lifetime(data, patched, check):
     r.word(0x1F1D384, allocator)
     for start, end, offset in ((0x70E70, 0x70E8D, 4), (0x7B150, 0x7B173, 8), (0x356C20, 0x356C43, 4),
                                (0x357010, 0x357031, 4), (0x3578F0, 0x357913, 4)):
+        if patched and start == 0x7B150:
+            continue                     # a walker is made in Rust (patch 478)
         obj = r.allocate(0x40)
         reached, _ = r.span(start, end, {}, (STOP, obj, 0, 0))
         holder, size = allocations[-1]
@@ -952,7 +956,7 @@ def main():
     check("the node through the game's invoker (0x312640) and Lifebone's callback: (s+0)x1, (t+0)x1, (th+1.5)x1",
           regen == [(0.0, 8000, 2.0), (f32(0.03), 0, 2.5), (f32(0.1), 2500, 1.5)], str(regen))
 
-    # 4. The press: the grenade slot, the throw state's way in (0x2E4090), the pin, the release.
+    # 4. The press: the grenade slot, the throw state's way in, the pin, the release.
     _, cleanup = r.thiscall(vt(sponge, 11), sponge, 1, 100000)
     check("a press (not armed) puts it in the grenade slot (inventory +17Ch = its slot 13); ret 8",
           cleanup == 8 and r.read(game.inventory + 0x17C) == 13)
@@ -968,8 +972,16 @@ def main():
             emu.word(player + 0x108, 0xA10B04)
             emu.word(player + 0x2E0, emu.allocate(0x400))
         return core
-    core = weapon_core(r, game.player)
-    entered, _ = r.thiscall(0x2E4090, core)
+
+    def goes_to_a_throw():
+        """Whether an idle gun of the player goes on to a throw at its update."""
+        before = r.bytes(game.player, 0x800)
+        user = gun_user.User(r.emu, r.allocate(0x700), game.player, r.allocate(gun_user.ROOM))
+        user.gun_does(gun_user.IDLE, gun_user.THROW)
+        r.thiscall(gun_user.UPDATE, user.weapon)
+        r.emu.mem_write(game.player, before)
+        return user.doing() == gun_user.THROW
+    entered = goes_to_a_throw()
     stock_inventory = stock.allocate(0x200)
     stock_item = stock.allocate(S_SIZE)
     stock.word(stock_item, 0xA06124)                      # an artefact (Rattle's vtable): +64h returns 0
@@ -982,9 +994,9 @@ def main():
         stock_fault = None
     except RuntimeError as error:
         stock_fault = str(error)
-    check("the throw state's way in (0x2E4090) takes it: not in the air; the original, with an artefact there, "
+    check("a gun's way to a throw takes it: not in the air; the original's (0x2E4090), with an artefact there, "
           "reads its grenade set through null (0x30A090: [0+25Ch])",
-          (entered & 0xFF) == 1 and stock_fault and "eip 0x30a090" in stock_fault, stock_fault)
+          entered and stock_fault and "eip 0x30a090" in stock_fault, stock_fault)
     throw_state, substate = r.allocate(0x200), r.allocate(0x200)
     r.word(throw_state, 0xA1C1B0)                        # weapon_core_throw_grenade_state's vtable
     weapon = r.allocate(0x700)                           # the player's held weapon_core (+8 the player)
@@ -1036,8 +1048,7 @@ def main():
           [e for e in game.log if e[0] == "pw_contact_add"] == [("pw_contact_add", body, sponge + S_CONTACT_FN)]
           and game.log.index(("pw_add", body, 0x818, 8)) < game.log.index(("pw_contact_add", body, sponge + S_CONTACT_FN))
           and registered_of(r, sponge) == 1, str(game.log))
-    entered, _ = r.thiscall(0x2E4090, core)
-    check("in the air it is no longer a way into the throw state (0.28's grenade_set_base[6])", (entered & 0xFF) == 0)
+    check("in the air it is no longer a way into the throw state (0.28's grenade_set_base[6])", not goes_to_a_throw())
 
     def contact(obj):
         """a contact of obj's body, as the physics world's step reports it: the registered function through

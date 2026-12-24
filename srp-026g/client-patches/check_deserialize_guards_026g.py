@@ -12,6 +12,7 @@ import re
 import struct
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
+import gun_user_026g as gun_user
 import patch_026g as base
 from check_world_check_026g import Run, WORLD, STACK, STUBS, FRAME
 
@@ -77,8 +78,9 @@ PULL_STORED, PULL_PIN, PULL_TAKEN = 0x3103E3, 0x30A120, 0x30A1DA
 IDLE_CHECK, CHOICE_CHECK = 0x310450, 0x33A730
 SERIALIZE_WRITE = 0x33A541
 NO_GRENADE_SLOT = 0x17
-# Where the selected grenade slot's item is taken: can-throw (0x2E40BF, on to
-# the item's vtable +64h at 0x2E40C6) and the throw's attach_grenade
+# Where the selected grenade slot's item is taken: the original's can-throw
+# (0x2E40BF, on to the item's vtable +64h at 0x2E40C6; a gun's update since
+# patch 483) and the throw's attach_grenade
 # (0x33A7F5, its set stored and the old released by 0x33A851).
 CAN_THROW, CAN_ITEM = 0x2E4090, 0x2E40C6
 ATTACH_DONE = 0x33A851
@@ -529,6 +531,21 @@ class GuardRun(Run):
         return self.stopped, tuple(self.emu.reg_read(r) for r in
                                    (UC_X86_REG_ECX, UC_X86_REG_EAX, UC_X86_REG_ESI, UC_X86_REG_ESP))
 
+    def goes_to_a_throw(self, slot):
+        """Whether an idle gun of the same user goes on to a throw at its update."""
+        regs, sp = self.fresh(0)
+        self.selected_slots()
+        self.word(INVENTORY + 0x17C, slot)
+        for n in range(4):
+            self.word(WORLD + 0x4000 + n*0x200 + 0xF0, 1)       # each grenade kept by its set
+            self.word(WORLD + 0x4000 + n*0x200 + 0x14C, gun_user.NEVER)     # and not thrown
+        user = gun_user.User(self.emu, WORLD + 0x14000, WORLD + 0x8000, WORLD + 0x18000)
+        user.gun_does(gun_user.IDLE, gun_user.THROW)
+        self.word(sp, GRENADE_RETURN)
+        self.start(gun_user.UPDATE, {**regs, UC_X86_REG_ECX: user.weapon}, sp)
+        assert self.stopped == GRENADE_RETURN
+        return user.doing() == gun_user.THROW
+
     def attach(self, slot, align):
         """attach_grenade's take of the selected slot's item: the throw
         state's set after it, and the reference words (+0D0h) of every
@@ -739,15 +756,14 @@ def main():
         # no set.
         expected = stock.can_throw(14, align)
         assert expected[0] == CAN_ITEM and expected[1][0] == WORLD + 0x2000, expected
-        assert ours.can_throw(14, align) == expected
+        assert ours.goes_to_a_throw(14)
         expected = stock.attach(14, align)
         assert expected[:2] == (ATTACH_DONE, WORLD + 0x2000), expected
         assert ours.attach(14, align) == expected
         for slot, item in ((7, WEAPON_ITEM), (13, 0)):
             assert stock.can_throw(slot, align)[:2][0] == CAN_ITEM
             assert stock.can_throw(slot, align)[1][0] == item  # its vtable +64h called next
-            at, (ecx, eax, esi, esp) = ours.can_throw(slot, align)
-            assert (at, eax & 0xff, esi, esp) == (GRENADE_RETURN, 0, 0x55555555, FRAME - 0x100 + align + 4)
+            assert not ours.goes_to_a_throw(slot)
             assert stock.attach(slot, align)[1] == item
             assert ours.attach(slot, align)[:2] == (ATTACH_DONE, 0)
             checks += 1

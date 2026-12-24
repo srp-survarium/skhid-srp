@@ -104,6 +104,12 @@ impl Stamina {
         }
     }
 
+    /// How much a tired player lacks to be rested, 0 to 1: their aim suffers by it. 0 for one who is not tired.
+    pub fn lack(&self, settings: &Settings) -> f32 {
+        let rested = settings.stop_low_stamina_value;
+        if self.tired { (rested - self.value) / rested } else { 0.0 }
+    }
+
     /// A skill's boost fills the bar in its time, and not again before its interval is over.
     fn boost(&mut self, settings: &Settings, kit: &impl Modifiers, now: GameTime) {
         let most = settings.max_value;

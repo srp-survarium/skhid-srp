@@ -76,14 +76,31 @@ from	to	functions	what
 0x2d5d00	0x2d5d4c	0	-
 0x2d5d50	0x2d61f0	10	-
 0x2d6420	0x2d6467	0	-
+0x2df780	0x2e09d1	0	-
+0x2e09e0	0x2e0b91	0	-
+0x2e0ba0	0x2e0c91	0	-
+0x2e0ca0	0x2e0d00	1	survarium::weapon_core::set_next_fire_queue_type [descriptive: also dispatches the next-ammo action to 0x2E2650]
+0x2e0de0	0x2e0f60	1	survarium::weapon_core::update_ammo_selection
+0x2e1730	0x2e18d9	1	survarium::weapon_core::update_dispersion
+0x2e18e0	0x2e19fe	0	-
+0x2e1a00	0x2e1b47	0	-
+0x2e1b50	0x2e1be2	0	-
+0x2e1bf0	0x2e1c7e	0	-
 0x2e1d50	0x2e1fac	0	-
 0x2e1fb0	0x2e2393	1	-
+0x2e2650	0x2e26b0	1	survarium::weapon_core::set_next_ammo_type
+0x2e27c0	0x2e2913	0	-
+0x2e39d0	0x2e3a68	1	survarium::weapon_core::maximum_rounds
+0x2e3a70	0x2e3a8d	0	-
+0x2e3aa0	0x2e3af2	0	-
+0x2e3b00	0x2e41c0	22	survarium::weapon_core::state_ended_pred; survarium::weapon_core::switch_pending; survarium::weapon_core::hide_to_show_pred; 19 more named
+0x2e46c0	0x2e4710	1	-
 0x2e4850	0x2e48f0	1	boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
-0x2e49f0	0x2e4a70	1	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
+0x2e49f0	0x2e4aa0	2	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
+0x2e4b40	0x2e4ba0	1	-
+0x2ffda0	0x2ffdd0	1	survarium::inventory_item::set_count
 0x30824c	0x3082a4	0	-
-0x31d6e0	0x31d965	0	-
-0x31d970	0x31da2e	0	-
-0x31da30	0x31daf9	0	-
+0x31d6e0	0x31daf9	2	survarium::breath_vibration_calculator::tick; survarium::breath_vibration_calculator::restart_on_aim
 0x31db00	0x31dbf3	0	-
 0x31dc00	0x31e6b0	3	vostok::network_core::buffer_writer::w<class vostok::math::float2>
 0x329290	0x32930d	0	-
@@ -95,18 +112,18 @@ from	to	functions	what
 0x3298c0	0x329a64	2	survarium::player_stamina::regenerate; survarium::player_stamina::boost
 0x329a70	0x329c52	1	survarium::player_stamina::sprint
 0x329c60	0x329cbe	0	-
-0x32fe40	0x32fed5	0	-
-0x32fee0	0x32ff61	0	-
+0x32fe40	0x32ff61	1	survarium::transition_helper::tick
 0x32ff70	0x32ffea	0	-
 0x331050	0x33114a	0	-
 0x331150	0x331212	0	-
 0x331220	0x3312eb	0	-
 0x3312f0	0x33132b	0	-
-0x331330	0x33147d	0	-
-0x331480	0x331840	7	survarium::dispersion_calculator::get_character_skill_influence; survarium::character_dispersion_calculator::get_target_koef; survarium::dispersion_calculator::get_injury_penalty
+0x331330	0x331840	8	survarium::dispersion_calculator::calculate_character_dispersion; survarium::dispersion_calculator::get_character_skill_influence; survarium::character_dispersion_calculator::get_target_koef; 1 more named
+0x331a50	0x331c50	2	survarium::recoil_calculator::tick
 0x331ff0	0x3320af	0	-
 0x3320b0	0x332139	0	-
 0x332140	0x3321d8	0	-
+0x3321e0	0x332330	1	survarium::recoil_calculator::pid_step
 0x357159	0x357176	0	-
 0x357c4e	0x357c72	0	-
 0x868610	0x86861b	1	-

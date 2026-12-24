@@ -8337,7 +8337,7 @@ va	name	location	role	basis
 0x000e5b60	vostok::resources::query_resources	stack+12	the creation data, a pointer per request (a variant<32> or 0)	observed
 0x000e5b60	vostok::resources::query_resources	stack+16	the parent query	observed
 0x000e5b60	vostok::resources::query_resources	stack+20	1	observed
-0x001af330	an empty member function (a folded `ret`)	ECX	this, unread (Rattle's enable_passive and disable_passive, vtable 0xA06124 slots +7Ch and +84h; weapon states' execute)	observed
+0x001af330	an empty member function (a folded `ret`)	ECX	this, unread (Rattle's enable_passive and disable_passive, vtable 0xA06124 slots +7Ch and +84h; a weapon state, its execute)	observed
 0x001f56b0	survarium::base_player::game_object_player (adjustor)	ECX	an owner: a player's vostok::collision::game_object at +118h (player 0x9FB3DC, base_player 0xA10B24, slot +8)	observed
 0x001f6670		ECX	generic_anomaly_core_cook	observed
 0x001f6680		ECX	generic_anomaly_core_cook	observed
@@ -9049,3 +9049,28 @@ va	name	location	role	basis
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
 0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
 0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed
+0x002507d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize	ECX	the state	observed
+0x002508a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize	ECX	the state	observed
+0x00250b50	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize	ECX	the state	observed
+0x00250f30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize	ECX	the state	observed
+0x00251030	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize	ECX	the state	observed
+0x00251360	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::initialize	ECX	the state	observed
+0x00251430	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::finalize	ECX	the state	observed
+0x00251760	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::initialize	ECX	the state	observed
+0x00251830	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::finalize	ECX	the state	observed
+0x002529d0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::initialize	ECX	the state	observed
+0x00252f90	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize	ECX	the state	observed
+0x00253090	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize	ECX	the state	observed
+0x002533c0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::initialize	ECX	the state	observed
+0x002534b0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::finalize	ECX	the state	observed
+0x002542f0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize	ECX	the state	observed
+0x002543d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize	ECX	the state	observed
+0x00339c90	survarium::weapon_core_shotgun_reload_state::initialize	ECX	the state	observed
+0x00339cd0	survarium::weapon_core_shotgun_reload_state::finalize	ECX	the state	observed
+0x002fc1f0	survarium::weapon_user_animations_selector::is_trying_to_sprint	EAX	the selector (the player at +44h)	observed
+0x002fc2a0	survarium::weapon_user_animations_selector::is_going_to_aim	EDX	the selector (the player at +44h)	observed
+0x002fb980	survarium::weapon_user_animations_selector::tick	EDI	the selector, a gun user's clips +8: its posture machine goes on by what the player does	observed
+0x00256c10	survarium::weapon_core_base_state_ptr::assign	ESI	the destination handle	observed
+0x00256c10	survarium::weapon_core_base_state_ptr::assign	EDI	the source handle	observed
+0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	EDI	the handle that goes in	observed
+0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	entry ESP+4	the vector (begin, end, limit)	observed

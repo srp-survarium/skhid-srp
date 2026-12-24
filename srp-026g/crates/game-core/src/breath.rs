@@ -108,6 +108,12 @@ impl Breath {
         Told { held, winded: 0.0 >= self.reserve }
     }
 
+    /// The gun leaves the eye: a breath is held no more.
+    pub fn end(&mut self, lungs: &Lungs, kit: &impl Modifiers) -> Told {
+        let held = self.breathe(&Shooter { lungs, kit, aims: false, holds: false, tired: false });
+        Told { held, winded: false }
+    }
+
     /// From one way to breathe to the next: whether the breath is held now, if that changed.
     fn breathe(&mut self, shooter: &Shooter<'_, impl Modifiers>) -> Option<bool> {
         let next = match self.breathing {

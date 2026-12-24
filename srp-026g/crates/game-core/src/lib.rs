@@ -5,13 +5,15 @@
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty;
 //! - [`spread`]: how far from its sight a gun shoots, [`scatter`]: where in that each shot goes;
-//! - [`breath`]: how a gun at the eye sways, and holding one's breath.
+//! - [`breath`]: how a gun at the eye sways, and holding one's breath;
+//! - [`gun`]: what a gun does, one thing after another, and what is in it.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![feature(core_float_math)]
 
 pub mod breath;
+pub mod gun;
 pub mod modifiers;
 pub mod scatter;
 pub mod spread;

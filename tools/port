@@ -44,7 +44,7 @@ case $what in
     name=${1:?the check}
     shift
     cd "$top/srp-026g"
-    unicorn=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#python3Packages.unicorn 2>/dev/null)
+    unicorn=${UNICORN:-$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#python3Packages.unicorn 2>/dev/null)}
     low nix develop -c bash -c 'export PYTHONPATH=$(echo "$1"/lib/python3*/site-packages); cd client-patches; shift; exec python3 "$@"' \
       port "$unicorn" "check_${name}_026g.py" "$SURVARIUM_EXE" "$@" ;;
   test)

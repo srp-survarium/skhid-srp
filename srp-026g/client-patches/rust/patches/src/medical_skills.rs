@@ -810,15 +810,6 @@ pub fn on_reload_shotgun(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::reload_shotgun(ctx);
     Flow::Continue
 }
-/// Sharp Eye as the sight comes up and goes down, after the aim-time modifier.
-pub fn on_aim_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::aim_start(ctx);
-    Flow::Continue
-}
-pub fn on_aim_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::aim_end(ctx);
-    Flow::Continue
-}
 /// Second Wind as a drug's active time begins (its affects just removed).
 pub fn on_drug_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::drug_begin(ctx);

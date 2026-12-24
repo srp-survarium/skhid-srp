@@ -28,6 +28,13 @@ impl Eased {
         *self = Eased { value: self.value, from: self.value, to, lasts, began: now };
     }
 
+    /// To another value from where it is, unless it is on its way there.
+    pub fn go_to(&mut self, to: f32, lasts: f32, now: GameTime) {
+        if self.to != to {
+            self.turn_to(to, lasts, now);
+        }
+    }
+
     /// Whether it came there now.
     pub fn tick(&mut self, now: GameTime) -> bool {
         if self.value == self.to {
@@ -117,7 +124,7 @@ pub struct Shooter {
     pub broken_arms: u8,
     /// Whether the gun takes both hands.
     pub double_handed: bool,
-    /// How much of their stamina is gone, 0 to 1, for one who is tired; 0 for one who is not.
+    /// [`Stamina::lack`](crate::stamina::Stamina::lack) of theirs.
     pub low_stamina: f32,
 }
 
@@ -222,15 +229,15 @@ impl Spread {
         Spread { character: Eased::at(target), shots, influence }
     }
 
-    /// A tick of its shooter. `character` and `shots` go their way by [`Eased::tick`] after it.
+    /// A tick of its shooter.
     pub fn tick(&mut self, rules: &Rules<'_, impl Modifiers>, shooter: &Shooter, now: GameTime) {
         let (influence, target) = rules.target(shooter);
         self.influence = influence;
         let down = rules.kit.applied(Modifier::AimingSpeed, rules.gun.speed_of_aiming);
         let speed = if self.character.value > target { down } else { rules.gun.growth_speed };
-        if self.character.to != target {
-            self.character.turn_to(target, (target - self.character.value).abs() / speed, now);
-        }
+        self.character.go_to(target, (target - self.character.value).abs() / speed, now);
+        self.character.tick(now);
+        self.shots.tick(now);
     }
 
     /// A shot adds its part.
@@ -307,12 +314,16 @@ mod tests {
         spread.tick(&rules, &walks, GameTime(0));
         // a degree more at 8 a second
         assert_eq!((spread.character.to, spread.character.lasts), (2.0, 0.125));
-        assert!(!spread.character.tick(GameTime(50)) && spread.character.tick(GameTime(150)));
+        spread.tick(&rules, &walks, GameTime(50));
+        assert_eq!(spread.character.value, 1.4);
+        spread.tick(&rules, &walks, GameTime(150));
+        assert_eq!(spread.character, Eased::at(2.0));
         spread.tick(&rules, &stands, GameTime(150));
         // and back at 4
         assert_eq!((spread.character.to, spread.character.lasts), (1.0, 0.25));
         // its shots never add more than the most
-        assert!(spread.shots.tick(GameTime(500)));
+        spread.tick(&rules, &stands, GameTime(500));
+        assert_eq!(spread.shots, Eased::at(0.0));
         for _ in 0..5 {
             spread.fire(&rules, GameTime(500));
         }

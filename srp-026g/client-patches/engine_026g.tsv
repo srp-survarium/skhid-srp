@@ -675,3 +675,14 @@ engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct 
 engine_make_loose_ptr	0x070b20	EDI:loose_ptr_base ESI:allocator	void engine_make_loose_ptr(struct loose_ptr_base *base, struct pthreads3_allocator *allocator)	thunk	
 engine_call_event	0x019770	EAX:event	void engine_call_event(struct function0 *event)	thunk	
 engine_call_event_bool	0x0205e0	EAX:function ESP+4:argument	void engine_call_event_bool(struct boost_function *function, unsigned int argument)	thunk	
+engine_weapon_state_initialize	survarium::weapon_core_base_state+0x04	ECX:state	void engine_weapon_state_initialize(struct weapon_state *state)	virtual	
+engine_weapon_state_execute	survarium::weapon_core_base_state+0x08	ECX:state	void engine_weapon_state_execute(struct weapon_state *state)	virtual	
+engine_weapon_state_finalize	survarium::weapon_core_base_state+0x0c	ECX:state	void engine_weapon_state_finalize(struct weapon_state *state)	virtual	
+engine_throw_is_ready	0x33a650	ECX:state	unsigned char engine_throw_is_ready(struct weapon_state *state)	thunk	
+engine_weapon_state_assign	0x256c10	ESI:destination EDI:source	void engine_weapon_state_assign(struct weapon_state_handle *destination, struct weapon_state_handle *source)	thunk	
+engine_weapon_state_push	0x24b960	EDI:handle ESP+4:vector	void engine_weapon_state_push(struct weapon_state_handle *handle, struct weapon_states *states)	thunk	
+engine_item_assign	0x2e44f0	ESI:destination ECX:source	void engine_item_assign(struct inventory_slot *destination, struct inventory_slot *source)	thunk	
+engine_can_throw	0x30a090	EAX:grenade	unsigned char engine_can_throw(struct grenade_set_core *grenades)	thunk	
+engine_user_moves	0x2fb980	EDI:selector	void engine_user_moves(struct weapon_user_animations_selector *selector)	thunk	
+engine_tries_to_sprint	0x2fc1f0	EAX:selector	unsigned char engine_tries_to_sprint(struct weapon_user_animations_selector *selector)	thunk	
+engine_tries_to_jump	0x2fc230	ESI:selector	unsigned char engine_tries_to_jump(struct weapon_user_animations_selector *selector)	thunk	

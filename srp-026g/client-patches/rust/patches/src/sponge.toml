@@ -22,11 +22,6 @@ order = 1
 site = "sponge.query"
 handler = "on_query"
 
-# the throw-grenade state with a sponge in the grenade slot
-[[hook]]
-site = "sponge.predicate"
-handler = "on_predicate"
-
 [[hook]]
 site = "sponge.throw"
 handler = "on_throw"

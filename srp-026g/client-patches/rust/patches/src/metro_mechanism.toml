@@ -26,22 +26,6 @@ site = "mech.deserialize"
 handler = "on_deserialize"
 
 [[hook]]
-site = "mech.tick"
-handler = "on_tick"
-
-[[hook]]
-site = "mech.can_aim"
-handler = "on_can_aim"
-
-[[hook]]
-site = "mech.can_sprint"
-handler = "on_can_sprint"
-
-[[hook]]
-site = "mech.want_fire"
-handler = "on_want_fire"
-
-[[hook]]
 site = "mech.fire_loop_end"
 handler = "on_fire_loop_end"
 
@@ -60,14 +44,6 @@ handler = "on_bullet_init"
 [[hook]]
 site = "mech.pierce_clamp"
 handler = "on_pierce_clamp"
-
-[[hook]]
-site = "mech.can_reload"
-handler = "on_can_reload"
-
-[[hook]]
-site = "mech.reload_pred"
-handler = "on_reload_pred"
 
 [[hook]]
 site = "medical.speed"

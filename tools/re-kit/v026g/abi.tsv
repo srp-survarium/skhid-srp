@@ -1576,7 +1576,7 @@ va	name	source	ret_cleanup	result
 0x0033a490	survarium::weapon_core_throw_grenade_state::finalize	manual	0	
 0x0033a4e0	survarium::weapon_core_throw_grenade_state::serialize	manual	8	
 0x0033a570	survarium::weapon_core_throw_grenade_state::deserialize	manual	12	
-0x0033a650	survarium::weapon_core_throw_grenade_state::is_ready_for_transition	manual	0	
+0x0033a650	survarium::weapon_core_throw_grenade_state::is_ready_for_transition	manual	0	AL: 1 when nothing of it is in the hand: no grenade taken, or the one it took is thrown (0x33A66D)
 0x0033a6a0	survarium::weapon_core_throw_grenade_state::weapon_and_hands_expression	manual	20	
 0x0033a7e0	survarium::weapon_core_throw_grenade_state::attach_grenade	manual	0	
 0x0033acf0	survarium::artefact_spring_core::config::config	manual	4	EAX: the config (ESI)
@@ -3853,3 +3853,26 @@ va	name	source	ret_cleanup	result
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0
 0x002d5d00	vostok::intrusive_list::unlink	manual	0	takes a node out of its list: its neighbours joined, its links 0, the count one less; nothing when the list is empty
+0x002507d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::initialize	manual	0	
+0x002508a0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_show_state>::finalize	manual	0	
+0x00250b50	survarium::weapon_sound_events_handler_state<survarium::weapon_core_hide_state>::initialize	manual	0	
+0x00250f30	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::initialize	manual	0	
+0x00251030	survarium::weapon_sound_events_handler_state<survarium::weapon_core_reload_state>::finalize	manual	0	
+0x00251360	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::initialize	manual	0	
+0x00251430	survarium::weapon_sound_events_handler_state<survarium::weapon_core_chamber_a_round_state>::finalize	manual	0	
+0x00251760	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::initialize	manual	0	
+0x00251830	survarium::weapon_sound_events_handler_state<survarium::weapon_core_fire_state>::finalize	manual	0	
+0x002529d0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::initialize	manual	0	
+0x00252f90	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::initialize	manual	0	
+0x00253090	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_reload_state>::finalize	manual	0	
+0x002533c0	survarium::weapon_sound_events_handler_state<survarium::pistol_weapon_core_fire_state>::initialize	manual	0	
+0x002534b0	survarium::weapon_sound_events_handler_state<survarium::double_barreled_weapon_core_fire_state>::finalize	manual	0	
+0x002542f0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize	manual	0	
+0x002543d0	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize	manual	0	
+0x00339c90	survarium::weapon_core_shotgun_reload_state::initialize	manual	0	
+0x00339cd0	survarium::weapon_core_shotgun_reload_state::finalize	manual	0	
+0x002fc1f0	survarium::weapon_user_animations_selector::is_trying_to_sprint	manual	0	AL 1 when the player holds forward and sprint alone and can sprint (0x2DBF40)
+0x002fc2a0	survarium::weapon_user_animations_selector::is_going_to_aim	manual	0	AL 1 when the player holds the aim key, stands or crouches without a sprint or a jump, and has an arm that is not broken
+0x002fb980	survarium::weapon_user_animations_selector::tick	manual	0	
+0x00256c10	survarium::weapon_core_base_state_ptr::assign	manual	0	EAX: unread; the incoming state is counted at +0E8h, the one before it let go
+0x0024b960	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::weapon_core_base_state,vostok::resources::unmanaged_intrusive_base> >::push_back	manual	4	

@@ -10,6 +10,7 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
+import gun_user_026g as gun_user
 import patch_026g as base
 from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGISTER, HOLDER_VT, DM, config_bytes, \
     SPRING, PASSIVE_LINK, ACTIVE_LINK, STAGGER, MOVEMENT
@@ -483,9 +484,9 @@ def check_reload(data,kit=0):
     print('Concentration reload: modifier 13 +10/+15/+20% added to the kit\'s (0, +12%, -50%, -150%) at all four reload states, 0..3 (4..7 refused), beside Unflinching, an antitoxin on/off (a painkiller, a science medkit none), no clip speed none: PASS')
     return outcome
 
-# Sharp Eye: weapon_core::instant_aim_start / _end from after their first call to
-# just past the site (its replayed movss xmm2), the real getter of modifier 49 between.
-AIMS = [(0x2E1B66, 0x2E1BA7), (0x2E1C07, 0x2E1C48)]
+# Sharp Eye: a gun's way to the eye and down (patch 483), whole, the lists of modifier 49 the game's: how long it
+# takes, from down to up and back.
+AIMS = [(gun_user.AIM, 0), (gun_user.LOWER, 1)]
 AIM_BONUS = [0, .12, .15, .18]
 
 def check_aim(data,kit=0):
@@ -501,12 +502,15 @@ def check_aim(data,kit=0):
             g.carried(True,True,3)
             g.healing(('infection',),antitoxin)
             weapon=g.block(0x700);g.word(weapon+8,PLAYER)
-            for entry,end in AIMS:
+            user=gun_user.User(g.emu,weapon,PLAYER,g.block(gun_user.ROOM));user.breathes()
+            for entry,up in AIMS:
                 for s in (0,-.12,-.9,-1.5):
                     g.ranks(s,49)
                     for base in (0,.4):
                         g.word(weapon+0x5f8,bits(base))
-                        time=g.step(entry,end-entry,edi=weapon)
+                        for at in (0x5fc,0x600,0x604):g.word(weapon+at,bits(up))
+                        g.call(entry,ecx=weapon)
+                        time=g.float(weapon+0x608)
                         bonus=AIM_BONUS[rank] if antitoxin and 1+s>0 else 0
                         close(time,base*max(0,max(0,1+s)-bonus))
                         outcome.append((rank,antitoxin,entry,s,base,time))

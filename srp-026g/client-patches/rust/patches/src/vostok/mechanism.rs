@@ -11,6 +11,8 @@
 //! - prev / period`), ensuring 100% rollback and late-join parity across all
 //! clients and matching `srp-validate::world::weapon::MechanismState`.
 
+use engine_math::GameTime;
+use game_core::gun::Mechanism;
 use ragdoll::math::sin_cos;
 
 use super::carry_runtime::{read_bytes, write_bytes};
@@ -509,55 +511,60 @@ pub fn on_deserialize(ctx: &Context<'_>) {
     }
 }
 
-pub fn on_tick(ctx: &Context<'_>) {
-    use raw::site::mech_tick as site;
-    // SAFETY: `mech.tick` holds live weapon (EBP) and now_ms (EBX) before last_tick is updated.
+/// A tick of `weapon`, its last one still in it.
+///
+/// # Safety
+/// `weapon` is live, in the hands of a player, on the thread that ticks it.
+pub(super) unsafe fn tick(thread: &Thread, weapon: raw::Weapon, now: GameTime) {
+    let Some(snap) = snapshot(thread, weapon.address()) else { return };
+    // SAFETY: the caller's.
+    let (before, actions) = unsafe { (read(weapon.last_tick()), held_keys(weapon)) };
+    let next = step_mechanism(snap.spec, snap.state, before, now.0, actions);
+    MECHANISMS.with(thread, |t| {
+        if let Some(e) = t.find_mut(weapon.address()) {
+            e.state = next;
+        }
+    });
+}
+
+/// # Safety
+/// `weapon` is live.
+unsafe fn held_keys(weapon: raw::Weapon) -> ActionMask {
+    // SAFETY: the caller's.
+    unsafe { weapon.user().map_or(ActionMask::NONE, |user| ActionMask::from_bits(read(user.actions()))) }
+}
+
+/// What it says of what the gun may do.
+///
+/// # Safety
+/// As [`tick`].
+pub(super) unsafe fn says(thread: &Thread, weapon: raw::Weapon) -> Mechanism {
+    let Some(snap) = snapshot(thread, weapon.address()) else { return Mechanism::default() };
+    // SAFETY: the caller's.
     unsafe {
-        let Some(weapon) = site::weapon(ctx) else { return };
-        let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return };
-        let prev_ms = read(weapon.last_tick());
-        let now_ms = site::now(ctx);
-        let actions = weapon
-            .user()
-            .map_or(ActionMask::NONE, |u| ActionMask::from_bits(read(u.actions())));
-        let next = step_mechanism(snap.spec, snap.state, prev_ms, now_ms, actions);
-        MECHANISMS.with(ctx.thread(), |t| {
-            if let Some(e) = t.find_mut(weapon.address()) {
-                e.state = next;
-            }
-        });
+        Mechanism {
+            hip_only: snap.spec.hip_only,
+            runs: runs(&snap, held_keys(weapon)),
+            pumped: wants_pump(thread, weapon),
+            spent: spent(&snap, weapon),
+        }
     }
 }
 
-pub fn should_deny_aim(ctx: &Context<'_>) -> bool {
-    // SAFETY: `mech.can_aim` ECX is the live weapon.
-    let Some(weapon) = (unsafe { raw::site::mech_can_aim::weapon(ctx) }) else { return false };
-    snapshot(ctx.thread(), weapon.address()).is_some_and(|s| s.spec.hip_only)
-}
-
-pub fn should_deny_sprint(ctx: &Context<'_>) -> bool {
-    // SAFETY: `mech.can_sprint` ESI is the live weapon.
-    let Some(weapon) = (unsafe { raw::site::mech_can_sprint::weapon(ctx) }) else { return false };
-    let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return false };
+/// The gatling turns, or the flamethrower burns.
+fn runs(snap: &MechanismSnapshot, keys: ActionMask) -> bool {
     match snap.spec.kind {
         MechanismKind::Clockwork => snap.state.spin > 0,
         MechanismKind::Pneumatic if snap.spec.is_flamethrower => {
-            // SAFETY: live weapon's user during can_sprint.
-            let firing = unsafe {
-                weapon
-                    .user()
-                    .is_some_and(|u| ActionMask::from_bits(read(u.actions())).intersection(ActionMask::FIRE) != ActionMask::NONE)
-            };
-            firing && snap.state.pressure >= 8
+            keys.intersection(ActionMask::FIRE) != ActionMask::NONE && snap.state.pressure >= 8
         }
         _ => false,
     }
 }
 
-pub fn should_reject_fire(ctx: &Context<'_>) -> bool {
-    // SAFETY: `mech.want_fire` ESI is the live weapon.
-    let Some(weapon) = (unsafe { raw::site::mech_want_fire::weapon(ctx) }) else { return false };
-    let Some(snap) = snapshot(ctx.thread(), weapon.address()) else { return false };
+/// # Safety
+/// `weapon` is live.
+unsafe fn spent(snap: &MechanismSnapshot, weapon: raw::Weapon) -> bool {
     match snap.spec.kind {
         MechanismKind::Pneumatic => snap.spec.is_flamethrower && snap.state.pressure < 8,
         MechanismKind::Capacitor => snap.state.pressure < 24,
@@ -569,16 +576,11 @@ pub fn should_reject_fire(ctx: &Context<'_>) -> bool {
                 return true;
             }
             // Dynamic cadence gate (150 -> 400 -> 600 RPM): enforce min interval since last shot.
-            let (now_ms, last_shot) = unsafe {
-                (read(weapon.last_tick()), read(weapon.recoil_calculator().last_shot()))
-            };
-            if last_shot != u32::MAX && now_ms != u32::MAX {
-                let elapsed = now_ms.wrapping_sub(last_shot);
-                if elapsed < clockwork_interval_ms(snap.state.spin, snap.state.pressure) {
-                    return true;
-                }
-            }
-            false
+            // SAFETY: the caller's.
+            let (now_ms, last_shot) = unsafe { (read(weapon.last_tick()), read(weapon.recoil_calculator().last_shot())) };
+            last_shot != u32::MAX
+                && now_ms != u32::MAX
+                && now_ms.wrapping_sub(last_shot) < clockwork_interval_ms(snap.state.spin, snap.state.pressure)
         }
     }
 }
@@ -655,18 +657,6 @@ pub fn on_pierce_clamp(ctx: &mut Context<'_>) {
     if k.is_finite() && k > 1.0 {
         ctx.set_xmm_f32(0, 1.0);
     }
-}
-
-pub fn should_allow_reload(ctx: &Context<'_>) -> bool {
-    // SAFETY: `mech.can_reload` ESI is live weapon.
-    let Some(weapon) = (unsafe { raw::site::mech_can_reload::weapon(ctx) }) else { return false };
-    unsafe { wants_pump(ctx.thread(), weapon) }
-}
-
-pub fn should_enter_reload_pred(ctx: &Context<'_>) -> bool {
-    // SAFETY: `mech.reload_pred` ECX is live weapon.
-    let Some(weapon) = (unsafe { raw::site::mech_reload_pred::weapon(ctx) }) else { return false };
-    unsafe { wants_pump(ctx.thread(), weapon) }
 }
 
 pub fn apply_movement_speed(ctx: &mut Context<'_>) {

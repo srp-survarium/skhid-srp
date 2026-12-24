@@ -9,11 +9,6 @@ handler = "on_start"
 replaces = true
 
 [[hook]]
-site = "spread.tick"
-handler = "on_tick"
-replaces = true
-
-[[hook]]
 site = "spread.fire"
 handler = "on_fire"
 replaces = true
@@ -36,11 +31,6 @@ replaces = true
 [[hook]]
 site = "spread.pellet"
 handler = "on_pellet"
-replaces = true
-
-[[hook]]
-site = "eased.tick"
-handler = "on_eased_tick"
 replaces = true
 
 [[hook]]

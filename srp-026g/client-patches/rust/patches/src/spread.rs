@@ -9,10 +9,6 @@ pub fn on_start(ctx: &mut Context<'_>) {
     spread::start(ctx);
 }
 
-pub fn on_tick(ctx: &mut Context<'_>) {
-    spread::tick(ctx);
-}
-
 pub fn on_fire(ctx: &mut Context<'_>) {
     spread::fire(ctx);
 }
@@ -31,10 +27,6 @@ pub fn on_shot(ctx: &mut Context<'_>) {
 
 pub fn on_pellet(ctx: &mut Context<'_>) {
     spread::pellet(ctx);
-}
-
-pub fn on_eased_tick(ctx: &mut Context<'_>) {
-    spread::eased_tick(ctx);
 }
 
 pub fn on_eased_save(ctx: &mut Context<'_>) {
