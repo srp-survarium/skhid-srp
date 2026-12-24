@@ -138,6 +138,7 @@ node | built | motions | opening | id:def(opening) | clip:game(clip)! length:sec
 # maps/<map>/points.kdl, cameras.kdl, areas.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | points,cameras,seats,areas,routes,sites | map | id:string | | - | The map these files belong to
+node | built | points | project | p:game(project) | | - | The game's map project in which these points were measured and the mission is played
 node | built | points | point | id:def(point) | x:number! y:number! z:number! yaw:degrees entry:bool min-distance:metres | - | A named position. "entry": a body may appear here when no player has a line to it and none is within 25 m (or min-distance, never under 10)
 node | built | points | respawn-group | id:def(respawn-group) | | list(point) | Points at which players come back
 node | built | points | crate | id:def(crate) | at:point! | - | An ammo crate of the mission's map project stands here. It serves every side and fills medkits too
@@ -596,6 +597,7 @@ member | target-fire | prop things target life
 # all.
 count | factions,props,looks,profiles,difficulties,pastimes,motions,encounters,points,cameras,seats,areas,routes,sites,mission-file,cast,things,objectives,remarks,stage-file,chapter-file,track-file,talk-file,scene-file,test-file | once | format
 count | points,cameras,seats,areas,routes,sites | once | map
+count | points | once | project
 count | mission-file | once | mission
 count | mission | once | title about map humans time-limit restarts start difficulties stages
 count | mission | at-most-once | distances tracks pay
