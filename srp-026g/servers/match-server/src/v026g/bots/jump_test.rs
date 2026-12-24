@@ -63,7 +63,7 @@ use survarium::v026g::match_msgs::players;
 use super::encode::Decision;
 use super::kin::{TICK_S, forward, wrap, yaw_of};
 use super::plays::{Go, Intent, Pace};
-use super::side::{Side, Team};
+use super::side::{Side, TEAMS, Team};
 use super::view::{MatchView, Place};
 use super::Bot;
 use super::motor::RoutePress;
@@ -1968,7 +1968,7 @@ impl ReachSets {
         if !def.site.gap && top.is_none() {
             return Some("the top is on no floor".to_owned());
         }
-        for team in [Team::First, Team::Second] {
+        for team in TEAMS {
             let (forward, back) = (&self.forward[team.index()], &self.back[team.index()]);
             let checks = [
                 ("start reached from", Some(forward[start as usize])),

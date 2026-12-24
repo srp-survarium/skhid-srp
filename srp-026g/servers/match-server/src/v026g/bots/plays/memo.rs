@@ -20,7 +20,7 @@ use mapdata::{UsePose, UseStand, UseStands, Vec3};
 
 use super::Ctx;
 use super::collect::{Crossing, CrossingAsk, crossing_to, routed_crossing_ask};
-use super::grab::{PressFor, StandsBuild};
+use super::press::{PressFor, Stand, StandsBuild, stands_for};
 use super::trade::{CoverCounts, NoCover};
 use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
@@ -222,7 +222,7 @@ pub(crate) struct Memo {
     /// The map's look spots, for a player alone ([`Memo::look_spots`]).
     look_spots: OnceLock<super::ground::LookSpots>,
     /// The floors the mode's artefact is taken from, by where it lies, and those it is put into a base from ([`Memo::press_stands`]).
-    press_stands: QueryMemo<PressKey, std::sync::Arc<[super::grab::Stand]>>,
+    press_stands: QueryMemo<PressKey, std::sync::Arc<[Stand]>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1403,7 +1403,7 @@ const UNIT_FLOORS_A_POLL: u64 = USE_FLOORS_A_POLL;
 /// stand, side and (armour, rule) before a search is asked): batt-m1's 32 took 24.5 ms here at once, about 3 ms a poll.
 const STRAIGHTS_A_POLL: u64 = 4;
 
-/// [sliced load] Floors the artefact's stands' part may look at a poll (`grab::StandsBuild::look`). On a zone's margin each floor is a
+/// [sliced load] Floors the artefact's stands' part may look at a poll ([`StandsBuild::look`]). On a zone's margin each floor is a
 /// search for a way in: level_01's place in the swamp took 27 to 36 ms at once, and these take 5 ms there at most.
 const ARTEFACT_FLOORS_A_POLL: u64 = 20;
 
@@ -2094,8 +2094,8 @@ impl Memo {
     /// The map's floors from which USE does `press`, made by the map's load for the places where the artefact appears and the teams' bases, and
     /// at the first ask for a place where it was dropped: every bot asks for the same ones at each think. The rule is the match's own, one
     /// for all of it.
-    pub(super) fn press_stands(&self, tactics: &Tactics, press: PressFor) -> std::sync::Arc<[super::grab::Stand]> {
-        self.press_stands.get(std::iter::empty(), PressKey::of(press), || super::grab::stands_for(tactics, press).into())
+    pub(super) fn press_stands(&self, tactics: &Tactics, press: PressFor) -> std::sync::Arc<[Stand]> {
+        self.press_stands.get(std::iter::empty(), PressKey::of(press), || stands_for(tactics, press).into())
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],
@@ -2474,7 +2474,7 @@ mod tests {
             assert!(polls > 1 && polls >= counts.artefact_floors / ARTEFACT_FLOORS_A_POLL, "{polls} polls, {counts:?}");
             for &press in &presses {
                 let made = memo.press_stands(&tactics, press);
-                assert_eq!(made[..], super::super::grab::stands_for(&tactics, press)[..], "{press:?}");
+                assert_eq!(made[..], stands_for(&tactics, press)[..], "{press:?}");
             }
             assert_eq!(memo.press_stands.kept(), presses.len(), "none made in play");
         }

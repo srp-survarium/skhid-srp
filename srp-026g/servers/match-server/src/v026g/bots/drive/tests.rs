@@ -1153,7 +1153,7 @@ fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
         }
         me
     };
-    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Artefact { at, take: TakeRule::for_test(), margin_m: 0.0 });
+    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Press { press: plays::press::PressFor::Take { at, rule: TakeRule::for_test() }, margin_m: 0.0 });
     let presses = |bot: &mut Bot, me: &PlaceView, using: bool| -> Vec<bool> {
         (0..4)
             .map(|tick| {

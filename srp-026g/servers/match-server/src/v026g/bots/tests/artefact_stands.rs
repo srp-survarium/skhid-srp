@@ -9,7 +9,7 @@
 use survarium::v026g::maps::{self, GameMode, SOLO_TEAM};
 
 use super::super::anomalies::Anomalies;
-use super::super::plays::grab;
+use super::super::plays::press::{self, PressFor};
 use super::super::view::TakeRule;
 use super::*;
 
@@ -87,7 +87,7 @@ enum SaysNo {
     NoWalk,
     /// The drive ends no walk on it.
     Lip,
-    /// The mode's rule, whatever part of the artefact he looks at ([`grab::stand`]).
+    /// The mode's rule, whatever part of the artefact he looks at ([`press::stand`]).
     Rule,
 }
 
@@ -101,7 +101,7 @@ fn print_the_floors(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3) {
             let tests = [
                 (SaysNo::NoWalk, tactics.walkable(floor)),
                 (SaysNo::Lip, super::super::path::off_lip(grid, feet).is_none()),
-                (SaysNo::Rule, grab::stand(tactics, grab::PressFor::Take { at, rule }, feet, crouch).is_some()),
+                (SaysNo::Rule, press::stand(tactics, PressFor::Take { at, rule }, feet, crouch).is_some()),
             ];
             let says_no = tests.into_iter().find(|&(_, passes)| !passes).map(|(test, _)| test);
             *kept.entry((crouch, says_no)).or_insert(0) += 1;
@@ -121,7 +121,7 @@ fn a_kit_bears_the_crossing(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3
     let tuning = super::bench::bench_tuning();
     let hurt = super::super::hazards::HurtTest::of(&tuning.hazard, tactics.world.grid.body().radius);
     let spend = tuning.take.zone_take.spend.spend(ZoneErrand::Take { outside: 0 });
-    let stands = grab::stands(tactics, rule, at);
+    let stands = press::stands_for(tactics, PressFor::Take { at, rule });
     let mut worn = vec![("bare".to_owned(), Arc::new(ZoneArmour::default()))];
     for tier in [BotTier::Low, BotTier::Mid, BotTier::High] {
         for role in BotRole::ALL {
@@ -168,7 +168,7 @@ fn places_to_take_it_from(tactics: &tactics::Tactics, rule: TakeRule, at: Vec3) 
     let gives = |feet: Vec3, crouch: bool, part: Vec3| {
         let eye = super::super::view::still_eye(feet, crouch);
         let to = at + part - eye;
-        to.y.atan2(to.x.hypot(to.z)) > steepest && grab::view_takes(rule, &tactics.world.grid, eye, to * (1.0 / to.length()), at)
+        to.y.atan2(to.x.hypot(to.z)) > steepest && PressFor::Take { at, rule }.done_by(&tactics.world.grid, eye, to * (1.0 / to.length()))
     };
     let steps = (TakeRule::REACH_M / STEP_M) as i32;
     let around = (-steps..=steps).flat_map(|x| (-steps..=steps).map(move |z| Vec3::new(x as f32 * STEP_M, 1.5, z as f32 * STEP_M)));
@@ -214,9 +214,9 @@ fn a_person_took_it_where_the_bots_were_offered_none() {
         let rule = TakeRule::Catch(map.catch_battery.expect("the mode's config"));
         let tactics = tactics_of(&dir, project).expect("the map's file");
         let (at, grid) = (Vec3::from_array(at), &tactics.world.grid);
-        let stands = grab::stands(&tactics, rule, at);
+        let stands = press::stands_for(&tactics, PressFor::Take { at, rule });
         let zoned =
-            |stand: &&grab::Stand| grid.locate(stand.feet, 0.1).is_some_and(|floor| tactics.hazards.zones_at(floor).next().is_some());
+            |stand: &&press::Stand| grid.locate(stand.feet, 0.1).is_some_and(|floor| tactics.hazards.zones_at(floor).next().is_some());
         let in_zones = stands.iter().filter(zoned).count();
         let [middle, part] = places_to_take_it_from(&tactics, rule, at);
         let to_the_bots = match (part.len(), stands.len(), in_zones) {
@@ -255,7 +255,7 @@ fn every_artefacts_place_but_the_known_ones_has_a_stand_bots_walk_to() {
         for place in params.spawners() {
             let at = Vec3::from_array(place.metres());
             let began = std::time::Instant::now();
-            let stands = grab::stands(&tactics, rule, at);
+            let stands = press::stands_for(&tactics, PressFor::Take { at, rule });
             let took = began.elapsed();
             let floors: Vec<_> = stands.iter().map(|stand| grid.locate(stand.feet, 0.1).expect("a floor's own place")).collect();
             // The most points one stand is walked to from, by the ways that count.

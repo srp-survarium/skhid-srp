@@ -57,7 +57,8 @@ impl TakeRule {
         }
     }
 
-    /// The rule by which `team` puts the artefact into its base; none where it is held and brought nowhere.
+    /// The rule by which `team` puts the artefact into its base; none where it is held and brought nowhere. Dear, for the base is felt for
+    /// ([`PutRule::of`]): in a match the bases are read from the view (`MatchView::hunt`).
     pub(crate) fn put_by(self, team: Team) -> Option<PutRule> {
         match self {
             Self::Catch(_) => None,
@@ -94,7 +95,8 @@ pub(crate) struct PutRule {
 }
 
 impl PutRule {
-    /// `team`'s, by the map's numbers of Artifact Hunt.
+    /// `team`'s, by the map's numbers of Artifact Hunt. The base's box is felt for by the rule's own test ([`felt`]) and not read from the
+    /// rule: the game's exe compiles the rule's crate, which has no more in it than the game asks.
     pub(super) fn of(rule: &'static artefact_hunt_rule::Params, team: Team) -> Self {
         // The config's place is the container's: within 3 m of its box, over it and beside it (`scripts/artefact-hunt/make_pack.py`).
         let place = Vec3::from_array(rule.base(rule_team(team)).metres());
@@ -151,11 +153,11 @@ fn felt(enters: impl Fn(Vec3, Vec3) -> bool, near: Vec3) -> Option<(Vec3, Vec3)>
         (0..(2.0 * FELT_M / TakeRule::REACH_M) as i32).map(move |k| from + down * (k as f32 * TakeRule::REACH_M))
     });
     let eye = eyes.into_iter().find(|&eye| enters(eye, down))?;
-    let mut middle = (0..=(TakeRule::REACH_M / 0.05) as i32).map(|k| eye + down * (k as f32 * 0.05)).find(|&at| inside(at))?;
+    let mut middle = (0..=(TakeRule::REACH_M / DOWN_M) as i32).map(|k| eye + down * (k as f32 * DOWN_M)).find(|&at| inside(at))?;
     // How far the base goes on from the middle along an axis; it has no hollow.
     let goes_on = |from: Vec3, way: Vec3| {
         let (mut in_it, mut out_of_it) = (0.0, 2.0 * FELT_M);
-        for _ in 0..14 {
+        for _ in 0..HALVINGS {
             let m = (in_it + out_of_it) / 2.0;
             if inside(from + way * m) { in_it = m } else { out_of_it = m }
         }
@@ -173,8 +175,12 @@ fn felt(enters: impl Fn(Vec3, Vec3) -> bool, near: Vec3) -> Option<(Vec3, Vec3)>
 
 /// A base is felt for as far as this from the place its config gives, metres: the most the content lets it be off.
 const FELT_M: f32 = 3.0;
-/// ... by columns this far apart, metres: a base's box is 1.2 m wide.
+/// ... by columns this far apart, metres: a base's box is 1.2 m wide ...
 const COLUMNS_M: f32 = 0.5;
+/// ... and down the one that meets it in steps of this, metres: it is 1.15 m high.
+const DOWN_M: f32 = 0.05;
+/// How often the distance to a side of the box is halved: twice [`FELT_M`], halved so often, is under a millimetre.
+const HALVINGS: usize = 14;
 
 #[cfg(test)]
 impl TakeRule {
@@ -213,6 +219,7 @@ impl TakeRule {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::side::TEAMS;
     use super::*;
 
     /// A hunt with one place, whose bases stand 20 m apart.
@@ -243,7 +250,7 @@ mod tests {
     #[test]
     fn a_team_puts_it_into_its_own_base() {
         let hunt = hunt(0.3);
-        let [first, second] = [Team::First, Team::Second].map(|team| hunt.put_by(team).expect("a base a team"));
+        let [first, second] = TEAMS.map(|team| hunt.put_by(team).expect("a base a team"));
         assert_eq!([first.base(), second.base()], [Vec3::new(-10.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 0.0)]);
         // The box's side is 0.6 m from its middle; the view goes along x at half its height.
         let puts = |rule: PutRule, before_m: f32, level: Option<f32>| {
