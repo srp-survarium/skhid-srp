@@ -695,10 +695,10 @@ mod tests {
             let cast = Cast { shape: CastShape::Sphere, margin: ball, sweep: Sweep::between(from, to) };
             let mut first = 1.0;
             for triangle in &self.triangles {
-                if let CastEnd::Hit { fraction, normal, .. } = cast_triangle(&cast, triangle, MARGIN, &IDENTITY, 0.0, first) {
-                    if takes(Vec3::from_array(normal)) {
-                        first = fraction;
-                    }
+                if let CastEnd::Hit { fraction, normal, .. } = cast_triangle(&cast, triangle, MARGIN, &IDENTITY, 0.0, first)
+                    && takes(Vec3::from_array(normal))
+                {
+                    first = fraction;
                 }
             }
             (first < 1.0).then_some(first)
