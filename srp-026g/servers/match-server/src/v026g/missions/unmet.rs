@@ -164,6 +164,8 @@ fn in_happening(happening: &Happening) -> Option<&'static str> {
         Happening::Enter(_) | Happening::Use { .. } | Happening::Done(_) => None,
         Happening::Seen(_) => Some("seen"),
         Happening::Arrived { .. } => Some("arrived"),
+        // Nothing tells the story of it yet.
+        Happening::Human(_) => Some("human"),
     }
 }
 
