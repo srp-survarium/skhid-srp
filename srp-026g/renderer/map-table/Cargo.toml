@@ -10,5 +10,5 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 game-files = { path = "../../crates/game-files" }
-resources-db = { path = "../../crates/resources-db" }
+host = { path = "../host" }
 scene = { path = "../scene" }

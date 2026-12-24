@@ -381,6 +381,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "host"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "game-files",
+ "resources-db",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -472,7 +481,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "game-files",
- "resources-db",
+ "host",
  "scene",
 ]
 
@@ -900,9 +909,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "game-files",
+ "host",
  "pollster",
  "programs",
- "resources-db",
  "scene",
  "shaders",
  "wgpu",

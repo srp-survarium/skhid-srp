@@ -27,7 +27,7 @@ use scene::draws::{Group, Level};
 use scene::ids::Id;
 use scene::space::{Own, WorldFromOwn};
 
-use crate::files::GameFiles;
+use host::GameFiles;
 
 #[derive(Default)]
 pub struct Walk {

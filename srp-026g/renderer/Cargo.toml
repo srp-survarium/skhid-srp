@@ -1,5 +1,5 @@
 [workspace]
-members = ["frame", "map-table", "programs", "scene", "shader-proof", "shaders"]
+members = ["frame", "host", "map-table", "programs", "scene", "shader-proof", "shaders"]
 resolver = "3"
 
 [workspace.package]
@@ -12,5 +12,8 @@ unsafe_code = "forbid"
 [workspace.dependencies]
 anyhow = "1.0"
 naga = { version = "31.0.1", default-features = false, features = ["wgsl-in"] }
+pollster = "0.4"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 thiserror = "2.0.12"
+# Vulkan alone, until another machine is asked for. The driver that computes on the processor is one of its.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
