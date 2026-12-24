@@ -182,15 +182,15 @@ fn full_texts() -> Texts {
 }
 
 #[test]
-fn a_level_with_more_men_is_told_only_where_a_mission_offers_it() {
+fn a_mission_may_ask_for_more_men_by_its_level_and_its_players() {
     let mut texts = full_texts();
-    // The shared files have it, and the mission offers another one alone.
     assert!(texts["shared/difficulty.kdl"].contains("count=1.5"));
-    assert!(compiled(&texts).is_ok());
     let head = texts.get_mut("first/mission.kdl").unwrap();
     *head = head.replace("difficulties normal", "difficulties normal hard");
-    let told = "first/mission.kdl:10: 'enemies count= of the level hard' cannot be compiled yet: nothing plays it";
-    assert_eq!(compiled(&texts), Err(vec![told.to_owned()]));
+    let cast = texts.get_mut("first/cast.kdl").unwrap();
+    assert_eq!(cast.matches("characters 2").count(), 1);
+    *cast = cast.replace("characters 2", "characters 2 per-player=1");
+    assert!(compiled(&texts).is_ok());
 }
 
 /// The kept file changes with what a mission is compiled into. `SRP_WRITE_GOLDEN=<that file>` writes it anew.

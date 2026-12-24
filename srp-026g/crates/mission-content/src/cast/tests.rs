@@ -187,12 +187,6 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
             not_yet("needed through="),
         ),
         (
-            "characters 2",
-            "characters 2 per-player=1",
-            10,
-            not_yet("characters per-player="),
-        ),
-        (
             "group idle side=millers {\n",
             "group idle side=millers {\n    missing after=\"3 6\"\n",
             24,
