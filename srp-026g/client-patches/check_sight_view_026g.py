@@ -55,16 +55,17 @@ from unicorn import UC_HOOK_CODE
 
 import check_attachments_026g as att
 import gun_user_026g as gun_user
+import quiet_player_026g as quiet_player
 import patch_026g as base
 from check_attachments_026g import STACK, STOP, RENDERER, T_INT, T_TABLE, close, translate, rotation_y, multiply
 
 MADE, MADE_END = 0x2DF0D0, 0x2DF0D5
-PRESS, PRESS_END = 0x2D877C, 0x2D8782
+CLIENT_GUN = 0xA04174                   # the client's gun, whose methods do nothing in an input
 EYE, EYE_END = 0x295AA5, 0x295AAD
 CAMERA, CAMERA_END = 0x1F3480, 0x1F3643
 VIEW_TICK, VIEW_SET, VIEW_DONE = 0x244ABD, 0x244B2D, 0x244B5B
 NEAR_UNIT = 0x9CC878
-ENDS = (MADE_END, PRESS_END, STOP, EYE_END, CAMERA_END, VIEW_SET, VIEW_DONE)
+ENDS = (MADE_END, STOP, EYE_END, CAMERA_END, VIEW_SET, VIEW_DONE)
 BIT = 1 << 30
 HK416, EOTECH, MIKI, DPPRO = 763, 1771, 1438, 2112
 T = 104_520
@@ -213,11 +214,23 @@ class Run(att.Run):
         self.u32(self.game + 0x5854, frame)
 
     def press(self, now):
-        self.u32(self.player + 0x330, BIT)
-        sp, ebp = STACK - 0x8000, STACK - 0x7000
-        self.emu.mem_write(sp, bytes(0x40))
-        self.u32(ebp + 8, now)
-        assert self.run(PRESS, (PRESS_END,), sp, edi=self.player, ebp=ebp) == PRESS_END
+        """An input, whole, with the key of the other sight, after one without."""
+        weapon = self.u32(self.player + quiet_player.HANDS)
+        its, quiet, packet = self.u32(weapon), self.block(quiet_player.SIZE + quiet_player.CODE_SIZE), self.block(8)
+        self.u32(self.player + 0x12C, weapon)
+        gun_user.User(self.emu, weapon, self.player, self.block(gun_user.ROOM))
+        quiet_player.quiet(self.emu, self.player, quiet)
+        self.u32(self.player + quiet_player.CLIPS, self.player)
+        self.u32(self.player + 0x330, 0)
+        self.u32(weapon, CLIENT_GUN)
+        self.emu.mem_write(CLIENT_GUN, bytes(quiet_player.METHODS_SIZE))
+        quiet_player.held(self.emu, CLIENT_GUN, quiet + quiet_player.SIZE)
+        self.u32(packet + 4, BIT)
+        sp = STACK - 0x8000
+        for n, word in enumerate((STOP, now, packet)):
+            self.u32(sp + 4 * n, word)
+        assert self.run(quiet_player.INPUT, (STOP,), sp, ecx=self.player) == STOP
+        self.u32(weapon, its)
 
     def tick(self, weapon, now):
         user = gun_user.User(self.emu, weapon, self.player, self.block(gun_user.ROOM))
@@ -322,10 +335,9 @@ def main():
     run.time(105_050, 50_500)
     bone, record = run.eye(weapon)
     report(bone == second_eye[0] and close(record, second_eye[1], 1e-5), "settled on the second sight: the second eye")
-    stock[0].press(T)
     stock[0].time(104_800, 50_100)
     bone, record = stock[0].eye(stock[1])
-    report(bone == GAME_RECORDS[2][0] and close(record, GAME_RECORDS[2][1]), "the original, switching: the record as loaded")
+    report(bone == GAME_RECORDS[2][0] and close(record, GAME_RECORDS[2][1]), "the original, which has no such key: the record as loaded")
 
     print("the scope view (the client weapon's tick 0x244ABD..0x244B5C)")
     optic = run.block(0x120)

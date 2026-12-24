@@ -60,10 +60,10 @@ import check_hide_ui_026g as hide
 import check_item_hotkeys_026g as hotkeys
 import check_reload_commit_026g as reload
 import gun_user_026g as gun_user
+import quiet_player_026g as quiet_player
 
 MADE, MADE_AFTER = 0x2DF0D0, 0x2DF0D5
 DESTROYED, DESTROYED_AFTER = 0x2DF570, 0x2DF578
-PRESS, PRESS_AFTER = 0x2D877C, 0x2D8782
 SAVE, SAVE_AFTER = 0x2DB47E, 0x2DB483
 LOAD, LOAD_AFTER = 0x2DBAB5, 0x2DBABC
 WRITE_U8 = 0x1F3DE0                     # the byte writer: EAX the value, [esp+4] the writer; ret 14h
@@ -79,6 +79,8 @@ CONFIGS = DATA + 0x80000
 PROFILE = PLAYER + 0x2000               # its kits change nothing
 NUMBERS = DATA + 0x98000                # a gun's and its shooter's, and what a call answers
 USER = DATA + 0x9A000                   # who has a gun, for its tick
+QUIET, PACKET = DATA + 0xA8000, DATA + 0xAA000              # what else a player has, for their input
+CLIENT_GUN = 0xA04174                   # the client's gun, whose methods do nothing in an input
 WRITER, READER, STATE = DATA + 0x90000, DATA + 0x90100, DATA + 0x91000
 PLACE, KIT, SPAWNED = 3, 1, 90_000
 SIGHTED, SECOND, PLAIN, LOOSE = (WEAPONS + 0x2000 * n for n in range(4))   # slot 7's, slot 10's, ...
@@ -197,11 +199,20 @@ class Run(hide.Run):
         return self.site(DESTROYED, (DESTROYED_AFTER,), {}, {4: struct.pack("<I", weapon)})
 
     def press(self, now, before=0, actions=BIT, held=SIGHTED):
+        """An input, whole: with these keys, after one with those `before`."""
+        its = self.read(held)
         self.word(PLAYER + 0x128, held)
-        self.word(PLAYER + 0x330, actions)
-        frame, ebp = {0x24: struct.pack("<I", before)}, hide.STACK + 0xA000
-        self.word(ebp + 8, now)
-        return self.site(PRESS, (PRESS_AFTER,), {UC_X86_REG_EDI: PLAYER, UC_X86_REG_EBP: ebp}, frame)
+        self.word(PLAYER + 0x12C, held)
+        gun_user.User(self.emu, held, PLAYER, USER)
+        quiet_player.quiet(self.emu, PLAYER, QUIET)
+        self.word(PLAYER + quiet_player.CLIPS, PLAYER)
+        self.word(PLAYER + 0x330, before)
+        self.word(held, CLIENT_GUN)
+        self.emu.mem_write(CLIENT_GUN, bytes(quiet_player.METHODS_SIZE))
+        quiet_player.held(self.emu, CLIENT_GUN, QUIET + quiet_player.SIZE)
+        self.emu.mem_write(PACKET, struct.pack("<2I", 0, actions))
+        self.whole(quiet_player.INPUT, {UC_X86_REG_ECX: PLAYER}, now, PACKET)
+        self.word(held, its)
 
     def tick(self, now, weapon=SIGHTED):
         """A tick of the gun in hand."""
@@ -528,10 +539,10 @@ def main():
     report(run.save()[CARRY:] == record(),
            "no switch: a press of a weapon whose side is no side, of a weapon in no weapon slot, a bit held "
            "from the input before, an input without it")
-    a, b = stock.press(T), run.press(T)
-    report(a == b and run.save()[CARRY:] == record((2, T)),
+    run.press(T)
+    report(run.save()[CARRY:] == record((2, T)),
            f"the press at {T} ms of the weapon with a second sight in slot 7: switching to it since then "
-           f"{run.save()[CARRY:].hex()}; registers, ESP, flags the original's")
+           f"{run.save()[CARRY:].hex()}")
 
     print("a shot and the spread's tick while the switch lowers the aim, and else")
     for now, switching in ((T, False), (104_550, False), (104_600, True), (104_800, True), (105_000, True)):
