@@ -5,10 +5,11 @@ mod commands;
 use std::sync::Arc;
 use std::time::Instant;
 
+use ::mission::cast::Man;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::Vec3;
-use mission_rule::{Command, Life, State, Value};
+use mission_rule::{Command, Life, State, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -16,7 +17,7 @@ use commands::{Commanded, lane_of, named, settled};
 
 use super::{Game, Settings, TICK_MS};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{Bodies, Entry, Field, News, Stands, Wave, bots, comes_to, goes_to, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, life_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -142,6 +143,24 @@ impl People {
     pub(super) fn need_world(&self) -> bool {
         let is_waiting = self.bodies.is_anybody_waiting() && self.sight.has_map_data();
         self.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting
+    }
+
+    /// The match's place of each of the mission's people, in the order of its list.
+    pub(super) fn places(&self) -> &[usize] {
+        &self.places
+    }
+
+    pub(super) fn presence(&self, man: usize) -> Presence {
+        self.bodies.presence(man)
+    }
+
+    /// A man without whom, as the cast says, the mission cannot be played, and who never comes: his games could not begin his
+    /// life, or the server cannot tell what a player sees. None: everybody is there or may still come.
+    pub(super) fn never_comes(&self) -> Option<usize> {
+        let men = self.mission.cast.men().into_iter().enumerate();
+        let is_needed = |man: &Man| man.character.is_some_and(|own| own.needed.is_some());
+        let mut needed = men.filter(|(_, man)| is_needed(man)).map(|(man, _)| man);
+        needed.find(|&man| self.bodies.never_comes(man, self.sight.has_map_data()))
     }
 
     /// Whether the games have the body of this place, or were told to let it in.
@@ -272,6 +291,14 @@ impl Game {
             }
         }
         self.people = Some(people);
+    }
+
+    /// Tells the games how the mission has ended.
+    pub(super) fn end_mission(&mut self, verdict: Verdict, now: Instant) {
+        if let Some(mut people) = self.people.take() {
+            self.command(&mut people, Command::End(verdict), now);
+            self.people = Some(people);
+        }
     }
 
     /// For the tests: what the story does with a `bring`.

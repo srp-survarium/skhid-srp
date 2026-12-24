@@ -265,6 +265,20 @@ impl Bodies {
         self.0.iter().any(|member| is_told(&member.state))
     }
 
+    /// Whether it is certain that he never comes into the match. `may_come`: whether anybody can still be let in while players
+    /// are about.
+    pub fn never_comes(&self, man: usize, may_come: bool) -> bool {
+        match self.0[man].state {
+            State::NeverCame => true,
+            State::Behind { .. } | State::Sent { .. } | State::Looks { .. } => !may_come,
+            State::Out(_)
+            | State::First { .. }
+            | State::Told { .. }
+            | State::In { .. }
+            | State::Dead => false,
+        }
+    }
+
     fn comes_in(&self, man: usize, field: &Field) -> Option<Name> {
         let (wanted_at, ways) = match &self.0[man].state {
             State::Behind { man, stop, gap } if self.has_gone_on(*man, *gap, field) => {
@@ -674,6 +688,20 @@ mod tests {
         assert_eq!(play.bodies.presence(0), Presence::Coming);
         let came: Vec<usize> = play.round().into_iter().map(|(man, _)| man).collect();
         assert!(came.contains(&0), "{came:?}");
+    }
+
+    /// The second man of the patrol waits for the first one, and the baker for the story.
+    #[test]
+    fn whoever_waits_never_comes_if_nobody_can_be_let_in_any_more() {
+        let mut play = Play::begin();
+        let never = |play: &Play, may_come| {
+            [0, 1, 2].map(|man| play.bodies.never_comes(man, may_come))
+        };
+        assert_eq!(never(&play, true), [false; 3]);
+        assert_eq!(never(&play, false), [false, false, true]);
+        play.kill(1);
+        play.bodies.refuse(2);
+        assert_eq!(never(&play, true), [false, false, true], "the first is dead: he came");
     }
 
     /// A wave comes from the bridge and then the log, 5 s after it is sent, and waits 20 s for these two. The room is an entry
