@@ -1,8 +1,8 @@
 {
   "form": 10,
-  "hash": "559e3b72d08883b6317d7fb339c24bc58ae71b4602e78e8a936c0e217bee6d9e",
+  "hash": "70e6ff7f235bb9ae5b40a1c99547342ef0375a1d81c57205172b07cb11e5b354",
   "mission": {
-    "sources": "5aa8b70b31d9b0a2ce98568375138bb1923e65650dcbebb2b66b8ac14cd7271e",
+    "sources": "ec58b984cbc04583a15565c71a3ee0c6ac3af29b0efc05311603e6210ff03f1e",
     "head": {
       "name": "first",
       "version": 1,
@@ -59,7 +59,7 @@
         "crossing"
       ],
       "tracks": [],
-      "bonus": null
+      "bonus": 500
     },
     "shared": {
       "factions": {
@@ -1303,7 +1303,9 @@
               "ask": "I buy one.",
               "brief": [
                 {
-                  "Row": "Two loaves"
+                  "Row": {
+                    "Where": "The mill"
+                  }
                 },
                 {
                   "Say": {
@@ -1314,7 +1316,19 @@
                   }
                 },
                 {
-                  "Row": "One bun"
+                  "Row": {
+                    "Who": "One baker"
+                  }
+                },
+                {
+                  "Row": {
+                    "Time": null
+                  }
+                },
+                {
+                  "Row": {
+                    "Pay": "A bun"
+                  }
                 }
               ],
               "start": {

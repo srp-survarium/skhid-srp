@@ -105,6 +105,11 @@ forms! {
         New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
     }
 
+    /// The grey word before a row of a brief.
+    BriefWord in Words("brief-word") {
+        Where = "where", Who = "who", Time = "time", Pay = "pay",
+    }
+
     /// What takes a target's lives.
     HurtBy in Words("hurt-by") {
         Work = "work", Fire = "fire", Both = "both",

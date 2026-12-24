@@ -59,6 +59,8 @@ pub(crate) enum Unfit {
     ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
     DistanceOfNoEntry,
+    /// A row of a brief whose word says nothing by itself.
+    RowWithoutText,
     /// A rule for a short line that has a take and a text, or neither.
     TakeOrText,
     /// A rule with a take for people who have no voice.
@@ -157,6 +159,9 @@ impl fmt::Display for Unfit {
             Unfit::DistanceOfNoEntry => {
                 f.write_str("min-distance= is for a point where a body may appear: entry=#true")
             }
+            Unfit::RowWithoutText => f.write_str(
+                "this row needs a text: only 'time' and 'pay' have one of the mission's own",
+            ),
             Unfit::TakeOrText => f.write_str(
                 "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",
             ),

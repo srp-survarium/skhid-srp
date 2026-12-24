@@ -7,13 +7,15 @@ use std::collections::BTreeMap;
 
 use mission::Name;
 use mission::story::Step;
-use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Talk, Topic};
+use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Talk, Topic};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
+use crate::forms::BriefWord;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
 use crate::story::{say, steps};
+use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
     definitions.told("talk-file", "talk", |reader, line| {
@@ -87,12 +89,27 @@ fn answer(reader: &mut Reader, line: Given) -> Answer {
 fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
     reader.not_yet_lines(lines, &["lens"]);
     let lines = lines.in_order(&["say", "row"]);
-    let lines = lines.map(|line| {
+    let lines = lines.filter_map(|line| {
         if line.word() == "row" {
-            return BriefLine::Row(line.one("t"));
+            return row(reader, line).map(BriefLine::Row);
         }
         let (speaker, line) = say(reader, line);
-        BriefLine::Say { speaker, line }
+        Some(BriefLine::Say { speaker, line })
     });
     lines.collect()
+}
+
+/// None: the row lacks its text.
+fn row(reader: &mut Reader, line: Given) -> Option<Row> {
+    let text = line.at_most_one("t");
+    let row = match line.one("w") {
+        BriefWord::Where => text.map(Row::Where),
+        BriefWord::Who => text.map(Row::Who),
+        BriefWord::Time => Some(Row::Time(text)),
+        BriefWord::Pay => Some(Row::Pay(text)),
+    };
+    if row.is_none() {
+        reader.fault(Fault::new(line.node.line, Unfit::RowWithoutText));
+    }
+    row
 }

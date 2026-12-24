@@ -8,7 +8,7 @@ use mission::words::{
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::{HurtBy, Shape, TextState};
+use crate::forms::{BriefWord, HurtBy, Shape, TextState};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -123,36 +123,6 @@ impl Read for bool {
     }
 }
 
-impl Read for HurtBy {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Word("hurt-by")
-    }
-
-    fn read(value: &Value) -> Option<HurtBy> {
-        word(value).and_then(HurtBy::of)
-    }
-}
-
-impl Read for Shape {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Word("shape")
-    }
-
-    fn read(value: &Value) -> Option<Shape> {
-        word(value).and_then(Shape::of)
-    }
-}
-
-impl Read for TextState {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Word("text-state")
-    }
-
-    fn read(value: &Value) -> Option<TextState> {
-        word(value).and_then(TextState::of)
-    }
-}
-
 impl Read for i64 {
     fn reads(kind: &Kind) -> bool {
         matches!(kind, Kind::Number(Unit::Whole, _))
@@ -222,20 +192,33 @@ read_numbers! {
 }
 
 macro_rules! read_words {
-    ($($list:ident)*) => {
-        $(impl Read for $list {
+    ($($words:ident in $list:expr;)*) => {
+        $(impl Read for $words {
             fn reads(kind: &Kind) -> bool {
-                *kind == Kind::Word($list::LIST)
+                *kind == Kind::Word($list)
             }
 
-            fn read(value: &Value) -> Option<$list> {
-                word(value).and_then($list::of)
+            fn read(value: &Value) -> Option<$words> {
+                word(value).and_then($words::of)
             }
         })*
     };
 }
 
 read_words! {
+    BriefWord in "brief-word";
+    HurtBy in "hurt-by";
+    Shape in "shape";
+    TextState in "text-state";
+}
+
+macro_rules! read_words_of_a_mission {
+    ($($words:ident)*) => {
+        read_words! { $($words in $words::LIST;)* }
+    };
+}
+
+read_words_of_a_mission! {
     Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun OnDead OnFight OpensFire
     PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult ThingKind
 }
