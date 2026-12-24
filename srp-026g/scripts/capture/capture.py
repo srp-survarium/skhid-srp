@@ -219,6 +219,8 @@ def script_of(spec, out, aspect, wait_ms=None, live_base=None):
         pictures += [f'{name}-{i:03d}' for i in range(frames)]
     if shown:
         pictures += [f'{name}-shown' for name in pictures]
+    if len(set(pictures)) != len(pictures):
+        fail('two poses would write one picture: a name must not be another\'s burst frame or its "-shown" one')
     if len(names) > 64:
         fail(f'{len(names)} poses: at most 64 a run')
     png = base.get('png', 'stored' if any('burst' in raw for raw in spec['poses']) else 'deflate')

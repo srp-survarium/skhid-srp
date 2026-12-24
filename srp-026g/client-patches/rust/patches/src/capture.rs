@@ -106,7 +106,8 @@ const FOLDER: usize = 200;
 const SCRIPT: usize = 16 * 1024;
 /// The most frames a burst saves (three digits in a name).
 const FRAMES: u32 = 999;
-/// A picture's path: the folder, `\`, the name, `-000.png` and a NUL.
+/// A picture's path: the folder, `\`, the name, `-000.png` and a NUL, with
+/// `-shown` before `.png` for the frame as shown.
 const PATH: usize = FOLDER + 1 + NAME + 9 + SHOWN.len();
 /// What a shown picture's name ends with.
 const SHOWN: &[u8] = b"-shown";
