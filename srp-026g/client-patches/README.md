@@ -11069,3 +11069,18 @@ without the notes keeps none, so recorded matches play as they did, and
 core's whole entry and leave and the statistics' whole save and load, in the
 original and the build). See
 [the note](../docs/notes/client_patch.md#3159-what-a-place-had-left-when-its-player-went-patch-425).
+
+## The mission panel's link (patch 601, unreleased)
+
+What a mission tells a player on the match screen comes from the match server in a message of its own
+(0xF6, `srp_validate::panel`), and what the panel answers goes back as a client report. No chat line can
+reach the panel, and nothing of it is in the world.
+
+`rust/patches/src/mission_panel.toml` binds four sites that other patches have too: the dispatch of a
+match message (0x27A31F, after patch 114's check of its form), where each line goes to the hud movie's
+`root.mission_line` and the message goes no further; the hud movie's calls (0x233D30), where
+`srp_mission_line` is a line back; the frame, at which that line is sent; and the match's close, with
+which a line that still waits goes.
+
+Checked: `tools/check mission-panel-link` (Unicorn: the dispatch and the movie's calls in the original and
+the build). See [the note](../docs/notes/mission_panel_link.md).

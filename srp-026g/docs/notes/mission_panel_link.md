@@ -29,6 +29,17 @@ a longer line. Nothing of either is in the world, its hash or a replay.
 - **Back.** 0xE0 is resent until it is acked, and a copy is delivered again. The server takes a line only when its
   number is newer than the last one's. The panel says one thing at a time, so no order is lost by it.
 
+## In the game
+
+Patch 601 (`client-patches/rust/patches/src/mission_panel.rs`) takes a message with lines at the dispatch
+(0x27A31F), after patch 114 has checked its form, and calls the hud movie's `root.mission_line` with each line. The
+handler of 0xF6 never sees it: the upload request's code reads no payload and would send the world.
+
+The movie says a line with `ExternalInterface.call("srp_mission_line", line)`. The patch gives it its number and
+sends it at the next frame that has room in the packet pool. One line waits at most, and it goes with its match.
+
+A game without the patch drops the message with a line in its log.
+
 ## Limits
 
 - **A game that takes nothing** (it hangs, or its link is bad): 64 lines wait for its panel at most. With one more
@@ -59,4 +70,5 @@ middle of a match keeps its HUD, and its panel stays open.
 | The form, both ways | `crates/srp-validate/src/panel.rs`; the check of a message `messages.rs`, the report `report.rs` |
 | A message of the lines that wait | `crates/survarium/src/v026g/match_msgs/panel.rs` |
 | The link of each connected game: `Game::tell_panel`, `Game::hear_panel` | `servers/match-server/src/v026g/game/panel.rs` |
+| The game | `client-patches/rust/patches/src/mission_panel.rs`; its check `check_mission_panel_026g.py` |
 | A game in the tests: the lines it was told, a line its panel says | `scripted.rs`, `Client::panel_lines` and `Client::say_on_panel` |

@@ -281,6 +281,7 @@ pub mod mode_welcome;
 pub mod freeze_tag;
 // patch 214: a mode's notice only in each account's first three matches of it
 pub mod mode_notice;
+pub mod mission_panel;
 // patch 143: the battery carrier's hit
 pub mod battery_hit;
 // patch 150: the game shares by BitTorrent in the login screen and the lobby
