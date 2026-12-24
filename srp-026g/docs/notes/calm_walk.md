@@ -33,10 +33,29 @@ The list serves every weapon: a weapon's own hold is not in it, but laid over th
   for him. The entry after each is the same way while he fires.
 - The turning clips do not turn the body.
 
+## Which clip, when
+
+The crate `calm-walk` says it, from what his keys say and what he plays: the exe patch asks it at the game's own pick of
+his clips, and the match server where it reckons his body.
+
+- He stands; with the forward key he sets off, and walks once he has set off. With the key let go he stops, and stands
+  once he has stopped.
+- **The stop has to begin in the walk's first step,** at least 0.3 s before it ends. Let go later he walks on to the next
+  first step. Let go before he has taken his first step, he just stands.
+- So **a calm walk comes in lengths:** 5.7 m from stand to stand, or 1.85 m more, or twice that more.
+- Made calm while he runs, he goes over to the walk in step.
+
+How far that takes him in each tick is the crate's too (`calm_walk::Gait`), so that the match server finds him where the
+game has him: within 3 cm over two recorded walks of 5.7 and 9.4 m.
+
 ## What is known
 
 - **Seen in the real game** (23 December 2026, flat ground), with the same poses on a rifle: the walk at 1.487 m/s, never
   more than 0.75 m from where the server reckoned the man.
 - **Measured without the game:** a boot slides at most 4 cm when he sets off, 3 cm when he stops, about 1 cm a step.
-- **Not seen:** this list in a match; any weapon but a rifle; slopes over 5 degrees, on which the game does not set boots
-  to the ground.
+- **Seen in the real game** (24 December 2026, a replay on uneven grass and sand, with a trial's stand-in for the
+  mission's mark): the list itself, the man's own rifle lowered. He sets off, walks at 1.55 m/s, stops from either step
+  and stands; the mark taken from him in mid-walk and given back while he runs. A game that was thrown back 50 to
+  400 ms in every frame came to the same worlds.
+- **Not seen:** the list in a match with a server; any weapon but a rifle; slopes over 5 degrees, on which the game does
+  not set boots to the ground.
