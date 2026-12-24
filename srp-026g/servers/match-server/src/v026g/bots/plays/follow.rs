@@ -115,17 +115,22 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     })
 }
 
-/// The player whom he follows: of those who stand, and whom his side does not fight, the nearest. He stays with the one he has until another is nearer by `margin_m`.
+/// The players who stand and whom his side does not fight.
+pub(super) fn who_stand<'a>(cx: &Ctx<'a>) -> impl Iterator<Item = &'a PlaceView> {
+    let (view, side) = (cx.view, cx.me.side);
+    view.places.iter().filter(move |place| !place.bot && place.present && place.alive && !view.is_foe(side, place))
+}
+
+/// The player whom he follows: the nearest of those who stand. He stays with the one he has until another is nearer by `margin_m`.
 fn leader<'a>(whom: Option<Place>, margin_m: f32, cx: &Ctx<'a>) -> Option<&'a PlaceView> {
     let away = |player: &PlaceView| distance(player.feet, cx.me.feet);
-    let stand = || cx.view.places.iter().filter(|place| !place.bot && place.present && place.alive && !cx.view.is_foe(cx.me.side, place));
-    let nearest = stand().min_by(|one, other| away(one).total_cmp(&away(other)))?;
-    let his = stand().find(|player| Some(player.place) == whom);
+    let nearest = who_stand(cx).min_by(|one, other| away(one).total_cmp(&away(other)))?;
+    let his = who_stand(cx).find(|player| Some(player.place) == whom);
     his.filter(|his| away(his) <= away(nearest) + margin_m).or(Some(nearest))
 }
 
 /// In all three dimensions: on a stair a man comes back over the place that he left.
-fn distance(from: Vec3, to: Vec3) -> f32 {
+pub(super) fn distance(from: Vec3, to: Vec3) -> f32 {
     (to - from).length()
 }
 

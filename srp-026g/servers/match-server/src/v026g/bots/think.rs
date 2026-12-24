@@ -1202,6 +1202,7 @@ fn decide(
             last_ran: &bot.playing.last_ran,
             duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
             errand: bot.features.alert.errand(),
+            hunters: bot.features.alert.hunters(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
             pantry: &bot.features.stock.pantry,

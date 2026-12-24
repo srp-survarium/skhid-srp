@@ -38,6 +38,16 @@ pub(crate) enum Leg {
     Fork(Vec<Vec<Stop>>),
 }
 
+impl Leg {
+    /// Its stops, of every way of a fork.
+    pub(super) fn stops(&self) -> Vec<&Stop> {
+        match self {
+            Self::Stop(stop) => vec![stop],
+            Self::Fork(ways) => ways.iter().flatten().collect(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stop {
     pub(crate) at: Vec3,
@@ -108,10 +118,7 @@ impl Round {
 
     /// Every stop, of all its forks.
     fn stops(&self) -> impl Iterator<Item = &Stop> {
-        self.way.iter().flat_map(|leg| match leg {
-            Leg::Stop(stop) => vec![stop],
-            Leg::Fork(ways) => ways.iter().flatten().collect(),
-        })
+        self.way.iter().flat_map(Leg::stops)
     }
 
     /// He goes by himself from now on if the group does not count on the man before him.

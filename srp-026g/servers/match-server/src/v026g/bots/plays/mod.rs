@@ -54,6 +54,7 @@ pub(super) mod hold_exit;
 mod hunt;
 pub(super) mod intercept;
 mod late_denial;
+pub(super) mod lead;
 pub(super) mod look_into;
 pub(super) mod memo;
 pub(super) mod memory;
@@ -262,6 +263,8 @@ plays! {
     Round(round),
     /// Go with the players, in the steps of the nearest.
     Follow(follow),
+    /// Go the way it was given before the players.
+    Lead(lead),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -700,6 +703,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) duty: Option<&'a duty::Duty>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
+    /// Where the enemies are who search or fight, if it goes with the players.
+    pub(super) hunters: &'a [Vec3],
     /// Its partner (play 21), if it has one.
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (a pair, play 25); a
@@ -2146,7 +2151,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
         | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round
-        | PlayKind::Follow, _) => None,
+        | PlayKind::Follow | PlayKind::Lead, _) => None,
     }
 }
 
