@@ -4450,6 +4450,7 @@ st_srp_hud_freeze_thawing	Размораживание союзника…
 st_srp_hud_freeze_win	Победа
 st_srp_hud_friend_not_sent	Заявка в друзья не отправлена
 st_srp_hud_friend_sent	Заявка в друзья отправлена
+st_srp_hud_language	ru
 st_srp_hud_mute_hide	Скрыть чат
 st_srp_hud_mute_mask	Показывать чат как <muted>
 st_srp_hud_mute_not_sent	Не отправлено

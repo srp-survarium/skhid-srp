@@ -160,9 +160,16 @@ fn site(line: Given) -> Result<Site, Fault> {
         post: line.one("post"),
         every: line.one("every"),
     };
+    let posts: Vec<Post> = block.all("post").map(post).collect::<Result<_, _>>()?;
+    for line in block.in_order(&["gather", "relief", "when-wary"]) {
+        let mut named = posts_named_by(line).into_iter();
+        if let Some(other) = named.find(|name| posts.iter().all(|post| post.name != *name)) {
+            return Err(Fault::new(line.node.line, Unfit::PostOfAnotherSite(other)));
+        }
+    }
     Ok(Site {
         center: line.one("center"),
-        posts: block.all("post").map(post).collect::<Result<_, _>>()?,
+        posts,
         gatherings: block
             .all("gather")
             .map(|line| (line.one("id"), gathering(line)))
@@ -179,6 +186,19 @@ fn site(line: Given) -> Result<Site, Fault> {
             boss_inside: line.flag("boss-inside"),
         }),
     })
+}
+
+/// The posts that this line of a site's block speaks of.
+fn posts_named_by(line: Given) -> Vec<Name> {
+    match line.word() {
+        "gather" => line.one("posts"),
+        "relief" => vec![line.one("post")],
+        _ => {
+            let keep = Some(line.one::<Vec<Name>>("keep"));
+            let posts = [keep, line.at_most_one("man"), line.at_most_one("leave")];
+            posts.into_iter().flatten().flatten().collect()
+        }
+    }
 }
 
 fn post(line: Given) -> Result<Post, Fault> {

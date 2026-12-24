@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use mission::text::Number;
 use mission::{Fact, Name};
 
 use super::{Breach, conditions, shown_texts};
@@ -10,7 +11,6 @@ use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
 use crate::kdl::Value;
 use crate::lists::Kind;
-use crate::shown_text::Number;
 
 /// A fact that the story has no use for as it stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
