@@ -34,7 +34,8 @@ fn release_data_has_four_complete_ballots() {
         std::fs::write(dir.join(mapdata::format::file_name(project)), b"").unwrap();
     }
     let all = pvb::bot_maps(pvb::offered_maps(), &dir);
-    // 221 of two teams, 8 of them Artifact Hunt's; 30 free-for-alls, and as many maps of Catch the Battery and of Arms Race but Close Combat's.
+    // 221 of two teams, 8 of them Artifact Hunt's; 30 free-for-alls, and as many maps of Catch the Battery and of Arms Race
+    // but Close Combat's.
     assert_eq!(all.len(), 221 + 30 + 2 * 29);
     assert_eq!(all, pvb::MAPS.as_slice());
     // Vostok has independent weather files. Chemical Plant shares day across

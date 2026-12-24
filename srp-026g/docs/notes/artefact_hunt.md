@@ -433,11 +433,9 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   client_patch.md 3.29; "The implementation" below, after the second local test).
 - **Nothing in the simulation drops an input.** One that comes in the countdown goes on into the game
   and moves its player (`check_artefact_hunt_026g.py`, "in the countdown an input goes on into the
-  game"). No game sends one, but the server's bots are no game's players: the match server has to hold
-  them itself from the black screen to the countdown's end, or they would walk and shoot at people who
-  cannot move. The first design dropped every input at `carry.input` (0x2D86E0) by an exit `held` of
-  the hunt's; that is gone since 2026-11-21. Freeze Tag's `held`, for a frozen body, is its own and
-  stays.
+  game"). No game sends one, but the server's bots are no game's players: the match server holds them
+  itself from the black screen to the countdown's end, or they would walk and shoot at people who
+  cannot move. The exit `held` at `carry.input` (0x2D86E0) is Freeze Tag's, for a frozen body.
 - **What stands still:** the round start's spawn zeroes the stored input (0x2DAC8D, 0x2DAC99), and
   none follows until the countdown ends. Gravity, the animations and the player's own tick go on. A
   player who enters in the countdown spawns into it and stands too.
