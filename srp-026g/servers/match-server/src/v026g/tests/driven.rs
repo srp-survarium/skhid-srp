@@ -2,6 +2,7 @@
 //! with no client, entered and played by the match server
 //! (`game/driven.rs`).
 
+use survarium::v026g::maps::MapId;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
@@ -436,9 +437,17 @@ fn a_registry_makes_the_bots_kits_with_the_store_of_the_bot_tuning() {
 /// to, written where `SRP_MAPDATA_DIR` would point: a store that has not
 /// loaded it yet, and its project.
 fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
+    walking_map_file_of(MAP_TDM, Vec::new())
+}
+
+/// [`walking_map_file`] for this map, with these on the floor.
+fn walking_map_file_of(
+    map: MapId,
+    more: Vec<mapdata::Library>,
+) -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
     use mapdata::{Library, MapData, Placement, Vec3, WalkerBehaviour};
 
-    let project = survarium::v026g::maps::map_mode(MAP_TDM).unwrap().project;
+    let project = survarium::v026g::maps::map_mode(map).unwrap().project;
     let floor = Library {
         name: "floor".into(),
         vertices: vec![
@@ -458,14 +467,16 @@ fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'stat
         levelmap_min: Vec3::new(-30.0, 0.0, -30.0),
         levelmap_max: Vec3::new(30.0, 1.0, 30.0),
         stations: vec![mapdata::project::Station::at(Vec3::new(20.0, 0.0, 20.0)), mapdata::project::Station::at(Vec3::new(20.0, 0.0, -20.0))],
-        libraries: vec![floor],
-        placements: vec![Placement {
-            library: 0,
-            position: Vec3::ZERO,
-            rotation: Vec3::ZERO,
-            cgroup: 10,
-            cmask: 20,
-        }],
+        placements: (0..=more.len())
+            .map(|library| Placement {
+                library: library as u32,
+                position: Vec3::ZERO,
+                rotation: Vec3::ZERO,
+                cgroup: 10,
+                cmask: 20,
+            })
+            .collect(),
+        libraries: [vec![floor], more].concat(),
         ..MapData::default()
     };
     // A folder of its own for each call: the tests that call this run in parallel threads of one process,
@@ -480,10 +491,36 @@ fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'stat
 }
 
 /// [`walking_map_file`]'s store with its walk grid built.
-fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+pub(super) fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    walking_map_of(MAP_TDM)
+}
+
+/// [`walking_map`] for this map.
+pub(super) fn walking_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    built(walking_map_file_of(map, Vec::new()))
+}
+
+/// [`walking_map_of`] with a wall 4 m high along the middle, from its southern edge to its centre.
+pub(super) fn walled_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use mapdata::{Library, Vec3, WalkerBehaviour, library::Face};
+
+    let corner = |y, z| Vec3::new(0.0, y, z);
+    let wall = Library {
+        name: "wall".into(),
+        vertices: vec![corner(0.0, -30.0), corner(0.0, 0.0), corner(4.0, 0.0), corner(4.0, -30.0)],
+        faces: [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]
+            .map(|face| Face::unknown(face, WalkerBehaviour::Walk))
+            .into(),
+        primitives: 0,
+    };
+    built(walking_map_file_of(map, vec![wall]))
+}
+
+fn built(
+    (maps, project): (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str),
+) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
     use crate::v026g::bots::maps::MapState;
 
-    let (maps, project) = walking_map_file();
     // The build is over when the store says so: ready, or absent with its reason. Its length is the machine's
     // load (a fixed 20 s timed out on a loaded host while the build was still going); the bound only stops a hang.
     let started = std::time::Instant::now();

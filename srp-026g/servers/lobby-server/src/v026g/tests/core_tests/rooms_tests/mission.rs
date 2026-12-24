@@ -1,69 +1,141 @@
-//! A mission played from a player's own room, on a map that the match server has one for.
+//! A mission played from a player's own room: its people stand beside the players and against them.
 
-use std::sync::Arc;
-
-use session::MAX_PLAYERS_PER_MATCH;
+use ::mission::{Humans, Mission};
 use session::v026g::match_kind::{BotsFrom, MatchKind};
+use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
 
+use super::not_started::told;
 use super::standing_bots::with_maps;
 use super::*;
-use crate::v026g::MatchSetup;
+use crate::v026g::missions::{Roster, tests::a_mission};
+use crate::v026g::{MatchPlayer, MatchSetup};
 
-const PIN: Option<u16> = Some(1234);
+const PIN: u16 = 1234;
 const WITH_BOTS: PrivateKind = PrivateKind::WithBots { size: 6, version: None };
 
-/// A lobby with the missions on: their map and one of the bots' maps.
-fn with_a_mission() -> (World, maps::MapId, maps::MapId) {
+/// A lobby with this mission on its map, and that map and one of the bots' maps.
+fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::MapId) {
     let mut world = with_maps();
     let settings = &mut world.core.settings;
-    let (mission, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);
-    settings.rooms.missions = [(mission, Arc::new(mission_content::kept_mission()))].into();
-    (world, mission, other)
+    let (map, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);
+    let roster = Roster::of(mission).expect("the game has its clothes");
+    settings.rooms.missions = [(map, roster)].into();
+    (world, map, other)
 }
 
-/// The match a new player starts alone from a room of `kind` on `map`, if one is made.
-fn started(world: &mut World, name: &str, pin: Option<u16>, kind: PrivateKind, map: maps::MapId) -> Option<MatchSetup> {
-    let player = world.connect(name);
+/// The owner of a room of `kind` on `map` with these players in it, the first of them.
+fn room(world: &mut World, players: &[&str], pin: Option<u16>, kind: PrivateKind, map: maps::MapId) -> usize {
+    let owner = world.connect(players[0]);
     let place = world.core.room_entries().iter().position(|entry| entry.map_id == map).expect("the map is listed");
     let create = RoomCreate { pin, kind, pool: PoolPick::default().with(place) };
-    create_in_one(world, player, &create.text());
+    let answers = create_in_one(world, owner, &create.text());
+    let key: u32 = header(&answers[0])[KEY].parse().expect("a room");
+    for name in &players[1..] {
+        let member = world.connect(name);
+        rows(world, member, ROOM_PIN_BASE + u32::from(PIN), 1);
+        rows(world, member, ROOM_JOIN_BASE + key, 1);
+    }
+    owner
+}
+
+/// The match that these players start from such a room, if one is made.
+fn started(
+    world: &mut World,
+    players: &[&str],
+    pin: Option<u16>,
+    kind: PrivateKind,
+    map: maps::MapId,
+) -> Option<MatchSetup> {
+    let owner = room(world, players, pin, kind, map);
     let before = world.host.made.locked().len();
-    press_start(world, player);
+    press_start(world, owner);
     let made = world.host.made.locked();
     made.get(before).map(|(_, setup)| setup.clone())
 }
 
-/// The player is on team 0 and every other place up to twenty is a body of the server's, whatever the room's size.
-#[test]
-fn a_room_with_a_pin_and_bots_plays_the_mission_of_its_map() {
-    let (mut world, mission, other) = with_a_mission();
-    let setup = started(&mut world, "Alice", PIN, WITH_BOTS, mission).expect("a match");
-    assert_eq!((setup.kind, setup.bot_fill), (MatchKind::Mission, None));
-    let places: Vec<(bool, u8)> = setup.players.iter().map(|player| (player.driven, player.profile.team)).collect();
-    assert_eq!(places.len(), MAX_PLAYERS_PER_MATCH);
-    assert_eq!(places[0], (false, 0));
-    assert!(places[1..].iter().all(|&body| body == (true, 1)), "{places:?}");
+/// Who a place of the match is, and what of his one kit tells him from others.
+#[derive(Debug, PartialEq)]
+struct Seen {
+    name: String,
+    team: u8,
+    gun: &'static str,
+    vest: Option<&'static str>,
+    has_mask: bool,
+}
 
-    let against_bots = started(&mut world, "Bob", PIN, WITH_BOTS, other).expect("a match");
-    assert_eq!(against_bots.kind, MatchKind::WithBots(BotsFrom::Room(Entry::Pin)));
+fn seen(player: &MatchPlayer) -> Seen {
+    let profile = &player.profile;
+    let [kit] = profile.kits.as_slice() else { panic!("{}: one man, one kit", profile.name) };
+    let worn = |slot: usize| {
+        let (item, _) = kit.slots[slot]?;
+        Dictionary::shared().item(profile.items[usize::from(item)].dict_id)
+    };
+    Seen {
+        name: profile.name.clone(),
+        team: profile.team,
+        gun: worn(7).map_or("none", |item| &item.name),
+        vest: worn(2).map(|item| item.name.as_str()),
+        has_mask: worn(1).is_some(),
+    }
+}
+
+/// The friend comes first and stands with the players in his own faction's clothes; behind him the guards by their groups,
+/// each as his look says, the lookout with the gun of his role.
+#[test]
+fn a_missions_people_stand_on_their_sides_in_their_own_clothes_behind_one_to_three_players() {
+    for players in [&["Alice"][..], &["Alice", "Bob"], &["Alice", "Bob", "Carol"]] {
+        let (mut world, map, _) = with_a_mission(&a_mission());
+        let setup = started(&mut world, players, Some(PIN), WITH_BOTS, map).expect("a match");
+        assert_eq!((setup.kind, setup.bot_fill), (MatchKind::Mission, None));
+        let (humans, bodies) = setup.players.split_at(players.len());
+        assert!(humans.iter().all(|human| !human.driven && human.profile.team == 0), "{players:?}");
+        assert!(bodies.iter().all(|body| body.driven));
+        let person = |name: &str, team, gun, vest, has_mask| Seen { name: name.to_owned(), team, gun, vest: Some(vest), has_mask };
+        assert_eq!(
+            bodies.iter().map(seen).collect::<Vec<_>>(),
+            [
+                person("Wren", 0, "vityaz", "scav_torso_1", false),
+                person("Guard", 1, "ak_74u", "bm_torso_2", false),
+                person("Guard", 1, "ak_74u", "bm_torso_2", false),
+                person("Lookout", 1, "rem_700", "bm_torso_2", true),
+            ],
+            "{players:?}"
+        );
+    }
+}
+
+#[test]
+fn a_room_of_the_wrong_size_is_told_how_many_its_mission_takes() {
+    let mut mission = a_mission();
+    mission.head.humans = Humans { least: 2, most: 3 };
+    for (players, code, numbers) in [(&["Alice"][..], "22", "1;2"), (&["Alice", "Bob", "Carol", "Dave"], "23", "4;3")] {
+        let (mut world, map, _) = with_a_mission(&mission);
+        let owner = room(&mut world, players, Some(PIN), WITH_BOTS, map);
+        let answer = rows(&mut world, owner, ROOM_START, 1);
+        assert_eq!(told(&answer), (code.to_owned(), Some(numbers)), "{players:?}");
+        assert!(world.host.made.locked().is_empty(), "{players:?}");
+    }
+    let (mut world, map, _) = with_a_mission(&mission);
+    assert!(started(&mut world, &["Alice", "Bob"], Some(PIN), WITH_BOTS, map).is_some());
 }
 
 /// Neither a room anyone may join nor one of players alone plays a mission.
 #[test]
 fn no_other_room_plays_a_mission() {
-    let (mut world, mission, other) = with_a_mission();
-    for (n, (pin, kind)) in [(None, WITH_BOTS), (PIN, PrivateKind::Players)].into_iter().enumerate() {
-        assert!(started(&mut world, &format!("On{n}"), pin, kind, other).is_some(), "{kind:?}");
-        assert!(started(&mut world, &format!("Mission{n}"), pin, kind, mission).is_none(), "{kind:?}");
+    let (mut world, map, other) = with_a_mission(&a_mission());
+    for (n, (pin, kind)) in [(None, WITH_BOTS), (Some(PIN), PrivateKind::Players)].into_iter().enumerate() {
+        assert!(started(&mut world, &[&format!("On{n}")], pin, kind, other).is_some(), "{kind:?}");
+        assert!(started(&mut world, &[&format!("Mission{n}")], pin, kind, map).is_none(), "{kind:?}");
     }
+    let against_bots = started(&mut world, &["Bob"], Some(PIN), WITH_BOTS, other).expect("a match");
+    assert_eq!(against_bots.kind, MatchKind::WithBots(BotsFrom::Room(Entry::Pin)));
 }
 
-/// A server without missions, as one is unless it is given a folder of them, lists no map of theirs.
+/// A server without missions, as it is unless it is given some, lists no mission's map.
 #[test]
 fn no_room_can_be_made_on_a_missions_map_without_its_mission() {
-    let (mut world, mission, _) = with_a_mission();
-    assert!(crate::v026g::rooms::Config::default().missions.is_empty());
-    world.core.settings.rooms.missions.clear();
-    assert!(world.core.room_entries().iter().all(|entry| entry.map_id != mission));
+    let (mut world, map, _) = with_a_mission(&a_mission());
+    world.core.settings.rooms.missions = crate::v026g::rooms::Config::default().missions;
+    assert!(world.core.room_entries().iter().all(|entry| entry.map_id != map));
 }

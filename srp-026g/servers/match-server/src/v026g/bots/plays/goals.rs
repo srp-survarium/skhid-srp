@@ -147,7 +147,7 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
             .any(|c| yields_to(cx.me.place, c.who) && c.at.distance_xz(spot) < APART_M)
             || cx
                 .view
-                .bodies_of(cx.me.side)
+                .spared_by(cx.me.side)
                 .any(|p| p.place != cx.me.place && !p.bot && p.feet.distance_xz(spot) < APART_M)
     };
     if let Some(held) = apart.held {

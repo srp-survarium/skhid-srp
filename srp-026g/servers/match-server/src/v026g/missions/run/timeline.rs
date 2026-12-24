@@ -1,0 +1,86 @@
+//! What a story did, and when: the lines that a match against bots keeps of it, for whoever wants to know why.
+
+use std::fmt;
+use std::time::Duration;
+
+use mission::Name;
+
+use super::{End, Loss, Task};
+
+/// A line of the timeline.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    pub at: Duration,
+    pub what: Noted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Noted {
+    /// This stage has begun.
+    Stage(Name),
+    /// The round had changed the stage too often already, so this one did not begin.
+    NotEntered(Name),
+    /// The rule at this line of the stage's file has fired.
+    Fired {
+        stage: Name,
+        line: u32,
+        cause: Cause,
+    },
+    Fact {
+        fact: Name,
+        value: i64,
+    },
+    Task {
+        objective: Name,
+        task: Task,
+    },
+    End(End),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// What the rule waits for came.
+    Came,
+    /// It was already so as the stage began.
+    AlreadySo,
+}
+
+impl fmt::Display for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:7.1} {}", self.at.as_secs_f64(), self.what)
+    }
+}
+
+impl fmt::Display for Noted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Noted::Stage(stage) => write!(f, "stage {stage}"),
+            Noted::NotEntered(stage) => {
+                write!(
+                    f,
+                    "stage {stage} does not begin: too many changes in one round"
+                )
+            }
+            Noted::Fired { stage, line, cause } => {
+                let why = match cause {
+                    Cause::Came => "",
+                    Cause::AlreadySo => ", already so",
+                };
+                write!(f, "  rule {stage}:{line}{why}")
+            }
+            Noted::Fact { fact, value } => write!(f, "    {fact} = {value}"),
+            Noted::Task { objective, task } => {
+                let task = match task {
+                    Task::Hidden => "hidden",
+                    Task::Open => "open",
+                    Task::Done => "done",
+                    Task::Failed => "failed",
+                };
+                write!(f, "    {objective} {task}")
+            }
+            Noted::End(End::Won) => f.write_str("won"),
+            Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
+            Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),
+        }
+    }
+}

@@ -10,8 +10,11 @@
 //! taken. It is no simulation: it has no world, only the rules that decide
 //! whether a message is taken.
 
+use srp_validate::panel::Lines;
+
 use super::super::dictionary::Dictionary;
 use super::super::lzma2;
+use super::panel::PanelLines;
 use super::snapshot::Sections;
 use super::static_info::{self, MatchOptions, StaticInfoError};
 use super::{
@@ -254,7 +257,10 @@ pub fn decode_server(id: u8, payload: &[u8], roster: u8) -> Result<ServerMessage
             to_tick: payload[1],
         },
         id::DISCARD_PROFILE_INPUT => ServerMessage::DiscardProfileInput { tick: payload[0] },
-        // 0xF6: the length getter refuses an empty one; srp sends one byte
+        _ if Lines::begins(payload) => {
+            ServerMessage::PanelLines(PanelLines::parse(payload).map_err(|_| wrong_length)?)
+        }
+        // 0xF6 else: the length getter refuses an empty one; srp sends one byte
         // or 1 and a tick.
         _ => ServerMessage::UploadRequest(UploadWanted::parse(payload).ok_or(wrong_length)?),
     })
@@ -527,6 +533,11 @@ impl ClientModel {
                 self.syncs += 1;
                 time = Some(*snapshot_time);
             }
+            ServerMessage::PanelLines(_) => {
+                if !self.patched {
+                    return Ok(Taken::Skipped(Skip::NotPatched));
+                }
+            }
             ServerMessage::UploadRequest(_) => {
                 if !self.patched {
                     return Ok(Taken::Skipped(Skip::NotPatched));
@@ -749,6 +760,7 @@ mod tests {
             ServerMessage::DiscardProfileInput { tick: 3 },
             ServerMessage::UploadRequest(UploadWanted::Horizon),
             ServerMessage::UploadRequest(UploadWanted::Tick(9)),
+            ServerMessage::PanelLines(PanelLines::parse(b"\x02M|\0").unwrap()),
         ];
         let mut ids = Vec::new();
         for message in messages {

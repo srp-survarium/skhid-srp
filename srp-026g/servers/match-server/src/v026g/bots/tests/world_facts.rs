@@ -32,24 +32,14 @@ pub(crate) fn a_bot_that_left_is_forgotten() {
         !bots
             .tracker()
             .view(
-                &Clock {
-                    clock: 6_000,
-                    time_left_s: 0.0,
-                    total_s: 0.0,
-                    match_runs: true,
-                },
+                &Clock::running(6_000, 0.0, 0.0),
                 &bots.match_wide_tuning().kin,
                 None
             )
             .places[3]
             .present
     );
-    let (made, _) = bots.poll(Clock {
-        clock: 9_000,
-        time_left_s: 600.0,
-        total_s: 900.0,
-        match_runs: true,
-    });
+    let (made, _) = bots.poll(Clock::running(9_000, 600.0, 900.0));
     assert!(made.iter().all(|made| made.place != 3));
 }
 
@@ -80,7 +70,7 @@ pub(crate) fn a_dropped_battery_put_back_after_a_fall_stays_on_its_teams_hud() {
         marks: vec![mask],
         ..WorldFacts::default()
     };
-    let known = |bots: &Bots, team: usize| bots.sides.of(Scope::Side(Side::of_byte(team as u8))).knowledge.battery(0).copied();
+    let known = |bots: &Bots, team: usize| bots.sides.of(Scope::whole(Side::of_byte(team as u8))).knowledge.battery(0).copied();
     let dropped = Vec3::new(-43.58, 19.55, 3.80);
     let reset = Vec3::new(-41.6, 21.6, 3.5);
     bots.facts(lying(1_000, Vec3::new(-14.0, 21.7, -61.4), 0));
@@ -144,12 +134,7 @@ pub(crate) fn a_partners_death_the_world_shows_without_feet_is_traded_by_both_te
         keys: 0,
         speed: Some(0.0),
     };
-    let clock = |clock: u32| Clock {
-        clock,
-        time_left_s: 600.0,
-        total_s: 900.0,
-        match_runs: true,
-    };
+    let clock = |clock: u32| Clock::running(clock, 600.0, 900.0);
     for place in 0..6 {
         bots.fixed(place, body(1_000, place, true), Some(1.0));
     }

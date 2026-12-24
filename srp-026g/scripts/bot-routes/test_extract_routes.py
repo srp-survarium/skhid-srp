@@ -16,11 +16,10 @@ def write_synthetic_match(
     match_id: str = "abcd1234",
     map_token: str = "61",
     mode: int = 2,
-    mission: bool = False,
 ) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "rec_head.txt").write_text(
-        f"header: match {match_id} map {map_token} mode {mode} places 6{' mission' if mission else ''}\n",
+        f"header: match {match_id} map {map_token} mode {mode} places 6\n",
         encoding="utf-8",
     )
     # Places 0, 1, 2 on team 1 (base around x=0, z=0); places 3, 4, 5 on team 2 (base around x=0, z=100).
@@ -117,15 +116,10 @@ class ExtractRoutesTests(unittest.TestCase):
                 if r["mode"] == 4:
                     self.assertEqual(r["battery"], 0.0)
 
-    def test_a_missions_lives_are_no_routes_of_team_deathmatch(self) -> None:
+    def test_a_missions_lives_are_no_routes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            match, mission = root / "match", root / "mission"
-            write_synthetic_match(match, mode=4)
-            write_synthetic_match(mission, mode=4, mission=True)
-            alone = extract_routes.build_routes([match], min_lives=2)
-            self.assertTrue(alone["routes"])
-            self.assertEqual(extract_routes.build_routes([match, mission], min_lives=2), alone)
+            mission = pathlib.Path(tmp) / "mission"
+            write_synthetic_match(mission, mode=extract_routes.MISSION_MODE)
             self.assertEqual(extract_routes.build_routes([mission], min_lives=2)["routes"], [])
 
 

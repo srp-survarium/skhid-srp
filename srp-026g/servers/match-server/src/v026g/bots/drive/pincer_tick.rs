@@ -72,7 +72,7 @@ pub(super) fn pincer_tick(
                 Some("hit")
             } else if near_fight {
                 Some("a fight nearer than its stage")
-            } else if view.time_left_s * 1000.0 <= cap_ms as f32 {
+            } else if view.time.ends_within(cap_ms) {
                 Some("the round's end")
             } else if p.flank && bot.features.lane.walking() != Some(true) {
                 Some("its flank lane dropped")
@@ -127,7 +127,7 @@ pub(super) fn pincer_tick(
                 end_pincer(bot, lanes, time, &pincer::lines::exposed(p.mate, me.feet));
             } else if let Some((why, held)) = bot.reflex.take_pincer_end() {
                 end_pincer(bot, lanes, time, &pincer::lines::ended(p.mate, why, held));
-            } else if matches!(mate, Shared::Go | Shared::Gone) || view.time_left_s * 1000.0 <= cap_ms as f32 {
+            } else if matches!(mate, Shared::Go | Shared::Gone) || view.time.ends_within(cap_ms) {
                 bot.reflex.release_pincer(time);
                 let (why, held) = bot.reflex.take_pincer_end().unwrap_or((super::super::reflex::PincerEnd::Released, 0));
                 let line = format!("{} (b{} {:?})", pincer::lines::ended(p.mate, why, held), p.mate, mate);

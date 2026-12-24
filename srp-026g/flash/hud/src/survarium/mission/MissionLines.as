@@ -28,6 +28,12 @@ package survarium.mission
             case "H":
                tellHint(fields,text,panel);
                break;
+            case "U":
+               tellPrompt(fields,text,panel);
+               break;
+            case "N":
+               tellTime(fields,panel);
+               break;
             case "S":
                if(fields[1] == "-")
                {
@@ -77,6 +83,31 @@ package survarium.mission
          if(!isNaN(seconds) && text.length > 0)
          {
             panel.hint(text,seconds);
+         }
+      }
+
+      // U <kind> <seconds the key is held, or ->|<the mission's words>; U - -| for no prompt
+      private static function tellPrompt(fields:Array, text:String, panel:MissionPanel) : void
+      {
+         var seconds:Number = fields[2] == "-" ? 0 : whole(fields[2]);
+         if(fields[1] == "-")
+         {
+            panel.setPrompt(MissionPrompt.NONE);
+         }
+         else if(MissionPrompt.isKind(fields[1]) && !isNaN(seconds))
+         {
+            panel.setPrompt(new MissionPrompt(fields[1],text,seconds * 1000));
+         }
+      }
+
+      // N <seconds left> <r: it runs, s: it stands>|
+      private static function tellTime(fields:Array, panel:MissionPanel) : void
+      {
+         var seconds:Number = whole(fields[1]);
+         var runs:Boolean = fields[2] == MissionTime.RUNS;
+         if(!isNaN(seconds) && (runs || fields[2] == MissionTime.STANDS))
+         {
+            panel.tellTime(seconds,runs);
          }
       }
 
@@ -193,7 +224,7 @@ package survarium.mission
             return isNaN(place) ? null : MissionPin.on(place);
          }
          var point:Array = field.split(",").map(centimetres);
-         return point.length != 3 || point.some(isNotNumber) ? null : MissionPin.at(point[0] / 100,point[2] / 100);
+         return point.length != 3 || point.some(isNotNumber) ? null : MissionPin.at(point[0] / 100,point[1] / 100,point[2] / 100);
       }
 
       private static function centimetres(value:String, index:int, all:Array) : Number

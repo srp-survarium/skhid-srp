@@ -29,6 +29,7 @@ fn place(feet: Vec3, keys: u32, velocity: [f32; 2], pitch: f32) -> PlaceView {
     PlaceView {
         place: 0,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,

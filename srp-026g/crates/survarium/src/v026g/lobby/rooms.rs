@@ -898,6 +898,8 @@ pub enum RoomCode {
     /// Fewer of the room's members can play its match now (in the lobby,
     /// with a kit that can) than it takes.
     TooFew { ready: u32, needed: u32 },
+    /// More of the room's members can play its match now than its mission takes.
+    TooManyForMission { ready: u32, most: u32 },
 }
 
 impl RoomCode {
@@ -928,6 +930,7 @@ impl RoomCode {
             Self::BotsPause { .. } => 20,
             Self::NotMade => 21,
             Self::TooFew { .. } => 22,
+            Self::TooManyForMission { .. } => 23,
         }
     }
 
@@ -937,6 +940,7 @@ impl RoomCode {
             Self::BotsAtLimit { running, most } => (running, most),
             Self::BotsPause { secs } => (secs, 0),
             Self::TooFew { ready, needed } => (ready, needed),
+            Self::TooManyForMission { ready, most } => (ready, most),
             _ => return None,
         };
         Some(format!("X;{a};{b}"))
@@ -2304,6 +2308,7 @@ mod tests {
             RoomCode::BotsPause { secs: 245 },
             RoomCode::NotMade,
             RoomCode::TooFew { ready: 1, needed: 2 },
+            RoomCode::TooManyForMission { ready: 4, most: 3 },
         ] {
             told(&format!("out.{}", code.number()), room_state(None, code, None));
             told(&format!("in.{}", code.number()), room_state(Some(&view), code, None));
