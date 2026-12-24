@@ -101,12 +101,12 @@ class Thrower:
         r.word(self.state + gun_user.HOLDS, sponge)
         r.emu.mem_write(self.state + gun_user.WHICH, b"\0")
         r.word(self.weapon + 8, player)
-        before = r.stubs.get(HAND)
-        r.stub(lambda r: (r.floats(r.arg(0), hand), r.arg(0))[1], 4, at=HAND)
+        before = r.stubs.get(BONE)
+        hand_is_at(r, hand)
         self.user.listeners()[:] = self.waits
         self.user.tells(self.call, "shoot", of=player)
         if before:
-            r.stubs[HAND] = before
+            r.stubs[BONE] = before
 
     def lets_go(self, player):
         """Whether an update of it ends the throw, which then holds nothing."""
@@ -151,8 +151,8 @@ def pull_pin(r, sponge, time):
 # the content pack (release/content.tsv sponge@12), in the main checkout's private folder
 PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-12")
 HEAP, STACK, FAKE, CORE, CONFIG = 0x30000000, 0x21000000, 0x22000000, 0x40000000, 0x50000000
-#: where a hand is: (EAX the item in it, to)
-HAND = 0x309F00
+#: a bone of a player: (EDI them, to, its name); and where they stand
+BONE, STANDS = 0x2DA540, 0x40C
 STOP = FAKE + 0x10
 NEVER = 0xFFFFFFFF
 # skhid::sponge (fields_026g.tsv; its state the sponge crate's machine::State, repr C)
@@ -444,6 +444,27 @@ IDENTITY = [1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0]
 
 def translation(x, y, z):
     return IDENTITY[:12] + [x, y, z, 1.0]
+
+
+def hand_is_at(r, place):
+    """A grenade in the hand of any player, who stands at the middle of the map, is at `place` from now on: their bone is,
+    and the game turns a grenade in it by a quarter about x and half about y, and moves it so far along its own axes."""
+    x, y, z = 0.02, 0.03, 0.05
+    rows = [place[of:of + 3] for of in range(0, 16, 4)]
+    at = [rows[3][of] - rows[0][of]*x - rows[1][of]*y - rows[2][of]*z for of in range(3)]
+    # the two turns, undone
+    bone = [-v for v in rows[0]], rows[2], rows[1], at
+
+    def is_there(r):
+        r.floats(r.emu.reg_read(UC_X86_REG_EDI) + STANDS, translation(0.0, 0.0, 0.0))
+        r.floats(r.arg(0), [v for row, last in zip(bone, (0.0, 0.0, 0.0, 1.0)) for v in (*row, last)])
+        return r.arg(0)
+    r.stub(is_there, 8, at=BONE)
+
+
+def near(got, wanted):
+    """Whether two places are one, but for the rounding of a hand's turns."""
+    return len(got) == len(wanted) and all(abs(a - b) < 1e-5 for a, b in zip(got, wanted))
 
 
 class Game:
@@ -1114,7 +1135,7 @@ def main():
     angular = r.readf(bullet + 0x150, 3)
     check("thrown: the body at the hand's transform into the physics world (818h, 8), velocity (0.6, 0, 0.8) x 15 "
           "x 1.2 (0.26g's setter keeps it with z negated), no spin, the slot retains the item until consumed",
-          ("body_set", body, [f32(5.2), 1.5, f32(7.1)]) in game.log
+          any(e[:2] == ("body_set", body) and near(e[2], (5.2, 1.5, 7.1)) for e in game.log)
           and ("pw_add", body, 0x818, 8) in game.log and physics_of(r, sponge) == game.physics
           and [round(v, 4) for v in linear] == [10.8, 0.0, -14.4] and angular == [0.0, 0.0, 0.0]
           and r.read(sponge + COUNT, 2) == 1,
@@ -1571,7 +1592,7 @@ def main():
 
     # 10. The draw (the drawable's slot 0): state 7 the model at the hand / the body, else the stock draw's.
     hand_matrix = translation(0.4, 1.7, 0.2)
-    r.stub(lambda r: (r.floats(r.arg(0), hand_matrix), r.arg(0))[1], 4, at=HAND)
+    hand_is_at(r, hand_matrix)
     d_sponge, d_zone, d_body = make_sponge(20)
     drawable = d_sponge + 0x340
     draw = r.read(r.read(drawable))
@@ -1587,10 +1608,10 @@ def main():
     r.thiscall(draw, drawable)
     r.thiscall(draw, drawable)
     models = [e for e in game.log if "model" in e[0]]
-    check("armed in the hand (state 7): the model added at the hand's transform (0x309F00), then updated "
+    check("armed in the hand (state 7): the model added at the hand's transform, then updated "
           "(scene_renderer add_model / update_model, the renderer and the scene's +4)",
           [m[0] for m in models] == ["add_model", "update_model"] and all(
-              m[1] == model and m[2] == game.renderer and m[3] == game.scene + 4 and m[4] == [f32(0.4), f32(1.7), f32(0.2)]
+              m[1] == model and m[2] == game.renderer and m[3] == game.scene + 4 and near(m[4], (0.4, 1.7, 0.2))
               for m in models) and r.read(drawable + 0x10) == ARMED, str(models))
     thrower.lets_fly(d_sponge, game.player, translation(1.0, 1.0, 1.0))
     r.floats(d_body + 0x100, translation(2.0, 1.0, 3.0))
@@ -1727,7 +1748,7 @@ def main():
           "speed), still armed (no timer), the thrower kept",
           was_in == 1 and in_pool(a + S_NODE) == 0 and r.read(a + S_LINKED) == 0 and r.read(a + INVENTORY) == 0
           and r.read(a + STATE_AT) == ARMED and explode_of(r, a) == deadline == NEVER
-          and ("body_set", a_body, [f32(0.4), f32(1.7), f32(0.2)]) in game.log and ("pw_add", a_body, 0x818, 8) in game.log
+          and any(e[:2] == ("body_set", a_body) and near(e[2], (0.4, 1.7, 0.2)) for e in game.log) and ("pw_add", a_body, 0x818, 8) in game.log
           and physics_of(r, a) == game.physics and r.readf(a_bullet + 0x140, 3) == [0.0, 0.0, 0.0]
           and thrower_place_of(r, a) == 3, f"deadline {deadline} log {game.log}")
     r.floats(a_body + 0x100, translation(0.4, 0.1, 0.2))
