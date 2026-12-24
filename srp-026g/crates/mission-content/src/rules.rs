@@ -1,6 +1,7 @@
 //! What the lists allow in every single line, and is a slip in the mission as a whole.
 
 mod answers;
+mod blasts;
 mod calm;
 mod facts;
 mod rule;
@@ -13,6 +14,7 @@ mod together;
 mod unused;
 
 pub use answers::AnswerSlip;
+pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use facts::FactMisuse;
 pub use rule::RuleSlip;
@@ -40,6 +42,7 @@ pub enum Breach {
     Stage(StageSlip),
     Task(TaskSlip),
     Clash(Clash),
+    Blast(UnclearBlast),
     Calm(CalmSlip),
     Answer(AnswerSlip),
     Tab(TabSlip),
@@ -59,6 +62,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));
+    faults.extend(blasts::faults(sources));
     faults.extend(calm::faults(sources));
     faults.extend(answers::faults(sources));
     faults.extend(tab::faults(sources, game));
@@ -121,6 +125,7 @@ impl fmt::Display for Breach {
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
+            Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),

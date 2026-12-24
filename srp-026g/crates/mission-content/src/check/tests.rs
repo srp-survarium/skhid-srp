@@ -198,6 +198,22 @@ fn a_file_of_format_1_uses_built_forms_only() {
 }
 
 #[test]
+fn a_target_that_fire_hurts_is_a_built_form() {
+    let target = |hurt_by| {
+        format!(
+            "target drums at=\"brook\" title=\"The drums\" lives=2 hurt-by={hurt_by} life=300 model=drum wrecked=\"drum_burnt\"\nformat 1\n"
+        )
+    };
+    for hurt_by in ["work", "fire", "both"] {
+        assert_eq!(
+            said("things", Format::One, &target(hurt_by)),
+            [""; 0],
+            "{hurt_by}"
+        );
+    }
+}
+
+#[test]
 fn a_block_of_names_holds_names_and_nothing_else() {
     let group = |line: &str| {
         said(

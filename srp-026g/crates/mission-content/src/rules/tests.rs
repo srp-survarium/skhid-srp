@@ -493,6 +493,26 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 }
 
 #[test]
+fn a_blast_says_whether_it_hurts() {
+    let slip = "a blast has range= and damage=, or it is harmless=#true: one of the two, for nothing is harmless by silence";
+    for (values, is_clear) in [
+        ("range=6 damage=80", true),
+        ("range=6 damage=80 harmless=#false", true),
+        ("harmless=#true", true),
+        ("", false),
+        ("harmless=#false", false),
+        ("range=6", false),
+        ("damage=80", false),
+        ("range=6 damage=80 harmless=#true", false),
+        ("range=6 harmless=#true", false),
+    ] {
+        let rule = format!("on entered {{\nblast at=bridge {values}\n}}");
+        let told = (!is_clear).then(|| format!("first/stages/crossing.kdl:4: {slip}"));
+        assert_eq!(broken("", &rule), Vec::from_iter(told), "{values}");
+    }
+}
+
+#[test]
 fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
