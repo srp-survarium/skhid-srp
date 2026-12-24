@@ -924,6 +924,7 @@ mod tests {
     #[test]
     fn a_man_is_on_the_radio_until_he_is_back_where_he_came_from() {
         let mut pair = Pair::on_guard();
+        assert!(pair.hears(1).is_empty(), "he has news of nothing yet");
         let place = Vec3::new(40.0, 0.0, 0.0);
         pair.men[0].0.post = Some(Vec3::ZERO);
         pair.men[0].0.send_by_radio(vec![place], Time::of_clock(60_000), Time::of_clock(1_000));

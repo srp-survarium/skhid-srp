@@ -53,7 +53,7 @@ struct Match {
     clock: u32,
     next_world: u32,
     /// Who has come in, by place. No world shows a man before that, and his life begins with the first that does.
-    is_in: [bool; 4],
+    is_in: Vec<bool>,
 }
 
 /// How a [`Match`] begins.
@@ -83,6 +83,11 @@ impl Setup {
         Self { mode, player, scope, tuning, late: None, friend: None, second: None, solids: Vec::new(), seed: 0x7A1, apart: None }
     }
 
+    /// The men are alone: a man who searches looks round, and there is no place out of all their sight.
+    fn with_nobody_about() -> Self {
+        Self { late: Some(PLAYER), ..Self::with_player_at(HIDDEN) }
+    }
+
     fn begins(self) -> Match {
         let Self { mode, player, scope, tuning, late, friend, second, solids, seed, apart } = self;
         let mut scopes = vec![Scope::whole(Side::party(0)), scope, scope, scope];
@@ -102,7 +107,7 @@ impl Setup {
         bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
         let game = Game::seated(world, &seats, 5, None, None, None);
-        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: [false; 4] };
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()] };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
@@ -463,7 +468,7 @@ fn one_man_goes_after_a_group_that_does_not_answer() {
         NeverLeavesHisPost,
     }
     for mate in [Mate::Lives, Mate::DiesOnTheRoad, Mate::IsDead, Mate::NeverLeavesHisPost] {
-        let mut game = Match::with_player_at(HIDDEN);
+        let mut game = Setup::with_nobody_about().begins();
         let leaves_post = if mate == Mate::NeverLeavesHisPost { 0.0 } else { 5.0 };
         for man in [MATE, FAR] {
             game.bots.set_kind(man, Kind { leaves_post: Some(Metres::of(leaves_post)), ..Kind::ANY_MAN });
@@ -524,7 +529,7 @@ fn a_noise_does_not_take_a_man_off_the_road() {
 fn a_man_drawn_away_from_where_he_was_sent_is_missed_if_he_dies() {
     const PLACE: [f32; 2] = [20.0, 30.0];
     const NOISE: [f32; 2] = [34.0, 24.0];
-    let mut game = Match::with_player_at(HIDDEN);
+    let mut game = Setup::with_nobody_about().begins();
     let away = |game: &Match, place: [f32; 2]| game.game.bodies[MATE].feet.distance_xz(at(place));
     game.until(2_000);
     game.bots.hears_no_answer(GUARD, vec![at(PLACE)], game.clock);
@@ -551,7 +556,7 @@ fn a_man_drawn_away_from_where_he_was_sent_is_missed_if_he_dies() {
 #[test]
 fn who_goes_to_a_man_out_there_goes_as_far_as_he_was_sent() {
     const PLACE: [f32; 2] = [20.0, 30.0];
-    let mut game = Match::with_player_at(HIDDEN);
+    let mut game = Setup::with_nobody_about().begins();
     for (man, leaves_post) in [(GUARD, 5.0), (FAR, 0.0)] {
         game.bots.set_kind(man, Kind { leaves_post: Some(Metres::of(leaves_post)), ..Kind::ANY_MAN });
     }
@@ -605,9 +610,8 @@ fn a_noise_draws_nobody_for_ever() {
 /// He tells of a body and dies unseen as he searches, far from his mates. They reckon with him, and do not wait for him to end his search.
 #[test]
 fn a_group_settles_though_a_man_died_as_he_searched() {
-    let mut game = Match::with_player_at(HIDDEN);
+    let mut game = Setup::with_nobody_about().begins();
     game.until(1_000);
-    // Before him, and so he keeps his back to the player.
     game.senses(FAR, SignKind::Body(MATE), LOOKS[FAR]);
     game.until(1_000 + STARTLE_MS + 500);
     assert_eq!(game.level(FAR), Alert::Searching);
@@ -1042,7 +1046,7 @@ fn the_man_who_is_left_rings_the_bell_if_nobody_stops_him() {
 fn a_bell_raises_every_group_of_its_site() {
     let enemy = Where::At(at(HIDDEN));
     for (hears, runs_to_alarm) in [(true, true), (true, false), (false, true)] {
-        let mut game = Setup { apart: Some(FAR), ..Setup::with_player_at(HIDDEN) }.begins();
+        let mut game = Setup { apart: Some(FAR), ..Setup::with_nobody_about() }.begins();
         let bell = at([10.0, 32.0]);
         game.bots.hang_the_bell(GUARD, bell);
         game.bots.hang_the_bell(FAR, if hears { bell } else { at(HIDDEN) });

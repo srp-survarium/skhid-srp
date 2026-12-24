@@ -404,7 +404,7 @@ mod tests {
         let mut posts = posts_at_start(&mission);
         let lodge = posts.get_mut(&name("lodge")).expect("the posts of the lodge");
         lodge.open(&name("round"));
-        assert_eq!(lodge.take(&(first..).zip(stands).collect::<Vec<_>>()).len(), 4);
+        assert_eq!(lodge.take(&(first..).zip(stands).collect::<Vec<_>>()).len(), 3, "the first has the door already");
         let guards = Guards { men_of: [(name("herd"), (first..first + 4).collect())].into() };
         let mates: [Vec<usize>; 4] = [0, 1, 2, 3].map(|man| {
             let mates = guards.mates(&mission, &posts, first + man).expect("a place");

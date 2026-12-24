@@ -284,8 +284,8 @@ impl fmt::Display for Refused {
 
 #[cfg(test)]
 mod tests {
-    use mission::Seconds;
     use mission::cast::People;
+    use mission::{Humans, Seconds};
 
     use super::*;
 
@@ -371,21 +371,24 @@ mod tests {
         assert_eq!(told(|his| his.follow.near = Some(mission::Metres(12.0))), says("he follows from 12 m on, and no further than 9 m"));
     }
 
+    /// The wave of its story goes with the story.
     #[test]
     fn a_mission_with_nobody_in_it_is_refused() {
         let [here, _] = two_maps();
         let mut yard = mission("yard", here.project);
         let level = yard.head.difficulties[0].clone();
         yard.cast.groups.values_mut().for_each(|group| group.people.clear());
+        yard.stages.values_mut().for_each(|stage| stage.rules.clear());
         assert_eq!(refused(vec![yard]), format!("the mission 'yard' has nobody at the level '{level}'"));
     }
 
-    /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.
+    /// The kept mission has a wave of four and four other people, two of them without a name. It is asked for one player here.
     #[test]
     fn a_mission_with_a_man_too_many_is_refused_with_both_numbers() {
         let [here, _] = two_maps();
         let with_unnamed = |unnamed: i64| {
             let mut mission = mission("yard", here.project);
+            mission.head.humans = Humans { least: 1, most: 1 };
             let groups = mission.cast.groups.values_mut();
             for people in groups.flat_map(|group| &mut group.people) {
                 if let People::Unnamed { count, .. } = people {

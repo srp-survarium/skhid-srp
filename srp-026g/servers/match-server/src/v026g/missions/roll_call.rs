@@ -266,7 +266,8 @@ mod tests {
         }
 
         fn is_there(&self, man: usize) -> Option<bool> {
-            self.is_there.filter(|_| man == 7)
+            assert!(self.callers.contains(&man), "{man} was not sent");
+            self.is_there
         }
 
         fn group(&self, group: &Name) -> Asked {
