@@ -24,7 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use shaders::surface::{SurfaceKey, Undrawn, undrawn};
+use scene::Part;
+use scene::material::{key, undrawn};
 
 use card::Card;
 use game::Solid;
@@ -109,12 +110,12 @@ fn main() -> Result<ExitCode> {
 /// the materials pass can have several sets.
 fn sets<'a>(library: &Library, solids: &'a [Solid]) -> Result<Vec<Set<'a>>> {
     let mut sets = BTreeMap::<_, Vec<&Solid>>::new();
-    let mut left = BTreeMap::<Undrawn, usize>::new();
+    let mut left = BTreeMap::<Part, usize>::new();
     let (mut drawn, mut missing) = (0, Vec::new());
     for solid in solids {
         // The wind and the skin have no part in these programs.
-        let undrawn: Vec<Undrawn> = (undrawn(&solid.surface).into_iter())
-            .filter(|what| !matches!(what, Undrawn::Wind | Undrawn::Skin))
+        let undrawn: Vec<Part> = undrawn(&solid.surface)
+            .filter(|what| !matches!(what, Part::Wind | Part::Skin))
             .collect();
         for &what in &undrawn {
             *left.entry(what).or_default() += 1;
@@ -149,9 +150,7 @@ fn sets<'a>(library: &Library, solids: &'a [Solid]) -> Result<Vec<Set<'a>>> {
         println!("  {missing}");
     }
     let forms: BTreeMap<_, usize> = solids.iter().fold(BTreeMap::new(), |mut forms, solid| {
-        *forms
-            .entry(SurfaceKey::of(&solid.surface).form)
-            .or_default() += 1;
+        *forms.entry(key(&solid.surface).form).or_default() += 1;
         forms
     });
     println!("forms: {forms:?}");

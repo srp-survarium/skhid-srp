@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use scene::draws::{Group, Level};
 use scene::geometry::{Colours, Mesh};
 use scene::ids::{Column, Id, StillId};
-use scene::material::Material;
 use scene::space::{Facing, WorldFromOwn};
 use scene::{Built, Map};
 
@@ -17,7 +16,7 @@ pub fn print(built: &Built) {
         ("placed models", map.stills().models.rows().len()),
         ("models", map.rules().rows().len()),
         ("meshes", map.geometry().meshes.rows().len()),
-        ("materials", map.materials().rows().len()),
+        ("materials", map.materials().keys.rows().len()),
         ("textures", map.textures().rows().len()),
         ("classes of textures", map.classes().rows().len()),
         ("vertices", map.geometry().positions.len()),
@@ -38,9 +37,12 @@ pub fn print(built: &Built) {
     }
     draws(map, map.draws().groups().iter(), "in the whole list");
     let programs: BTreeSet<_> = (map.draws().groups().iter())
-        .map(|group| (map.materials()[group.material].shape(), group.facing))
+        .map(|group| (map.materials().keys[group.material], group.facing))
         .collect();
-    println!("  {:>10}  sets of switches and facings", programs.len());
+    println!(
+        "  {:>10}  keys and facings, each a pipeline of a pass",
+        programs.len()
+    );
 
     println!("bytes by column");
     let mut all = 0;
@@ -77,7 +79,7 @@ pub fn print(built: &Built) {
     for file in built.undrawn.no_file() {
         println!(
             "  {}: no archive has {} for {:?}, which is off",
-            file.material, file.texture, file.slot
+            file.material, file.texture, file.part
         );
     }
 }
@@ -112,7 +114,10 @@ fn columns(map: &Map) -> Vec<(&'static str, usize)> {
         ("draws.groups", size_of_val(map.draws().groups())),
         ("draws.rows", size_of_val(map.draws().rows())),
         ("geometry.meshes", bytes::<_, Mesh>(&geometry.meshes)),
-        ("materials", bytes::<_, Material>(map.materials())),
+        ("materials.keys", bytes(&map.materials().keys)),
+        ("materials.numbers", bytes(&map.materials().numbers)),
+        ("materials.textures", bytes(&map.materials().textures)),
+        ("materials.casts", bytes(&map.materials().casts)),
         ("textures", bytes(map.textures())),
         ("classes", bytes(map.classes())),
         ("geometry.positions", size_of_val(&*geometry.positions)),
@@ -140,7 +145,7 @@ pub fn line(built: &Built) -> String {
         map.stills().models.rows().len(),
         map.rules().rows().len(),
         map.geometry().meshes.rows().len(),
-        map.materials().rows().len(),
+        map.materials().keys.rows().len(),
         map.textures().rows().len(),
         map.classes().rows().len(),
         map.draws().groups().len(),

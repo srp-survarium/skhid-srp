@@ -8,7 +8,7 @@ use crate::ids::{
     ClassId, Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId, TextureId,
 };
 use crate::lamps::Lamps;
-use crate::material::Material;
+use crate::material::Materials;
 use crate::space::{WorldBoxes, WorldFromOwn};
 use crate::texture::{Class, Texture};
 use crate::things::{Objects, Thing};
@@ -25,7 +25,7 @@ pub struct Map {
     pub(crate) objects: Objects,
     pub(crate) draws: Draws,
     pub(crate) geometry: Geometry,
-    pub(crate) materials: Column<MaterialId, Material>,
+    pub(crate) materials: Materials,
     pub(crate) textures: Column<TextureId, Texture>,
     pub(crate) classes: Column<ClassId, Class>,
     pub(crate) names: Names,
@@ -94,7 +94,7 @@ impl Map {
         &self.geometry
     }
 
-    pub fn materials(&self) -> &Column<MaterialId, Material> {
+    pub fn materials(&self) -> &Materials {
         &self.materials
     }
 

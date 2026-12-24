@@ -42,8 +42,9 @@ const _: () = assert!(size_of::<Mesh>() == 16);
 
 /// Whether the author gave the vertices a colour.
 ///
-/// Without one, the weight of a second layer is the UV's x and not the colour's alpha (0x1DE124), and wind sways the
-/// whole model instead of bending its leaves (`static_mesh_vertex_input.h`).
+/// One without is drawn as if it were white. The game does so too, but for the weight of a second layer, which it takes
+/// from the UV's x then (0x1DE124), and for wind, which sways the whole model instead of bending its leaves
+/// (`static_mesh_vertex_input.h`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Colours {
     None,

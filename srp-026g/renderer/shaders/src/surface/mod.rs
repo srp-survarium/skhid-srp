@@ -2,16 +2,13 @@
 //! Solid surfaces: what a material's stage `g_stage` with the effect `g_stage_default` is drawn with (shaders.md, 2
 //! and 3).
 //!
-//! Three total functions make everything from the parsed [`Surface`]: [`SurfaceKey::of`] what needs a pipeline of its
-//! own, [`SurfaceRow::of`] the numbers, [`textures`] the textures. [`undrawn`] names what the material asks for and no
-//! program here does yet; a surface with such a thing is drawn without it, and the host has to say so.
+//! A surface is three things: a [`SurfaceKey`], what needs a pipeline of its own; a [`SurfaceRow`], its numbers; and a
+//! texture or none for each [`Slot`]. The crate `scene` makes them from the game's material.
 
 mod row;
 mod textures;
 
 use std::fmt::Write;
-
-use game_files::material::{Layers as FileLayers, Sides, Surface, Wind};
 
 use crate::bind::{
     self, Attribute, Binding, Bound, Filter, Group, Stages, Steps, Stream, Target, TargetFormat,
@@ -21,14 +18,22 @@ use crate::shared::{Rows3, Shared, SharedStruct};
 use crate::view::{Moment, View};
 use crate::{LIBRARY, choice, seen};
 
-pub use row::{FromRange, LinearRgb, Mask, SinCos, SurfaceRow};
-pub use textures::{Neutral, Reads, Slot, textures};
+pub use row::{FromRange, LinearRgb, Mask, Radians, SurfaceRow, Turned};
+pub use textures::{BySlot, Neutral, Slot};
 
 /// What of a surface needs a pipeline of its own. Every other thing it has is a number or a texture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SurfaceKey {
     pub form: Form,
     pub sides: Sides,
+}
+
+/// From where a surface is seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Sides {
+    /// From the front of its triangles.
+    One,
+    Two,
 }
 
 /// How many layers a surface has, and what cuts holes into it.
@@ -89,24 +94,6 @@ impl Form {
             Self::TornAndCut => (Layers::One, Holes::WeightedAlpha),
             Self::TwoLayersCut => (Layers::Two, Holes::Alpha),
             Self::TwoLayersCutByWeight => (Layers::Two, Holes::AlphaOfBoth),
-        }
-    }
-}
-
-impl SurfaceKey {
-    pub fn of(surface: &Surface<'_>) -> Self {
-        let form = match (&surface.layers, surface.cut.below) {
-            (FileLayers::One, None) => Form::Whole,
-            (FileLayers::One, Some(_)) => Form::Cut,
-            (FileLayers::Two(_), None) => Form::TwoLayers,
-            (FileLayers::Two(_), Some(below)) if below.of_both_layers => Form::TwoLayersCutByWeight,
-            (FileLayers::Two(_), Some(_)) => Form::TwoLayersCut,
-            (FileLayers::Torn(_), None) => Form::Torn,
-            (FileLayers::Torn(_), Some(_)) => Form::TornAndCut,
-        };
-        Self {
-            form,
-            sides: surface.sides,
         }
     }
 }
@@ -278,71 +265,4 @@ pub fn source() -> String {
     bind::declare_targets("ThinTargets", THIN_TARGETS, &mut text);
     bind::declare_targets("MaterialsTargets", MATERIALS_TARGETS, &mut text);
     text + LIBRARY + include_str!("../../wgsl/surface.wgsl")
-}
-
-/// What a surface asks for and [`source`] has no program for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Undrawn {
-    Tint,
-    /// `use_olta`: holes by a pattern.
-    Pattern,
-    DetailColour,
-    Rim,
-    /// Textures that move.
-    Drift,
-    Relief,
-    BlendedOver,
-    Waves,
-    Sequence,
-    Displacement,
-    /// The surface stands still instead.
-    Wind,
-    /// Light that goes through skin, a pass of its own.
-    Skin,
-}
-
-pub fn undrawn(surface: &Surface<'_>) -> Vec<Undrawn> {
-    // Without `..`, so that a new thing of a material cannot be forgotten here.
-    let Surface {
-        sides: _,
-        base: _,
-        tint,
-        cut,
-        layers: _,
-        roughness: _,
-        fresnel: _,
-        specular: _,
-        specular_map: _,
-        normal: _,
-        detail_normal: _,
-        detail_colour,
-        translucency: _,
-        emission: _,
-        rim,
-        drift,
-        relief,
-        wind,
-        skin,
-        blended_over,
-        waves,
-        sequence,
-        displacement,
-    } = surface;
-    [
-        (tint.is_some(), Undrawn::Tint),
-        (cut.pattern.is_some(), Undrawn::Pattern),
-        (detail_colour.is_some(), Undrawn::DetailColour),
-        (rim.is_some(), Undrawn::Rim),
-        (drift.is_some(), Undrawn::Drift),
-        (relief.is_some(), Undrawn::Relief),
-        (blended_over.is_some(), Undrawn::BlendedOver),
-        (waves.is_some(), Undrawn::Waves),
-        (sequence.is_some(), Undrawn::Sequence),
-        (displacement.is_some(), Undrawn::Displacement),
-        (*wind != Wind::Still, Undrawn::Wind),
-        (skin.is_some(), Undrawn::Skin),
-    ]
-    .into_iter()
-    .filter_map(|(asked, what)| asked.then_some(what))
-    .collect()
 }

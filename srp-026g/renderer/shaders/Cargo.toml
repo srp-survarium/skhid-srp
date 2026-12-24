@@ -7,8 +7,5 @@ description = "The renderer's WGSL, and the types that the processor and the sha
 [lints]
 workspace = true
 
-[dependencies]
-game-files = { path = "../../crates/game-files" }
-
 [dev-dependencies]
 naga.workspace = true

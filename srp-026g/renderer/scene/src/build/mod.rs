@@ -54,7 +54,7 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
         let facing = world.facing();
         rows.extend(model.surfaces.iter().map(|surface| {
             let kind = draws::Kind {
-                shape: models.material(surface.material).shape(),
+                key: models.key(surface.material),
                 facing,
                 material: surface.material,
                 mesh: surface.mesh,

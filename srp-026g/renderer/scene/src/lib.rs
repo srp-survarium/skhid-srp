@@ -25,6 +25,6 @@ mod undrawn;
 
 pub use build::{Built, build};
 pub use changing::{Changing, Condition, Event, Placed, Station, StillWhole, There};
-pub use error::{MapError, Slot, TooMany};
+pub use error::{MapError, TooMany};
 pub use map::{Map, ModelName, Names, Stills};
 pub use undrawn::{Effect, NoFile, Object, Part, Undrawn, Unseen};

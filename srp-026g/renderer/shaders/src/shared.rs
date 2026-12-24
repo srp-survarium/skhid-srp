@@ -4,8 +4,6 @@
 
 use std::fmt::Write;
 
-use game_files::space::Seconds;
-
 /// A value with one layout on the processor and in WGSL's uniform and storage buffers. It is `size_of::<Self>()`
 /// bytes long on both sides, a whole number of words, and none of them is padding without a name.
 pub trait Shared: Copy {
@@ -205,8 +203,13 @@ numbers! {
     [f32; 2], "vec2f", 8, |x| *x;
     [f32; 3], "vec3f", 16, |x| *x;
     [f32; 4], "vec4f", 16, |x| *x;
-    Seconds, "f32", 4, |x| [x.0];
+    Unused, "f32", 4, |x| [x.0];
 }
+
+/// A word that nothing reads and that is 0, where WGSL would else leave a hole. For a struct that others fill in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(transparent)]
+pub struct Unused(f32);
 
 /// From one space into another, both of three axes: coordinate `i` of the result is `rows[i] · (x, y, z, 1)`.
 ///

@@ -182,13 +182,17 @@ Check of the count: 2,206 placed models and 2.72 M triangles on Vector are also 
 | Vertices / with a colour | 1,948,031 / 389,282 | 2,766,319 / 121,529 | 1,436,056 / 249,398 | 1,019,175 / 393,314 |
 | Indices | 3,939,516 | 8,192,601 | 3,538,200 | 2,627,076 |
 | Materials | 222 | 258 | 188 | 262 |
-| Textures / classes | 508 / 18 | 640 / 17 | 499 / 15 | 544 / 19 |
-| All columns, MiB | 61.3 | 90.3 | 46.2 | 33.9 |
+| Textures / classes | 500 / 17 | 630 / 17 | 492 / 15 | 542 / 19 |
+| Keys and facings: pipelines a pass | 10 | 10 | 7 | 10 |
+| All columns, MiB | 61.3 | 90.2 | 46.2 | 33.9 |
 
 Why these are not the numbers above:
 
 - The 31, 33, 47 and 33 other placed surfaces of level 0 are see-through (glass, water, cones, glow). They and their materials and textures
   are not in the map; decals' and grass' materials and textures are not either.
+- Textures that no program of `shaders` reads yet (a tint's mask, a relief's heights, a pattern, ...) are not in the map either: up to 10 a
+  map. What asks for them is counted as not drawn, by placed surface: on Vector 613 with a pattern of holes, 37 with a detail colour, 31
+  with a rim, 12 with a tint, 1 with a relief, 1,326 with wind.
 - 45, 119, 17 and 32 mesh files have the bytes of another file.
 - "Shown" counts a model without surfaces at a level by those of the level before, which the game draws then
   (3.2); the table above counts what a level names itself.
@@ -196,7 +200,8 @@ Why these are not the numbers above:
 - Rudnya's two surfaces more (34 vertices, 26 triangles) were missing in the first count, which had not read the map's own pack for
   them. The rows of vertices, triangles and bytes above are still without them.
 
-The largest of all 292: 2,271 placed models, 500 models, 2,054 meshes, 671 textures, 2,171 draws of 6,510 rows, 92.3 MiB.
+The most of each over all 292 projects: 2,280 placed models, 512 models, 2,078 meshes, 285 materials, 668 textures, 2,185 draws, 6,600
+rows, 94.3 MiB; over 29 maps, 11 keys and facings.
 
 **Proof.** `map-table` goes over the project a second time, plainly: placed model, level, each surface the level names, its material, its
 mesh, with no table in between. On all four maps the triangles of the draw list are the same ones as often at each level: material, order of
@@ -247,7 +252,7 @@ vertex pool held 58 to 92 MiB (`client_patch.md`, the table of patch 164). How m
   `Frame<'frame>` (written each frame, from an arena). A pass gets `&Map` and `&Changing`; only the events' function
   gets `&mut Changing`.
 - **The draw list is made at loading,** not in a frame: one row for each placed solid surface, sorted by what costs most to change:
-  switches, facing, material, mesh, levels. A run of rows alike in all of these is a group, one instanced draw. A frame gives each
+  the material's `SurfaceKey`, facing, material, mesh, levels. A run of rows alike in all of these is a group, one instanced draw. A frame gives each
   model that it sees a level, goes through the groups forwards, and keeps the rows whose model has one of the group's levels. At level
   0 that is 3,414 rows in 921 draws on Vector, 3,161 in 1,164 on London (built). The game
   itself instances only grass (0x1CCD06). WebGPU has first-instance in direct draws; in indirect ones it is an optional feature.
@@ -268,9 +273,12 @@ Bytes for Vector / London 0.32, the two largest. Built, in `renderer/scene`:
 | `draws.groups` | first row, rows, mesh, material, levels, facing, whether the mesh has colours, whether it casts | 16 | 1,366 / 2,106 | 21 K / 33 K | every geometry pass |
 | `draws.rows` | `StillId` | 2 | 5,475 / 6,314 | 11 K / 12 K | every geometry pass |
 | `geometry.meshes` | first index, index count, first vertex, vertex count | 16 | 1,333 / 1,989 | 21 K / 31 K | every geometry pass |
-| `materials` | switches, numbers and textures, typed (shaders.md 3.6) | 308 | 222 / 258 | 67 K / 78 K | making the card's rows and bindings, at loading |
-| `textures` | class, sRGB | 4 | 508 / 640 | 2 K / 3 K | loading, choice of mips |
-| `classes` | format, size, mips | 16 | 18 / 17 | 0.3 K | loading |
+| `materials.keys` | `SurfaceKey` of `shaders` | 2 | 222 / 258 | 0.4 K / 0.5 K | making the pipelines and the draw list, at loading |
+| `materials.numbers` (card) | `SurfaceRow` of `shaders`, as it lies on the card (shaders.md 3.6) | 112 | same | 24 K / 28 K | G-buffer, cuts |
+| `materials.textures` | by slot a `TextureId` or none | 44 | same | 10 K / 11 K | making the bindings, at loading |
+| `materials.casts` | whether it casts | 1 | same | 0.2 K / 0.3 K | making the draw list |
+| `textures` | class, sRGB | 4 | 500 / 630 | 2 K / 2 K | loading, choice of mips |
+| `classes` | format, size, mips | 16 | 17 / 17 | 0.3 K | loading |
 | `names` | paths of models, meshes, materials and textures | - | all | cold | errors, the debug view |
 | Positions (card) | `f32` x 3 | 12 | 1.95 M / 2.77 M | 22.3 M / 31.7 M | depth, shadows, all others |
 | Normal, tangent, binormal, UV (card) | 3 x `unorm8x4`, `float16x2` | 16 | same | 29.7 M / 42.2 M | G-buffer, forward; shadows of cut-out surfaces for the UV |
@@ -281,7 +289,6 @@ Not built yet. The builder counts what a project has of them, by kind, in a list
 
 | Column | Element | Bytes each | Count | Bytes | Read by |
 |---|---|---|---|---|---|
-| `materials.row` (card) | the numbers of its effect, in the layout of `shaders` | from `materials` | 222 / 258 | | G-buffer, forward, decals |
 | `meshes.texel_density` | `f32`, today 0x1C83B0 at load | 4 | 1,333 / 1,989 | 5 K / 8 K | choice of mips |
 | `textures.place` | archive, offset, size: the host's, as `scene` knows no archive | 16 | 508 / 640 | 8 K / 10 K | streaming only |
 | `lights` (card) | place, direction, colour, range, cone, shadow | 64 to 96 | 16 / 38 | 4 K at most | lamps, their shadows |

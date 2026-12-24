@@ -3,8 +3,6 @@ use std::collections::BTreeMap;
 
 use game_files::Path;
 
-use crate::Slot;
-
 /// What one sees of the project in the game and [`Map`](crate::Map) does not have. Nothing else is left out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Undrawn {
@@ -63,19 +61,33 @@ pub enum Effect {
     Distortion,
 }
 
-/// Parts of a solid surface's material.
+/// Parts of a solid surface's material that `shaders` has no program for yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Part {
-    Skin,
+    Tint,
+    /// `use_olta`: holes by a pattern.
+    Pattern,
+    DetailColour,
+    Rim,
+    /// Textures that move.
+    Drift,
+    Relief,
+    /// A second pair of textures laid over by the alpha of the vertex's colour.
+    BlendedOver,
+    Waves,
     Sequence,
     Displacement,
+    /// The surface stands still instead.
+    Wind,
+    /// Light that goes through skin, a pass of its own.
+    Skin,
 }
 
 /// A material names a texture that no archive has. What it is used for is off in the map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NoFile {
     pub material: Path,
-    pub slot: Slot,
+    pub part: Part,
     pub texture: Path,
 }
 

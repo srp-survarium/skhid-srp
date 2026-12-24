@@ -11,9 +11,10 @@ use proptest::prelude::*;
 use scene::draws::{Kind, Level};
 use scene::geometry::Colours;
 use scene::ids::{Bits, Column, Id};
-use scene::material::{Amount, Casts, Reflectance, Sides};
+use scene::material::Casts;
 use scene::space::{Facing, Own, WorldFromOwn};
-use scene::{Built, Changing, Condition, Event, Map, MapError, Slot, Station, Unseen, build};
+use scene::{Built, Changing, Condition, Event, Map, MapError, Station, Unseen, build};
+use shaders::surface::{Form, FromRange, Mask, Sides, Slot, SurfaceKey};
 
 use plan::{Archive, Mesh, ObjectKind, Part, Plan, Stages, Still, solid};
 
@@ -115,7 +116,7 @@ fn keeps_its_word(map: &Map) {
     let draws = map.draws();
     let kinds: Vec<_> = (draws.groups().iter())
         .map(|group| Kind {
-            shape: map.materials()[group.material].shape(),
+            key: map.materials().keys[group.material],
             facing: group.facing,
             material: group.material,
             mesh: group.mesh,
@@ -252,11 +253,18 @@ proptest! {
             let name = map.names().materials[group.material].to_string();
             let number = name.trim_start_matches("material_instances/m").trim_end_matches(".material");
             let planned = plan.materials[number.parse::<usize>().expect("a number")];
-            let material = &map.materials()[group.material];
-            prop_assert_eq!(material.sides == Sides::Two, planned.two_sided);
-            prop_assert_eq!(material.cut.below.is_some(), planned.cut);
-            prop_assert_eq!([group.casts, material.casts], [if planned.casts { Casts::Shadow } else { Casts::NoShadow }; 2]);
-            let width = material.base.texture.map(|base| map.classes()[map.textures()[base].class].width);
+            let materials = map.materials();
+            let key = SurfaceKey {
+                form: if planned.cut { Form::Cut } else { Form::Whole },
+                sides: if planned.two_sided { Sides::Two } else { Sides::One },
+            };
+            prop_assert_eq!(materials.keys[group.material], key);
+            let casts = [group.casts, materials.casts[group.material]];
+            prop_assert_eq!(casts, [if planned.casts { Casts::Shadow } else { Casts::NoShadow }; 2]);
+            let cut = materials.numbers[group.material].alpha_cut;
+            prop_assert_eq!(cut > 0.0, planned.cut);
+            let base = materials.textures[group.material][Slot::Base];
+            let width = base.map(|base| map.classes()[map.textures()[base].class].width);
             prop_assert_eq!(width, planned.base.map(|base| 4 << base));
             for still in map.draws().rows_of(group) {
                 let mirrored = plan.stills[still.row()].scale.iter().product::<f32>() < 0.0;
@@ -442,26 +450,33 @@ fn what_a_material_says_is_light_and_ids() {
         .0
         .insert("material_instances/m0.material".into(), solid(&changes));
     let Built { map, undrawn } = built(&mut files).expect("a whole project");
-    let [material] = map.materials().rows() else {
+    let materials = map.materials();
+    let ([key], [numbers], [textures]) = (
+        materials.keys.rows(),
+        materials.numbers.rows(),
+        materials.textures.rows(),
+    ) else {
         panic!("one material");
     };
     // 0.5 to the 2.2 is 0.21764.
     let near = |light: f32, wanted: f32| (light - wanted).abs() < 1e-5 * wanted;
-    let [red, green, blue] = material.base.colour.shares();
-    assert!(near(red, 0.217_638) && green == 1.0 && blue == 0.0 && material.base.alpha == 0.25);
-    assert!(near(material.specular, 0.435_275));
-    let [red, ..] = material.emission.expect("it glows").light.shares();
+    let [red, green, blue] = numbers.base.shares();
+    assert!(near(red, 0.217_638) && green == 1.0 && blue == 0.0);
+    assert!(near(numbers.specular_scale, 0.435_275));
+    let [red, ..] = numbers.emission.shares();
     assert!(near(red, 1.741_101), "{red}");
-    assert_eq!(material.fresnel, Amount::Same(Reflectance(0.04)));
-    assert_eq!(material.relief, None);
-    assert!(material.shape().has_holes && !material.shape().has_relief);
+    assert_eq!(numbers.fresnel, FromRange::same(0.04));
+    assert_eq!((numbers.mask, numbers.weight_strength), (Mask::Alpha, 2.0));
+    assert_eq!(key.form, Form::Torn);
+    assert!(textures.iter().all(|(_, texture)| texture.is_none()));
     let [missing] = undrawn.no_file() else {
         panic!("{undrawn:?}");
     };
     assert_eq!(
-        (missing.slot, missing.texture.as_str()),
-        (Slot::Relief, "textures/nowhere.dds")
+        (missing.part, missing.texture.as_str()),
+        (scene::Part::Relief, "textures/nowhere.dds")
     );
+    assert_eq!(undrawn.counts().count(), 0, "{undrawn:?}");
 }
 
 #[test]

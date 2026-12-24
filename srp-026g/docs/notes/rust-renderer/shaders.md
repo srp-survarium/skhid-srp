@@ -353,14 +353,15 @@ The parsed material is `game_files::Material` (`crates/game-files/src/material.r
 - **Of the missing defaults only four are ever needed:** `alpha_ref`, the detail normal's scale and tile, `wind_scale`.
 - The two cuts are apart because the data combines them: of 5,974 materials 36 have an alpha test and OLTA, 50 an alpha test and technique 2. None has OLTA and technique 2.
 
-The crate `shaders` makes three things from a `Surface`, each by a total function, and names the rest:
+The crate `shaders` has the types of what a surface is drawn with. `scene` makes them from a `Surface` (`scene::material`), keeps them and nothing else of a material, and names what is not drawn. Each of its four functions has an answer
+for every surface; only a colour that is no light (a negative share, or no number) is refused, by the material's name:
 
 | | Function | |
 |---|---|---|
-| The pipeline's key | `SurfaceKey::of` | `Form` x `Sides`. `Form` is one enum of the seven combinations of layers and cuts that a program exists for, so an impossible one cannot be written |
-| The numbers | `SurfaceRow::of` | below |
-| The textures | `textures` | by slot a file, or a neutral texture of one texel (2.3) |
-| What no source draws yet | `undrawn` | a list of names: tint, OLTA, detail colour, rim, drift, relief, blended normal, waves, sequence, displacement, wind, skin |
+| The pipeline's key | `key` | `SurfaceKey`: `Form` x `Sides`. `Form` is one enum of the seven combinations of layers and cuts that a program exists for, so an impossible one cannot be written |
+| The numbers | `numbers` | `SurfaceRow`, below |
+| The textures | `textures` | by slot a file or none, which is the slot's neutral texture of one texel (2.3). A range from a number to the same number needs no texture |
+| What no source draws yet | `undrawn` | a list of `Part`s, counted by map: tint, OLTA, detail colour, rim, drift, relief, blended normal, waves, sequence, displacement, wind, skin |
 
 ```rust
 struct SurfaceRow {                   // 112 bytes
@@ -369,8 +370,8 @@ struct SurfaceRow {                   // 112 bytes
     roughness: FromRange,       fresnel: FromRange,        // vec2 each: from, range
     specular: FromRange,        specular_scale: f32, flicker_intensity: f32,
     detail_scale: f32, detail_tile: f32, second_tile: f32, second_normal: f32,
-    weight_falloff: f32, weight_strength: f32, mask: Mask, mask_scale: f32,
-    mask_turn: SinCos,          unused: [f32; 2],
+    weight_falloff: f32, weight_strength: f32, mask: Mask, unused: Unused,
+    mask_place: Turned,                                    // vec4: a matrix of two numbers, and an offset
 }
 ```
 
@@ -379,6 +380,9 @@ struct SurfaceRow {                   // 112 bytes
 - **Two neutral values need a number of their own,** which 2.3 did not have. A second layer without a normal map keeps the first layer's normal: a flat map in its place would blend towards the vertex normal (`second_normal` is 0). And the
   weight is sharpened by the tiled mask or else by the base's alpha, which no texture can stand for (`mask`).
 - **The details of a normal need a normal map.** The shipped program has them inside that branch, so without the map their scale is 0.
+- **The tiled mask's place is four numbers,** made in 64 bits from the scale and the angle and rounded once: `(u x - v y, u y + v x) + (z, w)`. The game takes 1/2 off, turns, adds it again and scales, in the shader. Ours are fewer steps
+  there and end nearer to the exact place (6.4).
+- **The alpha of the base colour is not in it:** the G-buffer's program starts from `float4(solid_color_specular.rgb, 1)`, and the compile function writes 0 there (0x1DFA80). A file's alpha reaches `fill_vertex_color.ps` alone.
 - `smoothness_multiplier` is not in it. The game sets it to the weather's wetness at shading quality 0 and to 1 at all others (0x177575..0x1775B7).
 - Textures: base, normal, roughness, Fresnel, specular, detail normal, translucency, emission, second base and normal, mask: 11 now. Step 2c adds the detail colour, the tint's mask, OLTA and parallax: **15 of 16.**
 - Whether the textures are bound by material or as arrays by class (scene.md 2) is for the `gpu` note. With arrays the row gets a layer for each slot and the bindings drop to 5.

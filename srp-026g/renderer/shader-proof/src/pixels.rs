@@ -9,13 +9,12 @@ use game_files::space::{Authored, Degrees, Hertz};
 use programs::number::Number;
 use programs::textures::{Level, Load, Measure, Sample, Size, TextureFault, Textures};
 use programs::{Attributes, Certainty, Constants, Fate, Lane, PixelProgram, Remark, Run};
+use scene::material::{key, numbers, textures};
 use shaders::bind::Filter;
 use shaders::seen::{Seen, Side};
 use shaders::shared;
 use shaders::shared::{SharedStruct, words};
-use shaders::surface::{
-    Form, Neutral, Pass, Program, Reads, Slot, SurfaceKey, SurfaceRow, textures,
-};
+use shaders::surface::{Form, Neutral, Pass, Program, Slot};
 
 use crate::card::Card;
 use crate::game::Solid;
@@ -134,7 +133,7 @@ pub fn prove(
     found: &mut Found,
 ) -> Result<()> {
     let first = set.solids.first().context("a set has a surface")?;
-    let form = SurfaceKey::of(&first.surface).form;
+    let form = key(&first.surface).form;
     let shipped = Theirs::read(library, set, &first.surface)?;
     let mut random = Random::of(&set.key);
     for &inputs in inputs {
@@ -160,10 +159,10 @@ pub fn prove(
             .flat_map(|(row, surface)| (0..quads_a_row).map(move |_| (row, surface)))
             .map(|(row, surface)| quad(row, surface, set.vertices, inputs, &mut random))
             .collect();
-        let rows: Vec<u32> = surfaces
-            .iter()
-            .flat_map(|s| words(&SurfaceRow::of(s)))
-            .collect();
+        let mut rows = Vec::new();
+        for surface in &surfaces {
+            rows.extend(words(&numbers(surface)?));
+        }
         for quads in quads.chunks(BATCH / 4) {
             let (mut given, mut texels) = (Vec::new(), Vec::new());
             for quad in quads {
@@ -249,7 +248,7 @@ pub fn quad<'a>(
     inputs: Inputs,
     random: &mut Random,
 ) -> Quad<'a> {
-    let form = SurfaceKey::of(surface).form;
+    let form = key(surface).form;
     let corner: [f64; 2] = std::array::from_fn(|_| random.between(-4.0, 4.0));
     let steps: [[f64; 2]; 2] =
         std::array::from_fn(|_| std::array::from_fn(|_| random.between(-0.01, 0.01)));
@@ -301,9 +300,9 @@ fn pixel_axes(
 
 fn texels(surface: &Surface<'_>, inputs: Inputs, random: &mut Random) -> [[f32; 4]; SLOTS] {
     let reads = textures(surface);
-    std::array::from_fn(|slot| match reads[slot] {
-        Reads::Neutral(neutral) => neutral.texel(),
-        Reads::File(_) => match (inputs, Slot::ALL[slot]) {
+    Slot::ALL.map(|slot| match reads[slot] {
+        None => slot.neutral().texel(),
+        Some(_) => match (inputs, slot) {
             (Inputs::Breaking, Slot::SecondBase) => [f32::INFINITY; 4],
             (Inputs::Breaking | Inputs::Ends, _) => std::array::from_fn(|_| {
                 random.one_of(&[0.0, 1.0, 127.0 / 255.0, 128.0 / 255.0, 1.0 / 255.0])
@@ -406,7 +405,7 @@ impl Theirs {
                 &key.with_context(|| format!("no {family} for {}", set.key))?,
             )
         };
-        let form = SurfaceKey::of(surface).form;
+        let form = key(surface).form;
         let cut_alike = form == Form::Cut && surface.base.texture.is_some();
         Ok(Self {
             materials: library.pixel(MATERIALS, &set.key)?,
@@ -741,16 +740,13 @@ fn compare_asked(
                 .take(ours, shipped, PLACE, &|| format!("{slot:?}: {}", at()));
         }
     }
-    // What only ours reads has to be neutral, or the shipped program leaves it out for a reason that ours has too.
-    for (slot, reads) in textures(quad.surface).iter().enumerate() {
-        let without_a_normal =
-            Slot::ALL[slot] == Slot::DetailNormal && quad.surface.normal.is_none();
-        if ours.asked[slot][3] > 0.0 && !by_shipped[slot] && !without_a_normal {
-            let neutral = matches!(reads, Reads::Neutral(_));
+    // What only ours reads has to be neutral.
+    for (slot, file) in textures(quad.surface).iter() {
+        if ours.asked[slot as usize][3] > 0.0 && !by_shipped[slot as usize] {
             found
                 .tallies
                 .of("only ours reads")
-                .take_same(neutral, &|| format!("{:?}: {}", Slot::ALL[slot], at()));
+                .take_same(file.is_none(), &|| format!("{slot:?}: {}", at()));
         }
     }
     Ok(())

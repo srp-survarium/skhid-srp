@@ -30,12 +30,9 @@ fn first_layer(uv: vec2f, vertex_alpha: f32) -> First {
     if LAYERS == LAYERS_ONE && (HOLES == HOLES_NONE || HOLES == HOLES_ALPHA) {
         return First(texel, 1.0);
     }
-    let from_middle = uv - 0.5;
-    let turned = vec2f(
-        dot(vec2f(row.mask_turn.y, -row.mask_turn.x), from_middle),
-        dot(row.mask_turn, from_middle),
-    );
-    let tiled = textureSample(t_mask, anisotropic, (0.5 + turned) * row.mask_scale).r;
+    let turned = row.mask_place;
+    let place = vec2f(uv.x * turned.x - uv.y * turned.y, uv.x * turned.y + uv.y * turned.x) + turned.zw;
+    let tiled = textureSample(t_mask, anisotropic, place).r;
     let mask = select(texel.a, tiled, row.mask == MASK_TILED);
     return First(texel, first_weight(vertex_alpha, mask));
 }

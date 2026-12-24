@@ -1,210 +1,245 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What a solid surface looks like: the numbers and textures of a material's stage `g_stage` (shaders.md, 3.6).
+//! What a solid surface looks like: the key, the numbers and the textures that `shaders` draws one with, made of a
+//! material's stage `g_stage` (shaders.md, 3.6). The numbers are those that the effect's compile function makes
+//! (0x1DDD50).
 //!
-//! Colours are light and textures are ids; else it is what `game_files::Material` says, and its types where they name no
-//! file. How a card gets it is not said here.
+//! Each of [`key`], [`numbers`], [`textures`] and [`undrawn`] has an answer for every [`Surface`], but for a colour that
+//! is no light.
 
-pub use game_files::material::{
-    Bending, Casts, CutBelow, Drift, Flicker, Reflectance, Rim, Roughness, Sides, Wind,
+use game_files::TextureName;
+pub use game_files::material::Casts;
+use game_files::material::{self as file, Amount, Flicker, Layers, Mapped, Surface, Weight, Wind};
+use game_files::space::{Authored, Hertz};
+use shaders::surface::{
+    BySlot, Form, FromRange, LinearRgb, Mask, Radians, Sides, Slot, SurfaceKey, SurfaceRow, Turned,
 };
-use game_files::space::Degrees;
+use thiserror::Error;
 
-use crate::ids::TextureId;
+use crate::ids::{Column, MaterialId, TextureId};
+use crate::{Part, TooMany};
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Material {
-    pub sides: Sides,
-    pub casts: Casts,
-    pub base: Base,
-    pub tint: Option<Tint>,
-    pub cut: Cut,
-    pub layers: Layers,
-    /// From the texture's green.
-    pub roughness: Amount<Roughness>,
-    /// From the texture's green.
-    pub fresnel: Amount<Reflectance>,
-    /// Multiplies the specular light: the red of the material's colour, as light, times its multiplier (0x1E00A8).
-    pub specular: f32,
-    /// Multiplies it too, from the texture's red.
-    pub specular_map: Option<Mapped<f32>>,
-    pub normal: Option<TextureId>,
-    pub detail_normal: Option<DetailNormal>,
-    pub detail_colour: Option<DetailColour>,
-    /// Its red is the share of light that comes through from behind.
-    pub translucency: Option<TextureId>,
-    pub emission: Option<Emission>,
-    pub rim: Option<Rim>,
-    pub drift: Option<Drift>,
-    pub relief: Option<Relief>,
-    pub wind: Wind,
-    pub blended_over: Option<BlendedOver>,
-    pub waves: Option<Waves>,
+/// The materials of a map's solid surfaces. All columns are of the same ones.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Materials {
+    pub keys: Column<MaterialId, SurfaceKey>,
+    /// As they lie on the card.
+    pub numbers: Column<MaterialId, SurfaceRow>,
+    /// A slot without one has its [neutral texture](Slot::neutral).
+    pub textures: Column<MaterialId, BySlot<Option<TextureId>>>,
+    pub casts: Column<MaterialId, Casts>,
 }
 
-/// What of a material asks for a program or a state of its own, and not for another number (shaders.md, 2.2). Every
-/// combination is possible.
-///
-/// The order puts surfaces without holes first: a pass that writes only depth needs none of their textures.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Shape {
-    pub has_holes: bool,
-    pub two_layers: bool,
-    pub has_relief: bool,
-    /// The normal laid over by the colour's alpha, or waves.
-    pub is_rare: bool,
-    pub two_sided: bool,
+const _: () = assert!(size_of::<BySlot<Option<TextureId>>>() == 44);
+
+impl Materials {
+    pub(crate) fn push(
+        &mut self,
+        key: SurfaceKey,
+        numbers: SurfaceRow,
+        textures: BySlot<Option<TextureId>>,
+        casts: Casts,
+    ) -> Result<MaterialId, TooMany> {
+        self.keys.push(key)?;
+        self.numbers.push(numbers)?;
+        self.textures.push(textures)?;
+        self.casts.push(casts)
+    }
 }
 
-impl Material {
-    pub fn shape(&self) -> Shape {
-        Shape {
-            has_holes: self.cut.below.is_some()
-                || self.cut.pattern.is_some()
-                || matches!(self.layers, Layers::Torn(_)),
-            two_layers: matches!(self.layers, Layers::Two(_)),
-            has_relief: self.relief.is_some(),
-            is_rare: self.blended_over.is_some() || self.waves.is_some(),
-            two_sided: self.sides == Sides::Two,
+pub fn key(surface: &Surface<'_>) -> SurfaceKey {
+    let form = match (&surface.layers, surface.cut.below) {
+        (Layers::One, None) => Form::Whole,
+        (Layers::One, Some(_)) => Form::Cut,
+        (Layers::Two(_), None) => Form::TwoLayers,
+        (Layers::Two(_), Some(below)) if below.of_both_layers => Form::TwoLayersCutByWeight,
+        (Layers::Two(_), Some(_)) => Form::TwoLayersCut,
+        (Layers::Torn(_), None) => Form::Torn,
+        (Layers::Torn(_), Some(_)) => Form::TornAndCut,
+    };
+    let sides = match surface.sides {
+        file::Sides::One => Sides::One,
+        file::Sides::Two => Sides::Two,
+    };
+    SurfaceKey { form, sides }
+}
+
+/// A colour with a share of light that is negative or no finite number.
+#[derive(Clone, Copy, Debug, PartialEq, Error)]
+#[error("a colour whose light is {0:?}, which is none")]
+pub struct NoLight(pub [f32; 3]);
+
+fn light(shares: [f32; 3]) -> Result<LinearRgb, NoLight> {
+    LinearRgb::new(shares).ok_or(NoLight(shares))
+}
+
+/// The game raises what the author saw to 2.2 (0x1BFCB0).
+fn light_of(Authored([red, green, blue, _]): Authored) -> Result<LinearRgb, NoLight> {
+    // Of a number less than 0 the power is no number.
+    light([red, green, blue].map(|share| f64::from(share).powf(2.2) as f32))
+}
+
+pub fn numbers(surface: &Surface<'_>) -> Result<SurfaceRow, NoLight> {
+    let (colour, multiplier) = &surface.specular;
+    let (second_tile, second_normal) = match &surface.layers {
+        Layers::Two(second) => (second.tile, if second.normal.is_some() { 1.0 } else { 0.0 }),
+        Layers::One | Layers::Torn(_) => (1.0, 0.0),
+    };
+    // Without a weight the first layer covers all, and the numbers of one are not read.
+    let weight = weight(surface);
+    let tiled = weight.and_then(|weight| weight.mask.as_ref());
+    let (emission, flicker) = match &surface.emission {
+        None => (LinearRgb::BLACK, None),
+        Some(emission) => {
+            let colour = light_of(emission.paint.colour)?.shares();
+            (
+                light(colour.map(|share| share * emission.multiplier))?,
+                emission.flicker,
+            )
         }
+    };
+    let Flicker {
+        frequency: Hertz(flicker_hertz),
+        intensity: flicker_intensity,
+    } = flicker.unwrap_or(Flicker {
+        frequency: Hertz(0.0),
+        intensity: 1.0,
+    });
+    let detail = details(surface);
+    Ok(SurfaceRow {
+        base: light_of(surface.base.colour)?,
+        alpha_cut: surface.cut.below.map_or(0.0, |below| below.alpha),
+        emission,
+        flicker_hertz,
+        roughness: range(&surface.roughness, |x| x.0),
+        fresnel: range(&surface.fresnel, |x| x.0),
+        specular: (surface.specular_map.as_ref()).map_or(FromRange::same(1.0), |map| {
+            FromRange::between(map.from, map.to)
+        }),
+        specular_scale: light_of(*colour)?.shares()[0] * multiplier[0],
+        flicker_intensity,
+        detail_scale: detail.map_or(0.0, |detail| detail.scale),
+        detail_tile: detail.map_or(1.0, |detail| detail.tile),
+        second_tile,
+        second_normal,
+        weight_falloff: weight.map_or(1.0, |weight| weight.falloff),
+        weight_strength: weight.map_or(1.0, |weight| weight.strength),
+        mask: tiled.map_or(Mask::Alpha, |_| Mask::Tiled),
+        unused: Default::default(),
+        mask_place: tiled.map_or(Turned::new(1.0, Radians(0.0)), |mask| {
+            Turned::new(mask.scale, Radians(f64::from(mask.turn.0).to_radians()))
+        }),
+    })
+}
+
+fn range<T: Copy>(amount: &Amount<'_, T>, number: impl Fn(T) -> f32) -> FromRange {
+    match amount {
+        Amount::Same(same) => FromRange::same(number(*same)),
+        Amount::Mapped(map) => FromRange::between(number(map.from), number(map.to)),
     }
 }
 
-/// Red, green and blue as light, which can be added and multiplied. Each is a finite number and not negative.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Light([f32; 3]);
-
-impl Light {
-    /// `None`: this is no light.
-    pub fn new(shares: [f32; 3]) -> Option<Self> {
-        let whole = shares
-            .iter()
-            .all(|share| share.is_finite() && *share >= 0.0);
-        whole.then_some(Self(shares))
-    }
-
-    pub fn shares(self) -> [f32; 3] {
-        self.0
+fn weight<'surface, 'bytes>(
+    surface: &'surface Surface<'bytes>,
+) -> Option<&'surface Weight<'bytes>> {
+    match &surface.layers {
+        Layers::One => None,
+        Layers::Two(second) => Some(&second.weight),
+        Layers::Torn(weight) => Some(weight),
     }
 }
 
-/// The texture, or white, times the numbers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Base {
-    pub texture: Option<TextureId>,
-    pub colour: Light,
-    pub alpha: f32,
+/// The program adds them to the normal map's normal: without that map there are none (`gbuffer_pass.ps`).
+fn details<'surface, 'bytes>(
+    surface: &'surface Surface<'bytes>,
+) -> Option<&'surface file::DetailNormal<'bytes>> {
+    (surface.detail_normal.as_ref()).filter(|_| surface.normal.is_some())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Amount<T> {
-    Same(T),
-    Mapped(Mapped<T>),
+/// The files that the slots ask for. One that changes nothing is not asked for.
+pub fn textures<'surface, 'bytes>(
+    surface: &'surface Surface<'bytes>,
+) -> BySlot<Option<&'surface TextureName<'bytes>>> {
+    let second = match &surface.layers {
+        Layers::Two(second) => Some(second),
+        Layers::One | Layers::Torn(_) => None,
+    };
+    BySlot::new(|slot| match slot {
+        Slot::Base => surface.base.texture.as_ref(),
+        Slot::Normal => surface.normal.as_ref(),
+        Slot::Roughness => map_of(&surface.roughness),
+        Slot::Fresnel => map_of(&surface.fresnel),
+        Slot::Specular => surface.specular_map.as_ref().and_then(needed),
+        Slot::DetailNormal => details(surface).map(|detail| &detail.texture),
+        Slot::Translucency => surface.translucency.as_ref(),
+        Slot::Emission => {
+            (surface.emission.as_ref()).and_then(|emission| emission.paint.texture.as_ref())
+        }
+        Slot::SecondBase => second.map(|second| &second.base),
+        Slot::SecondNormal => second.and_then(|second| second.normal.as_ref()),
+        Slot::Mask => {
+            (weight(surface).and_then(|weight| weight.mask.as_ref())).map(|mask| &mask.texture)
+        }
+    })
 }
 
-/// `from` where the texture is 0, `to` where it is 1. `from` can be the greater.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Mapped<T> {
-    pub texture: TextureId,
-    pub from: T,
-    pub to: T,
+fn map_of<'surface, 'bytes, T: PartialEq>(
+    amount: &'surface Amount<'bytes, T>,
+) -> Option<&'surface TextureName<'bytes>> {
+    match amount {
+        Amount::Same(_) => None,
+        Amount::Mapped(map) => needed(map),
+    }
 }
 
-/// A second colour where the mask's red says.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tint {
-    pub mask: TextureId,
-    pub by: TintBy,
+/// The program computes `from + (to - from) * texture`, so a range of nothing is one number and needs no texture.
+fn needed<'surface, 'bytes, T: PartialEq>(
+    map: &'surface Mapped<'bytes, T>,
+) -> Option<&'surface TextureName<'bytes>> {
+    (map.from != map.to).then_some(&map.texture)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TintBy {
-    Colour(Light),
-    /// The base colour's hue turned, in half turns (0x1DE474..0x1DE49C).
-    Hue(f32),
-}
-
-/// What cuts holes. The materials combine the two.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Cut {
-    /// Nothing is drawn where the base's alpha is less. Some materials have about -21,000 and cut nothing.
-    pub below: Option<CutBelow>,
-    /// A texture whose alpha is a pattern of holes.
-    pub pattern: Option<TextureId>,
-}
-
-/// By a weight a vertex. Which number of the vertex that is, [`Colours`](crate::geometry::Colours) says.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Layers {
-    One,
-    Two(Second),
-    /// The surface has a hole where the weight is small.
-    Torn(Weight),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Second {
-    pub base: TextureId,
-    pub normal: Option<TextureId>,
-    pub tile: f32,
-    pub weight: Weight,
-}
-
-/// `saturate(pow(|w|, (1 - mask)² · falloff) · strength)`. Some materials have a strength of about -21,000 or -3.4e7.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Weight {
-    pub falloff: f32,
-    pub strength: f32,
-    pub mask: Option<TiledMask>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TiledMask {
-    pub texture: TextureId,
-    pub scale: f32,
-    pub turn: Degrees,
-}
-
-/// Added to the normal's x and y, times `(1 - roughness)²`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DetailNormal {
-    pub texture: TextureId,
-    pub scale: f32,
-    pub tile: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DetailColour {
-    pub texture: TextureId,
-    /// The game reads the texture at (0, 0) on a still surface and at no other place.
-    pub tile: f32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Emission {
-    /// `None` is white.
-    pub texture: Option<TextureId>,
-    /// The colour, as light, times its multiplier.
-    pub light: Light,
-    pub flicker: Option<Flicker>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Relief {
-    pub heights: TextureId,
-    pub scale: f32,
-}
-
-/// A second pair of textures laid over by the alpha of the vertex's colour.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BlendedOver {
-    pub normal: TextureId,
-    pub base: TextureId,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Waves {
-    pub texture: TextureId,
-    pub speed: f32,
-    pub intensity: f32,
-    pub tile: f32,
+/// What a surface asks for and `shaders` has no program for. It is drawn without it.
+pub fn undrawn(surface: &Surface<'_>) -> impl Iterator<Item = Part> {
+    // Without `..`, so that a new thing of a material cannot be forgotten here.
+    let Surface {
+        sides: _,
+        base: _,
+        tint,
+        cut,
+        layers: _,
+        roughness: _,
+        fresnel: _,
+        specular: _,
+        specular_map: _,
+        normal: _,
+        detail_normal: _,
+        detail_colour,
+        translucency: _,
+        emission: _,
+        rim,
+        drift,
+        relief,
+        wind,
+        skin,
+        blended_over,
+        waves,
+        sequence,
+        displacement,
+    } = surface;
+    [
+        (tint.is_some(), Part::Tint),
+        (cut.pattern.is_some(), Part::Pattern),
+        (detail_colour.is_some(), Part::DetailColour),
+        (rim.is_some(), Part::Rim),
+        (drift.is_some(), Part::Drift),
+        (relief.is_some(), Part::Relief),
+        (blended_over.is_some(), Part::BlendedOver),
+        (waves.is_some(), Part::Waves),
+        (sequence.is_some(), Part::Sequence),
+        (displacement.is_some(), Part::Displacement),
+        (*wind != Wind::Still, Part::Wind),
+        (skin.is_some(), Part::Skin),
+    ]
+    .into_iter()
+    .filter_map(|(asked, what)| asked.then_some(what))
 }

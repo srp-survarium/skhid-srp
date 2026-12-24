@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The textures of a surface.
 
-use game_files::TextureName;
-use game_files::material::{Amount, Layers, Surface, Weight};
+use std::ops::{Index, IndexMut};
 
 /// A place for a texture in the material's group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -51,14 +50,48 @@ impl Slot {
             Self::Mask => "t_mask",
         }
     }
+
+    /// What lies in it where a surface has no such texture. Together with the numbers of such a surface's row the
+    /// program computes what the game's program without the texture does.
+    pub fn neutral(self) -> Neutral {
+        match self {
+            Self::Base | Self::Emission | Self::SecondBase => Neutral::White,
+            // x and y are 0 and z is 1.
+            Self::Normal | Self::DetailNormal | Self::SecondNormal => Neutral::Half,
+            Self::Roughness | Self::Fresnel | Self::Specular | Self::Translucency | Self::Mask => {
+                Neutral::Black
+            }
+        }
+    }
 }
 
-/// What lies in a slot.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Reads<'surface, 'bytes> {
-    File(&'surface TextureName<'bytes>),
-    /// The surface has no such texture.
-    Neutral(Neutral),
+/// One thing for each slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BySlot<T>([T; Slot::ALL.len()]);
+
+impl<T> BySlot<T> {
+    pub fn new(of: impl FnMut(Slot) -> T) -> Self {
+        Self(Slot::ALL.map(of))
+    }
+
+    /// In the order of the slots, which is that of their bindings.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (Slot, &T)> {
+        Slot::ALL.into_iter().zip(&self.0)
+    }
+}
+
+impl<T> Index<Slot> for BySlot<T> {
+    type Output = T;
+
+    fn index(&self, slot: Slot) -> &T {
+        &self.0[slot as usize]
+    }
+}
+
+impl<T> IndexMut<Slot> for BySlot<T> {
+    fn index_mut(&mut self, slot: Slot) -> &mut T {
+        &mut self.0[slot as usize]
+    }
 }
 
 /// A texture of one texel. As `rgba16float` it holds each of the three exactly; 8 bits have no 0.5.
@@ -78,59 +111,5 @@ impl Neutral {
             Self::Half => 0.5,
             Self::White => 1.0,
         }; 4]
-    }
-}
-
-/// By [`Slot`]'s numbers.
-pub fn textures<'surface, 'bytes>(
-    surface: &'surface Surface<'bytes>,
-) -> [Reads<'surface, 'bytes>; Slot::ALL.len()] {
-    let mapped = |texture| (texture, Neutral::Black);
-    let second = match &surface.layers {
-        Layers::Two(second) => Some(second),
-        Layers::One | Layers::Torn(_) => None,
-    };
-    let weight: Option<&Weight<'_>> = match &surface.layers {
-        Layers::One => None,
-        Layers::Two(second) => Some(&second.weight),
-        Layers::Torn(weight) => Some(weight),
-    };
-    Slot::ALL.map(|slot| {
-        let (file, neutral) = match slot {
-            Slot::Base => (surface.base.texture.as_ref(), Neutral::White),
-            // x and y are 0 and z is 1.
-            Slot::Normal => (surface.normal.as_ref(), Neutral::Half),
-            Slot::Roughness => mapped(file_of(&surface.roughness)),
-            Slot::Fresnel => mapped(file_of(&surface.fresnel)),
-            Slot::Specular => mapped(surface.specular_map.as_ref().map(|map| &map.texture)),
-            Slot::DetailNormal => (
-                surface.detail_normal.as_ref().map(|detail| &detail.texture),
-                Neutral::Half,
-            ),
-            Slot::Translucency => (surface.translucency.as_ref(), Neutral::Black),
-            Slot::Emission => (
-                (surface.emission.as_ref()).and_then(|emission| emission.paint.texture.as_ref()),
-                Neutral::White,
-            ),
-            Slot::SecondBase => (second.map(|second| &second.base), Neutral::White),
-            Slot::SecondNormal => (
-                second.and_then(|second| second.normal.as_ref()),
-                Neutral::Half,
-            ),
-            Slot::Mask => (
-                (weight.and_then(|weight| weight.mask.as_ref())).map(|mask| &mask.texture),
-                Neutral::Black,
-            ),
-        };
-        file.map_or(Reads::Neutral(neutral), Reads::File)
-    })
-}
-
-fn file_of<'surface, 'bytes, T>(
-    amount: &'surface Amount<'bytes, T>,
-) -> Option<&'surface TextureName<'bytes>> {
-    match amount {
-        Amount::Same(_) => None,
-        Amount::Mapped(mapped) => Some(&mapped.texture),
     }
 }

@@ -4,13 +4,13 @@ use std::collections::HashMap;
 use game_files::mesh::{Layout, Mesh, MeshProperties};
 use game_files::model::{Extent, LevelRule, Model, ModelProperties};
 use game_files::{Asked, Files, Path, ReadError, Stamp, StillName, Text};
+use shaders::surface::SurfaceKey;
 
 use super::materials::Materials;
 use crate::draws::{Draws, Kind, Level, Levels};
 use crate::geometry::{Meshes, Taken};
 use crate::ids::{Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId};
 use crate::lamps::Lamps;
-use crate::material::Material;
 use crate::space::OwnBox;
 use crate::things::{Objects, Thing};
 use crate::{Map, MapError, ModelName, Names, Stills, TooMany, Undrawn, Unseen};
@@ -51,8 +51,8 @@ impl Models {
         &self.models[model]
     }
 
-    pub fn material(&self, material: MaterialId) -> &Material {
-        self.materials.get(material)
+    pub fn key(&self, material: MaterialId) -> SurfaceKey {
+        self.materials.columns.keys[material]
     }
 
     /// The model as a project asks for it, read when it is asked for first.
@@ -163,7 +163,7 @@ impl Models {
         let geometry = self.meshes.finish()?;
         let materials = self.materials;
         let draws = Draws::sort(rows, |kind| {
-            let casts = materials.rows[kind.material].casts;
+            let casts = materials.columns.casts[kind.material];
             (geometry.colours_of(kind.mesh), casts)
         })?;
         Ok(Map {
@@ -174,7 +174,7 @@ impl Models {
             objects,
             draws,
             geometry,
-            materials: materials.rows,
+            materials: materials.columns,
             textures: materials.textures.rows,
             classes: materials.textures.classes,
             names: Names {

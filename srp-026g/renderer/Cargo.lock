@@ -819,6 +819,7 @@ dependencies = [
  "binary-config-parser",
  "game-files",
  "proptest",
+ "shaders",
  "thiserror",
 ]
 
@@ -890,6 +891,7 @@ dependencies = [
  "pollster",
  "programs",
  "resources-db",
+ "scene",
  "shaders",
  "wgpu",
 ]
@@ -898,7 +900,6 @@ dependencies = [
 name = "shaders"
 version = "0.1.0"
 dependencies = [
- "game-files",
  "naga",
 ]
 

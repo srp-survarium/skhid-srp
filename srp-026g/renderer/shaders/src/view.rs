@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Where a picture is taken from, and when.
 
-use game_files::space::Seconds;
-
 use crate::shared;
 use crate::shared::{Rows3, Rows4, Shared};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(transparent)]
+pub struct Seconds(pub f32);
+
+impl Shared for Seconds {
+    const WGSL: &'static str = f32::WGSL;
+    const ALIGN: usize = f32::ALIGN;
+
+    fn put(&self, words: &mut [u32]) {
+        self.0.put(words);
+    }
+}
 
 shared! {
     /// The same for all passes of a frame.

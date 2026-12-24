@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use game_files::{ParseError, Path, PathError, ReadError, Variant};
+use shaders::surface::Slot;
 use thiserror::Error;
+
+use crate::material::NoLight;
 
 /// Why a project is no [`Map`](crate::Map).
 #[derive(Debug, Error)]
@@ -32,8 +35,8 @@ pub enum MapError {
         slot: Slot,
         texture: Path,
     },
-    #[error("{material}: a colour whose light is {shares:?}, which is none")]
-    NoLight { material: Path, shares: [f32; 3] },
+    #[error("{material}: {colour}")]
+    NoLight { material: Path, colour: NoLight },
     /// Such a model has no thickness, and its normals no direction.
     #[error("{project}: {list}[{number}], {model}, has a scale of 0")]
     Flat {
@@ -50,27 +53,4 @@ pub enum MapError {
 pub struct TooMany {
     pub what: &'static str,
     pub most: usize,
-}
-
-/// What a material uses a texture for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Slot {
-    Base,
-    TintMask,
-    Holes,
-    SecondBase,
-    SecondNormal,
-    WeightMask,
-    Roughness,
-    Fresnel,
-    Specular,
-    Normal,
-    DetailNormal,
-    DetailColour,
-    Translucency,
-    Emission,
-    Relief,
-    BlendedNormal,
-    BlendedBase,
-    Waves,
 }
