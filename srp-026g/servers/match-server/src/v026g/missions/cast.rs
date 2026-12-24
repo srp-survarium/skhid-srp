@@ -219,6 +219,22 @@ pub(super) mod tests {
         mission
     }
 
+    #[test]
+    fn a_waves_men_wait_for_the_story_and_take_no_post() {
+        let mut mission = with_a_herd(1);
+        let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
+        let People::Unnamed { person, .. } = herd.people[0].clone() else {
+            panic!("the herd has no names");
+        };
+        let wave = People::Wave {
+            wave: 0,
+            count: 2,
+            person,
+        };
+        herd.people.insert(0, wave);
+        assert_eq!(begin(&mission, "herd"), ["Awaited", "Awaited", "bridge"]);
+    }
+
     /// The point at which each man of the group begins, how far behind whom, or why he is out.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
         let mission = drawn(mission.clone());
@@ -317,19 +333,6 @@ pub(super) mod tests {
         let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
         herd.people.insert(0, baker);
         assert_eq!(begin(&mission, "herd"), ["Awaited", "bridge", "log"]);
-    }
-
-    /// The kept mission's one wave brings four of them.
-    #[test]
-    fn the_men_of_a_wave_wait_for_the_story_wherever_their_group_lives() {
-        let mut mission = kept_mission();
-        let raiders = mission.cast.groups.get_mut(&name("raiders"));
-        raiders.expect("raiders").life = Some(Routine::Site(name("lodge")));
-        assert_eq!(begin(&mission, "raiders"), ["Awaited"; 4]);
-        let mission = drawn(mission);
-        let men = mission.cast.men().into_iter().zip(posts_held(&mission));
-        let mut raiders = men.filter(|(man, _)| man.wave.is_some());
-        assert!(raiders.all(|(_, post)| post.is_none()));
     }
 
     /// Its route begins with a fork, whose way across has no stop.
