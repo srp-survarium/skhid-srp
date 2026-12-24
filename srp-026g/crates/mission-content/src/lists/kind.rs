@@ -24,7 +24,7 @@ pub enum Kind {
     /// A cell with an `x` or nothing.
     Flag,
     Condition,
-    /// A fact, or in quotes a reading that gives a number.
+    /// A fact, or in quotes a reading that gives a whole number or a per cent.
     Counted,
     /// A character, a group, a side or the word `humans`.
     Who,

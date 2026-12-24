@@ -102,6 +102,16 @@ impl<'a> Given<'a> {
         }
     }
 
+    /// The kind the lists give the `slot`.
+    pub fn kind(self, slot: &str) -> &'static Kind {
+        let mut slots = self.form.values.iter().chain(&self.form.named);
+        let slot_of = slots.find(|own| own.name == slot);
+        let word = self.form.word;
+        &slot_of
+            .unwrap_or_else(|| panic!("the lists have no '{slot}' of '{word}'"))
+            .kind
+    }
+
     /// The value of a slot that is never left out.
     pub fn one<T: Read>(self, slot: &str) -> T {
         let value = self.values(slot, Need::One).pop();

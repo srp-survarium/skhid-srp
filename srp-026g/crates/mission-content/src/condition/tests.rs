@@ -2,7 +2,7 @@ use super::{Asked, Comparison, Condition, Level, Quantity, Written};
 use crate::files::{Layer, Part};
 use crate::forms::{Alarm, Alert, Relation};
 use crate::kdl::Number;
-use crate::lists::{Kind, State, THING, Thing, lists};
+use crate::lists::{Kind, State, THING, Thing, Unit, lists};
 use crate::names::{Names, Seen};
 use crate::{Company, Name, Place, Who};
 
@@ -140,6 +140,21 @@ fn a_slip_of_a_hand_is_told_for_what_it_is() {
     for (text, message) in cases {
         assert_eq!(read(text), Err(message), "{text}");
     }
+}
+
+#[test]
+fn a_condition_goes_only_so_deep() {
+    let too_deep =
+        "more than 8 brackets and 'not' stand inside each other: say it more simply".to_owned();
+    let brackets = |depth| format!("{}job_taken == 1{}", "(".repeat(depth), ")".repeat(depth));
+    assert_eq!(read(&brackets(8)), Ok(job(1)));
+    assert_eq!(read(&brackets(9)), Err(too_deep.clone()));
+    assert!(read(&format!("{}job_taken == 1", "not ".repeat(8))).is_ok());
+    let nots = format!("{}job_taken == 1", "not ".repeat(100_000));
+    assert_eq!(read(&nots), Err(too_deep));
+    // One behind the other is not one inside the other.
+    let row = ["(job_taken == 1)"; 20].join(" and ");
+    assert_eq!(read(&row), Ok(Condition::All(vec![job(1); 20])));
 }
 
 #[test]
@@ -352,11 +367,8 @@ fn every_reading_of_the_lists_is_read_with_everything_it_may_be_asked_about() {
             let condition = Condition::of(&written, seen);
             assert!(condition.is_ok(), "{asked}: {condition:?}");
             let counted = Asked::counted(&asked);
-            assert_eq!(
-                counted.is_ok(),
-                matches!(form.gives, Kind::Number(..)),
-                "{asked}"
-            );
+            let whole = matches!(form.gives, Kind::Number(Unit::Whole | Unit::Percent, _));
+            assert_eq!(counted.is_ok(), whole, "{asked}");
             if let Ok(counted) = counted {
                 let quantity = format!("{:?}", Quantity::of(&counted, seen).unwrap());
                 let called = quantity.split(|c: char| !c.is_alphanumeric()).next();
@@ -374,11 +386,13 @@ fn one_reading_is_counted_and_nothing_else() {
             .map_err(|why| why.to_string())
     };
     assert_eq!(said("killed(camp)"), Ok(()));
-    let nothing_else = "in quotes stands one reading that gives a number, and nothing else";
+    let nothing_else =
+        "in quotes stands one reading that gives a whole number or a per cent, and nothing else";
     for (text, message) in [
         ("job_taken", nothing_else),
         ("5", nothing_else),
         ("alert(camp)", nothing_else),
+        ("near(hawk, gate)", nothing_else),
         ("killed(camp) == 1", "'==' may not stand here"),
         ("killed(camp", "a bracket is not closed"),
     ] {

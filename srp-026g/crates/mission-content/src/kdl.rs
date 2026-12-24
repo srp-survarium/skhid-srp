@@ -99,6 +99,9 @@ pub fn read(text: &str) -> Result<Vec<Node>, Vec<Fault>> {
     }
 }
 
+/// How many blocks may stand inside each other.
+const DEEPEST: usize = 16;
+
 /// A node whose block is still open, and whether `/-` stands before it.
 struct Open {
     node: Node,
@@ -111,6 +114,9 @@ fn tree(lines: Vec<(u32, Line)>) -> Result<Vec<Node>, Fault> {
     for (number, line) in lines {
         let done = match line {
             Line::Empty => continue,
+            Line::Node { node, .. } if node.block.is_some() && open.len() == DEEPEST => {
+                return Err(Fault::new(node.line, Slip::TooDeep));
+            }
             Line::Node { node, off } if node.block.is_some() => {
                 open.push(Open { node, off });
                 continue;

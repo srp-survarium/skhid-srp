@@ -9,6 +9,7 @@ mod seen;
 mod tests;
 
 pub use naming::Naming;
+use seen::Found;
 pub use seen::{Company, Place, Who};
 pub(crate) use seen::{Seen, Stands};
 
@@ -18,10 +19,9 @@ use std::sync::LazyLock;
 use crate::Name;
 use crate::condition::{Asked, Condition, Quantity, Written};
 use crate::fault::What;
-use crate::files::{File, FileFault, Layer};
+use crate::files::{File, FileFault, Layer, Part};
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing, lists};
-use crate::mission::Mission;
 use crate::read::Held;
 
 /// Where a name is given.
@@ -37,9 +37,13 @@ struct Origin {
 pub(crate) struct Names {
     /// One origin each; for a clock, every line that starts it.
     given: BTreeMap<(Thing, Name), Vec<Origin>>,
-    /// The things an alias stands for, one for each option that gives it. One that does not exist is left
-    /// out: it is told where the alias is given.
-    aliases: BTreeMap<Name, Vec<Name>>,
+    aliases: BTreeMap<Name, Alias>,
+}
+
+/// What an alias stands for. Every option names a thing of the same kind; this is the one of the first.
+struct Alias {
+    thing: Thing,
+    name: Name,
 }
 
 /// The names of the game's own data, by their kind: sounds, models, clips.
@@ -55,8 +59,8 @@ const OPTION: Thing = Thing("option");
 const TIMER: Thing = Thing("timer");
 
 impl Names {
-    /// The names that `files` give; `mission` has the aliases.
-    pub fn of(files: &[File], mission: &Mission) -> Result<Names, Vec<FileFault>> {
+    /// The names that `files` give.
+    pub fn of(files: &[File]) -> Result<Names, Vec<FileFault>> {
         let mut names = Names {
             given: BTreeMap::new(),
             aliases: BTreeMap::new(),
@@ -90,14 +94,46 @@ impl Names {
         if !faults.is_empty() {
             return Err(faults);
         }
-        let options = mission.variants.iter().flat_map(|variant| &variant.options);
-        for alias in options.flat_map(|option| &option.aliases) {
-            if names.given.keys().any(|(_, name)| *name == alias.names) {
-                let stands_for = names.aliases.entry(alias.name.clone()).or_default();
-                stands_for.push(alias.names.clone());
+        for file in files {
+            if let Layer::Mission(Part::Head(_)) = file.layer {
+                names.aliases = names.aliases(file)?;
             }
         }
         Ok(names)
+    }
+
+    /// The aliases that the options in the mission's `head` give. One that stands for something nobody names is
+    /// left out: that is told where it asks for the name.
+    fn aliases(&self, head: &File) -> Result<BTreeMap<Name, Alias>, Vec<FileFault>> {
+        let mut aliases: BTreeMap<Name, Alias> = BTreeMap::new();
+        let mut faults = Vec::new();
+        let names = Seen::new(self, &head.layer);
+        let variants = head.checked.lines().once("mission").block().all("variant");
+        let options = variants.flat_map(|line| line.block().all("option"));
+        for line in options.flat_map(|line| line.block().all("let")) {
+            let name: Name = line.one("is");
+            let Ok(Found::Named(thing, name)) = names.find(line.kind("is"), name.as_str()) else {
+                continue;
+            };
+            let alias = line.one("alias");
+            match aliases.get(&alias) {
+                Some(first) if first.thing != thing => {
+                    let kinds = Naming::AliasOfTwoKinds {
+                        alias,
+                        first: (first.thing, first.name.clone()),
+                        other: (thing, name),
+                    };
+                    faults.push(head.fault(line.node.line, kinds));
+                }
+                Some(_) => {}
+                None => drop(aliases.insert(alias, Alias { thing, name })),
+            }
+        }
+        if faults.is_empty() {
+            Ok(aliases)
+        } else {
+            Err(faults)
+        }
     }
 
     /// Names of these things; an outer name is that of the line around its block.
@@ -189,10 +225,6 @@ impl Names {
     fn origins(&self, thing: Thing, name: &Name) -> &[Origin] {
         let origins = self.given.get(&(thing, name.clone()));
         origins.map_or(&[], Vec::as_slice)
-    }
-
-    fn stands_for(&self, alias: &Name) -> &[Name] {
-        self.aliases.get(alias).map_or(&[], Vec::as_slice)
     }
 }
 

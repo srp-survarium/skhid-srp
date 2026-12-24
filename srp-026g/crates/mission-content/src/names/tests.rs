@@ -178,7 +178,7 @@ fn a_task_counts_a_fact_or_a_reading() {
         (
             "\"job_taken\"",
             Some(
-                "objective counts=: in quotes stands one reading that gives a number, and nothing else",
+                "objective counts=: in quotes stands one reading that gives a whole number or a per cent, and nothing else",
             ),
         ),
     ] {
@@ -406,11 +406,22 @@ fn only_a_mission_sees_its_aliases() {
 
 #[test]
 fn an_alias_stands_for_a_thing_of_the_kind_that_is_asked_for() {
+    let mut texts = with(HEAD, "let meeting gate", "let meeting gate_front");
+    let head = texts.get_mut(HEAD).unwrap();
+    *head = head.replace("let meeting start_1", "let meeting gate_front");
+    assert_eq!(
+        said(&texts),
+        ["first/cast.kdl:5: 'meeting' stands for the area 'gate_front', and that is no point"]
+    );
+}
+
+#[test]
+fn an_alias_is_of_one_kind_in_all_options() {
     tell(&[(
         HEAD,
         "let meeting start_1",
         "let meeting gate_front",
-        "first/cast.kdl:5: 'meeting' stands for 'gate_front' in one of the options, and that is no point",
+        "first/mission.kdl:17: 'meeting' stands for the area 'gate_front' here and for the point 'gate' in another option: an alias is of one kind, whatever is drawn",
     )]);
 }
 

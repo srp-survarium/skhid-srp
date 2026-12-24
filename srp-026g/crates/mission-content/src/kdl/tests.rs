@@ -280,6 +280,17 @@ fn a_block_that_does_not_close_is_named_by_its_node() {
 }
 
 #[test]
+fn blocks_stand_only_so_deep_in_each_other() {
+    let blocks = |depth| format!("{}{}", "if {\n".repeat(depth), "}\n".repeat(depth));
+    assert!(read(&blocks(16)).is_ok());
+    let too_deep = "a.kdl:17: more than 16 blocks stand inside each other";
+    assert_eq!(said(&blocks(17)), [too_deep]);
+    assert_eq!(said(&blocks(100_000)), [too_deep]);
+    // One behind the other is not one inside the other.
+    assert!(read(&"if {\n}\n".repeat(20)).is_ok());
+}
+
+#[test]
 fn a_file_tells_all_its_slips_and_none_twice() {
     // The slip in line 1 is the one that should have opened the block: the '}' is no fault of its own.
     let slips = said("mission a; {\n    restarts: 2\n    map \"a\"\n    humans 1, 3\n}\n");

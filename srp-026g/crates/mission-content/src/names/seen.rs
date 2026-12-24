@@ -1,6 +1,6 @@
 //! What a word stands for where a name is asked for.
 
-use super::{Names, Naming, Origin, TIMER};
+use super::{Alias, Names, Naming, Origin, TIMER};
 use crate::Name;
 use crate::files::{Layer, Part};
 use crate::lists::{Kind, THING, Thing};
@@ -92,34 +92,33 @@ impl<'a> Seen<'a> {
             _ => (kind.things(), kind.words(), word),
         };
         let name = Name::new(name).unwrap_or_else(|| panic!("a checked name '{name}' is none"));
-        let of = |name: &Name| {
-            let mut things = things.iter();
-            things.find(|thing| !self.names.origins(**thing, name).is_empty())
-        };
-        if let Some(thing) = of(&name) {
+        let own = |thing: &&Thing| !self.names.origins(**thing, &name).is_empty();
+        if let Some(thing) = things.iter().find(own) {
             return self.lasting(*thing, name);
         }
-        let stands_for = match self.from {
-            Layer::Mission(Part::Stage { .. } | Part::Chapter(_) | Part::Other) => {
-                self.names.stands_for(&name)
-            }
-            // An alias does not stand for another one.
-            Layer::Mission(Part::Head(_)) | Layer::Shared | Layer::Map(_) => &[],
-        };
-        if let Some(other) = stands_for.iter().find(|other| of(other).is_none()) {
-            return Err(Naming::AliasOfAnother {
+        match self.alias(&name) {
+            Some(alias) if things.contains(&alias.thing) => Ok(Found::Named(alias.thing, name)),
+            Some(alias) => Err(Naming::AliasOfAnother {
                 alias: name,
-                other: other.clone(),
+                thing: alias.thing,
+                name: alias.name.clone(),
                 things: things.to_vec(),
-            });
-        }
-        match stands_for.first().and_then(of) {
-            Some(thing) => Ok(Found::Named(*thing, name)),
+            }),
             None => Err(Naming::NoSuch {
                 things: things.to_vec(),
                 words,
                 name,
             }),
+        }
+    }
+
+    fn alias(self, name: &Name) -> Option<&'a Alias> {
+        match self.from {
+            Layer::Mission(Part::Stage { .. } | Part::Chapter(_) | Part::Other) => {
+                self.names.aliases.get(name)
+            }
+            // An alias does not stand for another one.
+            Layer::Mission(Part::Head(_)) | Layer::Shared | Layer::Map(_) => None,
         }
     }
 

@@ -31,11 +31,18 @@ pub enum Naming {
         words: &'static [&'static str],
         name: Name,
     },
-    /// In one of the options, the alias stands for something of another kind.
+    /// The alias stands for something that is none of these `things`.
     AliasOfAnother {
         alias: Name,
-        other: Name,
+        thing: Thing,
+        name: Name,
         things: Vec<Thing>,
+    },
+    /// The alias stands for things of two kinds, by the option that is drawn.
+    AliasOfTwoKinds {
+        alias: Name,
+        first: (Thing, Name),
+        other: (Thing, Name),
     },
     /// Every line that starts the clock belongs to another stage or chapter, which is over by then.
     ClockIsOver {
@@ -97,14 +104,26 @@ impl fmt::Display for Naming {
             }
             Naming::AliasOfAnother {
                 alias,
-                other,
+                thing,
+                name,
                 things,
             } => {
                 write!(
                     f,
-                    "'{alias}' stands for '{other}' in one of the options, and that is {}",
+                    "'{alias}' stands for the {thing} '{name}', and that is {}",
                     none_of(things)
                 )
+            }
+            Naming::AliasOfTwoKinds {
+                alias,
+                first: (first_thing, first),
+                other: (thing, name),
+            } => {
+                write!(
+                    f,
+                    "'{alias}' stands for the {thing} '{name}' here and for the {first_thing} '{first}' in another option: "
+                )?;
+                f.write_str("an alias is of one kind, whatever is drawn")
             }
             Naming::ClockIsOver { clock, start } => {
                 write!(
