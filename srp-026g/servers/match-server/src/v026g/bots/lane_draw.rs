@@ -1067,7 +1067,7 @@ fn flank(
     let objective = walk.objective?;
     let kind = walk.play.filter(|&k| pincer::plays_objective(k, Some(objective)))?;
     let cap_ms = objective.cap_ms();
-    if me.carrying().is_some()
+    if !view.objective().free_for_a_job(me)
         || bot.reflex.target().is_some()
         || view.time_left_s * 1000.0 <= cap_ms as f32
         || bot.features.lane.refused_for(walk.goal, away)

@@ -171,7 +171,7 @@ fn zones(cx: &Ctx) -> Vec<(usize, UseStand, f32)> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.num(n::ON) <= 0.0 || cx.me.carrying().is_some() {
+    if cx.num(n::ON) <= 0.0 || !cx.view.objective().free_for_a_job(cx.me) {
         return;
     }
     let running = matches!(cx.bot.current, Some((PlayKind::Resupply, _, _)));
@@ -251,7 +251,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     if matches!(state, State::Finished) {
         return Step::Done("topped up");
     }
-    if cx.me.carrying().is_some() {
+    if !cx.view.objective().free_for_a_job(cx.me) {
         return Step::Done("carrying a battery");
     }
     if cx.bot.ammo.missing() == 0 {

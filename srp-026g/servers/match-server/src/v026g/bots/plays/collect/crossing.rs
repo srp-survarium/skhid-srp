@@ -178,7 +178,7 @@ pub(crate) fn zone_spend_rows(tuning: &crate::v026g::bots::tuning::Tuning) -> Zo
 pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneErrand {
     if view.research.is_some() {
         ZoneErrand::Capture
-    } else if me.carrying().is_some() {
+    } else if view.objective().walk_is_objective(me) {
         let score_gap = view.standing.points(me.side).map(view::TeamPoints::gap);
         ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
     } else {

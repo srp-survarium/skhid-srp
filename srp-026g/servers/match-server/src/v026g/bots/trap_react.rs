@@ -1006,7 +1006,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut SideState) {
 fn start_defuse(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if me.carrying().is_some() || own_health(bot, due) < SHOOT_HEALTH {
+    if !due.view.objective().free_for_a_job(me) || own_health(bot, due) < SHOOT_HEALTH {
         return;
     }
     let react = &bot.features.traps.react;

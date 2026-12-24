@@ -1660,7 +1660,7 @@ impl Ctx<'_> {
             return 1.0;
         };
         if !matches!(kind, PlayKind::Collect | PlayKind::Escort | PlayKind::Intercept)
-            || self.me.carrying().is_some()
+            || self.view.objective().walk_is_objective(self.me)
             || self.team.orders.threat.sniper_regions.is_empty()
         {
             return 1.0;

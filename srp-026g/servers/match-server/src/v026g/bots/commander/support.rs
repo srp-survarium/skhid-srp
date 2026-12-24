@@ -77,7 +77,7 @@ impl CommanderPass<'_> {
                     .filter(|b| b.side == side && !fighting.iter().any(|f| f.mate == b.place))
                     .filter(|b| may_support(b))
                 {
-                    let Some(p) = view.place(b.place).filter(|p| p.alive && p.carrying().is_none()) else {
+                    let Some(p) = view.place(b.place).filter(|p| p.alive && view.objective().free_for_a_job(p)) else {
                         continue;
                     };
                     let holding_angle = b.playing.assignment.as_ref().is_some_and(|a| a.kind.holds_angle());

@@ -566,7 +566,7 @@ impl Reflex {
     /// wish's `enemy_m`, not a carrier, not while it already hides, and
     /// gone if the think came too late to use the delay.
     pub(super) fn heal_cover(&mut self, wish: HealWish, pressed_at: u32, look: ThinkView<'_, '_>, c: &CombatTuning, rng: &mut Rng) {
-        let ThinkView { me, memory, now, .. } = look;
+        let ThinkView { me, sit, memory, now } = look;
         let enemy_m = memory
             .tracks()
             .iter()
@@ -580,7 +580,7 @@ impl Reflex {
         };
         let refused = if now > pressed_at + HEAL_WALK_LATE_MS {
             Some(HealWhy::Late)
-        } else if me.carried.hands_full() {
+        } else if me.carried.hands_full() || sit.view.objective().keeps_way(me) {
             Some(HealWhy::Carrier)
         } else if self.grenades.throw.is_some() {
             Some(HealWhy::Throwing)

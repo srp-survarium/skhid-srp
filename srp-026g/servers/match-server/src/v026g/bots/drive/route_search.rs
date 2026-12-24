@@ -89,7 +89,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let route_from = route_start(&tactics.world.grid, here, me.feet, bot.motor.feel.off_walk_below_m);
     let needs_stand = route_from.stands();
     if let Some(found) = found {
-        answer::walk(bot, DriveTick { me, tactics, tuning, time }, intent, needs_stand, found);
+        answer::walk(bot, DriveTick { me, tactics, tuning, time }, view, intent, needs_stand, found);
     } else if replan && (no_way || shut_in) {
         #[cfg(test)]
         if shut_in {

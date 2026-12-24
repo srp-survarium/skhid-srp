@@ -133,7 +133,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     // A carrier brings the battery home first.
-    if cx.me.carrying().is_some() || !cx.bot_can_offer(PlayKind::HoldExit) {
+    if !cx.view.objective().free_for_a_job(cx.me) || !cx.bot_can_offer(PlayKind::HoldExit) {
         return;
     }
     if cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0) {

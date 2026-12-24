@@ -305,7 +305,7 @@ fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying().is_some() || !cx.bot_can_offer(PlayKind::Cut) {
+    if !cx.view.objective().free_for_a_job(cx.me) || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
     let Some(weight) = cx.view.objective().by_mode(WEIGHT).map(|weight| cx.num(weight)) else {

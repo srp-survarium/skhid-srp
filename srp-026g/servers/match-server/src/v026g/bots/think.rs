@@ -1302,10 +1302,10 @@ fn decide(
         // Its goal one its own search proved no way to lately: the play
         // is left, set aside while the proof holds, for the commander to
         // choose again (not stood at the goal, searched every 500 ms).
-        Step::Continue(intent) if goal_shut(&intent, me, &no_way_to, now) => {
+        Step::Continue(intent) if goal_shut(&intent, me, view.objective(), &no_way_to, now) => {
             // [bot traps] Set aside while the proof holds, or only while its cool-down does when that alone shut it.
             let until = match intent.go {
-                Go::To { at, .. } if !goal_shut(&intent, me, bot.routing.no_ways.proven_no_ways(), now) => bot.routing.no_ways.unreachable.until(at, now),
+                Go::To { at, .. } if !goal_shut(&intent, me, view.objective(), bot.routing.no_ways.proven_no_ways(), now) => bot.routing.no_ways.unreachable.until(at, now),
                 _ => None,
             }
             .unwrap_or(now + NO_WAY_KEEP_MS);

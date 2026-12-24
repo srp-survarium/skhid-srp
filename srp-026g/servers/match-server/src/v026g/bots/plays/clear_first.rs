@@ -157,7 +157,8 @@ pub(crate) fn clear_first(
     };
     // [anomaly batteries] Nor a walk on a zone's floor by the play's choice (`Intent::zone_ok`: a crossing's or a zone take's
     // walk in): a wait there stands in the zone's hit; the take's own forecast and give-up decide.
-    let gated = cx.me.carrying().is_none()
+    let gated = !cx.me.carried.hands_full()
+        && !cx.view.objective().keeps_way(cx.me)
         && !intent.zone_ok
         && !(kind.keeps_alive() || kind == PlayKind::Breach)
         && breach::role_in(&cx.team.orders.breaches, cx.me.place).is_none();
