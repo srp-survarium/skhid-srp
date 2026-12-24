@@ -403,12 +403,10 @@ impl Search {
     }
 }
 
-/// The points of the map at which a man of this side would come in on a trap. All traps lie from the start on, and none is
-/// moved.
+/// The points of the map at which a man of this side would come in on a trap.
 fn trapped(mission: &Drawn, side: &Name) -> BTreeSet<Name> {
-    let map = &mission.map;
-    let is_trapped = |feet| mission.traps.values().any(|trap| trap.catches(side, feet, map));
-    let points = map.points.iter().filter(|(_, point)| is_trapped(point.position));
+    let points = mission.map.points.iter();
+    let points = points.filter(|(_, point)| mission.has_trap_for(side, point.position));
     points.map(|(name, _)| name.clone()).collect()
 }
 
