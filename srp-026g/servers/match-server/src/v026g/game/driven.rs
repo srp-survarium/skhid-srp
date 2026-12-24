@@ -74,7 +74,7 @@ use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact,
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
 use crate::v026g::missions;
-use crate::v026g::range_targets::{self, RangeTargets};
+use crate::v026g::range_targets::RangeTargets;
 use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
