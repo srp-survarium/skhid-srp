@@ -162,9 +162,9 @@ pub(super) fn walk_at(cx: &Ctx, at: Vec3, near_m: f32) -> Step {
     Step::Continue(if through_spawns(cx) { walk.into_base() } else { walk })
 }
 
-/// Whether a walk at a man may lead through the enemy's spawn area: a player alone has no side's area to keep out of, a team's bot has.
+/// Whether a walk at a man may lead through the enemy's spawn area: a side without a base has none against it to keep out of.
 pub(super) fn through_spawns(cx: &Ctx) -> bool {
-    cx.me.side.team().is_none()
+    !cx.me.side.has_base()
 }
 
 fn walk(cx: &Ctx, at: Vec3, near_m: f32) -> Intent {

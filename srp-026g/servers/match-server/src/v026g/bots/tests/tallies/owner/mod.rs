@@ -53,7 +53,7 @@ struct HeldAgainst(Vec<(Side, Vec<HeldLine>)>);
 
 impl HeldAgainst {
     fn read(&mut self, bots: &Bots) {
-        self.0 = bots.sides.iter().map(|state| (state.side, state.knowledge.orders.threat.held.clone())).collect();
+        self.0 = bots.sides.iter().map(|state| (state.side(), state.knowledge.orders.threat.held.clone())).collect();
     }
 
     /// Those against `side`: none against one that has no commander (a human who plays alone).

@@ -6,22 +6,20 @@ use super::CommanderPass;
 impl CommanderPass<'_> {
     /// Who trades whose death: the team's bots two by two.
     pub(super) fn stage_partners(&mut self) {
-        let Self { side, view, .. } = *self;
+        let Self { view, .. } = *self;
         // Partners for play 21: the team's bots two by two (pairs, play
         // 25); an odd one out partners its nearest living teammate bot one
         // way, so a third bot too trades its partner's death.
         let mates: Vec<Place> = self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .map(|b| b.place)
             .collect();
         for pair in mates.chunks(2) {
             match pair {
                 [a, b] => {
                     for (me, other) in [(*a, *b), (*b, *a)] {
-                        if let Some(Some(bot)) = self.bots.get_mut(me) {
+                        if let Some(bot) = self.bots.get_mut(me) {
                             bot.playing.partner = Some(other);
                             bot.playing.paired = true;
                         }
@@ -41,7 +39,7 @@ impl CommanderPass<'_> {
                             })
                             .map(|p| p.place)
                     });
-                    if let Some(Some(bot)) = self.bots.get_mut(*odd) {
+                    if let Some(bot) = self.bots.get_mut(*odd) {
                         // A partner down is kept (its death is the one to
                         // trade); dead itself, or none alive: the one it
                         // had, else the previous bot.

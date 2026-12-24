@@ -223,7 +223,7 @@ impl Topic for OutrangedCounts {
                 let mut r = state.features.threat.spots.covered_regions_kept(game.tick, KeptOut::KillsOnly);
                 r.sort_unstable();
                 r.dedup();
-                (state.side, r)
+                (state.side(), r)
             })
             .collect();
         let regions = bots.tactics().map(|t| t.regions());
@@ -258,7 +258,7 @@ impl Topic for OutrangedCounts {
             });
         }
         self.lanes = bots.sides.by_crew(
-            bots.sides.iter().map(|state| (state.side, state.features.threat.spots.sniper_stats())),
+            bots.sides.iter().map(|state| (state.side(), state.features.threat.spots.sniper_stats())),
             |sum: &mut SniperLaneStats, own| add_lanes(sum, &own),
         );
         let now = crate::v026g::bots::threat::sniper_way_tally::counted();
