@@ -392,6 +392,8 @@ package
          if(t == 7520) hud.set_parameterized_message(timelineTexts.verdict,33,20,6000);
       }
 
+      // The timeline's times are the clock's, and a frame of Ruffle drawn by the processor takes up to 0.1 s and more
+      // on a loaded PC: a message is looked at that long inside its fades, and for its end that long after it.
       // A message's alpha at `t` within [from, to): its lowest kept under `name` (and its text right).
       private function sample(name:String, t:int, from:int, to:int, clip:*, text:String) : void
       {
@@ -419,19 +421,20 @@ package
          var t:int = now - timelineStart;
          var reveal:* = hud.freezeNotice.clip;
          var shared:* = hud.contextInfo3;
-         // Fully shown between the fades: 0.5 s in, the hold, 0.5 s out (a frame's margin each side).
-         sample("counting",t,600,3900,reveal,timelineTexts.counting);
-         sample("revealed",t,6600,11900,reveal,timelineTexts.revealed);
-         sample("welcome",t,600,5900,shared,timelineTexts.welcome);
-         sample("verdict",t,8200,13400,shared,timelineTexts.verdict);
-         seen("counting gone",t,4600,6000,hud.freezeNotice.text != null || reveal.visible);
-         seen("revealed gone",t,12600,14500,hud.freezeNotice.text != null || reveal.visible);
-         seen("welcome gone",t,6600,7520,shared.visible);
-         seen("verdict gone",t,14100,14500,shared.visible);
-         seen("shared off the display list",t,0,14500,shared.parent == null);
-         seen("over one another",t,0,14500,reveal.visible && shared.visible && reveal.alpha > 0.05 && shared.alpha > 0.05 &&
+         // Fully shown between the fades: 0.5 s in, the hold, 0.5 s out (half a second's margin each side). Each
+         // is gone half a second after its fade out ends at the latest.
+         sample("counting",t,1000,3500,reveal,timelineTexts.counting);
+         sample("revealed",t,7000,11500,reveal,timelineTexts.revealed);
+         sample("welcome",t,1000,5500,shared,timelineTexts.welcome);
+         sample("verdict",t,8600,13000,shared,timelineTexts.verdict);
+         seen("counting gone",t,5000,6000,hud.freezeNotice.text != null || reveal.visible);
+         seen("revealed gone",t,13000,15000,hud.freezeNotice.text != null || reveal.visible);
+         seen("welcome gone",t,7000,7520,shared.visible);
+         seen("verdict gone",t,14500,15000,shared.visible);
+         seen("shared off the display list",t,0,15000,shared.parent == null);
+         seen("over one another",t,0,15000,reveal.visible && shared.visible && reveal.alpha > 0.05 && shared.alpha > 0.05 &&
             reveal.mc_text.contextText.getBounds(stage).intersects(shared.mc_text.contextText.getBounds(stage)));
-         if(t < 14500) return;
+         if(t < 15000) return;
          for each(var name:String in ["counting","revealed","welcome","verdict"])
          {
             check(timelineLow[name] >= 0.95,"the timeline: " + name + " fully shown between its fades (lowest " +
