@@ -14,6 +14,7 @@ What each function is, and the layouts read here: `../docs/notes/collision_world
 
 Lengths are metres and positions are the map's (z as the game's logic has it; Bullet's is turned over).
 """
+import gc
 import random
 import struct
 from dataclasses import dataclass
@@ -75,6 +76,7 @@ class Process:
     """One exe loaded, with a heap of its own."""
 
     def __init__(self, data, seed=0):
+        gc.collect()                     # one that is done with holds 80 MB, and its hooks hold it, until this
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         self.image_end = 0
         self.mapped = set()                              # the chunks of zeroed data mapped so far

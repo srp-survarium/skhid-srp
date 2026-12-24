@@ -30,30 +30,15 @@ from pathlib import Path
 
 import patch_026g as base
 from bullet_rig_026g import Bullets
-from door_scene_026g import (LEAF, REACH, SHUT_AGAIN, TOUCHES, WOOD, Enters, Falls, Gone, LetFall, Order, Shot, Thrown,
-                             Way, flat_gap, late, rolled_back, straight)
+from door_scene_026g import (LEAF, REACH, RUN_STEP, SHUT_AGAIN, TOUCHES, WOOD, Belief, Enters, Falls, Gone, LetFall,
+                             Order, Script, Shot, Thrown, Way, flat_gap, late, must_agree, rolled_back, straight)
 from physics_rig_026g import Walker
 from thing_rig_026g import Battery, Grenade
 
 DOOR_SHUT = {"open": False, "shut": True}
 DIRECTIONS = (("shut", "open"), ("open", "shut"))        # what the door is, and what it becomes
-STEP = 0.187                                             # a tick's way at 3.74 m/s
-WALK = Order(x=STEP)
+WALK = Order(x=RUN_STEP)
 ASIDE = ((0, Order(x=0.05, z=-0.12)), (15, Order()))     # the enemy, out of the others' way
-
-
-class Script:
-    """Men who do what is written: `held` gives a man's orders and from which tick on each holds, `events` what
-    befalls (man, tick) in place of one. Who is not named stands."""
-
-    def __init__(self, held, events=None):
-        self.held, self.events = held, events or {}
-
-    def orders(self, tick, walkers):
-        return tuple(self.events.get((man, tick)) or self._held(man, tick) for man in range(len(walkers)))
-
-    def _held(self, man, tick):
-        return next((order for since, order in reversed(self.held.get(man, ())) if since <= tick), Order())
 
 
 def feet(world, man):
@@ -62,11 +47,6 @@ def feet(world, man):
 
 def play(exe, script, commands, ticks, **more):
     return straight(exe, Way.SWITCHED, False, script, commands, ticks=ticks, **more)[0]
-
-
-def must_agree(what, answer):
-    tick, _ = answer
-    assert tick is None, f"{what}: the games part at tick {tick}"
 
 
 def who_was_away(exe):
@@ -87,12 +67,12 @@ def taken_back(exe):
     undone, games = Counter(), 0
     for was, becomes in DIRECTIONS:
         moves = 4 if was == "open" else 12               # he is just before the doorway; he presses at the leaf
-        script = Script({0: ((0, WALK),), 1: ASIDE, 2: ((0, Order(z=STEP)), (6, WALK))})
+        script = Script({0: ((0, WALK),), 1: ASIDE, 2: ((0, Order(z=RUN_STEP)), (6, WALK))})
         for truth in ({}, {moves: becomes}, {moves + 2: becomes}):
             scene = play(exe, script, {0: was, **truth}, 40)
             for depth in range(1, 9):
                 known_at = [moves - 1 if moves <= now < moves + depth else now for now in range(40)]
-                answer = rolled_back(exe, Way.SWITCHED, depth, scene, known_at, {moves: becomes})
+                answer = rolled_back(exe, Way.SWITCHED, depth, scene, known_at, {moves: Belief(becomes)})
                 must_agree(f"a door believed {becomes} for {depth} ticks", answer)
                 undone += answer[1].taken_back
                 games += 1
@@ -104,7 +84,7 @@ def taken_back(exe):
 def comes_in(exe):
     for was, becomes in DIRECTIONS:
         moves = 4 if was == "open" else 12
-        script = Script({0: ((0, WALK),), 1: ASIDE, 2: ((0, Order(z=STEP)), (6, WALK))})
+        script = Script({0: ((0, WALK),), 1: ASIDE, 2: ((0, Order(z=RUN_STEP)), (6, WALK))})
         scene = play(exe, script, {0: was, moves: becomes}, 40)
         assert scene.worlds[moves - 1].door.shut != scene.worlds[moves].door.shut, "the door did not move"
         for entry in range(moves - 1, moves + 3):
@@ -124,7 +104,7 @@ def bullets(exe):
             must_agree("bullets, a game that came in", late(exe, Way.SWITCHED, entry, scene, entry))
         for depth in range(1, 9):
             known_at = [moves - 1 if moves <= now < moves + depth else now for now in range(30)]
-            for believed in ({}, {moves: becomes}):
+            for believed in ({}, {moves: Belief(becomes)}):
                 must_agree("bullets, a game set back", rolled_back(exe, Way.SWITCHED, depth, scene, known_at, believed))
     print("ok: a bullet in the very tick of the move meets the door as it was, the next as it is, in every game")
 
@@ -138,7 +118,7 @@ def in_the_doorway(exe):
     assert flat_gap(feet(scene.worlds[told], 0), LEAF) < REACH, "he does not stand in the doorway"
     assert shut and left <= shut[0] <= left + SHUT_AGAIN, "the door did not wait for him, or not only for him"
     known_at = [stops - 1 if stops <= now < stops + 8 else now for now in range(100)]
-    answer = rolled_back(exe, Way.SWITCHED, 1, scene, known_at, {told: "shut"})
+    answer = rolled_back(exe, Way.SWITCHED, 1, scene, known_at, {told: Belief("shut")})
     must_agree("a man believed gone", answer)
     assert answer[1].taken_back["shuttings taken back"], "the game never believed the door shut"
     for entry in (told - 1, told, told + 1, shut[0] - 1, shut[0]):
@@ -175,7 +155,7 @@ def at_the_leaf(exe):
                 for entry in (moves - 1, moves, moves + 1, moves + 4):
                     must_agree(f"{kind.__name__} at a door that is {becomes}", late(exe, Way.SWITCHED, entry, scene, entry))
                 known_at = [moves - 1 if moves <= now < moves + 4 else now for now in range(length)]
-                for believed in ({}, {moves: becomes}):
+                for believed in ({}, {moves: Belief(becomes)}):
                     must_agree(f"{kind.__name__}, set back", rolled_back(exe, Way.SWITCHED, 1, scene, known_at, believed))
                 games += 6
             assert touching, f"{kind.__name__}: never at the leaf when the door is {becomes}"

@@ -46,7 +46,7 @@ AROUND = (concrete((0.0, 1.5, -3.1), (4.0, 1.5, 0.1)), concrete((0.0, 1.5, 3.1),
           concrete((-4.1, 1.5, 0.0), (0.1, 1.5, 3.2)), concrete((4.1, 1.5, 0.0), (0.1, 1.5, 3.2)),
           concrete((1.0, 0.45, 1.1), (0.45, 0.45, 0.45)))                                         # and a crate
 STARTS = (((-1.5, 0.02, 0.1), 0), ((1.6, 0.02, -0.4), 1), ((-2.5, 0.02, -1.2), 0))            # feet, team
-SPRINT_STEP = 0.264                   # a tick's way at 5.28 m/s
+RUN_STEP, SPRINT_STEP = 0.187, 0.264  # a tick's way at 3.74 and at 5.28 m/s
 REACH = 0.38 + 0.04                   # from a walker's axis to what he touches: his radius and the margin
 # The things a leaf must not shut on, and how near their middle may be to it: it pushes a battery through the
 # floor (half a length and half a width of its body, lying any way), a grenade only aside.
@@ -110,6 +110,12 @@ class LetFall:
 
 
 @dataclass(frozen=True)
+class Laid:
+    """A trap put on the ground."""
+    at: tuple
+
+
+@dataclass(frozen=True)
 class Gone:
     """A thing taken out of the world."""
 
@@ -117,17 +123,26 @@ class Gone:
 @dataclass(frozen=True)
 class Asked:
     """All that is asked in one tick: of the walkers, of the door ("open", "shut" or nothing), of the guns, and
-    what becomes of each of the scene's things (`Thrown`, `LetFall`, `Gone` or nothing)."""
+    what becomes of each of the scene's things (`Thrown`, `LetFall`, `Laid`, `Gone` or nothing)."""
     orders: tuple = (Order(),) * len(STARTS)
     command: str | None = None
     shots: tuple = ()
     things: tuple = ()
 
-    def guessed_on(self, command):
-        """What a game takes a later tick for while it has not heard of it: each walker goes on, and the door
-        is told what it believes."""
+    def guessed_on(self, belief):
+        """What a game takes a later tick for while it has not heard of it: each walker goes on, and the rest is
+        what it believes."""
         return Asked(tuple(replace(order, since_jump=None) if isinstance(order, Order) else Order()
-                           for order in self.orders), command)
+                           for order in self.orders), belief.command, belief.shots, belief.things)
+
+
+@dataclass(frozen=True)
+class Belief:
+    """What a game takes for true of a tick until it hears of it: its own player's press, which it knows at once,
+    or one that comes to nothing."""
+    command: str | None = None
+    shots: tuple = ()
+    things: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -216,6 +231,8 @@ class Game:
                     thing.put(start, velocity)
                 case LetFall(start, carrier_lives):
                     thing.put(start, carrier_lives)
+                case Laid(at):
+                    thing.put(at)
                 case Gone():
                     thing.take()
         for shot in asked.shots:
@@ -346,6 +363,20 @@ class Marchers:
         return march.order(walker.position)
 
 
+class Script:
+    """Men who do what is written: `held` gives a man's orders and from which tick on each holds, `events` what
+    befalls (man, tick) in place of one. Who is not named stands."""
+
+    def __init__(self, held, events=None):
+        self.held, self.events = held, events or {}
+
+    def orders(self, tick, walkers):
+        return tuple(self.events.get((man, tick)) or self._held(man, tick) for man in range(len(walkers)))
+
+    def _held(self, man, tick):
+        return next((order for since, order in reversed(self.held.get(man, ())) if since <= tick), Order())
+
+
 @dataclass(frozen=True)
 class Scene:
     """What was asked in each tick, and the straight game's worlds."""
@@ -382,8 +413,7 @@ def late(exe, way, seed, scene, entry, followed=TICKS):
 def rolled_back(exe, way, seed, scene, known_at, believed=None):
     """The first tick of which a game that hears everything late, and plays it again, keeps another world
     (or None), and that game. `known_at`: for each tick it plays, the last tick it has heard by then.
-    `believed`: what it believes the door is told, by the tick, until it hears: its own player's press, which
-    it knows at once, or one that comes to nothing."""
+    `believed`: its beliefs, by the tick."""
     game = Game(exe, way, seed, scene.meshes, scene.things)
     ticks, believed = len(scene.asked), believed or {}
     worlds = {-1: game.save()}
@@ -400,8 +430,14 @@ def rolled_back(exe, way, seed, scene, known_at, believed=None):
                     return tick, game
             else:
                 last = scene.asked[known] if known >= 0 else Asked()
-                worlds[tick] = game.play(tick, last.guessed_on(believed.get(tick)))
+                worlds[tick] = game.play(tick, last.guessed_on(believed.get(tick, Belief())))
     return None, game
+
+
+def must_agree(what, answer):
+    """`answer`: of `late` or of `rolled_back`."""
+    tick, _ = answer
+    assert tick is None, f"{what}: the games part at tick {tick}"
 
 
 def what_happened(scene):

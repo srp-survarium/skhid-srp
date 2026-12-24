@@ -38,8 +38,8 @@ from pathlib import Path
 
 import patch_026g as base
 from bullet_rig_026g import Bullets
-from door_scene_026g import (LEAF, TICK_MS, TICKS, TOUCHES, WOOD, Gone, LetFall, Marchers, Shot, Thrown, Way,
-                             flat_gap, late, rolled_back, straight, what_happened)
+from door_scene_026g import (LEAF, TICK_MS, TICKS, TOUCHES, WOOD, Belief, Gone, LetFall, Marchers, Shot, Thrown,
+                             Way, flat_gap, late, rolled_back, straight, what_happened)
 from thing_rig_026g import Battery, Grenade
 
 DEEPEST = 8                           # ticks: 400 ms, patch 292's deepest
@@ -55,8 +55,8 @@ def door_commands():
 def beliefs(rng, commands):
     """What the game believes the door is told until it hears: its own player's presses, which are half of
     them all, and now and then one that comes to nothing."""
-    own = {tick: command for tick, command in commands.items() if rng.random() < 0.5}
-    return {tick: rng.choice(("open", "shut")) for tick in range(TICKS) if rng.random() < 0.05} | own
+    own = {tick: Belief(command) for tick, command in commands.items() if rng.random() < 0.5}
+    return {tick: Belief(rng.choice(("open", "shut"))) for tick in range(TICKS) if rng.random() < 0.05} | own
 
 
 def shots(rng):

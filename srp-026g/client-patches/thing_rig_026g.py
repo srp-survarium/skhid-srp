@@ -1,8 +1,8 @@
-"""The game's moving things over `physics_rig_026g.py`'s world, by the exe's own code in Unicorn: a thrown
-grenade, and the battery that is let fall and taken up.
+"""The game's things that come into a running match and leave it, over `physics_rig_026g.py`'s world, by the exe's
+own code in Unicorn: a thrown grenade, the battery that is let fall and taken up, a laid trap.
 
 Each is put into the world, followed in every tick, taken out, and carried in a saved world by its own class's
-functions; its body is the exe's `bt_dynamic_rigid_body`, moved by the world's tick.
+functions. The body of the first two is the exe's `bt_dynamic_rigid_body`, moved by the world's tick.
 
 - `Grenade`: a `grenade_core` made by its constructor, its body by its `load`, thrown by `throw_grenade`. Made up
   as data: the item set it asks for its thrower, the game world it asks for the physics, and the one number its
@@ -10,8 +10,12 @@ functions; its body is the exe's `bt_dynamic_rigid_body`, moved by the world's t
 - `Battery`: a `victory_item_core` lying in the world with no user and in no container. Its constructor reads a
   whole config; here its body is made as the constructor makes it (0x30030A..0x300485), with the game data's
   size, and the fields it reads of the game world are made up.
+- `Trap`: a `booby_trap_core` with the body that bullets hit, made as its config's load makes it (0x339200) with
+  the game data's size and groups. Made up as data: its set's numbers, its owner, and no sensor for feet and no
+  shape for Use, which no sweep and no bullet's ray meets.
 
-What is read here of them: `../docs/notes/grenade_ccd.md`, `using_the_world.md`, `tools/re-kit/v026g/abi.tsv`.
+What is read here of them: `../docs/notes/grenade_ccd.md`, `using_the_world.md`, `bear_traps.md`,
+`trap-stock-hit.md`, `tools/re-kit/v026g/abi.tsv`.
 """
 import struct
 
@@ -29,9 +33,17 @@ BATTERY_INSERT, BATTERY_START, BATTERY_DEACTIVATE_PHYSICS, BATTERY_TICK = 0x3009
 BATTERY_SERIALIZE, BATTERY_DESERIALIZE = 0x301470, 0x301660
 CREATE_DYNAMIC_BODY = 0x357100
 
+# booby_trap_core's, as its constructor sets them (0x3044A4..0x3044DD).
+TRAP_VTABLES = {0x00: 0xA141A4, 0x10: 0xA141EC, 0x14: 0xA14238, 0x34: 0xA14244, 0x38: 0xA14290, 0x74: 0xA14298}
+TRAP_INSERT, TRAP_REMOVE, TRAP_TICK = 0x304E80, 0x304F00, 0x304DB0
+TRAP_SERIALIZE, TRAP_DESERIALIZE = 0x3052E0, 0x3053C0
+CREATE_STATIC_BODY = 0x356D60
+
+TICK_LIST = 0x188A0                      # game_world_core: the list that a battery's and a trap's tick joins
+
 
 class Thing:
-    """What the two have in common: an object of zeroed memory, and the stream its worlds go through."""
+    """What they have in common: an object of zeroed memory, and the stream its worlds go through."""
 
     def __init__(self, world):
         self.process = world.process
@@ -44,6 +56,19 @@ class Thing:
         at = self.process.new(size)
         self.process.put(at, bytes(size))
         return at
+
+    def _shapes(self):
+        """A list of shapes that follow a thing (vtable +20h), with one in it that does nothing."""
+        process = self.process
+        shapes, shape, table, follow = (self._zeroed(size) for size in (4, 4, 0x24, 4))
+        process.put_words(shapes, shape)
+        process.put_words(shape, table)
+        process.put_words(table + 0x20, follow)
+        process.put(follow, b"\xC2\x04\x00")             # ret 4
+        return shapes
+
+    def after_steps(self):
+        """What the walkers' own steps bring with them, before the thing's tick: here nothing."""
 
     @property
     def bullet(self):
@@ -101,9 +126,6 @@ class Grenade(Thing):
         """Gone, as when it goes off."""
         self.process.call(GRENADE_REMOVE, ecx=self.at)
 
-    def after_steps(self):
-        """Nothing of it waits for the walkers' steps."""
-
     def tick(self, dt, ms):
         if self.inside:
             self.process.call(GRENADE_TICK, dt, ms, 1, ecx=self.at)
@@ -126,28 +148,17 @@ class Battery(Thing):
     SAVED_PLACE = 4 + 2 + 0x40
     CORE, USE_SHAPES, PHYSICS, BODY, IN_PHYSICS = 0x4, 0x4C, 0x1B0, 0x2A8, 0x2C8
     HALF = (0.30, 0.12, 0.16)                            # the game data's, of which its body has nine tenths
-    TICK_LIST = 0x188A0                                  # game_world_core: the list its tick joins
 
     def __init__(self, world):
         super().__init__(world)
         process = self.process
         for place, table in BATTERY_VTABLES.items():
             process.put_words(self.at + place, table)
-        process.put_words(self.at + self.CORE, self._zeroed(0x10) - self.TICK_LIST)
-        process.put_words(self.at + self.USE_SHAPES, self._use_shapes())
+        process.put_words(self.at + self.CORE, self._zeroed(0x10) - TICK_LIST)
+        process.put_words(self.at + self.USE_SHAPES, self._shapes())
         process.put_words(self.at + self.PHYSICS, world.at)
         process.put_words(self.at + self.BODY, self._body())
         self.starts_later = False                            # let fall by a man who lives, in this tick
-
-    def _use_shapes(self):
-        """The shapes its use is tested by, which follow it (vtable +20h): one that does nothing."""
-        process = self.process
-        shapes, shape, table, follow = (self._zeroed(size) for size in (4, 4, 0x24, 4))
-        process.put_words(shapes, shape)
-        process.put_words(shape, table)
-        process.put_words(table + 0x20, follow)
-        process.put(follow, b"\xC2\x04\x00")             # ret 4
-        return shapes
 
     def _body(self):
         """Its constructor's own: 10 kg, friction 1, no bounce, asleep under 2 m/s and 4 rad/s."""
@@ -180,7 +191,6 @@ class Battery(Thing):
         self.process.call(BATTERY_START, ecx=self.at)
 
     def after_steps(self):
-        """What the walkers' own steps bring with them, before the battery's tick."""
         if self.starts_later:
             self._start()
             self.starts_later = False
@@ -205,3 +215,75 @@ class Battery(Thing):
                 self.take()
             return
         self.process.call(BATTERY_DESERIALIZE, self.stream.reader(saved), 0, 0, ecx=self.at)
+
+
+class Trap(Thing):
+    """A laid trap: the cylinder of 0.25 m that a bullet hits, 0.2 m high. A hit of the set's kind disarms it: it
+    leaves the physics at once, in the bullet's own flight, and the world `GONE_AFTER` ms later."""
+
+    SIZE = 0x280
+    SAVED = 1 + 4 + 0x40 + 2 * 4 + 1                     # its state, its start, its place, two times, no users
+    SAVED_PLACE = 1 + 4
+    BODY, PHYSICS_NOW, GROUPS, SENSOR_SHAPES, USE_SHAPES, SERIALIZABLE = 0x4, 0x8, 0xC, 0x24, 0x6C, 0x74
+    SET, STATE, CORE, TICK_LISTED, PHYSICS, ACTS_AT = 0x194, 0x198, 0x19C, 0x238, 0x23C, 0x260
+    GROUP, MASK = 0x808, 0x10
+    HALF = (0.25, 0.1, 0.25)
+    GONE_AFTER = 500                                     # after a disarming; the game data's is 8 s
+    DISARMED_BY = 0                                      # the kind of damage of `bullet_rig_026g.py`'s round
+
+    def __init__(self, world):
+        super().__init__(world)
+        process, self.owner = self.process, self._zeroed(0x330)
+        trap_set = self._zeroed(0x29C)
+        process.put_words(trap_set + 0x290, self.GONE_AFTER, 0, self.DISARMED_BY)
+        for place, table in TRAP_VTABLES.items():
+            process.put_words(self.at + place, table)
+        process.put_words(self.at + self.BODY, self._body())
+        process.put(self.at + self.GROUPS, struct.pack("<HH", self.GROUP, self.MASK))
+        process.put_words(self.at + self.SENSOR_SHAPES, self._shapes())
+        process.put_words(self.at + self.USE_SHAPES, self._shapes())
+        process.put_words(self.at + self.SET, trap_set)
+        process.put_words(self.at + self.CORE, self._zeroed(0x10) - TICK_LIST)
+        process.put(self.at + self.TICK_LISTED, b"\xFF")
+        process.put_words(self.at + self.PHYSICS, world.at)
+        process.put_words(self.at + self.ACTS_AT, 0xFFFFFFFF)            # no foot in it
+
+    def _body(self):
+        """The hit body, a static one."""
+        process = self.process
+        half, scale, description = process.new(0x10), process.new(0x10), self._zeroed(0x50)
+        process.put_floats(half, *self.HALF)
+        process.put_floats(scale, 1.0, 1.0, 1.0)
+        shape = process.call(CREATE_PRIMITIVE_SHAPE, scale, 0, edx=2, ecx=half)
+        process.put(description, struct.pack("<f I 6f B3x 10f", 0, shape, 0, 0, 0.5, 0, 0.8, 1.0, 0,
+                                             0.005, 0.01, 0.01, 0.01, *[1.0] * 6))
+        return process.call(CREATE_STATIC_BODY, eax=description)
+
+    @property
+    def inside(self):
+        return self.process.word(self.at + self.PHYSICS_NOW) != 0
+
+    @property
+    def laid(self):
+        """Laid, or disarmed and not yet gone."""
+        return self.process.word(self.at + self.STATE) != 0
+
+    def put(self, start):
+        """Laid there."""
+        self.process.put(self.matrix, placed(start))
+        self.process.call(TRAP_INSERT, self.matrix, eax=self.at, edi=self.owner)
+
+    def take(self):
+        """Gone, as when its owner lays it anew."""
+        self.process.call(TRAP_REMOVE, esi=self.at)
+
+    def tick(self, dt, ms):
+        if self.laid:
+            self.process.call(TRAP_TICK, dt, ms, 1, ecx=self.at)
+
+    def saved(self):
+        self.process.call(TRAP_SERIALIZE, self.stream.writer(), 0, ecx=self.at + self.SERIALIZABLE)
+        return self.stream.written()
+
+    def load(self, saved):
+        self.process.call(TRAP_DESERIALIZE, self.stream.reader(saved), 0, 0, ecx=self.at + self.SERIALIZABLE)
