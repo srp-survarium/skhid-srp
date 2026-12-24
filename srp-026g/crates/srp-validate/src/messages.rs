@@ -13,7 +13,7 @@
 //!   server checks of a client's input before it relays it.
 
 use crate::reader::{Reader, Short};
-use crate::{MAX_PLAYERS, Part, Reason, Refusal, finite, transport};
+use crate::{MAX_PLAYERS, Part, Reason, Refusal, finite, panel, transport};
 
 /// What the game knows that 0xE4 is checked against: its own items
 /// dictionary and maps (never the message's).
@@ -78,7 +78,8 @@ pub const fn fixed_length(id: u8) -> Option<usize> {
 }
 
 /// What an upload request (0xF6) asks a patched game for. The client's
-/// length getter refuses an empty payload; srp sends one of two:
+/// length getter refuses an empty payload; srp sends one of two (a longer 0xF6
+/// brings lines to the mission panel, [`panel::Lines`]):
 /// - one byte (0): the game's event-horizon world of the moment (client
 ///   patch §3.4, `snapshot_upload_026g.asm`, which reads no payload: any one
 ///   byte means that);
@@ -181,6 +182,9 @@ pub fn check(message: u8, payload: &[u8]) -> Result<(), Refusal> {
     let len = payload.len();
     if matches!(message, id::INPUTS_RELAY | id::INPUTS_RELAY_PRECISE) {
         return Err(refuse(0, Reason::NeverSent));
+    }
+    if message == id::UPLOAD_REQUEST && panel::Lines::begins(payload) {
+        return panel::Lines::parse(payload).map(drop).map_err(|at| refuse(at, Reason::PanelLine));
     }
     if message == id::UPLOAD_REQUEST {
         return match (UploadRequest::parse(payload), payload) {
@@ -764,6 +768,13 @@ mod tests {
             reason(id::STATIC_INFO, &wrong),
             Some(Reason::PlacePast { place: 255 })
         );
+    }
+
+    #[test]
+    fn lines_to_the_panel_are_checked_line_by_line() {
+        assert_eq!(check(id::UPLOAD_REQUEST, b"\x02M|\0H 5|x\0"), Ok(()));
+        let refused = check(id::UPLOAD_REQUEST, b"\x02M|\0H 5|x").unwrap_err();
+        assert_eq!((refused.offset, refused.reason), (4, Reason::PanelLine));
     }
 
     #[test]

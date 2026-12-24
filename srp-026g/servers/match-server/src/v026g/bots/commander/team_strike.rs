@@ -41,7 +41,7 @@ impl CommanderPass<'_> {
                     for t in bot.memory.tracks() {
                         if let Some((at, time)) = t.own
                             && now.saturating_sub(time) <= sensed_ms
-                            && view.place(t.who).is_some_and(|p| p.alive && p.side != side)
+                            && view.place(t.who).is_some_and(|p| p.alive && view.is_foe(side, p))
                         {
                             match fresh_enemies.iter_mut().find(|k| k.0 == t.who) {
                                 Some(k) if k.2 < time => *k = (t.who, at, time),

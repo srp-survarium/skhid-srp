@@ -50,6 +50,7 @@ impl Match {
             equipment: super::registry::Equipment::AsPlayed,
             range: None,
             beyond: options.kind.clone(),
+            mission: None,
         }))
     }
 

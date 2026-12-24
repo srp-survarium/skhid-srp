@@ -467,6 +467,7 @@ fn drift_on_a_real_match() {
                             let me = super::super::view::PlaceView {
                                 place,
                                 side: Side::SECOND,
+                                part: crate::v026g::bots::side::Part::Whole,
                                 bot: true,
                                 present: true,
                                 alive: true,
@@ -539,6 +540,7 @@ fn drift_on_a_real_match() {
                 let me = super::super::view::PlaceView {
                     place,
                     side: Side::SECOND,
+                    part: crate::v026g::bots::side::Part::Whole,
                     bot: true,
                     present: true,
                     alive: true,

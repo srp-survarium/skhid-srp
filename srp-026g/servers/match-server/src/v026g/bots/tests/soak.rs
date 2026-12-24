@@ -1,5 +1,6 @@
 use super::*;
-use super::objective::{LoneMode, Mode};
+use super::objective::{LoneMode, Mode, TeamMode};
+use super::side::Relations;
 use super::standin_catch::{self, CatchRule};
 use super::standin_ffa::Goal;
 use super::standin_race::{self, RaceRule};
@@ -170,6 +171,37 @@ pub(crate) fn lone_soak(play: LonePlay, size: RoomSize, limit_s: u32, seed: u64,
     play_soak(Soak { bots, game, name: format!("{mode:?}{}-s{seed}", seats.len()), win: 0, limit_s })
 }
 
+/// `limit_s` of Team Deathmatch between `parties`, a party a place, that stand to each other by `relations`, on the soak's field: how it
+/// went, and its bots and bodies then. The field has a corner for each party of three, and party 5 stands in the gap of the wall, where
+/// the others meet. Whoever falls comes back where he began.
+pub(crate) fn party_soak(parties: &[u8], relations: Relations, limit_s: u32, seed: u64) -> (Outcome, Bots, Game) {
+    let corners = [(0, 5.0, 5.0), (1, 75.0, 5.0), (4, 34.0, 33.0), (5, 40.0, 28.0)];
+    let world = super::tactics::tests::field_with(|map| map.spawns = party_points(&corners));
+    let sides: Vec<Side> = parties.iter().map(|&party| Side::party(party)).collect();
+    let tunings = CrewTunings::new(Arc::new(bench_tuning()));
+    let seats: Vec<Seat> = sides.iter().map(|&side| Seat { side, crew: tunings.crew_of(side) }).collect();
+    let (driven, identities) = (vec![true; sides.len()], vec![None; sides.len()]);
+    let mode = Mode::Teams(TeamMode::TeamDeathmatch);
+    let mut bots = Bots::new_with(0x3155 + seed as u32, mode, 0, &sides, &driven, &identities, tunings, Trace::none(0));
+    bots.set_relations(relations);
+    bots.map_ready(world.clone());
+    let game = Game::seated(world, &seats, seed, None, None, None);
+    play_soak(Soak { bots, game, name: format!("parties{}-s{seed}", sides.len()), win: 0, limit_s })
+}
+
+/// Where parties come in on the tests' field: five points in a row for each `(party, x, z)`, the first of them there.
+pub(crate) fn party_points(corners: &[(i32, f32, f32)]) -> Vec<mapdata::project::Spawn> {
+    let point = |team: i32, x: f32, z: f32| mapdata::project::Spawn {
+        position: Vec3::new(x, 0.0, z),
+        rotation: Vec3::ZERO,
+        team,
+        priority: 0,
+        point_id: 0,
+        layer: "default".into(),
+    };
+    corners.iter().flat_map(|&(team, x, z)| (0..5).map(move |n| point(team, x, z + n as f32))).collect()
+}
+
 /// The soak's field for lone players: solo points all over it, and nothing of a team's.
 pub(crate) fn lone_field() -> Arc<World> {
     super::tactics::tests::field_with_solids(&[], |map| {
@@ -246,12 +278,7 @@ pub(crate) fn play_soak(soak: Soak) -> (Outcome, Bots, Game) {
                 out.carry.world(&game, &bots);
             }
         }
-        let (made, notes) = bots.poll(Clock {
-            clock,
-            time_left_s: (limit_ms - clock) as f32 / 1000.0,
-            total_s: limit_s as f32,
-            match_runs: true,
-        });
+        let (made, notes) = bots.poll(Clock::running(clock, (limit_ms - clock) as f32 / 1000.0, limit_s as f32));
         notes.iter().for_each(|note| out.decisions.note(note));
         notes.iter().for_each(|note| out.carry.note(note));
         raids.polled(&bots, &notes, &made);

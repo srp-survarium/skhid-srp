@@ -126,7 +126,8 @@ fn lone_rule(run: &Run, map: &MapBench, size: RoomSize, seated: &Seats) -> Optio
         | RuleMode::TeamDeathmatch
         | RuleMode::Research
         | RuleMode::FreezeTag
-        | RuleMode::ArtefactHunt => return None,
+        | RuleMode::ArtefactHunt
+        | RuleMode::Mission => return None,
     };
     eprintln!("  every player alone: {} places, {what}", size.places());
     Some(LoneRule::new(&world.map, size.places(), goal, seed))

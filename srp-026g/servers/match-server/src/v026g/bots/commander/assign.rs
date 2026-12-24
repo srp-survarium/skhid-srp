@@ -46,7 +46,7 @@ impl CommanderPass<'_> {
         if let Some(top) = top_rule.top(
             view.places
                 .iter()
-                .filter(|p| p.present && p.side != side)
+                .filter(|p| p.present && view.is_foe(side, p))
                 .map(|p| (p.place, p.kills, p.streak)),
         ) {
             focus.push(top);

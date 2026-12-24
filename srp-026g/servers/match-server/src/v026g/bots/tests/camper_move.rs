@@ -1075,6 +1075,8 @@ pub(crate) enum CamperState {
     Keeping(Box<Holder>),
     /// Not a camper: a stand-in human whose plays are a bot's, by his own tuning (`SRP_BENCH_HUMAN_PLAY=carrier`).
     Playing,
+    /// Not a camper: a man at his post, who stays where he is and looks to one place (`standin_sneak.rs`).
+    Posted { look: Vec3 },
 }
 
 /// [`ReturnRule::Live`] After a death the live camper of 6+ player matches is back within 1 m of the point he held (where a
@@ -1326,7 +1328,7 @@ impl BenchCamper {
     /// The spot he began at and how many route points it sees, once found.
     pub(crate) fn first_spot(&self) -> Option<(Vec3, u32)> {
         match &self.state {
-            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Keeping(_) | CamperState::Playing => None,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Keeping(_) | CamperState::Playing | CamperState::Posted { .. } => None,
             CamperState::Still { at, sees } => Some((*at, *sees)),
             CamperState::Returning { start, sees, .. } | CamperState::Moving { start, sees, .. } => Some((*start, *sees)),
         }
@@ -1375,6 +1377,11 @@ impl BenchCamper {
             CamperState::Hunting(hunt) => return hunt.drive(due, bot),
             CamperState::Keeping(holder) => return holder.drive(due, bot),
             CamperState::Playing => return false,
+            CamperState::Posted { look } => {
+                bot.control = Driver::BenchCamper;
+                bot.set_intent(Intent { look: Look::At(*look), ..Intent::stay() });
+                return true;
+            }
             CamperState::Seeking | CamperState::NoSpot | CamperState::Still { .. } | CamperState::Returning { .. } | CamperState::Moving { .. } => {}
         }
         let Due { tactics, me, now, .. } = *due;
@@ -1405,7 +1412,7 @@ impl BenchCamper {
         }
         // The spot he watches the lane from, if he is where a watch is held.
         let watched = match &mut self.state {
-            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Keeping(_) | CamperState::Playing => return false,
+            CamperState::Seeking | CamperState::NoSpot | CamperState::Hunting(_) | CamperState::Keeping(_) | CamperState::Playing | CamperState::Posted { .. } => return false,
             CamperState::Still { at, .. } => {
                 bot.control = Driver::BenchCamper;
                 bot.set_intent(Intent {
@@ -1493,6 +1500,7 @@ mod tests {
         PlaceView {
             place: 0,
             side: Side::FIRST,
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,

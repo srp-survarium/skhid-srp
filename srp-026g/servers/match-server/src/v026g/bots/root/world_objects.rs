@@ -311,12 +311,7 @@ impl Bots {
     /// of the team within 8 m, which counted a mate hit in the legs near an enemy's catch.
     pub(crate) fn count_own_traps(&mut self, time: u32, went_off: &[(Scope, Vec3)]) {
         let world = self.tactics.as_ref().map(|t| t.world.clone());
-        let clock = Clock {
-            clock: time,
-            time_left_s: 0.0,
-            total_s: 0.0,
-            match_runs: true,
-        };
+        let clock = Clock::of_bodies(time);
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());

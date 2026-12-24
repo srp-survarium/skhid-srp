@@ -886,6 +886,7 @@ mod tests {
         PlaceView {
             place: 0,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,

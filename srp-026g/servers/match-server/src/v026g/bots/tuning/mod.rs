@@ -83,6 +83,8 @@ pub struct Tuning {
     pub(super) tdm: TdmTuning,
     /// Artifact Hunt's score and jobs (`hunt.rs`).
     pub(super) hunt: HuntTuning,
+    /// How alarmed the men of a mission's group get, and by what (`alert.rs`).
+    pub(super) alert: AlertTuning,
 }
 
 /// The bots' tier (`survarium::v026g::loadouts::BotTier`, from the
@@ -90,6 +92,7 @@ pub struct Tuning {
 pub(super) use survarium::v026g::loadouts::BotTier;
 
 mod aim;
+mod alert;
 mod combat;
 mod cover;
 mod crews;
@@ -131,6 +134,9 @@ pub(super) use aim::TacticRow;
 #[cfg(test)]
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
+pub(super) use alert::AlertTuning;
+pub(super) use alert::HearingTuning;
+pub(super) use alert::LevelTimes;
 pub(super) use combat::CombatTuning;
 pub(super) use cover::CoverRule;
 pub(super) use cover::CoverTuning;
@@ -324,6 +330,7 @@ impl Tuning {
     /// The values' sanity, for what the types do not hold: the sections' [`Check`]s, sorted by section.
     pub(super) fn validate(&self) -> Result<(), String> {
         self.aim.check()?;
+        self.alert.check()?;
         self.avoid.check()?;
         self.calibration.check()?;
         self.feel.check()?;

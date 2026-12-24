@@ -7,6 +7,7 @@ import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
+LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
 
 
 class Rudnya(unittest.TestCase):
@@ -30,12 +31,21 @@ class Rudnya(unittest.TestCase):
         self.assertEqual(changed, {m.PROJECT, m.CONFIG, m.DICTIONARY})
         self.assertEqual([e['values']['id'] for e in self.edits('add_entry', 'maps_dict')], [m.MAP_ID])
 
-    def test_the_config_is_marked_and_outlasts_a_mission(self):
-        self.assertEqual({e['path'].rpartition('/')[2]: e['to'] for e in self.list['set']},
-                         {'tickets_count': m.TICKETS, 'match_time': m.MATCH_TIME,
-                          'wait_player_percent': 0.0})
-        self.assertEqual(self.list['add_value'],
-                         [{'files': [m.CONFIG], 'table': 'mode', 'key': 'srp_mission', 'value': True}])
+    def test_the_config_is_a_missions_without_the_tickets_rule(self):
+        self.assertEqual({e['path']: e['to'] for e in self.list['set']},
+                         {'mode/mode': m.MISSION_MODE, 'mode/parameters/match_time': m.MATCH_TIME,
+                          'mode/parameters/wait_player_percent': 0.0})
+        self.assertEqual(self.list['remove_item'], [{'file': m.CONFIG, 'path': 'mode/rules', 'value': 90}])
+
+    def test_its_name_and_description_are_the_missions_in_every_language(self):
+        named = {e['from']: e['to'] for e in self.list['replace_string']}
+        keys = {named['st_mode_04_name'], named['st_mode_04_description']}
+        self.assertEqual(keys, {f'st_mode_{m.MISSION_MODE}_name', f'st_mode_{m.MISSION_MODE}_description'})
+        self.assertEqual(len(LANGUAGES), 12)
+        for table in LANGUAGES:
+            texts = dict(line.split('\t') for line in table.read_text(encoding='utf-8').splitlines())
+            for key in keys:
+                self.assertTrue(texts.get(key), f'{table.name}: {key}')
 
     def test_both_stairs_have_three_boxes_that_stop_bodies_and_bullets(self):
         boxes = {section: [e['where'] for e in self.edits('copy_entries', section)]

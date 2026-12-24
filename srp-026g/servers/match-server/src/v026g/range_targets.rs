@@ -167,6 +167,8 @@ pub(crate) struct Body {
     pub feet: Point,
     /// `rotation_y`.
     pub yaw: f32,
+    /// The keys held, as an input has them.
+    pub keys: u32,
     /// `linear_horizontal_speed`, m/s, where read.
     pub speed: Option<f32>,
     /// When the body was spawned (`m_inserted_time_in_ms`): one value a life.

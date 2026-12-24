@@ -4,9 +4,10 @@ use crate::raw;
 use crate::world_check::{Match, Rule};
 use srp_validate::mode;
 
-/// `arms_race`: the options name Arms Race (patch 142's ladder entry): the rule of type 7 is then
+/// `by_options`: the mode the match's options name, whose rule is none of the engine's objects
+/// (Freeze Tag, a mission). `arms_race`: the options name Arms Race (patch 142's ladder entry): the rule of type 7 is then
 /// patch 279's (mode 20), told apart from Catch the Artifact's by the options alone.
-pub(super) fn from_client(client: raw::NetworkClient, freeze_tag: bool, arms_race: bool) -> Option<Match> {
+pub(super) fn from_client(client: raw::NetworkClient, by_options: Option<u8>, arms_race: bool) -> Option<Match> {
     // SAFETY: WorldLoad owns this synchronous load boundary. The match core
     // and its rule vector remain alive and unmodified until it returns.
     unsafe {
@@ -47,7 +48,8 @@ pub(super) fn from_client(client: raw::NetworkClient, freeze_tag: bool, arms_rac
                 _ => Rule::Other,
             };
         }
-        Match::of(rules.into_iter().take(count).chain(freeze_tag.then_some(Rule::Mode { game_mode: mode::FREEZE_TAG, batteries: 0 })))
+        let by_options = by_options.map(|game_mode| Rule::Mode { game_mode, batteries: 0 });
+        Match::of(rules.into_iter().take(count).chain(by_options))
     }
 }
 

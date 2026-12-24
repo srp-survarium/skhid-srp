@@ -1,7 +1,9 @@
 use super::objective::LoneMode;
+use super::side::Relations;
 use super::standin_ffa::Goal;
 use super::standin_race::RaceRule;
 use super::*;
+use crate::v026g::bots::{push::Push, tdm_strike::TdmStrike};
 use survarium::v026g::lobby::rooms::RoomSize;
 
 /// A short run every build: two minutes of 4 against 4, fights and no
@@ -115,12 +117,7 @@ pub(crate) fn the_bots_rest_through_the_start_countdown() {
                 );
             }
         }
-        let (made, _) = bots.poll(Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 600.0,
-            match_runs: playing,
-        });
+        let (made, _) = bots.poll(Clock { match_runs: playing, ..Clock::running(clock, 600.0, 600.0) });
         for made in made {
             let moves =
                 made.input.actions & (key::FORWARD | key::BACK | key::LEFT | key::RIGHT) != 0;
@@ -473,6 +470,39 @@ pub(crate) fn lone_players_race_to_the_kills_that_win() {
             assert_eq!((&orders.push, &orders.tdm_strike), (&super::super::push::Push::Idle, &super::super::tdm_strike::TdmStrike::Idle), "{}", state.side());
         }
     }
+}
+
+/// Three parties fight each other for four minutes, five men, four, and one alone. Each works with its own mates and has nothing of a
+/// team's: no push and no strike, no cheat, nobody's battery.
+#[test]
+pub(crate) fn parties_fight_each_other_beside_their_mates() {
+    let (_, bots, game) = party_soak(&[0, 1, 1, 1, 1, 1, 4, 4, 4, 4], Relations::default(), 240, 5);
+    for party in [1, 4].map(Side::party) {
+        let kills: u32 = game.bodies.iter().zip(&game.stats).filter(|(body, _)| body.side == party).map(|(_, stats)| stats.0).sum();
+        assert!(kills > 0, "{party}: {:?}", game.stats);
+        let paired = bots.bots.iter().flatten().filter(|bot| bot.side == party && bot.playing.partner.is_some()).count();
+        assert!(paired > 1, "{party}: {paired} with a partner");
+    }
+    assert_eq!(bots.sides.iter().map(|state| state.side()).collect::<Vec<_>>(), [0, 1, 4].map(Side::party));
+    for state in bots.sides.iter() {
+        let (side, orders) = (state.side(), &state.knowledge.orders);
+        assert_eq!((&orders.push, &orders.tdm_strike), (&Push::Idle, &TdmStrike::Idle), "{side}");
+        assert!(state.cheats.is_none() && state.knowledge.stolen.thefts_match == 0, "{side}");
+    }
+}
+
+/// A man whom both sides leave alone lives through their fight in its midst, and fires at nobody; as everybody's foe he falls.
+#[test]
+pub(crate) fn a_man_at_peace_with_both_sides_lives_through_their_fight() {
+    let parties = [0, 0, 0, 1, 1, 1, 5];
+    let fight = |relations: Relations| {
+        let (_, _, game) = party_soak(&parties, relations, 180, 7);
+        let falls: u32 = game.stats[..6].iter().map(|stats| stats.1).sum();
+        assert!(falls > 3, "the two sides fight: {:?}", game.stats);
+        (game.stats[6].0, game.stats[6].1)
+    };
+    assert_eq!(fight(Relations::at_peace_for_test(&[[0, 5], [1, 5]])), (0, 0));
+    assert!(fight(Relations::default()).1 > 0);
 }
 
 /// The seats of a game's bodies.

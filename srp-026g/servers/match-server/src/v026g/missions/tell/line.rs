@@ -1,0 +1,108 @@
+//! The form of the lines that a panel is told: `<kind> <field> <field>...|<text>`.
+
+use std::fmt;
+
+use mission::map::Position;
+
+pub(super) enum Line<'a> {
+    /// The present goal: the task's number in the mission, its pin and its line.
+    Goal {
+        task: usize,
+        pin: Pin,
+        text: String,
+    },
+    /// There is no goal now.
+    NoGoal,
+    /// So many seconds are left of the mission's time, and it runs.
+    Time(u64),
+    Hint {
+        seconds: u64,
+        text: String,
+    },
+    /// Somebody speaks.
+    Caption {
+        seconds: u64,
+        voice: Voice,
+        words: &'a str,
+    },
+}
+
+/// Where a goal's pin stands.
+#[derive(Clone, Copy)]
+pub(super) enum Pin {
+    Nowhere,
+    At(Position),
+    /// On the person at this place in the match, and it goes with him.
+    On(usize),
+}
+
+/// Who is seen to speak.
+pub(super) enum Voice {
+    /// The panel has a word of its own for it.
+    NoBody,
+    Of {
+        name: String,
+        /// His faction's, by the game's own word.
+        emblem: Option<String>,
+        heard: Heard,
+    },
+}
+
+/// How a man's words reach a player.
+#[derive(Clone, Copy)]
+pub(super) enum Heard {
+    Himself,
+    ByRadio,
+}
+
+impl fmt::Display for Line<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            // No goal has a clock of its own yet.
+            Line::Goal { task, pin, text } => write!(f, "G {task} - {pin}|{text}"),
+            Line::NoGoal => f.write_str("G 0 - -|"),
+            Line::Time(seconds) => write!(f, "N {seconds} r|"),
+            Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
+            Line::Caption {
+                seconds,
+                voice,
+                words,
+            } => write!(f, "S {seconds} {voice}|{words}"),
+        }
+    }
+}
+
+impl fmt::Display for Pin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let centimetres = |metres: f64| (metres * 100.0).round() as i64;
+        match self {
+            Pin::Nowhere => f.write_str("-"),
+            Pin::At(Position { x, y, z }) => {
+                let [x, y, z] = [x, y, z].map(|metres| centimetres(*metres));
+                write!(f, "{x},{y},{z}")
+            }
+            Pin::On(place) => write!(f, "@{place}"),
+        }
+    }
+}
+
+/// `<emblem> <how>|<name>`
+impl fmt::Display for Voice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Voice::NoBody => f.write_str("- v|"),
+            Voice::Of {
+                name,
+                emblem,
+                heard,
+            } => {
+                let emblem = emblem.as_deref().unwrap_or("-");
+                let how = match heard {
+                    Heard::Himself => "n",
+                    Heard::ByRadio => "r",
+                };
+                write!(f, "{emblem} {how}|{name}")
+            }
+        }
+    }
+}
