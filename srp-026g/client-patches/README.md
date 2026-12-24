@@ -11022,3 +11022,24 @@ counts, physics calculations and saved worlds are unchanged.
 `tools/check sponge` runs all five constructor paths through holder creation,
 then exercises expiry and delayed destruction in Unicorn, including two
 sensors sharing one body. See [the native trace](../docs/notes/client_patch.md#3154-physics-reference-lifetime).
+
+## The kit of a place that comes back (patch 424, unreleased)
+
+A player who came back into a match was put in the kit chosen last by the
+games that had been there, and in the lowest kit by a game that had loaded the
+match meanwhile. That game was out of step from the entry on and was
+started again some 4 s later.
+
+`rust/patches/src/entry_kit.toml` binds the respawn rule's
+`on_player_entered_match` (`respawn.entered`, 0x316BC0). At a place's entry its
+next kit becomes the newest kit choice of its list at or before the entry, before
+the tick's spawn reads it. The match server gives a game that loads the last kit
+choice of every place that is out (0xF3, `game/kit_choices.rs`), so every game
+has it in the list. A game without this patch takes the same message as any kit
+choice and is no worse off than before.
+
+In a game that was there all along the list gives the kit the place had already:
+recorded matches play as they did, and `simulation_changes.tsv` has no row.
+Checked: `tools/check entry-kit` (Unicorn: the whole entry, the spawn's read of
+the kit and the place's own tick, in the original and the build). See
+[the note](../docs/notes/client_patch.md#3158-the-kit-of-a-place-that-comes-back-patch-424).

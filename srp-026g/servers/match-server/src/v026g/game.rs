@@ -144,6 +144,7 @@ pub(crate) use driven::zone_armour_of;
 pub(crate) use driven::world_period;
 #[cfg(test)]
 pub(crate) use driven::Handover;
+mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
@@ -1302,6 +1303,8 @@ pub(crate) struct Game {
     inputs: Vec<(u32, usize, Relayed)>,
     /// Roster changes: time, place, entered (else left).
     events: Vec<(u32, usize, bool)>,
+    /// The kit each place chose last (`kit_choices`).
+    kit_choices: kit_choices::KitChoices,
     /// CRC reports by tick and client.
     hashes: BTreeMap<u32, HashMap<usize, u32>>,
     hashes_checked_until: u32,
@@ -1417,6 +1420,7 @@ impl Game {
             candidates: Vec::new(),
             inputs: Vec::new(),
             events: Vec::new(),
+            kit_choices: kit_choices::KitChoices::default(),
             hashes: BTreeMap::new(),
             hashes_checked_until: 0,
             hashes_unjudged_until: 0,
@@ -3636,6 +3640,13 @@ impl Game {
                 .map(|(_, from, what)| relay(*from, what))
                 .collect()
         };
+        // And the kits of the places that are out, for a game with no
+        // world yet: a world does not hold them (`kit_choices`).
+        let choices = if entering && resync_from.is_none() {
+            self.choices_of_places_out(index, snapshot.time)
+        } else {
+            Vec::new()
+        };
         // A game that enters: the others' entries since its world, ahead
         // of the world (`entries_since`).
         let entries = if entering && resync_from.is_none() {
@@ -3717,6 +3728,9 @@ impl Game {
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
+        for message in &choices {
+            send_waiting(peer, message);
+        }
         for message in &replay {
             if entering {
                 send_waiting(peer, message);
@@ -4432,6 +4446,7 @@ impl Game {
     /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
     /// commit, which this server makes: `desk`).
     fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
+        self.note_choice(index, what, time);
         // A solo human's inputs have no recipient. Keep the accepted
         // action after rejection/retiming, not the unchecked inbound packet.
         if self.formed.kind.vs_bots()

@@ -34,6 +34,7 @@ order = 0
 [[hook]]
 site = "respawn.entered"
 handler = "on_entered"
+order = 0
 
 # the kill target: srp's block after the match's options
 [[hook]]
