@@ -239,13 +239,6 @@ impl Lists {
         self.readings.iter().map(|(name, reading)| (*name, reading))
     }
 
-    /// Every list of words with its name.
-    pub fn word_lists(&self) -> impl Iterator<Item = (&'static str, &[Word])> {
-        self.words
-            .iter()
-            .map(|(name, words)| (*name, words.as_slice()))
-    }
-
     /// The words of a list that a [`Kind::Word`] names.
     pub fn words(&self, list: &str) -> &[Word] {
         &self.words[list]

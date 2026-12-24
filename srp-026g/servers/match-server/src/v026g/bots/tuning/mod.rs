@@ -166,6 +166,7 @@ use play::PlaysTuning;
 pub(super) use sense::CheatTuning;
 #[cfg(test)]
 pub(super) use sense::HearingRanges;
+pub(super) use sense::Parts;
 pub(super) use sense::SenseTuning;
 #[cfg(test)]
 pub(super) use sense::ShotRanges;
@@ -895,6 +896,17 @@ mod tests {
         assert_eq!(draw.band.get(), 1.3);
         assert_eq!(LaneDrawTuning { band: Positive::of(1.3), ..LaneDrawTuning::default() }, draw);
         assert!(wider.validate().is_ok());
+    }
+
+    /// A view may be less deep at its edge, never deeper: so no patch shortens the sight alone.
+    #[test]
+    fn a_view_deeper_at_its_edge_than_ahead_is_refused() {
+        let refused = |sense: serde_json::Value| Tuning::patched(serde_json::json!({ "sense": sense })).err();
+        assert_eq!(refused(serde_json::json!({ "edge_m": 15 })), None);
+        assert_eq!(refused(serde_json::json!({ "sight_m": 70, "edge_m": 70, "parts": "chest_and_head" })), None);
+        for wrong in [serde_json::json!({ "sight_m": 70 }), serde_json::json!({ "edge_m": 0 })] {
+            assert_eq!(refused(wrong).as_deref(), Some("sense.edge_m (at most sense.sight_m)"));
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{LookOutcome, Miss};
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::sense::{self, RayBudget};
-use crate::v026g::bots::tuning::{SenseTuning, SmokeTuning, Tuning};
+use crate::v026g::bots::tuning::{Parts, SenseTuning, SmokeTuning, Tuning};
 use crate::v026g::bots::view::{MatchView, PlaceView};
 
 fn body(place: Place, team: u8, feet: Vec3) -> PlaceView {
@@ -457,7 +457,7 @@ fn smoke_sight_cost() {
         let start = std::time::Instant::now();
         let mut shown = 0u32;
         for _ in 0..N {
-            let look = aimpoint::look_parts(eye, &v.places[1], &sight, veil, || true);
+            let look = aimpoint::look_parts(Parts::All, eye, &v.places[1], &sight, veil, || true);
             shown += u32::from(look == PartsLook::Shows);
         }
         let ns = start.elapsed().as_nanos() as f64 / f64::from(N);
