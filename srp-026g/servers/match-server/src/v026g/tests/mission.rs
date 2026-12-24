@@ -372,6 +372,11 @@ fn walks_when_shown_at(bench: &mut Bench, place: u8, at: Position) -> bool {
     bench.run(5_000);
     let before = bench.clients[0].relays_of(place).len();
     bench.run(5_000);
+    walks_since(bench, place, before)
+}
+
+/// Whether the body at this place has pressed a key to walk since so many of its inputs.
+fn walks_since(bench: &Bench, place: u8, before: usize) -> bool {
     let inputs = bench.clients[0].relays_of(place).split_off(before);
     let legs = keys::FORWARD | keys::BACK | keys::LEFT | keys::RIGHT;
     inputs.iter().any(|input| input.actions & legs != 0)
@@ -440,6 +445,27 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     assert!(is_noticed);
     assert_eq!(calm_and_commands(&bench, man).1, 3);
     bench.assert_no_faults();
+}
+
+/// The one of the patrol goes between the bridge and the log, which are too near each other to walk. On guard he goes round by the room.
+#[test]
+fn a_patrol_on_guard_walks_its_other_route() {
+    for starts_wary in [false, true] {
+        let mut mission = with_a_patrol(1);
+        mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+        for profile in mission.shared.profiles.values_mut() {
+            profile.starts_wary = starts_wary;
+        }
+        mission.map.points.get_mut(&name("room")).expect("a room").position = Position { x: -7.0, y: 0.0, z: 0.0 };
+        let mut bench = patrol_bench(mission, open_floor());
+        show(&mut bench, 0, None);
+        assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+        show(&mut bench, 2, Some(bridge()));
+        bench.run(5_000);
+        let before = bench.clients[0].relays_of(2).len();
+        assert_eq!(bench.until(25_000, |bench| walks_since(bench, 2, before)), starts_wary);
+        bench.assert_no_faults();
+    }
 }
 
 /// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, which is left on guard; then he walks the

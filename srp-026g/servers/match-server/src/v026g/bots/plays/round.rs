@@ -118,6 +118,11 @@ impl Round {
         self.behind = self.behind.filter(|behind| counts_on(behind.first));
     }
 
+    /// Whether this is the round that he walks by `other`, whoever goes before him.
+    fn is_the_way_of(&self, other: &Self) -> bool {
+        self.way == other.way && self.order == other.order
+    }
+
     fn nearest(&self, at: Vec3) -> Option<&Stop> {
         self.stops().min_by(|one, other| one.at.distance_xz(at).total_cmp(&other.at.distance_xz(at)))
     }
@@ -131,7 +136,7 @@ struct First<'a> {
     stop: Option<&'a Stop>,
 }
 
-fn first<'a>(round: &'a Round, cx: &Ctx<'a>) -> Option<First<'a>> {
+fn first<'a>(round: &'a Round, cx: &'a Ctx) -> Option<First<'a>> {
     let Behind { first, gap } = round.behind?;
     let him = cx.view.place(first).filter(|him| him.present)?;
     let claim = cx.team.claims_of_others(cx.me.place, cx.now).find(|claim| claim.who == first);
@@ -212,6 +217,8 @@ impl Pass {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct State {
+    /// What he was given as he began.
+    round: Round,
     pass: Pass,
     /// The stop that he goes to, or stands at.
     stop: Stop,
@@ -236,19 +243,17 @@ enum Leaves {
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     // A round without stops is not offered.
-    let round = given(cx);
+    let round = given(cx).cloned().unwrap_or(Round { way: Vec::new(), order: Order::OneWay, behind: None });
     let nowhere = Stop { at: cx.me.feet, wait: None, looks: Vec::new() };
-    let stop = round.and_then(|round| first(round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet)));
+    let stop = first(&round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
     let stop = stop.cloned().unwrap_or(nowhere);
-    let pass = match round {
-        Some(round) => Pass::begins(round, &stop, rng),
-        None => Pass { ahead: VecDeque::new(), forks: Vec::new(), back: false },
-    };
-    State { pass, spot: stop.at, stop, does: Does::Walks }
+    let pass = Pass::begins(&round, &stop, rng);
+    State { round, pass, spot: stop.at, stop, does: Does::Walks }
 }
 
-pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
-    let Some(round) = given(cx).filter(|round| round.target() == Some(target)) else {
+/// Another round can begin at the same stop, and be about the same target.
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+    let Some(round) = given(cx).filter(|round| round.is_the_way_of(&state.round)) else {
         return Step::Done("the round is his no more");
     };
     let first = first(round, cx);
@@ -557,6 +562,27 @@ mod tests {
         yard.men[1].round.follows_only(|_| false);
         yard.runs(120);
         assert!(yard.men[1].stays.len() > before + 3, "{:?}", yard.men[1].stays);
+    }
+
+    /// It begins at the same corner, and he is far from there.
+    #[test]
+    fn he_leaves_his_round_for_another_one_and_joins_that_where_he_is() {
+        let mut yard = Yard::new(vec![square(Order::OneWay)], 1);
+        while yard.corners(0).last() != Some(&2) {
+            yard.runs(1);
+        }
+        let [first, _, third, _] = CORNERS.map(|corner| Leg::Stop(stop(corner)));
+        let other = Round { way: vec![first, third], order: Order::ThereAndBack, behind: None };
+        yard.s.duty = Some(Duty::Round(other.clone()));
+        let Man { state, rng, .. } = &mut yard.men[0];
+        let target = other.target().expect("a stop");
+        assert!(matches!(step(state, target, &yard.s.cx(0), rng), Step::Done(_)));
+        *state = start(target, &yard.s.cx(0), rng);
+        yard.men[0].round = other;
+        let before = yard.corners(0).len();
+        yard.runs(200);
+        let corners = yard.corners(0).split_off(before - 1);
+        assert!(corners.len() > 3 && corners.iter().enumerate().all(|(n, &corner)| corner == [2, 0][n % 2]), "{corners:?}");
     }
 
     #[test]

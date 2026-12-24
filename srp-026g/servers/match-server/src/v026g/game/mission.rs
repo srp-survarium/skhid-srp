@@ -19,7 +19,7 @@ use commands::{Commanded, named, settled};
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, Footing, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -240,7 +240,8 @@ impl People {
             Some(Order::Stay(point)) => Some(point),
             None => self.bodies.goes_to(man),
         };
-        let by_life = || bots::duty(&self.mission, &self.places, |mate| self.is_free(mate), man);
+        let footing = self.guards.footing(&self.mission, man);
+        let by_life = || bots::duty(&self.mission, &self.places, footing, |mate| self.is_free(mate), man);
         let his = if sent_to.is_none() { self.duty_on_guard(man, world.as_deref()).or_else(by_life) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
@@ -270,7 +271,7 @@ impl People {
     /// None: his group does not stay on guard, or its site has no place for him.
     fn duty_on_guard(&self, man: usize, world: Option<&World>) -> Option<Duty> {
         match self.guards.of(&self.mission, man)? {
-            OnGuard::At(post) => bots::at_post(&self.mission, post, man),
+            OnGuard::At(post) => bots::at_post(&self.mission, post, Footing::OnGuard, man),
             OnGuard::Beside { post, first } => {
                 let spot = |point| self.free_spot(world, man, None, point);
                 bots::beside_post(&self.mission, post, man, self.places[first], spot)
@@ -431,7 +432,8 @@ impl Game {
         }
     }
 
-    /// The men of a mission's sites take their places on guard, once their groups have settled to stay so for the rest of the run.
+    /// The men of a mission take their places on guard and their patrols other ways, once their groups have settled to stay so for the rest
+    /// of the run.
     pub(super) fn post_guards(&mut self, now: Instant) {
         let Some(mut people) = self.people.take() else {
             return;
@@ -442,7 +444,7 @@ impl Game {
             let entry = people.bodies.entry_of(man).cloned();
             match entry.filter(|_| is_moved) {
                 Some(entry) => {
-                    log::info!("Match {:#x}: the mission's man {man} has another place, for his group stays on guard", self.id);
+                    log::info!("Match {:#x}: the mission's man {man} has another place or way, for his group stays on guard", self.id);
                     self.has_a_duty(&mut people, man, &entry);
                 }
                 None => self.is_with_his_mates(&people, man),

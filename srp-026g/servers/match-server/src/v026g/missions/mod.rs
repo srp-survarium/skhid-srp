@@ -43,5 +43,5 @@ pub use cast::{comes_to, goes_to, pairs, starts_at};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};
-pub use guard::{Guards, OnGuard};
+pub use guard::{Footing, Guards, OnGuard};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

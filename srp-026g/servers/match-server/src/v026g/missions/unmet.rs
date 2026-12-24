@@ -225,16 +225,11 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let homes = || homes_of(mission);
-    let mut patrols = mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Patrol(patrol)) => Some(&mission.map.routes[&patrol.route]),
-        Some(Routine::Site(_)) | None => None,
-    });
     let said = [
         (homes().any(|site| site.radio.is_some()), "the sites' `radio`"),
         (homes().any(|site| site.alarm.is_some()), "the sites' `alarm`"),
         (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
-        (patrols.any(|route| route.when_wary.is_some()), "the routes' `when-wary`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
@@ -389,7 +384,6 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.head.distances = None;
-        mission.map.routes.values_mut().for_each(|route| route.when_wary = None);
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));
@@ -411,15 +405,15 @@ mod tests {
     }
 
     #[test]
-    fn what_a_site_or_a_route_says_to_no_effect_is_named() {
+    fn what_a_site_says_to_no_effect_is_named() {
         let mut mission = kept_mission();
         let of_the_map = |mission: &Mission| {
             let said = without_effect(mission).into_iter();
-            said.filter(|what| what.contains("sites'") || what.contains("routes'")).collect::<Vec<_>>()
+            said.filter(|what| what.contains("sites'")).collect::<Vec<_>>()
         };
-        assert_eq!(of_the_map(&mission), ["the routes' `when-wary`"], "nobody lives at the lodge");
+        assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `radio`", "the sites' `alarm`", "the sites' `relief`", "the sites' `boss-inside`", "the routes' `when-wary`"];
+        let all = ["the sites' `radio`", "the sites' `alarm`", "the sites' `relief`", "the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
     }
 
