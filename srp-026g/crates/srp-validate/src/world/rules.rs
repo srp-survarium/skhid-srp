@@ -22,7 +22,7 @@
 //!   core` 0x3149B0), [`Tdm`] (`tdm_rule_core` 0x316340), [`Research`]
 //!   (exe patch 53); a free-for-all has none, but exe patch 142's
 //!   [`SpawnHistory`] (40 bytes) in its place, and a mission its own rule's
-//!   state (`mission_rule::State`, 165 bytes); a shooting range's tdm rule
+//!   state (`mission_rule::State`, 371 bytes); a shooting range's tdm rule
 //!   has the weapon desk's state before it ([`Range`]: `range_desk::State`,
 //!   926 bytes, `shooting-range-desk.md`).
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
