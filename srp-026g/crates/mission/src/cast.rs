@@ -6,14 +6,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Relation};
-use crate::{DeadEnd, Metres, Name, Span};
+use crate::{Company, DeadEnd, Metres, Name, Span, Who};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
     pub sides: BTreeSet<Name>,
     /// The players' own side.
     pub players: Name,
-    /// How two sides stand to each other at the start. Two that are not here are hostile.
+    /// How two sides stand to each other at the start, as far as the author says it: [`Cast::relation`].
     pub relations: Vec<Standing>,
     pub groups: BTreeMap<Name, Group>,
 }
@@ -54,6 +54,43 @@ impl Cast {
             .collect();
         men.sort_by_key(|man| !man.with_players);
         men
+    }
+
+    /// How these two sides stand to each other at the start. Two of whom the author says nothing are hostile.
+    pub fn relation(&self, one: &Name, other: &Name) -> Relation {
+        if one == other {
+            return Relation::Allied;
+        }
+        let is_of_both = |standing: &&Standing| {
+            [one, other]
+                .iter()
+                .all(|side| standing.sides.contains(side))
+        };
+        let said = self.relations.iter().find(is_of_both);
+        said.map_or(Relation::Hostile, |standing| standing.relation)
+    }
+
+    /// The place among [`Cast::men`] of a character of this cast.
+    pub fn man(&self, character: &Name) -> usize {
+        let men = self.men();
+        let is_he = |man: &Man| man.character.is_some_and(|own| own.name == *character);
+        let place = men.iter().position(is_he);
+        place.unwrap_or_else(|| panic!("the cast has no character '{character}'"))
+    }
+
+    /// The places among [`Cast::men`] of all of them. The players have none.
+    pub fn of(&self, who: &Who) -> Vec<usize> {
+        let is_meant = |man: &Man| match who {
+            Who::Humans => false,
+            Who::Character(name) => man.character.is_some_and(|own| own.name == *name),
+            Who::Company(Company::Group(group)) => man.group == group,
+            Who::Company(Company::Side(side)) => self.groups[man.group].side == *side,
+        };
+        let men = self.men();
+        let men = men.iter().enumerate();
+        men.filter(|(_, man)| is_meant(man))
+            .map(|(place, _)| place)
+            .collect()
     }
 }
 
@@ -250,15 +287,14 @@ mod tests {
         People::Unnamed { count, person }
     }
 
-    /// The match gives its bodies out by this order, and dresses each for good.
-    #[test]
-    fn the_players_own_side_comes_first_then_the_groups_by_name_and_their_people_as_written() {
+    /// Two workers and their miller in the group `mill`, a herder in `barn`, and a weaver, who goes with the players.
+    fn a_cast() -> Cast {
         let group = |side, people| Group {
             side: name(side),
             people,
             life: None,
         };
-        let cast = Cast {
+        Cast {
             sides: [name("millers"), name("guests")].into(),
             players: name("guests"),
             relations: Vec::new(),
@@ -271,7 +307,39 @@ mod tests {
                 (name("weavers"), group("guests", vec![character("weaver")])),
             ]
             .into(),
-        };
+        }
+    }
+
+    #[test]
+    fn a_name_means_the_places_of_its_men() {
+        let cast = a_cast();
+        let side = Company::Side(name("millers"));
+        let group = Company::Group(name("mill"));
+        assert_eq!(cast.of(&Who::Company(side)), [1, 2, 3, 4]);
+        assert_eq!(cast.of(&Who::Company(group)), [2, 3, 4]);
+        assert_eq!(cast.of(&Who::Character(name("miller"))), [4]);
+        assert_eq!(cast.man(&name("miller")), 4);
+        assert!(cast.of(&Who::Humans).is_empty());
+    }
+
+    #[test]
+    fn two_sides_are_hostile_unless_the_author_says_otherwise() {
+        let [millers, guests, herders] = ["millers", "guests", "herders"].map(name);
+        let mut cast = a_cast();
+        cast.relations.push(Standing {
+            sides: [guests.clone(), millers.clone()],
+            relation: Relation::Neutral,
+        });
+        assert_eq!(cast.relation(&guests, &millers), Relation::Neutral);
+        assert_eq!(cast.relation(&millers, &guests), Relation::Neutral);
+        assert_eq!(cast.relation(&herders, &guests), Relation::Hostile);
+        assert_eq!(cast.relation(&millers, &millers), Relation::Allied);
+    }
+
+    /// The match gives its bodies out by this order, and dresses each for good.
+    #[test]
+    fn the_players_own_side_comes_first_then_the_groups_by_name_and_their_people_as_written() {
+        let cast = a_cast();
         let men = cast.men();
         let told: Vec<_> = men
             .iter()
