@@ -539,8 +539,13 @@
             {
               "Stop": {
                 "at": "bridge",
-                "wait": null,
-                "look": [],
+                "wait": {
+                  "low": 5.0,
+                  "high": 12.0
+                },
+                "look": [
+                  "room"
+                ],
                 "pose": null,
                 "gun": null,
                 "act": null,
@@ -550,11 +555,14 @@
             {
               "Stop": {
                 "at": "log",
-                "wait": null,
+                "wait": {
+                  "low": 5.0,
+                  "high": 12.0
+                },
                 "look": [],
                 "pose": null,
                 "gun": null,
-                "act": null,
+                "act": "look",
                 "meet": false
               }
             }

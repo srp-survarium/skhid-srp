@@ -19,6 +19,17 @@ side guards
 group watch side=guards {
     character porter name=villager look=villager profile=man
     characters 2 look=villager profile=man name=villager
+    life {
+        patrol route=round
+    }
+}
+";
+
+const ROUTES: &str = "format 1
+map \"meadow\"
+route round {
+    stop at=bridge
+    stop at=tree_1
 }
 ";
 
@@ -48,13 +59,14 @@ fn broken(facts: &str, rules: &str) -> Vec<String> {
 }
 
 /// The same with these files besides, or in place of others.
-fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let way_out = "    on use=tree_1 {\n        win\n    }";
     let stage = format!("format 1\nstage crossing {{\n{rules}\n{way_out}\n}}\n");
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
         ("first/mission.kdl", &head(facts)),
         ("first/cast.kdl", CAST),
         ("first/stages/crossing.kdl", &stage),
@@ -290,6 +302,8 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
     const PLACE: &str = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
     const SAID: &str =
         "lines are said at one moment, for a rule takes no time: put them into do { }";
+    const UNDER_IFS: &str = "lines, each under an 'if' of its own, can be said at one moment: write 'else' if only one of them can come, and put them into do { } if not";
+    const BOTH_END: &str = "nothing may stand behind this 'if' and 'else': both end the mission";
     const WAITS: &str = "waits, and a rule takes no time: put the steps that take time into do { }";
     let say = "say porter \"Yes, gladly.\"";
     for (event, steps, told) in [
@@ -345,6 +359,25 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
             vec![format!("3: 3 {SAID}")],
         ),
         (
+            "enter=bridge_end",
+            &format!(
+                "if \"alive(watch) > 0\" {{\n{say}\n}}\nif \"alive(watch) == 0\" {{\n{say}\n}}"
+            ),
+            vec![format!("3: 2 {UNDER_IFS}")],
+        ),
+        (
+            "enter=bridge_end",
+            &format!(
+                "if \"alive(watch) > 0\" {{\n{say}\n{say}\n}}\nif \"alive(watch) == 0\" {{\n{say}\n}}"
+            ),
+            vec![format!("3: 3 {SAID}")],
+        ),
+        (
+            "enter=bridge_end",
+            &format!("{say}\nif \"alive(watch) == 0\" {{\n{say}\n}}"),
+            vec![format!("3: 2 {SAID}")],
+        ),
+        (
             "enter=bridge_end again=5",
             "do {\nbring porter at=bridge\n}",
             vec!["5: a rule that fires again may not hold 'bring'".to_owned()],
@@ -359,6 +392,31 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
             "enter=bridge_end",
             "do {\nfail \"Too dark.\"\nwin\n}",
             vec!["6: nothing may stand behind 'fail': the mission is over".to_owned()],
+        ),
+        (
+            "enter=bridge_end",
+            "if \"alive(watch) > 0\" {\nwin\n}\nelse {\nfail \"Too dark.\"\n}\nhint \"Ring the bell.\"",
+            vec![format!("10: {BOTH_END}")],
+        ),
+        (
+            "enter=bridge_end",
+            "if \"alive(watch) > 0\" {\nif \"alive(watch) > 1\" {\nwin\n}\nelse {\nwin\n}\n}\nelse {\nwin\n}\nwin",
+            vec![format!("15: {BOTH_END}")],
+        ),
+        (
+            "enter=bridge_end",
+            "if \"alive(watch) > 0\" {\nwin\n}\nelse {\n}\nhint \"Ring the bell.\"",
+            vec![],
+        ),
+        (
+            "enter=bridge_end",
+            "if \"alive(watch) > 0\" {\n}\nelse {\nwin\n}\nhint \"Ring the bell.\"",
+            vec![],
+        ),
+        (
+            "enter=bridge_end",
+            "do {\nwin\n}\nhint \"Ring the bell.\"",
+            vec![],
         ),
         (
             "enter=bridge_end",

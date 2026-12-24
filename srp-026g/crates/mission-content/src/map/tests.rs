@@ -54,8 +54,8 @@ route loop loop=#true either-way=#true {
     stop at=room
 }
 route brook loop=#false when-wary=loop {
-    stop at=bridge
-    stop at=log
+    stop at=bridge wait=\"5 12\" look=\"room\"
+    stop at=log wait=\"5 12\" do=look
 }
 route ring {
     stop at=bridge
@@ -233,14 +233,30 @@ fn a_route_goes_from_stop_to_stop_as_the_file_orders_them() {
         Leg::Fork(fork.into()),
         Leg::Stop(stop("room")),
     ];
-    let to = |end| vec![Leg::Stop(stop("bridge")), Leg::Stop(stop(end))];
+    let to_room = vec![Leg::Stop(stop("bridge")), Leg::Stop(stop("room"))];
+    let wait = Some(Span {
+        low: 5.0,
+        high: 12.0,
+    });
+    let brook = vec![
+        Leg::Stop(Stop {
+            wait,
+            look: names(&["room"]),
+            ..stop("bridge")
+        }),
+        Leg::Stop(Stop {
+            wait,
+            act: Some(name("look")),
+            ..stop("log")
+        }),
+    ];
     let expected = [
         (name("loop"), route(Round::EitherWay, None, way)),
         (
             name("brook"),
-            route(Round::ThereAndBack, Some(name("loop")), to("log")),
+            route(Round::ThereAndBack, Some(name("loop")), brook),
         ),
-        (name("ring"), route(Round::OneWay, None, to("room"))),
+        (name("ring"), route(Round::OneWay, None, to_room)),
     ];
     assert_eq!(map().routes, expected.into());
 }
@@ -376,7 +392,12 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
             "",
             "5: a fork has two or three ways, this one has 1",
         ),
-        ("routes", "    stop at=log\n}", "}", &format!("16: {stops}")),
+        (
+            "routes",
+            "    stop at=log wait=\"5 12\" do=look\n}",
+            "}",
+            &format!("16: {stops}"),
+        ),
         // The way over "short" comes back to the same stop.
         (
             "routes",
