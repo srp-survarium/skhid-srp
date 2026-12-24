@@ -471,6 +471,11 @@ that light in the tint's place, one page a weather. Direct light stays the game'
     for eight tenths of them), 4.3 times in all; `v011w_level_03/day_4` 3.0 times, by the faces' middles. The shade is little there: what
     stands near a place mostly takes the sun from it too, so k is over 0.96 at nine tenths of the sunlit places. With no shade 3 %
     of them would give back over 1.05 times too much, 1.2 % over 1.1 and 0.07 % over 1.3.
+- **What it does to a map** (`spread`, Vector `level_07/day_4`, 205,000 places an eye sees, over b1's bake). The page holds 0.47 of the
+  game's ambient light at the middle place, under 0.05 at a fifth of them, 1.9 or more at a tenth; the map keeps 0.96 of it in all.
+  Of the places the game lights least (under 0.15, 56 % of them) a third falls under 0.05. No lamp is missing there: the day has 16
+  lamps and the sun, and its rooms are lit by the authors' ambient lights, which come from nowhere a ray could find. Two faces after one
+  another give 0.997 of the light three do, one gives 0.97, and four change nothing. The bake took 574 s, b1's 191.
 - **One sky a map.** 0.26g's clouds are seen through dust that thins over `mie_fog_base_height`, so the sky is another for a
   place over that. `Shine::of` refuses a map with a face over it. None has: Vector's faces end at 38 m and its evening's sky changes over 75 m, and 0.11's clouds have no dust.
 - **Projects with no light of their own yet.** 94 of 292 have another build's sky, marked by its `mie_fog_base_height`, which `Sky::load`
