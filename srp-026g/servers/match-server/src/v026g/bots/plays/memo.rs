@@ -43,7 +43,7 @@ impl RoutedRule {
 }
 use crate::v026g::bots::hazards::Hazards;
 use crate::v026g::bots::tactics::{Access, Tactics};
-use crate::v026g::bots::zone_cost::ZoneArmour;
+use crate::v026g::bots::zone_cost::{Cost, ZoneArmour};
 
 /// Answers one question keeps at most; past them it starts afresh (a
 /// match asks a few dozen: the stands of batteries in zones on all match,
@@ -176,6 +176,10 @@ fn crossing_key(to: Vec3, side: Option<i32>, stop_m: f32, armour: Option<&ZoneAr
     (to.x.to_bits(), to.y.to_bits(), to.z.to_bits(), side, stop_m.to_bits(), armour.map_or(0, ZoneArmour::key), routed)
 }
 
+/// What the zones take on a carrier's whole way home: the way, the armour as [`CrossingKey`] has it, the rule, and the live fields it was
+/// worked out among (their version).
+type CarryKey = (CarrierKey, u64, HurtTest, u64);
+
 /// What USE is pressed for, as the key of its stands ([`Memo::press_stands`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum PressKey {
@@ -216,6 +220,8 @@ pub(crate) struct Memo {
     shared_entries: QueryMemo<SharedEntryKey, Option<std::sync::Arc<Vec<mapdata::NodeId>>>>,
     /// [entry slices] The entry searches under way, the poll's pop budget and the counts ([`Memo::new_poll`]).
     slices: std::sync::Mutex<EntrySlices>,
+    /// The zones' price of the carriers' ways home ([`Memo::price_home`]).
+    carries: QueryMemo<CarryKey, Cost>,
     /// The escorts' posts off the line, by the carrier's floor ([`Memo::escort_post`]).
     posts: QueryMemo<PostKey, Option<Vec3>>,
     /// The containers' and resupply zones' stands: prewarmed at map load
@@ -995,6 +1001,21 @@ impl Memo {
         let (key, stamp) = (crossing_key(to, side, stop_m, armour, routed), zones_stamp(&tactics.hazards));
         let walked = self.crossings.peek(stamp.clone(), &key).is_some() || self.straights.peek(stamp, &key).is_some();
         if walked || self.takes_a_walk() { self.crossing_ask(tactics, to, side, stop_m, armour, routed) } else { CrossingAsk::Pending }
+    }
+
+    /// What the zones take of a body in `armour`, by the rule `hurt`, on the whole of the static way home of `key`, which `price` works out
+    /// at the first ask: it goes over every half metre of a way across the map, and each bot of a side asks it for the same stands at every
+    /// think.
+    pub(super) fn price_home(
+        &self,
+        tactics: &Tactics,
+        key: CarrierKey,
+        armour: Option<&ZoneArmour>,
+        hurt: HurtTest,
+        price: impl FnOnce() -> Cost,
+    ) -> Cost {
+        let hazards = &tactics.hazards;
+        self.carries.get(zones_stamp(hazards), (key, armour.map_or(0, ZoneArmour::key), hurt, hazards.live.version()), price)
     }
 
     /// Whether this poll has a straight walk left, taken off it.
@@ -2348,6 +2369,37 @@ mod tests {
             });
         });
         Tactics::new(world, 1.0)
+    }
+
+    /// The price of a carrier's way home is worked out once for a stand and an armour, and again when the players' fields have changed: one may
+    /// lie on the way.
+    #[test]
+    fn the_price_of_a_way_home_is_worked_out_once_while_the_fields_stay() {
+        use crate::v026g::bots::live_zones::{FieldId, FieldKind, FieldPhase, WorldField};
+        let mut tactics = hurting(0.1);
+        let home = Vec3::new(12.0, 0.0, 30.0);
+        let [key, other] = [25.0, 26.0].map(|x| tactics.carrier_key(Vec3::new(x, 0.0, 32.0), home, Some(0)).expect("floors at both ends"));
+        let worn = ZoneArmour::of_items([1u16]);
+        let (memo, worked_out) = (Memo::default(), std::cell::Cell::new(0));
+        let ask = |tactics: &Tactics, key, armour| {
+            memo.price_home(tactics, key, armour, HurtTest::default(), || {
+                worked_out.set(worked_out.get() + 1);
+                Cost::body(worked_out.get() as f32)
+            })
+        };
+        assert_eq!([(); 3].map(|()| ask(&tactics, key, None)), [Cost::body(1.0); 3]);
+        assert_eq!([ask(&tactics, other, None), ask(&tactics, key, Some(&worn)), ask(&tactics, key, None)], [2.0, 3.0, 1.0].map(Cost::body));
+        let shape = Shape {
+            kind: ShapeKind::Cylinder,
+            center: Vec3::new(18.0, 1.0, 31.0),
+            rotation: Rotation::IDENTITY,
+            half: Vec3::new(3.0, 2.0, 3.0),
+        };
+        let hit = crate::v026g::bots::tests::standin_fields::standin_hit();
+        let field = WorldField { id: FieldId(1), kind: FieldKind::Spring, shape, phase: FieldPhase::Damaging { until: None }, hit };
+        let world = tactics.world.clone();
+        assert!(tactics.hazards.set_fields(&[field], &world.grid, 1_000));
+        assert_eq!(ask(&tactics, key, None), Cost::body(4.0));
     }
 
     /// A solid box (12 triangles) for the sight tree.

@@ -12,6 +12,7 @@ use super::super::{Ctx, Intent, Look, Step, TargetRef, Vec3};
 use super::crossing::{CROSS_TAKE_S, zone_spend_rows};
 use super::stand::clear_line;
 use super::take::ZONE_HURTS_TOO_MUCH;
+use crate::v026g::bots::carrier_home::Key;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::hazards::{Hazard, HurtTest};
 use crate::v026g::bots::pools::BODY_MAX;
@@ -88,11 +89,12 @@ struct ZoneCarry {
 }
 
 impl ZoneCarry {
-    /// From the floor `stand`, after `stay_s` on it, along `way`.
-    fn of(zones: &FixedZones, stand: NodeId, way: &[Vec3], stay_s: f32, pace: f32) -> Self {
+    /// From `key`'s stand, after `stay_s` on it, along `way`, the static way of `key`.
+    fn of(memo: &Memo, zones: &FixedZones, key: Key, way: &[Vec3], stay_s: f32, pace: f32) -> Self {
         let mut at_stand = WalkPrice::default();
-        zones.step(&mut at_stand, stand, stay_s);
-        Self { at_stand: at_stand.total(), along: zones.along(way), pace }
+        zones.step(&mut at_stand, key.stand, stay_s);
+        let along = memo.price_home(zones.tactics, key, zones.armour, zones.hurt, || zones.along(way));
+        Self { at_stand: at_stand.total(), along, pace }
     }
 
     /// The stay and the way home.
@@ -138,7 +140,7 @@ impl HealthyMan<'_> {
         through.is_some_and(|crossing| crossing.bears_stay(&budget, 0.0, rows.spend(ZoneErrand::Take { outside: 0 })))
             && tactics.carrier_static_way(stand, home, side, true).flatten().is_some_and(|way| {
                 let zones = FixedZones { tactics, armour: Some(self.armour), hurt: rules.hurt };
-                let carry = ZoneCarry::of(&zones, key.stand, &way, 0.0, self.pace);
+                let carry = ZoneCarry::of(memo, &zones, key, &way, 0.0, self.pace);
                 !tactics.pit_stand(key.stand, side) || carry.not_begun(&budget, self.tuning.take.zone_take.in_mps, rows.give_up_left).is_none()
             })
     }
@@ -191,7 +193,7 @@ fn forecast_of_carry(
         return Some((forecast, false));
     };
     let zones = FixedZones { tactics, armour: cx.zone_armour(), hurt: cx.rules().hurt };
-    let carry = ZoneCarry::of(&zones, key.stand, &way, stay_s, cx.carrier_pace());
+    let carry = ZoneCarry::of(cx.memo, &zones, key, &way, stay_s, cx.carrier_pace());
     let (take_out, in_mps) = (carry.take_out(), cx.tuning.take.zone_take.in_mps);
     let budget = cx.budget();
     let give_up = cx.zone_give_up_left();
