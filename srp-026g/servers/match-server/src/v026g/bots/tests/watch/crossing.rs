@@ -13,6 +13,8 @@ use super::standin_sneak::queue;
 use super::*;
 
 const GAMES: u32 = 50;
+/// In so many of them at the least both players hear his "now": he holds it for one who is still coming up.
+const BOTH_GO: usize = 45;
 /// The walls stand at this x, each from one z to another. From anywhere on the men's rounds they hide the row of friends behind them.
 const WALL_X: f32 = 26.0;
 const WALLS_Z: [[f32; 2]; 2] = [[0.0, 16.6], [30.0, 37.0]];
@@ -82,6 +84,7 @@ struct Crossing {
     waited_ms: u32,
     /// Who noticed one of them, and when after "now".
     noticed: Option<(Place, u32)>,
+    both_went: bool,
     /// The longest that the bots took for one poll.
     slowest: Duration,
 }
@@ -158,7 +161,7 @@ fn cross(seed: u32) -> Crossing {
         let noticed = [GUARD, FAR].into_iter().find(|&man| game.level(man) != Alert::Calm).map(|man| (man, since_now(clock)));
         if noticed.is_some() || there.is_some_and(|there| clock >= there + AFTER_MS) {
             let waited_ms = waits_since.map_or(0, |since| now.unwrap_or(clock) - since);
-            return Crossing { waited_ms, noticed, slowest };
+            return Crossing { waited_ms, noticed, both_went: players.iter().all(|player| player.is_told), slowest };
         }
         assert!(clock < LONGEST_MS, "game {seed}: they do not get there; \"now\" came at {now:?}");
     }
@@ -171,7 +174,10 @@ fn nobody_who_sets_out_when_the_guide_says_now_is_noticed() {
     waits.sort_unstable();
     let waited = waits.iter().filter(|&&ms| ms > 0).count();
     let slowest = games.iter().map(|game| game.slowest).max();
+    let both = games.iter().filter(|game| game.both_went).count();
+    println!("both went in {both} of {GAMES}");
     println!("{waited} of {GAMES} had to wait: half of all up to {} ms, the longest {} ms; the slowest step {slowest:?}", waits[waits.len() / 2], waits[waits.len() - 1]);
     let noticed: Vec<_> = games.iter().zip(1..).filter(|(game, _)| game.noticed.is_some()).map(|(game, seed)| (seed, game)).collect();
     assert!(noticed.is_empty(), "{noticed:?}");
+    assert!(both >= BOTH_GO, "both players went in {both} games only");
 }
