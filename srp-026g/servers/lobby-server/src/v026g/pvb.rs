@@ -166,6 +166,22 @@ impl BuiltMaps {
     }
 }
 
+#[cfg(test)]
+impl BuiltMaps {
+    /// The files of `projects` as the match server names them, made empty in `dir`.
+    pub(crate) fn made_up<'a>(dir: &std::path::Path, projects: impl IntoIterator<Item = &'a str>) -> Self {
+        std::fs::create_dir_all(dir).unwrap();
+        let named = |project: &str| {
+            let names = ["grid", "sight", "tactics"].map(|part| format!("{part}-{}.bin", project.replace('/', "_")));
+            for name in &names {
+                std::fs::write(dir.join(name), b"").unwrap();
+            }
+            (project.to_owned(), Ok(names))
+        };
+        Self { dir: Some(dir.to_owned()), files: projects.into_iter().map(named).collect() }
+    }
+}
+
 impl MapFiles {
     /// Whether `map` has its built files now ([`BuiltMaps::ready`]).
     pub fn ready(&self, map: &MapMode) -> Result<(), String> {
@@ -404,11 +420,6 @@ fn parse_rusher_kits(value: &str) -> Result<RusherKits, String> {
     }
 }
 
-/// Whether `map` is offered against bots somewhere: whose files are looked for.
-fn is_offered(map: &MapMode) -> bool {
-    offered_maps().any(|offered| offered == map)
-}
-
 /// The maps Player vs Bots offers, whether their bots' built files are there or not.
 fn menu_maps() -> impl Iterator<Item = MatchMap> {
     session::v026g::pvb::maps(BotsFrom::Play).iter().filter_map(|&id| MatchMap::of(id))
@@ -523,13 +534,6 @@ fn chosen(
         }
         Some(Version::Twist(_) | Version::CatchTheBattery | Version::ArmsRace) => None,
     }
-}
-
-/// Offered maps whose shared bot project has a file in `dir` (`SRP_MAPDATA_DIR`).
-pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Path) -> Vec<MapId> {
-    maps.filter(|map| is_offered(map) && dir.join(mapdata::format::file_name(bot_project(map))).is_file())
-        .map(|map| map.id)
-        .collect()
 }
 
 /// What a match against bots is made of (`play::launch` takes it): its
@@ -1313,27 +1317,30 @@ mod tests {
         assert_eq!(differences, expected, "review the changed projects before sharing their bot files");
     }
 
+    /// What rooms with bots hold when the lobby is told that all of `maps` are the bots' and the match server has the files
+    /// of every one of them.
+    fn held_of(maps: &[&MapMode]) -> Vec<MapId> {
+        let dir = std::env::temp_dir().join(format!("srp-bot-maps-held-{}", std::process::id()));
+        let built = BuiltMaps::made_up(&dir, maps.iter().map(|map| bot_project(map)));
+        let bot_maps = maps.iter().map(|map| map.id).collect();
+        let config = Config { bot_maps, ..Config::default().with_built(built) };
+        let held = config.bot_maps_ready(EVERYWHERE);
+        assert!(maps.iter().all(|map| config.map_files.ready(map).is_ok()));
+        std::fs::remove_dir_all(&dir).unwrap();
+        held
+    }
+
     /// Only the independent projects need files.
     #[test]
     fn the_bots_play_their_modes_maps_with_a_file() {
         let dir = std::env::temp_dir().join(format!("srp-bot-maps-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for source in session::v026g::pvb::bot_projects() {
-            std::fs::write(dir.join(mapdata::format::file_name(source)), b"").unwrap();
-        }
-        let found = bot_maps(maps::playable(), &dir);
-        // Another layout is not theirs even if it has a file.
-        let other = MapMode { project: "level_01/day_99", ..*maps::map_mode(DEFAULT_MAP).unwrap() };
-        std::fs::write(dir.join(mapdata::format::file_name(other.project)), b"").unwrap();
-        assert!(bot_maps([&other].into_iter(), &dir).is_empty());
-        assert_eq!(bot_maps(offered_maps(), &dir), MAPS.as_slice());
+        let built = BuiltMaps::made_up(&dir, session::v026g::pvb::bot_projects());
+        let found = Config::default().with_built(built).bot_maps;
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found.len(), MAPS.len());
-        assert!(MAPS.iter().all(|id| found.contains(id)));
+        assert_eq!(found, MAPS.as_slice());
         // Nor is a map named that is not offered.
         let unoffered: Vec<_> = maps::all().iter().filter(|map| !MAPS.contains(&map.id)).map(|map| map.id).collect();
         assert!(!unoffered.is_empty());
-        assert!(unoffered.iter().all(|id| !found.contains(id)));
         let config = Config {
             bot_maps: unoffered,
             ..Config::default()
@@ -1346,19 +1353,14 @@ mod tests {
         };
         assert!(disabled.bot_maps_ready(EVERYWHERE).is_empty());
         // Free for All where its project is a bots' one. Both variants of Batteries share its files.
-        let of = |mode| maps::playable_in(mode).map(|map| map.id).collect::<Vec<MapId>>();
-        let free_for_all = of(maps::GameMode::FreeForAll);
-        assert!(free_for_all.iter().any(|id| found.contains(id)));
-        assert!(free_for_all.iter().all(|id| found.contains(id) == MAPS.contains(id)));
+        assert!(maps::playable_in(maps::GameMode::FreeForAll).any(|map| found.contains(&map.id)));
         for mode in [maps::GameMode::Blackout, maps::GameMode::FactionWars] {
-            let variants = of(mode);
             // Some London layouts have Batteries without a Blackout or Faction Wars twin.
             for variant in maps::playable_in(mode).filter(|map| found.contains(&map.id)) {
                 let twin = maps::find(variant.level, variant.weather, maps::GameMode::Batteries).unwrap();
                 assert!(found.contains(&twin.id));
                 assert_eq!(bot_project(variant), bot_project(twin));
             }
-            assert!(variants.iter().all(|id| found.contains(id) == MAPS.contains(id)));
         }
     }
 
@@ -1367,16 +1369,10 @@ mod tests {
     #[test]
     fn rooms_with_bots_hold_the_maps_the_match_server_has_the_files_of() {
         let dir = std::env::temp_dir().join(format!("srp-bot-rooms-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let names = ["grid", "sight", "tactics"].map(|name| format!("{name}-0.bin"));
-        for name in &names {
-            std::fs::write(dir.join(name), b"").unwrap();
-        }
         let project = bot_project(maps::map_mode(DEFAULT_MAP).unwrap());
-        let built = BuiltMaps { dir: Some(dir.clone()), files: vec![(project.to_owned(), Ok(names))] };
         let config = Config::default();
         assert!(config.bot_maps_ready(EVERYWHERE).is_empty());
-        let ready = config.with_built(built).bot_maps_ready(EVERYWHERE);
+        let ready = config.with_built(BuiltMaps::made_up(&dir, [project])).bot_maps_ready(EVERYWHERE);
         std::fs::remove_dir_all(&dir).unwrap();
         let expected: Vec<MapId> = offered_maps().filter(|map| bot_project(map) == project).map(|map| map.id).collect();
         assert!(expected.contains(&DEFAULT_MAP));
@@ -1395,38 +1391,12 @@ mod tests {
         }).map(|map| map.id).collect();
         assert_eq!(offered, expected);
         assert!(offered.len() > 8, "the evening and rain maps too");
-        let dir = std::env::temp_dir().join(format!("srp-bot-maps-timed-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        for map in &timed {
-            std::fs::write(dir.join(mapdata::format::file_name(map.project)), b"").unwrap();
-        }
-        let found = bot_maps(timed.iter().copied(), &dir);
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, offered);
-        let config = Config {
-            bot_maps: timed.iter().map(|map| map.id).collect(),
-            ..Config::default()
-        };
-        assert_eq!(config.bot_maps_ready(EVERYWHERE), offered);
+        assert_eq!(held_of(&timed), offered);
     }
 
-    /// Freeze Tag is none of the bots' modes: a map of it with a bots' map
-    /// file is still not theirs. Research and Artifact Hunt are, since they play them.
+    /// Freeze Tag is none of the bots' modes. Research and Artifact Hunt are, since they play them.
     #[test]
     fn the_bots_play_artefact_hunt_and_no_freeze_tag() {
-        let dir = std::env::temp_dir().join(format!("srp-bot-maps-freeze-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let tdm = offered_maps()
-            .find(|map| map.mode == maps::GameMode::TeamDeathmatch)
-            .unwrap();
-        std::fs::write(dir.join(mapdata::format::file_name(tdm.project)), b"").unwrap();
-        let freeze = MapMode {
-            mode: maps::GameMode::FreezeTag,
-            ..*tdm
-        };
-        let found = bot_maps([tdm, &freeze].into_iter(), &dir);
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, [tdm.id]);
         assert!(bots_play(maps::GameMode::Research) && bots_play(maps::GameMode::ArtefactHunt));
         assert!(!bots_play(maps::GameMode::FreezeTag));
     }

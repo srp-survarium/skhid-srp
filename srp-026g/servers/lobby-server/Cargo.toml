@@ -20,10 +20,10 @@ vostok = { workspace = true }
 survarium = { workspace = true }
 quick-order = { path = "../../crates/quick-order" }
 udp-transport = { workspace = true }
-# The names of the bots' map files (`pvb::bot_maps`).
-mapdata = { path = "../../crates/mapdata" }
 
 [dev-dependencies]
+# The dumps of the maps that share one project's files, compared by hand (`pvb.rs`).
+mapdata = { path = "../../crates/mapdata" }
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
 # Made-up modules tables for the shooting range's tests (`weapon_modules::fixtures`).
