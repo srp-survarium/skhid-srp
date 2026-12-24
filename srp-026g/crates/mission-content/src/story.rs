@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::story::{Deed, Event, Goal, Happening, Objective, Order, Rule, Stage, Step};
+use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::{Name, Speaker};
 
 use crate::condition::Written;
@@ -58,10 +58,18 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
         line: line.node.line,
         on: on?,
         only_if: only_if.map(|written| reader.condition(&written)),
-        from_now: line.flag("from-now"),
-        again: line.at_most_one("again"),
+        fires: fires(line),
         steps,
     })
+}
+
+fn fires(line: Given) -> Fires {
+    let from_now = line.flag("from-now");
+    match line.at_most_one("again") {
+        Some(apart) => Fires::Again(apart),
+        None if from_now => Fires::OnceFromNow,
+        None => Fires::Once,
+    }
 }
 
 fn event(reader: &mut Reader, line: Given) -> Option<Event> {

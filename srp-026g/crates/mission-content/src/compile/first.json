@@ -1,6 +1,6 @@
 {
   "form": 3,
-  "hash": "b400f576bf5877b54bdf5700939caee4bc0d498ce15e3c58cb28524280074a50",
+  "hash": "2c94e5b619f6082d71576e30eac58e4d5a0e1c3645bb0c4c2bc17e0b3bdb4575",
   "mission": {
     "sources": "b9fe74335f664ab9bccd721296350a0e04fb143685a5c925a31e4a06391ee614",
     "head": {
@@ -894,8 +894,7 @@
             "line": 4,
             "on": "Entered",
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Objective": {
@@ -958,8 +957,9 @@
                 }
               }
             },
-            "from_now": false,
-            "again": 0.0,
+            "fires": {
+              "Again": 0.0
+            },
             "steps": [
               {
                 "Deed": {
@@ -1032,8 +1032,7 @@
               }
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               "Win"
             ]
@@ -1051,8 +1050,7 @@
               }
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Goto": "crossing"
@@ -1067,8 +1065,7 @@
               }
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Deed": {
@@ -1092,8 +1089,7 @@
               "Timer": "brew"
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Deed": {
@@ -1124,8 +1120,7 @@
               }
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Deed": {
@@ -1144,8 +1139,7 @@
               }
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Objective": {
@@ -1161,8 +1155,7 @@
               "NoProgress": 120.0
             },
             "only_if": null,
-            "from_now": false,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Deed": {
@@ -1184,8 +1177,7 @@
               }
             },
             "only_if": null,
-            "from_now": true,
-            "again": null,
+            "fires": "OnceFromNow",
             "steps": [
               {
                 "Add": {

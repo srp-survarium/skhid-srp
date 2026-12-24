@@ -37,14 +37,22 @@ pub struct Rule {
     pub line: u32,
     pub on: Event,
     pub only_if: Option<Condition>,
-    /// Only what happens from now on counts for it, and not what is already so as it becomes live.
-    pub from_now: bool,
-    /// None: it fires once. Else it fires each time, but not sooner than so long after the last.
-    pub again: Option<Seconds>,
+    pub fires: Fires,
     pub steps: Vec<Step>,
 }
 
-/// The story itself makes every event but the last kind.
+/// How often a rule fires, and whether what was before its stage counts for it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Fires {
+    /// What is already so as the stage begins counts, too.
+    Once,
+    /// Only what happens from the stage's beginning on counts.
+    OnceFromNow,
+    /// Each time from the stage's beginning on, but not sooner than so long after the last.
+    Again(Seconds),
+}
+
+/// Everything but a [`Happening`] is made by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     /// The stage has begun.
@@ -58,8 +66,8 @@ pub enum Event {
     Happening(Happening),
 }
 
-/// Something that happens in the match around the story. Of two at one moment the lesser one counts as the first.
-#[derive(Clone, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+/// Something that happens in the match around the story.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Happening {
     /// A player comes into this area.
     Enter(Name),
@@ -71,7 +79,7 @@ pub enum Happening {
     Done(Played),
 }
 
-/// The story itself takes every step but the last kind.
+/// Everything but a [`Deed`] is done by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
     Goto(Name),

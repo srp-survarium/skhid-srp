@@ -67,7 +67,7 @@ pub enum Level<T> {
 
 /// What gives a number. Where the language asks whether something is so, the number is 1 or 0.
 ///
-/// All but the last kind is the story's own.
+/// Everything but a [`Reading`] is the story's own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Quantity {
     Number(f64),

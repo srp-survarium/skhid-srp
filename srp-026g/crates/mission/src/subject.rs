@@ -27,7 +27,7 @@ pub enum Speaker {
 }
 
 /// Somewhere a player can stand by or look at.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Spot {
     Point(Name),
     Character(Name),
@@ -51,7 +51,7 @@ pub enum Arrival {
 }
 
 /// Something that plays for the players and ends.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Played {
     Talk(Name),
     Scene(Name),

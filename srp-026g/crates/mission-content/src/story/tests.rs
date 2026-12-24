@@ -1,5 +1,5 @@
 use mission::condition::{Comparison, Condition, Quantity};
-use mission::story::{Deed, Event, Goal, Happening, Objective, Order, Rule, Stage, Step};
+use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
 use mission::{Arrival, Company, Name, Place, Played, Seconds, Speaker, Spot, Who};
 
@@ -123,8 +123,7 @@ fn a_stage_has_a_goal_and_rules() {
         line,
         on,
         only_if: None,
-        from_now: false,
-        again: None,
+        fires: Fires::Once,
         steps,
     };
     let text = |text: &str| text.to_owned();
@@ -217,8 +216,7 @@ fn a_stage_has_a_goal_and_rules() {
                 line: 11,
                 on: Event::Happening(Happening::Enter(name("bridge_end"))),
                 only_if: Some(bell_rung()),
-                from_now: false,
-                again: Some(Seconds(0.0)),
+                fires: Fires::Again(Seconds(0.0)),
                 steps: enter,
             },
             rule(23, on(use_baker), vec![Step::Win]),
@@ -245,7 +243,7 @@ fn a_stage_has_a_goal_and_rules() {
                 hint("The oven is behind the mill."),
             ),
             Rule {
-                from_now: true,
+                fires: Fires::OnceFromNow,
                 ..rule(46, on(use_tree), burnt)
             },
         ],

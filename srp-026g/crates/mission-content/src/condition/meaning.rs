@@ -171,50 +171,48 @@ impl Value {
 
     fn asked(asked: &Asked, names: Seen) -> Result<Value, Naming> {
         let about = About { asked, names };
-        Ok(Value::Number(Quantity::Reading(match asked.kind {
-            ReadingKind::Alert => return about.one().map(Value::Alert),
-            ReadingKind::WasAlarmed => return about.one().map(Value::Alarm),
+        let reading = |reading| Value::Number(Quantity::Reading(reading));
+        Ok(match asked.kind {
+            ReadingKind::Alert => Value::Alert(about.one()?),
+            ReadingKind::WasAlarmed => Value::Alarm(about.one()?),
             ReadingKind::Relation => {
-                return about
-                    .two()
-                    .map(|(one, other)| Value::Relation([one, other]));
+                let (one, other) = about.two()?;
+                Value::Relation([one, other])
             }
-            ReadingKind::Variant => return about.one().map(Value::Variant),
-            ReadingKind::Answer => return about.one().map(Value::Answer),
-            ReadingKind::Difficulty => return Ok(about.nothing(Value::Difficulty)),
-            ReadingKind::Done => return Ok(Value::Number(Quantity::Done(about.one()?))),
-            ReadingKind::Failed => return Ok(Value::Number(Quantity::Failed(about.one()?))),
-            ReadingKind::RestartsUsed => {
-                return Ok(about.nothing(Value::Number(Quantity::RestartsUsed)));
-            }
-            ReadingKind::Alive => Reading::Alive(about.one()?),
-            ReadingKind::Killed => Reading::Killed(about.one()?),
-            ReadingKind::Humans => about.nothing(Reading::Humans),
-            ReadingKind::HumansStanding => about.nothing(Reading::HumansStanding),
-            ReadingKind::HumansDown => about.nothing(Reading::HumansDown),
-            ReadingKind::HumansIn => Reading::HumansIn(about.one()?),
-            ReadingKind::Health => Reading::Health(about.one()?),
+            ReadingKind::Variant => Value::Variant(about.one()?),
+            ReadingKind::Answer => Value::Answer(about.one()?),
+            ReadingKind::Difficulty => about.nothing(Value::Difficulty),
+            ReadingKind::Done => Value::Number(Quantity::Done(about.one()?)),
+            ReadingKind::Failed => Value::Number(Quantity::Failed(about.one()?)),
+            ReadingKind::RestartsUsed => about.nothing(Value::Number(Quantity::RestartsUsed)),
+            ReadingKind::Alive => reading(Reading::Alive(about.one()?)),
+            ReadingKind::Killed => reading(Reading::Killed(about.one()?)),
+            ReadingKind::Humans => reading(about.nothing(Reading::Humans)),
+            ReadingKind::HumansStanding => reading(about.nothing(Reading::HumansStanding)),
+            ReadingKind::HumansDown => reading(about.nothing(Reading::HumansDown)),
+            ReadingKind::HumansIn => reading(Reading::HumansIn(about.one()?)),
+            ReadingKind::Health => reading(Reading::Health(about.one()?)),
             ReadingKind::Near => {
                 let (one, other) = about.two()?;
-                Reading::Near(one, other)
+                reading(Reading::Near(one, other))
             }
-            ReadingKind::Carried => Reading::Carried(about.one()?),
-            ReadingKind::Waiting => Reading::Waiting(about.one()?),
+            ReadingKind::Carried => reading(Reading::Carried(about.one()?)),
+            ReadingKind::Waiting => reading(Reading::Waiting(about.one()?)),
             ReadingKind::HeldBy => {
                 let (thing, who) = about.two()?;
-                Reading::HeldBy { thing, who }
+                reading(Reading::HeldBy { thing, who })
             }
-            ReadingKind::Delivered => Reading::Delivered(about.one()?),
-            ReadingKind::Found => Reading::Found(about.one()?),
-            ReadingKind::Armed => Reading::Armed(about.one()?),
-            ReadingKind::Open => Reading::Open(about.one()?),
-            ReadingKind::Asked => Reading::Asked(about.one()?),
-            ReadingKind::Radio => Reading::Radio(about.one()?),
-            ReadingKind::Left => Reading::Left(about.one()?),
-            ReadingKind::FoesIn => Reading::FoesIn(about.one()?),
-            ReadingKind::Lives => Reading::Lives(about.one()?),
-            ReadingKind::Thrown => Reading::Thrown(about.one()?),
-        })))
+            ReadingKind::Delivered => reading(Reading::Delivered(about.one()?)),
+            ReadingKind::Found => reading(Reading::Found(about.one()?)),
+            ReadingKind::Armed => reading(Reading::Armed(about.one()?)),
+            ReadingKind::Open => reading(Reading::Open(about.one()?)),
+            ReadingKind::Asked => reading(Reading::Asked(about.one()?)),
+            ReadingKind::Radio => reading(Reading::Radio(about.one()?)),
+            ReadingKind::Left => reading(Reading::Left(about.one()?)),
+            ReadingKind::FoesIn => reading(Reading::FoesIn(about.one()?)),
+            ReadingKind::Lives => reading(Reading::Lives(about.one()?)),
+            ReadingKind::Thrown => reading(Reading::Thrown(about.one()?)),
+        })
     }
 }
 
