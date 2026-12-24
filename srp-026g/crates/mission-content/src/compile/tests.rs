@@ -176,6 +176,18 @@ fn full_texts() -> Texts {
     texts
 }
 
+#[test]
+fn a_level_with_more_men_is_told_only_where_a_mission_offers_it() {
+    let mut texts = full_texts();
+    // The shared files have it, and the mission offers another one alone.
+    assert!(texts["shared/difficulty.kdl"].contains("count=1.5"));
+    assert!(compiled(&texts).is_ok());
+    let head = texts.get_mut("first/mission.kdl").unwrap();
+    *head = head.replace("difficulties normal", "difficulties normal hard");
+    let told = "first/mission.kdl:10: 'enemies count= of the level hard' cannot be compiled yet: nothing plays it";
+    assert_eq!(compiled(&texts), Err(vec![told.to_owned()]));
+}
+
 /// The kept file changes with what a mission is compiled into. `SRP_WRITE_GOLDEN=<that file>` writes it anew.
 #[test]
 fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
