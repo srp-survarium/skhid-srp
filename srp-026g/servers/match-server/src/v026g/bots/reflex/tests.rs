@@ -5796,7 +5796,8 @@ fn the_players_hit_reach_is_the_measured_tables() {
 /// back; the bots out of their trigger's range stepped in at him in the open (play 11), since only a "Sniper" by his
 /// kind outranged them. An Uzi bot 46 m from a rifleman (past the Uzi's 40 m) who stands on a held kill spot of his with
 /// a 60 m kill breaks his sight and does not step in (by his kind alone, a rifleman, it stepped in: that rule is gone); a
-/// kill within its range, a man off his spot: it steps in as before; a carrier keeps its way (no step, no hide).
+/// kill within its range, a man off his spot: it steps in as before; a carrier keeps its way (no step, no hide), and Artifact Hunt's from
+/// whomever he sees.
 #[test]
 fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_stepping_in() {
     use crate::v026g::bots::threat::{HeldLine, Picture, REACH_PLUS_M};
@@ -5815,6 +5816,8 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
         (moved, 60.0, Carried::Nothing, Some(LegsWhy::Range)),
         (enemy_at, 60.0, Carried::Battery(0), None),
         (enemy_at, 60.0, Carried::Artefact, None),
+        (enemy_at, 38.0, Carried::Artefact, None),
+        (moved, 60.0, Carried::Artefact, None),
     ];
     for (spot, kill_m, carried, want) in cases {
         let mut me = body(0, 0, start, 0.0);
@@ -5856,7 +5859,8 @@ fn outranged_by_a_long_kill_from_his_spot_a_short_weapon_hides_instead_of_steppi
             assert!(notes.iter().any(|n| n == note), "{notes:?}");
         }
         if carried != Carried::Nothing {
-            assert!(stats.hides == 0 && stats.task_kept > 0, "{stats:?}");
+            assert_eq!(stats.hides, 0, "{stats:?}");
+            assert_eq!(stats.task_kept > 0, spot == enemy_at && kill_m > uzi_range, "it hides from who outranges it and from nobody else: {stats:?}");
         }
     }
 }
