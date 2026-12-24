@@ -36,17 +36,6 @@ site = "sights.destroyed"
 handler = "on_destroyed"
 order = 0
 
-# The player's state's end: after patch 78's carry snapshot (artefact_carry.toml, order 0).
-[[hook]]
-site = "carry.save"
-handler = "on_save"
-order = 1
-
-[[hook]]
-site = "carry.load"
-handler = "on_load"
-order = 1
-
 [[hook]]
 site = "sights.pair_pose"
 handler = "on_pair_pose"

@@ -4245,3 +4245,31 @@ survarium::player_controller	physics	0x4	ptr<vostok::physics::bullet_physics_wor
 survarium::player_input_handler	keys_down	0x2A8	ptr<u32>	the keys that are down, a vector (0x1F2975)
 survarium::player_input_handler	keys_down_end	0x2AC	ptr<u32>	behind the last
 vostok::physics::bt_animated_rigid_body	added	0x0	obj<vostok::physics::bt_dynamic_rigid_body>	itself as the physics world takes it in and lets it go (0x2D9958, 0x2D99A9)
+survarium::player	own_presenter	0x3A8	ptr<survarium::effects_presenter>	what presents its effects in every game: its own (0x2D6D02)
+survarium::player	clips	0xE850	obj<vostok::animation::tree_slot>	the tree of its clips, as what holds it (resolve_links' ECX, 0x2DB87C)
+survarium::player	respawn_disabled	0x340	u8	m_respawn_disabled: whether it is kept from coming back (0x2D9810, 0x2DBA9F)
+survarium::item	object_id	0xC	u8	an active object's number in its world's list of them (0x2DB16D, 0x2DB626)
+survarium::effects_presenter	vtable	0x0	u32	a base_game_effects_presenter: a view's of a player's effects, or a player's own
+survarium::effect_presenter_holder	shows	0x0	ptr<survarium::effects_presenter>	the presenter it holds, as any
+survarium::effect_presenter_holder	id	0x4	u32	which it is: a load goes on with what was saved of the same (0x2DB5A3)
+survarium::player_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at base_player::serialize's start 0x2DAF60: the world
+survarium::player_save_arguments	own	0x8	ptr<vostok::buffer_writer>	what this game keeps for itself, of effects; 0 for a world for others (0x2DB075)
+survarium::player_save_arguments	clips	0xC	ptr<u8>	7000h bytes for a copy of its clips' tree (0x2DB1E5)
+survarium::player_save_arguments	kept	0x10	ptr<vostok::animation::tree_slot>	where the copy is kept (0x2DB237)
+survarium::player_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at base_player::deserialize's start 0x2DB490: the world
+survarium::player_load_arguments	own	0x8	ptr<vostok::buffer_reader>	what this game kept for itself, 0 if it kept nothing (0x2DB583)
+survarium::player_load_arguments	clips	0xC	ptr<vostok::animation::tree_slot>	the tree of its clips (0x2DB7E1)
+survarium::player_load_arguments	time	0x10	u32	when it is, ms (0x2DB49C)
+survarium::player_load_arguments	resolves	0x14	u8	1 a world of another game, whose clips are bound to this one's objects; 0 this game's own history (0x2DB876)
+survarium::player_load_arguments	context	0x18	u32	a word that is handed on to the inventory and the damage model (0x2DB7C6, 0x2DB836)
+vostok::animation::tree_slot	tree	0x0	ptr<vostok::animation::n_ary_tree>	the tree it has a reference of, 0 none (clone_tree 0x392420)
+vostok::animation::tree_slot	size	0x4	size	a pointer (0x2DB1EE)
+vostok::animation::n_ary_tree	references	0x0	u32	how many have it (0x2DB246)
+vostok::animation::clone_context	memory	0x14	ptr<vostok::mutable_buffer>	where a tree is copied to (clone_into_buffer 0x3A6D30)
+vostok::animation::clone_context	size	0x18	size	base_player::serialize's (0x2DB201)
+vostok::animation::event_channels	first_free	0xE10C	ptr<u8>	the first free byte of the channels' room (0x2DB68A)
+vostok::animation::event_channels	left	0xE110	u32	how many bytes of it are left (0x2DB6A6)
+vostok::animation::event_channels	room	0xE118	u8	the channels' room, 0A00h bytes (0x2DB69E)
+vostok::mutable_buffer	capacity	0x8	u32	how many bytes it has room for (0x7AB39)
+vostok::mutable_buffer	size_bytes	0x10	size	{allocator, begin, capacity, size}
+vostok::writer_packet	begin	0x4	ptr<u8>	its bytes (0x2DB0E2)

@@ -6220,7 +6220,7 @@ va	name	location	role	basis
 0x00305210	survarium::booby_trap_core::switch_to_state	ECX	the booby trap (its core at +0x74: m_trap_state +0x198)	observed
 0x003134c0	survarium::artefact_base::start_spawn_in_container	EAX	the artefact: m_state +0x280 = 1, m_container_id +0x284, m_time_left_to_spawn +0x288	observed
 0x003134c0	survarium::artefact_base::start_spawn_in_container	stack+4	the artefact_container_core (its id byte +0x64)	observed
-0x002ddad0	survarium::game_effect_player::serialize	EAX	the game_effect_player: +0 m_current_time_in_ms, +2Ch the first node (each +4Ch the next)	observed
+0x002ddad0	survarium::game_effect_player::serialize	EAX	the effects, a game_effect_player: +0 m_current_time_in_ms, +2Ch the first node (each +4Ch the next)	observed
 0x002ddad0	survarium::game_effect_player::serialize	entry ESP+4	the world writer (mode-1 nodes)	observed
 0x002ddad0	survarium::game_effect_player::serialize	entry ESP+8	the client writer or 0 (mode-2 nodes)	observed
 0x0026d660	survarium::base_local_network_client::get_player	ECX	the network client (its core [+578BCh] - 1F8h)	observed
@@ -9789,3 +9789,29 @@ va	name	location	role	basis
 0x002d7610	survarium::base_player::on_broken_limb_affect	ECX	the player	observed
 0x002d7610	survarium::base_player::on_broken_limb_affect	entry ESP+0Ch	handed to the statistics' slot +1Ch, which does nothing	observed
 0x002dbca0	survarium::base_player::on_pain_regenerated	ECX	the player	observed
+0x0033ffb0	survarium::player_game_core_game_effects_presenter::clear	ECX	the presenter	observed
+0x00297460	survarium::first_person_game_effects_presenter::serialize	ECX	the presenter	observed
+0x00297460	survarium::first_person_game_effects_presenter::serialize	entry ESP+4	the world's writer	observed
+0x00297460	survarium::first_person_game_effects_presenter::serialize	entry ESP+8	the writer of what this game keeps for its own, 0 none: a view saves nothing then	observed
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	ECX	the presenter	observed
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	entry ESP+4	the world's writer	observed
+0x002976b0	survarium::third_person_game_effects_presenter::serialize	entry ESP+8	the writer of what this game keeps for its own, 0 none: a view saves nothing then	observed
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	ECX	the presenter	observed
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	entry ESP+4	the world's writer	observed
+0x0033ffc0	survarium::player_game_core_game_effects_presenter::serialize	entry ESP+8	the writer of what this game keeps for its own, 0 none: a view saves nothing then	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	ECX	the presenter	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	entry ESP+4	the world's reader	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	entry ESP+8	the reader of what this game kept for its own, 0 none: a view is cleared then	observed
+0x002974c0	survarium::first_person_game_effects_presenter::deserialize	entry ESP+0Ch	the effects it presents (a game_effect_player)	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	ECX	the presenter	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	entry ESP+4	the world's reader	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	entry ESP+8	the reader of what this game kept for its own, 0 none: a view is cleared then	observed
+0x002976f0	survarium::third_person_game_effects_presenter::deserialize	entry ESP+0Ch	the effects it presents (a game_effect_player)	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	ECX	the presenter	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	entry ESP+4	the world's reader	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	entry ESP+8	the reader of what this game kept for its own, 0 none: a view is cleared then	observed
+0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	entry ESP+0Ch	the effects it presents (a game_effect_player)	observed
+0x0039ed10	vostok::animation::mixing::n_ary_tree::~n_ary_tree	entry ESP+4	the tree	observed
+0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+4	the effects (a game_effect_player)	observed
+0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+8	the world's reader	observed
+0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+0Ch	the reader of what this game kept for its own, 0 none	observed

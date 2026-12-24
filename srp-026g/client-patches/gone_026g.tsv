@@ -28,7 +28,7 @@ from	to	functions	what
 0x7f520	0x7f5b1	0	-
 0x7f5c0	0x7f6cc	0	-
 0x7f6d0	0x7f7a1	0	-
-0x7f7b0	0x7fb0a	2	vostok::physics::bullet_character_controller::can_stand_up
+0x7f7b0	0x7faa0	3	vostok::physics::bullet_character_controller::can_stand_up; vostok::physics::bullet_character_controller::serialize
 0x7fb10	0x7fe35	0	-
 0x7fea0	0x803d0	1	vostok::physics::bullet_character_controller::update_slide_velocity
 0x83f80	0x8a130	64	btQuaternion::getIdentity; vostok::physics::closest_ray_result_callback::closest_ray_result_callback; vostok::physics::closest_ray_result_callback::addSingleResult; 40 more named
@@ -132,6 +132,8 @@ from	to	functions	what
 0x2daa60	0x2dab69	0	-
 0x2dab70	0x2dabf9	0	-
 0x2dac00	0x2daf4f	0	-
+0x2daf60	0x2db484	0	-
+0x2db490	0x2dbb4b	0	-
 0x2dbb50	0x2dbc9a	0	-
 0x2dbca0	0x2dbcc1	0	-
 0x2dbcd0	0x2dbe42	0	-
@@ -139,7 +141,9 @@ from	to	functions	what
 0x2dbf40	0x2dc0ae	1	survarium::base_player::can_sprint
 0x2dc0b0	0x2dc0ba	0	-
 0x2dc0c0	0x2dc0e3	0	-
+0x2dc120	0x2dc190	1	-
 0x2dc4b0	0x2dc5e0	2	survarium::base_player::next_input_after
+0x2dc740	0x2dc860	2	-
 0x2df780	0x2e09d1	0	-
 0x2e09e0	0x2e0b91	0	-
 0x2e0ba0	0x2e0c91	0	-
@@ -189,6 +193,7 @@ from	to	functions	what
 0x2f4c20	0x2f4ea5	1	survarium::shared_statistics::clear
 0x2f4eb0	0x2f5d40	15	survarium::shared_statistics::on_player_killed; survarium::shared_statistics::on_player_damaged; survarium::shared_statistics::on_player_weapon_firing; 10 more named
 0x2f6860	0x2f6940	3	-
+0x2f7cc0	0x2f7da0	2	survarium::player_profile::serialize_dynamic; survarium::player_profile::deserialize_dynamic
 0x2f8080	0x2f80bd	0	-
 0x2f80c0	0x2f811b	0	-
 0x2f8120	0x2f8190	0	-
@@ -483,8 +488,7 @@ from	to	functions	what
 0x32a740	0x32a7a0	1	survarium::body_part::check_affects
 0x32a9c0	0x32aa90	1	survarium::body_part::update_movement_speed_modifier
 0x32ab90	0x32b6d0	8	survarium::body_part_threshold::apply_affects; survarium::body_part::reset; survarium::body_part_parameters::serialize; 4 more named
-0x32b720	0x32fcc0	43	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_damage_received_functor> >; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_fully_regenerated_functor> >; 28 more named
-0x32fe40	0x32fff0	3	survarium::transition_helper::tick; survarium::transition_helper::serialize; survarium::transition_helper::deserialize
+0x32b720	0x32fff0	48	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_damage_received_functor> >; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_fully_regenerated_functor> >; 33 more named
 0x331050	0x3312eb	2	survarium::dispersion_calculator::initialize; survarium::dispersion_calculator::fire
 0x3312f0	0x331840	9	survarium::dispersion_calculator::serialize; survarium::dispersion_calculator::calculate_character_dispersion; survarium::dispersion_calculator::get_character_skill_influence; 2 more named
 0x331a50	0x332330	7	survarium::recoil_calculator::tick; survarium::recoil_calculator::fire; survarium::recoil_calculator::serialize; 3 more named

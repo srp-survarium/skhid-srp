@@ -13,6 +13,7 @@ use artefact_carry::keeper;
 use game_core::hit::HitKind;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
+use crate::vostok::player_state::{Reading, Writing};
 use crate::vostok::player_tick::Ticked;
 use crate::vostok::types::GameTime;
 use crate::vostok::world::Player;
@@ -626,20 +627,19 @@ pub fn on_movement_tick(player: &Player<'_>) {
     }
 }
 
-pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(key) = artefact_skills::saving_player(ctx)
-        && let Some(value) = MOVEMENTS.get(ctx.thread(), key)
-    {
-        artefact_skills::write_movement(ctx, value);
+/// A player's part of a world ends with it (patch 520).
+pub fn on_movement_save(to: &Writing<'_>) {
+    let player = &to.player;
+    if let Some(value) = player.carry_key().and_then(|key| MOVEMENTS.get(player.thread(), key)) {
+        to.bytes(&value.encode());
     }
-    Flow::Continue
 }
 
-pub fn on_movement_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((key, value)) = artefact_skills::loaded_movement(ctx) {
-        MOVEMENTS.loaded(ctx.thread(), key, value);
+pub fn on_movement_load(from: &Reading<'_>) {
+    let value = from.bytes().and_then(SharedSpringMovement::decode);
+    if let Some(key) = from.player.carry_key() {
+        MOVEMENTS.loaded(from.player.thread(), key, value);
     }
-    Flow::Continue
 }
 
 pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {

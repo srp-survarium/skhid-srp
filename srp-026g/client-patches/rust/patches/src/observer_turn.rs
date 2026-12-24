@@ -5,9 +5,10 @@
 use ::ragdoll::math::{Pose, Quat, Vec3};
 use srp_validate::world::turn::{HISTORY_MS, TURN_MS, TurnRecord};
 use crate::vostok::{Context, Flow, Lock, NoExit};
-use crate::vostok::carry_runtime::{self, Key, PlayerSite};
+use crate::vostok::carry_runtime::{self, Key};
 use crate::vostok::draw::DrawnBones;
 use crate::vostok::observer_turn as game;
+use crate::vostok::player_state::{Reading, Writing};
 use crate::vostok::types::GameTime;
 use crate::vostok::world::Player;
 
@@ -132,34 +133,36 @@ pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = carry_runtime::player(ctx, PlayerSite::Save)
-        && player.alive() && let Some(key) = player.carry_key() {
+/// A player's part of a world ends (patch 520): the turns of who lives.
+pub fn on_save(to: &Writing<'_>) {
+    let player = &to.player;
+    if player.alive() && let Some(key) = player.carry_key() {
         let mut bytes = [0; TurnRecord::MAX_BYTES];
         let time = player.carry_time().0;
-        let len = LIVES[key.index].with(ctx.thread(), |slot| {
+        let len = LIVES[key.index].with(player.thread(), |slot| {
             let Some(life) = slot.as_ref().filter(|l| l.key == key) else { return 0 };
             life.history.save(GameTime(time), &mut bytes).len()
         });
-        crate::vostok::second_sight::write(ctx, &bytes[..len]);
+        to.bytes(&bytes[..len]);
     }
-    Flow::Continue
 }
 
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let key = carry_runtime::player(ctx, PlayerSite::Load).and_then(|p| p.carry_key());
-    game::load(ctx, |record| {
-        if let Some(key) = key {
-            LIVES[key.index].with(ctx.thread(), |slot| {
-                *slot = record.map(|r| {
+/// And as a world has them.
+pub fn on_load(from: &Reading<'_>) {
+    let player = &from.player;
+    from.take(|rest| {
+        let record = TurnRecord::prefix(rest);
+        if let Some(key) = player.carry_key() {
+            LIVES[key.index].with(player.thread(), |slot| {
+                *slot = record.as_ref().map(|(record, _)| {
                     let mut history = History::EMPTY;
-                    for (t, delta) in r.samples() { history.record(GameTime(t), delta); }
+                    for (t, delta) in record.samples() { history.record(GameTime(t), delta); }
                     Life { key, history }
                 });
             });
         }
+        record.map(|(_, size)| ((), size))
     });
-    Flow::Continue
 }
 
 /// Reduce very large signed angles without a CRT dependency in the i686 arena.

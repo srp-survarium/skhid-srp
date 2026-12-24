@@ -3,7 +3,7 @@
 
 use core::sync::atomic::{AtomicU32, Ordering};
 use artefact_carry::{Artefact, Place};
-use artefact_carry::carry::{Carry, Time};
+use artefact_carry::carry::Time;
 use artefact_carry::keeper::Kind;
 use super::Context;
 use super::world::{Player, floats, read};
@@ -74,15 +74,10 @@ impl Player<'_> {
     }
 }
 
-pub enum PlayerSite { Save, Load, Weapon }
-pub fn player<'t>(ctx: &'t Context<'_>, site: PlayerSite) -> Option<Player<'t>> {
-    // SAFETY: each caller names the hook whose live player it borrows.
-    let raw = unsafe { match site {
-        PlayerSite::Save => raw::site::carry_save::player(ctx),
-        PlayerSite::Load => raw::site::carry_load::player(ctx),
-        PlayerSite::Weapon => raw::site::carry_weapon::player(ctx),
-    }};
-    Player::of(ctx, raw)
+/// The player whose weapon `carry.weapon` draws.
+pub fn weapon_player<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the site's typed register, a live player.
+    Player::of(ctx, unsafe { raw::site::carry_weapon::player(ctx) })
 }
 
 pub fn local_player<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
@@ -112,10 +107,6 @@ pub fn constructed(ctx: &Context<'_>) -> u32 {
     unsafe { raw::site::carry_construct::frame(ctx).map_or(0, |f| read(f.player())) }
 }
 
-pub fn write_snapshot(ctx: &Context<'_>, carry: Carry) {
-    // SAFETY: base_player::serialize's epilogue, its live writer.
-    if let Some(writer) = unsafe { raw::site::carry_save::writer(ctx) } { write_bytes(writer, &carry.snapshot()); }
-}
 pub(super) fn write_bytes(writer: raw::BufferWriter, bytes: &[u8]) {
     for &byte in bytes {
         // SAFETY: a serialize's live writer, same native write helper as
@@ -125,10 +116,6 @@ pub(super) fn write_bytes(writer: raw::BufferWriter, bytes: &[u8]) {
     }
 }
 
-pub fn read_snapshot(ctx: &Context<'_>) -> Option<Carry> {
-    // SAFETY: live deserialize reader at the player-load site.
-    Carry::restore(read_bytes(unsafe { raw::site::carry_load::reader(ctx) }?)?)
-}
 /// How far into its stream `reader` is (its cursor from its begin), when
 /// the cursor is inside its bytes.
 pub(super) fn offset_of(reader: raw::BufferReader) -> Option<u32> {
@@ -137,12 +124,6 @@ pub(super) fn offset_of(reader: raw::BufferReader) -> Option<u32> {
         let (begin, cursor, size) = (reader.begin() as usize, reader.cursor() as usize, read(reader.size()) as usize);
         (cursor >= begin && cursor - begin <= size).then(|| (cursor - begin) as u32)
     }
-}
-
-/// The player state's stream offset at `carry.load` (its last native field read).
-pub fn load_offset(ctx: &Context<'_>) -> Option<u32> {
-    // SAFETY: base_player::deserialize's live reader (the site's ESI).
-    offset_of(unsafe { raw::site::carry_load::reader(ctx) }?)
 }
 
 pub(super) fn read_bytes<const N: usize>(reader: raw::BufferReader) -> Option<[u8; N]> {
@@ -383,7 +364,7 @@ impl WeaponHiding {
 /// weapon's models out, otherwise any it took go back, at this frame's
 /// transform. True when they are out (the native draw must be skipped).
 pub fn weapon_visibility(ctx: &Context<'_>, hide: bool, hidden: &mut HiddenWeapons) -> bool {
-    let Some(player) = player(ctx, PlayerSite::Weapon) else { return false };
+    let Some(player) = weapon_player(ctx) else { return false };
     // SAFETY: player_draw's live player, client weapon parsed by exact vtable.
     unsafe {
         let Some(weapon) = player.this.held_item() else { return false };

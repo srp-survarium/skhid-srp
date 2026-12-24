@@ -1,9 +1,7 @@
 //! Native input and snapshot boundaries for the third-person body turn.
-use super::carry_runtime::{self, Key};
+use super::carry_runtime::Key;
 use super::world::{Player, read};
-use super::Context;
 use crate::raw;
-use srp_validate::world::turn::TurnRecord;
 
 /// How far the input a player has now turns them.
 pub fn turned(player: &Player<'_>) -> Option<(Key, f32)> {
@@ -31,24 +29,5 @@ pub fn draws_world_clips(player: &Player<'_>) -> bool {
         let Some(handler) = player.this.camera_handler() else { return true };
         read(raw::image::console_flags().default_camera_animations()) == 0 &&
             !matches!(read(handler.mode()), 0 | 4)
-    }
-}
-
-pub fn load(ctx: &Context<'_>, restore: impl FnOnce(Option<TurnRecord<'_>>)) {
-    // SAFETY: ESI is the bounded player reader immediately before the carry.
-    let Some(reader) = (unsafe { raw::site::carry_load::reader(ctx) }) else { return };
-    let Some(at) = carry_runtime::offset_of(reader) else { return };
-    // SAFETY: offset_of checked the cursor against this reader. The callback
-    // consumes the borrowed bytes synchronously and never calls the engine.
-    let rest = unsafe {
-        let cursor = reader.cursor();
-        if cursor.is_null() { restore(None); return }
-        core::slice::from_raw_parts(cursor, (read(reader.size()) - at) as usize)
-    };
-    let record = TurnRecord::prefix(rest);
-    restore(record.map(|(r, _)| r));
-    if let Some((_, size)) = record {
-        // SAFETY: prefix checked the complete record in this reader.
-        unsafe { reader.set_cursor(reader.cursor().add(size)) };
     }
 }

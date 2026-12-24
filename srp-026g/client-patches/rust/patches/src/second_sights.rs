@@ -32,6 +32,7 @@ use second_sight::{Event, GameTime, PairReload, Record, Sight, Sights, State, Vi
 use srp_validate::world::DictId;
 
 use crate::vostok::carry_runtime::Key;
+use crate::vostok::player_state::{Reading, Writing};
 use crate::vostok::second_sight::{self as game, Holder, WeaponId};
 use crate::vostok::world::Player;
 use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, GameCell, InputHandler, Lock, NoExit, Thread};
@@ -470,25 +471,23 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// base_player::serialize's end, after patch 78's carry snapshot: the
-/// player's sights, while kept.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(saving) = game::saving(ctx) {
-        // the engine's writes run outside the lock
-        let record = SIGHTS.with(ctx.thread(), |table| table.record(saving.player, saving.guns));
-        if let Some(record) = record {
-            game::write(ctx, &record.encode());
-        }
+/// A player's part of a world ends (patch 520), after what they carry: their
+/// sights, while kept.
+pub fn on_save(to: &Writing<'_>) {
+    let Some(key) = to.player.carry_key() else { return };
+    // the engine's writes run outside the lock
+    let guns = game::guns(&to.player);
+    if let Some(record) = SIGHTS.with(to.player.thread(), |table| table.record(key, guns)) {
+        to.bytes(&record.encode());
     }
-    Flow::Continue
 }
 
-/// base_player::deserialize's end, after patch 78's carry snapshot.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(loading) = game::loading(ctx) {
-        SIGHTS.with(ctx.thread(), |table| table.load(loading.player, loading.guns, loading.record));
-    }
-    Flow::Continue
+/// And as a world has them: none for a world without the record.
+pub fn on_load(from: &Reading<'_>) {
+    let Some(key) = from.player.carry_key() else { return };
+    let record = from.bytes().and_then(|bytes| Record::decode(&bytes));
+    let guns = game::guns(&from.player);
+    SIGHTS.with(from.player.thread(), |table| table.load(key, guns, record));
 }
 
 /// The state of a held weapon while it switches.

@@ -11,7 +11,7 @@
 use second_sight::{GameTime, Sights, View, WeaponSlot};
 use srp_validate::world::DictId;
 
-use super::carry_runtime::{self, Key};
+use super::carry_runtime::Key;
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
 use super::hook::Thread;
@@ -167,20 +167,10 @@ pub fn destroyed(ctx: &Context<'_>) -> Option<WeaponId> {
     unsafe { Some(WeaponId(read(raw::site::sights_destroyed::frame(ctx)?.weapon()))) }
 }
 
-/// A player's state being saved at its end (`carry.save`, after patch 78's
-/// snapshot): whose, and the guns of its weapon slots.
-pub struct Saving {
-    pub player: Key,
-    pub guns: [Option<DictId>; 2],
-}
-
 /// The guns of `player`'s weapon slots, by [`WeaponSlot`] (first, second).
-///
-/// # Safety
-/// `player` is live on the hook's thread.
-unsafe fn guns(player: raw::Player) -> [Option<DictId>; 2] {
-    // SAFETY: the caller's; each slot's live item.
-    unsafe { weapon_slots(player) }.map(|(_, item)| item.and_then(|item| unsafe { gun_of(item) }))
+pub fn guns(player: &Player<'_>) -> [Option<DictId>; 2] {
+    // SAFETY: a live player; each slot's live item.
+    unsafe { weapon_slots(player.this) }.map(|(_, item)| item.and_then(|item| unsafe { gun_of(item) }))
 }
 
 /// The installed gun, including a borrowed one as soon as the switch succeeds.
@@ -189,46 +179,6 @@ pub fn installed(player: &Player<'_>, slot: WeaponSlot) -> Option<DictId> {
     let item = unsafe { weapon_slots(player.this) }.into_iter().find(|(s, _)| *s == slot)?.1?;
     // SAFETY: the slot's item is live for this synchronous query.
     unsafe { gun_of(item) }
-}
-
-pub fn saving(ctx: &Context<'_>) -> Option<Saving> {
-    // SAFETY: base_player::serialize's epilogue: EBX its live player.
-    let player = unsafe { raw::site::carry_save::player(ctx) }?;
-    let key = Player { this: player, thread: ctx.thread() }.carry_key()?;
-    // SAFETY: as above.
-    Some(Saving { player: key, guns: unsafe { guns(player) } })
-}
-
-/// Appends `bytes` to the state being saved (the game's byte writer, as
-/// the carry snapshot's).
-pub fn write(ctx: &Context<'_>, bytes: &[u8]) {
-    // SAFETY: base_player::serialize's epilogue: EDI its live writer.
-    if let Some(writer) = unsafe { raw::site::carry_save::writer(ctx) } {
-        carry_runtime::write_bytes(writer, bytes);
-    }
-}
-
-/// A player's state loaded to its end (`carry.load`, after patch 78's
-/// snapshot): whose, the guns of its weapon slots (the inventory is
-/// loaded), and the record that ends it, `None` for a state without one.
-pub struct Loading {
-    pub player: Key,
-    pub guns: [Option<DictId>; 2],
-    pub record: Option<second_sight::Record>,
-}
-
-pub fn loading(ctx: &Context<'_>) -> Option<Loading> {
-    // SAFETY: base_player::deserialize after its last native field: EBX
-    // its live player, ESI its reader over the state's bytes alone (the
-    // history item's copy, snapshot_rules.md 7.1).
-    let (player, reader) = unsafe { (raw::site::carry_load::player(ctx)?, raw::site::carry_load::reader(ctx)?) };
-    let key = Player { this: player, thread: ctx.thread() }.carry_key()?;
-    // The state's checked bytes (patch 87) end with the record or with the
-    // carry; the record is read whole or not at all.
-    let record = carry_runtime::read_bytes::<{ second_sight::Record::BYTES }>(reader)
-        .and_then(|bytes| second_sight::Record::decode(&bytes));
-    // SAFETY: as above.
-    Some(Loading { player: key, guns: unsafe { guns(player) }, record })
 }
 
 /// What the view shows of `weapon`'s sights at its user's simulation time

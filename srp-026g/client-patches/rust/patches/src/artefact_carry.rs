@@ -13,6 +13,7 @@ use crate::vostok::carry_runtime::{self as native, ArtefactClass, ArtefactDraw, 
 use crate::vostok::inventory::ContainerSpace;
 use crate::vostok::draw::{self, DrawnBones};
 use crate::vostok::player_input::Applied;
+use crate::vostok::player_state;
 use crate::vostok::world::Player;
 use crate::vostok::breadcrumbs::{self, Reading};
 
@@ -186,27 +187,25 @@ pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, native::PlayerSite::Save) { native::write_snapshot(ctx, machine(&player)); }
-    Flow::Continue
+/// A player's part of a world ends (patch 520): what they carry.
+pub fn on_save(to: &player_state::Writing<'_>) {
+    to.bytes(&machine(&to.player).snapshot());
 }
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let offset = native::load_offset(ctx);
-    if let (Some(player), Some(offset)) = (native::player(ctx, native::PlayerSite::Load), offset) {
-        breadcrumbs::reading(ctx.thread(), Reading::PlayerRead { place: player.place(), offset });
+pub fn on_load(from: &player_state::Reading<'_>) {
+    let player = &from.player;
+    if let Some(offset) = from.offset() {
+        breadcrumbs::reading(player.thread(), Reading::PlayerRead { place: player.place(), offset });
     }
-    let saved = native::read_snapshot(ctx).unwrap_or_default();
-    if let Some(player) = native::player(ctx, native::PlayerSite::Load)
-        && let Some(key) = player.carry_key() {
-            OWNERS.with(ctx.thread(), |owners| {
-                let owner = owners.get_mut(key);
-                if owner.carry.artefact() != saved.artefact() { owner.attachment = None; }
-                owner.carry = saved;
-                // A rollback that takes the death back: the next death records afresh.
-                if player.alive() { owner.death = None; }
-            });
-        }
-    Flow::Continue
+    let saved = from.bytes().and_then(Carry::restore).unwrap_or_default();
+    if let Some(key) = player.carry_key() {
+        OWNERS.with(player.thread(), |owners| {
+            let owner = owners.get_mut(key);
+            if owner.carry.artefact() != saved.artefact() { owner.attachment = None; }
+            owner.carry = saved;
+            // A rollback that takes the death back: the next death records afresh.
+            if player.alive() { owner.death = None; }
+        });
+    }
 }
 
 /// H's own events, down and up, as the key handler gets them: the input
@@ -401,7 +400,7 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_weapon(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactCarryOnWeaponExit> {
-    let Some(player) = native::player(ctx, native::PlayerSite::Weapon) else { return Flow::Continue };
+    let Some(player) = native::weapon_player(ctx) else { return Flow::Continue };
     // A dead body's weapon is drawn natively (its optics update their
     // models): its models go back here before it, unless it died carrying,
     // when they stay out and the native draw is skipped, as while alive.

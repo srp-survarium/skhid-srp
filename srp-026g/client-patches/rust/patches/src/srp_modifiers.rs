@@ -292,14 +292,9 @@ pub fn on_booster_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The lists of a player's kit are made empty (patch 519).
+/// The lists of a player's kit are made empty (patches 519, 520).
 pub fn on_kit_emptied(player: &Player<'_>) {
     hooks::kit_emptied(player);
-}
-
-pub fn on_load_emptied(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::load_emptied(ctx);
-    Flow::Continue
 }
 
 pub fn on_kit_made(ctx: &mut Context<'_>) -> Flow<NoExit> {

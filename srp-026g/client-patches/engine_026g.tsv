@@ -822,4 +822,13 @@ engine_animation_forget	0x391be0	EAX:animation	void engine_animation_forget(stru
 engine_stop_voice	0x05afe0	ECX:proxy	void engine_stop_voice(struct sound_instance_proxy *proxy)	thiscall	
 engine_hit_body_place	0x070ee0	ECX:body ESP+4:matrix	void engine_hit_body_place(struct bt_animated_rigid_body *body, const float *matrix)	thiscall	
 engine_player_respawn_disabled	survarium::base_player+0x50	ECX:player ESP+4:disabled	void engine_player_respawn_disabled(struct player *player, unsigned int disabled)	virtual	
-engine_presenter_clear	survarium::view_game_effects_presenter+0x4	ECX:presenter	void engine_presenter_clear(struct third_person_game_effects_presenter *presenter)	virtual	
+engine_presenter_clear	survarium::base_game_effects_presenter+0x4	ECX:presenter	void engine_presenter_clear(struct effects_presenter *presenter)	virtual	
+engine_presenter_saves	survarium::base_game_effects_presenter+0x8	ECX:presenter ESP+4:writer ESP+8:own	void engine_presenter_saves(struct effects_presenter *presenter, struct buffer_writer *writer, struct buffer_writer *own)	virtual	
+engine_presenter_loads	survarium::base_game_effects_presenter+0xC	ECX:presenter ESP+4:reader ESP+8:own ESP+12:effects	void engine_presenter_loads(struct effects_presenter *presenter, struct buffer_reader *reader, struct buffer_reader *own, struct game_effect_player *effects)	virtual	
+engine_effects_save	0x2ddad0	EAX:effects ESP+4:writer ESP+8:client	void engine_effects_save(struct game_effect_player *effects, struct buffer_writer *writer, struct buffer_writer *own)	thunk	
+engine_effects_load	0x2dddf0	ESP+4:effects ESP+8:reader ESP+12:own	void engine_effects_load(struct game_effect_player *effects, struct buffer_reader *reader, struct buffer_reader *own)	stdcall	
+engine_animation_copy	0x395af0	EAX:animation EDX:context ESP+4:clone	void engine_animation_copy(struct event_channels *animation, struct clone_context *context, struct tree_slot *copy)	thunk	
+engine_animation_restore	0x395b50	EAX:animation ESP+4:tree ESP+8:time	void engine_animation_restore(struct event_channels *animation, struct tree_slot *tree, unsigned int time)	thunk	
+engine_animation_resolve	0x395690	ECX:tree ESP+4:animation	void engine_animation_resolve(struct tree_slot *tree, struct event_channels *animation)	thunk	
+engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int channel)	thunk	
+engine_tree_end	0x39ed10	ESP+4:tree	void engine_tree_end(struct n_ary_tree *tree)	stdcall	

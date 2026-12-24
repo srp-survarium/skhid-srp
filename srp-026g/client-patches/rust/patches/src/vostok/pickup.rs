@@ -43,6 +43,7 @@ use super::bullet_manager::{Bullets, SavedBullets};
 use super::config::{ConfigError, ConfigValue};
 
 use super::gun_cook::{self, CookId};
+use super::player_state::{Reading, Source};
 use super::supplies::{Reference, Supplies};
 use super::world::{floats, read, ItemId, NetworkClient, Player, WorldKey};
 use super::{Context, Lock, Thread};
@@ -288,45 +289,10 @@ pub enum Mode<'a> {
     Spawn,
 }
 
-/// A pickup site's player.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Site {
-    Save,
-    Load,
-    Destroy,
-}
-
-pub fn player<'t>(ctx: &'t Context<'_>, site: Site) -> Option<Player<'t>> {
-    // SAFETY: each site's typed register, its live player on the game's thread.
-    let raw = unsafe {
-        match site {
-            Site::Save => raw::site::pickup_save::player(ctx),
-            Site::Load => raw::site::pickup_load::player(ctx),
-            Site::Destroy => raw::site::player_destroy::player(ctx),
-        }
-    };
-    Player::of(ctx, raw)
-}
-
-/// Writes the record's bytes at `pickup.save` (the native writer, as the
-/// adjacent fields).
-pub fn write_record(ctx: &Context<'_>, bytes: &[u8; weapon_pickup::Record::BYTES]) {
-    // SAFETY: base_player::serialize's live writer (the site's ESI).
-    if let Some(writer) = unsafe { raw::site::pickup_save::writer(ctx) } {
-        super::carry_runtime::write_bytes(writer, bytes);
-    }
-}
-
-/// The player state's stream offset at `pickup.load` (base_player::deserialize's start).
-pub fn load_offset(ctx: &Context<'_>) -> Option<u32> {
-    // SAFETY: base_player::deserialize's live reader (the site's ESI).
-    super::carry_runtime::offset_of(unsafe { raw::site::pickup_load::reader(ctx) }?)
-}
-
-/// Reads the record's bytes at `pickup.load` (None: the state is shorter).
-pub fn read_record(ctx: &Context<'_>) -> Option<[u8; weapon_pickup::Record::BYTES]> {
-    // SAFETY: base_player::deserialize's live reader (the site's ESI).
-    super::carry_runtime::read_bytes(unsafe { raw::site::pickup_load::reader(ctx) }?)
+/// The player `player.destroy` destroys.
+pub fn destroyed<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the site's typed register, its live player on the game's thread.
+    Player::of(ctx, unsafe { raw::site::player_destroy::player(ctx) })
 }
 
 /// `place`'s player of `kit` in `core`'s place table (core+18458h), whether
@@ -1936,7 +1902,7 @@ mod tests {
     }
 }
 
-/// A player's animation tree as `pickup.animation_restored` finds it
+/// A player's animation tree in the middle of their load (patch 520)
 /// (base_player::deserialize after deserialize_state 0x2DB7EE and the held
 /// object's read 0x2DB654, before activate 0x2DB80D): restored from this
 /// game's own history, whose tree keeps the object addresses capture_state
@@ -1948,7 +1914,7 @@ mod tests {
 pub struct RestoredTree<'t> {
     tree: raw::NAryTree,
     held: Option<raw::Item>,
-    player: Player<'t>,
+    player: &'t Player<'t>,
 }
 
 /// The object in a restored player's hands, a client weapon or weapon core
@@ -2002,23 +1968,18 @@ const NO_DRIVER: u8 = 0xFF;
 
 /// The tree of a player loaded from this game's own history (None: a world
 /// read from the network, which resolve_links binds; or no tree).
-pub fn restored_tree<'t>(ctx: &'t Context<'_>) -> Option<RestoredTree<'t>> {
-    // SAFETY: the site's typed registers: base_player::deserialize's live
-    // player (EBX) and frame (EBP), its fifth argument read once.
-    unsafe {
-        let player = Player::of(ctx, raw::site::pickup_animation_restored::player(ctx))?;
-        let frame = raw::site::pickup_animation_restored::frame(ctx)?;
-        if read(frame.resolves()) != 0 {
-            return None;
-        }
-        let tree = player.this.animation_tree()?;
-        Some(RestoredTree { tree, held: player.this.held_item(), player })
+pub fn restored_tree<'a>(from: &'a Reading<'_>) -> Option<RestoredTree<'a>> {
+    if from.source == Source::World {
+        return None;
     }
+    let player = &from.player;
+    // SAFETY: a live player's tree and what they hold.
+    unsafe { Some(RestoredTree { tree: player.this.animation_tree()?, held: player.this.held_item(), player }) }
 }
 
 impl<'t> RestoredTree<'t> {
     pub fn player(&self) -> &Player<'t> {
-        &self.player
+        self.player
     }
 
     /// The objects of its holders of the hands' role, in order.

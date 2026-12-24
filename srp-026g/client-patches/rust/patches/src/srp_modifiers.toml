@@ -25,10 +25,6 @@ site = "srp.booster_linked"
 handler = "on_booster_linked"
 
 [[hook]]
-site = "srp.load_emptied"
-handler = "on_load_emptied"
-
-[[hook]]
 site = "srp.kit_made"
 handler = "on_kit_made"
 
@@ -39,4 +35,3 @@ handler = "on_kit_copied"
 [[hook]]
 site = "grenade.throw_scale"
 handler = "on_grenade_throw"
-

@@ -314,7 +314,7 @@ pub(super) unsafe fn show_no_effects(player: raw::Player) {
     // SAFETY: the caller's.
     unsafe {
         if let Some(shown) = player.shown_by() {
-            raw::engine_presenter_clear(shown.presenter());
+            raw::engine_presenter_clear(shown.shows());
         }
     }
 }

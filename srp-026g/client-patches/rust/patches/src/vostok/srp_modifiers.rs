@@ -147,13 +147,6 @@ pub fn kit_emptied(player: &super::Player<'_>) {
     emptied(player.thread(), KitKey::current(player.this));
 }
 
-/// `srp.load_emptied`: base_player::deserialize empties the current kit's lists.
-pub fn load_emptied(ctx: &Context<'_>) {
-    // SAFETY: EBX the player.
-    let player = unsafe { raw::site::srp_load_emptied::player(ctx) };
-    emptied(ctx.thread(), player.and_then(KitKey::current));
-}
-
 /// `srp.kit_made`: a kit record is made, its lists empty.
 pub fn kit_made(ctx: &Context<'_>) {
     // SAFETY: ESI the record.

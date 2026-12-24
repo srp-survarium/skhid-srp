@@ -163,6 +163,15 @@ pub fn put(ctx: &mut Context<'_>) {
     }
 }
 
+/// The same, for a player who is loaded.
+///
+/// # Safety
+/// `c` is a live player's, on the thread that changes the physics world.
+pub(super) unsafe fn put_at(c: raw::BulletCharacterController, place: &Transform) {
+    // SAFETY: the caller's.
+    unsafe { Kept::of(c) }.put_at(place);
+}
+
 /// Whether it may jump.
 ///
 /// # Safety

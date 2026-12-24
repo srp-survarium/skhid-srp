@@ -9,7 +9,7 @@ use super::{
     roster::Roster,
     types::GameTime,
 };
-use super::carry_runtime::{self, Key};
+use super::carry_runtime::Key;
 use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use artefact_carry::keeper;
@@ -799,26 +799,6 @@ impl<'c> MovementTick<'c> {
     pub fn reselect(self) {
         self.player.refresh();
     }
-}
-
-/// Identity of the player whose state ends at this hook.
-pub fn saving_player(ctx: &Context<'_>) -> Option<Key> {
-    // SAFETY: EBX is base_player::serialize's live player.
-    super::world::Player::of(ctx, unsafe { raw::site::carry_save::player(ctx) })?.carry_key()
-}
-
-pub fn write_movement(ctx: &Context<'_>, value: SharedSpringMovement) {
-    // SAFETY: EDI is base_player::serialize's live writer.
-    if let Some(writer) = unsafe { raw::site::carry_save::writer(ctx) } {
-        carry_runtime::write_bytes(writer, &value.encode());
-    }
-}
-
-pub fn loaded_movement(ctx: &Context<'_>) -> Option<(Key, Option<SharedSpringMovement>)> {
-    // SAFETY: EBX is base_player::deserialize's live player and ESI its bounded reader.
-    let (at, reader) = unsafe { (raw::site::carry_load::player(ctx), raw::site::carry_load::reader(ctx)?) };
-    let value = carry_runtime::read_bytes(reader).and_then(SharedSpringMovement::decode);
-    Some((super::world::Player::of(ctx, at)?.carry_key()?, value))
 }
 
 /// What a shared Onyx's `phase` does to a hit of `kind` on the part named `part`: none when it

@@ -14,17 +14,6 @@ order = 12
 # activation reached (Medic's path) keep the copy's active to its end, wherever they go. Those places
 # are saved with each active copy (4 bytes after its cooldown, state 4 only; vostok::artefact_base).
 
-# After the carry and optional sight record, save or restore this life's last sample.
-[[hook]]
-site = "carry.save"
-handler = "on_movement_save"
-order = 2
-
-[[hook]]
-site = "carry.load"
-handler = "on_movement_load"
-order = 2
-
 [[hook]]
 site = "carry.construct"
 handler = "on_player_construct"

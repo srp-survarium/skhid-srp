@@ -320,6 +320,7 @@ pub mod landing;
 pub mod player_input;
 pub mod player_tick;
 pub mod player_life;
+pub mod player_state;
 pub mod protection;
 pub mod duplet;
 mod artefact;

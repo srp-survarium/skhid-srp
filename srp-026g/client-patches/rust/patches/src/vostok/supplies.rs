@@ -477,7 +477,7 @@ impl<'t> Supplies<'t> {
         self.items().filter(|item| unsafe { read(item.saved()) != 0 })
     }
 
-    fn save(self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) {
+    pub(super) fn save(self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) {
         // SAFETY: `of`'s contract; the writer is the live one of the world that the thread saves, and a carried battery is live.
         unsafe {
             let to = Saving::of(writer, c"inventory", self.thread);
@@ -504,15 +504,10 @@ impl<'t> Supplies<'t> {
 
     /// The battery that a player carries, by its place in their world.
     fn battery(self, id: u8) -> raw::VictoryItemCore {
-        // SAFETY: `of`'s contract: whose it is lives in a world; a place in its list is of a live object, a battery's here.
+        // SAFETY: `of`'s contract: whose it is lives in a world; what they carry there is a battery.
         unsafe {
             let player = self.raw.holder().expect("supplies: whose they are").player();
-            let objects = player.world_core().expect("supplies: a player's world").objects();
-            let begin = objects.begin().filter(|begin| {
-                let end = objects.end().map_or(0, |end| end.address());
-                u32::from(id) < end.saturating_sub(begin.address()) / raw::InventorySlot::SIZE as u32
-            });
-            begin.and_then(|begin| begin.at(id.into()).item()).expect("supplies: a battery of the world").battery()
+            object_of(player, id).expect("supplies: a battery of the world").battery()
         }
     }
 
@@ -527,7 +522,7 @@ impl<'t> Supplies<'t> {
         }
     }
 
-    fn load(self, reader: Option<raw::BufferReader>, effects: Option<raw::BufferReader>, context: u32) {
+    pub(super) fn load(self, reader: Option<raw::BufferReader>, effects: Option<raw::BufferReader>, context: u32) {
         const ENDS: &str = "supplies: a world that ends in them";
         // SAFETY: `of`'s contract; the reader is the live one of the world that the thread loads.
         unsafe {
@@ -714,6 +709,20 @@ pub fn reset(ctx: &mut Context<'_>) {
                 raw::engine_item_reset(Some(item.0));
             }
         }
+    }
+}
+
+/// What a player's hands can have: an object of their world, by its number there.
+///
+/// # Safety
+/// `player` is live, in a world.
+pub(super) unsafe fn object_of(player: raw::Player, id: u8) -> Option<raw::Item> {
+    // SAFETY: the caller's; a place in the world's list is of a live object or none.
+    unsafe {
+        let objects = player.world_core().expect("supplies: a player's world").objects();
+        let begin = objects.begin()?;
+        let count = objects.end()?.index_from(begin)?;
+        (usize::from(id) < count).then(|| begin.at(id.into()).item()).flatten()
     }
 }
 

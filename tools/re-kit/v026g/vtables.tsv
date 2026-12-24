@@ -907,7 +907,14 @@ vtable	slot	va	class	base	basis
 0x00a14414	0x70	0x003067a0	survarium::booby_trap_set_core	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
 0x00a1c79c	0x70	0x0033d360	survarium::medkit	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
 0x00a1c874	0x70	0x0033e3d0	survarium::oxygen_tank	survarium::inventory_item	observed: the world that it is in (inventory::register_in_game_world 0x2FC7FD)
-0x00a0b5e4	0x04	0x00297310	survarium::first_person_game_effects_presenter	survarium::view_game_effects_presenter	observed: RTTI; each of its four presenters shows nothing any more
-0x00a0b620	0x04	0x00297610	survarium::third_person_game_effects_presenter	survarium::view_game_effects_presenter	observed: RTTI; its particles and its sounds end (base_player::remove 0x2DA81C)
+0x00a0b5e4	0x04	0x00297310	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; each of its four presenters shows nothing any more
+0x00a0b620	0x04	0x00297610	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its particles and its sounds end (base_player::remove 0x2DA81C)
 0x00a10aac	0x50	0x002d9810	survarium::base_player	survarium::base_player	observed: whether they are kept from coming back
 0x009fb35c	0x50	0x001f2990	survarium::player	survarium::base_player	observed: called with 0 at a birth (0x2DAE71)
+0x00a187d0	0x04	0x0033ffb0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a0b5e4	0x08	0x00297460	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; each of its four presenters, only what a game keeps for itself
+0x00a0b620	0x08	0x002976b0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; both of its presenters, only what a game keeps for itself
+0x00a187d0	0x08	0x0033ffc0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a0b5e4	0x0c	0x002974c0	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
+0x00a0b620	0x0c	0x002976f0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
+0x00a187d0	0x0c	0x0033ffd0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)

@@ -99,6 +99,11 @@ PROVED_ALONE = {
     0x2FCAA0: "the key of a slot", 0x2FCB70: "what a kit has goes to its player", 0x2FD2D0: "and what is left goes back",
     0x2FCA50: "what a dead player carries", 0x2E18E0: "the rounds in a gun go back",
     0x7F310: "a controller of a new life", 0x3295A0: "the stamina of a new life", 0x2E5290: "the body of a new life",
+    0x7F7F0: "a controller is saved", 0x7FB10: "and loaded", 0x7F6D0: "and put somewhere",
+    0x7F4A0: "it comes into the physics world", 0x7F520: "and out of it",
+    0x2E53B0: "a body is saved", 0x2E5340: "whom it tells is forgotten", 0x2E5480: "and it is loaded",
+    0x329310: "a player's stamina is saved", 0x329400: "and loaded",
+    0x2FE360: "what a player carries is saved", 0x2FE550: "and loaded",
 }
 
 #: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick

@@ -15,7 +15,7 @@
 //! and late joins):
 //! - the record: each player's `weapon_pickup::Record` (its drop; for each
 //!   of its weapon slots 7 and 10, the gun picked into it: its tick and its
-//!   recipe) at its state's offset 2 (`pickup.save`, `pickup.load`); kept by
+//!   recipe) at its state's offset 2 (patch 520: `on_save`, `on_load`); kept by
 //!   place of the match ([`RECORDS`]); a record that does not decode is
 //!   logged and read as empty;
 //! - the pickup, at the input's apply point (artefact_carry's `player_input::on_input`
@@ -74,7 +74,8 @@ use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
 use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed, Mode, NameKey, Registered, TreeHands,
-                            RegistryId, Role, Select, Site, View};
+                            RegistryId, Role, Select, View};
+use crate::vostok::player_state;
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
@@ -590,24 +591,21 @@ fn unpick(player: &Player<'_>, thread: &Thread, slot: WeaponSlot, how: Unpick, w
     }
 }
 
-/// `pickup.save` (base_player::serialize's start): the player's record.
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = native::player(ctx, Site::Save) {
-        let thread = ctx.thread();
-        let record = located(&player).map_or(Record::EMPTY, |(world, place)| placed_at(thread, world, place).0);
-        native::write_record(ctx, &record.encode());
-    }
-    Flow::Continue
+/// A player's part of a world begins with their record (patch 520).
+pub fn on_save(to: &player_state::Writing<'_>) {
+    let player = &to.player;
+    let record = located(player).map_or(Record::EMPTY, |(world, place)| placed_at(player.thread(), world, place).0);
+    to.bytes(&record.encode());
 }
 
-/// `pickup.load` (base_player::deserialize's start): the player's record,
-/// then its weapon slots made what the record says before the native readers run.
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let offset = native::load_offset(ctx);
-    let bytes = native::read_record(ctx);
-    let Some(player) = native::player(ctx, Site::Load) else { return Flow::Continue };
+/// The player's record, then its weapon slots made what the record says
+/// before anything else of them is read.
+pub fn on_load(from: &player_state::Reading<'_>) {
+    let (player, thread) = (&from.player, from.player.thread());
+    let offset = from.offset();
+    let bytes = from.bytes();
     if let Some(offset) = offset {
-        breadcrumbs::reading(ctx.thread(), Reading::Player { place: player.place(), offset });
+        breadcrumbs::reading(thread, Reading::Player { place: player.place(), offset });
     }
     let record = match bytes.and_then(Record::decode) {
         Some(record) => record,
@@ -618,24 +616,21 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Record::EMPTY
         }
     };
-    let thread = ctx.thread();
     if let Some(current) = player.match_id() {
         forget_other_matches(thread, current);
     }
-    if let Some((world, place)) = located(&player) {
+    if let Some((world, place)) = located(player) {
         update_record(thread, world, place, |r| *r = record);
     }
     // A rollback to before its drop's end: a copy of its gun its drop again.
     if let (Some(gun), Some(place)) = (record.drop.available(), Place::new(player.place())) {
         revive(thread, place, |d| d.body == player.id(), gun.recipe, Ms(player.time().0));
     }
-    reconcile(&player, thread, record);
-    Flow::Continue
+    reconcile(player, thread, record);
 }
 
-/// `pickup.animation_restored` (base_player::deserialize after its tree is
-/// restored from this game's history and its held object read, before the
-/// held object's activate): the tree animates the object that was in those
+/// A player is loaded (patch 520): their tree is restored from this game's
+/// history and what they hold is read, and not activated yet: the tree animates the object that was in those
 /// hands then, the held object is the copy [`reconcile`] installed, which
 /// another copy may be (its pick's taken by another place, a third pick, a
 /// stray copy, a fresh cook). The game keeps the two the same by itself only
@@ -645,8 +640,8 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// So the tree's hands are bound to the held object here, as resolve_links
 /// binds a world's: after every load that has an object in hands, it is the
 /// tree's.
-pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tree) = native::restored_tree(ctx) else { return Flow::Continue };
+pub fn on_animation_restored(from: &player_state::Reading<'_>) {
+    let Some(tree) = native::restored_tree(from) else { return };
     let player = tree.player();
     let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms: ")];
     match tree.hands() {
@@ -682,7 +677,6 @@ pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
             panic!("a restored animation tree with no holder for the held object");
         }
     }
-    Flow::Continue
 }
 
 /// Each weapon slot, and the pickup waiting for its switch, made what
@@ -839,7 +833,7 @@ const NAMED: usize = 3 * PLACES as usize;
 /// outside any tick, before game_world_core::deserialize 0x2D0B70). Every
 /// gun its players' records name that this client has no copy for (a late
 /// joiner's first world: none) is cooked now from its recipe and waited for,
-/// so that the records' readers ([`reconcile`] at `pickup.load`, inside the
+/// so that the records' readers ([`reconcile`] in [`on_load`], inside the
 /// load) find each one made ([`let_go`]) and never wait. A wait here runs the
 /// game's callbacks as its frame's dispatch would ([`Dispatch::BeforeLoad`]):
 /// a late join's install among them binds its slot before the world is
@@ -2133,7 +2127,7 @@ pub fn on_player_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// its slots get their own guns back first; its body's untaken drop goes.
 pub fn on_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if let Some(player) = native::player(ctx, Site::Destroy) {
+    if let Some(player) = native::destroyed(ctx) {
         breadcrumbs::record(thread, Crumb::PlayerGone { place: player.place() });
         cancel(&player, thread, Cancel::Destruction);
         for slot in SLOTS {
