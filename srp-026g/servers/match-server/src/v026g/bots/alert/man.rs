@@ -66,6 +66,8 @@ impl Man {
             (self.awareness, called) = self.awareness.step(missed.time, Event::Sign(missed), numbers);
             calls.extend(called);
         }
+        (self.awareness, called) = self.awareness.step(now, Event::Quiet, numbers);
+        calls.extend(called);
         self.learns_from(now, event, numbers);
         (self.awareness, called) = self.awareness.step(now, event, numbers);
         calls.extend(called);
