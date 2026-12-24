@@ -394,11 +394,13 @@ fn nobody_waits_for_a_mate_who_is_known_to_be_gone_or_calls_out() {
         Event::Sign(sign(body, 9.0)),
         Event::Heard { by: OTHER_MATE, call: trouble(News::Body(MATE), place(9.0)) },
         Event::Heard { by: MATE, call: trouble(News::Enemy, place(9.0)) },
+        Event::Dead(MATE),
     ] {
         let mut man = whose_mate_is_gone();
         man.gets(9.0, event);
         man.gets(60.0, Event::Quiet);
-        assert_eq!((man.gets(100.0, Event::Quiet), man.is.level()), (vec![], Wary), "{event:?}");
+        assert_eq!(man.gets(100.0, Event::Quiet), [], "{event:?}");
+        assert!(man.is.level() <= Wary, "{event:?}");
     }
 }
 

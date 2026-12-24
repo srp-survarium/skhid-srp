@@ -114,6 +114,27 @@ impl Camp {
         }
     }
 
+    /// He goes to look and falls on his way, five seconds later. All of them hear it if it was a loud shot.
+    fn loses_one_who_looks(&mut self, to: Shot) {
+        let man = self.men.len() - 1;
+        self.gets(man, 0.0, Event::Sent(sign(SignKind::Heard(Noise::Step), 0.0)));
+        self.men.pop();
+        self.group.step(seconds(5.0), GroupEvent::Fell { man, to }, &numbers());
+        for mate in 0..self.men.len() {
+            if to == Shot::Loud {
+                self.gets(mate, 5.0, Event::Sign(sign(SignKind::NearBang, 5.0)));
+            }
+            if self.group.known(man) == Some(Known::Dead) {
+                self.gets(mate, 5.0, Event::Dead(man));
+            }
+        }
+    }
+
+    fn levels_at(&mut self, s: f32) -> Vec<Alert> {
+        (0..self.men.len()).for_each(|man| self.gets(man, s, Event::Quiet));
+        self.men.iter().map(|man| man.is.level()).collect()
+    }
+
     /// Everybody hears a silenced shot at second `s`; whoever the group sends walks there for 5 s. How many went, and the group's
     /// guard once they have looked.
     fn is_lured(&mut self, s: f32) -> (usize, Guard) {
@@ -181,6 +202,17 @@ fn of_two_men_who_go_to_look_and_do_not_come_back_both_are_missed() {
     assert_eq!(known(&camp), [Known::Present; 3]);
     camp.gets(2, 67.0, Event::Quiet);
     assert_eq!(known(&camp), [Known::Present, Known::Missed, Known::Missed]);
+}
+
+#[test]
+fn a_camp_searches_once_for_a_man_who_falls_to_a_loud_shot_as_he_goes_to_look() {
+    let mut camp = Camp::new();
+    camp.loses_one_who_looks(Shot::Loud);
+    assert_eq!([5.0, 35.0, 65.0, 100.0].map(|s| camp.levels_at(s)), [Alert::Searching, Alert::Wary, Alert::Wary, Alert::Wary].map(|level| vec![level; 4]));
+    // Whom nobody hears fall is missed.
+    let mut camp = Camp::new();
+    camp.loses_one_who_looks(Shot::Quiet);
+    assert_eq!([5.0, 65.0].map(|s| camp.levels_at(s)), [Alert::Suspicious, Alert::Searching].map(|level| vec![level; 4]));
 }
 
 #[test]

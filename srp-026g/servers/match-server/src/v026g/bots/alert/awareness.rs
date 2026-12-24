@@ -63,6 +63,8 @@ pub(crate) enum Event {
     Bell(Where),
     /// His group is now at least so watchful.
     Group(Guard),
+    /// His group knows now that this mate is dead.
+    Dead(Place),
     /// His group sends him to look into this.
     Sent(Sign),
     /// He is at the place he went to look at.
@@ -140,7 +142,7 @@ impl Awareness {
         let mut step = Step { now, numbers, calls: Vec::new() };
         let man = step.time_passes(self);
         let man = match event {
-            Event::Quiet => man,
+            Event::Quiet | Event::Dead(_) => man,
             Event::Sign(sign) => step.senses(man, sign),
             Event::Enemy(at) => step.makes_out(man, at),
             Event::Heard { call, .. } => step.hears(man, call),

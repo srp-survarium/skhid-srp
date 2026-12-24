@@ -55,7 +55,7 @@ pub(crate) struct Numbers {
 }
 
 impl Numbers {
-    /// None but a reason if the level's times do not fit the others.
+    /// Those of a mission's level, or why no man can go by its times.
     pub(crate) fn of(tuning: &AlertTuning, level: &LevelTimes) -> Result<Self, String> {
         tuning.takes(level)?;
         let time = |seconds: Positive| Duration::from_secs_f32(seconds.get());

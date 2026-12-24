@@ -3,7 +3,7 @@
 use mission::words::Alert;
 
 use super::super::view::Place;
-use super::{Awareness, Call, Event, Guard, News, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
+use super::{Awareness, Call, Event, Guard, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Man {
@@ -74,7 +74,7 @@ impl Man {
 
     /// Whom he waits for after `event`. Whoever calls out is there, and nobody waits for a mate who is known to be gone.
     fn learns_from(&mut self, now: Time, event: Event) {
-        let news = match event {
+        let gone = match event {
             Event::Heard { by, call } => {
                 self.waits_no_longer_for(by);
                 match call {
@@ -83,16 +83,17 @@ impl Man {
                         None
                     }
                     Call::Nothing(_) | Call::BreaksOff => None,
-                    Call::Trouble(Trouble { news, .. }) => Some(news),
+                    Call::Trouble(Trouble { news, .. }) => news.mate(),
                 }
             }
             Event::Sign(sign) => match sign.kind.strength() {
-                Strength::Grave(news) => Some(news),
+                Strength::Grave(news) => news.mate(),
                 Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => None,
             },
+            Event::Dead(mate) => Some(mate),
             Event::Quiet | Event::Enemy(_) | Event::Bell(_) | Event::Group(_) | Event::Sent(_) | Event::Arrived | Event::Order(_) => None,
         };
-        if let Some(mate) = news.and_then(News::mate) {
+        if let Some(mate) = gone {
             self.waits_no_longer_for(mate);
         }
     }
