@@ -21,7 +21,7 @@ pub(crate) enum SignKind {
     FarBang,
     /// A bullet was meant for him and missed, or a loud one from far away passed close by.
     ShotAt,
-    /// He sees this mate lie dead, whom his group still reckons with (`Group::known`): a body is found once.
+    /// He sees this mate lie dead, and his group does not know him to be dead (`Group::known`): a body is found once.
     Body(Place),
     /// This mate is not where he should be, and his group does not know it yet.
     MateMissed(Place),

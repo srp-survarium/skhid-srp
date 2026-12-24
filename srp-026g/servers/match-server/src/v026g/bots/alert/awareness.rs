@@ -39,12 +39,13 @@ struct Watched {
     since: Time,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum LookPhase {
     /// He faces the place. Who of a group goes there is the group's choice.
     Facing,
     Going,
-    There,
+    /// He looks round, and turns to what he senses near by.
+    There { faces: Where },
 }
 
 /// Whether the others know yet what a man knows. It goes with him from a search into a fight, so that one incident gives him one
@@ -110,13 +111,15 @@ impl Ease {
 }
 
 impl Tell {
-    /// With one thing more to tell, while he still holds his tongue.
+    /// With one thing more to tell, while he still holds his tongue. Of one mate he tells the gravest alone.
     fn with(self, trouble: Trouble) -> Self {
         match self {
             Self::Startled { until, mut troubles } => {
-                troubles.retain(|known| known.news != trouble.news);
-                let graver = troubles.partition_point(|known| known.news < trouble.news);
-                troubles.insert(graver, trouble);
+                if !troubles.iter().any(|known| known.news > trouble.news && known.news.covers(trouble.news)) {
+                    troubles.retain(|known| !trouble.news.covers(known.news));
+                    let graver = troubles.partition_point(|known| known.news < trouble.news);
+                    troubles.insert(graver, trouble);
+                }
                 Self::Startled { until, troubles }
             }
             Self::Told => Self::Told,
@@ -182,6 +185,15 @@ impl Awareness {
             Self::Searching { .. } | Self::Fighting { .. } => self,
         }
     }
+
+    /// The same man sent to a post. He still watches for the mates who went to look.
+    fn posted(self, guard: Guard) -> Self {
+        let watched = match self {
+            Self::AtPost { ease } | Self::Suspicious { ease, .. } | Self::Looking { ease, .. } => ease.watched,
+            Self::Searching { .. } | Self::Fighting { .. } => Vec::new(),
+        };
+        Self::AtPost { ease: Ease { watched, ..Ease::new(guard) } }
+    }
 }
 
 /// What becomes of a man by himself once a time has run out.
@@ -222,12 +234,15 @@ impl Step<'_> {
         missed.into_iter().chain(self.goes_down(man)).min_by_key(|next| next.due)
     }
 
-    /// A mate who went to look should have been back: that is a sign by itself.
+    /// A mate who went to look should have been back: that is a sign by itself. He tells of all who are overdue by the time he speaks.
     fn misses_a_mate(&self, ease: &Ease) -> Option<Next> {
-        let longest = ease.watched.iter().min_by_key(|watched| watched.since)?;
-        let due = longest.since.after(self.numbers.walk + self.numbers.report);
-        let trouble = Trouble { news: News::Missed(longest.mate), at: longest.goes_to };
-        Some(Next::silently(due, Awareness::Searching { round: trouble.at, since: due, tell: self.startled(due, trouble) }))
+        let overdue = |watched: &Watched| watched.since.after(self.numbers.walk + self.numbers.report);
+        let missed = |watched: &Watched| Trouble { news: News::Missed(watched.mate), at: watched.goes_to };
+        let first = ease.watched.iter().min_by_key(|watched| overdue(watched))?;
+        let since = overdue(first);
+        let by_then = ease.watched.iter().filter(|watched| overdue(watched) <= since.after(self.numbers.startle));
+        let tell = by_then.fold(self.startled(since, missed(first)), |tell, watched| tell.with(missed(watched)));
+        Some(Next::silently(since, Awareness::Searching { round: first.goes_to, since, tell }))
     }
 
     /// Each level's own time.
@@ -248,7 +263,7 @@ impl Step<'_> {
                 let (due, calls) = match phase {
                     LookPhase::Facing => (since.after(n.faces), vec![]),
                     LookPhase::Going => (since.after(n.walk), vec![Call::Nothing(*into)]),
-                    LookPhase::There => (since.after(n.look), vec![Call::Nothing(*into)]),
+                    LookPhase::There { .. } => (since.after(n.look), vec![Call::Nothing(*into)]),
                 };
                 let ease = Ease { stirred: None, ..ease.clone() }.at_least(n.wary_from(due));
                 Next { due, man: Awareness::AtPost { ease }, calls }
@@ -312,7 +327,7 @@ impl Step<'_> {
             | Awareness::Looking { phase: LookPhase::Facing, ease, .. } => {
                 Awareness::Looking { into: sign, phase: LookPhase::Facing, since, ease }
             }
-            Awareness::Looking { phase: LookPhase::Going | LookPhase::There, .. } => self.sent(man, sign),
+            Awareness::Looking { phase: LookPhase::Going | LookPhase::There { .. }, .. } => self.sent(man, sign),
             Awareness::Searching { tell, .. } => Awareness::Searching { round: sign.at, since, tell },
             Awareness::Fighting { .. } => man,
         }
@@ -374,7 +389,7 @@ impl Step<'_> {
     fn breaks_off(&mut self, man: &Awareness) {
         match man {
             Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { phase: LookPhase::Facing, .. } => {}
-            Awareness::Looking { phase: LookPhase::Going | LookPhase::There, .. } => self.calls.push(Call::BreaksOff),
+            Awareness::Looking { phase: LookPhase::Going | LookPhase::There { .. }, .. } => self.calls.push(Call::BreaksOff),
             Awareness::Searching { tell, .. } | Awareness::Fighting { tell, .. } => match tell {
                 Tell::Startled { troubles, .. } => self.calls.extend(called(troubles)),
                 Tell::Told => {}
@@ -397,7 +412,7 @@ impl Step<'_> {
             Awareness::Suspicious { since, ease, .. } => Awareness::AtPost { ease: Ease { stirred: Some(since), ..ease } },
             Awareness::Looking { phase: LookPhase::Facing, ease, .. } => Awareness::AtPost { ease },
             Awareness::AtPost { .. }
-            | Awareness::Looking { phase: LookPhase::Going | LookPhase::There, .. }
+            | Awareness::Looking { phase: LookPhase::Going | LookPhase::There { .. }, .. }
             | Awareness::Searching { .. }
             | Awareness::Fighting { .. } => man,
         }
@@ -409,8 +424,11 @@ impl Step<'_> {
             Awareness::Looking { phase: LookPhase::Going, since, ease, .. } => {
                 Awareness::Looking { into: sign, phase: LookPhase::Going, since, ease }
             }
+            Awareness::Looking { into, phase: LookPhase::There { .. }, since, ease } if sign.at.near(into.at, self.numbers.one_look) => {
+                Awareness::Looking { into, phase: LookPhase::There { faces: sign.at }, since, ease }
+            }
             // The first place held nothing. Without that word one noise after another would lead him on uncounted.
-            Awareness::Looking { into, phase: LookPhase::There, ease, .. } => {
+            Awareness::Looking { into, phase: LookPhase::There { .. }, ease, .. } => {
                 self.calls.push(Call::Nothing(into));
                 self.sets_out(sign, ease)
             }
@@ -429,11 +447,11 @@ impl Step<'_> {
     fn arrives(&self, man: Awareness) -> Awareness {
         match man {
             Awareness::Looking { into, phase: LookPhase::Going, ease, .. } => {
-                Awareness::Looking { into, phase: LookPhase::There, since: self.now, ease }
+                Awareness::Looking { into, phase: LookPhase::There { faces: into.at }, since: self.now, ease }
             }
             Awareness::AtPost { .. }
             | Awareness::Suspicious { .. }
-            | Awareness::Looking { phase: LookPhase::Facing | LookPhase::There, .. }
+            | Awareness::Looking { phase: LookPhase::Facing | LookPhase::There { .. }, .. }
             | Awareness::Searching { .. }
             | Awareness::Fighting { .. } => man,
         }
@@ -441,16 +459,14 @@ impl Step<'_> {
 
     /// No order takes a man out of a fight.
     fn ordered(&mut self, man: Awareness, order: Order) -> Awareness {
-        match man {
-            Awareness::Fighting { .. } => return man,
-            Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } | Awareness::Searching { .. } => {
-                self.breaks_off(&man);
-            }
+        if matches!(man, Awareness::Fighting { .. }) {
+            return man;
         }
+        self.breaks_off(&man);
         match order {
             Order::Against(at) => Awareness::Searching { round: at, since: self.now, tell: Tell::Told },
-            Order::Hold => Awareness::at_post(Guard::WARY_FOR_GOOD),
-            Order::LieInWait => Awareness::at_post(Guard::Calm),
+            Order::Hold => man.posted(Guard::WARY_FOR_GOOD),
+            Order::LieInWait => man.posted(Guard::Calm),
         }
     }
 }

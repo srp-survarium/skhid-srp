@@ -1,8 +1,8 @@
-//! Moments of the match, how long a man stays wary, and the times he goes by.
+//! Moments of the match, how long a man stays wary, and the numbers he goes by.
 
 use std::time::Duration;
 
-use super::super::tuning::{AlertTuning, Difficulty, Positive};
+use super::super::tuning::{AlertTuning, Difficulty, Metres, Positive};
 
 /// A moment of the match's information clock (`MatchView::clock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,14 +36,15 @@ pub(crate) enum Until {
     EndOfRun,
 }
 
-/// The times that one man and his group go by.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The numbers that one man and his group go by.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Numbers {
     pub(super) turn: Duration,
     pub(super) faces: Duration,
     pub(super) second_sign: Duration,
     pub(super) walk: Duration,
     pub(super) look: Duration,
+    pub(super) one_look: Metres,
     pub(super) report: Duration,
     pub(super) wary: Duration,
     pub(super) startle: Duration,
@@ -62,6 +63,7 @@ impl Numbers {
             second_sign: time(tuning.second_sign_s),
             walk: time(tuning.walk_s),
             look: time(tuning.look_s),
+            one_look: tuning.one_look_m,
             report: time(tuning.report_s),
             wary: time(tuning.wary_s),
             startle: time(tuning.startle_s.at(difficulty)),

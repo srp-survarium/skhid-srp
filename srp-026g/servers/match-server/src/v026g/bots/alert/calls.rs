@@ -1,5 +1,6 @@
 //! What a man calls out to his mates. Until he does, what he knows is his own.
 
+use super::super::view::Place;
 use super::{News, Sign, Where};
 
 /// One thing that a man has to tell, and the place he means.
@@ -7,6 +8,20 @@ use super::{News, Sign, Where};
 pub(crate) struct Trouble {
     pub(crate) news: News,
     pub(crate) at: Where,
+}
+
+impl News {
+    /// Whether it says all that `other` does: the same, or something graver of the same mate.
+    pub(super) fn covers(self, other: Self) -> bool {
+        self == other || self > other && self.mate().is_some() && self.mate() == other.mate()
+    }
+
+    fn mate(self) -> Option<Place> {
+        match self {
+            Self::Missed(mate) | Self::Body(mate) | Self::ManDown(mate) => Some(mate),
+            Self::ShotAt | Self::Enemy => None,
+        }
+    }
 }
 
 /// What a man calls out. How far a call carries is not his to know.

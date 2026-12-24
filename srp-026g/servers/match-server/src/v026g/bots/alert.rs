@@ -17,6 +17,7 @@ mod times;
 
 use mapdata::Vec3;
 
+use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, LookPhase, Order, Tell};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
@@ -32,6 +33,14 @@ pub(crate) enum Where {
 }
 
 impl Where {
+    /// Whether both are places, and no farther apart than `apart`.
+    fn near(self, other: Self, apart: Metres) -> bool {
+        match (self, other) {
+            (Self::At(one), Self::At(other)) => (one - other).length() <= apart.get(),
+            (Self::Towards(_), _) | (_, Self::Towards(_)) => false,
+        }
+    }
+
     /// What he knows of it once he has learned `newer`: a direction does not take a place from him.
     fn then(self, newer: Self) -> Self {
         match (self, newer) {

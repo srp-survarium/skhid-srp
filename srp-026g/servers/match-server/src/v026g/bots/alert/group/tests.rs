@@ -160,14 +160,28 @@ fn noises_draw_one_man_then_two_and_the_third_leaves_the_group_wary_for_good() {
 fn a_man_led_on_from_noise_to_noise_leaves_the_group_wary_for_good_too() {
     let mut camp = Camp::new();
     camp.gets(0, 0.0, Event::Sent(sign(SignKind::Heard(Noise::QuietShot), 0.0)));
-    for s in [5.0, 15.0] {
+    for s in [5.0, 17.0] {
         camp.gets(0, s, Event::Arrived);
-        camp.gets(0, s + 5.0, Event::Sign(sign(SignKind::Heard(Noise::QuietShot), s + 5.0)));
-        assert_ne!(camp.group.guard(), Guard::WARY_FOR_GOOD, "the look that ended at {} s", s + 5.0);
+        camp.gets(0, s + 7.0, Event::Sign(sign(SignKind::Heard(Noise::QuietShot), s + 7.0)));
+        assert_ne!(camp.group.guard(), Guard::WARY_FOR_GOOD, "the look that ended at {} s", s + 7.0);
     }
-    camp.gets(0, 25.0, Event::Arrived);
-    camp.gets(0, 33.0, Event::Quiet);
+    camp.gets(0, 29.0, Event::Arrived);
+    camp.gets(0, 37.0, Event::Quiet);
     assert_eq!(camp.group.guard(), Guard::WARY_FOR_GOOD);
+}
+
+#[test]
+fn of_two_men_who_go_to_look_and_do_not_come_back_both_are_missed() {
+    let shot = sign(SignKind::Heard(Noise::QuietShot), 0.0);
+    let mut camp = Camp::new();
+    camp.gets(3, 0.0, Event::Sent(shot));
+    camp.gets(4, 0.0, Event::Sent(shot));
+    camp.men.truncate(3);
+    let known = |camp: &Camp| [2, 3, 4].map(|man| camp.group.known(man).unwrap());
+    camp.gets(2, 66.9, Event::Quiet);
+    assert_eq!(known(&camp), [Known::Present; 3]);
+    camp.gets(2, 67.0, Event::Quiet);
+    assert_eq!(known(&camp), [Known::Present, Known::Missed, Known::Missed]);
 }
 
 #[test]

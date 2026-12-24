@@ -30,6 +30,11 @@ pub(super) fn sign(kind: SignKind, s: f32) -> Sign {
     Sign { kind, at: place(s), time: seconds(s) }
 }
 
+/// A step at second `s`, `x` metres from the place where the man at [`Man::at`] looks.
+fn step_at(x: f32, s: f32) -> Event {
+    Event::Sign(Sign { at: place(x), ..sign(SignKind::Heard(Noise::Step), s) })
+}
+
 pub(super) fn trouble(news: News, at: Where) -> Call {
     Call::Trouble(Trouble { news, at })
 }
@@ -190,6 +195,18 @@ fn a_man_who_is_sure_of_an_enemy_still_has_it_to_tell_that_a_mate_falls() {
 }
 
 #[test]
+fn of_one_mate_he_tells_the_gravest_alone() {
+    let [fell, body, missed] = [SignKind::MateFell(MATE), SignKind::Body(MATE), SignKind::MateMissed(MATE)];
+    for kinds in [[fell, body, missed], [missed, body, fell], [body, fell, missed]] {
+        let mut man = Man::calm();
+        for kind in kinds {
+            man.gets(1.0, Event::Sign(Sign { at: place(5.0), ..sign(kind, 1.0) }));
+        }
+        assert_eq!(man.gets(3.0, Event::Quiet), [trouble(News::ManDown(MATE), place(5.0))], "{kinds:?}");
+    }
+}
+
+#[test]
 fn a_man_who_is_hit_knows_the_way_it_came_from_until_he_sees_who_did_it() {
     let from = Where::Towards(Bearing(1.0));
     let mut man = Man::calm();
@@ -264,6 +281,20 @@ fn a_man_goes_on_to_the_next_noise_and_his_way_still_has_its_end() {
 }
 
 #[test]
+fn steps_round_the_place_he_looks_at_are_the_same_look() {
+    let first = sign(SignKind::Heard(Noise::Step), 0.0);
+    let mut man = Man::at(Looking);
+    man.gets(5.0, Event::Arrived);
+    for (s, x) in [(6.0, 2.0), (9.0, 9.0), (12.0, -10.0)] {
+        assert_eq!(man.gets(s, step_at(x, s)), [], "a step {x} m away");
+        assert!(matches!(man.is, Awareness::Looking { phase: LookPhase::There { faces }, .. } if faces == place(x)));
+    }
+    let mut drawn_on = man.clone();
+    assert!(matches!(drawn_on.gets(12.5, step_at(10.5, 12.5))[..], [Call::Nothing(sign), Call::Look(_)] if sign == first));
+    assert_eq!(man.gets(13.0, Event::Quiet), [Call::Nothing(first)], "they do not hold him there");
+}
+
+#[test]
 fn a_call_moves_its_hearer() {
     let looks = Call::Look(sign(SignKind::Heard(Noise::Step), 0.0));
     let calls = [
@@ -298,10 +329,22 @@ fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing(
     assert_eq!(hears_a_step.level_at(55.0), Suspicious, "he watches again");
     let mut goes_himself = waits_in_vain.clone();
     goes_himself.gets(50.0, Event::Sent(step));
-    for man in [&mut waits_in_vain, &mut hears_a_step, &mut goes_himself] {
+    let mut at_a_new_post = waits_in_vain.clone();
+    at_a_new_post.gets(50.0, Event::Order(Order::Hold));
+    for man in [&mut waits_in_vain, &mut hears_a_step, &mut goes_himself, &mut at_a_new_post] {
         assert_eq!((man.level_at(64.9).max(Looking), man.level_at(65.0)), (Looking, Searching));
         assert_eq!(man.gets(67.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
     }
+}
+
+#[test]
+fn a_man_misses_every_mate_who_is_overdue_by_the_time_he_speaks() {
+    let [first, second, third] = [0.0, 2.0, 2.1].map(|s| Call::Look(sign(SignKind::Heard(Noise::Step), s)));
+    let mut man = Man::calm();
+    man.gets(0.0, Event::Heard { by: OTHER_MATE, call: first });
+    man.gets(2.0, Event::Heard { by: MATE, call: second });
+    man.gets(2.1, Event::Heard { by: 5, call: third });
+    assert_eq!(man.gets(67.0, Event::Quiet), [trouble(News::Missed(MATE), place(2.0)), trouble(News::Missed(OTHER_MATE), place(0.0))]);
 }
 
 #[test]
