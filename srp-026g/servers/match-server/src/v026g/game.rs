@@ -4073,6 +4073,9 @@ impl Game {
             }
             // poll_roster schedules entry only after a matching catch-up
             // hash, independently of this snapshot's transport ACK.
+        } else if entering && self.holds_the_players() {
+            // `poll_driven` lets him in when the mission's map is read.
+            log::info!("Match {id:#x}: player {index} is in step and waits for the mission's map");
         } else if entering {
             let at = grid_up(clock.max(time + 1) + ROSTER_LEAD_MS);
             let at = self.roster_change(None, index, true, at, now);
