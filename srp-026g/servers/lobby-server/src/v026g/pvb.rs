@@ -123,8 +123,8 @@ pub struct Config {
     /// rusher bots of each tier wear; `SRP_PVB_MASKS` (default `top`; `off`): whether every bot wears the respirator
     /// the top players of its tier wear.
     pub rusher_kits: RusherKits,
-    /// The maps rooms with bots may hold ([`bot_maps`]), each kind of room its own of them
-    /// ([`Self::bot_maps_ready`]); none with the mode off.
+    /// The maps rooms with bots may hold: those the match server has the files of ([`Self::with_built`]), before that the
+    /// environment's ([`bot_maps`]). Each kind of room its own of them ([`Self::bot_maps_ready`]); none with the mode off.
     pub bot_maps: Vec<MapId>,
     /// [A197] Which maps have the bots' built files ([`MapFiles`]): only those are offered or played against bots.
     pub map_files: MapFiles,
@@ -338,16 +338,12 @@ impl Config {
 
 impl Config {
     /// [A197] With the bots' built files `built` (`srp` names them through the match server's store at its start): the maps
-    /// against bots, offered and in rooms, are those whose files are there. Logs the maps offered and, as ERROR, each map
-    /// left out with the file it lacks.
+    /// against bots, offered and in rooms, are those whose files are there, in the folder the match server reads. Not the
+    /// environment's list ([`Self::from_env`]): `srp_offline` sets no `SRP_MAPDATA_DIR`, and its rooms with bots had no map.
+    /// Logs the maps offered and, as ERROR, each map left out with the file it lacks.
     pub fn with_built(self, built: BuiltMaps) -> Self {
         let map_files = MapFiles::Checked(built);
-        let bot_maps: Vec<MapId> = self
-            .bot_maps
-            .iter()
-            .copied()
-            .filter(|&id| maps::map_mode(id).is_some_and(|map| is_offered(map) && map_files.ready(map).is_ok()))
-            .collect();
+        let bot_maps: Vec<MapId> = offered_maps().filter(|map| map_files.ready(map).is_ok()).map(|map| map.id).collect();
         if self.enabled {
             let mut offered = Vec::new();
             for map in offered_maps().filter(|map| map.is_playable()) {
@@ -1360,6 +1356,27 @@ mod tests {
             }
             assert!(variants.iter().all(|id| found.contains(id) == MAPS.contains(id)));
         }
+    }
+
+    /// Rooms with bots hold every offered map whose files the match server named, where the environment names no map folder
+    /// (`srp_offline`) as well: such a room is the one way to a bots' match there.
+    #[test]
+    fn rooms_with_bots_hold_the_maps_the_match_server_has_the_files_of() {
+        let dir = std::env::temp_dir().join(format!("srp-bot-rooms-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = ["grid", "sight", "tactics"].map(|name| format!("{name}-0.bin"));
+        for name in &names {
+            std::fs::write(dir.join(name), b"").unwrap();
+        }
+        let project = bot_project(maps::map_mode(DEFAULT_MAP).unwrap());
+        let built = BuiltMaps { dir: Some(dir.clone()), files: vec![(project.to_owned(), Ok(names))] };
+        let config = Config::default();
+        assert!(config.bot_maps.is_empty(), "as without SRP_MAPDATA_DIR");
+        let ready = config.with_built(built).bot_maps_ready(EVERYWHERE);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let expected: Vec<MapId> = offered_maps().filter(|map| bot_project(map) == project).map(|map| map.id).collect();
+        assert!(expected.contains(&DEFAULT_MAP));
+        assert_eq!(ready, expected);
     }
 
     /// Only listed timed batteries layouts can be played with bots, even with files for all of them.
