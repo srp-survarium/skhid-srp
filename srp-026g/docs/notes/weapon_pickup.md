@@ -674,9 +674,8 @@ over `vostok/pickup.rs` (the native moves) and `vostok/gun_cook.rs` (the
 cooked gun).
 
 - **The record** (`weapon_pickup::Record`, 12 bytes) after the two kit
-  indices of each player state: `pickup.save` 0x2DAF70 writes it with the
-  native byte writer (0x1F3DE0), `pickup.load` 0x2DB4CF reads it (the
-  reader's begin/cursor/size); a record that does not decode (bad bytes, a
+  indices of each player state (`player_state.rs`, patch 520), written with the
+  native byte writer (0x1F3DE0); a record that does not decode (bad bytes, a
   short state) is logged and read as empty. Kept by place of the match
   (its world core): the death sets the place's drop (open with kit and
   slot when it held one of its own two guns; none when it
@@ -739,12 +738,12 @@ cooked gun).
   (the gun's saved +4, +0Ch, +258h, +5A0h, its stacks back in the cooked
   inventory and the own parked stacks back in their slots, +5ACh, +5B0h,
   +5B1h as cooked, the own gun in its slot and its registry entry); the
-  held object is left as it is. At base_player::remove(1) (`pickup.remove`
-  0x2DA790; flag 0, a snapshot's same-kit removal, is left alone) remove
+  held object is left as it is. At base_player::remove(1) (`player_life.rs`,
+  patch 519; flag 0, a snapshot's same-kit removal, is left alone) remove
   then deactivates the picked gun itself and unloads the own loadout into
   the profile; at the player's destruction (`player.destroy`) the
   destructor sees the own gun.
-- **A loaded record** (rollback, late join, resync): at `pickup.load`,
+- **A loaded record** (rollback, late join, resync): in `player_state.rs`,
   before the native readers, each weapon slot is made what the record says:
   a picked gun the record does not name is restored and its gun put back
   in its body's drop (a rollback undoing the pickup); a pick the record
@@ -980,8 +979,8 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   another place took within the history's reach and whose player state is read after (places are
   read in order), a copy's third pick, a stray copy, no idle copy. In each the tree animated a copy
   nobody holds (no user), and the hands' transform went past its holders.
-- **The bind** (`pickup.animation_restored`, 0x2DB7F3: after deserialize_state and the held
-  object's read 0x2DB654, before its activate 0x2DB80D), for a tree of this game's own, by what it
+- **The bind** (`weapon_pickup::on_animation_restored`, called by `player_state.rs` once the tree and the held
+  object are read, before that is activated), for a tree of this game's own, by what it
   has of the hands against the held object:
   - the held object is one of its holders (or nothing is held and it names nothing): untouched;
   - another object, or 0, in its holders of the hands' role: bound as resolve_links binds a world's,
@@ -1074,10 +1073,8 @@ the body seconds), a plain wait in the rare case it is not in. The kit-load
 spares of the spike are gone. `rust/patches/src/weapon_pickup.rs` (the
 policy, the cache, the log) over `vostok/gun_cook.rs` (the cook).
 
-- **The cook.** At the death (`carry.client_death` 0x1F28E0, on every client
-  at the same tick; artefact_carry's handler calls `weapon_pickup::died`
-  first; a client's players have only this death, 0x1F28E0 inlines the
-  base's 0x2D77C0), when the held active object (+128h) is a client weapon
+- **The cook.** At the death (`player_life.rs`, patch 519, on every client
+  at the same tick; `weapon_pickup::died` comes first), when the held active object (+128h) is a client weapon
   (vtable 0xA04174) whose inventory item (+10h) is in slot 7 or 10, a copy
   of the record's recipe for that slot (`Record::death_drop`: the gun
   picked into it, else its own), cooked from the recipe's place: one
@@ -1158,8 +1155,7 @@ policy, the cache, the log) over `vostok/gun_cook.rs` (the cook).
   run every callback, a late join's install among them (it then binds its
   slot before the world is installed, between simulation updates); the game
   itself dispatches in a network handler (process_static_match_info
-  0x27BEE7 loops on 0xE5AB0). The record's reader (`pickup.load`, inside
-  `base_player::deserialize`) then takes each named gun from what this
+  0x27BEE7 loops on 0xE5AB0). The record's reader (in `player_state.rs`) then takes each named gun from what this
   client has: the copy the picker let go, else a drop's of the recipe (one
   cooked here among them), else any copy of the recipe let go, and never
   waits for one. Only a load with no such site before it (a replay's key

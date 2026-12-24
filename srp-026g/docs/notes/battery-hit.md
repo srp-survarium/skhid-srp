@@ -426,8 +426,7 @@
 - **The kill feed's icon.** The kill event's weapon icon (its node's +2) is the bullet's data's
   +50h (the gun's melee data: 48), else the damage source's +224h (generate_killed_event
   0x2DA35A..0x2DA382); the hud's handler (0x23B5F0) alone reads it, as on_player_killed's
-  `object_icon`. A lohook at `kill_feed.weapon_icon` (0x2DA3CB, just before the event's killer
-  and icon are written, EDX the icon, EBP the bullet; next to patch 67's 0x2DA3D1) makes it 200 for
+  `object_icon`. The kill's event (`Kill::icon` in `vostok/player_events.rs`, patch 521) has 200 for
   a strike's kill: a bullet whose data is its gun's melee data (the function's own melee test,
   0x2DA2BC..0x2DA2D4) and whose gun's player holds a battery at the kill. Not a copy of the melee
   data with its own icon: the game tells melee by the data's address (the bullet's constructor

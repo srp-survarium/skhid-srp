@@ -278,7 +278,7 @@ pub enum Mode<'a> {
     /// weapon_core::deserialize reads the hands' block only for a gun with a
     /// user (0x2E35B1).
     Load,
-    /// Arms Race's spawn (`arms_race.spawn_gun`: base_player::initialize after
+    /// Arms Race's spawn (player_life.rs: a player's birth after
     /// setup_from_profile, before it takes slot 7's gun in hand, 0x2DADC6): no
     /// weapon call of ours, nothing in hands yet. The gun gets a spawned kit
     /// gun's state (a fresh life's fields, unworn, its magazine loaded by its

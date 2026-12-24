@@ -383,10 +383,10 @@ info, decoded with the server's own parser):
   function `Rule::step` from (state, event) to (state, action), total over its one event): each
   place's rung and the outcome, 21 bytes and `m_size` in the rules blob between the respawn rule
   (and Free for all's spawn history) and the kd stats.
-- **The kill:** at `player.killed_event` (0x2DA3DF, the site Ragdoll's and Scavenger's hooks use:
+- **The kill:** where a match is told of a death (`player_events.rs`, patch 521, after Ragdoll and Scavenger:
   simulation, once a death, in every game; a rollback re-runs it, a world load sends none). The
-  hook turns the death into an `Event::Kill`: the killer (the frame's +48h), the victim (ESI's
-  place), the weapon: the bullet (the fifth argument, kept in EBP at the hook) of a gun whose dict id is ladder gun `n`,
+  hook turns the death into an `Event::Kill`: the killer, the victim, the
+  weapon: the bullet of a gun whose dict id is ladder gun `n`,
   shot or stock, is `Weapon::Ladder(n)`; the melee bullet of a killer holding his battery
   (`battery_hit::struck_by_battery`) is `BatteryStrike`; anything else `Other`. On the battery rung a
   player never holds anything but the battery, so the strike's test is exact there.
@@ -433,7 +433,7 @@ section) and the place's pickup record (the player state's head, read before the
   rule: "as many clips as the kit's ammo bags take"). Nothing starts while a switch is under way or
   while the hands hold anything else (a medkit in use): the next ticks, the same in every game.
   The kill is the victim's tick; the switch starts at the killer's tick, this one or the next.
-- **The respawn** (`ladder_spawn`, new site `arms_race.spawn_gun` 0x2DADC0: base_player::initialize
+- **The respawn** (`ladder_spawn`, called by `player_life.rs`, patch 519: a player's birth
   after setup_from_profile, before it takes slot 7's gun in hand): the removal before the spawn
   let the last pick go (patch 85's `on_remove`: the own gun back, the copy idle, the record
   empty); on a ladder gun's rung the copy is installed in slot 7 while nothing is in hands
@@ -559,9 +559,8 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
 ### Patch 279 as built (2026-12-03)
 
 - **Built and checked:** the hand-off of class 482 (above); the rule's state in the world (slots 15
-  and 16, `Rule::fields` and `Rule::read_head` with `m_size`); the kill at `player.killed_event`
-  (order 3, after the ragdoll's and Scavenger's; the frame's bullet at +54h, PROVEN by the push at
-  0x2D9EFF and the load at 0x2DA179) stepping the rule in play only; patch 142's `Goal::Ladder`
+  and 16, `Rule::fields` and `Rule::read_head` with `m_size`); the kill (`player_events.rs`,
+  after the ragdoll's and Scavenger's) stepping the rule in play only; patch 142's `Goal::Ladder`
   (own sides, spawns and their history, voice; no kill target, the kd rule's kills frozen once a
   battery strike won); the hud call `root.arms_race_kills(k0..k19)` (Tab's
   score column), the welcome (`st_start_match_welcome_message_20`, through `mode_welcome`, the start line

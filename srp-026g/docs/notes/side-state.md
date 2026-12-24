@@ -87,7 +87,7 @@ classes:
 
 | class | meaning | count (about) | examples |
 |---|---|---|---|
-| a, derived | recomputed from the restored world after every load | 22 | the recoil table (rebuilt at each weapon constructor), observer_turn `STEPS`, Spring II reload nodes, Keeper's pool, `srp_modifiers` `TABLE` (relinked at `srp.load_emptied`), the presenter rebinding, the late join's random state and kit fields, the byte patches that recount scores |
+| a, derived | recomputed from the restored world after every load | 22 | the recoil table (rebuilt at each weapon constructor), observer_turn `STEPS`, Spring II reload nodes, Keeper's pool, `srp_modifiers` `TABLE` (relinked as a player is loaded), the presenter rebinding, the late join's random state and kit fields, the byte patches that recount scores |
 | b, in the world | saved and loaded by the patch, parsed by srp-validate | 24 | every mode rule (Arms Race, Catch the Battery, Artifact Hunt, Freeze Tag, FFA spawns, Research), weapon_pickup's record, the turn history, lamps, the carry snapshot (**not parsed**: #3 below), the Spring movement, artefact activations and wear, the release record, tank and smoke tails, second sights |
 | c, by match time | a ring by tick | 2 | exact_world `RING` (1.6 s, uploads only), weapon_pickup `Served` (2 picks, not ticks: too short, #1) |
 | d, latest value | right only for the present | 19 | weapon_pickup `LADDER_WAITED` and `PLAYER_MADE`, the recoil and second-sight tables when full, `second_sights` lives across matches, the ragdoll's `WorldKey`, the phase or message state of every mode's HUD, footsteps, hit-marker rings |
@@ -140,7 +140,7 @@ says the fix to make.
   re-insert what the death took out.
 
 **3. The carry snapshot is in the world but srp-validate does not parse it (class b, unparsed).**
-- It is 32 bytes in the player tail (`carry.save` / `carry.load`, carry_runtime.rs:127-142).
+- It is 32 bytes in the player tail (`player_state.rs`, carry_runtime.rs).
   srp-validate checks only its version byte (inventory.rs:1465-1472).
 - The game's `Carry::restore` refuses non-canonical bytes, and artefact_carry.rs:215 then reads
   "nothing carried", silently.
@@ -344,8 +344,8 @@ because it only grows. Patches that rebind ids give up that property without say
 - `vostok::desync::LoadKind`: it already tells R1, R2, R3 and the history loads apart by caller.
 - `sync.world_load` (0x2D2770's entry) and `keeper.world_loaded` (its end), a lohook chain that
   several patches share. Nothing makes a patch use them.
-- **The per-player record pattern.** Several patches save a player-tail record and restore it at
-  `carry.load`, keyed by {object, world, spawn, index}: artefact_carry `OWNERS`, observer_turn
+- **The per-player record pattern.** Several patches save a player-tail record and restore it in
+  `player_state.rs`, keyed by {object, world, spawn, index}: artefact_carry `OWNERS`, observer_turn
   `LIVES`, second_sights `SIGHTS`, the Spring movement. This is class b done well, but each one is
   written by hand.
 - exact_world's `RING`: a by-tick ring, the shape class c needs.

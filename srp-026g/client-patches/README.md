@@ -384,7 +384,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/drug_interrupt.rs`, `src/drug_interrupt.toml`, `src/vostok/drug.rs`, `check_drug_interrupt_026g.py` | Patch 84: a bullet that hits a player stops the healing drug he is using (`../docs/notes/drug-interrupt.md`): called by the hit once it took health (patch 491), the game's own `medkit::set_active(0)`; its check deals hits in the patched exe and the game's set_active(0) in the original (needs Unicorn) |
 | `rust/patches/src/breath_hit.rs`, `src/breath_hit.toml`, `src/vostok/breath.rs`, `check_breath_hit_026g.py` | Patch 177: a hit that takes health breaks the victim's breath hold (`../docs/notes/breath-hit.md`): called by the hit after patch 84 (patch 491), it spends the held gun's breath reserve while the gun is holding; the game's own machine goes to short breathing at the gun's next tick. Its check deals hits and runs that machine in the patched exe (needs Unicorn) |
 | `rust/patches/src/grenade_icons.rs`, `src/grenade_icons.toml`, `src/vostok/grenade_icons.rs`, `check_grenade_icons_026g.py` | Patch 194: the markers over thrown grenades tell a smoke and a toxic smoke apart (`../docs/notes/grenade-icons.md`): a lohook at `grenade_icons.sensed` (player::st_draw once a teammate's grenade takes marker BL) reads the grenade's kind (frag; smoke, its stack's splash_max_damage 0; toxic smoke, its thrower's kit with Toxic Smoke 441) and, when the marker last showed another kind, calls set_hud_icon_type (0x23BEA0) with the player icons movie's MarkerType; a handler at `grenade_icons.markers_made` (0x2357D7, where initialize_match makes the six grenade markers; not its enemy list 0x235709, which the players' lists made again by a late join or a Tab list also pass with the markers as they were) forgets what the markers were told. Presentation only. Its check runs both hooks and the game's own set_hud_icon_type in the patched exe (needs Unicorn) |
-| `rust/patches/src/shot_protection.rs`, `src/shot_protection.toml`, `src/vostok/protection.rs`, `check_shot_protection_026g.py` | Patch 179: a shot ends the shooter's protection (`../docs/notes/shot-protection.md`): one lohook sharing `sites_026g.tsv` `weapon_stats.fired` with patch 165 (order 1), which makes the shooter's damage model's protection time -1, and one at the effect zone's stores (`effect_zone.protect`), which leaves an ended protection ended. Its check runs both hooks in the patched exe beside the original (needs Unicorn) |
+| `rust/patches/src/shot_protection.rs`, `src/shot_protection.toml`, `src/vostok/protection.rs`, `check_shot_protection_026g.py` | Patch 179: a shot ends the shooter's protection (`../docs/notes/shot-protection.md`): a shot (`player_events.rs`, patch 521, after patch 165's count) makes the shooter's damage model's protection time -1, and a hook at the effect zone's stores (`effect_zone.protect`), which leaves an ended protection ended. Its check runs both in the patched exe beside the original (needs Unicorn) |
 | `rust/patches/src/duplet.rs`, `src/duplet.toml`, `src/vostok/duplet.rs`, `check_duplet_026g.py` | Patch 417. Press **N** (Change firing mode) on a ready TOZ-34, TOZ-66 or MP-27M to [fire both barrels together](../docs/notes/weapon_fire.md#duplet). Two circles on the HUD indicate duplet mode. A pair has a layered report and two flashes. Both TOZ-66 hammers fall. Single fire is the default. One shell left still fires as a single. |
 | `rust/patches/src/range_bench.rs`, `src/range_bench.toml`, `src/vostok/range_bench.rs`, `range_bench_026g.asm`, `upgrade_preview_026g.asm` (`bench_find`), `check_range_bench_026g.py` | Patch 418: the shooting range's sandbox weapon on the lobby's workbench (`../docs/notes/client_patch.md` section 3.156). The lobby movie's `srp_range_preview(weapon, scope, muzzle, grip, second sight, side, parts mask, owned item)` shows a weapon the account need not own, with any attachments, the way the stash shows a weapon no kit holds: the game's own upgrade window for an item id no inventory holds, patch 48's find asking the entry `range_bench.find` for it, patch 32's scratch with the build in the chosen kit's hands; the markers' step of the start kept off that id. Checked whole before anything is written; the workshop's calls that change the account swallowed while it is open; `srp_range_preview_exit`, a real window and a match close it. The account's profile and inventory are only read. |
 | `rust/patches/src/shader_share.rs`, `src/shader_share.toml`, `src/vostok/shaders.rs` | Patch 419: a vertex or pixel shader about to be made from the DXBC a live shader of its family was made from is that shader. The game keeps one hardware shader (23.8 KB of the render arena, the device's shader, a `D3DReflect`) for each family name and masked configuration, one for each file of `shaders/sm_4_0`, and two thirds of the files hold the DXBC of another file of their family (`../docs/notes/renderer-026g.md` section 12, "What a session creates"; `../docs/notes/client_patch.md` section 3.157). Six lohooks, three a stage: `create_xs_hw_impl` before it allocates a shader (a kept one of the same stage, family and bytes is returned as a registered one is), after `create_hw_shader` (kept), and the destructor's start (no longer kept). The references are the game's own. The same picture; nothing a match computes. `SKHID_MEMORY_PROFILE=on` writes what it keeps and answered into each snapshot. Checked with the crate's tests of the table; no Unicorn check; not run in a game, what it saves not measured |
@@ -404,9 +404,9 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/screenshot.rs`, `src/screenshot.toml`, `src/screenshot/png.rs`, `src/vostok/back_buffer.rs` | Patch 152: two keys save a screenshot as a PNG, F11 the screen and F12 the frame without the interface (`../docs/notes/screenshots.md`): three named lohooks (the keyboard's poll, `render.flash_ui`, the Present), the back buffer read back through Direct3D, the patch's own PNG encoder; `cargo test` in `rust/` checks the encoder (a decoder of its own in the tests) and the request's steps; the two actions' names, keys and Controls rows are patch 62's table (`hide_ui_026g.asm`, `check_hide_ui_026g.py`) |
 | `hide_ui_026g.asm`, `check_hide_ui_026g.py` | Patch 62: one key (F9 since patch 152, F11 before; the game's `toggle_replay_ui`, named `hide_interface`) hides the whole interface and shows it again, in a match and in the lobby (the arena's blocks `hide_ui.code` and `hide_ui.state`); and the options' 41st controls row (`hide_ui.data`); its check runs the three entries from the game's sites with the game's own show_ui and get_binded_action, and the options' key list, a key set, the accept and the binder's bind and save, on made-up objects (needs Unicorn) |
 | `kill_feed_026g.asm`, `check_kill_feed_026g.py` | Patch 67: the kill feed's wall, ricochet and pain flags (the arena's block `kill_feed.code`): the kill event's byte +5 from the bullet's pierces and the victim's pools, passed to the hud movie as `penetration_icon`, `ricochet_icon` and `pain_icon`; its check runs the event, the hud's handler and the row from the game's sites on made-up victims, bullets and descriptions, with the game's own part lookup (needs Unicorn) |
-| `rust/patches/src/hit_marker_walls.rs`, `src/hit_marker_walls.toml`, `src/vostok/hit_marker.rs`, `check_hit_marker_walls_026g.py` | Patch 167: no white hit marker for a hit through a wall (`../docs/notes/hit-marker-walls.md`): two lohooks and a call where a bullet went through what it met (patch 495: a round through a surface whose material's armor is not 0 is noted by its id; glass, foliage, cloth and paper have 0), player::generate_hit_event's store of the shooter's collector (`damage_collector.hit`, 0x1F3D76: the shooter's mark, walled or clear) and draw_damage_collector once it took its copy (`damage_collector.draw`, 0x238272: no invoke while the collector shows a walled hit); the kill's marker is another call, left as it is; its check runs the three sites in both exes on made-up bullets, players and a hud (needs Unicorn) |
+| `rust/patches/src/hit_marker_walls.rs`, `src/hit_marker_walls.toml`, `src/vostok/hit_marker.rs`, `check_hit_marker_walls_026g.py` | Patch 167: no white hit marker for a hit through a wall (`../docs/notes/hit-marker-walls.md`): a lohook and calls where a bullet went through what it met (patch 495: a round through a surface whose material's armor is not 0 is noted by its id; glass, foliage, cloth and paper have 0), where a hit goes into its shooter's collector (`player_events.rs`, patch 521: the shooter's mark, walled or clear) and draw_damage_collector once it took its copy (`damage_collector.draw`, 0x238272: no invoke while the collector shows a walled hit); the kill's marker is another call, left as it is; its check runs the three sites in both exes on made-up bullets, players and a hud (needs Unicorn) |
 | `rust/patches/src/kill_cross.rs`, `src/kill_cross.toml`, `src/vostok/world_event.rs`, `check_hit_marker_walls_026g.py` | Patch 191: a kill first simulated in a re-simulation keeps its kill marker (`../docs/notes/kill-marker.md`): one lohook (`sites_026g.tsv` `kill_cross.walked`, in on_kill_cross_event 0x233770) lets only a kill (world event type 0) move the kill marker walk's last time (game_world+564h); its check walks event lists as a world load leaves them through the game's walker in the patched exe beside the original (needs Unicorn) |
-| `rust/patches/src/kill_feed_once.rs`, `src/kill_feed_once.toml`, `src/vostok/world_event.rs` (`note_life`, `line_death`), `check_kill_feed_once_026g.py` | Patch 281: one kill feed line a death (`../docs/notes/kill-feed-icons.md`, "One line a death"): three lohooks (`sites_026g.tsv` `kill_feed.weapon_icon`, the victim's life written into the kill event; `kill_feed.line`, on_player_killed's start, a death of a place and life already shown leaves through `quiet`; `hud.initialize_match`, a new match shows anew); the hud alone; checked with Unicorn (`tools/check kill-feed-once`) |
+| `rust/patches/src/kill_feed_once.rs`, `src/kill_feed_once.toml`, `src/vostok/world_event.rs` (`line_death`), `check_kill_feed_once_026g.py` | Patch 281: one kill feed line a death (`../docs/notes/kill-feed-icons.md`, "One line a death"): two lohooks (`sites_026g.tsv`) and the victim's life in the kill event (`player_events.rs`, patch 521) (`kill_feed.line`, on_player_killed's start, a death of a place and life already shown leaves through `quiet`; `hud.initialize_match`, a new match shows anew); the hud alone; checked with Unicorn (`tools/check kill-feed-once`) |
 | `check_pierce_distance_026g.py` | Patch 173: a bullet's armour penetration does not fall with distance (`PIERCE_DISTANCE`, update_bullet_position's store of the piercing, 0x32F174): update_bullet_position in a level's bounds for five weapon/round floors, damage bit for bit the original's, piercing kept where the original lowers it (needs Unicorn) |
 | `check_pierce_walls_026g.py` | Patch 175: every wall costs a bullet something (`PIERCE_WALLS`, try_pierce's k in place, 0x32D99E): try_pierce against static geometry for nine walls by fourteen piercings, the original's k = 1 - (1 - clamp((P - A) / A, 0, 1))^2 and the build's 1 - q^3 (2 - q), q = A / P, damage and piercing x k, the same bullets stopped (needs Unicorn) |
 | `rust/patches/src/vostok/player_tick.rs` (`stand`) | Patch 168: a part of a tick says a player's speed as a whole tick does (`../docs/notes/fall_damage.md`, "A part of a tick: its least walk and the speed read from it"): only a step that ends a tick writes m_linear_horizontal_speed, so a jump begun in a cut tick reads what an uncut one reads; whole ticks bit for bit; a simulation change (`../docs/notes/client_patch.md` section 3.93); part of patch 489 now, checked with it. Its other half, the least walk, is in patch 473 |
@@ -4012,9 +4012,9 @@ the evidence: `client_patch.md` 3.55.
 **The flags.** A death makes a kill event in every game's simulation:
 `base_player::generate_killed_event` (0x2DA170, the victim in esi, the killing bullet or 0 in
 ebp) writes the victim, the killer, the weapon's icon and the cause icon (+4: 1 headshot, 3 no
-killer) into an event node whose first 12 bytes its allocation zeroes. The patch
-(`kill_feed_event`, called at 0x2DA3D1 in place of `mov [eax+4],bl / mov edx,[esi+120h]`)
-writes the cause icon and, in the node's +5, the flags. For a bullet, someone else the
+killer) into an event node whose first 12 bytes its allocation zeroes. That is Rust now
+(`player_events.rs`, patch 521), which also writes, in the node's +5, the flags
+(`game_core::kills::Marks`). For a bullet, someone else the
 killer (the cause icon not 3) and no melee hit, retail 0.69d0's rules for its `ricochet_icon` and
 `penetration_icon` (its exe: the hit carries the bullet's segments and reflections,
 generate_killed_event sets ricochet for any reflection, else penetration for segments, neither
@@ -4482,8 +4482,7 @@ statistics: per place, per weapon's dict id (at most 16 entries, the one of "no 
 them), the kills (and of them the headshots, those through cover and those by a ricochet), the
 deaths with it in the hands, the bullets fired, the hits, the pain taken off enemies, the kills'
 distances and the time it was held. Each count the statistics have too is made at their own call
-and under their own tests (`on_player_killed` 0x26DA00, `generate_hit_event` 0x2DA10C, `on_fire`
-0x2D7843), so a place's weapons add up to its record; the time held is a tick of 50 ms for what a
+and under their own tests (`match_statistics.rs`, `player_events.rs`), so a place's weapons add up to its record; the time held is a tick of 50 ms for what a
 live player holds, at `base_player::tick` (0x2DAAD3, with patches 92, 109 and 111). The table
 begins where the statistics' records are zeroed (their constructor 0x2F4BC1, the reset between
 matches 0x2F4C31), is saved after their tail (0x2F5BD0) and loaded with them (0x2F5C83): a
@@ -4569,8 +4568,7 @@ shove (`docs/notes/battery-hit.md`). The Rust `battery_hit` (`vostok::battery`):
   the melee damage 0x2E1CF0 / 0x2E1C80 at every step and hit): four filtered lohooks at those
   reads (0x2E43A3, 0x2E43B9, 0x2E1D00, 0x2E1C99, called only for a null read) give the gun's
   player (its inventory's holder) and that player's battery's posture. Nothing is written.
-- **The kill feed**: a lohook at `kill_feed.weapon_icon` (0x2DA3CB, generate_killed_event before
-  it writes the event's weapon icon) sends icon 200 for a kill by a melee bullet whose gun's player
+- **The kill feed**: the kill's event (`player_events.rs`, patch 521) has icon 200 for a kill by a melee bullet whose gun's player
   holds a battery; the hud movie shows it as `CombatLogBatteryIcon`.
 - **Put away**: the swing's +20h answers as the carry's (a dead carrier's battery may go).
 
@@ -4858,7 +4856,7 @@ in use. A pickup whose gun is not in yet waits on dispatch_callbacks
 (0xE5AB0), at most 2 s.
 
 **The record** (`weapon_pickup::Record`, 48 bytes, version 4) after each
-player state's two kit indices (`pickup.save` 0x2DAF70, `pickup.load`
+player state's two kit indices (`player_state.rs`, patch 520; it was `pickup.save` 0x2DAF70, `pickup.load`
 0x2DB4CF): its drop (open with kit and slot, or taken), the gun picked into
 each weapon slot (tick and recipe), the pickup waiting for its switch (slot,
 pick, the donor's magazine) and, for the server, what each pick parks of
@@ -7344,8 +7342,8 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   trap does by itself).
 - Trophy Trap (423): srp sends a skilled player's trap pocket one unit more; refills never fill
   it (`technical.resupply`, 0x2FFD1B); a disarmed enemy trap does, as its disarming ends (patch 499).
-- Blast Drill (404) in the hit on a part (patch 491), Scavenger (443) at `player.killed_event` (order 2,
-  its frame: time, killer, source).
+- Blast Drill (404) in the hit on a part (patch 491), Scavenger (443) where a match is told of a death
+  (`player_events.rs`, patch 521).
 - Bear Trap (444) where a hit wounds a part (patch 491): a leg's pool
   hit by a trap set of a skilled holder is stored as 0.
 - Toxic Smoke's and Bear Trap's 1.5-unit grenades and traps are srp's (`KitLayout::share`) and the lobby's
@@ -7588,8 +7586,7 @@ holds changes. Not run in a game.
 
 A gun fired ends its shooter's protection at once, in every mode (the owner, 2026-11-22: "when you
 start shooting your invulnerability should be removed"; `../docs/notes/shot-protection.md`). The Rust
-`shot_protection` hook shares patch 165's site in `base_player::on_fire` (`weapon_stats.fired`,
-0x2D7843, after patch 165) and writes -1, no protection, into the shooter's damage model's
+`shot_protection` is told of a shot by `player_events.rs` (patch 521, after patch 165) and writes -1, no protection, into the shooter's damage model's
 `m_invulnerability_time_in_ms`. A second hook at the effect zone's stores (`effect_zone.protect`,
 0x31AD0F) leaves through `skip` when that time is -1, so a base's zone moves on a protection that
 runs or has run out and never starts an ended one: a player who fired has none until the next spawn.
@@ -7644,7 +7641,7 @@ a tick's last part is so made again by every frame until the tick is stepped who
 at its frame's time, and the kill feed's walk (0x1FB660), which skips only the events at or before
 the last line's time, showed each once it was 500 ms old. With more players a late input's rollback
 drops the copies before then. The kill event now carries its victim's life (+8, the player's
-+328h; `kill_feed.weapon_icon`), and on_player_killed's start (`kill_feed.line`, 0x237C70) leaves
++328h; `player_events.rs`), and on_player_killed's start (`kill_feed.line`, 0x237C70) leaves
 through its `ret 14h` for a death of a place and life the feed already showed this match (patch
 281's state, emptied at `hud.initialize_match`). The hud's alone: nothing a match computes or a
 world holds changes. Checked with `check_kill_feed_once_026g.py` (Unicorn; `tools/check
@@ -8229,8 +8226,8 @@ replaces both functions whole; each writes exactly the bytes the game's writes:
 The same records, the same buffer byte for byte (what the game does not write keeps what was there),
 the same heads, cursor and counts, the same resources destroyed in the same order: nothing a match
 computes changes, so no row in `simulation_changes.tsv`. The world's bytes are not involved.
-Patch 161 (`attachments.hands`, after the call at 0x244649), the pickup's `animation_restored`
-(0x2DB7F3) and the footstep and reload patches' subscriptions see the same records and buffer as
+Patch 161 (`attachments.hands`, after the call at 0x244649), the pickup's `on_animation_restored`
+(`player_state.rs`) and the footstep and reload patches' subscriptions see the same records and buffer as
 before; patch 226's check, which runs set_weapon_locators with a model class of its own (so the
 game's function), passes on the build with patch 408.
 
@@ -8736,7 +8733,7 @@ them: a row per armour piece or booster that carries one, its values read from i
 constructor's entry (`srp.armour_made` 0x33EAA0, `srp.booster_made` 0x33F690), dropped at its destructor's
 (`srp.armour_unmade` 0x33EFE0, `srp.booster_unmade` 0x33F850), counted for the kit the game links its nodes
 into (a piece where its modifiers are linked, patch 492; `srp.booster_linked` 0x33F9A4) until the game empties
-that kit's lists (`srp.spawn_emptied` 0x2DACD7, `srp.load_emptied` 0x2DB753, `srp.reset_emptied` 0x2DBEEE,
+that kit's lists (`player_life.rs` and `player_state.rs`, patches 519 and 520, at a birth, a reset and a load,
 `srp.kit_made` 0x2F7BE1, `srp.kit_copied` 0x284EF4: every writer of an empty list header). So a kit's value is
 what its items give where and when the native lists are, through spawns, deaths, kit changes and world
 loads, never stored in the world. Patches 228 (crouch), 109 (artefact wear) and 76 (knockback) read it, and

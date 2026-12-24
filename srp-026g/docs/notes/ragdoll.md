@@ -1044,12 +1044,11 @@ animation skeleton. `update_render_matrices` uses the command's count;
 its current, alternate and previous matrix buffers each hold 128 matrices.
 The scene command copies at most 80 matrices. The extended count is 70.
 
-Three additional Rust lohooks:
+Two additional Rust lohooks, and:
 
-- `player.killed_event` (0x2DA3DF), after `generate_killed_event` enqueues
-  the native death event: ESI is the victim and BL is its cause icon (1 is
-  a headshot). The enqueue preserves both. The hook records this result
-  against the victim's place and spawn time, outside patch 67's span.
+- where a match is told of a death (`player_events.rs`, patch 521), its
+  cause (a headshot or not) is recorded against the victim's place and
+  spawn time.
   Only a matching fatal headshot creates an independent headwear body;
   body hits, suicide/environmental kills and unknown deaths keep Head's
   pose. A recent head impact alone cannot enable detachment. Alive,

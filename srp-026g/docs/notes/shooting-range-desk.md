@@ -243,7 +243,7 @@ it has the rung:
   place's pending id, the record's pending pickup `Desk(k)`, the switch looked at now; the game's own
   switch holsters and `on_switch` installs, then `refill` fills its stack to the kit's bags in its
   round. A switch under way is let finish; the next tick starts the next.
-- **The respawn** (`desk_spawn`, at `arms_race.spawn_gun` beside `ladder_spawn`): the removal let the
+- **The respawn** (`desk_spawn`, in a birth's order in `player_life.rs` after `ladder_spawn`): the removal let the
   pick go; the chosen build is installed in slot 7 before anything is in hands (`Mode::Spawn`), and
   the spawn takes it in hand. He respawns holding it.
 - **A world's load**: patch 85's `reconcile`, the copy the pick had, else an idle one of the same

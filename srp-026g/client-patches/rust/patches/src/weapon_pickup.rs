@@ -1029,7 +1029,7 @@ fn first_line<K: Copy + PartialEq>(said: &GameCell<[Option<K>; PLACES as usize]>
     true
 }
 
-/// The death of a player (composed from artefact_carry's `carry.client_death`,
+/// The death of a player (told by player_life.rs,
 /// the player still intact): its drop is the gun it held of its two weapon
 /// slots, its own or one it picked (the owner, 2026-11-02), none when it held
 /// anything else. The drop's gun is a copy of the record's recipe for it

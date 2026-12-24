@@ -95,9 +95,9 @@ one user is the record's constructor):
 
 | Site | Where | When |
 |---|---|---|
-| `srp.spawn_emptied` 0x2DACD7 | base_player::initialize | a spawn, a respawn, a kit change (then setup_from_profile links the kit's items) |
-| `srp.load_emptied` 0x2DB753 | base_player::deserialize | a world load: a rollback and its re-simulation, a late join, a replay seek (then inventory::deserialize links them) |
-| `srp.reset_emptied` 0x2DBEEE | base_player::reset_kit | the kit reset (then inventory::reset_items; nothing linked) |
+| `player_life.rs` (patch 519) | base_player::initialize | a spawn, a respawn, a kit change (then setup_from_profile links the kit's items) |
+| `player_state.rs` (patch 520) | base_player::deserialize | a world load: a rollback and its re-simulation, a late join, a replay seek (then inventory::deserialize links them) |
+| `player_life.rs` (patch 519) | base_player::reset_kit | the kit reset (then inventory::reset_items; nothing linked) |
 | `srp.kit_made` 0x2F7BE1 | profile_kit_record's constructor 0x2F7BB0 | a profile is made (player_profile 0x2F7C50's three kits; a new profile at a freed one's address starts empty) |
 | `srp.kit_copied` 0x284EF4 | player_profile::copy_kit 0x284EA0 | the lobby's profile copies (operator= 0x284D10, from 0x284B10 only) |
 

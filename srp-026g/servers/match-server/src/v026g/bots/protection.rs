@@ -82,8 +82,8 @@ pub(super) fn fully_until(exact: bool, world_end: Option<u32>, spawned: Option<u
 
 /// [patch 179] What one bot knows of its enemies' gun shots, and the lives whose protection a known shot ended.
 ///
-/// Exe patch 179 (`client-patches/rust/patches/src/shot_protection.rs:16` `on_fired`, PROVEN in its code, Unicorn-checked,
-/// `docs/notes/shot-protection.md`): a gun's shot (`weapon_stats.fired` 0x2D7843 in `base_player::on_fire` 0x2D7800, which
+/// Exe patch 179 (`client-patches/rust/patches/src/shot_protection.rs` `on_fired`, PROVEN in its code, Unicorn-checked,
+/// `docs/notes/shot-protection.md`): a gun's shot (`player_events::fired`, `base_player::on_fire` 0x2D7800, which
 /// `weapon_core::instant_fire` 0x2E23A0 calls for every shot at 0x2E258D) sets the shooter's end to -1: his protection
 /// ends at once and whole, with no fade, until his next spawn; a base's zone never starts an ended one
 /// (`shot_protection.rs:24` `on_zone_protect`, the skip at `effect_zone.protect` 0x31AD0F). A melee strike

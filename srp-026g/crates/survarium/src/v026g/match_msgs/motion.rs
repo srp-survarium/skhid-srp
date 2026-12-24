@@ -20,7 +20,7 @@
 //! ```
 //!
 //! PROVEN in the exe; read back on the worlds of real matches. Client
-//! patch 78 (`artefact_carry`, carry.save 0x2DB47E) appends the carry's
+//! patch 78 (`artefact_carry`) appends the carry's
 //! snapshot (`artefact_carry::carry::Carry::snapshot`) after the native
 //! end; a state without a valid one is not read. The inventory before it
 //! is not walked, so the tail is read from the end (the recent hits'

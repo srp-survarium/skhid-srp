@@ -125,8 +125,8 @@ is `snapshot_rules.md` 3.5.
 | wall_kills | the same call: the killing bullet (arg 17) changed course more often than it bounced | the same | at most kills |
 | ricochet_kills | the same call: the bullet bounced | the same | at most kills |
 | deaths | the same call, every one | what the victim holds | event 2, modulo 256 |
-| shots | on_fire 0x2D7843, the count | what the shooter holds | event 22, modulo 65536 |
-| hits | generate_hit_event 0x2DA10C, under on_player_damaged's tests | the bullet's weapon | event 23, modulo 65536 |
+| shots | `player_events::fired` (on_fire 0x2D7800), the count | what the shooter holds | event 22, modulo 65536 |
+| hits | `player_events::hit` (generate_hit_event 0x2D9F40), under on_player_damaged's tests | the bullet's weapon | event 23, modulo 65536 |
 | damage | the same site: the pain lost (the frame's +30h) of an enemy's hit | the bullet's weapon | nothing (below) |
 | kill_distance, longest_kill | on_player_killed: its two position arguments | the damage source's | nothing |
 | held_ms | base_player::tick 0x2DAAD3: 50 ms a tick, the player alive | what the player holds | nothing |
@@ -184,8 +184,8 @@ is `snapshot_rules.md` 3.5.
 | site | VA | span | what the proposal said, re-read |
 |---|---|---|---|
 | `statistics.killed` (patch 505) | 0x26DA00 | whole | Held; the weapons are counted first, then the statistics. The frame also carries the victim's kit (+30h), the killer's (+20h), the headshot (+38h), the melee byte (+3Ch), the two positions (+18h, +28h) and the bullet (+44h). The victim's player is the handler's core's place's (handler +3238h, as 0x2DA183). |
-| `weapon_stats.hit` | 0x2DA10C | 6 | Held (ESI, EBX, EBP, +24h, +34h, +38h on every path to it). More: EDI is the attacker's player or 0, and the kit the statistics count the hit under is that player's, 0 with none (0x2DA127); +30h is the pain. |
-| `weapon_stats.fired` | 0x2D7843 | 9 | Held. The weapon is taken as what the shooter holds (above), not as `[esi+18h]`'s +26Ch read blind: the same value for a weapon. |
+| `player_events.hit` (patch 521) | 0x1F3C70 | whole | Held; the kit the statistics count the hit under is the attacker's player's, 0 with none (0x2DA127). |
+| `player_events.fired` (patch 521) | 0x2D7800 | whole | Held. The weapon is taken as what the shooter holds (above), not as `[esi+18h]`'s +26Ch read blind: the same value for a weapon. |
 | `statistics.save` (patch 505) | 0x26DB40 | whole | Held: after the tail. One append (`buffer_writer::w` 0x7AC10) writes the block, not a byte writer's call a byte. |
 | `statistics.load` (patch 505) | 0x26DB60 | whole | Held: after the tail, before the points are counted anew. The reader is the statistics section alone (0x2D2AEE..0x2D2B09), so what follows the tail is the block. |
 | `statistics.clear` (patch 505) | 0x26D880 | whole | Held; the reset also zeroes the options (+31C8h) until the next start_match, and runs only when the client's option 0xAA2FF0 says so (0x27B4C9, 0x218CE8). |

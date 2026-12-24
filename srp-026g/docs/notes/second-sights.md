@@ -112,8 +112,8 @@ game.
 | (none) | 0x2E2DB0 | putting a gun away, Rust since patch 484 (`vostok::gun_life`), calls `second_sights::put_away` first: the undo |
 | `sights.made` | 0x2DF0D0 | weapon_core::weapon_core's entry: its config's root (the cook's, the one patch 161 reads) has `data/srp_second_sight` nonzero and `srp_second_side` 0 or 1: two sights |
 | `sights.destroyed` | 0x2DF570 | ~weapon_core: forgotten (and a weapon made anew at an address is nothing of the one before) |
-| `carry.save` (order 1, after patch 78's) | 0x2DB47E | the record after the carry snapshot |
-| `carry.load` (order 1) | 0x2DBAB5 | the record after the carry snapshot, when the state has one |
+| `player_state.rs`'s save (after patch 78's) | 0x2DAF60 | the record after the carry snapshot |
+| `player_state.rs`'s load | 0x2DB490 | the record after the carry snapshot, when the state has one |
 
 - The gun's spread is Rust (patch 481, `vostok::spread`) and asks this patch about a held weapon:
   `lowered` (it spreads as at the hip while `min(s, 1 - s)` is over 0) and `effective_aim` (the

@@ -360,11 +360,11 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   (0.75/0.5) to a victim with the skill. Enemies' grenades and traps are left as they are; the
   blast's stamina damage and stopping power too. On a teammate's grenade it multiplies with
   Brothers in Arms.
-- Scavenger: at `player.killed_event` (order 2, after the ragdoll's) the kill's source (the frame's
-  +50h) is the killer's own grenade stack for a grenade kill. For a killer that is the stack's
+- Scavenger: where a match is told of a death (`player_events.rs`, after the ragdoll) the kill's source
+  is the killer's own grenade stack for a grenade kill. For a killer that is the stack's
   holder, not the victim and not its teammate, with the skill, the stack gets one unit back
   (m_amount + 1, the weight dirty) when the next object to pull, grenades[count], is free: never
-  armed and out of the world, or the very grenade exploding at the kill's time (+44h). Otherwise
+  armed and out of the world, or the very grenade exploding at the kill's time. Otherwise
   (another of its grenades still live) no unit: raising the count onto a live object would re-arm
   it. Spent objects are reused (arm clears spent), so no new world object is made.
 

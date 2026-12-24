@@ -138,7 +138,7 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
 
 - **The owner:** "whether we can add killfeed battery icon" (`battery-hit.md`).
 - Icon 200, past every weapon's: the exe sends it for a kill by a battery strike
-  (`kill_feed.weapon_icon`); `CombatLogItem` shows it as `CombatLogBatteryIcon` (not a
+  (`player_events.rs`); `CombatLogItem` shows it as `CombatLogBatteryIcon` (not a
   `CombatLogWeapon<n>`: no weapon has it, so the lobby's index leaves it out), drawn by
   `scripts/kill-feed-icons/make_battery_icon.py`, drawn as the weapon icons are (white, details cut
   out, a black shadow at 40 % one pixel right and two down): the battery's own mesh
@@ -185,7 +185,7 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
     them. A rollback deeper than the horizon that remakes a shown death at a later time is a second
     line too (rare).
 - **The fix:** the kill event carries its victim's life (its +8, the player's spawn time +328h,
-  zeroed by new_world_event and read by nothing of the game's; `kill_feed.weapon_icon`), and the
+  zeroed by new_world_event and read by nothing of the game's; `player_events.rs`), and the
   feed's line (on_player_killed's start, `kill_feed.line`) is left out for a place whose last line
   this match was of the same life. A new match starts empty (`hud.initialize_match`). Two lives of
   a place, suicides, deaths with no killer and team kills are each their own line; the feed's last
