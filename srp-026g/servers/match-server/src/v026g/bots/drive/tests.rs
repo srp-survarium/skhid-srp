@@ -1318,7 +1318,7 @@ fn same_floor_goal_micro_steps_via_step_to_instead_of_no_way() {
     let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
     let view = MatchView {
         mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
-        total_s: 600.0,
+        time: super::view::MatchTime::before_the_end(600.0, 600.0),
         world_time: 1_000,
         ..MatchView::for_test(1_000, vec![me.clone()])
     };
@@ -1358,7 +1358,7 @@ fn a_leg_of_a_drawn_way_draws_no_lane() {
         let me = PlaceView { feet: Vec3::new(10.0, 0.0, 10.0), ..on_the_slab(10.0, 0.0, 0.0) };
         let view = MatchView {
             mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Research),
-            total_s: 600.0,
+            time: super::view::MatchTime::before_the_end(600.0, 600.0),
             world_time: 1_000,
             ..MatchView::for_test(1_000, vec![me.clone()])
         };
@@ -1538,7 +1538,7 @@ fn a_goal_whose_floor_is_the_failed_jumps_landing_is_given_up() {
     let tick = |bot: &mut Bot, time: u32| {
         let view = MatchView {
             mode: super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries),
-            total_s: 600.0,
+            time: super::view::MatchTime::before_the_end(600.0, 600.0),
             world_time: time,
             ..MatchView::for_test(time, vec![me.clone()])
         };
