@@ -373,6 +373,16 @@ impl Watch {
         })
     }
 
+    /// It is on guard from now on: a man of it was posted so.
+    pub(crate) fn stands_guard(&mut self) {
+        self.group.stands_guard();
+    }
+
+    /// Whether nothing worries this man of it, nor his group: he takes over its guard at his next think.
+    pub(crate) fn leaves_calm(&self, man: &BotState) -> bool {
+        man.level() == Some(Alert::Calm) && self.group.guard() == Guard::Calm
+    }
+
     /// The last sign that a man of it has turned to since it was last asked.
     pub(crate) fn faced(&mut self) -> Option<Faced> {
         self.faced.take()
@@ -419,9 +429,6 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let calls = watch.called_since(had.calls, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
     let calls: Vec<Said> = calls.copied().collect();
     events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
-    if bot.features.alert.kind.starts_wary {
-        watch.group.stands_guard();
-    }
     events.push(Event::Group(watch.group.guard()));
     let round = bot.features.alert.keeps(bot.playing.duty.as_ref()).and_then(Duty::round);
     let with = fallen::Company { beside: &bot.playing.beside, follows: round.and_then(|round| round.behind).map(|behind| behind.first) };

@@ -346,6 +346,16 @@ fn a_group_with_a_man_posted_on_guard_is_wary_from_the_start() {
     assert_eq!([GUARD, MATE, FAR].map(|man| game.level(man)), [Alert::Wary; 3]);
 }
 
+/// His group is on guard before any man of it has thought.
+#[test]
+fn nobody_goes_calmly_in_a_group_with_a_man_posted_on_guard() {
+    for (starts_wary, go) in [(false, vec![(GUARD, true), (MATE, true), (FAR, true)]), (true, vec![])] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.bots.set_kind(FAR, Kind { starts_wary, ..Kind::ANY_MAN });
+        assert_eq!(game.bots.calm_to_tell(), go);
+    }
+}
+
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
 /// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see.)
 #[test]
