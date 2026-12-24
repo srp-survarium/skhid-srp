@@ -2,7 +2,8 @@
 //!
 //! - [`trig`]: the sine, the cosine and the arctangent as the executable's x87 rounds them, or `None` where that is not
 //!   sure; and [`trig::angle`], for code of our own that needs an answer every time;
-//! - [`Vec3`]: a point or a direction.
+//! - [`Vec3`]: a point or a direction;
+//! - [`GameTime`]: the match's clock.
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -11,7 +12,9 @@
 #[cfg(test)]
 extern crate std;
 
+mod time;
 pub mod trig;
 mod vec3;
 
+pub use time::GameTime;
 pub use vec3::Vec3;

@@ -557,11 +557,10 @@ late join need nothing, and a world gains no byte.
   index's list; index 4 is `movement_speed_modifier`, 2 `health_regeneration_speed_modifier` (the
   name table 0x928448), both multiplicative: B x max(0, 1 + S). The battery slows its carrier by
   linking a node (item+1B4h, index 4) into his kit's list (0x300C24..0x300C8B) and unlinking it; the
-  lists are pointers of the match profile, in no world. Patch 109 already adds derived terms in the
-  getter (`artefact.shared_modifier` 0x2D5AE6, `artefact.shared_modifiers` 0x2D5C18, filtered by
-  `SPRING_LISTS`). Its two handlers call a `pub fn` of this patch: for the container of the rule's
-  carrier's current kit, index 4 gets `movement_speed_modifier` (-0.2) and index 2
-  `health_regeneration_speed_modifier` (+0.05); `SPRING_LISTS` gains index 2.
+  lists are pointers of the match profile, in no world. The getter is Rust (patch 479,
+  `vostok::modifiers`) and asks a `pub fn` of this patch: for the container of the rule's carrier's
+  current kit, index 4 gets `movement_speed_modifier` (-0.2) and index 2
+  `health_regeneration_speed_modifier` (+0.05).
   - 0.26g has no `victory_item_speed_modifier` (0.46c2's parameter 105; none of the 68 names): the
     slow is the flat -0.2.
   - At each change of the carrier the patch sets that player's `m_need_to_select_animations`

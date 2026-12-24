@@ -16,6 +16,7 @@ use core::marker::PhantomData;
 use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
+use super::parse::Reader;
 use super::project::NativeVtable;
 use super::statistics::{Score, ScoreEvent};
 use super::world::{Player, WorldKey, floats, read};
@@ -376,6 +377,14 @@ impl<'t> RuleReader<'t> {
             Some(value)
         }
     }
+    /// What `parse` reads next of the reader's stream (none: the cursor stays).
+    pub fn parse<R>(&self, parse: impl FnOnce(&mut Reader<'_>) -> Option<R>) -> Option<R> {
+        self.take(|bytes| {
+            let mut rest = Reader::new(bytes);
+            let value = parse(&mut rest)?;
+            Some((value, bytes.len() - rest.remaining().len()))
+        })
+    }
 }
 
 /// The match's hud state slot 17 fills.
@@ -598,41 +607,9 @@ impl<'t> HuntWorld<'t> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModifiersKey(u32);
 
-/// apply_modifier's own float of a list (patch 109's sites): the container,
-/// the index, and XMM0 to add to.
-pub struct ModifierTerm<'c, 'm> {
-    ctx: &'c mut Context<'m>,
-    modifiers: ModifiersKey,
-    index: u32,
-}
-
-impl<'c, 'm> ModifierTerm<'c, 'm> {
-    /// At `artefact.shared_modifier` (EAX the container, ESI the index).
-    pub fn at_shared_modifier(ctx: &'c mut Context<'m>) -> Option<Self> {
-        use raw::site::artefact_shared_modifier as site;
-        // SAFETY: the getter's own registers.
-        let (modifiers, index) = unsafe { (site::modifiers(ctx)?, site::index(ctx)) };
-        Some(Self { modifiers: ModifiersKey(modifiers.address()), index, ctx })
-    }
-    /// At `artefact.shared_modifiers` (EBX the container, EAX the index).
-    pub fn at_shared_modifiers(ctx: &'c mut Context<'m>) -> Option<Self> {
-        use raw::site::artefact_shared_modifiers as site;
-        // SAFETY: the getter's own registers.
-        let (modifiers, index) = unsafe { (site::modifiers(ctx)?, site::index(ctx)) };
-        Some(Self { modifiers: ModifiersKey(modifiers.address()), index, ctx })
-    }
-    pub fn modifiers(&self) -> ModifiersKey {
-        self.modifiers
-    }
-    pub fn index(&self) -> u32 {
-        self.index
-    }
-    pub fn thread(&self) -> &Thread {
-        self.ctx.thread()
-    }
-    /// Adds `term` to the list's sum.
-    pub fn add(&mut self, term: f32) {
-        self.ctx.set_xmm_f32(0, self.ctx.xmm_f32(0) + term);
+impl ModifiersKey {
+    pub(super) fn of(modifiers: raw::PlayerParamsModifiersContainer) -> Self {
+        ModifiersKey(modifiers.address())
     }
 }
 

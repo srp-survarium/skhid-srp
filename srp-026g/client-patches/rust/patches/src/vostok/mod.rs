@@ -116,6 +116,8 @@ pub mod bodies;
 pub mod contents;
 pub mod making;
 pub mod walker;
+pub mod modifiers;
+pub mod stamina;
 pub mod physics_world;
 pub mod questions;
 pub mod shapes;

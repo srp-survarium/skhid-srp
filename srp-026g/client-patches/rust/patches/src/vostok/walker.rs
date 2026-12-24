@@ -231,11 +231,7 @@ pub fn load(ctx: &mut Context<'_>) {
         let c = at::controller(ctx).expect("walker: who is loaded");
         let kept = Kept::of(c);
         let mut body = kept.body();
-        let block = RuleReader::from_raw(ctx.thread(), at::reader(ctx)).take(|bytes| {
-            let mut rest = Reader::new(bytes);
-            let block = Block::read(&mut rest, body.feet())?;
-            Some((block, bytes.len() - rest.remaining().len()))
-        });
+        let block = RuleReader::from_raw(ctx.thread(), at::reader(ctx)).parse(|rest| Block::read(rest, body.feet()));
         let block = block.expect("walker: a world that ends in a walker");
         body.restore(&block.saved);
         kept.become_body(&body);

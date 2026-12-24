@@ -27,7 +27,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1f | Physics: what is in its world | **built**, not played: who joins, leaves and moves, and what each sensor's box meets (patch 476), in a world of our own. In a built exe 192,000 such steps leave the same lists, rays and bodies as the original |
 | 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | **built**, not played: 29 functions that make, change and end them (patch 477), the original's bits over 20,000 lives. Nothing gets to Bullet any more, so the build writes `int3` over it: 384 KB, 4.5 % of the game's code |
 | 1h | Physics: a walker between its steps: made, started anew, put somewhere, saved and loaded | **built**, not played (patch 478), the original's bits over random lives. With it the physics are Rust; what is left of the layer around them goes with the parts that use it |
-| 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
+| 2a | The match: a player's modifiers and stamina | **built**, not played (patches 479, 480), the original's bits over 20,000 lives |
+| 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
 | 5 | First person: weapon in hands, camera, sounds, particles | open |
@@ -338,6 +339,27 @@ In this order, because each uses the ones before:
 7. Rules, scores and statistics: what happens in a match is a typed event, what a rule can do is a
    typed action, and a game mode is a set of rules over both.
 8. The world itself: step, save, load, hash.
+
+**2a, a player's modifiers and stamina: how** (2026-12-24).
+
+- Everything else in a match asks these two: 68 kinds of number that skills, worn items, artefacts and drugs change, and the
+  bar that sprinting, jumping and hits empty. So they come before what asks them, and set the pattern for all of stage 2.
+- The pattern: the rule is a pure function or type in `crates/game-core`, which knows no address (`Modifier`, the trait
+  `Modifiers`, `Stamina`). A type in `vostok/` owns the game's memory of the thing, reads it into that type at the start of a
+  call and writes it back at its end. A patch module hands each of the game's calls over. The fields stay where the game has
+  them until nobody native reads them (rule 3).
+- The artefact skills, the hunt's artefact and two skills that make sprinting cheaper hung on five hooks inside the game's own
+  functions. They are plain calls now, in one sum and one price, and their hooks are gone.
+- The order of a sum is part of the rule: a kind's numbers are added in ascending order, because the last bit hangs on it and
+  two games may have linked the same items in another order. Among more than 16 numbers of one kind, two that are equal may
+  stand the other way round than in the original; the sum is the same.
+- What a modifier changes is asked many times a tick, and each asking from native code saves the registers first. For most
+  kinds the old hooks only cost a compare. No speed work now (rule 9); it goes with each asker that becomes Rust.
+- Proof: `calls_026g.py`, for every later part too. A check describes rows of calls into the exe with random things; the
+  original and the built one make them, and every answer and all that is left in memory is compared. Then the check itself is
+  checked: each sum, product and branch of the original's code is turned into another one, one at a time, and must be noticed.
+  `check_player_numbers_026g.py` notices all 131. The lives of 1g and 1h are checked by the same code, now their branches too
+  (213 of 221).
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of

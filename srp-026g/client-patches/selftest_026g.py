@@ -970,27 +970,7 @@ def test_rust_hooks(original, image, before):
                         or not replay or image.read(replay, len(h["original"])) != h["original"]):
                     bad.append(f"{h['site_name']}: {h['entry']} does not gate the save on {gate:#x}")
             save = prologue
-            if h.get("only") and (index := h["only"].index):
-                # `only` of an element's index: the flags and EAX (its scratch) pushed, the index found
-                # in EAX and tested against its bit set; any other replays the site with both popped;
-                # a set one swaps EAX back and the index into the flags' place, the flags under it:
-                # the dispatch slot and the flags where the save's `lea esp,[esp-4]` / `pushfd` puts
-                # them, so the save goes on from `pushad` and the shim reads the index in the slot.
-                only = linked.symbols[h["entry"] + "_only"]
-                at = 1 + len(index.instructions())          # the compare, after pushfd and the index's
-                pass_, found = listing[at + 4][0], listing[at + 7][0]
-                replay = branch_target(texts[at + 6])
-                if (texts[:4] != ["pushf", "push eax", f"mov eax,{index.element}", f"sub eax,{index.base}"]
-                        or texts[at] != "cmp eax,0x100" or not texts[at + 1].startswith(("jnc ", "jae "))
-                        or branch_target(texts[at + 1]) != pass_ or texts[at + 2] != f"bt [dword {only:#x}],eax"
-                        or not texts[at + 3].startswith(("jc ", "jb ")) or branch_target(texts[at + 3]) != found
-                        or texts[at + 4:at + 6] != ["pop eax", "popf"] or not texts[at + 6].startswith("jmp ")
-                        or not replay or image.read(replay, len(h["original"])) != h["original"]
-                        or texts[at + 7:at + 9] != ["xchg [esp+0x4],eax", "xchg [esp],eax"]):
-                    bad.append(f"{h['site_name']}: {h['entry']} does not test the index of {index.element} "
-                               f"against {h['entry']}_only first and keep it in the dispatch slot")
-                texts, save = texts[at + 9:], prologue[2:]
-            elif h.get("only"):
+            if h.get("only"):
                 # `only`: the register tested against its bit set, nothing saved, before the prologue
                 reg = h["only"].register
                 only = linked.symbols[h["entry"] + "_only"]

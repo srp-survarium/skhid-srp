@@ -382,6 +382,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
+name = "game-core"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -703,6 +710,9 @@ dependencies = [
 [[package]]
 name = "recoil"
 version = "0.1.0"
+dependencies = [
+ "engine-math",
+]
 
 [[package]]
 name = "research-rule"
@@ -935,6 +945,7 @@ dependencies = [
  "binary-config-parser",
  "catch-battery-rule",
  "encoding_rs",
+ "game-core",
  "log",
  "lzma-rust2",
  "quick-order",

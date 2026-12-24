@@ -23,26 +23,7 @@ pub const TOP_PER_UNIT: f32 = 63.735;
 /// The same of the side kick (0xA707C4).
 pub const SIDE_PER_UNIT: f32 = 21.48;
 
-/// Simulation milliseconds: the game's u32 clock (a weapon's last tick, a
-/// shot's time), wrapping. Its arithmetic is here alone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub struct GameTime(pub u32);
-
-impl GameTime {
-    pub const fn after(self, ms: u32) -> GameTime {
-        GameTime(self.0.wrapping_add(ms))
-    }
-
-    /// Milliseconds from `earlier` to this, negative when this is the
-    /// earlier one.
-    pub const fn since(self, earlier: GameTime) -> i32 {
-        self.0.wrapping_sub(earlier.0) as i32
-    }
-
-    fn later(self, other: GameTime) -> GameTime {
-        if self.since(other) >= 0 { self } else { other }
-    }
-}
+pub use engine_math::GameTime;
 
 /// The three kicks of a shot, each run the same way: across (right is
 /// positive), up, and the hip's camera shake.

@@ -206,7 +206,7 @@ the technique and loop-end handlers. The final pass changes the state back
 to Native. The probe-tiers check counts the linked entries' machine saves in a
 tiered scene and again in a native scene using the same state.
 
-**Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only: patch 109's modifier getters, where the machine save (`fxsave`/`fxrstor` until 2026-12-17) of every call was most of their cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
+**Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only, where the machine save of every call would be most of its cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
 
 **Installed on demand** (`install = "on_demand"` on a `code` hook or a lohook
 of its own site): the hook is generated and linked as any other, but the build
@@ -229,20 +229,6 @@ earlier Context writes and the first non-`Continue` ends the chain. A partial
 overlap, mismatched site/span/exits, absent order or duplicate order fails the
 build. Lamps and ragdolls share their frame/ray sites this way. `call`/`splice`
 chains remain unsupported.
-A site can instead hold a pointer to an element of an inline array.
-`only = { list = { in = "modifiers.lists", indices = "SPRING_LISTS" } }`
-uses the list's index even if a native call has overwritten the index register.
-Both registers come from the site's holds. The inline field and the element
-size come from `fields_026g.tsv`. The filter saves EAX and the flags, subtracts
-the base and field offset, then undoes the stride by multiplying by the
-modular inverse of its odd factor and rotating right by the remaining power
-of two. For a stride of 20 this is a multiply by 0xCCCCCCCD and a rotate
-by two. Only the original displacements for indices below 256 can land on
-their bits. Both paths restore the scratch register and flags. The index it
-found is the handler's second argument (`on_own_modifiers(ctx, index)`): the
-entry keeps it in its dispatch slot until the handler returns
-(`Frame::only_index`), so the handler never looks for it again.
-
 **Cross-patch**: a patch names another in `uses` and calls its `pub fn`s.
 State shared between hooks is a `vostok::GameCell<T>`, reachable only inside
 a hook (a `Thread` token), so patch code stays safe and single-threaded.

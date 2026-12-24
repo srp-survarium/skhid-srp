@@ -100,6 +100,13 @@ class MedicalGame(Game):
         kit=self.emu.mem_read(PLAYER+0x115,1)[0]
         self.word(KITS+0xf4+kit*0x704+slot*4,bits(encoded))
     def combo(self,encoded):self.ranks(encoded,45)
+    def sprint(self,price):
+        """What a second of sprinting takes of the player's stamina, `price` its config's: a tick of it (0x329790)."""
+        at,kit=PLAYER+0x6c0,self.emu.mem_read(PLAYER+0x115,1)[0]
+        self.emu.mem_write(at,struct.pack('<10f',100,price,0,0,0,0,0,1,0,0))
+        self.word(at+0x48,KITS+0xf4+kit*0x704);self.word(at+0x6c,bits(100));self.word(at+0x70,10000)
+        self.call(0x329790,(11000,1,1),eax=at)
+        return 100-self.float(at+0x6c)
     def carried(self,pain,active,slot=5):
         # A medicine in the player's own inventory slot (player+10Ch, its 23
         # slots at +10Ch..+168h), with the native medkit vtable and activity.
@@ -387,7 +394,7 @@ def check_combo(data,kit=0):
                     g.crouch(crouched)
                     g.emu.mem_write(PLAYER+0x330,struct.pack('<I',0x100 if not crouched else 0))  # the key alone is no crouch
                     r=lambda x:x if valid else 0
-                    sprint=g.step(0x329aad,6,xmm=10,edi=PLAYER+0x6c0)
+                    sprint=g.sprint(10)
                     close(sprint,10*(1-.2*r(numb)) if active else 10)
                     healed=g.step(0x33d948,6,xmm=.5,edi=pain,ebp=PLAYER)
                     close(healed,.5*(1+.1*r(cover)) if crouched else .5)

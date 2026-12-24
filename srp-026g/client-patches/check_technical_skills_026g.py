@@ -5,7 +5,7 @@ Each skill's hook runs at its site of the patched exe, on a constructed player (
 fixture's: its profile, kits and damage model) whose current kit carries the packed ranks in
 modifier 47, with and without the skill, the oxygen tank on, off or absent, on two kits:
 
-- Deep Breaths: player_stamina::sprint's cost after Numb Legs (0x329AAD): x0.8/0.7/0.6 with the
+- Deep Breaths: a second of sprinting's cost, after Numb Legs: x0.8/0.7/0.6 with the
   tank on, else as it was.
 - Steady Breath: breath_vibration_calculator::tick's stores (0x31D95B): both sway offsets
   x0.9/0.8 with the tank on; a shot's dispersion (0x2E1DBE, XMM1) the same.
@@ -98,7 +98,7 @@ def check_deep_breaths(data, kit):
     for ranks, tank, want in [(0, True, 1.0), (rank(431, 1), True, 0.8), (rank(431, 2), True, 0.7), (rank(431, 3), True, 0.6),
                               (rank(431, 3), False, 1.0), (rank(431, 3), None, 1.0), (0.5, True, 1.0)]:
         g, _ = fixture(data, kit, ranks, tank)
-        have = g.step(0x329AAD, 6, xmm=2.0, edi=PLAYER + 0x6C0)
+        have = g.sprint(2.0)
         close(have, 2.0 * want)
     print(f'Deep Breaths kit {kit}: the sprint\'s stamina cost x0.8/0.7/0.6 with the oxygen tank on (after Numb Legs); off, absent, no skill or a refused payload: as it was: PASS')
 

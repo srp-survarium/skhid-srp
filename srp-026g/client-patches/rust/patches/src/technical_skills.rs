@@ -47,12 +47,6 @@ pub fn on_dispersion(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_sprint_cost(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::sprint_cost(ctx);
-    Flow::Continue
-}
-
-
 /// Oxygen Rush (442): the tank spent its air for this tick.
 pub fn on_tank_spent(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::tank_spent(ctx);
