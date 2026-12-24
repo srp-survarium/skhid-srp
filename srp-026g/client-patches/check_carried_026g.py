@@ -211,13 +211,14 @@ class Carried:
 
 
 class Medicine(Carried):
-    """A medkit as the game's constructor leaves it."""
+    """A medkit as the game's constructor leaves it, or used."""
     WHAT, TABLE, SIZE, NODE, RECORDS = "medicine", 0xA1C79C, (0, 0x2D0), 0x268, 0x294
     COME, PRESS, TICK, PROTECT, SAVE, LOAD = 0x33D360, 0x33D700, 0x33D790, 0x33DB30, 0x33DBD0, 0x33DCA0
 
     def __init__(self, rng, player, kind, held=True):
         self.program = player.program
-        self.kind, self.healed = kind, self.first(bytes(4 * len(kind.influences)))
+        self.kind = kind
+        self.healed = self.first(b"".join(struct.pack("<f", rng.choice((0.0, rng.uniform(0, 1)))) for _ in kind.influences))
         count = struct.pack("<H", rng.choice((0, 1, 2, 5, 5))) if kind.stack else struct.pack("<f", rng.choice((1.0, 0.0)))
         self.given = {
             0x260: count,
@@ -347,7 +348,7 @@ def of_a_tank(rng, skills=None):
     tanks = [Tank(rng, player) for _ in range(rng.choice((1, 2, 2)))]
     for tank in tanks:
         tank.press(0)
-    use(rng, 0, tanks, 12 // len(tanks) - rng.choice((0, 2, 4)), rng.choice((0.0, 0.0, 0.1)))
+    use(rng, 0, tanks, 10 // len(tanks) - rng.choice((0, 1, 3)), rng.choice((0.0, 0.0, 0.1)))
     for tank in tanks:
         tank.dump()
     player.dump()
