@@ -199,7 +199,7 @@ pub(crate) use bench::bench_tuning;
 pub(crate) use standin_hunter::{HumanPlay, Hunt, camper_tuning, hunter_tuning};
 pub(crate) use team_kit::scope as team_kit_scope;
 pub(crate) use standin_watch::{AT_REST_MPS, Watch, lane_look, lane_look_among};
-use standin_holder::Holder;
+use standin_holder::{Holder, Keeps};
 mod view_error;
 pub(crate) use view_error::{FixOf, ViewError};
 use seats::*;

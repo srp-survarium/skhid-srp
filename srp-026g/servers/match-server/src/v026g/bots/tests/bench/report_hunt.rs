@@ -41,8 +41,9 @@ pub(super) fn hunt_story(m: &mut MatchBench, _: &mut Report) {
         "tier": bench_tier(),
         "played_s": played_s,
         "teams": seats.iter().map(|seat| seat.side.byte()).collect::<Vec<_>>(),
-        // The place of the stand-in person.
+        // The places of the stand-in people: the one the bots' dial reads, and the one who holds the artefact.
         "human": bots.bench_human,
+        "holder": bots.bench_camper.as_ref().and_then(BenchCamper::keeper),
         "points": points,
         "ground_m": GROUND_M,
         // Where each base's box stands, as the bots keep off it.

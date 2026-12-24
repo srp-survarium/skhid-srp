@@ -103,6 +103,8 @@ pub(crate) struct CamperOptions {
     pub(crate) head_share: Option<f32>,
     /// `SRP_BENCH_CAMPER_SPOT_AT=x,y,z`: his spot, whatever the rule says: a replay of a hold that was recorded.
     pub(crate) fixed: Option<Vec3>,
+    /// In a mode with an artefact: what he does with it ([`Keeps`]).
+    pub(crate) keeps: Keeps,
 }
 
 /// A spot of the settings: its three coordinates, metres.
@@ -152,6 +154,7 @@ impl CamperOptions {
         scoped: false,
         head_share: None,
         fixed: None,
+        keeps: Keeps::InACorner,
     };
 
     /// The environment's ([`bench_settings`]); a value it does not know refuses the run.
@@ -207,6 +210,7 @@ impl CamperOptions {
                 },
             },
             fixed: get("SRP_BENCH_CAMPER_SPOT_AT").as_deref().map(fixed_spot).transpose()?,
+            keeps: Keeps::parse(get("SRP_BENCH_CAMPER_KEEPS").as_deref())?,
         })
     }
 }
@@ -474,7 +478,7 @@ pub(crate) fn the_options_off_are_the_old_spot_and_the_hidden_rule_finds_one() {
     let mut tactics = super::tactics::Tactics::new(super::tactics::tests::field(), 1.0);
     tactics.set_routes(camper_routes());
     assert_eq!(camper_spot_by(&tactics, 0, SpotRule::Most, false), camper_spot(&tactics, 0));
-    assert_eq!(CamperOptions::OFF, CamperOptions { rule: SpotRule::Most, crouch: false, long_gun: false, moving: None, at: CamperAt::Free, watch: Watch::Around, side: CamperSide::Given, start: CamperStart::Spawn, returns: ReturnRule::Always, hold_fire: false, scoped: false, head_share: None, fixed: None });
+    assert_eq!(CamperOptions::OFF, CamperOptions { rule: SpotRule::Most, crouch: false, long_gun: false, moving: None, at: CamperAt::Free, watch: Watch::Around, side: CamperSide::Given, start: CamperStart::Spawn, returns: ReturnRule::Always, hold_fire: false, scoped: false, head_share: None, fixed: None, keeps: Keeps::InACorner });
     for crouched in [false, true] {
         let hidden = camper_spot_by(&tactics, 0, SpotRule::Hidden, crouched).expect("a spot");
         assert!(hidden.1 > 0);

@@ -3,6 +3,7 @@ or compiled binaries required). What is tested is the cells run-ab.sh makes, and
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
@@ -149,6 +150,14 @@ class RunAb(unittest.TestCase):
         rc, text, out = self.run_ab(**run, SEED_OFFSET_B="10", SRP_BENCH_HUNT_START="2,2,870", SRP_BENCH_HUMAN="3")
         cell = self.cells(out)["B-hunt-m3-s201"]
         self.assertEqual((cell["HUNT_START"], cell["HUMAN"], cell["HUMAN_DIAL"], cell["SEED"]), ("2,2,870", "3", "on", "211"), text)
+        # The one who keeps the artefact, on a side that leads.
+        rc, text, out = self.run_ab(**run, HOLDER="0", SRP_BENCH_CAMPER_KEEPS="moving")
+        cell = self.cells(out)["B-hunt-m6-s201"]
+        his = {"CAMPER": "0", "HUMAN": "0", "HUMAN_DIAL": "on", "CAMPER_KEEPS": "moving", "CAMPER_AIM": "hunter", "HUNT_START": "3,2,600"}
+        self.assertEqual(cell | his, cell, text)
+        self.assertEqual((cell["ONE_SIDE"], json.loads(cell["TUNING"])["plays"]["grab"]["numbers"]["on"]), ("on", 0), "his mates leave it to him")
+        self.assertNotIn("SIDE1_TUNING", cell)
+        self.assertEqual(cell["SCORE_SKILL"], "on", "it is no head-to-head")
         # A head-to-head is read for the rounds of the side with the change.
         sides = {"SRP_BENCH_ONE_SIDE": "on", "SRP_BENCH_TUNING_A": "{}", "SRP_BENCH_SIDE1_TUNING_B": "{}", "H2H_TESTED": "A=0,B=1"}
         rc, text, out = self.run_ab(**run, **sides)
@@ -243,6 +252,8 @@ class RunAb(unittest.TestCase):
             (both | {"MODES": "tdm", "CHANGE": "pace"}, "are for lone modes"),
             (both | {"MODES": "tdm", "SEED_OFFSET_B": "1"}, "is of one program"),
             (both | {"MODES": "tdm", "SRP_BENCH_HUNT_START": "2,2,870"}, "MODES=hunt"),
+            (both | {"CELLS": "cells-hunt.env", "HOLDER": "8"}, "for team 0, which leads"),
+            (both | {"CELLS": "cells-hunt.env", "HOLDER": "0", "SRP_BENCH_HUNT_START": "2,2,600"}, "for team 0, which leads"),
             (both | {"MODES": "ffa", "CHANGE": "aa"}, "needs SEED_OFFSET_B"),
             (both | {"MODES": "ffa", "SRP_BENCH_ONE_SIDE": "on"}, "are of two teams"),
             (both | {"MODES": "ffa", "LENGTHS": "long"}, "is no length"),

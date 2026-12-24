@@ -91,6 +91,8 @@ CELLS=cells-hunt.env SRP_BENCH_TIER=13-15 SIDES=8 SEEDS=201 BIN_A=... OUT_DIR=..
 CELLS=cells-hunt.env SRP_BENCH_HUNT_START=2,2,870 SEEDS="241 242 243" SEED_OFFSET_B=10 ... bash srp-026g/scripts/bot-bench/run-ab.sh
 # A person who carries the artefact home as people do, against one level of the bots.
 CELLS=cells-hunt.env SRP_BENCH_HUMAN=0 SRP_BENCH_HUMAN_PLAY=carrier SRP_BENCH_TIER=4-5 SEEDS=221 ... bash srp-026g/scripts/bot-bench/run-ab.sh
+# A person who keeps the artefact on the side that leads by a round, five minutes to go, his mates leaving it to him: in a corner, or on the move.
+CELLS=cells-hunt.env HOLDER=0 SRP_BENCH_CAMPER_KEEPS=moving SRP_BENCH_TIER=13-15 SEEDS=231 ... bash srp-026g/scripts/bot-bench/run-ab.sh
 # A play on one side alone, by the rounds that side wins; the arms change its side.
 CELLS=cells-hunt.env SRP_BENCH_ONE_SIDE=on SRP_BENCH_TUNING_A=... SRP_BENCH_SIDE1_TUNING_B=... H2H_TESTED=A=0,B=1 ... \
   bash srp-026g/scripts/bot-bench/run-ab.sh

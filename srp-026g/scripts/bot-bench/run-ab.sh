@@ -82,10 +82,10 @@
 #   CHANGE                what the ON arm changes, where a limit depends on it (ab-read.py --change): aa pace piling evade
 #   SEED_OFFSET_B         added to arm B's seeds (default: 0). An A/A run needs one: equal seeds decide the same. A team run that has
 #                         one is an A/A run too, of BIN_A alone
-#   HOLDER                Catch the Artifact with the stand-in who takes the artefact to a corner and stays there (cells-catch-holder.env):
-#                         his place, in both arms. He is a person to the plays; HOLDER_AS_BOT=B leaves that word out in arm B,
+#   HOLDER                Catch the Artifact or Artifact Hunt with the stand-in who takes the artefact to a corner and stays there
+#                         (cells-catch-holder.env): his place, in both arms. He is a person to the plays; HOLDER_AS_BOT=B leaves that word out in arm B,
 #                         so that CHANGE=mark shows whether anything reads it. SRP_BENCH_CAMPER_{AIM,CROUCH,GUN,HEAD,HOLD_FIRE,
-#                         SCOPED,SPOT,WATCH} are passed on
+#                         KEEPS,SCOPED,SPOT,WATCH} are passed on (KEEPS=moving: he walks about with it instead)
 #   HOLDER_SPOTS          `<map>=<x>,<y>,<z> ...`: his spot on a map (if he took it within 53 m), a replay of a recorded hold; several: one a seed,
 #                         in turn (cells-catch-spots.env). A map of the run without one stops it
 #   DEALT_TIER            the bots' tier in a race cell without SRP_BENCH_TIER (default: 9-10): the server deals no race
@@ -157,7 +157,7 @@ H2H_TESTED=${H2H_TESTED:-}
 AB_TEAM=${AB_TEAM:-}
 LONE_MODES="ffa racket cowboy roulette pistols catch race"
 # The stand-in camper's settings the holder reads.
-HOLDER_SETTINGS="CAMPER_AIM CAMPER_CROUCH CAMPER_GUN CAMPER_HEAD CAMPER_HOLD_FIRE CAMPER_SCOPED CAMPER_SPOT CAMPER_WATCH"
+HOLDER_SETTINGS="CAMPER_AIM CAMPER_CROUCH CAMPER_GUN CAMPER_HEAD CAMPER_HOLD_FIRE CAMPER_KEEPS CAMPER_SCOPED CAMPER_SPOT CAMPER_WATCH"
 PLACES=${PLACES:-"8 10"}
 LENGTHS=${LENGTHS:-short}
 END_MAPS=${END_MAPS:-"3 6"}
@@ -210,7 +210,12 @@ fi
 [[ -z ${SRP_BENCH_HUMAN_PLAY:-} || -n ${SRP_BENCH_HUMAN:-} ]] || die "SRP_BENCH_HUMAN_PLAY is the stand-in human's: set SRP_BENCH_HUMAN"
 if [[ -n $HOLDER ]]; then
     [[ $HOLDER =~ ^[0-9]+$ ]] || die "HOLDER: '$HOLDER' is no place number"
-    [[ $MODES == catch && $ARMS == rooms ]] || die "HOLDER holds Catch the Artifact's artefact: MODES=catch, ARMS=rooms"
+    [[ ( $MODES == catch || $MODES == hunt ) && $ARMS == rooms ]] || die "HOLDER holds the mode's artefact: MODES=catch or MODES=hunt, ARMS=rooms"
+    if [[ $MODES == hunt ]]; then
+        IFS=, read -r won0 won1 _ <<<"${SRP_BENCH_HUNT_START:-0,0,0}"
+        (( HOLDER < SIDES && won0 > won1 )) ||
+            die "HOLDER keeps the artefact for team 0, which leads: a place under $SIDES, and a SRP_BENCH_HUNT_START that begins so"
+    fi
     [[ -z ${SRP_BENCH_HUMAN:-} || $SRP_BENCH_HUMAN == "$HOLDER" ]] || die "HOLDER is the stand-in human: SRP_BENCH_HUMAN names another place"
     [[ -z $HOLDER_AS_BOT || $HOLDER_AS_BOT == B ]] || die "HOLDER_AS_BOT: '$HOLDER_AS_BOT' is no setting: B"
     [[ -n $HOLDER_AS_BOT ]] || [[ " $CHANGE " != *" mark "* ]] || die "CHANGE=mark needs HOLDER_AS_BOT=B"
@@ -344,11 +349,11 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
         [[ " $LENGTHS " != *" end "* ]] || echo "end_maps $END_MAPS, end_seeds $END_SEEDS"
         echo "arms $ARMS"
         [[ -z $CHANGE ]] || echo "change $CHANGE"
-        [[ -z $HOLDER ]] || echo "holder $HOLDER${HOLDER_AS_BOT:+, no person in arm $HOLDER_AS_BOT}"
-        [[ -z $HOLDER_SPOTS ]] || echo "holder_spots $HOLDER_SPOTS"
         [[ $ARMS != by-place ]] || printf 'crew0_tuning %s\ncrew1_tuning %s\n' "$CREW0_TUNING" "$CREW1_TUNING"
     fi
     [[ $SEED_OFFSET_B == 0 ]] || echo "seed_offset_B $SEED_OFFSET_B"
+    [[ -z $HOLDER ]] || echo "holder $HOLDER${HOLDER_AS_BOT:+, no person in arm $HOLDER_AS_BOT}"
+    [[ -z $HOLDER_SPOTS ]] || echo "holder_spots $HOLDER_SPOTS"
     for name in TIER HIT_MODEL ZONE_DAMAGE STUCK_EPISODES SCORE_SKILL HUMAN_DIAL HUNT_START $HOLDER_SETTINGS; do
         name=SRP_BENCH_$name
         [[ -z ${!name:-} ]] || echo "$name ${!name}"
