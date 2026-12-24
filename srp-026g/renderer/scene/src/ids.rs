@@ -113,7 +113,8 @@ impl<I: Id, T> Column<I, T> {
         self.rows[id.row()] = row;
     }
 
-    pub(crate) fn map<U>(&self, of: impl Fn(&T) -> U) -> Column<I, U> {
+    /// Something else of the same things.
+    pub fn map<U>(&self, of: impl Fn(&T) -> U) -> Column<I, U> {
         Column {
             rows: self.rows.iter().map(of).collect(),
             by: PhantomData,

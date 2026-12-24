@@ -8,6 +8,7 @@ use naga::{AddressSpace, Module, ShaderStage, TypeInner};
 use shaders::bind::{Bound, Stages};
 use shaders::shared::{SharedStruct, Struct};
 use shaders::surface::{self, Form, Pass, Program, SurfaceRow};
+use shaders::texels;
 use shaders::view::{Moment, View};
 
 fn read(source: &str) -> Module {
@@ -56,7 +57,7 @@ fn every_program_has_its_entry_points_and_uses_only_what_its_stage_sees() {
     let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
         .expect("it was valid before");
-    for pass in [Pass::Thin, Pass::Materials] {
+    for pass in [Pass::Thin, Pass::Materials, Pass::Lacking] {
         for form in Form::ALL {
             let program = Program::of(pass, form);
             for (name, stage, sees) in [
@@ -90,4 +91,9 @@ fn every_program_has_its_entry_points_and_uses_only_what_its_stage_sees() {
         .count();
     assert_eq!(textures.count(), bound);
     assert!(bound <= 16, "WebGPU allows 16 textures a stage");
+}
+
+#[test]
+fn the_tool_programs_are_wgsl() {
+    read(&texels::source());
 }

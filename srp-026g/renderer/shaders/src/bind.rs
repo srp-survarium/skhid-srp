@@ -5,6 +5,7 @@
 use std::fmt::Write;
 
 use crate::shared::Struct;
+use crate::target::Target;
 
 /// A bind group's layout. A binding's number is its place in the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum Bound {
     },
     /// Flat, of floats, read through a filter.
     Texture,
+    /// What another pass has written, read at the pixel's own place and nowhere else: by `own_<name>(pixel)`.
+    Own(Target),
     Sampler(Filter),
 }
 
@@ -71,18 +74,23 @@ impl Group {
                 }
                 Bound::Texture => writeln!(into, "var {name}: texture_2d<f32>;"),
                 Bound::Sampler(_) => writeln!(into, "var {name}: sampler;"),
+                Bound::Own(target) => target.declare_own(name, into),
             };
         }
         into.push('\n');
     }
 }
 
-/// A vertex buffer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Stream {
-    pub steps: Steps,
-    /// Each begins where the one before ends, and the stream has nothing else.
-    pub attributes: &'static [Attribute],
+/// A vertex buffer. Its attributes lie one after another and it has nothing else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stream {
+    Positions,
+    /// The three directions are bytes in the order z, y, x and one unused, as in the files.
+    Directions,
+    /// White for a mesh without colours: its alpha is the weight of a surface's first layer and dims what it emits.
+    Colours,
+    /// Which still model an instance is: its row in `stills`. Under 2^28.
+    Stills,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,50 +132,51 @@ impl VertexFormat {
     }
 }
 
+const fn attribute(name: &'static str, format: VertexFormat) -> Attribute {
+    Attribute { name, format }
+}
+
 impl Stream {
-    pub fn stride(&self) -> usize {
-        (self.attributes.iter()).map(|a| a.format.bytes()).sum()
+    pub fn steps(self) -> Steps {
+        match self {
+            Self::Positions | Self::Directions | Self::Colours => Steps::ByVertex,
+            Self::Stills => Steps::ByInstance,
+        }
+    }
+
+    pub const fn attributes(self) -> &'static [Attribute] {
+        const POSITIONS: &[Attribute] = &[attribute("position", VertexFormat::Float32x3)];
+        const DIRECTIONS: &[Attribute] = &[
+            attribute("normal", VertexFormat::Unorm8x4),
+            attribute("tangent", VertexFormat::Unorm8x4),
+            attribute("binormal", VertexFormat::Unorm8x4),
+            attribute("uv", VertexFormat::Float16x2),
+        ];
+        const COLOURS: &[Attribute] = &[attribute("colour", VertexFormat::Unorm8x4)];
+        const STILLS: &[Attribute] = &[attribute("still", VertexFormat::Uint32)];
+        match self {
+            Self::Positions => POSITIONS,
+            Self::Directions => DIRECTIONS,
+            Self::Colours => COLOURS,
+            Self::Stills => STILLS,
+        }
+    }
+
+    /// In bytes.
+    pub fn stride(self) -> usize {
+        (self.attributes().iter()).map(|a| a.format.bytes()).sum()
     }
 }
 
 /// Declares the vertices of `streams`. An attribute's location is its place in all of them.
 pub(crate) fn declare_vertex(name: &str, streams: &[Stream], into: &mut String) {
-    let attributes = streams.iter().flat_map(|stream| stream.attributes);
+    let attributes = streams.iter().flat_map(|stream| stream.attributes());
     let members = attributes.map(|a| (a.name, a.format.wgsl()));
     declare_places(name, members, into);
 }
 
-/// A picture that a pixel program writes. Its location is its place in the pass's list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Target {
-    pub name: &'static str,
-    pub format: TargetFormat,
-}
-
-/// By WebGPU's names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetFormat {
-    R32Uint,
-    R32Float,
-    Rg8Unorm,
-    Rg16Float,
-    Rgba8Unorm,
-    Rgba16Float,
-}
-
-impl TargetFormat {
-    fn wgsl(self) -> &'static str {
-        match self {
-            Self::R32Uint => "u32",
-            Self::R32Float => "f32",
-            Self::Rg8Unorm | Self::Rg16Float => "vec2f",
-            Self::Rgba8Unorm | Self::Rgba16Float => "vec4f",
-        }
-    }
-}
-
 pub(crate) fn declare_targets(name: &str, targets: &[Target], into: &mut String) {
-    let members = targets.iter().map(|t| (t.name, t.format.wgsl()));
+    let members = targets.iter().map(|t| (t.name(), t.format().wgsl()));
     declare_places(name, members, into);
 }
 

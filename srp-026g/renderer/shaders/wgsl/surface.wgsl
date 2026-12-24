@@ -1,4 +1,6 @@
-// Solid surfaces of still models: the thin pass and the materials pass.
+// Solid surfaces of still models: the thin pass, the materials pass, and the stripes over what is not drawn yet.
+//
+// The passes after the thin one draw where the depth is the same, so all of them compute a vertex's place alike.
 //
 // Shipped, by hand from: vertex_base.vs with static_mesh_vertex_input.h, z_only.ps, gbuffer_pass.ps and
 // gbuffer_emissive_pass.ps.
@@ -75,7 +77,7 @@ fn above_the_cut(first: First) -> f32 {
 // ------------------------------------------------------------------------------------------------ the thin pass
 
 struct ThinCrossing {
-    @builtin(position) position_clip: vec4f,
+    @invariant @builtin(position) position_clip: vec4f,
     // x, y and w, of this picture and the last one.
     @location(0) now_clip: vec3f,
     @location(1) was_clip: vec3f,
@@ -83,7 +85,7 @@ struct ThinCrossing {
 }
 
 struct ThinCrossingWithHoles {
-    @builtin(position) position_clip: vec4f,
+    @invariant @builtin(position) position_clip: vec4f,
     @location(0) now_clip: vec3f,
     @location(1) was_clip: vec3f,
     @location(2) @interpolate(flat) still: u32,
@@ -144,7 +146,7 @@ fn motion(now_clip: vec3f, was_clip: vec3f) -> vec2f {
 // -------------------------------------------------------------------------------------------- the materials pass
 
 struct MaterialsCrossing {
-    @builtin(position) position_clip: vec4f,
+    @invariant @builtin(position) position_clip: vec4f,
     @location(0) uv: vec2f,
     @location(1) vertex_alpha: f32,
     // The axes that a normal map's x, y and z lie along. Of no certain length.
@@ -261,4 +263,14 @@ fn materials_targets(look: Look, still: u32, front: bool) -> MaterialsTargets {
         vec2f(look.translucency, look.specular),
         still_plain(still, front),
     );
+}
+
+// ------------------------------------------------------------------------------------------- what is not drawn yet
+
+@fragment
+fn lacking(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    if (u32(at.x) + u32(at.y)) % 16u > 1u {
+        discard;
+    }
+    return vec4f(LOUD_ENCODED, 1.0);
 }
