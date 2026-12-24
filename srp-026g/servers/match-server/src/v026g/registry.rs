@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use srp_validate::Team;
+use mission::Humans;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -37,7 +38,7 @@ use survarium::v026g::match_msgs::static_info::{
     self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
-use super::missions::Missions;
+use super::missions::{Missions, OnMap};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -187,8 +188,11 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
-    /// A mission whose roster is not a mission's ([`mission_roster`]).
-    MissionRoster,
+    /// A mission whose roster is not of so many players and the server's bodies ([`mission_roster`]).
+    MissionRoster {
+        least: i64,
+        most: i64,
+    },
     /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
     NoMission(maps::MapId),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
@@ -214,9 +218,9 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
-            Self::MissionRoster => write!(
+            Self::MissionRoster { least, most } => write!(
                 f,
-                "a mission's roster is not one to {MOST_MISSION_PLAYERS} players on team 0 and the server's places up to {MAX_PLAYERS}"
+                "the mission's roster is not {least} to {most} players on team 0 and the server's places up to {MAX_PLAYERS}"
             ),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
@@ -460,16 +464,14 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
-/// The most players of a mission.
-const MOST_MISSION_PLAYERS: usize = 3;
-
-/// Whether a mission's roster is one to [`MOST_MISSION_PLAYERS`] players on team 0 and every other place up to
-/// [`MAX_PLAYERS`] the server's: a body the mission lends to its people, on either team.
-fn mission_roster(players: &[MatchPlayer]) -> bool {
-    let humans: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
+/// Whether a mission for `humans` has its roster: as many players, on team 0, and at every other place up to
+/// [`MAX_PLAYERS`] a body of the server's, on either team.
+fn mission_roster(players: &[MatchPlayer], humans: Humans) -> bool {
+    let there: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
+    let count = i64::try_from(there.len()).unwrap_or(i64::MAX);
     players.len() == MAX_PLAYERS
-        && (1..=MOST_MISSION_PLAYERS).contains(&humans.len())
-        && humans.iter().all(|human| !human.bot && human.profile.team == 0)
+        && (humans.least..=humans.most).contains(&count)
+        && there.iter().all(|player| !player.bot && player.profile.team == 0)
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -866,16 +868,17 @@ impl MatchRegistry {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), map.world_kind())
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), map.beyond_mode())
             }
             MatchKind::Mission => {
-                if !mission_roster(&setup.players) {
-                    return Err(CreateError::MissionRoster);
+                let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
+                let humans = mission.head.humans;
+                if !mission_roster(&setup.players, humans) {
+                    return Err(CreateError::MissionRoster { least: humans.least, most: humans.most });
                 }
-                let tables = self.missions.tables(map.id).ok_or(CreateError::NoMission(map.id))?;
-                (None, static_info::Kind::Mission(tables))
+                (None, static_info::Kind::Mission(tables.clone()))
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, map.world_kind()),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, map.beyond_mode()),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold

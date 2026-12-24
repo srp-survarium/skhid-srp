@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use ::mission::Mission;
 use session::MAX_PLAYERS_PER_MATCH;
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
@@ -19,12 +18,10 @@ const WITH_BOTS: PrivateKind = PrivateKind::WithBots { size: 6, version: None };
 fn with_a_mission() -> (World, maps::MapId, maps::MapId) {
     let mut world = with_maps();
     let settings = &mut world.core.settings;
-    let compiled = include_str!("../../../../../../../crates/mission-content/src/compile/first.json");
-    let compiled = Mission::load(compiled).expect("the kept mission loads");
     let (mission, other) = (settings.pvb.bot_maps[0], settings.pvb.bot_maps[1]);
     settings.maps.retain(|&id| id != mission);
     settings.pvb.bot_maps.retain(|&id| id != mission);
-    settings.rooms.missions = [(mission, Arc::new(compiled))].into();
+    settings.rooms.missions = [(mission, Arc::new(mission_content::kept_mission()))].into();
     (world, mission, other)
 }
 
