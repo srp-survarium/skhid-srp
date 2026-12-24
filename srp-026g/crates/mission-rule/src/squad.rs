@@ -214,26 +214,22 @@ impl Picture {
 
     /// A fallen player's step: the help goes on, begins or breaks off, and his time runs.
     fn lying(&self, fallen: Place, since: u32, help: Option<Help>, spent: &mut Places) -> (Stance, Option<Act>) {
-        let going_on = help.filter(|help| self.helps(help.by, fallen));
-        let late = self.now.saturating_sub(since) >= DOWN_MS && !self.fight_over;
-        let help = match going_on {
-            Some(help) if self.now.saturating_sub(help.since) >= HELP_MS => {
-                match self.pays(help.by, fallen) {
-                    Some(whose) => {
-                        spent.put(whose);
-                        return (Stance::Rising { since: self.now }, Some(Act::Rise));
-                    }
-                    None => None,
-                }
+        if let Some(help) = help.filter(|help| self.helps(help.by, fallen)) {
+            if self.now.saturating_sub(help.since) < HELP_MS {
+                return (Stance::Down { since, help: Some(help) }, None);
             }
-            Some(help) => Some(help),
-            None if late => return (Stance::Dying, Some(Act::Die)),
-            None => (0..PLACES)
-                .filter_map(Place::new)
-                .find(|&by| self.helps(by, fallen) && self.pays(by, fallen).is_some())
-                .map(|by| Help { by, since: self.now }),
-        };
-        match help {
+            if let Some(whose) = self.pays(help.by, fallen) {
+                spent.put(whose);
+                return (Stance::Rising { since: self.now }, Some(Act::Rise));
+            }
+        }
+        // No help runs: another who holds the key begins one, also in the step in which the last one broke off.
+        let next = (0..PLACES)
+            .filter_map(Place::new)
+            .find(|&by| self.helps(by, fallen) && self.pays(by, fallen).is_some())
+            .map(|by| Help { by, since: self.now });
+        let late = self.now.saturating_sub(since) >= DOWN_MS && !self.fight_over;
+        match next {
             None if late => (Stance::Dying, Some(Act::Die)),
             help => (Stance::Down { since, help }, None),
         }
@@ -247,11 +243,16 @@ impl Picture {
         another && self.players.iter().flatten().any(|alive| alive.medkit)
     }
 
-    /// The player at `place` if he stands: alive, not hit dead, on his feet or getting up.
+    /// The player at `place` if he stands: alive, on his feet and not hit dead, or getting up. One who gets up keeps the
+    /// game's mark until he stands, so it says nothing of him.
     fn stands(&self, place: Place) -> Option<Alive> {
         let at = usize::from(place.get());
-        let on_his_feet = matches!(self.before.stances[at], Stance::Stands | Stance::Rising { .. });
-        self.players[at].filter(|alive| !alive.hit_dead && on_his_feet)
+        let player = self.players[at];
+        match self.before.stances[at] {
+            Stance::Stands => player.filter(|alive| !alive.hit_dead),
+            Stance::Rising { .. } => player,
+            Stance::Down { .. } | Stance::Dying => None,
+        }
     }
 
     /// Whether the player at `by` helps the one at `fallen` at this step.

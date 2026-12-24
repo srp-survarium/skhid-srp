@@ -130,7 +130,8 @@ pub enum Command {
     Calm { place: Place, calm: bool },
     /// The mission is over.
     End(Verdict),
-    /// The fighting is over, before the mission is: from now on no clock and no key kills a player.
+    /// The fighting is over, before the mission is: from now on no clock and no key kills a player. That nobody is harmed
+    /// from then on is the game's to give; the rule stops only its own clock and key.
     FightEnded,
     /// The trap lies armed at its point, until it is taken away.
     LayTrap(TrapRow),
