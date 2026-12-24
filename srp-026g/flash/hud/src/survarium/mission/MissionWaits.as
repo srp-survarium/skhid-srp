@@ -43,7 +43,7 @@ package survarium.mission
       // The key's line: whether it may show, and how much of the hold is done, 0 to 1.
       private var _keyLine:Boolean = false;
       private var _held:Number = 0;
-      // Where the key's line starts and ends.
+      // Where the key's line ends.
       private var _lineEnd:Number = 0;
 
       public function MissionWaits(letters:MissionLetters)

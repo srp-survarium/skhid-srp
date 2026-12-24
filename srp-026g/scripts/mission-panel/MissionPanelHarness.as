@@ -41,7 +41,7 @@ package
          st_srp_hud_use_nokit:"No medkit",st_srp_hud_use_open:"Open (E)",
          st_srp_hud_friend_waits:"%1$s waits.",st_srp_hud_friend_coming:"%1$s is coming.",
          st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you",
-         st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: unbound",
+         st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: no key, set it in Controls",
          st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound"};
 
       private var _loader:Loader = new Loader();

@@ -343,6 +343,12 @@ package survarium.mission
          _waits.clear();
       }
 
+      // The texts were handed again (the game does after a key is bound anew): the friend's row is laid with them.
+      public function textsChanged() : void
+      {
+         showFriend();
+      }
+
       // The call key, pressed with the player's hold time (ms) or let go (0): held so long, it calls a friend
       // who can be called.
       public function holdCall(ms:int) : void

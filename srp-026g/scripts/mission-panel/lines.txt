@@ -631,8 +631,9 @@ wait 700
 = sent L en, C 3
 tab let go
 
-[a call key that is not set says so]
+[a call key that is not set says so, and where to set it: the row is laid anew when the texts are handed again]
 < M|
-unbound
 < W waits 3 7 call|Hawk
-= row Hawk waits. Call him: unbound
+= row Hawk waits. Hold B to call him
+unbound
+= row Hawk waits. Call him: no key, set it in Controls

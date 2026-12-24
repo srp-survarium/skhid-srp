@@ -4437,7 +4437,7 @@ st_srp_hud_brief_who	Wer
 st_srp_hud_by_radio	über Funk
 st_srp_hud_call_hold	%1$s halten, um ihn zu rufen
 st_srp_hud_call_key	{CALL_COMPANION}
-st_srp_hud_call_unbound	Ihn rufen: keine Taste belegt
+st_srp_hud_call_unbound	Ihn rufen: keine Taste, unter Verwaltung belegen
 st_srp_hud_catch_artifact_start	FFA: Fang das Artefakt\nFinde das Artefakt und halte es: Wer es als Erster insgesamt 3 Minuten hält, gewinnt!
 st_srp_hud_down	Du liegst am Boden: %1$s s
 st_srp_hud_down_give_up	Zum Aufgeben %1$s halten

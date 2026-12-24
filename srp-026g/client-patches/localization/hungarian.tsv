@@ -4437,7 +4437,7 @@ st_srp_hud_brief_who	Ki
 st_srp_hud_by_radio	rádión
 st_srp_hud_call_hold	Tartsd: %1$s, hogy hívd
 st_srp_hud_call_key	{CALL_COMPANION}
-st_srp_hud_call_unbound	Hívd ide: nincs billentyű
+st_srp_hud_call_unbound	Hívd ide: nincs billentyű, állítsd be itt: Irányítás
 st_srp_hud_catch_artifact_start	FFA: Kapd el az artefaktumot\nTaláld meg az artefaktumot, és tartsd meg: az nyer, aki elsőként összesen 3 percig tartja!
 st_srp_hud_down	A földön fekszel: %1$s mp
 st_srp_hud_down_give_up	Feladás: tartsd nyomva: %1$s

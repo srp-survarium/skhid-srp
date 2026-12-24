@@ -4437,7 +4437,7 @@ st_srp_hud_brief_who	Tko
 st_srp_hud_by_radio	radiovezom
 st_srp_hud_call_hold	Drži %1$s da ga pozoveš
 st_srp_hud_call_key	{CALL_COMPANION}
-st_srp_hud_call_unbound	Pozovi ga: tipka nije dodijeljena
+st_srp_hud_call_unbound	Pozovi ga: nema tipke, dodijeli je na kartici Kontrole
 st_srp_hud_catch_artifact_start	Svatko za sebe: Uhvati artefakt\nPronađite artefakt i zadržite ga: pobjeđuje onaj tko ga prvi zadrži ukupno 3 minute!
 st_srp_hud_down	Na tlu si: %1$s s
 st_srp_hud_down_give_up	Za predaju drži %1$s
