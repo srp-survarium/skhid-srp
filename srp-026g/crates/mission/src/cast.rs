@@ -26,8 +26,8 @@ pub struct Man<'a> {
     /// None: one without a name of his own.
     pub character: Option<&'a Character>,
     pub person: &'a Person,
-    /// On the players' own side.
-    pub with_players: bool,
+    /// The number of his group's side ([`Cast::side_number`]).
+    pub side: u8,
 }
 
 impl Cast {
@@ -38,7 +38,7 @@ impl Cast {
             .groups
             .iter()
             .flat_map(|(name, group)| {
-                let with_players = group.side == self.players;
+                let side = self.side_number(&group.side);
                 group.people.iter().flat_map(move |people| {
                     let (count, character, person) = match people {
                         People::Character(character) => (1, Some(character), &character.person),
@@ -48,12 +48,12 @@ impl Cast {
                         group: name,
                         character,
                         person,
-                        with_players,
+                        side,
                     })
                 })
             })
             .collect();
-        men.sort_by_key(|man| !man.with_players);
+        men.sort_by_key(|man| man.side != 0);
         men
     }
 
@@ -370,17 +370,17 @@ mod tests {
             .map(|man| {
                 let own_name = man.character.map(|character| character.name.as_str());
                 let look = man.person.look.as_str();
-                (man.group.as_str(), own_name, look, man.with_players)
+                (man.group.as_str(), own_name, look, man.side)
             })
             .collect();
         assert_eq!(
             told,
             [
-                ("weavers", Some("weaver"), "own", true),
-                ("barn", None, "herder", false),
-                ("mill", None, "worker", false),
-                ("mill", None, "worker", false),
-                ("mill", Some("miller"), "own", false),
+                ("weavers", Some("weaver"), "own", 0),
+                ("barn", None, "herder", 1),
+                ("mill", None, "worker", 1),
+                ("mill", None, "worker", 1),
+                ("mill", Some("miller"), "own", 1),
             ]
         );
     }

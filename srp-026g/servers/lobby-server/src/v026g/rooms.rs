@@ -372,7 +372,7 @@ impl RoomKind {
         match self {
             Self::Open | Self::Private => BotSeats::Teams([0, 0]),
             Self::WithBots { start, .. } => *start,
-            Self::Mission(roster) => BotSeats::Teams(roster.on_teams()),
+            Self::Mission(roster) => BotSeats::Teams(roster.beside_and_against()),
         }
     }
 }
