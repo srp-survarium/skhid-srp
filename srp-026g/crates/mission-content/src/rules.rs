@@ -12,7 +12,7 @@ mod unused;
 
 pub use calm::CalmSlip;
 pub use facts::FactMisuse;
-pub use rule::RuleSlip;
+pub use rule::{MissionEnd, RuleSlip};
 pub use stages::StageSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;

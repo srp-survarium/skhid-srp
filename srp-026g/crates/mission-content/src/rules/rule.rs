@@ -41,14 +41,25 @@ pub enum RuleSlip {
     Waits(&'static str),
     /// So many lines are said at one moment.
     SaidAtOnce(usize),
+    /// So many lines, each under an `if` of its own, can be said at one moment.
+    SaidUnderIfs(usize),
     /// It fires again and holds this step.
     NotAgain(&'static str),
-    /// A step behind this one, which ends the mission.
-    AfterTheEnd(&'static str),
+    /// A step behind something that ends the mission.
+    AfterTheEnd(MissionEnd),
     ElseAlone,
     CheckpointPlace,
     /// The stage is left for itself as it begins.
     EntersItself,
+}
+
+/// What ends the mission in a block of steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissionEnd {
+    /// `win` or `fail`
+    Step(&'static str),
+    /// An `if` and its `else`, for both end it.
+    BothWays,
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -100,25 +111,39 @@ fn misplaced_checkpoints<'a>(file: &File, lines: &[Given<'a>]) -> Vec<Given<'a>>
     misplaced.copied().collect()
 }
 
-/// What is wrong with a line of a block because of the one before it.
+/// What is wrong with a line of a block because of the lines before it.
 fn out_of_order(lines: Lines) -> Vec<(Given, RuleSlip)> {
-    let mut slips = Vec::new();
-    let mut before = None;
-    for line in lines.every() {
-        let step = line.step();
-        match before {
-            Some(end @ (StepKind::Win | StepKind::Fail)) => {
-                let end = if end == StepKind::Win { "win" } else { "fail" };
-                slips.push((line, RuleSlip::AfterTheEnd(end)));
+    let lines: Vec<Given> = lines.every().collect();
+    let over = end(&lines).and_then(|(place, end)| {
+        let behind = lines.get(place + 1)?;
+        Some((*behind, RuleSlip::AfterTheEnd(end)))
+    });
+    let alone = lines.iter().enumerate().filter(|(place, line)| {
+        line.step() == Some(StepKind::Else) && if_before(&lines, *place).is_none()
+    });
+    let alone = alone.map(|(_, line)| (*line, RuleSlip::ElseAlone));
+    alone.chain(over).collect()
+}
+
+/// The `if` right before this place.
+fn if_before<'l, 'a>(steps: &'l [Given<'a>], place: usize) -> Option<&'l Given<'a>> {
+    let before = steps.get(place.checked_sub(1)?)?;
+    (before.step() == Some(StepKind::If)).then_some(before)
+}
+
+/// Where the mission is over in a block of steps, whichever way its `if`s go, and by what.
+fn end(steps: &[Given]) -> Option<(usize, MissionEnd)> {
+    let ends = |step: &Given| end(&step.block().every().collect::<Vec<_>>()).is_some();
+    steps.iter().enumerate().find_map(|(place, step)| {
+        let by = match step.step()? {
+            StepKind::Win | StepKind::Fail => MissionEnd::Step(step.word()),
+            StepKind::Else if ends(step) && if_before(steps, place).is_some_and(ends) => {
+                MissionEnd::BothWays
             }
-            before if step == Some(StepKind::Else) && before != Some(StepKind::If) => {
-                slips.push((line, RuleSlip::ElseAlone));
-            }
-            _ => {}
-        }
-        before = step;
-    }
-    slips
+            _ => return None,
+        };
+        Some((place, by))
+    })
 }
 
 fn event(rule: Given) -> Option<EventKind> {
@@ -135,8 +160,10 @@ fn of_rule(rule: Given) -> Vec<RuleSlip> {
         slips.push(RuleSlip::AgainOn(rule.event().word()));
     }
     let said = said(rule.block());
-    if said > 1 {
-        slips.push(RuleSlip::SaidAtOnce(said));
+    if said.with_one_if > 1 {
+        slips.push(RuleSlip::SaidAtOnce(said.with_every_if));
+    } else if said.with_every_if > 1 {
+        slips.push(RuleSlip::SaidUnderIfs(said.with_every_if));
     }
     slips
 }
@@ -172,20 +199,45 @@ fn at_once(steps: Lines) -> Vec<Given> {
 }
 
 /// How many lines are said at one moment, at the most.
-fn said(steps: Lines) -> usize {
-    let mut count = 0;
+#[derive(Default)]
+struct Said {
+    /// If all conditions side by side can hold together.
+    with_every_if: usize,
+    /// If only one of the conditions side by side holds.
+    with_one_if: usize,
+}
+
+impl Said {
+    /// Of two blocks of which one is taken.
+    fn or(self, other: Said) -> Said {
+        Said {
+            with_every_if: self.with_every_if.max(other.with_every_if),
+            with_one_if: self.with_one_if.max(other.with_one_if),
+        }
+    }
+}
+
+fn said(steps: Lines) -> Said {
+    let mut plain = 0;
+    let mut under_ifs = Said::default();
     let mut steps = steps.every().peekable();
     while let Some(step) = steps.next() {
-        count += match step.step() {
-            Some(StepKind::Say) => 1,
+        match step.step() {
+            Some(StepKind::Say) => plain += 1,
             Some(StepKind::If) => {
                 let other = steps.next_if(|next| next.step() == Some(StepKind::Else));
-                said(step.block()).max(other.map_or(0, |other| said(other.block())))
+                let other = other.map_or_else(Said::default, |other| said(other.block()));
+                let this = said(step.block()).or(other);
+                under_ifs.with_every_if += this.with_every_if;
+                under_ifs.with_one_if = under_ifs.with_one_if.max(this.with_one_if);
             }
-            _ => 0,
-        };
+            _ => {}
+        }
     }
-    count
+    Said {
+        with_every_if: plain + under_ifs.with_every_if,
+        with_one_if: plain + under_ifs.with_one_if,
+    }
 }
 
 /// The step that goes to the stage of the `rule` as this stage begins.
@@ -216,12 +268,19 @@ impl fmt::Display for RuleSlip {
                 f,
                 "{lines} lines are said at one moment, for a rule takes no time: put them into do {{ }}"
             ),
+            RuleSlip::SaidUnderIfs(lines) => write!(
+                f,
+                "{lines} lines, each under an 'if' of its own, can be said at one moment: write 'else' if only one of them can come, and put them into do {{ }} if not"
+            ),
             RuleSlip::NotAgain(step) => {
                 write!(f, "a rule that fires again may not hold '{step}'")
             }
-            RuleSlip::AfterTheEnd(end) => {
+            RuleSlip::AfterTheEnd(MissionEnd::Step(end)) => {
                 write!(f, "nothing may stand behind '{end}': the mission is over")
             }
+            RuleSlip::AfterTheEnd(MissionEnd::BothWays) => f.write_str(
+                "nothing may stand behind this 'if' and 'else': both end the mission",
+            ),
             RuleSlip::ElseAlone => f.write_str("'else' stands right behind an 'if'"),
             RuleSlip::CheckpointPlace => f.write_str(
                 "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else",

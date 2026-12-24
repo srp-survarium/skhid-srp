@@ -84,12 +84,13 @@ enum CanBe {
 const MOST_CASES: usize = 100_000;
 
 impl Test {
-    /// The one answer in all `cases`, the values that each unknown is tried with, if there is one.
+    /// The one answer in all `cases`, the values that each unknown is tried with, if there is one. Where there
+    /// is nothing to try an unknown with, there is none.
     fn settled(&self, cases: &[Vec<f64>]) -> Option<bool> {
         let count = cases
             .iter()
             .try_fold(1, |count: usize, values| count.checked_mul(values.len()))
-            .filter(|count| *count <= MOST_CASES)?;
+            .filter(|count| (1..=MOST_CASES).contains(count))?;
         let answer = |case: usize| {
             let mut rest = case;
             let mut values = Vec::new();
@@ -356,7 +357,26 @@ impl fmt::Display for Settled {
 
 #[cfg(test)]
 mod tests {
-    use super::{CanBe, Range, Unknown, cases};
+    use mission::condition::Comparison;
+
+    use super::{CanBe, Operand, Range, Test, Unknown, cases};
+
+    #[test]
+    fn numbers_without_bounds_beside_each_other_can_go_either_way() {
+        let unknowns = ["one", "other"].map(|written| Unknown {
+            written: written.to_owned(),
+            can: CanBe::Whole(Range {
+                least: None,
+                most: None,
+            }),
+        });
+        let less = Test::Compared {
+            left: Operand::Unknown(0),
+            is: Comparison::Less,
+            right: Operand::Unknown(1),
+        };
+        assert_eq!(less.settled(&cases(&unknowns, &[])), None);
+    }
 
     #[test]
     fn a_number_without_bounds_is_tried_on_both_sides_of_what_it_is_compared_with() {

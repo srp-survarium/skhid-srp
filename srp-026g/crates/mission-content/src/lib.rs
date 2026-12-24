@@ -49,5 +49,5 @@ pub use fault::{Fault, What};
 pub use files::{FileFault, Filing};
 pub use format::NoFormat;
 pub use names::{GameNames, Naming};
-pub use rules::{Breach, CalmSlip, Clash, FactMisuse, RuleSlip, StageSlip, TaskSlip};
+pub use rules::{Breach, CalmSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip, TaskSlip};
 pub use unfit::Unfit;
