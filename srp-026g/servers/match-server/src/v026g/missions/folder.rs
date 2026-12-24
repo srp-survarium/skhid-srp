@@ -121,6 +121,18 @@ impl Missions {
         Ok(Missions { by_map })
     }
 
+    /// One mission on this map with these tables, for the tests of what a match does with them.
+    #[cfg(test)]
+    pub(crate) fn one(map: MapId, tables: Tables) -> Missions {
+        let on_map = OnMap {
+            mission: Arc::new(super::kept_mission()),
+            tables: Arc::new(tables),
+        };
+        Missions {
+            by_map: [(map, on_map)].into(),
+        }
+    }
+
     /// Each mission with its map.
     pub fn by_map(&self) -> impl Iterator<Item = (MapId, &Arc<Mission>)> {
         let by_map = self.by_map.iter();

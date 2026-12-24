@@ -1017,11 +1017,17 @@ impl Mission {
         &self.tdm
     }
 
-    /// The mission's rule and the tdm rule from the end of `middle`: where the first starts, or
-    /// why not.
-    fn read_back(middle: &[u8]) -> Result<(usize, Self), Reason> {
+    /// The mission's rule and the tdm rule from the end of `middle`, in a match of `tables`: where the
+    /// first starts, or why not.
+    fn read_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(usize, Self), Reason> {
         let (at, rule, tdm) = state_before_tdm(middle, Reason::NoMissionRule)?;
         let rule = mission_rule::State::decode(rule).ok_or(Reason::NoMissionRule)?;
+        let places = (0..mission_rule::PLACES).filter_map(mission_rule::Place::new);
+        for place in places {
+            if rule.life(place).is_some_and(|life| tables.rows(life).is_none()) {
+                return Err(Reason::MissionLife { place: usize::from(place.get()) });
+            }
+        }
         Ok((at, Self { rule, tdm }))
     }
 }
@@ -1186,7 +1192,7 @@ impl<'a> Rules<'a> {
                     Ok((at, range)) => (respawn_to(at), Some(ModeRule::Range(range))),
                     Err(reason) => return Err(refuse(reason)),
                 },
-                Kind::Mission => match Mission::read_back(middle) {
+                Kind::Mission(tables) => match Mission::read_back(middle, tables) {
                     Ok((at, mission)) => (respawn_to(at), Some(ModeRule::Mission(mission))),
                     Err(reason) => return Err(refuse(reason)),
                 },
@@ -1881,8 +1887,8 @@ mod tests {
 
     /// A mission's rule as the exe writes it after the respawn rule (`State::encode`), in the middle
     /// of a command and with a body held dead, reads back whole before the tdm rule and is written
-    /// again as it was; a mission's world without it or with another version of it is refused, and so
-    /// are its bytes in any other match.
+    /// again as it was; a mission's world without it, with another version of it or with a life that is
+    /// in no table is refused, and so are its bytes in any other match.
     #[test]
     fn a_mission_world_has_its_rule_before_the_tdm_rule() {
         let place = |n| mission_rule::Place::new(n).unwrap();
@@ -1893,6 +1899,12 @@ mod tests {
                 character: mission_rule::CharacterRow::new(9).unwrap(),
             },
         };
+        let tables = |points: usize, characters: usize| {
+            let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);
+            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters]).unwrap()
+        };
+        let (whole_tables, short_tables) = (tables(301, 10), [tables(300, 10), tables(301, 9)]);
+        let mission = Kind::Mission(&whole_tables);
         let mut rule = mission_rule::State::EMPTY;
         for value in spawn(7).values().chain(spawn(8).values().take(2)) {
             rule.step(place(0), value);
@@ -1902,27 +1914,31 @@ mod tests {
         let whole = bytes(&[&rule.encode()[..], &tdm].concat());
         let section = Section { at: 0, bytes: &whole };
         let of = |kind| Context { kind, ..context(mode::TEAM_DEATHMATCH, Some(3)) };
-        let read = Rules::read(&section, &of(Kind::Mission)).unwrap();
-        let ModeRule::Mission(mission) = read.mode_rule() else { panic!("no mission rule") };
-        assert_eq!(mission.rule(), &rule);
-        assert_eq!(bytes(&[&mission.rule().encode()[..], &tdm].concat()), whole);
-        assert_eq!(mission.tdm().team_tickets(), [97, 100]);
+        let read = Rules::read(&section, &of(mission)).unwrap();
+        let ModeRule::Mission(rules_of_it) = read.mode_rule() else { panic!("no mission rule") };
+        assert_eq!(rules_of_it.rule(), &rule);
+        assert_eq!(bytes(&[&rules_of_it.rule().encode()[..], &tdm].concat()), whole);
+        assert_eq!(rules_of_it.tdm().team_tickets(), [97, 100]);
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
-        assert_eq!(rules(&section, &of(Kind::Mission)), Ok(()));
+        assert_eq!(rules(&section, &of(mission)), Ok(()));
+        for short in &short_tables {
+            let refused = reason(rules(&section, &of(Kind::Mission(short))));
+            assert_eq!(refused, Some(Reason::MissionLife { place: 7 }));
+        }
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
         let world = [&[0; 10][..], &length, &whole, &[0; 4]].concat();
         let frame = crate::world::frame(&world, 2).unwrap();
-        assert_eq!(crate::world::desk(&frame, &of(Kind::Mission)), Ok(()));
+        assert_eq!(crate::world::desk(&frame, &of(mission)), Ok(()));
 
         let past = bytes(&[&rule.encode()[..], &[97, 0, 100, 0, 4, 0, 0, 0, 3, 0, 0, 0]].concat());
         let past = Section { at: 0, bytes: &past };
-        assert_eq!(reason(rules(&past, &of(Kind::Mission))), Some(Reason::TdmMaskPast { places: 2 }));
+        assert_eq!(reason(rules(&past, &of(mission))), Some(Reason::TdmMaskPast { places: 2 }));
         let mut newer = rule.encode();
         newer[0] += 1;
         for not_ours in [&bytes(&tdm), &bytes(&[&newer[..], &tdm].concat())] {
             let section = Section { at: 0, bytes: not_ours };
-            assert_eq!(reason(rules(&section, &of(Kind::Mission))), Some(Reason::NoMissionRule));
+            assert_eq!(reason(rules(&section, &of(mission))), Some(Reason::NoMissionRule));
         }
         for other in [Kind::Plain, Kind::Range] {
             assert!(rules(&section, &of(other)).is_err(), "a mission's rule in a match of {other:?}");

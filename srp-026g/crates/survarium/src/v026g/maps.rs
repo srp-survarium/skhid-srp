@@ -32,6 +32,7 @@ pub use super::dictionary::MapId;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::ItemClass;
+use super::match_msgs::static_info::Kind;
 use super::shooting_range::MapStations;
 use super::twist::OpenPlay;
 
@@ -573,8 +574,8 @@ impl MapMode {
 
     /// What a match on it is beyond its mode by the map alone: a shooting range on a range's map
     /// (its weapon desk), no more on any other.
-    pub fn world_kind(&self) -> srp_validate::world::Kind {
-        if self.is_range() { srp_validate::world::Kind::Range } else { srp_validate::world::Kind::Plain }
+    pub fn world_kind(&self) -> Kind {
+        if self.is_range() { Kind::Range } else { Kind::Plain }
     }
 
     /// Whether a match of its mode can be played on it: the pools', rooms', votes' and bots' maps. A shooting range's and

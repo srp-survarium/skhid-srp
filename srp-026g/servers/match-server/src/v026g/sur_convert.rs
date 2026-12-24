@@ -430,7 +430,7 @@ impl<'a> Judge<'a> {
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
                 ladder: options.ladder,
-                kind: options.kind,
+                kind: options.kind.world(),
                 desk: &[],
             },
             places,
@@ -463,7 +463,7 @@ impl<'a> Judge<'a> {
                 let map = options.map.map();
                 let batteries = map.victory_items_count as usize;
                 let layout = BatteryRecords::Patch92;
-                let handed_out = snapshot::decode_as(time, body, places, map.mode.rules(), batteries, options.kind, layout)?
+                let handed_out = snapshot::decode_as(time, body, places, map.mode.rules(), batteries, options.kind.world(), layout)?
                     .with_nothing_found()?;
                 taken.contains(&AcceptedWorld::of(time, &handed_out)).then_some(Cow::Owned(handed_out))
             }
