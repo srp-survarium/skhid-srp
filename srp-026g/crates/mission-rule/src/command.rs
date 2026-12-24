@@ -12,6 +12,8 @@ pub struct PointRow(u16);
 
 impl PointRow {
     const BITS: u32 = 10;
+    /// The rows a table of points can have.
+    pub(crate) const COUNT: usize = 1 << Self::BITS;
 
     pub const fn new(row: u16) -> Option<PointRow> {
         if row < 1 << Self::BITS {
@@ -26,13 +28,14 @@ impl PointRow {
     }
 }
 
-/// A row of the match's table of characters: with which kit, on which side and under which name a
-/// body lives.
+/// A row of the match's table of characters: with which kit a body lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CharacterRow(u8);
 
 impl CharacterRow {
     const BITS: u32 = 6;
+    /// The rows a table of characters can have.
+    pub(crate) const COUNT: usize = 1 << Self::BITS;
 
     pub const fn new(row: u8) -> Option<CharacterRow> {
         if row < 1 << Self::BITS {

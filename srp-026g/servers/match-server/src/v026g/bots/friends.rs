@@ -186,7 +186,7 @@ pub(super) fn blocking_with(
 ) -> Option<Blocked> {
     let eye = me.eye();
     let mut best: Option<(f32, Place, f32)> = None;
-    for other in mates(me, view) {
+    for other in spared_bodies(me, view) {
         for near in assess(me, other, shot, t) {
             if near.blocks() && best.is_none_or(|(d, _, _)| near.s < d) {
                 if !sees(eye, near.point) {
@@ -212,7 +212,7 @@ pub(super) fn blocking_with(
 /// and how near the line he was. `None` with friends off, or with no
 /// teammate short of the target or touching.
 pub(super) fn closest(me: &PlaceView, view: &MatchView, shot: &Shot<'_>, t: &FriendlyFireTuning) -> Option<Near> {
-    mates(me, view)
+    spared_bodies(me, view)
         .flat_map(|other| assess(me, other, shot, t))
         .min_by(|a, b| a.room().total_cmp(&b.room()))
 }
@@ -264,9 +264,9 @@ const TOUCH_CONE_EXTRA_M: f32 = 0.35;
 /// of a level shot.
 const TOUCH_HEIGHT_M: f32 = 1.0;
 
-/// `me`'s living, present teammates.
-fn mates<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<Item = &'a PlaceView> {
-    view.team(me.side)
+/// The living, present bodies that `me`'s shots must miss.
+fn spared_bodies<'a>(me: &'a PlaceView, view: &'a MatchView) -> impl Iterator<Item = &'a PlaceView> {
+    view.bodies_of(me.side)
         .filter(move |other| other.place != me.place && other.alive && other.present)
 }
 

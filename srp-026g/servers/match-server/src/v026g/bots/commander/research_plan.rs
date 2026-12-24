@@ -49,7 +49,7 @@ impl CommanderPass<'_> {
             Some(_) => {
                 // The team's living bots.
                 let team_bots: Vec<&super::super::Bot> =
-                    self.bots.iter().flatten().filter(|b| b.side == side && b.life.entered.is_some()).collect();
+                    self.bots.iter().filter(|b| b.life.entered.is_some()).collect();
                 // The bench's stand-in is a human to the plays: no Capture of the plan's.
                 #[cfg(test)]
                 let team_bots: Vec<&super::super::Bot> =
@@ -76,7 +76,7 @@ impl CommanderPass<'_> {
                         team,
                         stations: &stations,
                         bots: &bots,
-                        enemies: &self.known_enemies(side),
+                        enemies: &self.known_enemies_at(),
                         home,
                         time_left_s: view.time_left_s,
                         numbers: plays::capture::plan_numbers(tuning),
@@ -87,7 +87,7 @@ impl CommanderPass<'_> {
             }
             _ => ResearchPlan::default(),
         };
-        let orders = &mut self.sides.side_mut(slot).knowledge.orders;
+        let orders = &mut self.sides.state_mut(slot).knowledge.orders;
         if orders.research != plan {
             log::debug!(
                 "commander: {side} research plan {:?} (expected {:.2} points) at {} ms",
