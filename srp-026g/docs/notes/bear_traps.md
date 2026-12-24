@@ -38,6 +38,74 @@ traps of 402 live matches of 12+ humans. The full record with scripts is outside
 64-byte transform, a u32, the placing time in ms); `survarium::v026g::match_msgs::traps::find` reads them. The server simulates none
 of this; the clients do.
 
+## Nobody's traps (exe patch 605)
+
+A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought (the next
+section).
+
+"Nobody's" is one question: has the set's inventory a holder ([set+250h], +174h)? What the game asks the holder without a
+look whether there is one, and hears for nobody's trap (PROVEN: every way in the exe from an item to its inventory's holder
+was looked at; three more ask and never run for a trap that is in no pocket: the placing by hand, its preview 0x247AB0,
+and an explosive trap's splash 0x30560C):
+
+| Where | It asks | Nobody's |
+|---|---|---|
+| a body meets it, 0x304C62 | the cause of the hit | none: the kill has no killer |
+| the same, 0x304CCA | their side, and does their modifier 44 spare it | whether the mission lets them pass |
+| its hit, 0x304ADA | their modifier 11, the damage | the plain amount |
+| after the hit, 0x304B78 | whose catch the statistics count | no one's |
+| it is disarmed, 0x304FCF | does it go off then (modifier 46) | no, it is gone |
+| a player is near, 0x2472C8 | their side, for the mark | no mark |
+
+**The skills.** Rearm and Bear Trap are an owner's: nothing here. Trophy Trap stops at a trap without an owner, so
+nothing goes into a pocket. Sapper and Strong Bones are the other's: as at any trap.
+
+**The kill list.** A death without a killer is told as a suicide (0x237C83 puts the victim in the killer's place). A
+kill by nobody's trap is marked in its event, and its row is the trap's picture and the victim's name
+(`kill-feed-icons.md`).
+
+## A mission's own traps (exe patch 605)
+
+A mission's world has 24 bear traps that no player brought (`mission_rule::TRAPS`), laid or not. The match's options say
+where each lies and which of the mission's sides it lets pass (`mission_rule::tables`); the match server lays one and
+takes one away by the rule's commands (patch 600). The mission's sides are its own and not the match's two teams: a player
+is of the players' side, a body of its character's (`mission_rule::State::lets_pass`). In any other match there is no such
+set: the list of what a world saves, the objects' numbers and the bytes are as ever.
+
+**The set.** One set of the dictionary's `base_trap` (68) with 24 traps, cooked as the first pocket of an inventory of
+our own (`vostok/gun_cook.rs`, `start_pocket`), which has no holder.
+
+The world's start waits for the cook with the game's own callbacks, 120 s at most: the game's loading sets no limit, and
+the lobby keeps a silent player in a match that long. How long it took is in the log. A game that cannot make the set
+gives the match up (`unplayed_match::give_up`): the world's start runs inside `on_match_ready` (through
+`pvp_match_core::insert_into_project` 0x2D5860), and patch 120 closes the match at that function's end as the menu's
+leave does (reason 2: 0xE0 to the match server, `31` to the lobby). The lobby says nothing of why. Not run in a game. A
+recording played back has no lobby to return to, and stops the game as before.
+
+**In the world.** The core's start (0x2D3820) binds every place's things (0x321820), then the map's (0x2D3B29). The set
+is bound in between (`world.places_bound`, 0x2D3896), as a pocket's is (0x3067A0). The list of what a world saves has
+no count and no names, so this place in it is the world's form: `srp_validate::world::Kind::own_traps`. A trap that is not
+laid is one zero byte, one that lies 77. The game's client puts a pocket's set into the list of what is drawn too
+(0x2479D0), for the preview of a trap about to be laid (0x247AB0), which asks for the holder in every frame. Nobody
+lays these by hand, so only the traps are put there.
+
+**Whom a trap lets pass.** He is left out of the sensor's contacts (`artefact.trap_contact` 0x307A02, `ignore`), before
+`on_enter` takes the nearest of the new ones. What a sensor remembers is not in the world, so a man who was only spared
+later, in `on_enter`, could shield a foe in one game and not in one that had just loaded the world. Ordinary matches have
+no such fault, for no trap spares anybody there: the game spares the owner's side only with modifier 44, `friendly_trap`
+(0x304D06..0x304D58), and nothing gives it. Should a skill or an item ever give it, the fault comes with it, and the
+`ignore` at 0x307A02 has to cover owned traps too.
+
+**Laying.** As `insert` 0x304E80 does for a player: into the core's tick list 6, state 1, the collision in, the lie,
+the time; not the two words that name the player ([trap+190h] is read by an explosive trap's splash alone, 0x30560C). The
+ground is a ray straight down through the point, with a placing's filter (0x3064B1), and 0x306030 makes the lie from its
+normal and the point's heading. Taking away is 0x3055B0, what the game does to a pocket that is cleared. A trap's sensor is in the ray's way too: a place
+on one is refused, as the game refuses it (0x306591..0x3065A0), and the trap lies nowhere with a line in the log.
+
+**The end.** `game_world::unload` (0x1F8B40) is the one way out of a match. The traps leave the world with every
+pocket's (`match_core.unload`), and the set is freed once the world is destroyed (`input_list.core_destroyed`, after
+0x2D02A0), when nothing that named its traps is left.
+
 ## Human traps at a holder's place
 **Catches** (the traps record of the counts above: 402 live matches of 12+ humans, every trap followed through the worlds' objects to
 its fate; a fired trap's victim the body whose legs went to 0 beside it; kills by killer). A HOLD: one life's feet within 5 m for

@@ -8,9 +8,9 @@ package survarium.mission
       public static const NONE:MissionPin = new MissionPin();
 
       // At a point of the map, in metres.
-      public static function at(x:Number, z:Number) : MissionPin
+      public static function at(x:Number, y:Number, z:Number) : MissionPin
       {
-         return new PointPin(x,z);
+         return new PointPin(x,y,z);
       }
 
       // On the person with that place in the match.
@@ -26,6 +26,13 @@ package survarium.mission
       {
          return null;
       }
+
+      // What the game is told of it, for the pin in the world: nothing, the point's x, y and z, or the
+      // person's place.
+      public function get inWorld() : Array
+      {
+         return [];
+      }
    }
 }
 
@@ -35,10 +42,17 @@ import survarium.mission.MissionPin;
 class PointPin extends MissionPin
 {
    private var _at:Point;
+   private var _inWorld:Array;
 
-   public function PointPin(x:Number, z:Number)
+   public function PointPin(x:Number, y:Number, z:Number)
    {
       _at = new Point(x,-z);
+      _inWorld = [x,y,z];
+   }
+
+   override public function get inWorld() : Array
+   {
+      return _inWorld;
    }
 
    override public function onMap(players:Object) : Point
@@ -54,6 +68,11 @@ class PersonPin extends MissionPin
    public function PersonPin(place:int)
    {
       _place = place;
+   }
+
+   override public function get inWorld() : Array
+   {
+      return [_place];
    }
 
    override public function onMap(players:Object) : Point

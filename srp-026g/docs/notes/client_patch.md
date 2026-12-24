@@ -2070,6 +2070,7 @@ A 10v10 bot match of revision 47 stopped every game in it: the dump's thread ass
 - **LIKELY, not proven:** the close at on_match_ready's end runs inside the load's callback, right after the world is shown: the game's own abort unloads inside the same callback (0x1F8AFC), and set_game_project switches scenes there, so both kinds of step have a precedent there. The portal system set_game_project queried (0x1F8580) may arrive after the world is unloaded: on_portal_system_loaded (0x1F91D0) sets the world's +4D3Ch and the kept render and sound scenes, which unload does not release; never seen, as no match ends that soon after its load in the original.
 - **Not handled:** a close by the menu's leave_match while in the handshake (the lobby scene has no such menu item that I found; not checked) would tell the lobby `31` and leave the match link up. Not run in a game.
 - **What changes:** the end of a game whose match never played. Nothing a match computes; no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **Given up by a patch** (2026-12-24, patch 605): a patch that cannot set an open match up while its level loads gives it up (`give_up`), and it is closed at on_match_ready's end as by its player's leave (reason 2).
 - **Checked:** `check_unplayed_match_026g.py` (Unicorn 2.1.4) runs, in the original and the built exe, connect_to_match's span, on_match_disconnected to its `ret 4`, on_project_loaded from its abort test to the abort's unload or the callback, on_match_ready's epilogue to its `ret 4` and network_client::disconnect, on a made-up network client (discard_playing_order, on_finish_match, show_match_statistic, the link's calls and the log stubbed and written down), the patch's state carried between them: the handshake (reasons 0, 1, 2, 4, 5: `31` once), loaded (every reason: its own close, once), loading (every reason but 3, with and without a 0x85 00: nothing, the load on, the close at on_match_ready's end, once), a 0x85 00 alone while loading, no match open, a logoff, played states 1-3 (patch 119's path, then the guard), and a game back on a new connection kicked before its world. The original ends nothing in any state 0 case. The patch crate's `step` tests.
 
 ### 3.75 The resources helper and render arenas' defaults: 32 and 320 MiB (written 2026-11-09, README patch 124, the next release's revision) — PROVEN in the code, both option reads and registrations run with Unicorn in both exes; the sizes measured in a game as options; the built exe not run in a game
@@ -7122,15 +7123,15 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's
   step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
   check reads the state.
-- **Which match.** A mission's options carry its tables of points and characters in srp's block, one run of entries
+- **Which match.** A mission's options carry its tables of points, characters and own traps in srp's block, one run of entries
   that begins with `{14, 1, 1}` (`mission_rule::Tables`). They are read at the match's start and at a replay's
   (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
   or with one that does not read, there is none, and every hook goes on as if it were not there.
 - **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
   and Freeze Tag its round: no match has two of them. It is the mode's rule: a mission's config names the rules 93, 91
   and 94 alone, so the core has no object of a mode rule, and patch 87 tells the world check by the options' tables that
-  the match is a mission's (`world_context::from_client`, as it does for Freeze Tag): a life whose rows they do not have
-  is refused. A world without the state is refused there too, so a load that finds none is a fault of ours and stops the
+  the match is a mission's (`world_context::from_client`, as it does for Freeze Tag): a life or a laid trap whose row
+  they do not have is refused. A world without the state is refused there too, so a load that finds none is a fault of ours and stops the
   game.
 - **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
   server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
