@@ -12,6 +12,7 @@ use survarium::v026g::twist::Armed;
 
 use crate::v026g::registry::BotIdentity;
 
+use super::super::alert::Numbers;
 use super::super::bot_state::NextKit;
 use super::super::counters::MatchCounts;
 use super::super::features::MatchFeatures;
@@ -22,8 +23,10 @@ use super::super::objective::Mode;
 use super::super::objective::ModeRules;
 use super::super::plays::sentry::Post;
 use super::super::search::SearchMemory;
-use super::super::side::{BadSide, Relations, Scope, Side};
+use super::super::side::{BadSide, Part, Relations, Scope, Side};
 use super::super::side_states::SideStates;
+use super::super::think::alert::{BotState, Watch};
+use super::super::tuning::LevelTimes;
 use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
@@ -360,6 +363,26 @@ impl Bots {
     /// What hides a man on the map (`bot-leaves.bin`, `bot-grass.json`); before [`Self::map_ready`].
     pub(crate) fn set_leaves(&mut self, leaves: leaves::Leaves) {
         self.layers.leaves = leaves;
+    }
+
+    /// The men of every group go by an alarm from now on (`alert.rs`), each calm at first, by these times of the mission's level. Or why no
+    /// man can go by them.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the match of a mission, whose levels do not have these times yet"))]
+    pub(crate) fn keep_watch(&mut self, level: &LevelTimes) -> Result<(), String> {
+        for slot in self.sides.slots() {
+            let scope = self.sides.state(slot).scope;
+            if scope.part() == Part::Whole {
+                continue;
+            }
+            let numbers = Numbers::of(&self.sides.tuning(slot).alert, level)?;
+            let mut men = Vec::new();
+            for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
+                bot.features.alert = BotState::on_guard();
+                men.push(bot.place);
+            }
+            self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers));
+        }
+        Ok(())
     }
 
     /// The post that the bot at `place` holds from now on; none takes it from him.

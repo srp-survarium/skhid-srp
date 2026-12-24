@@ -2,6 +2,8 @@ use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
 use super::{Decision, Gates, PlaceView, Vec3, LEAD_OWN_MOST_MS, know, sights_yield};
+use super::super::alert::Gun;
+use super::super::control::by_gun;
 
 /// The reflex's tick: its eye led to this tick's move, its gates, the heal's wish, and what it wishes ([`DriveCtx::over`]).
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -51,13 +53,14 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     bench!(super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize)));
     bot.reflex.set_client_sway(bot.gear.client_sway);
     bot.reflex.set_sights_yield(sights_yield(bot, me));
+    let gun = bot.features.alert.gun();
     let over = bot.reflex.tick(
         aiming_me,
         view,
         &bot.memory,
         time,
-        // No shot while a jump is held (`JUMP_HOLD_MS`).
-        may_fire && bot.jumping.jump_hold == 0,
+        // No shot while a jump is held (`JUMP_HOLD_MS`), nor before a man of a group has his gun up.
+        may_fire && bot.jumping.jump_hold == 0 && gun == Gun::Free,
         &tuning.aim,
         bot.skill,
         &mut bot.rng,
@@ -68,7 +71,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     {
         bot.legs_seen = over.legs.map(|legs| legs.why);
     }
-    let over = bot.control.filter(over);
+    let over = by_gun(gun, bot.control.filter(over));
     if let Some(lapse) = bot.reflex.take_lapse() {
         bot.measured.sight_counts.add(lapse);
     }

@@ -66,6 +66,11 @@ impl Reflex {
         self.engage.target
     }
 
+    /// The hit that it turns to: where the shooter is, and with a bearing only the way that it came from, along which the place lies.
+    pub(crate) fn hit_from(&self) -> Option<(Vec3, Option<f32>)> {
+        self.looks.threat.filter(|threat| threat.hit).map(|threat| (threat.at, threat.bearing))
+    }
+
     /// Match time (ms) when this bot last had a visible enemy in its reflex, or `0` if none yet.
     pub(crate) fn last_seen(&self) -> u32 {
         self.engage.last_seen

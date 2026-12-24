@@ -144,7 +144,7 @@ impl CommanderPass<'_> {
                     current: Some((assignment.kind, assignment.target, now)),
                     slot: assignment.slot,
                     last_ran: &bot.playing.last_ran,
-                    post: bot.playing.post.as_ref(),
+                    post: bot.features.alert.keeps(bot.playing.post.as_ref()),
                     partner: bot.playing.partner,
                     paired: bot.playing.paired,
                     pantry: &bot.features.stock.pantry,

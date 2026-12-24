@@ -186,6 +186,7 @@ mod view_helper;
 mod walk_face_spots;
 mod walk_link_survey;
 mod walkway;
+mod watch;
 mod weapon_class;
 mod weapon_data;
 mod work_by_team;

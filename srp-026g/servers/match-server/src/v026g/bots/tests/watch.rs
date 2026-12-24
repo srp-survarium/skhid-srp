@@ -1,0 +1,112 @@
+//! The men of a mission's group on watch ([`Bots::keep_watch`]): what a player who comes into their sight has of their alarm.
+
+use mission::words::Alert;
+
+use super::objective::{Mode, TeamMode};
+use super::plays::sentry::Post;
+use super::side::{Party, Scope};
+use super::soak::party_points;
+use super::tactics::tests::field_with;
+use super::tuning::{CrewTunings, LevelTimes, Positive};
+use super::*;
+
+const PLAYER: Place = 0;
+/// He looks at the player, 20 m away.
+const GUARD: Place = 1;
+/// Nine metres from the guard, he looks at the wall.
+const MATE: Place = 2;
+/// He looks away from all of them, on the other side of the wall.
+const FAR: Place = 3;
+/// Where each of them stands, and what he looks at, by place.
+const STANDS: [[f32; 2]; 4] = [[8.0, 10.0], [28.0, 10.0], [36.0, 14.0], [75.0, 10.0]];
+const LOOKS: [[f32; 2]; 4] = [[8.0, 10.0], [8.0, 10.0], [39.0, 14.0], [79.0, 10.0]];
+const STARTLE_MS: u32 = 2_000;
+
+fn at([x, z]: [f32; 2]) -> Vec3 {
+    Vec3::new(x, 0.0, z)
+}
+
+/// One match of the three men and a player who only stands there.
+struct Match {
+    bots: Bots,
+    game: Game,
+    clock: u32,
+    next_world: u32,
+}
+
+impl Match {
+    fn new() -> Self {
+        let group = Scope::of_group(Party::numbered(1), 1);
+        let scopes = [Scope::whole(Side::party(0)), group, group, group];
+        let tunings = CrewTunings::new(Arc::new(Tuning::bench()));
+        let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
+        let world = field_with(|map| map.spawns = party_points(&[(0, 8.0, 10.0), (1, 34.0, 5.0)]));
+        let driven = [false, true, true, true];
+        let mode = Mode::Teams(TeamMode::TeamDeathmatch);
+        let mut bots = Bots::new_with(0x7A1, mode, 0, &scopes, &driven, &[None; 4], tunings, Trace::none(0));
+        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), search_s: Positive::of(30.0) };
+        bots.keep_watch(&times).expect("times to go by");
+        bots.map_ready(world.clone());
+        let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);
+        for place in 0..4 {
+            let feet = at(STANDS[place]);
+            (game.bodies[place].feet, game.bodies[place].node) = (feet, world.grid.locate(feet, 1.0));
+            bots.entered(place, true, 0);
+            bots.give_post(place, Some(Post { at: feet, looks: vec![at(LOOKS[place])] }));
+        }
+        Self { bots, game, clock: 0, next_world: 1_000 }
+    }
+
+    /// 25 ms go by. What this man's hands do in them.
+    fn step(&mut self, man: Place) -> u32 {
+        self.clock += 25;
+        while self.game.tick + TICK_MS <= self.clock {
+            self.game.step();
+        }
+        if self.clock >= self.next_world {
+            self.next_world += 1_000;
+            if let Some((_, fixes, health, facts)) = self.game.world_at(self.clock / TICK_MS * TICK_MS - 300) {
+                for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
+                    self.bots.fixed(place, fix, Some(health));
+                }
+                self.bots.facts(facts);
+            }
+        }
+        let (made, _) = self.bots.poll(Clock::running(self.clock, 600.0, 900.0));
+        for made in &made {
+            self.game.take_input(&self.bots, made);
+        }
+        made.iter().filter(|made| made.place == man).fold(0, |keys, made| keys | made.input.actions)
+    }
+
+    fn level(&self, man: Place) -> Alert {
+        self.bots.bots[man].as_ref().and_then(|bot| bot.features.alert.level()).expect("a man on watch")
+    }
+}
+
+/// From the moment he is sure of the player the guard turns his gun on him for two seconds, stands, and nobody else knows. With his first
+/// shot his mate, whom his shout reaches, searches. The man behind the wall is out of its reach: the group is raised, and he is wary.
+#[test]
+fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
+    const LEGS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT;
+    let mut game = Match::new();
+    let mut hands = 0;
+    while game.level(GUARD) != Alert::Fighting {
+        hands |= game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+        assert_eq!(hands & key::FIRE, 0, "at {} ms", game.clock);
+    }
+    let sure = game.clock;
+    while game.clock < sure + STARTLE_MS - 50 {
+        assert_eq!(game.step(GUARD) & (key::FIRE | LEGS), 0, "at {} ms, sure since {sure}", game.clock);
+        assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Calm; 2], "at {} ms", game.clock);
+    }
+    let fires = |game: &mut Match| game.step(GUARD) & key::FIRE != 0;
+    while !fires(&mut game) {
+        assert!(game.clock < sure + STARTLE_MS + 1_500, "he does not fire");
+    }
+    while game.clock < sure + STARTLE_MS + 1_500 {
+        game.step(GUARD);
+    }
+    assert_eq!([MATE, FAR].map(|man| game.level(man)), [Alert::Searching, Alert::Wary]);
+}
