@@ -173,6 +173,17 @@ fn a_line_that_gives_no_letter_is_told() {
 }
 
 #[test]
+fn a_list_of_the_games_data_that_is_not_there_is_told_with_its_path() {
+    for list in ["names.tsv", "letters.tsv"] {
+        let root = missions("no_list", None);
+        fs::remove_file(root.join(list)).unwrap();
+        let told = check(&root, "first").unwrap_err();
+        let place = format!("{}: ", root.join(list).display());
+        assert!(told.starts_with(&place), "{told}");
+    }
+}
+
+#[test]
 fn a_file_without_a_place_is_told_by_its_path_whatever_is_in_it() {
     let no_text = [0xff, 0xfe, 0x00];
     let root = missions("left", None);
