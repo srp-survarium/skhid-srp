@@ -21,11 +21,6 @@ use super::press::PressFor;
 use super::{Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef};
 use crate::v026g::bots::curve::{Explain, Score};
 
-super::num::numbers! { Bring {
-    /// The play's switch, for the bench alone: 1 on, 0 off (the carrier plays on as any bot).
-    ON = 1.0,
-}}
-
 fn tuning() -> PlayTuning {
     PlayTuning { rank: Rank::Alarm, considerations: Vec::new(), numbers: Default::default() }
 }
@@ -41,7 +36,7 @@ pub(super) const PLAY: Play = Play {
     attacks_container: false,
     lone: false,
     tuning,
-    numbers: NUMBERS,
+    numbers: &[],
 };
 
 /// The press that puts the artefact into the base of the bot's side; none in a mode that brings it to no base.
@@ -50,7 +45,7 @@ fn base(cx: &Ctx) -> Option<PressFor> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.num(n::ON) <= 0.0 || !cx.view.objective().carries(cx.me) {
+    if !cx.view.objective().carries(cx.me) {
         return;
     }
     let home = base(cx).and_then(|_| cx.home_of(cx.me.side));
