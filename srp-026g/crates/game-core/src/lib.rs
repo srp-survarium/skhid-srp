@@ -9,6 +9,8 @@
 //! - [`bullet`]: its path through the air, and what is left of it on the way;
 //! - [`bullets`]: those in the air, and which of them are over;
 //! - [`artefact`]: how artefacts grow, work and cool down;
+//! - [`anomaly`]: where they grow, what stirs it and how its zones take turns, [`zone`]: whom one hurts and how much, by
+//!   how far out of its middle they are ([`reach`]) and the lines its config draws ([`curve`]);
 //! - [`medicine`]: medkits, bandages, painkillers and antitoxins in use;
 //! - [`oxygen`]: oxygen tanks: their air and their condition;
 //! - [`protection`]: what a thing in use keeps off a part of the body;
@@ -34,6 +36,7 @@
 #![feature(core_float_math)]
 
 pub mod action;
+pub mod anomaly;
 pub mod armour;
 pub mod artefact;
 pub mod batteries;
@@ -42,6 +45,7 @@ pub mod body;
 pub mod breath;
 pub mod bullet;
 pub mod bullets;
+pub mod curve;
 pub mod deliveries;
 pub mod grenade;
 pub mod gun;
@@ -56,6 +60,7 @@ pub mod oxygen;
 pub mod pace;
 pub mod posture;
 pub mod protection;
+pub mod reach;
 pub mod respawn;
 pub mod scatter;
 pub mod spread;
@@ -65,6 +70,7 @@ pub mod tickets;
 pub mod time_limit;
 pub mod trap;
 pub mod walk;
+pub mod zone;
 
 /// Between nothing and the most. What is no number is the most.
 fn held(value: f32, most: f32) -> f32 {
