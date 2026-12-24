@@ -307,6 +307,8 @@ shot talk-brief
 < H 5|
 < Z 1|Something newer
 < T x border|No number
+= speaker
+= words
 < S 3 border n|Miller|A caption, as no talk is open.
 = talk
 = words A caption, as no talk is open.
