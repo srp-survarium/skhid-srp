@@ -6,7 +6,8 @@
 //!
 //! Ours runs as a compute program on the processor, the shipped one in the interpreter `programs`, both with the same
 //! numbers and the same answers from their textures. The materials are the game folder's; vertices and texels are made
-//! up. Ends with 1 where a number is beyond its limit, and where a fault that was planted is not found.
+//! up. Ends with 1 where a number is beyond its limit by no listed cause or by more than that
+//! allows, and where a fault that was planted is not found.
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +15,7 @@ mod card;
 mod game;
 mod harness;
 mod limits;
+mod listed;
 mod neutral;
 mod pixels;
 mod random;
@@ -30,13 +32,13 @@ use scene::material::{key, undrawn};
 use card::Card;
 use game::Solid;
 use harness::Change;
-use limits::Tallies;
-use pixels::{Beyond, Found, Inputs, Ours, Set};
+use limits::{PLACE, Tallies};
+use pixels::{AwayNormals, Found, FromExact, Inputs, Ours, Set};
 use shipped::{DEPTH, EMISSION, Library, MATERIALS, VERTICES, Vertices, switches};
 use vertices::{NORMALS_AS_SHIPPED, Scales};
 
 /// Faults that the proof has to find: what each is, and where it is put into the source.
-const PLANTED: [(&str, Change); 4] = [
+const PLANTED: [(&str, Change); 5] = [
     (
         "roughness from the texture's red",
         (
@@ -59,6 +61,13 @@ const PLANTED: [(&str, Change); 4] = [
         ),
     ),
     (
+        "tiled mask turned the other way",
+        (
+            "uv.x * turned.x - uv.y * turned.y, uv.x * turned.y + uv.y * turned.x",
+            "uv.x * turned.x + uv.y * turned.y, uv.y * turned.x - uv.x * turned.y",
+        ),
+    ),
+    (
         "projection transposed",
         (
             "position_view * view.clip_from_view",
@@ -67,10 +76,11 @@ const PLANTED: [(&str, Change); 4] = [
     ),
 ];
 
-const ALL: [Inputs; 4] = [
+const ALL: [Inputs; 5] = [
     Inputs::Materials,
     Inputs::Ends,
     Inputs::Random,
+    Inputs::Covered,
     Inputs::Breaking,
 ];
 
@@ -94,7 +104,7 @@ fn main() -> Result<ExitCode> {
     println!(
         "\n{}",
         if fine {
-            "all within their limits"
+            "all within their limits, or listed and within their bounds"
         } else {
             "BEYOND A LIMIT"
         }
@@ -206,9 +216,22 @@ fn prove_pixels(card: &Card, library: &Library, sets: &[Set<'_>]) -> Result<bool
         "  NaNs made by the shipped programs, in quads: {:?}",
         found.nans
     );
-    let Beyond { apart, from_away } = found.normals_beyond;
+    let AwayNormals { apart, from_away } = found.away_normals;
     println!(
-        "  normals beyond the limit: {apart:.5} degrees apart at most, {from_away:.1} from straight away at most"
+        "  listed normals: {apart:.5} degrees apart at most, {from_away:.1} from straight away at most"
+    );
+    let limits = |FromExact { count, sum, most }: &FromExact| {
+        let mean = sum / *count as f64;
+        format!(
+            "{:.2} limits in the mean, {:.1} at most",
+            mean / PLACE,
+            most / PLACE
+        )
+    };
+    println!(
+        "  from the exact place on a tiled mask: ours {}, shipped {}",
+        limits(&found.mask_places.ours),
+        limits(&found.mask_places.shipped)
     );
     println!(
         "  degrees from our mixed normal to what the shipped target gives back: {}",

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, ensure};
-use game_files::material::{Amount, Layers, Reflectance, Roughness, Surface};
+use game_files::material::{Amount, Layers, Reflectance, Roughness, Surface, TiledMask};
 use game_files::space::{Authored, Degrees, Hertz};
 use programs::number::Number;
 use programs::textures::{Level, Load, Measure, Sample, Size, TextureFault, Textures};
@@ -19,11 +19,12 @@ use shaders::surface::{Form, Neutral, Pass, Program, Slot};
 use crate::card::Card;
 use crate::game::Solid;
 use crate::harness::{self, Change};
-use crate::limits::{PLACE, Tallies, formula, half_a_step_of_f16};
+use crate::limits::{Listed, PLACE, Tallies, formula, half_a_step_of_f16};
+use crate::listed::{away_normal, mask_place, mixed_colour};
 use crate::random::{Random, cross, dot, transposed, turned};
 use crate::shipped::{DEPTH, EMISSION, Library, MATERIALS, Vertices, constants};
 
-const SLOTS: usize = Slot::ALL.len();
+pub const SLOTS: usize = Slot::ALL.len();
 /// Floats of one `Result` of pixels.wgsl.
 const RESULT: usize = 4 * (5 + SLOTS);
 /// Pixels of one run of the card.
@@ -75,6 +76,8 @@ pub enum Inputs {
     Ends,
     /// Numbers and texels anywhere in their ranges.
     Random,
+    /// A dark first layer that covers a bright second one all but for a trace. The same as `Random` for one layer.
+    Covered,
     /// What makes a NaN or an infinity somewhere.
     Breaking,
 }
@@ -110,18 +113,41 @@ pub struct Found {
     pub open: u64,
     /// Quads in which an instruction of the shipped program made a NaN, by the inputs and the instruction.
     pub nans: BTreeMap<String, u64>,
-    pub normals_beyond: Beyond,
+    pub away_normals: AwayNormals,
+    pub mask_places: MaskPlaces,
     /// Degrees between our normal and the one read back from the shipped target, where the normal is a mix of two.
     pub mixed_normals: Vec<f32>,
 }
 
-/// The normals over the limit, in degrees at most. The shipped encoding loses its digits towards the direction straight
-/// away from the eye, which nothing that is seen has.
+/// The normals over the limit, in degrees at most.
 #[derive(Default)]
-pub struct Beyond {
+pub struct AwayNormals {
     /// Between the directions that ours and the shipped numbers stand for.
     pub apart: f64,
+    /// From straight away from the eye, which nothing that is seen has.
     pub from_away: f64,
+}
+
+/// How far the places on the tiled masks lie from where the author's numbers put them.
+#[derive(Default)]
+pub struct MaskPlaces {
+    pub ours: FromExact,
+    pub shipped: FromExact,
+}
+
+#[derive(Default)]
+pub struct FromExact {
+    pub count: u64,
+    pub sum: f64,
+    pub most: f64,
+}
+
+impl FromExact {
+    fn take(&mut self, away: f64) {
+        self.count += 1;
+        self.sum += away;
+        self.most = self.most.max(away);
+    }
 }
 
 pub fn prove(
@@ -146,14 +172,14 @@ pub fn prove(
             Inputs::Ends | Inputs::Breaking => (0..64)
                 .map(|_| made_up(&first.surface, inputs, &mut random))
                 .collect(),
-            Inputs::Random => (0..1024)
+            Inputs::Random | Inputs::Covered => (0..1024)
                 .map(|_| made_up(&first.surface, inputs, &mut random))
                 .collect(),
         };
         let quads_a_row = match inputs {
             Inputs::Materials => 16,
             Inputs::Ends | Inputs::Breaking => 4,
-            Inputs::Random => 1,
+            Inputs::Random | Inputs::Covered => 1,
         };
         let quads: Vec<Quad<'_>> = (surfaces.iter().enumerate())
             .flat_map(|(row, surface)| (0..quads_a_row).map(move |_| (row, surface)))
@@ -261,7 +287,7 @@ pub fn quad<'a>(
         let alpha = match inputs {
             Inputs::Ends => random.one_of(&[0.0, 1.0, 0.5, 1.0 / 255.0]),
             Inputs::Breaking => random.one_of(&[0.0, 1.0]),
-            Inputs::Materials | Inputs::Random => random.share() as f32,
+            Inputs::Materials | Inputs::Random | Inputs::Covered => random.share() as f32,
         };
         Pixel {
             uv,
@@ -304,6 +330,12 @@ fn texels(surface: &Surface<'_>, inputs: Inputs, random: &mut Random) -> [[f32; 
         None => slot.neutral().texel(),
         Some(_) => match (inputs, slot) {
             (Inputs::Breaking, Slot::SecondBase) => [f32::INFINITY; 4],
+            // The mask is the first layer's alpha or a texture of its own. Where it is 1 the weight is the strength.
+            (Inputs::Covered, Slot::Base) => [1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 1.0],
+            (Inputs::Covered, Slot::Mask) => [1.0; 4],
+            (Inputs::Covered, Slot::SecondBase) => {
+                std::array::from_fn(|_| (128 + random.below(128)) as f32 / 255.0)
+            }
             (Inputs::Breaking | Inputs::Ends, _) => std::array::from_fn(|_| {
                 random.one_of(&[0.0, 1.0, 127.0 / 255.0, 128.0 / 255.0, 1.0 / 255.0])
             }),
@@ -319,7 +351,7 @@ fn texels(surface: &Surface<'_>, inputs: Inputs, random: &mut Random) -> [[f32; 
 /// The surface with other numbers, from the ranges that the materials have (shaders.md, 3.2).
 fn made_up(surface: &Surface<'static>, inputs: Inputs, random: &mut Random) -> Surface<'static> {
     let mut pick = |low: f32, high: f32| -> f32 {
-        if inputs == Inputs::Random {
+        if matches!(inputs, Inputs::Random | Inputs::Covered) {
             return random.between(f64::from(low), f64::from(high)) as f32;
         }
         let ends = [
@@ -332,7 +364,7 @@ fn made_up(surface: &Surface<'static>, inputs: Inputs, random: &mut Random) -> S
     };
     let mut made = surface.clone();
     let mut colour = |most: f32| Authored([pick(0.0, most), pick(0.0, most), pick(0.0, most), 1.0]);
-    made.base.colour = colour(4.0);
+    made.base.colour = colour(if inputs == Inputs::Covered { 0.3 } else { 4.0 });
     made.specular.0 = colour(1.0);
     if let Some(emission) = &mut made.emission {
         emission.paint.colour = colour(1.23);
@@ -369,10 +401,11 @@ fn made_up(surface: &Surface<'static>, inputs: Inputs, random: &mut Random) -> S
     };
     if let Some(weight) = weight {
         weight.falloff = pick(0.5, 20.0);
-        weight.strength = if inputs == Inputs::Random {
-            pick(0.0, 15.0)
-        } else {
-            pick(-3.4e7, 15.0)
+        weight.strength = match inputs {
+            // The light whose encoding is 0 is 0.0008.
+            Inputs::Covered => pick(0.999, 0.9995),
+            Inputs::Random => pick(0.0, 15.0),
+            Inputs::Materials | Inputs::Ends | Inputs::Breaking => pick(-3.4e7, 15.0),
         };
         if let Some(mask) = &mut weight.mask {
             (mask.scale, mask.turn) = (pick(0.5, 30.0), Degrees(pick(0.0, 100.0)));
@@ -636,12 +669,19 @@ fn compare(case: &Case<'_>, ours: &[[f32; RESULT]; 4], found: &mut Found) -> Res
                 .map(|lane| Ok(lane.context("written")?.number()))
                 .collect()
         };
-        for (ours, shipped) in ours.albedo.iter().zip(numbers(&colour[i][..3])?) {
-            let limit = formula(shipped.nominal());
-            found
-                .tallies
-                .of("albedo, encoded")
-                .take(*ours, shipped, limit, &at);
+        let bounds = mixed_colour(quad.surface, &pixel.texels, pixel.alpha);
+        for (share, (ours, shipped)) in (ours.albedo.iter())
+            .zip(numbers(&colour[i][..3])?)
+            .enumerate()
+        {
+            let listed = bounds.map(|bounds| distance(*ours, shipped) / bounds[share]);
+            found.tallies.of("albedo, encoded").take_or_listed(
+                *ours,
+                shipped,
+                formula(shipped.nominal()),
+                listed,
+                &at,
+            );
         }
         let names = ["Fresnel", "smoothness", "translucency", "specular scale"];
         for ((ours, shipped), name) in ours.params.iter().zip(numbers(&parameters[i])?).zip(names) {
@@ -733,11 +773,22 @@ fn compare_asked(
             .tallies
             .of("sampler")
             .take_same(alike, &|| format!("{slot:?}: {}", at()));
-        for (ours, shipped) in [u, v].into_iter().zip(ask.uv) {
-            found
-                .tallies
-                .of("places in textures")
-                .take(ours, shipped, PLACE, &|| format!("{slot:?}: {}", at()));
+        let on_mask = (tiled_mask(quad.surface).filter(|_| slot == Slot::Mask))
+            .map(|mask| mask_place(mask, quad.pixels[pixel].uv));
+        for (i, (ours, shipped)) in [u, v].into_iter().zip(ask.uv).enumerate() {
+            let listed: Listed = on_mask.as_ref().map(|place| {
+                let away = |x: f32| (f64::from(x) - place.exact[i]).abs();
+                found.mask_places.ours.take(away(ours));
+                found.mask_places.shipped.take(away(shipped.nominal()));
+                distance(ours, shipped) / place.bound[i]
+            });
+            found.tallies.of("places in textures").take_or_listed(
+                ours,
+                shipped,
+                PLACE,
+                listed,
+                &|| format!("{slot:?}: {}", at()),
+            );
         }
     }
     // What only ours reads has to be neutral.
@@ -752,14 +803,26 @@ fn compare_asked(
     Ok(())
 }
 
+fn distance(ours: f32, shipped: Number) -> f64 {
+    (f64::from(ours) - f64::from(shipped.nominal())).abs()
+}
+
+fn tiled_mask<'s, 'b>(surface: &'s Surface<'b>) -> Option<&'s TiledMask<'b>> {
+    match &surface.layers {
+        Layers::One => None,
+        Layers::Two(second) => second.weight.mask.as_ref(),
+        Layers::Torn(weight) => weight.mask.as_ref(),
+    }
+}
+
 /// `gbuffer_pack_normal`, rounded nowhere.
-fn packed([x, y, z]: [f64; 3]) -> [f64; 2] {
+pub fn packed([x, y, z]: [f64; 3]) -> [f64; 2] {
     let length = (z * -8.0 + 8.0).max(0.0).sqrt().max(1e-7);
     [x / length + 0.5, y / length + 0.5]
 }
 
 /// The direction that a light pass reads back from that.
-fn unpacked([u, v]: [f64; 2]) -> [f64; 3] {
+pub fn unpacked([u, v]: [f64; 2]) -> [f64; 3] {
     let (x, y) = (u - 0.5, v - 0.5);
     let z = 8.0 * (x * x + y * y) - 1.0;
     let length = (8.0 - 8.0 * z).max(0.0).sqrt();
@@ -795,24 +858,30 @@ fn compare_normal(
     let world = ours.normal_world.map(f64::from);
     let view = turned(&quad.view_from_world, world);
     let as_shipped = packed(view);
-    let mut read = [0.0; 2];
-    let mut beyond = false;
-    for (i, lane) in shipped[..2].iter().enumerate() {
-        let shipped = lane.context("written")?.number();
-        read[i] = f64::from(shipped.nominal());
+    let two = matches!(
+        form,
+        Form::TwoLayers | Form::TwoLayersCut | Form::TwoLayersCutByWeight
+    );
+    let mixed = two && pixel.texels[Slot::SecondNormal as usize] != Neutral::Half.texel();
+    let lanes: [Number; 2] = [
+        shipped[0].context("written")?.number(),
+        shipped[1].context("written")?.number(),
+    ];
+    let read = lanes.map(|lane| f64::from(lane.nominal()));
+    let apart = degrees_between(unpacked(read), unpacked(as_shipped));
+    let listed: Listed = Some(apart / away_normal(view, mixed));
+    let tally = found.tallies.of("normal, as shipped");
+    let before = tally.listed;
+    for (as_shipped, shipped) in as_shipped.into_iter().zip(lanes) {
         let limit = half_a_step_of_f16(shipped.nominal());
-        let tally = found.tallies.of("normal, as shipped");
-        let before = tally.beyond;
-        tally.take(as_shipped[i] as f32, shipped, limit, at);
-        beyond |= tally.beyond > before;
+        tally.take_or_listed(as_shipped as f32, shipped, limit, listed, at);
     }
-    if beyond {
-        let apart = degrees_between(unpacked(read), unpacked(as_shipped));
+    if tally.listed > before {
         let from_away = degrees_between(view, [0.0, 0.0, 1.0]);
-        let Beyond {
+        let AwayNormals {
             apart: most,
             from_away: widest,
-        } = &mut found.normals_beyond;
+        } = &mut found.away_normals;
         (*most, *widest) = (most.max(apart), widest.max(from_away));
     }
     if world == [0.0; 3] {
@@ -823,11 +892,6 @@ fn compare_normal(
     let away = degrees_between(back, world);
     let tally = found.tallies.of("normal, unfolded");
     tally.take_same(away < 1e-3, &|| format!("{away} degrees: {}", at()));
-    let two = matches!(
-        form,
-        Form::TwoLayers | Form::TwoLayersCut | Form::TwoLayersCutByWeight
-    );
-    let mixed = two && pixel.texels[Slot::SecondNormal as usize] != Neutral::Half.texel();
     // Made-up normal maps say nothing about how far it is, but nearly flat ones do, on what faces the eye.
     let real = inputs == Inputs::Materials && view[2] < 0.0;
     if mixed && real && read.iter().all(|x| x.is_finite()) {

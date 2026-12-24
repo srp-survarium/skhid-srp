@@ -222,7 +222,7 @@ pub fn set(
     Ok(())
 }
 
-fn light(Authored([red, green, blue, _]): Authored) -> [f32; 3] {
+pub fn light(Authored([red, green, blue, _]): Authored) -> [f32; 3] {
     [red, green, blue].map(|x| x.powf(2.2))
 }
 

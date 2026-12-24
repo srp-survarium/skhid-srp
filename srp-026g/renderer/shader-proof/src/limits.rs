@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! How far our number may lie from the shipped one (shaders.md, 6.3). The limits were set before the first result.
+//! How far our number may lie from the shipped one (shaders.md, 6.3). The limits were set before the first result. What
+//! may lie over one is in [`listed`](crate::listed).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -30,18 +31,34 @@ pub struct Tally {
     pub by_liberty: u64,
     /// The shipped program gives no number there, and ours does. An infinity is none.
     pub mended: u64,
+    /// Over the limit, by a listed cause and within its bound.
+    pub listed: u64,
+    /// Over the limit, and by no listed cause or over its bound.
     pub beyond: u64,
-    /// Of those beyond: the two numbers are neighbours, there is no float between them. At a large number that alone
-    /// is more than a limit that does not grow with it.
-    pub neighbours: u64,
     /// The largest distance within the limit, as a share of it.
     pub worst: f64,
+    /// Of those listed: the largest distance as a share of its bound, and as a multiple of the limit.
+    pub worst_listed: [f64; 2],
     /// Of those beyond the one that is farthest out, with its distance as a multiple of the limit.
     pub farthest: Option<(f64, String)>,
 }
 
+/// The share of its bound that a listed difference has, or that there is no cause for one.
+pub type Listed = Option<f64>;
+
 impl Tally {
     pub fn take(&mut self, ours: f32, shipped: Number, limit: f64, place: &dyn Fn() -> String) {
+        self.take_or_listed(ours, shipped, limit, None, place);
+    }
+
+    pub fn take_or_listed(
+        &mut self,
+        ours: f32,
+        shipped: Number,
+        limit: f64,
+        listed: Listed,
+        place: &dyn Fn() -> String,
+    ) {
         self.compared += 1;
         let nominal = shipped.nominal();
         if nominal.is_nan() {
@@ -67,11 +84,15 @@ impl Tally {
         });
         if near {
             self.by_liberty += 1;
+        } else if let Some(share) = listed.filter(|share| *share <= 1.0) {
+            self.listed += 1;
+            let [of_bound, of_limit] = &mut self.worst_listed;
+            *of_bound = of_bound.max(share);
+            *of_limit = of_limit.max(away(nominal) / limit);
         } else {
-            self.neighbours += u64::from(ours == nominal.next_up() || ours == nominal.next_down());
             self.fail(away(nominal) / limit, || {
                 format!(
-                    "ours {ours}, shipped {nominal}, limit {limit:.2e}: {}",
+                    "ours {ours}, shipped {nominal}, limit {limit:.2e}, share of a listed bound {listed:?}: {}",
                     place()
                 )
             });
@@ -116,28 +137,32 @@ impl fmt::Display for Tallies {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "  {:<24}{:>11}{:>9}{:>11}{:>9}  worst, share of the limit",
-            "compared", "numbers", "beyond", "by liberty", "mended"
+            "  {:<24}{:>11}{:>9}{:>9}{:>11}{:>9}  worst, share of the limit",
+            "compared", "numbers", "beyond", "listed", "by liberty", "mended"
         )?;
         for (what, tally) in &self.0 {
             let Tally {
                 compared,
                 by_liberty,
                 mended,
+                listed,
                 beyond,
-                neighbours,
                 worst,
+                worst_listed: [of_bound, of_limit],
                 farthest,
             } = tally;
             writeln!(
                 f,
-                "  {what:<24}{compared:>11}{beyond:>9}{by_liberty:>11}{mended:>9}  {worst:.4}"
+                "  {what:<24}{compared:>11}{beyond:>9}{listed:>9}{by_liberty:>11}{mended:>9}  {worst:.4}"
             )?;
-            if let Some((limits, what)) = farthest {
+            if *listed > 0 {
                 writeln!(
                     f,
-                    "      {neighbours} beyond are neighbouring floats; farthest, {limits:.1} limits: {what}"
+                    "      listed: {of_bound:.3} of the bound at most, {of_limit:.1} limits at most"
                 )?;
+            }
+            if let Some((limits, what)) = farthest {
+                writeln!(f, "      farthest beyond, {limits:.1} limits: {what}")?;
             }
         }
         Ok(())

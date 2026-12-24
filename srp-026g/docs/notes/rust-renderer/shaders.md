@@ -530,7 +530,10 @@ This agrees with proof.md 1.3 in inputs and limit. It changes only who plays the
 | Neutral values (2.3) | bit-equal inside the interpreter, for all but the missing normal map | the claim is "the same number" |
 
 - **For the G-buffer:** each of the 143 sets runs the shipped program of its own key against our one program with that material's row. That proves the switches and the neutral values together.
-- **It must be able to fail** (proof.md 9). Four faults are planted and must be found: green read as red in roughness, `mix` in place of `lerp` with an infinite operand, a transposed matrix, the alpha test on the second layer's alpha.
+- **It must be able to fail** (proof.md 9). Five faults are planted and must be found: green read as red in roughness, `mix` in place of `lerp` with an infinite operand, a transposed matrix, the alpha test on the second layer's alpha, the tiled mask
+  turned the other way.
+- **The limits do not move after a result.** A difference over one is either a fault or gets listed in 6.4 with its cause and with a bound that is counted from the two programs' steps, never from what came out. The proof ends with 0 only if
+  nothing else is over a limit and nothing listed is over its bound.
 - When a program is meant to differ, the proof is run against the function before the change, and the change gets its row in "Differences".
 
 ### 6.4 What it says, for steps 1, 2a and 2b
@@ -538,41 +541,47 @@ This agrees with proof.md 1.3 in inputs and limit. It changes only who plays the
 `renderer/shader-proof`, run by hand: it needs the shipped programs, a game folder and lavapipe, and refuses any driver that is not the processor's. The same inputs every time.
 
 - **Inputs as made, not as 6.3 has them.** There are no recorded stages yet, so row 1 is every material of the live game's content with made-up vertices and texels. Of 5,808 materials with a surface 5,451 are drawn whole; the other 357 ask for something
-  of step 2c or 12 and are left out by name. That is 150 shipped programs, 6,394 pairs of a material and a kind of vertex, 1,465,984 pixels.
+  of step 2c or 12 and are left out by name. That is 150 shipped programs, 6,394 pairs of a material and a kind of vertex, 2,170,496 pixels. A fifth
+  kind of input is there for a listed cause: a dark first layer that covers a bright second one all but for a trace.
 - **The reference is the stock archive.** Releases added 3,156 programs to these four families for ports; some follow the look of an older build and are none. 18 materials, all of ports, have no stock program and are **not proven**.
 - **Two switches do nothing in a pixel program** and not all their values were compiled: `WIND_MOTION`, and `ALPHA_TEST_CONSIDER_VERTEX_BLEND` without an alpha test. The proof takes the value that exists.
 
-| Compared | Numbers | Beyond the limit |
-|---|---|---|
-| Clip position, motion, normal, tangent, binormal, uv, alpha of 65,536 vertices, kinds 1 and 2 | 1.2 million | 0 |
-| Cut or kept: materials' pass, and `z_only` against the thin pass | 1,465,984 and 368,576 | 0 |
-| Smoothness, Fresnel, translucency, specular intensity, emission | 1.2 million each, emission 360,405 | 0 |
-| Base colour as stored | 3,730,065 | **1**, by 1.2 limits |
-| Normal as stored, put into the shipped encoding | 2,486,710 | **90**, by up to 146 limits |
-| Places asked of textures | 12,313,856 | **22,193**, by up to 16 limits |
-| Sampler, times read, what only ours reads | 13 million | 0 |
-| Neutral values: 183 pairs of shipped programs, with a texture and without | 529,408 | 0, bit-equal |
+| Compared | Numbers | Beyond the limit | Listed | ...at most, of the bound |
+|---|---|---|---|---|
+| Clip position, motion, normal, tangent, binormal, uv, alpha of 65,536 vertices, kinds 1 and 2 | 1.2 million | 0 | | |
+| Cut or kept: materials' pass, and `z_only` against the thin pass | 2,170,496 and 573,376 | 0 | | |
+| Smoothness, Fresnel, translucency, specular intensity, emission | 1.9 million each, emission 632,160 | 0 | | |
+| Base colour as stored | 5,845,212 | 0 | 2, by up to 1.6 limits | 0.11 |
+| Normal as stored, put into the shipped encoding | 3,896,808 | 0 | 134, by up to 55 limits | 0.30 |
+| Places asked of textures | 18,236,672 | 0 | 360,210, by up to 48 limits | 0.54 |
+| Sampler, times read, what only ours reads | 20 million | 0 | | |
+| Neutral values: 183 pairs of shipped programs, with a texture and without | 529,408 | 0, bit-equal | | |
 
-**So the proof ends with "beyond a limit".** The limits are the ones of 6.3 and stay. What the three rows are:
+**So the proof ends with 0.** The listed differences (`shader-proof/src/listed.rs`). A step here is one rounding to 24 bits, 2^-24 of the number:
 
-- **Places.** All of the tiled mask, `(0.5 + turned) * scale`, at places up to some 160 repeats from the origin. The limit is 1/1024 of a texel and does not grow with the place; neighbouring floats are two limits apart from 16 on and sixteen from 128 on.
-  16,768 of them are neighbours. The driver's compiler multiplies the scale in before it adds, which WGSL allows. Held to the exact place, ours is off by 24.6 limits at most and the shipped one by 24.3: 0.024 of a texel, and neither is the better.
-- **Normals.** The shipped encoding divides by a length that goes to 0 towards the direction straight away from the eye. All 90 lie within 13.6 degrees of it, where nothing is seen. The two stored numbers stand for directions up to 8.4 degrees apart there. Our own
-  encoding has no such place.
-- **Colour.** Linear 0.0008, where the encoding subtracts two nearly equal numbers. 1.6e-6 of a step of 3.9e-3.
+- **Places on a tiled mask.** A place is a sum of products as large as the uv times the scale, up to some 160 repeats from the origin, and the limit of 1/1024 of a texel does not grow with it. Bound: the steps on each term, times the
+  term. Ours has four on the products and two on the offset; the shipped order has six, two, and four more on the angle.
+  **Ours is the nearer one to the place that the author's scale and angle name:** 1.02 limits off in the mean and 20.5 at most, the shipped 1.78 and 39.3. So most of what is listed is the shipped program's own error, which our first order of the sum
+  shared (22,193 of 12.3 million were over the limit then). 0.02 of a texel at most.
+- **Normals straight away from the eye.** The shipped encoding divides by `sqrt(8 - 8 z)`, which goes to 0 there, and a step of z is as large as what is left of `1 - z`. Bound: the angle between the direction that the encoding gives back for our normal and the
+  farthest of those for the same normal with each number moved by all the steps that both programs take (16, or 26 between two layers). All 134 lie within 13.6 degrees of straight away, where nothing is seen. They are 2.3 degrees apart at most with these inputs, and were 8.4 with others: the bound itself grows without end towards that direction. Our own encoding has no such place.
+- **Colour of a bright layer under a dark one.** `b + w (a - b)`: where the dark first layer covers all but a thousandth of the bright second one, two numbers near 1 nearly cancel and their roundings are left. Near a light of 0.0008 the stored
+  colour is about 0, its limit the smallest, and the encoding makes a step of light 27 times as large. Bound: the steps of the mix and what WGSL allows `log2` and `exp2` in the weight, through the encoding. It is 1.6e-6 of a colour whose step in the
+  target is 3.9e-3. (The encoding itself subtracts nothing that matters here, as this note had it before.)
 
-What a card may do otherwise by Direct3D's own documents is not counted as beyond: a clip position in 8 % of the vertices, 10,192 places, 15,831 numbers of emission, 479 of normals, 92 cuts.
+What a card may do otherwise by Direct3D's own documents is not counted as beyond: a clip position in 8 % of the vertices, 69,866 places, 34,094 numbers of emission, 682 of normals, 6 of colours, 87 cuts.
 
 **The planted faults,** as numbers beyond the limit with the fault and without it:
 
 | Fault | Found by |
 |---|---|
-| Roughness from red | smoothness 461,050 and 0; normals 156,494 and 84, for the details of a normal fade with roughness |
-| `mix` in place of `lerp` | base colour 90,983 and 0 |
-| Alpha test on the second layer | cut 127,100 and 0; cut of `z_only` 123,044 and 0 |
+| Roughness from red | smoothness 917,067 and 0; normals 324,793 and 0, for the details of a normal fade with roughness |
+| `mix` in place of `lerp` | base colour 91,325 and 0 |
+| Alpha test on the second layer | cut 128,520 and 0; cut of `z_only` 123,502 and 0 |
+| Tiled mask turned the other way | places 957,919 and 0 |
 | Projection transposed | clip depth, w and motion all, and 0 |
 
-**NaNs.** The shipped programs make them in 1,545 of the quads at the ends of their arguments (0 times infinity in the weight of two layers) and with most broken inputs. Ours gives a number at each.
+**NaNs.** The shipped programs make them in 1,544 of the quads at the ends of their arguments (0 times infinity in the weight of two layers) and with most broken inputs. Ours gives a number at each.
 
 Not proven: a card. Filters, mips and sRGB are the card's (6.2), and another driver may fuse and reorder otherwise.
 
@@ -608,30 +617,19 @@ The order of frame.md 10. What each step needs from here:
 4. The material parser knows every field. Dead ones by name, unknown ones are errors.
 5. Target: 64 pipelines a map, 128 with everything.
 
-**Differences** (rows to add if accepted)
-
-| | Old | New |
-|---|---|---|
-| Cheap materials for small things at shading quality 0 | no normal map under 0.75 of the screen measure | none: the same material at every distance and setting (rules 3 and 4) |
-| Parallax | only at the highest shading quality | a setting of its own, or always. 57 materials |
-| A surface without a normal map, and one with two layers | the normal is stored at the length that interpolation left it. The encoding reads that as another direction, and which one depends on where the eye is: light on it changes as one turns | the direction is stored. Between normals of a mesh 20, 30, 45 degrees apart the shipped error is up to 1.7, 3.8, 8.4 degrees at the edge of a shape and 0 where it faces the eye; between two layers 0.7 at p99, 2.8 at most (6.4) |
-| Normals of a model that is scaled unevenly | turned by the model's own matrix, which is wrong for them | by the inverse transpose, within 0.00001 degrees of the true one. Equal at even scale. With a scale ratio r the shipped one is off by up to atan r - atan 1/r. On the 17 of 29 map folders that could be measured 1 to 85 models a map are off by more than 1 degree on 11 maps and the lobby (of 263 to 2,237 models); the worst are stretched and flattened boxes, 84 degrees. None on 5 ports |
-| Second layer on a mesh without colours | its weight is the uv's x, by accident of what is bound (0x1DE124) | the colour is white, as everywhere else in the engine. Two parts of the four maps, both on Vector |
-| Holes in passes that write only depth | `z_only` and `depth_accumulate` leave out holes torn by the second layer; `depth_accumulate` reads mip 0; `z_only` takes a missing base as alpha 0, the G-buffer as 1 | one cut for every pass: what is not drawn hides nothing |
-| Weight of two layers at a vertex weight of 0 under a full mask | not a number, which the target stores as 0 | 0, by a guard. The same picture |
+**Differences:** accepted for the new renderer on 2026-12-24 and in the plan's table, part 6. Not among them are the two below, which are the owner's.
 
 **For the owner**
 
 1. **Maps that keep an older build's look** use 64 families of programs of ours (1.6). Recommended: the first version draws every map with the one set of sources. Afterwards each old look is held beside it, and what is only other numbers
    becomes a row of the map's settings. Nothing is copied as a second set of programs.
-2. **Parallax** (stones, bricks: 57 materials, 0 to 5 on a map). Recommended: keep it, always on, since it is part of the authors' picture; drop it only if it is measured to cost.
+2. **Parallax** (stones, bricks: 57 materials, 0 to 5 on a map). Today only the highest shading quality has it. Recommended: keep it, always on, since it is part of the authors' picture; drop it only if it is measured to cost.
 
 ## 9. Open
 
 | | What | Would be settled by |
 |---|---|---|
 | 1 | What reading 11 textures costs where the old program read 4 | step 2b on a quiet machine: the full program against one made for the set |
-| 2 | The three rows of 6.4 beyond a limit: whether the limit for places should grow with the place, and the one for normals leave out what faces away. Not changed after the result | a decision |
 | 3 | The proof on recorded stages, and once on each maker's card | the recorder; the off-screen runner |
 | 4 | Whether the game binds its default when the file is missing. The default is a ramp of 16 x 16 texels, red 16 x, green 16 y, blue 0, alpha 255 (0x3BC710) | `on_texture_loaded` 0x3BDEB0 and the callers of `get_default_texture` 0x3BC7B0 |
 | 5 | How `wind_motion` 3 and the colour of a mesh choose between swaying and bending in each pass | `static_mesh_vertex_input*.h` against the shadow programs: the batched one uses `wind_scale`, the others do not |
