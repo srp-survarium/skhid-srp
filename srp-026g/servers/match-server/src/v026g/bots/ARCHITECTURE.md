@@ -56,7 +56,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `body/`: parts split out of `body.rs`: `body/track.rs` (`BodyTrack`: reckoned from its inputs, put right by each world), `body/carried.rs` (what a body has taken up: `Carried`), `body/advance.rs` (one reckoned tick), `body/kept.rs` (the client's controller kept across the steps, the crouch selector, the flown jump), `body/slide.rs` (a step along the grid's floors), `body/stop.rs` (where the body stops if the keys are let go), `body/press.rs` (the forecast of a jump's press, and `is_up`), `body/counters.rs` (the counts); `body/tests.rs` holds the unit tests.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft, and a new round ends what the sides knew of the one before.
 - `objective.rs`: what a match is won by, asked as questions (`ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
-- `objective/`: parts split out of `objective.rs`: `objective/rules.rs` (the modes, `Mode`: `Teams(TeamMode)` or `Lone(LoneMode)`; what each has, `TeamShape`; a match's numbers from its map, `ModeRules` and `LoneGoal`); `objective/tests.rs` holds the unit tests of both.
+- `objective/`: parts split out of `objective.rs`: `objective/rules.rs` (the modes, `Mode`: `Teams(TeamMode)`, `Mission` or `Lone(LoneMode)`; what each has, `TeamShape`; a match's numbers from its map, `ModeRules` and `LoneGoal`); `objective/tests.rs` holds the unit tests of both.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
 - `maps/`: parts split out of `maps.rs`: `maps/build_map.rs` (one map made: its files read, or built and written), `maps/prebuilt.rs` (the maps built ahead of a release), `maps/relabel.rs` (built files put under new names); `maps/tests.rs` holds the unit tests.
 - `maps_cache.rs`: a map pre-build through the shared cache of built maps.
@@ -239,8 +239,8 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The route searches are shared by crew.
 
 - **The match's shape** (`MatchShape`, `side.rs`): two teams, parties, or every player alone. A side has one (`Side::shape`), which is how
-  `SideStates` knows its match's. A mode of the game has one too (`Mode::shape`), two teams or every player alone, and whoever sets a match
-  up may make parties of its sides instead. A party (`Side::Party`) has mates and no base, and a match as many of them as it names. The rules
+  `SideStates` knows its match's. A mode of the game has one too (`Mode::shape`): two teams, a mission's parties, or every player alone.
+  Whoever sets a match up may make parties of another mode's sides instead. A party (`Side::Party`) has mates and no base, and a match as many of them as it names. The rules
   by which two teams' bots differ from the others' hang on the shape.
 - **Whose knowledge: the scope** (`Scope`, `side.rs`). What one bot of a scope senses all its bots know, and one commander gives them
   their plays: one `SideState` a scope. A scope is a whole side, but for a party that the match divides in groups (`side::Part`): the guards
@@ -497,8 +497,8 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
 ### Add a team mode
 
 The mode seam is `objective.rs`, with the modes themselves in `objective/rules.rs`. **Do not create `modes.rs`**: it would be a
-second mode seam next to `objective.rs`. A mode says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, the
-next recipe).
+second mode seam next to `objective.rs`. A mode says its shape: two teams (`TeamMode`, here), a mission's parties (`Mode::Mission`, the
+one there is) or every player alone (`LoneMode`, the next recipe).
 
 1. In `objective/rules.rs`: a `TeamMode` variant; its entries in `Mode::ALL` and `TeamMode::ALL`; move its `RuleMode` out of the
    refused arm of `Mode::of_rules`; its row in `TeamMode::shape` (what the mode has; every number is read from the map's

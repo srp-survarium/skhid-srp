@@ -27,9 +27,9 @@
 //!   every such number at compile time instead of falling to a default.
 //!
 //! The modes themselves, and the numbers a map gives them, are in `objective/rules.rs`. A mode
-//! says its shape: two teams ([`TeamMode`], with its [`rules::TeamShape`]) or every player alone ([`LoneMode`], won by its
-//! [`LoneGoal`]). The kit twists are no modes here: each is a free-for-all with other kits. Every question answers for a lone
-//! mode in an arm of its own.
+//! says its shape: two teams ([`TeamMode`], with its [`rules::TeamShape`]), a mission's parties ([`Mode::Mission`]) or every player alone
+//! ([`LoneMode`], won by its [`LoneGoal`]). The kit twists are no modes here: each is a free-for-all with other kits. Every question
+//! answers for a mission and for a lone mode in arms of their own.
 //!
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (Freeze Tag) is an error there, not
@@ -83,10 +83,12 @@ pub(crate) struct ObjectiveMap {
 }
 
 impl ObjectiveMap {
-    /// This team mode's own of `each`; none in a lone mode, whose bots run no play that has such a number.
+    /// This team mode's own of `each`; a mission's are Team Deathmatch's, whose teams fight for no thing either; none in a lone mode, whose
+    /// bots run no play that has such a number.
     pub(super) fn by_mode<T>(self, each: ByMode<T>) -> Option<T> {
         match self.mode {
             Mode::Teams(mode) => Some(mode.by_mode(each)),
+            Mode::Mission => Some(TeamMode::TeamDeathmatch.by_mode(each)),
             Mode::Lone(_) => None,
         }
     }
@@ -97,21 +99,22 @@ impl ObjectiveMap {
     pub(super) fn has_items(self) -> bool {
         match self.mode {
             Mode::Teams(mode) => mode.shape().items.is_some(),
-            Mode::Lone(_) => false,
+            Mode::Mission | Mode::Lone(_) => false,
         }
     }
 
-    /// How a team scores: items home, tickets, points from the units it owns, or rounds. None in a lone mode: no team scores, and a
-    /// player's own way to the goal is his [`Self::progress`].
+    /// How a team scores: items home, tickets, points from the units it owns, or rounds. None in a mission, where nothing is scored, and in
+    /// a lone mode: no team scores, and a player's own way to the goal is his [`Self::progress`].
     pub(super) fn score(self) -> Option<ScoreKind> {
         match self.mode {
             Mode::Teams(mode) => Some(mode.shape().score),
-            Mode::Lone(_) => None,
+            Mode::Mission | Mode::Lone(_) => None,
         }
     }
 
     /// Whether `side`'s dead come back: always, while its side has tickets, or in waves but for sudden death, from the countdown to it on (who
-    /// falls after a round is decided stands with everyone when the next begins). Every lone rule respawns always.
+    /// falls after a round is decided stands with everyone when the next begins). In a mission nobody counts on it: a man who falls there is
+    /// gone, and only the story brings one in. Every lone rule respawns always.
     pub(super) fn may_respawn(self, view: &MatchView, side: Side) -> bool {
         match self.mode {
             Mode::Teams(mode) => match mode.shape().respawn {
@@ -119,6 +122,7 @@ impl ObjectiveMap {
                 RespawnKind::WhileTickets => view.standing.may_respawn(side),
                 RespawnKind::Waves => !view.sudden_death(),
             },
+            Mode::Mission => false,
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => true,
         }
     }
@@ -163,7 +167,7 @@ impl ObjectiveMap {
     pub(super) fn home(self) -> Option<Home> {
         match self.mode {
             Mode::Teams(mode) => mode.shape().home,
-            Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => None,
+            Mode::Mission | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => None,
         }
     }
 
@@ -179,7 +183,7 @@ impl ObjectiveMap {
 
     /// When an enemy who died at `died` is back, as a player can know it, match ms; none while `enemy`, his side, may not respawn
     /// (the score shows it, or the round's clock). `plain_ms`: the mode's plain delay (`MapMode::respawn_time`), no radio. In waves it is the
-    /// wave the clock beside the match time counted to when he died.
+    /// wave the clock beside the match time counted to when he died. None in a mission: nobody can know what the story does.
     pub(super) fn enemy_back_at(self, view: &MatchView, enemy: Side, died: u32, plain_ms: u32) -> Option<u32> {
         let after_the_delay = || view.standing.may_respawn(enemy).then(|| died.saturating_add(plain_ms));
         match self.mode {
@@ -187,6 +191,7 @@ impl ObjectiveMap {
                 RespawnKind::Always | RespawnKind::WhileTickets => after_the_delay(),
                 RespawnKind::Waves => view.round_clock()?.back_at(died),
             },
+            Mode::Mission => None,
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => after_the_delay(),
         }
     }
@@ -215,7 +220,7 @@ impl ObjectiveMap {
         match (self.mode, body.carried) {
             (Mode::Teams(mode), Carried::Battery(_)) => mode.shape().items.is_some(),
             (Mode::Teams(_), Carried::Artefact) => true,
-            (Mode::Teams(_), Carried::Nothing) | (Mode::Lone(_), _) => false,
+            (Mode::Teams(_), Carried::Nothing) | (Mode::Mission | Mode::Lone(_), _) => false,
         }
     }
 
@@ -242,7 +247,7 @@ impl ObjectiveMap {
     /// Whether the body wins the match with one strike of the battery in its hands, and does nothing else: Arms Race's last rung.
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
         match self.mode {
-            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
+            Mode::Teams(_) | Mode::Mission | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
             Mode::Lone(LoneMode::ArmsRace) => body.carried.battery().is_some(),
         }
     }
@@ -271,7 +276,7 @@ impl ObjectiveMap {
         play: Option<&impl AtObjective>,
     ) -> Option<ObjectiveBusy> {
         let carrying = match self.mode {
-            Mode::Teams(_) => self.carrier(body),
+            Mode::Teams(_) | Mode::Mission => self.carrier(body),
             // Not `body.carried`: Catch the Artifact's carrier has his gun in the hands.
             Mode::Lone(_) => view.standing.holds_the_prize(body.place),
         };
@@ -300,7 +305,7 @@ impl ObjectiveMap {
     pub(super) fn refills_on_a_clock(self) -> bool {
         match self.mode {
             Mode::Teams(mode) => mode.shape().items == Some(SpawnKind::Clock),
-            Mode::Lone(_) => false,
+            Mode::Mission | Mode::Lone(_) => false,
         }
     }
 
@@ -354,7 +359,9 @@ impl ObjectiveMap {
             (_, Side::Party(_)) => true,
             // Its enemies are many, and each respawns by the lone rule.
             (Mode::Lone(_), Side::Lone(_)) => false,
-            (Mode::Teams(_), Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => view.standing.other_shape(side),
+            (Mode::Teams(_), Side::Lone(_)) | (Mode::Mission, Side::Team(_) | Side::Lone(_)) | (Mode::Lone(_), Side::Team(_)) => {
+                view.standing.other_shape(side)
+            }
         }
     }
 
@@ -366,11 +373,12 @@ impl ObjectiveMap {
     }
 
     /// What the difficulty dial goes by ([`super::signals::Skill`]): the bots' kills of humans against the humans' of bots; in a mode
-    /// won by the time a thing is held, that time.
-    pub(super) fn dial_reads(self) -> DialReads {
+    /// won by the time a thing is held, that time. None in a mission: how good a man is there is said by who he is, not by how the players do.
+    pub(super) fn dial_reads(self) -> Option<DialReads> {
         match self.mode {
-            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => DialReads::Duels(self.mode.rules().sides()),
-            Mode::Lone(LoneMode::CatchTheBattery) => DialReads::HeldTime,
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => Some(DialReads::Duels(self.mode.rules().sides())),
+            Mode::Mission => None,
+            Mode::Lone(LoneMode::CatchTheBattery) => Some(DialReads::HeldTime),
         }
     }
 
@@ -381,6 +389,7 @@ impl ObjectiveMap {
             Mode::Teams(
                 TeamMode::Batteries | TeamMode::TimedBatteries | TeamMode::TeamDeathmatch | TeamMode::Research | TeamMode::ArtefactHunt,
             )
+            | Mode::Mission
             | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => false,
             Mode::Lone(LoneMode::CatchTheBattery) => true,
         }

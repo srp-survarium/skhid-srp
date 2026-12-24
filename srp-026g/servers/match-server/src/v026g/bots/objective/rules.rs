@@ -16,6 +16,8 @@ use super::{Home, ObjectiveMap};
 pub(crate) enum Mode {
     /// Two teams.
     Teams(TeamMode),
+    /// Parties that a story sets against each other. Nothing is scored, nothing is brought home, and who comes in is the story's to say.
+    Mission,
     /// Every player alone.
     Lone(LoneMode),
 }
@@ -25,6 +27,7 @@ impl fmt::Debug for Mode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Teams(mode) => fmt::Debug::fmt(mode, f),
+            Self::Mission => f.write_str("Mission"),
             Self::Lone(mode) => fmt::Debug::fmt(mode, f),
         }
     }
@@ -76,12 +79,13 @@ impl std::error::Error for Unsupported {}
 impl Mode {
     /// Every mode the bots play, for the loops of tests and tallies.
     #[cfg(test)]
-    pub(in super::super) const ALL: [Self; 8] = [
+    pub(in super::super) const ALL: [Self; 9] = [
         Self::Teams(TeamMode::Batteries),
         Self::Teams(TeamMode::TimedBatteries),
         Self::Teams(TeamMode::TeamDeathmatch),
         Self::Teams(TeamMode::Research),
         Self::Teams(TeamMode::ArtefactHunt),
+        Self::Mission,
         Self::Lone(LoneMode::FreeForAll),
         Self::Lone(LoneMode::CatchTheBattery),
         Self::Lone(LoneMode::ArmsRace),
@@ -103,7 +107,7 @@ impl Mode {
         RuleMode::of_config(id).ok_or(Unsupported(id)).and_then(Self::of_rules)
     }
 
-    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag and a mission are none the bots play.
+    /// The mode of a match's typed rules (`RuleMode`): Freeze Tag is none the bots play.
     pub(in super::super) fn of_rules(rules: RuleMode) -> Result<Self, Unsupported> {
         match rules {
             RuleMode::Batteries => Ok(Self::Teams(TeamMode::Batteries)),
@@ -114,7 +118,8 @@ impl Mode {
             RuleMode::FreeForAll => Ok(Self::Lone(LoneMode::FreeForAll)),
             RuleMode::CatchTheBattery => Ok(Self::Lone(LoneMode::CatchTheBattery)),
             RuleMode::ArmsRace => Ok(Self::Lone(LoneMode::ArmsRace)),
-            RuleMode::FreezeTag | RuleMode::Mission => Err(Unsupported(rules.number())),
+            RuleMode::Mission => Ok(Self::Mission),
+            RuleMode::FreezeTag => Err(Unsupported(rules.number())),
         }
     }
 
@@ -131,6 +136,7 @@ impl Mode {
             Self::Teams(TeamMode::TeamDeathmatch) => RuleMode::TeamDeathmatch,
             Self::Teams(TeamMode::Research) => RuleMode::Research,
             Self::Teams(TeamMode::ArtefactHunt) => RuleMode::ArtefactHunt,
+            Self::Mission => RuleMode::Mission,
             Self::Lone(LoneMode::FreeForAll) => RuleMode::FreeForAll,
             Self::Lone(LoneMode::CatchTheBattery) => RuleMode::CatchTheBattery,
             Self::Lone(LoneMode::ArmsRace) => RuleMode::ArmsRace,
@@ -138,10 +144,10 @@ impl Mode {
     }
 
     /// The mode whose human routes the bots walk (`routes.rs`): its own. Artifact Hunt has none in the table: its bots walk Team
-    /// Deathmatch's of the level, whose two teams start from the same bases.
+    /// Deathmatch's of the level, whose two teams start from the same bases. Nor has a mission, whose people fight for no thing either.
     pub(in super::super) fn routes_of(self) -> RuleMode {
         match self {
-            Self::Teams(TeamMode::ArtefactHunt) => RuleMode::TeamDeathmatch,
+            Self::Teams(TeamMode::ArtefactHunt) | Self::Mission => RuleMode::TeamDeathmatch,
             Self::Teams(TeamMode::Batteries | TeamMode::TimedBatteries | TeamMode::TeamDeathmatch | TeamMode::Research)
             | Self::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => self.rules(),
         }
@@ -162,6 +168,7 @@ impl Mode {
     pub(crate) fn shape(self) -> MatchShape {
         match self {
             Self::Teams(_) => MatchShape::Teams,
+            Self::Mission => MatchShape::Parties,
             Self::Lone(_) => MatchShape::Alone,
         }
     }
@@ -349,6 +356,8 @@ pub(crate) enum ModeRules {
         /// The items carried home; `None` without.
         items: Option<Spawns>,
     },
+    /// A mission: no number of its map's counts in it.
+    Mission,
     /// Every player alone, the first to the goal wins. No lone rule ends a life for good, and none has an item carried home.
     Lone {
         mode: LoneMode,
@@ -417,6 +426,7 @@ impl ModeRules {
                 };
                 Ok(Self::Teams { mode, score, respawn, items })
             }
+            Mode::Mission => Ok(Self::Mission),
             Mode::Lone(mode) => {
                 let goal = LoneGoal::of(mode, map).ok_or(ModeError::NoRule(game))?;
                 Ok(Self::Lone { mode, goal, respawn_ms })
@@ -428,6 +438,7 @@ impl ModeRules {
     pub(crate) fn mode(self) -> Mode {
         match self {
             Self::Teams { mode, .. } => Mode::Teams(mode),
+            Self::Mission => Mode::Mission,
             Self::Lone { mode, .. } => Mode::Lone(mode),
         }
     }
@@ -436,15 +447,17 @@ impl ModeRules {
     pub(crate) fn items(self) -> Option<Spawns> {
         match self {
             Self::Teams { items, .. } => items,
-            Self::Lone { .. } => None,
+            Self::Mission | Self::Lone { .. } => None,
         }
     }
 
-    /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`).
-    pub(crate) fn respawn_ms(self) -> u32 {
+    /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`); none in a mission, whose dead come in again when its story
+    /// says so.
+    pub(crate) fn respawn_ms(self) -> Option<u32> {
         match self {
-            Self::Teams { respawn, .. } => respawn.ms(),
-            Self::Lone { respawn_ms, .. } => respawn_ms,
+            Self::Teams { respawn, .. } => Some(respawn.ms()),
+            Self::Mission => None,
+            Self::Lone { respawn_ms, .. } => Some(respawn_ms),
         }
     }
 
@@ -452,7 +465,9 @@ impl ModeRules {
     pub(in super::super) fn rounds_to_win(self) -> Option<u8> {
         match self {
             Self::Teams { score: Score::Rounds { to_win }, .. } => Some(to_win),
-            Self::Teams { score: Score::Items { .. } | Score::Tickets { .. } | Score::Points { .. }, .. } | Self::Lone { .. } => None,
+            Self::Teams { score: Score::Items { .. } | Score::Tickets { .. } | Score::Points { .. }, .. }
+            | Self::Mission
+            | Self::Lone { .. } => None,
         }
     }
 
@@ -506,6 +521,7 @@ impl From<Mode> for ModeRules {
                 };
                 Self::Teams { mode, score, respawn, items }
             }
+            Mode::Mission => Self::Mission,
             Mode::Lone(mode) => {
                 let goal = match mode {
                     LoneMode::FreeForAll => LoneGoal::Kills { to_win: 30 },

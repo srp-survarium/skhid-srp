@@ -15,6 +15,7 @@ fn in_play(mode: Mode, driven: [bool; 4], tuning: Tuning) -> Bots {
 fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -> Bots {
     let (sides, world) = match mode {
         Mode::Teams(_) => ([Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND], soak_world()),
+        Mode::Mission => ([0, 0, 1, 1].map(Side::party), soak_world()),
         Mode::Lone(_) => ([0, 1, 2, 3].map(Side::Lone), lone_field()),
     };
     let tunings = CrewTunings::new(Arc::new(tuning));
