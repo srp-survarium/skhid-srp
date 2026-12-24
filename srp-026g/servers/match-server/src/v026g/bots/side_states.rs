@@ -14,7 +14,7 @@ use super::know::TeamKnowledge;
 use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
 use super::side::{Crew, MatchShape, Part, Relations, Scope, Side, TEAMS};
-use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
+use super::signals::{LifeSkill, ManSkill, MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
 use super::tuning::{BotTier, CrewTunings, LaneSource, Tuning};
@@ -137,6 +137,11 @@ impl CrewState {
     /// The skill of a life of its bots that begins now: the dial's with the score's part.
     pub(super) fn life_skill(&self) -> LifeSkill {
         self.dial.life(self.by_score.part())
+    }
+
+    /// The same for one of them, who has `own` skill if a mission gave him one.
+    pub(super) fn life_skill_of(&self, own: Option<ManSkill>) -> LifeSkill {
+        own.map_or_else(|| self.life_skill(), |own| own.life(&self.tuning.skill, &self.dial))
     }
 }
 

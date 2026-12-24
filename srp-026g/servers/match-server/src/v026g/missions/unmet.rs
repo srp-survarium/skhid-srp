@@ -212,7 +212,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let said = [
-        (of_a_profile(|his| his.skill.is_some()), "the profiles' `skill`"),
         (of_a_profile(|his| his.fight.leave_post.is_some()), "the profiles' `leave-post`"),
         (of_a_profile(|his| his.fight.run_to_alarm), "the profiles' `run-to-alarm`"),
         (of_a_profile(|his| his.fight.fire == Some(OpensFire::WithHumans)), "the profiles' `fire=with-humans`"),
@@ -223,8 +222,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.fight.grenade_first), "the profiles' `grenade-first`"),
         (of_a_profile(|his| his.follow != Follow::default()), "the profiles' `follow`"),
         (of_a_profile(|his| his.calm.metres_per_second.is_some()), "the profiles' calm `pace`"),
-        (of_a_profile(|his| his.calm.turn.is_some()), "the profiles' calm `turn`"),
-        (!shared.difficulties.is_empty(), "the levels' `skill` and `respawn`"),
+        (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!mission.traps.is_empty(), "the traps"),
         (!shared.pastimes.is_empty(), "the pastimes"),
@@ -381,9 +379,9 @@ mod tests {
         assert_eq!(without_effect(&mission), Vec::<&str>::new());
         let his = mission.shared.profiles.values_mut().next().expect("a profile");
         his.fight.spots = true;
-        his.calm.turn = Some(1.0);
+        his.calm.metres_per_second = Some(1.5);
         his.fight.fire = Some(OpensFire::Free);
-        assert_eq!(without_effect(&mission), ["the profiles' `spots`", "the profiles' calm `turn`"]);
+        assert_eq!(without_effect(&mission), ["the profiles' `spots`", "the profiles' calm `pace`"]);
     }
 
     #[test]

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use mapdata::Vec3;
 use mission::cast::Cast;
 use mission::map::{Leg, Map, Post, PostPlace, Stop};
-use mission::shared::{Difficulty, Profile};
-use mission::words::Relation;
+use mission::shared::{Difficulty, Profile, Skill};
+use mission::words::{Bracket, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span};
 
 use super::cast::{Walker, on_patrol, pairs, posts_held};
@@ -51,10 +51,46 @@ pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
     AlertTuning::default().takes(&LevelTimes::of(level)?)
 }
 
-/// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard.
-pub(crate) fn kind(mission: &Mission, man: usize) -> bots::Kind {
+/// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard, how
+/// well he fights at this match's level and how he turns while calm.
+pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
+    let level = mission.shared.difficulties[mission.level()].skill;
+    let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
+    let (bracket, dialled) = skill(profile, level, friend);
     bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
+        .fighting_in(bracket, dialled)
+        .turning_in(profile.calm.turn)
+}
+
+/// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
+/// skill that his kind takes from its profile stays as it is, and a friend whose kind says none is a middle man who stays so too.
+/// Anybody else fights in the level's bracket, one above it if his kind is high and one below it if low.
+fn skill(profile: &Profile, level: Bracket, friend: bool) -> (Bracket, bool) {
+    match profile.skill {
+        Some(Skill { bracket, from: Some(SkillFrom::Profile) }) => (bracket, false),
+        None if friend => (Bracket::Mid, false),
+        said => {
+            let step = said.map_or(1, |said| rank(said.bracket));
+            (bracket_of((rank(level) + step).saturating_sub(1)), true)
+        }
+    }
+}
+
+fn rank(bracket: Bracket) -> u8 {
+    match bracket {
+        Bracket::Low => 0,
+        Bracket::Mid => 1,
+        Bracket::High => 2,
+    }
+}
+
+fn bracket_of(rank: u8) -> Bracket {
+    match rank {
+        0 => Bracket::Low,
+        1 => Bracket::Mid,
+        _ => Bracket::High,
+    }
 }
 
 fn profile(mission: &Mission, man: usize) -> &Profile {
@@ -252,6 +288,26 @@ mod tests {
             bots::Leg::Stop(bots::Stop { at: at(point), wait, looks: looks.iter().map(|look| at(look)).collect() })
         };
         assert_eq!(before.way, [stop("bridge", &["room"]), stop("log", &[])]);
+    }
+
+    #[test]
+    fn a_man_fights_in_the_levels_bracket_moved_by_his_kind_and_a_skill_of_his_own_stays() {
+        let profile = |skill: Option<(Bracket, Option<SkillFrom>)>| {
+            let mut profile = kept_mission().shared.profiles.values().next().expect("a profile").clone();
+            profile.skill = skill.map(|(bracket, from)| Skill { bracket, from });
+            profile
+        };
+        let of = |kind, level, friend| skill(&profile(kind), level, friend);
+        let dialled = |bracket| Some((bracket, Some(SkillFrom::Dial)));
+        assert_eq!(of(dialled(Bracket::Mid), Bracket::Mid, false), (Bracket::Mid, true));
+        assert_eq!(of(dialled(Bracket::High), Bracket::Mid, false), (Bracket::High, true));
+        assert_eq!(of(dialled(Bracket::Low), Bracket::Mid, false), (Bracket::Low, true));
+        assert_eq!(of(dialled(Bracket::High), Bracket::High, false), (Bracket::High, true));
+        assert_eq!(of(dialled(Bracket::Low), Bracket::Low, false), (Bracket::Low, true));
+        assert_eq!(of(Some((Bracket::High, None)), Bracket::Low, false), (Bracket::Mid, true));
+        assert_eq!(of(None, Bracket::High, false), (Bracket::High, true));
+        assert_eq!(of(Some((Bracket::Low, Some(SkillFrom::Profile))), Bracket::High, false), (Bracket::Low, false));
+        assert_eq!(of(None, Bracket::High, true), (Bracket::Mid, false));
     }
 
     #[test]

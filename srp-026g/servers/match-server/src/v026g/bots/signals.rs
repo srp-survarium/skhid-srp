@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, VecDeque};
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
 use super::side::Scope;
-use super::tuning::{BotTier, ModTuning, SkillTuning};
+use super::tuning::{BotTier, ModTuning, SkillBracket, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
 
 /// What a side's commander reads of the match.
@@ -243,6 +243,23 @@ impl TacticsSkill {
     }
 }
 
+/// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
+/// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ManSkill {
+    pub(crate) bracket: SkillBracket,
+    pub(crate) dialled: bool,
+}
+
+impl ManSkill {
+    /// The skill of a life of his that begins now, with the dial's state `dial`.
+    pub(super) fn life(self, tuning: &SkillTuning, dial: &Skill) -> LifeSkill {
+        let row = tuning.bracket(self.bracket);
+        let moved = if self.dialled { dial.moved() } else { 0.0 };
+        LifeSkill::even((row.start + moved).clamp(row.min, row.max))
+    }
+}
+
 /// The skill a life is played at from its spawn to its end ([`Skill::life`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LifeSkill {
@@ -338,6 +355,11 @@ impl Skill {
     pub(super) fn life(&self, by_score: f32) -> LifeSkill {
         let whole = (self.skill + by_score.max(0.0)).min(self.ceiling + OVER_CEILING).clamp(0.0, 1.0);
         LifeSkill { aim: (whole + by_score.min(0.0)).max(0.0), ..LifeSkill::even(whole) }
+    }
+
+    /// How far it has gone from where it started, up or down.
+    pub(super) fn moved(&self) -> f32 {
+        self.skill - self.path.start
     }
 
     /// The duels it keeps, for the tests of who books one.

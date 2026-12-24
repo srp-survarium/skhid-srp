@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
-use mission::words::Alert;
+use mission::words::{Alert, Bracket};
 
-use super::super::tuning::{EyesTuning, Metres, Positive};
+use super::super::signals::ManSkill;
+use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
 
 /// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,11 +17,16 @@ pub(crate) struct Kind {
     pub(crate) notice: Positive,
     /// His group is on guard from the beginning.
     pub(crate) starts_wary: bool,
+    /// How well he fights; none: as the bots of his side.
+    pub(crate) skill: Option<ManSkill>,
+    /// How long a turn takes him while he is calm, seconds; none: as any man.
+    pub(crate) calm_turn_s: Option<Positive>,
 }
 
 impl Kind {
     /// One of whom nothing is said.
-    pub(crate) const ANY_MAN: Self = Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false };
+    pub(crate) const ANY_MAN: Self =
+        Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
 
     /// As a mission's author says it, within the bounds that its checker holds. None: as for any man.
     pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Self {
@@ -28,7 +34,25 @@ impl Kind {
             ahead_m: sight_m.map(|metres| Metres::of(metres as f32)),
             notice: notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
             starts_wary,
+            ..Self::ANY_MAN
         }
+    }
+
+    /// He fights in `bracket`; `dialled`: the mission's dial moves him inside it.
+    pub(crate) fn fighting_in(mut self, bracket: Bracket, dialled: bool) -> Self {
+        let bracket = match bracket {
+            Bracket::Low => SkillBracket::Low,
+            Bracket::Mid => SkillBracket::Mid,
+            Bracket::High => SkillBracket::High,
+        };
+        self.skill = Some(ManSkill { bracket, dialled });
+        self
+    }
+
+    /// A turn takes him `seconds` while he is calm.
+    pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Self {
+        self.calm_turn_s = seconds.map(|seconds| Positive::of(seconds as f32));
+        self
     }
 }
 
