@@ -5,6 +5,7 @@ use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::oxygen_tank::Tank;
 use super::sync::Lock;
 use super::world::read;
 use crate::raw;
@@ -152,7 +153,7 @@ pub fn stop_kit_tank(player: &super::world::Player<'_>) {
     // SAFETY: tank_of checked the oxygen tank vtable.
     if unsafe { read(tank.active()) } != 0 {
         // SAFETY: the active tank is registered and its holder is live before removal.
-        unsafe { raw::engine_oxygen_tank_set_active(Some(tank), 0) };
+        unsafe { Tank::of(tank) }.turn_off();
     }
 }
 
@@ -240,22 +241,16 @@ unsafe fn count_use(tank: raw::OxygenTank, event: TankEvent) -> Option<RushCause
     }
 }
 
-/// Oxygen Rush (442) at the tank's tick after the air is spent (`technical.tank_spent`): the
+/// Oxygen Rush (442) at the tick of a tank that `spent` some air and has `left` ms of it: the
 /// tank's use counts the tick's air, every tank's alike; a tick that ends 20 s of use without a
 /// break or runs the tank out ([`RushCause`]) starts its holder's boost, or gives a running one its
 /// 20 s from now, and fills its stamina.
-pub fn tank_spent(ctx: &Context<'_>) {
-    use raw::site::technical_tank_spent as site;
-    // SAFETY: the tick's live tank and its living holder (the dead path jumps past the site);
-    // the holder's stamina is embedded in it.
+///
+/// # Safety
+/// `tank` is a live tank of the living `player`, whose stamina is embedded in it.
+pub(super) unsafe fn tank_spent(tank: raw::OxygenTank, player: raw::Player, spent: u32, left: u32) {
     unsafe {
-        let Some(tank) = site::tank(ctx) else { return };
-        let spent = TankEvent::Spent { spent: site::spent(ctx), left: site::left(ctx) };
-        if count_use(tank, spent).is_none() {
-            return;
-        }
-        let Some(player) = holder(tank) else { return };
-        if !skills(player).oxygen_rush() {
+        if count_use(tank, TankEvent::Spent { spent, left }).is_none() || !skills(player).oxygen_rush() {
             return;
         }
         let stamina = player.stamina();
@@ -266,19 +261,12 @@ pub fn tank_spent(ctx: &Context<'_>) {
     }
 }
 
-/// A tank switched on (`technical.tank_switch`, set_active's store of AL): its use counts from 0.
-/// Off, its tick does not run, so nothing counts.
-pub fn tank_switch(ctx: &Context<'_>) {
-    use raw::site::technical_tank_switch as site;
-    // SAFETY: set_active's AL, the new state, and its live tank.
-    unsafe {
-        if site::active(ctx) & 0xFF == 0 {
-            return;
-        }
-        if let Some(tank) = site::tank(ctx) {
-            count_use(tank, TankEvent::On);
-        }
-    }
+/// A tank turned on: its use counts from 0. Off, its tick does not run, so nothing counts.
+///
+/// # Safety
+/// `tank` is a live tank.
+pub(super) unsafe fn tank_turned_on(tank: raw::OxygenTank) {
+    unsafe { count_use(tank, TankEvent::On) };
 }
 
 /// Oxygen Rush's end, each simulation tick of each player (`battery.carrier_tick`): a boost whose
@@ -315,22 +303,22 @@ pub fn oxygen_rush_movement(ctx: &mut Context<'_>) {
 /// The tank's saved boost and use: none when made (the allocator leaves its tail as it was) and
 /// after a refill (a respawn's or an ammo crate's), so a boost never outlives its life and a fill
 /// counts its use from 0.
-pub fn tank_reset(tank: Option<raw::OxygenTank>) {
-    // SAFETY: the ctor's or the refill's live tank; the words are our own padding.
-    if let Some(tank) = tank {
-        unsafe {
-            *tank.oxygen_rush_until() = OxygenRush::Off.raw();
-            count_use(tank, TankEvent::Refill);
-        }
+///
+/// # Safety
+/// `tank` is a live tank.
+pub(super) unsafe fn tank_reset(tank: raw::OxygenTank) {
+    unsafe {
+        *tank.oxygen_rush_until() = OxygenRush::Off.raw();
+        count_use(tank, TankEvent::Refill);
     }
 }
 
 /// The ctor's epilogue (`technical.tank_construct`): no boost, and its own modifiers' nodes.
 pub fn tank_construct(ctx: &Context<'_>) {
     // SAFETY: the site's EBP is the constructed tank.
-    let tank = unsafe { raw::site::technical_tank_construct::tank(ctx) };
-    tank_reset(tank);
-    if let Some(tank) = tank {
+    if let Some(tank) = unsafe { raw::site::technical_tank_construct::tank(ctx) } {
+        // SAFETY: as above.
+        unsafe { tank_reset(tank) };
         tank_modifiers_made(ctx.thread(), tank);
     }
 }
@@ -343,52 +331,29 @@ pub fn tank_unmade(ctx: &Context<'_>) {
     }
 }
 
-/// A refill (`technical.tank_refill`, `technical.tank_refill_2`). The first is the vtable's +38h,
-/// which only inventory::setup_from_profile calls (0x2FD1B6), for every slot's item at a spawn
-/// after base_player::initialize emptied the kit's lists: an armour piece's and a booster's link
-/// their nodes there, and the tank its own (the crate's refill is the second, +40h).
-pub fn tank_refill(ctx: &Context<'_>, second: bool) {
-    // SAFETY: each site's ECX is the refilled tank.
-    let tank = unsafe {
-        match second {
-            false => raw::site::technical_tank_refill::tank(ctx),
-            true => raw::site::technical_tank_refill_2::tank(ctx),
-        }
-    };
-    tank_reset(tank);
-    if let (false, Some(tank)) = (second, tank) {
-        tank_modifiers_linked(ctx.thread(), tank);
-    }
-}
-
-/// The tank's saved state after m_amount_ms (`technical.tank_save`): the boost's word, then the
-/// use's u16.
-pub fn tank_save(ctx: &Context<'_>) {
-    use raw::site::technical_tank_save as site;
-    // SAFETY: serialize's live tank and writer.
+/// The tank's saved state after its air: the boost's word, then the use's u16.
+///
+/// # Safety
+/// `tank` is a live tank, `writer` a live writer.
+pub(super) unsafe fn tank_save(tank: raw::OxygenTank, writer: raw::BufferWriter) {
     unsafe {
-        let (Some(tank), Some(writer)) = (site::tank(ctx), site::writer(ctx)) else { return };
         super::carry_runtime::write_bytes(writer, &read(tank.oxygen_rush_until()).to_le_bytes());
         super::carry_runtime::write_bytes(writer, &read(tank.oxygen_rush_use()).to_le_bytes());
     }
 }
 
-/// The tank's saved state after m_amount_ms (`technical.tank_load`): the boost's word and the use,
-/// checked against the stream's end; a stream without them leaves no boost and no use.
-pub fn tank_load(ctx: &Context<'_>) {
-    use raw::site::technical_tank_load as site;
-    // SAFETY: deserialize's live tank and reader.
-    let tank = unsafe {
-        let (Some(tank), Some(reader)) = (site::tank(ctx), site::reader(ctx)) else { return };
+/// The tank's saved state after its air: the boost's word and the use, checked against the
+/// stream's end; a stream without them leaves no boost and no use.
+///
+/// # Safety
+/// `tank` is a live tank, `reader` a live reader.
+pub(super) unsafe fn tank_load(tank: raw::OxygenTank, reader: raw::BufferReader) {
+    unsafe {
         let saved = super::carry_runtime::read_bytes::<6>(reader).unwrap_or_default();
         let [a, b, c, d, e, f] = saved;
         *tank.oxygen_rush_until() = OxygenRush::parse(u32::from_le_bytes([a, b, c, d])).raw();
         *tank.oxygen_rush_use() = TankUse::parse(u16::from_le_bytes([e, f])).unwrap_or_default().raw();
-        tank
-    };
-    // A world load: base_player::deserialize emptied the kit's lists before inventory::deserialize,
-    // whose +6Ch relinks an armour piece's and a booster's nodes.
-    tank_modifiers_linked(ctx.thread(), tank);
+    }
 }
 
 /// The oxygen tanks whose own player modifiers are not all 0: the most alive at once (three kits a
@@ -506,12 +471,15 @@ fn tank_modifiers_made(thread: &Thread, tank: raw::OxygenTank) {
     TANK_MODIFIERS.with(thread, |table| table.made(tank.address(), &values[..count]));
 }
 
-/// A tank's nodes into its holder's current kit, as booster::add_modifiers links a booster's.
-fn tank_modifiers_linked(thread: &Thread, tank: raw::OxygenTank) {
-    // SAFETY: the hook's live tank; its holder's current kit, as the tank's tick reaches them.
+/// A tank's nodes into its holder's current kit, as booster::add_modifiers links a booster's: at a
+/// spawn and at a world's load, which both empty the kit's lists first.
+///
+/// # Safety
+/// `tank` is a live tank whose holder's kit has none of its nodes.
+pub(super) unsafe fn tank_modifiers_linked(thread: &Thread, tank: raw::OxygenTank) {
+    // SAFETY: the caller's; its holder's current kit, as the tank's tick reaches them.
     let Some(kit) = (unsafe { holder(tank) }).and_then(super::medical::kit_modifiers) else { return };
-    // SAFETY: the two callers run where the game links every item's nodes, after it emptied
-    // that kit's lists.
+    // SAFETY: the caller's.
     TANK_MODIFIERS.with(thread, |table| unsafe { table.link(tank.address(), kit) });
 }
 

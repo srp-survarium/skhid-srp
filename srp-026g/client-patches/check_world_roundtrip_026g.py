@@ -214,10 +214,10 @@ OWN_CHECKS = {
                    "(serialize, then the load: the same cloud, the reader at its end)",
     (0x303E40, 7): "smoke.save_cloud: the cloud's 16 bytes after the thrown fields, as smoke.save_state",
     (0x30406C, 7): "smoke.load_cloud: as smoke.save_state (a world without the bit clears the grenade's cloud)",
-    (0x33E7E7, 5): "technical.tank_save (patch 180, Oxygen Rush): the boost's u32 and the use's u16 after the oxygen "
-                   "tank's m_amount_ms, always written (the players section; srp-validate's OxygenTank reads them); "
-                   "technical_skills::OxygenRush's and TankUse's tests and srp-validate's parse",
-    (0x33E82F, 7): "technical.tank_load: as technical.tank_save, checked against the stream's end",
+    (0x33E790, 6): "oxygen_tank.save (patch 501): the original's fields in its order (check_carried_026g.py), then "
+                   "patch 180's Oxygen Rush: the boost's u32 and the use's u16, always written (srp-validate's "
+                   "OxygenTank reads them); check_technical_skills_026g.py saves and loads them",
+    (0x33E7F0, 5): "oxygen_tank.load: as oxygen_tank.save, ours checked against the stream's end",
     (0x3320AB, 5): "recoil.saved (patch 274): the run's streak, a byte after a weapon's recoil shot fields "
                    "(none without a shot), the patch's own for a weapon with recoil keys and 0 for another "
                    "(srp-validate's Shot reads it); check_recoil_026g.py saves and loads it and fires on from it",
@@ -629,7 +629,11 @@ def codec_sites(original, patched):
                 starts.append((int(cols[0], 16), cols[3]))
     starts.sort()
     at = [va for va, _ in starts]
-    out = []
+    out, patched = [], bytearray(patched)
+    for low, high in base.gone_026g.listed():             # code without a caller is int3, but for our jumps in it
+        for n in range(base.file_offset(low), base.file_offset(high)):
+            if patched[n] == 0xCC:
+                patched[n] = original[n]
     for _, rva, vsize, raw, rsize, characteristics in base.Headers(original).sections(original):
         if not characteristics & 0x20000000:          # code
             continue

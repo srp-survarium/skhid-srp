@@ -200,7 +200,7 @@ class Game(Run):
         if active:
             self.link(TICKS, (0, 4, 8), at + 0x268, (8, 0xC))
             if delay == 0 and remaining != DURATION:
-                self.link(WORKING, (0xC, 4, 8), at + 0x2B4, (0, 4))
+                self.link(WORKING, (0, 4, 8), at + 0x2B4, (0, 4))
 
     def link(self, at, of_list, node, of_node):
         """A node last in a list: (count, first, last) and (previous, next)."""
@@ -337,7 +337,7 @@ def main():
     r.setup([healing], time=31)
     assert r.read(WORKING + 4) == DRUGS + 0x2B4
     assert r.hit() == [(DRUGS, 31)]
-    assert (r.read(WORKING + 4), r.read(WORKING + 8), r.read(WORKING + 0xC)) == (0, 0, 0)
+    assert (r.read(WORKING), r.read(WORKING + 4), r.read(WORKING + 8)) == (0, 0, 0)
     stopped = r.memory()
     r.setup([healing], time=32)
     r.flag_reads, r.between = 0, stopped

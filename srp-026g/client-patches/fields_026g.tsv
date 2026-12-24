@@ -3381,3 +3381,14 @@ survarium::carried_save_arguments	context	0x8	u32	its effects' context, passed o
 survarium::carried_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	an item's deserialize
 survarium::carried_load_arguments	context	0x8	u32	its effects' context, passed on
 survarium::carried_load_arguments	third	0xC	u32	passed on too
+survarium::item	degrade_per_use	0x230	f32	how much of its condition a use costs (dictionary_item_params::load 0x2C86D2 `degrade_per_use`): a whole tank of air (0x33E62B), a hit on an armour (0x33F4AF)
+survarium::oxygen_tank	capacity	0x270	u32	the most air it has, ms (the ctor 0x33E0BA)
+survarium::oxygen_tank	tick_node	0x274	obj<survarium::tick_delegate>	what the world ticks while it is on: 0x33E5D0
+survarium::oxygen_tank	protection	0x28C	ptr<survarium::medical_protection>	what it keeps off its holder: records as a medkit's
+survarium::oxygen_tank	protection_count	0x290	u8	how many
+survarium::carried_needs_arguments	needs	0xC	ptr<u8>	an item's vtable +44h: whether it has less than it could
+survarium::carried_needs_arguments	has_stock	0x10	ptr<u8>	and whether there is something to fill it with (0x2FFD8C of a stack)
+survarium::carried_shown_arguments	cell	0x4	ptr<survarium::quick_cell>	an item's get_item_props
+survarium::quick_cell	dict_id	0x0	u16	which item it is (update_quick_slot 0x23A200)
+survarium::quick_cell	timer	0x2	u16	the seconds it shows
+survarium::quick_cell	count	0x4	u16	how many there are

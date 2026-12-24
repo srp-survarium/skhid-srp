@@ -3,8 +3,30 @@
 
 use core::iter::successors;
 
+use super::medical::name_equal;
 use super::world::read;
 use crate::raw;
+
+/// What a thing in use protects: as many as it says, one after another.
+///
+/// # Safety
+/// `first` begins `count` live ones, which outlive what is made of this.
+pub(super) unsafe fn each(first: Option<raw::MedicalProtection>, count: u8) -> impl Iterator<Item = raw::MedicalProtection> {
+    // SAFETY: the caller's.
+    first.into_iter().flat_map(move |first| (0..usize::from(count)).map(move |at| unsafe { first.at(at) }))
+}
+
+/// The one of them that is against this hit: of its part of the body and its kind.
+///
+/// # Safety
+/// All are live, their names terminated texts.
+pub(super) unsafe fn against(
+    mut each: impl Iterator<Item = raw::MedicalProtection>,
+    hit: raw::MedicalHit,
+) -> Option<raw::MedicalProtection> {
+    // SAFETY: the caller's.
+    each.find(|one| unsafe { read(one.hit_kind()) == read(hit.kind()) && name_equal(one.name(), hit.name()) })
+}
 
 /// A player's part of the body by its name.
 ///

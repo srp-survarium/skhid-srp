@@ -9,13 +9,14 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
   tank on, else as it was.
 - Steady Breath: breath_vibration_calculator::tick's stores (0x31D95B): both sway offsets
   x0.9/0.8 with the tank on; a shot's dispersion (0x2E1DBE, XMM1) the same.
-- Oxygen Rush: the tank's tick after the air is spent (0x33E661, ECX the ms left, EAX the ms spent):
+- Oxygen Rush: the tank's tick (0x33E5D0), which spends some air:
   the tank's use (+292h, u16) counts the air; a tick that ends 20 s of use without a break, or runs
   the tank out, fills its holder's stamina and saves the boost's end (+294h, the stamina clock +
   20 s); a start while a boost runs moves its end to now + 20 s (x1.1 once, never stacked); the
   movement speed's end (0x2DBC91) x1.1 while it lasts (its end is the crate's OxygenRush test); a
-  tick short of 20 s, or no skill: no boost. set_active's store (0x33E403): switched on, the use
-  counts from 0; switched off, it is left (the tick no longer runs).
+  tick short of 20 s, or no skill: no boost. The tank's key (0x33E3A0): switched on, the use
+  counts from 0; switched off, it is left (the tick no longer runs). A tank saved (0x33E790) and
+  loaded into another (0x33E7F0): the same boost and use.
 - Dexterous Hands: the take expression's stored scale (0x338B61) x1.1/1.2/1.3 for the taker; the ms
   passed at an ammo crate (update_use, 0x2F8147) x (10 + rank) / 10 for its user.
 - Sapper: use_execute's defuse ms (0x304F92) x 20 / (20 + 3 x rank).
@@ -33,15 +34,14 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
 - The tank's own player modifiers (an oxygen pack's weight limit and energy cost bonuses): its 68
   floats (+108h) that are not 0 become nodes when it is made (the constructor's epilogue 0x33E293),
   linked into its holder's current kit at a spawn (its vtable +38h, 0x33E590) and at a world load
-  (deserialize, 0x33E82F), freed at its destructor (0x33E2C0). In both exes over the same tank (+3 kg
+  (deserialize, 0x33E7F0), freed at its destructor (0x33E2C0). In both exes over the same tank (+3 kg
   on modifier 5, -10 % on 19): player_stamina::is_overburdened (0x329C60) at 31.5 kg and at 33 kg
   and the getter (0x2D5AE0) of modifier 19, after a spawn, a respawn (the lists emptied, linked
   again: counted once), a world load, the tank destroyed and another made at its address with no
   bonus. The original counts none of it (overburdened from 30 kg).
 
 A constructed player, not a played match. Tank Pocket/Depth (the lobby's apply_kit_parameter, its
-item configs), Scavenger, Trophy Trap and the tank's save/load are checked by the crates' tests and
-in a game, not here.
+item configs), Scavenger and Trophy Trap are checked by the crates' tests and in a game, not here.
 Usage: python check_technical_skills_026g.py ORIGINAL_EXE
 """
 import struct
@@ -54,6 +54,7 @@ from check_medical_skills_026g import MedicalGame, bits, close
 
 RANKS = 47                    # spot_enemy_traps: the packed technical ranks
 TANK_VTABLE = 0xA1C874        # oxygen_tank's
+HOLDER_TABLE = 0xA10B04       # a player's, as an inventory's holder
 GRENADE_SET_VTABLE = 0xA0B56C
 TRAP_SET_VTABLE = 0xA044D4
 
@@ -84,6 +85,7 @@ def fixture(data, kit, ranks, tank=None):
         inventory = g.block(0x200)
         g.word(PLAYER + 0x10C, inventory)
     g.word(inventory + 0x174, PLAYER + 0x108)
+    g.word(PLAYER + 0x108, HOLDER_TABLE)
     item = None
     if tank is not None:
         item = g.block(0x300)
@@ -91,7 +93,25 @@ def fixture(data, kit, ranks, tank=None):
         g.word(item + 0x250, inventory)
         g.emu.mem_write(item + 0x268, bytes([int(tank)]))
         g.word(inventory + 0x10C + 3 * 4, item)
+        g.word(item + 0x248, g.core)
+        g.word(item + 0x25C, g.block(0x230))
+        g.word(item + 0x260, bits(1.0))
+        g.word(item + 0x270, 60_000)
+        g.emu.mem_write(item + 0x288, b'\x06' if tank else b'\xFF')
+        g.emu.mem_write(PLAYER + 0x33C, b'\1')
     return g, item
+
+
+def load_tank(g, tank, saved):
+    """Its world's bytes: a tank of the player's kit, off, a second of air, what it `saved` of ours."""
+    kit = g.emu.mem_read(PLAYER + 0x115, 1)[0]
+    text, reader = g.block(0x20), g.block(12)
+    g.word(g.places + kit * 4, PLAYER)
+    packed = struct.pack('<f3BBI', 1.0, 0, kit, 3, 0, 1000) + saved
+    g.emu.mem_write(text, packed)
+    g.emu.mem_write(reader, struct.pack('<3I', text, text, len(packed)))
+    g.call(0x33E7F0, (reader, 0, 0), ecx=tank)
+    assert g.read(reader + 4) == text + len(packed)
 
 
 def check_deep_breaths(data, kit):
@@ -143,7 +163,9 @@ def check_oxygen_rush(data, kit):
         g.word(stamina + 0x6C, bits(12.0))
         g.word(stamina + 0x70, 50_000)
         g.emu.mem_write(PLAYER + 0x33E, b'\0')
-        g.step(0x33E661, 8, xmm=0.5, eax=spent, ecx=left, edi=tank)
+        g.word(tank + 0x26C, left + spent)
+        g.call(0x33E5D0, (spent, 5000, 1), ecx=tank)
+        assert g.read(tank + 0x26C) == left
         have = (g.read(tank + 0x294), struct.unpack('<H', g.emu.mem_read(tank + 0x292, 2))[0])
         assert have == (after, used_after), (ranks, used, left, before, have)
         started = after != before
@@ -153,16 +175,30 @@ def check_oxygen_rush(data, kit):
         # `battery.carrier_tick` after four other patches' handlers, is technical_skills::OxygenRush's test.)
         speed = g.step(0x2DBC91, 5, xmm=4.0, ebx=PLAYER, ebp=STACK + 0x40)
         close(speed, 4.4 if after else 4.0)
-    # set_active's store: on counts from 0, off leaves the use; m_active is stored as the game does.
+    # Its key: on counts from 0, off leaves the use.
     for active, want in [(1, 0), (0, 12_345)]:
         g, tank = fixture(data, kit, skill, not active)
+        g.word(tank + 0x26C, 1000)
         g.emu.mem_write(tank + 0x292, struct.pack('<H', 12_345))
-        g.step(0x33E403, 6, eax=active, edi=tank)
+        g.call(0x33E3A0, (1, 5000), ecx=tank)
         assert struct.unpack('<H', g.emu.mem_read(tank + 0x292, 2))[0] == want, (active, want)
         assert g.emu.mem_read(tank + 0x268, 1)[0] == active
+    # A world: what one saves another loads; one that ends after the native fields has neither.
+    g, tank = fixture(data, kit, skill, False)
+    g.emu.mem_write(tank + 0x292, struct.pack('<HI', 12_345, 70_000))
+    saved, packet, writer = g.block(0x40), g.block(0x10), g.block(0x20)
+    g.emu.mem_write(packet, struct.pack('<4I', 0, saved, 0x40, 0))
+    g.word(writer + 0x14, packet)
+    g.call(0x33E790, (writer, 0), ecx=tank)
+    assert g.read(packet + 12) == 12 + 6
+    ours = bytes(g.emu.mem_read(saved + 12, 6))
+    for bytes_of_ours, want in [(ours, (12_345, 70_000)), (b'', (0, 0))]:
+        g.emu.mem_write(tank + 0x292, struct.pack('<HI', 1, 1))
+        load_tank(g, tank, bytes_of_ours)
+        assert struct.unpack('<HI', g.emu.mem_read(tank + 0x292, 6)) == want
     print(f'Oxygen Rush kit {kit}: 20 s of tank use without a break, or the tank running out, fills its holder\'s stamina '
           'and saves the boost until the stamina clock + 20 s (x1.1 movement, once), a running one\'s end moved; short of '
-          '20 s or no skill: no boost; switching on counts the use from 0: PASS')
+          '20 s or no skill: no boost; switching on counts the use from 0; a world keeps both: PASS')
 
 
 def check_dexterous_hands(data, kit):
@@ -296,7 +332,7 @@ def check_bear_trap(data, kit):
           'no item or no skill: as it was: PASS')
 
 
-TANK_MADE, TANK_REFILL, TANK_LOADED, TANK_UNMADE = (0x33E293, 5), 0x33E590, (0x33E82F, 7), (0x33E2C0, 6)
+TANK_MADE, TANK_REFILL, TANK_UNMADE = (0x33E293, 5), 0x33E590, (0x33E2C0, 6)
 IS_OVERBURDENED, GETTER = 0x329C60, 0x2D5AE0
 
 
@@ -327,9 +363,6 @@ def check_tank_modifiers(original, patched, kit):
     bonus = {5: 3.0, 19: -0.1}
     for data, name in ((original, 'original'), (patched, 'build')):
         g, tank = fixture(data, kit, 0, False)
-        reader = g.block(12)
-        g.word(reader, reader + 12)
-        g.word(reader + 4, reader + 12)
         lists_emptied(g)
         made(g, tank, bonus)
         with_bonus = ((0, 1), 0.9) if name == 'build' else ((1, 1), 1.0)
@@ -340,7 +373,7 @@ def check_tank_modifiers(original, patched, kit):
         g.call(TANK_REFILL, ecx=tank)
         assert state(g) == with_bonus, (name, 'respawn', state(g))
         lists_emptied(g)
-        g.step(*TANK_LOADED, esi=tank, edi=reader)
+        load_tank(g, tank, b'')
         assert state(g) == with_bonus, (name, 'world load', state(g))
         g.step(*TANK_UNMADE, ecx=tank)
         made(g, tank, {})

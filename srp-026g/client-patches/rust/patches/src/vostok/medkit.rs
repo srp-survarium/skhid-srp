@@ -66,9 +66,7 @@ impl Kept {
 
     fn protections(self) -> impl Iterator<Item = raw::MedicalProtection> {
         // SAFETY: `of`'s contract: it has as many as it says.
-        let (first, count) = unsafe { (self.0.protection(), read(self.0.protection_count())) };
-        // SAFETY: as above.
-        first.into_iter().flat_map(move |first| (0..usize::from(count)).map(move |at| unsafe { first.at(at) }))
+        unsafe { protectors::each(self.0.protection(), read(self.0.protection_count())) }
     }
 
     /// The world ticks it from now on.
@@ -311,10 +309,7 @@ pub fn protect(ctx: &mut Context<'_>) {
         if !medical::protects(kept.0, kept.course()) {
             return;
         }
-        let of_this_hit = |one: &raw::MedicalProtection| {
-            read(one.hit_kind()) == read(hit.kind()) && medical::name_equal(one.name(), hit.name())
-        };
-        if let Some(protection) = kept.protections().find(of_this_hit) {
+        if let Some(protection) = protectors::against(kept.protections(), hit) {
             let damage = told.damage();
             damage.write(protection::left(read(damage), read(protection.threshold()), || {
                 medicine::let_through(&Medicine::of(kept.0, ctx.thread()).kit, read(protection.coefficient()))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Execute the installed Rust hooks at the native quick-slot update.
-Use native medkit timing fields; stub only GFx Invoke and the skill modifier.
+Use native medkit timing fields; stub only GFx Invoke.
 Check delay, effect, last stack, death, slot reuse and missing movie, a drug a
 bullet stopped (patch 84: phase 3 for 1000 ms of game time, never for a natural
 end, a death, a stale drug or another one), an oxygen tank whose Oxygen Rush
@@ -19,7 +19,7 @@ another quick item in the first pocket (cell 0), the medicine in the second
 """
 import struct
 import sys
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
@@ -51,19 +51,11 @@ class Run(hide.Run):
         self.word(ITEM + 0x29c, 5000)
         self.word(ITEM + 0x2a4, 1000)
         self.emu.mem_write(ITEM + 0x2a0, struct.pack('<f', 0.5))
-        self.modifiers = []
-        self.emu.hook_add(UC_HOOK_CODE, self.modifier, begin=0x2d5ae0, end=0x2d5ae0)
-
-    def modifier(self, emu, *_):
-        sp = emu.reg_read(UC_X86_REG_ESP)
-        assert emu.reg_read(UC_X86_REG_EAX) == PROFILE + 2*0x704 + 0xf4
-        modifier = emu.reg_read(UC_X86_REG_ESI)
-        assert modifier in (33, 34)
-        assert struct.unpack('<ff', self.read(sp+4, 8)) == ((1000.0, 1.0) if modifier == 33 else (5000.0, 0.5))
-        self.modifiers.append(modifier)
-        emu.reg_write(UC_X86_REG_XMM0, struct.unpack('<I', struct.pack('<f', 1500.0 if modifier == 33 else 7500.0))[0])
-        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
-        emu.reg_write(UC_X86_REG_ESP, sp + 12)
+        self.word(ITEM + 0x250, INVENTORY)
+        self.word(INVENTORY + 0x174, PLAYER + 0x108)
+        for kind, share in ((33, 0.5), (34, 1.0)):      # the kit's drug_use_time and drug_activity
+            self.emu.mem_write(PROFILE + 2*0x704 + 0xf4 + 4*kind, struct.pack('<f', share))
+            self.emu.mem_write(PROFILE + 2*0x704 + 0x204 + 0x14*kind + 0x10, b'')      # their nodes, in order
 
     def walk(self, cell):
         """The game's walk of the kit (quick_slot_to_inventory_slot, stdcall (inventory, ordinal), ret 8): the
@@ -142,7 +134,6 @@ def main():
     r.word(hide.HUD + 8, 0)
     assert r.update(True, 0, 7500, slot=empty) == []
     r.containers(None, [])
-    assert r.modifiers == [33, 33, 34, 34, 34]
     print('ok slot reuse, no item (an empty container), missing movie; registers/stack and simulation unchanged')
 
     # Patch 84: a drug a bullet stopped (set_active(0) leaves its timers) shows

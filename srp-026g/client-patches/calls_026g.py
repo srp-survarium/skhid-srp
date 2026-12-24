@@ -22,6 +22,9 @@ import patch_026g as patch
 
 #: the program that makes the calls, what a check adds to it, a row of calls, and the memory their exe takes
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50002000, 0x50010000, 0x80000
+#: the one import that a part of ours calls, GetCurrentThreadId by its slot, and what the slot leads to here
+THREAD_ID, THREAD_ID_HERE = 0x870118, EXTRA - 0x10
+RDATA, RDATA_FILE = 0x870000, 0x85EA00
 OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 48, 0x50, 0xF00, 0x4100, 0x5000, 0x1000
 FRAME_SIZE = LEFT + LEFT_SIZE
 ARGS, RESULT, RESULT_FLOAT = 7, 0x40, 0x44
@@ -145,9 +148,19 @@ give:                                   ; what is freed is written over: nobody 
 align 4
 top: dd 0
 stack: dd 0
+times {THREAD_ID_HERE - DATA} - ($ - $$) db 0
+    mov eax, 1
+    ret
 times {EXTRA - DATA} - ($ - $$) db 0
 {extra}
 """
+
+
+def loaded(exe):
+    """An exe with its import: Windows fills the others, and nothing here calls them."""
+    exe, at = bytearray(exe), THREAD_ID - RDATA + RDATA_FILE
+    exe[at:at + 4] = struct.pack("<I", THREAD_ID_HERE)
+    return bytes(exe)
 
 
 class Program:
@@ -258,7 +271,7 @@ class Check:
         """What a group of rows was of, and those that differ."""
         programs, job = self.make(seed, group)
         runner, lines, seen = native.Runner(), [], {}
-        for n, (program, (a, left_a), (b, left_b)) in enumerate(zip(programs, runner.run(original, job), runner.run(built, job))):
+        for n, (program, (a, left_a), (b, left_b)) in enumerate(zip(programs, runner.run(loaded(original), job), runner.run(loaded(built), job))):
             seen[program.what] = seen.get(program.what, 0) + 1
             found = self.difference(program, a, b)
             if not native.keeps(left_a, 0) or not native.keeps(left_b, 0):
@@ -286,16 +299,24 @@ class Check:
         return out
 
     def tells(self, seed, original, some):
-        """Which of `some` turns are told."""
-        programs, job = self.make(seed, "turns")
-        expected, out = native.Runner().run(original, job), []
+        """Which of `some` turns are told: a group of rows tries each, and another one those that it does not tell."""
+        out = []
+        for group in ("turns", "turns again", "turns once more"):
+            out += self.told_by(seed, group, original, [turn for turn in some if turn[0] not in out])
+        return out
+
+    def told_by(self, seed, group, original, some):
+        if not some:
+            return []
+        programs, job = self.make(seed, group)
+        expected, out = native.Runner().run(loaded(original), job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
             other, at = bytearray(original), patch.file_offset(va)
             assert other[at:at + len(was)] == was
             other[at:at + len(was)] = now
             try:
-                got = runner.run(bytes(other), job)
+                got = runner.run(loaded(other), job)
             except (RuntimeError, subprocess.TimeoutExpired):              # it ends in a fault, or never
                 out.append(va)
                 continue

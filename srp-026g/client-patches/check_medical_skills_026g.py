@@ -83,19 +83,21 @@ class MedicalGame(Game):
         self.emu.mem_write(at+0x114,bytes([place,0]));self.emu.mem_write(at+0x33c,b'\1\0\0\1')
         self.emu.mem_write(at+0x43c,struct.pack('<fff',*position))
         model=self.block(0x500);self.word(at+0x2e0,model);self.word(model+0x3b0,at)
-        pools={}
+        self.pools[at]={}
         for name,maximum in [('body',1),('head',.4),('pain',1),('left_hand',.5),('right_hand',.5),('left_leg',.5),('right_leg',.5)]:
-            pool=self.block(0x400);text=self.block(16);self.emu.mem_write(text,name.encode()+b'\0')
-            self.word(pool+0x80,text);self.word(pool+0x7c,model)
-            for off in [0x9c,0xa0,0xb4]:self.word(pool+off,bits(maximum))
-            self.word(pool+0xac,8000)
-            if pools:self.word(list(pools.values())[-1],pool)
-            else:self.word(model+0x110,pool)
-            pools[name]=pool
-        self.pools[at]=pools
+            self.pool(at,name,maximum)
         self.word(self.places+place*0x30,at)
         self.word(self.core+0x18fd8,self.read(self.core+0x18fd8)|(1<<place))
         return at
+    def pool(self,at,name,maximum):
+        """One more part of a player's body, the last of them."""
+        model,pools=self.read(at+0x2e0),self.pools[at]
+        pool=self.block(0x400);text=self.block(16);self.emu.mem_write(text,name.encode()+b'\0')
+        self.word(pool+0x80,text);self.word(pool+0x7c,model)
+        for off in [0x9c,0xa0,0xb4]:self.word(pool+off,bits(maximum))
+        self.word(pool+0xac,8000)
+        self.word(list(pools.values())[-1] if pools else model+0x110,pool)
+        pools[name]=pool
     def ranks(self,encoded,slot=43):
         kit=self.emu.mem_read(PLAYER+0x115,1)[0]
         self.word(KITS+0xf4+kit*0x704+slot*4,bits(encoded))
@@ -141,7 +143,7 @@ class MedicalGame(Game):
     def works(self):
         """How many drugs work: the nodes of the kit's list 3."""
         kit=self.emu.mem_read(PLAYER+0x115,1)[0]
-        return self.read(KITS+0xf4+kit*0x704+0x110+3*0x14+0xc)
+        return self.read(KITS+0xf4+kit*0x704+0x110+3*0x14)
     def tick_drug(self,item,ms=50):
         self.call(0x33d790,(ms,5000,1),ecx=item)
     def stop(self,item):
@@ -558,7 +560,7 @@ def check_second_wind(data,kit=0):
             for current in (10,80):
                 g=MedicalGame(data)
                 g.emu.mem_write(PLAYER+0x115,bytes([kit]))
-                g.combo((rank<<10)|(3<<7))
+                g.combo((rank<<10)|(3<<7));g.pool(PLAYER,'infection',1)
                 item={'antitoxin':lambda:g.healing(('infection',),True),
                       'science':lambda:g.healing(('infection','body','head'),True),
                       'painkiller':lambda:g.carried(True,True),

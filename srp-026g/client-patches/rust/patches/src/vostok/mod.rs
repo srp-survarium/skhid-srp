@@ -119,6 +119,7 @@ pub mod walker;
 pub mod modifiers;
 pub mod stamina;
 pub mod medkit;
+pub mod oxygen_tank;
 mod protectors;
 mod ticks;
 pub mod physics_world;

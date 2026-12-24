@@ -197,15 +197,14 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   regeneration): at the sprint's stamina cost a second (`technical::sprint_cost`, asked by the stamina's tick, patch 480, after both
   spending modifiers and Numb Legs) x `Skills::tank_sprint_cost` (0.8/0.7/0.6) while the
   tank is on. Jumps keep their cost.
-- Oxygen Rush (442; Last Gasp until 2026-11-22): the tank's tick spends the air (0x33E661,
-  `technical.tank_spent`, a living holder's only). The tick runs only while the tank is on
-  (set_active 0x33E400 puts it in the world's tick list and takes it out; it is called by the
-  player's switch, action 0x33E3BD, and by the tick's off, 0x33E66F, at a run-out or a dead
-  holder; deserialize lists a loaded tank itself): it spends min(the air left, the elapsed ms)
-  (EAX at the site; ECX the air left after it), so the air spent while on is the time of use.
+- Oxygen Rush (442; Last Gasp until 2026-11-22): the tank's tick spends the air (patch 501,
+  `vostok::oxygen_tank`, which asks `technical::tank_spent` for a living holder). The tick runs only while the tank is on
+  (`Tank::turn_on` puts it in the world's tick list and `turn_off` takes it out: at its key, at a
+  run-out and when its holder is dead; a load lists a loaded tank itself): it spends min(the air left, the elapsed ms),
+  so the air spent while on is the time of use.
 - Its use without a break: `technical_skills::TankUse`, the ms of air spent since the tank was
-  switched on, filled or last started a boost (0..20 000), one machine over `TankEvent` (`On` at
-  set_active's store of AL, `technical.tank_switch` 0x33E403; `Refill` at both refills and the
+  switched on, filled or last started a boost (0..20 000), one machine over `TankEvent` (`On` when
+  it is turned on; `Refill` at both refills and the
   ctor; `Spent` at the tick). A tick that reaches 20 000 is a start (the ms past it kept, so the
   marks are 20 s of air apart wherever the ticks fall), and so is a tick that spends the last air
   (`RushCause::Use`, `RanOut`, `UseAtRunOut`: one start). Switched off, the tick does not run and
@@ -232,8 +231,8 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   the boost is on at the tick's end. Full tanks kept on from full (20, 30, 50, 80, 120, 140 s)
   start it 1, 2, 3, 4, 6, 7 times and are boosted from the 20th second to 20 s after they run out.
   The boost lives in the tank's tail padding (+294h, no native access: the object is 298h bytes,
-  its last native field +290h), saved after m_amount_ms (`technical.tank_save`, read back by
-  `technical.tank_load`, checked against the stream's end), cleared by the ctor
+  its last native field +290h), saved after m_amount_ms (`technical::tank_save`, read back by
+  `technical::tank_load`, checked against the stream's end), cleared by the ctor
   (`technical.tank_construct`) and by both refills. The speed: x1.1 at `medical.movement` (order
   2, after Adrenalin); movement is cached, so the start and the end set the player's
   refresh_selection (+33Eh); the end is checked each tick at `battery.carrier_tick` (order 6).
@@ -549,11 +548,11 @@ the pockets, the rows' `lobby_info`; the movie's tooltips list them), a match ne
   its built-in rows, one in today's data; past either it panics, as an engine limit's assert);
   linked into its holder's current kit's lists as `booster::add_modifiers` links (0x33F9B2..0x33FA24:
   appended, the list's count, its sorted byte cleared after a larger value) at its +38h
-  (`technical.tank_refill`, a spawn, after `base_player::initialize` emptied the kit's lists) and
-  at its world load (`technical.tank_load`, after `base_player::deserialize` emptied them); freed
+  (`oxygen_tank::spawn`, after `base_player::initialize` emptied the kit's lists) and
+  at its world load (`oxygen_tank::load`, after `base_player::deserialize` emptied them); freed
   at its destructor (`technical.tank_unmade` 0x33E2C0), which, as the booster's, does not unlink
   them (the game empties a kit's lists before it links any again, and reads only the current kit's).
-  The crate's refill (+40h, `tank_refill_2`) links nothing.
+  The crate's refill (+40h, `oxygen_tank::restock`) links nothing.
 - So every reader counts them as a booster's: the carry limit 30 + S5 (`is_overburdened`, the
   weight's speed and spending nodes `update_weight_modifiers` 0x329B20), the sprint's and the
   jump's stamina cost (19). srp's own reckonings already counted every worn item

@@ -17,24 +17,15 @@ handler = "on_breath_vibration"
 site = "technical.dispersion"
 handler = "on_dispersion"
 
-# Oxygen Rush: after 20 s of the tank's use without a break (switching on counts from 0) and at
-# its run-out; its end each tick (after the battery, Resonance, Forest glow,
-# Keeper and weapon stats handlers, orders 1-5); its speed after the medical tree's (order 1); its
-# saved word.
-[[hook]]
-site = "technical.tank_spent"
-handler = "on_tank_spent"
-
 # End the tank's tick and influences before its kit is unloaded.
 [[hook]]
 site = "pickup.remove"
 handler = "on_kit_remove"
 order = -1
 
-[[hook]]
-site = "technical.tank_switch"
-handler = "on_tank_switch"
-
+# Oxygen Rush, which starts in the tank's tick (patch 501): its end each tick (after the battery,
+# Resonance, Forest glow, Keeper and weapon stats handlers, orders 1-5); its speed after the medical
+# tree's (order 1).
 [[hook]]
 site = "battery.carrier_tick"
 handler = "on_tick"
@@ -49,25 +40,9 @@ order = 2
 site = "technical.tank_construct"
 handler = "on_tank_construct"
 
-[[hook]]
-site = "technical.tank_refill"
-handler = "on_tank_refill"
-
-[[hook]]
-site = "technical.tank_refill_2"
-handler = "on_tank_refill_2"
-
-[[hook]]
-site = "technical.tank_save"
-handler = "on_tank_save"
-
-[[hook]]
-site = "technical.tank_load"
-handler = "on_tank_load"
-
 # The tank's own player modifiers (an oxygen pack's weight limit and energy cost bonuses) as a
-# booster's: nodes made with it (tank_construct), linked into its holder's kit at a spawn
-# (tank_refill, vtable +38h) and at a world load (tank_load), their room freed with it.
+# booster's: nodes made with it (tank_construct), linked into its holder's kit by patch 501 at a
+# spawn and at a world load, their room freed with it.
 [[hook]]
 site = "technical.tank_unmade"
 handler = "on_tank_unmade"

@@ -4,6 +4,7 @@
 //!
 //! - [`medicine`]: medkits, bandages, painkillers and antitoxins in use;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
+//! - [`oxygen`]: oxygen tanks: their air and their condition;
 //! - [`protection`]: what a thing in use keeps off a part of the body;
 //! - [`stamina`]: the bar that sprinting and jumping empty.
 
@@ -12,5 +13,6 @@
 
 pub mod medicine;
 pub mod modifiers;
+pub mod oxygen;
 pub mod protection;
 pub mod stamina;

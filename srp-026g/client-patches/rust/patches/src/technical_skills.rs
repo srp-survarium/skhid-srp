@@ -47,18 +47,6 @@ pub fn on_dispersion(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Oxygen Rush (442): the tank spent its air for this tick.
-pub fn on_tank_spent(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::tank_spent(ctx);
-    Flow::Continue
-}
-
-/// Oxygen Rush (442): the tank switched on counts its use from 0.
-pub fn on_tank_switch(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::tank_switch(ctx);
-    Flow::Continue
-}
-
 /// Oxygen Rush's end, every simulation tick of every player.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::oxygen_rush_tick(ctx);
@@ -71,26 +59,9 @@ pub fn on_movement(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Oxygen Rush's saved words (the boost, the use): none in a new tank and after a refill; saved and
-/// loaded with the tank.
+/// A new tank has no boost, and its own modifiers' nodes.
 pub fn on_tank_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::tank_construct(ctx);
-    Flow::Continue
-}
-pub fn on_tank_refill(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::tank_refill(ctx, false);
-    Flow::Continue
-}
-pub fn on_tank_refill_2(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::tank_refill(ctx, true);
-    Flow::Continue
-}
-pub fn on_tank_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::tank_save(ctx);
-    Flow::Continue
-}
-pub fn on_tank_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::tank_load(ctx);
     Flow::Continue
 }
 pub fn on_tank_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {

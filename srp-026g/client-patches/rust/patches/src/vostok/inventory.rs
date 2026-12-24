@@ -9,6 +9,7 @@ use artefact_carry::carry::QuickSlot;
 
 
 use super::hook::Thread;
+use super::oxygen_tank::Tank;
 use super::world::{read};
 use crate::raw;
 
@@ -153,10 +154,10 @@ impl<'t> Inventory<'t> {
         Some(unsafe { tank_readiness(tank) })
     }
 
-    pub fn press_tank(&self, time: u32) {
+    pub fn press_tank(&self) {
         if let Some(tank) = self.worn_tank() {
-            // SAFETY: the back slot owns this tank. Use its normal press at this input's game time.
-            unsafe { raw::engine_oxygen_tank_action(Some(tank), 1, time) };
+            // SAFETY: the back slot owns this tank.
+            unsafe { Tank::of(tank) }.press();
         }
     }
 
