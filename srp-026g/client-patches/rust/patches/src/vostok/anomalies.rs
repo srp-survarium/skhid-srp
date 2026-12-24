@@ -213,8 +213,8 @@ impl<'t> Anomaly<'t> {
             None => Place::Holds,
             Some(then) => Place::EmptyUntil(then),
         });
-        let dormant = self.artefacts().map(|artefact| artefact.state() == Artefacts::Dormant);
-        let grown = self.draw(|random| self.growth().grow(places, dormant, random, now));
+        let away = self.artefacts().map(|artefact| artefact.state() == Artefacts::Away);
+        let grown = self.draw(|random| self.growth().grow(places, away, random, now));
         if let Some((container, artefact)) = grown.put {
             let container = self.containers().nth(container).expect("anomaly: a container of it");
             let artefact = self.artefacts().nth(artefact).expect("anomaly: an artefact of it");
@@ -516,12 +516,14 @@ impl<'t> Group<'t> {
         self.set_next(turn.next);
     }
 
-    /// One of its zones hurt somebody.
+    /// One of its zones hurt somebody. If it hurts several at once, it is off since the first.
     pub fn has_hurt(self, zone: Zone<'t>, now: GameTime) {
         let anomaly = self.anomaly();
         anomaly.set_stirred(Stirred { by_zone: true, ..anomaly.stirred() });
         if let Turns::Some { after, .. } = self.turns() {
-            zone.turn_off(false);
+            if zone.is_on() {
+                zone.turn_off(false);
+            }
             self.set_next(Some(after_a_hit(self.next(), after, now)));
         }
     }

@@ -650,7 +650,7 @@ Patches:
   (patch 499, traps: 0x304BD0 to 0x305732, 0x305EA0 to 0x306844), the same
   bytes saved and loaded;
 - the game's code that Rust took the place of, and what only that code
-  called, is int3 (gone_026g.tsv, gone_026g.py): 533 KB, Bullet whole;
+  called, is int3 (gone_026g.tsv, gone_026g.py): 551 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   in patch 489 now; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -3507,10 +3507,8 @@ INSTALLED_VTABLES = (
     # slots of ours, as Spring's has them.
     ("the Rattle's artefact", "rattle.code", "rt_vtable", 0xA06124, 36, 7, {
         18: (RATTLE_CHECK, "driven: slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
-        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's "
-                           "loop 0x31B074"),
-        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's "
-                           "loop 0x31B1A0"),
+        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), as an anomaly saves its artefacts (patch 512)"),
+        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), as an anomaly loads its artefacts (patch 512)"),
         30: (RATTLE_CHECK, "driven: slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
         32: (RATTLE_CHECK, "driven: slot 32, enable_active(time), through artefact_base::action 0x313300"),
         34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::tick 0x313200"),
@@ -3519,10 +3517,8 @@ INSTALLED_VTABLES = (
     # The Coil (patch 59, docs/notes/coil.md): the Rattle's slots in a vtable of its own, its identity.
     ("the Coil's artefact", "rattle.code", "coil_vtable", 0xA06124, 36, 7, {
         18: (RATTLE_CHECK, "driven: the Coil's slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
-        26: (RATTLE_CHECK, "driven: the Coil's slot 26, serialize(writer, dumper), through "
-                           "generic_anomaly_core::serialize's loop 0x31B074"),
-        27: (RATTLE_CHECK, "driven: the Coil's slot 27, deserialize(reader, a, b), through "
-                           "generic_anomaly_core::deserialize's loop 0x31B1A0"),
+        26: (RATTLE_CHECK, "driven: the Coil's slot 26, serialize(writer, dumper), as an anomaly saves its artefacts (patch 512)"),
+        27: (RATTLE_CHECK, "driven: the Coil's slot 27, deserialize(reader, a, b), as an anomaly loads its artefacts (patch 512)"),
         30: (RATTLE_CHECK, "driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
         32: (RATTLE_CHECK, "driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300"),
         34: (RATTLE_CHECK, "driven: the Coil's slot 34, disable_active, through artefact_base::tick 0x313200"),

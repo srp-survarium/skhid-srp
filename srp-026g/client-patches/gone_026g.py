@@ -6,9 +6,10 @@ the build writes int3 over it (patch_026g.py). gone_026g.tsv lists it.
 
 What is gone is found from the original's code alone. A function in REGIONS lives when code that lives calls it, jumps to
 it or names it, or when a table it is in is named by code that lives; code outside of the regions lives, what our own code
-calls or names does (engine_026g.tsv, fields_026g.tsv), and what stands under a hook with `replaces = true` does not. Two things a program cannot see are said here: whose methods nobody calls by
-their table any more (NOT_CALLED), and which few of those somebody does (CALLED). Addresses are taken from the exe's own
-relocations, calls from the instructions, so nothing is guessed from bytes that look alike.
+calls or names does (engine_026g.tsv, fields_026g.tsv), and what stands under a hook with `replaces = true` does not. Two
+things a program cannot see are said here: whose methods nobody calls by their table any more (NOT_CALLED), and which few of
+those somebody does (CALLED). Addresses are taken from the exe's own relocations, calls from the instructions, so nothing is
+guessed from bytes that look alike.
 
 Needs ndisasm (the dev shell)."""
 import argparse
@@ -63,8 +64,8 @@ PARTLY_CALLED = {
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A03C, 0xA1A068, 0xA1A094, 0xA1A16C, 0xA1A1BC, 0xA1A1E8, 0xA1A2A0)},
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A198, 0xA1CE78, 0xA1CEE4, 0xA1CF8C, 0xA1D094, 0xA1D12C)},
     # what a sensor's own and a player tell a zone, a base's zone and a trap (sensors.rs, zones.rs, trap.rs)
-    **{table: (0x2C, 0x30, 0x38, 0x3C, 0x40, 0x44) for table in (0xA0B8A4, 0xA165CC, 0xA0B93C, 0xA1668C, 0xA1478C)}, 0xA0B8F8: (0,), 0xA16620: (0,),
-    0xA045AC: (0x2C, 0x30, 0x3C), **{table: (0x34, 0x38) for table in (0x9FB3DC, 0xA10B24)},
+    **{table: (0x2C, 0x30, 0x38, 0x3C, 0x40, 0x44) for table in (0xA0B8A4, 0xA165CC, 0xA0B93C, 0xA1668C, 0xA1478C)},
+    0xA0B8F8: (0,), 0xA16620: (0,), 0xA045AC: (0x2C, 0x30, 0x3C), **{table: (0x34, 0x38) for table in (0x9FB3DC, 0xA10B24)},
     # an anomaly and its containers (anomalies.rs), and who counts the players where one comes back (respawn.rs)
     0xA169CC: (0x28, 0x2C, 0x30, 0x3C), 0xA16A18: (0,), 0xA0B31C: (0, 4), 0xA16C64: (0, 4), 0xA12D24: (0x2C, 0x30),
 }
@@ -73,16 +74,19 @@ CALLED = {
     0x72E90: "btCollisionObject::setCollisionShape, of a sensor that is made (0x357B0B)",
 }
 #: what engine_026g.tsv names for its convention alone: ours are called as it was, and nothing calls it
-CONVENTIONS = {0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears", 0x341780: "engine_jump_hears",
-               0x3041B0: "engine_grenade_contact"}
+CONVENTIONS = {
+    0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears",
+    0x341780: "engine_jump_hears", 0x3041B0: "engine_grenade_contact",
+}
 
 #: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {
-    0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do", 0x2E5040: "a tick of a body",
-    0x329790: "a tick of a player's stamina", 0x329B20: "what a player's burden costs them",
+    0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
+    0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina", 0x329B20: "what a player's burden costs them",
 }
 
-#: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick alone
+#: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick
+#: alone
 MAKERS = ((0x2FAB70, 0x2FB8A0),        # how a player stands and moves
           (0x336E60, 0x337040))        # the parts of a jump
 

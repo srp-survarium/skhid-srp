@@ -1384,7 +1384,10 @@ def rs_text(hs, tables=()):
         lines += ["", f'unsafe extern "C" {{ static {symbol}: [u32; {count + 1}]; }}',
                   f"pub fn {symbol}_handle() -> super::project::NativeVtable<raw::{table['layout']}> {{",
                   "    // SAFETY: the generated immutable table lives for the executable's lifetime.",
-                  f"    unsafe {{ super::project::NativeVtable::from_address(core::ptr::addr_of!({symbol}).cast::<u32>().add(1) as usize as u32) }}",
+                  "    unsafe {",
+                  f"        let first = core::ptr::addr_of!({symbol}).cast::<u32>().add(1);",
+                  "        super::project::NativeVtable::from_address(first as usize as u32)",
+                  "    }",
                   "}"]
     return "\n".join(lines) + "\n"
 
