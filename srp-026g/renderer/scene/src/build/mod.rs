@@ -83,9 +83,9 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
 /// What one sees of an object.
 fn seen(kind: &Kind<'_>) -> Option<Object> {
     Some(match kind {
-        Kind::AmbientLight { on: true } => Object::AmbientLight,
+        Kind::AmbientLight { on: true, .. } => Object::AmbientLight,
         Kind::AmbientVolume => Object::AmbientVolume,
-        Kind::EnvironmentProbe => Object::Probe,
+        Kind::EnvironmentProbe(_) => Object::Probe,
         Kind::HumanNpc => Object::Person,
         Kind::Light => Object::Lamp,
         Kind::LpvOccluder => Object::LightBlocker,
@@ -96,7 +96,7 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
         Kind::VolumeFog => Object::Fog,
         Kind::WireSet => Object::Wires,
         // `decals` says which of them are not in the map.
-        Kind::Decal(_) | Kind::Environment(_) | Kind::AmbientLight { on: false } => return None,
+        Kind::Decal(_) | Kind::Environment(_) | Kind::AmbientLight { on: false, .. } => return None,
         // Rules, spaces, sounds and paths. What one sees of an anomaly or a resupply box is objects of its own.
         Kind::Anomaly(_)
         | Kind::ArtefactContainer(_)

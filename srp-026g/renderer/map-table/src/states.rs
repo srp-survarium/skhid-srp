@@ -65,8 +65,8 @@ fn plainly(
         objects: (project.objects.iter())
             .map(|object| {
                 let switched = match object.kind {
-                    Kind::AmbientLight { on } => on,
-                    Kind::EnvironmentProbe
+                    Kind::AmbientLight { on, .. } => on,
+                    Kind::EnvironmentProbe(_)
                     | Kind::Light
                     | Kind::Moving(_)
                     | Kind::Particle

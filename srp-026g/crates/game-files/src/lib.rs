@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ambient_lights;
 #[cfg(test)]
 mod build;
 pub mod chunk;
@@ -23,6 +24,7 @@ pub mod material;
 pub mod mesh;
 pub mod model;
 mod names;
+pub mod probes;
 pub mod project;
 pub mod skeleton;
 pub mod space;
@@ -30,6 +32,7 @@ pub mod stations;
 pub mod texture;
 pub mod weather;
 
+pub use ambient_lights::AmbientLight;
 pub use config::Text;
 pub use fault::{Fault, ParseError};
 pub use files::{Files, Path, PathError, ReadError, Stamp};
@@ -38,6 +41,7 @@ pub use material::Material;
 pub use mesh::{Mesh, MeshProperties};
 pub use model::{Model, ModelProperties};
 pub use names::{Asked, MaterialName, SkeletonName, SkinnedName, StillName, TextureName, Variant};
+pub use probes::Probe;
 pub use project::Project;
 pub use skeleton::{BindPose, Skeleton};
 pub use texture::Texture;

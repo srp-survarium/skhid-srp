@@ -293,12 +293,12 @@ fn halves(fields: &mut Fields<'_>, placed: &mut Placed<'_, '_>) -> Parsed<(Whole
             fields.map_if_there(key, one)
         }
     };
-    let is_probe = |kind: &Kind<'_>| matches!(kind, Kind::EnvironmentProbe);
+    let is_probe = |kind: &Kind<'_>| matches!(kind, Kind::EnvironmentProbe(_));
     let whole = Whole {
         stills: whole,
         lights: objects("lights", "light", |kind| matches!(kind, Kind::Light))?,
         ambient_lights: objects("ambient_lights", "ambient_light", |kind| {
-            matches!(kind, Kind::AmbientLight { on: true })
+            matches!(kind, Kind::AmbientLight { on: true, .. })
         })?,
         particles: objects("particles", "particle", |kind| {
             matches!(kind, Kind::Particle)
@@ -368,7 +368,7 @@ fn three(fields: &mut Fields<'_>, [x, y, z]: [&str; 3]) -> Parsed<[f32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::{Breaks, Flies, LampId, Lamps, Leaves};
-    use crate::build::{B, ConfigValue, F, I, bytes, path, t, table, with};
+    use crate::build::{ConfigValue, F, I, bytes, path, t, table, with};
     use crate::project::tests::{placed, project};
     use crate::project::{ObjectId, StillId};
     use crate::{Fault, Project};
@@ -445,7 +445,10 @@ mod tests {
         let map = project(
             &[still.clone(), still.clone(), still],
             &[
-                with(&object("environment_probe"), &["enabled"], Some(B(true))),
+                placed(&crate::probes::tests::named(&[
+                    ("geometry", I(0)),
+                    ("radius", F(1.0)),
+                ])),
                 object("light"),
             ],
         );

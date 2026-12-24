@@ -72,6 +72,11 @@ impl Links {
                         ObjectKind::Moving(moving) => {
                             self.need(files, "skinned model", &moving.model.path(), path);
                         }
+                        ObjectKind::EnvironmentProbe(probe) => {
+                            for cube in [probe.cube.path(), probe.diffuse_cube().path()] {
+                                self.need(files, "probe's cube", &cube, path);
+                            }
+                        }
                         ObjectKind::Decal(decal) => {
                             self.need(files, "decal's material", &decal.material.path(), path);
                         }

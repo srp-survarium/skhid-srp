@@ -56,12 +56,12 @@ pub fn objects(project: &Project<'_>) -> Result<(Objects, Vec<Option<Thing>>), T
         }
         Ok(Some(match object.kind {
             Kind::Light => Thing::Light(objects.lights.push(id)?),
-            Kind::AmbientLight { on: true } => {
+            Kind::AmbientLight { on: true, .. } => {
                 Thing::AmbientLight(objects.ambient_lights.push(id)?)
             }
             Kind::Moving(_) => Thing::Moving(objects.moving.push(id)?),
             Kind::Particle => Thing::Particles(objects.particles.push(id)?),
-            Kind::EnvironmentProbe => Thing::Probe(objects.probes.push(id)?),
+            Kind::EnvironmentProbe(_) => Thing::Probe(objects.probes.push(id)?),
             Kind::WireSet => Thing::Wires(objects.wires.push(id)?),
             _ => return Ok(None),
         }))

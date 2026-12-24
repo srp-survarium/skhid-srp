@@ -10,6 +10,7 @@ use crate::space::{Authored, Degrees, Metres};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Weather<'bytes> {
     pub sun: Sun,
+    pub ambient: Ambient,
     pub air: Air,
     pub clouds: Clouds<'bytes>,
     pub fog: Fog,
@@ -27,6 +28,25 @@ pub struct Sun {
     /// `sun_size`: the power its glow in the sky falls off by, so a higher one is a smaller sun (0x1A45F2).
     pub glow_power: f32,
     pub shadows: bool,
+}
+
+/// What the whole map does to its probes and to the light that comes from all sides.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ambient {
+    /// Times the probes' own.
+    pub diffuse: f32,
+    pub mirrored: f32,
+    pub by_height: Option<ByHeight>,
+}
+
+/// `use_height_based_ambient`: the diffuse part is dimmed from `high` down to `low` (`apply_ssao_and_hba.ps`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ByHeight {
+    pub low: Metres,
+    pub high: Metres,
+    pub power: f32,
+    pub low_colour: Authored,
+    pub high_colour: Authored,
 }
 
 /// Four numbers of the tables the sky's colours come from: how much of the sun's light air and haze send on, and how
@@ -127,6 +147,26 @@ pub enum Mark {
     ShootingRange,
 }
 
+/// By whose programs a map's probes and ambient lights are drawn, where 0.26g's own stand in one program with those that
+/// our packs added.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LitAs {
+    V026g,
+    /// The London of 0.32.
+    V032,
+    V069d,
+}
+
+impl LitAs {
+    pub(crate) fn of(mark: Option<Mark>) -> Self {
+        match mark {
+            None | Some(Mark::V021d(_)) => Self::V026g,
+            Some(Mark::London) => Self::V032,
+            Some(Mark::Rudnya | Mark::ShootingRange) => Self::V069d,
+        }
+    }
+}
+
 /// No map is this high, so a height beyond it is a mark.
 const MARKED: f32 = 32_000.0;
 
@@ -147,7 +187,7 @@ impl Mark {
 }
 
 /// Settings that the renderer has no step for yet: bloom, rays and lenses, the image's own faults, the eye's way to the
-/// light, rain, the clouds' shadows, wind, the ambient light by height and the probes' strength.
+/// light, rain, the clouds' shadows and wind.
 const LATER: &[&str] = &[
     "aberration_amount",
     "aberration_blue",
@@ -167,19 +207,12 @@ const LATER: &[&str] = &[
     "dof_focus_distance",
     "dof_focus_region",
     "dof_near_blurness_amount",
-    "environment_probes_diffuse_intensity_multiplier",
-    "environment_probes_specular_intensity_multiplier",
     "eye_adaptation_speed",
     "god_rays_attenuation",
     "god_rays_color_1",
     "god_rays_color_2",
     "god_rays_color_blend_power",
     "god_rays_intensity",
-    "height_based_ambient_high_color",
-    "height_based_ambient_high_limit",
-    "height_based_ambient_low_color",
-    "height_based_ambient_low_limit",
-    "height_based_ambient_power",
     "image_grain_intensity",
     "image_grain_update_frequency",
     "lens_flares_mask_texture",
@@ -208,7 +241,6 @@ const LATER: &[&str] = &[
     "use_bokeh_template_image",
     "use_channel_blur",
     "use_dynamic_lens_flare",
-    "use_height_based_ambient",
     "use_image_grain",
     "use_radial_blur",
     "use_rain",
@@ -232,6 +264,15 @@ const OF_NO_USE: &[&str] = &[
 ];
 
 impl<'bytes> Weather<'bytes> {
+    /// The number in the place of a height, where it is no height.
+    pub(crate) fn mark(fields: &mut Fields<'_>) -> Parsed<Option<Mark>> {
+        const KEY: &str = "mie_fog_base_height";
+        let height = fields.number_if_there(KEY)?.unwrap_or(0.0);
+        (height.abs() > MARKED)
+            .then(|| Mark::parse(height).map_err(|wrong| wrong.under(KEY)))
+            .transpose()
+    }
+
     pub(crate) fn parse(fields: &mut Fields<'bytes>) -> Parsed<Self> {
         fields.unused(LATER);
         fields.unused(OF_NO_USE);
@@ -247,11 +288,10 @@ impl<'bytes> Weather<'bytes> {
         let height = fields
             .number_if_there("mie_fog_base_height")?
             .unwrap_or(0.0);
-        let mark = (height.abs() > MARKED)
-            .then(|| Mark::parse(height).map_err(|wrong| wrong.under("mie_fog_base_height")))
-            .transpose()?;
+        let mark = Self::mark(fields)?;
         Ok(Self {
             sun: Sun::parse(fields)?,
+            ambient: Ambient::parse(fields)?,
             air: Air {
                 air_sends: fields.number("atmosphere_rayleighSun_multiplier")?,
                 haze_sends: fields.number("atmosphere_mieSun_multiplier")?,
@@ -306,6 +346,34 @@ impl Sun {
             intensity: fields.number("sun_intensity")?,
             glow_power: fields.number_if_there("sun_size")?.unwrap_or(0.7),
             shadows: fields.flag_if_there("use_sun_shadows")?.unwrap_or(true),
+        })
+    }
+}
+
+impl Ambient {
+    fn parse(fields: &mut Fields<'_>) -> Parsed<Self> {
+        let mut or = |key, its| Ok::<_, Wrong>(fields.number_if_there(key)?.unwrap_or(its));
+        let diffuse = or("environment_probes_diffuse_intensity_multiplier", 1.0)?;
+        let mirrored = or("environment_probes_specular_intensity_multiplier", 1.0)?;
+        let low = Metres(or("height_based_ambient_low_limit", -5.0)?);
+        let high = Metres(or("height_based_ambient_high_limit", 20.0)?);
+        let power = or("height_based_ambient_power", 1.0)?;
+        let mut colour = |key, its| {
+            let colour = fields.four_if_there(key)?;
+            Ok::<_, Wrong>(Authored(colour.unwrap_or([its, its, its, 1.0])))
+        };
+        let by_height = ByHeight {
+            low,
+            high,
+            power,
+            low_colour: colour("height_based_ambient_low_color", 0.0)?,
+            high_colour: colour("height_based_ambient_high_color", 1.0)?,
+        };
+        let is_used = fields.flag_if_there("use_height_based_ambient")?;
+        Ok(Self {
+            diffuse,
+            mirrored,
+            by_height: is_used.unwrap_or(false).then_some(by_height),
         })
     }
 }
@@ -414,7 +482,22 @@ pub struct V011 {
     pub clouds_fade_power: f32,
     /// How far the fog grows.
     pub inscatter: Metres,
+    pub skylight: V011Skylight,
     pub curve: V011Curve,
+}
+
+/// What the sky gives where no probe counts (`skylight.ps`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct V011Skylight {
+    pub colour: [f32; 3],
+    /// It grows from nothing at `lower` to all of it at `upper`, by the power.
+    pub lower: Metres,
+    pub upper: Metres,
+    pub power: f32,
+    /// By the way a surface faces: along x and against it, up, down, along z and against it.
+    pub sides: [[f32; 3]; 6],
+    /// Of the sun's light, what comes to a surface that faces it.
+    pub sun: [f32; 3],
 }
 
 /// The tone curve that John Hable drew for Uncharted 2, by its own names.
@@ -433,26 +516,27 @@ pub struct V011Curve {
 
 impl V011 {
     pub(crate) fn parse(fields: &mut Fields<'_>) -> Parsed<Self> {
-        // The light from the sky and the probes' strength by side.
-        fields.unused(&[
-            "environment_skycolor_down",
-            "environment_skycolor_minus_x",
-            "environment_skycolor_minus_z",
-            "environment_skycolor_up",
-            "environment_skycolor_x",
-            "environment_skycolor_z",
-            "skylight_light",
-            "skylight_lower",
-            "skylight_power",
-            "skylight_upper",
-            "sun_tint",
-        ]);
         Ok(Self {
             clouds_colour: fields.three("clouds_color")?,
             clouds_tile: fields.number("clouds_u_tile")?,
             clouds_fade: fields.number("clouds_fog_up_limit")?,
             clouds_fade_power: fields.number("clouds_fog_power")?,
             inscatter: Metres(fields.number("inscatter_distance")?),
+            skylight: V011Skylight {
+                colour: fields.three("skylight_light")?,
+                lower: Metres(fields.number("skylight_lower")?),
+                upper: Metres(fields.number("skylight_upper")?),
+                power: fields.number("skylight_power")?,
+                sides: [
+                    fields.three("environment_skycolor_x")?,
+                    fields.three("environment_skycolor_minus_x")?,
+                    fields.three("environment_skycolor_up")?,
+                    fields.three("environment_skycolor_down")?,
+                    fields.three("environment_skycolor_z")?,
+                    fields.three("environment_skycolor_minus_z")?,
+                ],
+                sun: fields.three("sun_tint")?,
+            },
             curve: V011Curve {
                 shoulder_strength: fields.number("shoulder_strength")?,
                 linear_strength: fields.number("linear_strength")?,
@@ -468,11 +552,12 @@ impl V011 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Mark, Weather};
+pub(crate) mod tests {
+    use super::{LitAs, Mark, Weather};
     use crate::build::{B, ConfigValue, F, I, bytes, path, t, table, with};
     use crate::config::parse;
     use crate::fault::{Fault, ParseError};
+    use crate::project::tests::placed;
     use crate::space::{Authored, Metres};
 
     /// Every setting that all files have.
@@ -520,6 +605,23 @@ mod tests {
             .chain([("sky_clouds_blend_mode", I(1))])
             .collect();
         table(&entries)
+    }
+
+    /// The object that says by whose programs a map is lit.
+    pub(crate) fn environment(lit: LitAs) -> ConfigValue {
+        let height = match lit {
+            LitAs::V026g => 0,
+            LitAs::V032 => 32_909,
+            LitAs::V069d => 33_001,
+        };
+        placed(&[
+            ("game_object_type", t("environment")),
+            ("full_name", t("the weather")),
+            (
+                "properties",
+                with(&least(), &["mie_fog_base_height"], Some(I(height))),
+            ),
+        ])
     }
 
     fn read<T>(file: &ConfigValue, of: impl Fn(Weather<'_>) -> T) -> Result<T, ParseError> {

@@ -482,6 +482,20 @@ pub fn dds(side: u32, caps: u32) -> Vec<u8> {
     file
 }
 
+/// Six faces of DXT5 with `mips` each. No two of another side or number of mips have the same bytes.
+pub fn cube_dds(side: u32, mips: u32) -> Vec<u8> {
+    let mut file = dds(4, 0xFE00);
+    file.truncate(128);
+    let dxt5 = u32::from_le_bytes(*b"DXT5");
+    for (at, value) in [(12, side), (16, side), (28, mips), (84, dxt5)] {
+        file[at..at + 4].copy_from_slice(&u32::to_le_bytes(value));
+    }
+    let blocks: u32 = (0..mips).map(|mip| (side >> mip).div_ceil(4).pow(2)).sum();
+    file.resize(128 + (blocks * 16 * 6) as usize, side as u8);
+    file.push(0);
+    file
+}
+
 /// Deliberately smaller than most meshes, as the files' boxes are at times.
 fn corners() -> (&'static str, ConfigValue) {
     let corners = [("min", Float3([-1.0; 3])), ("max", Float3([1.0; 3]))];
@@ -490,6 +504,11 @@ fn corners() -> (&'static str, ConfigValue) {
 
 impl Plan {
     pub const PROJECT: &'static str = "projects/small/client_project";
+
+    /// What the probe that is the object `object` saw: of the first two files each has a side of its own.
+    pub fn cube(object: usize) -> String {
+        format!("probe{}", object % 2)
+    }
 
     pub fn archive(&self) -> Archive {
         self.archive_under(&[environment(&[])])
@@ -502,6 +521,15 @@ impl Plan {
                 format!("textures/{}.dds", texture(number)),
                 dds(4 << number, 0),
             );
+        }
+        files.insert("textures/engine/env_brdf.dds".into(), dds(4, 0));
+        for number in 0..2 {
+            let cube = Self::cube(number);
+            files.insert(
+                format!("textures/{cube}.dds"),
+                cube_dds(32 << number, 4 + number as u32),
+            );
+            files.insert(format!("textures/{cube}_diffuse.dds"), cube_dds(16, 3));
         }
         files.insert("material_instances/d2.material".into(), solid(&[]));
         let mut write = |path: String, value: &ConfigValue| {
@@ -621,10 +649,22 @@ impl Plan {
         };
         let waits = |waits| ("is_temporary", Boolean(waits));
         let on = |on| ("enabled", Boolean(on));
+        let ambient_light = |is_on| {
+            [
+                on(is_on),
+                ("attenuation_power", Integer(1)),
+                ("color", Integer(-1)),
+                ("dot_normal", Boolean(false)),
+                ("geometry", Integer(0)),
+                ("intensity", Float(0.5)),
+                ("radius", Integer(2)),
+                ("smart_attenuation", Boolean(false)),
+            ]
+        };
         // No match has either.
         let mut objects = vec![
             object("light", "nobody's".into(), -1.0, &[waits(true)]),
-            object("ambient_light", "off".into(), -1.0, &[on(false)]),
+            object("ambient_light", "off".into(), -1.0, &ambient_light(false)),
         ];
         objects.extend(self.objects.iter().enumerate().map(|(number, it)| {
             let waits = waits(matches!(it.part, Part::Station(_)));
@@ -639,12 +679,22 @@ impl Plan {
                 ("use_scale_anim_channel", Boolean(false)),
                 waits.clone(),
             ];
+            let ambient_light = ambient_light(true);
+            // Every second one is a box, and each sees what the one before the last saw.
+            let probe = [
+                on(true),
+                ("diffuse_multiplier", Integer(1)),
+                ("geometry", Integer((number % 2) as i32)),
+                ("radius", Integer(1 + number as i32)),
+                ("specular_multiplier", Integer(1)),
+                ("texture", text(Self::cube(number))),
+            ];
             let (kind, more) = match it.kind {
                 ObjectKind::Light => ("light", &[waits][..]),
-                ObjectKind::AmbientLight => ("ambient_light", &[on(true)][..]),
+                ObjectKind::AmbientLight => ("ambient_light", &ambient_light[..]),
                 ObjectKind::Moving => ("skeleton_visual", &moving[..]),
                 ObjectKind::Particle => ("particle", &[waits][..]),
-                ObjectKind::Probe => ("environment_probe", &[on(true)][..]),
+                ObjectKind::Probe => ("environment_probe", &probe[..]),
                 ObjectKind::Wires => ("wire_set", &[waits][..]),
             };
             let name = format!("object {number}");

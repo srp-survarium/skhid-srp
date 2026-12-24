@@ -138,7 +138,7 @@ fn weather(project: String, whose: &Whose, settings: &Settings<'_>) -> Result<Op
 }
 
 /// 0x34E1E0: the way the light comes from, by its angle around from x towards z and its height, both in degrees.
-fn to_sun(settings: &Settings<'_>) -> [f32; 3] {
+pub fn to_sun(settings: &Settings<'_>) -> [f32; 3] {
     let Degrees(around) = settings.sun.around;
     let Degrees(above) = settings.sun.above;
     let (sine, cosine) = around.to_radians().sin_cos();
@@ -147,7 +147,7 @@ fn to_sun(settings: &Settings<'_>) -> [f32; 3] {
 }
 
 /// The number that a file has as the height of its dust.
-fn base(settings: &Settings<'_>) -> f32 {
+pub fn base(settings: &Settings<'_>) -> f32 {
     match (settings.fog.base, settings.finish.mark) {
         (Some(Metres(base)), _) => base,
         (None, Some(Mark::London)) => 32_909.0,
@@ -169,6 +169,8 @@ fn constants(
         clouds,
         fog,
         finish,
+        // `ambient.rs` has these.
+        ambient: _,
     } = settings;
     let times = |colour: [f32; 3], by: f32| colour.map(|x| x * by);
     let four = |[x, y, z]: [f32; 3], w: f32| vec![x, y, z, w];

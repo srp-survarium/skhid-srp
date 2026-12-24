@@ -4,14 +4,16 @@
 //! What stands where, and what the match's rules are set up from. Positions are the file's.
 
 use crate::Path;
+use crate::ambient_lights::AmbientLight;
 use crate::config::{Fields, Text, Value, parse, within};
 use crate::decals::Decal;
 use crate::fault::{Fault, ParseError, Parsed, Wrong};
 use crate::lamps::{Lamps, Placed};
 use crate::names::{Asked, SkinnedName, StillName};
+use crate::probes::Probe;
 use crate::space::{Angles, Corners, Map, Milliseconds, Own, Placement, Point, Seconds};
 use crate::stations::{Station, Waiting};
-use crate::weather::{V011, Weather};
+use crate::weather::{LitAs, V011, Weather};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Project<'bytes> {
@@ -120,10 +122,11 @@ pub enum Kind<'bytes> {
     /// One that is not `on` gives no light, and nothing switches it on (0x1B7210 leaves it out of every frame).
     AmbientLight {
         on: bool,
+        light: AmbientLight,
     },
     Decal(Decal<'bytes>),
     Environment(Box<Weather<'bytes>>),
-    EnvironmentProbe,
+    EnvironmentProbe(Probe<'bytes>),
     Light,
     LpvOccluder,
     ObjectSound,
@@ -361,7 +364,8 @@ impl<'bytes> Project<'bytes> {
             fields.unused(UNUSED);
             fields.unused(OURS);
             let stills = fields.tables("render_visuals", Still::parse)?;
-            let objects = fields.tables("client_objects", Object::parse)?;
+            let lit = lit(fields)?;
+            let objects = fields.tables("client_objects", |fields| Object::parse(fields, lit))?;
             let mut placed = Placed::new(stills.len(), &objects);
             let lamps = fields
                 .table_if_there("srp_lamps", |fields| Lamps::parse(fields, &mut placed))?
@@ -498,7 +502,7 @@ pub(crate) fn named<'bytes>(fields: &mut Fields<'bytes>, key: &str) -> Parsed<Ve
     fields.tables(key, |fields| fields.text("name"))
 }
 
-fn one_of<T: Copy>(what: &'static str, number: i32, set: &[T]) -> Parsed<T> {
+pub(crate) fn one_of<T: Copy>(what: &'static str, number: i32, set: &[T]) -> Parsed<T> {
     usize::try_from(number)
         .ok()
         .and_then(|index| set.get(index))
@@ -509,12 +513,31 @@ fn one_of<T: Copy>(what: &'static str, number: i32, set: &[T]) -> Parsed<T> {
         })
 }
 
+/// By whose programs a map's probes and ambient lights are drawn. Its environment says so, which may stand after them.
+fn lit(fields: &mut Fields<'_>) -> Parsed<LitAs> {
+    let marks = fields.tables("client_objects", |fields| {
+        let kind = fields.text("game_object_type")?;
+        let mark = (kind == "environment")
+            .then(|| {
+                fields.table("properties", |fields| {
+                    let mark = Weather::mark(fields);
+                    fields.unread();
+                    mark
+                })
+            })
+            .transpose();
+        fields.unread();
+        mark
+    })?;
+    Ok(LitAs::of(marks.into_iter().flatten().flatten().next()))
+}
+
 impl<'bytes> Object<'bytes> {
-    fn parse(fields: &mut Fields<'bytes>) -> Parsed<Self> {
+    fn parse(fields: &mut Fields<'bytes>, lit: LitAs) -> Parsed<Self> {
         let kind = fields.text("game_object_type")?;
         fields.unused(OF_THE_EDITOR);
         fields.unused(&["layer"]);
-        let kind = Kind::parse(&kind, fields)?;
+        let kind = Kind::parse(&kind, fields, lit)?;
         let waits = match kind {
             Kind::Light | Kind::Moving(_) | Kind::ObjectSound | Kind::Particle | Kind::WireSet => {
                 fields.flag_if_there("is_temporary")?.unwrap_or(false)
@@ -538,7 +561,7 @@ impl<'bytes> Object<'bytes> {
 }
 
 impl<'bytes> Kind<'bytes> {
-    fn parse(kind: &str, fields: &mut Fields<'bytes>) -> Parsed<Self> {
+    fn parse(kind: &str, fields: &mut Fields<'bytes>, lit: LitAs) -> Parsed<Self> {
         let known = match kind {
             "skeleton_visual" => return Moving::parse(fields).map(Self::Moving),
             "collision_geometry" => return space(fields).map(Self::Space),
@@ -576,17 +599,17 @@ impl<'bytes> Kind<'bytes> {
                     visual: name("visual_geometry")?,
                 }));
             }
-            "ambient_light" => Self::AmbientLight {
-                on: fields.flag("enabled")?,
-            },
+            "ambient_light" => {
+                return Ok(Self::AmbientLight {
+                    on: fields.flag("enabled")?,
+                    light: AmbientLight::parse(fields, lit)?,
+                });
+            }
             "environment" => {
                 let weather = fields.table("properties", Weather::parse)?;
                 return Ok(Self::Environment(Box::new(weather)));
             }
-            "environment_probe" => {
-                fields.always("enabled", |flag| matches!(flag, Value::Flag(true)))?;
-                Self::EnvironmentProbe
-            }
+            "environment_probe" => return Probe::parse(fields, lit).map(Self::EnvironmentProbe),
             "light" => Self::Light,
             "lpv_occluder" => Self::LpvOccluder,
             "object_sound" => Self::ObjectSound,
