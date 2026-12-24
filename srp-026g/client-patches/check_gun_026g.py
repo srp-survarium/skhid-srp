@@ -577,7 +577,7 @@ def stands_in(at, label):
 #: that a clip tells; and two words that one with parts takes from the stack, where nobody wrote them, and that nobody reads
 OWN = {"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14, 0x170, 0x174)),
        "heard": frozenset(at + n for at in range(0, LISTENS, HEARER) for n in (0x18, 0x1C))}
-SETUP = "    mov dword [0x870118], thread\n" + "".join(stands_in(at, label) for at, label in (
+SETUP = "".join(stands_in(at, label) for at, label in (
     (MALLOC, "malloc"), (TYPE_NAME, "yes"), (SUBSCRIBE, "subscribes"), (UNSUBSCRIBE, "unsubscribes"),
     (HAND, "hand"), (PULL_PIN, "pulls"), (LAUNCH, "launches"))) + f"""\
     mov byte [{STOP_SOUNDS:#x}], 0xC3

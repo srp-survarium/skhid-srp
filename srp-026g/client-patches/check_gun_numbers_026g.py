@@ -49,8 +49,6 @@ NEVER = 0xFFFFFFFF
 #: what hears that a breath is held, and no more: counts in its own memory
 EXTRA = """
     dd 0, heard
-thread: mov eax, 1
-    ret
 heard: mov eax, [esp + 4]
     imul ecx, [eax], 3
     movzx edx, byte [esp + 8]
@@ -288,8 +286,6 @@ CHECK = Check(
     )),
     # the sway of one wholly out of breath: 1 less a sine that is 1 to its last bits
     faint=(("breath", 4), ("breath", 8)),
-    # Windows' name of the thread, which our own locks ask
-    setup="    mov dword [0x870118], thread\n",
     extra=EXTRA,
 )
 

@@ -40,23 +40,19 @@ TOLD_AFFECT, TOLD_LIMB, ADJUSTS, TOLD_HEALED = (calls.EXTRA + 8 * n | 1 for n in
 INSTEAD = {0x32A7A0: "play"}
 
 
-def setup(instead=INSTEAD, size=LOG_SIZE):
-    """An empty log, the locks and the stand-ins."""
+def empty_log(size=LOG_SIZE):
     return f"""
     mov edi, {LOG}
     mov [logged], edi
     mov ecx, {size // 4}
     mov eax, {calls.UNTOUCHED:#x}
     rep stosd
-    mov dword [0x870114], try_enter
-    mov dword [0x8700CC], leave_it
-    mov dword [0x870118], this_thread
-""" + "".join(f"    mov byte [{at}], 0xE9\n    mov dword [{at + 1}], {by} - {at + 5}\n" for at, by in instead.items())
+"""
 
 
-def extra(heard=HEARD, size=LOG_SIZE, more=""):
-    """Those tables, then all that is called: `log` writes words down."""
-    return "dd " + ", ".join(f"0, {by}" for by in heard) + f"""
+def logs(size=LOG_SIZE):
+    """`log` writes words down, and keeps every register."""
+    return f"""
 %macro log 1-*
   %rep %0
     push dword %1
@@ -78,6 +74,21 @@ log_it:                                 ; (a word)
     pop ecx
     pop eax
     ret 4
+"""
+
+
+def setup(instead=INSTEAD, size=LOG_SIZE):
+    """An empty log, the locks and the stand-ins."""
+    return empty_log(size) + f"""
+    mov dword [0x870114], try_enter
+    mov dword [0x8700CC], leave_it
+    mov dword [0x870118], this_thread
+""" + "".join(f"    mov byte [{at}], 0xE9\n    mov dword [{at + 1}], {by} - {at + 5}\n" for at, by in instead.items())
+
+
+def extra(heard=HEARD, size=LOG_SIZE, more=""):
+    """Those tables, then all that is called."""
+    return "dd " + ", ".join(f"0, {by}" for by in heard) + logs(size) + f"""
 affected:                               ; (who, part, affect, change, time)
     mov edx, esp
     log 1, [edx + 4], [edx + 8], [edx + 12], [edx + 16], [edx + 20]

@@ -22,9 +22,10 @@ import native_run_026g as native
 import patch_026g as patch
 
 #: the program that makes the calls, what a check adds to it, a row of calls, and the memory their exe takes
-DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50003000, 0x50040000, 0x80000
-#: the things of a row come last: what is far behind one of them is nothing
-OPS, OP_SIZE, LEFT, LEFT_SIZE, THINGS, THINGS_SIZE = 256, 0x60, 0x6000, 0x9000, 0xF000, 0x7800
+DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50003000, 0x50050000, 0x80000
+#: the things of a row come last: what is far behind one of them (a controller has its last numbers 2C788h behind its first) is
+#: nothing, and before the memory their exe takes
+OPS, OP_SIZE, LEFT, LEFT_SIZE, THINGS, THINGS_SIZE = 256, 0x60, 0x6000, 0x9000, 0xF000, 0xA000
 FRAME_SIZE = THINGS + THINGS_SIZE
 BEYOND = ROOM + ROOM_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
@@ -183,7 +184,7 @@ class Program:
         assert len(self.ops) < OPS - 1 and len(args) <= ARGS, (len(self.ops), args)
         self.ops.append(struct.pack("<7IfI", kind, fn, eax, ecx, edx, esi, edi, xmm2, len(args))
                         + b"".join(struct.pack("<f" if isinstance(arg, float) else "<I", arg) for arg in args).ljust(4 * ARGS, b"\0")
-                        + struct.pack("<3I", *(UNTOUCHED,) * 3))
+                        + struct.pack("<I", UNTOUCHED) * ((OP_SIZE - RESULT) // 4))
         return FRAME + (len(self.ops) - 1) * OP_SIZE + RESULT
 
     def call(self, fn, *args, **held):
