@@ -566,6 +566,7 @@ va	name	location	role	basis
 0x0007ab30	vostok::network_core::mutable_buffer::resize	stack+4	requested_used_size	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	ESI	the mutable_buffer {allocator, begin, capacity, size}; a null allocator: the assert "mutable buffer overflow" (0x9E3398), then a read through the null allocator (0x7ABF1)	observed
 0x0007ab70	vostok::network_core::mutable_buffer::reallocate	EDI	the new capacity (resize: the size asked, or the capacity doubled past it)	observed
+0x0007f520	vostok::physics::bullet_character_controller::remove	ESI	the controller	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	ECX	the broadphase	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+4	rayFrom (btVector3*)	observed
 0x000b4fe0	btDbvtBroadphase::rayTest	entry ESP+8	rayTo (unused)	observed
@@ -3172,9 +3173,11 @@ va	name	location	role	basis
 0x003009b0	survarium::victory_item_core::set_transform	entry ESP+4	the matrix	observed
 0x00300a20	survarium::victory_item_core::get_transform	ECX	the battery	observed
 0x00300a20	survarium::victory_item_core::get_transform	entry ESP+4	out matrix	observed
+0x00300dc0	survarium::victory_item_core::start_dropped_physics	ECX	the battery	observed
 0x00301c40	survarium::victory_item_core::set_spotted	ECX	the battery's spottable interface (item+54h)	observed
 0x00301c40	survarium::victory_item_core::set_spotted	entry ESP+4	the spotter (base_player)	observed
 0x00301ca0	survarium::victory_item_core::can_be_spotted_by	ECX	the battery's spottable interface (item+54h)	observed
+0x00303640	survarium::grenade_core::grenade_core	EDI	the grenade's memory	observed
 0x00303da0	survarium::grenade_core::serialize	ECX	grenade_secondary_receiver_full_object_plus_0x10	inferred
 0x00303da0	survarium::grenade_core::serialize	stack+4	writer	inferred
 0x00303f80	survarium::grenade_core::deserialize	ECX	grenade_secondary_receiver_full_object_plus_0x10	inferred
@@ -8859,3 +8862,10 @@ va	name	location	role	basis
 0x003046f0	survarium::booby_trap_core::load	the config at 0x304849..0x3049AB	is_explosive (+220h); only when it is true: splash_radius +208h, splash_max_damage +210h, splash_min_damage +20Ch, splash_pierce +214h, splash_damage_type +204h, splash_affected_bodies +1E4h, delay_explosion +270h (ms: added to the step's time at 0x304D7E)	observed
 0x003056d0	survarium::booby_trap_core::explode	ECX	the trap: out of the world, state 0, action time -1, then bullet_manager::explode 0x339630 at its +1D0h with 0x3055F0's parameters	observed
 0x003056d0	survarium::booby_trap_core::explode	entry ESP+4	the time, passed on to 0x339630	observed
+0x00074b20	vostok::physics::bullet_physics_world::initialize	ECX	the world, made by its constructor 0x74950, its allocator at +24h	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	EAX	the controller	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	entry ESP+4	the feet's float4x4 in Bullet's frame	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+4	the controller	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+8	the Bullet world ([bullet_physics_world+3Ch])	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	EAX	the controller	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	ECX	the reader: its place in the data at +4	observed
