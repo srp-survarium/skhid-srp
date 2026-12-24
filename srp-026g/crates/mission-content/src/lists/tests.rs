@@ -247,8 +247,8 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
         ),
         (
             "x:number[-5..]",
-            "x:names(@pace)",
-            "10: 'names(@pace)' is no type",
+            "x:names(int)",
+            "10: 'names(int)' is no type",
         ),
         ("x:number[-5..]", "x:number!", "10: a value has no sign '!'"),
         ("if:cond", "if:cond?", "13: a named value has no sign '?'"),
