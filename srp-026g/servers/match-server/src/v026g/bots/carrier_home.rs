@@ -203,8 +203,15 @@ pub(super) struct Rounds(Vec<(RoundKey, bool, u32)>);
 impl Rounds {
     /// The answer for `key` asked for the time nearest to `t`, within [`ROUND_KEEP_MS`] of it, if any.
     pub(super) fn get(&self, key: RoundKey, t: u32) -> Option<bool> {
-        let of_key = self.0.iter().filter(|(k, _, at)| *k == key && t.abs_diff(*at) < ROUND_KEEP_MS);
-        of_key.min_by_key(|(_, _, at)| t.abs_diff(*at)).map(|&(_, round, _)| round)
+        let of_key = || self.0.iter().filter(move |(k, ..)| *k == key);
+        let kept = of_key().filter(|(_, _, at)| t.abs_diff(*at) < ROUND_KEEP_MS).min_by_key(|(_, _, at)| t.abs_diff(*at));
+        super::counters::here(|c| {
+            let [asked, answered, not_by_the_last] = &c.ways_round;
+            asked.add(1);
+            answered.add(kept.is_some().into());
+            not_by_the_last.add((kept.is_some() && kept != of_key().next_back()).into());
+        });
+        kept.map(|&(_, round, _)| round)
     }
 
     pub(super) fn put(&mut self, key: RoundKey, round: bool, t: u32) {
@@ -429,6 +436,22 @@ mod tests {
         assert_eq!([2, 3].map(|fifths| kept.get(key, 10_000 + fifths * ROUND_KEEP_MS / 5)), [Some(true), Some(false)]);
         kept.put(RoundKey { hazards: 4, ..key }, true, 10_000);
         assert_eq!(kept.get(key, 10_000), None, "the zones have changed");
+    }
+
+    /// The match's report tells how many asks the kept answers served, and how many of them needed more than the question's last one.
+    #[test]
+    fn the_asks_that_only_an_earlier_way_round_served_are_told_apart() {
+        use crate::v026g::bots::counters::{Count, MatchCounts, here};
+        let counts = MatchCounts::new();
+        let _counting = counts.enter();
+        let key = RoundKey { from: 1, home: 2, side: Some(0), hazards: 3 };
+        let mut kept = Rounds::default();
+        kept.put(key, true, 10_000);
+        kept.put(key, false, 10_000 + 2 * ROUND_KEEP_MS);
+        for (t, asked, answered, not_by_the_last) in [(10_000 + 2 * ROUND_KEEP_MS, 1, 1, 0), (10_000 + ROUND_KEEP_MS, 2, 1, 0), (10_000, 3, 2, 1)] {
+            kept.get(key, t);
+            assert_eq!(here(|c| c.ways_round.each_ref().map(Count::get)), [asked, answered, not_by_the_last], "asked for {t}");
+        }
     }
 
     /// A way is kept for its key alone; a new one replaces it; at most [`KEPT`].
