@@ -255,7 +255,7 @@ impl Step<'_> {
         let since = self.now;
         match man {
             Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {
-                Awareness::Searching { round: trouble.at, since, tell: self.startled(trouble) }
+                Awareness::Searching { round: trouble.at, since, tell: self.startled(since, trouble) }
             }
             Awareness::Searching { tell, .. } => {
                 Awareness::Searching { round: trouble.at, since, tell: self.has_more_to_tell(tell, trouble) }
@@ -268,7 +268,7 @@ impl Step<'_> {
         let contact = self.now;
         match man {
             Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } => {
-                Awareness::Fighting { enemy: at, contact, tell: self.startled(Trouble { news: News::Enemy, at }) }
+                Awareness::Fighting { enemy: at, contact, tell: self.startled(contact, Trouble { news: News::Enemy, at }) }
             }
             Awareness::Searching { tell, .. } => {
                 Awareness::Fighting { enemy: at, contact, tell: self.has_more_to_tell(tell, Trouble { news: News::Enemy, at }) }
@@ -284,8 +284,8 @@ impl Step<'_> {
         }
     }
 
-    fn startled(&self, trouble: Trouble) -> Tell {
-        Tell::Startled { until: self.now.after(self.numbers.startle), trouble }
+    fn startled(&self, since: Time, trouble: Trouble) -> Tell {
+        Tell::Startled { until: since.after(self.numbers.startle), trouble }
     }
 
     /// A man who still holds his tongue keeps the gravest thing he knows; one who has told says it at once.
