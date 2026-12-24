@@ -1,8 +1,8 @@
 {
   "form": 16,
-  "hash": "6f3ad1456ee81cc01e59043ee21dc4a11858e3d3a1577c9931a3cc8d7ce82a04",
+  "hash": "bdfa926ed9e9bf0e3fe0af69f6dc70c0df443bc5db2c4f1dd8f522ba97889c64",
   "mission": {
-    "sources": "68a75b4c8787bb56cf87a93ad464f664cfd2e091add9491e7cec0a5701e8ea97",
+    "sources": "34aa5c9affd2486fe08bb2cc262e9116af48151d0c7ddd93c9fa9a36c0377e2e",
     "head": {
       "name": "first",
       "version": 1,
@@ -569,6 +569,16 @@
             "kind": "seat"
           }
         },
+        "pit": {
+          "position": {
+            "x": 12.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": null,
+          "entry": null,
+          "seat": null
+        },
         "room": {
           "position": {
             "x": 6.0,
@@ -1039,7 +1049,7 @@
       "ditch": {
         "at": [
           "room",
-          "meeting"
+          "pit"
         ],
         "spares": [
           "millers"

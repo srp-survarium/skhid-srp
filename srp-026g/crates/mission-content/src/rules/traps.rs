@@ -1,5 +1,6 @@
 //! The traps of a mission: whom they catch, and how many there are.
 
+mod comers;
 #[cfg(test)]
 mod tests;
 
@@ -7,7 +8,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use mission::Name;
-use mission::things::TRAP_PLACES;
+use mission::things::{TRAP_PLACES, TRAP_REACH_M};
 
 use super::Breach;
 use super::draws::Draws;
@@ -20,6 +21,13 @@ pub enum TrapSlip {
     CatchesNobody { trap: Name },
     /// With this line the mission has so many places for traps.
     TooMany { places: usize },
+    /// In reach of a place where a man of this side, whom it does not spare, can appear.
+    WhereTheyComeIn {
+        trap: Name,
+        point: Name,
+        side: Name,
+        at: String,
+    },
     /// Where one trap lies already: the second one would lie on its trigger.
     OnAnother { trap: Name, point: Name },
 }
@@ -50,6 +58,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             fault(TrapSlip::TooMany { places: laid.len() });
         }
     }
+    faults.extend(comers::faults(sources));
     faults
 }
 
@@ -63,6 +72,16 @@ impl fmt::Display for TrapSlip {
             TrapSlip::TooMany { places } => write!(
                 f,
                 "the traps have {places} places with this line, and the game holds {TRAP_PLACES} of them in a match"
+            ),
+            TrapSlip::WhereTheyComeIn {
+                trap,
+                point,
+                side,
+                at,
+            } => write!(
+                f,
+                "'{trap}' lies at '{point}', within {TRAP_REACH_M} m of '{at}', where somebody of the side '{side}' comes \
+                 in: it would go off under them"
             ),
             TrapSlip::OnAnother { trap, point } => write!(
                 f,

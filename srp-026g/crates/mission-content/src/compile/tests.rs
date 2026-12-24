@@ -157,9 +157,11 @@ stage mill {
     }
 }
 ";
-    // Two traps do not lie at one point, whatever is drawn.
-    let points = format!("{}point well x=9 y=0 z=0\n", map::tests::POINTS);
+    // No trap lies where another one does or where somebody comes in, whatever is drawn.
+    let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
+    let points = format!("{}{new}", map::tests::POINTS);
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
+    let things = things.replace("at=\"room meeting\"", "at=\"room pit\"");
     let profiles = format!(
         "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
         shared::tests::PROFILES

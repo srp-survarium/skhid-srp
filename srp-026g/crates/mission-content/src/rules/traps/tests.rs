@@ -33,7 +33,7 @@ fn a_trap_catches_somebody() {
         ("of=hamlet spares=\"guards\"", None),
         ("of=hamlet spares=\"hamlet guards\"", Some(nobody)),
     ] {
-        let told = told(&format!("trap brook at=\"bridge\" {whom}"));
+        let told = told(&format!("trap brook at=\"p1\" {whom}"));
         assert_eq!(told, Vec::from_iter(slip), "{whom}");
     }
 }
@@ -74,10 +74,10 @@ fn no_two_traps_lie_at_one_point() {
             "{line}: a trap lies at '{point}' already, or can in a way the options are drawn: '{trap}' would lie on it"
         )
     };
-    let twice = "trap brook at=\"bridge bridge\"";
-    assert_eq!(told(twice), [on_it(2, "brook", "bridge")]);
-    let two = "trap brook at=\"bridge\"\ntrap gate at=\"tree_1 bridge\"";
-    assert_eq!(told(two), [on_it(3, "gate", "bridge")]);
+    let twice = "trap brook at=\"p3 p3\"";
+    assert_eq!(told(twice), [on_it(2, "brook", "p3")]);
+    let two = "trap brook at=\"p3\"\ntrap gate at=\"p4 p3\"";
+    assert_eq!(told(two), [on_it(3, "gate", "p3")]);
     // An alias can stand for the point where the other one lies.
     let head = "    variant path {
         option low {
@@ -94,4 +94,36 @@ fn no_two_traps_lie_at_one_point() {
         told_in(head, "trap brook at=\"p2\"\ntrap gate at=\"way\""),
         [""; 0]
     );
+}
+
+#[test]
+fn a_trap_does_not_lie_where_somebody_comes_in_whom_it_does_not_spare() {
+    // The players begin at `tree_1`, at the origin; the guards of the cast walk from `bridge`, at x=5, and `near` is
+    // half a metre from there, `above` over it on a floor of its own.
+    let points = "point near x=5.5 y=0.2 z=0\npoint above x=5 y=2 z=0\n";
+    let told = |trap: &str| {
+        let mut all = files()["maps/meadow/points.kdl"].clone();
+        all.push_str(points);
+        let things = format!("format 1\n{trap}\n");
+        let more = [
+            ("maps/meadow/points.kdl", &*all),
+            ("first/things.kdl", &*things),
+        ];
+        broken_with("", "", &more)
+    };
+    let comes = |point: &str, side: &str, at: &str| {
+        vec![format!(
+            "first/things.kdl:2: 'brook' lies at '{point}', within 0.6 m of '{at}', where somebody of the side '{side}' comes in: it would go off under them"
+        )]
+    };
+    assert_eq!(
+        told("trap brook at=\"near\" of=hamlet"),
+        comes("near", "guards", "bridge")
+    );
+    assert_eq!(
+        told("trap brook at=\"tree_1\""),
+        comes("tree_1", "hamlet", "tree_1")
+    );
+    assert_eq!(told("trap brook at=\"near\" of=guards"), [""; 0]);
+    assert_eq!(told("trap brook at=\"above\" of=hamlet"), [""; 0]);
 }
