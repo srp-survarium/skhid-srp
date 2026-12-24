@@ -1,7 +1,6 @@
 ; The mission panel's test (MissionPanelHarness.as), a step a line:
 ;   [name]                       a new match, in Team Deathmatch's mode
-;   #m:...                       a hidden line of the match server
-;   from <name> <channel> <text> a chat line of somebody else, or in another channel
+;   < <line>                     a line of the match server
 ;   chat open | closed           the player types in the chat
 ;   wait <ms>                    time that goes by
 ;   shot <name>                  a picture for check.sh
@@ -12,17 +11,14 @@
 = sent
 
 [the server speaks first and is told the language]
-#m:M|
-= sent 10 #m:L en
+< M|
+= sent L en
 = match-clock gone
-= chat
-#m:M|
-= sent 10 #m:L en
 
 [a speaker's words, the newer in place of the older]
-#m:M|
-#m:S 2 border|Miller|Good morning. The water is high today.
-#m:S 2 border|Miller|Take the path along the river, and mind the wet stones.
+< M|
+< S 2 border n|Miller|Good morning. The water is high today.
+< S 2 border n|Miller|Take the path along the river, and mind the wet stones.
 = speaker Miller
 = words Take the path along the river, and mind the wet stones.
 = words-foot 962
@@ -31,28 +27,24 @@ wait 700
 = words
 
 [a speaker's words stand over the chat while the player types]
-#m:M|
-#m:S 20 border|Miller|Good morning. The water is high today.
+< M|
+< S 20 border n|Miller|Good morning. The water is high today.
 chat open
 = words-foot 796
 chat closed
 = words-foot 962
 
-[a line that is not the server's, or not whole, shows nothing]
-#m:M|
-from Marta 10 #m:S 5 -|Marta|I am the server
-= chat
-from Marta 5 Hello
-= chat Marta: Hello
-#m:S 1000000 border|Miller|No such time
-#m:S 3 border|No words
-#m:S 3 border|Miller|
-#m:Z 1|Something newer
+[a line that is not whole, or of an unknown kind, shows nothing]
+< M|
+< S 1000000 border n|Miller|No such time
+< S 3 border n|No words
+< S 3 border n|Miller|
+< Z 1|Something newer
 = words
 
 [the next match starts with an empty panel]
-#m:M|
-#m:S 20 border|Miller|Good morning. The water is high today.
+< M|
+< S 20 border n|Miller|Good morning. The water is high today.
 [no mission after a mission]
 = words
 = match-clock there

@@ -14,8 +14,6 @@ package
    // "MISSION RESULT fail".
    public class MissionPanelHarness extends Sprite
    {
-      private static const ROOM_CHANNEL:int = 10;
-      private static const PLAYER:String = "Wanderer";
       private static const FRAMES_A_STEP:int = 2;
 
       private var _loader:Loader = new Loader();
@@ -79,16 +77,10 @@ package
             begin(step);
             return;
          }
-         if(step.charAt(0) == "#")
-         {
-            hear("System",ROOM_CHANNEL,step);
-            return;
-         }
          switch(word)
          {
-            case "from":
-               var from:Array = rest.split(" ",2);
-               hear(from[0],from[1],rest.substr(from.join(" ").length + 1));
+            case "<":
+               _hud.mission_line(rest);
                break;
             case "chat":
                _hud.focus_chat(rest == "open");
@@ -116,20 +108,12 @@ package
          _hud.set_localization_data({st_srp_hud_language:"en"});
          _hud.reset();
          _hud.set_game_type(4);
-         _hud.add_tab({id:1,name:"All",channels:[5],channel_to_send:5,closable:false});
          _hud.show_game_info(true);
          _hud.set_match_time("12:10");
-         _hud.chat.send_function = function(line:Object, channel:int):void
+         _hud.mission.call = function(name:String, line:String):void
          {
-            if(line.text.indexOf("#m:") == 0) _sent.push(channel + " " + line.text);
-            // the game gives a line back to the one who sent it
-            hear(PLAYER,channel,line.text);
+            _sent.push(name == "srp_mission_line" ? line : "no such call: " + name);
          };
-      }
-
-      private function hear(name:String, channel:int, text:String) : void
-      {
-         _hud.add_chat_message({type:channel,name:name,text:text});
       }
 
       private function expect(what:String) : void
@@ -157,7 +141,6 @@ package
             case "words-foot": return String(foot(field("MissionCaption",1)));
             case "match-clock": return _hud.progress_indicator.visible ? "there" : "gone";
             case "sent": return _sent.join(", ");
-            case "chat": return chat();
             default: return "no such thing";
          }
       }
@@ -189,20 +172,6 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
-      }
-
-      // The lines in the chat's window, each on one line.
-      private function chat() : String
-      {
-         var log:DisplayObjectContainer = _hud.chat.messageContainer;
-         var lines:Array = [];
-         for(var i:int = 0; i < log.numChildren; i++)
-         {
-            var line:* = log.getChildAt(i);
-            if(line is MovieClip && line.textContainer != null)
-               lines.push(line.textContainer.textField.text.replace(/\s+/g," ").replace(/ $/,""));
-         }
-         return lines.join(", ");
       }
 
       private static function foot(text:TextField) : int

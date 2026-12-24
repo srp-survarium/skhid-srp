@@ -1,16 +1,13 @@
 package survarium.mission
 {
-   // The match server's hidden lines of a mission (docs/notes/mission_panel.md):
-   // "#m:<kind> <field> <field>...|<text>". Each is told to the panel as a call with its values; a line
-   // of an unknown kind, or with a field out of its domain, tells nothing.
+   // The match server's lines of a mission (docs/notes/mission_panel.md):
+   // "<kind> <field> <field>...|<text>". Each is told to the panel as a call with its values; a line of
+   // an unknown kind, or with a field out of its domain, tells nothing.
    public class MissionLines
    {
-      public static const PREFIX:String = "#m:";
-
       // No number of a line has more digits.
       private static const DIGITS:int = 6;
 
-      // `line` begins with PREFIX.
       public static function tell(line:String, panel:MissionPanel) : void
       {
          var bar:int = line.indexOf("|");
@@ -18,7 +15,7 @@ package survarium.mission
          {
             return;
          }
-         var fields:Array = line.substring(PREFIX.length,bar).split(" ");
+         var fields:Array = line.substring(0,bar).split(" ");
          var text:String = line.substr(bar + 1);
          switch(fields[0])
          {
@@ -30,7 +27,7 @@ package survarium.mission
          }
       }
 
-      // S <seconds> <emblem>|<the speaker's name>|<his words>
+      // S <seconds> <emblem> <how>|<the speaker's name>|<his words>
       private static function tellSpeech(fields:Array, text:String, panel:MissionPanel) : void
       {
          var seconds:Number = whole(fields[1]);

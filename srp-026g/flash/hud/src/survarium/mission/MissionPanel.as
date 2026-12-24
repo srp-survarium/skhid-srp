@@ -2,21 +2,22 @@ package survarium.mission
 {
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.external.ExternalInterface;
    import flash.text.TextField;
    import flash.utils.getTimer;
-   import survarium.chat.HiddenLine;
-   import survarium.constants.ChatChannel;
    import survarium.data.LocalizationData;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
-   // mission: it shows what the match server's hidden lines say (MissionLines), and it is empty in a
-   // match that is none.
+   // mission: it shows what the match server's lines say (MissionLines), and it is empty in a match that
+   // is none.
    public class MissionPanel extends Sprite
    {
+      // The game's calls (a harness puts its own).
+      public var call:Function = ExternalInterface.call;
+
       private var _caption:MissionCaption;
       // Tells the hud that this match is a mission.
       private var _begun:Function;
-      private var _send:Function = null;
       private var _running:Boolean = false;
 
       public function MissionPanel(letters:TextField, begun:Function)
@@ -27,20 +28,16 @@ package survarium.mission
          addChild(_caption);
       }
 
-      // Takes every chat line of a mission, so that none shows in the chat, and does what the server's
-      // say; false for any other line.
-      public function receive(value:Object, send:Function) : Boolean
+      // A line of the match server.
+      public function hear(line:String) : void
       {
-         if(!HiddenLine.begins(value,MissionLines.PREFIX))
-         {
-            return false;
-         }
-         if(HiddenLine.isServers(value))
-         {
-            _send = send;
-            MissionLines.tell(value.text,this);
-         }
-         return true;
+         MissionLines.tell(line,this);
+      }
+
+      // A line to the match server.
+      private function tell(line:String) : void
+      {
+         call("srp_mission_line",line);
       }
 
       // Whether this match has told the panel that it is a mission.
@@ -49,18 +46,13 @@ package survarium.mission
          return _running;
       }
 
-      // The server speaks first, writes in the language it is told, and then tells everything the player
-      // should see. It speaks again and again; the panel answers once a match.
+      // The server speaks first; it writes in the language it is told, and then tells everything the
+      // player should see.
       public function begin() : void
       {
-         // before the chat is up there is no way to answer
-         if(_running || _send == null)
-         {
-            return;
-         }
          _running = true;
          _begun();
-         _send({text:MissionLines.PREFIX + "L " + LocalizationData.getName("st_srp_hud_language")},ChatChannel.ROOM);
+         tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
       public function say(name:String, words:String, seconds:int) : void

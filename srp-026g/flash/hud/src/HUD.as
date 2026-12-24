@@ -1420,8 +1420,6 @@ package
          if(value)
          {
             trace("add_chat_message::");
-            if(this.mission.receive(value,this.chat.send_function))
-               return;
             // The room's channel in a match: the answer to the ask for the room's last lines.
             if(this._roomHistory.receive(value))
                return;
@@ -1803,6 +1801,12 @@ package
          this.progress_indicator.visible = bool && !this.mission.running;
       }
       
+      // A line of the match server for the mission's panel (the exe's call).
+      public function mission_line(line:String) : void
+      {
+         this.mission.hear(line);
+      }
+
       // A mission is played in Team Deathmatch's mode and has neither its score nor its time.
       private function hideMatchProgress() : void
       {

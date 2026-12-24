@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check.sh <hud.swf> [work dir]: the mission panel (docs/notes/mission_panel.md) in Ruffle on a private
-# CPU-only virtual display: MissionPanelHarness.as feeds the hud movie the match server's hidden lines of
+# CPU-only virtual display: MissionPanelHarness.as feeds the hud movie the match server's lines of
 # lines.txt and checks what shows after them. Pictures into the work dir: mission-<name>.png. Exits 0
 # when it says pass; prints its lines. A work dir given is kept. Java and Flex from
 # private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.

@@ -56,7 +56,7 @@ package survarium.chat
          if(this._state.kind != "asking" || value.text == this._state.request)
             return true;
          // The server's answers (this ask's, or another hud request's).
-         if(HiddenLine.isServers(value) && HiddenLine.begins(value,"#"))
+         if(value.name == "System" && String(value.text).charAt(0) == "#")
          {
             if(value.text == this._state.request + ":done")
                this._state = {kind:"done"};
