@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::cast::Patrol;
@@ -40,23 +40,35 @@ pub enum CalmSlip {
         site: String,
         posts: i64,
     },
+    /// The site has more posts that are always manned than the group that lives there can have men.
+    AlwaysUnmanned {
+        group: Name,
+        men: i64,
+        site: String,
+        posts: i64,
+    },
 }
 
-/// A man for whom his site has no post gets no body: he counts as alive, and nobody can kill him. A post that is manned
-/// only after an alarm is nobody's when the mission begins.
-pub(super) fn crowded_sites(sources: &Sources, men: &Men) -> Vec<FileFault> {
+/// A site's posts against the men who live there. A man for whom his site has no post gets no body: he counts as alive,
+/// and nobody can kill him. A post that is manned only after an alarm is nobody's when the mission begins. And a post
+/// that is always manned needs a man in the smallest match too: lines of the mission may count on whoever stands there.
+pub(super) fn sites_against_men(sources: &Sources, men: &Men) -> Vec<FileFault> {
     let files = sources.map_files();
     let files = files.filter(|file| file.checked.block() == "sites");
     let sites = files.flat_map(|file| file.checked.lines().all("site"));
-    let posts: Vec<(Name, i64)> = sites
+    // Of each site, its posts that are manned from the start and, of those, the ones that are always manned.
+    let posts: Vec<(Name, i64, i64)> = sites
         .map(|site| {
             let wary = site.block().at_most_once("when-wary");
             let kept_back: Vec<Name> = wary
                 .and_then(|line| line.at_most_one("man"))
                 .unwrap_or_default();
             let posts = site.block().all("post");
-            let manned = posts.filter(|post| !kept_back.contains(&post.one("id")));
-            (site.one("id"), manned.count() as i64)
+            let manned: Vec<Given> = posts
+                .filter(|post| !kept_back.contains(&post.one("id")))
+                .collect();
+            let always = manned.iter().filter(|post| post.flag("always")).count();
+            (site.one("id"), manned.len() as i64, always as i64)
         })
         .collect();
     let draws = Draws(&sources.head().variants);
@@ -67,21 +79,33 @@ pub(super) fn crowded_sites(sources: &Sources, men: &Men) -> Vec<FileFault> {
             continue;
         };
         let name: Name = group.one("id");
-        let count = men.at_start.get(name.as_str()).copied().unwrap_or_default();
+        let of = |counted: &BTreeMap<String, i64>| {
+            counted.get(name.as_str()).copied().unwrap_or_default()
+        };
+        let (most, fewest) = (of(&men.at_start), of(&men.fewest_at_start));
         let lives_at = named(line, "id");
         let drawn = draws.names(&lives_at);
-        let crowded = posts
-            .iter()
-            .find(|(site, posts)| drawn.contains(site.as_str()) && *posts < count);
-        faults.extend(crowded.map(|(site, posts)| {
-            let slip = Breach::Calm(CalmSlip::Crowded {
-                group: name.clone(),
-                men: count,
-                site: site.to_string(),
-                posts: *posts,
-            });
-            file.fault(line.node.line, slip)
-        }));
+        let there = || {
+            posts
+                .iter()
+                .filter(|(site, ..)| drawn.contains(site.as_str()))
+        };
+        let crowded = there().find(|(_, manned, _)| *manned < most);
+        let crowded = crowded.map(|(site, manned, _)| CalmSlip::Crowded {
+            group: name.clone(),
+            men: most,
+            site: site.to_string(),
+            posts: *manned,
+        });
+        let unmanned = there().find(|(.., always)| *always > fewest);
+        let unmanned = unmanned.map(|(site, _, always)| CalmSlip::AlwaysUnmanned {
+            group: name.clone(),
+            men: fewest,
+            site: site.to_string(),
+            posts: *always,
+        });
+        let slips = [crowded, unmanned].into_iter().flatten();
+        faults.extend(slips.map(|slip| file.fault(line.node.line, Breach::Calm(slip))));
     }
     faults
 }
@@ -332,6 +356,16 @@ impl fmt::Display for CalmSlip {
                 f,
                 "'{group}' can have {men} men at the site '{site}', which has posts for {posts}: a man without a post \
                  has no body, and nobody can kill him"
+            ),
+            CalmSlip::AlwaysUnmanned {
+                group,
+                men,
+                site,
+                posts,
+            } => write!(
+                f,
+                "'{group}' can have as few as {men} men at the start, and the site '{site}' has {posts} posts that are \
+                 always manned: one of them would stand empty"
             ),
             CalmSlip::Nowhere { group } => write!(
                 f,

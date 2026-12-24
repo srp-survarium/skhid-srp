@@ -2,7 +2,7 @@ use super::faults;
 use crate::files::read;
 use crate::files::tests::{Game, files};
 
-const DIFFICULTIES: &str = "format 1
+pub(super) const DIFFICULTIES: &str = "format 1
 difficulty normal {
     enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10

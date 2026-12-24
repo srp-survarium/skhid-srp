@@ -1,4 +1,4 @@
-use crate::rules::tests::broken_with;
+use crate::rules::tests::{DIFFICULTIES, broken_with, head};
 
 /// What is told with this `cast` of the small mission and these `rules` in its stage.
 fn of_the_cast(cast: &str, rules: &str) -> Vec<String> {
@@ -263,6 +263,54 @@ group watch side=guards {{
     let files = [("maps/meadow/sites.kdl", sites), ("first/cast.kdl", &*cast)];
     let brought = "on enter=bridge_end {\nbring porter at=bridge\n}";
     assert_eq!(broken_with("", brought, &files), [""; 0]);
+}
+
+/// A line may say that the man on the roof sees the gate: every match then has to have him there.
+#[test]
+fn a_post_that_is_always_manned_has_a_man_in_the_smallest_match() {
+    let sites = "format 1
+map \"meadow\"
+site mill center=bridge {
+    post door guard prio=1 at=bridge always=#true
+    post stall guard prio=1 at=tree_1 always=#true
+    post watch guard prio=1 at=tree_1
+}
+";
+    let told = |men: &str, level: &str| {
+        let cast = format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+    {men}
+    life {{
+        site mill
+    }}
+}}
+"
+        );
+        let levels = DIFFICULTIES.replace("count=1.0", level);
+        let for_two = head("").replace("humans 1 1", "humans 1 2");
+        let files = [
+            ("first/mission.kdl", &*for_two),
+            ("maps/meadow/sites.kdl", sites),
+            ("first/cast.kdl", &*cast),
+            ("shared/difficulty.kdl", &*levels),
+        ];
+        broken_with("", "", &files)
+    };
+    let empty = |men: i64| {
+        vec![format!(
+            "first/cast.kdl:7: 'watch' can have as few as {men} men at the start, and the site 'mill' has 2 posts that are always manned: one of them would stand empty"
+        )]
+    };
+    let men = |n: &str| format!("characters {n} look=villager profile=man name=villager");
+    assert_eq!(told(&men("2"), "count=1.0"), [""; 0]);
+    assert_eq!(told(&men("1"), "count=1.0"), empty(1));
+    // One player is the fewest: the man who comes with a second one is not there for him.
+    assert_eq!(told(&men("1 per-player=1"), "count=1.0"), empty(1));
+    // And a level with fewer enemies takes men away.
+    assert_eq!(told(&men("2"), "count=0.5"), empty(1));
 }
 
 #[test]
