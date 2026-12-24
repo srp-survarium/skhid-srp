@@ -7,11 +7,6 @@ site = "resources.query_done"
 handler = "on_loaded"
 
 [[hook]]
-site = "bullet.emitted"
-handler = "on_bullet_emitted"
-order = 1
-
-[[hook]]
 site = "tracer.add"
 handler = "on_tracer_add"
 

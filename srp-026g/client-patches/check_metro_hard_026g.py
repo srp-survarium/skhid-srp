@@ -30,6 +30,7 @@ from unicorn.x86_const import (
 
 import check_hide_ui_026g as hide
 import check_second_sights_026g as sights
+import laid_bullet_026g as laid
 import patch_026g as base
 
 # Patch 420 sites
@@ -46,7 +47,6 @@ MECH_COST, MECH_COST_AFTER = 0x2E2533, 0x2E253A
 FLAME_FIRE, FLAME_FIRE_AFTER, FLAME_FIRE_SKIP = 0x2E2480, 0x2E2486, 0x2E2533
 
 # Patch 422 sites
-BULLET_EMITTED, BULLET_EMITTED_AFTER = 0x3228A8, 0x3228AF
 TRACER_REMOVE, TRACER_REMOVE_AFTER, TRACER_REMOVE_HANDLED = 0x25B79C, 0x25B7A3, 0x25B7D8
 
 # Patch 423 sites
@@ -54,7 +54,6 @@ SOUND_PITCH, SOUND_PITCH_AFTER = 0x05C34A, 0x05C350
 SOUND_DETACH, SOUND_DETACH_AFTER = 0x05CB92, 0x05CB97
 
 EXTRA = 0x31000000
-BULLET = EXTRA + 0x1000
 ITEM_ENTRY = EXTRA + 0x2000
 PROPAGATOR = EXTRA + 0x3000
 PROXY = EXTRA + 0x3200
@@ -66,6 +65,7 @@ SET_FREQ_STUB = EXTRA + 0x3C00
 ENGINE_IFACE = EXTRA + 0x4000
 FIRE_FRAME = EXTRA + 0x5000
 FIRE_PARAMS = EXTRA + 0x5200
+SHOT = EXTRA + 0x20000
 
 W_TIKHAR = sights.WEAPONS + 0x8000
 W_RAILGUN = sights.WEAPONS + 0xA000
@@ -85,7 +85,7 @@ def bits_f32(u):
 class HardRun(sights.Run):
     def __init__(self, data):
         super().__init__(data)
-        self.emu.mem_map(EXTRA, 0x20000, UC_PROT_ALL)
+        self.emu.mem_map(EXTRA, 0x20000 + laid.SIZE, UC_PROT_ALL)
         self.freq_calls = []
         # Stub COM IXAudio2SourceVoice::SetFrequencyRatio (vtable +0x68, stdcall ret 0x0C)
         self.word(SRC_VOICE, SRC_VTABLE)
@@ -201,20 +201,19 @@ def run_checks(original):
     # 7. Patch 422: Helsing bullet gets 0.0m custom 3D tracer_id (0x8000 | slot) and tracer.remove clears it
     ITEM_HELSING = W_TIKHAR + 0x10
     ENTRY_HELSING = W_TIKHAR + 0x1000
-    r.word(BULLET + 0x04, 777)
-    r.word(BULLET + 0x0C, ITEM_HELSING)
-    r.word(BULLET + 0x40, FIRE_PARAMS)  # displaced mov ecx,[eax+40h]; cmp byte [ecx+48h],0
-    r.word(BULLET + 0x44, 0)
-    r.emu.mem_write(BULLET + 0x8A, struct.pack("<H", 0xFFFF))
     r.word(ITEM_HELSING + 0x25C, ENTRY_HELSING)
     r.emu.mem_write(ENTRY_HELSING, struct.pack("<H", 4512))  # Helsing dict_id
-    r.site(BULLET_EMITTED, (BULLET_EMITTED_AFTER,), {UC_X86_REG_EAX: BULLET})
-    tid = struct.unpack("<H", r.read(BULLET + 0x8A, 2))[0]
+    r.word(W_TIKHAR, laid.WEAPON_VTABLE)
+    r.emu.mem_write(sights.PLAYER + 0x33C, b"\0")  # a dead user: no animations are asked for a stance
+    shot = laid.Laid(r.emu, SHOT)
+    r.word(shot.manager + 0x90, 0)  # no engine: nothing of it is drawn
+    bullet = shot.emitted(W_TIKHAR, (100.0, 0.0, 0.0), hide.STACK + 0x9000)
+    tid = struct.unpack("<H", r.read(bullet + 0x8A, 2))[0]
     assert tid & 0x8000 != 0, hex(tid)
     stopped, _, _, _ = r.site(TRACER_REMOVE, (TRACER_REMOVE_AFTER, TRACER_REMOVE_HANDLED),
-                              {UC_X86_REG_ECX: ENGINE_IFACE, UC_X86_REG_EDI: BULLET})
+                              {UC_X86_REG_ECX: ENGINE_IFACE, UC_X86_REG_EDI: bullet})
     assert stopped == TRACER_REMOVE_HANDLED
-    assert struct.unpack("<H", r.read(BULLET + 0x8A, 2))[0] == 0xFFFF
+    assert struct.unpack("<H", r.read(bullet + 0x8A, 2))[0] == 0xFFFF
     out.append((True, "patch 422: 0.0m 3D projectile tracer_id allocation and remove_tracer handoff"))
 
     # 8. Patch 423: sound-thread mono pitch modulation & unconditional 1.0f detach reset

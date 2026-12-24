@@ -10,7 +10,7 @@ Requires Python `unicorn`. The game's own code is run in the three places, on
 made-up bullets, players and a hud, the state of the build's patch kept from
 run to run as a game keeps it:
 
-- a pierce: a bullet's tick (0x32C180, laid_bullet_026g.py) that meets a
+- a pierce: a bullet's tick (0x321D10, laid_bullet_026g.py) that meets a
   surface of some armour, of the level or of somebody hits are told to;
 - a hit: player::generate_hit_event's store of the shooter's collector from
   the fraction's sum (0x1F3D50) to its `ret 1Ch`, with the shooter's place
@@ -73,7 +73,7 @@ DRAW_FROM, DRAW_DONE = 0x24745B, 0x24746C
 INVOKE = 0x511600
 KILL_MARKER, DRAW_SITE = (0x23CF20, 0x23D100), 0x238272
 DRAW_BEFORE, DRAW_AFTER = (0x238230, DRAW_SITE), (DRAW_SITE + 5, 0x2383AA)
-SITES = {BULLET_TICK: "bullet.tick", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw",
+SITES = {BULLET_TICK: "bullets.tick", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw",
          0x2337FA: "kill_cross.walked"}
 THREAD_SLOT = 0x870118
 HEAP, STUBS, STACK = 0x30000000, 0x38000000, 0x39000000

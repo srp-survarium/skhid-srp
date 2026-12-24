@@ -75,8 +75,3 @@ order = 0
 site = "pickup.switch"
 handler = "on_switch"
 
-# a record whose shooter has no gun in its slot (a bullet in flight when a
-# swap moved its gun) is passed over, no bullet made
-[[hook]]
-site = "bullets.load_record"
-handler = "on_load_record"

@@ -13,7 +13,7 @@ initialize, execute and finalize, the functors' invokers, the carry -> put
 predicate (0x301B30), the animation player's clip-end handler (0x344830),
 emit_bullet (0x322830) with the bullet's constructor (0x32BA60),
 player_stance (0x2E43A0), the melee damage functions (0x2E1CF0, 0x2E1C80),
-bullet::tick (0x32C180), victory_item_core::deactivate (0x300F40, to past its state's
+bullet_manager::tick (0x321D10), victory_item_core::deactivate (0x300F40, to past its state's
 finalize) and is_ready_to_be_deactivated (0x301270), fsm::serialize and
 deserialize (0x38CC90, 0x38CCF0) with the take's own. Stubbed: the
 allocator (0xE4F90, a bump of ours), the allocation name (0x420789), a
@@ -91,7 +91,7 @@ SITE, SITE_AFTER = 0x2FA7E9, 0x2FA7EF   # battery.logic: mov ecx,[esp+20h] / mov
 TICK = 0x38CA20                  # fsm::tick, stdcall (the fsm)
 MALLOC, NAME, SCALE = 0xE4F90, 0x420789, 0x30D750
 SUBSCRIBE, UNSUBSCRIBE, EMIT = 0x391C40, 0x3921A0, 0x322830
-POOL, LISTED = 0x323200, 0x322A30   # emit_bullet's room from its pool (ESI the pool; ret), the live list's add (ret 4)
+POOL = 0x323200                  # emit_bullet's room from its pool (ESI the pool; ret)
 TAKE_VTABLE, FUNCTION_PREDICATE, TAKE_NAME = 0xA1BF84, 0xA13CAC, 0xAE1E18
 CARRY_VTABLE, CARRY_NAME = 0xA1BFB8, 0xAE1E50
 WEAPON_VTABLE = 0xA04174
@@ -123,7 +123,7 @@ ANIMATED_BODY_VTABLE = 0x9E2AF4  # a hit model's body (bt_animated_rigid_body; i
 ACTOR = 10                       # its material (+38h)
 STRIKE_FACE = 0.7                # battery.rs STRIKE_FACE
 RIGHT, UP, FORWARD = (1.0, 0.0, 0.0), (0.0, 0.8, -0.6), (0.0, 0.6, 0.8)   # the carrier's eye
-BULLET_TICK = laid.TICK          # bullet::tick (EAX now; the bullet; ret 4)
+LIST = MANAGER + 0x500           # the bullets in the air
 DAMAGE, LEAST_DAMAGE = 0x2E1CF0, 0x2E1C80        # weapon::damage and min_damage (ECX the gun)
 MELEE_DAMAGE_READ = 0x2E1D00
 CLIP_END = 0x344830          # victory_item_core_animation_end_aware_state::on_animation_end (ECX the state; the event; ret 4)
@@ -147,11 +147,12 @@ class Run(hide.Run):
         self.emu.mem_map(DATA, SIZE, UC_PROT_ALL)
         for at, handler in ((MALLOC, self.malloc), (NAME, self.name), (SCALE, self.scale),
                             (SUBSCRIBE, self.subscribe), (UNSUBSCRIBE, self.unsubscribe), (EMIT, self.emit),
-                            (POOL, self.pool), (LISTED, self.listed), (STUBS + 0x40, self.ray), (STUBS + 0x80, self.hit),
+                            (POOL, self.pool), (STUBS + 0x40, self.ray), (STUBS + 0x80, self.hit),
                             (RAY_TEST, self.ray_direct),
                             (DAMAGE, self.damage_read), (LEAST_DAMAGE, self.damage_read)):
             self.emu.hook_add(UC_HOOK_CODE, handler, begin=at, end=at)
         self.emu.mem_write(laid.ATEXIT, b"\xC3")
+        self.emu.mem_write(laid.WHOLE, bytes.fromhex("8b442404c3"))
         self.emu.mem_write(laid.TRAIL, b"\xC2" + struct.pack("<H", laid.SHOWS[laid.TRAIL]))
         self.written = bytearray()
         for at in WRITERS:
@@ -279,10 +280,18 @@ class Run(hide.Run):
         arguments kept."""
         self.hits.append(tuple(self.arg(i) for i in range(1, 11)))
 
-    def listed(self, emu, *_):
-        bullet = self.read(self.arg(1))
-        self.bullets.append({o: self.read(bullet + o) for o in (0xC, 0x40, 0x44, 0x48, 0x58, 0x70)})
-        self.ret(4)
+    def listed(self):
+        """The bullets in the air."""
+        return [self.read(at) for at in range(LIST, self.read(MANAGER + 0xC), 4)]
+
+    def fly(self, now):
+        """bullet_manager::tick with BULLET alone in the air."""
+        for at, value in ((LIST, BULLET), (MANAGER + 0xC, LIST + 4), (MANAGER + 0x400 + 0x30, 1)):
+            self.word(at, value)
+        sp = hide.STACK + 0x9000
+        for i, value in enumerate((hide.SENTINEL, 50, now, 1)):
+            self.word(sp + 4 * i, value)
+        self.run(laid.TICK, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_ECX: MANAGER})
 
     def floats(self, at, values):
         self.emu.mem_write(at, struct.pack(f"<{len(values)}f", *values))
@@ -292,7 +301,7 @@ class Run(hide.Run):
         guns; the machine's current state the carry."""
         self.emu.mem_write(DATA, bytes(SIZE))
         self.next, self.allocated, self.times, self.channels, self.emitted = HEAP, [], [], [], []
-        self.bullets, self.rays, self.hits, self.meets, self.reads = [], [], [], False, []
+        self.rays, self.hits, self.meets, self.reads = [], [], False, []
         self.scene, self.aims, self.struck = None, [], False
         # the physics world: its ray test (a hook of ours at STUBS+40h, then
         # ret 20h), the level's bounds (a box of 20 km); a body: its
@@ -357,6 +366,8 @@ class Run(hide.Run):
         self.word(MANAGER + 0x80, MANAGER + 0x400)
         self.word(MANAGER + 0x400 + 0x34, 1)
         self.word(MANAGER + 0x94, OWNER_WORLD)
+        for at, value in ((8, LIST), (0xC, LIST), (0x10, LIST + 0x40), (0xB8, MANAGER + 0x600 - laid.STATISTICS)):
+            self.word(MANAGER + at, value)
         for at in (0x108, 0x108 + 4 * ACTOR, 0x10308):
             self.word(OWNER_WORLD + at, MATERIAL)    # the materials: every one the same made-up one
         self.word(PLAYER + 0x6B8, PROFILE)
@@ -600,14 +611,14 @@ def main():
     gun = (GUN7, MANAGER, PLAYER + 0x47C, eye, (0.0, f32(f32(0.6) * f32(1.7)), f32(f32(0.8) * f32(1.7))), GUN7 + 0x53C, 1000,
            PLAYER + 0x110, PLAYER + 0x118, 0)
     check(new.emitted == [gun], "one strike: the slot-7 gun's melee bullet from the eye along its forward, now")
-    check(len(new.bullets) == 1 and new.bullets[0][0xC] == GUN7 + 0x10 and new.bullets[0][0x40] == GUN7 + 0x53C
-          and new.bullets[0][0x48] == MATERIAL
-          and new.bullets[0][0x70] == struct.unpack("<I", struct.pack("<f", 1.5))[0],
+    check(new.listed() == [BULLET] and new.read(BULLET + 0xC) == GUN7 + 0x10 and new.read(BULLET + 0x40) == GUN7 + 0x53C
+          and new.read(BULLET + 0x48) == MATERIAL
+          and new.read(BULLET + 0x70) == struct.unpack("<I", struct.pack("<f", 1.5))[0],
           "the game's own emit_bullet and bullet constructor (0x32BA60) make it: its gun the source, the melee data, "
           "the gun-stock damage (1.5 through the kit's melee modifier)")
     check(new.read(GUN7 + 8) == 0 and new.read(GUN_ANIMS + 0x20) == 0 and new.read(GUN7, 0x600) == gun7_before,
           "the gun is never written: still no user, no posture")
-    check(new.bullets[0][0x58] == stance,
+    check(new.read(BULLET + 0x58) == stance,
           "its stance (bullet +58h) the one the game gives a held gun in the carrier's posture")
     check(("unsubscribe", swing) in new.channels, "the swing's own finalize ran (its channel left), the game's")
     new.emu.mem_write(recover + 0xCC, b"\x00")
@@ -632,17 +643,14 @@ def main():
         check(all(went), f"the key held, the {name}: from its carry (state {carry_at}) its swing ({swing_at}), one strike at "
                          f"its clip's end, its recovery ({recover_at}), then the carry of the next ({following})")
 
-    print("the bullet's flight and hit (bullet::tick 0x32C180, the game's own)")
+    print("the bullet's flight and hit (bullet_manager::tick 0x321D10)")
     struck = new.read(BULLET, 0x100)
 
     def flight(r, meets):
         r.emu.mem_write(BULLET, struck)
         r.meets, r.struck, r.rays, r.hits, r.reads = meets, False, [], [], []
-        sp = hide.STACK + 0x9000
-        r.word(sp, hide.SENTINEL)
-        r.word(sp + 4, BULLET)
         try:
-            r.run(BULLET_TICK, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_EAX: 1050})
+            r.fly(1050)
             return r.stopped
         except UcError:
             return ("fault", r.emu.reg_read(UC_X86_REG_EIP))
@@ -674,10 +682,7 @@ def main():
         velocity = struct.unpack("<3f", new.read(BULLET + 0x1C, 12))
         start = struct.unpack("<3f", new.read(BULLET + 0x34, 12))
         new.hits, new.struck = [], False
-        sp = hide.STACK + 0x9000
-        new.word(sp, hide.SENTINEL)
-        new.word(sp + 4, BULLET)
-        new.run(BULLET_TICK, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_EAX: 1050})
+        new.fly(1050)
         return made, velocity, start, len(new.hits)
 
     def toward(x, y):

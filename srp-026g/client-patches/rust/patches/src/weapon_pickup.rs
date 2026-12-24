@@ -69,6 +69,7 @@ use world_frame::Frame;
 use weapon_pickup::{DeskBuild, Drop as DropState, Handedness, Hands, Held, LadderGun, Lying, Ms, PairReload, Pending, Pick, Picker, Place, Recipe,
                     Record, WeaponSlot, PLACES};
 
+use crate::vostok::bullet_manager::{Bullets, SavedBullets};
 use crate::vostok::gun_cook::{self, CookId, Cooked, Gun, Refusal, TICKETS};
 use crate::vostok::log::Piece::{self, Dec, Hex, Text};
 use crate::vostok::breadcrumbs::{self, Crumb, Pickup, Reading};
@@ -77,7 +78,7 @@ use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed,
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
-use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnLoadRecordExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
+use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnSwitchExit, WeaponPickupOnUseHintExit};
 
 /// The longest a wait runs the callbacks before it gives up (the pickup is
 /// then refused, logged).
@@ -3034,15 +3035,15 @@ fn log_recipe(what: &str, recipe: Recipe, rest: &[Piece<'_>]) {
 
 // ---- a bullet's record (vostok::pickup's "a bullet's record") --------------------------------
 
-/// `bullets.load_record`: a bullet whose shooter has no gun in its slot is
-/// not made ([`native::load_record`]), with a line saying so.
-pub fn on_load_record(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnLoadRecordExit> {
-    match native::load_record(ctx) {
-        native::BulletRecord::Armed => Flow::Continue,
+/// Whether the next bullet of a world's record is made: one whose shooter has
+/// no gun in its slot is not ([`native::load_record`]), with a line saying so.
+pub fn loads_bullet(bullets: &Bullets<'_>, record: &SavedBullets<'_>) -> bool {
+    match native::load_record(bullets, record) {
+        native::BulletRecord::Armed => true,
         native::BulletRecord::Unarmed { place, slot } => {
             log(&[Text("a loaded bullet of place "), Dec(u32::from(place)), Text(" names its slot "),
                   Dec(u32::from(slot)), Text(", which has no gun: not made")]);
-            Flow::Exit(WeaponPickupOnLoadRecordExit::Skip)
+            false
         }
     }
 }

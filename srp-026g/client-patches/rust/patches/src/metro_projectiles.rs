@@ -16,11 +16,6 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     projectiles::on_loaded(results, tag);
 }
 
-pub fn on_bullet_emitted(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    projectiles::on_bullet_emitted(ctx);
-    Flow::Continue
-}
-
 pub fn on_tracer_add(ctx: &mut Context<'_>) -> Flow<MetroProjectilesOnTracerAddExit> {
     if projectiles::on_tracer_add(ctx) {
         Flow::Exit(MetroProjectilesOnTracerAddExit::Handled)

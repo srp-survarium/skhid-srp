@@ -1,0 +1,30 @@
+# Patch 496: a match's bullets are Rust (bullet_manager.rs over crates/game-core, and patch 495's bullet_flight.rs for one
+# bullet's shot, way and record). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "bullet_manager"
+patch = 496
+uses = ["ragdoll", "lamps", "hit_marker_walls", "wall_pierce", "weapon_pickup", "perf_collect", "metro_flamethrower", "metro_projectiles"]
+
+[[hook]]
+site = "bullets.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "bullets.emit"
+handler = "on_emit"
+replaces = true
+
+[[hook]]
+site = "bullets.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "bullets.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "bullets.forget"
+handler = "on_forget"
+replaces = true

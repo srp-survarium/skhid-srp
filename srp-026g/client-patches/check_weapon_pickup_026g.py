@@ -519,7 +519,7 @@ HINT, HINT_AFTER, HINT_AVAILABLE = 0x2F80E4, 0x2F80EA, 0x2F8116
 RESUPPLY, RESUPPLY_AFTER = 0x2F81B8, 0x2F81BE
 CLIENT_RESUPPLY, CLIENT_RESUPPLY_AFTER = 0x2954EF, 0x2954F5
 NEW_SPANS = {SAVE_SITE: 6, LOAD_SITE: 6, REMOVE_SITE: 6, CAN_USE: 6, HINT: 6, RESUPPLY: 6, CLIENT_RESUPPLY: 6,
-             0x2D7650: 5, 0x2D76D0: 6, 0x321CA0: 6}
+             0x2D7650: 5, 0x2D76D0: 6}
 WRITE_U8, DEACTIVATE, FORGET, SET_USER, INITIALIZE, ACTIVATE, ACTIVE_PLAYER = (
     0x1F3DE0, 0x244860, 0x3919E0, 0x2445E0, 0x2449E0, 0x244610, 0x2D0AB0)
 SET_OWNER = 0x243590                        # inventory_item::set_owner: the item's +250h/+254h (ret 8)
@@ -2256,13 +2256,13 @@ def bullet_record(patched):
     """A bullet's record names its weapon by its shooter's slot; after a pickup's swap the slot may hold no gun. What the
     record of another gun's bullet is read as is check_bullet_flight_026g.py's."""
     # A record whose shooter has no gun in its slot (a bullet in flight when a swap moved its gun into a
-    # cooked inventory names the donor's 10): the loader reads a null gun (0x2E2753, 2026-11-17). The
-    # deserialize loop's record (0x321CA0) is passed over, 69 bytes, no bullet made; one with a gun goes on.
-    RECORD_SITE, RECORD_ALLOC, RECORD_SKIP = 0x321CA0, 0x321CA6, 0x321CFC
+    # cooked inventory names the donor's 10): the game read a null gun of it (0x2E2753, 2026-11-17).
+    # bullet_manager::deserialize passes it over, 69 bytes, no bullet made; one with a gun gets a room.
+    LOAD, ROOM = 0x321C50, 0x323200
 
     def load_record(item_of, slot=10, place=4):
-        """Where the loop goes for a record of `place` naming `slot`, the shooter's slot holding
-        `item_of(r)` (0: empty), the engine's get_player answering the shooter; the reader's step."""
+        """How far the load of one record of `place` naming `slot` goes, a bullet's room or its end, the shooter's
+        slot holding `item_of(r)` (0: empty), the engine's get_player answering the shooter; and how much is read."""
         r = Pick(patched)
         player, inventory = r.blk(0x200), r.blk(0x200)
         r.word(player + 0x10C, inventory)
@@ -2275,26 +2275,31 @@ def bullet_record(patched):
         r.word(engine, vtable)
         manager = r.blk(0x100)
         r.word(manager + 0x90, engine)
-        r.word(manager + 0x80, 0x5A5A5A5A)
-        data = bytearray(69 * 2)
-        data[63], data[65] = place, slot
+        pool, bullets = r.blk(0x40), r.blk(4)
+        for off, value in ((0x80, pool), (8, bullets), (0xC, bullets), (0x10, bullets + 4)):
+            r.word(manager + off, value)
+        data = bytearray(16 + 69)
+        data[12], data[16 + 63], data[16 + 65] = 1, place, slot
         at, reader = r.blk(len(data)), r.blk(12)
         r.emu.mem_write(at, bytes(data))
         for off, value in ((0, at), (4, at), (8, len(data))):
             r.word(reader + off, value)
-        out, _ = r.lohook(RECORD_SITE, RECORD_ALLOC, {UC_X86_REG_EDI: manager, UC_X86_REG_EBX: reader},
-                          stops=(RECORD_ALLOC, RECORD_SKIP))
-        return r.stopped, r.read(reader + 4) - at, out[UC_X86_REG_ESI], r.log
+        sp = hide.STACK + 0x9000
+        r.word(sp, hide.SENTINEL)
+        r.word(sp + 4, reader)
+        r.lohook(LOAD, None, {UC_X86_REG_EAX: manager}, stops=(ROOM, hide.SENTINEL), sp=sp)
+        assert r.read(manager + 0xC) == bullets, "no bullet is listed"
+        return r.stopped, r.read(reader + 4) - at, r.log
 
-    went, step, esi, _ = load_record(lambda r: r.gun() + 0x10)
-    assert (went, step, esi) == (RECORD_ALLOC, 0, 0x5A5A5A5A), (hex(went), step, hex(esi))
-    went, step, _, log = load_record(lambda r: 0)
-    assert (went, step) == (RECORD_SKIP, 69), (hex(went), step)
+    went, read, _ = load_record(lambda r: r.gun() + 0x10)
+    assert (went, read) == (ROOM, 16), (hex(went), read)
+    went, read, log = load_record(lambda r: 0)
+    assert (went, read) == (hide.SENTINEL, 16 + 69), (hex(went), read)
     assert any("a loaded bullet of place 4 names its slot 10, which has no gun: not made" in l for l in log), log
-    went, step, _, _ = load_record(lambda r: r.stack(30), slot=7)
-    assert (went, step) == (RECORD_SKIP, 69), "an item that is not a gun is no gun"
+    went, read, _ = load_record(lambda r: r.stack(30), slot=7)
+    assert (went, read) == (hide.SENTINEL, 16 + 69), "an item that is not a gun is no gun"
     print("ok a bullet's record whose shooter has no gun in its slot (empty, or an item that is not a gun) is passed over, "
-          "69 bytes, no bullet made, logged; one with a gun goes on to the allocation, the replaced mov done")
+          "69 bytes, no bullet made, logged; one with a gun gets a room")
 
 
 def stage2(patched, original):

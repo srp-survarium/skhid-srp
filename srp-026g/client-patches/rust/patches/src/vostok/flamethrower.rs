@@ -8,6 +8,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use ragdoll::math::sin_cos;
 
 use super::carry_runtime::{Scene, Bones, read_bytes, write_bytes};
+use super::bullet_manager::{SavedBullets, Writer};
 use super::context::Context;
 use super::effect::{self, KeptEffect};
 use super::grass_tree::Box6;
@@ -736,12 +737,15 @@ pub fn on_player_tick(ctx: &Context<'_>) {
     }
 }
 
-/// `flame.manager_tick` (`0x322739`): expires `FirePool`s and applies 250 ms AoE + ignition.
-pub fn on_manager_tick(ctx: &Context<'_>) {
-    use raw::site::flame_manager_tick as site;
+/// Ends the fire pools that are over, and burns those who stand in the others, four times a second: as written, for each
+/// tick of the bullets. `bullets.made` (0x322739) is in their manager's constructor instead, so this runs once, when a match
+/// is made, with the address of the bullets' memory for the time: no pool runs out or burns anybody
+/// (docs/notes/bullet_flight.md).
+pub fn on_bullets_made(ctx: &Context<'_>) {
+    use raw::site::bullets_made as site;
     unsafe {
         let (Some(mgr), Some(frame)) = (site::manager(ctx), site::frame(ctx)) else { return };
-        let now_ms = read(frame.now());
+        let now_ms = read(frame.memory());
         let bucket = now_ms / 250;
         let do_aoe = WORLD.with(ctx.thread(), |w| {
             w.last_now_ms = now_ms;
@@ -790,111 +794,106 @@ pub fn on_manager_tick(ctx: &Context<'_>) {
     }
 }
 
-/// `bullet_history.saved` (`order = 2`): appends `FLM1` binary tail matching `srp-validate`'s
+/// After the bullets of a world, and its lamps: appends `FLM1` binary tail matching `srp-validate`'s
 /// exact `FlameHistory` / `FirePoolWire` / `BurningPlayerWire` / `CharredGroundWire` wire layout.
-pub fn on_history_saved(ctx: &Context<'_>) {
-    use raw::site::bullet_history_saved as site;
-    unsafe {
-        let Some(writer) = site::frame(ctx).and_then(|f| f.writer()) else { return };
-        let (now_ms, pools, burning, charred) = WORLD.with(ctx.thread(), |w| {
-            (w.last_now_ms, w.pools, w.burning, w.charred)
-        });
-        // Collect strictly valid pools matching `FirePoolWire::read` bounds.
-        let mut valid_pools: [Option<FirePool>; MAX_FIRE_POOLS] = [None; MAX_FIRE_POOLS];
-        let mut p_cnt = 0usize;
-        for p in pools.iter().flatten() {
-            let rem = p.expires_ms.saturating_sub(now_ms);
-            if p.owner_place < MAX_BURNING as u8
-                && rem > 0
-                && rem <= 15_000
-                && p.pos.iter().all(|v| v.is_finite() && v.abs() <= 4096.0)
-            {
-                valid_pools[p_cnt] = Some(*p);
-                p_cnt += 1;
-            }
+pub fn save(thread: &Thread, Writer(writer): Writer) {
+    let (now_ms, pools, burning, charred) = WORLD.with(thread, |w| {
+        (w.last_now_ms, w.pools, w.burning, w.charred)
+    });
+    // Collect strictly valid pools matching `FirePoolWire::read` bounds.
+    let mut valid_pools: [Option<FirePool>; MAX_FIRE_POOLS] = [None; MAX_FIRE_POOLS];
+    let mut p_cnt = 0usize;
+    for p in pools.iter().flatten() {
+        let rem = p.expires_ms.saturating_sub(now_ms);
+        if p.owner_place < MAX_BURNING as u8
+            && rem > 0
+            && rem <= 15_000
+            && p.pos.iter().all(|v| v.is_finite() && v.abs() <= 4096.0)
+        {
+            valid_pools[p_cnt] = Some(*p);
+            p_cnt += 1;
         }
-        // Collect strictly valid burning players indexed by `place` bit in `burning_mask`.
-        let mut by_place: [Option<BurningPlayer>; MAX_BURNING] = [None; MAX_BURNING];
-        let mut burning_mask = 0u32;
-        for b in burning.iter().flatten() {
-            let rem = b.expires_ms.saturating_sub(now_ms);
-            if usize::from(b.place) < MAX_BURNING
-                && usize::from(b.attacker_place) < MAX_BURNING
-                && rem > 0
-            {
-                by_place[usize::from(b.place)] = Some(*b);
-                burning_mask |= 1u32 << b.place;
-            }
+    }
+    // Collect strictly valid burning players indexed by `place` bit in `burning_mask`.
+    let mut by_place: [Option<BurningPlayer>; MAX_BURNING] = [None; MAX_BURNING];
+    let mut burning_mask = 0u32;
+    for b in burning.iter().flatten() {
+        let rem = b.expires_ms.saturating_sub(now_ms);
+        if usize::from(b.place) < MAX_BURNING
+            && usize::from(b.attacker_place) < MAX_BURNING
+            && rem > 0
+        {
+            by_place[usize::from(b.place)] = Some(*b);
+            burning_mask |= 1u32 << b.place;
         }
-        // Collect strictly valid charred ground spots matching `CharredGroundWire::read` bounds.
-        let mut valid_charred: [Option<CharredSpot>; MAX_CHARRED] = [None; MAX_CHARRED];
-        let mut c_cnt = 0usize;
-        for c in charred.iter().flatten() {
-            if c.pos.iter().all(|v| v.is_finite() && v.abs() <= 4096.0) {
-                valid_charred[c_cnt] = Some(*c);
-                c_cnt += 1;
-            }
+    }
+    // Collect strictly valid charred ground spots matching `CharredGroundWire::read` bounds.
+    let mut valid_charred: [Option<CharredSpot>; MAX_CHARRED] = [None; MAX_CHARRED];
+    let mut c_cnt = 0usize;
+    for c in charred.iter().flatten() {
+        if c.pos.iter().all(|v| v.is_finite() && v.abs() <= 4096.0) {
+            valid_charred[c_cnt] = Some(*c);
+            c_cnt += 1;
         }
-        if p_cnt == 0 && burning_mask == 0 && c_cnt == 0 {
-            return;
-        }
-        // Header (12 bytes): "FLM1" + [version=1, pool_count, charred_count, prop_words=0] + burning_mask
-        write_bytes(writer, &FLM1_MAGIC);
-        write_bytes(writer, &[FLM1_VERSION, p_cnt as u8, c_cnt as u8, 0u8]);
-        write_bytes(writer, &burning_mask.to_le_bytes());
+    }
+    if p_cnt == 0 && burning_mask == 0 && c_cnt == 0 {
+        return;
+    }
+    // Header (12 bytes): "FLM1" + [version=1, pool_count, charred_count, prop_words=0] + burning_mask
+    write_bytes(writer, &FLM1_MAGIC);
+    write_bytes(writer, &[FLM1_VERSION, p_cnt as u8, c_cnt as u8, 0u8]);
+    write_bytes(writer, &burning_mask.to_le_bytes());
 
-        // `FirePoolWire` (20 bytes each)
-        for p in valid_pools[..p_cnt].iter().flatten() {
-            let radius_dm: u8 = if p.flammable { 16 } else { 12 };
-            let owner_flags: u8 = (p.owner_place & 0x1F)
-                | (if p.weapon_slot != 0 { 0x20 } else { 0 })
-                | (if p.flammable { 0x40 } else { 0 });
-            write_bytes(writer, &p.pos[0].to_le_bytes());
-            write_bytes(writer, &p.pos[1].to_le_bytes());
-            write_bytes(writer, &p.pos[2].to_le_bytes());
-            write_bytes(writer, &[0u8, 0u8, radius_dm, owner_flags]);
-            write_bytes(writer, &p.expires_ms.to_le_bytes());
-        }
+    // `FirePoolWire` (20 bytes each)
+    for p in valid_pools[..p_cnt].iter().flatten() {
+        let radius_dm: u8 = if p.flammable { 16 } else { 12 };
+        let owner_flags: u8 = (p.owner_place & 0x1F)
+            | (if p.weapon_slot != 0 { 0x20 } else { 0 })
+            | (if p.flammable { 0x40 } else { 0 });
+        write_bytes(writer, &p.pos[0].to_le_bytes());
+        write_bytes(writer, &p.pos[1].to_le_bytes());
+        write_bytes(writer, &p.pos[2].to_le_bytes());
+        write_bytes(writer, &[0u8, 0u8, radius_dm, owner_flags]);
+        write_bytes(writer, &p.expires_ms.to_le_bytes());
+    }
 
-        // `BurningPlayerWire` (8 bytes each, in ascending `place` bit order)
-        let next_tick_dt_ms = (250 - (now_ms % 250)) as u16;
-        for slot in &by_place {
-            if let Some(b) = *slot {
-                let rem_burn_ms = b.expires_ms.saturating_sub(now_ms).clamp(1, 6_000) as u16;
-                let wslot: u8 = if b.weapon_slot != 0 { 10 } else { 7 };
-                write_bytes(writer, &rem_burn_ms.to_le_bytes());
-                write_bytes(writer, &next_tick_dt_ms.to_le_bytes());
-                write_bytes(writer, &[b.attacker_place, wslot, 0u8, 0u8]);
-            }
+    // `BurningPlayerWire` (8 bytes each, in ascending `place` bit order)
+    let next_tick_dt_ms = (250 - (now_ms % 250)) as u16;
+    for slot in &by_place {
+        if let Some(b) = *slot {
+            let rem_burn_ms = b.expires_ms.saturating_sub(now_ms).clamp(1, 6_000) as u16;
+            let wslot: u8 = if b.weapon_slot != 0 { 10 } else { 7 };
+            write_bytes(writer, &rem_burn_ms.to_le_bytes());
+            write_bytes(writer, &next_tick_dt_ms.to_le_bytes());
+            write_bytes(writer, &[b.attacker_place, wslot, 0u8, 0u8]);
         }
+    }
 
-        // `CharredGroundWire` (12 bytes each)
-        for c in valid_charred[..c_cnt].iter().flatten() {
-            let y_cm = (c.pos[1] * 100.0).clamp(-32767.0, 32767.0) as i16;
-            write_bytes(writer, &c.pos[0].to_le_bytes());
-            write_bytes(writer, &c.pos[2].to_le_bytes());
-            write_bytes(writer, &y_cm.to_le_bytes());
-            write_bytes(writer, &[16u8, 0u8]);
-        }
+    // `CharredGroundWire` (12 bytes each)
+    for c in valid_charred[..c_cnt].iter().flatten() {
+        let y_cm = (c.pos[1] * 100.0).clamp(-32767.0, 32767.0) as i16;
+        write_bytes(writer, &c.pos[0].to_le_bytes());
+        write_bytes(writer, &c.pos[2].to_le_bytes());
+        write_bytes(writer, &y_cm.to_le_bytes());
+        write_bytes(writer, &[16u8, 0u8]);
     }
 }
 
-/// `bullet_history.loaded` (`order = 2`): restores `FLM1` state (or clears if absent).
-pub fn on_history_loaded(ctx: &Context<'_>) {
-    use raw::site::bullet_history_loaded as site;
+/// Restores `FLM1` state (or clears if absent).
+pub fn load(record: &SavedBullets<'_>) {
+    let (reader, thread) = (record.reader(), record.thread());
     unsafe {
-        let Some(reader) = site::reader(ctx) else { return };
         // Peek 4 bytes without advancing if not `FLM1`.
         let begin = reader.begin() as usize;
         let cursor = reader.cursor() as usize;
         let size = read(reader.size()) as usize;
         if cursor < begin || cursor.saturating_add(12) > begin.saturating_add(size) {
-            WORLD.with(ctx.thread(), FlameWorld::clear);
+            WORLD.with(thread, FlameWorld::clear);
             return;
         }
         let magic = (cursor as *const [u8; 4]).read_unaligned();
         if magic != FLM1_MAGIC {
-            WORLD.with(ctx.thread(), FlameWorld::clear);
+            WORLD.with(thread, FlameWorld::clear);
             return;
         }
         let _ = read_bytes::<4>(reader);
@@ -908,7 +907,7 @@ pub fn on_history_loaded(ctx: &Context<'_>) {
         {
             return;
         }
-        let now_ms = WORLD.with(ctx.thread(), |w| w.last_now_ms);
+        let now_ms = WORLD.with(thread, |w| w.last_now_ms);
         let mut next = FlameWorld::NEW;
         next.last_now_ms = now_ms;
         for i in 0..usize::from(p_cnt) {
@@ -957,7 +956,7 @@ pub fn on_history_loaded(ctx: &Context<'_>) {
         }
         next.charred_cursor = usize::from(c_cnt);
         HAS_CHARRED.store(c_cnt > 0, Ordering::Relaxed);
-        WORLD.with(ctx.thread(), |w| *w = next);
+        WORLD.with(thread, |w| *w = next);
     }
 }
 

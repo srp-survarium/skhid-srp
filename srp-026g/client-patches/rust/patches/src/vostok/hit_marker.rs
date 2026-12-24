@@ -12,6 +12,7 @@
 //! The kill's red marker is another call (0x23CF20), not reached from here.
 //! The fields are fields_026g.tsv's.
 
+use super::bullet_manager::InAir;
 use super::context::Context;
 use super::drug::HitType;
 use super::types::Place;
@@ -161,7 +162,7 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Collected> {
     unsafe { Some(collected(raw::site::damage_collector_draw::collector(ctx)?)) }
 }
 
-/// A bullet just emitted (`bullet.emitted`): its shooter's place, and its
+/// A bullet just shot: its shooter's place, and its
 /// fire time (its +5Ch, m_born_time_in_ms, as the constructor wrote it: no
 /// pierce has moved it on yet). A shot's pellets share the time; a
 /// re-simulation emits the same shot at the same time, though maybe with
@@ -172,13 +173,10 @@ pub struct Emitted {
     pub fired: u32,
 }
 
-/// The bullet at `bullet.emitted`, when it has a shooter.
-pub fn emitted(ctx: &Context<'_>) -> Option<Emitted> {
-    // SAFETY: the context is this site's: EAX the bullet emit_bullet just
-    // made (0 without one), alive while it runs, on its thread; its shooter
-    // (a player's +110h, or 0) as long as the bullet.
+/// Whose shot a new bullet is, when it has a shooter.
+pub fn emitted(InAir(bullet): InAir) -> Option<Emitted> {
+    // SAFETY: a bullet of the manager's; its shooter (a player's +110h, or 0) lives as long as it.
     unsafe {
-        let bullet = raw::site::bullet_emitted::bullet(ctx)?;
         let shooter = Place::new(u32::from(read(bullet.shooter()?.place())))?;
         Some(Emitted { shooter, fired: read(bullet.born()) })
     }

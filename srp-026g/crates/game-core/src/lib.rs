@@ -3,6 +3,7 @@
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
 //! - [`bullet`]: its path through the air, and what is left of it on the way;
+//! - [`bullets`]: those in the air, and which of them are over;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty.
 
@@ -11,5 +12,6 @@
 #![feature(core_float_math)]
 
 pub mod bullet;
+pub mod bullets;
 pub mod modifiers;
 pub mod stamina;

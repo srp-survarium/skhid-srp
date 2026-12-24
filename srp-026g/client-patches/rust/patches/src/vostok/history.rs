@@ -1,6 +1,6 @@
 //! Bullet-history suffix access. A read commits its native cursor only
 //! after the complete typed value has been decoded successfully.
-use super::{Context, parse::Reader, project::PhysicsId};
+use super::{Thread, parse::Reader, project::PhysicsId};
 use crate::raw;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,18 +9,18 @@ pub enum HistoryError { InvalidRange, InvalidPayload }
 pub struct HistoryWriter<'t> {
     writer: raw::BufferWriter,
     physics: PhysicsId,
-    _context: &'t Context<'t>,
+    thread: &'t Thread,
 }
 impl<'t> HistoryWriter<'t> {
-    pub fn at_saved(ctx: &'t Context<'t>) -> Option<Self> {
-        use raw::site::bullet_history_saved as site;
-        // SAFETY: native serialize's epilogue retains EDI=manager and
-        // EBP's caller-frame writer argument until it returns.
-        unsafe {
-            Some(Self { writer: site::frame(ctx)?.writer()?,
-                        physics: PhysicsId::of(site::manager(ctx)?.physics()?), _context: ctx })
-        }
+    /// None without a physics world.
+    ///
+    /// # Safety
+    /// Both are alive while this is.
+    pub(super) unsafe fn of(thread: &'t Thread, manager: raw::BulletManager, writer: raw::BufferWriter) -> Option<Self> {
+        // SAFETY: this function's contract.
+        Some(Self { writer, physics: PhysicsId::of(unsafe { manager.physics() }?), thread })
     }
+    pub fn thread(&self) -> &'t Thread { self.thread }
     pub fn physics(&self) -> PhysicsId { self.physics }
     pub fn append(&mut self, words: impl IntoIterator<Item = u32>) {
         for word in words {
@@ -38,17 +38,18 @@ impl<'t> HistoryWriter<'t> {
 pub struct HistoryReader<'t> {
     reader: raw::BufferReader,
     physics: PhysicsId,
-    _context: &'t Context<'t>,
+    thread: &'t Thread,
 }
 impl<'t> HistoryReader<'t> {
-    pub fn at_loaded(ctx: &'t Context<'t>) -> Option<Self> {
-        use raw::site::bullet_history_loaded as site;
-        // SAFETY: native deserialize's epilogue retains EDI=manager and
-        // EBX=reader. The reader's source bytes remain alive for this hook.
-        unsafe {
-            Some(Self { reader: site::reader(ctx)?, physics: PhysicsId::of(site::manager(ctx)?.physics()?), _context: ctx })
-        }
+    /// None without a physics world.
+    ///
+    /// # Safety
+    /// Both, and the reader's bytes, are alive while this is.
+    pub(super) unsafe fn of(thread: &'t Thread, manager: raw::BulletManager, reader: raw::BufferReader) -> Option<Self> {
+        // SAFETY: this function's contract.
+        Some(Self { reader, physics: PhysicsId::of(unsafe { manager.physics() }?), thread })
     }
+    pub fn thread(&self) -> &'t Thread { self.thread }
     pub fn physics(&self) -> PhysicsId { self.physics }
     pub fn decode<T>(&mut self, parse: impl FnOnce(&mut Reader<'_>) -> Option<T>) -> Result<T, HistoryError> {
         // SAFETY: native caller owns the buffer. Its {begin,cursor,size}

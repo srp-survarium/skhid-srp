@@ -491,7 +491,7 @@ def main():
     events = len(g.events)
     g.shoot(); g.present(); assert len(g.events) == events
     assert len(g.effects) == 2
-    damaged = g.save(); assert damaged != fresh
+    damaged = g.save(); assert damaged[16:] != fresh[16:]
     print('ok: hit switches model and removes light, cone and flame once, preserving the bullet')
     print('ok: a break takes its room probe out and puts its stand-in in once, each with its own fields')
     g.load(fresh); g.present(); assert g.active == intact and g.probes == LIT
@@ -537,7 +537,7 @@ def main():
           'ambient light remove through project loop; particle remove through project loop; '
           'probe remove through project loop (a broken lamp\'s stand-in); '
           'original vtables restored')
-    g.insert(); assert g.active == intact and g.save() == fresh and g.probes == LIT
+    g.insert(); assert g.active == intact and g.save()[16:] == fresh[16:] and g.probes == LIT
     # Destruction without remove still drops exactly the inserted objects
     # before the native destructor starts releasing members.
     g.run(0x285330, 0x28533a, regs={UC_X86_REG_ECX: PROJECT})
@@ -714,7 +714,7 @@ def main():
                                      ('shards', (0., 0., 0.)), ('shards', (3., 0., 0.))], blast.effects
     assert len(blast.traces) == 2
     blasted = blast.save()
-    both = Game(built); both.insert(); both.shoot(length=5.); assert both.save() == blasted
+    both = Game(built); both.insert(); both.shoot(length=5.); assert both.save()[16:] == blasted[16:]
     blast.effects, blast.traces = [], []
     blast.explode((1.5, 0., 0.), 3.); blast.present()
     assert not blast.effects and not blast.traces and blast.save() == blasted
@@ -728,7 +728,7 @@ def main():
     silent.explode((1.5, 0., 0.), 1.45); silent.present()
     assert silent.active == {('model', 1), ('model', 3)} and not silent.effects and silent.save() == blasted
     inside = Game(built); inside.insert(); inside.explode((0., 0., 0.), 0.)
-    assert inside.save() != fresh and not inside.traces and inside.effects[0] == ('shards', (0., 0., 0.))
+    assert inside.save()[16:] != fresh[16:] and not inside.traces and inside.effects[0] == ('shards', (0., 0., 0.))
     inside.thrown((0., -1., 0.))   # a blast at the glass throws its shards down
     print('ok: rollback and resimulation repeat a blast\'s breaks, a late join loads them silently, a world without '
           'a renderer breaks quietly; a blast inside a fixture needs no trace')

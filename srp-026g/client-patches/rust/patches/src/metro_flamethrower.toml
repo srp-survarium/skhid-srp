@@ -12,18 +12,8 @@ handler = "on_player_tick"
 order = 1
 
 [[hook]]
-site = "flame.manager_tick"
-handler = "on_manager_tick"
-
-[[hook]]
-site = "bullet_history.saved"
-handler = "on_history_saved"
-order = 2
-
-[[hook]]
-site = "bullet_history.loaded"
-handler = "on_history_loaded"
-order = 2
+site = "bullets.made"
+handler = "on_bullets_made"
 
 [[hook]]
 site = "medical.effect_capacity"

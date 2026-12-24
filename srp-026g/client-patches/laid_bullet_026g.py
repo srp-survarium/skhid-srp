@@ -1,5 +1,5 @@
-"""A bullet and what its tick (0x32C180) asks of a match, laid out in the memory of a Unicorn: for the checks of what our
-patches do on a bullet's way, which tick it whole.
+"""A bullet, its manager and what their tick (0x321D10) asks of a match, laid out in the memory of a Unicorn: for the checks of
+what our patches do on a bullet's way, which tick it whole.
 
     laid = Laid(emu, at)                    SIZE bytes from `at` are its own; the caller maps them
     laid.shot((0, 0, 0), (700, 0, 0))       the bullet is `laid.bullet` then
@@ -15,11 +15,13 @@ from unicorn import UC_HOOK_CODE, UcError
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EIP,
                                UC_X86_REG_ESI, UC_X86_REG_ESP)
 
-TICK, BULLET_VTABLE, BOUNDS = 0x32C180, 0xA19160, 0x728F0
+TICK, EMIT, BULLET_VTABLE, WEAPON_VTABLE, BOUNDS = 0x321D10, 0x322830, 0xA19160, 0xA04174, 0x728F0
 SIZE = 0x22000
 KEPT = {UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_EBP: 0x0E0E0E0E, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 0x0D0D0D0D}
-#: which the game's lists of marks are given up by
-ATEXIT = 0x421D91
+#: which the game's lists of marks are given up by; and __RTCastToVoid, which asks Windows' thread: a bullet is no part of anything
+ATEXIT, WHOLE = 0x421D91, 0x42A390
+#: a manager's pool and list; and where a world has the match's statistics: none
+POOL, LIST, STATISTICS = 0x40, 0xC0, 0x18FA8
 #: what shows something of a bullet, a decal, a sound, sparks and its trail: the bytes of arguments each takes off
 DECAL, SOUND, SPARKS, TRAIL = 0x321FA0, 0x3222F0, 0x3223E0, 0x3225D0
 SHOWS = {DECAL: 0x20, SOUND: 0xC, SPARKS: 0x14, TRAIL: 0x14}
@@ -63,9 +65,11 @@ class Laid:
         self.thing_vtable, self.owner_vtable = thing, owner
         self.word(self.own_physics, world)
         self.floats(self.own_physics + 0x48, *[-1e4] * 3, *[1e4] * 3)
-        self.word(self.manager + 0x90, self.engine)
-        self.word(self.manager + 0x94, self.table)
-        self.word(self.manager + 0x98, physics or self.own_physics)
+        emu.mem_write(self.manager, bytes(0x100))
+        for where, value in ((8, self.manager + LIST), (0xC, self.manager + LIST), (0x10, self.manager + LIST + 4), (POOL + 0x34, 2),
+                             (0x80, self.manager + POOL),
+                             (0x90, self.engine), (0x94, self.table), (0x98, physics or self.own_physics), (0xB8, at + 0x70 - STATISTICS)):
+            self.word(self.manager + where, value)
         self.round(self.ammo)
         self.weapon(self.gun)
         self.word(self.table + 0x10308, self.material(SOFT))
@@ -74,6 +78,7 @@ class Laid:
         for hook, code in ((at, self._ray), (at + 0x50, self._hit)):
             emu.hook_add(UC_HOOK_CODE, code, begin=hook, end=hook)
         emu.mem_write(ATEXIT, b"\xC3")
+        emu.mem_write(WHOLE, bytes.fromhex("8b442404c3"))
         for function in SHOWS.keys() - set(handles):
             emu.mem_write(function, b"\xC2" + struct.pack("<H", SHOWS[function]))
 
@@ -154,23 +159,45 @@ class Laid:
         self.emu.mem_write(at + 0x8A, b"\xFF\xFF")
         return at
 
+    def emitted(self, gun, velocity, stack):
+        """A bullet as emit_bullet makes it of a shot of `gun`, none being in the air: its address."""
+        self.word(self.bullet, 0)
+        self._air(0, self.bullet)
+        self.floats(self.at + 0xA0, 0.0, 0.0, 0.0, *velocity)
+        self._call(EMIT, stack, (self.manager, self.at + 0xA0, self.at + 0xAC, self.ammo, 0, self.player + 0x110, self.player + 0x118, 0),
+                   {UC_X86_REG_EDI: gun})
+        return self.bullet
+
     def met(self, thing, point, normal=(0.0, 0.0, 0.0), part=0, share=0.5, child=0):
         return struct.pack("<3f f 3f 2I 4B", *point, share, *normal, thing, part, child, 0, 0, 0)
 
     def tick(self, now, stack, bullet=None, count=40_000_000):
         """Ticks it to `now`, on a stack that ends at `stack`; whether it flies on."""
-        emu, bullet, done = self.emu, bullet or self.bullet, self.at + 0x60
+        bullet = bullet or self.bullet
         self.hits, self.asked = [], []
-        emu.mem_write(stack, struct.pack("<2I", done, bullet))
-        for register, value in {**KEPT, UC_X86_REG_EAX: now, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_ESP: stack}.items():
+        self.word(self.manager + LIST, bullet)
+        self._air(1, 0)
+        self._call(TICK, stack, (50, now, 1), {UC_X86_REG_ECX: self.manager}, count)
+        self._air(0, 0)
+        return self.vector(bullet + 0x34) != (0.0, 0.0, 0.0)
+
+    def _air(self, count, free):
+        """So many bullets of the list are in the air, and the pool's room for one more."""
+        for where, value in ((0xC, self.manager + LIST + 4 * count), (POOL + 0x20, free), (POOL + 0x30, count)):
+            self.word(self.manager + where, value)
+
+    def _call(self, function, stack, args, regs, count=40_000_000):
+        emu, done, regs = self.emu, self.at + 0x60, {**KEPT, UC_X86_REG_EAX: 0x0A0A0A0A, UC_X86_REG_ECX: 0x0C0C0C0C, **regs}
+        emu.mem_write(stack, struct.pack(f"<{1 + len(args)}I", done, *args))
+        for register, value in {**regs, UC_X86_REG_ESP: stack}.items():
             emu.reg_write(register, value)
         try:
-            emu.emu_start(TICK, done, count=count)
+            emu.emu_start(function, done, count=count)
         except UcError as error:
-            raise RuntimeError(f"a tick that faults at {emu.reg_read(UC_X86_REG_EIP):#x}: {error}") from error
-        assert emu.reg_read(UC_X86_REG_EIP) == done, f"a tick that stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
-        assert emu.reg_read(UC_X86_REG_ESP) == stack + 8 and all(emu.reg_read(r) == v for r, v in KEPT.items()), "a tick that keeps nothing"
-        return self.vector(bullet + 0x34) != (0.0, 0.0, 0.0)
+            raise RuntimeError(f"{function:#x} faults at {emu.reg_read(UC_X86_REG_EIP):#x}: {error}") from error
+        assert emu.reg_read(UC_X86_REG_EIP) == done, f"{function:#x} stopped at {emu.reg_read(UC_X86_REG_EIP):#x}"
+        assert emu.reg_read(UC_X86_REG_ESP) == stack + 4 + 4 * len(args), f"{function:#x} takes other arguments off"
+        assert all(emu.reg_read(r) == regs[r] for r in KEPT), f"{function:#x} keeps nothing"
 
     def damage(self, bullet=None):
         """Its damage, and how it pierces."""

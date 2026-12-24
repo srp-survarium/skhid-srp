@@ -23,18 +23,8 @@ pub fn on_player_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_manager_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    flamethrower::on_manager_tick(ctx);
-    Flow::Continue
-}
-
-pub fn on_history_saved(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    flamethrower::on_history_saved(ctx);
-    Flow::Continue
-}
-
-pub fn on_history_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    flamethrower::on_history_loaded(ctx);
+pub fn on_bullets_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    flamethrower::on_bullets_made(ctx);
     Flow::Continue
 }
 

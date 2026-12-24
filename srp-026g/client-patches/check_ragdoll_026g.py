@@ -14,7 +14,7 @@ held item's read for a corpse holding nothing).
 Each hook runs from its site in the build to the game's next instruction:
 game_world::tick 0x1F7C3C (the step), mt_draw 0x24754F (the held item's
 read; 0x24781E when it is 0), 0x24757C (the cull) and 0x247716 (the
-bones), update_camera 0x1F3643 (the eye). A bullet is ticked whole (0x32C180,
+bones), update_camera 0x1F3643 (the eye). A bullet is ticked whole (0x321D10,
 laid_bullet_026g.py), in the original exe too, from the same state. The step
 reaches the
 places through the game's own virtual methods: live-client vtable 0x9FFB14

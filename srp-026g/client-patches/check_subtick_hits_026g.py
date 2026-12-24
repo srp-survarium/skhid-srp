@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Patch 103 (rust/patches/src/subtick_hits.rs, docs/notes/subtick_bullet_hits.md):
 a bullet meets a player where he stood when it crossed him. Runs a
-bullet's tick (0x32C180, laid_bullet_026g.py) in the original exe and in
+bullet's tick (0x321D10, laid_bullet_026g.py) in the original exe and in
 the patched one, with Unicorn, from the same state: one straight look, 35 m
 in 50 ms, at whose end or first hit it stays.
 

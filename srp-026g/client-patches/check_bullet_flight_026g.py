@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Patch 495 (bullet_flight, the Rust bullet over crates/game-core): bullets of the original exe, with what we ship in it, and
-of the built one, on this machine's CPU (calls_026g.py):
+of the built one, on this machine's CPU (calls_026g.py), each shot, ticked, saved and loaded by its manager (patch 496):
 
     python check_bullet_flight_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
@@ -15,10 +15,15 @@ import struct
 import calls_026g as calls
 from calls_026g import Check, Program
 
-MAKE, LOAD, SAVE, TICK = 0x32BA60, 0x32BBC0, 0x32BEC0, 0x32C180
-BULLET, RECORD = 0x8C, 69
-#: a record's word of whom it does not hit, its gun's slot, its round's ordinal and what it struck
-NAMES = 64
+EMIT, LOAD, SAVE, TICK = 0x322830, 0x321C50, 0x321B90, 0x321D10
+#: a manager, and the pool in it; its list and the rooms for bullets come after it here
+MANAGER, POOL, BULLET = 0xC0, 0x40, 0x8C
+#: a record: what comes before its bullets, and each of them; and in the first one the word of whom it does not hit, its gun's
+#: slot, its round's ordinal and what it struck
+HEAD, RECORD = 16, 69
+NAMES = HEAD + 64
+#: where a world has the match's statistics
+STATISTICS = 0x18FA8
 #: who fires, whom the others are, and a place nobody has
 PLACES, NOBODY = (0, 1), 7
 OWNER, IGNORED = 0x110, 0x118
@@ -32,7 +37,7 @@ WITHOUT = {(1, 3), (2, 2), (1, DEFAULT), (2, DEFAULT), (3, 1)}
 #: all that a bullet asks and does, in words
 SAID, SAYS = TABLE - 0x1000, 0x200
 #: what stands at EXTRA
-ORDINAL, ENGINE, OWNED, CLAMP, WORLD, OBJECT, USER, BODY, BEGIN, AGAIN, KNOWN = (calls.EXTRA + 0x80 * n for n in range(11))
+ORDINAL, ENGINE, OWNED, CLAMP, WORLD, OBJECT, USER, BODY, BEGIN, AGAIN, COUNTS, KNOWN = (calls.EXTRA + 0x80 * n for n in range(12))
 #: whether the log has filters, the game's own chance, and where marks are known of
 FILTERED, CHANCE, MARKS, MARKS_SIZE = 0x1F1D60C, 0xAA32F8, 0xA2AE3B8, 0x14F8
 #: the game's functions that a bullet has something shown by, or the log, and what answers in their place
@@ -45,7 +50,9 @@ SETUP = "".join((
       for one in IDS for other in IDS if (one, other) not in WITHOUT),
     *(f"    mov byte [{at:#x}], 0E9h\n    mov dword [{at + 1:#x}], {name} - {at + 5:#x}\n" for at, name in SHOWS.items()),
     # atexit, for the marks' lists
-    "    mov byte [0x421D91], 0C3h\n"))
+    "    mov byte [0x421D91], 0C3h\n"
+    # __RTCastToVoid, which asks Windows' thread: a bullet is not a part of anything
+    "    mov dword [0x42A390], 0424448Bh\n    mov byte [0x42A394], 0C3h\n"))
 WEAPON_TABLE = 0xA04174
 UNTOLD = (
     # a bullet's damage falls by its speeds without gravity, whose nothing the game adds and multiplies
@@ -87,7 +94,7 @@ def vector(rng, size):
 class Match:
     """What a bullet needs of a match."""
 
-    def __init__(self, rng, program):
+    def __init__(self, rng, program, rooms=1):
         self.program = program
         self.materials = program.put(b"".join(self.material(rng, id) for id in range(MATERIALS)))
         assert program.put(b"".join(self.pair(rng) for _ in range(4))) == PAIRS
@@ -112,7 +119,8 @@ class Match:
         self.gravity = [0.0, -9.81, 0.0] if rng.random() < 0.7 else vector(rng, 10)
         around = f32(*(-rng.uniform(100, 3000) for _ in range(3)), *(rng.uniform(100, 3000) for _ in range(3)))
         self.physics = program.put(Thing(0x60, _0=WORLD, _48=around))
-        self.manager = program.put(Thing(0xB8, _0=rng.getrandbits(32), _14=f32(*self.gravity), _90=self.engine, _94=TABLE, _98=self.physics))
+        self.core = program.put(struct.pack("<I", program.put(struct.pack("<I", COUNTS)))) - STATISTICS
+        self.manager = self.bullets(rng, rooms)
         posture = program.put(struct.pack("<10I", *(0,) * 8, rng.choice((0, 1)), rng.choice((0, 3))))
         animations = program.put(struct.pack("<9I", *(0,) * 8, posture))
         gun = Thing(0x5F0, _0=WEAPON_TABLE, _8=self.players[0], _260=self.inventory, _264=self.slot, _278=animations,
@@ -120,6 +128,17 @@ class Match:
                     _534=rng.uniform(0.1, 1), _53C=self.data(rng, blow=True), _5AC=program.put(struct.pack(f"<{self.count}I", *slots)),
                     _5B0=self.count, _5E8=rng.choice((0, 1)))
         program.things = replaced(program.things, self.gun, gun)
+
+    def bullets(self, rng, count):
+        """A manager with none in the air, and room for so many."""
+        at = calls.FRAME + calls.THINGS + len(self.program.things)
+        rooms = [at + MANAGER + 4 * count + BULLET * n for n in range(count)]
+        manager = Thing(MANAGER, _0=rng.getrandbits(32), _4=rng.getrandbits(32), _8=at + MANAGER, _C=at + MANAGER, _10=rooms[0],
+                        _14=f32(*self.gravity), _60=rooms[0], _74=count, _78=rooms[0], _80=at + POOL, _84=1, _90=self.engine,
+                        _94=TABLE, _98=self.physics, _A0=count, _A4=64, _AC=1.0, _B0=0.1, _B4=0xFFFFFFFF, _B8=self.core)
+        free = b"".join(struct.pack("<I", then).ljust(BULLET, b"\xAB") for then in (*rooms[1:], 0))
+        assert self.program.put(manager + b"\xAB" * 4 * count + free) == at
+        return at
 
     def material(self, rng, id):
         share = lambda most: rng.choice((0.0, 1.0, rng.uniform(0, most), rng.uniform(0, most)))
@@ -174,18 +193,17 @@ class Match:
         return Thing(0x2B8, _D0=5, _268=self.data(rng))
 
     def shoot(self, rng, velocity=None):
-        """A bullet of the gun's."""
+        """A bullet of the gun's, the manager's first."""
         blow = rng.random() < 0.2
         velocity = velocity or rng.choice((vector(rng, 900), vector(rng, 900), vector(rng, 100), vector(rng, 1.7),
                                            [0.0, rng.uniform(-300, 300), 0.0], [1e-4, 300.0, 1e-3], [0.0, 0.0, 0.0], [200.0, 5.0, -200.0]))
         data = self.gun + 0x53C if blow else rng.choice(self.rounds) + 0x268
         shooter, ignored = rng.choice(self.players), rng.choice(self.players)
-        bullet, program = self.program.put(b"", BULLET), self.program
+        bullet, program = self.manager + MANAGER + 4, self.program
         self.now = rng.getrandbits(24)
         # a yes or a no is a byte: the rest of its word is whatever it was
-        made = program.call(MAKE, bullet, rng.getrandbits(32), self.manager, self.now, data, shooter + OWNER, ignored + IGNORED,
-                            0xAB00 | rng.choice((0, 1)), edi=self.gun, ecx=program.put(f32(*vector(rng, 200))), eax=program.put(f32(*velocity)))
-        program.gives(made, "the shot")
+        program.call(EMIT, self.manager, program.put(f32(*vector(rng, 200))), program.put(f32(*velocity)), data, self.now,
+                     shooter + OWNER, ignored + IGNORED, 0xAB00 | rng.choice((0, 1)), edi=self.gun)
         program.dump("bullet", "a bullet shot", BULLET, esi=bullet)
         return bullet
 
@@ -209,16 +227,15 @@ def of_a_record(rng):
     program.write(bullet + 0x4C, struck and match.materials + struck * MATERIAL)
     saved = program.put(b"", 0x60)                                     # room for more than it writes
     packet = program.put(struct.pack("<4I", 0, saved, 0x60, 0))
-    program.call(SAVE, program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), esi=bullet)
+    program.call(SAVE, program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), edi=match.manager)
     program.dump("saved", "a record", 0x60, esi=saved)
     program.dump("saved", "how long a record is", 4, esi=packet + 12)
     if rng.random() < 0.4:                                             # another gun is in its slot now, or somebody left
         program.write(saved + NAMES, rng.choice((*PLACES, NOBODY)) | match.slot << 8 | rng.randrange(5) << 16 | rng.choice((0, 3, 90)) << 24)
-    again = program.put(b"", BULLET)
-    reader = program.put(struct.pack("<3I", saved, saved, RECORD))
-    made = program.call(LOAD, again, match.manager + 0x14, reader, eax=match.manager, ecx=rng.getrandbits(24))
-    program.gives(made, "the bullet of a record")
-    program.dump("bullet", "a bullet of a record", BULLET, esi=again)
+    other = match.bullets(rng, 1)
+    reader = program.put(struct.pack("<3I", saved, saved, HEAD + RECORD))
+    program.call(LOAD, reader, eax=other)
+    program.dump("bullet", "a bullet of a record", BULLET, esi=other + MANAGER + 4)
     program.dump("saved", "how much of a record is read", 4, esi=reader + 4)
     return program
 
@@ -236,13 +253,13 @@ def of_a_way(rng):
     elif how == "at its reach":
         velocity, ticks[0] = vector(rng, rng.choice((300, 30, 30))), rng.randrange(20, 1000)
     elif how == "not shot yet":
-        velocity, ticks = vector(rng, 1e-5), [-rng.randrange(1, 100)]  # fifty days of air: it has to creep
+        ticks = [-rng.randrange(1, 1 << 31)]
     bullet = match.shoot(rng, velocity)
-    if how in ("falls", "stands still", "not shot yet"):
+    if how in ("falls", "stands still"):
         program.write(bullet + 0x6C, 0)
-    if how == "not shot yet":
-        for axis in range(3):
-            program.write(match.manager + 0x14 + 4 * axis, 0)
+    elif how == "not shot yet":                                        # the weeks since then by the clock's wrap, all flown
+        single = lambda value: struct.unpack("<f", f32(value))[0]
+        program.write(bullet + 0x64, real(single((1 << 32) + ticks[0]) * single(0.001)))
     elif how == "at its reach":                                        # without the air, or as if
         program.write(bullet + 0x6C, real(-rng.uniform(0, 1)))
         time = ticks[0] / 1000
@@ -258,20 +275,20 @@ def of_a_way(rng):
     program.write(CHANCE, rng.getrandbits(32))
     if rng.random() < 0.05:
         program.write(MARKS + rng.randrange(4) * MARKS_SIZE + 0x14F0, rng.choice((0, 2)))
-    way = match.way(rng) if how == "any" or how != "not shot yet" and rng.random() < 0.3 else program.put(struct.pack("<I", 0xFFFFFFFF))
-    again = rng.random() < 0.3
+    way = match.way(rng) if how == "any" or rng.random() < 0.3 else program.put(struct.pack("<I", 0xFFFFFFFF))
+    again, whole = rng.random() < 0.3, MANAGER + 4 + BULLET
     if again:
-        before = program.put(b"", BULLET)
-        program.op(calls.COPY, ecx=BULLET // 4, esi=bullet, edi=before)
+        before = program.put(b"", whole)
+        program.op(calls.COPY, ecx=whole // 4, esi=match.manager, edi=before)
     program.call(BEGIN, way, bullet)
     for _ in range(1 + again):
         now = match.now
         for tick in ticks:
             now += tick
-            program.call(TICK, bullet, eax=now)
+            program.call(TICK, tick & 0xFFFFFFFF, now & 0xFFFFFFFF, 0xAB01, ecx=match.manager)
         program.dump("bullet", "a ticked bullet", BULLET, esi=bullet)
         if again:                                                      # the match goes back, and the same ticks come again
-            program.op(calls.COPY, ecx=BULLET // 4, esi=before, edi=bullet)
+            program.op(calls.COPY, ecx=whole // 4, esi=before, edi=match.manager)
             program.call(AGAIN, way)
     for kind, name in enumerate(("stay", "glance off", "go out", "go in")):
         for place in PLACES:
@@ -293,7 +310,7 @@ CHECK = Check(
     own={},
     ported=((0x32BA60, 0x32BBB8), (0x32BBC0, 0x32BEBC), (0x32BEC0, 0x32C176), (0x32C180, 0x32C513), (0x32C520, 0x32C94F),
             (0x32C950, 0x32D4D8), (0x32D4E0, 0x32EE1A), (0x32EE20, 0x32F185)),
-    entry=MAKE,
+    entry=EMIT,
     told=1.0,
     untold=frozenset(UNTOLD),
     setup=SETUP,
@@ -319,8 +336,8 @@ known_ordinal:
     test eax, eax
     jmp 0x32BDBF
 stands {ENGINE}
-    times 9 dd 0
-    dd player
+    times 6 dd 0
+    dd traced, untraced, 0, player
 player:
     movzx eax, byte [esp + 4]
     mov eax, [ecx + 4 + eax * 4]
@@ -366,6 +383,17 @@ stands {AGAIN}
     mov eax, [esp + 4]
     mov [next], eax
     ret
+stands {COUNTS}
+    times 9 dd 0
+    dd over
+traced:                                 ; its number is its id's
+    mov eax, [esp + 4]
+    mov edx, [eax + 4]
+    mov [eax + 8Ah], dl
+    mov byte [eax + 8Bh], 0
+    says 4, "Tbm"
+untraced: says 4, "Ubm"
+over: says 4, "Obm"
 stands {KNOWN}
     push esi
     imul eax, [esp + 12], 10Ch
@@ -516,6 +544,8 @@ told:                                   ; (what each word is) of its caller's
     je .ecx
     cmp al, 'e'
     je .at_eax
+    cmp al, 'm'
+    je .in_air
     mov esi, [edi]
     add edi, 4
     cmp al, '-'
@@ -526,6 +556,8 @@ told:                                   ; (what each word is) of its caller's
     je .hit
     cmp al, 's'
     je .text
+    cmp al, 'b'
+    je .a_bullet
     mov eax, esi
     call say
     jmp .next
@@ -537,6 +569,23 @@ told:                                   ; (what each word is) of its caller's
     mov eax, [esp + 24]
     call say
     jmp .next
+.a_bullet:                              ; and its manager for .in_air
+    mov eax, esi
+    call say
+    mov eax, [esi + 44h]
+    mov [air], eax
+    jmp .next
+.in_air:                                ; how many bullets have their rooms, and which are listed
+    mov edx, [air]
+    mov eax, [edx + 70h]
+    call say
+    mov esi, [edx + 8]
+.listed:
+    cmp esi, [edx + 0Ch]
+    je .next
+    lodsd
+    call say
+    jmp .listed
 .at_eax:
     mov esi, [esp + 28]
 .vector:
@@ -597,6 +646,7 @@ say:
 align 4
 next: dd 0
 whose: dd 0
+air: dd 0
 """,
     # patches 173 and 175: a bullet's piercing does not fall with the way it flew, and every wall costs it something, 1 - q^3 (2 - q) of
     # it, q the wall's armour over it; patch 420: a player costs it no less than nothing.

@@ -814,8 +814,8 @@ cooked gun).
   2026-11-17): the slot a record names is the gun's own (+254h) at the
   save, so a bullet in flight when a swap moved its gun into a cooked
   inventory names that inventory's slot (the donor's 10), which the shooter
-  may have empty; the loader read a null gun. `bullets.load_record` (the
-  deserialize loop, 0x321CA0) looks the record's shooter up as the loader
+  may have empty; the loader read a null gun. `loads_bullet` (asked before each
+  record by patch 496's load, 0x321C50) looks the record's shooter up as the loader
   does (the engine's get_player, 0x1F7660) and passes a record with no gun
   in its slot over (69 bytes, no bullet made, a log line). That game then
   lacks one bullet the others have until it lands, so its world hash may

@@ -21,14 +21,6 @@ order = 1
 [[hook]]
 site = "resources.query_done"
 handler = "on_loaded"
-[[hook]]
-site = "bullet_history.saved"
-handler = "on_save"
-order = 1
-[[hook]]
-site = "bullet_history.loaded"
-handler = "on_load"
-order = 1
 
 [[vtable]]
 name = "visual"

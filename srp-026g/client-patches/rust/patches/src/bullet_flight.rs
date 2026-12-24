@@ -1,32 +1,21 @@
-//! Patch 495: a bullet is Rust (docs/PLAN-RUST-ENGINE.md, part 2): its shot, its path through the air and what it meets on it,
-//! and its record in a world. Our other patches of a bullet's way are asked here, in the order they were hooked in.
+//! Patch 495: a bullet is Rust (docs/PLAN-RUST-ENGINE.md, part 2): its path through the air and what it meets on it, for its
+//! manager (patch 496). Our other patches of a bullet's way are asked here, in the order they were hooked in.
 
 #![forbid(unsafe_code)]
 
-use engine_math::Vec3;
+use engine_math::{GameTime, Vec3};
 use game_core::bullet::{Bullet, Look, Mark, Match, Met, Side, Surface, Wave};
 
 use crate::vostok::bullet_flight::{Flying, Struck};
-use crate::vostok::{Context, bullet_flight, projectiles};
+use crate::vostok::{bullet_flight, projectiles};
 use crate::{hit_marker_walls, lamps, ragdoll, subtick_hits, wall_pierce};
 
-pub fn on_make(ctx: &mut Context<'_>) {
-    bullet_flight::make(ctx);
-}
-
-pub fn on_save(ctx: &mut Context<'_>) {
-    bullet_flight::save(ctx);
-}
-
-pub fn on_load(ctx: &mut Context<'_>) {
-    bullet_flight::load(ctx);
-}
-
-pub fn on_tick(ctx: &mut Context<'_>) {
-    let (flying, now) = bullet_flight::ticked(ctx);
+/// Flies a bullet on to `now`.
+pub fn fly(flying: &Flying<'_>, now: GameTime) {
+    flying.flies_to(now);
     let mut bullet = flying.state();
     let (round, gravity) = (flying.round(), flying.gravity());
-    bullet.fly(&mut Around(&flying), &round, gravity, now);
+    bullet.fly(&mut Around(flying), &round, gravity, now);
     flying.keep(&bullet);
 }
 

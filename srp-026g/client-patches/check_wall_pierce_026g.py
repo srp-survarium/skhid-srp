@@ -145,7 +145,7 @@ def main():
     a, b = stock.item_gone(PT_GONE), run.item_gone(PT_GONE)
     report(a == b, "the item gone: every register, ESP and the flags the original's")
 
-    print(f"a bullet's tick (0x32C180) through {len(WALLS)} walls x {len(PIERCES)} piercings")
+    print(f"a bullet's tick (0x321D10) through {len(WALLS)} walls x {len(PIERCES)} piercings")
     for weapon, w, what in ((BONUS, W, f"w {W}"), (KEYLESS, None, "no key"), (ZERO, None, "w 0"),
                             (GONE, None, "a weapon destroyed")):
         wrong = []

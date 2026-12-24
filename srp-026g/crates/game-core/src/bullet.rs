@@ -455,7 +455,7 @@ impl Bullet {
         }
     }
 
-    /// Ends it: a stretch without a speed is of a bullet that is over, which its manager takes away.
+    /// Ends it: a stretch without a speed is of a bullet that is over.
     fn end(&mut self) {
         self.stretch.velocity = Vec3::ZERO;
     }

@@ -733,8 +733,8 @@ their broken models) and other places keep their marks. The ported v0.21
 
 ## History and compatibility
 
-The epilogues of `bullet_manager::serialize` (0x321C3B) and `deserialize`
-(0x321D01) append/read the lamp state in the existing bullet-history blob:
+`bullet_manager::serialize` (0x321B90) and `deserialize` (0x321C50; patch 496's
+`bullet_manager.rs`) append/read the lamp state in the existing bullet-history blob:
 `u32 0x31504D4C` (LMP1), `u32 fixture_count`, then `ceil(count/32)` u32 words,
 low bit first, 1 meaning Broken. The limit is 256 lamps and 1,024 presentation
 bindings per project. The suffix is at most 40 bytes. Maps without metadata

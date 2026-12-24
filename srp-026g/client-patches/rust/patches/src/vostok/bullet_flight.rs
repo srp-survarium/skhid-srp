@@ -1,5 +1,5 @@
-//! A bullet in the game's memory, for patch 495 (bullet_flight). Its manager makes it on the match's thread and hands it to
-//! one task a tick.
+//! A bullet in the game's memory, for patch 495 (bullet_flight). Its manager (bullet_manager) gives it its room, on the
+//! match's thread.
 
 use engine_math::{GameTime, Vec3};
 use game_core::bullet::{self, Barrel, Bullet, Falloff, Look, Mark, Met, Ricochet, Round, Side, Stretch, Surface, Wave};
@@ -7,7 +7,6 @@ use game_core::bullet::{self, Barrel, Bullet, Falloff, Look, Mark, Met, Ricochet
 use super::artefact_hunt::RuleReader;
 use super::bullet::{BulletDecal, BulletRay};
 use super::console;
-use super::context::{Context, Reg};
 use super::hit_marker::Pierce;
 use super::hook::Thread;
 use super::parse::Reader;
@@ -17,10 +16,10 @@ use super::rounds::AmmoId;
 use super::second_sight::WeaponId;
 use super::world::{floats, read};
 use super::{mechanism, pickup, trig};
-use crate::raw::{self, site};
+use crate::raw;
 
 /// What tells a material or a tracer that there is none.
-const NONE: u16 = u16::MAX;
+pub(super) const NONE: u16 = u16::MAX;
 
 /// A live bullet, which only this thread has now.
 #[derive(Clone, Copy)]
@@ -147,20 +146,19 @@ unsafe fn material(manager: raw::BulletManager, id: u16) -> Option<raw::GameMate
     }
 }
 
-/// A shot, in memory of the manager's pool.
-pub fn make(ctx: &mut Context<'_>) {
-    use site::bullet_make as at;
-    // SAFETY: at the constructor's start EDI is the gun, ECX and EAX the shot's point and velocity, and the rest on the stack.
-    let bullet = unsafe {
-        let gun = at::weapon(ctx).expect("bullet: its gun");
-        let told = at::arguments(ctx).expect("bullet: a shot's arguments");
-        let bullet = told.bullet().expect("bullet: its memory");
+/// Makes `bullet`, a room for one, the shot of a gun.
+///
+/// # Safety
+/// The gun and all the shot's arguments name are alive.
+pub(super) unsafe fn make(thread: &Thread, bullet: raw::Bullet, id: u32, gun: raw::Weapon, told: raw::EmitBulletArguments) {
+    // SAFETY: the caller's.
+    unsafe {
         let ammo = told.ammo().expect("bullet: its round");
-        let start = vector(at::position(ctx).expect("bullet: where from").numbers());
-        let velocity = vector(at::velocity(ctx).expect("bullet: how fast").numbers());
+        let start = vector(told.start().expect("bullet: where from").numbers());
+        let velocity = vector(told.velocity().expect("bullet: how fast").numbers());
 
         bullet.vtable().write(raw::image::BULLET_VTABLE);
-        bullet.id().write(read(told.id()));
+        bullet.id().write(id);
         bullet.set_shooter(told.shooter());
         bullet.set_weapon_item(Some(gun.inventory_item()));
         bullet.set_ammo(Some(ammo));
@@ -177,21 +175,19 @@ pub fn make(ctx: &mut Context<'_>) {
         let round = round(gun, ammo);
         let damage = raw::engine_weapon_damage(Some(gun), Some(ammo));
         let mut state = Bullet::shot(&round, damage, start, velocity, GameTime(read(told.now())));
-        (state.damage, state.pierce) = mechanism::shot_by(ctx.thread(), gun, state.damage, state.pierce);
+        (state.damage, state.pierce) = mechanism::shot_by(thread, gun, state.damage, state.pierce);
         Kept(bullet).become_state(&state);
-        bullet
-    };
-    ctx.set_reg(Reg::Eax, bullet.address());
+    }
 }
 
 /// Saves it, by the game's writers, which name each value for the dump of a world that is not the others'.
-pub fn save(ctx: &mut Context<'_>) {
-    use site::bullet_save as at;
-    // SAFETY: at serialize's start ESI is a bullet and the writer on the stack. A writer copies its value, a local, before it
-    // returns; the names are terminated statics.
+///
+/// # Safety
+/// Both are alive.
+pub(super) unsafe fn save(bullet: raw::Bullet, writer: raw::BufferWriter) {
+    let writer = Some(writer);
+    // SAFETY: the caller's. A writer copies its value, a local, before it returns; the names are terminated statics.
     unsafe {
-        let bullet = at::bullet(ctx).expect("bullet: whose record");
-        let writer = at::arguments(ctx).and_then(|told| told.writer());
         let (kept, state) = (Kept(bullet), Kept(bullet).state());
         let (file, function) = (c"bullet_flight.rs".as_ptr().cast(), c"bullet_flight::save".as_ptr().cast());
         let point = |name: &core::ffi::CStr, value: Vec3| {
@@ -281,16 +277,14 @@ impl Saved {
     }
 }
 
-/// Makes the bullet of a world's record, in memory of the manager's pool.
-pub fn load(ctx: &mut Context<'_>) {
-    use site::bullet_load as at;
-    // SAFETY: at the constructor's start EAX is the manager, ECX its time, and the rest on the stack. The record names a gun
-    // that its shooter has (`pickup::load_record` passes over the others).
-    let bullet = unsafe {
-        let manager = at::manager(ctx).expect("bullet: its manager");
-        let told = at::arguments(ctx).expect("bullet: a record's arguments");
-        let bullet = told.bullet().expect("bullet: its memory");
-        let saved = RuleReader::from_raw(ctx.thread(), told.reader()).parse(Saved::read);
+/// Makes `bullet`, a room for one, the next of a world's record.
+///
+/// # Safety
+/// The manager and the reader are alive. The record names a gun that its shooter has (`pickup::loads` passes over the others).
+pub(super) unsafe fn load(thread: &Thread, bullet: raw::Bullet, manager: raw::BulletManager, reader: raw::BufferReader) {
+    // SAFETY: the caller's.
+    unsafe {
+        let saved = RuleReader::from_raw(thread, Some(reader)).parse(Saved::read);
         let mut saved = saved.expect("bullet: a world that ends in a bullet");
         let player = |place: u8| raw::engine_bullet_player(manager.engine(), u32::from(place));
 
@@ -305,7 +299,7 @@ pub fn load(ctx: &mut Context<'_>) {
         bullet.set_ignored(player(saved.ignored).map(|ignored| ignored.collision_owner()));
         bullet.dealt().write(saved.dealt);
         bullet.stance().write(i32::from(saved.stance) as u32);
-        bullet.now().write(at::now(ctx));
+        bullet.now().write(read(manager.now()));
         bullet.quiet().write(saved.quiet);
         bullet.tracer_id().write(NONE);
 
@@ -316,10 +310,17 @@ pub fn load(ctx: &mut Context<'_>) {
         bullet.set_material(material(manager, read(ammo.material())));
         bullet.set_surface((saved.struck != 0).then(|| material(manager, u16::from(saved.struck))).flatten());
         saved.state.stretch.drag = read(ammo.drag());
-        Kept(bullet).become_state(&saved.state.placed(vector(told.gravity())));
-        bullet
-    };
-    ctx.set_reg(Reg::Eax, bullet.address());
+        Kept(bullet).become_state(&saved.state.placed(vector(manager.gravity())));
+    }
+}
+
+/// Whether its last stretch has no speed: it is over.
+///
+/// # Safety
+/// It is alive.
+pub(super) unsafe fn stands(bullet: raw::Bullet) -> bool {
+    // SAFETY: the caller's.
+    unsafe { vector(bullet.start_velocity()) == Vec3::ZERO }
 }
 
 /// The ray of a bullet, and what it meets: the level's hittable parts and the hit models.
@@ -355,20 +356,6 @@ impl Struck {
     }
 }
 
-/// The bullet a tick is of, and the time it flies on to.
-pub fn ticked<'t>(ctx: &'t Context<'_>) -> (Flying<'t>, GameTime) {
-    use site::bullet_tick as at;
-    // SAFETY: at tick's start EAX is the time and the bullet on the stack, alive for its task's call, as all that it names.
-    unsafe {
-        let kept = Kept(at::arguments(ctx).and_then(|told| told.bullet()).expect("bullet: whose tick"));
-        let now = at::now(ctx);
-        kept.0.now().write(now);
-        let manager = kept.manager();
-        let physics = manager.physics().expect("bullet: a match's physics world");
-        (Flying { kept, gun: kept.gun(), ammo: kept.ammo(), manager, physics, thread: ctx.thread() }, GameTime(now))
-    }
-}
-
 /// Of an angle of any size.
 pub fn wave(angle: f32) -> Wave {
     // SAFETY: the game's own, which only compute.
@@ -379,6 +366,21 @@ pub fn wave(angle: f32) -> Wave {
 }
 
 impl<'t> Flying<'t> {
+    /// # Safety
+    /// The bullet is one of the manager's, and all that either names is alive while this is.
+    pub(super) unsafe fn of(bullet: raw::Bullet, manager: raw::BulletManager, thread: &'t Thread) -> Flying<'t> {
+        let kept = Kept(bullet);
+        // SAFETY: this function's contract.
+        let physics = unsafe { manager.physics() }.expect("bullet: a match's physics world");
+        Flying { kept, gun: kept.gun(), ammo: kept.ammo(), manager, physics, thread }
+    }
+
+    /// Notes the time it flies on to.
+    pub fn flies_to(&self, now: GameTime) {
+        // SAFETY: as in `round`.
+        unsafe { self.kept.0.now().write(now.0) };
+    }
+
     pub fn thread(&self) -> &'t Thread {
         self.thread
     }

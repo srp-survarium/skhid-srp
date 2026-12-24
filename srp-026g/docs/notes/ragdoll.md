@@ -635,9 +635,7 @@ a jmp to the generated lohook entry + 5 nops, the entry replaying both moves. Th
 point, +1Ch the object), EDI the bullet, and check_collision's frame holds the ray: +90h the
 origin, +20h the unit direction, +14h the length. It is the one place where each bullet's
 segment of each tick is known, on every client (the same simulation), and it runs again for
-every segment after a pierce or reflection (the loop at 0x32D7D1 too). With 256 bullets or
-more, `bullet_manager::tick` (0x321D10) ticks them as tasks of 256 on several threads and
-waits for them; the hook is thread safe (below).
+every segment after a pierce or reflection (the loop at 0x32D7D1 too).
 
 - **The segment** is cut where the game's own ray stopped (a wall, a living player): a
   corpse behind a wall is not hit. `ragdoll_bullet` (the arena crate, its own function so it

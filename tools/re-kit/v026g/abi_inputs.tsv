@@ -6719,7 +6719,7 @@ va	name	location	role	basis
 0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+20	the time (ms)	observed
 0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+24	the owner (the player's +110h)	observed
 0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+28	the second owner (the player's +118h)	observed
-0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+32	unused: 0 (both callers)	observed
+0x00322830	survarium::bullet_manager::emit_bullet	entry ESP+32	whether its hits are silent (the bullet's +80h): 0 of both callers	observed
 0x00322830	survarium::bullet_manager::emit_bullet	EDI	the gun (the bullet's constructor 0x32BA60 calls its vtable +7Ch)	observed
 0x00372420	survarium::weapon_core_throw_grenade_base_substate::is_ready_for_transition	entry ESP+4	the predicate buffer, as a function-pointer functor's invoker 0x303450 leaves it (unread)	observed
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	ECX	the state (unread)	observed
@@ -9086,3 +9086,31 @@ va	name	location	role	basis
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
 0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
 0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	EAX	the stack	observed
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	ESI	where the freed entry is, and room for a word after it	observed
+0x00323200	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl	ESI	the pool (a bullet manager's +80h)	observed
+0x00321af0	survarium::bullet_manager::free_bullet	EAX	the bullet	observed
+0x00321af0	survarium::bullet_manager::free_bullet	ECX	the bullet manager	observed
+0x00321af0	survarium::bullet_manager::free_bullet	entry ESP+4	not 0: the match's statistics hear of a bullet that did damage	observed
+0x003228e0	survarium::bullet_manager::destroy_bullet	entry ESP+4	the bullet manager	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	ECX	the bullet manager	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	entry ESP+4	the first bullet's number	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	entry ESP+8	the last one's, plus 1	observed
+0x003226f0	survarium::bullet_manager::tick_bullets	entry ESP+12	the time, ms	observed
+0x00321d10	survarium::bullet_manager::tick	entry ESP+4	the step, ms (not read)	observed
+0x00321d10	survarium::bullet_manager::tick	entry ESP+8	the time, ms	observed
+0x00321d10	survarium::bullet_manager::tick	entry ESP+12	whether the bullets move this tick	observed
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	ESI	the bullet manager	observed
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	entry ESP+4	the bullets' memory	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	EAX	the manager	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+4	the game's materials	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+8	the physics world	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+12	the game world's interface, which shows what bullets do; 0 for none	observed
+0x003219a0	survarium::bullet_manager::bullet_manager	entry ESP+16	the bullets' memory	observed
+0x003220c0	survarium::bullet_manager::clear [descriptive]	EAX	the bullet manager	observed
+0x0025b6b0	survarium::game_world::add_tracer	ECX	the engine, a bullet_manager_engine: the world's +0ECh	observed
+0x0025b6b0	survarium::game_world::add_tracer	entry ESP+4	the bullet	observed
+0x0025b790	survarium::game_world::remove_tracer	ECX	the engine, a bullet_manager_engine: the world's +0ECh	observed
+0x0025b790	survarium::game_world::remove_tracer	entry ESP+4	the bullet	observed
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	ECX	an object of any class, not read: the statistics handler, whose +24h it is	observed
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	entry ESP+4	not read: the bullet that is over, of the statistics handler's	observed

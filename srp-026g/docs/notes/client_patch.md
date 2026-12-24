@@ -3993,9 +3993,9 @@ ranged pain protection) is left running, and so is the antitoxin.
 Simulation: hit_impl runs in every game for every hit, and the drug's state
 is the game's own (serialized: `m_active`, `m_activity_time_ms`, `m_delay_ms`,
 `m_applied_influence`), so a rollback, a late joiner and a replay agree; the
-patch keeps no state. With 256 bullets or more, bullet_manager::tick
-(0x321D10) runs bullets as tasks on several threads (0x3226F0), hits and all:
-the stops take a `vostok::Lock`, since every drug shares the world's list 6,
+patch keeps no state. The original's bullet_manager::tick would run 256 bullets
+or more as tasks on several threads, hits and all (it has room for 192, and
+patch 496's tick has one way): the stops take a `vostok::Lock`, since every drug shares the world's list 6,
 and each reads +2B0h again under it (a second set_active(0) would unlink the
 nodes again: the kit's drug_activity list emptied, list 6 with byte 0FFh).
 `check_drug_interrupt_026g.py` runs the installed hook to the je on made-up

@@ -90,6 +90,13 @@ engine_user_data_directory	0x018bd0	-	const char *engine_user_data_directory(voi
 engine_match_options	survarium::base_network_client+0x34	ECX:client	struct match_options *engine_match_options(struct network_client *client)	virtual
 engine_active_player	survarium::base_network_client+0x50	ECX:client ESP+4:out ESP+8:place	struct player **engine_active_player(struct network_client *client, struct player **out, unsigned int place)	virtual
 engine_bullet_player	survarium::bullet_manager_engine+0x24	ECX:engine ESP+4:place	struct player *engine_bullet_player(struct bullet_manager_engine *engine, unsigned int place)	virtual
+engine_add_tracer	survarium::bullet_manager_engine+0x18	ECX:engine ESP+4:bullet	void engine_add_tracer(struct bullet_manager_engine *engine, struct bullet *bullet)	virtual	
+engine_remove_tracer	survarium::bullet_manager_engine+0x1c	ECX:engine ESP+4:bullet	void engine_remove_tracer(struct bullet_manager_engine *engine, struct bullet *bullet)	virtual	
+engine_statistics_bullet_over	survarium::base_game_statistics_handler+0x24	ECX:handler ESP+4:bullet	void engine_statistics_bullet_over(struct base_game_statistics_handler *handler, struct bullet *bullet)	virtual	
+engine_bullet_room	0x323200	ESI:pool	struct bullet *engine_bullet_room(struct bullet_pool *pool)	thunk	
+engine_give_bullet_room	0x0336f0	EAX:stack ESI:freed	void engine_give_bullet_room(struct free_rooms *stack, unsigned int *freed)	thunk	
+engine_take_shown	0x322b20	EDI:stack	struct shown *engine_take_shown(struct shown_stack *stack)	thunk	
+engine_give_shown	0x322ab0	ESI:stack ESP+4:node	void engine_give_shown(struct shown_stack *stack, struct shown *shown)	thunk	
 engine_weapon_damage	0x2e1cf0	ECX:weapon EAX:ammo	float engine_weapon_damage(struct weapon *weapon, const struct ammo_data *ammo)	thunk	
 engine_ammo_by_ordinal	0x2e2750	EAX:weapon CL:ordinal	struct ammo_data *engine_ammo_by_ordinal(struct weapon *weapon, unsigned int ordinal)	thunk	
 engine_ammo_ordinal	0x2e26b0	EAX:weapon EDI:ammo	unsigned char engine_ammo_ordinal(struct weapon *weapon, const struct ammo_data *ammo)	thunk	
@@ -315,7 +322,7 @@ engine_proxy_position	0x05c1f0	EAX:proxy ESI:out	float *engine_proxy_position(st
 engine_battery_take_state	0x338940	ESI:room ESP+4:battery ESP+8:clips ESP+12:time	struct battery_state *engine_battery_take_state(void *room, struct victory_item_core *battery, const struct battery_clips *clips, float time)	thunk	
 engine_battery_carry_state	0x338be0	EAX:battery ESP+4:room ESP+8:clips	struct battery_state *engine_battery_carry_state(struct victory_item_core *battery, void *room, const struct battery_clips *clips)	thunk	
 engine_fsm_append_transition	0x38c970	ESP+4:source ESP+8:destination ESP+12:predicate	void engine_fsm_append_transition(struct battery_state *source, struct battery_state *destination, const struct fsm_predicate *predicate)	stdcall	
-engine_emit_bullet	0x322830	EDI:gun ESP+4:manager ESP+8:point ESP+12:velocity ESP+16:data ESP+20:time ESP+24:owner ESP+28:second ESP+32:unused	struct bullet *engine_emit_bullet(struct weapon *gun, struct bullet_manager *manager, const float *point, const float *velocity, const void *data, unsigned int time, struct bullet_owner *owner, void *second, unsigned int unused)	thunk	
+engine_emit_bullet	0x322830	EDI:gun ESP+4:manager ESP+8:point ESP+12:velocity ESP+16:data ESP+20:time ESP+24:owner ESP+28:second ESP+32:silent	void engine_emit_bullet(struct weapon *gun, struct bullet_manager *manager, const float *point, const float *velocity, const void *data, unsigned int time, struct bullet_owner *owner, void *second, unsigned int silent)	thunk	
 engine_battery_state_finalize	0x3447f0	ECX:state	void engine_battery_state_finalize(struct battery_state *state)	thiscall	state: BatteryState ->
 engine_fsm_always	0x372420	ESP+4:buffer	unsigned char engine_fsm_always(const struct predicate_buffer *buffer)	cdecl	buffer: PredicateBuffer -> bool
 engine_take_deactivatable	0x397c20	ECX:state	unsigned char engine_take_deactivatable(struct battery_state *state)	thiscall	state: BatteryState -> bool
@@ -689,3 +696,4 @@ engine_end_body	0x08b2a0	ECX:body ESP+4:flags	void engine_end_body(struct bt_col
 engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct bt_collision_object *sensor, unsigned int flags)	thiscall	sensor: QueriedObject, flags: u32
 engine_make_loose_ptr	0x070b20	EDI:loose_ptr_base ESI:allocator	void engine_make_loose_ptr(struct loose_ptr_base *base, struct pthreads3_allocator *allocator)	thunk	
 engine_call_event	0x019770	EAX:event	void engine_call_event(struct function0 *event)	thunk	
+engine_forget_event	0x011140	ESI:delegate	void engine_forget_event(struct function0 *delegate)	thunk	

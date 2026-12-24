@@ -2882,7 +2882,7 @@ va	name	source	ret_cleanup	result
 0x002fa400	survarium::victory_item_core_cook::on_animations_loaded [descriptive]	manual	4	the cook's queries callback: three 6-clip arrays (take, carry, put; each 4 player clips then 2 battery clips, query order) at ESP+58h, +40h, +28h, then initialize_logic (call 0x2FA7E4, ESI the battery kept)
 0x00338940	survarium::victory_item_core_take_state::victory_item_core_take_state	manual	12	EAX: the state (ESI); vtable 0xA1BF84, kind +20h 1, +24h -3, +28h 0, the clip index to wait +0CCh 0FFh, +0E8h the scale (first player clip's frames / 30 / time, 0x30D750)
 0x00301920	survarium::victory_item_core::initialize_logic	manual	20	
-0x00322830	survarium::bullet_manager::emit_bullet	manual	32	EAX: the bullet
+0x00322830	survarium::bullet_manager::emit_bullet	manual	32	none; EAX is what push_back 0x322A30 leaves there, the bullet's place in the list
 0x00372420	survarium::weapon_core_throw_grenade_base_substate::is_ready_for_transition	manual	0	AL: 1 (mov al,1 / ret; folded: also take -> carry's and hit -> carry's predicate)
 0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	manual	0	AL: 0 (xor al,al / ret, folded): the take state's vtable +20h (0xA1BFA4); victory_item_core::is_ready_to_be_deactivated 0x301270 asks the current state
 0x0039ede0	vostok::animation::mixing::n_ary_tree::dump_animation_states	manual	8	EAX tree; [esp+4] dumper (vtable +4 begin(tree+2Ch), +0Ch dump_state(an animation_state_info record of 0x260 bytes at its own ESP+88h, refilled for each state of tree+10h, stride 0B0h), +8 end)
@@ -3861,3 +3861,14 @@ va	name	source	ret_cleanup	result
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0
 0x002d5d00	vostok::intrusive_list::unlink	manual	0	takes a node out of its list: its neighbours joined, its links 0, the count one less; nothing when the list is empty
+0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	manual	0	none; the entry on top, its +0 the old top (cmpxchg8b with the count at +4), and one more in +0Ch
+0x00323200	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl	manual	0	EAX: room for one, 0 without any; +30h counts it. A full pool calls its out-of-memory function first (0x323211)
+0x00321af0	survarium::bullet_manager::free_bullet	manual	4	none
+0x003228e0	survarium::bullet_manager::destroy_bullet	manual	4	none; its first bullet is over
+0x003226f0	survarium::bullet_manager::tick_bullets	manual	12	none
+0x00322730	survarium::bullet_manager::construct_bullets_memory_allocator	manual	4	none; one block: 192 bullets, their list, and 6 queue entries for each
+0x003219a0	survarium::bullet_manager::bullet_manager	manual	16	EAX: the manager
+0x003220c0	survarium::bullet_manager::clear [descriptive]	manual	0	none; no bullets, and none of its 64 decals (its engine, slot +14h)
+0x0025b6b0	survarium::game_world::add_tracer	manual	4	none; the bullet's +8Ah gets the tracer's number
+0x0025b790	survarium::game_world::remove_tracer	manual	4	none
+0x00075af0	vostok::empty_function (ret 4) [descriptive]	manual	4	none: a ret, which many tables share

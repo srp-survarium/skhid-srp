@@ -613,31 +613,26 @@ pub fn on_glass(decal: &BulletDecal<'_>) -> bool {
     };
     PROJECT.with_physics(decal.thread(), physics, |lamps| lamps.marks_glass(surface, point)).unwrap_or(false)
 }
-pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut writer) = HistoryWriter::at_saved(ctx) {
-        PROJECT.with_physics(ctx.thread(), writer.physics(), |lamps| writer.append(lamps.state.words()));
-    }
-    Flow::Continue
+/// Writes the lamps' part of a world, after its bullets.
+pub fn save(mut writer: HistoryWriter<'_>) {
+    PROJECT.with_physics(writer.thread(), writer.physics(), |lamps| writer.append(lamps.state.words()));
 }
-pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(mut reader) = HistoryReader::at_loaded(ctx) {
-        let result = PROJECT.with_physics(ctx.thread(), reader.physics(), |lamps| {
-            let restored = reader.decode(|source| Snapshot::parse(source, lamps.state.count()))?;
-            lamps.state.restore(restored).ok_or(crate::vostok::history::HistoryError::InvalidPayload)?;
-            Ok::<_, crate::vostok::history::HistoryError>(())
-        });
-        // A world's history that is not this map's (none, or another fixture count: the world
-        // check, without the map's lamps, takes any) leaves the lamps as they were, the reader
-        // where it was: this game's next world differs from the others' by them and is resynced.
-        // Logged after releasing the registry lock.
-        if let Some(Err(error)) = result {
-            vostok::log::line(&[Text("lamps: a world's lamp history is not this map's ("), Text(match error {
-                crate::vostok::history::HistoryError::InvalidRange => "its reader",
-                crate::vostok::history::HistoryError::InvalidPayload => "none, or another count",
-            }), Text("); the lamps kept")]);
-        }
+pub fn load(mut reader: HistoryReader<'_>) {
+    let result = PROJECT.with_physics(reader.thread(), reader.physics(), |lamps| {
+        let restored = reader.decode(|source| Snapshot::parse(source, lamps.state.count()))?;
+        lamps.state.restore(restored).ok_or(crate::vostok::history::HistoryError::InvalidPayload)?;
+        Ok::<_, crate::vostok::history::HistoryError>(())
+    });
+    // A world's history that is not this map's (none, or another fixture count: the world
+    // check, without the map's lamps, takes any) leaves the lamps as they were, the reader
+    // where it was: this game's next world differs from the others' by them and is resynced.
+    // Logged after releasing the registry lock.
+    if let Some(Err(error)) = result {
+        vostok::log::line(&[Text("lamps: a world's lamp history is not this map's ("), Text(match error {
+            crate::vostok::history::HistoryError::InvalidRange => "its reader",
+            crate::vostok::history::HistoryError::InvalidPayload => "none, or another count",
+        }), Text("); the lamps kept")]);
     }
-    Flow::Continue
 }
 
 pub fn on_visual_insert(_: &vostok::OrigVisualInsert, visual: &mut vostok::RenderVisual<'_>, scene: &mut vostok::GameScene<'_>) {

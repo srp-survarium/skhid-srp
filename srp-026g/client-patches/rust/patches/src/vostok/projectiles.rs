@@ -10,6 +10,7 @@ use core::ffi::CStr;
 use game_core::bullet::Mark;
 
 use super::bullet::BulletDecal;
+use super::bullet_manager::InAir;
 use super::carry_runtime::Scene;
 use super::clock;
 use super::context::Context;
@@ -357,11 +358,10 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     }
 }
 
-/// `bullet.emitted` (`0x3228A8`): attaches a 3D projectile pool slot at `0.0 m` muzzle exit
+/// A bullet just shot: attaches a 3D projectile pool slot at `0.0 m` muzzle exit
 /// so `bullet::tick` drives `tracer.update` immediately on every step from the muzzle.
-pub fn on_bullet_emitted(ctx: &Context<'_>) {
+pub fn emitted(thread: &Thread, InAir(bullet): InAir) {
     unsafe {
-        let Some(bullet) = raw::site::bullet_emitted::bullet(ctx) else { return };
         let Some(kind) = bullet_kind(bullet) else { return };
         if read(bullet.tracer_id()) != NO_TRACER {
             return;
@@ -369,16 +369,16 @@ pub fn on_bullet_emitted(ctx: &Context<'_>) {
         let bullet_id = read(bullet.id());
         let pos: [f32; 3] = floats(bullet.position());
         let vel: [f32; 3] = floats(bullet.velocity());
-        let Some(slot_idx) = POOL.with(ctx.thread(), |p| p.alloc(kind, bullet_id, pos, vel)) else { return };
+        let Some(slot_idx) = POOL.with(thread, |p| p.alloc(kind, bullet_id, pos, vel)) else { return };
         *bullet.tracer_id() = CUSTOM_TRACER_BIT | (slot_idx as u16);
         if let Some(mgr) = bullet.manager()
             && let Some(engine) = mgr.engine()
             && let Some(scene) = Scene::of_world(world_of_engine(engine))
         {
             let world = world_of_engine(engine);
-            if !too_close_for_ball(world, ctx.thread(), kind, pos) {
+            if !too_close_for_ball(world, thread, kind, pos) {
                 let mat = matrix_from_dir(pos, vel);
-                ASSETS.with(ctx.thread(), |a| {
+                ASSETS.with(thread, |a| {
                     if let Some(km) = a.models[slot_idx] {
                         Scene::as_world(km.0);
                         scene.present(km.0, &mat);

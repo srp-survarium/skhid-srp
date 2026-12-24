@@ -38,6 +38,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 pub use weapon_pickup::{Ammo, AmmoBags, CarryRule, Handedness, Hands, Place, Refill, WeaponSlot, Wear,
                         PLACES};
 
+use super::bullet_manager::{Bullets, SavedBullets};
 use super::config::{ConfigError, ConfigValue};
 
 use super::gun_cook::{self, CookId};
@@ -1862,7 +1863,7 @@ pub(super) unsafe fn known_ordinal(item: raw::Item, ordinal: u8) -> u8 {
 /// A bullet record's length: fixed, the quiet byte always in it (srp-validate's `RECORD`).
 const BULLET_RECORD: usize = 69;
 
-/// The record at `bullets.load_record`'s reader, as the loader would read it.
+/// The next record, as it would be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BulletRecord {
     /// The shooter has a gun in the record's slot: the loader reads it.
@@ -1871,24 +1872,19 @@ pub enum BulletRecord {
     Unarmed { place: u8, slot: u8 },
 }
 
-/// `bullets.load_record`: the loader takes the record's shooter by place
-/// (0x32BD4E) and reads its slot's item as a gun (0x32BDA1, 0x2E2750), with
-/// no check of either. A bullet still in flight when a pickup's swap moved
-/// its gun is saved with the gun's new slot (+254h, 0x32C0B5), the cooked
+/// A record's shooter is taken by place and its slot's item read as a gun. A
+/// bullet still in flight when a pickup's swap moved its gun is saved with the gun's new slot (+254h, 0x32C0B5), the cooked
 /// inventory's, which the shooter may have empty: the loader read a null gun
 /// (the 0x2E2753 crash of 2026-11-17). Such a record is passed over, the
 /// reader past it and no bullet made; this game's world then differs from
 /// the others' by that bullet until it lands (a resync).
-pub fn load_record(ctx: &Context<'_>) -> BulletRecord {
-    // SAFETY: the loop's manager and reader; the world's check (patch 87)
+pub fn load_record(bullets: &Bullets<'_>, record: &SavedBullets<'_>) -> BulletRecord {
+    // SAFETY: the manager and reader are alive; the world's check (patch 87)
     // passed the section, so a whole record is at the cursor and its slot is
     // 7 or 10; the player the loader's own lookup gives, its slot's item
     // read as a weapon only after its active object's vtable says so.
     unsafe {
-        let (Some(manager), Some(reader)) =
-            (raw::site::bullets_load_record::manager(ctx), raw::site::bullets_load_record::reader(ctx)) else {
-            return BulletRecord::Armed;
-        };
+        let (manager, reader) = (bullets.raw(), record.reader());
         let at = reader.cursor();
         let (place, slot) = (read(at.add(63)), read(at.add(65)));
         let armed = manager.engine()

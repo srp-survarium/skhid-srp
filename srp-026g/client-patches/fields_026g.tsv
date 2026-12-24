@@ -105,6 +105,7 @@ survarium::inventory	slots_end	0x168	obj<survarium::inventory_slot>	the slots' e
 survarium::inventory_slot	item	0x0	ptr<survarium::item>	the slot's item (0: empty; inventory::update_weight 0x2FC6E0)
 survarium::inventory_slot	size	0x4	size	a slot is the item's pointer: update_weight's loop steps 4 (0x2FC6E0)
 survarium::ammo_data	muzzle_speed	0x3C	f32	the ammo config's data.muzzle_speed, m/s (ammo_data::load 0x332440): with the mass, the ammo's identity in the trace
+survarium::ammo_data	traced	0x48	u8	whether its bullets have a tracer (emit_bullet 0x3228AB)
 survarium::ammo_data	damage_type	0x4C	u32	the ammo config's data.damage_type, hit_type_enum (ammo_data::load 0x332725, 0 ranged when absent: every round); a weapon's melee/data says blunt (1), the bullet of a gun-stock hit
 survarium::player	game_world	0xF474	ptr<survarium::game_world>	its game world (mt_draw 0x2477E8: +9Ch its game, for the renderer)
 survarium::game	renderer	0x5360	ptr<vostok::render::game::renderer>	the game's vostok::render::game::renderer (mt_draw 0x2477FE)
@@ -265,7 +266,6 @@ survarium::image	ambient_light_methods	0xA0AC4C	obj<survarium::object_ambient_li
 survarium::image	particle_methods	0xA0AFAC	obj<survarium::object_particle_visual_methods>	object_particle_visual native vtable (its first, of the object at +0) including RTTI at -4
 survarium::image	probe_methods	0xA0ABEC	obj<survarium::object_environment_probe_methods>	object_environment_probe native vtable including RTTI at -4
 survarium::project_insert_frame	physics	4	ptr<vostok::physics::bullet_physics_world>	insert entry ESP+4: the physics world, not scene camera director
-survarium::history_save_frame	writer	8	ptr<vostok::buffer_writer>	serialize epilogue EBP+8: writer argument
 survarium::bullet_manager	physics	0x98	ptr<vostok::physics::bullet_physics_world>	physics world used for ray tests and lamp history
 vostok::animation::skeleton_bone	computed_layers	0x18	u8	computed matrix selection: render bit 1, damage bit 2; 0x3B2AF0 and 0x3B2C90
 survarium::inventory	artefact_slots_begin	0x168	ptr<survarium::inventory_slot>	pointer to the first artefact slot; native take_artefact and quick-slot lookup
@@ -3294,19 +3294,19 @@ survarium::bullet	flown	0x68	f32	m_flown_distance, m (0x32EF58)
 survarium::bullet	drag	0x6C	f32	its round's air resistance, copied (0x32BB0F)
 survarium::bullet	most_speed	0x78	f32	m_max_damage_speed: over it its damage is whole (compute_damage_speed 0x32C843)
 survarium::bullet	least_speed	0x7C	f32	m_min_damage_speed: under it its damage is the least (0x32C948)
-survarium::make_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at the constructor 0x32BA60: its memory (0x32BA6B)
-survarium::make_bullet_arguments	id	0x8	u32	its id (0x32BA60)
-survarium::make_bullet_arguments	manager	0xC	ptr<survarium::bullet_manager>	its manager (0x32BABC)
-survarium::make_bullet_arguments	now	0x10	u32	the time of the shot, ms (0x32BAE2)
-survarium::make_bullet_arguments	ammo	0x14	ptr<survarium::ammo_data>	its round (0x32BA66)
-survarium::make_bullet_arguments	shooter	0x18	ptr<survarium::bullet_owner>	who fired (0x32BA72)
-survarium::make_bullet_arguments	ignored	0x1C	ptr<survarium::collision_owner>	whom it does not hit (0x32BAB0)
-survarium::make_bullet_arguments	quiet	0x20	u8	whether its hits are silent (0x32BAE9)
-survarium::load_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at the loading constructor 0x32BBC0: its memory (0x32BBCA)
-survarium::load_bullet_arguments	gravity	0x8	ptr<f32>	the manager's gravity, a float3 (0x32BE68)
-survarium::load_bullet_arguments	reader	0xC	ptr<vostok::buffer_reader>	the world's reader (0x32BBC5)
-survarium::save_bullet_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at bullet::serialize 0x32BEC0: the world's writer (0x32BEC1)
-survarium::tick_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at bullet::tick 0x32C180: the bullet (0x32C184)
+survarium::emit_bullet_arguments	manager	0x4	ptr<survarium::bullet_manager>	by ESP at emit_bullet 0x322830: the match's bullets (0x322832)
+survarium::emit_bullet_arguments	start	0x8	ptr<vostok::math::float3>	where from (0x322896)
+survarium::emit_bullet_arguments	velocity	0xC	ptr<vostok::math::float3>	how fast (0x32289B)
+survarium::emit_bullet_arguments	ammo	0x10	ptr<survarium::ammo_data>	its round (0x32288A)
+survarium::emit_bullet_arguments	now	0x14	u32	the time of the shot, ms (0x32288F)
+survarium::emit_bullet_arguments	shooter	0x18	ptr<survarium::bullet_owner>	who fired (0x322885)
+survarium::emit_bullet_arguments	ignored	0x1C	ptr<survarium::collision_owner>	whom it does not hit (0x322880)
+survarium::emit_bullet_arguments	quiet	0x20	u8	whether its hits are silent (0x32287B): 0 of both callers
+survarium::tick_bullets_arguments	now	0x8	u32	by ESP at bullet_manager::tick 0x321D10: the time (0x321D2F)
+survarium::tick_bullets_arguments	moves	0xC	u8	whether the bullets move this tick: one of every 50 ms (0x321D1C)
+survarium::save_bullets_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at bullet_manager::serialize 0x321B90: the world's writer (0x321B9B)
+survarium::load_bullets_arguments	reader	0x4	ptr<vostok::buffer_reader>	by ESP at bullet_manager::deserialize 0x321C50: the world's reader (0x321C51)
+survarium::made_bullets_frame	memory	0x8	u32	construct_bullets_memory_allocator's argument [ebp+8]: where the bullets' memory is (0x322740)
 vostok::math::float3	numbers	0x0	f32	its x, y and z
 survarium::shootmarks	places	0x0	obj<survarium::shootmarks_of_place>	player_shootmarks_storage: a list for each of the 20 places (0x32E46B)
 survarium::shootmarks	made	0x14F0	u32	bit 0 once the lists are made (0x32E4F3)
@@ -3322,7 +3322,20 @@ survarium::shootmark	times	0x5	u8	how often it left this mark: the world is tick
 survarium::shootmark	size	0x8	size	a mark
 survarium::bullet_manager	bullets_begin	0x8	ptr<survarium::bullet_slot>	m_bullets.begin vector pointer (serialize 0x321BF6, tick 0x3226F7)
 survarium::bullet_manager	bullets_end	0xC	ptr<survarium::bullet_slot>	m_bullets.end vector pointer
-survarium::bullet_manager	current_time	0x84	u32	m_current_time_in_ms (serialize 0x321B90, tick 0x322739)
+survarium::bullet_manager	bullets_room_end	0x10	ptr<survarium::bullet_slot>	where its list's room ends: 192 bullets (0x3227EA)
+survarium::bullet_manager	next_id	0x4	u32	m_current_bullet_id: the next bullet's (emit_bullet 0x322872)
+survarium::bullet_manager	now	0xB4	u32	m_current_time_in_ms: the time it was last ticked to (tick 0x321D35, serialize 0x321BAF)
+survarium::bullet_manager	core	0xB8	ptr<survarium::core_world>	the match's world (free_bullet 0x321B0E)
+survarium::bullet_manager	pool	0x80	ptr<survarium::bullet_pool>	the pool its bullets are of, its own +40h (0x3219ED)
+survarium::bullet_manager	unused	0x20	obj<survarium::shown_stack>	the queue's entries that wait for their next use (0x321EB9)
+survarium::bullet_manager	queued	0x30	obj<survarium::shown_stack>	what the bullets are to show, the last first (0x321E8B)
+survarium::shown_stack	top	0x0	u32	its last entry; +4 counts what was taken, so that threads can share it (0x322B40)
+survarium::shown	event	0x0	obj<boost::function0>	a bullet_functor, 60h bytes: its call (0x321EC7)
+survarium::shown	resource	0x50	u32	the decal, sound or particle that the call holds (0x321EF7)
+survarium::bullet_pool	free	0x20	obj<survarium::free_rooms>	the rooms that were given back (0x321B68)
+survarium::bullet_pool	held	0x30	u32	how many are taken (0x321B74)
+survarium::bullet_pool	room	0x34	u32	how many there are (0x32283C)
+survarium::free_rooms	top	0x0	u32	the last of them; +4 its count of takes, +8 how many were ever new, +0Ch how many were given back (0x33749)
 survarium::bullet_slot	bullet	0x0	ptr<survarium::bullet>	pointer to one live bullet in bullet_manager::m_bullets
 survarium::bullet_slot	size	0x4	size	one pointer entry in m_bullets
 survarium::weapon	inventory_item	0x10	obj<survarium::item>	the weapon's embedded inventory item subobject (weapon+10h, ctor 0x32BB27)
@@ -3335,7 +3348,6 @@ survarium::tracer_update_frame	bullet	0x8	ptr<survarium::bullet>	update_tracer's
 survarium::tracer_update_frame	pos	0xC	ptr<f32>	update_tracer's second argument [ebp+0Ch]
 survarium::tracer_update_frame	dir	0x10	ptr<f32>	update_tracer's third argument [ebp+10h]
 survarium::tracer_update_frame	length	0x14	f32	update_tracer's fourth argument [ebp+14h]
-survarium::bullet_tick_frame	now	0x8	u32	bullet_manager::tick's time argument [ebp+8] (0x322740)
 survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool pointer [esp+4] (0x30EA8E)
 survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
 survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
