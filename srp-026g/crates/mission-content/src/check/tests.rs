@@ -49,13 +49,81 @@ on entered from-now=#true {
         );
         assert_eq!(said("objectives", Format::One, &task), [""; 0]);
     }
-    let group = "respawn-group meadow {\n    tree_1\n    tree_2\n}\nmap \"valley\"\nformat 1\n";
+    let group = "respawn-group meadow {\n    tree_1\n    tree_2\n}\nmap \"valley\"\nproject \"valley/day\"\nformat 1\n";
     assert_eq!(said("points", Format::One, group), [""; 0]);
     // The game's data has names of its own kind, and a remark may be called like an event.
     let look = "look villager faction=guild role=rusher wears=\"Pack-01 mask.02\"\nformat 1\n";
     assert_eq!(said("looks", Format::One, look), [""; 0]);
     let remark = "remark shot baker enter=meadow {\n    line \"Bread!\"\n}\nformat 1\n";
     assert_eq!(said("remarks", Format::One, remark), [""; 0]);
+}
+
+#[test]
+fn a_number_that_nothing_can_be_done_with_is_refused() {
+    let under = |least: i64| format!("is under {least}, the least this may be");
+    let over = |most: i64| format!("is over {most}, the most this may be");
+    for (block, line, told) in [
+        (
+            "mission-file",
+            "mission errand version=0 {\n}",
+            format!("mission version=: 0 {}", under(1)),
+        ),
+        (
+            "mission",
+            "distances floor=-1",
+            format!("distances floor=: -1 {}", under(0)),
+        ),
+        (
+            "mission",
+            "pay bonus=-1",
+            format!("pay bonus=: -1 {}", under(0)),
+        ),
+        (
+            "mission",
+            "pay bonus=1000000",
+            format!("pay bonus=: 1000000 {}", over(999_999)),
+        ),
+        (
+            "test-file",
+            "test quiet humans=0 {\n}",
+            format!("test humans=: 0 {}", under(1)),
+        ),
+        (
+            "test-file",
+            "test quiet humans=4 {\n}",
+            format!("test humans=: 4 {}", over(3)),
+        ),
+        (
+            "hints",
+            "fall player=0",
+            format!("fall player=: 0 {}", under(1)),
+        ),
+        (
+            "hints",
+            "help player=4",
+            format!("help player=: 4 {}", over(3)),
+        ),
+        (
+            "test-acts",
+            "disconnect player=4 for=5",
+            format!("disconnect player=: 4 {}", over(3)),
+        ),
+        (
+            "stage",
+            "on stay=meadow for=0 {\n}",
+            format!("on for=: 0 {}", under(1)),
+        ),
+        (
+            "stage",
+            "on no-progress=0 {\n}",
+            format!("on no-progress=: 0 {}", under(1)),
+        ),
+    ] {
+        let lines = format!("{line}\nformat 1\n");
+        let said = said(block, Format::One, &lines);
+        let told = format!("a:1: {told}");
+        assert!(said.contains(&told), "{line}: {said:?}");
+    }
 }
 
 #[test]
@@ -203,13 +271,15 @@ fn a_block_of_names_holds_names_and_nothing_else() {
         said(
             "points",
             Format::One,
-            &format!("map \"a\"\nformat 1\nrespawn-group meadow {{\n    {line}\n}}\n"),
+            &format!(
+                "map \"a\"\nproject \"a/b\"\nformat 1\nrespawn-group meadow {{\n    {line}\n}}\n"
+            ),
         )
     };
     for line in ["tree_1 5", "tree-1", "tree_1 x=5", "tree_1 {\n}"] {
         assert_eq!(
             group(line),
-            ["a:4: each line of this block is one name and nothing else"],
+            ["a:5: each line of this block is one name and nothing else"],
             "{line}"
         );
     }

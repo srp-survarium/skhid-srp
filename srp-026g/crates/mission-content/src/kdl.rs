@@ -8,7 +8,7 @@ mod slip;
 #[cfg(test)]
 mod tests;
 
-pub use slip::Slip;
+pub(crate) use slip::Slip;
 
 use std::fmt;
 
@@ -17,7 +17,7 @@ use line::Line;
 
 /// A line of a file with the block it opens.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Node {
+pub(crate) struct Node {
     /// Counted from 1.
     pub line: u32,
     pub word: String,
@@ -28,7 +28,7 @@ pub struct Node {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Value {
+pub(crate) enum Value {
     /// Without quotes: a name, or a word of the language.
     Word(String),
     /// In quotes, with its escapes undone.
@@ -38,7 +38,7 @@ pub enum Value {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Number {
+pub(crate) enum Number {
     Whole(i64),
     /// Written with a point.
     Decimal(f64),
@@ -77,7 +77,7 @@ pub(crate) fn plain_number(word: &str) -> Option<Number> {
 ///
 /// The faults of its lines are found together, one for each line. The blocks are looked at only when every
 /// line reads: a faulty line may be the one that should have opened or closed one.
-pub fn read(text: &str) -> Result<Vec<Node>, Vec<Fault>> {
+pub(crate) fn read(text: &str) -> Result<Vec<Node>, Vec<Fault>> {
     let mut lines = Vec::new();
     let mut faults = Vec::new();
     let text = text.trim_start_matches('\u{FEFF}');

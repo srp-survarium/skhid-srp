@@ -1,8 +1,8 @@
 {
-  "form": 2,
-  "hash": "06c68352bf95f2561a32a32a0fbd720a8cb55c76188830b4940cc3063a382bd8",
+  "form": 6,
+  "hash": "138fc1ff9b8a28391e7b3a95e2abaddbc01c43c569d44667cbc95c44b18790fd",
   "mission": {
-    "sources": "21964c5ca04e81f4f58905965bf5c50423aad4a74f86bbf30dcf00876fd0706f",
+    "sources": "201e0cc130a3c3acb7cd60d77cc79cb359a10941f611dada8f29eef1f4fc013d",
     "head": {
       "name": "first",
       "version": 1,
@@ -425,6 +425,7 @@
       }
     },
     "map": {
+      "project": "valley/day",
       "points": {
         "bridge": {
           "position": {
@@ -671,7 +672,17 @@
       "sites": {
         "barn": {
           "center": "room",
-          "posts": [],
+          "posts": [
+            {
+              "name": "stall",
+              "kind": "inside",
+              "priority": 1,
+              "place": "Inside",
+              "look": [],
+              "face": null,
+              "behind": null
+            }
+          ],
           "gatherings": {},
           "reliefs": [],
           "radio": null,
@@ -679,7 +690,7 @@
           "entries": [],
           "when_wary": {
             "keep": [
-              "door"
+              "stall"
             ],
             "man": [],
             "leave": [],
@@ -780,14 +791,11 @@
       }
     },
     "cast": {
-      "sides": {
-        "locals": {
-          "with_players": true
-        },
-        "millers": {
-          "with_players": false
-        }
-      },
+      "sides": [
+        "locals",
+        "millers"
+      ],
+      "players": "locals",
       "relations": [
         {
           "sides": [
@@ -852,7 +860,9 @@
                   "at": "bridge",
                   "has_body": true
                 },
-                "needed": null
+                "needed": {
+                  "Stage": "crossing"
+                }
               }
             }
           ],
@@ -891,9 +901,11 @@
         },
         "rules": [
           {
+            "line": 4,
             "on": "Entered",
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Objective": {
@@ -908,34 +920,44 @@
                 }
               },
               {
-                "Hint": "More flour."
+                "Deed": {
+                  "Hint": "More flour."
+                }
               },
               {
-                "Bring": {
-                  "who": {
-                    "Company": {
-                      "Group": "villagers"
+                "Deed": {
+                  "Bring": {
+                    "who": {
+                      "Company": {
+                        "Group": "villagers"
+                      }
+                    },
+                    "at": {
+                      "Point": "bridge"
                     }
-                  },
-                  "at": {
-                    "Point": "bridge"
                   }
                 }
               },
               {
-                "Bring": {
-                  "who": {
-                    "Character": "baker"
-                  },
-                  "at": null
+                "Deed": {
+                  "Bring": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "at": null
+                  }
                 }
               }
             ]
           },
           {
+            "line": 11,
             "on": {
-              "Enter": "bridge_end"
+              "Happening": {
+                "Enter": "bridge_end"
+              }
             },
+            "prompt": null,
             "only_if": {
               "Numbers": {
                 "left": {
@@ -947,10 +969,14 @@
                 }
               }
             },
-            "again": 0.0,
+            "fires": {
+              "Again": 0.0
+            },
             "steps": [
               {
-                "Talk": "buy"
+                "Deed": {
+                  "Talk": "buy"
+                }
               },
               {
                 "Set": {
@@ -959,70 +985,86 @@
                 }
               },
               {
-                "Say": {
-                  "speaker": {
-                    "Character": "baker"
-                  },
-                  "line": "Hot!"
+                "Deed": {
+                  "Say": {
+                    "speaker": {
+                      "Character": "baker"
+                    },
+                    "line": "Hot!"
+                  }
                 }
               },
               {
-                "Order": {
-                  "who": {
-                    "Company": {
-                      "Group": "villagers"
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Company": {
+                        "Group": "villagers"
+                      }
+                    },
+                    "order": {
+                      "Follow": "Humans"
                     }
-                  },
-                  "order": {
-                    "Follow": "Humans"
                   }
                 }
               },
               {
-                "Order": {
-                  "who": {
-                    "Character": "baker"
-                  },
-                  "order": {
-                    "Stay": "meeting"
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "order": {
+                      "Stay": "meeting"
+                    }
                   }
                 }
               },
               {
-                "Release": {
-                  "Company": {
-                    "Side": "locals"
+                "Deed": {
+                  "Release": {
+                    "Company": {
+                      "Side": "locals"
+                    }
                   }
                 }
               }
             ]
           },
           {
+            "line": 23,
             "on": {
-              "Use": {
-                "spot": {
-                  "Character": "baker"
-                },
-                "hold": 2.0
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Character": "baker"
+                  },
+                  "hold": 2.0
+                }
               }
             },
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               "Win"
             ]
           },
           {
+            "line": 26,
             "on": {
-              "Use": {
-                "spot": {
-                  "Point": "bridge"
-                },
-                "hold": null
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Point": "bridge"
+                  },
+                  "hold": null
+                }
               }
             },
+            "prompt": "Go in",
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Goto": "crossing"
@@ -1030,16 +1072,22 @@
             ]
           },
           {
+            "line": 29,
             "on": {
-              "Seen": "villagers"
+              "Happening": {
+                "Seen": "villagers"
+              }
             },
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
-                "Say": {
-                  "speaker": "Radio",
-                  "line": "The bell rings at noon."
+                "Deed": {
+                  "Say": {
+                    "speaker": "Radio",
+                    "line": "The bell rings at noon."
+                  }
                 }
               },
               {
@@ -1051,14 +1099,18 @@
             ]
           },
           {
+            "line": 33,
             "on": {
               "Timer": "brew"
             },
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
-                "Hint": "Take it out."
+                "Deed": {
+                  "Hint": "Take it out."
+                }
               },
               {
                 "Objective": {
@@ -1069,6 +1121,7 @@
             ]
           },
           {
+            "line": 37,
             "on": {
               "When": {
                 "Numbers": {
@@ -1082,22 +1135,29 @@
                 }
               }
             },
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
-                "Hint": "Noon."
+                "Deed": {
+                  "Hint": "Noon."
+                }
               }
             ]
           },
           {
+            "line": 40,
             "on": {
-              "Done": {
-                "Talk": "buy"
+              "Happening": {
+                "Done": {
+                  "Talk": "buy"
+                }
               }
             },
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
                 "Objective": {
@@ -1108,14 +1168,48 @@
             ]
           },
           {
+            "line": 43,
             "on": {
               "NoProgress": 120.0
             },
+            "prompt": null,
             "only_if": null,
-            "again": null,
+            "fires": "Once",
             "steps": [
               {
-                "Hint": "The oven is behind the mill."
+                "Deed": {
+                  "Hint": "The oven is behind the mill."
+                }
+              }
+            ]
+          },
+          {
+            "line": 46,
+            "on": {
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Point": "tree_1"
+                  },
+                  "hold": null
+                }
+              }
+            },
+            "prompt": "Climb",
+            "only_if": null,
+            "fires": "OnceFromNow",
+            "steps": [
+              {
+                "Add": {
+                  "fact": "bell_rung",
+                  "by": -1
+                }
+              },
+              {
+                "Cancel": "brew"
+              },
+              {
+                "Fail": "Burnt."
               }
             ]
           }
@@ -1127,11 +1221,13 @@
         "with": "baker",
         "greet": [
           {
-            "Say": {
-              "speaker": {
-                "Character": "baker"
-              },
-              "line": "Good morning."
+            "Deed": {
+              "Say": {
+                "speaker": {
+                  "Character": "baker"
+                },
+                "line": "Good morning."
+              }
             }
           }
         ],
@@ -1143,11 +1239,13 @@
                 "label": "What do you bake?",
                 "steps": [
                   {
-                    "Say": {
-                      "speaker": {
-                        "Character": "baker"
-                      },
-                      "line": "Rye bread."
+                    "Deed": {
+                      "Say": {
+                        "speaker": {
+                          "Character": "baker"
+                        },
+                        "line": "Rye bread."
+                      }
                     }
                   }
                 ]
@@ -1200,7 +1298,9 @@
               "only_if": {
                 "Numbers": {
                   "left": {
-                    "Asked": "who"
+                    "Reading": {
+                      "Asked": "who"
+                    }
                   },
                   "is": "Equal",
                   "right": {
@@ -1216,7 +1316,9 @@
           "label": "Goodbye.",
           "steps": [
             {
-              "Hint": "Tomorrow."
+              "Deed": {
+                "Hint": "Tomorrow."
+              }
             }
           ]
         },
@@ -1232,7 +1334,13 @@
         "on_dead": "stop",
         "cleanup": [
           {
-            "Hint": "The shop is closed."
+            "Deed": {
+              "Release": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
+            }
           }
         ]
       }
