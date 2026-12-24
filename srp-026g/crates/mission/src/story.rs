@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
+use crate::names::{Asks, NameKind};
 use crate::words::TaskVerb;
-use crate::{Arrival, Name, Place, Played, Seconds, Speaker, Spot, Who};
+use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,7 +13,7 @@ pub struct Objective {
     /// Its place in the list of all, the lowest first.
     pub order: i64,
     /// The line at the top of the screen while it is the present one.
-    pub goal: String,
+    pub goal: Text,
 }
 
 /// A part of the story. Its rules are live while it is the present stage.
@@ -27,7 +28,7 @@ pub struct Stage {
 pub struct Goal {
     pub objective: Name,
     /// Where its pin stands.
-    pub marker: Option<Place>,
+    pub marker: Option<Whereabouts>,
 }
 
 /// On this event, if this holds, these steps.
@@ -36,6 +37,8 @@ pub struct Rule {
     /// Where it begins in the file of its stage.
     pub line: u32,
     pub on: Event,
+    /// What players read where a use calls the rule. None: the word that the panel has for a man, a thing or a crate.
+    pub prompt: Option<Text>,
     pub only_if: Option<Condition>,
     pub fires: Fires,
     pub steps: Vec<Step>,
@@ -66,19 +69,28 @@ pub enum Event {
     Happening(Happening),
 }
 
+impl Event {
+    /// Whether it leaves something that is so from then on, as a player who came in is inside. A rule that fires once
+    /// counts that too, as its stage begins. (Of a condition a rule asks at that moment anyway.)
+    pub fn lasts(&self) -> bool {
+        match self {
+            Event::Happening(Happening::Enter(_) | Happening::Done(_)) => true,
+            Event::Entered
+            | Event::Timer(_)
+            | Event::When(_)
+            | Event::NoProgress(_)
+            | Event::Happening(Happening::Use { .. } | Happening::Seen(_)) => false,
+        }
+    }
+}
+
 /// Something that happens in the match around the story.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Happening {
     /// A player comes into this area.
     Enter(Name),
-    /// A player holds the use key at it.
-    Use {
-        spot: Spot,
-        /// None: as long as every use takes.
-        hold: Option<Seconds>,
-        /// What he reads there. None: the word that the panel has for a man, a thing or a crate.
-        prompt: Option<String>,
-    },
+    /// A player holds the use key at it; None: as long as every use takes.
+    Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
     Seen(Name),
     /// It has ended.
@@ -91,7 +103,7 @@ pub enum Step {
     Goto(Name),
     Win,
     /// The mission is lost, and why.
-    Fail(String),
+    Fail(Text),
     Set {
         fact: Name,
         value: i64,
@@ -119,10 +131,10 @@ pub enum Step {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
-    Hint(String),
+    Hint(Text),
     Say {
         speaker: Speaker,
-        line: String,
+        line: Text,
     },
     Talk(Name),
     /// They get bodies now; None: at an entry that nobody sees.
@@ -143,4 +155,109 @@ pub enum Order {
     /// Go to this point and stay.
     Stay(Name),
     Follow(Who),
+}
+
+impl Asks for Objective {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Objective { order: _, goal } = self;
+        goal.asks(each);
+    }
+}
+
+impl Asks for Stage {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Stage { goal, rules } = self;
+        goal.asks(each);
+        rules.asks(each);
+    }
+}
+
+impl Asks for Goal {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Goal { objective, marker } = self;
+        each(NameKind::Objective, objective);
+        marker.asks(each);
+    }
+}
+
+impl Asks for Rule {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Rule {
+            line: _,
+            on,
+            prompt,
+            only_if,
+            fires: _,
+            steps,
+        } = self;
+        on.asks(each);
+        prompt.asks(each);
+        only_if.asks(each);
+        steps.asks(each);
+    }
+}
+
+impl Asks for Event {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Event::When(condition) => condition.asks(each),
+            Event::Happening(happening) => happening.asks(each),
+            Event::Entered | Event::Timer(_) | Event::NoProgress(_) => {}
+        }
+    }
+}
+
+impl Asks for Happening {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Happening::Enter(area) => each(NameKind::Area, area),
+            Happening::Use { spot, hold: _ } => spot.asks(each),
+            Happening::Seen(group) => each(NameKind::Group, group),
+            Happening::Done(played) => played.asks(each),
+        }
+    }
+}
+
+impl Asks for Step {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Step::Goto(stage) => each(NameKind::Stage, stage),
+            Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
+            Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
+            Step::Fail(why) => why.asks(each),
+            Step::Deed(deed) => deed.asks(each),
+            Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
+        }
+    }
+}
+
+impl Asks for Deed {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Deed::Hint(text) => text.asks(each),
+            Deed::Say { speaker, line } => {
+                speaker.asks(each);
+                line.asks(each);
+            }
+            Deed::Talk(talk) => each(NameKind::Talk, talk),
+            Deed::Bring { who, at } => {
+                who.asks(each);
+                at.asks(each);
+            }
+            Deed::Order { who, order } => {
+                who.asks(each);
+                order.asks(each);
+            }
+            Deed::Release(who) => who.asks(each),
+        }
+    }
+}
+
+impl Asks for Order {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Order::Stay(point) => each(NameKind::Point, point),
+            Order::Follow(who) => who.asks(each),
+        }
+    }
 }

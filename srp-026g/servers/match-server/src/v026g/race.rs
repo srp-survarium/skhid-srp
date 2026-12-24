@@ -176,6 +176,7 @@ pub(super) mod fixtures {
             respawn: None,
             gather: None,
             tdm: None,
+            mission: None,
             research: None,
             free_for_all: None,
             freeze_tag: None,

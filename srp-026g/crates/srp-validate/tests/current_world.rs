@@ -140,6 +140,7 @@ fn current_tdm_rules_and_time_are_checked() {
             alive_players_mask: 3,
             active_players_mask: 3,
         }),
+        mission: None,
         research: None,
         free_for_all: None,
         freeze_tag: None,

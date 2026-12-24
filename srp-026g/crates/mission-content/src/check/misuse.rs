@@ -1,8 +1,9 @@
 use std::fmt;
 
+use mission::text::Garbled;
+
 use crate::condition::Unread;
 use crate::lists::lists;
-use crate::shown_text::Garbled;
 
 /// A line that the closed lists do not allow as it stands.
 #[derive(Clone, Debug, PartialEq)]

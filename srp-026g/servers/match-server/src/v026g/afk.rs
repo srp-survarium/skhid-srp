@@ -306,7 +306,7 @@ impl Player {
 /// Whether a match removes idle or zero-activity players: decided once, when it is made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Watch {
-    /// A non-bot private room's match, or all applicable settings off: nobody is removed.
+    /// A non-bot private room's match, a kind with no idle rule, or all applicable settings off: nobody is removed.
     Exempt,
     /// By place, its player's watch (a place not seen yet is fresh).
     Watched {
@@ -327,8 +327,9 @@ impl Watch {
         kind: MatchKind,
     ) -> Self {
         match kind {
-            // The shooting range has no idle rule: its one player practises as long as it likes.
-            MatchKind::PrivateRoom | MatchKind::ShootingRange => Self::Exempt,
+            // The shooting range has no idle rule: its one player practises as long as it likes. Nor a mission,
+            // whose players may lie in wait: a standstill is its story's matter.
+            MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission => Self::Exempt,
             MatchKind::Normal => match normal {
                 Setting::Off => Self::Exempt,
                 Setting::After(limit) => Self::Watched {

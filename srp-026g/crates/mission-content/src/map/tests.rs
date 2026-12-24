@@ -79,7 +79,8 @@ site herd center=bridge {
     when-wary keep=\"door\" man=\"round\" pairs=#true boss-inside=#true leave=\"fire bed\"
 }
 site barn center=room {
-    when-wary keep=\"door\"
+    post stall inside prio=1
+    when-wary keep=\"stall\"
 }
 ";
 
@@ -315,14 +316,14 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
     };
     let barn = Site {
         center: name("room"),
-        posts: vec![],
+        posts: vec![post("stall", PostKind::Inside, 1, PostPlace::Inside)],
         gatherings: [].into(),
         reliefs: vec![],
         radio: None,
         alarm: None,
         entries: vec![],
         when_wary: Some(WhenWary {
-            keep: names(&["door"]),
+            keep: names(&["stall"]),
             man: vec![],
             leave: vec![],
             pairs: false,
@@ -342,6 +343,7 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
     let walks = "a man walks a 'walk' post: it has route= and no at=";
     let stops = "a route has two stops or more, whichever ways its forks take";
     let inside = "the holder of an 'inside' post has no body: it has no at= and no route=";
+    let others = "the post 'stall' is another site's: the people of a site hold its own posts";
     for (file, old, new, message) in [
         (
             "points",
@@ -436,6 +438,37 @@ fn what_the_lists_cannot_see_in_a_maps_files_is_told_with_its_line() {
             "inside prio=5",
             "inside prio=5 route=loop",
             &format!("7: {inside}"),
+        ),
+        // The other site has the stall.
+        (
+            "sites",
+            "gather fire posts=\"door fire\"",
+            "gather fire posts=\"door stall\"",
+            &format!("8: {others}"),
+        ),
+        (
+            "sites",
+            "relief post=door",
+            "relief post=stall",
+            &format!("9: {others}"),
+        ),
+        (
+            "sites",
+            "keep=\"door\"",
+            "keep=\"door stall\"",
+            &format!("14: {others}"),
+        ),
+        (
+            "sites",
+            "man=\"round\"",
+            "man=\"stall\"",
+            &format!("14: {others}"),
+        ),
+        (
+            "sites",
+            "leave=\"fire bed\"",
+            "leave=\"stall\"",
+            &format!("14: {others}"),
         ),
     ] {
         let mut texts = texts();
