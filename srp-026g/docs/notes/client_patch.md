@@ -513,7 +513,7 @@ Reported by the analysis of the evening matches of 2026-10-14 (players' server):
   The magazine, the aim, the recoil, +5ECh, +5F5h, +5A8h and the chamber are reset too, as a safety: LIKELY no-ops (the removal before a spawn already leaves the magazine and the chamber 0; the rest LIKELY by the putting away). No round is lost or added and the server's count of ammunition does not change: the reset writes no stack, no storage and no profile. +5A4h of a weapon not in hand has no effect (above). The random state: §3.18.
 - **Not covered** (open):
   - NOT PROVEN edge case: rounds in a magazine of a weapon with no ammunition item (+538h null). The unloading 0x2E18E0 returns at once for such a weapon and leaves the magazine; the reset at a change of kit would then drop those rounds. No way was found for a magazine to be loaded without an ammunition item (0x2E17D0 and 0x2E27C0 load from it).
-  - **A player who left and came back** (above): the place's profile (the storage of stacks and the conditions kept in it) differs between the games that saw him leave and the games that loaded a world while he was away, and no world carries it. Fixing it needs a decision: every game resets the profile of a place that comes back to its static values (a returning player gets his storage back; the server's count of what he used would be short), or the world carries the profiles of the places that are away (a world format change for the server's parsers). This revision makes the rest of such a return agree only at his next spawn into another kit; the current kit's fire mode and ammunition kind of a returning player can still differ.
+  - **A player who left and came back** (above): the place's profile (the storage of stacks and the conditions kept in it) differs between the games that saw him leave and the games that loaded a world while he was away, and no world carries it. This revision makes the rest of such a return agree only at his next spawn into another kit; the current kit's fire mode and ammunition kind of a returning player can still differ. **Since patch 425 the world carries it** (section 3.159), and the guns of a place that comes back start anew.
   - The other items' own state is not reset: artefacts (`artefact_base::serialize` 0x313670: `m_state`, `m_time_left_to_cool`, `m_container_id`, `m_time_left_to_spawn`, `m_last_activation_time_ms`; spring, lifebone, onyx: `m_time_left_to_deactivate`; onyx `m_damage_to_absorb`), medkits (0x33DBD0: `m_active`, `m_activity_time_ms`, `m_delay_ms`, `m_applied_influence`), oxygen tanks (0x33E790: `m_active`, `m_amount_ms`). Whether the initialize or the death sets them again was not read; none of them differed in the saved worlds of the evening (LIKELY rare, not proven absent). A weapon's state machine (+468h), +3F8h, +320h, the object at +278h and the scope (+288h, saved only when aimed) are not reset either; no saved world showed them apart.
   - The single-player respawn rule (the test mode `loopback_client`), as §3.18.
   - Two newcomers of 0x4301ed65 (from the world of 548400) reported the same wrong hash from 556000: no fresh-object value of a weapon (random state, last tick) of any place, alone or in pairs, nor any u32 of their own two blocks set to 0, 1, -1 or 1.0, gives it (CRC search on the world of 559300): not this cause, not found. 0x6968f246 at 234600: a game that came back had, for another player who came back, the full storage and conditions of 2.0 and 1.992 (one more than the others' 1.0 and 0.992): a back-in of the kind above with something more; not found.
@@ -7057,3 +7057,39 @@ PROVEN in the code, run under Unicorn (`check_entry_kit_026g.py`).
   so in a game that played all along the list gives what place+0xD holds. A recorded match plays as it did.
 - **A game without the patch** puts the message into the same list. It spawns the place in the lowest kit as
   before, reads the choice in the entry's tick, and has the right kit from the place's next spawn on.
+
+### 3.159 What a place had left when its player went (patch 425)
+
+PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half of a return, beside its kit (3.158).
+
+- **The fault.** A world holds the places that are in (0x2D2570: a state for each bit of core+18FD8h). A game that was
+  there keeps what else a place had: the kit it was in (place+0Ch), the amounts and the wear in its profile's items
+  (+8h of each, 0B4h apart from profile+1568h), its weapon-pickup record (patch 85), which is its last drop while it
+  is out, and the fields its kits' guns keep through a life. A game that loads while the place is out makes them anew. At the entry the spawn
+  takes the kit out of the profile (`setup_from_profile` 0x2FCB70), so one player has two kits' contents in one match.
+  It is as old as the late join. Counted in hidden games after 3.158: of 85 returns with every kit right, 48 still
+  differed from the entry on, first in the stored amounts and wear or in the drop.
+- **When it is noted.** `game_world_core::on_player_left_match` 0x2D2040 (called by `tick_events` alone, 0x2D21BE)
+  first tells the rules (slot +24h, 0x2D2130..0x2D2148). The respawn rule's (0x316BE0) takes the place's player out of
+  the world, and the removal puts what the kit has left back onto the profile's items (`unload_to_profile` 0x2FD2D0).
+  Then, at 0x2D214E, it clears the place's bit. There (`world_core.place_left`) all of it is in three things, the
+  kit, the items' values and the record, and every game has the same: the place was in every world until that tick.
+- **When it is given back.** `on_player_entered_match` 0x2D1EF0 sets the bit at 0x2D1FE8 (`world_core.place_entered`),
+  before any rule hears of the entry; the tick's spawn comes after the events. There the place is put in the note's
+  kit, its values are written into the profile's items and its record becomes the place's; each gun of the place's kits gets the fields of patch
+  10 (`KIT_STATE_FIELDS` and +5A4h) as at a spawn into another kit. The note is gone then.
+- **Why a note, and not the profile in each world.** A world of a place that is out would have to be read back into a
+  profile whose own game may be past the leave or before it. A rollback past a leave leaves the profile as the load
+  found it, for the native reader touches the places of the world alone. The note is taken where every game has the
+  same and is the only thing given back, so what a game has of the place in between does not matter.
+- **In the world.** The notes are the last block of the statistics' section, after patch 165's two
+  (`snapshot_rules.md` 3.7): the statistics are one object a match, made, reset, saved and loaded with it, and their
+  length is their own. So a rollback, a resync and a late joiner have the notes as every game does. The one definition
+  of the layout is `crates/srp-validate/src/world/departed.rs`, for the game's table and for the server's check.
+- **A match recorded before the patch plays as it did.** A game that loads a world without the block notes nothing,
+  gives nothing back, starts no gun anew and writes no block, until the next match. `simulation_changes.tsv` has no
+  row. Games with and without the patch cannot be in one match: their worlds differ from the start; a release's server
+  asks for its own revision.
+- **Why the kit in use too.** The spawn (0x316DA0) is a change from it to the next one: patch 10 starts the guns anew
+  at a change alone, and Courier (patch 109) brings the artefacts of the kit the place was in along. The next kit is
+  3.158's.

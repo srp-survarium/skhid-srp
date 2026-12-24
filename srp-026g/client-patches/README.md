@@ -11043,3 +11043,26 @@ recorded matches play as they did, and `simulation_changes.tsv` has no row.
 Checked: `tools/check entry-kit` (Unicorn: the whole entry, the spawn's read of
 the kit and the place's own tick, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3158-the-kit-of-a-place-that-comes-back-patch-424).
+
+## What a place had left when its player went (patch 425, unreleased)
+
+A player who left a match and came back had their used medicine and grenades, worn
+gear and dropped gun in the games that had been there, and all of it as new in a
+game that had loaded the match meanwhile: a world holds the places that are in
+alone. That game was out of step from the return on.
+
+`rust/patches/src/departed.toml` binds the two points where the core takes a
+place out of its world (`world_core.place_left`, 0x2D214E) and puts it in
+(`world_core.place_entered`, 0x2D1FE8). At the leave, with the player's removal
+done, every game notes the kit the place was in, its items' amounts and wear and its
+open drop. At the entry it gives the note back, before the rules and the tick's spawn, and the
+guns of the place's kits start anew as at a change of kit. The notes are the last
+block of a world's statistics, after patch 165's (order 1 at its save, before it
+at its load), so a rollback, a resync and a late joiner have them.
+
+A player who comes back finds what they left, as before. A game that loaded a world
+without the notes keeps none, so recorded matches play as they did, and
+`simulation_changes.tsv` has no row. Checked: `tools/check departed` (Unicorn: the
+core's whole entry and leave and the statistics' whole save and load, in the
+original and the build). See
+[the note](../docs/notes/client_patch.md#3159-what-a-place-had-left-when-its-player-went-patch-425).

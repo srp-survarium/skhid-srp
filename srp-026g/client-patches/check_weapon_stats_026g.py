@@ -319,10 +319,10 @@ def block(blocks, entry, most):
 
 def tables(blocks):
     """What follows the tail: the places' weapons ({dict id: its COUNTS} each), then the places' deaths
-    ({the killer's place: its HOW} each), to the world's end."""
+    ({the killer's place: its HOW} each), then patch 425's notes of the places that are out: nobody is."""
     weapons, rest = block(blocks, ENTRY, 16)
     deaths, rest = block(rest, DEATH, 20)
-    assert not rest, len(rest)
+    assert rest == bytes([1, 0, 0]), rest[:16].hex()
     return weapons, deaths
 
 

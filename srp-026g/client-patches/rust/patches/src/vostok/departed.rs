@@ -1,0 +1,157 @@
+//! A place leaves the match and enters it again (patch 425): the two points
+//! of a tick's events where the game takes a place out of its world and
+//! puts it in, and what of the place outlives that, beside its world state:
+//! the kit it is in, its profile's items, with what is left of each, and its
+//! kits' guns.
+//!
+//! A leave runs the rules first (the respawn rule's takes the place's
+//! player out of the world, whose removal adds what the kit still has back
+//! onto the profile's items, `unload_to_profile` 0x2FD2D0), then clears the
+//! place's bit (`world_core.place_left`). An entry sets the bit
+//! (`world_core.place_entered`) before the rules hear of it, and the tick's
+//! spawn, which takes the kit from the profile (`setup_from_profile`
+//! 0x2FCB70), comes after the events.
+//!
+//! Every field is fields_026g.tsv's.
+
+use core::marker::PhantomData;
+
+use srp_validate::Place;
+use srp_validate::world::Stored;
+use weapon_pickup::Kit;
+
+use super::context::Context;
+use super::hook::Thread;
+use super::weapon_stats::Statistics;
+use super::world::{read, WorldKey};
+use crate::raw;
+
+/// A place's kits.
+const KITS: usize = 3;
+
+/// A place at its leave or its entry: every kit it has is there, none of
+/// them in the world.
+pub struct Turn<'t> {
+    core: raw::CoreWorld,
+    place: Place,
+    entry: raw::CorePlace,
+    thread: PhantomData<&'t Thread>,
+}
+
+/// At `world_core.place_left`: the place, taken out of the world.
+pub fn left<'t>(ctx: &'t Context<'_>) -> Option<Turn<'t>> {
+    use raw::site::world_core_place_left as site;
+    // SAFETY: the context is this site's: the live core and its place.
+    unsafe { Turn::of(site::core(ctx)?, site::place(ctx)) }
+}
+
+/// At `world_core.place_entered`: the place, about to be put in.
+pub fn entered<'t>(ctx: &'t Context<'_>) -> Option<Turn<'t>> {
+    use raw::site::world_core_place_entered as site;
+    // SAFETY: the context is this site's: the live core and its place.
+    unsafe { Turn::of(site::core(ctx)?, site::place(ctx)) }
+}
+
+impl<'t> Turn<'t> {
+    /// None for a place the match has none of.
+    ///
+    /// # Safety
+    /// `core` is the live world core of the hook the caller is in.
+    unsafe fn of(core: raw::CoreWorld, place: u32) -> Option<Turn<'t>> {
+        let place = Place::new(u8::try_from(place).ok()?)?;
+        // SAFETY: the caller's: the core's places vector, the place bounded
+        // by its end before its entry is reached.
+        unsafe {
+            let (first, end) = (core.places()?, core.places_end()?);
+            (place.index() < end.index_from(first)?)
+                .then(|| Turn { core, place, entry: first.at(place.index()), thread: PhantomData })
+        }
+    }
+
+    pub fn place(&self) -> Place {
+        self.place
+    }
+
+    /// The match, as the weapon-pickup records know it.
+    pub fn world(&self) -> WorldKey {
+        WorldKey::of(self.core)
+    }
+
+    /// The match's statistics, whose section of a world the notes are in.
+    pub fn statistics(&self) -> Option<Statistics> {
+        // SAFETY: the live core's statistics handler (0 outside a match).
+        unsafe { Some(Statistics::of(self.core.statistics()?.shared())) }
+    }
+
+    /// The players of the kits the place has.
+    fn players(&self) -> impl Iterator<Item = raw::Player> {
+        let entry = self.entry;
+        // SAFETY: the live entry's three kits' players, each alive with the
+        // core or 0 (a kit the match did not send).
+        (0..KITS).filter_map(move |kit| unsafe { entry.kits().at(kit).player() })
+    }
+
+    /// The kit the place is in (the spawn's `[place + 0Ch]`, 0x316DCF).
+    pub fn kit(&self) -> Option<Kit> {
+        // SAFETY: the live entry's kit byte.
+        Kit::new(unsafe { read(self.entry.kit()) })
+    }
+
+    /// Puts the place in `kit`, one it has: what its next spawn is a change
+    /// from. The spawn takes the player of this kit unasked (0x316DD7).
+    pub fn put_in(&self, kit: Kit) -> bool {
+        // SAFETY: the live entry, its kit's player there; the place is out of
+        // the world, so no player of it is in use.
+        unsafe {
+            let has = self.entry.kits().at(usize::from(kit.get())).player().is_some();
+            if has {
+                self.entry.kit().write(kit.get());
+            }
+            has
+        }
+    }
+
+    /// The items of the place's profile, one for its three kits, and their
+    /// count.
+    fn items(&self) -> Option<(raw::ItemRecord, usize)> {
+        // SAFETY: a live player's match profile; its count of items in use.
+        unsafe {
+            let profile = self.players().next()?.profile()?;
+            Some((profile.items(), usize::from(read(profile.item_count()))))
+        }
+    }
+
+    /// What each item of the place's profile has in store: a stack's amount
+    /// or a condition.
+    pub fn stored(&self) -> Option<Stored> {
+        let (items, count) = self.items()?;
+        // SAFETY: `at` is under the profile's count.
+        Stored::of((0..count).map(|at| unsafe { read(items.at(at).condition_or_stack()) }))
+    }
+
+    /// Puts `stored` into the profile's items; false for one of another
+    /// profile, by its count, nothing put.
+    pub fn store(&self, stored: &Stored) -> bool {
+        let values = stored.items();
+        let Some((items, _)) = self.items().filter(|&(_, count)| count == values.len()) else { return false };
+        for (at, &value) in values.iter().enumerate() {
+            // SAFETY: `at` is under the profile's count.
+            unsafe { items.at(at).condition_or_stack().write(value) };
+        }
+        true
+    }
+
+    /// Every gun of the place's kits as a spawn into another kit leaves one
+    /// (patch 10): what a gun keeps through its player's lives, gone.
+    pub fn renew_guns(&self) {
+        for player in self.players() {
+            // SAFETY: a live player's inventory; the place is out of the
+            // world, so no gun of it is in use.
+            unsafe {
+                if let Some(inventory) = player.inventory() {
+                    super::pickup::renew_guns(inventory);
+                }
+            }
+        }
+    }
+}

@@ -473,6 +473,20 @@ fn update_record(thread: &Thread, world: WorldKey, place: Place, f: impl FnOnce(
     update_placed(thread, world, place, |record, _| f(record));
 }
 
+/// What stays of the record of a place whose player left the match: its
+/// drop (patch 425's note of it).
+pub fn kept_record(thread: &Thread, world: WorldKey, place: srp_validate::Place) -> Option<Record> {
+    Some(record_at(thread, world, Place::new(place.get())?).respawned())
+}
+
+/// The same back at the place, which enters the match again with it. Its
+/// last death's body is this game's own, and stays.
+pub fn set_kept_record(thread: &Thread, world: WorldKey, place: srp_validate::Place, kept: Record) {
+    if let Some(place) = Place::new(place.get()) {
+        update_record(thread, world, place, |record| *record = kept);
+    }
+}
+
 /// A destroyed player's place no longer owns a record. The native world
 /// address can be reused by the next match, so leaving even an empty
 /// pickup list here would let its old drop become that match's drop.

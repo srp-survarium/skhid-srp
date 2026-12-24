@@ -1027,6 +1027,20 @@ unsafe fn new_life(w: raw::Weapon) {
     }
 }
 
+/// The kit's two guns as a new life leaves them ([`new_life`]).
+///
+/// # Safety
+/// `inventory` is live, its guns in no use (their player out of the world).
+pub(super) unsafe fn renew_guns(inventory: raw::Inventory) {
+    for slot in [WeaponSlot::First, WeaponSlot::Second] {
+        unsafe {
+            if let Some(gun) = weapon_in(inventory, slot) {
+                new_life(gun.weapon());
+            }
+        }
+    }
+}
+
 /// A picked gun's random state as the spawn's weapon_random_hook sets a
 /// spawned kit's (after the initialize): from the picker's place, kit, the
 /// weapon slot and the switch's time, in 1..2^31-2.

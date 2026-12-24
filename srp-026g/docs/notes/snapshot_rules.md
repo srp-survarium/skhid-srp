@@ -199,6 +199,7 @@ V x victory item status                 only when a gather rule exists (modes 2,
 11-byte tail                                                                              §3.3
 the per-weapon counts                   exe patch 165; none from a game that keeps none    §3.5
 who killed whom                         exe patch 165, after the per-weapon counts         §3.6
+what the places that are out left       exe patch 425, after who killed whom               §3.7
 ```
 
 **Changed against 0.21d** (`snapshot.rs::decode_statistics`): every part. 0.21d had 24 u16 counters per player, two `{u8 count, 5 bytes}` lists, 5 + 2 + 4 + 7 bytes, then 7 curing bytes per player, per-battery records and 2 bytes of team points. 0.26g has 28 events **per kit**, bit-masked and mostly one byte wide, no faction-kill counts, no curing records, and a longer tail that includes the winner.
@@ -279,7 +280,7 @@ Mode 4 has no such records. The class is `victory_item_event_manager` (its strin
 
 1. Chain five u16 prefixes from the end of the body; the statistics blob is the one before them.
 2. Empty statistics blob: the client had no statistics object; take the rules blob only (as 0.21d).
-3. Otherwise walk N player records (§3.1), then V battery records (V = 10 in modes 2/3, 0 in mode 4), then 11 bytes, then the per-weapon counts when any byte is left (§3.5, by their own length) and who killed whom when any byte is left after them (§3.6: its own length must be the bytes left): the walk must end exactly at the blob's end. That is the same exact-fit test `snapshot.rs` uses to pick the right chain.
+3. Otherwise walk N player records (§3.1), then V battery records (V = 10 in modes 2/3, 0 in mode 4), then 11 bytes, then the per-weapon counts when any byte is left (§3.5, by their own length) who killed whom when any byte is left after them (§3.6, by its own length) and what the places that are out left behind when any byte is left after that (§3.7: its own length must be the bytes left): the walk must end exactly at the blob's end. That is the same exact-fit test `snapshot.rs` uses to pick the right chain.
 4. Cross-check: modes 2/3 `m_team_points` equal the rule's two u8; mode 4 they equal `m_team_tickets`; `m_winner_team` follows from them.
 
 ### 3.5 The per-weapon counts — exe patch 165 (`weapon_stats`), added 2026-11-20
@@ -318,7 +319,7 @@ Every death of the match by its victim and the place the game credits with it, a
 
 ```
 u8   version                            1
-u16  length                             the bytes after it: to the blob's end
+u16  length                             the bytes after it
 N x (roster place, the victim):         N = 20 from a patched game
     u8   n                              at most 20
     n x (9 bytes, rising killer):
@@ -332,9 +333,28 @@ N x (roster place, the victim):         N = 20 from a patched game
 - **The killer is the game's kill credit:** on_player_killed's killer argument, the dying hit's attacker (hit +44h), which the statistics count the kill for and the kill feed names. A death the victim is credited with itself (a suicide, its own grenade) and one with no killer (0xFF: a fall, an anomaly) are nobody's.
 - **A world has the block after the per-weapon counts, or neither.** The two are counted and written together (§3.5's states); a world with the weapons' block alone is a game's of before 2026-12-14, and a game that loads one counts and writes neither until its statistics are reset.
 - **The sums are the record's** (refused otherwise, `Deaths::agree`): a victim's deaths over its killers are its event 2 over the three kits, and a place's deaths dealt over its victims are its events 0 and 4 (a kill of an enemy and of a teammate), each modulo 256. Counted at the statistics' own call under their own tests, in every game alike.
-- **The other domains:** the version is 1 and the length the bytes left; n is at most 20, the killers rise (none twice), each a place of the match other than the victim, or 0xFF; an entry has a death, and its headshots, melee and grenade are each at most its deaths.
+- **The other domains:** the version is 1 and the length that of the entries; n is at most 20, the killers rise (none twice), each a place of the match other than the victim, or 0xFF; an entry has a death, and its headshots, melee and grenade are each at most its deaths.
 - **No native total** for how a death was dealt: the game counts a headshot, a stock's blow and a grenade for an enemy's kill alone (events 15, 13, 25), per killer and not per victim; the table has them for a teammate's kill and a suicide too. A grenade is the damage source's item category being the grenades' (`[[0x1F1DA1C]]`, `item_category_grenades`), the game's own test for event 25; a trap is not one.
 - The counts wrap as the game's own u16 do.
+
+### 3.7 What the places that are out left behind — exe patch 425 (`departed`), added 2026-12-24
+
+A note of each place whose player left the match and is not back: what is his own beside his state in the world, for his return (`client_patch.md` 3.159). The one definition of the layout and its domains is `crates/srp-validate/src/world/departed.rs` (`Departed`, `Kept`, `Stored`; the game keeps its `Table`).
+
+```
+u8   version                            1
+u16  length                             the bytes after it: to the blob's end
+for each roster place that left and is out, rising:
+    u8   place
+    u8   kit                            the kit it was in, 0..2
+    29   weapon_pickup::Record          its last drop, no pick and no pickup waiting
+    u8   n                              the items of the place's profile, at most 69
+    n x  u32                            each item's +8h: a stack's amount in store, or a condition (f32)
+```
+
+- **A game that notes writes the block always**, of length 0 with nobody out. A world without it is a game's of before the patch, and a game that loads one neither notes nor writes until its statistics are made or reset.
+- **Its values are those of the head's item list** (a u32 for each item of the profile), which a world has for a place that is in: the last of them, with what the kit had left put back.
+- **The domains** (refused otherwise): the places rise, each of the match, none with a state in the same world; a record is one a removal leaves (`Record::respawned`); the kit is one the place has and n is its profile's count of items, where the reader has the profile (the match server; the game checks both when it gives them back).
 
 ## 4. What `snapshot.rs` must change
 

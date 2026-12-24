@@ -48,6 +48,7 @@ pub use weapon::{
 mod rules;
 mod statistics;
 mod deaths;
+mod departed;
 mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
@@ -62,6 +63,7 @@ pub use statistics::{
     Winner, statistics,
 };
 pub use deaths::{Death, DeathCounts, Deaths, PlaceDeaths};
+pub use departed::{Departed, Kept, Stored};
 pub use weapons::{Decimetres, DictId, Killing, PlaceWeapons, TICK_MS, Totals, WEAPONS, WeaponCounts, Weapons};
 /// The weapons block alone: what a game writes ([`weapons::encode`]) and
 /// loads after the statistics' tail.
@@ -72,6 +74,12 @@ pub mod weapon_block {
 /// writes ([`deaths::encode`]) after the weapons block.
 pub mod death_block {
     pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode};
+}
+/// The block of the places that are out alone: what a game keeps its notes
+/// in ([`departed::Table`]) and writes ([`departed::encode`]) after the
+/// deaths block.
+pub mod departed_block {
+    pub use super::departed::{MAX_BLOCK, MAX_ITEMS, Table, VERSION, encode};
 }
 
 /// Native weapon and ammo slot ordering.
@@ -261,6 +269,7 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
     // [`validate_kept`] repeats these sections: a new one goes in both.
     bullets(frame, context)?;
     statistics(&frame.statistics(), context)?;
+    departed(frame, context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(frame, context)?;
@@ -290,6 +299,41 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     for block in frame.blocks() {
         if player_tail::desk_builds(&block).iter().flatten().any(|build| build.get() >= count) {
             return Err(Refusal::new(Part::Player(block.place), block.at.saturating_add(2), Reason::PickupRecord));
+        }
+    }
+    Ok(())
+}
+
+/// The places the statistics section has a note of (exe patch 425: what a
+/// place that left the match left behind) are out of it: the game notes it
+/// where it takes the place out of the world and forgets it where it puts
+/// the place in, so none has a state in the world. A note's kit and items
+/// are the place's profile's, where the context has it.
+pub fn departed(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    let section = frame.statistics();
+    let Some(departed) = statistics::Statistics::read(&section, context.places, battery_records(context))?.departed()
+    else {
+        return Ok(());
+    };
+    let field = |place: Place, field| {
+        Err(Refusal::new(
+            Part::Statistics,
+            section.at,
+            Reason::StatisticsField { record: "departed", index: place.index(), field },
+        ))
+    };
+    for (place, kept) in departed.places() {
+        if frame.has_block(place.get()) {
+            return field(place, "place (its state is in the world)");
+        }
+        let Some(profile) = context.profiles.and_then(|profiles| profiles.get(place.index())) else {
+            continue;
+        };
+        if !profile.usable(kept.kit().get()) {
+            return field(place, "kit (none of the place's)");
+        }
+        if profile.items != kept.stored().items().len() {
+            return field(place, "n (not its profile's items)");
         }
     }
     Ok(())
@@ -487,6 +531,7 @@ pub fn validate_kept<'a>(
     // [`validate_frame`]'s sections, repeated so that the game's path stays as it is (the exe's arena links it).
     bullets(&frame, context)?;
     statistics(&frame.statistics(), context)?;
+    departed(&frame, context)?;
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(&frame, context)?;

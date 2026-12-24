@@ -30,7 +30,7 @@ one (47 to 50; 222,556 uploads). See also `match.md`, `snapshot_rules.md`, `clie
 | state | in a world? | what it decides | what a loading game has |
 |---|---|---|---|
 | a place's two other kit players (weapons, items, damage model) | no: only the current one is written (0x321924..0x32193C) | the next spawn into that kit | the constructor's values, or its own past; patch 10 resets 12 weapon fields at a change of kit |
-| a departed place's profile (stocks, conditions) | no | its kit when it returns | the static info's full values |
+| a departed place's profile (stocks, conditions), its open drop and the kit it was in | since client patch 425: a note of them, taken at the leave and given back at the entry (`snapshot_rules.md` 3.7, `client_patch.md` 3.159); before it no | its kit when it returns | the note's; before the patch the static info's full values |
 | **the kit-choice lists** | no | **the next kit, every tick** (below) | kept through a resync; a first world adds one entry for a place that is in; for one that is out the server sends its last choice (`game/kit_choices.rs`, read at the entry by client patch 424) |
 | the input lists | no | the replay after a rollback | kept through a resync |
 | the physics world (broadphase, pairs, manifolds, the bounds cache) | no, **not even in the local history**: its save and load slots are empty (0x75AF0, 0x15A4B0) | ties at one fraction; a bullet's out-of-bounds cut | built from the map's load and each body's own load |
