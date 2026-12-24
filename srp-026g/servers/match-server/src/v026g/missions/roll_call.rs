@@ -202,7 +202,7 @@ fn looked_for_at<'a>(mission: &'a Mission, call: &RollCall, group: &Name) -> Vec
     };
     let from = map.points[&call.at].position;
     let away = |point: &Name| map.points[point].position.distance(from);
-    let stops = stops_of(&map.routes[&patrol.route]);
+    let stops = stops_of(&map.routes[&patrol.routes[0]]);
     let outside = |nth: usize| stops.get(nth).copied().filter(|stop| !own.contains(stop));
     let all_outside = (0..stops.len()).filter_map(|nth| Some((nth, outside(nth)?)));
     let Some((nth, first)) = all_outside.min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other))) else {
@@ -226,7 +226,7 @@ fn stops_of(route: &Route) -> Vec<&Name> {
 fn places_of<'a>(mission: &'a Mission, site: &'a Site) -> BTreeSet<&'a Name> {
     let posts = site.posts.iter().flat_map(|post| match &post.place {
         PostPlace::Point(point) => vec![point],
-        PostPlace::Route(route) => stops_of(&mission.map.routes[route]),
+        PostPlace::Route(routes) => stops_of(&mission.map.routes[&routes[0]]),
         PostPlace::Inside => Vec::new(),
     });
     posts.chain([&site.center]).chain(&site.radio).chain(&site.alarm).chain(&site.entries).collect()

@@ -218,7 +218,8 @@ pub enum Routine {
 /// They walk this route together.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Patrol {
-    pub route: Name,
+    /// The routes that they walk, of which one is drawn for a run; never none.
+    pub routes: Vec<Name>,
     /// None: in no order.
     pub formation: Option<Formation>,
     /// In metres.
@@ -343,10 +344,10 @@ impl Asks for Routine {
         match self {
             Routine::Site(site) => each(NameKind::Site, site),
             Routine::Patrol(Patrol {
-                route,
+                routes,
                 formation: _,
                 gap: _,
-            }) => each(NameKind::Route, route),
+            }) => all(NameKind::Route, routes, each),
         }
     }
 }

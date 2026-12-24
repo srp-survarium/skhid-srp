@@ -130,7 +130,7 @@ pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>
         (None, Some(start), _) => slice::from_ref(&start.at),
         (None, None, Some(Routine::Site(site))) => ways_in(&map.sites[site]),
         (None, None, Some(Routine::Patrol(patrol))) => {
-            slice::from_ref(first_stop(map, &patrol.route))
+            slice::from_ref(first_stop(map, &patrol.routes[0]))
         }
         (None, None, None) => &[],
     }
@@ -152,7 +152,7 @@ pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
     let map = &mission.map;
     starts_at(man).or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
         Routine::Site(site) => Some(&map.sites[site].center),
-        Routine::Patrol(patrol) => Some(first_stop(map, &patrol.route)),
+        Routine::Patrol(patrol) => Some(first_stop(map, &patrol.routes[0])),
     })
 }
 
@@ -175,7 +175,7 @@ fn held<'a>(site: &'a Site, men: &[&Numbered]) -> Vec<Option<&'a Post>> {
 fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let begins = men.iter().map(|&&(man, _)| match post_of(mission, posts, man).map(|(post, _)| &post.place) {
         Some(PostPlace::Point(point)) => Begins::At(point),
-        Some(PostPlace::Route(route)) => Begins::At(first_stop(&mission.map, route)),
+        Some(PostPlace::Route(routes)) => Begins::At(first_stop(&mission.map, &routes[0])),
         Some(PostPlace::Inside) => Begins::Out(Out::Inside),
         None => Begins::Out(Out::NoPost),
     });
@@ -184,7 +184,7 @@ fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<B
 
 /// One behind the other, past those who have a start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
-    let (stop, gap) = (first_stop(map, &patrol.route), gap(patrol));
+    let (stop, gap) = (first_stop(map, &patrol.routes[0]), gap(patrol));
     let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
         Some(man) => Begins::Behind { man, stop, gap },
         None => Begins::At(stop),
@@ -466,7 +466,7 @@ pub(super) mod tests {
         let Some(Routine::Patrol(patrol)) = villagers.life.clone() else {
             panic!("the villagers do not walk");
         };
-        let route = mission.map.routes.get_mut(&patrol.route).expect("a route");
+        let route = mission.map.routes.get_mut(&patrol.routes[0]).expect("a route");
         let Leg::Stop(mut stop) = route.way[0].clone() else {
             panic!("the route begins with a fork");
         };

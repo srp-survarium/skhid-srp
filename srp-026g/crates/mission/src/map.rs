@@ -144,6 +144,10 @@ pub struct Post {
     pub kind: PostKind,
     /// The free post with the highest is taken first.
     pub priority: i64,
+    /// Manned in every run, before those that are drawn.
+    pub always: bool,
+    /// How likely it is among those that are drawn, against the others; 1 unless said.
+    pub weight: i64,
     pub place: PostPlace,
     pub look: Vec<Name>,
     pub face: Option<Name>,
@@ -154,7 +158,8 @@ pub struct Post {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PostPlace {
     Point(Name),
-    Route(Name),
+    /// The routes that its holder walks, of which one is drawn for a run; never none.
+    Route(Vec<Name>),
     /// Its holder has no body.
     Inside,
 }
@@ -331,6 +336,8 @@ impl Asks for Post {
             name: _,
             kind: _,
             priority: _,
+            always: _,
+            weight: _,
             place,
             look,
             face,
@@ -338,7 +345,7 @@ impl Asks for Post {
         } = self;
         match place {
             PostPlace::Point(point) => each(NameKind::Point, point),
-            PostPlace::Route(route) => each(NameKind::Route, route),
+            PostPlace::Route(routes) => all(NameKind::Route, routes, each),
             PostPlace::Inside => {}
         }
         all(NameKind::Point, look, each);

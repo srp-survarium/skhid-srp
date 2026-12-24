@@ -10,7 +10,7 @@ use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
-use mission::map::{PostPlace, Site};
+use mission::map::{Post, PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
@@ -30,6 +30,8 @@ pub struct Unmet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
     Head,
+    /// Its camps and patrols.
+    Map,
     Character(Name),
     /// In some match that the mission offers a man of this group would hold it.
     Post { group: Name, post: Name },
@@ -73,7 +75,24 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
         let asks = Asks::Character(character.name.clone());
         Some(Unmet { asks, word })
     });
-    of_character.or_else(|| in_posts(mission))
+    of_character.or_else(|| in_draws(mission)).or_else(|| in_posts(mission))
+}
+
+/// Which posts are manned and which way a patrol goes is not drawn yet: a match takes the posts by their priority and
+/// one route, so a mission that says more is refused.
+fn in_draws(mission: &Mission) -> Option<Unmet> {
+    let groups = mission.cast.groups.values();
+    let several = |life: &Option<Routine>| matches!(life, Some(Routine::Patrol(patrol)) if patrol.routes.len() > 1);
+    let is_drawn = |post: &Post| {
+        let several_routes = matches!(&post.place, PostPlace::Route(routes) if routes.len() > 1);
+        post.always || post.weight != 1 || several_routes
+    };
+    let mut posts = mission.map.sites.values().flat_map(|site| &site.posts);
+    let drawn = groups.map(|group| &group.life).any(several) || posts.any(is_drawn);
+    drawn.then_some(Unmet {
+        asks: Asks::Map,
+        word: "drawn posts and routes",
+    })
 }
 
 /// Whoever holds a post inside has no body, and one that a fight calls out is not built.
@@ -247,6 +266,7 @@ impl fmt::Display for Unmet {
         let Unmet { asks, word } = self;
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
+            Asks::Map => write!(f, "its camps ask for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
