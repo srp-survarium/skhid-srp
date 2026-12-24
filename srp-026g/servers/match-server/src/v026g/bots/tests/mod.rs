@@ -187,6 +187,7 @@ mod weapon_data;
 mod work_by_team;
 mod world_facts;
 mod zone_runs;
+mod zone_ways;
 
 use tallies::*;
 use tallies::{fight_tally, owner};

@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Veličina
 st_srp_reticle_size_action	Promeni veličinu končanice
 st_srp_reticle_switch	Promeni nišan tokom nišanjenja ({SCOPE_NEXT})
 st_srp_reticle_title	Promena končanice:
-st_srp_rooms_about_bots	Nagrade za meč sa botovima. Do %1$s igrača, ulaz između mečeva.
-st_srp_rooms_about_bots_join	Nagrade za meč sa botovima. Do %1$s igrača, ulaz i tokom meča.
-st_srp_rooms_about_people	Bez nagrada. Do 20 igrača, timove sastavljaš ti.
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji

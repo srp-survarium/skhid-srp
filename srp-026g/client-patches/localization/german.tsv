@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Größe
 st_srp_reticle_size_action	Größe des Absehens ändern
 st_srp_reticle_switch	Beim Zielen Visier wechseln ({SCOPE_NEXT})
 st_srp_reticle_title	Absehen ändern:
-st_srp_rooms_about_bots	Belohnungen für Bot-Matches. Bis %1$s Spieler, Beitritt zwischen Matches.
-st_srp_rooms_about_bots_join	Belohnungen für Bot-Matches. Bis %1$s Spieler, Beitritt auch im Match.
-st_srp_rooms_about_people	Keine Belohnungen. Bis 20 Spieler, du stellst die Teams.
 st_srp_rooms_all	Alle
 st_srp_rooms_all_rooms	Alle Räume
 st_srp_rooms_any	Alle

@@ -12,20 +12,19 @@ package survarium.rooms
     import flash.external.ExternalInterface;
     import flash.geom.ColorTransform;
     import flash.geom.Matrix;
+    import flash.geom.Rectangle;
     import flash.text.TextField;
     import flash.text.TextFieldType;
     import flash.text.TextFormat;
     import flash.utils.getDefinitionByName;
     import scaleform.clik.events.ButtonEvent;
     import scaleform.gfx.FocusManager;
-    import scaleform.gfx.MouseEventEx;
     import survarium.constants.UiSound;
 
     // The rooms window's look, the game's: its colours, the maps' renders,
     // and the parts its views are drawn of (texts, the game's buttons, the
     // footer, the close button, scrolled boxes, inputs, check boxes), in the
-    // window's content. Presses Scaleform gives the content itself, not the
-    // control under them, go to that control here (`route`).
+    // window's content. What a press on a control does is kept in `presses`.
     public class RoomsLook
     {
         public static const GOLD:uint = 0xE0A64E;
@@ -52,6 +51,13 @@ package survarium.rooms
         // As tall as the game's close button (37 x 38) that sits in it.
         public static const HEAD_H:Number = 38;
         public static const FOOT_H:Number = 46;
+        // From the footer's top to its buttons' middle.
+        internal static const FOOT_MIDDLE:Number = 24;
+        internal static const BUTTON_H:Number = 32;
+        internal static const INPUT_W:int = 70;
+        internal static const INPUT_H:int = 24;
+        // What shows of the game's check box, of its picture's 21 rows: the last is its shadow.
+        private static const BOX_H:int = 20;
         // The game's bold Calibri (the font of these lists) has U+2026.
         public static const DOTS:String = "…";
         // What fitSize leaves of a field's width: Scaleform lays the embedded
@@ -103,10 +109,7 @@ package survarium.rooms
         // The window's size in the design's units.
         internal var _w:Number = 900;
         internal var _h:Number = 500;
-        // Controls placed straight in the content, each with what a press on
-        // it does: Scaleform gave such presses to the content itself (the
-        // left of the make view took none: PIN, sliders, modes).
-        internal var _routes:Array = [];
+        internal var presses:Presses;
         // A scrolled box: its rows go into the sprite it gives; done() sets
         // their height. The wheel and the bar's thumb move it.
         internal var _scrollInner:Sprite;
@@ -124,6 +127,7 @@ package survarium.rooms
         {
             super();
             _content = content;
+            presses = new Presses(content);
             _backdrop = backdrop;
             _font = font;
             _bold = bold;
@@ -150,8 +154,36 @@ package survarium.rooms
             return tf;
         }
 
+        // A text on a row, the middle of its letters on `middle`: as many points smaller as it takes
+        // to fit `w`, down to `smallest` (fitSize).
+        internal function rowText(box:Sprite, value:String, x:Number, middle:Number, w:Number, size:Number,
+            colour:uint, align:String = "left", smallest:int = int.MAX_VALUE):TextField
+        {
+            var tf:TextField = fitted(box, value, x, w, size, colour, align, smallest);
+            Letters.onMiddle(tf, middle);
+            return tf;
+        }
+
+        // Another on `main`'s row, of any size: its letters stand on the same foot.
+        internal function textBeside(main:TextField, value:String, x:Number, w:Number, size:Number,
+            colour:uint, align:String = "left", smallest:int = int.MAX_VALUE):TextField
+        {
+            var tf:TextField = fitted(main.parent as Sprite, value, x, w, size, colour, align, smallest);
+            Letters.onFoot(tf, Letters.footOf(main));
+            return tf;
+        }
+
+        private function fitted(box:Sprite, value:String, x:Number, w:Number, size:Number, colour:uint,
+            align:String, smallest:int):TextField
+        {
+            var tf:TextField = text(box, value, x, 0, w, size, colour, align);
+            if (smallest < size)
+                fitSize(tf, smallest);
+            return tf;
+        }
+
         internal function button(box:Sprite, label:String, x:Number, y:Number, w:Number, handler:Function,
-            data:Object = null, h:Number = 32, primary:Boolean = false):*
+            data:Object = null, h:Number = BUTTON_H, primary:Boolean = false):*
         {
             // The game's framed button with a label (the game menu's look); the
             // red one for the main action, where it has a label too.
@@ -190,7 +222,7 @@ package survarium.rooms
             }
             b.data = data;
             b.addEventListener(ButtonEvent.CLICK, handler, false, 0, true);
-            routeButton(b);
+            presses.addButton(b);
             return b;
         }
 
@@ -219,11 +251,11 @@ package survarium.rooms
             // game's keeps its own whatever is asked).
             for (var i:int = 0; i < buttons.length; i++)
             {
-                // 32 high as All and None: squeezed lower, the game's button
+                // As high as All and None: squeezed lower, the game's button
                 // keeps its label where its full height puts it.
-                var b:* = button(_content, buttons[i][0], x + i * (bw + gap), y, bw, buttons[i][1], buttons[i][2], 32);
+                var b:* = button(_content, buttons[i][0], x + i * (bw + gap), y, bw, buttons[i][1], buttons[i][2]);
                 b.validateNow();
-                b.y = y + 1 + Math.round((FOOT_H - 1 - b.height) / 2);
+                b.y = Math.round(y + FOOT_MIDDLE - b.height / 2);
                 made.push(b);
             }
             return made;
@@ -243,7 +275,7 @@ package survarium.rooms
                 b.y = 2;
                 _content.addChild(b);
                 b.addEventListener(ButtonEvent.CLICK, handler, false, 0, true);
-                routeButton(b);
+                presses.addButton(b);
                 return;
             }
             catch (e:Error)
@@ -274,12 +306,10 @@ package survarium.rooms
             over.visible = false;
             b.addChild(over);
             text(b, glyph, 0, glyph == "×" ? 0 : -1, size, 17, 0xE6E9EB, "center");
-            b.buttonMode = true;
-            b.mouseChildren = false;
             // Strong: a closure held weakly may be collected at once.
             b.addEventListener(MouseEvent.ROLL_OVER, function(e:Event):void { over.visible = true; });
             b.addEventListener(MouseEvent.ROLL_OUT, function(e:Event):void { over.visible = false; });
-            b.addEventListener(MouseEvent.CLICK, handler, false, 0, true);
+            presses.add(b, function(at:Sprite):void { handler(null); });
             _content.addChild(b);
         }
 
@@ -303,6 +333,7 @@ package survarium.rooms
             inner.mask = mask;
             _content.addChild(holder);
             _scrollInner = inner;
+            presses.showRowsIn(inner, new Rectangle(x, y, w, h));
             _scrollTop = y;
             _scrollViewH = h;
             _scrollBarX = x + w + 4;
@@ -320,13 +351,13 @@ package survarium.rooms
                 track.graphics.endFill();
                 _content.addChild(track);
                 _scrollThumb = new Sprite();
-                _scrollThumb.buttonMode = true;
+                _scrollThumb.name = "scroll:thumb";
                 var th:Number = Math.max(30, _scrollViewH * _scrollViewH / total);
                 _scrollThumb.graphics.beginFill(0x4C6070, 1);
                 _scrollThumb.graphics.drawRect(0, 0, 6, th);
                 _scrollThumb.graphics.endFill();
                 _scrollThumb.x = _scrollBarX;
-                _scrollThumb.addEventListener(MouseEvent.MOUSE_DOWN, onThumb, false, 0, true);
+                presses.add(_scrollThumb, onThumb);
                 _content.addChild(_scrollThumb);
             }
             else
@@ -350,11 +381,9 @@ package survarium.rooms
             }
         }
 
-        private function onThumb(e:MouseEvent):void
+        private function onThumb(thumb:Sprite):void
         {
-            if (_content.stage == null || _scrollThumb == null)
-                return;
-            _scrollGrab = _content.mouseY - _scrollThumb.y;
+            _scrollGrab = _content.mouseY - thumb.y;
             _content.stage.addEventListener(MouseEvent.MOUSE_MOVE, onThumbMove);
             _content.stage.addEventListener(MouseEvent.MOUSE_UP, onThumbUp);
         }
@@ -378,12 +407,13 @@ package survarium.rooms
             e.currentTarget.removeEventListener(MouseEvent.MOUSE_UP, onThumbUp);
         }
 
-        internal function input(box:Sprite, x:Number, y:Number, value:String):TextField
+        internal function input(box:Sprite, x:Number, middle:Number, value:String):TextField
         {
-            var tf:TextField = text(box, value, x, y, 70, 16, GOLD);
+            // As high as leaves the digits in its middle.
+            var tf:TextField = text(box, value, x, middle - INPUT_H / 2, INPUT_W, 16, GOLD);
+            tf.height = INPUT_H;
             // Its own background and border: an empty field is a solid area
             // to click.
-            tf.height = 24;
             tf.background = true;
             tf.backgroundColor = 0x070A0D;
             tf.border = true;
@@ -394,12 +424,8 @@ package survarium.rooms
             tf.selectable = true;
             tf.mouseEnabled = true;
             tf.tabEnabled = true;
-            tf.addEventListener(MouseEvent.MOUSE_DOWN, onPress, false, 0, true);
             tf.addEventListener(MouseEvent.MOUSE_UP, onRelease, false, 0, true);
-            route(tf, function(control:DisplayObject, e:MouseEvent):void
-            {
-                focusAtEnd(control as TextField);
-            });
+            presses.add(tf, focusAtEnd);
             return tf;
         }
 
@@ -430,56 +456,6 @@ package survarium.rooms
             tf.setSelection(tf.text.length, tf.text.length);
         }
 
-        // A control and what a press on it does, (control, event).
-        public function route(control:DisplayObject, press:Function):void
-        {
-            _routes.push({"control": control, "press": press});
-        }
-
-        // A game button (CLIK) placed in the content: a press the content
-        // got itself clicks it as the game's own press would, sound and all.
-        internal function routeButton(b:*):void
-        {
-            route(b, function(control:DisplayObject, e:MouseEvent):void
-            {
-                var button:* = control;
-                if (button.enabled === false)
-                    return;
-                clickSound();
-                control.dispatchEvent(new ButtonEvent(ButtonEvent.CLICK));
-            });
-        }
-
-        // A press in the content: to the last control routed under it, unless
-        // Scaleform gave it to that control (or to something inside it)
-        // itself, which then has it (no double press).
-        public function onContentDown(e:MouseEvent):void
-        {
-            // Only the left button presses (a right-click on a member is its
-            // equipment, `onContentClick`).
-            var ex:MouseEventEx = e as MouseEventEx;
-            if (ex != null && ex.buttonIdx != MouseEventEx.LEFT_BUTTON)
-                return;
-            for (var i:int = _routes.length - 1; i >= 0; i--)
-            {
-                var r:Object = _routes[i];
-                var control:DisplayObject = r.control as DisplayObject;
-                if (control.stage == null || !control.visible || !control.hitTestPoint(e.stageX, e.stageY, false))
-                    continue;
-                var at:DisplayObject = e.target as DisplayObject;
-                while (at != null && at != control && at != _content)
-                    at = at.parent;
-                if (at != control)
-                    r.press(control, e);
-                return;
-            }
-        }
-
-        private function onPress(e:MouseEvent):void
-        {
-            focusAtEnd(e.currentTarget as TextField);
-        }
-
         internal function line(box:Sprite, x:Number, y:Number, w:Number):void
         {
             var s:Shape = new Shape();
@@ -489,14 +465,14 @@ package survarium.rooms
             box.addChild(s);
         }
 
-        // The game's own check box (its bitmaps), drawn when they are missing.
-        internal function box(on:Boolean):DisplayObject
+        // The game's own check box (its bitmaps) on a row, drawn when they are missing.
+        internal function box(on:Boolean, middle:Number):DisplayObject
         {
             try
             {
                 var cls:Class = getDefinitionByName(on ? "check_checked" : "check_unchecked") as Class;
                 var b:Bitmap = new Bitmap(new cls() as BitmapData);
-                b.y = 14;
+                b.y = middle - BOX_H / 2;
                 return b;
             }
             catch (e:Error)
@@ -505,7 +481,7 @@ package survarium.rooms
             var drawn:Shape = new Shape();
             drawn.graphics.lineStyle(1, 0x6D8799);
             drawn.graphics.beginFill(on ? GOLD : 0x0F151B, 1);
-            drawn.graphics.drawRect(0, 14, 16, 16);
+            drawn.graphics.drawRect(0, middle - 8, 16, 16);
             drawn.graphics.endFill();
             return drawn;
         }
@@ -571,13 +547,11 @@ package survarium.rooms
 
         // A one-line field's text whole in its width, with FIT_SPARE of it to
         // spare: its font a point smaller at a time, down to `smallest`, and
-        // only then cut to it (fitName). The points it took off, for the caller
-        // to keep the line where it was.
-        internal static function fitSize(field:TextField, smallest:int):int
+        // only then cut to it (fitName).
+        internal static function fitSize(field:TextField, smallest:int):void
         {
             var format:TextFormat = field.getTextFormat();
-            var was:int = int(format.size);
-            var size:int = was;
+            var size:int = int(format.size);
             while (field.textWidth * (1 + FIT_SPARE) > field.width - 4 && size > smallest)
             {
                 size--;
@@ -587,12 +561,10 @@ package survarium.rooms
             }
             if (field.textWidth > field.width - 4)
                 fitName(field, field.text, "");
-            return was - size;
         }
 
-        // Fields of one font side by side: all as small as the one that needs it most, each a
-        // little lower for it.
-        internal static function fitAlike(fields:Array, smallest:int):void
+        // Fields of one font side by side, on one middle: all as small as the one that needs it most.
+        internal static function fitAlike(fields:Array, smallest:int, middle:Number):void
         {
             var size:int = int.MAX_VALUE;
             var field:TextField;
@@ -607,13 +579,13 @@ package survarium.rooms
                 format.size = size;
                 field.defaultTextFormat = format;
                 field.setTextFormat(format);
-                field.y = int((field.parent.height - field.textHeight) / 2) - 2;
+                Letters.onMiddle(field, middle);
             }
         }
 
         // `value` on one line of the field, or on several of a smaller font, the field as high as they
-        // are.
-        internal static function fitLines(field:TextField, value:String, smaller:int):void
+        // are and their letters' middle on `middle`.
+        internal static function fitLines(field:TextField, value:String, smaller:int, middle:Number):void
         {
             field.text = value;
             field.wordWrap = field.multiline = field.textWidth * (1 + FIT_SPARE) > field.width - 4;
@@ -624,6 +596,8 @@ package survarium.rooms
                 field.setTextFormat(format);
             }
             field.height = field.textHeight + 6;
+            var lineH:Number = field.textHeight / field.numLines;
+            Letters.onMiddle(field, middle - lineH * (field.numLines - 1) / 2);
         }
 
         // A name cut to its field by its width in the field's own font and
@@ -680,9 +654,24 @@ package survarium.rooms
             return humans + (bots > 0 ? " (+" + bots + ")" : "") + " / " + places(room);
         }
 
-        internal function botSlot(box:Sprite, x:Number, y:Number, w:Number, size:int, playing:Boolean):void
+        internal function botSlot(box:Sprite, x:Number, middle:Number, w:Number, size:int, playing:Boolean):void
         {
-            text(box, "BOT", x, y, w, size, playing ? GOLD : LIGHT);
+            rowText(box, "BOT", x, middle, w, size, playing ? GOLD : LIGHT);
+        }
+
+        // The red mark of a kit that cannot play, a "!" in a circle about (x, middle).
+        internal function unfitMark(box:Sprite, x:Number, middle:Number, radius:Number, size:int):void
+        {
+            var mark:Sprite = new Sprite();
+            mark.name = "unfit:";
+            mark.mouseEnabled = false;
+            mark.x = x;
+            mark.y = middle;
+            mark.graphics.beginFill(RED, 1);
+            mark.graphics.drawCircle(0, 0, radius);
+            mark.graphics.endFill();
+            rowText(mark, "!", -radius, 0, 2 * radius, size, 0xFFFFFF, "center");
+            box.addChild(mark);
         }
 
         // A member's name: grey while its game is gone (`away`), red when its
@@ -738,7 +727,7 @@ package survarium.rooms
             icon.width = side;
             icon.height = side;
             icon.x = int(name.x + Math.min(name.textWidth + 4, name.width) + 4);
-            icon.y = int(name.y + (name.height - side) / 2);
+            icon.y = Math.round(Letters.middleOf(name) - side / 2);
             var tint:ColorTransform = new ColorTransform();
             tint.color = ours ? OUR_SQUAD : OTHER_SQUAD;
             icon.transform.colorTransform = tint;

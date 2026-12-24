@@ -320,9 +320,19 @@ impl WalkGrid {
     }
 }
 
+/// What a jump or a drop to a landing that failed once in the match costs a live route more, m ([`LinkBias`]).
+const FAILED_ONCE_M: f32 = 20.0;
+
+/// What a walk no body makes ([`WalkGrid::walk_marked`]) costs a live route more, m ([`LinkBias`]). A landing that failed once may hold
+/// the next time; at this step the client's own body was tried and did not get up. So it is dearer than a failed jump of the dearest
+/// kind: [`FAILED_ONCE_M`], the 12 m of a sprint jump and that jump's own few metres. The step stays open to a body whose way round is
+/// longer still.
+const NO_BODY_WALKS_M: f32 = 40.0;
+
 /// Runtime-only additive link-cost penalties (equivalent walk metres) for [`SlicedSearch::step_hot`]:
 /// keeps live bot routing on clean flat walk detours instead of jumps, crouched corridors, steep step-ups,
-/// or once-failed landings when an easy detour exists. Outside the grid key (`mapdata-srchash`; no `Default` impl).
+/// walks no body makes or once-failed landings when an easy detour exists. Outside the grid key (`mapdata-srchash`; no
+/// `Default` impl).
 #[derive(Clone, Copy, Debug)]
 pub struct LinkBias<'a> {
     /// Landings of once-failed (`LinkState::Failing`) match dead-links: `(x, y, z)`.
@@ -335,7 +345,7 @@ impl<'a> LinkBias<'a> {
         Self { failing: &[] }
     }
 
-    /// Live routing bias with once-failed landings (`(x, y, z)`) soft-penalised by +20 m.
+    /// Live routing bias with once-failed landings (`(x, y, z)`) soft-penalised by [`FAILED_ONCE_M`].
     pub const fn link_bias_with_failing(failing: &'a [(f32, f32, f32)]) -> Self {
         Self { failing }
     }
@@ -358,6 +368,11 @@ impl<'a> LinkBias<'a> {
                 if hot.hot_riser(grid, u, v).is_some() {
                     extra += 1.5;
                     non_flat = true;
+                }
+                // Its own price is a few metres on a short step: less than the jump's extra a crack beside it pays, which the
+                // body walks over.
+                if hot.hot_walk_marked(grid, u, v) {
+                    extra += NO_BODY_WALKS_M;
                 }
             }
             LinkKind::Jump => {
@@ -395,7 +410,7 @@ impl<'a> LinkBias<'a> {
                 let dz = q.z - fz;
                 dx * dx + dz * dz <= r2 && (q.y - fy).abs() <= 0.5
             }) {
-                extra += 20.0;
+                extra += FAILED_ONCE_M;
             }
         }
         extra
@@ -990,5 +1005,34 @@ mod tests {
             "LinkBias must take <= 8 m bridge detour instead of sprint GapJump: {:?}",
             sg_path.kinds
         );
+    }
+
+    /// A step no body walks ([`WalkGrid::walk_marked`]) is no short cut past a crack the body walks over: a live route crosses the crack
+    /// beside it, even where a body has failed at every landing along it. With no crack to cross, the step is still the way.
+    #[test]
+    fn a_live_route_crosses_a_crack_before_it_takes_a_step_no_body_walks() {
+        // Two level floors a 0.6 m crack apart, `depth` m along it; over its first metre lies a slab 0.3 m up.
+        let marked_steps_on_the_way = |depth: f32, failing: &[(f32, f32, f32)]| {
+            let mut tris = quad(0.0, 0.0, 5.0, depth, 0.0).to_vec();
+            tris.extend(quad(5.6, 0.0, 10.6, depth, 0.0));
+            tris.extend(quad(4.5, 0.0, 6.1, 1.0, 0.3));
+            let mut grid = WalkGrid::build(&tris, [0.0, 0.0, 10.6, depth], 0.25, Body::client());
+            let on_slab = |n: NodeId| grid.position(n).y > 0.2;
+            let mut steps_up: Vec<(NodeId, NodeId)> = (0..grid.len() as NodeId)
+                .flat_map(|u| grid.links(u).map(move |(v, kind)| (u, v, kind)))
+                .filter(|&(u, v, kind)| kind == LinkKind::Walk && !on_slab(u) && on_slab(v))
+                .map(|(u, v, _)| (u, v))
+                .collect();
+            steps_up.sort_unstable();
+            grid.walk_marked = steps_up;
+            let at = |x: f32| grid.locate(Vec3::new(x, 0.0, 0.5), 0.5).unwrap();
+            let bias = LinkBias::link_bias_with_failing(failing);
+            let way = run_hot_search(&grid, at(3.5), at(7.5), Some(&bias)).expect("a way across");
+            way.nodes.windows(2).filter(|w| grid.walk_marked(w[0], w[1])).count()
+        };
+        assert_eq!(marked_steps_on_the_way(8.0, &[]), 0, "the crack is open beside the slab");
+        let all_along: Vec<(f32, f32, f32)> = (0..=8).map(|z| (5.9, 0.0, z as f32)).collect();
+        assert_eq!(marked_steps_on_the_way(8.0, &all_along), 0, "every landing beyond the crack failed once");
+        assert_eq!(marked_steps_on_the_way(1.0, &[]), 1, "the slab covers the whole crack");
     }
 }

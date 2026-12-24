@@ -62,6 +62,12 @@ package survarium.rooms
             return row != null ? LocalizationData.getName(row.name) : "";
         }
 
+        // Two teams of `size` each ("8 vs 8").
+        public static function teamSize(size:int):String
+        {
+            return LocalizationData.format("st_srp_pvb_team_size", size, size);
+        }
+
         // Who plays against whom in a lobby mode (Modes.tsv's `sides`, the server's maps::Sides):
         // two teams, or each player on its own. A number srp has not is a team mode, as every mode
         // was before.

@@ -129,17 +129,16 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   older movies, without changing the player's current room or queue.
   - **The window** (New room; since 2026-12-23, `RoomsCreate.as`), from top to bottom on the left:
     - **Bots**: No bots, or a team size the bots fill (the server's sizes, the pool's header).
-      One gold line says what the choice means: its rewards, how many players, and whether they
-      can join while a match is played (the sizes the header names; none from an older server).
-    - **PIN**, its hint saying whether it is needed.
+    - **PIN**, its hint beside it saying whether it is needed.
     - **Modes**: a box each, "Only" (its tip "Play only this mode", at the button's right) for one
       alone, All and None.
       One the bots do not play is greyed in its place with bots, and ticked again without them.
       Free for all with bots says how many play it in all and has its **version** under it: any
       (each card draws one) or one for every free-for-all of the room, the create's last field. Its
       list closes on a choice or on any other press, which still does what it is on.
-    - On the right **the maps**, a row each: its box takes all its pictures, a picture is the
-      map in a weather, a weather's head takes its column. The hour before the rain has the
+    - On the right **the maps**, a row each: its box takes all its pictures, "Only" leaves this map
+      alone in all its weathers, a picture is the map in a weather, a weather's head takes its
+      column. The hour before the rain has the
       rain's place (no map has both). A map none of the chosen modes is played on is greyed and
       out of the count, `MAPS: 3 / 46`. Over four, the line "The vote draws 4 cards from these."
     - **Create**, and with bots **Play now**: the room is made and its match started at once
@@ -157,6 +156,25 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       always with bots: as the last room when that had bots, else as without one. It is greyed,
       the reason in its tip, for whom no room can be made (a squad's soldier, a maintenance near)
       and while the server plays no match with bots (none of its maps is theirs).
+    - **Presses.** The game gives some presses to the window's content instead of the control under the
+      pointer. Seen in the game: the create window's maps took no press while they had only listeners
+      of their own and the footer was drawn after them (its scroll bar, made the same way, was not
+      tried); in revision 114, drawn after the footer, the same kind of rows did. So the drawing order
+      is the LIKELY cause, not a proven one (the footer does not lie over the rows the box shows), and
+      the window relies on neither: the footer is drawn before the maps, and every control is made
+      pressable in one place, `Presses`, which hears the content. A control acts as the button goes
+      down, whoever got the press, and the click that ends the press is kept from what the press drew
+      anew under the pointer. A row scrolled out of its box takes none. Ruffle gives every press to the
+      control, so `RoomsHarness.checkPresses` sends the events itself, to the content and to the
+      control, and refuses a control with a mouse listener of its own; which of the two the game does
+      only the game shows.
+    - **Rows** (all three views): what stands side by side stands on one row by what is seen of it. A
+      field's text sits low in it, the lower the bigger the font, so a text is placed by its capital
+      letters (`Letters`; `RoomsLook.rowText`, `textBeside`): their middle on the row's, or their foot
+      on the foot of the bigger text beside it. A box beside a text has an even height, so that both
+      have a whole middle. New room's left side is three heads (Bots, PIN, Modes), each over its rows,
+      all from one x. `scripts/rooms-start/RowMeasure.as` measures the letters as drawn, in every view
+      and language of the window's check: more than half a unit off the row fails it.
     - **Server and window meet in a check:** `scripts/rooms-start/server_rows.tsv` holds the rows
       the server writes for the window (the pool, the last room, a room and why no match started,
       the list) and a create it reads. A test of `survarium` holds the file to the writers, and
@@ -421,7 +439,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - The match server is told a minimum of 1 (`MatchSetup::room_minimum`): no side needs a
     player; called off only with nobody in it (`match.md` §34).
   - It pays nothing, as every PIN room's match ("A PIN: no rewards", above).
-  - Its info line and banner say no "N v N" (the banner: members / 20); the list never did.
+  - Its info line and banner say no size a side (the banner: members / 20); the list never did.
   - **No max level** (the owner's of 2026-10-26: "private room shouldn't have max level
     too"): whoever has the PIN joins with any equipment (its maker too), by Join, its queue or
     a friend's menu; no join offers a loadout for its gear (only one whose kit can't play,

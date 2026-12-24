@@ -159,7 +159,9 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   which srp takes from its own profile): Play (the rooms' and the game's own) enters and makes no public
   room and says in the chat "Offline: only bot and private rooms are playable." (in the player's
   language), and the lobby keeps no permanent room (FFA-only, the level rooms), so there is no public
-  room to join or queue for.
+  room to join or queue for. A room with bots is the one way to a bots' match (since 115's room window): it holds
+  the maps whose bot files the match server names at its start, once `prepare` has written the map files
+  (`pvb::Config::with_built`).
 - The lobby must say it is offline.
 
 #### The bots' data (the real server's web page)

@@ -82,7 +82,7 @@ pub(super) use counts::{blind, drop_shuts, escape_floors, fall_locks, fix_gaps, 
 #[cfg(test)]
 pub(super) use landings::Lasts;
 pub(super) use landings::{
-    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drops_off, spent_covers, take_off_unreached,
+    Shut, ShutKind, JUMP_SHUT_MS, LANDING_SHUT_M, LANDING_SHUT_UP_M, drop_links_off, drops_off, spent_covers, take_off_unreached,
 };
 pub(super) use nowhere::{BodySeen, ByWorlds, GivesUp, Nowhere, Proof, ROUND_M, Shown, way_opens};
 pub(super) use walks::{WALK_REACHED_M, WALK_SHUT_MS};
@@ -302,6 +302,9 @@ pub(super) struct Stuck {
     held_spots: Vec<(Vec3, u32, u32)>,
     /// [held fail-fast] The walk steps it was held at, shut to its searches one way ([`WalkShut`], [`Self::held_walk`], [`Self::shut_walk_on_give_up`]).
     walk_shuts: Vec<WalkShut>,
+    /// The drops that caught it on the way down and those beside them, floor to floor, and till when its searches keep off each
+    /// ([`Self::caught_on_drop`]).
+    shut_drops: Vec<((mapdata::NodeId, mapdata::NodeId), u32)>,
     /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]), each with [held link] the time it
     /// was first shared shut.
     dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId, u32)>,

@@ -14,6 +14,8 @@ mod on_route;
 mod progress_watch;
 mod reckoning_off;
 mod stuck_watch;
+#[cfg(test)]
+mod tests;
 mod unstick_press;
 mod unstick_ways;
 mod walk_passed;

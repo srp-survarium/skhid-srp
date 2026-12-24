@@ -353,7 +353,7 @@ type SharedEntryKey = (mapdata::NodeId, mapdata::NodeId, i32, HurtTest);
 
 /// [entry slices] Floors an entry search may pop a poll, all the poll's searches together (`zone_search::PopBudget`): a count,
 /// not a clock, so runs repeat. A pop is about 0.35 us on this PC (batt-m1-s7's entry searches: 111,000 pops in 37-44 ms), so
-/// the budget is about 4-5 ms a poll, with a search's sources (about 2 ms) laid at its first ask.
+/// the budget is about 4-5 ms a poll, and a search's sources (about 2 ms) are laid at its first run.
 pub(crate) const ENTRY_POPS_A_POLL: u64 = 12_000;
 
 /// [entry slices] What an entry search's ask gets ([`Memo::entry_ask`]): a way (or none), or not yet.
@@ -575,9 +575,7 @@ impl Memo {
             Some(at) => at,
             None => {
                 self.entry_searches.fetch_add(1, Ordering::Relaxed);
-                let search = self.with_entry_steps(tactics, from, goal, side, |steps| {
-                    crate::v026g::bots::zone_search::EntrySearch::begin(tactics, steps)
-                });
+                let search = crate::v026g::bots::zone_search::EntrySearch::asked(tactics, goal, Some(side));
                 let asked = slices.poll;
                 slices.pending.push(PendingEntry { version, shared, key, armour: armour.cloned(), search, asked, runs: 0 });
                 slices.pending.len() - 1
@@ -608,6 +606,10 @@ impl Memo {
         let poll = slices.poll;
         let step = {
             let pending = &mut slices.pending[at];
+            // Its steps stay unasked for: asked, they would take the place of those of a search that has pops to run.
+            if pending.search.waits_for(budget) {
+                return None;
+            }
             pending.runs += 1;
             let PendingEntry { key, armour, search, .. } = pending;
             let (from, goal, side, hurt) = (key.0, key.1, key.2, key.4);
@@ -1976,9 +1978,8 @@ impl MapLoad {
                 if memo.entries.peek(zones_stamp(&tactics.hazards), &entry.0).is_some() {
                     continue;
                 }
-                let (from, goal, side, _, _) = entry.0;
-                let search = memo.with_entry_steps(tactics, from, goal, side, |steps| EntrySearch::begin(tactics, steps));
-                *running = Some((entry, search));
+                let (_, goal, side, _, _) = entry.0;
+                *running = Some((entry, EntrySearch::asked(tactics, goal, Some(side))));
             }
             let Some(((key, armour), search)) = running.as_mut() else {
                 continue;

@@ -4841,9 +4841,6 @@ st_srp_reticle_size	Koko
 st_srp_reticle_size_action	Vaihda tähtäinkuvion kokoa
 st_srp_reticle_switch	Vaihda tähtäintä tähdätessä ({SCOPE_NEXT})
 st_srp_reticle_title	Tähtäinkuvion vaihto:
-st_srp_rooms_about_bots	Bottiottelun palkinnot. Enintään %1$s pelaajaa, liity otteluiden välissä.
-st_srp_rooms_about_bots_join	Bottiottelun palkinnot. Enintään %1$s pelaajaa, liity myös kesken ottelun.
-st_srp_rooms_about_people	Ei palkintoja. Enintään 20 pelaajaa, sinä jaat joukkueet.
 st_srp_rooms_all	Kaikki
 st_srp_rooms_all_rooms	Kaikki huoneet
 st_srp_rooms_any	Ei rajaa
