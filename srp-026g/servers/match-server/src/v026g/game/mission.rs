@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::{Drawn, Name};
+use ::mission::{Arrival, Drawn, Name};
 use mapdata::{Vec3, World, motion};
 use mission_rule::{Command, Life, Place, State, Value};
 use session::v026g::pvb;
@@ -14,7 +14,7 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use super::{Game, RELAY_TAKEN_MS, Settings, TICK_MS};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
-use crate::v026g::missions::{Bodies, Entry, Field, bots, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, bots, comes_to, life_at};
 use crate::v026g::range_targets::{Body, Shown};
 use crate::v026g::registry::Formed;
 
@@ -27,6 +27,8 @@ pub(super) struct People {
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
     came: Vec<Came>,
+    /// Whether the story cannot do without him: the cast says so, or the story has brought him.
+    needed: Vec<bool>,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<News>,
@@ -41,13 +43,13 @@ enum Came {
     Told(u32),
     /// He came in at this time.
     In(u32),
-    /// What his games were sent for his entry got lost. He comes again by an entry that no player sees, and looks for
-    /// one until this time.
-    Lost { until: u32 },
+    /// The story has asked for him, or what his games were sent for his entry got lost. He comes by an entry that no
+    /// player sees, and looks for one until this time.
+    Looks { until: u32 },
 }
 
-/// In milliseconds. A man who got lost on the way to his games and finds no entry unseen for so long does not come; one
-/// whom the story needs takes any point of the map that no player sees, however long that lasts.
+/// In milliseconds. A man who looks for an entry unseen for so long and finds none does not come; one whom the story
+/// needs takes any point of the map that no player sees, however long that lasts.
 const LOOKS_FOR_AN_ENTRY: u32 = 60_000;
 
 /// Whether no game can change any more what it played at the time `at`, in a world of the time `now`.
@@ -64,6 +66,11 @@ impl Commanded {
     fn add(&mut self, at: u32, command: Command) {
         self.0.retain(|&(_, earlier)| !command.replaces(earlier));
         self.0.push((at, command));
+    }
+
+    /// What was commanded for this place does not matter any more.
+    fn forget(&mut self, place: usize) {
+        self.0.retain(|(_, command)| command.place() != Some(named(place)));
     }
 
     /// What has to be commanded again, by the rule of a world of this time that the match trusts.
@@ -125,8 +132,12 @@ impl People {
         if sight.maps.is_none() {
             sight.has_none("the server has no map data");
         }
+        let men = mission.cast.men().into_iter();
+        let needed = men.map(|man| man.character.is_some_and(|character| character.needed.is_some()));
+        let needed: Vec<bool> = needed.collect();
         Some(People {
-            came: vec![Came::No; mission.cast.men().len()],
+            came: vec![Came::No; needed.len()],
+            needed,
             commanded: Commanded::default(),
             mission,
             bodies,
@@ -147,6 +158,20 @@ impl People {
         });
     }
 
+    /// The story wants these men in the match from this time on, at this place or where each of them belongs. Nothing
+    /// changes for one who has a body already, waits for one or is dead.
+    pub(super) fn bring(&mut self, men: &[usize], at: Option<&Arrival>, time: u32) {
+        let all = self.mission.cast.men();
+        for &man in men {
+            let points = comes_to(&self.mission, &all[man], at);
+            if self.bodies.bring(man, points.to_vec()) {
+                log::info!("The story brings the mission's man {man} at {time} ms: he waits for an entry");
+                self.needed[man] = true;
+                self.came[man] = Came::Looks { until: time + LOOKS_FOR_AN_ENTRY };
+            }
+        }
+    }
+
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
     pub(super) fn need_world(&self) -> bool {
         let is_asked_in = self.came.iter().any(|came| matches!(came, Came::Told(_)));
@@ -160,31 +185,31 @@ impl People {
         let mut again = Vec::new();
         let mut entries = std::mem::take(&mut self.at_once);
         if let Some(news) = self.news.take() {
+            self.see_who_came(&news);
+            self.see_the_dead(&news);
             if let Some(rule) = &news.rule {
                 again = self.commanded.missing(news.time, rule);
             }
-            self.see_who_came(&news);
-            self.see_the_dead(&news);
             entries.extend(self.come_unseen(&news, present, enters));
         }
         (again, entries)
     }
 
-    /// Whoever was asked in and is not there at a time that no game can change any more, comes again.
+    /// Whoever was asked in and is not there at a time that no game can change any more, comes again. He is given a new
+    /// life then, and his old one would only hold it up.
     fn see_who_came(&mut self, news: &News) {
-        let men = self.mission.cast.men();
-        let is_needed = |man: usize| men[man].character.is_some_and(|character| character.needed.is_some());
         for (man, came) in self.came.iter_mut().enumerate() {
             match *came {
                 Came::Told(at) if news.has(self.places[man]) => *came = Came::In(at),
                 Came::Told(at) if is_settled(at, news.time) => {
                     log::warn!("The mission's man {man} was to enter at {at} ms and did not: he comes again");
-                    *came = Came::Lost { until: news.time + LOOKS_FOR_AN_ENTRY };
+                    *came = Came::Looks { until: news.time + LOOKS_FOR_AN_ENTRY };
                     self.bodies.lost(man);
+                    self.commanded.forget(self.places[man]);
                 }
-                Came::Lost { until } if news.time > until => {
+                Came::Looks { until } if news.time > until => {
                     *came = Came::No;
-                    if is_needed(man) {
+                    if self.needed[man] {
                         log::error!("The mission's man {man} finds no entry unseen: he comes at any point that is");
                         self.bodies.open_every_way(man);
                     } else {
@@ -192,7 +217,7 @@ impl People {
                         self.bodies.gone(man);
                     }
                 }
-                Came::No | Came::Told(_) | Came::In(_) | Came::Lost { .. } => {}
+                Came::No | Came::Told(_) | Came::In(_) | Came::Looks { .. } => {}
             }
         }
     }
@@ -224,7 +249,7 @@ impl People {
         let players = players.into_iter().filter_map(|player| news.body(player));
         self.bodies.round(&Field {
             map: &self.mission.map,
-            players: players.flat_map(|player| can_be_at(&map, &player, by_then)).map(position).collect(),
+            players: players.flat_map(|player| can_be_at(&map, feet(&player), by_then)).map(position).collect(),
             sees: &|player, man| sees(&map, player, man),
             men: self.places.iter().map(|&place| Some(position(feet(&news.body(place)?)))).collect(),
         })
@@ -245,24 +270,20 @@ fn position(at: Vec3) -> Position {
 const STEP: f32 = 1.0;
 /// What a player sees on his way is asked at its end and at every so many steps before.
 const STEPS_APART: usize = 3;
-/// In radians: so far aside from his way of now a player may go on.
-const ASIDE: [f32; 3] = [-0.4, 0.0, 0.4];
+/// So many ways lie evenly round a player.
+const WAYS: u8 = 8;
+/// In metres a second: no player is faster, with all at once that makes him faster: a skill, a booster, a light weapon, an
+/// artefact, a drug and what he wears.
+const FASTEST: f32 = 1.5 * motion::SPRINT_MS;
 
-/// Where a player can be within so many seconds: where he stands, and along the way that his keys take him, straight on
-/// and a little to both sides, as far as a wall or an edge.
-fn can_be_at(map: &World, player: &Body, seconds: f32) -> Vec<Vec3> {
-    let from = feet(player);
+/// Where a player can be within so many seconds: where he stands, and along every way round him, as far as a wall or an
+/// edge. What he does now says nothing of it: he can start, stop and turn at any time.
+fn can_be_at(map: &World, from: Vec3, seconds: f32) -> Vec<Vec3> {
+    let steps = (FASTEST * seconds / STEP).ceil() as usize;
     let mut places = vec![from];
-    let local = motion::target_local(player.keys, 1.0);
-    let by_keys = local[0].hypot(local[1]);
-    if by_keys == 0.0 {
-        return places;
-    }
-    let speed = player.speed.unwrap_or(0.0).max(by_keys);
-    let steps = (speed * seconds / STEP).ceil() as usize;
-    for aside in ASIDE {
-        let [x, z] = motion::to_world(local, player.yaw + aside).map(|metres| metres / by_keys * STEP);
-        let step = |at: &Vec3| goes_on(map, *at, Vec3::new(x, 0.0, z));
+    for way in 0..WAYS {
+        let (z, x) = (std::f32::consts::TAU * f32::from(way) / f32::from(WAYS)).sin_cos();
+        let step = |at: &Vec3| goes_on(map, *at, Vec3::new(x, 0.0, z) * STEP);
         let way: Vec<Vec3> = std::iter::successors(step(&from), step).take(steps).collect();
         places.extend(way.iter().rev().step_by(STEPS_APART));
     }
@@ -387,14 +408,20 @@ impl Game {
         self.people = Some(people);
     }
 
-    /// Commands the games, by the values of the place that it is about. Gives the time after its last value: a body
-    /// whose life it is may enter then.
+    /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
     fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
-        let lane = command.place().map_or(0, |place| usize::from(place.get()));
+        let lane = lane_of(command, &people.places);
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, now);
         people.commanded.add(after, command);
         after
     }
+}
+
+/// The place on whose lane the games are told of a command: the one that it is about, or else a body's. A player's game
+/// that comes back is not told what lies on its own player's lane.
+fn lane_of(command: Command, bodies: &[usize]) -> usize {
+    let own = command.place().map(|place| usize::from(place.get()));
+    own.or(bodies.first().copied()).unwrap_or(0)
 }
 
 /// The match's place at `index`, as a command names it.
@@ -421,6 +448,12 @@ mod tests {
             rule.step(named(0), value);
         }
         rule
+    }
+
+    #[test]
+    fn a_command_goes_on_the_lane_of_its_place_and_the_verdict_on_a_bodys() {
+        assert_eq!(lane_of(spawn(5, 7), &[2, 3, 4, 5]), 5);
+        assert_eq!(lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), 2);
     }
 
     #[test]

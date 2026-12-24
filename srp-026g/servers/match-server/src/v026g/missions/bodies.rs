@@ -3,6 +3,8 @@
 //! Each man has a body of his own from his entry to his death, and nobody else ever gets it. The men are told by their
 //! places in the mission's list ([`mission::cast::Cast::men`]).
 
+use std::slice;
+
 use mission::{Drawn, Name};
 
 use super::cast::{Begins, Out, begins};
@@ -15,27 +17,32 @@ pub struct Entry {
     pub at: Name,
 }
 
+/// How it stands with one of a mission's people.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// The story has not asked for him yet: he is neither alive nor dead.
+    Awaited,
+    /// He is one of the living and has no body: he is inside, no place is left for him, or he waits to come in.
+    Away,
+    /// He was let into the match.
+    There,
+    /// He is dead, or he cannot come in at all.
+    Gone,
+}
+
 /// The bodies of a mission that is being played, by the men they are for.
 pub struct Bodies(Vec<Body>);
 
 enum Body {
-    /// He has not been asked for since the mission began without him.
+    /// The mission began without him, and the story has not asked for him.
     Out(Out),
     /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
-    Behind {
-        man: usize,
-        stop: Name,
-        gap: f64,
-    },
+    Behind { man: usize, stop: Name, gap: f64 },
     /// He came in at this point.
-    In {
-        at: Name,
-    },
-    /// He was let in at this point and did not get into the match: he comes again, there or by one of these ways.
-    Again {
-        at: Name,
-        ways: Ways,
-    },
+    In { at: Name },
+    /// He comes at one of these points, or else by one of these ways: the story has asked for him, or he was let in there
+    /// and did not get into the match.
+    Wanted { at: Vec<Name>, ways: Ways },
     /// He died, or he cannot come in at all.
     Gone,
 }
@@ -71,8 +78,31 @@ impl Bodies {
         let bodies = self.0.iter().enumerate();
         bodies.filter_map(|(man, body)| match body {
             Body::Out(why) => Some((man, *why)),
-            Body::Behind { .. } | Body::In { .. } | Body::Again { .. } | Body::Gone => None,
+            Body::Behind { .. } | Body::In { .. } | Body::Wanted { .. } | Body::Gone => None,
         })
+    }
+
+    /// Whoever belongs to the mission from its start is alive before he has a body.
+    pub fn presence(&self, man: usize) -> Presence {
+        match self.0[man] {
+            Body::Out(Out::Awaited) => Presence::Awaited,
+            Body::Out(Out::Inside | Out::NoPost | Out::NoPlace)
+            | Body::Behind { .. }
+            | Body::Wanted { .. } => Presence::Away,
+            Body::In { .. } => Presence::There,
+            Body::Gone => Presence::Gone,
+        }
+    }
+
+    /// The story wants him at one of these points. Gives whether he comes for it: whoever has a body or waits for one
+    /// goes on as he does, and nobody gets a second one.
+    pub fn bring(&mut self, man: usize, at: Vec<Name>) -> bool {
+        let is_out = matches!(self.0[man], Body::Out(_));
+        if is_out {
+            let ways = Ways::Entries;
+            self.0[man] = Body::Wanted { at, ways };
+        }
+        is_out
     }
 
     /// He is dead, or the match has no life for him: nobody waits for him any longer.
@@ -83,15 +113,15 @@ impl Bodies {
     /// He was let in, and the match does not have him.
     pub fn lost(&mut self, man: usize) {
         if let Body::In { at } = &self.0[man] {
-            let at = at.clone();
+            let at = vec![at.clone()];
             let ways = Ways::Entries;
-            self.0[man] = Body::Again { at, ways };
+            self.0[man] = Body::Wanted { at, ways };
         }
     }
 
-    /// He may come again at any point of the map: he has found no entry for too long.
+    /// He may come at any point of the map: he has found no entry for too long.
     pub fn open_every_way(&mut self, man: usize) {
-        if let Body::Again { ways, .. } = &mut self.0[man] {
+        if let Body::Wanted { ways, .. } = &mut self.0[man] {
             *ways = Ways::AnyPoint;
         }
     }
@@ -111,15 +141,15 @@ impl Bodies {
     /// Whether somebody waits to come in.
     pub fn is_anybody_waiting(&self) -> bool {
         let mut bodies = self.0.iter();
-        bodies.any(|body| matches!(body, Body::Behind { .. } | Body::Again { .. }))
+        bodies.any(|body| matches!(body, Body::Behind { .. } | Body::Wanted { .. }))
     }
 
     fn comes_in(&self, man: usize, field: &Field) -> Option<Name> {
         let (wanted_at, ways) = match &self.0[man] {
             Body::Behind { man, stop, gap } if self.has_gone_on(*man, *gap, field) => {
-                (stop, Ways::Entries)
+                (slice::from_ref(stop), Ways::Entries)
             }
-            Body::Again { at, ways } => (at, *ways),
+            Body::Wanted { at, ways } => (at.as_slice(), *ways),
             Body::Out(_) | Body::Behind { .. } | Body::In { .. } | Body::Gone => return None,
         };
         let entry = field.entry_for(wanted_at, ways, &|point| self.is_taken(point, field));
@@ -128,7 +158,7 @@ impl Bodies {
 
     fn has_gone_on(&self, man: usize, gap: f64, field: &Field) -> bool {
         match &self.0[man] {
-            Body::Out(_) | Body::Behind { .. } | Body::Again { .. } => false,
+            Body::Out(_) | Body::Behind { .. } | Body::Wanted { .. } => false,
             Body::In { at } => away(field, man, at).is_some_and(|gone| gone >= gap),
             Body::Gone => true,
         }
@@ -138,7 +168,7 @@ impl Bodies {
     fn is_taken(&self, point: &Name, field: &Field) -> bool {
         self.0.iter().enumerate().any(|(man, body)| match body {
             Body::In { at } => away(field, man, point).map_or(at == point, |away| away < APART),
-            Body::Out(_) | Body::Behind { .. } | Body::Again { .. } | Body::Gone => false,
+            Body::Out(_) | Body::Behind { .. } | Body::Wanted { .. } | Body::Gone => false,
         })
     }
 }
@@ -281,9 +311,49 @@ mod tests {
         play.bodies.lost(1);
         assert!(play.bodies.is_anybody_waiting());
         play.seen = vec!["bridge", "log"];
-        assert_eq!(play.round(), NOBODY, "the next man of the patrol waits, too");
+        assert_eq!(
+            play.round(),
+            NOBODY,
+            "the next man of the patrol waits, too"
+        );
         play.seen = vec!["bridge"];
         assert_eq!(play.round(), [at(1, "log")]);
+        assert_eq!(play.round(), NOBODY);
+    }
+
+    #[test]
+    fn whom_the_story_wants_comes_by_the_same_rule() {
+        let mut play = Play::begin();
+        assert!(play.bodies.bring(0, vec![name("log")]));
+        assert!(play.bodies.is_anybody_waiting());
+        play.seen = vec!["log"];
+        assert_eq!(play.round(), NOBODY, "the bridge is no entry");
+        play.seen = Vec::new();
+        assert_eq!(play.round(), [at(0, "log")]);
+        assert_eq!(play.round(), NOBODY);
+    }
+
+    #[test]
+    fn a_man_is_awaited_away_there_and_gone() {
+        let mut play = Play::begin();
+        let presence = |play: &Play| [0, 1, 2].map(|man| play.bodies.presence(man));
+        let (awaited, away, there) = (Presence::Awaited, Presence::Away, Presence::There);
+        assert_eq!(presence(&play), [awaited, there, away]);
+        play.bodies.bring(0, vec![name("log")]);
+        assert_eq!(presence(&play), [away, there, away]);
+        assert_eq!(play.round(), [at(0, "log")]);
+        play.bodies.lost(0);
+        play.bodies.gone(1);
+        assert_eq!(presence(&play), [away, Presence::Gone, away]);
+    }
+
+    #[test]
+    fn nobody_is_brought_who_has_a_body_waits_for_one_or_is_dead() {
+        let mut play = Play::begin();
+        play.bodies.gone(0);
+        for man in 0..4 {
+            assert!(!play.bodies.bring(man, vec![name("log")]), "man {man}");
+        }
         assert_eq!(play.round(), NOBODY);
     }
 
