@@ -529,6 +529,7 @@ va	status	ref_021d	name
 0x000ed680	inferred-high	0x000b6be9	vostok::math::try_invert4x4
 0x000ee040	inferred-medium	0x000b758c	vostok::math::float4x4::try_invert
 0x000ee700	inferred-high		vostok::math::float4x4::multiply_affine
+0x000eef40	inferred-high		vostok::math::create_orthographic_projection
 0x000ef940	inferred-high	0x000b8aed	vostok::math::frustum::frustum
 0x000efcc0	inferred-medium	0x000b928b	vostok::memory::stack_allocator::realloc_impl
 0x000efdc0	inferred-medium	0x000b9351	vostok::resources::managed_cook::deallocate_resource
@@ -917,6 +918,9 @@ va	status	ref_021d	name
 0x0015dbd0	inferred-medium	0x000fa250	vostok::render::statistics_value<double>::clear
 0x0015dc70	inferred-medium	0x000fa2a3	vostok::render::statistics_value<int>::statistics_value<int>
 0x0015ddf0	inferred-medium	0x000fa3cb	vostok::render::statistics_value<int>::clear
+0x0015ebc0	inferred-medium		vostok::render::scene_view::get_stratosphere_texture
+0x0015ec00	inferred-medium		vostok::render::scene_view::get_sky_clouds_texture
+0x0015ec40	inferred-medium		vostok::render::scene_view::get_sky_clouds_normal_texture
 0x0015ecc0	inferred-medium	0x000faf3f	vostok::render::scene_view::get_color_grading_texture
 0x0015ed50	inferred-medium	0x000faf75	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base> >::push_back
 0x00160fb0	inferred-medium	0x000fc753	vostok::buffer_vector<vostok::render::grass_patch>::push_back
@@ -989,6 +993,8 @@ va	status	ref_021d	name
 0x001cd9d0	inferred-medium	0x0013caaf	vostok::render::skeleton_mesh_gpu_skinning_1weight::load
 0x001cdb60	inferred-medium	0x0013cbf0	vostok::render::grass_render_surface::load
 0x001cdd00	inferred-medium	0x0013cd3e	vostok::render::grass_render_model::set_children
+0x001d04f0	inferred-medium		vostok::render::compute_triangle_tangent_space
+0x001d0810	inferred-medium		vostok::render::sky_clouds_geometry::create_ball
 0x001d3b10	inferred-medium	0x0013fe8f	vostok::render::particle_rain_drops_geometry::draw
 0x001d4300	inferred-medium	0x0014040f	vostok::render::fog_box_geometry::fog_box_geometry
 0x001d82d0	inferred-medium	0x001432ad	vostok::render::box_geometry::box_geometry
@@ -1676,7 +1682,7 @@ va	status	ref_021d	name
 0x0028dcc0	inferred-medium	0x001a5e60	survarium::login_menu::on_mouse_key_action
 0x0028dd20	inferred-medium	0x001a5e8b	survarium::login_menu::set_mouse_position
 0x0028ea00	inferred-medium	0x001a5f2d	survarium::object_decal::`scalar deleting destructor'
-0x0028ea40	inferred-medium	0x001a5f5c	survarium::object_decal::load
+0x0028ea40	inferred-high	0x001a5f5c	survarium::object_decal::load
 0x002906c0	inferred-medium	0x001a6ddb	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf2<void,survarium::object_environment_probe,vostok::resources::queries_result &,boost::function<void __cdecl(survarium::game_object_ &)> &>,boost::_bi::list3<boost::_bi::value<survarium::object_environment_probe *>,boost::arg<1>,boost::_bi::value<boost::function<void __cdecl(survarium::game_object_ &)> > > > >::manager
 0x00290770	inferred-high	0x001a6e60	survarium::object_ambient_light::`scalar deleting destructor'
 0x002907a0	inferred-medium	0x001a6e82	survarium::object_ambient_light::load
