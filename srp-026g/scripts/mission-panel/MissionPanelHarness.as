@@ -16,6 +16,9 @@ package
    {
       // The hud draws a change in its next frame at the latest.
       private static const FRAMES_BEFORE_A_LOOK:int = 2;
+      // Texts whose middles are nearer than this stand on one line of a talk.
+      private static const LINE_APART:Number = 12;
+      private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_border_faction:"Settlers"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -123,7 +126,7 @@ package
       {
          _case = name;
          _sent = [];
-         _hud.set_localization_data({st_srp_hud_language:"en"});
+         _hud.set_localization_data(TEXTS);
          _hud.reset();
          _hud.set_game_type(4);
          _hud.set_minimap_props({map:"level_01"});
@@ -172,6 +175,9 @@ package
             case "speaker": return words("MissionCaption",0);
             case "words": return words("MissionCaption",1);
             case "clock": return words("MissionClock",0);
+            case "talk": return sheet();
+            case "marked": return marked();
+            case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
             case "words-foot": return String(foot(field("MissionCaption",1)));
             case "sent": return _sent.join(", ");
             case "pins": return pins(_hud.minimap);
@@ -207,6 +213,29 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      private function marked() : String
+      {
+         var talk:* = _hud.mission.talk;
+         return talk != null && talk.answers.length > 0 ? talk.answers[talk.mark].label : "";
+      }
+
+      // Every text of the open talk from the top down, each line from the left.
+      private function sheet() : String
+      {
+         var on:DisplayObjectContainer = part("MissionTalkSheet");
+         var texts:Array = [];
+         for(var i:int = 0; on.visible && i < on.numChildren; i++)
+         {
+            var text:TextField = on.getChildAt(i) as TextField;
+            if(text != null) texts.push({text:text.text,middle:text.y + text.height / 2,x:text.x,line:0});
+         }
+         texts.sortOn("middle",Array.NUMERIC);
+         for(i = 1; i < texts.length; i++)
+            texts[i].line = texts[i - 1].line + (texts[i].middle - texts[i - 1].middle > LINE_APART ? 1 : 0);
+         texts.sortOn(["line","x"],Array.NUMERIC);
+         return texts.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" / ");
       }
 
       private static function foot(text:TextField) : int

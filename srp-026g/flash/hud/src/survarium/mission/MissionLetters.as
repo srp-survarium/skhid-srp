@@ -5,6 +5,7 @@ package survarium.mission
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
    import flash.text.TextFormat;
+   import flash.text.TextFormatAlign;
 
    // The mission panel's texts: the match screen's bold condensed letters with a dark edge.
    public class MissionLetters
@@ -28,13 +29,13 @@ package survarium.mission
          _source = source;
       }
 
-      public function field(size:Number, colour:uint) : TextField
+      public function field(size:Number, colour:uint, align:String = TextFormatAlign.CENTER) : TextField
       {
          var format:TextFormat = _source.length > 0 ? _source.getTextFormat() : _source.defaultTextFormat;
          var made:TextField = new TextField();
          format.size = size;
          format.color = colour;
-         format.align = "center";
+         format.align = align;
          format.leading = Math.round(-size / 20);
          made.defaultTextFormat = format;
          made.embedFonts = _source.embedFonts;
