@@ -12,6 +12,7 @@ mod poll;
 mod report;
 mod report_cost;
 mod report_fights;
+mod report_hunt;
 mod report_people;
 mod report_plays;
 mod report_searches;
@@ -265,8 +266,8 @@ impl BenchEvents {
         for (tick, shooter, killed) in kills {
             self.line(serde_json::json!({"t": tick, "kill": [shooter, killed]}));
         }
-        // Catch the Artifact: where its artefact lies, or who has it, as everyone's map shows it in this world.
-        if let Some(LoneShown::Catch { artefact, .. }) = game.lone.as_ref().and_then(LoneRule::shown) {
+        // Where the mode's artefact lies, or who has it, as everyone's map shows it in this world.
+        if let Some(artefact) = artefact_shown(game) {
             let artefact = match artefact {
                 None => serde_json::Value::Null,
                 Some(ArtefactOnMap::Lying { at, .. }) => {
@@ -337,6 +338,15 @@ impl BenchEvents {
             .collect();
         self.line(serde_json::json!({"t": clock, "w": each}));
     }
+}
+
+/// The artefact of the match's mode as everyone's maps show it now, if they do; none in a mode without one.
+fn artefact_shown(game: &Game) -> Option<Option<ArtefactOnMap>> {
+    let caught = match game.lone.as_ref().and_then(LoneRule::shown) {
+        Some(LoneShown::Catch { artefact, .. }) => Some(artefact),
+        Some(LoneShown::Kills { .. } | LoneShown::Race { .. }) | None => None,
+    };
+    caught.or_else(|| game.hunt.as_ref().map(|hunt| hunt.shown(game.tick).artefact()))
 }
 
 /// Where the time of the bots' polls goes, seconds.
@@ -593,7 +603,7 @@ pub(crate) fn bench_tuning_of(side1: bool) -> Tuning {
 impl Tuning {
     /// What every bench run starts from: the defaults, with nobody's skill following the score (`SkillTuning::score`). The rule
     /// works against whichever side leads, so it would hide what a comparison of two arms is there to show, and pull apart two runs
-    /// whose scores differ. Only a run whose patch gives the two numbers has it on.
+    /// whose scores differ. A run has it on by `SRP_BENCH_SCORE_SKILL`, or by a patch that gives the two numbers.
     pub(crate) fn bench() -> Self {
         let mut tuning = Self::default();
         (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss) = (0.0, 0.0);
@@ -619,7 +629,8 @@ impl Tuning {
 pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     let prefix = if side1 { "SRP_BENCH_SIDE1_" } else { "SRP_BENCH_" };
     let var = |name: &str| settings.var(&format!("{prefix}{name}"));
-    let mut tuning = serde_json::to_value(Tuning::bench()).expect("the tuning is JSON");
+    let start = if settings.is_on("SRP_BENCH_SCORE_SKILL") { Tuning::default() } else { Tuning::bench() };
+    let mut tuning = serde_json::to_value(start).expect("the tuning is JSON");
     // The lip guard (2 ticks held) and the short look-ahead on lips (0.8 m) on: both are off by default
     // (`Feel::lip_guard_ticks`, `lip_look_ahead_m`).
     if settings.var("SRP_BENCH_LIP_GUARD").is_ok_and(|v| v == "on" || v == "1") {
@@ -1528,10 +1539,10 @@ mod tuning_tests {
         assert_eq!(tuning_from(&settings(&[]), false), Tuning::bench());
     }
 
-    /// No bench run has the skill follow the score unless its patch says so, for either crew; and that is all that a bench run's
-    /// start changes of the defaults.
+    /// No bench run has the skill follow the score unless its patch or the setting for it says so, for either crew; and that is all that a
+    /// bench run's start changes of the defaults.
     #[test]
-    fn a_bench_run_has_no_skill_by_the_score_unless_its_patch_does() {
+    fn a_bench_run_has_no_skill_by_the_score_unless_it_is_asked_for() {
         let parts = |tuning: Tuning| (tuning.skill.score.behind_gain, tuning.skill.score.ahead_loss);
         assert_eq!(parts(Tuning::default()), (0.3, 0.2), "the live matches have it");
         let mut on = Tuning::bench();
@@ -1543,6 +1554,7 @@ mod tuning_tests {
             assert_eq!(parts(tuning_from(&settings(&[]), side1)), (0.0, 0.0), "{name}");
             assert_eq!(parts(tuning_from(&settings(&[(name, other)]), side1)), (0.0, 0.0), "{name}");
             assert_eq!(parts(tuning_from(&settings(&[(name, asked)]), side1)), (0.3, 0.0), "{name}");
+            assert_eq!(tuning_from(&settings(&[("SRP_BENCH_SCORE_SKILL", "on")]), side1), Tuning::default(), "{name}");
         }
     }
 

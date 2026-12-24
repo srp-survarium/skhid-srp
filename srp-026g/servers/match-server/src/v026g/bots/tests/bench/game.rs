@@ -95,7 +95,7 @@ pub(super) fn bots_rules(level: u8, mode: RuleMode) -> ModeRules {
 }
 
 /// The config of the map of `mode` on `level`.
-fn map_row(level: u8, mode: RuleMode) -> &'static MapMode {
+pub(super) fn map_row(level: u8, mode: RuleMode) -> &'static MapMode {
     maps::find(level, maps::weather::DAY, mode.into()).unwrap_or_else(|| panic!("level {level}: the game data has no map of mode {mode}"))
 }
 

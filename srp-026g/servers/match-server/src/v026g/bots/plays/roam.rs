@@ -546,7 +546,7 @@ fn points_to_walk(tactics: &Tactics, route: &HumanRoute, (now, side): (u32, i32)
 
 /// Within this of a place where the artefact may appear is on its ground, metres across. People who await it are a median 23 m from the
 /// nearest place when it appears.
-const GROUND_M: f32 = 25.0;
+pub(crate) const GROUND_M: f32 = 25.0;
 
 /// A route's points up to its last one on the ground of `places` (the module's doc): none of a route that never comes near it, all where
 /// there are no places.

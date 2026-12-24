@@ -104,8 +104,9 @@ def total(holds: Iterable[dict[str, Any]], field: str) -> float:
     return sum(hold[field] for hold in holds)
 
 
-def unoffered_s(room: Room) -> float:
-    return sum(spell["unoffered_s"] for spell in room.lying if spell["unoffered_s"] >= UNOFFERED_S)
+def unoffered_s(lying: Iterable[dict[str, Any]]) -> float:
+    """How long it lay with a bot near and nobody sent, of the times that is told of."""
+    return sum(spell["unoffered_s"] for spell in lying if spell["unoffered_s"] >= UNOFFERED_S)
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,7 @@ COUNTERS: dict[str, Counter] = {
     "his kills he hit first": Counter(lambda r: (total(r.his(), "hit_first"), total(r.his(), "kills")), "kills", "86 %", "-"),
     "grenades at his place, a minute": Counter(lambda r: (total(r.his(), "grenades"), seconds(r.his()) / 60), "min held", "0.25", "-"),
     "in the ring round him, on his floor": Counter(lambda r: (r.round_him("ring_on_floor"), r.round_him("ring")), "seen", "30 %", "43 %"),
-    "lies and is offered to nobody, s a match": Counter(lambda r: (unoffered_s(r), 1), "matches", "39", "-"),
+    "lies and is offered to nobody, s a match": Counter(lambda r: (unoffered_s(r.lying), 1), "matches", "39", "-"),
     "a bot holder dies once in, s": Counter(lambda r: (seconds(r.bots()), deaths(r.bots())), "deaths", "13", "20"),
     "the others' deaths a minute each": Counter(
         lambda r: (total(r.round, "others_deaths"), total(r.round, "others_s") / 60), "min lived", "2.0", "2.1"),
