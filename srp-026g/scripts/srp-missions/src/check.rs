@@ -35,9 +35,11 @@ pub fn check(
     let mission = compile(&sources, &game)?;
 
     let saved = mission.save();
+    let loaded = Mission::load(&saved)
+        .unwrap_or_else(|why| panic!("a mission was compiled that does not load: {why}"));
     assert!(
-        Mission::load(&saved).as_ref() == Ok(&mission),
-        "a mission was compiled that does not load as it is"
+        loaded == mission,
+        "a mission was compiled that loads as another"
     );
     if let Some(out) = out {
         fs::write(out, saved).map_err(Unusable::new(out))?;
