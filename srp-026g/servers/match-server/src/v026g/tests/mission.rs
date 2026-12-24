@@ -9,7 +9,7 @@ use std::time::Duration;
 use ::mission::cast::{People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name};
-use mission_rule::{Command, Life, Place, State, Value, Verdict};
+use mission_rule::{Command, Life, Place, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapMode};
@@ -22,7 +22,7 @@ use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 use survarium::v026g::twist::Played;
 
 use super::driven::walking_map;
-use super::{Bench, Client, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
+use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::missions::Missions;
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
@@ -120,27 +120,10 @@ fn a_mission_plays_at_once_and_its_bodies_stand() {
     bench.assert_no_faults();
 }
 
-/// The life that a game knows of `body` one tick before the body enters its match.
-fn life_before_entry(client: &Client, body: Place) -> Option<Life> {
-    let commands = client.got(|message| match *message {
-        ServerMessage::ProfileInputRelay { tick, player, value } if player == body.get() => Some((tick, value)),
-        _ => None,
-    });
-    let entries = client.got(|message| match *message {
-        ServerMessage::PlayerEntered { tick, player } if player == body.get() => Some(tick),
-        _ => None,
-    });
-    let entry = *entries.first()?;
-    let mut rule = State::EMPTY;
-    let mut played = Vec::new();
-    for (tick, value) in commands {
-        // A relay that is not acked yet comes again.
-        if !played.contains(&tick) && entry.wrapping_sub(tick) < 128 && entry != tick {
-            rule.step(body, Value::parse(value).expect("a value of a mission's command"));
-            played.push(tick);
-        }
-    }
-    rule.life(body)
+/// The life of `body` in this player's game now.
+fn life(bench: &Bench, player: usize, body: u8) -> Option<Life> {
+    let body = Place::new(body).expect("a place");
+    bench.clients[player].sim.mission_at(bench.clock()).life(body)
 }
 
 /// Each of its people enters where the mission has him, in his first kit. The man whom the story brings has no body yet,
@@ -162,27 +145,27 @@ fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
     let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
     let points = mission_content::kept_mission().map.points;
     let meeting = ["bridge", "tree_1"].map(|point| points[&name(point)].position);
-    let first = life_before_entry(client, Place::new(3).expect("a place")).expect("a life");
+    let first = life(&bench, 0, 3).expect("a life");
     let (point, character) = tables.rows(first).expect("rows of the match's tables");
     let [x, y, z] = point.position().map(f64::from);
     let is_there = |at: &Position| [at.x - x, at.y - y, at.z - z].iter().all(|away| away.abs() < 0.02);
     assert!(meeting.iter().any(is_there), "{:?}", point.position());
     assert_eq!(character.kit.get(), 0);
     for body in standing {
-        assert_eq!(life_before_entry(client, Place::new(body).expect("a place")), Some(first), "body {body}");
+        assert_eq!(life(&bench, 0, body), Some(first), "body {body}");
     }
     bench.assert_no_faults();
 }
 
 /// Time passes in a match whose places from `first_body` on are bodies. A game that has a body in its match without a
-/// life ends. So after every step a game that has been told to let one in was told the whole of its life before.
+/// life ends. So after every step a game that has been told to let one in knows the whole of its life by then.
 fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
     for _ in 0..ms.div_ceil(5) {
         bench.step(5);
         for (player, client) in bench.clients.iter().enumerate() {
-            for body in client.entered().into_iter().filter(|&place| place >= first_body) {
-                let life = life_before_entry(client, Place::new(body).expect("a place"));
-                assert!(life.is_some(), "body {body} in the game of player {player} at {} ms", bench.ms);
+            for (at, body) in client.sim.entries().filter(|&(_, place)| place >= first_body) {
+                let life = client.sim.mission_at(at).life(Place::new(body).expect("a place"));
+                assert!(life.is_some(), "body {body} enters the game of player {player} at {at} ms");
             }
         }
     }
@@ -348,7 +331,7 @@ fn a_players_game_cannot_command() {
     bench.join(0);
     bench.join(1);
     assert!(bench.until(3_000, two_play));
-    let life = life_before_entry(&bench.clients[0], Place::new(3).expect("a place")).expect("a life");
+    let life = life(&bench, 0, 3).expect("a life");
     let place = Place::new(1).expect("a place");
     for value in (Command::Spawn { place, life }).values() {
         bench.clients[1].profile_input(value.byte());
