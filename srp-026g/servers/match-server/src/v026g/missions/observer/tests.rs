@@ -1,15 +1,14 @@
 use std::time::Duration;
 
-use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
+use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
-use mission::words::Alert;
 use mission::{Mission, Name};
 use mission_content::kept_mission;
 
 use super::super::bodies::Presence;
 use super::super::watch::{Eye, Press};
-use super::{Observer, Reckoned, answers};
+use super::{Observer, Reckoned};
 
 /// Where the mission's people are in the match: behind the two players.
 const PLACES: [usize; 4] = [2, 3, 4, 5];
@@ -171,29 +170,4 @@ fn whoever_is_dead_keeps_no_press_that_has_ended() {
     assert_eq!(a_match.presses(300), []);
     a_match.places[0] = alive(6.0);
     assert_eq!(a_match.presses(400), []);
-}
-
-#[test]
-fn what_the_server_cannot_tell_is_said_of_a_condition_before_it_is_asked() {
-    let people = Condition::Numbers {
-        left: Quantity::Reading(Reading::Humans),
-        is: Comparison::More,
-        right: Quantity::Number(0.0),
-    };
-    let alert = Condition::Alert {
-        group: name("villagers"),
-        is: Comparison::Equal,
-        level: Level::Is(Alert::Calm),
-    };
-    let doors = Condition::Numbers {
-        left: Quantity::Number(1.0),
-        is: Comparison::Equal,
-        right: Quantity::Reading(Reading::Open(name("gate"))),
-    };
-    assert!(answers(&people));
-    for unknown in [alert, doors] {
-        assert!(!answers(&unknown), "{unknown:?}");
-        let nested = Condition::All(vec![people.clone(), Condition::Not(Box::new(unknown))]);
-        assert!(!answers(&nested), "{nested:?}");
-    }
 }

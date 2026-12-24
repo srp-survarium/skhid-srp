@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use mission::condition::{Condition, Quantity, Reading};
+use mission::condition::Reading;
 use mission::map::Position;
 use mission::story::Happening;
 use mission::words::{Alarm, Alert, Relation};
@@ -149,7 +149,8 @@ struct Character {
     health: f64,
 }
 
-/// The match at one moment.
+/// The match at one moment. What it has no answer for no story asks: a mission that would is refused as the server starts
+/// ([`super::unmet`]).
 pub struct Look<'m> {
     at: Duration,
     crowd: Crowd<'m>,
@@ -184,53 +185,6 @@ impl Look<'_> {
             // He has no body that could be hurt.
             None => 100.0,
         }
-    }
-}
-
-/// Whether a look can tell if the condition holds. A mission that asks for anything else is not to be played.
-pub fn answers(condition: &Condition) -> bool {
-    match condition {
-        Condition::All(parts) | Condition::Any(parts) => parts.iter().all(answers),
-        Condition::Not(part) => answers(part),
-        Condition::Numbers { left, is: _, right } => {
-            [left, right].into_iter().all(|quantity| match quantity {
-                Quantity::Reading(reading) => answers_reading(reading),
-                Quantity::Number(_)
-                | Quantity::Fact(_)
-                | Quantity::Done(_)
-                | Quantity::Failed(_)
-                | Quantity::RestartsUsed => true,
-            })
-        }
-        Condition::Relation { .. } | Condition::Drawn { .. } | Condition::Difficulty(_) => true,
-        // No group's alarm reaches the story yet, and no talk is held.
-        Condition::Alert { .. } | Condition::Alarm { .. } | Condition::Answered { .. } => false,
-    }
-}
-
-fn answers_reading(reading: &Reading) -> bool {
-    match reading {
-        Reading::Alive(_)
-        | Reading::Left(_)
-        | Reading::Killed(_)
-        | Reading::Humans
-        | Reading::HumansIn(_)
-        | Reading::FoesIn(_)
-        | Reading::Near(..)
-        | Reading::Health(_) => true,
-        Reading::HumansStanding
-        | Reading::HumansDown
-        | Reading::Carried(_)
-        | Reading::Waiting(_)
-        | Reading::HeldBy { .. }
-        | Reading::Delivered(_)
-        | Reading::Found(_)
-        | Reading::Armed(_)
-        | Reading::Open(_)
-        | Reading::Asked(_)
-        | Reading::Radio(_)
-        | Reading::Lives(_)
-        | Reading::Thrown(_) => false,
     }
 }
 

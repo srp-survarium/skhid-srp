@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use mission::condition::Condition;
+use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{Drawn, Name, Seconds};
+use mission::{DeadEnd, Drawn, Name, Seconds, Who};
 
 use super::conditions::{Asked, World};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
@@ -72,6 +72,7 @@ impl<'a> Playing<'a> {
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
         self.look_round(now);
+        self.lose_with_the_dead(now);
         self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
@@ -144,6 +145,25 @@ impl<'a> Playing<'a> {
         let stands = apart.saturating_mul(u32::try_from(times).ok()?);
         let at = self.state.moved.saturating_add(stands);
         (at <= now).then_some(at)
+    }
+
+    /// Some characters the mission does not outlive, and says so in its own words.
+    fn lose_with_the_dead(&mut self, now: Duration) {
+        if self.state.end.is_some() {
+            return;
+        }
+        let characters = self.mission.cast.men().into_iter();
+        let mut characters = characters.filter_map(|man| man.character);
+        let lost = characters.find_map(|character| match &character.needed {
+            Some(DeadEnd::Fail(why)) => {
+                let is_dead = Reading::Killed(Who::Character(character.name.clone()));
+                (self.world.number(&is_dead) > 0.0).then_some(why)
+            }
+            Some(DeadEnd::Restart(_) | DeadEnd::Stage(_)) | None => None,
+        });
+        if let Some(why) = lost {
+            self.end(End::Lost(Loss::Told(why.clone())), now);
+        }
     }
 
     fn keep_the_time_limit(&mut self, now: Duration) {

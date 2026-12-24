@@ -10,7 +10,7 @@
 //!    them every rule of the stage that waits for it does its steps, from top to bottom, if its condition holds as its turn
 //!    comes. So a rule sees the facts as the rules above it have left them.
 //! 2. The rules that wait for a condition or for a standstill, each by itself.
-//! 3. The time limit of the mission.
+//! 3. The characters whose death loses the mission, and its time limit.
 //!
 //! **The next stage** begins in the same round, when all rules of the event that led to it are done. First come its rules on
 //! `entered`; then those that wait for what is already so, as if it had just come. What is left of the round goes to the

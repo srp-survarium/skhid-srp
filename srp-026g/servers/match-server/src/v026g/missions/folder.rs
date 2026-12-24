@@ -7,13 +7,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, fs, io};
 
-use mission::{Humans, Mission, Name, Unloadable};
+use mission::{ForMatch, Humans, Mission, Name, Unloadable};
 use mission_rule::Tables;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
 use super::bots;
 use super::tables::{self, Unfit};
+use super::unmet::{Unmet, first_unmet, without_effect};
 
 /// The missions that can be played, by their maps. The default: none.
 #[derive(Clone, Debug, Default)]
@@ -49,6 +50,8 @@ pub enum Refused {
         mission: Name,
         why: Unfit,
     },
+    /// It asks for something that no match of this server has.
+    Unmet { mission: Name, what: Unmet },
     /// It has more people than a match has bodies beside its players.
     Crowded { mission: Name, seats: Seats },
     /// The server's bots cannot go by the times of a level that it offers.
@@ -109,7 +112,16 @@ impl Missions {
                 continue;
             }
             let text = fs::read_to_string(&path).map_err(unreadable(&path))?;
-            missions.push(Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?);
+            let mission = Mission::load(&text).map_err(|why| Refused::Unloadable { path, why })?;
+            let name = &mission.head.name;
+            if let Some(what) = first_unmet(&mission) {
+                let mission = name.clone();
+                return Err(Refused::Unmet { mission, what });
+            }
+            for what in without_effect(&mission) {
+                log::warn!("The mission '{name}': nobody on this server goes by {what} yet");
+            }
+            missions.push(mission);
         }
         Missions::on(missions, maps::missions())
     }
@@ -188,13 +200,7 @@ impl OnMap {
 /// The first match that the mission offers, by its levels and the number of its players, whose people are more than its
 /// bodies.
 fn too_few_seats(mission: &Mission) -> Option<Seats> {
-    let Humans { least, most } = mission.head.humans;
-    let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
-    let levels = mission.head.difficulties.iter();
-    let mut matches = levels.flat_map(|level| players.clone().map(move |players| (level, players)));
-    matches.find_map(|(level, players)| {
-        let of_match = mission.clone().for_match(level, players);
-        let of_match = of_match.expect("a level that the mission offers");
+    matches_of(mission).find_map(|(level, players, of_match)| {
         let men = of_match.cast.men();
         let seats = Seats {
             level: level.clone(),
@@ -203,6 +209,18 @@ fn too_few_seats(mission: &Mission) -> Option<Seats> {
             in_waves: men.iter().filter(|man| man.wave.is_some()).count(),
         };
         (seats.people > seats.bodies()).then_some(seats)
+    })
+}
+
+/// Every match that the mission offers, with its level and the number of its players.
+pub(super) fn matches_of(mission: &Mission) -> impl Iterator<Item = (&Name, u8, ForMatch)> {
+    let Humans { least, most } = mission.head.humans;
+    let players = (least..=most).map(|players| u8::try_from(players).unwrap_or(u8::MAX));
+    let levels = mission.head.difficulties.iter();
+    let matches = levels.flat_map(move |level| players.clone().map(move |players| (level, players)));
+    matches.map(move |(level, players)| {
+        let of_match = mission.clone().for_match(level, players);
+        (level, players, of_match.expect("a level that the mission offers"))
     })
 }
 
@@ -226,6 +244,7 @@ impl fmt::Display for Refused {
                 "the mission '{mission}' is made for the map project '{project}', and no map of the missions has it"
             ),
             Refused::Unfit { mission, why } => write!(f, "the mission '{mission}': {why}"),
+            Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
             Refused::Crowded { mission, seats } => write!(
                 f,
                 "the mission '{mission}' has {} people with {} players at the level '{}', {} of them in its waves, and such a match has {} bodies for them",
