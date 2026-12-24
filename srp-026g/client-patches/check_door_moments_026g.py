@@ -17,9 +17,12 @@ these moments at random; here each is made on purpose, for the door that opens a
 - `in_the_doorway`: a man stands where the leaf wants to be. The door waits, and shuts within a second after he
   has gone; also in a game that believed him gone and the door shut. A battery that lies there keeps it open
   as he does.
-- `at_the_leaf`: a grenade that flies at the leaf and one that lies against it, and a battery that leans at it,
-  while the door moves. The physics keeps the pairs of boxes that touch, so without new ones (`World.switch`) a
+- `at_the_leaf`: a grenade that flies at the leaf and one that lies against it while the door moves, and a battery
+  beside it while it opens. The physics keeps the pairs of boxes that touch, so without new ones (`World.switch`) a
   grenade goes on lying against a leaf that is open, or in one that is shut.
+- `left_alone`: what a move does not touch. A grenade and a battery that rest elsewhere make the same moves to the
+  bit as with a door that never moves, though their pairs too are made anew; and a battery that sleeps at the
+  leaf sleeps on when it opens.
 
 The exe is built as patch_026g.py builds it (`--stock`: the original).
 """
@@ -137,20 +140,23 @@ def in_the_doorway(exe):
     print("ok: a door told to shut on a battery waits until it is taken")
 
 
-# What is at the leaf, from the tick 2 on, and the ticks tried for the move, while it touches it.
-AT_THE_LEAF = ((Grenade, Thrown((-3.0, 1.5, 0.0), (12.0, 1.0, 0.0)), (4, 5, 6, 7)),          # flies at it
-               (Grenade, Thrown((-0.35, 0.12, 0.0), (1.2, 0.0, 0.0)), (8, 15, 30)),          # rolls to it, lies there
-               (Battery, LetFall((-0.33, 1.0, 0.0)), (9, 13, 30)))                           # falls beside it
+# What is at the leaf, from the tick 2 on, the ticks tried for the move, while it touches it, and the moves: a
+# battery there keeps the door from shutting.
+AT_THE_LEAF = (
+    (Grenade, Thrown((-3.0, 1.5, 0.0), (12.0, 1.0, 0.0)), (4, 5, 6, 7), DIRECTIONS),         # flies at it
+    (Grenade, Thrown((-0.35, 0.12, 0.0), (1.2, 0.0, 0.0)), (8, 15, 30), DIRECTIONS),         # rolls to it, lies there
+    (Battery, LetFall((-0.33, 1.0, 0.0)), (9, 13, 30), (("shut", "open"),)))                 # falls beside it
 
 
 def at_the_leaf(exe):
     games = 0
-    for kind, event, ticks in AT_THE_LEAF:
-        for was, becomes in DIRECTIONS:
+    for kind, event, ticks, directions in AT_THE_LEAF:
+        for was, becomes in directions:
             touching = 0
             for moves in ticks:
                 length = moves + 20
                 scene = play(exe, Script({1: ASIDE}), {0: was, moves: becomes}, length, things=(kind,), thrown={2: (event,)})
+                assert scene.worlds[moves].door.shut == DOOR_SHUT[becomes], "the door did not move"
                 touching += flat_gap(kind.place_of(scene.worlds[moves].things[0]), LEAF) < TOUCHES[kind]
                 for entry in (moves - 1, moves, moves + 1, moves + 4):
                     must_agree(f"{kind.__name__} at a door that is {becomes}", late(exe, Way.SWITCHED, entry, scene, entry))
@@ -163,6 +169,21 @@ def at_the_leaf(exe):
           f"with the same world")
 
 
+def left_alone(exe):
+    def things(kinds, events, commands, ticks):
+        scene = play(exe, Script({1: ASIDE}), commands, ticks, things=kinds, thrown={2: events})
+        return scene, [world.things for world in scene.worlds]
+
+    corner = (Grenade, Battery), (Thrown((-3.0, 0.5, 2.0), (-3.0, 0.0, 3.0)), LetFall((-3.6, 0.5, 2.7)))
+    scene, beside_moves = things(*corner, {20: "open", 33: "shut", 50: "open", 70: "shut"}, 81)
+    moves = sum(before.door.shut != after.door.shut for before, after in zip(scene.worlds, scene.worlds[1:]))
+    assert moves == 4 and beside_moves == things(*corner, {}, 81)[1], "a thing that rests elsewhere was moved by the door"
+    at_leaf, opens = ((Battery,), (LetFall((-0.33, 0.4, 0.0)),)), 85
+    scene, there = things(*at_leaf, {opens: "open"}, 120)
+    assert not scene.worlds[opens].door.shut and there == things(*at_leaf, {}, 120)[1], "the door woke the battery"
+    print("ok: the door's moves leave a grenade and a battery elsewhere, and a battery asleep at the leaf, as they are")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("original", type=Path)
@@ -173,7 +194,7 @@ def main():
         exe, _ = base.build(exe, "section", Path(base.default_bin("section")).read_bytes(), None,
                             Path(base.late_join_bin()).read_bytes())
     exe = bytes(exe)
-    for moment in (who_was_away, taken_back, comes_in, bullets, in_the_doorway, at_the_leaf):
+    for moment in (who_was_away, taken_back, comes_in, bullets, in_the_doorway, at_the_leaf, left_alone):
         moment(exe)
 
 

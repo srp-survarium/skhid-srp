@@ -48,9 +48,9 @@ AROUND = (concrete((0.0, 1.5, -3.1), (4.0, 1.5, 0.1)), concrete((0.0, 1.5, 3.1),
 STARTS = (((-1.5, 0.02, 0.1), 0), ((1.6, 0.02, -0.4), 1), ((-2.5, 0.02, -1.2), 0))            # feet, team
 RUN_STEP, SPRINT_STEP = 0.187, 0.264  # a tick's way at 3.74 and at 5.28 m/s
 REACH = 0.38 + 0.04                   # from a walker's axis to what he touches: his radius and the margin
-# The things a leaf must not shut on, and how near their middle may be to it: it pushes a battery through the
-# floor (half a length and half a width of its body, lying any way), a grenade only aside.
-KEEPS_OPEN = {Battery: 0.31}
+# The things a leaf must not shut on, and how near their middle may be to it (their body's half diagonal, so it
+# holds however they lie): it pushes a battery through the floor, a grenade only aside.
+KEEPS_OPEN = {Battery: 0.33}
 TOUCHES = {Grenade: 0.12, Battery: 0.36}   # so near to the leaf their boxes meet
 
 

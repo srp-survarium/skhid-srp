@@ -62,20 +62,31 @@ again; three walkers at the door, 15 s a scene, about three moves of the door in
 - It moves at one place of the tick, at its end. A bullet that crosses the doorway in that very tick meets the door as it
   was, one in the next tick the door as it is.
 - **It waits for a man in the doorway, and for a battery**: a leaf that shuts on a battery that is awake pushes it
-  through the floor (0.9 m under it, measured). A grenade is only pushed aside: the door need not wait for it.
-- It opens with a grenade or a battery against it.
+  through the floor (0.9 m under it, measured). In the way is what is nearer to the leaf than the half diagonal of its
+  body, however it lies (a battery: 0.33 m); a thing of another size needs its own. A grenade is only pushed aside: the
+  door need not wait for it.
+- It opens with a grenade or a battery against it. Opening pushes nothing, nor into the wall behind: the leaf that
+  blocks stands in one place and answers or does not; the leaf that is seen to swing is a picture.
+- **New pairs wake nobody** (shown). A battery may sleep (after two seconds at rest), and a pair with a static body does
+  not wake it: one asleep at the leaf stays as it lies when the door opens, against air if it leaned there, until it is
+  taken; one that is awake goes on falling. Either way it does so in every game: a world carries the sleep. A grenade and
+  a sponge never sleep (their body's description, +4Ch; 0x357301..0x357317 sets state 4).
+- **New pairs move nothing elsewhere** (shown): every thing's pairs are made anew, those with the floor and the walls too,
+  and a grenade and a battery at rest in a corner lie to the bit as with a door that never moves. Their contacts do not
+  outlive a tick anyway (0x750F0).
 
 ## Each moment by itself
 
 `check_door_moments_026g.py` makes each on purpose, for a door that opens and for one that shuts: a man who died at the
 leaf and comes back after the move; a move that a game believed for 1 to 8 ticks and that never was, or came later, or was
 so; a game that comes in one tick before the move, at it, after it; a bullet in every tick; a man and a battery where the
-leaf wants to be; a grenade in the air, a grenade and a battery at the leaf. Each of these goes red when the part it is made
+leaf wants to be; a grenade in the air, a grenade and a battery at the leaf; and what a move leaves alone. Each goes red when the part it is made
 for is left out (the answers kept of all, of the dead, of one direction; the pairs; the waiting; a load that forgets the
 door, the grenade or the battery).
 
 ## Under forced rollbacks
 
+Forced rollbacks in the rig, not patch 292's own: those need a door in a real match, the trial's third step.
 `check_door_rollback_026g.py` runs the way that holds (the leaf stays, its groups are switched) as patch 292 rolls a
 replay back (`side-state.md`): each tick is heard 50 to 400 ms late, played without and then again, 2.7 times a tick with
 a depth drawn anew each tick (the patch's own count) and 9 times with 400 ms kept. The door is told to move every 2 s; two
