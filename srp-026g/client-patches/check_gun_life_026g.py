@@ -14,10 +14,10 @@ import struct
 
 import calls_026g as calls
 from calls_026g import BYTE, COPY, Check, Program
-from check_gun_026g import AMMO_SLOTS, AT_HAND, CALLBACK, COUNT, DOES, GUN_TICK, HASH, KINDS, OF_A_GUN, OF_A_STATE, OF_A_THROW, STUNNED, \
-    ON_GROUND, MALLOC, ROUNDS, STATES, TYPE_NAME, UPDATE, Whole, stands_in
-from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, CLIPS, DISPERSION, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
-    RANDOM, RECOIL, SPREAD, STAMINA, WEAPON, floats, patched, word
+from check_gun_026g import AMMO_SLOTS, AT_HAND, CALLBACK, COUNT, DOES, GUN_TICK, HASH, KINDS, OF_A_GUN, OF_A_STATE, OF_A_THROW, SPEED, STUNNED, \
+    ON_GROUND, MALLOC, ROUNDS, STATES, TYPE_NAME, UPDATE, WEIGHT, Whole, stands_in
+from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPERSION, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
+    RANDOM, RECOIL, SPREAD, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_numbers_026g import APPLY
 
 GIVE, START, SHOW, PUT_AWAY, IS_AWAY, IS_USABLE, IS_SPRINTING, USER_DIES, AWAITS, SPRINT_OVER, SHOT, SAVE, LOAD = \
@@ -195,6 +195,13 @@ class Life(Whole):
         program.write(self.player + ACTIONS, actions)
         for at, value in ((MOTION, rng.choice((0, 2, 4))), (MOTION + 4, rng.randrange(2) << 24), (MOTION + 8, rng.choice((0, 1, 1)))):
             program.write(posture + at, value)
+        if rng.random() < 0.7:
+            # nothing keeps them from it
+            for at in (TIRED, SPEED):
+                program.write(self.player + at, 0)
+            program.write(self.wounds + BROKEN, 0)
+            program.write(self.controller + 0x200, 1 << 16)
+            program.write(self.inventory + WEIGHT, 0)
         for ask, args in rng.sample(((IS_AWAY, ()), (IS_SPRINTING, ()), (IS_USABLE, (self.player,))), 2):
             program.gives(program.call(ask, *args, ecx=self.weapon), "a question", BYTE)
         for at in range(MOTION, MOTION + 12, 4):
@@ -446,6 +453,7 @@ CHECK = Check(
         0x2E2B45,                                                          # who keeps the ammunition is counted, never nobody
         0x2E48E0, 0x2E49FD, 0x2E4A4B,                                      # about 0, from 0
         0x2E4A41,                                                          # a whole number over 2^31
+        0x2E2079,                                                          # a shot straight along the map's third axis: by 1 or -1
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
     setup="    mov dword [0x870118], thread\n" + stands_in(MALLOC, "malloc") + stands_in(TYPE_NAME, "yes") + stands_in(ON_GROUND, "on_ground")

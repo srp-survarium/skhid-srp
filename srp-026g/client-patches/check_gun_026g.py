@@ -30,6 +30,8 @@ SLOTS, GRENADE_SLOT, WEIGHT, WEIGHT_DIRTY, ITEM_OF, ENTRY, COUNT, STACKS = 0x10C
 # a gun's
 KEPT_STATES, MACHINE, DOES, AMMO_SLOTS, KINDS, ROUNDS, AT_HAND, CHAMBER, LOADS_ITSELF, HASH = \
     0x2F0, 0x320, 0x330, 0x5AC, 0x5B0, 0x5E4, 0x5EC, 0x5F0, 0x5F4, 0x62C
+#: when another kind of ammunition was asked for
+CHOSEN_AT = 0x5A8
 CALLBACK = 0x338
 # what a gun does: its number, whose gun it is, whether it is done, and of a throw its middle part and which it throws;
 # its methods here, those of how one stands, and a throw's
@@ -82,7 +84,7 @@ class Whole(Hands):
         now, chamber = rng.randrange(self.kinds), rng.random() < 0.7
         have = [n == now or rng.random() < 0.8 for n in range(self.kinds)]
         slots = [0] * 23
-        self.items = items
+        self.items, self.had = items, [n for n in range(self.kinds) if have[n]]
         for n, item in enumerate(items):
             slots[2 + n] = item if have[n] else 0
         if rng.random() < 0.5:
@@ -154,6 +156,17 @@ class Whole(Hands):
             rounds = rng.choice((0, 0, self.capacity, self.capacity - 1, self.capacity - 1))
             program.write(self.weapon + ROUNDS, self.capacity | rounds << 8 | rng.randrange(self.queues) << 16 | self.queues << 24)
 
+    def runs_out(self):
+        """Nothing is left of any ammunition, and another kind is asked for."""
+        if not self.has_ammunition or len(self.had) < 2:
+            return
+        program, (now, following) = self.program, self.rng.sample(self.had, 2)
+        for item in self.items:
+            program.write(item + COUNT, 0)
+        for at, value in ((0x538, self.items[now]), (KINDS, self.kinds | now << 8 | following << 16), (CHOSEN_AT, 0),
+                          (ROUNDS, self.capacity | self.queues << 24)):
+            program.write(self.weapon + at, value)
+
     def is_kept(self):
         """All that may have changed since."""
         program = self.program
@@ -171,6 +184,8 @@ def of_a_gun(rng):
     for _ in range(9):
         for _ in range(rng.choice((1, 2, 3))):
             hands.changes()
+        if rng.random() < 0.05:
+            hands.runs_out()
         hands.tick(rng.choice((50, 50, 50, 300, 1000)))
         program.call(UPDATE, ecx=weapon)
         what = rng.random()
