@@ -83,12 +83,30 @@ from	to	functions	what
 0x253eb0	0x2540c0	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::serialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_throw_grenade_throw_substate>::deserialize
 0x2542f0	0x254530	4	survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::initialize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::finalize; survarium::weapon_sound_events_handler_state<survarium::weapon_core_melee_state>::serialize; 1 more named
 0x2547f0	0x254a70	4	survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_show_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_reload_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_shotgun_reload_start_substate>::subscribe_sound_events_channel
+0x267810	0x26781a	0	-
+0x267820	0x26782a	0	-
+0x26d880	0x26d8cb	0	-
+0x26d8d0	0x26d9b5	0	-
+0x26da00	0x26da45	0	-
+0x26da50	0x26da74	0	-
+0x26da80	0x26da96	0	-
+0x26daa0	0x26dabb	0	-
+0x26dac0	0x26dad1	0	-
+0x26dae0	0x26daed	0	-
+0x26daf0	0x26db0e	0	-
+0x26db20	0x26db3b	0	-
+0x26db40	0x26db4e	0	-
+0x26db60	0x26db77	0	-
+0x26db80	0x26dc27	0	-
 0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
 0x2d5b70	0x2d5d4c	4	survarium::player_params_modifiers_container::apply_modifier_u32; survarium::player_params_modifiers_container::apply_modifiers; survarium::player_params_modifiers_container::has_modifier
 0x2d5d50	0x2d61f0	10	-
 0x2d6420	0x2d6470	1	survarium::player_stamina::can_afford_jump
 0x2d7920	0x2d7990	1	survarium::base_player::jump
+0x2d9a60	0x2d9ad1	0	-
+0x2d9ae0	0x2d9b88	0	-
+0x2d9b90	0x2d9f40	1	survarium::base_player::hit_impl
 0x2dbb50	0x2dbc9a	0	-
 0x2dbcd0	0x2dbe42	0	-
 0x2dbf40	0x2dc0ae	1	survarium::base_player::can_sprint
@@ -122,8 +140,23 @@ from	to	functions	what
 0x2e4850	0x2e48f0	1	boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
 0x2e49f0	0x2e4aa0	2	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
 0x2e4b40	0x2e4ba0	1	-
+0x2e5040	0x2e5073	0	-
+0x2e5080	0x2e533d	2	survarium::damage_model::hit_body_part
+0x2e5340	0x2e5368	0	-
+0x2e5370	0x2e53a6	1	-
+0x2e53b0	0x2e5471	0	-
+0x2e5480	0x2e5544	0	-
+0x2e5550	0x2e55b0	2	survarium::damage_model::get_invulnerability
+0x2e58b0	0x2e58f9	0	-
+0x2e5900	0x2e5950	1	survarium::damage_model::dispatch_affect
+0x2e5990	0x2e5a10	1	survarium::damage_model::recount_broken_limbs
 0x2f0980	0x2f0a70	2	survarium::player_params::movement_speed_multiplier
 0x2f1220	0x2f1250	1	-
+0x2f4800	0x2f48d0	1	survarium::respawn_point_core::is_free
+0x2f4b40	0x2f4c11	0	-
+0x2f4c20	0x2f4ea5	1	survarium::shared_statistics::clear
+0x2f4eb0	0x2f5d40	15	survarium::shared_statistics::on_player_killed; survarium::shared_statistics::on_player_damaged; survarium::shared_statistics::on_player_weapon_firing; 10 more named
+0x2f6860	0x2f6940	3	-
 0x2fb980	0x2fb9f1	0	-
 0x2fba00	0x2fba30	1	-
 0x2fba50	0x2fbb0e	0	-
@@ -137,7 +170,7 @@ from	to	functions	what
 0x2fc460	0x2fc4b0	1	-
 0x2ff57a	0x2ff5af	0	-
 0x2ff990	0x2ff9c3	0	-
-0x2ffda0	0x2ffdd0	1	survarium::inventory_item::set_count
+0x2ffda0	0x2ffdf0	2	survarium::inventory_item::set_count; survarium::inventory_item::count
 0x30824c	0x3082a4	0	-
 0x30a090	0x30a120	1	survarium::grenade_set_core::can_throw
 0x30d940	0x30d9c0	2	survarium::weapon_core_show_state::initialize; survarium::weapon_core_show_state::finalize
@@ -157,30 +190,173 @@ from	to	functions	what
 0x3108d0	0x310b10	5	survarium::weapon_core_melee_state::initialize; survarium::weapon_core_melee_state::finalize; survarium::weapon_core_melee_state::serialize; 1 more named
 0x310cf0	0x310e30	4	survarium::weapon_core_melee_state::on_hit_animation_event
 0x310e40	0x310e90	2	survarium::weapon_core_reload_state_base::on_animation_end_impl; survarium::weapon_core_chamber_a_round_state_base::on_animation_end_impl
+0x311890	0x3118b6	0	-
+0x3118d0	0x31194e	0	-
+0x311990	0x31199b	0	-
+0x3119a0	0x3119db	0	-
+0x3119e0	0x311a56	0	-
+0x311a60	0x311ac3	0	-
+0x311ad0	0x311bb1	0	-
+0x311bc0	0x311d91	1	survarium::artefact_spring_core::add_active_modifiers
+0x311da0	0x311e52	0	-
+0x312170	0x312196	0	-
+0x3121a0	0x312246	0	-
+0x312250	0x31236c	0	-
+0x312370	0x312447	0	-
+0x312450	0x31245a	0	-
+0x312460	0x31246b	0	-
+0x312470	0x3124ab	0	-
+0x3124b0	0x312518	0	-
+0x312520	0x312583	0	-
+0x312590	0x312605	0	-
+0x3127e0	0x312806	0	-
+0x312810	0x3128bf	0	-
+0x3128c0	0x312943	0	-
+0x312950	0x312a26	0	-
+0x312a30	0x312a45	0	-
+0x312a50	0x312a76	0	-
+0x312a80	0x312adf	0	-
+0x312af0	0x312b75	0	-
+0x312b80	0x312be3	0	-
+0x312bf0	0x312cb9	0	-
+0x313200	0x3132fd	0	-
+0x313300	0x313345	0	-
+0x313470	0x313485	0	-
+0x313490	0x3134bd	0	-
+0x3134c0	0x313528	0	-
+0x313530	0x313662	1	survarium::artefact_base::end_active
+0x313670	0x313758	0	-
+0x313760	0x313870	0	-
+0x313880	0x3138fc	0	-
+0x313a50	0x313b3b	0	-
+0x313b40	0x313c99	0	-
+0x313ca0	0x313dc8	0	-
+0x313dd0	0x313e96	0	-
+0x313f50	0x313fc4	0	-
+0x313fd0	0x313ffb	0	-
+0x314000	0x31406d	0	-
+0x314070	0x3140ba	0	-
+0x3140c0	0x314224	0	-
+0x314230	0x31424b	0	-
+0x314250	0x3143d0	3	stlp_std::vector<survarium::victory_item_spawner_core *>::erase(first, last); stlp_std::sort<survarium::victory_item_spawner_core **>
+0x3144d0	0x3147a0	8	-
+0x3148a0	0x3149a6	0	-
+0x3149b0	0x314b8b	0	-
+0x314b90	0x314cc3	0	-
+0x314cd0	0x314d41	0	-
+0x315090	0x315242	1	survarium::match_time_vi_spawn_rule_core::spawn_points_balanced
+0x315f70	0x315fe0	0	-
+0x316090	0x3161de	0	-
+0x3161f0	0x3163c6	1	survarium::tdm_rule_core::update_statistics
+0x3163d0	0x31641e	0	-
+0x316430	0x316468	0	-
+0x316470	0x31652e	1	survarium::tdm_rule_core::protect_players
+0x316590	0x3165c1	0	-
+0x3165d0	0x316625	0	-
+0x316820	0x316a21	0	-
+0x316a30	0x316a97	0	-
+0x316aa0	0x316bae	0	-
+0x316bc0	0x316bd0	0	-
+0x316be0	0x316c14	0	-
+0x316c20	0x316c6c	0	-
+0x316c90	0x316d46	0	-
+0x316d50	0x316d95	0	-
+0x316da0	0x316eb0	0	-
+0x316f10	0x316fbd	0	-
+0x316fc0	0x31703c	0	-
+0x317120	0x317177	0	-
+0x317180	0x3171ce	0	-
+0x3171d0	0x31735d	0	-
+0x317440	0x3174c0	1	-
+0x317540	0x3175c0	1	vostok::buffer_vector<survarium::respawn_point_core *>::push_back
+0x3177a0	0x317860	1	-
+0x3178e0	0x3179c0	3	-
+0x317a10	0x317ae0	2	-
+0x317bc0	0x317c10	1	-
+0x317c50	0x317d30	2	-
+0x317ee0	0x317f09	0	-
+0x317f10	0x317f27	0	-
+0x317f30	0x317fc1	0	-
+0x317fd0	0x318045	0	-
+0x318050	0x3180b7	0	-
+0x3180c0	0x31835c	0	-
+0x318360	0x318394	0	-
+0x31c530	0x31c5a0	0	-
+0x31c5b0	0x31c6ad	0	-
+0x31c6b0	0x31c719	0	-
+0x31c720	0x31c77a	0	-
+0x31c780	0x31c898	0	-
+0x31c8a0	0x31c999	1	survarium::artefact_container_core::transfer_artefact
 0x31d6e0	0x31e6b0	7	survarium::breath_vibration_calculator::tick; survarium::breath_vibration_calculator::restart_on_aim; survarium::breath_vibration_calculator::serialize; 2 more named
 0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
+0x321af0	0x321c40	1	survarium::bullet_manager::free_bullet
+0x321c50	0x321d05	0	-
+0x321d10	0x321f9b	0	-
+0x3226f0	0x322730	1	survarium::bullet_manager::tick_bullets
+0x322830	0x3228d7	0	-
+0x3228e0	0x3229eb	1	survarium::bullet_manager::destroy_bullet
+0x322a30	0x322ab0	1	vostok::buffer_vector<survarium::bullet *>::push_back
+0x322ee0	0x323100	3	survarium::bullet_manager::compact_and_free_stopped_bullets; survarium::bullet_manager::find_and_free_first_stopped_bullet
+0x323150	0x323200	3	-
+0x3237e0	0x323861	0	-
+0x323870	0x323904	0	-
+0x323910	0x32396e	0	-
+0x323980	0x3239cf	0	-
+0x3239e0	0x3239ea	0	-
+0x3239f0	0x3239fd	0	-
+0x323a00	0x323a0d	0	-
 0x329290	0x32930d	0	-
 0x329310	0x3293fd	0	-
 0x329400	0x329597	0	-
 0x3295a0	0x3296bf	0	-
 0x3296c0	0x3298bc	3	survarium::player_stamina::subtract_clamped; survarium::player_stamina::spend_jump
-0x3298c0	0x329a64	2	survarium::player_stamina::regenerate; survarium::player_stamina::boost
-0x329a70	0x329c52	1	survarium::player_stamina::sprint
+0x3298c0	0x329c52	4	survarium::player_stamina::regenerate; survarium::player_stamina::boost; survarium::player_stamina::spend; 1 more named
 0x329c60	0x329cd0	1	survarium::player_stamina::is_overburdened
+0x329df0	0x329e00	1	-
+0x329ff0	0x32a4a0	2	survarium::body_part_parameters::hit_by_type
+0x32a4b0	0x32a733	2	survarium::body_part::regenerate; survarium::body_part::expire_affects
+0x32a740	0x32a7a0	1	survarium::body_part::check_affects
+0x32a9c0	0x32aa90	1	survarium::body_part::update_movement_speed_modifier
+0x32ab90	0x32b6d0	8	survarium::body_part_threshold::apply_affects; survarium::body_part::reset; survarium::body_part_parameters::serialize; 4 more named
+0x32b720	0x32fcc0	43	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_damage_received_functor> >; vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::for_each<vostok::intrusive_list<survarium::body_part_events_subscriber,survarium::body_part_events_subscriber *,64,vostok::threading::single_threading_policy,vostok::no_size_policy,vostok::no_debug_policy>::void_predicate_ref<survarium::notify_fully_regenerated_functor> >; 28 more named
 0x32fe40	0x32fff0	3	survarium::transition_helper::tick; survarium::transition_helper::serialize; survarium::transition_helper::deserialize
 0x331050	0x3312eb	2	survarium::dispersion_calculator::initialize; survarium::dispersion_calculator::fire
 0x3312f0	0x331840	9	survarium::dispersion_calculator::serialize; survarium::dispersion_calculator::calculate_character_dispersion; survarium::dispersion_calculator::get_character_skill_influence; 2 more named
 0x331a50	0x332330	7	survarium::recoil_calculator::tick; survarium::recoil_calculator::fire; survarium::recoil_calculator::serialize; 3 more named
+0x332810	0x332936	2	survarium::damage_model::modify_incoming_damage; survarium::body_part_parameters::apply_anomaly_damage_modifier
+0x332940	0x332d5e	3	survarium::damage_model::second_chance; survarium::damage_model::friendly_anomaly; survarium::player_damage_protector::scale_hit
+0x3347f0	0x335990	18	survarium::victory_item_event_manager::update_nearest_position; survarium::victory_item_event_manager::clear; survarium::victory_item_event_manager::start_match; 10 more named
 0x336a10	0x336ac0	3	survarium::player_logic_stand_sprint_state::initialize; survarium::player_logic_stand_sprint_state::finalize; survarium::player_logic_stand_sprint_state::is_ready_for_transition
 0x337040	0x3373e0	5	survarium::player_logic_stand_jump_state::initialize; survarium::player_logic_stand_jump_state::initialize_weight_for_on_site_animation; survarium::player_logic_stand_jump_state::execute; 2 more named
 0x337480	0x337630	3	survarium::player_logic_stand_jump_state::serialize; survarium::player_logic_stand_jump_state::deserialize; survarium::player_logic_stand_jump_state::prepare_time_scale
 0x337810	0x337850	2	survarium::player_logic_crouch_state::request_effective_crouch; survarium::player_logic_crouch_state::release_effective_crouch_if_clear
 0x338330	0x338540	4	survarium::player_logic_dead_state::activate; survarium::player_logic_dead_state::serialize; survarium::player_logic_dead_state::deserialize; 1 more named
 0x3387c0	0x3388a0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::player_logic_dead_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::player_logic_dead_state *>,boost::arg<1> > > >::manager
+0x3393f0	0x3398ef	1	survarium::bullet_manager::explosion_trace
 0x339c90	0x339d70	5	survarium::weapon_core_shotgun_reload_state::initialize; survarium::weapon_core_throw_grenade_state::execute; survarium::weapon_core_shotgun_reload_state::finalize; 2 more named
 0x33a450	0x33a6a0	6	survarium::weapon_core_throw_grenade_state::initialize; survarium::weapon_core_throw_grenade_state::finalize; survarium::weapon_core_throw_grenade_state::serialize; 2 more named
 0x33a770	0x33a880	2	survarium::weapon_core_throw_grenade_state::release_grenade; survarium::weapon_core_throw_grenade_state::attach_grenade
 0x33a990	0x33acf0	7	survarium::weapon_core_melee_state_base::initialize; survarium::weapon_core_fire_state_base::finalize; survarium::weapon_core_melee_state_base::deserialize; 1 more named
+0x33d360	0x33d380	0	-
+0x33d700	0x33d77e	0	-
+0x33d790	0x33d7cf	0	-
+0x33dac0	0x33dbcb	1	survarium::medkit::find_damage_protection
+0x33dbd0	0x33dc96	0	-
+0x33dca0	0x33dec6	0	-
+0x33e3a0	0x33e3c3	0	-
+0x33e3d0	0x33e3f0	0	-
+0x33e400	0x33e59c	1	survarium::oxygen_tank::set_active
+0x33e5a0	0x33e5ac	0	-
+0x33e5b0	0x33e5cc	0	-
+0x33e5d0	0x33e675	0	-
+0x33e680	0x33e735	1	survarium::oxygen_tank::find_influence
+0x33e740	0x33e789	0	-
+0x33e790	0x33e7ec	0	-
+0x33e7f0	0x33e939	0	-
+0x33f0c0	0x33f36d	2	-
+0x33f3a0	0x33f439	0	-
+0x33f440	0x33f4dd	0	-
+0x33fa80	0x33fba0	1	survarium::hit_type_parameters::apply_damage
 0x341610	0x341950	5	survarium::short_jump_start_state::initialize; survarium::short_jump_start_state::finalize; survarium::short_jump_start_state::on_animation_end; 2 more named
 0x341bf0	0x341cd0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_start_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_start_state *>,boost::arg<1> > > >::manager
 0x3421d0	0x3424d0	8	survarium::short_jump_landing_state::initialize; survarium::short_jump_landing_state::finalize; survarium::short_jump_landing_state::on_jump_event; 3 more named

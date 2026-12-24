@@ -29,11 +29,6 @@ handler = "on_grow"
 replaces = true
 
 [[hook]]
-site = "artefact_base.end_active"
-handler = "on_end_active"
-replaces = true
-
-[[hook]]
 site = "artefact_base.effect_time"
 handler = "on_effect_time"
 replaces = true

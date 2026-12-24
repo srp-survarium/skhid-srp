@@ -340,11 +340,6 @@ pub fn grow(ctx: &mut Context<'_>) {
     }
 }
 
-pub fn end_active(ctx: &mut Context<'_>) {
-    // SAFETY: at end_active's start EDI is an artefact that works.
-    unsafe { Artefact::of(site::artefact_base_end_active::artefact(ctx).expect("artefact: which"), ctx.thread()) }.end_active();
-}
-
 /// The time of its effect: it stands at the beginning until the artefact works no more.
 pub fn effect_time(ctx: &mut Context<'_>) {
     use site::artefact_base_effect_time as at;

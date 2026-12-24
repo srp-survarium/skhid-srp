@@ -808,7 +808,7 @@ def main():
     check("driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200: asked at each tick, true "
           "at the 240th (the cooldown started then, not before)",
           len(called_from("rt_active_effect_ended", *rust)) == 240 and r.read(first + COOLDOWN) == 40000)
-    check("driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
+    check("driven: slot 34, disable_active, through artefact_base::tick 0x313200: once, at the "
           "active's end (amount -1: the Rattle is not used up)",
           len(called_from("rt_disable_active", *rust)) == 1 and len(entered) == 240 * 2 + 1
           and r.read(first + 0x27C, 2) == 0xFFFF, str(sorted(set((n, hex(a)) for n, a in entered))))
@@ -1248,7 +1248,7 @@ def main():
           "its cooldown (60000 ms) started then",
           len(called_from("rt_active_effect_ended", *rust)) == 87 and r.read(coil + COOLDOWN) == 60000
           and r.read(coil + STATE_AT) == 3)
-    check("driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
+    check("driven: the Coil's slot 34, disable_active, through artefact_base::tick 0x313200: once, at the "
           "active's end (amount -1: never used up)",
           len(called_from("rt_disable_active", *rust)) == 1 and r.read(coil + 0x27C, 2) == 0xFFFF)
     coil_pack = os.path.join(args.pack, "..", "coil-2", "files", "gameplay", "items", "artefacts", "artefact_coil.options")

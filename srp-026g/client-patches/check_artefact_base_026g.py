@@ -17,8 +17,8 @@ from calls_026g import Check, Program
 from check_carried_026g import INVENTORY, Player, thing
 from check_player_numbers_026g import LINK, LIST, LISTS
 
-TICK, PRESS, TAKEN, REMOVED, GROW, END, TIME, SAVE, LOAD, SHOWN = (
-    0x313200, 0x313300, 0x313470, 0x313490, 0x3134C0, 0x313530, 0x313640, 0x313670, 0x313760, 0x313880)
+TICK, PRESS, TAKEN, REMOVED, GROW, TIME, SAVE, LOAD, SHOWN = (
+    0x313200, 0x313300, 0x313470, 0x313490, 0x3134C0, 0x313640, 0x313670, 0x313760, 0x313880)
 AWAY, GROWING, GROWN, PASSIVE, ACTIVE, ORPHANED = range(6)
 #: what changes how long one cools
 COOLS = 38
@@ -161,8 +161,6 @@ def of_a_life(rng):
         (13, (OTHER_KIND, 1)), (18, (KIND, 2))) if rng.random() < 0.3]
     if not held and rng.random() < 0.6:
         program.call(GROW, container, eax=one.at)
-    if held and rng.random() < 0.1:
-        program.call(END, edi=one.at)
     now, dies = rng.choice((0, 1000, 1 << 30)), rng.choice((0.0, 0.0, 0.2))
     for _ in range(rng.choice((3, 6, 10))):
         what = rng.random()

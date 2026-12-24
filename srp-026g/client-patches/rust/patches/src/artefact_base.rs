@@ -26,10 +26,6 @@ pub fn on_grow(ctx: &mut Context<'_>) {
     artefact_base::grow(ctx);
 }
 
-pub fn on_end_active(ctx: &mut Context<'_>) {
-    artefact_base::end_active(ctx);
-}
-
 pub fn on_effect_time(ctx: &mut Context<'_>) {
     artefact_base::effect_time(ctx);
 }
