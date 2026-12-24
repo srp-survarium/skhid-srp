@@ -2,12 +2,16 @@
 import json
 import math
 import struct
+import sys
 import unittest
 
 import church
 import depot
 import make_rudnya as m
 import outside
+
+sys.path.insert(0, str(m.HERE.parents[2] / 'release'))
+import build_content  # noqa: E402
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
@@ -160,7 +164,16 @@ class Rudnya(unittest.TestCase):
         self.assertEqual([e['to'] for e in self.list['replace_string'] if e['from'] == 'level_01/day_4'],
                          ['level_01/day_2'])
 
+<<<<<<< HEAD
     def test_the_config_is_a_missions_with_the_carried_things_rule_for_the_tickets_one(self):
+=======
+    def test_the_release_reads_the_project_that_the_stairs_come_from(self):
+        sources = {e['source'] for e in self.list['copy_entries']}
+        self.assertTrue(sources)
+        self.assertLessEqual(sources, set(build_content.edit_paths(self.list, [m.BATTERIES, m.CONFIG_FROM, *sources])))
+
+    def test_the_config_is_a_missions_without_the_tickets_rule(self):
+>>>>>>> 34c3958160 (The release reads the file that a list copies entries from)
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
                          {'mode/mode': m.MISSION_MODE, 'mode/parameters/match_time': m.MATCH_TIME,
                           'mode/parameters/wait_player_percent': 0.0, 'mode/rules[2]': m.THING_RULE})
