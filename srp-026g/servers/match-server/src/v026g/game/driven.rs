@@ -1166,6 +1166,8 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
+        // A mission: who of the players is down (`mission_view::is_down`).
+        let mission = decoded.rules.as_ref().and_then(|rules| rules.mission);
         // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
         let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
         let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);
@@ -1194,7 +1196,7 @@ impl Game {
                 // [A318] The controller's own vertical speed, down.
                 fall: motion.body.as_ref().map(|body| -body.fall_and_slide_velocity[1]),
                 time: snapshot.time,
-                alive: motion.alive,
+                alive: motion.alive && !mission_view::is_down(mission.as_ref(), place),
                 inserted: motion.inserted_time_ms,
                 feet: motion
                     .body

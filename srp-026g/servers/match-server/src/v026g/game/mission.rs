@@ -2,12 +2,13 @@
 
 mod commands;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
+use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
@@ -44,8 +45,8 @@ pub(super) struct People {
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
-    /// The rule of the newest trusted world in which it read: by it who of the players lies.
-    rule: State,
+    /// The players who lie, by the newest trusted world in which the rule read, each with where.
+    lying: BTreeMap<usize, Position>,
     sight: Sight,
 }
 
@@ -187,7 +188,7 @@ impl People {
             mission,
             men,
             news: None,
-            rule: State::EMPTY,
+            lying: BTreeMap::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
     }
@@ -195,7 +196,14 @@ impl People {
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
         if let Some(rule) = rules.mission {
-            self.rule = rule;
+            let places = shown.iter().enumerate();
+            let places = places.filter(|&(place, _)| matches!(rule.stance(named(place)), Stance::Down { .. }));
+            self.lying = places
+                .filter_map(|(place, shown)| match shown {
+                    Shown::Alive(body) => Some((place, position(feet(body)))),
+                    Shown::Dead | Shown::Unseen => None,
+                })
+                .collect();
         }
         self.news = Some(Trusted {
             time,
@@ -229,9 +237,9 @@ impl People {
         calm.look(&CalmLook { at, posts: holders, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
     }
 
-    /// How the player at this place of the match is, by the rule: standing, down, getting up or dying.
-    pub(super) fn stance(&self, place: usize) -> Stance {
-        self.rule.stance(named(place))
+    /// Where the player at this place of the match lies, if he has fallen.
+    pub(super) fn lies(&self, place: usize) -> Option<Position> {
+        self.lying.get(&place).copied()
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
