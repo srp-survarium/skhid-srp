@@ -1,0 +1,11 @@
+[package]
+name = "shaders"
+version.workspace = true
+edition.workspace = true
+description = "The renderer's WGSL, and the types that the processor and the shaders share"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+naga.workspace = true

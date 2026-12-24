@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 game-files = { path = "../../crates/game-files" }
+shaders = { path = "../shaders" }
 thiserror.workspace = true
 
 [dev-dependencies]

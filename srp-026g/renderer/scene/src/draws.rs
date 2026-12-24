@@ -4,11 +4,11 @@
 use std::ops::Range;
 
 use game_files::material::Casts;
+use shaders::surface::SurfaceKey;
 
 use crate::TooMany;
 use crate::geometry::Colours;
 use crate::ids::{MaterialId, MeshId, StillId};
-use crate::material::Shape;
 use crate::space::Facing;
 
 /// A level of detail. 0 has the most.
@@ -48,7 +48,8 @@ impl Levels {
 /// comes first, a program and the state beside it, then a material's textures, then the mesh.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Kind {
-    pub shape: Shape,
+    /// The material's.
+    pub key: SurfaceKey,
     pub facing: Facing,
     pub material: MaterialId,
     pub mesh: MeshId,

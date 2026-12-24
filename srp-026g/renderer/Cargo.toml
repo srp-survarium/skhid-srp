@@ -1,5 +1,5 @@
 [workspace]
-members = ["map-table", "programs", "scene"]
+members = ["map-table", "programs", "scene", "shader-proof", "shaders"]
 resolver = "3"
 
 [workspace.package]
@@ -11,5 +11,6 @@ unsafe_code = "forbid"
 
 [workspace.dependencies]
 anyhow = "1.0"
+naga = { version = "31.0.1", default-features = false, features = ["wgsl-in"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 thiserror = "2.0.12"

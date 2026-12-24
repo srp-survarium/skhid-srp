@@ -32,7 +32,7 @@ comparison with the old picture, the end-to-end tests and the benchmarks.
 
    | Layer | What it is | Knows of |
    |---|---|---|
-   | `scene` | What is drawn: models, materials, textures, lights, a map; parsed from the game's files | no GPU, no window, no old engine |
+   | `scene` | What is drawn: models, materials, textures, lights, a map; parsed from the game's files | the types of `shaders`, so that a material is kept as the card reads it; no GPU, no window, no old engine |
    | `frame` | What a frame is: its passes, what each reads and writes, in which order, for which view | scene; still no GPU |
    | `gpu` | The only crate that calls wgpu: buffers, textures, pipelines, submission | frame |
    | `shaders` | WGSL and the types that both sides share | nothing |
