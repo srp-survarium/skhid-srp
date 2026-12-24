@@ -8,11 +8,11 @@ use std::fmt;
 use std::sync::Arc;
 
 use mission::cast::Man;
-use mission::shared::Look;
-use mission::words::{Armour, Role};
+use mission::shared::{Gear, Look};
+use mission::words::{Armour, BarePart, Role};
 use mission::{Humans, Mission, Name};
 use mission_rule::Side;
-use survarium::v026g::clothes::{Clothes, OwnPiece, Vest};
+use survarium::v026g::clothes::{self, Clothes, OwnPiece, Vest};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
 use survarium::v026g::lobby::rooms::RoomCode;
@@ -119,7 +119,13 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             Role::Camper => BotRole::Camper,
             Role::Flanker => BotRole::Flanker,
         },
-        tier: GearTier::Above(look.tier_up),
+        tier: match look.gear {
+            Gear::OfPlayers { tiers_up } => GearTier::Above(tiers_up),
+            Gear::OfLevel(level) => {
+                let level = u8::try_from(level).expect("a level of gear, 0 to 15");
+                GearTier::Always(BotTier::of_gear(level))
+            }
+        },
         clothes: Clothes {
             faction,
             vest: look.armour.map(|armour| match armour {
@@ -129,9 +135,18 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             }),
             mask: look.mask,
             own: own.collect::<Result<_, _>>()?,
+            bare: look.without.iter().map(|&part| bare(part)).collect(),
         },
-        grenades: look.grenades.map(|count| count > 0),
+        grenades: look.grenades,
     })
+}
+
+fn bare(part: BarePart) -> clothes::BarePart {
+    match part {
+        BarePart::Helmet => clothes::BarePart::Helmet,
+        BarePart::Back => clothes::BarePart::Back,
+        BarePart::Gloves => clothes::BarePart::Gloves,
+    }
 }
 
 /// A look asks for clothes that the game does not have.
@@ -214,10 +229,11 @@ pub(super) mod tests {
         let look = |faction: &str, role, mask| Look {
             faction: name(faction),
             role,
-            tier_up: 0,
+            gear: Gear::OfPlayers { tiers_up: 0 },
             armour: None,
             mask,
             wears: Vec::new(),
+            without: Default::default(),
             grenades: None,
         };
         shared.looks = [
@@ -317,6 +333,27 @@ pub(super) mod tests {
             }
         }
         found
+    }
+
+    #[test]
+    fn a_look_of_one_level_without_a_helmet_and_a_pack_is_dressed_so_for_every_squad() {
+        let mut mission = a_mission();
+        let lookout = mission.shared.looks.get_mut(&name("lookout")).unwrap();
+        lookout.gear = Gear::OfLevel(6);
+        lookout.without = [BarePart::Helmet, BarePart::Back].into();
+        let roster = Roster::of(&mission).expect("the game has its clothes");
+        let lookout_at = |tier| {
+            let profiles = roster.profiles(tier, RusherKits::owners());
+            let men = mission.cast.men();
+            let mut pairs = men.iter().zip(profiles);
+            let found = pairs.find(|(man, _)| man.person.look == name("lookout"));
+            found.expect("the lookout").1
+        };
+        let low = lookout_at(BotTier::Low);
+        for tier in BotTier::ALL {
+            assert_eq!(lookout_at(tier), low, "{tier}");
+        }
+        assert_eq!([0, 3].map(|slot| low.kits[0].slots[slot]), [None, None]);
     }
 
     #[test]

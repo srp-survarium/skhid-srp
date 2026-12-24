@@ -245,7 +245,7 @@ mod tests {
                         faction: Some(faction),
                         vest,
                         mask: Some(true),
-                        own: Vec::new(),
+                        ..Clothes::default()
                     },
                     ..with_own(role, &[])
                 };
