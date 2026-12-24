@@ -22,7 +22,7 @@ mod tables;
 pub mod tell;
 pub mod watch;
 
-pub use bodies::{Bodies, Entry, Presence};
+pub use bodies::{Bodies, Entry};
 pub use cast::comes_to;
 pub use entries::Field;
 pub use folder::{Missions, OnMap, Refused};

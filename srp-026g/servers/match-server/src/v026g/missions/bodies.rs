@@ -17,19 +17,6 @@ pub struct Entry {
     pub at: Name,
 }
 
-/// How it stands with one of a mission's people.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Presence {
-    /// The story has not asked for him yet: he is neither alive nor dead.
-    Awaited,
-    /// He is one of the living and has no body: he is inside, no place is left for him, or he waits to come in.
-    Away,
-    /// He was let into the match.
-    There,
-    /// He is dead, or he cannot come in at all.
-    Gone,
-}
-
 /// The bodies of a mission that is being played, by the men they are for.
 pub struct Bodies(Vec<Body>);
 
@@ -80,18 +67,6 @@ impl Bodies {
             Body::Out(why) => Some((man, *why)),
             Body::Behind { .. } | Body::In { .. } | Body::Wanted { .. } | Body::Gone => None,
         })
-    }
-
-    /// Whoever belongs to the mission from its start is alive before he has a body.
-    pub fn presence(&self, man: usize) -> Presence {
-        match self.0[man] {
-            Body::Out(Out::Awaited) => Presence::Awaited,
-            Body::Out(Out::Inside | Out::NoPost | Out::NoPlace)
-            | Body::Behind { .. }
-            | Body::Wanted { .. } => Presence::Away,
-            Body::In { .. } => Presence::There,
-            Body::Gone => Presence::Gone,
-        }
     }
 
     /// The story wants him at one of these points. Gives whether he comes for it: whoever has a body or waits for one
@@ -331,20 +306,6 @@ mod tests {
         play.seen = Vec::new();
         assert_eq!(play.round(), [at(0, "log")]);
         assert_eq!(play.round(), NOBODY);
-    }
-
-    #[test]
-    fn a_man_is_awaited_away_there_and_gone() {
-        let mut play = Play::begin();
-        let presence = |play: &Play| [0, 1, 2].map(|man| play.bodies.presence(man));
-        let (awaited, away, there) = (Presence::Awaited, Presence::Away, Presence::There);
-        assert_eq!(presence(&play), [awaited, there, away]);
-        play.bodies.bring(0, vec![name("log")]);
-        assert_eq!(presence(&play), [away, there, away]);
-        assert_eq!(play.round(), [at(0, "log")]);
-        play.bodies.lost(0);
-        play.bodies.gone(1);
-        assert_eq!(presence(&play), [away, Presence::Gone, away]);
     }
 
     #[test]
