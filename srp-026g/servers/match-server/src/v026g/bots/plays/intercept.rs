@@ -363,9 +363,10 @@ impl Ctx<'_> {
         length >= 1.0 && ((at.x - ours.x) * dx + (at.z - ours.z) * dz) / length >= num(n::CAMP_HALF)
     }
 
-    /// A candidate at `target` in the slot `key`, its score times how well the bot can stop him.
-    fn intercept_candidate(&self, target: TargetRef, key: u32, reach: f32) -> Option<Candidate> {
-        let mut candidate = self.candidate(PlayKind::Intercept, target, Some(key))?;
+    /// A candidate at `target` in the slot `key`, its score times how well the bot can stop him, with the inputs `given` taken as these
+    /// values.
+    fn intercept_candidate(&self, target: TargetRef, key: u32, reach: f32, given: &[(Input, f32)]) -> Option<Candidate> {
+        let mut candidate = self.candidate_given(PlayKind::Intercept, target, Some(key), given)?;
         candidate.score = Score::new(candidate.score.get() * reach);
         (!candidate.score.is_zero()).then_some(candidate)
     }
@@ -495,7 +496,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         Some((PlayKind::Intercept, target, _)) => Some(target),
         _ => None,
     };
-    let scored = |target: TargetRef, slot: u32, reach: f32| cx.intercept_candidate(target, slot, reach);
+    let scored = |target: TargetRef, slot: u32, reach: f32| cx.intercept_candidate(target, slot, reach, &[]);
     for EnemyCarry { carry, theft } in cx.enemy_carries() {
         let alarm = cx.view.objective().carrier_alarm(theft.is_some());
         let Carried::Battery(battery) = carry.item else {

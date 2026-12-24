@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use super::super::at_stay::AtStay;
-use super::super::{Candidate, Ctx, Place, PlayKind, Rank, SlotKey, Step, TargetRef, Vec3};
+use super::super::{Candidate, Ctx, Input, Place, PlayKind, Rank, SlotKey, Step, TargetRef, Vec3};
 use super::posts::{Post, posts_at};
 use super::{Carry, Run, cut_to, n, stays, wait_at};
 use crate::v026g::bots::know::Stay;
@@ -114,7 +114,8 @@ impl Ctx<'_> {
 }
 
 /// The posts at him that the bot may take: one ahead of him only if it gets there before him, the one behind in any case. `alarm`: whether
-/// his carry is one (`ObjectiveMap::carrier_alarm`).
+/// his carry is one (`ObjectiveMap::carrier_alarm`). He is everyone's: who goes is told by how near it is and how well it stops him, not by
+/// its character, or a cautious bot 10 m from him stays and one 60 m off comes.
 pub(super) fn candidates(cx: &Ctx, carry: &Carry, alarm: bool, out: &mut Vec<Candidate>) {
     let Some(him) = cx.hunted(carry) else {
         return;
@@ -130,7 +131,8 @@ pub(super) fn candidates(cx: &Ctx, carry: &Carry, alarm: bool, out: &mut Vec<Can
                 cx.intercept_point(post, &him, lead_s).map(|_| cx.num(n::REACH_CUT))
             }
         };
-        if let Some(mut candidate) = reach.and_then(|reach| cx.intercept_candidate(TargetRef::Place(him.who), key, reach)) {
+        let any_character = [(Input::Personality, 1.0)];
+        if let Some(mut candidate) = reach.and_then(|reach| cx.intercept_candidate(TargetRef::Place(him.who), key, reach, &any_character)) {
             if alarm {
                 candidate.rank = Rank::Alarm;
             }
@@ -285,6 +287,21 @@ mod tests {
             assert_eq!(keys(&s), keys_of_them, "{living} alive");
             assert!(found.iter().all(|c| c.rank == Rank::Alarm && c.target == AT_HIM), "{found:#?}");
         }
+    }
+
+    /// The nearer bot is the likelier one, though it be a cautious one: each character is worth the same here.
+    #[test]
+    fn who_goes_is_told_by_nearness_and_not_by_character() {
+        let score = |me: Vec3, push: f32| {
+            let mut s = scene(me, 8);
+            let character = s.personality;
+            s.tuning.personalities[character].push = push;
+            offered(&s).iter().map(|c| c.score.get()).fold(0.0, f32::max)
+        };
+        let (near, far) = (Vec3::new(44.0, 0.0, 32.0), Vec3::new(74.0, 0.0, 34.0));
+        assert_eq!(score(near, 0.6), score(near, 1.6));
+        let [near, far] = [score(near, 0.6), score(far, 1.6)];
+        assert!(near > far && far > 0.0, "{near} and {far}");
     }
 
     /// Not ahead of him: only the post behind is its.
