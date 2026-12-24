@@ -671,6 +671,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) map_side: Option<i32>,
     /// Its present play, target and when it started.
     pub(super) current: Option<(PlayKind, TargetRef, u32)>,
+    /// The slot it has at it, if the play has any: another play's start or a mate's fall may give it another at the same target.
+    pub(super) slot: Option<SlotKey>,
     /// When it last ran each play.
     pub(super) last_ran: &'a [(PlayKind, u32)],
     /// Its partner (play 21), if it has one.
@@ -2060,8 +2062,10 @@ impl Running {
     /// The state's step name, for the trace.
     pub(super) fn step_name(&self) -> String {
         let text = format!("{self:?}");
-        text.split(['(', '{', ' '])
-            .nth(1)
+        // Intercept's is a state of its own inside the play's, by what its man's hands can do.
+        let inside = if matches!(self, Self::Intercept(_)) { 2 } else { 1 };
+        text.split(['(', '{', ' ', ','])
+            .nth(inside)
             .unwrap_or("")
             .trim()
             .to_owned()

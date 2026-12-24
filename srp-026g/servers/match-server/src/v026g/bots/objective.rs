@@ -9,7 +9,8 @@
 //! - **How far** each place of a lone mode has come to its goal: [`ObjectiveMap::progress`], and whom its rule makes worth
 //!   more than a kill: [`ObjectiveMap::quarry`].
 //! - **Where** it is: [`ObjectiveMap::home_spots`], and what a side brings it home to: [`ObjectiveMap::home`]. Whether the prize is to
-//!   be held and not brought anywhere: [`ObjectiveMap::prize_is_held`].
+//!   be held and not brought anywhere: [`ObjectiveMap::prize_is_held`]. Whether an enemy who brings it home is an alarm:
+//!   [`ObjectiveMap::carrier_alarm`].
 //! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
 //!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
 //!   [`ObjectiveMap::escorted`]
@@ -627,6 +628,16 @@ impl ObjectiveMap {
         match self.mode {
             Mode::Teams(mode) => mode.shape().home,
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => None,
+        }
+    }
+
+    /// Whether an enemy who brings the mode's item home is an alarm; `stolen`: he took it from our home lately. In the battery modes such a
+    /// theft alone is one, and any other carry is one bot's business. In Artifact Hunt every carry is: his delivery ends the round.
+    pub(super) fn carrier_alarm(self, stolen: bool) -> bool {
+        match self.home() {
+            Some(Home::Container) => stolen,
+            Some(Home::Base) => true,
+            None => false,
         }
     }
 
@@ -1431,6 +1442,8 @@ mod tests {
                 };
                 assert!(right && home.is_some() == brings, "{mode:?}: {homes:?}");
             }
+            let hunt = mode == Mode::Teams(TeamMode::ArtefactHunt);
+            assert_eq!([false, true].map(|stolen| objective.carrier_alarm(stolen)), [hunt, brings], "{mode:?}");
             assert_eq!(objective.carries(&s.view.places[0]), hauls, "{mode:?}");
             assert!(!objective.carries(&s.view.places[1]), "{mode:?}");
             assert_eq!(objective.own_actors(&s.view, Side::FIRST).count(), usize::from(hauls), "{mode:?}");

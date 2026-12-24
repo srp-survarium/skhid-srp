@@ -148,7 +148,7 @@ impl Ctx<'_> {
     /// nearest that post ([`ring_post`], kept by the carrier's floor,
     /// `HazardTuning::escort_dry_post`; off: his own feet, which no route leads
     /// to). `None`: no dry floor that a walk reaches sees him.
-    fn escort_post(&self, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
+    pub(super) fn escort_post(&self, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
         let wanted = |m: f32| Vec3::new(from.x + dir.0 * m, from.y, from.z + dir.1 * m);
         let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.map_side) && self.reaches(p);
         let mut at = m;

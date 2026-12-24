@@ -1187,6 +1187,7 @@ fn decide(
             weapon: bot.weapon(weapons, tuning),
             map_side: bot.map_side,
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
+            slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
             partner: bot.playing.partner,
             paired: bot.playing.paired,

@@ -25,6 +25,7 @@ use super::trade::{CoverCounts, NoCover};
 use super::super::side::Side;
 use crate::v026g::bots::carrier_home::Key as CarrierKey;
 use crate::v026g::bots::hazards::HurtTest;
+use crate::v026g::bots::lane_draw::{TwoLanes, carrier_lanes};
 use crate::v026g::bots::view::{Place, PutRule, TakeRule};
 
 /// What a crossing's question asks of the zones: a team's tuning, so a question is kept per rule.
@@ -195,6 +196,9 @@ impl PressKey {
 /// An escort's post off the line: the carrier's floor, the wanted post in whole metres, the side, a time bucket.
 type PostKey = (Option<mapdata::NodeId>, i32, i32, Option<i32>, u32);
 
+/// A carrier's lanes home: the region he is in, the floor of his home, his side.
+type LanesHomeKey = (u32, mapdata::NodeId, Option<i32>);
+
 /// How long an escort's post off the line is kept, ms: the zones that switch are asked again after it.
 const POST_KEEP_MS: u32 = 2_000;
 
@@ -225,6 +229,8 @@ pub(crate) struct Memo {
     press_stands: QueryMemo<PressKey, std::sync::Arc<[Stand]>>,
     /// The ground at each team's base, by the team's index ([`Memo::base_ground`]).
     base_grounds: QueryMemo<usize, Option<Vec3>>,
+    /// The lanes an enemy may carry the mode's item home by, by the region he is in ([`Memo::lanes_home`]).
+    lanes_home: QueryMemo<LanesHomeKey, Option<std::sync::Arc<TwoLanes>>>,
     /// [take.zone_look] A dry floor to look at a zone spawner's spot from, by the spot ([`Memo::zone_look`]).
     zone_looks: QueryMemo<(u32, u32, u32), Option<Vec3>>,
     /// [anomaly batteries] The way into a battery's stand inside an energy core's zones, by the stand's floor and the side
@@ -1277,6 +1283,14 @@ impl Memo {
             now / POST_KEEP_MS,
         );
         self.posts.get(zones_stamp(&tactics.hazards), key, ask)
+    }
+
+    /// The two lanes by which `side`'s man at `him` may carry something to `home` ([`carrier_lanes`]), kept by the region he is in: worked out
+    /// once as he comes into it, for every bot of the side that hunts him, and not by a search over the floors at each ask.
+    pub(super) fn lanes_home(&self, tactics: &Tactics, him: Vec3, home: Vec3, side: Option<i32>) -> Option<std::sync::Arc<TwoLanes>> {
+        let (from, to) = tactics.route_endpoints(him, home)?;
+        let key = (tactics.regions().of(from), to, side);
+        self.lanes_home.get(zones_stamp(&tactics.hazards), key, || carrier_lanes(tactics, [from, to], side).map(std::sync::Arc::new))
     }
 
     /// [PL1] The spot `bot` covers `mate`'s fight with `enemy` from (`trade::cover_spot`): the search made for the three within

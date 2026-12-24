@@ -21,7 +21,7 @@ use super::*;
 use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::know::{Percept, Source, TeamKnowledge};
 use crate::v026g::bots::side::Team;
-use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods};
+use crate::v026g::bots::signals::{LifeSkill, MatchSignals, Mods, TacticsSkill};
 use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
@@ -49,13 +49,14 @@ pub(crate) struct Scenario {
     pub(super) memo: super::memo::Memo,
     pub(super) side: Option<i32>,
     pub(super) current: Option<(PlayKind, TargetRef, u32)>,
-    /// The slot `run` starts the play with (the assignment's).
+    /// The slot of the bot's play (the assignment's), which `run` starts it with.
     pub(super) slot: Option<SlotKey>,
     pub(super) last_ran: Vec<(PlayKind, u32)>,
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (`BotFacts::paired`).
     pub(super) paired: bool,
     pub(super) personality: usize,
+    pub(super) skill: TacticsSkill,
     /// The kind of the bot's weapon 1; none: its personality's name as a role.
     pub(super) weapon: Option<WeaponKind>,
     pub(super) pantry: Pantry,
@@ -146,6 +147,8 @@ impl Scenario {
             partner: None,
             paired: true,
             personality: 0,
+            // [fix-team 5] The skill where every advanced tactic is as today.
+            skill: LifeSkill::even(0.6).tactics,
             weapon: None,
             pantry: Pantry::standard(),
             pools: None,
@@ -327,13 +330,13 @@ impl Scenario {
             me: &self.view.places[place],
             bot: BotFacts {
                 personality: &self.tuning.personalities[self.personality],
-                // [fix-team 5] The skill where every advanced tactic is as today.
-                skill: LifeSkill::even(0.6).tactics,
+                skill: self.skill,
                 weapon: self.weapon.or_else(|| {
                     WeaponKind::of_role(&self.tuning.personalities[self.personality].name)
                 }),
                 map_side: self.side,
                 current: self.current,
+                slot: self.slot,
                 last_ran: &self.last_ran,
                 partner: self.partner,
                 paired: self.paired,
