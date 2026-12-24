@@ -1259,10 +1259,9 @@ fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
     show(&mut bench, 0, Some(far));
     show(&mut bench, first, Some(far));
     show(&mut bench, mate.into(), Some(bridge()));
-    // Longer than he stands at any stop.
-    bench.run(12_000);
-    let [x, y, z] = bridge().map(f64::from);
-    assert!(walks_when_shown_at(&mut bench, mate, Position { x, y, z }));
+    // He stands at the bridge for 12 s at the most. Once he walks, his body does not: he soon takes himself for stuck, and stands again.
+    let before = bench.clients[0].relays_of(mate).len();
+    assert!(bench.until(15_000, |bench| walks_since(bench, mate, before)));
     bench.assert_no_faults();
 }
 
