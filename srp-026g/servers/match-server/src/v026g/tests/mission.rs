@@ -30,6 +30,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
+use crate::v026g::game::Handover;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
@@ -155,6 +156,86 @@ fn a_mission_for_one_begins_with_one_player() {
     assert!(bench.until(3_000, plays));
     assert_eq!(bench.clients[0].entered(), [0]);
     bench.assert_no_faults();
+}
+
+/// The players of a mission, so many, have come and are in step, one after another, and the server's bots are not given their
+/// map: as long as the server reads it.
+fn come_while_the_map_is_read(humans: usize) -> Bench {
+    let mut bench = mission_bench(humans);
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |bench| bench.clients[0].model.options.is_some()));
+    hand_the_map(&mut bench, Handover::Held);
+    bench.clients[0].ready();
+    assert!(bench.until(30_000, |bench| bench.stages().starts_with('L') && bench.clients[0].model.is_synced()));
+    for place in 1..humans {
+        bench.join(place);
+    }
+    bench
+}
+
+/// How often the game of place `told` was told that the player of place `player` entered.
+fn entries(bench: &Bench, told: usize, player: u8) -> usize {
+    let is_his = |message: &ServerMessage| matches!(message, ServerMessage::PlayerEntered { player: who, .. } if *who == player);
+    bench.clients[told].got(|message| is_his(message).then_some(())).len()
+}
+
+fn hand_the_map(bench: &mut Bench, handover: Handover) {
+    let id = bench.match_id;
+    bench.server.games.get_mut(&id).expect("the match is running").set_bots_handover(handover);
+}
+
+/// Until the server has read the mission's map nobody is in its match, its player neither: the clock, the story and the people
+/// begin together, when the map is there.
+#[test]
+fn nothing_of_a_mission_begins_before_its_map_is_read() {
+    let mut bench = come_while_the_map_is_read(1);
+    bench.clients[0].say_on_panel(0, "L uk");
+    let is_told_its_time = |bench: &Bench| bench.clients[0].panel_lines().iter().any(|line| line.starts_with("N "));
+    bench.run(20_000);
+    assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    assert_eq!(bench.game().rule_state(), state::WAITING_FOR_PLAYERS);
+    assert!(!is_told_its_time(&bench), "the story runs: {:?}", bench.clients[0].panel_lines());
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, |bench| plays(bench) && bench.clients[0].entered().len() == 1 + STANDING));
+    assert!(bench.until(2_000, is_told_its_time), "{:?}", bench.clients[0].panel_lines());
+    bench.assert_no_faults();
+}
+
+/// A map that is never read: the match is not made, and nothing of it counts.
+#[test]
+fn a_mission_whose_map_is_never_read_is_not_made() {
+    let mut bench = come_while_the_map_is_read(1);
+    assert_eq!(result_within(&mut bench, 65_000), (MatchEnd::NotMade, None));
+}
+
+/// A second player who comes while the first is held is held too, and when the map is there each is let in once.
+#[test]
+fn players_held_together_are_each_let_in_once() {
+    let mut bench = come_while_the_map_is_read(2);
+    bench.run(5_000);
+    assert_eq!([0, 1].map(|told| bench.clients[told].entered()), [[] as [u8; 0]; 2]);
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, two_play), "{:?}", bench.clients[0].entered());
+    bench.run(5_000);
+    for told in [0, 1] {
+        assert_eq!([0, 1].map(|player| entries(&bench, told, player)), [1, 1], "as told to place {told}");
+    }
+    bench.assert_no_faults();
+}
+
+/// A player who leaves, or whose link breaks, while he is held is not let in when the map is there; the other one is.
+#[test]
+fn a_player_who_goes_while_he_is_held_is_not_let_in() {
+    for goes in [Client::leave, Client::drop_link] {
+        let mut bench = come_while_the_map_is_read(2);
+        goes(&mut bench.clients[1]);
+        bench.run(5_000);
+        hand_the_map(&mut bench, Handover::Now);
+        let is_with_his_people = |bench: &Bench| plays(bench) && bench.clients[0].entered().len() == 1 + STANDING;
+        assert!(bench.until(3_000, is_with_his_people), "{:?}", bench.clients[0].entered());
+        bench.run(5_000);
+        assert_eq!([0, 1].map(|player| entries(&bench, 0, player)), [1, 0]);
+    }
 }
 
 /// Its games are told that it is a mission; it plays at once; the worlds with the mission's own state are taken.
