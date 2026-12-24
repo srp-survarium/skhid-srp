@@ -28,8 +28,7 @@ impl PointRow {
     }
 }
 
-/// A row of the match's table of characters: with which kit, on which side and under which name a
-/// body lives.
+/// A row of the match's table of characters: with which kit a body lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CharacterRow(u8);
 
