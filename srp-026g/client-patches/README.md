@@ -11069,3 +11069,28 @@ without the notes keeps none, so recorded matches play as they did, and
 core's whole entry and leave and the statistics' whole save and load, in the
 original and the build). See
 [the note](../docs/notes/client_patch.md#3159-what-a-place-had-left-when-its-player-went-patch-425).
+
+## A mission's rule (patch 600, unreleased)
+
+A mission is a Team Deathmatch whose options carry its tables of points,
+characters and own traps (`mission_rule::Tables`, from the tag 14 on). The match server tells its story and commands the
+games: where and as whom a body's next life begins, how the mission ended. The
+games keep what they were told in the crate `mission-rule`'s state, which is part
+of the mission's world, so a rollback, a resync and a late joiner have it.
+
+`rust/patches/src/mission_rule.toml` binds the options' read, the respawn rule's
+save and load (the state's bytes follow the rule's own) and its tick
+(`respawn.tick`, 0x316826), where the commands are read: they travel as profile
+inputs, in the list of any place, in the match or out of it. What a command does
+is the crate's step. The game's check of a world (patch 87) asks for the state in
+a mission's world and refuses it in any other.
+
+Each life of a body begins where its place's last command said: at a point of the
+match's own, looking the point's way, in the kit of its character. The players'
+spawns are the game's own.
+
+No death and no end of a match reads the state. No other match is touched, and
+`simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(Unicorn: the options' read, the respawn rule's whole tick, spawn, save and load
+and both loads of a world, in the original and the build). See
+[the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).

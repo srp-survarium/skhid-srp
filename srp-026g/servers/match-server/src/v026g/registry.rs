@@ -10,7 +10,8 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use srp_validate::{Team, world};
+use srp_validate::Team;
+use mission::Humans;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -34,8 +35,10 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
+    self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
+
+use super::missions::{Missions, OnMap};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -185,8 +188,17 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
-    /// A mission whose roster is not a mission's ([`mission_roster`]).
-    MissionRoster,
+    /// A mission whose roster is not of so many players and the server's bodies ([`mission_roster`]).
+    MissionRoster {
+        least: i64,
+        most: i64,
+    },
+    /// A mission with a side past the two teams. Its options can say so ([`mission_rule::Side::team`]), but it is still
+    /// played by Team Deathmatch's rule, which keeps a count for each of two teams: a death on a third would be
+    /// written past them.
+    MissionTeams,
+    /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
+    NoMission(maps::MapId),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -210,10 +222,12 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
-            Self::MissionRoster => write!(
+            Self::MissionRoster { least, most } => write!(
                 f,
-                "a mission's roster is not one to {MOST_MISSION_PLAYERS} players on team 0 and the server's places up to {MAX_PLAYERS}"
+                "the mission's roster is not {least} to {most} players on team 0 and the server's places up to {MAX_PLAYERS}"
             ),
+            Self::MissionTeams => f.write_str("the mission has more than two sides, and Team Deathmatch's rule counts two teams"),
+            Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -317,6 +331,9 @@ pub(crate) struct Formed {
     /// The stations its targets play: Some exactly for a [`MatchKind::ShootingRange`] match (the map's, checked when it
     /// is made: [`range_stations`]).
     pub range: Option<&'static Stations>,
+    /// What its options say it is beyond its mode: a mission, with the tables its games were given; a shooting range by
+    /// its map.
+    pub beyond: static_info::Kind,
 }
 
 /// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
@@ -388,20 +405,6 @@ impl Formed {
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
     }
-
-    /// What its options say it is beyond its mode ([`world_kind`]).
-    pub fn world_kind(&self) -> world::Kind {
-        world_kind(self.kind, self.played.map())
-    }
-}
-
-/// What a match of `kind` on `map` is beyond its mode, as its games are told: a mission by its kind, a shooting range by
-/// its map.
-fn world_kind(kind: MatchKind, map: &maps::MapMode) -> world::Kind {
-    match kind {
-        MatchKind::Mission => world::Kind::Mission,
-        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => map.world_kind(),
-    }
 }
 
 /// When a match of `kind` made with `places` roster places begins: a shooting range and a mission at once, whatever the
@@ -466,16 +469,14 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
-/// The most players of a mission.
-const MOST_MISSION_PLAYERS: usize = 3;
-
-/// Whether a mission's roster is one to [`MOST_MISSION_PLAYERS`] players on team 0 and every other place up to
-/// [`MAX_PLAYERS`] the server's: a body the mission lends to its people, on either team.
-fn mission_roster(players: &[MatchPlayer]) -> bool {
-    let humans: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
+/// Whether a mission for `humans` has its roster: as many players, on team 0, and at every other place up to
+/// [`MAX_PLAYERS`] a body of the server's.
+fn mission_roster(players: &[MatchPlayer], humans: Humans) -> bool {
+    let there: Vec<&MatchPlayer> = players.iter().filter(|player| !player.driven).collect();
+    let count = i64::try_from(there.len()).unwrap_or(i64::MAX);
     players.len() == MAX_PLAYERS
-        && (1..=MOST_MISSION_PLAYERS).contains(&humans.len())
-        && humans.iter().all(|human| !human.bot && human.profile.team == 0)
+        && (humans.least..=humans.most).contains(&count)
+        && there.iter().all(|player| !player.bot && player.profile.team == 0)
 }
 
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
@@ -720,6 +721,8 @@ pub struct MatchRegistry {
     bot_pockets: BotPocketKit,
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
     pool_race_tier: arms_race::Tier,
+    /// The missions that can be played ([`Self::with_missions`]); none unless given.
+    missions: Missions,
     /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
     /// range map). Also in the tests of the crates that enable `test-support`.
     #[cfg(any(test, feature = "test-support"))]
@@ -755,9 +758,16 @@ impl MatchRegistry {
             }),
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
+            missions: Missions::default(),
             #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
         }
+    }
+
+    /// The missions a match of [`MatchKind::Mission`] is one of: that of its map.
+    pub fn with_missions(mut self, missions: Missions) -> Self {
+        self.missions = missions;
+        self
     }
 
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]; the full tier unless set).
@@ -857,15 +867,26 @@ impl MatchRegistry {
         let played = setup.played;
         let map = played.map();
         // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
-        let range = match setup.kind {
+        // A mission: one the server has for the map.
+        let (range, beyond) = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                Some(self.range_stations_of(map).map_err(CreateError::Range)?)
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), map.beyond_mode())
             }
-            MatchKind::Mission if !mission_roster(&setup.players) => return Err(CreateError::MissionRoster),
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::Mission => None,
+            MatchKind::Mission => {
+                let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
+                let humans = mission.head.humans;
+                if !mission_roster(&setup.players, humans) {
+                    return Err(CreateError::MissionRoster { least: humans.least, most: humans.most });
+                }
+                if setup.players.iter().any(|player| player.profile.team > 1) {
+                    return Err(CreateError::MissionTeams);
+                }
+                (None, static_info::Kind::Mission(tables.clone()))
+            }
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, map.beyond_mode()),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -970,7 +991,7 @@ impl MatchRegistry {
             ladder,
             factions: equipment.factions(),
             start: start_of(setup.kind, places.len()),
-            kind: world_kind(setup.kind, map),
+            kind: beyond.clone(),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -1007,6 +1028,7 @@ impl MatchRegistry {
                 keeper,
                 equipment,
                 range,
+                beyond,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -1147,7 +1169,7 @@ impl MatchRegistry {
                 ladder: next.equipment.ladder(),
                 factions: next.equipment.factions(),
                 start: next.start(),
-                kind: next.world_kind(),
+                kind: next.beyond.clone(),
             },
             Dictionary::shared(),
         )

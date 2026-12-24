@@ -43,10 +43,10 @@ fn room() -> (Bots, u32) {
 
 /// `deaths` of the killed bot by the killer from his place, as its side remembers them.
 fn killed(bots: &mut Bots, deaths: usize, now: u32) {
-    let side = Side::Lone(KILLED);
-    let rules = SpotRules::of(&bots.tuning_of(side).threat);
+    let scope = Scope::Side(Side::Lone(KILLED));
+    let rules = SpotRules::of(&bots.tuning_of(scope).threat);
     for (i, victim) in [Vec3::new(30.0, 0.0, 30.0), Vec3::new(34.0, 0.0, 32.0)].into_iter().take(deaths).enumerate() {
-        bots.sides.of_mut(side).features.threat.spots.died(victim, KILLER, HELD, now, now + i as u32, rules);
+        bots.sides.of_mut(scope).features.threat.spots.died(victim, KILLER, HELD, now, now + i as u32, rules);
     }
 }
 
@@ -55,7 +55,7 @@ fn polled(bots: &mut Bots, from: u32, ms: u32) -> (bool, bool) {
     let (mut sent, mut going) = (false, false);
     for clock in (from + 100..=from + ms).step_by(100) {
         bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
-        let points = &bots.sides.of(Side::Lone(KILLED)).knowledge.trapping.camper_traps;
+        let points = &bots.sides.of(Scope::Side(Side::Lone(KILLED))).knowledge.trapping.camper_traps;
         sent |= points.iter().any(|c| c.shooter == KILLER && matches!(c.state, CamperTrapState::Sent { placer: KILLED, .. }));
         going |= bots.bots[KILLED].as_ref().unwrap().playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot);
     }
@@ -69,20 +69,20 @@ fn a_player_alone_goes_to_trap_the_way_to_a_place_it_was_killed_from_twice() {
     let (mut bots, now) = room();
     killed(&mut bots, 2, now);
     assert_eq!(polled(&mut bots, now, 3_000), (true, true), "sent, and on its way");
-    let own = bots.sides.of(Side::Lone(KILLED));
+    let own = bots.sides.of(Scope::Side(Side::Lone(KILLED)));
     let point = own.knowledge.trapping.camper_traps.first().expect("the way in");
     let tactics = bots.tactics.as_ref().unwrap();
     assert!(!tactics.in_spawn_area(point.at, None), "{:?}", point.at);
     assert!(own.features.threat.jobs.is_empty() && own.features.threat.breaches.is_empty());
     for other in [1, KILLER] {
-        assert!(bots.sides.of(Side::Lone(other)).knowledge.trapping.camper_traps.is_empty(), "place {other} is told nothing");
+        assert!(bots.sides.of(Scope::Side(Side::Lone(other))).knowledge.trapping.camper_traps.is_empty(), "place {other} is told nothing");
     }
 }
 
 /// `n` traps of another bot, far off.
 fn others_traps(bots: &mut Bots, n: usize, now: u32) {
     for k in 0..n {
-        bots.sides.of_mut(Side::Lone(1)).knowledge.trapping.traps.promise(1, Vec3::new(60.0 + 3.0 * k as f32, 0.0, 36.0), now);
+        bots.sides.of_mut(Scope::Side(Side::Lone(1))).knowledge.trapping.traps.promise(1, Vec3::new(60.0 + 3.0 * k as f32, 0.0, 36.0), now);
     }
 }
 
@@ -94,7 +94,7 @@ fn a_player_alone_goes_to_no_way_in_while_the_room_has_all_its_traps() {
     others_traps(&mut bots, limit, now);
     killed(&mut bots, 2, now);
     assert_eq!(polled(&mut bots, now, 3_000), (false, false));
-    let point = |bots: &Bots| bots.sides.of(Side::Lone(KILLED)).knowledge.trapping.camper_traps.first().map(|c| c.state);
+    let point = |bots: &Bots| bots.sides.of(Scope::Side(Side::Lone(KILLED))).knowledge.trapping.camper_traps.first().map(|c| c.state);
     assert_eq!(point(&bots), Some(CamperTrapState::Open), "the way in is known");
 
     let (mut bots, now) = room();
@@ -113,5 +113,5 @@ fn a_player_alone_killed_once_from_a_place_traps_no_way_to_it() {
     let (mut bots, now) = room();
     killed(&mut bots, 1, now);
     assert_eq!(polled(&mut bots, now, 2_000), (false, false));
-    assert!(bots.sides.of(Side::Lone(KILLED)).knowledge.trapping.camper_traps.is_empty());
+    assert!(bots.sides.of(Scope::Side(Side::Lone(KILLED))).knowledge.trapping.camper_traps.is_empty());
 }

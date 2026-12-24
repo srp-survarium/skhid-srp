@@ -4,8 +4,9 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Armour, Bark, Bracket, Gun, OpensFire, PropKind, Role, SkillFrom};
-use crate::{Metres, Motions, Name, Seconds, Span};
+use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shared {
@@ -33,7 +34,7 @@ pub struct Faction {
 /// A name over a head and in the kill list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShownName {
-    pub shown: String,
+    pub shown: Text,
     pub faction: Name,
 }
 
@@ -168,4 +169,88 @@ pub struct Prop {
     pub model: String,
     /// What is left lying where the man is, once the pose ends in which he held it.
     pub lies: Option<String>,
+}
+
+impl Asks for Shared {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Shared {
+            factions: _,
+            shown_names,
+            looks,
+            profiles: _,
+            difficulties: _,
+            pastimes,
+            props: _,
+            motions,
+        } = self;
+        shown_names.asks(each);
+        looks.asks(each);
+        pastimes.asks(each);
+        motions.asks(each);
+    }
+}
+
+impl Asks for ShownName {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let ShownName { shown, faction } = self;
+        shown.asks(each);
+        each(NameKind::Faction, faction);
+    }
+}
+
+impl Asks for Look {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Look {
+            faction,
+            role: _,
+            tier_up: _,
+            armour: _,
+            mask: _,
+            wears: _,
+            grenades: _,
+        } = self;
+        each(NameKind::Faction, faction);
+    }
+}
+
+impl Asks for Pastime {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Pastime {
+            men: _,
+            lasts: _,
+            each: bearing,
+            talk,
+            acts,
+            line: _,
+        } = self;
+        bearing.asks(each);
+        talk.asks(each);
+        acts.asks(each);
+    }
+}
+
+impl Asks for Bearing {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Bearing {
+            pose,
+            gun: _,
+            holding,
+        } = self;
+        each(NameKind::Pose, pose);
+        all(NameKind::Prop, holding, each);
+    }
+}
+
+impl Asks for Chat {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Chat { every: _, gesture } = self;
+        all(NameKind::Gesture, gesture, each);
+    }
+}
+
+impl Asks for SmallAct {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let SmallAct { act, every: _ } = self;
+        each(NameKind::Act, act);
+    }
 }

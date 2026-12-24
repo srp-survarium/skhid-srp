@@ -234,6 +234,10 @@ pub enum Reason {
     /// A mission's rules without its rule's state after the respawn rule,
     /// or with one that does not read (`mission_rule::State::decode`).
     NoMissionRule,
+    /// A mission's body whose life names a row that the match's tables do not have.
+    MissionLife { place: usize },
+    /// A trap laid in a mission's world that the match's tables do not have.
+    MissionTrap { trap: u8 },
     NoFreezeTagRule,
     /// Freeze Tag's restart deadline or end against the world's time.
     FreezeTagTime,
@@ -753,6 +757,12 @@ impl fmt::Display for Reason {
             Reason::NoSpawnHistory => f.write_str("no free-for-all spawn history"),
             Reason::NoRangeDesk => f.write_str("no shooting range desk state after the respawn rule"),
             Reason::NoMissionRule => f.write_str("no mission rule state after the respawn rule"),
+            Reason::MissionLife { place } => {
+                write!(f, "a mission's body at place {place} whose life has no row in the match's tables")
+            }
+            Reason::MissionTrap { trap } => {
+                write!(f, "a mission's trap {trap} is laid, which the match's tables do not have")
+            }
             Reason::NoFreezeTagRule => f.write_str("invalid Freeze Tag state"),
             Reason::FreezeTagTime => f.write_str("the Freeze Tag rule's time is not of the world's"),
             Reason::SpawnPointPast {
