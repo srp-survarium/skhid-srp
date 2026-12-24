@@ -163,9 +163,10 @@ impl Staggering {
         self.lasts > now.elapsed(blow.at) as f32 * 0.001
     }
 
-    /// What the blows still felt come to, added up in their order: 0 or less.
-    pub fn stagger(&self, blows: impl Iterator<Item = Blow>) -> f32 {
+    /// What the blows still felt come to, added up in their order: 0 or less. A Spring and a skill take from the sum of them.
+    pub fn stagger(&self, blows: impl Iterator<Item = Blow>, kit: &impl Modifiers, skill: impl Fn(f32) -> f32) -> f32 {
         let sum = blows.fold(0.0, |sum, blow| blow.slows + sum);
+        let sum = skill(kit.applied(Modifier::ArtefactSynergy, sum));
         // never the other zero
         0.0 - if self.most > sum { sum } else { self.most }
     }
@@ -237,9 +238,14 @@ mod tests {
     fn blows_add_up_to_their_most() {
         let staggering = Staggering { most: 0.5, lasts: 1.0 };
         let blow = |slows| Blow { at: GameTime(1_000), slows };
-        assert_eq!(staggering.stagger([blow(0.25), blow(0.125)].into_iter()), -0.375);
-        assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter()), -0.5);
-        assert_eq!(staggering.stagger([].into_iter()).to_bits(), 0.0f32.to_bits());
+        let all = |sum| sum;
+        assert_eq!(staggering.stagger([blow(0.25), blow(0.125)].into_iter(), &PLAIN, all), -0.375);
+        assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &PLAIN, all), -0.5);
+        assert_eq!(staggering.stagger([].into_iter(), &PLAIN, all).to_bits(), 0.0f32.to_bits());
+        // the most is of what is left of them
+        assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &PLAIN, |sum| sum * 0.5), -0.375);
+        let spring = Kit(&[(Modifier::ArtefactSynergy, -1.0)]);
+        assert_eq!(staggering.stagger([blow(0.25), blow(0.5)].into_iter(), &spring, all).to_bits(), 0.0f32.to_bits());
         assert!(staggering.is_felt(blow(0.25), GameTime(1_999)));
         assert!(!staggering.is_felt(blow(0.25), GameTime(2_000)));
     }

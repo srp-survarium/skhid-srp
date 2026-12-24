@@ -627,21 +627,14 @@ pub fn medicine_heal(ctx: &mut Context<'_>) {
     };
     ctx.set_xmm_f32(0, value);
 }
-/// Unflinching, from patch 54's stagger after Spring's factor: the sum of
-/// the recent hits' stopping power, written back to its argument.
-pub fn stopping(ctx: &mut Context<'_>) {
-    use raw::site::medical_stopping as site;
-    // SAFETY: the caller's frame holds the staggered live player and the sum.
-    unsafe {
-        let Some(frame) = site::frame(ctx) else {
-            return;
-        };
-        let Some(at) = frame.player() else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        *frame.sum() = player.skills().stopping_power(*frame.sum(), player.painkiller());
-    }
+/// What Unflinching leaves of the recent hits' stopping power, the sum of it.
+///
+/// # Safety
+///
+/// `at` is a live player, on the thread that ticks them.
+pub(super) unsafe fn stopping(at: raw::Player, thread: &Thread, sum: f32) -> f32 {
+    let player = Player::new(thread, at);
+    player.skills().stopping_power(sum, player.painkiller())
 }
 /// Modifier 13 `reload_speed`, which every reload state's clip speed takes.
 const RELOAD_SPEED: u32 = 13;

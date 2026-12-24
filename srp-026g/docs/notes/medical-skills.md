@@ -484,10 +484,9 @@ The combo skills' sites (sites_026g.tsv; fields_026g.tsv rows):
   when it can stand (+202h; 0x337830) or by a jump (0x2D793E); serialized at
   0x7FBA0; player_step 0x7BDA0 shapes the capsule from it (setup_crouch_state
   0x7F1A0 writes +203h). It is 0.69d's controller +251h.
-- Unflinching: patch 54's stagger hook at 0x2DBD89 (artefacts_026g.asm) stays the
-  one owner of that site. After Spring's getter it calls patch 94's generated
-  entry `medical.stopping` (cdecl: the player, the sum in and out; every register
-  kept), which multiplies the sum by the painkiller factor. No second hook.
+- Unflinching: what the last hits come to is `pace` in `game-core` (patch 486): the
+  sum of them, times Spring's list 42, times the painkiller factor
+  (`vostok::medical::stopping`), and then the most the config lets it be.
 
 Painkiller duration is adjusted at start, tick, deserialize comparison and HUD
 presentation. Native remaining-time fields remain the sole timer state. Limb

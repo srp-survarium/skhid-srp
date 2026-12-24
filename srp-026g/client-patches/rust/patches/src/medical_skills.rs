@@ -753,11 +753,6 @@ pub fn on_medicine_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::medicine_heal(ctx);
     Flow::Continue
 }
-/// Patch 54's stagger calls this entry after Spring's factor: the one site.
-pub fn on_stopping(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::stopping(ctx);
-    Flow::Continue
-}
 /// Concentration at each reload state's clip speed, after its reload modifier.
 pub fn on_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::reload(ctx);

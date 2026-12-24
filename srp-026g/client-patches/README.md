@@ -3512,7 +3512,7 @@ does what no config of 0.26g could.
 - **No slow from bullets while a Spring is active.** A hit's stopping power slows its target:
   the player's stagger (0x2DBCD0, every tick) sums the stopping power of the hits of the last
   0.5 s and makes -min(sum, 0.5) the player's own movement_speed node (+2F4h); nothing scaled
-  it. At 0x2DBD89 the sum becomes M42(sum), the getter on list 42 (artefact_synergy, read by no
+  it. The sum becomes M42(sum) (Rust since patch 486, `game-core`'s `pace`), the getter on list 42 (artefact_synergy, read by no
   code of 0.26g and set by no config): times max(0, 1 + its nodes). A Spring's active has a
   seventh node there, +3C8h with `active/stopping_power_mod` (-1), linked and unlinked as the
   aim node; the object is 0x3D8 bytes. A hit's stamina damage is not changed.
@@ -3559,19 +3559,17 @@ entries, global symbols the hooks jump to (artefacts_loader ... artefacts_popup)
 all. No base relocation is under a site and nothing aims inside one. Only in the builds with the
 late join.
 
-**Call shapes.** The eight sites are declared in `INSTALLS`: Spring's active link 0x311BC0, its
+**Call shapes.** The seven sites are declared in `INSTALLS`: Spring's active link 0x311BC0, its
 unlink 0x311DA0 and artefact_base::action 0x313300 are ENTRY (their first bytes jump to ours;
 ours goes on in the function or, for a key-down, returns `ret 8` itself: each pops what the
 function does, 0, 4 and 8, checked by the self-test against the original and `abi.tsv`); the
-loader's 0x33AE13, Lifebone's 0x3122AA and the stagger's 0x2DBD89 are JUMP (from the middle of
+loader's 0x33AE13 and Lifebone's 0x3122AA are JUMP (from the middle of
 the game's code, back at the same stack depth). The patch hands the game no pointer: no
 callback, no vtable. Each hook's arguments were read against the game's callers: the loader's
 registers (0x33AE0B), the link's eax (0x311946, 0x311A4F), the unlink's pushed Spring
 (0x311973), Lifebone's time at [esp+14h] with its four pushes, action's (pressed, time) as
 inventory::action 0x2FCAA0 pushes them for its vtable +2Ch call, the effect 0x313350's (the
-artefact, the time), increase_health's (time, amount) as the medkit at 0x33D9C3, the getter's
-(B, k) as 0x3118D0 passes them, and the stagger's sum at [esp+14h] (its argument slot) on both
-ways to 0x2DBD89.
+artefact, the time), and increase_health's (time, amount) as the medkit at 0x33D9C3.
 
 **Revisions.** It changes what a match computes (every game runs every press and every
 modifier), so a server asks for the release's revision, and

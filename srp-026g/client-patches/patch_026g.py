@@ -482,7 +482,7 @@ Patches:
   `active/aim_time_mod` at +3B8h and list 42 with
   `active/stopping_power_mod` at +3C8h (a Spring is 3F8h bytes with Spring II's two reload nodes, 0x25E7A8,
   0x2EEA74), linked and unlinked with the active's (0x311BC0, 0x311DA0);
-  the player's stagger (0x2DBCD0, at 0x2DBD89) is times max(0, 1 + list
+  how much the last hits slow the player is times max(0, 1 + list
   42), so bullets do not slow an active Spring's holder. A
   Lifebone's active (0x312250) removed injuries only; after them it fills
   every body part's pool (pain, body, head, both hands and both legs; 0x3122AA,
@@ -2577,10 +2577,9 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 #   [esi+280h],3`, the entry): a key-down activates every ready artefact of
 #   the pressed one's class in the artefact slots, as action activates one,
 #   and returns; a key-up goes on in action;
-# - the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` at 0x2DBD89 (the
-#   recent hits' stopping power summed): the sum times max(0, 1 + list 42),
-#   list 42 (artefact_synergy) being read by no code of 0.26g and set by no
-#   config, so an active Spring's -1 takes the slow away;
+# - list 42 (artefact_synergy) is read by no code of 0.26g and set by no
+#   config: the sum of the recent hits' stopping power is times max(0, 1 + it)
+#   (the `posture` crate's `pace`), so an active Spring's -1 takes the slow away;
 # - Onyx's hit callback 0x312BF0, `cmp dword [ecx+280h],3` at 0x312C03 (after
 #   its hit type test): an active Onyx that is not the first active one of
 #   the slots leaves the hit as it is (`ret 0Ch`), so n active Onyx reduce a
@@ -2606,13 +2605,12 @@ ARTEFACTS_HOOKS = (
     (0x311DA0, bytes.fromhex("538b5c2408"), "artefacts_unlink", 0xE9),            # Spring's active unlink
     (0x3122AA, bytes.fromhex("8b8f50020000"), "artefacts_lifebone", 0xE9),        # Lifebone's enable_active
     (0x313300, bytes.fromhex("568bf183be8002000003"), "artefacts_fire", 0xE9),    # artefact_base::action: its entry
-    (0x2DBD89, bytes.fromhex("f30f10961c030000"), "artefacts_stagger", 0xE9),     # the player's stagger: its sum
     (0x312C03, bytes.fromhex("83b98002000003"), "artefacts_onyx", 0xE9),          # Onyx's hit callback: its state test
     (0x25F9DD, bytes.fromhex("8b8bd0f3ffff68b80b0000"), "artefacts_popup", 0xE9), # Onyx's client update: its pop-up
     (0x311AD0, bytes.fromhex("53568bf08b8650020000"), "artefacts_link_passive", 0xE9),   # Spring's passive link
     (0x311D10, bytes.fromhex("538b5c2408"), "artefacts_unlink_passive", 0xE9),           # Spring's passive unlink
 )
-ARTEFACTS_BACKS = (0x33AE1A, 0x311BCA, 0x311DA5, 0x3122B0, 0x31330A, 0x2DBD91, 0x312C0A,
+ARTEFACTS_BACKS = (0x33AE1A, 0x311BCA, 0x311DA5, 0x3122B0, 0x31330A, 0x312C0A,
                    0x25F9E8, 0x311ADA, 0x311D15)  # where each goes on (the pop-up's skip: 0x25F9F8)
 ARTEFACTS_EXITS = (0x25F9F8,                    # the Onyx pop-up's skip past set_parameterized_message (POPUP_SKIP)
                    0x3135BD)                    # an active's end from its cooldown on (COOLDOWN_START: recool)
@@ -3312,8 +3310,6 @@ INSTALLS = {
                      "lifebone_active", None, None),
     0x313300: (ENTRY, "artefact_base::action (thiscall: pressed, time; inventory::action's vtable +2Ch call): "
                       "fire_kind, a key-up back in the function", None, None),
-    0x2DBD89: (JUMP, "the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` after the hits' sum: stagger",
-               None, None),
     0x25F9DD: (JUMP, "Onyx's client update 0x25F640 (ebx = the Onyx +F20h, esi the game), `mov ecx,[ebx-0C30h] / "
                      "push 0BB8h` before set_parameterized_message: onyx_popup, back at 0x25F9E8 with the hint in "
                      "ecx and the time pushed, or at 0x25F9F8 (not shown)", None, None),
@@ -5554,7 +5550,7 @@ def with_kit_apply(code, linked):
 
 
 def artefacts_backs(linked):
-    """Where each of the artefacts' ten entries (ARTEFACTS_HOOKS' symbols)
+    """Where each of the artefacts' nine entries (ARTEFACTS_HOOKS' symbols)
     goes on: the target of the first `jmp near` back into .text after the
     entry's own code, when the entry is a `jmp near`; else None."""
     block = linked.blocks["artefacts.code"]

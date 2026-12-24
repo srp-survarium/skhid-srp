@@ -33,9 +33,8 @@
 ; at the passive's link: the holder's Spring II, else 0).
 BITS 32
 global artefacts_loader, artefacts_link, artefacts_unlink, artefacts_lifebone, artefacts_fire
-global artefacts_stagger, artefacts_onyx, artefacts_popup, artefacts_link_passive, artefacts_unlink_passive
+global artefacts_onyx, artefacts_popup, artefacts_link_passive, artefacts_unlink_passive
 extern artefact_skills_on_heal_amount
-extern medical_skills_on_stopping  ; patch 94's generated entry (rust_patches.md, `entry`)
 extern artefact_skills_on_spring_reload  ; patch 109's (cdecl: the Spring)
 extern artefact_skills_on_fire  ; patch 109's (cdecl: the artefact, its fires in/out)
 section .text
@@ -47,8 +46,6 @@ section .text
 %define LINK_BACK 0x311BCA         ; the active's link after its first instructions
 %define UNLINK_BACK 0x311DA5       ; the active's unlink after `push ebx; mov ebx,[esp+8]`
 %define UNLINK_NODE 0x2D5D00       ; eax = a node, esi = its list
-%define GETTER 0x2D5AE0            ; eax = a kit's modifiers, esi = an index; (B, k): xmm0, `ret 8`
-%define STAGGER_BACK 0x2DBD91      ; `comiss xmm2,xmm0`
 %define LIFEBONE_BACK 0x3122B0     ; Lifebone's enable_active: its holder's modifiers, the timer
 %define FIND_POOL 0x2E58B0         ; eax = the damage model's pools, ecx = &name: eax = the pool or 0
 %define INCREASE_HEALTH 0x32A420   ; esi = a pool; (time, amount), `ret 8`
@@ -82,16 +79,14 @@ artefacts_lifebone:
     jmp near lifebone_active       ; +15 from 0x3122AA
 artefacts_fire:
     jmp near fire_kind             ; +20 from 0x313300
-artefacts_stagger:
-    jmp near stagger               ; +25 from 0x2DBD89
 artefacts_onyx:
-    jmp near onyx_hit              ; +30 from 0x312C03
+    jmp near onyx_hit              ; +25 from 0x312C03
 artefacts_popup:
-    jmp near onyx_popup            ; +35 from 0x25F9DD
+    jmp near onyx_popup            ; +30 from 0x25F9DD
 artefacts_link_passive:
-    jmp near link_passive          ; +40 from 0x311AD0
+    jmp near link_passive          ; +35 from 0x311AD0
 artefacts_unlink_passive:
-    jmp near unlink_passive        ; +45 from 0x311D10
+    jmp near unlink_passive        ; +40 from 0x311D10
 
 ; The loader at 0x33AE13 `mov dword [esi+48h],13h` (the active's third
 ; node): ebx = `data`, esi = the config; eax, edi and xmm0 are the next
@@ -269,37 +264,6 @@ unlink_active:
     push ebx
     mov ebx, [esp+8]
     jmp UNLINK_BACK
-
-; The player's stagger 0x2DBCD0 at 0x2DBD89 `movss xmm2,[esi+31Ch]` (both
-; ways there, the hits' loop or none): esi = the player, xmm0 and the local
-; [esp+14h] = the sum of the recent hits' stopping power (the min after it
-; reads the local), xmm1 0. The sum becomes M42(sum): times max(0, 1 + list
-; 42), so an active Spring's -1 takes the slow away; then the medical
-; skills' Unflinching (patch 94's entry medical_skills_on_stopping, cdecl:
-; the player, the sum in and out; it keeps every register) times its own.
-stagger:
-    push esi
-    sub esp, 8
-    mov dword [esp+4], 0x3F800000  ; k = 1.0
-    movss [esp], xmm0              ; B = the sum
-    movzx eax, byte [esi+0x115]
-    imul eax, eax, 0x704
-    add eax, [esi+0x6B8]
-    add eax, 0xF4                  ; the kit's modifiers
-    mov esi, STOPPING
-    call GETTER
-    pop esi
-    sub esp, 4
-    movss [esp], xmm0              ; the sum, Spring's factor applied
-    push esi                       ; the player
-    call medical_skills_on_stopping
-    add esp, 4
-    movss xmm0, [esp]              ; the sum, Unflinching's factor applied
-    add esp, 4
-    movss [esp+0x14], xmm0
-    xorps xmm1, xmm1
-    movss xmm2, [esi+0x31C]
-    jmp STAGGER_BACK
 
 ; Lifebone's enable_active 0x312250 after its remove_affects, at 0x3122AA
 ; `mov ecx,[edi+250h]` (both ways there, the loop or none, have its four

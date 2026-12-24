@@ -67,12 +67,6 @@ order = 1
 site = "medical.medicine_heal"
 handler = "on_medicine_heal"
 
-# Patch 54's stagger (artefacts_026g.asm) calls this generated entry after
-# Spring's factor, at its one hook on 0x2DBD89.
-[[hook]]
-site = "medical.stopping"
-handler = "on_stopping"
-
 # Concentration: every reload state's clip speed while an antitoxin is active.
 [[hook]]
 site = "medical.reload"

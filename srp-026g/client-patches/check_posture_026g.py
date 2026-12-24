@@ -124,7 +124,10 @@ class Moving(Whole):
         rng, program = self.rng, self.program
         what, way = rng.random(), rng.choice(WAYS)
         forward = rng.choice((FORWARD, FORWARD, FORWARD | LEFT, FORWARD | RIGHT))
-        if what < 0.2:
+        if self.goes & SPRINT and rng.random() < 0.2:                       # with both arms broken nobody aims
+            program.write(self.wounds + BROKEN, rng.choice((0, 1, 2, 2)) << 8)
+            self.holds(self.goes | KEYS["aim"])
+        elif what < 0.2:
             self.holds(forward | SPRINT)
         elif what < 0.36:                                                   # out of a sprint, or nearly
             speed = rng.choice((self.sprints * 2, self.sprints * 2, self.runs, 0.1))
@@ -141,6 +144,7 @@ class Moving(Whole):
             self.holds(rng.choice((0, way)) | KEYS["crouch"])
         elif what < 0.7:
             self.holds(rng.choice((0, way)) | KEYS["aim"] | rng.choice((0, KEYS["crouch"])))
+            program.write(self.wounds + BROKEN, rng.choice((0, 0, 1, 2)) << 8)
         elif what < 0.74:
             self.holds(0)
         elif what < 0.77:
@@ -239,6 +243,35 @@ def of_moves(rng):
     return program
 
 
+def of_a_leap(rng):
+    """A jump out of a sprint, seen by its clips from its beginning to its end; a world may have it on the way."""
+    program = Program("how a player leaps")
+    one = Moving(rng, program)
+    one.is_made()
+    way = rng.choice((FORWARD, FORWARD | LEFT, FORWARD | LEFT, FORWARD | RIGHT, FORWARD | RIGHT))
+    one.holds(way | SPRINT)
+    one.goes_on()
+    speed = rng.choice((one.sprints * 2, one.sprints * 2, one.sprints * 2, rng.uniform(1, one.sprints)))
+    program.write(one.player + SPEED + 0x34, struct.unpack("<I", floats(speed))[0])
+    one.holds(way | SPRINT | KEYS["jump"])
+    one.goes_on()
+    one.holds(rng.choice((way, way | SPRINT, way | SPRINT | KEYS["jump"])))
+    saved = rng.randrange(8)
+    for step in range(8):
+        if step == saved:
+            one.is_put_back()
+        if step == 4 and rng.random() < 0.5:
+            one.falls(True)
+        elif step == 6:
+            one.falls(False)
+        for another in rng.choice(((0,), (0,), (1,), (0, 1))):
+            program.call(CLIP_TELLS, one.moves, one.event, rng.choice((CLIP_OVER, STEP, LEAPS)), another, rng.choice((0, 0, 0, 1)), 1)
+            program.dump("event", "what a clip is told to do then", 4, esi=one.event + 0x24)
+        one.goes_on()
+    one.is_kept()
+    return program
+
+
 def of_a_pace(rng):
     """How fast they go, asked for every way to."""
     program = Program("how fast a player goes")
@@ -255,6 +288,10 @@ def of_a_pace(rng):
               (MOST_STAGGER, floats(rng.uniform(0.1, 0.9), rng.choice((0.1, 0.3, 1.0)))))
     program.call(LINK, ecx=player + STAGGER, edx=kit)
     program.write(one.moves + NOW, rng.choice(one.postures))
+    if rng.random() < 0.5:
+        one.is_well()
+        one.holds(SPRINT | FORWARD)
+        program.write(one.moves + NOW, SPRINTING)
     for _ in range(6):
         way = rng.choice((0, 1, 6, 7, 12, 13, 18, 19, 24, 25, 30, 31, 36, 37, 42, 43, 48, 49))
         asked = program.call(OF_CLIPS, player, rng.choice((0, 0, 1, 2)), rng.choice((0, 1, 2, 2, 3)), rng.choice((0, 1)), eax=way)
@@ -272,15 +309,25 @@ def of_a_pace(rng):
 
 
 CHECK = Check(
-    kinds=((of_moves, 0.85), (of_a_pace, 0.15)),
+    kinds=((of_moves, 0.5), (of_a_leap, 0.3), (of_a_pace, 0.2)),
     own=OWN,
-    ported=((0x2D7920, 0x2D7990), (OF_CLIPS, 0x2DBC9D), (STAGGER_AT, 0x2DBE45), (0x2DBF40, 0x2DC00E), (OF_STEPS, 0x2DC0AF), (0x2F0980, 0x2F0A70),
+    ported=((0x7EF90, 0x7F048), (0x7F050, 0x7F0F1), (0x2D5BC0, 0x2D5CC8), (0x2D5CD0, 0x2D5CF5), (0x2D6420, 0x2D6468), (0x329710, 0x32978D),
+            (0x329C60, 0x329CC1), (0x2D7920, 0x2D7990), (OF_CLIPS, 0x2DBC9D), (STAGGER_AT, 0x2DBE45), (0x2DBF40, 0x2DC00E), (OF_STEPS, 0x2DC0AF), (0x2F0980, 0x2F0A70),
             (TICK, 0x2FB9F2), (START, 0x2FBB11), (LISTEN, 0x2FBBAC), (SAVE, 0x2FBC14), (0x2FBC20, 0x2FBF90), (0x2FC000, 0x2FC01F),
             (0x2FC1F0, 0x2FC2F0), (0x336A10, 0x336AC0), (0x337040, 0x33724E), (0x337280, 0x3373E0), (0x337480, 0x337630), (0x337810, 0x337850),
             (0x338330, 0x338540), (0x341610, 0x341850), (0x3421D0, 0x342420), (0x342540, 0x342620), (0x342A50, 0x342CF0), (0x3432E0, 0x343600),
             (0x3440E0, 0x344380), (0x3446B0, 0x344730)),
     entry=TICK,
     told=1.0,
+    untold=frozenset((
+        0x2DBD19,                                                          # of a hit more than 2^31 ms ago
+        0x2F0990,                                                          # both ways go on alike
+        0x2FB9DD,                                                          # of a gun that is not at the eye: lowering it changes nothing
+        0x2FBAB8,                                                          # a constant
+        0x2FBAD0,                                                          # the clips that play are looked at by a stand-in
+        0x2FBCFB, 0x2FBD17,                                                # of one who would sprint on, so moves: they do not come to stand
+        0x342C67, 0x342C94, 0x342C99, 0x342C9E, 0x342CA3, 0x342CCC,        # how a call for later is kept, copied and dropped: ours is none
+    )),
     setup=SETUP + stands_in(LOOK, "looks") + stands_in(MAKE_LOOK, "makes_look")
     + "".join(f"    mov byte [{at:#x}], 0xC3\n" for at in (ELSE_LOADED, ELSE_PUT_AWAY)),
     extra=WORLD_OF_A_GUN.replace("yes: mov al, 1\n    ret\n", """times 0xC0 - ($ - $$ - {extra}) db 0
