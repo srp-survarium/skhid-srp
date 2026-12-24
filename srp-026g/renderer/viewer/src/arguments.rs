@@ -22,7 +22,8 @@ viewer <folder with resources.db> <level>/<variant> --at x,y,z --look x,y,z
   --stripes    off: none over what lacks a part of its material
   --over       a folder of files in the place of the archives'
   --card       a part of the graphics card's name; the processor unless said
-  --headless   the PNG to write, instead of opening a window";
+  --headless   the PNG to write, instead of opening a window
+  --stages     the folder to write what each pixel holds into, instead of opening a window";
 
 pub struct Arguments {
     pub game: PathBuf,
@@ -39,6 +40,7 @@ pub struct Arguments {
 
 pub enum Where {
     Files(PathBuf),
+    Stages(PathBuf),
     Window,
 }
 
@@ -63,6 +65,7 @@ impl Arguments {
                 "--over" => over = Some(value.into()),
                 "--card" => card = Some(value),
                 "--headless" => to = Where::Files(value.into()),
+                "--stages" => to = Where::Stages(value.into()),
                 "--detail" => {
                     detail = match value.as_str() {
                         "normal" => Detail::Normal,

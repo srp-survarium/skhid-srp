@@ -16,7 +16,7 @@ use anyhow::{Context, Result};
 use frame::{Plan, passes};
 use game_files::Path;
 use host::GameFiles;
-use scene::{Built, Unseen};
+use scene::{Built, Part, Unseen};
 use shaders::target::Target;
 
 use arguments::{Arguments, Where};
@@ -31,6 +31,7 @@ fn main() -> Result<()> {
     let plan = Plan::of(&passes(), &[Target::Picture])?;
     match &arguments.to {
         Where::Files(first) => picture::draw(&arguments, first, &built, &mut files, plan),
+        Where::Stages(folder) => picture::stages(&arguments, folder, &built, &mut files, plan),
         Where::Window => window::run(&arguments, &built, &mut files, plan),
     }
 }
@@ -47,8 +48,12 @@ fn say_what_is_missing(built: &Built) {
     }
     println!("surfaces drawn without a part of their material, with stripes over them:");
     for (unseen, count) in built.undrawn.counts() {
-        if let Unseen::Part(part) = unseen {
-            println!("  {count:>6} {part:?}");
+        match unseen {
+            Unseen::Part(Part::Wind) => {
+                println!("  {count:>6} Wind, without stripes: they stand still")
+            }
+            Unseen::Part(part) => println!("  {count:>6} {part:?}"),
+            Unseen::Object(_) | Unseen::Effect(_) => {}
         }
     }
     for missing in built.undrawn.no_file() {
@@ -72,7 +77,8 @@ fn prepare<'here>(
     size: frame::Size,
 ) -> Result<gpu::Renderer<'here>> {
     println!("drawn by {}", card.name());
-    let lacking = built.undrawn.parts().map(|_, parts| !parts.is_empty());
+    let striped = |part: &Part| *part != Part::Wind;
+    let lacking = (built.undrawn.parts()).map(|_, parts| parts.iter().any(striped));
     let renderer = pollster::block_on(gpu::Renderer::prepare(
         card, &built.map, files, &lacking, plan, back, size,
     ))

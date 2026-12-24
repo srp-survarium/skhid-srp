@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A picture into a file.
+//! What the card has drawn, into files.
 
-use std::fs::File;
+use std::fmt::Write as _;
+use std::fs::{self, File};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
@@ -11,6 +12,7 @@ use gpu::{Card, Choice};
 use host::{GameFiles, processor};
 use scene::{Built, Changing};
 use shaders::target::Target;
+use shaders::view::Depth;
 
 use crate::arguments::{Arguments, name};
 use crate::prepare;
@@ -22,14 +24,7 @@ pub fn draw(
     files: &mut GameFiles,
     plan: Plan,
 ) -> Result<()> {
-    let choice = match &arguments.card {
-        Some(card) => Choice::Named(card),
-        None => {
-            processor::is_the_only_card()?;
-            Choice::Processor
-        }
-    };
-    let card = pollster::block_on(Card::alone(choice))?;
+    let card = card(arguments)?;
     let back = [Target::Picture];
     let renderer = prepare(&card, built, files, plan, &back, arguments.size)?;
     let changing = Changing::at_first(&built.map);
@@ -51,6 +46,74 @@ pub fn draw(
         println!("{}", file.display());
     }
     Ok(())
+}
+
+fn card(arguments: &Arguments) -> Result<Card> {
+    let choice = match &arguments.card {
+        Some(card) => Choice::Named(card),
+        None => {
+            processor::is_the_only_card()?;
+            Choice::Processor
+        }
+    };
+    Ok(pollster::block_on(Card::alone(choice))?)
+}
+
+/// What a pixel holds after the materials pass: the stages of a frame that a recording of the game has too.
+const STAGES: [Target; 7] = [
+    Target::Depth,
+    Target::Surface,
+    Target::Light,
+    Target::Albedo,
+    Target::Normal,
+    Target::ParamsA,
+    Target::ParamsB,
+];
+
+/// Into a folder: each stage as the card has it, row after row from the top without gaps, and `frame.tsv` with their
+/// formats and the camera.
+pub fn stages(
+    arguments: &Arguments,
+    folder: &Path,
+    built: &Built,
+    files: &mut GameFiles,
+    plan: Plan,
+) -> Result<()> {
+    let card = card(arguments)?;
+    let renderer = prepare(&card, built, files, plan, &STAGES, arguments.size)?;
+    let changing = Changing::at_first(&built.map);
+    let there = &changing.there().stills;
+    renderer.draw(&Frame::new(&built.map, there, arguments.shot));
+
+    fs::create_dir_all(folder).with_context(|| folder.display().to_string())?;
+    let camera = &arguments.shot.camera;
+    let view = camera.view(camera);
+    let mut table = String::new();
+    writeln!(table, "map\t{}", arguments.project)?;
+    writeln!(
+        table,
+        "size\t{}\t{}",
+        arguments.size.width, arguments.size.height
+    )?;
+    for row in view.view_from_world.0 {
+        writeln!(table, "view_from_world\t{}", numbers(&row))?;
+    }
+    for row in view.clip_from_view.rows() {
+        writeln!(table, "clip_from_view\t{}", numbers(row))?;
+    }
+    writeln!(table, "depths\t0\t{}", Depth::WORLD)?;
+    for target in STAGES {
+        writeln!(table, "stage\t{}\t{:?}", target.name(), target.format())?;
+        fs::write(folder.join(target.name()), renderer.read(target)?.bytes)?;
+    }
+    fs::write(folder.join("frame.tsv"), table)?;
+    println!("{}", folder.display());
+    Ok(())
+}
+
+fn numbers(row: &[f32]) -> String {
+    let row: Vec<_> = row.iter().map(f32::to_string).collect();
+    row.join("\t")
 }
 
 /// `first` with `-<name>` before its ending.
