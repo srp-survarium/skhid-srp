@@ -1,6 +1,6 @@
 {
-  "form": 8,
-  "hash": "fe38708165d9edfa02bdfe8c99764e5f15b2439345d2bc34eb2df91eb79be38b",
+  "form": 10,
+  "hash": "559e3b72d08883b6317d7fb339c24bc58ae71b4602e78e8a936c0e217bee6d9e",
   "mission": {
     "sources": "5aa8b70b31d9b0a2ce98568375138bb1923e65650dcbebb2b66b8ac14cd7271e",
     "head": {
@@ -882,6 +882,7 @@
             {
               "Unnamed": {
                 "count": 2,
+                "per_player": null,
                 "person": {
                   "shown_name": "villager",
                   "look": "villager",

@@ -90,6 +90,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         character("baker", Some(name("door")), false, Some(DeadEnd::Restart)),
         People::Unnamed {
             count: 2,
+            per_player: None,
             person: person("man"),
         },
         character("weaver", None, true, None),

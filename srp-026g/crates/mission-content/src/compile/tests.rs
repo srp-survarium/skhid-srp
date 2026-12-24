@@ -283,6 +283,7 @@ fn an_alias_becomes_what_the_drawn_option_names() {
     let name = |word: &str| Name::new(word).unwrap();
     let mission = compiled(&texts()).unwrap();
     let mission = Mission::load(&mission.save()).unwrap();
+    let mission = mission.for_match(&name("normal"), 1).unwrap();
     for (option, point) in [("left", "bridge"), ("right", "tree_1")] {
         let drawn = BTreeMap::from([(name("way"), name(option))]);
         let mission = mission.clone().drawn(&drawn).unwrap();

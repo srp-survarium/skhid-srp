@@ -42,7 +42,7 @@ impl Cast {
                 group.people.iter().flat_map(move |people| {
                     let (count, character, person) = match people {
                         People::Character(character) => (1, Some(character), &character.person),
-                        People::Unnamed { count, person } => (*count, None, person),
+                        People::Unnamed { count, person, .. } => (*count, None, person),
                     };
                     (0..count).map(move |_| Man {
                         group: name,
@@ -120,12 +120,14 @@ pub struct Group {
     pub life: Option<Routine>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum People {
     Character(Character),
     /// So many without a name of their own.
     Unnamed {
         count: i64,
+        /// So many more for each player beyond the first; None, too, once they are counted for a match.
+        per_player: Option<f64>,
         person: Person,
     },
 }
@@ -207,7 +209,11 @@ impl Asks for People {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             People::Character(character) => character.asks(each),
-            People::Unnamed { count: _, person } => person.asks(each),
+            People::Unnamed {
+                count: _,
+                per_player: _,
+                person,
+            } => person.asks(each),
         }
     }
 }
@@ -289,7 +295,11 @@ mod tests {
 
     fn unnamed(count: i64, look: &str) -> People {
         let person = person(look);
-        People::Unnamed { count, person }
+        People::Unnamed {
+            count,
+            per_player: None,
+            person,
+        }
     }
 
     /// Two workers and their miller in the group `mill`, a herder in `barn`, and a weaver, who goes with the players.

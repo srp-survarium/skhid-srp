@@ -7,6 +7,7 @@
 pub mod cast;
 pub mod condition;
 mod drawn;
+mod for_match;
 mod hash;
 mod head;
 mod language;
@@ -26,6 +27,7 @@ pub mod words;
 
 pub use cast::Cast;
 pub use drawn::{Drawn, NotDrawn};
+pub use for_match::{ForMatch, NotOffered};
 pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use language::Language;

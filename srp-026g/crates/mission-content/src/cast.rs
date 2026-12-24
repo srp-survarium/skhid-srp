@@ -76,9 +76,11 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
         profile: line.one("profile"),
     };
     if line.word() == "characters" {
+        // Read, and still refused: the servers have to count with `Mission::for_match` first.
         reader.not_yet_values(line, &["per-player"]);
         return People::Unnamed {
             count: line.one("n"),
+            per_player: line.at_most_one("per-player"),
             person,
         };
     }
