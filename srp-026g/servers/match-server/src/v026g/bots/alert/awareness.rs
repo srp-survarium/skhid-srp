@@ -30,8 +30,8 @@ pub(crate) enum Awareness {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Cause {
     Sign(Sign),
-    /// This mate has said that he goes to look into something.
-    Mate(Place),
+    /// This mate has said that he goes to look into the sign.
+    Mate(Place, Sign),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,9 +173,11 @@ impl Step<'_> {
             Awareness::Suspicious { of: Cause::Sign(_), since, guard } => {
                 Next { due: since.after(n.faces), man: Awareness::AtPost { guard, stirred: Some(since) }, call: None }
             }
-            // He waits for his mate's word as long as a look can take.
-            Awareness::Suspicious { of: Cause::Mate(_), since, guard } => {
-                Next { due: since.after(n.walk + n.look), man: Awareness::at_post(guard), call: None }
+            // His mate should have been back: that is a sign by itself.
+            Awareness::Suspicious { of: Cause::Mate(mate, Sign { at, .. }), since, .. } => {
+                let due = since.after(n.walk + n.report);
+                let trouble = Trouble { news: News::Missed(mate), at };
+                Next { due, man: Awareness::Searching { round: at, since: due, tell: self.startled(due, trouble) }, call: None }
             }
             Awareness::Looking { into, phase, since, guard } => {
                 let (due, call) = match phase {
@@ -217,7 +219,7 @@ impl Step<'_> {
             Awareness::AtPost { stirred: Some(first), .. } if self.now < first.after(self.numbers.second_sign) => {
                 self.looks_into(man, sign)
             }
-            Awareness::AtPost { guard, .. } | Awareness::Suspicious { of: Cause::Mate(_), guard, .. } => {
+            Awareness::AtPost { guard, .. } | Awareness::Suspicious { of: Cause::Mate(..), guard, .. } => {
                 Awareness::Suspicious { of: Cause::Sign(sign), since: self.now, guard }
             }
             // Steps come one after another. Until he has turned to the first of them they are one sign.
@@ -321,9 +323,9 @@ impl Step<'_> {
 
     fn hears(&mut self, man: Awareness, by: Place, call: Call) -> Awareness {
         match call {
-            Call::Look(_) => self.watches(man, by),
+            Call::Look(sign) => self.watches(man, by, sign),
             Call::Nothing(_) => match man {
-                Awareness::Suspicious { of: Cause::Mate(mate), guard, .. } if mate == by => Awareness::at_post(guard),
+                Awareness::Suspicious { of: Cause::Mate(mate, _), guard, .. } if mate == by => Awareness::at_post(guard),
                 Awareness::AtPost { .. }
                 | Awareness::Suspicious { .. }
                 | Awareness::Looking { .. }
@@ -335,12 +337,12 @@ impl Step<'_> {
     }
 
     /// A mate goes to look. Whoever is not on his own way to something watches him.
-    fn watches(&self, man: Awareness, mate: Place) -> Awareness {
+    fn watches(&self, man: Awareness, mate: Place, goes_to: Sign) -> Awareness {
         match man {
             Awareness::AtPost { guard, .. }
             | Awareness::Suspicious { guard, .. }
             | Awareness::Looking { phase: LookPhase::Facing, guard, .. } => {
-                Awareness::Suspicious { of: Cause::Mate(mate), since: self.now, guard }
+                Awareness::Suspicious { of: Cause::Mate(mate, goes_to), since: self.now, guard }
             }
             Awareness::Looking { phase: LookPhase::Going | LookPhase::There, .. }
             | Awareness::Searching { .. }

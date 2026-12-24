@@ -275,12 +275,15 @@ fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing(
     let mut man = Man::calm();
     man.gets(0.0, Event::Sign(step));
     man.gets(0.0, Event::Heard { by: MATE, call: Call::Look(step) });
-    assert_eq!(man.level_at(52.9), Suspicious);
-    assert_eq!(man.level_at(53.0), Calm, "his mate never came back");
+    let mut waits_in_vain = man.clone();
     man.gets(9.0, Event::Heard { by: OTHER_MATE, call: Call::Nothing(step) });
     assert_eq!(man.is.level(), Suspicious, "another man's word");
     man.gets(10.0, Event::Heard { by: MATE, call: Call::Nothing(step) });
     assert_eq!(man.is.level(), Calm);
+
+    // A look can take 53 s. After 65 s his mate is missed, where he went to.
+    assert_eq!((waits_in_vain.level_at(64.9), waits_in_vain.level_at(65.0)), (Suspicious, Searching));
+    assert_eq!(waits_in_vain.gets(67.0, Event::Quiet), [trouble(News::Missed(MATE), place(0.0))]);
 }
 
 #[test]

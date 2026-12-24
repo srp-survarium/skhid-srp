@@ -105,6 +105,8 @@ pub(crate) struct AlertTuning {
     pub(crate) walk_s: Positive,
     /// He looks round at the place for this long.
     pub(crate) look_s: Positive,
+    /// His mates miss him if he has not reported this long after the time his way may take.
+    pub(crate) report_s: Positive,
     /// He is wary for this long after a small scare.
     pub(crate) wary_s: Positive,
     /// From the first thing he has to tell to his first shot or shout: the time in which a player can still stop him.
@@ -127,6 +129,7 @@ impl Default for AlertTuning {
             second_sign_s: Positive::of(20.0),
             walk_s: Positive::of(45.0),
             look_s: Positive::of(8.0),
+            report_s: Positive::of(20.0),
             wary_s: Positive::of(90.0),
             startle_s: ByDifficulty::of(3.0, 2.0, 1.2),
             contact_s: Positive::of(8.0),
@@ -147,6 +150,7 @@ impl Check for AlertTuning {
             check(contact + search <= BACK_WITHIN_S, "alert.contact_s and search_s (60 together at the most)")?;
         }
         check(self.walk_s.get() + self.look_s.get() <= BACK_WITHIN_S, "alert.walk_s and look_s (60 together at the most)")?;
+        check(self.look_s.get() < self.report_s.get(), "alert.look_s (under report_s)")?;
         check(self.turn_s.get() < self.faces_s.get(), "alert.turn_s (under faces_s)")
     }
 }
@@ -156,7 +160,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn times_that_leave_a_man_at_a_scare_or_silent_are_refused() {
+    fn times_that_do_not_fit_together_are_refused() {
         let with = |change: fn(&mut AlertTuning)| {
             let mut tuning = AlertTuning::default();
             change(&mut tuning);
@@ -166,6 +170,7 @@ mod tests {
         assert!(!with(|t| t.search_s.hard = Positive::of(53.0)));
         assert!(!with(|t| t.walk_s = Positive::of(53.0)));
         assert!(!with(|t| t.startle_s.easy = Positive::of(8.0)));
+        assert!(!with(|t| t.look_s = Positive::of(20.0)));
         assert!(!with(|t| t.turn_s = Positive::of(5.0)));
     }
 }
