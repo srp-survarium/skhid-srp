@@ -215,6 +215,8 @@ const MIGRATIONS: &[&str] = &[
     reticles::MIGRATION,
     // 39: the ranks a skill build buys with armour sets' skill points (`skill_builds`).
     skill_builds::SET_RANKS_MIGRATION,
+    // 40: an account's last room made by hand may be one with bots (`room_settings`).
+    room_settings::BOTS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -1217,6 +1219,7 @@ mod tests {
             tiles_on: vec![(10, 1)],
             modes_off: vec![4],
             pin: Some(7),
+            kind: survarium::v026g::lobby::rooms::PrivateKind::WithBots { size: 6, version: None },
         });
         account
     }
@@ -1303,6 +1306,42 @@ mod tests {
             SqliteGameRepository::open(&temp.path()),
             Err(PersistError::NewerSchema { found: 99, .. })
         ));
+    }
+
+    /// Step 40 can be taken back (`release/db-back-to-39.py`), for a server of before it, which refuses
+    /// newer tables: they are then as step 39 made them, with every account in them, and a server with the step makes it
+    /// again.
+    #[test]
+    fn the_step_of_a_last_room_with_bots_can_be_taken_back() {
+        use survarium::v026g::lobby::rooms::PrivateKind;
+        let columns = |connection: &Connection| -> Vec<String> {
+            let mut statement = connection.prepare("SELECT name FROM pragma_table_info('g26_room_settings')").unwrap();
+            statement.query_map([], |row| row.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        let before = Connection::open_in_memory().unwrap();
+        for step in &MIGRATIONS[..39] {
+            before.execute_batch(step).unwrap();
+        }
+        let temp = TempDb::new("step-40-back");
+        // The whole srp.db, 0.21d's tables with it: their nickname index has an order of srp's own.
+        drop(SqliteRepository::open(&temp.path()).unwrap());
+        let mut repository = SqliteGameRepository::open(&temp.path()).unwrap();
+        repository.save(1, &busy_account()).unwrap();
+        drop(repository);
+        // What the release's script runs, its lines and no copy of them, by a program that knows that order by name alone.
+        let connection = Connection::open(temp.path()).unwrap();
+        connection.create_collation("skhid_nickname", |_, _| panic!("a nickname is compared")).unwrap();
+        assert_ne!(columns(&connection), columns(&before));
+        let script = include_str!("../../../../../release/db-back-to-39.py");
+        let (_, lines) = script.split_once("STEP_BACK = \"\"\"").expect("its lines");
+        let (lines, _) = lines.split_once("\"\"\"").expect("their end");
+        connection.execute_batch(&format!("BEGIN; {lines} COMMIT;")).unwrap();
+        assert_eq!((columns(&connection), schema_version(&connection).unwrap()), (columns(&before), 39));
+        drop(connection);
+        let mut kept = busy_account();
+        kept.room_settings.as_mut().expect("a last room").kind = PrivateKind::Players;
+        let mut repository = SqliteGameRepository::open(&temp.path()).unwrap();
+        assert_eq!(repository.load_all().unwrap()[0].1.room_settings, kept.room_settings);
     }
 
     /// Step 24 keeps the Artifact Container choices step 23 saved: a kit's pocket is its first

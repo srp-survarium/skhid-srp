@@ -3797,3 +3797,7 @@ va	name	source	ret_cleanup	result
 0x00261510	survarium::options_item_float::fill_data	manual	4	none; the slider's Scaleform data: snapInterval its own +18h (the controls tab's sensitivity item 0.05, 0x9CC878 at 0x262CA1), minimum and maximum its console command's (+8h, a cc_float: +44h least, +48h most; mouse_sensitivity's 0.01 and 10)
 0x00261760	survarium::options_item_float::scaleform_call	manual	4	none; the movie's double stored as the pending float (+1Ch) and answered as it is: no snap, no range (the console command's setter keeps its range at apply, 0x2616E0)
 0x003b9d90	vostok::input::platform::mouse::process	manual	4	none; the poll's state to the input world's handlers in priority order: each changed button a press or a release, a held one, then the move to each handler's on_mouse_move (vtable+0Ch: the input world, x +4h, y +8h, the wheel +0Ch) until one answers 1, only when one of the three is not 0 (0x3B9EF8..0x3B9F08): input_world::tick runs it right after execute (0x3B7C72)
+0x00304e80	survarium::booby_trap_core::insert	manual	4	void
+0x00248130	survarium::booby_trap::insert	manual	12	void
+0x003046f0	survarium::booby_trap_core::load	manual	4	
+0x003056d0	survarium::booby_trap_core::explode	manual	4	void

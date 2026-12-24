@@ -310,6 +310,10 @@ impl Bots {
                 }
             }
         }
+        // Catch the Artifact: the man on every map, to each side, its bot alive or dead.
+        for state in self.sides.iter_mut() {
+            state.knowledge.mark(state.side, &before.standing, &after, time);
+        }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
         for slot in self.sides.slots() {
@@ -357,7 +361,7 @@ impl Bots {
             }
             match *then {
                 BatteryState::Carried(Some(thief))
-                    if after.place(thief).is_some_and(|p| p.alive) =>
+                    if after.place(thief).is_some_and(|p| p.alive && before.place(thief).is_some_and(|was| was.deaths == p.deaths)) =>
                 {
                     // Stolen from the other team's container: a lone thief steals from no one's.
                     let Some(side) = after.place(thief).and_then(|p| p.side.team()).map(|team| Side::Team(team.other())) else {
@@ -657,6 +661,31 @@ mod tests {
         assert!(line.contains("killer standing, 1.5 m/s, "), "{line}");
     }
 
+    /// A thief who drops our battery alive has us look for it; one who died with it and came back between two worlds dropped it
+    /// where he fell, not alive.
+    #[test]
+    fn a_thief_who_came_back_between_two_worlds_dropped_nothing_alive() {
+        use super::super::side::Team;
+        use view::Holding;
+        let looks = |died: bool| {
+            let mut bots = two_bots();
+            bots.tracker.set_containers(vec![(Team::First, Vec3::ZERO)]);
+            let mut world = |time: u32, inserted: u32, deaths: u32, battery: BatteryState| {
+                bots.fixed(0, body(time, 5.0, 0.0, true), Some(1.0));
+                bots.fixed(1, Fix { inserted, ..body(time, 2.0, 0.0, true) }, Some(1.0));
+                let holds = if matches!(battery, BatteryState::Carried(_)) { Holding::Battery(0) } else { Holding::Nothing };
+                bots.facts(WorldFacts { batteries: vec![battery], holders: vec![Holding::Nothing, holds], ..stats(time, vec![(0, 0, 0), (0, deaths, 0)]) })
+            };
+            world(1_000, 100, 0, BatteryState::Home(0));
+            world(2_000, 100, 0, BatteryState::Carried(None));
+            let (inserted, deaths) = if died { (2_800, 1) } else { (100, 0) };
+            let notes = world(3_000, inserted, deaths, BatteryState::Free(Vec3::new(3.0, 0.0, 0.0)));
+            notes.iter().any(|n| n.text.contains("its thief no longer carrying it"))
+        };
+        assert!(looks(false));
+        assert!(!looks(true));
+    }
+
     /// A match of `sides`, place 0 a human's, all alive at 1 s; then the world at 1.5 s with `deaths`, each `(victim, killer)`: its
     /// notes. `table`: the worlds say who killed whom.
     fn after_deaths(sides: &[Side], deaths: &[(Place, Option<Place>)], table: bool) -> (Bots, Vec<Note>) {
@@ -726,6 +755,27 @@ mod tests {
         assert_eq!(threat(Side::SECOND).deaths.iter().map(|d| d.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
         assert_eq!(threat(Side::FIRST).kills.iter().map(|k| k.killer).collect::<Vec<_>>(), [Some(0), Some(1)]);
         assert_eq!(duels(&bots, Side::SECOND), 1);
+    }
+
+    /// Every side knows how long the man with the artefact has stayed, its bot dead or alive through it, but his own.
+    #[test]
+    fn every_side_but_his_own_knows_where_the_artefacts_holder_stays() {
+        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        let mode = survarium::v026g::maps::RuleMode::CatchTheBattery;
+        let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
+        let taken = Vec3::new(10.0, 2.0, 0.0);
+        for s in 1..=13 {
+            for place in 0..4 {
+                bots.entered(place, true, 100);
+                bots.fixed(place, body(s * 1_000, 10.0 * place as f32, 0.0, place != 3 || s < 5), Some(1.0));
+            }
+            let lies = ArtefactShown::Lying { at: taken, returns_at: 60_000, rule: LoneShown::rule_for_test() };
+            let artefact = if s < 2 { lies } else { ArtefactShown::Carried { by: 1 } };
+            let lone = Some(LoneShown::catch_for_test(artefact, &[]));
+            bots.facts(WorldFacts { time: s * 1_000, lone, ..WorldFacts::default() });
+        }
+        let told = LONE.map(|side| bots.sides.of(side).knowledge.stays(1, 13_000, 0, 0.0));
+        assert_eq!(told, [Some(taken), None, Some(taken), Some(taken)]);
     }
 
     /// A teammate's kill is no enemy's: no duel, no killer for the threat spots or the breach; the death's record names him.

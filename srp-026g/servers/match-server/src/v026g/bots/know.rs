@@ -13,6 +13,7 @@
 //!   fades, then is dropped.
 
 mod lanes;
+mod marked;
 mod memory;
 mod minimap;
 pub(super) mod noticing;
@@ -22,9 +23,10 @@ mod units;
 use mapdata::Vec3;
 
 use super::side::Side;
-use super::view::{BatteryState, MatchView, Place};
+use super::view::{BatteryState, MatchView, Place, Standing};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
+pub(super) use marked::Trail;
 pub(super) use memory::{
     CheatKind, LookOutcome, Memory, Miss, Percept, SIGHT_GRACE_MS, SIGHT_UNTESTED_MS, SeenTrack, SightWindow, Source, Track, living,
 };
@@ -32,6 +34,7 @@ pub(super) use memory::{
 pub(super) use memory::SIGHT_HOLD_MS;
 pub(super) use minimap::carrier_dot;
 pub(super) use units::{Advancer, Attack, Seen, UnitBelief};
+use marked::Marked;
 use region_field::RegionField;
 
 /// A teammate's death at a spot: danger there for a while (and a trade to
@@ -252,7 +255,7 @@ const CARRIER_SEEN_KEEP_MS: u32 = 60_000;
 
 /// An enemy carrier's place as a bot of the team sensed it (seen, heard,
 /// or the thief cheat), with its error: whether he stays put
-/// ([`TeamKnowledge::carrier_still`]).
+/// ([`TeamKnowledge::stays`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct CarrierPlace {
     who: Place,
@@ -673,6 +676,8 @@ pub struct TeamKnowledge {
     pub(super) orders: TeamOrders,
     /// Research: the units as the team's HUD shows them ([`units::UnitBeliefs`]).
     pub(super) units: units::UnitBeliefs,
+    /// Catch the Artifact: the man on every map ([`Marked`]).
+    marked: Option<Marked>,
     claimed: TeamClaims,
 }
 
@@ -1255,12 +1260,26 @@ impl TeamKnowledge {
         });
     }
 
+    /// The world of `now`, after one that showed the match as `before`, to this side (`own`): the man on every map.
+    pub(super) fn mark(&mut self, own: Side, before: &Standing, view: &MatchView, now: u32) {
+        self.marked = Marked::world(self.marked.take(), own, before, view, now);
+    }
+
+    /// Where the enemy at `who` stays, as far as this side knows: a man on every map by his dot ([`Trail`]); a battery's carrier by the
+    /// side's senses of the last `window_ms`, all within `still_m` ([`Self::carrier_still`]).
+    pub(super) fn stays(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
+        match &self.marked {
+            Some(marked) if marked.who == who => marked.stay(),
+            _ => self.carrier_still(who, now, window_ms, still_m),
+        }
+    }
+
     /// Where the enemy carrier at `who` has stayed: his places of the last
     /// `window_ms` and more (the first at least that old) all lie within
     /// their error and `still_m` of their middle, three of them at least;
     /// that middle. A thief cheat's place (10 m off) is drawn every 3 s,
     /// so a carrier who walks home on it is seen to move within seconds.
-    pub(super) fn carrier_still(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
+    fn carrier_still(&self, who: Place, now: u32, window_ms: u32, still_m: f32) -> Option<Vec3> {
         let places: Vec<&CarrierPlace> = self
             .carriers.carrier_places
             .iter()

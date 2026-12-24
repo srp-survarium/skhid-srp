@@ -201,13 +201,29 @@ impl Stuck {
     /// this body for [`JUMP_SHUT_MS`] ([`Self::shut_landings`]): the motor
     /// will not make that jump again before then, and a search that found
     /// no other way was handed the same route every tick.
+    ///
+    /// The match hears of the link too (`dead_links.rs`): the body went at it as any other could.
     pub(crate) fn failed_jump(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
+        self.keep_failed_jump(time, at, landing);
+        if let Some(landing) = landing {
+            self.failed_links.push(super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
+        }
+    }
+
+    /// [`Self::failed_jump`] of a body that could not sprint or was slowed (`drive::gait::full_pace`): shut to its own searches as
+    /// any jump it gave up, but the match hears nothing, as a body at its full pace may well make that jump.
+    pub(crate) fn failed_jump_slowed(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
+        self.keep_failed_jump(time, at, landing);
+        #[cfg(test)]
+        super::super::dead_links::tally::count(super::super::dead_links::tally::SLOWED);
+    }
+
+    /// A jump given up, for this body alone.
+    fn keep_failed_jump(&mut self, time: u32, at: Vec3, landing: Option<Vec3>) {
         self.mark_failed_link(time, at, false);
         if let Some(landing) = landing {
             self.shut(Shut { kind: ShutKind::Jump, landing, lasts: Lasts::Until(time + JUMP_SHUT_MS) }, time);
-            let link = super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing };
-            self.failed_links.push(link);
-            self.keep_fail(time, link);
+            self.keep_fail(time, super::super::dead_links::FailedLink { kind: FailedKind::Jump, take_off: at, landing });
             if !self.spent.iter().any(|&old| on_landing(old, landing)) {
                 self.spent.push(landing);
             }

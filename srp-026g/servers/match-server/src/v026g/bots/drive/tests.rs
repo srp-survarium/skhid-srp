@@ -810,6 +810,28 @@ fn bot_new_life_resets_nav_and_lip_state() {
     assert!(bot.freeing.unstick.is_none());
 }
 
+/// A body goes as any other could unless the client lets it no sprint or a hurt leg slows it.
+#[test]
+fn a_carrier_a_hurt_leg_and_a_fresh_hit_are_not_at_full_pace() {
+    use super::super::legs::LegDamage;
+    use super::super::pools::LimbMax;
+    let tuning = crate::v026g::bots::tuning::Tuning::default();
+    let me = on_the_slab(50.0, 0.0, 3.5);
+    let now = 10_000;
+    let hurt = |legs: [f32; 2], hit: u32| motor::Hurt::of(legs.map(Some), LimbMax::NATIVE, hit, now);
+    let of = |me: &PlaceView, hurt: motor::Hurt| {
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        bot.hits.hurt = hurt;
+        super::gait::full_pace(&bot, me, now)
+    };
+    assert!(of(&me, hurt([0.5, 0.5], 0)));
+    assert!(!of(&PlaceView { carrying: Some(0), ..me.clone() }, hurt([0.5, 0.5], 0)), "a battery in its hands");
+    assert!(!of(&me, hurt([0.5, 0.05], 0)), "a hurt leg slows it");
+    assert!(!of(&me, hurt([0.5, 0.5], 0).with_leg_damage(LegDamage::One { until: now + 1_000 })), "a leg wound lets it no sprint");
+    assert!(!of(&me, hurt([0.5, 0.5], now - 100)), "a hit's stagger");
+    assert!(of(&me, hurt([0.5, 0.5], now - motor::STAGGER_SPRINT_MS)), "over");
+}
+
 /// [fix-lip] The guard leaves a carried route jump (the carry's keys are the client's, `JumpCarry::hold`); the same walk at the
 /// same rim, not carried, is still held.
 #[test]

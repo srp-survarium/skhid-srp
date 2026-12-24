@@ -245,6 +245,33 @@ fn failed_links_go_to_the_match_and_its_dead_links_come_back() {
     assert!(mate.no_way_is_proof(late), "a jump's shut keeps today's rule");
 }
 
+/// A jump slowed bodies gave up is shut to each of them, and the match hears nothing: however many they are, it stays open to a body
+/// at its full pace. Two of those shut it for the match, as ever.
+#[test]
+fn a_jump_slowed_bodies_gave_up_is_not_counted_against_it_for_others() {
+    let (take_off, landing) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));
+    let tuning = super::super::tuning::DeadLinksTuning::default();
+    let mut dead = super::super::dead_links::DeadLinks::default();
+    let mut gives_up = |place: usize, full_pace: bool| {
+        let time = 1_000 * place as u32;
+        let mut stuck = Stuck::default();
+        if full_pace {
+            stuck.failed_jump(time, take_off, Some(landing));
+        } else {
+            stuck.failed_jump_slowed(time, take_off, Some(landing));
+        }
+        assert!(stuck.shut_landings(time).any(|shut| shut.covers(landing)), "shut to itself");
+        dead.learn(time, place, &stuck.tell_failed_links(), &tuning);
+        (dead.failing_landings().len(), dead.shut().len())
+    };
+    for carrier in 0..3 {
+        assert_eq!(gives_up(carrier, false), (0, 0), "slowed body {carrier}");
+    }
+    assert_eq!(gives_up(3, true), (1, 0));
+    assert_eq!(gives_up(4, false), (1, 0));
+    assert_eq!(gives_up(5, true).1, 1, "the second at its full pace");
+}
+
 #[test]
 fn a_failed_jumps_landing_is_shut_for_the_motors_lockout() {
     let (take_off, landing) = (Vec3::new(1.0, 0.0, 1.0), Vec3::new(1.0, 1.0, 1.5));

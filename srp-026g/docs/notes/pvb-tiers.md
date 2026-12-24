@@ -12,10 +12,9 @@ the other notes: PROVEN (code or data read), LIKELY, GUESS.
   client's own, of the kits it can play) was over `SRP_PVB_MAX_GEAR`, default 5: code 1
   (`PvbCode::GearTooHigh`). `SRP_PVB_MAX_GEAR` now defaults to 15, the highest level there is, so
   nobody is refused for a level; an operator can still set a lower most.
-- The lobby movie has no level check of its own (PROVEN, `MatchMakingSettings.as`: `pvbWhy` greys the
-  entry only by the code the server sends, and by the squad and clan-team boxes). It shows code 1's
-  text with the numbers the server sends (`PVB_MAX_GEAR_DEFAULT` "5" only when the server sends none,
-  which it always does). So the movie was not changed and needs no release.
+- The lobby movie had no level check of its own (its menu greyed the entry only by the code the server
+  sent, and by the squad and clan-team boxes), so it was not changed for this. Since 2026-12-24 its
+  "Player vs Bots" opens a room with bots (`rooms.md`).
 
 ## 2. The tier: from the player to the match server
 

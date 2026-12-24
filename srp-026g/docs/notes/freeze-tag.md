@@ -259,11 +259,12 @@ version 4's; the game reads the version byte first and then the rest
 Restarting) is not read: its worlds are the rule before this one. Rollback and late join restore progress, round score and the
 counts.
 
-The match server pays lives by it: `MatchResult::round_starts` (the field
-and its use in `rewards.rs` as Artifact Hunt's branch adds them) is the
-last trusted world's count (`Game::round_starts`), and `autobuy::used`
-counts each round start as a life of every player, so a match of restarts
-charges the kits' reloads.
+The match server pays lives by it: `PlayerResult::round_starts` is, of the
+last trusted world's count (`Game::round_starts`), the round starts since
+the player came in (`game/round_lives.rs`, Artifact Hunt's too), and
+`autobuy::used` counts each as a life of the player's, so a match of
+restarts charges the kits' reloads, and a late joiner none of the rounds
+before it.
 
 The three native hooks are declared in `sites_026g.tsv`:
 
@@ -629,10 +630,6 @@ Open:
   affected player with it says which step drops him.
 - A frozen player who leaves and comes back, and one who enters in the
   pause: not played yet with the entry fix ("No place out of the world").
-- A late joiner's lives count the match's round starts, those before he
-  came in too (the result has the match's count, not his), as in Artifact
-  Hunt: his ceiling counts lives he did not have (what he is charged is
-  still what his stacks lost, under it).
 - Auto-thaw after 2 minutes, a stop gap (the owner, 2026-11-22). Planned
   instead: when a team is down to its last unfrozen player, a 1-minute
   timer starts (not in 1 v 1 or 2 v 1); its outcome still to design.

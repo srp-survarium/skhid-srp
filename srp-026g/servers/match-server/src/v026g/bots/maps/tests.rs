@@ -128,7 +128,7 @@ fn a_build_that_does_not_finish_in_time_is_reported_with_its_step() {
         report = build_report(&maps, project);
     }
     assert!(report.contains("ended without a result"), "{report}");
-    assert!(report.contains("putting the map in the store"), "{report}");
+    assert!(report.contains("handing back the memory"), "{report}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -168,6 +168,52 @@ fn a_damaged_file_is_absent() {
         }
     };
     assert!(reason.contains("broken_day_4.mapdata"), "{reason}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A load that panics ends as one that fails, wherever it does: before the build, in it, and as the map is put in the store,
+/// with its lock held. The map is absent with the panic's text, not "loading" for good, and the next one loads.
+#[test]
+fn a_load_that_panics_is_absent_and_the_next_map_loads() {
+    let dir = temp_dir("panics");
+    for project in ["a/day_4", "b/day_4"] {
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+    }
+    for step in ["reading the map file", "the grid", "putting the map in the store", "the map's entry in the store"] {
+        let maps = Maps::configured(Some(dir.clone()), 1, 1, None, GridTuning::default());
+        maps.panic_in_the_next_load(step);
+        let started = Instant::now();
+        let reason = loop {
+            match maps.get("a/day_4") {
+                MapState::Absent(reason) => break reason,
+                MapState::Loading if started.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(5)),
+                other => panic!("{step}: {other:?}"),
+            }
+        };
+        assert!(reason.contains("panicked") && reason.contains(step), "{step}: {reason}");
+        assert!(matches!(maps.get("a/day_4"), MapState::Absent(_)), "{step}: it stays so");
+        let _ = wait_ready(&maps, "b/day_4", Duration::from_secs(10));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// What a load has put in the store before it panics stays there; so does what a later load of the map does.
+#[test]
+fn a_panic_after_the_map_is_in_the_store_leaves_it_there() {
+    let dir = temp_dir("panics-late");
+    let project = "tiny/day_4";
+    tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+    let maps = Maps::new(Some(dir.clone()));
+    maps.panic_in_the_next_load("handing back the memory");
+    maps.request(project);
+    let thread = maps.builders.lock().unwrap().remove(project).expect("its thread");
+    thread.join().expect("the panic is caught");
+    assert!(matches!(maps.get(project), MapState::Ready(_)));
+
+    let entry = LoadingEntry { cache: maps.cache.clone(), name: project.to_owned(), since: 1 };
+    lock(&maps.cache).entries.insert(project.to_owned(), Entry::Loading { since: 2 });
+    entry.filled_by(|| panic!("the load before this one"));
+    assert!(matches!(maps.get(project), MapState::Loading), "another load's entry");
     let _ = std::fs::remove_dir_all(dir);
 }
 

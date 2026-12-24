@@ -637,8 +637,8 @@ impl Sight {
         let sight = &world.sight;
         let eye = me.eye();
         self.eye = eye;
-        if let Some((who, _, _)) = self.last_seen
-            && view.place(who).is_none_or(|p| !p.alive)
+        if let Some((who, _, seen)) = self.last_seen
+            && view.place(who).is_none_or(|p| !p.alive || p.spawned > seen)
         {
             self.last_seen = None;
         }

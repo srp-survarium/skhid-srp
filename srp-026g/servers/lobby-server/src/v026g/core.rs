@@ -257,9 +257,8 @@ pub(super) struct Core<'a> {
     /// The room matches being made, by the queue's match id (`rooms`,
     /// `play::launch`).
     pub room_launching: HashMap<u32, super::rooms::RoomLaunch>,
-    /// Why a request or a Play left the account outside a room, said once
-    /// with its next room state (`rooms`).
-    pub room_codes: HashMap<u32, survarium::v026g::lobby::rooms::RoomCode>,
+    /// What the account is told once, with its next room state (`rooms`).
+    pub room_notes: HashMap<u32, super::rooms::RoomNote>,
     /// When a member who came while its room's match is played goes into
     /// it (`RoomRules::late_join_wait` after it came, or at once on its ask).
     pub room_join_at: HashMap<u32, Instant>,
@@ -320,7 +319,7 @@ impl<'a> Core<'a> {
             replays: None,
             rooms: Default::default(),
             room_launching: HashMap::new(),
-            room_codes: HashMap::new(),
+            room_notes: HashMap::new(),
             room_join_at: HashMap::new(),
             room_unseen: HashMap::new(),
             general_chat: VecDeque::new(),

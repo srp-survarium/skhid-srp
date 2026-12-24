@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
+use session::matchmaking_policy::BotFill;
 use session::v026g::match_kind::MatchKind;
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
@@ -126,12 +127,15 @@ pub struct MatchSetup {
     pub score_weights: Option<[f32; SCORE_EVENTS]>,
     /// Who the match is for, as the lobby made it. Against the server's own
     /// bots ("Player vs Bots", the lobby's `pvb`, or a room's with bots): it
-    /// takes a late joiner only where its bots make room (`BotsFrom::makes_room`),
-    /// it ends when its only player stops uploading worlds it is
+    /// ends when its only player stops uploading worlds it is
     /// asked for (`Timing::pvb_stall`), and its result says so
     /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
     /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
     pub kind: MatchKind,
+    /// How the server's bots make room for who comes while it is played, as
+    /// the lobby sends newcomers by it (a room's `Room::bot_fill`). `None`:
+    /// no bot leaves (players alone, Player vs Bots, the shooting range).
+    pub bot_fill: Option<BotFill>,
     /// A room's match: the room's own minimum of players to start (2 for
     /// 1 v 1, 4, 6; 1 for a private room, which its owner starts with whoever
     /// is in, 1 v 0 too: no side needs a player; `docs/notes/rooms.md`). With it, a match the clients'
@@ -295,6 +299,8 @@ pub(crate) struct Formed {
     pub initial_players: usize,
     /// [`MatchSetup::kind`].
     pub kind: MatchKind,
+    /// [`MatchSetup::bot_fill`].
+    pub bot_fill: Option<BotFill>,
     /// [`MatchSetup::room_minimum`].
     pub room_minimum: Option<u8>,
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
@@ -963,6 +969,7 @@ impl MatchRegistry {
                 growing_roster,
                 initial_players: options.players.len(),
                 kind: setup.kind,
+                bot_fill: setup.bot_fill,
                 room_minimum: setup.room_minimum,
                 keeper,
                 equipment,
@@ -1537,6 +1544,10 @@ pub struct PlayerResult {
     /// the chosen kit where it stands, with no death: each may be a life
     /// more than its deaths, with a kit's supplies of its own.
     pub kit_changes: u16,
+    /// The rounds started again since it came in, each a new life of it
+    /// (Artifact Hunt, Freeze Tag): a late joiner's are not the match's. 0
+    /// in the modes without rounds.
+    pub round_starts: u16,
     /// What the player had left in the last trusted snapshot: alive or
     /// not, the kit in use, and of every item of its profile what is in
     /// store, in its slots and in its weapons
@@ -1582,10 +1593,6 @@ pub struct MatchResult {
     /// Batteries home (modes 2, 3), tickets left (mode 4) or Research's
     /// points (mode 5), from the last trusted snapshot.
     pub team_points: [u16; 2],
-    /// How often a round started again, respawning everyone (Artifact
-    /// Hunt's `Rule::round_starts` in the last trusted snapshot); 0 in the
-    /// modes without rounds.
-    pub round_starts: u16,
     /// The match clock when it ended, in ms.
     pub duration_ms: u32,
     /// How long it was played after the countdown; `None` if play never
