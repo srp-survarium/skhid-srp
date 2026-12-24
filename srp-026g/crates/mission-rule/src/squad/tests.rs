@@ -141,6 +141,8 @@ fn a_mate_hit_dead_while_the_other_gets_up_falls() {
 #[test]
 fn a_second_helper_takes_over_when_the_first_breaks_off() {
     let mut game = Game::of(&[FALLEN, MATE, THIRD]);
+    // On the fallen player's other side, so that both reach him.
+    game.player(THIRD).feet = [-1.0, 0.0, 0.0];
     game.kill(FALLEN);
     game.after(DOWN_MS - 1_000, [FALLEN]);
     (game.player(MATE).uses, game.player(THIRD).uses) = (Some(place(FALLEN)), Some(place(FALLEN)));
