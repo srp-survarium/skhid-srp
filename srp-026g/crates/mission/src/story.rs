@@ -71,8 +71,14 @@ pub enum Event {
 pub enum Happening {
     /// A player comes into this area.
     Enter(Name),
-    /// A player holds the use key at it; None: as long as every use takes.
-    Use { spot: Spot, hold: Option<Seconds> },
+    /// A player holds the use key at it.
+    Use {
+        spot: Spot,
+        /// None: as long as every use takes.
+        hold: Option<Seconds>,
+        /// What he reads there. None: the word that the panel has for a man, a thing or a crate.
+        prompt: Option<String>,
+    },
     /// A member of this group has seen a player and told it.
     Seen(Name),
     /// It has ended.

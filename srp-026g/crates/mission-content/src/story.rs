@@ -85,10 +85,11 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             Event::Happening(Happening::Enter(line.one("enter")))
         }
         EventKind::Use => {
-            reader.not_yet_values(line, &["motion"]);
+            reader.not_yet_values(line, &["motion", "needs"]);
             Event::Happening(Happening::Use {
                 spot: reader.one(line, "use"),
                 hold: line.at_most_one("hold"),
+                prompt: line.at_most_one("prompt"),
             })
         }
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),

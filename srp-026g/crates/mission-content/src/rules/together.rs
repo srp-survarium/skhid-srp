@@ -99,10 +99,12 @@ impl Rule<'_> {
                 && self.file.layer.lasts_beside(&other.file.layer)
     }
 
-    /// The event with everything that is said of it.
+    /// The event with everything that parts it from another one: not what players read there, nor what they have
+    /// to find before.
     fn event(&self) -> (&'static str, Vec<&(String, Value)>) {
         let named = self.line.node.named.iter();
-        let mut named: Vec<_> = named.filter(|(key, _)| !self.line.is_own(key)).collect();
+        let parts = |key: &str| !self.line.is_own(key) && !matches!(key, "prompt" | "needs");
+        let mut named: Vec<_> = named.filter(|(key, _)| parts(key)).collect();
         named.sort_by_key(|(key, _)| key);
         (self.line.event().word(), named)
     }

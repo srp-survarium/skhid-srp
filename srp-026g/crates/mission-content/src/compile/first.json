@@ -1,8 +1,8 @@
 {
-  "form": 3,
-  "hash": "2c94e5b619f6082d71576e30eac58e4d5a0e1c3645bb0c4c2bc17e0b3bdb4575",
+  "form": 4,
+  "hash": "d6456157b059131914eed723f4119ba76e4c724d21364f18f32b7af3d1cc6593",
   "mission": {
-    "sources": "b9fe74335f664ab9bccd721296350a0e04fb143685a5c925a31e4a06391ee614",
+    "sources": "d13eeb7a6d0c3439267ae6c3bbb726c003a3c85fdca98b1bf67eda29d796365c",
     "head": {
       "name": "first",
       "version": 1,
@@ -1027,7 +1027,8 @@
                   "spot": {
                     "Character": "baker"
                   },
-                  "hold": 2.0
+                  "hold": 2.0,
+                  "prompt": null
                 }
               }
             },
@@ -1045,7 +1046,8 @@
                   "spot": {
                     "Point": "bridge"
                   },
-                  "hold": null
+                  "hold": null,
+                  "prompt": "Go in"
                 }
               }
             },
@@ -1172,7 +1174,8 @@
                   "spot": {
                     "Point": "tree_1"
                   },
-                  "hold": null
+                  "hold": null,
+                  "prompt": "Climb"
                 }
               }
             },

@@ -46,7 +46,7 @@ stage crossing {
     on use=baker hold=2 {
         win
     }
-    on use=bridge {
+    on use=bridge prompt=\"Go in\" {
         goto crossing
     }
     on seen=villagers {
@@ -66,7 +66,7 @@ stage crossing {
     on no-progress=120 {
         hint \"The oven is behind the mill.\"
     }
-    on use=tree_1 from-now=#true {
+    on use=tree_1 prompt=\"Climb\" from-now=#true {
         add bell_rung -1
         cancel brew
         fail \"Burnt.\"
@@ -171,14 +171,17 @@ fn a_stage_has_a_goal_and_rules() {
     let use_baker = Happening::Use {
         spot: Spot::Character(name("baker")),
         hold: Some(Seconds(2.0)),
+        prompt: None,
     };
     let use_bridge = Happening::Use {
         spot: Spot::Point(name("bridge")),
         hold: None,
+        prompt: Some("Go in".to_owned()),
     };
     let use_tree = Happening::Use {
         spot: Spot::Point(name("tree_1")),
         hold: None,
+        prompt: Some("Climb".to_owned()),
     };
     let burnt = vec![
         Step::Add {

@@ -62,7 +62,7 @@ fn broken(facts: &str, rules: &str) -> Vec<String> {
 pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
-    let way_out = "    on use=tree_1 {\n        win\n    }";
+    let way_out = "    on use=tree_1 prompt=\"Climb\" {\n        win\n    }";
     let stage = format!("format 1\nstage crossing {{\n{rules}\n{way_out}\n}}\n");
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
@@ -230,7 +230,7 @@ fn a_fact_is_set_in_its_range_and_asked() {
         (set.to_owned(), head("nothing ever asks the fact 'lamp'")),
         (
             // The first place that asks is told.
-            format!("{ask}\n    on use=bridge if=\"lamp == 1\" {{\n        win\n    }}"),
+            format!("{ask}\n    on use=porter if=\"lamp == 1\" {{\n        win\n    }}"),
             head(
                 "no step ever sets the fact 'lamp', which is asked at first/stages/crossing.kdl:3: it stays 0",
             ),
@@ -553,8 +553,8 @@ fn a_stage_has_its_place_in_the_order_and_a_way_out() {
         ];
         broken_with("", TO_BARN, &files)
     };
-    assert_eq!(in_a_chapter("on use=bridge {\nwin\n}"), [""; 0]);
-    let hint = "on use=bridge {\nhint \"Ring the bell.\"\n}";
+    assert_eq!(in_a_chapter("on use=porter {\nwin\n}"), [""; 0]);
+    let hint = "on use=porter {\nhint \"Ring the bell.\"\n}";
     assert_eq!(
         in_a_chapter(hint),
         [format!("first/stages/mill/barn.kdl:{NO_WAY}")]
@@ -658,6 +658,11 @@ fn rules_do_not_come_in_each_others_way() {
             vec![both()],
         ),
         (
+            ("use=bridge prompt=\"Go in\"", "win"),
+            ("use=bridge prompt=\"Go on\"", "goto crossing"),
+            vec![both()],
+        ),
+        (
             ("enter=bridge_end", "win"),
             ("enter=bridge_end", hint),
             vec![],
@@ -669,7 +674,7 @@ fn rules_do_not_come_in_each_others_way() {
         ),
         (
             ("enter=bridge_end", "win"),
-            ("use=bridge", "goto crossing"),
+            ("use=porter", "goto crossing"),
             vec![],
         ),
         (
@@ -754,11 +759,11 @@ fn a_rule_of_a_chapter_meets_those_of_its_stages() {
             ),
             ("first/stages/mill/chapter.kdl", &chapter),
         ];
-        broken_with("", "on use=bridge {\ngoto barn\n}", &files)
+        broken_with("", "on use=porter {\ngoto barn\n}", &files)
     };
     let told = "first/stages/mill/chapter.kdl:3: this rule and the one at first/stages/mill/barn.kdl:3 come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'";
     assert_eq!(chapter(win), [told]);
-    assert_eq!(chapter("on use=tree_1 {\nwin\n}"), [""; 0]);
+    assert_eq!(chapter("on use=porter {\nwin\n}"), [""; 0]);
 }
 
 #[test]
@@ -769,7 +774,7 @@ fn a_clock_of_another_stage_is_another_clock() {
         ("first/mission.kdl", &*head),
         ("first/stages/barn.kdl", &barn(own)),
     ];
-    let again = "on use=bridge again=5 {\ntimer brew 5\n}\non enter=bridge_end {\ngoto barn\n}";
+    let again = "on use=porter again=5 {\ntimer brew 5\n}\non enter=bridge_end {\ngoto barn\n}";
     assert_eq!(broken_with("", again, &files), [""; 0]);
 }
 
