@@ -8,8 +8,8 @@ A case is a player with two guns and a battery, whom the world takes through a f
 and before and after its bodies go. They run, crouch, jump and fall, turn, press every key, spot others and use things, change
 what they hold, may not hold it, carry more, are hurt, land at every speed, kill themselves and die. Compared are all that is told on the way (the
 clips, the hands, the inventory, the physics world, who hears them), where they are to go and where they stand, and all of the
-player after it. What else goes on in a tick has checks of its own, and is a stand-in here: the clips themselves, what is held,
-the things in the inventory, the physics world and the effects.
+player after it, with what their match is told of hits and deaths. What else goes on in a tick has checks of its own, and is a
+stand-in here: the clips themselves, what is held, the things in the inventory, the physics world and the effects.
 
 A step that ends no tick leaves how fast a player is said to be (patch 168, docs/notes/fall_damage.md "A part of a tick"): the
 original is told so first."""
@@ -17,6 +17,8 @@ import struct
 
 import calls_026g as calls
 import check_body_026g as body
+import check_match_statistics_026g as statistics
+import check_player_events_026g as events
 import check_player_hit_026g as hit
 import check_posture_026g as posture
 from calls_026g import COPY, Check, Program
@@ -77,9 +79,8 @@ BODIES = 0xA043DC, 0xA13EEC
 
 #: the methods of the things that are stand-ins, the last of the program: a slot's place, and by whom it is done
 TABLES = {
-    "a player": {0x40: "counted", 0x44: APPLIES, 0x48: TICKS, 0x4C: "dies"},
-    "one who is told": {0x40: "counted", 0x44: "is_to_apply", 0x48: "is_to_tick", 0x4C: "dies"},
-    "who is hit": {0x20: hit.PART},
+    "a player": {0x40: events.HIT, 0x44: APPLIES, 0x48: TICKS, 0x4C: "dies"},
+    "one who is told": {0x40: events.HIT, 0x44: "is_to_apply", 0x48: "is_to_tick", 0x4C: "dies"},
     "a world": {0x3C: "moves", 0x4C: "looks_along"},
     "what is met": {0: "its_group"},
     "whose it is": {4: "its_geometry", 8: "their_player", 0x10: "no_battery"},
@@ -99,7 +100,7 @@ INSTEAD = {
     0x39F360: "tree_says", 0x39F690: "tree_is_told", 0x392300: "next_event", 0x3917D0: "clips_go_on", 0x391960: "clips_are_at",
     0x3919E0: "clips_forget", 0x2D9690: "clips_are_chosen", 0x2DA4B0: "has_a_head", 0x2DD8A0: "effects_go_on", 0x2DDA40: "effects_are",
     0x2DC390: "whose_geometry", 0xEB5B0: "frees",
-    0x2D1EA0: "rules", 0x2DA170: "killed", 0x32A7A0: "plays",
+    0x2D1EA0: "rules", 0x32A7A0: "plays",
     0xE5B60: "nothing",                       # the glows of a patch ask for their effects at the first tick
 }
 
@@ -113,6 +114,8 @@ def says(name, number, *what, takes=0, then=""):
 #: how large the code is that spots batteries, and where: before the tables
 BATTERY_SIZE = 64
 SPOTS_BATTERIES = min(OF.values()) - BATTERY_SIZE
+#: and where the original's kills get what of their event is ours
+FLAGS_OF = SPOTS_BATTERIES - 8
 
 ASM = body.logs(LOG_SIZE) + f"""
 rows:                                   ; the 16 floats at eax
@@ -290,14 +293,16 @@ asked: mov eax, [{MAY} + eax * 4]
     ret
 """ + "".join((
     says("is_to_apply", 13, 0, "[eax]", "[eax + 4]", takes=8).replace("    log", "    mov eax, [edx + 8]\n    log"),
-    says("counted", 14, *range(6), "eax", takes=28).replace("    log", "    movzx eax, byte [edx + 28]\n    log"), says("rules", 15, 0, takes=8), says("killed", 16, "esi", 0, 1, 3, 4, takes=20),
+    says("rules", 15, 0, takes=8),
     says("plays", 17, 0, 1, takes=8), says("is_spotted", 18, "ecx", 0, takes=4),
     says("clips_forget", 20, "edx").replace("    mov edx, esp\n", ""), says("has_a_head", 21, "eax"),
     says("effects_go_on", 22, 0, 1, takes=8), says("effects_are", 23, "edi"),
     says("looks_up", 24, "ecx", 0, takes=4), says("is_theirs", 25, "ecx", 0, takes=4), says("is_made_ready", 26, "ecx"),
     says("is_taken", 27, "ecx", 0, takes=4), says("is_put_away", 28, "ecx", 0, takes=4), says("goes_on", 29, "ecx", 0, takes=4),
     says("is_held", 30, "ecx"),
-)) + f"""times {SPOTS_BATTERIES - calls.DATA} - ($ - $$) db 0
+)) + events.FLAGS + f"""times {FLAGS_OF - calls.DATA} - ($ - $$) db 0
+    jmp near flags_of
+times {SPOTS_BATTERIES - calls.DATA} - ($ - $$) db 0
 spots_batteries:                        ; esi: what is met; edi: who looks
     mov ecx, [esi]
     mov ecx, [ecx + 12]
@@ -331,7 +336,7 @@ spots_batteries:                        ; esi: what is met; edi: who looks
 class Flesh(hit.Target):
     """The body of a player who is there already, whose brain a shot of their own reaches and whose legs a fall."""
 
-    names = ["brain", "infection", "pain", "right_foot", "left_foot"]
+    names = ["brain", "infection", "pain", "right_foot", "left_foot", "body", "head"]
 
     def __init__(self, whose):
         self.rng, self.program, self.player, self.kit = whose.rng, whose.program, whose.player, whose.kit
@@ -395,7 +400,7 @@ class Living(Moving):
         self.world = put(word(OF["a world"]))
         self.spots, self.uses = self.things_to_spot(), self.things_to_use()
         self.sees = self.near(turned(rng))
-        self.is_at(player, (0, word(OF["a player"])), (PLACE, bytes((self.place,))), (RECEIVER, word(OF["who is hit"])), (CORE, word(WORLD)),
+        self.is_at(player, (0, word(OF["a player"])), (PLACE, bytes((self.place,))), (RECEIVER, word(events.IS_HIT_TABLE)), (CORE, word(WORLD)),
                    (0x324, word(self.now)), (JUMP, word(rng.randrange(13))), (PHYSICS, word(self.world)), (WHERE, rows(self.near(turned(rng)))),
                    (EYE, rows(self.sees)), (YAW, floats(rng.uniform(-9, 9))), (AIR, floats(rng.uniform(0, 3))),
                    (HIT_MODEL, word(put(bytes(0x12C) + word(self.hit_body)))))
@@ -479,7 +484,7 @@ class Living(Moving):
         program.write(self.second + SLOT, rng.choice((FIRST_GUN, SECOND_GUN)))
         for at, value in ((self.player + PLAYING, self.tree), (WORLD + INPUTS, 0), (self.weapon + DOES, self.states[posture.IDLE])):
             program.write(at, value)
-        hit.in_a_match(rng, program, {self.place})
+        self.match = hit.Match(rng, program, self.player, self.place)
         program.call(body.START, self.now, edi=self.wounds)
 
     def another(self):
@@ -545,6 +550,7 @@ class Living(Moving):
         program = self.program
         program.dump("log", "all that is told", LOG_SIZE, esi=body.LOG)
         program.dump("told", "who hears of it", 0x10, esi=posture.TOLD)
+        self.match.dump()
         for of, what, at, size in (("player", "the player", self.player, PLAYER_SIZE), ("inventory", "what they have", self.inventory, 0x190),
                                    ("wounds", "their wounds", self.wounds, body.BODY), ("controller", "their body", self.controller, 0x210),
                                    ("tree", "where their clips have them", self.tree, 0x50),
@@ -637,8 +643,9 @@ CHECK = Check(
         0x2D913A, 0x2D952F, 0x2D963A,                                     # a step of more than 2^31 ms
     )),
     patched=((SAYS_HOW_FAST, SAID, b"\xE9" + struct.pack("<i", OF_A_TICK - SAYS_HOW_FAST - 5) + b"\x90" * 5),
-             (WAITS, WAIT, NO_WAIT), (NOT_A_PLAYER, ASKS_MORE, b"\xE9" + struct.pack("<i", SPOTS_BATTERIES - NOT_A_PLAYER - 5))),
-    setup=posture.CHECK.setup + body.empty_log(LOG_SIZE) + "    mov dword [0x870114], enters\n    mov dword [0x8700CC], leaves\n"
+             (WAITS, WAIT, NO_WAIT), statistics.goes(events.KNOWS_KILLS[0], FLAGS_OF, events.KNOWS_KILLS[1]), (NOT_A_PLAYER, ASKS_MORE, b"\xE9" + struct.pack("<i", SPOTS_BATTERIES - NOT_A_PLAYER - 5))),
+    both=statistics.CHECK.both,
+    setup=posture.CHECK.setup + body.empty_log(LOG_SIZE) + hit.NO_STATISTICS + "    mov dword [0x870114], enters\n    mov dword [0x8700CC], leaves\n"
     + "".join(stands_in(at, by) for at, by in INSTEAD.items())
     + "".join(f"    mov dword [{table + at:#x}], {by}\n" for table in (OF_A_GUN, OF_A_BATTERY) for at, by in HOLDS.items()),
     extra=posture.CHECK.extra + ASM,

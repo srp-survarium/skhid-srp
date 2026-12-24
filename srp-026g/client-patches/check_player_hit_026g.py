@@ -245,13 +245,14 @@ last:                                   ; a label within the program's start is 
 INSTEAD = body.INSTEAD | {0x2D1EA0: "rules", 0x2DE090: "plays"}
 #: where the asm above keeps its tables: the setup writes their places down here
 TABLES = calls.ROOM + 0x5F010
-SETUP = body.setup(INSTEAD, LOG_SIZE) + "".join(
-    f"    mov dword [{TABLES + 4 * n}], {name}\n" for n, name in enumerate(("zones", "sees", "emitters", "clients"))) + f"""
+NO_STATISTICS = f"""
     mov edi, {STATISTICS}
     xor eax, eax
     mov ecx, {statistics.HANDLER_SIZE // 4}
     rep stosd
 """
+SETUP = body.setup(INSTEAD, LOG_SIZE) + "".join(
+    f"    mov dword [{TABLES + 4 * n}], {name}\n" for n, name in enumerate(("zones", "sees", "emitters", "clients"))) + NO_STATISTICS
 
 
 class Target(Body):
@@ -330,9 +331,9 @@ class Target(Body):
 
 
 class Match:
-    """The world of two players, its statistics and its options."""
+    """The world of a player, and of one who hits them, its statistics and its options."""
 
-    def __init__(self, rng, program, target, attacker):
+    def __init__(self, rng, program, player, place, attacker=None):
         self.program, put = program, program.put
         shared = STATISTICS + statistics.SHARED
         for at, value in ((WORLD + 0x18FA8, STATISTICS), (WORLD + 0x18458, PLACES), (WORLD + 0x1845C, PLACES + PLACE_COUNT * 0x30),
@@ -342,26 +343,28 @@ class Match:
         program.write(GRENADE_CATEGORY, put(words(CATEGORY)))
         teams = rng.choice(((0, 1, 0), (0, 1, 2)))
         roster = [(0, 0, 0, 0)] * PLACE_COUNT
-        self.client = put(words(0))
-        presenters = put(words(self.client)) - events.CLIENT
-        self.sights = {target.place: target.player}
-        if attacker.place != target.place:
-            self.sights[attacker.place] = THEM
+        here, self.sights, self.client = {place: player}, {}, put(words(0))
+        if attacker and attacker.place != place:
+            here[attacker.place] = THEM
             them = put(thing(events.SIMULATED, {
                 events.KEPT: 1000, events.PLACE: bytes((attacker.place, 0)), events.IS_HIT: events.IS_HIT_TABLE, body.WORLD: WORLD,
                 events.WHERE: struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *(rng.uniform(-9, 9) for _ in range(3)), 1),
                 body.PROFILE: OPTIONS}))
             program.op(calls.COPY, ecx=events.SIMULATED // 4, esi=them, edi=THEM)
-        kit = program.things[target.player + body.KIT_IN_USE - calls.FRAME - calls.THINGS]
-        for place, player in self.sights.items():
-            in_use = kit if place == target.place else 0
-            roster[place] = (*(player if n == in_use else 0 for n in range(3)), in_use)
-            program.write(player + events.PRESENTERS, presenters)
-            mark = put(struct.pack("<BxxxIf", rng.choice((NONE & 0xFF, target.place)), 7, rng.random()))
-            program.op(calls.COPY, ecx=3, esi=mark, edi=player + events.MARK)
-            program.write(shared + place * statistics.RECORD + 0x1F0, body.words_to_int(rng.choice((0.0, 5.0, -5.0, rng.uniform(-5, 5)))))
-            program.write(OPTIONS + place * 0x45FC + 0x45F4, rng.choice((0, 3, 10, 25, rng.randrange(12), rng.choice((0, NONE)))))
-            program.write(OPTIONS + place * 0x45FC + 0x45EC, teams[place])
+        kit = program.things[player + body.KIT_IN_USE - calls.FRAME - calls.THINGS]
+        for of, one in here.items():
+            in_use = kit if one == player else 0
+            roster[of] = (*(one if n == in_use else 0 for n in range(3)), in_use)
+            program.write(shared + of * statistics.RECORD + 0x1F0, body.words_to_int(rng.choice((0.0, 5.0, -5.0, rng.uniform(-5, 5)))))
+            program.write(OPTIONS + of * 0x45FC + 0x45F4, rng.choice((0, 3, 10, 25, rng.randrange(12), rng.choice((0, NONE)))))
+            program.write(OPTIONS + of * 0x45FC + 0x45EC, teams[of])
+        if attacker:                                                       # with bullets, whose hits a sight marks
+            self.sights = here
+            presenters = put(words(self.client)) - events.CLIENT
+            for one in here.values():
+                program.write(one + events.PRESENTERS, presenters)
+                mark = put(struct.pack("<BxxxIf", rng.choice((NONE & 0xFF, place)), 7, rng.random()))
+                program.op(calls.COPY, ecx=3, esi=mark, edi=one + events.MARK)
         program.op(calls.COPY, ecx=PLACE_COUNT * 12, esi=put(b"".join(words(*of).ljust(0x30, b"\0") for of in roster)), edi=PLACES)
         self.nodes = put(b"", events.EVENT_SIZE * ROOM_FOR)
         links = [self.nodes + events.EVENT_SIZE * n for n in range(1, ROOM_FOR)] + [0]
@@ -441,7 +444,7 @@ def of_a_hit(rng):
     names = some_parts(rng)
     target = Target(rng, program, names, kinds)
     attacker = Attacker(rng, program, target)
-    match = Match(rng, program, target, attacker)
+    match = Match(rng, program, target.player, target.place, attacker)
     for n, at in enumerate((target.zones, [target.player], [target.emitter], [match.client])):
         for one in at:
             program.op(calls.COPY, ecx=1, esi=TABLES + 4 * n, edi=one)
