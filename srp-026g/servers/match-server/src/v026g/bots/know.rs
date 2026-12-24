@@ -1048,7 +1048,7 @@ impl TeamKnowledge {
     ) {
         let human = |who: Place| {
             view.place(who)
-                .is_some_and(|p| (enemy_all || !p.bot) && p.side != side)
+                .is_some_and(|p| (enemy_all || !p.bot) && view.is_foe(side, p))
         };
         let mut latest: Vec<(Place, Vec3, u32, f32)> = Vec::new();
         for t in tracks {
@@ -1363,7 +1363,7 @@ impl TeamKnowledge {
             matches!(
                 view.batteries.get(theft.battery),
                 Some(BatteryState::Carried(carrier))
-                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && v.side != side))
+                    if carrier.is_none_or(|p| view.place(p).is_some_and(|v| v.alive && view.is_foe(side, v)))
             )
         })
     }

@@ -126,7 +126,7 @@ impl TopRule {
 /// The scoreboard's top enemy, if he stands out.
 fn top_player(cx: &Ctx) -> Option<Place> {
     TopRule::of(|number| cx.num(number))
-        .top(cx.view.places.iter().filter(|p| p.present && p.side != cx.me.side).map(|p| (p.place, p.kills, p.streak)))
+        .top(cx.view.places.iter().filter(|p| p.present && cx.view.is_foe(cx.me.side, p)).map(|p| (p.place, p.kills, p.streak)))
 }
 
 /// The teammate to join against him at `at`: alive, nearer to him than

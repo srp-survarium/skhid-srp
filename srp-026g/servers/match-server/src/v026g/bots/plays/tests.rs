@@ -26,11 +26,11 @@ use crate::v026g::bots::tactics::tests::{field_with, solo_points};
 use crate::v026g::bots::tactics::{Tactics, TacticsBase};
 use crate::v026g::bots::tuning::Tuning;
 use crate::v026g::bots::objective::{Mode, TeamMode};
-use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchView, PlaceView, Standing};
+use crate::v026g::bots::view::{BatteryState, ContainerView, HuntShown, MatchTime, MatchView, PlaceView, Standing};
 
 /// The tactics of a match of `mode` on `world`, as `root/map_load.rs` makes a match's.
 fn tactics_of(world: Arc<mapdata::World>, mode: Mode) -> Tactics {
-    let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.sides());
+    let tactics = Tactics::of(Arc::new(TacticsBase::build(world, 1.0)), mode.shape());
     assert!(!tactics.spawns.points().is_empty(), "nobody can spawn in {mode:?} on this map");
     tactics
 }
@@ -115,13 +115,14 @@ impl Scenario {
                     map.containers.push(mapdata::Container { position, team, id, use_shapes: vec![use_box(position)] });
                 }
             }
+            Mode::Mission => {}
             Mode::Lone(_) => solo_points(map),
         });
         let tactics = tactics_of(world, mode);
         let container = |id, team, x| ContainerView { id, team, at: Vec3::new(x, 0.0, 30.0), batteries: 0 };
         let (containers, map_side) = match mode {
             Mode::Teams(_) => (vec![container(0, Team::First, 12.0), container(1, Team::Second, 68.0)], Some(0)),
-            Mode::Lone(_) => (Vec::new(), None),
+            Mode::Mission | Mode::Lone(_) => (Vec::new(), None),
         };
         let view = MatchView {
             mode,
@@ -191,6 +192,7 @@ impl Scenario {
             self.view.places.push(PlaceView {
                 place: n,
                 side: Side::FIRST,
+                part: crate::v026g::bots::side::Part::Whole,
                 bot: false,
                 present: false,
                 alive: false,
@@ -217,6 +219,7 @@ impl Scenario {
         let p = &mut self.view.places[place];
         p.side = match self.view.mode {
             Mode::Teams(_) => Side::of_byte(team),
+            Mode::Mission => Side::party(team),
             Mode::Lone(_) => Side::Lone(place),
         };
         p.bot = bot;
@@ -303,7 +306,7 @@ impl Scenario {
     }
 
     pub(super) fn time_left(&mut self, s: f32) -> &mut Self {
-        self.view.time_left_s = s;
+        self.view.time = MatchTime::before_the_end(s, 900.0);
         self.signals();
         self
     }
@@ -320,9 +323,10 @@ impl Scenario {
     pub(super) fn signals(&mut self) {
         let side = match self.view.mode {
             Mode::Teams(_) => Side::FIRST,
+            Mode::Mission => Side::party(0),
             Mode::Lone(_) => Side::Lone(0),
         };
-        self.sig = MatchSignals::read(&self.view, Scope::Side(side), 1e6, |_| false);
+        self.sig = MatchSignals::read(&self.view, Scope::whole(side), 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
         }
@@ -701,7 +705,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
     s.bot(2, 0, Vec3::new(25.0, 0.0, 20.0));
     s.enemy(1, 1, Vec3::new(50.0, 0.0, 30.0), Some(Source::Seen));
     // 60%+ match time gone and 5 tickets behind: BehindLate >= 0.8 and aggression high.
-    s.view.time_left_s = 250.0;
+    s.view.time = MatchTime::before_the_end(250.0, 900.0);
     s.view.standing.set_points([10, 15]);
     s.sig = MatchSignals::read_full_at(
         &s.view,
@@ -808,4 +812,15 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
     assert_eq!(of(|k| k.play().needs == Has::Itself), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl]);
     assert_eq!(of(|k| k.play().needs == Has::Mates), [Flank, Crossfire, CoverHuman, PairUp, Trade, Buddy, Breach]);
+}
+
+/// A party's bot is offered what needs its mates, and nothing that needs a base.
+#[test]
+fn a_partys_bot_is_offered_what_its_mates_make_possible() {
+    let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+    s.bot(0, 0, Vec3::new(60.0, 0.0, 30.0)).side = Side::party(1);
+    s.bot(1, 0, Vec3::new(20.0, 0.0, 30.0)).side = Side::party(1);
+    (s.partner, s.side) = (Some(0), None);
+    let needs: Vec<Has> = s.candidates(1).iter().map(|candidate| candidate.kind.play().needs).collect();
+    assert!(needs.contains(&Has::Mates) && !needs.contains(&Has::Base), "{needs:?}");
 }

@@ -488,7 +488,7 @@ pub(super) mod landing_offsets {
 }
 
 /// A team's trap state, by feature ([`super::features`]).
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct TeamTraps {
     /// The floors of the traps its bots put down, and the list's version it was built for.
     pub(super) field: std::sync::Arc<TrapField>,
