@@ -1,0 +1,353 @@
+; The mission panel's test (MissionPanelHarness.as), a step a line:
+;   [name]                       a new match of a mission
+;   mode <n>                     a new match of another mode
+;   < <line>                     a line of the match server
+;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
+;   tab held | let go            the Tab list
+;   turn <rows>, pick <n>, take  the wheel, a number key, the use key in a talk
+;   chat open | closed           the player types in the chat
+;   wait <ms>                    time that goes by
+;   shot <name>                  a picture for check.sh
+;   = <what> <value>             what must show now; without a value: nothing
+
+= goal-ground gone
+
+[a match that is no mission has its clock and no panel]
+mode 4
+= match-clock 12:10
+= goal
+= goal-ground gone
+= sent
+
+[a mission has no match clock, the match after it has]
+= match-clock
+mode 4
+= match-clock 12:10
+
+[the server speaks first and is told the language]
+< M|
+= sent L en
+
+[a goal shows for 8 s, its pin stays]
+< M|
+< G 0 - 5340,120,-4940|Reach the old mill by the river.
+= goal Reach the old mill by the river.
+= clock
+= pins 53.4 49.4
+= tab-pins 53.4 49.4
+shot goal
+wait 4000
+= goal Reach the old mill by the river.
+wait 3000
+= goal
+= pins 53.4 49.4
+
+[a goal sent again does not show anew, another does]
+< M|
+< G 0 - -|Speak with the miller.
+wait 9000
+< G 0 - -|Speak with the miller.
+= goal
+< G 1 - -|Open the gate behind the mill.
+= goal Open the gate behind the mill.
+
+[a goal's pin comes later without showing the goal anew]
+< M|
+< G 0 - -|Speak with the miller.
+wait 9000
+< G 0 - 1000,0,2000|Speak with the miller.
+= goal
+= pins 10 -20
+
+[Tab held shows the goal's line again]
+< M|
+tab held
+= goal
+tab let go
+< G 0 - -|Speak with the miller.
+wait 9000
+tab held
+= goal Speak with the miller.
+shot tab
+tab let go
+= goal
+
+[a stage without a goal takes the one before it away, and its pin]
+< M|
+< G 0 - 5340,0,-4940|Speak with the miller.
+< G 1 - -|
+= goal
+= pins
+tab held
+= goal
+tab let go
+
+[a pin stands on a person and goes with him]
+< M|
+players 3 10 -20
+< G 1 - @3|Speak with the miller.
+= pins 10 -20
+players 3 12 -22, 4 0 0
+= pins 12 -22
+players 4 0 0
+= pins
+
+[a hint goes under the goal, and alone in its place]
+< M|
+< G 0 - -|Reach the old mill by the river.
+< H 20|The bridge is closed.
+= hint The bridge is closed.
+shot hint-under
+wait 9000
+= goal
+= hint The bridge is closed.
+shot hint-alone
+< H 1|Somebody is on the bridge.
+= hint Somebody is on the bridge.
+wait 1700
+= hint
+
+[a speaker's words, the newer in place of the older]
+< M|
+< S 2 border n|Miller|Good morning. The water is high today.
+< S 2 border n|Miller|Take the path along the river, and mind the wet stones.
+= speaker Miller
+= words Take the path along the river, and mind the wet stones.
+= words-foot 962
+shot speaker
+wait 700
+= words
+
+[a man far off speaks by radio, a voice with no body is the radio]
+< M|
+< S 20 border r|Miller|The bridge is closed.
+= speaker ~ Miller by radio
+= words The bridge is closed.
+shot by-radio
+< S 20 - v||The ferry leaves at noon.
+= speaker Radio
+= words The ferry leaves at noon.
+shot voice
+< S 20 border n|Miller|Good morning.
+= speaker Miller
+
+[a speaker's words stand over the chat while the player types]
+< M|
+< S 20 border n|Miller|Good morning. The water is high today.
+chat open
+= words-foot 796
+chat closed
+= words-foot 962
+
+[the clock of a goal runs down and stands at 0]
+< M|
+< G 2 62 -|Wait for the ferry
+= clock 1:02
+shot clock
+< G 2 1 -|Wait for the ferry
+wait 1500
+= clock 0:00
+< G 3 - -|Board the ferry
+= clock
+
+[a talk opens with his words, its list comes whole, the gun steps aside]
+< M|
+< S 20 border n|Miller|You there. Come closer.
+= gun there
+< T 4 border|Miller
+= talk
+= words
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 3 *|We will repair the wheel.
+< A 2 w 3|Who owns the mill?
+= talk Miller / Settlers / Good morning. What brings you here?
+< A 3 w 3|Not now.
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+= marked We will repair the wheel.
+= gun away
+shot talk
+wait 1700
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+< T -|
+= talk
+= gun there
+
+[the mark begins where the server says, goes past a closed answer and round the ends; a pick is told once]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 4|We will repair the wheel.
+< A 2 g 4 *|Who owns the mill?
+< A 3 d 4|What is in the cellar?|He does not know you yet.
+< A 4 w 4|Not now.
+= marked Who owns the mill?
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / What is in the cellar? / He does not know you yet. / 4 / Not now. / E / choose / 1-4 / wheel / move
+shot talk-closed
+turn 1
+= marked Not now.
+turn 1
+= marked We will repair the wheel.
+turn -2
+= marked Who owns the mill?
+pick 3
+pick 9
+= marked Who owns the mill?
+= sent L en
+take
+take
+pick 1
+= marked Who owns the mill?
+= sent L en, P 4 2
+wait 1100
+pick 4
+= sent L en, P 4 2
+< S - border 1 1|Miller|My father built it.
+< A 1 g 2|Who owns the mill?
+< A 2 w 2|Not now.
+wait 400
+pick 2
+= marked Not now.
+= sent L en, P 4 2, P 4 2
+
+[a key pressed twice does not answer what has come meanwhile]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 1|We will repair the wheel.
+take
+= sent L en
+wait 400
+take
+< S - border 1 1|Miller|Then let us begin.
+< A 1 y 1|Start.
+take
+pick 1
+= sent L en, P 4 1
+wait 400
+take
+= sent L en, P 4 1, P 4 1
+
+[words of two pages show their question, and the answers after the last]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 1 *|Who owns the mill?
+< Q|Who owns the mill?
+< S - border 1 2|Miller|My father built it, and his brother dug the pond.
+= talk Miller / Settlers / 1 / /2 / Who owns the mill? / My father built it, and his brother dug the pond. / E / next
+shot talk-pages
+take
+= sent L en, P 4 0
+< S - border 2 2|Miller|Now it is mine.
+= talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine.
+< A 1 g 1|Who owns the mill?
+= talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine. / 1 / Who owns the mill? / E / choose
+
+[new words take the answers to the old ones away]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 w 2|Who owns the mill?
+< A 2 w 2 *|Not now.
+= marked Not now.
+< S - border 1 1|Miller|Anything else?
+= talk Miller / Settlers / Anything else?
+= marked
+< A 1 w 1|Not now.
+= talk Miller / Settlers / Anything else? / 1 / Not now. / E / choose
+= marked Not now.
+
+[a talk begins with nothing of the one before it]
+< M|
+< T 4 border|Miller
+< Q|Who owns the mill?
+< S - border 1 2|Miller|My father built it.
+< T 5 -|Stranger
+= talk
+< S - - 1 1|Stranger|Which way to the ferry?
+= talk Stranger / Which way to the ferry?
+< T -|
+< S - border 1 1|Miller|No talk is open.
+< A 1 w 1|Not now.
+wait 400
+take
+turn 1
+pick 1
+= sent L en
+= talk
+= gun there
+
+[a brief stands between his words and the answers, until new words come]
+< M|
+< T 4 -|Stranger
+< S - - 1 1|Stranger|The wheel stands still.
+< B 1 4 where|the mill by the river
+< B 2 4 who|two carpenters
+< B 3 4 time|17
+< B 4 4 pay|40000
+< A 1 y 2 *|Start.
+< A 2 w 2|Back to the questions.
+= talk Stranger / The wheel stands still. / Where / the mill by the river / Who / two carpenters / Time / up to 17 minutes / Pay / 40 000 silver / 1 / Start. / 2 / Back to the questions. / E / choose / 1-2 / wheel / move
+shot talk-brief
+< S - - 1 1|Stranger|Anything else?
+< B 1 1 time|a long evening
+< A 1 w 1|Not now.
+= talk Stranger / Anything else? / Time / a long evening / 1 / Not now. / E / choose
+
+[a line that is not whole, or of an unknown kind, shows nothing]
+< M|
+< S 1000000 border n|Miller|No such time
+< G 0 - 1,2|Two numbers are no place
+< G x - -|No task
+< G 0 -5 -|No time
+< H|No seconds
+< S 3 border n|No words
+< S 3 border x|Miller|No such way
+< S 3 border n|Miller|
+< H 5|
+< Z 1|Something newer
+< T x border|No number
+= speaker
+= words
+< S 3 border n|Miller|A caption, as no talk is open.
+= talk
+= words A caption, as no talk is open.
+< T 4 border|Miller
+< S - border 3 2|Miller|No such page
+< S 3 border n|Miller|No caption while a talk is open
+< A 1 x 1|No such kind
+< B 1 1 why|No such word
+= talk
+< S - border 1 1|Miller|Good morning.
+< A 7 w 6 *|No such row
+< A 2 w 2|No row before it
+= talk Miller / Settlers / Good morning.
+< A 1 w 3|Who owns the mill?
+< A 3 w 3|A row out of its order
+< A 2 w 3|Not now.
+= talk Miller / Settlers / Good morning.
+< A 1 w 2|Who owns the mill?
+< A 1 w 2|Who owns the mill?
+< A 2 w 2|Not now.
+= talk Miller / Settlers / Good morning. / 1 / Who owns the mill? / 2 / Not now. / E / choose / 1-2 / wheel / move
+= marked Who owns the mill?
+< T -|
+< G 0 - -
+= goal
+= hint
+= words
+= clock
+
+[the next match starts with an empty panel]
+< M|
+< G 0 90 5340,0,-4940|Reach the old mill by the river.
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. The water is high today.
+[no mission after a mission]
+mode 4
+= goal
+= words
+= talk
+= gun there
+= clock
+= pins

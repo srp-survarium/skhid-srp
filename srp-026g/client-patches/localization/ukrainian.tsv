@@ -4425,6 +4425,13 @@ st_srp_hud_black_market_faction	Чорний Ринок
 st_srp_hud_blackout_intro	Блекаут: несіть батареї до пристрою своєї команди. Інтерфейс і маркери влучань приховані для занурення. Утримуйте Tab: боєзапас, здоров’я, чат; після смерті — вибір комплекту.
 st_srp_hud_blackout_start	Блекаут\nНесіть батареї до пристрою своєї команди.\nІнтерфейс і маркери влучань приховані. Утримуйте Tab, щоб побачити боєзапас і здоров’я.
 st_srp_hud_border_faction	Поселення "Край"
+st_srp_hud_brief_pay	Плата
+st_srp_hud_brief_pay_value	%1$s срібла в кінці
+st_srp_hud_brief_time	Час
+st_srp_hud_brief_time_value	до %1$s хв
+st_srp_hud_brief_where	Де
+st_srp_hud_brief_who	Хто
+st_srp_hud_by_radio	по рації
 st_srp_hud_catch_artifact_start	FFA: Злови артефакт\nЗнайдіть артефакт і втримайте його: перемагає той, хто першим протримає його 3 хвилини загалом!
 st_srp_hud_faction_wars_attack	Атака
 st_srp_hud_faction_wars_start	Війни угруповань\nНесіть батареї до пристрою своєї команди.\nРозпізнавайте своїх за формою. Позначок союзників немає.
@@ -4448,6 +4455,7 @@ st_srp_hud_freeze_thawing	Розморожування союзника…
 st_srp_hud_freeze_win	Перемога
 st_srp_hud_friend_not_sent	Заявку в друзі не надіслано
 st_srp_hud_friend_sent	Заявку в друзі надіслано
+st_srp_hud_language	uk
 st_srp_hud_mute_hide	Приховати чат
 st_srp_hud_mute_mask	Показувати чат як <muted>
 st_srp_hud_mute_not_sent	Не надіслано
@@ -4467,8 +4475,14 @@ st_srp_hud_perf_limit_vsync	Обмежує: вертикальна синхро�
 st_srp_hud_perf_memory	Відеопам’ять: %1$s/%2$s ГБ
 st_srp_hud_perf_ms	%1$s мс
 st_srp_hud_perf_worst	Найгірше за %3$s с: %1$s FPS, кадр %2$s мс
+st_srp_hud_radio	Рація
 st_srp_hud_renaissance_faction	Армія Відродження
 st_srp_hud_scavengers_faction	Бродяги
+st_srp_hud_talk_choose	вибрати
+st_srp_hud_talk_move	рядок
+st_srp_hud_talk_next	далі
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	коліщатко
 st_srp_hud_unmute	Увімкнути чат
 st_srp_hud_unmuted	Чат увімкнено
 st_srp_hud_voice_mute	Заглушити голос

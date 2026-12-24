@@ -4425,6 +4425,13 @@ st_srp_hud_black_market_faction	Czarny Rynek
 st_srp_hud_blackout_intro	Blackout: przynoś baterie do urządzenia swojej drużyny. Interfejs i znaczniki trafień są ukryte dla większej immersji. Przytrzymaj Tab: amunicja, zdrowie, czat; po śmierci — wybór zestawu.
 st_srp_hud_blackout_start	Blackout\nPrzynoś baterie do urządzenia swojej drużyny.\nInterfejs i znaczniki trafień są ukryte. Przytrzymaj Tab, aby sprawdzić amunicję i zdrowie.
 st_srp_hud_border_faction	Osadnicy Skraju
+st_srp_hud_brief_pay	Zapłata
+st_srp_hud_brief_pay_value	%1$s srebra na koniec
+st_srp_hud_brief_time	Czas
+st_srp_hud_brief_time_value	do %1$s min
+st_srp_hud_brief_where	Gdzie
+st_srp_hud_brief_who	Kto
+st_srp_hud_by_radio	przez radio
 st_srp_hud_catch_artifact_start	FFA: Złap artefakt\nZnajdź artefakt i utrzymaj go: wygrywa ten, kto pierwszy utrzyma go łącznie przez 3 minuty!
 st_srp_hud_faction_wars_attack	Atak
 st_srp_hud_faction_wars_start	Wojny frakcji\nPrzynoś baterie do urządzenia swojej drużyny.\nRozpoznawaj sojuszników po mundurach. Nie mają znaczników.
@@ -4448,6 +4455,7 @@ st_srp_hud_freeze_thawing	Odmrażanie sojusznika…
 st_srp_hud_freeze_win	Zwycięstwo
 st_srp_hud_friend_not_sent	Zaproszenie do znajomych nie zostało wysłane
 st_srp_hud_friend_sent	Zaproszenie do znajomych wysłane
+st_srp_hud_language	pl
 st_srp_hud_mute_hide	Ukryj czat
 st_srp_hud_mute_mask	Pokaż czat jako <muted>
 st_srp_hud_mute_not_sent	Nie wysłano
@@ -4467,8 +4475,14 @@ st_srp_hud_perf_limit_vsync	Ogranicza: synchronizacja pionowa
 st_srp_hud_perf_memory	Pamięć wideo: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Najgorzej w %3$s s: %1$s FPS, klatka %2$s ms
+st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Armia Odrodzenia
 st_srp_hud_scavengers_faction	Włóczędzy
+st_srp_hud_talk_choose	wybierz
+st_srp_hud_talk_move	wiersz
+st_srp_hud_talk_next	dalej
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	kółko
 st_srp_hud_unmute	Włącz czat
 st_srp_hud_unmuted	Czat włączony
 st_srp_hud_voice_mute	Wycisz głos

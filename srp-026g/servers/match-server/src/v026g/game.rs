@@ -101,12 +101,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use session::v026g::match_kind::{MatchKind, PaidAs};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::rules::{self, TimelimitParams, TimelimitRule, Transition};
-use survarium::v026g::match_msgs::snapshot::{self, Rules, Standing, Statistics, event};
+use survarium::v026g::match_msgs::snapshot::{self, BatteryRecords, Rules, Standing, Statistics, event};
 use survarium::v026g::match_msgs::upload::{Pushed, Reassembler, Upload};
 use survarium::v026g::match_msgs::{
     ClientMessage, FORCED_MISMATCH, Generation, PlayerInput, ServerMessage, TICK_MS, TimeReply,
@@ -338,6 +339,10 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
+/// A mission without a verdict is stopped after so many times its map's match time. Once that time holds every restart with
+/// the mission's own clock and scenes; the other is for the talks, in which that clock stands and which have no end of
+/// their own.
+const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
 /// A match everyone left is over at once, once every seat came in or the
@@ -1473,7 +1478,7 @@ impl Game {
     /// Records this match from now on (`SRP_RECORD_DIR`): its header first.
     pub(crate) fn start_recording(&mut self, recorder: &Recorder, now: Instant) {
         // A shooting range is practice: nothing of it is kept.
-        if self.formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
+        if self.formed.kind == MatchKind::ShootingRange {
             return;
         }
         let map = self.formed.played.map();
@@ -1485,6 +1490,8 @@ impl Game {
             "match_level": self.formed.match_level,
             "growing_roster": self.formed.growing_roster,
             "vs_bots": self.formed.kind.vs_bots(),
+            // Read by `record::is_mission`.
+            "mission": self.formed.kind == MatchKind::Mission,
             "initial_players": self.formed.initial_players,
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
@@ -2551,14 +2558,21 @@ impl Game {
             return false;
         }
         let tickets = u16::try_from(self.formed.played.map().tickets_count).unwrap_or(u16::MAX);
-        snapshot::decode(
+        self.decoded(snapshot)
+            .is_some_and(|decoded| decoded.first_load_loses_the_standing(self.game_mode(), tickets))
+    }
+
+    /// A world of this match, read ([`snapshot::decode_as`]).
+    fn decoded<'a>(&self, snapshot: &'a Snapshot) -> Option<snapshot::Decoded<'a>> {
+        snapshot::decode_as(
             snapshot.time,
             &snapshot.body,
             self.snapshot_players(),
             self.game_mode(),
             self.batteries(),
+            self.formed.beyond.world(),
+            BatteryRecords::Patch92,
         )
-        .is_some_and(|decoded| decoded.first_load_loses_the_standing(self.game_mode(), tickets))
     }
 
     /// A player back in a Team Deathmatch has loaded its first world, and
@@ -4729,13 +4743,7 @@ impl Game {
     /// Every game of the match starts from this world, the one that gave it too, so it is put
     /// right once, here.
     fn forget_earlier_finders(&self, index: usize, snapshot: &mut Snapshot) {
-        let Some(decoded) = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        ) else {
+        let Some(decoded) = self.decoded(snapshot) else {
             return;
         };
         let Some(body) = decoded.with_nothing_found() else {
@@ -4771,13 +4779,7 @@ impl Game {
         {
             return Some("players in it".to_owned());
         }
-        let decoded = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        )?;
+        let decoded = self.decoded(snapshot)?;
         if let Some(read) = &decoded.rules
             && read
                 .kills_deaths
@@ -4807,13 +4809,7 @@ impl Game {
         if self.game_mode().sides() == Sides::Own && self.mode_end_at.is_some() {
             return;
         }
-        let Some(decoded) = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        ) else {
+        let Some(decoded) = self.decoded(snapshot) else {
             log::warn!(
                 "Match {:#x}: the snapshot at {} ms could not be read",
                 self.id,
@@ -4913,6 +4909,12 @@ impl Game {
             .map(|at| at.ms());
         let over = playing
             && match self.game_mode() {
+                // A mission's end is its own rule's verdict, whoever died.
+                RuleMode::TeamDeathmatch if self.formed.kind == MatchKind::Mission => decoded
+                    .rules
+                    .as_ref()
+                    .and_then(|read| read.mission)
+                    .is_some_and(|mission| mission.verdict().is_some()),
                 RuleMode::TeamDeathmatch => decoded
                     .rules
                     .as_ref()
@@ -6041,11 +6043,11 @@ impl Game {
         let kills_deaths = state
             .and_then(|state| state.rules.as_ref())
             .map(|read| &read.kills_deaths);
-        // A public match against the server's bots: what its humans did to
-        // each other. A normal match counts its kills and deaths whole, a
-        // room with a PIN's none.
+        // A public match paid as against the server's bots: what its humans
+        // did to each other. A normal match counts its kills and deaths
+        // whole, a room with a PIN's and a mission's none.
         let against_humans = statistics
-            .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
+            .filter(|_| self.formed.kind.paid_as() == Some(PaidAs::WithBots) && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
             .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
         let round_starts = self.round_starts();
@@ -6792,6 +6794,20 @@ impl Game {
         datagrams
     }
 
+    /// How long after the start of play the end of a match can come that
+    /// plays past the time rule's end, for its end is its own rule's:
+    /// Artifact Hunt's (rounds, sudden death) and a mission's. Only one whose
+    /// worlds never showed that end by then is stopped by the time. `None`:
+    /// the time rule ends the match.
+    fn latest_own_end(&self) -> Option<u32> {
+        match self.formed.kind {
+            MatchKind::Mission => Some(self.rule.params.match_ms.saturating_mul(MISSION_MATCH_TIMES)),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
+                self.formed.played.map().artefact_hunt.map(|params| params.horizon())
+            }
+        }
+    }
+
     /// The end of the match: the mode's rule, as a trusted snapshot showed
     /// it, or the time limit, as the server's copy of the clients' rule
     /// has it.
@@ -6817,15 +6833,11 @@ impl Game {
         let late = clock
             .checked_sub(END_GRACE_MS)
             .filter(|time| self.rule.start.is_some_and(|start| *time >= start));
-        let limit_reached = late.is_some_and(|time| match self.formed.played.map().artefact_hunt {
-            // Artifact Hunt plays past the time rule's end (rounds, sudden
-            // death): its end is the rule's. Only a match whose worlds never
-            // showed it by the latest end the rule can have (its horizon
-            // from the start) is stopped here.
-            Some(params) if self.rule.state == rules::state::IN_PROCESS => self
+        let limit_reached = late.is_some_and(|time| match self.latest_own_end() {
+            Some(latest) if self.rule.state == rules::state::IN_PROCESS => self
                 .rule
                 .start
-                .is_some_and(|start| time - start >= params.horizon()),
+                .is_some_and(|start| time - start >= latest),
             _ => self.rule.completed(time),
         });
         if self.ending.is_none() && limit_reached {

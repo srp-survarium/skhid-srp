@@ -45,7 +45,7 @@ use survarium::v026g::maps::Sides;
 use super::body::Carried;
 #[cfg(test)]
 use super::know::TeamKnowledge;
-use super::side::Side;
+use super::side::{Scope, Side};
 use super::tuning::{Jobs, JobsTable, TdmStrikeTuning};
 use super::view::{LoneShown, MatchView, Place, PlaceView, Standing};
 use rules::{RespawnKind, SpawnKind};
@@ -289,10 +289,10 @@ impl ObjectiveMap {
         self.carrier(body)
     }
 
-    /// The living players of `side` that carry the mode's item now.
+    /// The living of `scope` that carry the mode's item now.
     #[cfg(test)]
-    fn own_actors(self, view: &MatchView, side: Side) -> impl Iterator<Item = &PlaceView> {
-        view.team(side).filter(move |body| self.carries(body))
+    fn own_actors(self, view: &MatchView, scope: Scope) -> impl Iterator<Item = &PlaceView> {
+        view.mates_of(scope).filter(move |body| self.carries(body))
     }
 
     /// Whether the objective's refills come on a clock, so a spot seen
@@ -356,11 +356,11 @@ impl ObjectiveMap {
         }
     }
 
-    /// How many bots of `side` may do each job about the mode's one item now, by how many of them live (people do as they like, and are
+    /// How many bots of `scope` may do each job about the mode's one item now, by how many of them live (people do as they like, and are
     /// not counted); the others fight. None in a mode whose jobs are divided by item, in its plays (the battery modes), or by a plan
     /// (Research), and in one without an item to bring home.
-    pub(super) fn jobs(self, view: &MatchView, side: Side, table: &JobsTable) -> Option<Jobs> {
-        (self.home()? == Home::Base).then(|| table.of(view.team(side).filter(|body| body.bot).count()))
+    pub(super) fn jobs(self, view: &MatchView, scope: Scope, table: &JobsTable) -> Option<Jobs> {
+        (self.home()? == Home::Base).then(|| table.of(view.mates_of(scope).filter(|body| body.bot).count()))
     }
 
     /// What the difficulty dial goes by ([`super::signals::Skill`]): the bots' kills of humans against the humans' of bots; in a mode
@@ -507,7 +507,7 @@ impl TeamObjectiveView<'_> {
     /// The team's own bodies doing the scoring act: its own are known.
     #[cfg(test)]
     fn own_actors(&self) -> impl Iterator<Item = &PlaceView> {
-        self.map.own_actors(self.view, self.side)
+        self.map.own_actors(self.view, Scope::Side(self.side))
     }
 
     /// The enemy actors the team knows of: haulers a bot saw carrying, and

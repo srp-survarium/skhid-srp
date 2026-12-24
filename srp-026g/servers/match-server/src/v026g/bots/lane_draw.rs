@@ -1082,8 +1082,8 @@ pub(super) fn draw(
         Ok((way, c2, shut)) => {
             let points2 = way.points(tactics);
             let stretches = [own_stretch(&points1, &points2, away), own_stretch(&points2, &points1, away)];
-            let bodies: Vec<Place> = view.team(me.side).map(|p| p.place).collect();
-            let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &bodies);
+            let living: Vec<Place> = view.mates_of(me.scope()).map(|p| p.place).collect();
+            let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &living);
             let (number, covered) = (number(bot.life.life_key, walk.goal), cover(mates));
             let split_boost = !keeps_with_group(play);
             let (odds, second) = match covered {

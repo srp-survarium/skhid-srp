@@ -4425,6 +4425,13 @@ st_srp_hud_black_market_faction	Mercado Negro
 st_srp_hud_blackout_intro	Blackout: leve baterias ao dispositivo da sua equipe. HUD e indicadores de acerto ficam ocultos para mais imersão. Segure Tab para ver munição, vida e chat e, quando morto, escolher o kit.
 st_srp_hud_blackout_start	Blackout\nLeve baterias ao dispositivo da sua equipe.\nHUD e indicadores de acerto ficam ocultos. Segure Tab para ver munição e vida.
 st_srp_hud_border_faction	Colonos da Margem
+st_srp_hud_brief_pay	Paga
+st_srp_hud_brief_pay_value	%1$s de prata no final
+st_srp_hud_brief_time	Tempo
+st_srp_hud_brief_time_value	até %1$s minutos
+st_srp_hud_brief_where	Onde
+st_srp_hud_brief_who	Quem
+st_srp_hud_by_radio	por rádio
 st_srp_hud_catch_artifact_start	FFA: Pegue o artefato\nEncontre o artefato e segure-o: vence quem segurá-lo primeiro por 3 minutos no total!
 st_srp_hud_faction_wars_attack	Ataque
 st_srp_hud_faction_wars_start	Guerras de facções\nLeve baterias ao dispositivo da sua equipe.\nReconheça os aliados pelo uniforme. Eles não têm marcadores.
@@ -4448,6 +4455,7 @@ st_srp_hud_freeze_thawing	Descongelando aliado…
 st_srp_hud_freeze_win	Vitória
 st_srp_hud_friend_not_sent	Pedido de amizade não enviado
 st_srp_hud_friend_sent	Pedido de amizade enviado
+st_srp_hud_language	pt
 st_srp_hud_mute_hide	Ocultar chat
 st_srp_hud_mute_mask	Mostrar chat como <muted>
 st_srp_hud_mute_not_sent	Não enviado
@@ -4467,8 +4475,14 @@ st_srp_hud_perf_limit_vsync	Limite: sincronização vertical
 st_srp_hud_perf_memory	Memória de vídeo: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Pior em %3$s s: %1$s FPS, quadro %2$s ms
+st_srp_hud_radio	Rádio
 st_srp_hud_renaissance_faction	Exército da Renascença
 st_srp_hud_scavengers_faction	Coletores
+st_srp_hud_talk_choose	escolher
+st_srp_hud_talk_move	linha
+st_srp_hud_talk_next	continuar
+st_srp_hud_talk_use	{USE}
+st_srp_hud_talk_wheel	roda
 st_srp_hud_unmute	Reativar chat
 st_srp_hud_unmuted	Chat reativado
 st_srp_hud_voice_mute	Silenciar voz
