@@ -112,19 +112,34 @@ that refuse a leaf that comes and goes do not reach the walkers through them (PR
 
 | | what meets it | run |
 |---|---|---|
-| the battery (0A18h / 418h) | bullets, grenades, the level | `check_laid_things_026g.py`: let fall beside a man, walked through, asleep, taken, let fall by a living and by a dead carrier, taken in the air; 138 games around each moment, the same world |
+| the battery (0A18h / 418h) | bullets, grenades, the level | `check_laid_things_026g.py`: let fall beside a man, walked through, asleep, taken, let fall by a living and by a dead carrier, taken in the air; 138 games around each moment, the same world, but with no bullet at it while it falls (below) |
 | a trap's hit body (808h / 10h) | bullets' rays, grenades, batteries | the same check: laid, disarmed by a bullet (it leaves the physics in the bullet's own flight), gone, laid again, taken up, with a bullet a tick beside and into it; 136 games, the same world |
 | a sponge (818h / 8, as a grenade: one maker, one capsule, one throw, new pairs every tick) | the level, grenades, batteries; no bullet | 60 scenes on the players' build with three at a time flying among three walkers and bullets: every step and every bullet the same as without them, and 0 of 120 games parted that came in late or were set back |
 
 What moves by the solver agrees between games because its own tick throws its kept contacts away (`update_single_aabb`
 0x750F0 cleans its pairs): a grenade in `active_tick`, a battery in 0x301140, a sponge in its tick.
 
-**One thing does part games, and it is the stock game's** (shown in the rig): `bullet_physics_world::add` widens the world's
-box (+48h) by a body of group bits 0Ah, a thrown one's 818h among them, and a bullet ends where it leaves that box. A
-game that loads a world while a grenade is above the level's highest body, or outside its box, puts it in there: its box
-is larger from then on, a bullet shot out of the level lives longer in that game, and the worlds differ. In the game the
-throw was made in, the body went in at the hand, inside the box. It takes a throw over the top of the whole level, so it
-is rare; no door and nothing in this note depends on it.
+**Two things do part games, and both are the stock game's** (shown in the rig, with no door that moves).
+
+**A bullet at a falling battery.** A bullet's ray asks the tree for a body's box first (`btDbvt::rayTestInternal`
+0xB5CA0) and the body itself only then. The box is behind: the battery's own tick brings it up to date (0x301140), and
+that comes after the bullets, so they meet the box of a tick ago. How far it reaches depends on what the game played
+before: in a game that stayed it is 5 cm wider on every side (`btDbvt::update` 0xAA710 leaves room for the next
+moves), in one that has just loaded a world it is not, and no world tells which. So a bullet in the 5 cm between the
+two hits the battery in one game and passes it in the other: the flight and the bullets' dice differ. Measured in the
+tick after a load, with bullets 5 mm apart: the strip is at the lower edge as the fall begins and over the middle at
+its end (4 to 8.5 cm above it, of 11), because the box is further behind the faster it falls; under the strip every
+game's bullets pass through. `check_door_rollback_026g.py`'s seeds 8 and 14 (of 1 to 20) meet it and part, at the same
+ticks with a door that never moves; with the box brought up to date before the bullets (`update_single_aabb` 0x750F0
+of the battery's body) all twenty hold. A grenade is not met by bullets, and a battery at rest lies well inside its
+box.
+
+**A grenade over the level.** `bullet_physics_world::add` widens the world's box (+48h) by a body of group bits 0Ah, a
+thrown one's 818h among them, and a bullet ends where it leaves that box. A game that loads a world while a grenade is
+above the level's highest body, or outside its box, puts it in there: its box is larger from then on, a bullet shot
+out of the level lives longer in that game, and the worlds differ. In the game the throw was made in, the body went in
+at the hand, inside the box. It takes a throw over the top of the whole level, so it is rare; no door and nothing in
+this note depends on it.
 
 ## The other way's faults
 
