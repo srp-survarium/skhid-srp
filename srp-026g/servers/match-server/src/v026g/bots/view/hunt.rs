@@ -4,17 +4,15 @@
 
 use artefact_hunt_rule::{After, ArtefactView, Hud, Params, Phase, SuddenShown};
 use mapdata::Vec3;
+use survarium::v026g::maps::MapMode;
 
-use super::super::side::TEAMS;
+use super::super::side::{TEAMS, Team};
 use super::{ArtefactOnMap, PutRule, RestartShown, RestartStep, RoundClock, RoundShown, TakeRule, Then};
 
 /// Artifact Hunt as every player sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct HuntShown {
-    /// The rounds that win the match, beside the score.
-    pub(crate) goal: u8,
-    /// By the team's index: its base, which the maps show, and what puts the artefact into it.
-    pub(crate) bases: [PutRule; 2],
+    pub(crate) map: HuntMap,
     pub(crate) round: RoundShown<HuntArtefact>,
 }
 
@@ -26,38 +24,57 @@ pub(crate) enum HuntArtefact {
     OnMap(ArtefactOnMap),
 }
 
-/// What a match has of its map's Artifact Hunt, which every player knows: made once, at the match's start.
-#[derive(Clone, Copy, Debug)]
+/// What stays the same all match and every player knows: the map's numbers of the mode.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct HuntMap {
-    /// The rule's numbers.
-    pub(crate) params: &'static Params,
+    params: &'static Params,
+    /// By the team's index: what puts the artefact into its base.
     bases: [PutRule; 2],
+    /// What the artefact adds to its carrier's speed factor (`MapMode::artefact_carrier_movement`).
+    carrier_term: f32,
 }
 
 impl HuntMap {
-    pub(crate) fn of(params: &'static Params) -> Self {
-        Self { params, bases: TEAMS.map(|team| PutRule::of(params, team)) }
+    /// Of `map`; none in another mode.
+    pub(crate) fn of_map(map: &MapMode) -> Option<Self> {
+        Some(Self::of(map.artefact_hunt?, map.artefact_carrier_movement?))
+    }
+
+    fn of(params: &'static Params, carrier_term: f32) -> Self {
+        Self { params, bases: TEAMS.map(|team| PutRule::of(params, team)), carrier_term }
+    }
+
+    /// The rounds that win.
+    pub(crate) fn goal(&self) -> u8 {
+        self.params.goal()
+    }
+
+    /// The places where the artefact appears.
+    pub(crate) fn places(&self) -> Vec<Vec3> {
+        TakeRule::Hunt(self.params).places()
+    }
+
+    /// `team`'s base, which the maps show, and what puts the artefact into it.
+    pub(crate) fn put_by(&self, team: Team) -> PutRule {
+        self.bases[team.index()]
+    }
+
+    pub(crate) fn carrier_term(&self) -> f32 {
+        self.carrier_term
     }
 }
 
 impl HuntShown {
-    /// The picture of the world of `time` (match ms) on `map`, whose rule shows `hud`. The HUD tells every time as what is left of it.
-    pub(crate) fn of(hud: &Hud, map: &HuntMap, time: u32) -> Self {
-        Self { goal: hud.goal, bases: map.bases, round: RoundShown::of_hunt(hud, map.params, time) }
-    }
-
-    /// The artefact, while the maps show it.
-    pub(crate) fn artefact(self) -> Option<ArtefactOnMap> {
-        match self.round {
-            RoundShown::Play { of: HuntArtefact::OnMap(artefact), .. } => Some(artefact),
-            RoundShown::Play { of: HuntArtefact::Awaited, .. } | RoundShown::NotBegun | RoundShown::Restart(_) | RoundShown::Over => None,
-        }
+    /// Before a world showed a round.
+    pub(crate) fn before(map: HuntMap) -> Self {
+        Self { map, round: RoundShown::NotBegun }
     }
 }
 
 impl RoundShown<HuntArtefact> {
-    /// Where the match stands ([`HuntShown::of`]).
-    fn of_hunt(hud: &Hud, params: &'static Params, time: u32) -> Self {
+    /// Where the match stands in the world of `time` (match ms), by the HUD of the rule on a map with `params`. The HUD tells every time as
+    /// what is left of it.
+    pub(crate) fn of_hunt(hud: &Hud, params: &'static Params, time: u32) -> Self {
         let until = time.wrapping_add(hud.phase_ms);
         // What the round after the fade or the countdown is, which the clock shows by then.
         let then = if hud.sudden_death == SuddenShown::On { Then::SuddenDeath } else { Then::Round };
@@ -89,6 +106,14 @@ impl RoundShown<HuntArtefact> {
             Phase::Finished => Self::Over,
         }
     }
+
+    /// The artefact, while the maps show it.
+    pub(crate) fn artefact(self) -> Option<ArtefactOnMap> {
+        match self {
+            Self::Play { of: HuntArtefact::OnMap(artefact), .. } => Some(artefact),
+            Self::Play { of: HuntArtefact::Awaited, .. } | Self::NotBegun | Self::Restart(_) | Self::Over => None,
+        }
+    }
 }
 
 /// A played round's clock: the HUD shows the next wave in regular play alone.
@@ -100,33 +125,35 @@ fn clock(hud: &Hud, time: u32) -> RoundClock {
 }
 
 #[cfg(test)]
+impl HuntMap {
+    /// A map with the teams' bases at `bases`, one place of the artefact at the origin, and the slowness the eight maps have.
+    pub(crate) fn for_test(bases: [Vec3; 2]) -> Self {
+        let TakeRule::Hunt(params) = TakeRule::hunt_for_test(0.3, &[Vec3::ZERO], bases) else { panic!("it is the hunt's") };
+        Self::of(params, -0.2)
+    }
+}
+
+#[cfg(test)]
 impl HuntShown {
     /// A round played on its regular clock at `now`, 10 s before a wave, the artefact awaited; the teams' bases at `bases`.
     pub(crate) fn awaited_for_test(now: u32, bases: [Vec3; 2]) -> Self {
-        let rule = TakeRule::hunt_for_test(0.3, &[Vec3::ZERO], bases);
         let clock = RoundClock::Regular { next_wave: now + 10_000, every_ms: 20_000 };
-        Self {
-            goal: 5,
-            bases: TEAMS.map(|team| rule.put_by(team).expect("the hunt's rule has bases")),
-            round: RoundShown::Play { clock, of: HuntArtefact::Awaited },
-        }
+        Self { map: HuntMap::for_test(bases), round: RoundShown::Play { clock, of: HuntArtefact::Awaited } }
     }
 
     /// A map's numbers of the mode as the eight maps have them (`docs/notes/artefact_hunt.md`, "Data"): one point at the origin, team 0's
     /// base 30 m to the west and team 1's 30 m to the east.
     pub(crate) fn rule_for_test() -> &'static Params {
-        static RULE: std::sync::LazyLock<&'static Params> = std::sync::LazyLock::new(|| {
-            let bases = [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)];
-            let TakeRule::Hunt(rule) = TakeRule::hunt_for_test(0.3, &[Vec3::ZERO], bases) else { panic!("it is the hunt's") };
-            rule
-        });
-        *RULE
+        static RULE: std::sync::LazyLock<HuntMap> =
+            std::sync::LazyLock::new(|| HuntMap::for_test([Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]));
+        RULE.params
     }
 }
 
 #[cfg(test)]
 mod tests {
     use artefact_hunt_rule::{Event, Place, Position, Rule, Team, Time};
+    use survarium::v026g::maps::GameMode;
 
     use super::*;
 
@@ -166,8 +193,8 @@ mod tests {
         }
 
         fn shown(&self) -> Round {
-            let map = HuntMap::of(HuntShown::rule_for_test());
-            HuntShown::of(&self.rule.hud(map.params, Time::from_ms(self.now)), &map, self.now).round
+            let params = HuntShown::rule_for_test();
+            Round::of_hunt(&self.rule.hud(params, Time::from_ms(self.now)), params, self.now)
         }
 
         /// Steps until the picture is as `asked`, a minute and a half at most; that picture.
@@ -313,16 +340,18 @@ mod tests {
         let params = HuntShown::rule_for_test();
         let hud = Hud { artefact: ArtefactView::Nowhere, ..game.rule.hud(params, Time::from_ms(game.now)) };
         assert_eq!(hud.phase, Phase::Carried);
-        assert!(matches!(HuntShown::of(&hud, &HuntMap::of(params), game.now).round, Round::Play { of: HuntArtefact::Awaited, .. }));
+        assert!(matches!(Round::of_hunt(&hud, params, game.now), Round::Play { of: HuntArtefact::Awaited, .. }));
     }
 
-    /// The goal beside the score and each team's base are the map's.
+    /// The rounds that win, the artefact's places, each team's base and the carrier's slowness are the map's; a map of another mode has none.
     #[test]
-    fn the_goal_and_the_bases_are_the_maps() {
-        let map = HuntMap::of(HuntShown::rule_for_test());
-        let shown = HuntShown::of(&Match::before(1).rule.hud(map.params, Time::from_ms(START)), &map, START);
-        assert_eq!(shown.goal, 5);
-        assert_eq!(shown.bases.map(PutRule::team), TEAMS);
-        assert_eq!(shown.bases.map(PutRule::base), [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
+    fn a_maps_numbers_are_told_once() {
+        let of_teams = survarium::v026g::maps::playable_in(GameMode::TeamDeathmatch).next().expect("a Team Deathmatch in the test data");
+        assert_eq!(HuntMap::of_map(of_teams), None);
+        let row = MapMode { artefact_hunt: Some(HuntShown::rule_for_test()), artefact_carrier_movement: Some(-0.3), ..*of_teams };
+        let map = HuntMap::of_map(&row).expect("the mode's numbers");
+        assert_eq!((map.goal(), map.places(), map.carrier_term()), (5, vec![Vec3::ZERO], -0.3));
+        assert_eq!(TEAMS.map(|team| map.put_by(team).team()), TEAMS);
+        assert_eq!(TEAMS.map(|team| map.put_by(team).base()), [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
     }
 }

@@ -1132,23 +1132,23 @@ fn the_standing_keeps_each_worlds_last_word() {
     assert_eq!(lone, start);
 }
 
-/// Artifact Hunt with its match at `round`.
-fn hunt_shown(round: RoundShown<HuntArtefact>) -> HuntShown {
-    let rule = TakeRule::Hunt(HuntShown::rule_for_test());
-    HuntShown { goal: 5, bases: TEAMS.map(|team| rule.put_by(team).unwrap()), round }
+/// What the bots follow of a match of Artifact Hunt between two teams of one.
+fn hunt_tracker() -> Tracker {
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::ArtefactHunt), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.set_hunt(HuntMap::for_test([Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]));
+    tracker
 }
 
-/// Artifact Hunt in a round that is played.
-fn hunt_played(of: HuntArtefact) -> HuntShown {
-    hunt_shown(RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of })
+/// A round of Artifact Hunt that is played.
+fn hunt_played(of: HuntArtefact) -> RoundShown<HuntArtefact> {
+    RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of }
 }
 
 /// A body moves as the artefact's carrier from the world that says he has it, or, where a world does not say, while the maps name him; and
 /// at its kit's own speed from the world that says he has not.
 #[test]
 fn the_artefacts_carrier_is_slowed_by_the_worlds_word_or_the_maps() {
-    let mut tracker = Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
-    tracker.set_artefact_term(-0.2);
+    let mut tracker = hunt_tracker();
     for place in [0, 1] {
         tracker.entered(place, true);
         tracker.set_speed_candidates(place, vec![1.02]);
@@ -1170,16 +1170,17 @@ fn the_artefacts_carrier_is_slowed_by_the_worlds_word_or_the_maps() {
     near(level(&mut tracker, 4_000, 1, Some(Carried::Nothing)), 1.02);
 }
 
-/// A match of two teams with an artefact shows it as Catch the Artifact does, where it lies or who has it, while a round is played; and
-/// keeps the last picture where a world gives none.
+/// Artifact Hunt shows its artefact as Catch the Artifact does, where it lies or who has it, while a round is played; keeps the last picture
+/// where a world gives none; and has the teams' bases before any world.
 #[test]
 fn the_hunts_artefact_is_read_as_catchs_is() {
-    let mut tracker = Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    let mut tracker = hunt_tracker();
     let clock = Clock { clock: 3_000, time_left_s: 0.0, total_s: 0.0, match_runs: true };
-    let mut read = |time: u32, hunt: Option<HuntShown>| {
+    let mut read = |time: u32, hunt: Option<RoundShown<HuntArtefact>>| {
         tracker.facts(WorldFacts { time, points: Some([2, 1]), hunt, ..WorldFacts::default() });
         let view = tracker.view(&clock, &Kinematics::default(), None);
         assert_eq!(view.standing.points(Side::FIRST), Some(TeamPoints { ours: 2, theirs: 1 }));
+        assert_eq!(TEAMS.map(|team| view.put_by(team).map(PutRule::team)), TEAMS.map(Some));
         // The man the maps name is the one who has taken it up, and no other.
         for place in [0, 1] {
             let has_it = view.artefact_carrier() == Some(place);
@@ -1188,19 +1189,18 @@ fn the_hunts_artefact_is_read_as_catchs_is() {
         (view.artefact(), view.artefact_carrier())
     };
     let rule = HuntShown::rule_for_test();
-    let hunt = |round| Some(hunt_shown(round));
     let played = |of| Some(hunt_played(of));
     let lying = ArtefactOnMap::Lying { at: Vec3::new(1.0, 0.0, 0.0), until: 9_000, take: TakeRule::Hunt(rule) };
     let carried = ArtefactOnMap::Carried { by: 1 };
     let restart = RestartShown { step: RestartStep::Fade, until: 9_000, then: Then::Round };
     assert_eq!(read(500, None), (None, None), "no world said");
-    assert_eq!(read(1_000, hunt(RoundShown::NotBegun)), (None, None));
+    assert_eq!(read(1_000, Some(RoundShown::NotBegun)), (None, None));
     assert_eq!(read(1_500, played(HuntArtefact::Awaited)), (None, None));
     assert_eq!(read(2_000, played(HuntArtefact::OnMap(lying))), (Some(lying), None));
     assert_eq!(read(2_500, played(HuntArtefact::OnMap(carried))), (Some(carried), Some(1)));
     assert_eq!(read(3_000, None), (Some(carried), Some(1)), "kept");
-    assert_eq!(read(3_500, hunt(RoundShown::Restart(restart))), (None, None));
-    assert_eq!(read(4_000, hunt(RoundShown::Over)), (None, None));
+    assert_eq!(read(3_500, Some(RoundShown::Restart(restart))), (None, None));
+    assert_eq!(read(4_000, Some(RoundShown::Over)), (None, None));
 }
 
 /// A team reads its points against the other team's and its own right to respawn; a lone side has no one enemy and always

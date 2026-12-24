@@ -769,7 +769,7 @@ impl ObjectiveMap {
 
     /// Our points minus theirs, for `side`, read so that [`super::signals::BEHIND_FULL`] of them are fully behind: a battery is one, a
     /// tenth of Research's whole points is one (30 behind, of a 100-point race, is fully behind), and tickets and rounds are as many as
-    /// `full` says. None for a lone side, and for rounds before a world told the goal.
+    /// `full` says. None for a lone side.
     pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full: GapFull) -> Option<f32> {
         let gap = view.standing.points(side)?.gap();
         Some(match self.score()? {
@@ -777,7 +777,7 @@ impl ObjectiveMap {
             ScoreKind::Items => gap,
             ScoreKind::Points => gap / 10.0,
             ScoreKind::Rounds => {
-                let goal = f32::from(view.hunt?.goal);
+                let goal = f32::from(view.hunt?.map.goal());
                 full.goal_share.map_or(0.0, |share| gap * super::signals::BEHIND_FULL / (share * goal))
             }
         })
@@ -1325,25 +1325,21 @@ mod tests {
                 }
             }
         }
-        s.view.hunt = None;
-        assert!(!objective.may_respawn(&s.view, Side::FIRST) && !objective.last_stand(&s.view, Side::FIRST));
     }
 
     /// Three tenths of the rounds that win behind is fully behind: one round of five two thirds of it. With no such number a gap in rounds
-    /// moves nobody, and before a world told the goal there is none.
+    /// moves nobody.
     #[test]
     fn a_round_behind_is_two_thirds_of_fully_behind() {
         let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
         s.view.standing.set_points([1, 2]);
         let objective = s.view.objective();
-        let gaps = |s: &Scenario, full| [Side::FIRST, Side::SECOND].map(|side| objective.score_gap_full_at(&s.view, side, full));
+        let gaps = |full| [Side::FIRST, Side::SECOND].map(|side| objective.score_gap_full_at(&s.view, side, full));
         let shipped = crate::v026g::bots::tuning::Tuning::default().gap_full();
-        let [behind, ahead] = gaps(&s, shipped).map(|gap| gap.expect("a gap") / crate::v026g::bots::signals::BEHIND_FULL);
+        let [behind, ahead] = gaps(shipped).map(|gap| gap.expect("a gap") / crate::v026g::bots::signals::BEHIND_FULL);
         assert!((behind + 2.0 / 3.0).abs() < 1e-4 && (ahead - 2.0 / 3.0).abs() < 1e-4, "{behind} {ahead}");
-        assert_eq!(gaps(&s, crate::v026g::bots::tuning::Tuning::all_off().gap_full()).map(|gap| gap.map(f32::abs)), [Some(0.0); 2]);
+        assert_eq!(gaps(crate::v026g::bots::tuning::Tuning::all_off().gap_full()).map(|gap| gap.map(f32::abs)), [Some(0.0); 2]);
         assert_eq!(objective.tickets(&s.view, Side::FIRST), None);
-        s.view.hunt = None;
-        assert_eq!(gaps(&s, shipped), [None; 2]);
     }
 
     /// The jobs about the one artefact go by the side's living bots alone, not by its people nor its dead; no other mode divides so.
@@ -1410,7 +1406,7 @@ mod tests {
             let brings = hauls || mode == Mode::Teams(TeamMode::ArtefactHunt);
             for (n, home) in homes.into_iter().enumerate() {
                 // Beside the base's box, from where the press reaches it.
-                let from_base = |at: Vec3| at.distance_xz(s.view.hunt.expect("the hunt's map").bases[n].base());
+                let from_base = |at: Vec3| at.distance_xz(s.view.put_by(crate::v026g::bots::side::TEAMS[n]).expect("the hunt's map").base());
                 let right = match objective.home() {
                     Some(Home::Container) => home == s.view.containers.get(n).map(|c| c.at),
                     Some(Home::Base) => home.is_some_and(|at| from_base(at) <= TakeRule::REACH_M),

@@ -628,7 +628,6 @@ fn a_carriers_level_is_its_kits_empty_hands_level_with_the_batterys_term() {
 /// him his kit's own factor when he has the artefact no more. Without the term every one of these holds for under a tenth.
 #[test]
 fn a_recorded_carrier_of_the_artefact_goes_at_his_kits_factor_with_its_term() {
-    const TERM: f32 = -0.2;
     let kin = Kinematics::default();
     let rows: Vec<(f32, f32)> = include_str!("../tests/data/hunt_carrier_speeds.tsv")
         .lines()
@@ -640,25 +639,25 @@ fn a_recorded_carrier_of_the_artefact_goes_at_his_kits_factor_with_its_term() {
         .collect();
     assert_eq!(rows.len(), 191);
     // Each world's error of the reckoned share, and whether its own reading was taken.
-    let told = |carried: Carried| -> (Vec<f32>, usize) {
+    let told = |carried: Carried, term: f32| -> (Vec<f32>, usize) {
         let mut errors = Vec::new();
         let mut taken = 0;
         for &(factor, speed) in &rows {
             let mut track = BodyTrack::default();
             track.set_speed_candidates(vec![factor]);
-            track.set_carried(carried, TERM);
+            track.set_carried(carried, term);
             errors.push((track.level() - speed / kin.walk[0]).abs());
             taken += usize::from(track.read_level(&kin, key::FORWARD, speed).is_some());
-            track.set_carried(Carried::Nothing, TERM);
+            track.set_carried(Carried::Nothing, 0.0);
             assert_eq!(track.level(), factor, "his kit's own again");
         }
         errors.sort_by(f32::total_cmp);
         (errors, taken)
     };
     let near = |errors: &[f32]| errors.iter().filter(|&&error| error <= 0.03).count();
-    let (errors, taken) = told(Carried::Artefact);
+    let (errors, taken) = told(Carried::Artefact, -0.2);
     assert!(errors[95] < 0.01 && near(&errors) >= 127 && taken >= 172, "{} {} {taken}", errors[95], near(&errors));
-    let (errors, taken) = told(Carried::Nothing);
+    let (errors, taken) = told(Carried::Nothing, 0.0);
     assert!(errors[95] > 0.15 && near(&errors) < 19 && taken < 19, "{} {} {taken}", errors[95], near(&errors));
 }
 

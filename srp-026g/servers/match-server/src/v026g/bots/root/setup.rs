@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use survarium::v026g::arms_race::Ladder;
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::maps::{Sides, SpawnProtection};
+use survarium::v026g::maps::{MapMode, Sides, SpawnProtection};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::twist::Armed;
 
@@ -298,15 +298,13 @@ impl Bots {
         self.research_units = units.copied();
     }
 
-    /// The rule of the mode's artefact on the match's map (`TakeRule::of_map`): the map's load makes the stands at its places and at the
-    /// teams' bases (`plays/grab.rs`). Before the map is ready.
-    pub(crate) fn set_artefact(&mut self, artefact: Option<view::TakeRule>) {
-        self.artefact = artefact;
-    }
-
-    /// Artifact Hunt: what the artefact adds to its carrier's speed factor (`MapMode::artefact_carrier_movement`).
-    pub(crate) fn set_artefact_term(&mut self, term: f32) {
-        self.tracker.set_artefact_term(term);
+    /// What the match's `map` says of the mode's artefact: the rule that takes it, by which the map's load makes the stands at its places and
+    /// at the teams' bases (`plays/press.rs`), and Artifact Hunt's numbers. Before the map is ready.
+    pub(crate) fn set_artefact_of(&mut self, map: &MapMode) {
+        self.artefact = view::TakeRule::of_map(map);
+        if let Some(hunt) = view::HuntMap::of_map(map) {
+            self.tracker.set_hunt(hunt);
+        }
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.

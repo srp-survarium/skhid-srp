@@ -497,7 +497,7 @@ pub(super) struct Bots {
     /// Research's units as the match's map has them (`MapMode::research`), whose spots the map's load makes
     /// ([`Self::set_research_units`]); none in another mode.
     research_units: Option<research_rule::Params>,
-    /// The rule of the mode's artefact on the match's map, at whose places the map's load makes the stands ([`Self::set_artefact`]); none in a
+    /// The rule of the mode's artefact on the match's map, at whose places the map's load makes the stands ([`Self::set_artefact_of`]); none in a
     /// mode without one.
     artefact: Option<view::TakeRule>,
     /// The static info's seed (`registry::static_id`): every anomaly's

@@ -118,8 +118,10 @@ pub(crate) struct BodyTrack {
     speed_bonuses: SpeedBonuses,
     /// [A388 (e) gap 18] What the body has taken up, for its speed level.
     carried: Carried,
-    /// What Artifact Hunt's artefact adds to its carrier's speed factor; 0 in another mode.
-    artefact_term: f32,
+    /// What that adds to the kit's own speed factor, whichever weapon the body holds: the artefact's term, which the level
+    /// ([`Self::level`]) has and the kept one of a world ([`Self::read_level`]) has not. A battery adds nothing here: it takes the weapon out
+    /// of the hands ([`Self::carrier_level`]).
+    carried_term: f32,
     /// [A313] The legs' term of the speed factor (`Kinematics::speed_terms`); none is 1. Kept out of the level: a world's level is
     /// read without it and the body moves by both.
     legs: Option<f32>,
@@ -280,19 +282,9 @@ impl BodyTrack {
     }
 
     /// [A388 (e) gap 18] What the body has taken up, from the bots' word on who carries a battery (the world's
-    /// `m_carried_item`, #1896) or the artefact; `artefact_term`: what the map's artefact adds to its carrier's speed factor.
-    pub(crate) fn set_carried(&mut self, carried: Carried, artefact_term: f32) {
-        (self.carried, self.artefact_term) = (carried, artefact_term);
-    }
-
-    /// What the body carries adds to its kit's own speed factor, whichever weapon it holds: the artefact's term, which the level
-    /// ([`Self::level`]) has and the kept one of a world ([`Self::read_level`]) has not. A battery is another case
-    /// ([`Self::carrier_level`]): it takes the weapon out of the hands.
-    fn carried_term(&self) -> f32 {
-        match self.carried {
-            Carried::Artefact => self.artefact_term,
-            Carried::Nothing | Carried::Battery(_) => 0.0,
-        }
+    /// `m_carried_item`, #1896) or the artefact, and what it adds to the kit's speed factor (`term`).
+    pub(crate) fn set_carried(&mut self, carried: Carried, term: f32) {
+        (self.carried, self.carried_term) = (carried, term);
     }
 
     /// [A388 (e) gap 18] A carrier's speed factor: the kit's with empty hands ([`Self::set_none_speed_level`], falling back to
@@ -321,7 +313,7 @@ impl BodyTrack {
             return Some(level);
         }
         if !self.candidates.is_empty() {
-            let raw = kin.level_raw_with(keys, speed, self.speed_bonuses)? - self.carried_term();
+            let raw = kin.level_raw_with(keys, speed, self.speed_bonuses)? - self.carried_term;
             let (lo, hi) = self.candidates.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &c| (lo.min(c), hi.max(c)));
             if raw < lo - LEVEL_REACH || raw > hi + LEVEL_REACH {
                 return None;
@@ -329,7 +321,7 @@ impl BodyTrack {
             let nearest = self.candidates.iter().copied().min_by(|a, b| (a - raw).abs().total_cmp(&(b - raw).abs()))?;
             Some(if (nearest - raw).abs() <= LEVEL_SNAP { nearest } else { raw })
         } else {
-            kin.level_of_with(keys, speed, self.speed_bonuses, self.carried_term())
+            kin.level_of_with(keys, speed, self.speed_bonuses, self.carried_term)
         }
     }
 
@@ -444,7 +436,7 @@ impl BodyTrack {
     /// its profile's, else the nominal 1, with the term of what it carries; times the legs' term.
     pub(crate) fn level(&self) -> f32 {
         let own = self.carrier_level().or(self.level).or(self.prior_level).unwrap_or(1.0);
-        (own + self.carried_term()).max(0.0) * self.legs.unwrap_or(1.0)
+        (own + self.carried_term).max(0.0) * self.legs.unwrap_or(1.0)
     }
 
     /// How far the body was reckoned to move between the last two worlds

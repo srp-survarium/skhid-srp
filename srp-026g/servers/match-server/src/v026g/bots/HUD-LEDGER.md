@@ -171,7 +171,7 @@ artefact lies it takes with its height (a player who knows the map's places read
   mode's own rule takes it); `MatchView::artefact_carrier` → `plays::evade` (the bot has it itself, where holding it wins).
 - What a new world shows of it (`ArtefactOnMap::news`: it appeared, was taken, fell, is gone) → `Bots::facts`: the commander of a side with
   jobs about it (`ObjectiveMap::jobs`) gives them at its next poll.
-- `view::HuntShown::of` (`view/hunt.rs`), from the HUD the rule's own crate makes of the world's rule (`game/driven.rs` `world_facts`, the
+- `RoundShown::of_hunt` (`view/hunt.rs`), from the HUD the rule's own crate makes of the world's rule (`game/driven.rs` `HuntWorld`, the
   map's `MapMode::artefact_hunt`) → `WorldFacts::hunt` → `MatchView::hunt`, read by `MatchView::artefact` as Catch the Artifact's is.
 
 ## `HuntRounds`
@@ -180,7 +180,7 @@ Artifact Hunt, for both teams alike: whether a round is played, the time to the 
 in", the fade and the countdown with what comes after them, sudden death with its own clock and the living by team in the score bar.
 Never when the artefact will appear, nor where: that is on no screen. A lone mode has no rounds.
 
-- `view::HuntShown::of` → `MatchView::hunt` (`view/rounds.rs`, `RoundShown`): the rule's state stops at the boundary.
+- `RoundShown::of_hunt` → `MatchView::hunt` (`view/rounds.rs`, `RoundShown`): the rule's state stops at the boundary.
 - `MatchView::play_now` → `PlayNow::Held` through the fade and the countdown: the bots rest while a player's own game takes no input.
 - `RoundShown::placed_anew_by` → `Bots::round_began`: everyone stands at a spawn point, which each player sees as the picture comes back.
 - `RoundShown::own_time_left_ms` → `MatchView::time_left_s`: sudden death's clock, which the screen shows in place of the match's.
