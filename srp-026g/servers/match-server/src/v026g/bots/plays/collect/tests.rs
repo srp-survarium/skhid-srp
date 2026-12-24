@@ -1665,7 +1665,7 @@ fn an_entry_search_in_slices_is_the_whole_search() {
     for pops in [1u64, 7, 100, 1_000] {
         // Kept steps for every other budget (made by the first), new ones for the first: both give the whole search's way.
         let mut steps = EntrySteps::new(from, goal, Some(0), ENTRY_WITHIN_M);
-        let mut search = EntrySearch::begin(&s.tactics, &mut steps);
+        let mut search = EntrySearch::asked(&s.tactics, goal, Some(0));
         let mut runs = 0;
         let sliced = loop {
             runs += 1;
@@ -1696,6 +1696,33 @@ fn an_entry_search_in_slices_is_the_whole_search() {
     assert_eq!((counts.sliced, counts.bound), (1, 0), "{counts:?}");
     assert_eq!(counts.waited_polls, polls, "{counts:?}");
     assert!(counts.runs > 1, "{counts:?}");
+}
+
+/// A team that asks at once for the ways to a dozen stands in a zone has them searched one after another: a poll begins no search that it
+/// has no pops left for, so the floors where a search starts are looked for once for each, and every way is the whole search's.
+#[test]
+fn entry_searches_asked_at_once_begin_one_after_another() {
+    let at = Vec3::new(25.0, 0.0, 32.0);
+    let s = wide_toxic_zone(at);
+    let hurt = crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38);
+    let rule = memo::RoutedRule { hurt };
+    let stands: Vec<Vec3> = (0..6).map(|k| at + Vec3::new(k as f32 * 0.5 - 1.0, 0.0, 0.0)).collect();
+    let kept = memo::Memo::default();
+    kept.new_poll(Some(&s.tactics), 7);
+    memo::entry_steps_counts::take();
+    let ask = |stand: &Vec3| kept.crossing_ask(&s.tactics, *stand, Some(0), 0.0, None, rule);
+    assert!(stands.iter().all(|stand| ask(stand) == CrossingAsk::Pending));
+    assert_eq!(memo::entry_steps_counts::take(), (0, 1), "one begun");
+    let mut polls = 0;
+    while stands.iter().any(|stand| ask(stand) == CrossingAsk::Pending) {
+        kept.new_poll(Some(&s.tactics), 1_000);
+        polls += 1;
+        assert!(polls < 1_000_000, "it ends");
+    }
+    assert_eq!(memo::entry_steps_counts::take().1, stands.len() as u64 - 1, "each begun once");
+    for stand in &stands {
+        assert_eq!(ask(stand), CrossingAsk::Known(routed_crossing_to(&s.tactics, *stand, Some(0), 0.0, None, rule)), "{stand:?}");
+    }
 }
 
 /// The real maps (private files; `SRP_MAPDATA_DIR`; `ZONES_TUNING` a merge patch file over the defaults, none: the

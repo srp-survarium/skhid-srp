@@ -25,9 +25,9 @@ struct Searched {
     ms: f32,
 }
 
-fn searched(tactics: &Tactics, mut steps: EntrySteps, price: &impl Fn(NodeId) -> f32) -> Searched {
+fn searched(tactics: &Tactics, (goal, side): (NodeId, i32), mut steps: EntrySteps, price: &impl Fn(NodeId) -> f32) -> Searched {
     let (mut budget, began) = (PopBudget::Left(u64::MAX), cpu_time::thread());
-    let ended = EntrySearch::begin(tactics, &mut steps).run(tactics, &mut steps, price, &mut budget);
+    let ended = EntrySearch::asked(tactics, goal, Some(side)).run(tactics, &mut steps, price, &mut budget);
     let ms = (cpu_time::thread() - began).as_secs_f32() * 1000.0;
     let (EntryStep::Done(way), PopBudget::Left(left)) = (ended, budget) else { panic!("a search ends within all the floors there are") };
     Searched { way, floors: u64::MAX - left, ms }
@@ -90,7 +90,7 @@ fn the_ways_into_zones_are_those_of_a_search_over_the_dry_ground_too() {
             for &goal in &goals {
                 let steps = || EntrySteps::new(from, goal, Some(side), ENTRY_WITHIN_M);
                 // The one the other is held to comes second: it finds the floors in the processor's cache, not the one whose time counts.
-                let [now, too] = [steps(), steps().over_dry_ground_too()].map(|steps| searched(&tactics, steps, &price));
+                let [now, too] = [steps(), steps().over_dry_ground_too()].map(|steps| searched(&tactics, (goal, side), steps, &price));
                 for (longest, search) in longest.iter_mut().zip([&too, &now]) {
                     *longest = (longest.0.max(search.ms), longest.1.max(search.floors));
                 }
