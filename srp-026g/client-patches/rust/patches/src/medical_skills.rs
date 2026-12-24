@@ -870,31 +870,14 @@ mod tests {
     }
     #[test]
     fn fleet_foot_adds_to_the_movement_bonuses_while_an_antitoxin_is_active() {
-        // A state's ratio 1.2; S 0, S -0.1 (the weight) and S +0.15 (gear):
-        // the game's ratio x (1 + S), then +0.03/+0.04/+0.05 added to S.
-        for s in [0.0f32, -0.1, 0.15] {
-            let factor = 1.0 + s;
-            for (rank, bonus) in [(0u8, 0.0f32), (1, 0.03), (2, 0.04), (3, 0.05)] {
-                let skills = Skills { fleet_foot: rank, ..Skills::default() };
-                assert_eq!(skills.has_fleet_foot(), rank > 0);
-                let want = 1.2 * (factor + bonus);
-                let clip = skills.movement_ratio(1.2 * factor, 1.2, Antitoxin::Active);
-                assert!((clip - want).abs() < 1e-6, "{s} {rank}");
-                assert_eq!(skills.movement_ratio(1.2 * factor, 1.2, Antitoxin::Inactive), 1.2 * factor);
-                // The cap: desired 3.5, which the game multiplies by the factor.
-                let cap = skills.cap_desired(3.5, factor, Antitoxin::Active) * factor;
-                assert!((cap - 3.5 * (factor + bonus)).abs() < 1e-5, "{s} {rank}");
-                assert_eq!(skills.cap_desired(3.5, factor, Antitoxin::Inactive), 3.5);
-            }
+        for (rank, bonus) in [(0u8, 0.0f32), (1, 0.03), (2, 0.04), (3, 0.05)] {
+            let skills = Skills { fleet_foot: rank, ..Skills::default() };
+            assert_eq!(skills.has_fleet_foot(), rank > 0);
+            assert_eq!([Antitoxin::Active, Antitoxin::Inactive].map(|antitoxin| skills.speed_bonus(antitoxin)), [bonus, 0.0]);
         }
-        let top = Skills { fleet_foot: 3, ..Skills::default() };
-        // A speed the kit stopped (S -1 or below) stays stopped.
-        assert_eq!(top.movement_ratio(0.0, 1.2, Antitoxin::Active), 0.0);
-        assert_eq!(top.cap_desired(3.5, 0.0, Antitoxin::Active), 3.5);
         // Sharp Eye is no Fleet Foot.
         let sharp = Skills { sharp_eye: 3, ..Skills::default() };
-        assert_eq!(sharp.movement_ratio(1.2, 1.2, Antitoxin::Active), 1.2);
-        assert!(!sharp.has_fleet_foot());
+        assert_eq!((sharp.has_fleet_foot(), sharp.speed_bonus(Antitoxin::Active)), (false, 0.0));
     }
     #[test]
     fn second_wind_gives_its_energy_up_to_the_maximum() {

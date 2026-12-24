@@ -628,7 +628,7 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     // A rollback to before its drop's end: a copy of its gun its drop again.
     if let (Some(gun), Some(place)) = (record.drop.available(), Place::new(player.place())) {
-        revive(thread, place, |d| d.body == player.id(), gun.recipe, Ms(player.time()));
+        revive(thread, place, |d| d.body == player.id(), gun.recipe, Ms(player.time().0));
     }
     reconcile(&player, thread, record);
     Flow::Continue
@@ -649,7 +649,7 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_animation_restored(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(tree) = native::restored_tree(ctx) else { return Flow::Continue };
     let player = tree.player();
-    let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms: ")];
+    let at = [Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms: ")];
     match tree.hands() {
         TreeHands::Bound => {}
         // A refused reinstall (LoadedNotInstalled: the record's gun not had
@@ -1012,7 +1012,7 @@ pub fn on_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(gun) = record_at(thread, world, place).drop.gun()
         && first_line(&REMOVALS_SAID, thread, usize::from(place.get()), player.spawned()) {
         log_recipe("its body left the world: the drop stays, alone,", gun.recipe,
-                   &[Text(" of place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms")]);
+                   &[Text(" of place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms")]);
     }
     Flow::Continue
 }
@@ -1052,9 +1052,9 @@ fn first_line<K: Copy + PartialEq>(said: &GameCell<[Option<K>; PLACES as usize]>
 /// its hands; the prompt's box is the copy's, the same gun.
 pub fn died(player: &Player<'_>, thread: &Thread) {
     if first_line(&DEATHS_SAID, thread, usize::from(player.place()), player.spawned()) {
-        breadcrumbs::record(thread, Crumb::Death { place: player.place(), life: player.spawned(), time: player.time() });
+        breadcrumbs::record(thread, Crumb::Death { place: player.place(), life: player.spawned(), time: player.time().0 });
         log(&[Text("death hook: place "), Dec(u32::from(player.place())), Text(" life "), Dec(player.spawned()),
-              Text(" at "), Dec(player.time()), Text(" ms")]);
+              Text(" at "), Dec(player.time().0), Text(" ms")]);
     }
     // The only cancel of a pickup waiting for its switch (the gun in hands drawn again).
     cancel(player, thread, Cancel::Death);
@@ -1063,7 +1063,7 @@ pub fn died(player: &Player<'_>, thread: &Thread) {
         forget_other_matches(thread, current);
     }
     let body = Body { player: player.id(), spawned: player.spawned() };
-    let now = Ms(player.time());
+    let now = Ms(player.time().0);
     let holding = gun_cook::held_gun(player).zip(player.kit()).map(|(slot, kit)| {
         (slot, kit, crate::second_sights::dropped(thread, player, slot))
     });
@@ -1245,7 +1245,7 @@ fn play(player: &Player<'_>, thread: &Thread, target: Place) {
             log_gun(player, "registered pending", registered.gun(), Some(registered.id()), pending.slot, "");
         }
         Err(why) => log(&[Text("place "), Dec(u32::from(player.place())), Text(" asked for the gun of place "),
-                          Dec(u32::from(target.get())), Text(" at "), Dec(player.time()), Text(" ms: refused, "),
+                          Dec(u32::from(target.get())), Text(" at "), Dec(player.time().0), Text(" ms: refused, "),
                           Text(why.text())]),
     }
 }
@@ -1291,7 +1291,7 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
     let registered = native::register_pending(player, cook, recipe.slot(), ids.1, Select::Now).map_err(Why::Install)?;
     // As a weapon key: the switch is looked at this tick (the hide starts now).
     player.select_animations_now();
-    let pending = Pending { reload: gun.reload, slot: into, from: target, pick: Pick { taken: Ms(player.time()), recipe }, magazine };
+    let pending = Pending { reload: gun.reload, slot: into, from: target, pick: Pick { taken: Ms(player.time().0), recipe }, magazine };
     move_to(thread, cook, |_| At::Pending(Waiting { picker: player.id(), pending, registered, from }));
     mark_held(thread, cook, player.id(), false, pending.slot, pending.pick);
     update_record(thread, world, place, |r| r.pending = Some(pending));
@@ -1332,7 +1332,7 @@ pub fn on_tick_active(player: &Player<'_>) {
 /// (m_need_to_select_animations, as a changed input does); logged once.
 fn nudge(player: &Player<'_>, thread: &Thread) {
     let Some((cook, pending, _, _)) = pending_of(thread, player.id()) else { return };
-    if Ms(player.time()).since(pending.pick.taken) < SWITCH_DEADLINE_MS {
+    if Ms(player.time().0).since(pending.pick.taken) < SWITCH_DEADLINE_MS {
         return;
     }
     player.select_animations_now();
@@ -1497,12 +1497,12 @@ pub fn ladder_arm(player: &Player<'_>, thread: &Thread, want: Option<LadderGun>)
     if player.hands() != Hands::Gun(WeaponSlot::First) {
         return;
     }
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(want) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Ladder(want) };
     match start_ladder(player, thread, world, place, pick) {
         Ok((pending, registered)) => log_registered("arms race: the rung's gun (the gun in hands holstering)", player,
                                                     pending, registered),
         Err(why) if first_line(&LADDER_SAID, thread, usize::from(place.get()), (want, player.spawned())) => log(&[
-            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0),
             Text(" ms: arms race: the switch to the ladder's gun "), Dec(u32::from(want.get())), Text(" NOT started, "),
             Text(why.text())]),
         Err(_) => {}
@@ -1596,7 +1596,7 @@ fn ladder_copy(player: &Player<'_>, thread: &Thread, place: Place, slot: WeaponS
 /// none: the pick now, the same in every game (the spawn is the respawn
 /// rule's, simulated in every game and again by a rollback).
 pub fn ladder_spawn(player: &Player<'_>, thread: &Thread, gun: LadderGun) {
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Ladder(gun) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Ladder(gun) };
     spawn_slot_7(player, thread, pick, ("arms race", "arms race: installed at the spawn (taken in hand by the spawn)"),
                  |place| ladder_copy(player, thread, place, WeaponSlot::First, pick));
 }
@@ -1610,7 +1610,7 @@ fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, (what, install
     let slot = WeaponSlot::First;
     let record = record_at(thread, world, place);
     if record.pick(slot).is_some() || record.pending.is_some() {
-        log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms: "), Text(what),
+        log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms: "), Text(what),
               Text(": a spawn whose record still has a pick (no removal before it): its gun left")]);
         return;
     }
@@ -1629,7 +1629,7 @@ fn spawn_slot_7(player: &Player<'_>, thread: &Thread, pick: Pick, (what, install
             log_gun(player, installed_line, installed.gun(), Some(installed.id()), slot, "");
             log_installed(player, None, &installed);
         }
-        Err(why) => log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()), Text(" ms: "),
+        Err(why) => log(&[Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0), Text(" ms: "),
                           Text(what), Text(": the spawn's gun, "), recipe_pieces(pick.recipe)[0], recipe_pieces(pick.recipe)[1],
                           Text(" NOT installed (the kit's own gun in hand), "), Text(why.text())]),
     }
@@ -1660,14 +1660,14 @@ pub fn desk_arm(player: &Player<'_>, thread: &Thread, want: DeskBuild) {
     if record.pending.is_some() || desk_held(&record) == Some(want) || player.hands() != Hands::Gun(WeaponSlot::First) {
         return;
     }
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Desk(want) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Desk(want) };
     let started = desk_copy(player, thread, WeaponSlot::First, pick)
         .and_then(|copy| start_slot_7(player, thread, world, place, pick, copy));
     match started {
         Ok((pending, registered)) => log_registered("the range desk's build (the gun in hands holstering)", player,
                                                     pending, registered),
         Err(why) if first_line(&DESK_SAID, thread, usize::from(place.get()), (want, player.spawned())) => log(&[
-            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time()),
+            Text("place "), Dec(u32::from(place.get())), Text(" at "), Dec(player.time().0),
             Text(" ms: the switch to the desk's build "), Dec(u32::from(want.get())), Text(" NOT started, "), Text(why.text())]),
         Err(_) => {}
     }
@@ -1676,7 +1676,7 @@ pub fn desk_arm(player: &Player<'_>, thread: &Thread, want: DeskBuild) {
 /// The range desk's spawn (`range_desk::on_spawn_gun`): a place with a chosen build respawns
 /// holding it, as [`ladder_spawn`] a rung's gun.
 pub fn desk_spawn(player: &Player<'_>, thread: &Thread, build: DeskBuild) {
-    let pick = Pick { taken: Ms(player.time()), recipe: Recipe::Desk(build) };
+    let pick = Pick { taken: Ms(player.time().0), recipe: Recipe::Desk(build) };
     spawn_slot_7(player, thread, pick, ("the range desk", "the range desk: installed at the spawn (taken in hand by the spawn)"),
                  |_| desk_copy(player, thread, WeaponSlot::First, pick));
 }
@@ -1705,7 +1705,7 @@ pub fn desk_prepared(player: &Player<'_>, thread: &Thread, build: DeskBuild, gun
     let Some(from) = cooked_from(recipe, player) else { return };
     forget_other_matches(thread, of);
     let slot = WeaponSlot::First;
-    let pick = Pick { taken: Ms(player.time()), recipe };
+    let pick = Pick { taken: Ms(player.time().0), recipe };
     if held(thread, player.id(), slot).is_some_and(|(_, p, _)| p.recipe == recipe)
         || idle_copy(thread, Taken { picker: player.id(), slot, pick })
             .is_some_and(|(id, _)| matches!(gun_cook::cooked(thread, id), Cooked::Made { .. }))
@@ -1901,7 +1901,7 @@ fn ask(player: &Player<'_>, thread: &Thread, recipe: Recipe, at: At) -> Option<C
     // A kept copy never costs a cook its ticket.
     let started = loop {
         match start() {
-            Err(Refusal::NoTicket) if free_kept_past(thread, Ms(player.time()), 0) => {}
+            Err(Refusal::NoTicket) if free_kept_past(thread, Ms(player.time().0), 0) => {}
             started => break started,
         }
     };
@@ -2904,11 +2904,11 @@ fn log_pick(event: Pickup, player: &Player<'_>, slot: WeaponSlot, pick: Pick, wh
         slot: slot.slot(),
         from,
         kit,
-        time: player.time(),
+        time: player.time().0,
     });
     let what = pick_text(event);
     let [a, b, c, d, e, f] = recipe_pieces(pick.recipe);
-    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms "), Text(what),
+    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms "), Text(what),
           Text(": slot "), Dec(u32::from(slot.slot())), Text("'s picked gun (taken at "), Dec(pick.taken.0),
           Text(" ms, "), a, b, c, d, e, f, Text(")"), Text(if why.is_empty() { "" } else { " (" }),
           Text(why), Text(if why.is_empty() { "" } else { ")" })]);
@@ -2942,7 +2942,7 @@ fn crumb_of(recipe: Recipe) -> (u8, u8) {
 /// registry id N, slot S (why)`.
 fn log_gun(player: &Player<'_>, what: &str, gun: ItemId, id: Option<RegistryId>, slot: WeaponSlot, why: &str) {
     let id = id.map_or(0xFF, |id| u32::from(id.get()));
-    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms gun "), Hex(gun.address()),
+    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms gun "), Hex(gun.address()),
           Text(": "), Text(what), Text(", registry id "), Dec(id), Text(", slot "), Dec(u32::from(slot.slot())),
           Text(if why.is_empty() { "" } else { " (" }), Text(why), Text(if why.is_empty() { "" } else { ")" })]);
 }
@@ -2950,7 +2950,7 @@ fn log_gun(player: &Player<'_>, what: &str, gun: ItemId, id: Option<RegistryId>,
 /// `place P at T ms <what>: slot S's pending gun (...), registry id N`.
 fn log_registered(what: &str, player: &Player<'_>, pending: Pending, registered: Registered) {
     let [a, b, c, d, e, f] = recipe_pieces(pending.pick.recipe);
-    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time()), Text(" ms "), Text(what),
+    log(&[Text("place "), Dec(u32::from(player.place())), Text(" at "), Dec(player.time().0), Text(" ms "), Text(what),
           Text(": slot "), Dec(u32::from(pending.slot.slot())), Text("'s pending gun (taken at "), Dec(pending.pick.taken.0),
           Text(" ms, "), a, b, c, d, e, f, Text("), registry id "), Dec(u32::from(registered.id().get()))]);
 }

@@ -6,6 +6,7 @@ use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::inventory;
 use super::melee::{Dealer, DealingHit};
 use super::oxygen_tank::Tank;
 use super::sync::Lock;

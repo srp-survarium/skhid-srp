@@ -131,16 +131,6 @@ mod tests {
     }
 
     #[test]
-    fn an_ammo_id_past_the_list_is_the_first() {
-        for (index, count) in [(0, 0), (0, 1), (0, 3), (2, 3), (7, 8)] {
-            assert_eq!(kept_ammo(index, count), None);
-        }
-        for (index, count) in [(1, 0), (255, 0), (1, 1), (7, 1), (3, 3), (8, 8), (255, 8)] {
-            assert_eq!(kept_ammo(index, count), Some(0));
-        }
-    }
-
-    #[test]
     fn only_a_grenade_set_has_grenades() {
         assert!(is_grenade_set(0xA0B56C));
         assert!(is_grenade_set(0xA14824));

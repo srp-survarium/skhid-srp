@@ -130,7 +130,9 @@ struct Heading {
     level: u32,
 }
 
-/// Info, as the console's own echo of a line (0x1D67F).
+/// The level of a line: info, as the console's own echo of a line (0x1D67F).
+const INFO: u32 = 4;
+/// The game's own lines.
 const GAME: Heading = Heading { channel: c"game", said: c"game:", level: INFO };
 /// The match's warnings (0x32E624).
 const MATCH_WARNING: Heading = Heading { channel: c"game_core", said: c"game_core:", level: 3 };

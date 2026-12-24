@@ -17,6 +17,7 @@ import struct
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import *
 import check_gun_026g as whole
+import check_gun_numbers_026g as gun_numbers
 import gun_user_026g as gun_user
 import patch_026g as base
 from check_world_check_026g import Run, WORLD, STACK, STUBS, FRAME
@@ -40,14 +41,15 @@ GRENADE_SETS, NOT_A_GRENADE_SET = (0xA0B56C, 0xA14824), 0xA04174
 # (read off the registrators 0x24B700..0x24B958).
 CLIPS = {0x24B700: 5, 0x24B760: 5, 0x24B7C0: 9, 0x24B820: 10, 0x24B880: 4, 0x24B8C0: 5, 0x24B920: 4}
 # Stand-ins, with the bytes each pops after its return address: the clips' own
-# part of a world (0x80FA0), a hand's transform and its scale, the pin that goes
-# out and the grenade that flies.
-PULLED, FLIES = whole.PULL_PIN, whole.LAUNCH
-STUBBED = {0x309F00: 4, 0x727B0: 4, 0x80FA0: 0, PULLED: 8, FLIES: 12}
+# part of a world (0x80FA0), a hand's bone and its scale; and what a grenade's
+# own class does as its pin goes out and as it flies.
+PULLED, FLIES = STUBS + 0x220, STUBS + 0x230
+STUBBED = {whole.BONE: 8, 0x727B0: 4, 0x80FA0: 0, PULLED: 16, FLIES: 8}
 # A page of its own: the state's table ends at its end, so a read past the
 # handles faults.
 EDGE = 0x46000000
 NO_GRENADE_SLOT = 0x17
+PLACE = whole.floats(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
 INVENTORY, WEAPON_ITEM, SET = WORLD + 0xE000, WORLD + 0x12000, WORLD + 0x2000
 # A gun's own (weapon_core::deserialize 0x2E3490): its ammo slots (+5ACh) hold +5B0h inventory slot indices; the
 # inventory's slots are at +10Ch, each stack's reference count at +0D0h.
@@ -69,11 +71,11 @@ class GuardRun(Run):
         sp = emu.reg_read(UC_X86_REG_ESP)
         if address == 0x80FA0 and self.read(sp + 4) in (GUN_ROOM + gun_user.WRITER, GUN_ROOM + gun_user.BESIDE_WRITER):
             return
-        if address == PULLED:
-            self.grenades.append(("pulled", self.read(sp + 4)))
-            emu.reg_write(UC_X86_REG_EAX, self.pulls)
-        elif address == FLIES:
-            self.grenades.append(("flies", self.read(sp + 4), emu.reg_read(UC_X86_REG_EAX) & 0xFF))
+        if address in (PULLED, FLIES):
+            of = emu.reg_read(UC_X86_REG_ECX) - WORLD - 0x4000
+            self.grenades.append(("pulled" if address == PULLED else "flies", of // 0x200))
+        elif address == whole.BONE:
+            emu.mem_write(self.read(sp + 4), PLACE)
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + STUBBED[address])
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
@@ -206,15 +208,22 @@ class GuardRun(Run):
         object and every one past them PAST; a weapon in 7, nothing in 13; past the slots (+168h) the artefact slots' pointer
         into them. The key of `slot` is down."""
         self.regs, self.sp = self.fresh(align)
-        self.grenades, self.pulls = [], amount - 1 & 0xFF
+        self.grenades = []
         self.word(PLAYER + 0x10C, INVENTORY)
+        self.word(PLAYER + 0x108, gun_numbers.WOUNDS_OF)
+        self.word(PLAYER + whole.IS_HIT, whole.OF_WHO_IS_HIT)
+        self.emu.mem_write(PLAYER + whole.WHERE, PLACE)
+        self.word(INVENTORY + whole.HOLDER, PLAYER + 0x108)
         self.word(INVENTORY + 0x17C, slot)
         self.word(INVENTORY + 0x10C + 14*4, SET)
         self.word(INVENTORY + 0x10C + 7*4, WEAPON_ITEM)
         self.word(INVENTORY + 0x168, INVENTORY + 0x10C + 19*4)
         self.word(WEAPON_ITEM, NOT_A_GRENADE_SET)
         self.word(WEAPON_ITEM + 0xD0, REFS)
-        table = WORLD + 0x3000
+        table, class_, world = WORLD + 0x3000, WORLD + 0x2F00, WORLD + 0x2E80 - whole.BULLETS
+        for at, value in ((class_ + 0x10, PULLED), (class_ + 0x18, FLIES), (world + whole.BULLETS, WORLD + 0x2E00),
+                          (world + whole.FIRST_STEP, 50), (SET + whole.WORLD_OF, world)):
+            self.word(at, value)
         for at, value in ((0, vtable), (0xD0, REFS), (0x254, 14), (0x25C, WORLD + 0xF000), (0x268, table), (0x26C, table + 4*grenades)):
             self.word(SET + at, value)
         self.emu.mem_write(WORLD + 0xF22A, b"\1")                         # they stack
@@ -223,6 +232,7 @@ class GuardRun(Run):
             grenade = WORLD + 0x4000 + n*0x200
             self.word(table + 4*n, grenade if n < grenades else PAST)
             if n < grenades:
+                self.word(grenade, class_)
                 self.word(grenade + 0xF0, 1)                              # kept by its set
                 self.word(grenade + 0x14C, gun_user.NEVER)                # and not thrown
         user = gun_user.User(self.emu, WEAPON, PLAYER, GUN_ROOM)
@@ -305,7 +315,7 @@ def check_guns(ours, align):
         if user.goes_on(ours.whole) != gun_user.THROW:
             assert not 0 < amount <= 4 and not ours.grenades, amount
             continue
-        assert ours.grenades == [("pulled", SET)], (amount, ours.grenades)
+        assert ours.grenades == [("pulled", amount - 1)], (amount, ours.grenades)
         assert ours.emu.mem_read(user.can[gun_user.THROW] + gun_user.WHICH, 1)[0] == amount - 1
         assert user.saved(ours.whole)[-2] == 14
     # Which grenade of which slot a world says is in the hand: one the set has flies, and lets its gun go when it is spent.
@@ -315,7 +325,7 @@ def check_guns(ours, align):
         ours.goes_through_a_world(user, slot=(-2, slot), which=(-1, index))
         assert (ours.read(user.can[gun_user.THROW] + gun_user.HOLDS) == SET) == (slot == 14), slot
         user.tells(ours.whole, "shoot")
-        assert ours.grenades == ([("flies", SET, index)] if has else []), (slot, index, ours.grenades)
+        assert ours.grenades == ([("flies", index)] if has else []), (slot, index, ours.grenades)
         for n in range(4):
             ours.spent(n)
         ours.word(INVENTORY + 0x17C, NO_GRENADE_SLOT)                      # they do not want another

@@ -16,7 +16,7 @@ use super::artefact_hunt::{HuntWorld, RespawnTick, RuleReader};
 use super::context::Context;
 use super::hook::Thread;
 use super::inventory::SLOTS;
-use super::saving::Saving;
+use super::saving;
 use super::ticks::{self, TickList};
 use super::world::{Places, floats, read};
 use super::{courier, freeze, medical};
@@ -333,7 +333,7 @@ impl<'t> Rule<'t> {
         }
     }
 
-    fn save_times(self, out: &Saving<'_>) {
+    fn save_times(self, out: &saving::Saving<'_>) {
         let times = || Place::all().map(|place| (place, self.time(place))).filter(|&(_, time)| time != NO_TIME);
         out.u32(c"players_mask", times().fold(0, |mask, (place, _)| mask | 1 << place.get()));
         times().for_each(|(_, time)| out.u32(c"m_player_respawn_times[i]", time));
@@ -602,7 +602,7 @@ pub fn save_base(ctx: &mut Context<'_>) {
     // SAFETY: at serialize's start ECX is the rule, and the writer is on the stack.
     unsafe {
         let writer = at::arguments(ctx).and_then(|told| told.writer());
-        Rule::of(at::rule(ctx), ctx.thread()).save_times(&Saving::of(writer, c"respawn", ctx.thread()));
+        Rule::of(at::rule(ctx), ctx.thread()).save_times(&saving::Saving::of(writer, c"respawn", ctx.thread()));
     }
 }
 
@@ -625,7 +625,7 @@ pub fn save(ctx: &mut Context<'_>) {
     unsafe {
         let rule = Rule::of(at::rule(ctx), ctx.thread());
         let writer = at::arguments(ctx).and_then(|told| told.writer());
-        let out = Saving::of(writer, c"respawn", ctx.thread());
+        let out = saving::Saving::of(writer, c"respawn", ctx.thread());
         rule.save_times(&out);
         out.u32(c"m_respawn_random.seed()", read(rule.raw.random()));
         rule.zone_counts().for_each(|count| out.u8(c"m_inside_objects_count", read(count)));
