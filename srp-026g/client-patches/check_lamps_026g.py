@@ -3,7 +3,7 @@
 
 python check_lamps_026g.py <original survarium.exe>
 python check_lamps_026g.py <original survarium.exe> --patched <local test exe>
-Renderer/effect queue endpoints, the splash trace (0x3393F0), the writer's byte sink and GetCurrentThreadId are stubbed;
+Renderer/effect queue endpoints, what a blast asks of the physics world, the writer's byte sink and GetCurrentThreadId are stubbed;
 each queued shard burst is then oriented by the game's own game_world::play_particle (0x25B9B0). Config
 lookup, project iteration, vtable dispatch, visual/light methods, empty-bullet
 serialization/deserialization, a bullet's ticks (laid_bullet_026g.py) and all installed lamp hooks execute x86 code.
@@ -17,7 +17,7 @@ import struct
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
     UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
-    UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_XMM0)
+    UC_X86_REG_EIP, UC_X86_REG_EFLAGS)
 import laid_bullet_026g as laid
 import patch_026g as base
 
@@ -42,6 +42,8 @@ WRITER, READER, BUFFER = (HEAP + i * 0x10000 for i in range(8, 11))
 # a bullet and what its tick asks of a match, and the materials it meets
 SHOT, SHOT_STACK, GLASS, WALL = HEAP + 0x200000, HEAP + 0x230000, 29, 2
 MANAGER, PAIR = SHOT + 0x1000, SHOT + 0x2900
+# How much armour a blast goes through.
+PIERCE = 40.
 # The project config, relocated: Vector's, with its 99 fixtures, is 72 KB.
 CFG, CFG_SIZE = HEAP + 0x600000, 0x100000
 PHYSICS = HEAP + 0xb0000
@@ -49,8 +51,10 @@ PHYSICS = HEAP + 0xb0000
 MARKS = (0x08, 0x0c, 0x10, 0x14)
 DECAL = 0x5eca1000
 CAMERA, CORE = HEAP + 0xd0000, HEAP + 0xe0000
-# A blast: its splash (bullet_manager::explode's ESI) and its centre.
-SPLASH, CENTRE = HEAP + 0xba000, HEAP + 0xbb000
+# A blast: its splash (bullet_manager::explode's ESI), its centre, and what its ray meets.
+EXPLODE, SPLASH, CENTRE, MET = 0x339630, HEAP + 0xba000, HEAP + 0xbb000, HEAP + 0xbc000
+# The physics world's ray_query and get_all_objects_in_radius, by their slots.
+RAY, BALL = RET + 0x200, RET + 0x210
 PARTICLES = HEAP + 0x250000
 # game_world::play_particle's receiver (game_world+0ECh: its +(-50h) is the
 # world whose renderer holds the scene) and the arguments of one call.
@@ -106,7 +110,7 @@ class Game:
         u.mem_map(HEAP, 0xa00000)
         self.active, self.events, self.output, self.probes = set(), [], bytearray(), {}
         self.effects, self.decals, self.traces, self.bursts = [], [], [], []
-        self.passes = 1.0
+        self.wall = False
         u.hook_add(UC_HOOK_CODE, self.endpoint, begin=0x21cd0, end=0x21cd0)
         u.hook_add(UC_HOOK_CODE, self.endpoint, begin=0x21f40, end=0x21f40)
         u.hook_add(UC_HOOK_CODE, self.endpoint, begin=0x24750, end=0x24750)
@@ -120,7 +124,8 @@ class Game:
         u.hook_add(UC_HOOK_CODE, self.effect, begin=0x3223e0, end=0x3223e0)
         u.hook_add(UC_HOOK_CODE, self.effect, begin=0x3222f0, end=0x3222f0)
         u.hook_add(UC_HOOK_CODE, self.decal, begin=0x321fa0, end=0x321fa0)
-        u.hook_add(UC_HOOK_CODE, self.reach, begin=0x3393f0, end=0x3393f0)
+        u.hook_add(UC_HOOK_CODE, self.ray, begin=RAY, end=RAY)
+        u.hook_add(UC_HOOK_CODE, self.ball, begin=BALL, end=BALL)
         u.hook_add(UC_HOOK_CODE, self.particle_system, begin=0x22660, end=0x22660)
         self.w(PROJECT + 0x17c, CONFIG); self.w(CONFIG + 0x108, CFG)
         self.w(PROJECT + 0x180, SCENE); self.w(SCENE + 0x98, CAMERA)
@@ -137,6 +142,9 @@ class Game:
         assert (there.manager, there.pair) == (MANAGER, PAIR)
         u.mem_write(PHYSICS, bytes(u.mem_read(there.own_physics, 0x60)))
         self.w(MANAGER + 0x98, PHYSICS)
+        for slot, code in ((0x4c, RAY), (0x60, BALL)):
+            self.w(self.r(PHYSICS) + slot, code)
+        u.mem_write(0xeb5b0, bytes.fromhex('c21000'))      # what frees a list
         self.shots, self.quiet = 0, 0
         self.w(PAIR + 0x18, HEAP + 0x251000)
         self.w(PAIR + 0x24, PARTICLES); self.w(PAIR + 0x28, PARTICLES + 4)
@@ -322,23 +330,28 @@ class Game:
         self.decals.append(struct.unpack('<3f', u.mem_read(self.r(esp + 16), 12)))
         self.finish(32)
 
-    def reach(self, u, *_):
-        # The game's splash trace from the centre along the ray (stubbed):
-        # what it leaves of the strength, `passes` of it (0: a wall between).
+    def ray(self, u, *_):
+        # What the blast's ray meets on its way: nothing, or a wall of as much armour as the blast goes through.
         esp = u.reg_read(UC_X86_REG_ESP)
-        assert self.r(esp + 4) == MANAGER and self.r(esp + 16) == 0
-        centre = struct.unpack('<3f', u.mem_read(self.r(esp + 8), 12))
-        ray = struct.unpack('<3f', u.mem_read(u.reg_read(UC_X86_REG_EAX), 12))
-        strength = struct.unpack('<f', u.mem_read(esp + 12, 4))[0]
-        self.traces.append((centre, ray, strength))
-        u.reg_write(UC_X86_REG_XMM0, struct.unpack('<I', struct.pack('<f', strength * self.passes))[0])
-        self.finish(16)
+        centre, direction = (struct.unpack('<3f', u.mem_read(self.r(esp + at), 12)) for at in (4, 8))
+        length = struct.unpack('<f', u.mem_read(esp + 12, 4))[0]
+        assert (self.r(esp + 20), self.r(esp + 24)) == (0x10, 8)
+        self.traces.append((centre, tuple(length * part for part in direction)))
+        if self.wall:
+            self.shot.material(WALL, PIERCE)
+            u.mem_write(MET, self.shot.met(self.shot.thing(WALL), centre, [-part for part in direction]))
+            self.w(self.r(esp + 16), MET); self.w(self.r(esp + 16) + 4, MET + 0x28)
+        self.finish(24)
 
-    def explode(self, centre, radius, pierce=40.):
-        """bullet_manager::explode from its entry to the native code after the
-        hook's replayed `sub esp,0BCh`, the game's own splash not run."""
-        self.f(SPLASH + 0x28, (radius,)); self.f(SPLASH + 0x34, (pierce,)); self.f(CENTRE, centre)
-        self.run(0x339630, 0x339636, args=(MANAGER, CENTRE, 0), regs={UC_X86_REG_ESI: SPLASH})
+    def ball(self, u, *_):
+        # The players in the blast's radius: none.
+        self.finish(20)
+
+    def explode(self, centre, radius):
+        """bullet_manager::explode, whole, with nobody near."""
+        self.w(SPLASH + 4, 0xffffffff)
+        self.f(SPLASH + 0x28, (radius, 0., 0., PIERCE)); self.f(CENTRE, centre)
+        assert self.run(EXPLODE, args=(MANAGER, CENTRE, 0), regs={UC_X86_REG_ESI: SPLASH}) == STACK + 16
         assert self.u.reg_read(UC_X86_REG_ESI) == SPLASH
 
     def mark(self, point, direction=(1., 0., 0.), surface=GLASS):
@@ -699,15 +712,14 @@ def main():
     blast.explode((1.5, 0., 0.), 1.35); blast.present()
     assert blast.active == intact and not blast.effects and not blast.traces
     print('ok: a blast outside its splash radius of the bounds breaks nothing and traces nothing')
-    blast.passes = 0.
+    blast.wall = True
     blast.explode((1.5, 0., 0.), 1.45); blast.present()
     assert blast.active == intact and not blast.effects
-    # One trace a fixture, from the centre to its bounds' nearest point,
-    # with the splash's strength.
-    assert sorted((c, round(r[0], 4), r[1:], s) for c, r, s in blast.traces) == [
-        ((1.5, 0., 0.), -1.4, (0., 0.), 40.), ((1.5, 0., 0.), 1.4, (0., 0.), 40.)], blast.traces
+    # One trace a fixture, from the centre to its bounds' nearest point.
+    assert sorted((c, round(r[0], 4), r[1:]) for c, r in blast.traces) == [
+        ((1.5, 0., 0.), -1.4, (0., 0.)), ((1.5, 0., 0.), 1.4, (0., 0.))], blast.traces
     print('ok: the splash trace stopped (a wall between) breaks nothing')
-    blast.passes, blast.traces = 1., []
+    blast.wall, blast.traces = False, []
     blast.explode((1.5, 0., 0.), 1.45); blast.present()
     assert blast.active == {('model', 1), ('model', 3)}
     assert sorted(blast.effects) == [('glass sound', (0., 0., 0.)), ('glass sound', (3., 0., 0.)),

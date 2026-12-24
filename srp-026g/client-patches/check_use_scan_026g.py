@@ -82,7 +82,8 @@ class Scan:
     def stub(self, emu, address, size, _):
         sp, this = emu.reg_read(UC_X86_REG_ESP), emu.reg_read(UC_X86_REG_ECX)
         if address == STUB:                                # ray_query(from, to, reach, out, group, mask)
-            assert (self.read(sp + 4), self.read(sp + 8)) == (P + 0x47C, P + 0x46C)
+            eye, view = (emu.mem_read(self.read(sp + at), 12) for at in (4, 8))
+            assert (eye, view) == (emu.mem_read(P + 0x47C, 12), emu.mem_read(P + 0x46C, 12))
             assert (self.read(sp + 20), self.read(sp + 24)) == (0x114, 0x8A)
             assert emu.reg_read(UC_X86_REG_FPSW) & 0x3800 == 0, "x87 stack not empty"
             self.reach = struct.unpack("<f", emu.mem_read(sp + 12, 4))[0]

@@ -2562,7 +2562,7 @@ class Prompt(Pick):
         self.wall, self.removed = False, []
         for at in (RAY_TEST, REMOVE_MODEL, TRANSLATE):
             self.emu.hook_add(UC_HOOK_CODE, self.fixtures, begin=at, end=at)
-        # The physics world: ray_test and the use scan's ray_query by their
+        # The physics world: ray_test and the use scan's ray_query by the game's
         # addresses, and what it asks of a hit by stubs. use_hit: None, no
         # usable object in the use ray; "usable" or "refusing", one whose
         # can_use says yes or no.
@@ -2570,6 +2570,7 @@ class Prompt(Pick):
         self.world, table, self.use_stubs = self.blk(0x10), self.blk(0x100), self.blk(0x40)
         self.emu.mem_write(self.use_stubs, b"\xCC" * 0x40)
         self.word(self.world, table)
+        self.word(table + 0x4C, RAY_QUERY)
         for at in (RAY_QUERY, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
                    USE_GATHER, USE_FREE):
             self.emu.hook_add(UC_HOOK_CODE, self.use_scan, begin=at, end=at)

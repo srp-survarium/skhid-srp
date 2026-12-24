@@ -267,6 +267,9 @@ survarium::image	particle_methods	0xA0AFAC	obj<survarium::object_particle_visual
 survarium::image	probe_methods	0xA0ABEC	obj<survarium::object_environment_probe_methods>	object_environment_probe native vtable including RTTI at -4
 survarium::project_insert_frame	physics	4	ptr<vostok::physics::bullet_physics_world>	insert entry ESP+4: the physics world, not scene camera director
 survarium::bullet_manager	physics	0x98	ptr<vostok::physics::bullet_physics_world>	physics world used for ray tests and lamp history
+survarium::explode_arguments	manager	0x4	ptr<survarium::bullet_manager>	explode's (0x339630), at its start: whose materials and physics world
+survarium::explode_arguments	middle	0x8	ptr<vostok::math::float3>	the blast's middle: a grenade's transform +30h (0x30A4E6), a trap's +1D0h (0x30571E)
+survarium::explode_arguments	now	0xC	u32	the time its hits are told of
 vostok::animation::skeleton_bone	computed_layers	0x18	u8	computed matrix selection: render bit 1, damage bit 2; 0x3B2AF0 and 0x3B2C90
 survarium::inventory	artefact_slots_begin	0x168	ptr<survarium::inventory_slot>	pointer to the first artefact slot; native take_artefact and quick-slot lookup
 survarium::inventory	artefact_slot_count	0x16C	u8	number of artefact containers
@@ -457,10 +460,6 @@ survarium::lobby_callback_frame	arguments	0xC	ptr<scaleform::gfx_value>	its GFx 
 survarium::lobby_callback_frame	count	0x10	u32	their count
 scaleform::invoke_frame	method	0x4	ptr<u8>	Scaleform::GFx::Movie::Invoke's first argument (by the site's ESP at its start, the return address at +0): the method's path, a C string (root.setup_inventory_data, 0xA0A458)
 survarium::player_profile	chosen_kit	0x4632	u8	the kit chosen in the lobby (weapon_preview_026g.asm CHOSEN_KIT)
-survarium::explosion_params	splash_radius	0x28	f32	the blast's splash_radius, after its thrower's modifier 0Ch (grenade_set_core +2A0h read at 0x309BDD, the copy's +28h at 0x30A3DC): bullet_manager::explode's objects within it (0x33963D) take damage
-survarium::explosion_params	splash_pierce	0x34	f32	its splash_pierce (grenade_set_core +2ACh, 0x309C49): the strength the splash keeps through the materials between (0x3393F0 at 0x3397CB)
-survarium::explode_frame	manager	0x4	ptr<survarium::bullet_manager>	bullet_manager::explode's first stack argument: the core world's bullet manager (game_world_core +18F58h; 0x30A4CF, 0x305711)
-survarium::explode_frame	centre	0x8	ptr<f32>	its second: the blast's centre, a float3 (a grenade's transform +30h 0x30A4E6, a trap's +1D0h 0x30571E)
 
 survarium::lobby_client	quest_faction	0x1EA998	u32	the account's quest faction, 0x8E's last byte (0x2717CF; 0 none, factions_dict 1..4)
 survarium::lobby_client	transport	0x8	obj<vostok::network::match_client>	the lobby connection's match client, which every lobby request is begun and sent on (lea ebp,[ebx+8] at 0x270959 for new_packet 0x37A0E0 and enqueue 0x379640, send_apply_decal; find_players 0x26B66F); its +1E55C0h is the lobby client's link (+1E55C8h)
@@ -877,6 +876,7 @@ vostok::physics::ray_result	fraction	0xC	f32	the hit's fraction of the ray, 0..1
 vostok::physics::ray_result	part	0x20	u32	the hit's shape part (the callback's +60h: a compound child's or a triangle's index, 0 a bare primitive, -1 none)
 vostok::physics::ray_result	part_kind	0x24	u8	the callback's +68h (1 a bare primitive)
 vostok::physics::bt_animated_rigid_body	object	0x30	ptr<vostok::physics::bt_collision_object>	its Bullet collision object (the ctor 0x70E70: its +0F8h points back here)
+vostok::physics::bt_animated_rigid_body	parts	0x34	ptr<vostok::physics::bt_compound_shape>	its shape (the ctor 0x70EA3): a child for each bone of a hit model, in the model's space (explode 0x33979C)
 vostok::physics::bt_collision_object	transform	0x10	obj<vostok::physics::bt_transform>	m_worldTransform (Bullet frame: z negated, from_vostok 0x74470)
 vostok::physics::bt_collision_object	broadphase	0xC8	ptr<vostok::physics::bt_broadphase_proxy>	m_broadphaseHandle: 0 when it is not in a physics world
 vostok::physics::bt_collision_object	shape	0xCC	ptr<vostok::physics::bt_collision_shape>	m_collisionShape (process 0xA3356)
@@ -1251,16 +1251,12 @@ survarium::artefact_container_core	geometry_count	0x3C	u32	how many (usable_obje
 survarium::artefact_container_core	artefact	0x4C	ptr<survarium::artefact>	the artefact it holds, 0 none (the anomaly's spawn puts one in, 0x31C955; transfer_artefact 0x31C8FD takes it out; can_use 0x31C6DC needs one in state 2)
 survarium::artefact_container_core	inserted	0x65	u8	1 while its anomaly has it in the world (generic_anomaly_core::activate 0x31B500 after usable_object::insert, deactivate 0x31B57F after remove); an anomaly that spawns no artefacts (+124h 0) never inserts it
 survarium::artefact_container_core	usable	0x0	obj<survarium::usable_object>	itself as its usable object: its primary vtable 0xA16C0C is a usable_object's (+30h can_use 0x31C6B0, +44h get_transform 0x2F8440, the first geometry's transform)
-vostok::physics::ray_hits	begin	0x0	ptr<vostok::physics::ray_result>	a buffer_vector<closest_ray_result> {begin, end, allocator, capacity end} (detect_usable_object's at 0x2D850F..0x2D851F, ray_query appends 0x777DE): the first hit
-vostok::physics::ray_hits	end	0x4	ptr<vostok::physics::ray_result>	past the last hit (the count is (end - begin) / 28h, 0x2D852C)
-vostok::physics::ray_hits	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what grows it (0x788C0) and frees it: detect_usable_object gives the multithreaded one (0xA8001C)
-vostok::physics::ray_hits	capacity	0xC	ptr<vostok::physics::ray_result>	its room's end
-vostok::physics::ray_hits	size	0x10	size	four words
 vostok::physics::ray_hits	list	0x0	obj<vostok::memory::filled_list>	itself as any list a call fills
 vostok::memory::filled_list	begin	0x0	u32	a buffer_vector handed to a call to be filled: its first value, 0 without any
 vostok::memory::filled_list	end	0x4	u32	past its last value
 vostok::memory::filled_list	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what makes and frees its room
 vostok::memory::filled_list	room_end	0xC	u32	its room's end (0x777DE)
+vostok::memory::filled_list	size	0x10	size	four words
 survarium::usable_list	begin	0x0	ptr<survarium::usable_slot>	a buffer_vector<usable_object*> {begin, end, allocator, capacity end}, query_objects_by_type's result (detect_usable_object's at 0x2D859F..0x2D85AF): the first
 survarium::usable_list	end	0x4	ptr<survarium::usable_slot>	past the last
 survarium::usable_list	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what grows it (0x2DC429 by 0x1E1C0) and frees it: the multithreaded one (0xA8001C)
@@ -2982,8 +2978,7 @@ scaleform::image_size	width	0x0	u32	Scaleform::Render::ImageSize::Width, pixels 
 scaleform::image_size	height	0x4	u32	ImageSize::Height (the source's +10h)
 scaleform::image_size	size	0x8	size	8 bytes: GetSize's result, written through its hidden pointer
 survarium::core_world	physics	0x18FA4	ptr<vostok::physics::bullet_physics_world>	the physics world of the rigid bodies and the zones' ghosts (0x2D3B1E; grenade_core's register 0x303820)
-survarium::core_world	hits	0x18F58	ptr<survarium::hit_manager>	the splash's hit manager (grenade_set_core::on_exploded 0x30A4CF passes it to splash_hit 0x339630)
-survarium::hit_manager	collision	0x98	ptr<vostok::physics::bullet_physics_world>	the object splash_hit queries for the objects in a sphere (0x339640, its vt+60h)
+survarium::core_world	bullets	0x18F58	ptr<survarium::bullet_manager>	its bullet manager, which a grenade's blast is told to (0x30A4CF)
 survarium::player	game_object	0x110	obj<survarium::hit_instigator>	its game object, a hit's instigator (the grenade's arm 0x30A1F1); its +4 is the place (player.place)
 survarium::item	fsm_state	0x330	ptr<survarium::weapon_state>	a weapon's current state (weapon_core::initialize 0x2E2A88 sets it; only for an item whose vtable is a weapon's)
 survarium::weapon_state	throw_grenade	0x0	obj<survarium::throw_grenade_state>	itself as the throw-grenade state: only after its vtable is THROW_GRENADE_STATE_VTABLE
@@ -3033,9 +3028,7 @@ vostok::physics::collision_shape	bullet	0x108	ptr<vostok::physics::bt_collision_
 survarium::image	physics_allocator	0x1F1D384	obj<survarium::physics_allocator_slot>	the physics allocator's slot (grenade_core's destructor 0x3037A6 frees a body to it)
 survarium::image	destroy_body_function	0xA1F294	u32	"vostok::physics::destroy_dynamic_rigid_body", the free's function name (0x3037CE)
 survarium::image	destroy_body_file	0xA1F278	u32	".\\dynamic_rigid_body.cpp", the free's file (0x3037C9; line 4Eh)
-survarium::image	splash_found_allocator	0xA8001C	obj<vostok::memory::pthreads3_allocator>	the found objects' allocator splash_hit gives its query (0x339667) and frees them to (0x3398CE)
-survarium::image	splash_found_function	0x9DC2BC	u32	the found objects' free's function string (std_allocator<void *>::deallocate; 0x3398DB, its ESP+8)
-survarium::image	splash_found_file	0x9DC1E0	u32	its file string (0x3398D6, its ESP+0Ch; line 67h)
+survarium::image	found_deallocate	0x9DC2BC	u32	"vostok::detail::std_allocator<void *>::deallocate": the function name explode frees the objects it found with (0x3398DB)
 survarium::game_world	drawables	0xDC	obj<survarium::drawable_list>	its drawables' list (Rattle's set_world 0x25FB30 links its drawable at the end)
 survarium::drawable_list	head	0x4	ptr<survarium::scene_drawable>	the first (prev +4, next +8 each)
 survarium::drawable_list	tail	0x8	ptr<survarium::scene_drawable>	the last
@@ -3134,14 +3127,7 @@ survarium::grenade_inflictor_methods	size	0x10	size	grenade_core's hit_inflictor
 survarium::image	rattle_methods	0xA06124	obj<survarium::rattle_artefact_methods>	artefact<artefact_rattle_core>'s vtable including RTTI at -4 (its constructor writes it at 0x25FA32)
 survarium::image	rattle_drawable_methods	0xA061B8	obj<survarium::rattle_drawable_methods>	its drawable's (+340h) vtable including RTTI at -4
 survarium::image	grenade_inflictor_methods	0xA13FB8	obj<survarium::grenade_inflictor_methods>	grenade_core's vtable at its +0, its hit_inflictor (its destructor 0x303780 writes it)
-survarium::found_objects	begin	0x0	ptr<survarium::found_object>	splash_hit's found objects {begin, end, allocator, 0} (its frame +18h..+24h, 0x33965C..0x33966F)
-survarium::found_objects	end	0x4	ptr<survarium::found_object>	their end
-survarium::found_objects	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	the allocator they come from and go back to (splash_hit sets 0xA8001C, 0x339667, and frees through it, 0x3398CE)
-survarium::found_objects	size	0x10	size	16 bytes
 survarium::found_objects	list	0x0	obj<vostok::memory::filled_list>	itself as any list a call fills
-survarium::found_object	object	0x0	ptr<survarium::collision_object>	a found collision object (the splash's loop 0x339696 reads [begin + i x 4])
-survarium::found_object	size	0x4	size	a pointer each
-survarium::collision_object	owner	0xC	ptr<survarium::collision_owner>	its owner, whose slot 8 is the player it is of or 0 (0x3396A6..0x3396AF)
 survarium::rattle_object	size	0x360	size	artefact<artefact_rattle_core>'s object: the artefact cook's size switch answers 360h for type 8 (0x25E7C9)
 survarium::scene_drawable	vtable	0x0	u32	its vtable (Rattle's drawable's 0xA061B8)
 survarium::physics_allocator_slot	allocator	0x0	ptr<vostok::memory::pthreads3_allocator>	the physics allocator: always the static pthreads3_allocator 0xA8001C (the only write of 0x1F1D384, 0x7A895)

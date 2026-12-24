@@ -391,6 +391,7 @@ vtable	slot	va	class	base	basis
 0x00a1f2f0	0xc	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; the Bullet collision object +14h (world add 0x758B0, remove 0x75A8F)
 0x00a1f2f0	0x18	0x003578b0	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; set_transform (&float4x4)
 0x00a1f2f0	0x1c	0x00357890	vostok::physics::bt_dynamic_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; get_transform (&out) -> &out
+0x009e2af4	0x1c	0x00070f20	vostok::physics::bt_animated_rigid_body	vostok::physics::bt_rigid_body_base	observed: RTTI; get_transform (&out) -> &out, of a hit model's body (explode 0x3396CE)
 0x00a13428	0x20	0x002f8fe0	survarium::collision_geometry	survarium::collision_geometry	observed: RTTI; set_transform (&float4x4): its ghost [+18h]'s transform, then the world's vt+20h
 0x00a0b900	0x0	0x003193f0	survarium::damage_zone	survarium::serializable_object	observed: RTTI offset 130h (serializable_object's); serialize (writer, auxiliary)
 0x00a0b900	0x4	0x00319470	survarium::damage_zone	survarium::serializable_object	observed: RTTI offset 130h; deserialize (reader, auxiliary, unread)

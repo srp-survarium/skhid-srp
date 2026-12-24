@@ -189,6 +189,7 @@ va	name	source	ret_cleanup	result
 0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	manual	8	AL 0 whatever the face: by its slope (xor eax,eax / ret 8); bt_dynamic_rigid_body's too
 0x00070c20	btCollisionObject::setWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +10h
 0x00070c80	btCollisionObject::setInterpolationWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +50h
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	manual	4	EAX: the out pointer, filled with the Bullet object's (+30h) world transform (its +10h) as a float4x4 (0x74620)
 0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	manual	8	ST0: the hit fraction; writes +4 fraction, +30h normal (Bullet frame), +40h point, +50h object
 0x00074170	btTriangleShape::getAabb	manual	12	none; the box, two float4s, the margin in it
 0x00074210	btSphereShape::btSphereShape	manual	4	EAX this (40h bytes): vtable 0x9E2FCC, type 8, implicit dims +20h (radius, 0, 0), margin +30h = the radius, local scaling +10h (1, 1, 1)

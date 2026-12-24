@@ -4,6 +4,7 @@
 
 pub mod model;
 
+use crate::blast;
 use crate::vostok::{self, Context, Flow, Lock, NoExit, Thread};
 use crate::vostok::clock::FrameClock;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
@@ -594,17 +595,16 @@ pub fn hit_flame_ray(
         });
     }
 }
-pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(blast) = Explosion::at(ctx) && let Some(physics) = blast.physics() {
-        PROJECT.with_physics(ctx.thread(), physics, |lamps| {
-            lamps.explode(blast.centre(), blast.radius(), |point| blast.reaches(point), |glass, direction, look| {
-                shatter(blast.surface_break_effects(look.effect, look.material), glass, direction);
-            }, |point, direction, look| {
-                knock(blast.surface_break_effects(look.effect, look.material), point, direction);
-            });
+/// A blast breaks the fixtures it reaches, before it hurts anybody.
+pub fn explode(blast: &Explosion<'_>) {
+    let Some((centre, radius)) = blast.reach() else { return };
+    PROJECT.with_physics(blast.thread(), blast.physics(), |lamps| {
+        lamps.explode(centre, radius, |point| blast::reaches(blast, point), |glass, direction, look| {
+            shatter(blast.surface_break_effects(look.effect, look.material), glass, direction);
+        }, |point, direction, look| {
+            knock(blast.surface_break_effects(look.effect, look.material), point, direction);
         });
-    }
-    Flow::Continue
+    });
 }
 /// Whether a bullet's mark would be on a lamp's glass: none is left there.
 pub fn on_glass(decal: &BulletDecal<'_>) -> bool {

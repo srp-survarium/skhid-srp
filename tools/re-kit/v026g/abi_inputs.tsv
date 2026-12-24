@@ -5601,7 +5601,7 @@ va	name	location	role	basis
 0x00339630	survarium::bullet_manager::explode	ESI	the splash: grenade_set_core +278h (0x30A350) or a booby trap's (0x3055F0) 40h bytes: +28h splash_radius, +2Ch splash_min_damage, +30h splash_max_damage, +34h splash_pierce	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+4	the bullet manager (game_world_core +18F58h; +98h its physics world)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+8	the blast's centre (float3*: a grenade's transform +30h, a trap's +1D0h)	observed
-0x00339630	survarium::bullet_manager::explode	entry ESP+12	the hit initiator (the thrower's +324h)	observed
+0x00339630	survarium::bullet_manager::explode	entry ESP+12	the time its hits are told of, ms (0x339889): of a grenade's, its thrower's +324h (0x30A4C0)	observed
 0x00339630	survarium::bullet_manager::explode	at 0x339853	each bone's hit (vtable+24h, base_player::hit 0x2D9A60): the damage, then the piercing fld1, 1.0 (hit_info +38h, which hit_body_part 0x2E5099 hands hit_by_type as P): a blast passes every armour of 1 or less (D x (1 - clamp(A - 1, 0, 1)))	observed
 0x00339630	survarium::bullet_manager::explode	hit record at 0x339853	hit +20h = [splash] (a hit_inflictor, slot 0 0x300040: no bullet), the hit's initiator = [[splash]+8], hit +40h = [[splash]+0Ch] (the grenade or trap set), piercing 1.0 (0x339853)	observed
 0x003393f0		EAX	the ray (float3*): from the blast to the point it reaches for, its length the trace's	observed
@@ -8519,6 +8519,8 @@ va	name	location	role	basis
 0x00357830	vostok::physics::bullet_rigid_body::get_angular_velocity	EDX	&out float3	observed
 0x00357890	vostok::physics::bullet_rigid_body::get_transform	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +1Ch; splash_hit calls a found object's at 0x3396CE)	observed
 0x00357890	vostok::physics::bullet_rigid_body::get_transform	entry ESP+4	&the float4x4 out, returned in EAX	observed
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	ECX	the body (vtable 0x9E2AF4 slot +1Ch)	observed
+0x00070f20	vostok::physics::bt_animated_rigid_body::get_transform	entry ESP+4	&the float4x4 out, returned in EAX	observed
 0x003578b0	vostok::physics::bullet_rigid_body::set_transform	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +18h)	observed
 0x003578b0	vostok::physics::bullet_rigid_body::set_transform	entry ESP+4	&the float4x4 world transform ([ebp+8])	observed
 0x00364f10	vostok::particle::particle_system::construct_action<vostok::configs::binary_config_value>	entry ESP+10h	the action's config by value (24 bytes: type_index, properties)	observed

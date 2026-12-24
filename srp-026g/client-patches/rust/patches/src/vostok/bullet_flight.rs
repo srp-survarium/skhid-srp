@@ -86,7 +86,7 @@ impl Kept {
 
 /// # Safety
 /// `at` is a float3.
-unsafe fn vector(at: *mut f32) -> Vec3 {
+pub(super) unsafe fn vector(at: *mut f32) -> Vec3 {
     // SAFETY: the caller's.
     Vec3::from_array(unsafe { floats(at) })
 }
@@ -143,6 +143,18 @@ unsafe fn material(manager: raw::BulletManager, id: u16) -> Option<raw::GameMate
         let all = manager.materials().expect("bullet: the match's materials");
         let own = if id == NONE { None } else { all.materials().at(usize::from(id)).material() };
         own.or_else(|| all.default_material())
+    }
+}
+
+/// The material of what a ray met.
+///
+/// # Safety
+/// The manager is alive, and what was met is in its world.
+pub(super) unsafe fn met_material(manager: raw::BulletManager, met: &RayHit) -> raw::GameMaterial {
+    // SAFETY: the caller's.
+    unsafe {
+        let id = raw::engine_triangle_material(met.object, met.part, u32::from(met.is_child));
+        material(manager, id).expect("bullet: a material")
     }
 }
 
@@ -476,9 +488,7 @@ impl<'t> Flying<'t> {
     pub fn strikes(&self, thing: &Struck) -> Surface {
         // SAFETY: as in `round` and `met`.
         unsafe {
-            let of_child = u32::from(thing.hit.is_child);
-            let id = raw::engine_triangle_material(Some(thing.object), thing.hit.part, of_child);
-            let struck = material(self.manager, id).expect("bullet: a material");
+            let struck = met_material(self.manager, &thing.hit);
             self.kept.0.set_surface(Some(struck));
             Surface {
                 armour: read(struck.armor()),

@@ -615,11 +615,10 @@ scaled by (R - d) / R and by what the game's trace 0x3393F0 leaves of
 material with `physic/armor` v > 0 multiplies it by 1 - (1 - c)^2, c =
 clamp((s - v) / v, 0, 1); armor 0, glass, passes), when that is above 0.
 
-The lohook `bullet_manager.explode` at its entry (`sub esp,0BCh`, replayed)
-breaks every intact fixture whose bounds' nearest point to the centre is
-within `splash_radius` and that the same trace reaches with something left,
-through `engine_explosion_reach` (the game's own function, not a copy of its
-rule): a wall stops it as it stops the damage, a window does not. A blast
+The blast is Rust (patch 497, `thrown_and_placed.md`). Before it hurts anybody
+it breaks every intact fixture whose bounds' nearest point to the centre is
+within `splash_radius` and that the same trace reaches with something left
+(`blast::reaches`): a wall stops it as it stops the damage, a window does not. A blast
 inside a fixture's bounds needs no trace. Each break goes through the same
 transition as a bullet's, under the same lock, into the same bullet history:
 rollback, resimulation and late joins agree, and only the first break of a
@@ -783,7 +782,7 @@ malformed one refuses, both before any vtable changes, and unconfigured scenery.
 A bullet's tick in each of the four ways, up to add_decal: no glass mark inside a
 fixture (or its margin) for an intact lamp, a broken one, after rollback and
 in a late joiner; marks of another material, outside the bounds and on maps
-without metadata are queued. Renderer/effect queue endpoints, add_decal, the splash trace 0x3393F0, the
+without metadata are queued. Renderer/effect queue endpoints, add_decal, what a blast asks of the physics world, the
 writer's byte sink and OS services are stubbed; the native material-pair lookup runs normally.
 
 The Rust port was checked once against the C reference (commit `a4f05203`,

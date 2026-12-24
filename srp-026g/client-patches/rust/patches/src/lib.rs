@@ -378,6 +378,7 @@ pub mod walk_step;
 pub mod walker;
 pub mod modifiers;
 pub mod stamina;
+pub mod blast;
 pub mod bullet_flight;
 pub mod bullet_manager;
 pub mod world_tick;

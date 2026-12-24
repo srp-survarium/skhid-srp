@@ -83,8 +83,3 @@ proof = "probe insert through project loop"
 site = "probe.remove"
 handler = "on_probe_remove"
 proof = "probe remove through project loop"
-
-# Blasts: a grenade's or a trap's splash breaks the fixtures it reaches.
-[[hook]]
-site = "bullet_manager.explode"
-handler = "on_explode"

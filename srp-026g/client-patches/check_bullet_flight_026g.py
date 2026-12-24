@@ -305,17 +305,8 @@ def jump(at, to):
     return b"\xE9" + struct.pack("<i", to - at - 5)
 
 
-CHECK = Check(
-    kinds=((of_a_record, 1.0), (of_a_way, 3.0)),
-    own={},
-    ported=((0x32BA60, 0x32BBB8), (0x32BBC0, 0x32BEBC), (0x32BEC0, 0x32C176), (0x32C180, 0x32C513), (0x32C520, 0x32C94F),
-            (0x32C950, 0x32D4D8), (0x32D4E0, 0x32EE1A), (0x32EE20, 0x32F185)),
-    entry=EMIT,
-    told=1.0,
-    untold=frozenset(UNTOLD),
-    setup=SETUP,
-    # an ordinal past the gun's rounds is its blow's; whose player a place's is; whose a hit is
-    extra=f"""
+#: how the check's own code tells what was asked: the macros, and what they call
+WORDS = f"""
 SAYS equ {SAYS}
 SAID equ {SAID}
 %macro stands 1                         ; what follows, there
@@ -328,6 +319,140 @@ SAID equ {SAID}
     ret %1
 %%what: db %2, "."
 %endmacro
+"""
+LOG = f"""
+told:                                   ; (what each word is) of its caller's
+    pushad
+    mov ebx, [esp + 36]
+    lea edi, [esp + 44]
+    movzx eax, byte [ebx]
+    call say
+.next:
+    inc ebx
+    mov al, [ebx]
+    cmp al, '.'
+    je .end
+    cmp al, 'a'
+    je .eax
+    cmp al, 'c'
+    je .ecx
+    cmp al, 'e'
+    je .at_eax
+    cmp al, 'm'
+    je .in_air
+    mov esi, [edi]
+    add edi, 4
+    cmp al, '-'
+    je .next
+    cmp al, 'v'
+    je .vector
+    cmp al, 'h'
+    je .hit
+    cmp al, 's'
+    je .text
+    cmp al, 'b'
+    je .a_bullet
+    mov eax, esi
+    call say
+    jmp .next
+.eax:
+    mov eax, [esp + 28]
+    call say
+    jmp .next
+.ecx:
+    mov eax, [esp + 24]
+    call say
+    jmp .next
+.a_bullet:                              ; and its manager for .in_air
+    mov eax, esi
+    call say
+    mov eax, [esi + 44h]
+    mov [air], eax
+    jmp .next
+.in_air:                                ; how many bullets have their rooms, and which are listed
+    mov edx, [air]
+    mov eax, [edx + 70h]
+    call say
+    mov esi, [edx + 8]
+.listed:
+    cmp esi, [edx + 0Ch]
+    je .next
+    lodsd
+    call say
+    jmp .listed
+.at_eax:
+    mov esi, [esp + 28]
+.vector:
+    mov ecx, 3
+    call words
+    jmp .next
+.hit:
+    mov ecx, 9
+    call words
+    movzx eax, byte [esi]
+    call say
+    jmp .next
+.text:
+    call says_text
+    jmp .next
+.end:                                   ; and what the bullet is then
+    mov esi, [whose]
+    mov ecx, {BULLET // 4}
+    xor edx, edx
+.bullet:
+    lodsd
+    rol edx, 5
+    xor edx, eax
+    loop .bullet
+    mov eax, edx
+    call say
+    popad
+    ret
+says_text:
+    movzx eax, byte [esi]
+    inc esi
+    test al, al
+    jz .end
+    call say
+    jmp says_text
+.end:
+    ret
+words:
+    lodsd
+    call say
+    loop words
+    ret
+say:
+    push ecx
+    mov ecx, [SAID - 8]
+    cmp ecx, SAYS
+    jnc .full
+    mov [SAID + ecx * 4], eax
+.full:
+    inc dword [SAID - 8]
+    mov ecx, [SAID - 4]
+    rol ecx, 5
+    xor ecx, eax
+    imul ecx, 01000193h
+    mov [SAID - 4], ecx
+    pop ecx
+    ret
+align 4
+next: dd 0
+whose: dd 0
+air: dd 0
+"""
+CHECK = Check(
+    kinds=((of_a_record, 1.0), (of_a_way, 3.0)),
+    own={},
+    ported=((0x32BA60, 0x32BBB8), (0x32BBC0, 0x32BEBC), (0x32BEC0, 0x32C176), (0x32C180, 0x32C513), (0x32C520, 0x32C94F),
+            (0x32C950, 0x32D4D8), (0x32D4E0, 0x32EE1A), (0x32EE20, 0x32F185)),
+    entry=EMIT,
+    told=1.0,
+    untold=frozenset(UNTOLD),
+    setup=SETUP,
+    # an ordinal past the gun's rounds is its blow's; whose player a place's is; whose a hit is
+    extra=WORDS + f"""
     mov eax, [edi + 0Ch]
     cmp cl, [eax - 10h + 5B0h]
     jbe known_ordinal
@@ -527,127 +652,7 @@ line:                                   ; the text it comes to
 .end:
     popad
     ret 8
-told:                                   ; (what each word is) of its caller's
-    pushad
-    mov ebx, [esp + 36]
-    lea edi, [esp + 44]
-    movzx eax, byte [ebx]
-    call say
-.next:
-    inc ebx
-    mov al, [ebx]
-    cmp al, '.'
-    je .end
-    cmp al, 'a'
-    je .eax
-    cmp al, 'c'
-    je .ecx
-    cmp al, 'e'
-    je .at_eax
-    cmp al, 'm'
-    je .in_air
-    mov esi, [edi]
-    add edi, 4
-    cmp al, '-'
-    je .next
-    cmp al, 'v'
-    je .vector
-    cmp al, 'h'
-    je .hit
-    cmp al, 's'
-    je .text
-    cmp al, 'b'
-    je .a_bullet
-    mov eax, esi
-    call say
-    jmp .next
-.eax:
-    mov eax, [esp + 28]
-    call say
-    jmp .next
-.ecx:
-    mov eax, [esp + 24]
-    call say
-    jmp .next
-.a_bullet:                              ; and its manager for .in_air
-    mov eax, esi
-    call say
-    mov eax, [esi + 44h]
-    mov [air], eax
-    jmp .next
-.in_air:                                ; how many bullets have their rooms, and which are listed
-    mov edx, [air]
-    mov eax, [edx + 70h]
-    call say
-    mov esi, [edx + 8]
-.listed:
-    cmp esi, [edx + 0Ch]
-    je .next
-    lodsd
-    call say
-    jmp .listed
-.at_eax:
-    mov esi, [esp + 28]
-.vector:
-    mov ecx, 3
-    call words
-    jmp .next
-.hit:
-    mov ecx, 9
-    call words
-    movzx eax, byte [esi]
-    call say
-    jmp .next
-.text:
-    call says_text
-    jmp .next
-.end:                                   ; and what the bullet is then
-    mov esi, [whose]
-    mov ecx, {BULLET // 4}
-    xor edx, edx
-.bullet:
-    lodsd
-    rol edx, 5
-    xor edx, eax
-    loop .bullet
-    mov eax, edx
-    call say
-    popad
-    ret
-says_text:
-    movzx eax, byte [esi]
-    inc esi
-    test al, al
-    jz .end
-    call say
-    jmp says_text
-.end:
-    ret
-words:
-    lodsd
-    call say
-    loop words
-    ret
-say:
-    push ecx
-    mov ecx, [SAID - 8]
-    cmp ecx, SAYS
-    jnc .full
-    mov [SAID + ecx * 4], eax
-.full:
-    inc dword [SAID - 8]
-    mov ecx, [SAID - 4]
-    rol ecx, 5
-    xor ecx, eax
-    imul ecx, 01000193h
-    mov [SAID - 4], ecx
-    pop ecx
-    ret
-align 4
-next: dd 0
-whose: dd 0
-air: dd 0
-""",
+""" + LOG,
     # patches 173 and 175: a bullet's piercing does not fall with the way it flew, and every wall costs it something, 1 - q^3 (2 - q) of
     # it, q the wall's armour over it; patch 420: a player costs it no less than nothing.
     # patch 85's record: its quiet byte always, and no ordinal past the gun's rounds

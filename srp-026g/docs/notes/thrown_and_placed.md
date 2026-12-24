@@ -79,6 +79,12 @@ position and velocity while it is in the physics world, its explode time and its
 
 ## The blast (`bullet_manager::explode` 0x339630)
 
+The rule is `crates/game-core/src/blast.rs`, the memory `vostok/explosion.rs` and the entry `blast.rs` (patch 497), which the
+grenade's and the trap's native explode and the Sponge call. First the lamps break (`breakable_lamps.md`), then the players
+in the radius are hurt in the order the physics world names them: each is posed (0x2DA5B0), and each bone's ray goes, and its
+hit is told, before the next one's, so a bone is taken from where the player is after the hits before it. A set may name eight
+bones; the original writes and reads past them where one names more (none does).
+
 - The numbers are the set's (`splash_parameters` 0x30A350): the radius x max(0, 1 + S12 of the thrower); the least
   and the most damage, the stamina damage and the stopping power x max(0, 1 + S11). Both modifiers are 0 in every
   kit read.
