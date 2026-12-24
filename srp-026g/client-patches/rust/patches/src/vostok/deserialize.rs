@@ -77,10 +77,17 @@ pub(super) unsafe fn can_throw(thread: &Thread, inventory: raw::Inventory) -> bo
         let Some(item) = slot.and_then(|slot| slot.item()) else { return false };
         match super::sponge::sponge_item(thread, Some(item)) {
             Some(sponge) => sponge.can_throw(),
-            None => raw::engine_can_throw(Some(item.grenade_set())) != 0,
+            None => {
+                let (set, of) = (item.grenade_set(), super::gun::stack(item));
+                let last = of.left().checked_sub(1).and_then(|last| u8::try_from(last).ok());
+                last.and_then(|last| super::gun_states::grenade(set, last)).is_some_and(|grenade| read(grenade.explode_time()) == NOT_THROWN)
+            }
         }
     }
 }
+
+/// When a grenade explodes that is not thrown.
+const NOT_THROWN: u32 = u32::MAX;
 
 /// Whether an item's vtable is a grenade set's (the client's grenade_set,
 /// or grenade_set_core): the only items with a grenade vector at +268h.

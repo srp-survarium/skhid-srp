@@ -292,8 +292,16 @@ class Check:
         return out
 
     def tells(self, seed, original, some):
-        """Which of `some` turns are told."""
-        programs, job = self.make(seed, "turns")
+        """Which of `some` turns are told: those that one group of rows does not tell go on to the next."""
+        out = []
+        for group in TURN_GROUPS:
+            some = [one for one in some if one[0] not in out]
+            if some:
+                out += self.told_by(self.make(seed, group), original, some)
+        return out
+
+    def told_by(self, made, original, some):
+        programs, job = made
         expected, out = native.Runner().run(original, job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
@@ -312,6 +320,7 @@ class Check:
 
 
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
+TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
 #: how the original lets a functor go: is there one, is it plain bytes, has it a manager. All that a case has are plain bytes, and
 #: letting those go does nothing, so its three branches tell nothing whichever way they turn
 LETS_GO = re.compile(rb"(?:\x85\xC0|\x3B[\xC0-\xC7])(\x74.|\x0F\x84....)\xA8\x01(\x75.|\x0F\x85....)\x83\xE0\xFE\x8B\x00"

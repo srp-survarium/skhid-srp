@@ -123,6 +123,7 @@ from	to	functions	what
 0x2e4b40	0x2e4ba0	1	-
 0x2ffda0	0x2ffdd0	1	survarium::inventory_item::set_count
 0x30824c	0x3082a4	0	-
+0x30a090	0x30a120	1	survarium::grenade_set_core::can_throw
 0x30d940	0x30d9c0	2	survarium::weapon_core_show_state::initialize; survarium::weapon_core_show_state::finalize
 0x30da60	0x30dd30	6	survarium::weapon_core_animation_end_aware_state::initialize; survarium::weapon_core_throw_grenade_base_substate::finalize; survarium::weapon_core_animation_end_aware_state::on_animation_end; 2 more named
 0x30def0	0x30df10	1	survarium::weapon_core_hide_state::initialize

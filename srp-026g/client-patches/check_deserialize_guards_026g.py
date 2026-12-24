@@ -274,7 +274,7 @@ def check_guns(ours, align):
             user = ours.hands(align, what, gun_user.IDLE, kind=kind)
             checks += ours.waits(user, "\x01")
             if what == gun_user.STRIKE:
-                ours.emu.mem_write(user.at() + 0x15C, b"\1")               # its first clip was over
+                ours.emu.mem_write(user.at() + 0x158, b"\1")               # its first clip was over
                 checks += ours.waits(user, "\x03")
         # A double barrel's or pistol's two ways to fire: 0 and 1 as a world has them, any other as 0 (they are the index of
         # a clip, a reference taken through it).
@@ -298,17 +298,16 @@ def check_guns(ours, align):
             user = ours.hands(align, gun_user.IDLE, gun_user.THROW, slot=slot, vtable=vtable)
             assert (user.goes_on(ours.whole) == gun_user.THROW) == throws, (slot, hex(vtable))
             checks += 1
-    # The pin of the last of them; of none past the set (an amount of more than it has, or of nothing).
+    # The pin of the last of them; none is thrown of an amount of more than the set has, or of nothing.
     for amount in (1, 4, 5, 0, 200):
         user = ours.hands(align, gun_user.IDLE, gun_user.THROW, amount=amount)
-        if user.goes_on(ours.whole) != gun_user.THROW:
-            assert not amount
-            continue
-        has = 0 < amount <= 4
-        assert ours.grenades == ([("pulled", SET)] if has else []), (amount, ours.grenades)
-        assert ours.emu.mem_read(user.can[gun_user.THROW] + gun_user.WHICH, 1)[0] == (amount - 1 if has else 0xFF)
-        assert user.saved(ours.whole)[-2] == 14
         checks += 1
+        if user.goes_on(ours.whole) != gun_user.THROW:
+            assert not 0 < amount <= 4 and not ours.grenades, amount
+            continue
+        assert ours.grenades == [("pulled", SET)], (amount, ours.grenades)
+        assert ours.emu.mem_read(user.can[gun_user.THROW] + gun_user.WHICH, 1)[0] == amount - 1
+        assert user.saved(ours.whole)[-2] == 14
     # Which grenade of which slot a world says is in the hand: one the set has flies, and lets its gun go when it is spent.
     for slot, index, has in (*((14, n, n < 4) for n in (0, 3, 4, 5, 254, 255)), (7, 1, False), (13, 1, False), (NO_GRENADE_SLOT, 1, False), (255, 1, False)):
         user = ours.hands(align, gun_user.THROW, gun_user.IDLE)

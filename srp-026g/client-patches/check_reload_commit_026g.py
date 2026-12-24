@@ -79,6 +79,7 @@ PICKS = {
     311: ((0x30F5A0, 0x30F600), (0x30F4F0, 0x30F583)),
 }
 FIRST_HANDS, SECOND_HANDS = 0x164, 0x168      # tactical / empty, one shell / two
+PICKED_FROM = 0x144
 
 
 class Machine:
@@ -132,6 +133,11 @@ class Machine:
         self.word(PLAYER + 0x10C, DATA + 0x8000)        # an inventory of nothing
         self.user = user = gun_user.User(self.emu, WEAPON, PLAYER, ROOM)
         user.gun_does(gun_user.IDLE, gun_user.RELOAD, gun_user.STRIKE, kind={gun_user.RELOAD: vtable})
+        if vtable in (RELOADS["311"], RELOADS["314"]):
+            # the clips of one that picks are its own, and their place among them is the pick
+            clips = [user.word(self.state() + gun_user.whole.OWN_CLIPS + 4 * n) for n in range(8)]
+            user.words(self.state() + gun_user.whole.HAS_CLIPS, self.state() + PICKED_FROM)
+            user.words(self.state() + PICKED_FROM, *clips)
         user.is_loaded()
         self.word(AMMO + 0xD0, 5)                       # its references: never the last
         self.word(AMMO + 0x25C, AMMO_DATA)
@@ -169,7 +175,8 @@ class Machine:
         return any(name == event and whose == self.state() for name, _, whose, _ in self.user.listeners())
 
     def seat(self, obj=WEAPON, domain=1):
-        self.user.tells(self.whole, SEAT, of=obj, domain=domain)
+        picked = self.read(self.state() + gun_user.whole.AWAITED, 1)
+        self.user.tells(self.whole, SEAT, 0 if picked == 0xFF else picked, of=obj, domain=domain)
 
     def end(self, clip=0):
         assert self.user.tells(self.whole, END, clip) == (True, False), "the clip's end ends the reload"

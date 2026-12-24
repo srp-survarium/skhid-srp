@@ -135,6 +135,7 @@ class Thrower:
             yield
         finally:
             r.word(self.weapon + 8, player)
+            r.word(self.weapon, gun_user.OF_A_GUN)          # the sponge knows a gun by it
             for at, code in kept:
                 r.emu.mem_write(at, code)
 
@@ -1888,7 +1889,7 @@ def main():
     r.word(user, picker)
     r.word(picker + 0x10C, picker_inv)
     r.emu.mem_write(picker_inv + 0x16C, b"\x02")
-    z, z_zone, z_body = make_sponge(23)
+    z, z_zone, z_body = make_sponge(11)
     r.thiscall(vt(z, 11), z, 1, 1000000)
     pull_pin(r, z, 1000000)
     r.thiscall(vt(z, 11), z, 0, 1000000)

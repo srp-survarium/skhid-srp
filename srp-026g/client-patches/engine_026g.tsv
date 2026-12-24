@@ -677,7 +677,6 @@ engine_call_event_bool	0x0205e0	EAX:function ESP+4:argument	void engine_call_eve
 engine_weapon_state_assign	0x256c10	ESI:destination EDI:source	void engine_weapon_state_assign(struct weapon_state_handle *destination, struct weapon_state_handle *source)	thunk	
 engine_weapon_state_push	0x24b960	EDI:handle ESP+4:vector	void engine_weapon_state_push(struct weapon_state_handle *handle, struct weapon_states *states)	thunk	
 engine_item_assign	0x2e44f0	ESI:destination ECX:source	void engine_item_assign(struct inventory_slot *destination, struct inventory_slot *source)	thunk	
-engine_can_throw	0x30a090	EAX:grenade	unsigned char engine_can_throw(struct grenade_set *grenades)	thunk	
 engine_launch_grenade	0x30a250	AL:index ESP+4:set ESP+8:hand ESP+12:aim	void engine_launch_grenade(unsigned int index, struct grenade_set *grenades, const float *hand, const float *aim)	thunk	
 engine_set_scale	0x0727b0	ECX:matrix ESP+4:scale	void engine_set_scale(float *matrix, const float *scale)	thunk	
 engine_stop_sounds	0x297bc0	ESI:effect	void engine_stop_sounds(struct weapon_sound_effect *effect)	thunk	

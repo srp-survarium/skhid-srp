@@ -22,6 +22,8 @@ TICK, UPDATE, CAN_SPRINT, CAN_AIM, AIM, LOWER = \
 SHOW, HIDE, IDLE, RELOAD, FIRE, CHAMBERS, THROW, STRIKE = range(1, 9)
 PULL, HOLD, RELEASE = range(3)
 SAVE, LOAD, PUT_AWAY = 0x2E3130, 0x2E3490, 0x2E2DB0
+#: a shot of the original's alone, whose gun goes on by predicates a check of one thing does not make
+SHOT, PUSHES = 0x2E23A0, 0x53
 #: where a bullet begins: EDI the gun, and on the stack whose, from where, how fast, of what, when, who shot, ...
 EMIT = 0x322830
 KEYS, OF_A_GUN, NEVER = whole.KEYS, whole.OF_A_GUN, gun.NEVER
@@ -241,21 +243,27 @@ class User:
     # `call` is a check's way to call a function: (where, its registers, its arguments)
     def shoots(self, call, at):
         """The gun, loaded, at a time: its user pulls the trigger, and its clip shoots once. How its bullets begin; it is idle
-        again after that."""
+        again after that, and at the eye if it was."""
+        aim = ("aim",) if self.emu.mem_read(self.weapon + gun.AIMED, 1)[0] else ()
         bullets = []
 
         def begins(emu, *_):
             velocity, = struct.unpack("<I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP) + 12, 4))
             bullets.append(struct.unpack("<3f", emu.mem_read(velocity, 12)))
 
+        hook = self.emu.hook_add(UC_HOOK_CODE, begins, begin=EMIT, end=EMIT)
+        if self.emu.mem_read(UPDATE, 1)[0] == PUSHES:
+            self.words(self.room + EVENT + 0x10, at)
+            call(SHOT, {}, self.weapon, self.room + EVENT)
+            self.emu.hook_del(hook)
+            return bullets
         if FIRE not in getattr(self, "can", ()):
             self.gun_does(IDLE, FIRE)
-        assert self.goes_on(call, "fire") == FIRE, "a gun that shoots"
-        hook = self.emu.hook_add(UC_HOOK_CODE, begins, begin=EMIT, end=EMIT)
+        assert self.goes_on(call, "fire", *aim) == FIRE, "a gun that shoots"
         self.tells(call, "shoot", at=at)
         self.emu.hook_del(hook)
         self.is_done()
-        assert self.goes_on(call) == IDLE, "a gun that has shot"
+        assert self.goes_on(call, *aim) == IDLE, "a gun that has shot"
         return bullets
 
     def saved(self, call):

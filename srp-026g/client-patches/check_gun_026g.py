@@ -151,7 +151,8 @@ class Whole(Hands):
             (offset + KINDS, bytes((self.kinds, now, now))),
             (offset + 0x538, word(items[now] if self.has_ammunition else 0)),
             (offset + ROUNDS, bytes((capacity, rounds, 0, self.queues, 0, self.double, rng.choice((0, 1, 1, 1))))),
-            (offset + AT_HAND, word(6)), (offset + CHAMBER, bytes((0, chambered, rng.choice((0, 0, 1)), rng.choice((0, 1)), 0, 0))),
+            (offset + AT_HAND, word(6)),
+            (offset + CHAMBER, bytes((0, chambered, rng.choice((0, 0, 1)), rng.choice((0, 1)), 0, rng.choice((0, 0, 1))))),
             (self.inventory + SLOTS - calls.FRAME - calls.THINGS, struct.pack("<23I", *slots)))
         self.does(chamber)
 
@@ -209,7 +210,8 @@ class Whole(Hands):
         rng, program = self.rng, self.program
         what = rng.random()
         if what < 0.45:
-            keys = rng.choice((rng.sample(sorted(KEYS), rng.choice((0, 1, 1, 2, 3))), ("reload", rng.choice(("reload", "jump", "sprint")))))
+            keys = rng.choice((rng.sample(sorted(KEYS), rng.choice((0, 1, 1, 2, 3))), rng.sample(sorted(KEYS), rng.choice((0, 1, 1, 2, 3))),
+                               ("reload", rng.choice(("reload", "jump", "sprint"))), rng.choice((("strike",), ("fire",)))))
             program.write(self.player + ACTIONS, sum({KEYS[key] for key in keys}))
         elif what < 0.6:
             program.write(self.clips + POSTURE, rng.choice(self.postures))
@@ -223,7 +225,11 @@ class Whole(Hands):
             at_hand = rng.choice((6, 6, 6, 2, 2))
             program.write(self.weapon + AT_HAND, at_hand)
             if at_hand != 6 and rng.random() < 0.7:
-                program.write(self.player + ACTIONS, KEYS["fire"])           # not at hand it does not shoot, and loads only when empty
+                # not at hand it does not shoot, and loads only when empty
+                program.write(self.player + ACTIONS, KEYS["fire"])
+                if self.has_ammunition and rng.random() < 0.5:
+                    program.write(self.weapon + ROUNDS, self.capacity | self.capacity - 1 << 8 | self.queues << 24)
+                    self.hears(CLIP_OVER, 0, self.weapon)
         elif what < 0.86:
             program.write(self.controller + 0x204, rng.choice((0, 1)))
         elif what < 0.89:
@@ -231,6 +237,8 @@ class Whole(Hands):
         elif what < 0.91:
             program.write(self.inventory + GRENADE_SLOT, rng.choice((HOLDS_NOTHING, 8)) if self.grenades else HOLDS_NOTHING)
         elif what < 0.93:
+            # nobody takes a gun's ammunition while it is loaded with it
+            program.call(RESTS, self.weapon, self.event)
             program.write(self.items[rng.randrange(self.kinds)] + COUNT, rng.choice((0, 0, 1, 40)))
         elif what < 0.96:
             program.write(self.player + rng.choice((SPEED, STUNNED)), rng.choice((0, 0, 0x3F800000)))
@@ -273,8 +281,9 @@ def of_a_gun(rng):
             hands.changes()
         if rng.random() < 0.05:
             hands.runs_out()
-        for _ in range(rng.choice((0, 0, 1, 2))):
-            hands.hears(rng.choice((CLIP_OVER, CLIP_OVER, CLIP_OVER, STRIKE_OVER)))
+        # a clip is over once
+        for event in rng.choice(((), (), (CLIP_OVER,), (CLIP_OVER, STRIKE_OVER), (STRIKE_OVER, CLIP_OVER))):
+            hands.hears(event)
         hands.tick(rng.choice((50, 50, 50, 300, 1000)))
         program.call(UPDATE, ecx=weapon)
         what = rng.random()
