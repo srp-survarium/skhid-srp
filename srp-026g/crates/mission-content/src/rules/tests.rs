@@ -360,6 +360,14 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
             ],
         ),
         (
+            "enter=bridge_end again=5 from-now=#true",
+            "hint \"Ring the bell.\"",
+            vec![
+                "3: from-now= beside again=: a rule that fires again never counts what was before"
+                    .to_owned(),
+            ],
+        ),
+        (
             "enter=bridge_end",
             "wait 5\nwin",
             vec![format!("4: 'wait' {WAITS}")],
