@@ -3,7 +3,7 @@
 use mission::words::Alert;
 
 use super::super::view::Place;
-use super::{Awareness, Call, Event, Guard, Gun, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
+use super::{Awareness, Call, Event, Guard, Numbers, Sign, SignKind, Strength, Time, Trouble, Where};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Man {
@@ -61,21 +61,36 @@ impl Man {
     /// The man after `event` at `now`, and what he calls out. The time that has passed since his last step counts first.
     pub(crate) fn step(mut self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
         let mut calls = Vec::new();
-        let mut called;
-        while let Some(missed) = self.misses_a_mate(now) {
-            (self.awareness, called) = self.awareness.step(missed.time, Event::Sign(missed), numbers);
-            calls.extend(called);
+        while let Some(due) = self.waits_for.iter().map(|awaited| awaited.due).filter(|&due| due <= now).min() {
+            // What he calls out until then can end the wait.
+            self = self.turns(due, Event::Quiet, numbers, &mut calls);
+            if let Some(missed) = self.misses_a_mate(due) {
+                self = self.turns(due, Event::Sign(missed), numbers, &mut calls);
+            }
         }
+        self = self.turns(now, Event::Quiet, numbers, &mut calls);
         self.learns_from(now, event, numbers);
-        (self.awareness, called) = self.awareness.step(now, event, numbers);
-        calls.extend(called);
-        (self, calls)
+        (self.turns(now, event, numbers, &mut calls), calls)
     }
 
-    /// The first mate of whom he should have learned something by `now`: that is a sign by itself.
-    fn misses_a_mate(&mut self, now: Time) -> Option<Sign> {
-        let overdue = self.waits_for.iter().filter(|awaited| awaited.due <= now);
-        let &Awaited { mate, at, due, .. } = overdue.min_by_key(|awaited| awaited.due)?;
+    /// His awareness after `event`. Of whom he says that he is gone, he expects no answer.
+    fn turns(mut self, now: Time, event: Event, numbers: &Numbers, calls: &mut Vec<Call>) -> Self {
+        let called;
+        (self.awareness, called) = self.awareness.step(now, event, numbers);
+        for call in called {
+            if let Call::Trouble(Trouble { news, .. }) = call
+                && let Some(mate) = news.mate()
+            {
+                self.waits_no_longer_for(mate);
+            }
+            calls.push(call);
+        }
+        self
+    }
+
+    /// The mate of whom he should have learned something at `due`: that is a sign by itself.
+    fn misses_a_mate(&mut self, due: Time) -> Option<Sign> {
+        let &Awaited { mate, at, .. } = self.waits_for.iter().find(|awaited| awaited.due == due)?;
         self.waits_no_longer_for(mate);
         Some(Sign { kind: SignKind::MateMissed(mate), at, time: due })
     }
@@ -99,11 +114,10 @@ impl Man {
                 Strength::Grave(news) => news.mate(),
                 Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => None,
             },
-            // He is as silent at every think. Whoever searches or fights already does not mark it.
+            // He is as silent at every think: that gives him no more time.
             Event::Silent { mate, at } => {
                 let due = now.after(numbers.answer);
-                let misses_him_sooner = self.waits_for.iter().any(|awaited| awaited.mate == mate && awaited.due <= due);
-                if self.awareness.gun() == Gun::Down && !misses_him_sooner {
+                if self.waits_for.iter().all(|awaited| awaited.mate != mate || awaited.due > due) {
                     self.waits_for.push(Awaited { mate, at, due, why: Why::IsSilent });
                 }
                 None
