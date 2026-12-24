@@ -458,7 +458,6 @@ fn a_players_game_cannot_command() {
     bench.join(0);
     bench.join(1);
     assert!(bench.until(3_000, two_play));
-    // The people are told of a moment before they come.
     bench.run(1_000);
     let life = life(&bench, 0, 3).expect("a life");
     let place = Place::new(1).expect("a place");
