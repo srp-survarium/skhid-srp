@@ -323,7 +323,10 @@ impl fmt::Display for Shared {
                 f,
                 "no program {family}; to mend: the pack baked-ao (srp-026g/shaders/baked_ao_pack.py)"
             ),
-            Self::Record(family, 0, _) => write!(f, "no program {family}"),
+            Self::Record(family, 0, _) => write!(
+                f,
+                "no program {family}; to mend: the pack of release/content.tsv that makes it"
+            ),
             Self::Record(family, count, one) => write!(
                 f,
                 "{count} programs {family} do not write the triangle's record ({one}); to mend: the pack surface-id over them (srp-026g/shaders/surface_id_pack.py)"
