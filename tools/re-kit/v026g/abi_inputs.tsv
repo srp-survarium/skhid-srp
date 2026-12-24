@@ -8869,3 +8869,11 @@ va	name	location	role	basis
 0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	EDI	the ground's normal, 3 floats (0x30657A)	observed
 0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	ESI	the output, 16 floats in rows	observed
 0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	entry ESP+4	the facing: a transform whose third row (+20h) is the way it faces; the caller pops it	observed
+0x002cee50	survarium::weapon_user_animations_container_cook::delete_resource	entry ESP+4	the list	observed
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	ECX	the cook	observed
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	entry ESP+4	the query	observed
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	ECX	the cook	observed
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	entry ESP+4	the results, the config's	observed
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	entry ESP+4	the clips' results	observed
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	entry ESP+8	how many death clips the body has	observed
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	entry ESP+12	how many death_hud clips	observed

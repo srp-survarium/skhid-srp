@@ -3806,3 +3806,7 @@ va	name	source	ret_cleanup	result
 0x003055b0	survarium::booby_trap_core::inventory_item_clear	manual	0	void; nothing for state 0; else out of the tick list (0x2D2DB0), switch_to_state(0), which takes an armed trap's collision and users out, m_action_time -1
 0x003049c0	survarium::booby_trap_core::set_transform	manual	8	void; +1A0h the transform, then for an armed trap its sensor, usable and hittable moved there
 0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	manual	0	EAX the output: j the normal, i and k from it and the facing's k, the point as the place
+0x002cee50	survarium::weapon_user_animations_container_cook::delete_resource	manual	4	frees the list (its two arrays of deaths, 0x11450 each clip)
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	manual	4	class 7Ah: asks for the config resources/<the request's path> (class 1Fh)
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	manual	4	asks for every clip the config names, class 31h each (death_hud, death, then the hud and the body list of stand, aimed_stand, crouch, aimed_crouch, sprint, jump, stand_hit); an error ends the query
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	manual	12	makes the list (0A28h bytes and the deaths) if every clip came, an error ends the query

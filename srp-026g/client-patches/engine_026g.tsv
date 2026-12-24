@@ -643,3 +643,5 @@ engine_trap_set_clear	0x306820	ECX:set	void engine_trap_set_clear(struct booby_t
 engine_trap_clear	0x3055b0	ECX:trap	void engine_trap_clear(struct booby_trap_core *trap)	thiscall	
 engine_trap_set_transform	0x3049c0	ESP+4:trap ESP+8:transform	void engine_trap_set_transform(struct booby_trap_core *trap, const float *transform)	stdcall	
 engine_trap_lie	0x306030	ECX:point EDI:normal ESI:output ESP+4:facing	float *engine_trap_lie(const float *point, const float *normal, float *output, const float *facing)	thunk	
+engine_register_clip_list	0x3388a0	EDI:set ESP+4:registry	void engine_register_clip_list(struct locomotion_clips *set, struct animations_registry *registry)	thunk
+engine_release_clip_list	0x011540	ECX:pointer	void engine_release_clip_list(struct locomotion_clips **pointer)	thunk

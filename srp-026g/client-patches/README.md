@@ -11143,3 +11143,17 @@ stand in the match's options. No other match makes the set.
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
 (`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
 [the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).
+
+## The clips of a calm man (patch 607, unreleased)
+
+A body of a mission can walk calmly, and its clips for that are a list of their own,
+`gameplay/srp/calm_walk.user_animations`, which no weapon names. In a mission the
+world of the match asks for it in its own query, after its rules and players
+(`pvp_match_core_cook::translate_query` 0x2CC270), and registers its clips right
+after the rules' (`on_subresources_loaded` 0x2CBC60), so every game of the match
+gives a clip the same number. A game whose files have not got the list, or one of
+its clips, says so in its log and stops. No other match is touched.
+
+Checked: `tools/check calm-clips` (Unicorn: the cook's requests and what it does with
+the answer, in the original and the build). See
+[the note](../docs/notes/client_patch.md#3162-the-clips-of-a-calm-man-patch-607).

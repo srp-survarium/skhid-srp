@@ -147,6 +147,8 @@ pub mod mission_rule;
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody
 pub mod nobodys_trap;
+// patch 607: the clips of a calm man, loaded with a mission's world
+pub mod calm_clips;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;
 
