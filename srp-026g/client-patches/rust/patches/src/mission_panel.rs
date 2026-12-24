@@ -58,11 +58,14 @@ static SAYINGS: GameCell<Sayings> = GameCell::new(Sayings::NONE);
 pub fn on_message(ctx: &mut Context<'_>) -> Flow<MissionPanelOnMessageExit> {
     let Some(message) = Message::at_dispatch(ctx) else { return Flow::Continue };
     let Some(lines) = message.panel_lines() else { return Flow::Continue };
-    let movie = message.hud_movie();
+    let hud = message.hud_movie();
     for line in lines.each() {
-        if !movie.as_ref().is_some_and(|movie| movie.invoke_text(TELL, line)) {
-            log::refusal(ctx.thread(), &[Text("mission_panel: the hud has no root.mission_line; a line is lost")]);
-        }
+        let lost = match &hud {
+            None => "there is no hud yet",
+            Some(hud) if !hud.invoke_text(TELL, line) => "the hud has no root.mission_line",
+            Some(_) => continue,
+        };
+        log::refusal(ctx.thread(), &[Text("mission_panel: a line is lost: "), Text(lost)]);
     }
     message.discard();
     Flow::Exit(MissionPanelOnMessageExit::Refused)
