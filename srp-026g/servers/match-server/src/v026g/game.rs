@@ -427,6 +427,10 @@ const MOVE_STEPS: u32 = 4;
 /// its own ("CORRECTED", match.md section 5.1). Another 0.26g server ran
 /// with 300 ms against real clients.
 const ROSTER_LEAD_MS: u32 = 300;
+/// The first value that this server makes itself ([`Game::relay_own`]) is for a tick this far ahead: every game must have
+/// its relay before it plays that tick (a relay that comes 500 ms or more behind a game's clock is moved by it,
+/// `change_input` 0x1FAD1E), and a tick is not final for [`HORIZON_MS`].
+const OWN_VALUES_LEAD_MS: u32 = 300;
 /// How often clients' disagreeing hashes are logged at most.
 const DISAGREEMENT_LOG: Duration = Duration::from_secs(10);
 /// How often each live client is pinged (0xE6): its round trip and clock.
@@ -1280,7 +1284,7 @@ enum Relayed {
 enum Recipients {
     /// Every game but the player's own (its own input is its game's already).
     Others,
-    /// Every game: a value the server made for the player (the weapon desk's commit).
+    /// Every game: a value that the server made ([`Game::relay_own`]).
     Everyone,
 }
 
@@ -4351,10 +4355,10 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
-        // A weapon desk's value only this server makes (`desk`), in every match: a game never sends
-        // one; its owner drops it as a late one.
-        if range_desk::Value::parse(value).is_some() {
-            log::warn!("Match {:#x}: player {index} sent the desk's value {value:#x} itself: discarded", self.id);
+        // A value of the weapon desk (`desk`) or of a mission's command (`mission`) only this server makes, in every
+        // match: a game never sends one; its owner drops it as a late one.
+        if range_desk::Value::parse(value).is_some() || mission_rule::Value::parse(value).is_some() {
+            log::warn!("Match {:#x}: player {index} sent the server's own value {value:#x} itself: discarded", self.id);
             answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), clock, now);
             return;
         }
@@ -4459,8 +4463,7 @@ impl Game {
         self.relay_to(index, what, time, now, Recipients::Others);
     }
 
-    /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
-    /// commit, which this server makes: `desk`).
+    /// [`Self::relay_to_others`], or to every game, the player's own too ([`Self::relay_own`]).
     fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
         self.note_choice(index, what, time);
         // A solo human's inputs have no recipient. Keep the accepted
@@ -4517,6 +4520,25 @@ impl Game {
                 _ => {}
             }
         }
+    }
+
+    /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
+    /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
+    /// Gives the first time after the last of them.
+    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, now: Instant) -> u32 {
+        let mut time = grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from));
+        for value in values {
+            // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
+            // and would keep another than the others do.
+            while self.inputs.iter().any(|&(at, of, what)| at == time && of == index && matches!(what, Relayed::Profile { .. })) {
+                time += TICK_MS;
+            }
+            let what = Relayed::Profile { tick: tick_byte(time), value };
+            self.relay_to(index, &what, time, now, Recipients::Everyone);
+            self.inputs.push((time, index, what));
+            time += TICK_MS;
+        }
+        time
     }
 
     /// A client's whole world came (its 0xE0 chunks).

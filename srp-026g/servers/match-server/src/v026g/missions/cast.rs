@@ -1,17 +1,24 @@
 //! Where each of a mission's people is when it begins.
 
-use mission::cast::{Life, Man};
+use mission::cast::{Life, Man, Patrol};
 use mission::map::{Leg, Map, PostPlace, Site};
+use mission::words::Formation;
 use mission::{Mission, Name};
 
 use super::posts;
 
+/// In metres: how far apart the men of a patrol walk whose file does not say it. Two bodies do not stand in each other.
+const CLOSE: f64 = 1.5;
+
 /// Where a man is when the mission begins.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Begins<'a> {
     At(&'a Name),
-    /// At a route's first stop, as soon as the man of his group before him has gone on from it.
-    InLine(&'a Name),
+    /// At his patrol's first stop, as soon as the man before him has gone on from it by `gap` metres.
+    InLine {
+        stop: &'a Name,
+        gap: f64,
+    },
     /// Without a body: the story brings him, or he is inside.
     Out,
 }
@@ -53,10 +60,22 @@ fn by_life<'a>(map: &'a Map, life: Option<&'a Life>, prefers: &[Option<&Name>]) 
     match life {
         Some(Life::Site(site)) => at_posts(map, &map.sites[site], prefers),
         Some(Life::Patrol(patrol)) => match first_stop(map, &patrol.route) {
-            Some(stop) => vec![Begins::InLine(stop); prefers.len()],
+            Some(stop) => {
+                let gap = gap(patrol);
+                vec![Begins::InLine { stop, gap }; prefers.len()]
+            }
             None => vec![Begins::Out; prefers.len()],
         },
         None => vec![Begins::Out; prefers.len()],
+    }
+}
+
+/// How far the men of a patrol walk behind each other, in metres; for two side by side: how far apart.
+fn gap(patrol: &Patrol) -> f64 {
+    match (patrol.gap, patrol.formation) {
+        (Some(gap), Some(Formation::PairSide)) => gap.low,
+        (Some(gap), _) => (gap.low + gap.high) / 2.0,
+        (None, _) => CLOSE,
     }
 }
 
@@ -104,13 +123,13 @@ mod tests {
         mission
     }
 
-    /// Where each man of the group begins: a point, `a point in line` or `out`.
+    /// Where each man of the group begins: a point, a point and the gap, or `out`.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
         let men = mission.cast.men().into_iter().zip(begins(mission));
         men.filter(|(man, _)| man.group.as_str() == group)
             .map(|(_, begins)| match begins {
                 Begins::At(point) => point.to_string(),
-                Begins::InLine(point) => format!("{point} in line"),
+                Begins::InLine { stop, gap } => format!("{stop} {gap} behind"),
                 Begins::Out => "out".to_owned(),
             })
             .collect()
@@ -121,7 +140,7 @@ mod tests {
     fn a_man_begins_where_his_own_line_says_and_else_where_his_group_lives() {
         assert_eq!(
             begin(&kept_mission(), "villagers"),
-            ["out", "bridge in line", "bridge in line", "bridge"]
+            ["out", "bridge 4.5 behind", "bridge 4.5 behind", "bridge"]
         );
     }
 
