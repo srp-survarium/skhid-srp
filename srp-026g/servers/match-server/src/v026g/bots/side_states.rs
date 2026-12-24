@@ -181,9 +181,9 @@ impl SideStates {
     }
 
     /// Every crew's dial made anew: of bots of `tier`, by what the match's mode has it read (`ObjectiveMap::dial_reads`).
-    pub(super) fn set_dials(&mut self, tier: BotTier, reads: DialReads) {
+    pub(super) fn set_dials(&mut self, tier: BotTier, reads: Option<DialReads>) {
         for crew in &mut self.crews {
-            crew.dial = Skill::new(&crew.tuning.skill, tier, Some(reads));
+            crew.dial = Skill::new(&crew.tuning.skill, tier, reads);
         }
     }
 

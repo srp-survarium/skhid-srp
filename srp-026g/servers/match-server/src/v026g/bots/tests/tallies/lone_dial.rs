@@ -59,7 +59,7 @@ mod tests {
         tuning.skill.tiers.get_mut(&SkillBracket::High).unwrap().min = 0.6;
         let mut sides = SideStates::new(&[(Side::Lone(0), true), (Side::Lone(1), true)], CrewTunings::new(Arc::new(tuning.clone())));
         let reads = DialReads::Duels(Sides::Own);
-        sides.set_dials(BotTier::default(), reads);
+        sides.set_dials(BotTier::default(), Some(reads));
         let slot = sides.slot_of(Scope::whole(Side::Lone(0)));
         let mut tally = DialTally::default();
         // The bots win every duel up to the first look, then lose until two of three are the human's.
