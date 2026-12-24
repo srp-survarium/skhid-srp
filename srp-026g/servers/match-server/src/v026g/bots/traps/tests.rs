@@ -12,7 +12,7 @@ use super::look::OverHeard;
 use super::own_route::{CUT_SHORT_M, CUT_STEP_M, goal_in_disc, keeps_clear, route_points, step_out};
 use super::plan::{Pass, on_the_pass, passed_points, sensed_lately};
 use super::spot::{
-    SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
+    KeepOut, SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
 };
 use crate::v026g::bots::know::{HumanLanes, Track};
 use crate::v026g::bots::match_spawns::MatchSpawns;
@@ -1318,7 +1318,7 @@ fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
         state.knowledge.enemies.humans = lanes.clone();
         state.features.traps.lanes = lanes;
         let due = Due { now: 100_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
-        think(&mut bot, &due, state, 0, &mut Vec::new());
+        think(&mut bot, &due, &Default::default(), state, 0, &mut Vec::new());
         matches!(bot.features.traps.habit.state(), State::Looking { .. })
     };
     let (team, lone) = (Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll));
