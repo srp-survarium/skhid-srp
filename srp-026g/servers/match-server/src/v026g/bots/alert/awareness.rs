@@ -212,10 +212,11 @@ impl Step<'_> {
     }
 
     /// A weak sign.
-    fn stirs(&self, man: Awareness, sign: Sign) -> Awareness {
-        let soon_after = |first: Time| self.now < first.after(self.numbers.second_sign);
+    fn stirs(&mut self, man: Awareness, sign: Sign) -> Awareness {
         match man {
-            Awareness::AtPost { stirred, .. } if stirred.is_some_and(soon_after) => self.looks_into(man, sign),
+            Awareness::AtPost { stirred: Some(first), .. } if self.now < first.after(self.numbers.second_sign) => {
+                self.looks_into(man, sign)
+            }
             Awareness::AtPost { guard, .. } | Awareness::Suspicious { of: Cause::Mate(_), guard, .. } => {
                 Awareness::Suspicious { of: Cause::Sign(sign), since: self.now, guard }
             }
@@ -231,7 +232,7 @@ impl Step<'_> {
     }
 
     /// A strong sign. Whoever is after something already goes on, to the new place.
-    fn looks_into(&self, man: Awareness, sign: Sign) -> Awareness {
+    fn looks_into(&mut self, man: Awareness, sign: Sign) -> Awareness {
         let since = self.now;
         match man {
             Awareness::AtPost { guard, .. }
@@ -239,9 +240,11 @@ impl Step<'_> {
             | Awareness::Looking { phase: LookPhase::Facing, guard, .. } => {
                 Awareness::Looking { into: sign, phase: LookPhase::Facing, since, guard }
             }
-            Awareness::Looking { phase: LookPhase::Going | LookPhase::There, guard, .. } => {
+            // However often the place moves, his way there has one end.
+            Awareness::Looking { phase: LookPhase::Going, since, guard, .. } => {
                 Awareness::Looking { into: sign, phase: LookPhase::Going, since, guard }
             }
+            Awareness::Looking { phase: LookPhase::There, .. } => self.sent(man, sign),
             Awareness::Searching { tell, .. } => Awareness::Searching { round: sign.at, since, tell },
             Awareness::Fighting { .. } => man,
         }
@@ -345,6 +348,7 @@ impl Step<'_> {
         }
     }
 
+    /// He sets out, and says so.
     fn sent(&mut self, man: Awareness, sign: Sign) -> Awareness {
         match man {
             Awareness::AtPost { guard, .. } | Awareness::Suspicious { guard, .. } | Awareness::Looking { guard, .. } => {
