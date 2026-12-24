@@ -404,6 +404,32 @@ fn nobody_waits_for_a_mate_who_is_known_to_be_gone_or_calls_out() {
     }
 }
 
+/// It strikes him 5 s later, however little he thought of it until then, unless he learns before what became of his mate.
+#[test]
+fn a_man_misses_the_mate_beside_him_who_does_not_answer() {
+    let silent = Event::Silent { mate: MATE, at: place(9.0) };
+    let mut man = Soldier::calm();
+    man.gets(10.0, silent);
+    assert_eq!((man.level_at(14.9), man.level_at(15.0)), (Calm, Searching));
+    assert_eq!(man.gets(17.0, Event::Quiet), [trouble(News::Missed(MATE), place(9.0))]);
+    for learns in [Event::Dead(MATE), Event::Heard { by: OTHER_MATE, call: trouble(News::Missed(MATE), place(50.0)) }] {
+        let mut man = Soldier::calm();
+        man.gets(10.0, silent);
+        man.gets(12.0, learns);
+        man.gets(16.0, Event::Quiet);
+        assert_eq!(man.gets(20.0, Event::Quiet), [], "{learns:?}");
+    }
+}
+
+/// He went to look and was struck down beside the man who watched him go.
+#[test]
+fn a_mate_is_missed_once() {
+    let mut man = whose_mate_is_gone();
+    man.gets(9.0, Event::Silent { mate: MATE, at: place(2.0) });
+    let calls: Vec<Call> = (10..150).flat_map(|s| man.gets(s as f32, Event::Quiet)).collect();
+    assert_eq!(calls, [trouble(News::Missed(MATE), place(2.0))]);
+}
+
 #[test]
 fn a_man_who_is_called_away_from_his_look_says_so_and_nobody_misses_him() {
     let step = sign(SignKind::Heard(Noise::Step), 0.0);
@@ -474,10 +500,11 @@ fn made_up_events(seed: u64) -> impl Iterator<Item = (f32, Event)> {
         let sensed = sign(kinds[rng.below(kinds.len())], s);
         Some((
             s,
-            match rng.below(8) {
+            match rng.below(9) {
                 0 => Event::Enemy(place(s)),
                 1 => Event::Sent(sensed),
                 2 => Event::Arrived,
+                3 => Event::Silent { mate: OTHER_MATE, at: place(s) },
                 _ => Event::Sign(sensed),
             },
         ))

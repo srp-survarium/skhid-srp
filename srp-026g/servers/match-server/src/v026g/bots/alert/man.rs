@@ -9,22 +9,26 @@ use super::{Awareness, Call, Event, Guard, Numbers, Sign, SignKind, Strength, Ti
 pub(crate) struct Man {
     awareness: Awareness,
     /// He goes on waiting for them whatever else happens to him: who is gone is a fact of its own.
-    waits_for: Vec<GoneToLook>,
+    waits_for: Vec<Awaited>,
 }
 
-/// A mate who said that he goes to look, and of whom he has learned nothing since.
+/// A mate of whom he should hear, and of whom he has learned nothing since.
 #[derive(Clone, Debug, PartialEq)]
-struct GoneToLook {
+struct Awaited {
     mate: Place,
-    to: Where,
-    since: Time,
+    /// Where he looks for him once he misses him.
+    at: Where,
+    /// When he misses him.
+    by: Time,
+    why: Why,
 }
 
-impl GoneToLook {
-    /// When he should have been back.
-    fn overdue(&self, numbers: &Numbers) -> Time {
-        self.since.after(numbers.walk + numbers.report)
-    }
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Why {
+    /// He said that he goes to look.
+    WentToLook,
+    /// He is beside him and does not answer. That has not struck the man yet.
+    IsSilent,
 }
 
 impl Man {
@@ -47,39 +51,40 @@ impl Man {
 
     /// Whoever watches a mate go to look has stopped for it.
     fn stops_for(&self) -> Alert {
-        if self.waits_for.is_empty() { Alert::Calm } else { Alert::Suspicious }
+        if self.waits_for.iter().any(|mate| mate.why == Why::WentToLook) { Alert::Suspicious } else { Alert::Calm }
     }
 
     /// The man after `event` at `now`, and what he calls out. The time that has passed since his last step counts first.
     pub(crate) fn step(mut self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
         let mut calls = Vec::new();
         let mut called;
-        while let Some(missed) = self.misses_a_mate(now, numbers) {
+        while let Some(missed) = self.misses_a_mate(now) {
             (self.awareness, called) = self.awareness.step(missed.time, Event::Sign(missed), numbers);
             calls.extend(called);
         }
-        self.learns_from(now, event);
+        self.learns_from(now, event, numbers);
         (self.awareness, called) = self.awareness.step(now, event, numbers);
         calls.extend(called);
         (self, calls)
     }
 
-    /// The first mate who should have been back by `now`: that is a sign by itself.
-    fn misses_a_mate(&mut self, now: Time, numbers: &Numbers) -> Option<Sign> {
-        let overdue = self.waits_for.iter().map(|gone| gone.overdue(numbers)).enumerate();
-        let (first, time) = overdue.min_by_key(|&(_, time)| time).filter(|&(_, time)| time <= now)?;
-        let GoneToLook { mate, to, .. } = self.waits_for.remove(first);
-        Some(Sign { kind: SignKind::MateMissed(mate), at: to, time })
+    /// The first mate of whom he should have heard by `now`: that is a sign by itself.
+    fn misses_a_mate(&mut self, now: Time) -> Option<Sign> {
+        let overdue = self.waits_for.iter().filter(|awaited| awaited.by <= now);
+        let &Awaited { mate, at, by, .. } = overdue.min_by_key(|awaited| awaited.by)?;
+        self.waits_no_longer_for(mate);
+        Some(Sign { kind: SignKind::MateMissed(mate), at, time: by })
     }
 
     /// Whom he waits for after `event`. Whoever calls out is there, and nobody waits for a mate who is known to be gone.
-    fn learns_from(&mut self, now: Time, event: Event) {
+    fn learns_from(&mut self, now: Time, event: Event, numbers: &Numbers) {
         let gone = match event {
             Event::Heard { by, call } => {
                 self.waits_no_longer_for(by);
                 match call {
                     Call::Look(sign) => {
-                        self.waits_for.push(GoneToLook { mate: by, to: sign.at, since: now });
+                        let back = now.after(numbers.walk + numbers.report);
+                        self.waits_for.push(Awaited { mate: by, at: sign.at, by: back, why: Why::WentToLook });
                         None
                     }
                     Call::Nothing(_) | Call::BreaksOff => None,
@@ -90,6 +95,10 @@ impl Man {
                 Strength::Grave(news) => news.mate(),
                 Strength::Weak | Strength::Strong | Strength::Alarm | Strength::Far => None,
             },
+            Event::Silent { mate, at } => {
+                self.waits_for.push(Awaited { mate, at, by: now.after(numbers.answer), why: Why::IsSilent });
+                None
+            }
             Event::Dead(mate) => Some(mate),
             Event::Quiet | Event::Enemy(_) | Event::Bell(_) | Event::Group(_) | Event::Sent(_) | Event::Arrived | Event::Order(_) => None,
         };
@@ -99,6 +108,6 @@ impl Man {
     }
 
     fn waits_no_longer_for(&mut self, mate: Place) {
-        self.waits_for.retain(|gone| gone.mate != mate);
+        self.waits_for.retain(|awaited| awaited.mate != mate);
     }
 }

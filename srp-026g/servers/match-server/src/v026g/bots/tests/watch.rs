@@ -256,6 +256,26 @@ fn a_man_who_dies_unnoticed_is_missed_by_nobody_until_he_is_found() {
     assert_eq!((game.level(GUARD), game.level(FAR), game.known(MATE)), (Alert::Searching, Alert::Wary, Some(Known::Dead)));
 }
 
+/// The same with the mission's word that the two are together: 5 s later the guard misses him, and says so once his two seconds are over.
+#[test]
+fn a_man_who_dies_unnoticed_is_missed_by_the_mate_he_was_with() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.put_beside(GUARD, vec![MATE]);
+    game.until(2_000);
+    game.kills(MATE, STANDS[MATE], Shot::Quiet);
+    let died = game.clock;
+    game.until(died + 4_900);
+    assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Calm, Some(Known::Present)));
+    game.until(died + 6_500);
+    assert_eq!((game.level(GUARD), game.known(MATE)), (Alert::Searching, Some(Known::Present)), "he has not told yet");
+    while game.known(MATE) == Some(Known::Present) {
+        game.step(GUARD);
+        assert!(game.clock < died + 10_000, "he does not say it");
+    }
+    game.until(game.clock + 500);
+    assert_eq!(game.level(FAR), Alert::Wary);
+}
+
 /// His mate hears his cry and goes to look for whoever did it, once he has told. A loud shot tells everybody at once.
 #[test]
 fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {

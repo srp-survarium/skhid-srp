@@ -392,6 +392,13 @@ impl Bots {
         }
     }
 
+    /// The mates that the bot at `place` walks or sits with on its duty from now on: it misses one who is silent.
+    pub(crate) fn put_beside(&mut self, place: Place, mates: Vec<Place>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.playing.beside = mates;
+        }
+    }
+
     /// A place added to the match, whose roster has the team byte `team` (a late joiner: never a bot).
     pub(crate) fn push_place(&mut self, team: u8) -> Result<(), BadSide> {
         let side = Side::of(self.sides.shape(), self.bots.len(), team)?;

@@ -9,7 +9,7 @@ use mission::map::{Leg, Map, Post, PostPlace, Stop};
 use mission::words::Relation;
 use mission::{Mission, Name, Span};
 
-use super::cast::{Walker, on_patrol, posts_held};
+use super::cast::{Walker, on_patrol, pairs, posts_held};
 use super::entries::APART;
 use crate::v026g::bots;
 use crate::v026g::bots::side::{Part, Relations, Scope, Side};
@@ -56,6 +56,16 @@ pub(crate) fn duty(mission: &Mission, places: &[usize], man: usize, came_in_at: 
     };
     let looks = held.into_iter().flat_map(looks).map(|point| at(map, point));
     bots::Duty::Post(bots::Post { at: at(map, stands), looks: looks.collect() })
+}
+
+/// The mates with whom this man walks or sits meanwhile. `places`: as for [`duty`].
+pub(crate) fn beside(mission: &Mission, places: &[usize], man: usize) -> Vec<usize> {
+    let mate = |[one, other]: [usize; 2]| match man {
+        man if man == one => Some(places[other]),
+        man if man == other => Some(places[one]),
+        _ => None,
+    };
+    pairs(mission).into_iter().filter_map(mate).collect()
 }
 
 fn at(map: &Map, point: &Name) -> Vec3 {
@@ -163,6 +173,8 @@ mod tests {
         let [before, after] = [first + 1, first + 2].map(round);
         let gap = Span { low: 3.0, high: 6.0 };
         assert_eq!((before.behind, after.behind), (None, Some(bots::Behind { first: places[first + 1], gap })));
+        let mates = [0, 1, 2].map(|man| beside(&mission, &places, first + man));
+        assert_eq!(mates, [vec![], vec![places[first + 2]], vec![places[first + 1]]]);
         assert_eq!((&before.way, before.order), (&after.way, Round::ThereAndBack));
         let stop = |point: &str, looks: &[&str]| {
             let at = |point: &str| at(&mission.map, &name(point));

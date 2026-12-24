@@ -1,7 +1,8 @@
 //! What a man of a mission's group makes of a mate who dies: he hears his cry, sees him fall, or finds him where he lies. A man whom
-//! nobody saw or heard die is at his post for his group until then ([`Group::known`]).
+//! nobody saw or heard die is at his post for his group until then ([`Group::known`]), or until he who walks or sits with him misses him.
 
 use mapdata::Vec3;
+use mission::cast::Patrol;
 
 use super::super::super::alert::{Event, Eyes, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::super::super::sense::Senses;
@@ -28,8 +29,9 @@ impl Watch {
     }
 }
 
-/// What a man of the group who sees by `eyes` learns of his mates' deaths in this think. `has_heard`: of how many of them he had news.
-pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, has_heard: &mut usize) -> Vec<Event> {
+/// What a man of the group who sees by `eyes` learns of his mates' deaths in this think. `beside`: the mates he walks or sits with.
+/// `has_heard`: of how many of the dead he had news.
+pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, beside: &[Place], has_heard: &mut usize) -> Vec<Event> {
     let news_from = std::mem::replace(has_heard, watch.fallen.len());
     let sees = Sees { due, senses: Senses::by(eyes, due.tuning) };
     let of_one = |(nth, fallen): (usize, &Fallen)| {
@@ -40,16 +42,18 @@ pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, has_heard: &
         if watch.group.known(fallen.man) == Some(Known::Dead) {
             return is_news.then_some(Event::Dead(fallen.man));
         }
-        let kind = if is_news && due.me.feet.distance_xz(fallen.at) <= due.tuning.alert.hears.cry_m.get() {
+        let (away, at) = (due.me.feet.distance_xz(fallen.at), Where::At(fallen.at));
+        let kind = if is_news && away <= due.tuning.alert.hears.cry_m.get() {
             SignKind::Heard(Noise::Cry(fallen.man))
         } else if is_news && sees.him_fall(fallen) {
             SignKind::MateFell(fallen.man)
         } else if sees.him_lie(fallen) {
             SignKind::Body(fallen.man)
         } else {
-            return None;
+            let is_beside = beside.contains(&fallen.man) && f64::from(away) <= Patrol::PAIR_APART.0;
+            return (is_news && is_beside).then_some(Event::Silent { mate: fallen.man, at });
         };
-        Some(Event::Sign(Sign { kind, at: Where::At(fallen.at), time: Time::of_clock(due.now) }))
+        Some(Event::Sign(Sign { kind, at, time: Time::of_clock(due.now) }))
     };
     watch.fallen.iter().enumerate().filter_map(of_one).collect()
 }
@@ -89,6 +93,9 @@ impl Sees<'_> {
 
 #[cfg(test)]
 mod tests {
+    use mission::words::Alert;
+
+    use super::super::super::super::alert::Kind;
     use super::super::super::super::leaves::Leaves;
     use super::super::super::super::objective::{Mode, TeamMode};
     use super::super::super::super::plays::tests::Scenario;
@@ -112,7 +119,29 @@ mod tests {
             let due = Due { now: 60_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &Tuning::default() };
             let found = Sign { kind: SignKind::Body(MATE), at: Where::At(lies), time: Time::of_clock(due.now) };
             let want = if is_found { vec![Event::Sign(found)] } else { vec![] };
-            assert_eq!(events(&due, None, &watch, &mut 1), want, "{away_m} m away, {hidden} of him hidden");
+            assert_eq!(events(&due, None, &watch, &[MATE], &mut 1), want, "{away_m} m away, {hidden} of him hidden");
+        }
+    }
+
+    /// He falls behind the man's back, to a gun that nobody hears.
+    #[test]
+    fn whoever_walks_or_sits_with_a_man_is_struck_by_his_silence() {
+        let stands = Vec3::new(20.0, 0.0, 15.0);
+        for (away_m, beside, is_struck) in [(9.9, vec![MATE], true), (10.1, vec![MATE], false), (9.9, vec![], false)] {
+            let falls = stands - Vec3::new(0.0, 0.0, away_m);
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            s.bot(0, 0, stands).yaw = 0.0;
+            s.bot(MATE, 0, falls);
+            let mut watch = Watch::for_test([0, MATE]);
+            watch.falls(MATE, falls, 0, Shot::Quiet);
+            let tuning = Tuning::default();
+            let due = Due { now: 1_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &tuning };
+            let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, watch.numbers.notice, &tuning.alert.eyes);
+            let mut has_heard = 0;
+            let mut learns = || events(&due, eyes.as_ref(), &watch, &beside, &mut has_heard);
+            let silent = Event::Silent { mate: MATE, at: Where::At(falls) };
+            assert_eq!(learns(), if is_struck { vec![silent] } else { vec![] }, "{away_m} m away, beside {beside:?}");
+            assert_eq!(learns(), [], "once");
         }
     }
 }

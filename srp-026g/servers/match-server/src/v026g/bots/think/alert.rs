@@ -174,7 +174,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let calls = bot.features.alert.listens(watch, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
     let mut events: Vec<Event> = calls.map(|said| Event::Heard { by: said.by, call: said.call }).collect();
     events.push(Event::Group(watch.group.guard()));
-    events.extend(fallen::events(due, eyes.as_ref(), watch, &mut bot.features.alert.knew_of));
+    events.extend(fallen::events(due, eyes.as_ref(), watch, &bot.playing.beside, &mut bot.features.alert.knew_of));
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
         events.push(Event::Enemy(hit_from(bot, me)));

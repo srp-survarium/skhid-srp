@@ -185,6 +185,21 @@ pub fn on_patrol(mission: &Mission) -> Vec<Option<Walker<'_>>> {
     })
 }
 
+/// The numbers of the men of the mission who walk behind each other or sit together while nothing is wrong, two by two.
+pub fn pairs(mission: &Mission) -> Vec<[usize; 2]> {
+    let walkers = on_patrol(mission).into_iter().enumerate();
+    let walk = walkers.filter_map(|(man, walker)| Some([walker?.behind?, man]));
+    let gather = |one: &Post, other: &Post| {
+        let mut gatherings = mission.map.sites.values().flat_map(|site| site.gatherings.values());
+        gatherings.any(|gathering| [one, other].iter().all(|post| gathering.posts.contains(&post.name)))
+    };
+    let held = posts_held(mission);
+    let holders: Vec<(usize, &Post)> = held.into_iter().enumerate().filter_map(|(man, post)| Some((man, post?))).collect();
+    let of_two = holders.iter().flat_map(|one| holders.iter().map(move |other| (one, other)));
+    let sit = of_two.filter(|((man, post), (mate, his))| man < mate && gather(post, his));
+    walk.chain(sit.map(|((man, _), (mate, _))| [*man, *mate])).collect()
+}
+
 /// How far the men of a patrol walk behind each other, in metres; for two side by side: how far apart. One whose file
 /// does not say it walks as close as two bodies can stand.
 fn gap(patrol: &Patrol) -> f64 {
@@ -333,6 +348,16 @@ pub(super) mod tests {
         lodge.when_wary = None;
         lodge.posts.retain(|post| post.name != name("door"));
         assert_eq!(begin(&mission), ["bridge", "log"], "the round's first stop");
+    }
+
+    /// The lodge's men at the door and at the fire talk with each other. The third has his bed, and the villagers walk.
+    #[test]
+    fn the_men_of_a_patrol_and_of_a_gathering_are_together() {
+        let mission = with_a_herd(3);
+        let men = mission.cast.men();
+        let first_of = |group: &str| men.iter().position(|man| man.group.as_str() == group).expect("such a group");
+        let [villager, herdsman] = [first_of("villagers") + 1, first_of("herd")];
+        assert_eq!(pairs(&mission), [[villager, villager + 1], [herdsman, herdsman + 1]]);
     }
 
     #[test]
