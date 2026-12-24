@@ -5,14 +5,14 @@ use engine_math::{GameTime, floor};
 
 use crate::order::Random;
 
-/// What players near an anomaly do that it feels. Its config has a number for a shot and for a kill too, of which nobody
-/// tells one.
+/// What players near an anomaly do that it feels. Its config has a number for a kill too, of which nobody tells one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
     Run,
     Walk,
     Sprint,
     Jump,
+    Shot,
     Hit,
 }
 
