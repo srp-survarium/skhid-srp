@@ -416,11 +416,7 @@ impl Formed {
 
     /// What its worlds are read and checked with.
     pub fn world_beyond(&self) -> WorldBeyond<'_> {
-        match &self.beyond {
-            Beyond::Mission { tables, .. } => WorldBeyond::Mission(tables),
-            Beyond::Plain | Beyond::Range(_) if self.played.map().is_range() => WorldBeyond::Range,
-            Beyond::Plain | Beyond::Range(_) => WorldBeyond::Plain,
-        }
+        self.beyond.world(self.played.map())
     }
 }
 

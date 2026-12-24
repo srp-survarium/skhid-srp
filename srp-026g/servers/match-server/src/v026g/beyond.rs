@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use ::mission::Drawn;
 use mission_rule::Tables;
+use srp_validate::world::WorldBeyond;
 use survarium::v026g::maps::MapMode;
 use survarium::v026g::match_msgs::static_info::OptionsBeyond;
 use survarium::v026g::shooting_range::Stations;
@@ -35,6 +36,18 @@ impl Beyond {
         match self {
             Self::Mission { tables, .. } => OptionsBeyond::Mission(Arc::clone(tables)),
             Self::Plain | Self::Range(_) => map.beyond_mode(),
+        }
+    }
+
+    /// What its worlds are read and checked with: what [`Self::options`] says, by the same word of the map.
+    pub(crate) fn world(&self, map: &MapMode) -> WorldBeyond<'_> {
+        match self {
+            Self::Mission { tables, .. } => WorldBeyond::Mission(tables),
+            Self::Plain | Self::Range(_) => match map.beyond_mode() {
+                OptionsBeyond::Range => WorldBeyond::Range,
+                // The map alone never says a mission.
+                OptionsBeyond::Plain | OptionsBeyond::Mission(_) => WorldBeyond::Plain,
+            },
         }
     }
 }
