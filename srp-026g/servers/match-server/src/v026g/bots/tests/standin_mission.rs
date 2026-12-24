@@ -64,6 +64,8 @@ pub(crate) struct MissionRule {
     lanes: Vec<VecDeque<(u32, Value)>>,
     /// The entries no tick has played yet, in the order of their ticks.
     entries: VecDeque<(u32, Place)>,
+    /// The places that are players'.
+    players: Vec<Place>,
     /// By place.
     presence: Vec<Presence>,
     /// The values that the server never sends, each with its tick and its lane: a fault of whoever sent it.
@@ -82,6 +84,7 @@ impl MissionRule {
             state: State::EMPTY,
             lanes: vec![VecDeque::new(); usize::from(PLACES)],
             entries: VecDeque::new(),
+            players: players.to_vec(),
             presence: (0..places).map(|place| if players.contains(&place) { Presence::In } else { Presence::Out }).collect(),
             faults: Vec::new(),
         }
@@ -139,14 +142,20 @@ impl MissionRule {
         }
     }
 
-    /// Who enters at `tick`, and as what: none for a player, whose spawn is the game's own.
+    /// Who enters at `tick`, and as what: none for a player, whose spawn is the game's own. A body has its life by then: the
+    /// game would take one without it for a player, and it would stand where its team does.
     fn entering(&mut self, tick: u32) -> Vec<(Place, Option<Life>)> {
         let mut entered = Vec::new();
         while let Some((_, place)) = self.entries.pop_front_if(|&mut (at, _)| at <= tick) {
             assert_ne!(self.presence[place], Presence::In, "place {place} enters at {tick} ms and lives in the match");
             self.presence[place] = Presence::In;
             self.state.entered(rule_place(place));
-            entered.push((place, self.state.life(rule_place(place))));
+            let life = self.state.life(rule_place(place));
+            assert!(
+                life.is_some() || self.players.contains(&place),
+                "the body at place {place} enters at {tick} ms, before its spawn command is whole"
+            );
+            entered.push((place, life));
         }
         entered
     }
@@ -294,6 +303,17 @@ mod tests {
         assert_eq!(rule(&mut game).faults(), []);
     }
 
+    /// The server's own mistake is told where it is made, and not played as a player's entry.
+    #[test]
+    #[should_panic(expected = "the body at place 2 enters at 350 ms, before its spawn command is whole")]
+    fn a_body_does_not_enter_before_its_command_is_whole() {
+        let mut game = mission(3);
+        let done = rule(&mut game).send(0, 300, spawn(2, 1, HEAVY));
+        assert!(done > 350);
+        rule(&mut game).enter(2, 350);
+        step_to(&mut game, 350);
+    }
+
     /// The game's own rule brings a player back; a body stays where it fell until the server lets it enter, as whom it is by then.
     #[test]
     fn a_dead_body_stays_dead_until_it_enters_again_and_a_player_comes_back() {
@@ -331,6 +351,9 @@ mod tests {
         let back: Vec<Place> = facts.respawns.expect("the stand-in knows them").into_iter().map(|(place, _)| place).collect();
         assert_eq!(back, [0]);
     }
+
+    /// The kept runs are of the game's ticks.
+    const _: () = assert!(runs::TICK_MS == TICK_MS);
 
     /// Plays a kept run in a mission of three bodies, and asserts that every tick of it leaves the world it says.
     fn play(run: &[Tick]) -> Game {

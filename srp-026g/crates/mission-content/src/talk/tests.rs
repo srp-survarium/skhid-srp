@@ -1,5 +1,5 @@
-use mission::condition::{Comparison, Condition, Quantity};
-use mission::story::Step;
+use mission::condition::{Comparison, Condition, Quantity, Reading};
+use mission::story::{Deed, Step};
 use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Talk, Topic};
 use mission::words::{OnDead, OnFight};
 use mission::{Metres, Name, Seconds, Speaker};
@@ -57,15 +57,17 @@ fn text(text: &str) -> String {
 }
 
 fn hint(line: &str) -> Vec<Step> {
-    vec![Step::Hint(text(line))]
+    vec![Step::Deed(Deed::Hint(text(line)))]
 }
 
 #[test]
 fn a_talk_is_questions_and_what_ends_it() {
     let baker = || Speaker::Character(name("baker"));
-    let say = |line| Step::Say {
-        speaker: baker(),
-        line: text(line),
+    let say = |line| {
+        Step::Deed(Deed::Say {
+            speaker: baker(),
+            line: text(line),
+        })
     };
     let answer = |label, steps| Answer {
         label: text(label),
@@ -81,7 +83,7 @@ fn a_talk_is_questions_and_what_ends_it() {
         name: name("what"),
         ask: answer("What is in it?", vec![]),
         only_if: Some(Condition::Numbers {
-            left: Quantity::Asked(name("who")),
+            left: Quantity::Reading(Reading::Asked(name("who"))),
             is: Comparison::Equal,
             right: Quantity::Number(1.0),
         }),

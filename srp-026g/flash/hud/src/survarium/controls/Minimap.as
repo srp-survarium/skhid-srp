@@ -8,6 +8,8 @@ package survarium.controls
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
+   import survarium.mission.MissionMapPin;
+   import survarium.mission.MissionPin;
    import survarium.modes.ArtefactHuntState;
    import survarium.modes.FrozenPlaces;
    import survarium.modes.RevealedPlaces;
@@ -64,7 +66,8 @@ package survarium.controls
          "battery_spawn":SpawnIcon,
          "resupply":ResupplyIcon,
          "research_point":ResearchMinimapPoint,
-         "artefact_hunt_artefact":ArtefactMinimapPoint
+         "artefact_hunt_artefact":ArtefactMinimapPoint,
+         "mission_pin":MissionMapPin
       };
       
       private static const MAP_CLASSES:Object = {
@@ -156,6 +159,13 @@ package survarium.controls
 
       // Catch the Artifact's lying artefacts: CATCH_BATTERY_ID + the artefact's number.
       public static const CATCH_BATTERY_ID:int = 0x7120;
+
+      public static const MISSION_PIN_ID:int = 0x7200;
+
+      // The pin of a mission's goal (MissionPanel), and where it was last drawn (null: nowhere).
+      private var _missionPin:MissionPin = MissionPin.NONE;
+
+      private var _pinnedAt:Point = null;
 
       // Catch the Artifact (HUD.set_game_type with mode 19).
       private var _catchBattery:Boolean = false;
@@ -523,6 +533,30 @@ package survarium.controls
          }
       }
 
+      public function set missionPin(value:MissionPin) : void
+      {
+         _missionPin = value;
+         this.followMissionPin();
+      }
+
+      // At a new pin and at each update of the players, as it may stand on one: drawn when it moved.
+      private function followMissionPin() : void
+      {
+         var at:Point = this._missionPin.onMap(this._data);
+         if(at == null ? this._pinnedAt == null : this._pinnedAt != null && at.equals(this._pinnedAt))
+         {
+            return;
+         }
+         _pinnedAt = at;
+         _modeObjects = at == null ? [] : [{
+            "id":MISSION_PIN_ID,
+            "type":"mission_pin",
+            "pos_x":at.x,
+            "pos_y":at.y
+         }];
+         this.setObjectData(this._exeObjects);
+      }
+
       public function get catchBattery() : Boolean
       {
          return this._catchBattery;
@@ -659,6 +693,7 @@ package survarium.controls
          this._objects = new Dictionary(true);
          this._objects_static = new Dictionary(true);
          this._modeObjects = [];
+         this._pinnedAt = null;
          this._exeObjects = [];
          this._carrier = -1;
          this._catchCarriers = [];
@@ -718,6 +753,7 @@ package survarium.controls
          {
             this.showNames();
          }
+         this.followMissionPin();
          this.update_objects();
          if(this._catchBattery)
          {
