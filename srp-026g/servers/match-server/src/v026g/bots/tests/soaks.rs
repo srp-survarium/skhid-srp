@@ -460,7 +460,7 @@ pub(crate) fn lone_players_race_to_the_kills_that_win() {
         for state in bots.sides.iter_mut() {
             let Side::Lone(place) = state.side() else { panic!("{} in a match of lone players", state.side()) };
             assert!(state.cheats.is_none(), "{}", state.side());
-            assert_eq!(state.knowledge.heard_by(place, game.tick), [], "{}: another player's callout", state.side());
+            assert_eq!(state.knowledge.heard_by(place, Vec3::ZERO, game.tick), [], "{}: another player's callout", state.side());
             assert_eq!(state.knowledge.stolen.thefts_match, 0, "{}", state.side());
             // What only the stages that need mates or a base write (`Runs::With`) is as it began.
             let (orders, fights) = (&state.knowledge.orders, &state.knowledge.fights);

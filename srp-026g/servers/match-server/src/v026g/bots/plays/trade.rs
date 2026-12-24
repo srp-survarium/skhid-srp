@@ -17,6 +17,7 @@ use super::{
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::group::{Count, NotCover, count, cover_ok};
+use crate::v026g::bots::know::Word;
 use crate::v026g::bots::nav_log;
 use crate::v026g::bots::tactics::SpotQuery;
 use crate::v026g::bots::tuning::GroupUp;
@@ -94,25 +95,14 @@ fn reach(tuning: &Tuning, current: Option<PlayKind>) -> f32 {
     tuning.number(if busy { n::OBJECTIVE_M } else { n::MAX_M })
 }
 
-/// Where and when the partner died lately, as far as the team knows.
-fn partner_death(cx: &Ctx) -> Option<(Vec3, u32)> {
-    let partner = cx.bot.partner?;
-    let fresh = (cx.num(n::FRESH_S) * 1000.0) as u32;
-    let feed = cx
-        .view
-        .deaths
-        .iter()
-        .filter(|d| d.place == partner)
-        .map(|d| (d.at, d.time));
-    let danger = cx
-        .team
-        .combat.danger
-        .iter()
-        .filter(|d| d.victim == partner)
-        .map(|d| (d.at, d.time));
-    feed.chain(danger)
-        .filter(|(_, time)| *time <= cx.now && cx.now - *time <= fresh)
-        .max_by_key(|(_, time)| *time)
+/// Where and when the partner died in the last `within_s`, as far as the bot knows: the kill feed, if his team is told by it, and
+/// the team's danger spots.
+fn partner_deaths(cx: &Ctx, within_s: f32) -> impl Iterator<Item = (Vec3, u32)> {
+    let (partner, within_ms) = (cx.bot.partner, (within_s * 1000.0) as u32);
+    let told = move |at: Vec3| cx.team.reach(Word::Death, at).reaches(cx.me.feet);
+    let feed = cx.view.deaths.iter().filter(move |d| Some(d.place) == partner && told(d.at)).map(|d| (d.at, d.time));
+    let danger = cx.team.combat.danger.iter().filter(move |d| Some(d.victim) == partner).map(|d| (d.at, d.time));
+    feed.chain(danger).filter(move |&(_, time)| time <= cx.now && cx.now - time <= within_ms)
 }
 
 /// The partner was hit from a direction alone around his death at `at`,
@@ -125,9 +115,8 @@ fn shot_from_afar(cx: &Ctx, at: Vec3, time: u32) -> bool {
     let window = (cx.num(n::SHOT_FROM_S) * 1000.0) as u32;
     let called = cx
         .team
-        .calls.shots_from
-        .iter()
-        .any(|shot| shot.by == partner && shot.time <= cx.now && shot.time + window >= time);
+        .shots_told(cx.me.place, cx.me.feet, cx.now)
+        .any(|shot| shot.by == partner && shot.time + window >= time);
     let killer_m = cx.num(n::KILLER_M);
     called
         && !cx
@@ -194,14 +183,7 @@ fn fight_to_answer(cx: &Ctx) -> Option<Place> {
 
 /// Whether `at` matches a recent death of `cx.bot.partner` (within `fresh_s + trade_max_s`).
 fn has_partner_death_near(cx: &Ctx, at: Vec3) -> bool {
-    let Some(partner) = cx.bot.partner else {
-        return false;
-    };
-    let window = ((cx.num(n::FRESH_S) + cx.num(n::TRADE_MAX_S)) * 1000.0) as u32;
-    let feed = cx.view.deaths.iter().filter(|d| d.place == partner).map(|d| (d.at, d.time));
-    let danger = cx.team.combat.danger.iter().filter(|d| d.victim == partner).map(|d| (d.at, d.time));
-    feed.chain(danger)
-        .any(|(pos, time)| time <= cx.now && cx.now - time <= window && pos.distance_xz(at) <= 1.0)
+    partner_deaths(cx, cx.num(n::FRESH_S) + cx.num(n::TRADE_MAX_S)).any(|(pos, _)| pos.distance_xz(at) <= 1.0)
 }
 
 /// Reachable firing spot covering `target_at` for a `TdmStrike::Commit` lead striker,
@@ -312,7 +294,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         && cx.team.orders.push.role(cx.me.place).is_some();
     let reach = reach(cx.tuning, cx.bot.current.map(|(kind, _, _)| kind));
     if !in_committed_push
-        && let Some((at, time)) = partner_death(cx)
+        && let Some((at, time)) = partner_deaths(cx, cx.num(n::FRESH_S)).max_by_key(|&(_, time)| time)
         && at.distance_xz(cx.me.feet) <= reach
         && !shot_from_afar(cx, at, time)
     {
@@ -824,8 +806,9 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::body::Carried;
-    use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source};
+    use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source, TeamKnowledge};
     use crate::v026g::bots::objective::{Mode, TeamMode};
+    use crate::v026g::bots::side::{Party, Scope};
     use crate::v026g::bots::view::Death;
 
     const SPOT: Vec3 = Vec3::new(38.0, 0.0, 33.0);
@@ -880,6 +863,17 @@ mod tests {
         assert_eq!(trades(&s).len(), 1);
     }
 
+    /// Men who tell each other by voice alone read no kill feed: the partner's death is traded once they know of it by themselves.
+    #[test]
+    fn a_partners_death_nobody_told_of_is_not_traded() {
+        let mut s = widowed(1_000);
+        s.team = TeamKnowledge::of(Scope::of_group(Party::numbered(1), 1), &Tuning::default());
+        assert!(trades(&s).is_empty());
+        let time = s.view.clock - 500;
+        s.team.combat.danger.push(DangerSpot { at: SPOT, time, victim: 2 });
+        assert_eq!(trades(&s).len(), 1);
+    }
+
     /// The partner called out a hit from a direction alone (a shooter
     /// nobody sensed, match report section 10): his death is not traded
     /// into that lane, unless an enemy is known near the spot.
@@ -887,7 +881,7 @@ mod tests {
     fn a_partner_shot_from_afar_is_not_traded_into_his_lane() {
         let called = |s: &mut Scenario, by: Place, ago: u32| {
             let time = s.view.clock - ago;
-            s.team.calls.shots_from.push(ShotFrom {
+            s.team.call_shot_from(ShotFrom {
                 by,
                 at: SPOT,
                 bearing: 1.5,

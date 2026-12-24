@@ -5606,7 +5606,7 @@ fn a_teammates_shot_from_callout_is_glanced_along_once() {
             from
         };
         let mut team = TeamKnowledge::default();
-        team.calls.shots_from.push(crate::v026g::bots::know::ShotFrom {
+        team.call_shot_from(crate::v026g::bots::know::ShotFrom {
             by,
             at,
             bearing: toward,

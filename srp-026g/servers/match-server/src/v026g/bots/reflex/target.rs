@@ -587,11 +587,9 @@ impl Reflex {
         let shot_from = sit
             .team
             .into_iter()
-            .flat_map(|team| team.calls.shots_from.iter())
+            .flat_map(|team| team.shots_told(me.place, me.feet, now))
             .filter(|s| {
-                s.by != me.place
-                    && s.time <= now
-                    && s.time > weighed
+                s.time > weighed
                     && s.time + c.glance_told_fresh_ms >= now
                     && d(s.at) <= c.hit_told_m
             })

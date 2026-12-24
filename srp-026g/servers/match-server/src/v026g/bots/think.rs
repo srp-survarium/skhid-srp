@@ -535,7 +535,7 @@ fn share(
         }
         state
             .knowledge
-            .call_out(bot.place, percept, tuning.sense.callout_ms);
+            .call_out(bot.place, me.feet, percept, tuning.sense.callout_ms);
         // An enemy seen carrying one of the mode's batteries (it is in his hands).
         if percept.source == Source::Seen
             && view.objective().has_items()
@@ -609,7 +609,7 @@ fn share(
     {
         state.knowledge.fell_near(bot.place, at, now);
     }
-    percepts.extend(state.knowledge.heard_by(bot.place, now));
+    percepts.extend(state.knowledge.heard_by(bot.place, me.feet, now));
     percepts
 }
 
@@ -893,7 +893,7 @@ fn react(
     }
     // Hit from a direction alone (the HUD's marker): its callout.
     if let Some((at, bearing)) = bot.reflex.take_hit_note() {
-        state.knowledge.calls.shots_from.push(know::ShotFrom {
+        state.knowledge.call_shot_from(know::ShotFrom {
             by: bot.place,
             at,
             bearing,
