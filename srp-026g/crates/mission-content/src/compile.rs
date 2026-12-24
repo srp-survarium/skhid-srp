@@ -6,7 +6,7 @@ mod tests;
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
-use crate::{GameData, cast, map, rules, shared, story, talk, trial};
+use crate::{Fault, GameData, Unfit, cast, map, rules, shared, story, talk, trial};
 
 /// The kinds of file whose lines are not compiled yet.
 const NOT_YET: [&str; 6] = [
@@ -42,6 +42,13 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
             for line in lines.every().filter(|line| line.word() != "format") {
                 reader.not_yet(line);
             }
+        });
+    }
+    for table in sources.tables() {
+        let form = Unfit::NotYet(format!("table {}", table.name));
+        definitions.fault(FileFault {
+            file: table.path.clone(),
+            fault: Fault::new(1, form),
         });
     }
     definitions.finish()?;

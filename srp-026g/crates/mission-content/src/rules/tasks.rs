@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
+use mission::text::Number;
 use mission::words::TaskVerb;
 
 use super::stages::StageFile;
@@ -11,7 +12,6 @@ use super::{Breach, shown_texts};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::Given;
-use crate::shown_text::Number;
 
 /// A task that the players would see wrongly.
 #[derive(Clone, Debug, PartialEq, Eq)]

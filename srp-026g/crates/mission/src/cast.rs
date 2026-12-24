@@ -1,24 +1,97 @@
 //! Who is in a mission.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Relation};
-use crate::{DeadEnd, Name, Span};
+use crate::{Company, DeadEnd, Name, Span, Who};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
-    pub sides: BTreeMap<Name, Side>,
-    /// How two sides stand to each other at the start. Two that are not here are hostile.
+    pub sides: BTreeSet<Name>,
+    /// The players' own side.
+    pub players: Name,
+    /// How two sides stand to each other at the start, as far as the author says it: [`Cast::relation`].
     pub relations: Vec<Standing>,
     pub groups: BTreeMap<Name, Group>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Side {
-    /// The players' own side.
+/// Somebody of a mission's people. His body is his own for the whole of the match.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Man<'a> {
+    pub group: &'a Name,
+    /// None: one without a name of his own.
+    pub character: Option<&'a Character>,
+    pub person: &'a Person,
+    /// On the players' own side.
     pub with_players: bool,
+}
+
+impl Cast {
+    /// Everybody, in the order of the match's bodies: the players' own side first, then the others;
+    /// among them by the groups' names, and in a group as its file has them.
+    pub fn men(&self) -> Vec<Man<'_>> {
+        let mut men: Vec<Man> = self
+            .groups
+            .iter()
+            .flat_map(|(name, group)| {
+                let with_players = group.side == self.players;
+                group.people.iter().flat_map(move |people| {
+                    let (count, character, person) = match people {
+                        People::Character(character) => (1, Some(character), &character.person),
+                        People::Unnamed { count, person } => (*count, None, person),
+                    };
+                    (0..count).map(move |_| Man {
+                        group: name,
+                        character,
+                        person,
+                        with_players,
+                    })
+                })
+            })
+            .collect();
+        men.sort_by_key(|man| !man.with_players);
+        men
+    }
+
+    /// How these two sides stand to each other at the start. Two of whom the author says nothing are hostile.
+    pub fn relation(&self, one: &Name, other: &Name) -> Relation {
+        if one == other {
+            return Relation::Allied;
+        }
+        let is_of_both = |standing: &&Standing| {
+            [one, other]
+                .iter()
+                .all(|side| standing.sides.contains(side))
+        };
+        let said = self.relations.iter().find(is_of_both);
+        said.map_or(Relation::Hostile, |standing| standing.relation)
+    }
+
+    /// The place among [`Cast::men`] of a character of this cast.
+    pub fn man(&self, character: &Name) -> usize {
+        let men = self.men();
+        let is_he = |man: &Man| man.character.is_some_and(|own| own.name == *character);
+        let place = men.iter().position(is_he);
+        place.unwrap_or_else(|| panic!("the cast has no character '{character}'"))
+    }
+
+    /// The places among [`Cast::men`] of all of them. The players have none.
+    pub fn of(&self, who: &Who) -> Vec<usize> {
+        let is_meant = |man: &Man| match who {
+            Who::Humans => false,
+            Who::Character(name) => man.character.is_some_and(|own| own.name == *name),
+            Who::Company(Company::Group(group)) => man.group == group,
+            Who::Company(Company::Side(side)) => self.groups[man.group].side == *side,
+        };
+        let men = self.men();
+        let men = men.iter().enumerate();
+        men.filter(|(_, man)| is_meant(man))
+            .map(|(place, _)| place)
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +107,7 @@ pub struct Group {
     /// As the file orders them.
     pub people: Vec<People>,
     /// Where they live while nothing is wrong; None: where they are.
-    pub life: Option<Life>,
+    pub life: Option<Routine>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +147,7 @@ pub struct Start {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Life {
+pub enum Routine {
     /// They hold the posts of this site.
     Site(Name),
     Patrol(Patrol),
@@ -88,4 +161,198 @@ pub struct Patrol {
     pub formation: Option<Formation>,
     /// In metres.
     pub gap: Option<Span>,
+}
+
+impl Asks for Cast {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Cast {
+            sides: _,
+            players,
+            relations,
+            groups,
+        } = self;
+        each(NameKind::Side, players);
+        relations.asks(each);
+        groups.asks(each);
+    }
+}
+
+impl Asks for Standing {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Standing { sides, relation: _ } = self;
+        all(NameKind::Side, sides, each);
+    }
+}
+
+impl Asks for Group {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Group { side, people, life } = self;
+        each(NameKind::Side, side);
+        people.asks(each);
+        life.asks(each);
+    }
+}
+
+impl Asks for People {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            People::Character(character) => character.asks(each),
+            People::Unnamed { count: _, person } => person.asks(each),
+        }
+    }
+}
+
+impl Asks for Person {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Person {
+            shown_name,
+            look,
+            profile,
+        } = self;
+        each(NameKind::ShownName, shown_name);
+        each(NameKind::Look, look);
+        each(NameKind::Profile, profile);
+    }
+}
+
+impl Asks for Character {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Character {
+            name: _,
+            person,
+            prefers,
+            starts,
+            needed,
+        } = self;
+        person.asks(each);
+        all(NameKind::Post, prefers, each);
+        starts.asks(each);
+        needed.asks(each);
+    }
+}
+
+impl Asks for Start {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Start { at, has_body: _ } = self;
+        each(NameKind::Point, at);
+    }
+}
+
+impl Asks for Routine {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Routine::Site(site) => each(NameKind::Site, site),
+            Routine::Patrol(Patrol {
+                route,
+                formation: _,
+                gap: _,
+            }) => each(NameKind::Route, route),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(word: &str) -> Name {
+        Name::new(word).unwrap()
+    }
+
+    fn person(look: &str) -> Person {
+        Person {
+            shown_name: name("man"),
+            look: name(look),
+            profile: name("man"),
+        }
+    }
+
+    fn character(word: &str) -> People {
+        People::Character(Character {
+            name: name(word),
+            person: person("own"),
+            prefers: None,
+            starts: None,
+            needed: None,
+        })
+    }
+
+    fn unnamed(count: i64, look: &str) -> People {
+        let person = person(look);
+        People::Unnamed { count, person }
+    }
+
+    /// Two workers and their miller in the group `mill`, a herder in `barn`, and a weaver, who goes with the players.
+    fn a_cast() -> Cast {
+        let group = |side, people| Group {
+            side: name(side),
+            people,
+            life: None,
+        };
+        Cast {
+            sides: [name("millers"), name("guests")].into(),
+            players: name("guests"),
+            relations: Vec::new(),
+            groups: [
+                (
+                    name("mill"),
+                    group("millers", vec![unnamed(2, "worker"), character("miller")]),
+                ),
+                (name("barn"), group("millers", vec![unnamed(1, "herder")])),
+                (name("weavers"), group("guests", vec![character("weaver")])),
+            ]
+            .into(),
+        }
+    }
+
+    #[test]
+    fn a_name_means_the_places_of_its_men() {
+        let cast = a_cast();
+        let side = Company::Side(name("millers"));
+        let group = Company::Group(name("mill"));
+        assert_eq!(cast.of(&Who::Company(side)), [1, 2, 3, 4]);
+        assert_eq!(cast.of(&Who::Company(group)), [2, 3, 4]);
+        assert_eq!(cast.of(&Who::Character(name("miller"))), [4]);
+        assert_eq!(cast.man(&name("miller")), 4);
+        assert!(cast.of(&Who::Humans).is_empty());
+    }
+
+    #[test]
+    fn two_sides_are_hostile_unless_the_author_says_otherwise() {
+        let [millers, guests, herders] = ["millers", "guests", "herders"].map(name);
+        let mut cast = a_cast();
+        cast.relations.push(Standing {
+            sides: [guests.clone(), millers.clone()],
+            relation: Relation::Neutral,
+        });
+        assert_eq!(cast.relation(&guests, &millers), Relation::Neutral);
+        assert_eq!(cast.relation(&millers, &guests), Relation::Neutral);
+        assert_eq!(cast.relation(&herders, &guests), Relation::Hostile);
+        assert_eq!(cast.relation(&millers, &millers), Relation::Allied);
+    }
+
+    /// The match gives its bodies out by this order, and dresses each for good.
+    #[test]
+    fn the_players_own_side_comes_first_then_the_groups_by_name_and_their_people_as_written() {
+        let cast = a_cast();
+        let men = cast.men();
+        let told: Vec<_> = men
+            .iter()
+            .map(|man| {
+                let own_name = man.character.map(|character| character.name.as_str());
+                let look = man.person.look.as_str();
+                (man.group.as_str(), own_name, look, man.with_players)
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("weavers", Some("weaver"), "own", true),
+                ("barn", None, "herder", false),
+                ("mill", None, "worker", false),
+                ("mill", None, "worker", false),
+                ("mill", Some("miller"), "own", false),
+            ]
+        );
+    }
 }

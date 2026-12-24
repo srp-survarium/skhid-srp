@@ -5,7 +5,7 @@ use mission::{Fact, Humans, Name};
 
 /// What the lists allow and a mission cannot be.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Unfit {
+pub(crate) enum Unfit {
     Humans(Humans),
     FactBounds(Fact),
     FactStart(Fact),
@@ -41,6 +41,8 @@ pub enum Unfit {
     Mark,
     /// A post of this kind without the place it needs, or with another.
     PostPlace(PostKind),
+    /// A site that says of this post who gathers there, relieves its man or stays, and it is not its own.
+    PostOfAnotherSite(Name),
     /// A form of the language that a compiled mission has no place for yet, as the file writes it.
     NotYet(String),
     /// An order of so many lines, in place of one.
@@ -126,6 +128,10 @@ impl fmt::Display for Unfit {
                 f.write_str("a man walks a 'walk' post: it has route= and no at=")
             }
             Unfit::PostPlace(_) => f.write_str("a man stays at this post: it has at= and no route="),
+            Unfit::PostOfAnotherSite(post) => write!(
+                f,
+                "the post '{post}' is another site's: the people of a site hold its own posts"
+            ),
             Unfit::NotYet(form) => {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
