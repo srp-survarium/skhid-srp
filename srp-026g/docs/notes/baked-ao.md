@@ -531,8 +531,7 @@ stays the game's. It lies over the finished bake of the same models and distance
     (`a_room_under_a_sunlit_roof_keeps_its_light`). A place is outside by the share of its directions that reach the sky, wholly from a tenth on
     (`Comes::OUTSIDE`), so nothing jumps at a door.
   - *Tried on paper and worse: the traced light at the picture's own place* in place of a sum over places (P there, A the probe's light there, A - P from
-    nowhere everywhere). The place is known: the cubes fit the map as seen from the object's `position` best (correlation 0.66 on Vector and 0.64 on the
-    Radar, half a metre beside it 0.52 and 0.58, 1.5 m beside 0.32 and 0.44). But one place says little of the others. Places without sky under 0.8 of b1,
+    nowhere everywhere). The place is known (baked-light.md), but it says little of the probe's others. Places without sky under 0.8 of b1,
     though the places of the probe that they see do not explain it: Radar 34 %, Vector 22 %; with one sum 30 % and 23 %; with two 7 % and 6 %.
   - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
     to the probe's (`a_coloured_lamp_keeps_its_hue_and_the_probe_its_own`). It also keeps the sum of the smaller ones under M in every colour, so step 3 closes to M

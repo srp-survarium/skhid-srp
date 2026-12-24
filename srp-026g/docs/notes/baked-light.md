@@ -52,10 +52,12 @@ s(a, b, x) the smoothstep. The game adds one chance of 0 to 0.1 m a light to R w
   picture was cut off at white.
 - The level is the authors': each probe has a `diffuse_multiplier` (0.15 to 2.5 on Vector, 0.3 to 27.8 on the Radar).
 
+- They are taken at the object's `position`, the one place the file has: each cube against the map as traced from there and from beside it
+  (2026-12-24, albedo and direct light, 6 x 16 x 16 directions) correlates by 0.66 in the mean of Vector's 73 and 0.64 of the Radar's 36, half a metre
+  beside it by 0.52 and 0.58, 1.5 m beside by 0.32 and 0.44. About ten on each map fit better beside it: moved after their picture was taken.
+
 So bounced light laid over the probes would count the lamps and the sun twice, and what the cubes hold of them cannot be
-subtracted, for its level is a matter of taste. It can be spread anew: the probes' light times the traced light at the point
-over its mean on the surface the probe lights, the means mixed by the probes' shares (`AmbientAt::probes`). A room lit evenly
-keeps its brightness.
+subtracted, for its level is a matter of taste. How the probes' light is spread anew by the traced light: baked-ao.md, "Joined to the probes".
 
 **The sky** (`sky.rs`, `Sky::at`).
 
