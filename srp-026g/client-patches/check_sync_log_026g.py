@@ -49,7 +49,6 @@ DATA, CORE, ITEM, STACK, STUBS = 0x30000000, 0x32000000, 0x34000000, 0x21000000,
 PLAYER, PACKET = DATA, DATA + 0x8000
 QUIET = CORE + 0x1A000        # what goes on with every player
 RETURNED = STUBS + 0x60
-CLIPS = 0xE850                # a player's tree of clips
 IMPORT, FORBIDDEN, THREAD = STUBS, STUBS + 0x40, STUBS + 0x50
 KEY = 1                       # a key held: they walk
 WHOLE = {3, 4, 5, 6}          # the calls below that have a player's clips go on
@@ -89,7 +88,7 @@ class Run:
         self.word(PLAYER + 0x348, 0)                             # not spotted
         self.word(PLAYER + 0x10C, DATA + 0x2000)                 # an inventory (the listing reads its +178h)
         quiet_player.quiet(emu, PLAYER, QUIET)
-        self.word(PLAYER + CLIPS, PLAYER + CLIPS)                # some clips
+        self.word(PLAYER + quiet_player.CLIPS, PLAYER)                # some clips
         self.word(ENVIRONMENT, IMPORT)
 
     def watch(self):

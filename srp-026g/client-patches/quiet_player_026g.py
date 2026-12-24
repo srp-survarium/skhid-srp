@@ -21,6 +21,8 @@ ENVIRONMENT, NOT_SET = 0x8701B4, "31c0c20c00"
 #: a player's own: the inventory, what is in the hands, the wounds and the body in the physics world, each there unless the
 #: check has one
 INVENTORY, HANDS, WOUNDS, BODY = 0x10C, 0x128, 0x2E0, 0x494
+#: their tree of clips, which an input that turns them asks for: `quiet` leaves it to checks whose player is that large
+CLIPS = 0xE850
 #: and whose skills the stamina asks: those of the kit; how much it can be, and how much of it there is
 KIT, PROFILE, KITS_AT, KIT_SIZE = 0x115, 0x6B8, 0xF4, 0x704
 STAMINA_MOST, STAMINA_KIT, STAMINA_LEFT, FULL = 0x6C0, 0x708, 0x72C, 0x42C80000
