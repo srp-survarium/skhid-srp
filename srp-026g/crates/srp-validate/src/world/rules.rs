@@ -24,7 +24,7 @@
 //!   [`SpawnHistory`] (40 bytes) in its place; a shooting range's tdm rule
 //!   has the weapon desk's state before it ([`Range`]: `range_desk::State`,
 //!   926 bytes, `shooting-range-desk.md`), a mission's its own rule's
-//!   ([`Mission`]: `mission_rule::State`, 162 bytes).
+//!   ([`Mission`]: `mission_rule::State`, 210 bytes).
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
 //!   kills, u16 deaths, bool online.
 //! - The blackboard's `team_1_respawn`, `team_2_respawn` (0x323D60).

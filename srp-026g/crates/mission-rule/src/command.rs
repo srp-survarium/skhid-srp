@@ -4,14 +4,15 @@ use core::iter::once;
 
 use weapon_pickup::Place;
 
+use crate::traps::{Laid, Trap};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA_BITS, Value};
 
-/// A row of the match's table of entry points: where a life begins, and which way it faces.
+/// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PointRow(u16);
 
 impl PointRow {
-    const BITS: u32 = 10;
+    pub(crate) const BITS: u32 = 10;
     /// The rows a table of points can have.
     pub(crate) const COUNT: usize = 1 << Self::BITS;
 
@@ -104,6 +105,10 @@ pub enum Command {
     Spawn { place: Place, life: Life },
     /// The mission is over.
     End(Verdict),
+    /// `trap` lies armed as `laid` says, until it is taken away.
+    LayTrap { trap: Trap, laid: Laid },
+    /// `trap` is gone, whatever has become of it.
+    TakeTrap(Trap),
 }
 
 const PLACE_BITS: u32 = 5;
@@ -125,11 +130,16 @@ impl Command {
                 )
             }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
+            Command::LayTrap { trap, laid } => {
+                let bits = u32::from(trap.get()) | u32::from(laid.bits()) << Trap::BITS;
+                (Code::LayTrap, Payload(bits))
+            }
+            Command::TakeTrap(trap) => (Code::TakeTrap, Payload(u32::from(trap.get()))),
         }
     }
 
-    /// The command whose code and payload these are; none for a place the match has not or a number
-    /// that is no verdict's.
+    /// The command whose code and payload these are; none for a place or a trap the match has not or
+    /// a number that is no verdict's and no side's.
     pub(crate) fn unpack(code: Code, Payload(bits): Payload) -> Option<Command> {
         match code {
             Code::Spawn(high) => {
@@ -139,6 +149,12 @@ impl Command {
                 Some(Command::Spawn { place, life })
             }
             Code::End => Verdict::of(bits as u8).map(Command::End),
+            Code::LayTrap => {
+                let trap = Trap::new((bits & ((1 << Trap::BITS) - 1)) as u8)?;
+                let laid = Laid::of((bits >> Trap::BITS) as u16)?;
+                Some(Command::LayTrap { trap, laid })
+            }
+            Code::TakeTrap => Trap::new(bits as u8).map(Command::TakeTrap),
         }
     }
 }

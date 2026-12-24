@@ -3,6 +3,7 @@
 use weapon_pickup::{PLACES, Place};
 
 use crate::command::{Command, Life, Verdict};
+use crate::traps::{Laid, TRAPS, Trap};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
 /// A mission match's rule in its world.
@@ -10,6 +11,8 @@ use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 pub struct State {
     /// Each place that is a body: one the server has given a character. A player's place never is.
     pub(crate) bodies: [Option<Body>; PLACES as usize],
+    /// The mission's own traps, those that the server has laid.
+    pub(crate) traps: [Option<Laid>; TRAPS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
     pub(crate) verdict: Option<Verdict>,
@@ -93,6 +96,7 @@ impl State {
     /// The state a match starts with.
     pub const EMPTY: State = State {
         bodies: [None; PLACES as usize],
+        traps: [None; TRAPS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
@@ -143,6 +147,8 @@ impl State {
                 Some(stands) if stands != verdict => return Err(Fault::Decided(stands)),
                 _ => self.verdict = Some(verdict),
             },
+            Command::LayTrap { trap, laid } => self.traps[usize::from(trap.get())] = Some(laid),
+            Command::TakeTrap(trap) => self.traps[usize::from(trap.get())] = None,
         }
         Ok(command)
     }
@@ -175,6 +181,13 @@ impl State {
 
     fn body(&self, place: Place) -> Option<Body> {
         self.bodies[usize::from(place.get())]
+    }
+
+    /// How `trap` was laid, until the server takes it away: also once it has caught somebody or was
+    /// disarmed. The trap itself is the game's, which lays it or takes it away at the step that
+    /// changes this. So one that went off is taken away before it is laid as it was.
+    pub fn trap(&self, trap: Trap) -> Option<Laid> {
+        self.traps[usize::from(trap.get())]
     }
 
     /// How the mission ended, once it has.

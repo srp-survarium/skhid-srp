@@ -3,8 +3,9 @@
 //!
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
-//! body stays dead, how the mission ended, and the command each lane is in the middle of. All of it
-//! is in the world, so a game that is set right, rolls back or comes back misses nothing.
+//! body stays dead, where the mission's own traps lie, how it ended, and the command each lane is in
+//! the middle of. All of it is in the world, so a game that is set right, rolls back or comes back
+//! misses nothing.
 //!
 //! What a life's two rows mean, where and as whom, stands in the match's tables ([`Tables`]), which
 //! its options carry.
@@ -20,12 +21,14 @@ mod command;
 pub mod runs;
 mod state;
 pub mod tables;
+mod traps;
 mod value;
 mod wire;
 
 pub use command::{CharacterRow, Command, Life, PointRow, Verdict};
 pub use state::{Fault, State, Stepped};
 pub use tables::{TAG, Tables};
+pub use traps::{Laid, Side, TRAPS, Trap};
 pub use value::{Bits, Code, Value};
 pub use weapon_pickup::{PLACES, Place};
 
