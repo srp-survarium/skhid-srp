@@ -7,6 +7,23 @@ use crate::kdl::{Node, Number, Value};
 use crate::lists::{Block, Kind, Line, Need, Slot, Times, Unit, lists};
 use crate::{Metres, Name, Seconds};
 
+/// The lines of a file, all of them as the lists say.
+#[derive(Debug)]
+pub(crate) struct Checked {
+    nodes: Vec<Node>,
+    block: &'static str,
+    /// Every value of the file, from top to bottom.
+    pub values: Vec<Held>,
+}
+
+/// A value of a line, with the kind the lists give it.
+#[derive(Debug)]
+pub(crate) struct Held {
+    pub line: u32,
+    pub kind: &'static Kind,
+    pub value: Value,
+}
+
 /// The lines of a file or a block.
 #[derive(Clone, Copy)]
 pub(crate) struct Lines<'a> {
@@ -21,12 +38,25 @@ pub(crate) struct Given<'a> {
     form: &'static Line,
 }
 
-impl<'a> Lines<'a> {
-    /// For [`crate::check`] alone, when it has found `nodes` to stand in this `block` as the lists say.
-    pub fn checked(nodes: &'a [Node], block: &'static str) -> Lines<'a> {
-        Lines { nodes, block }
+impl Checked {
+    /// For [`crate::check`] alone, when it has found `nodes` to be as the lists say for this `block`.
+    pub fn new(nodes: Vec<Node>, block: &'static str, values: Vec<Held>) -> Checked {
+        Checked {
+            nodes,
+            block,
+            values,
+        }
     }
 
+    pub fn lines(&self) -> Lines<'_> {
+        Lines {
+            nodes: &self.nodes,
+            block: self.block,
+        }
+    }
+}
+
+impl<'a> Lines<'a> {
     pub fn once(self, word: &str) -> Given<'a> {
         let line = self.standing(word, &[Times::Once]).next();
         line.unwrap_or_else(|| panic!("a checked block '{}' has no '{word}'", self.block))

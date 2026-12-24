@@ -421,7 +421,7 @@ impl Build {
             .and_then(|written| written.strip_suffix(')'))
         {
             self.spoken_of.push((row.line, Part::Thing(Thing(thing))));
-            return Ok(Block::Names(Thing(thing)));
+            return Ok(Block::Names(Kind::NameOf(vec![Thing(thing)])));
         }
         let (name, block) = match written.strip_suffix('?') {
             Some(name) => (name, Block::May(name)),

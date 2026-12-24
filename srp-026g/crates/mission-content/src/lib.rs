@@ -7,22 +7,27 @@
 //! 1. [`kdl::read`]: every line is of the kind the language allows, and every block closes.
 //! 2. `format`: the file begins with a format this reader knows.
 //! 3. [`check`]: every line, value and number is one of the closed lists ([`lists`]).
-//! 4. The typed value (a [`mission::Mission`]), with what the lists cannot say of it.
+//! 4. The typed values (a [`mission::Mission`]), with what the lists cannot say of them.
+//! 5. `names`: every name is given once and means one thing; then every name that is asked for is given.
 
 mod check;
 mod fault;
+pub mod files;
 mod format;
 pub mod forms;
 pub mod kdl;
 pub mod lists;
 pub mod mission;
 mod name;
+mod names;
 mod read;
 mod units;
 
 pub use check::{Misuse, Not, Unlike};
 pub use fault::{Fault, What};
+pub use files::{FileFault, Filing};
 pub use format::NoFormat;
 pub use name::Name;
+pub use names::{GameNames, Naming};
 
 pub use units::{Metres, Seconds};

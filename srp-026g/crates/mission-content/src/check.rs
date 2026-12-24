@@ -8,26 +8,28 @@ pub use misuse::{Misuse, Not, Unlike};
 
 use crate::forms::Format;
 use crate::kdl::{Node, Number, Value, plain_number};
-use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, Times, Unit, lists};
-use crate::read::Lines;
+use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, THING, Times, Unit, lists};
+use crate::read::{Checked, Held};
 use crate::{Fault, Name};
 
-/// Holds the `nodes` of a `block` that begins at `line` against the lists, in a file of this `format`: one
+/// Holds the lines of a file of this `format` against the lists; `block` is what the lists call them. One
 /// fault for each line at the most, in the order of the lines.
-pub(crate) fn check<'a>(
-    nodes: &'a [Node],
+pub(crate) fn check(
+    nodes: Vec<Node>,
     block: &'static str,
     format: Format,
-    line: u32,
-) -> Result<Lines<'a>, Vec<Fault>> {
+) -> Result<Checked, Vec<Fault>> {
     let mut check = Check {
         format,
         faults: Vec::new(),
+        values: Vec::new(),
     };
-    check.lines(nodes, block, line);
+    check.lines(&nodes, block, 1);
     check.faults.sort_by_key(|fault| fault.line);
     if check.faults.is_empty() {
-        Ok(Lines::checked(nodes, block))
+        // A block is looked at before the line that opens it.
+        check.values.sort_by_key(|held| held.line);
+        Ok(Checked::new(nodes, block, check.values))
     } else {
         Err(check.faults)
     }
@@ -36,6 +38,7 @@ pub(crate) fn check<'a>(
 struct Check {
     format: Format,
     faults: Vec<Fault>,
+    values: Vec<Held>,
 }
 
 impl Check {
@@ -84,13 +87,13 @@ impl Check {
     /// The faults inside the line's block are kept; that of the line itself is given back.
     fn line(&mut self, node: &Node, form: &'static Line) -> Result<(), Misuse> {
         self.allowed(form.state, || format!("the line '{}'", form.word))?;
-        match (form.block, &node.block) {
+        match (&form.block, &node.block) {
             (Block::None, Some(_)) => return Err(unlike(form, Unlike::Block)),
             (Block::Must(_) | Block::Names(_), None) => return Err(unlike(form, Unlike::NoBlock)),
             (Block::May(block) | Block::Must(block), Some(nodes)) => {
                 self.lines(nodes, block, node.line)
             }
-            (Block::Names(_), Some(nodes)) => self.names(nodes),
+            (Block::Names(kind), Some(nodes)) => self.names(nodes, kind),
             (Block::None | Block::May(_), None) => {}
         }
         let event = if form.on_event {
@@ -103,13 +106,16 @@ impl Check {
     }
 
     /// Lines that are a name each and nothing else.
-    fn names(&mut self, nodes: &[Node]) {
+    fn names(&mut self, nodes: &[Node], kind: &'static Kind) {
         for node in nodes {
-            if Name::new(&node.word).is_none()
-                || !node.values.is_empty()
-                || !node.named.is_empty()
-                || node.block.is_some()
-            {
+            let alone = node.values.is_empty() && node.named.is_empty() && node.block.is_none();
+            if alone && Name::new(&node.word).is_some() {
+                self.values.push(Held {
+                    line: node.line,
+                    kind,
+                    value: Value::Word(node.word.clone()),
+                });
+            } else {
                 self.faults
                     .push(Fault::new(node.line, Misuse::NoSingleName));
             }
@@ -138,7 +144,7 @@ impl Check {
     }
 
     fn values(
-        &self,
+        &mut self,
         node: &Node,
         form: &'static Line,
         event: Option<(&str, &Event)>,
@@ -156,7 +162,7 @@ impl Check {
                 return Err(unlike(form, Unlike::TooFew));
             }
             for value in taken {
-                self.value(form.word, None, &slot.kind, value)?;
+                self.value(node.line, form.word, None, &slot.kind, value)?;
             }
         }
         if values.next().is_some() {
@@ -167,7 +173,7 @@ impl Check {
     }
 
     fn named(
-        &self,
+        &mut self,
         node: &Node,
         form: &'static Line,
         event: Option<(&'static str, &'static Event)>,
@@ -182,7 +188,7 @@ impl Check {
             )) = event
                 && name == key
             {
-                self.value(form.word, Some(name), kind, value)?;
+                self.value(node.line, form.word, Some(name), kind, value)?;
                 continue;
             }
             let slot = form
@@ -192,7 +198,7 @@ impl Check {
                 .find(|slot| slot.name == key);
             let slot = slot.ok_or_else(|| unlike(form, Unlike::NoSuchKey(key.clone())))?;
             self.allowed(slot.state, || format!("'{} {key}='", form.word))?;
-            self.value(form.word, Some(slot.name), &slot.kind, value)?;
+            self.value(node.line, form.word, Some(slot.name), &slot.kind, value)?;
         }
         let lacking = |slot: &&Slot| {
             slot.need == Need::One && node.named.iter().all(|(key, _)| key != slot.name)
@@ -203,20 +209,29 @@ impl Check {
         }
     }
 
+    /// Keeps a value that is of its kind.
     fn value(
-        &self,
+        &mut self,
+        line: u32,
         word: &'static str,
         key: Option<&'static str>,
         kind: &'static Kind,
         value: &Value,
     ) -> Result<(), Misuse> {
+        is(value, kind).map_err(|not| Misuse::Value { word, key, not })?;
         if let Kind::Word(list) = kind {
             let written = value.to_string();
-            if let Some(word) = lists().words(list).iter().find(|word| word.word == written) {
-                return self.allowed(word.state, || format!("'{written}' of {list}"));
-            }
+            let word = lists().words(list).iter().find(|word| word.word == written);
+            word.map_or(Ok(()), |word| {
+                self.allowed(word.state, || format!("'{written}' of {list}"))
+            })?;
         }
-        is(value, kind).map_err(|not| Misuse::Value { word, key, not })
+        self.values.push(Held {
+            line,
+            kind,
+            value: value.clone(),
+        });
+        Ok(())
     }
 
     /// A file of format 1 uses built forms only.
@@ -270,6 +285,14 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
             | Kind::Span
             | Kind::Names(_),
         ) => Err(Not::Quoted(written())),
+        (_, Kind::Word(list))
+            if lists()
+                .words(list)
+                .iter()
+                .any(|word| word.word == written()) =>
+        {
+            Ok(())
+        }
         (_, Kind::Word(list)) => Err(Not::OneOf {
             value: written(),
             list,
@@ -287,14 +310,14 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
     }
 }
 
-/// Whether `word` is a name or a word that `kind` has beside names. The other words, like `humans`, are
-/// written as names are.
+/// Whether `word` is a name or a word that `kind` has beside names.
 fn name(word: &str, kind: &Kind) -> bool {
-    match kind {
-        Kind::Place if word == "nearest-human" => true,
-        Kind::Place => Name::new(word.strip_prefix("thing:").unwrap_or(word)).is_some(),
-        _ => Name::new(word).is_some(),
-    }
+    let bare = if *kind == Kind::Place {
+        word.strip_prefix(THING).unwrap_or(word)
+    } else {
+        word
+    };
+    kind.words().contains(&word) || Name::new(bare).is_some()
 }
 
 fn names(text: &str, kind: &'static Kind) -> Result<(), Not> {

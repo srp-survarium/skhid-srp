@@ -1,7 +1,8 @@
-use super::{Alias, Choice, Distances, FILE, Fact, Humans, Mission, Variant, read};
+use super::{Alias, Choice, Distances, Fact, Humans, Mission, Variant};
+use crate::check::check;
 use crate::forms::Format;
 use crate::read::asked;
-use crate::{Metres, Name, Seconds};
+use crate::{Fault, Metres, Name, Seconds, format, kdl};
 
 const HEAD: &str = r#"format 1
 // The medicine is stolen. Somebody has to bring it back.
@@ -32,6 +33,12 @@ mission medicine version=2 {
     tracks papers
 }
 "#;
+
+fn read(text: &str) -> Result<Mission, Vec<Fault>> {
+    let nodes = kdl::read(text)?;
+    let (_, format) = format::read(&nodes).map_err(|fault| vec![fault])?;
+    super::read(check(nodes, "mission-file", format)?.lines(), format)
+}
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -98,7 +105,7 @@ fn a_head_reads_into_its_values() {
 fn a_head_asks_for_everything_the_lists_have_for_it() {
     read(HEAD).unwrap();
     // The format is read before the lines are.
-    assert_eq!(asked::missed(FILE), ["mission-file: format"]);
+    assert_eq!(asked::missed("mission-file"), ["mission-file: format"]);
 }
 
 #[test]

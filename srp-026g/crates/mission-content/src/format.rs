@@ -15,8 +15,8 @@ pub enum NoFormat {
     Unknown(String),
 }
 
-/// The format in the first of a file's nodes.
-pub(crate) fn read(nodes: &[Node]) -> Result<Format, Fault> {
+/// The format in the first of a file's nodes, with its line.
+pub(crate) fn read(nodes: &[Node]) -> Result<(u32, Format), Fault> {
     let first = nodes
         .first()
         .filter(|node| node.word == "format" && node.named.is_empty() && node.block.is_none());
@@ -24,7 +24,10 @@ pub(crate) fn read(nodes: &[Node]) -> Result<Format, Fault> {
         return Err(Fault::new(1, NoFormat::Missing));
     };
     let format = format.to_string();
-    Format::of(&format).ok_or_else(|| Fault::new(line, NoFormat::Unknown(format)))
+    match Format::of(&format) {
+        Some(format) => Ok((line, format)),
+        None => Err(Fault::new(line, NoFormat::Unknown(format))),
+    }
 }
 
 impl fmt::Display for NoFormat {
