@@ -142,6 +142,8 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         // The porter and two more: there is nobody else to be killed.
         ("killed(watch) >= 4", NEVER, ": killed(watch) is 0 to 3"),
         ("left(guards) > 3", NEVER, ": left(guards) is 0 to 3"),
+        // Nobody of the cast is on the players' side, and the match counts the player in it.
+        ("alive(hamlet) > 1", NEVER, ": alive(hamlet) is 0 to 1"),
         ("alive(watch) < 0", NEVER, ": alive(watch) is 0 to 3"),
         (
             "health(porter) <= 100",
@@ -662,6 +664,40 @@ fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
     assert_eq!(told(&start, "win", back), [""; 0]);
     let start = "on entered {\ntrack side on\n}";
     assert_eq!(told(start, "goto crossing", back), [again]);
+}
+
+#[test]
+fn a_talk_leads_on_from_the_stages_that_open_it() {
+    let talk = "format 1\ntalk ask with=porter {\n    topic oven \"The oven?\" {\n        goto barn\n    }\n    leave \"Bye.\"\n}\n";
+    let cast = format!(
+        "{CAST}group gang side=guards template=#true {{\n    mix look=villager profile=man name=villager share=1\n}}\n"
+    );
+    let head = head("").replace("stages crossing", "stages crossing barn end");
+    let told = |opened_in_the_end: bool| {
+        let open = "on use=porter again=0 {\ntalk ask\n}";
+        let (here, there) = if opened_in_the_end {
+            ("on enter=bridge_end {\ngoto barn\n}", open)
+        } else {
+            (open, "")
+        };
+        let barn = barn(
+            "on entered {\nwave gang count=1 from=\"bridge\" timing=now\n}\non enter=bridge_end {\ngoto end\n}",
+        );
+        let end = format!("format 1\nstage end {{\n{there}\non enter=glade {{\nwin\n}}\n}}\n");
+        let areas = "format 1\nmap \"meadow\"\narea bridge_end circle at=bridge r=5\narea glade circle at=tree_1 r=5\n";
+        let files = [
+            ("first/mission.kdl", &*head),
+            ("first/cast.kdl", &*cast),
+            ("first/stages/barn.kdl", &*barn),
+            ("first/stages/end.kdl", &*end),
+            ("first/talks/ask.kdl", talk),
+            ("maps/meadow/areas.kdl", areas),
+        ];
+        broken_with("", here, &files)
+    };
+    assert_eq!(told(false), [""; 0]);
+    let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', to which a goto leads back: its men are in the mission once, so the second time nobody would come";
+    assert_eq!(told(true), [again]);
 }
 
 #[test]

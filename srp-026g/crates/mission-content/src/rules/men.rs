@@ -74,24 +74,22 @@ impl Men {
             let most = (!pressed.contains(&name)).then_some(all);
             groups.insert(name, (side.to_string(), most));
         }
-        men.add(&groups, cast.sides.iter());
+        men.add(&groups, &cast, i64::from(players));
         men.name_aliases(sources);
         men
     }
 
-    fn add<'a>(
-        &mut self,
-        groups: &BTreeMap<String, (String, Option<i64>)>,
-        sides: impl Iterator<Item = &'a Name>,
-    ) {
+    /// The players are on their own side, as the match counts it.
+    fn add(&mut self, groups: &BTreeMap<String, (String, Option<i64>)>, cast: &Cast, players: i64) {
         for (name, (_, most)) in groups {
             self.most.extend(most.map(|most| (name.clone(), most)));
         }
-        for side in sides {
+        for side in &cast.sides {
             let own = groups.values().filter(|(own, _)| own == side.as_str());
             let total: Option<i64> = own.map(|(_, most)| *most).sum();
+            let with = if *side == cast.players { players } else { 0 };
             self.most
-                .extend(total.map(|total| (side.to_string(), total)));
+                .extend(total.map(|total| (side.to_string(), total + with)));
         }
         self.everybody = groups.values().map(|(_, most)| *most).sum();
     }

@@ -97,7 +97,8 @@ fn waves_again(sources: &Sources, parts: &[StageFile]) -> Vec<FileFault> {
     faults
 }
 
-/// The stages to which each stage has a way. What runs beside any stage leads from every other one.
+/// The stages to which each stage has a way. A track runs beside any stage, so it leads from every other one; an open
+/// talk or scene is closed with its stage, so it leads on from the stages that open it.
 fn ways_on(sources: &Sources, parts: &[StageFile]) -> BTreeMap<String, BTreeSet<String>> {
     let stages = parts.iter().filter(|part| part.line.word() == "stage");
     let stages: Vec<(String, &File)> = stages
@@ -115,19 +116,64 @@ fn ways_on(sources: &Sources, parts: &[StageFile]) -> BTreeMap<String, BTreeSet<
                 None
             }
         });
-        let beside = stages
-            .iter()
-            .filter(|(_, stage)| stage.layer.lasts_beside(&file.layer));
-        let beside: Vec<&String> = beside.map(|(name, _)| name).collect();
-        let by_all = matches!(file.layer, Layer::Mission(Part::Head(_) | Part::Other));
+        let targets: Vec<String> = targets.collect();
+        let live_in = live_in(sources, &stages, file, &mut BTreeSet::new());
+        let by_all = opening(file).is_none()
+            && matches!(file.layer, Layer::Mission(Part::Head(_) | Part::Other));
         for to in targets {
-            for from in beside.iter().filter(|from| !by_all || ***from != to) {
+            for from in live_in.iter().filter(|from| !by_all || ***from != to) {
                 let from = ways.entry((*from).clone()).or_default();
                 from.insert(to.clone());
             }
         }
     }
     ways
+}
+
+/// The stages in which the lines of this file can be at work.
+fn live_in<'a>(
+    sources: &Sources,
+    stages: &'a [(String, &File)],
+    file: &File,
+    seen: &mut BTreeSet<String>,
+) -> BTreeSet<&'a String> {
+    let Some((step, slot, id)) = opening(file) else {
+        let beside = stages
+            .iter()
+            .filter(|(_, stage)| stage.layer.lasts_beside(&file.layer));
+        return beside.map(|(name, _)| name).collect();
+    };
+    let mut live = BTreeSet::new();
+    // Two talks may open each other.
+    if !seen.insert(id.clone()) {
+        return live;
+    }
+    for opener in sources.own_files() {
+        let mut lines = opener.checked.lines().deep().into_iter();
+        let opens =
+            lines.any(|line| line.step() == Some(step) && line.one::<Mention>(slot).0 == id);
+        if opens {
+            live.extend(live_in(sources, stages, opener, seen));
+        }
+    }
+    live
+}
+
+/// For the file of a talk or a scene: the step that opens it, the step's slot that names it, and its name.
+fn opening(file: &File) -> Option<(StepKind, &'static str, String)> {
+    let (step, slot) = match file.checked.block() {
+        "talk-file" => (StepKind::Talk, "t"),
+        "scene-file" => (StepKind::Play, "s"),
+        _ => return None,
+    };
+    let mut lines = file.checked.lines().every();
+    let line = lines.find(|line| matches!(line.word(), "talk" | "scene" | "cutscene"))?;
+    let step = if line.word() == "cutscene" {
+        (StepKind::Show, "c")
+    } else {
+        (step, slot)
+    };
+    Some((step.0, step.1, line.one::<Name>("id").to_string()))
 }
 
 fn leads_to(ways: &BTreeMap<String, BTreeSet<String>>, from: &str, to: &str) -> bool {
