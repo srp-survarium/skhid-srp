@@ -22,7 +22,7 @@ import patch_026g as patch
 
 #: the program that makes the calls, what a check adds to it, a row of calls, and the memory their exe takes
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50002000, 0x50010000, 0x80000
-OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 48, 0x50, 0xF00, 0x4100, 0x5000, 0x1000
+OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 96, 0x50, 0x1E00, 0x4100, 0x5F00, 0x4000
 FRAME_SIZE = LEFT + LEFT_SIZE
 ARGS, RESULT, RESULT_FLOAT = 7, 0x40, 0x44
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
@@ -164,6 +164,12 @@ class Program:
         assert len(self.things) <= THINGS_SIZE, len(self.things)
         return at
 
+    def fill(self, at, made):
+        """Writes in a thing that is there already: what leads to a later one."""
+        at -= FRAME + THINGS
+        assert 0 <= at and at + len(made) <= len(self.things)
+        self.things = self.things[:at] + made + self.things[at + len(made):]
+
     def op(self, kind, fn=0, args=(), eax=0, ecx=0, edx=0, esi=0, edi=0, xmm2=0.0):
         assert len(self.ops) < OPS - 1 and len(args) <= ARGS, (len(self.ops), args)
         self.ops.append(struct.pack("<7IfI", kind, fn, eax, ecx, edx, esi, edi, xmm2, len(args))
@@ -224,10 +230,12 @@ class Check:
     #: the size of a dump's parts, if it is of several things (their words are named alike)
     parts: dict = field(default_factory=dict)
 
-    def words(self, program, frame):
-        """{(what, where in it): the word} of what is compared."""
+    def words(self, program, frame, other=None):
+        """{(what, where in it): the word} of what is compared; `other`: only of what is not the same there."""
         out = {}
         for n, (at, size, of, what) in enumerate(program.compared):
+            if other and frame[at:at + size] == other[at:at + size]:
+                continue
             step, own = self.parts.get(of, size), self.own.get(of, ())
             for k in range(0, size, 4):
                 if k % step not in own:
@@ -237,8 +245,8 @@ class Check:
 
     def difference(self, program, one, other):
         """The first word that differs: (what, where, the original's, the built one's)."""
-        ours = self.words(program, other)
-        for (n, what, at), value in self.words(program, one).items():
+        ours = self.words(program, other, one)
+        for (n, what, at), value in self.words(program, one, other).items():
             # an address in the memory each exe hands out is another in each
             if value not in (UNTOUCHED, ours[n, what, at]) \
                     and not all(ROOM <= v < ROOM + ROOM_SIZE for v in (value, ours[n, what, at])):

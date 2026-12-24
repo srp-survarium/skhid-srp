@@ -24,7 +24,7 @@ handler = "on_spring_reload"
 
 # Resonance and Cascade (one aura, read where each effect is used; nothing kept): the shared
 # Springs' nodes in a kit's modifiers (patch 479), the shared Onyx before a part's protectors, the
-# shared Lifebones at a part's regeneration tick (before patch 94's booster).
+# shared Lifebones at a part's regeneration tick (patch 490).
 [[hook]]
 site = "artefact.shared_protection"
 handler = "on_shared_protection"
@@ -56,21 +56,6 @@ order = 2
 site = "carry.ground_load"
 handler = "on_load"
 order = 2
-
-# Bound the candidate set to one damage model update, including empty lists.
-[[hook]]
-site = "artefact.begin_pools"
-handler = "on_begin_pools"
-
-[[hook]]
-site = "artefact.end_pools"
-handler = "on_end_pools"
-
-[[hook]]
-site = "medical.regenerate"
-handler = "on_shared_regeneration"
-gate = "Pools"
-order = 1
 
 # At most 4 copies of a kind count for a player, own copies included (the owner, 2026-11-07): its
 # own copies past 4 give no passive where the game applies it: a Spring's passive nodes in the two

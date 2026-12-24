@@ -45,10 +45,6 @@ handler = "on_hit"
 order = 1
 
 [[hook]]
-site = "medical.heal"
-handler = "on_heal"
-
-[[hook]]
 site = "medical.wound"
 handler = "on_wound"
 # Before Bear Trap (patch 180, order 2) breaks the leg.
@@ -121,11 +117,6 @@ handler = "on_aim_end"
 [[hook]]
 site = "medical.drug_begin"
 handler = "on_drug_begin"
-
-[[hook]]
-site = "medical.regenerate"
-handler = "on_regenerate"
-order = 2
 
 # The overdose (the painkiller's relief and the Black Market Medkit's at once): its toxic dose at
 # each player's tick, as a damage zone's, after the artefacts' glows and the technical skills

@@ -4,6 +4,7 @@
 
 use engine_math::GameTime;
 
+use crate::held;
 use crate::modifiers::{Modifier, Modifiers};
 
 /// The player's config, `stamina`: the names are its own.
@@ -186,17 +187,6 @@ pub fn burden(settings: &Settings, kit: &impl Modifiers, weight: f32) -> Burden 
 /// Whether a weight is too much to sprint with.
 pub fn overburdened(settings: &Settings, kit: &impl Modifiers, weight: f32) -> bool {
     !kit.has(Modifier::CanSprint) && weight >= kit.applied(Modifier::MaxCarriedWeight, settings.max_carried_weight)
-}
-
-/// Between nothing and the most.
-fn held(value: f32, most: f32) -> f32 {
-    if 0.0 >= value {
-        0.0
-    } else if most >= value {
-        value
-    } else {
-        most
-    }
 }
 
 #[cfg(test)]

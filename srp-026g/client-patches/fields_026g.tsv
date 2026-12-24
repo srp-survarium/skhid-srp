@@ -754,7 +754,7 @@ survarium::medical_hit	kind	0x1C	u32	hit type
 survarium::medical_hit	attacker	0x44	u8	the attacker's place, 0FFh none (hit_info::hit_info's stack+8, 0x32BA52; hit_impl passes it to generate_killed_event, 0x2D9F09)
 survarium::medical_damage	owner	0x3B0	ptr<survarium::player>	owning player
 survarium::medical_damage	pools	0x108	obj<survarium::medical_pools>	body part lookup list
-survarium::medical_pools	first	0x0	ptr<survarium::medical_pool>	Medical hook typed object boundary; medical-skills.md
+survarium::medical_pools	first	0x8	ptr<survarium::medical_pool>	the first body part, in the order of the config (find_body_part 0x2E58B0)
 survarium::medical_pool	model	0x7C	ptr<survarium::medical_damage>	owning damage model
 survarium::medical_pool	maximum	0x9C	f32	maximum health
 survarium::medical_pool	health	0xA0	f32	current health
@@ -1352,6 +1352,7 @@ survarium::particle_read_frame	entry	0x28	obj<survarium::particle_effect_data>	t
 survarium::particle_effect_data	effect	0x0	obj<survarium::game_effect_ptr_wrapper>	the effect it presents: matched by on_event 0x2AC400's searches (0x2AC4F2, 0x2AC599), emptied by a stop's assign 0x2AC6C0 at 0x2AC615 (every entry that matched, only the last erased 0x2AC678), written by serialize 0x2AC720 when its resource is not 0 (0x2AC796)
 survarium::game_effect_ptr_wrapper	cell	0x0	ptr<survarium::game_effect_weak_cell>	the effect's weak reference (0 none; 0x2E5D40 reads the effect through it)
 survarium::game_effect_ptr_wrapper	resource	0x4	ptr<survarium::medical_effect_resource>	the effect's resource (the game effect's +10h): what serialize writes (0x2E5BB0) and what resolve_link 0x2DDA80 matches in its player's effects (the last effect of that resource in the list, every match taken in turn; none or resource 0: the cell 0)
+survarium::game_effect_ptr_wrapper	index	0x8	u32	m_single_effect_index: which of the effect's children it means, FFFFFFFFh the effect itself (0x2E5CDF, resolve_link 0x2DDAAA)
 survarium::game_effect_weak_cell	target	0x0	u32	the effect's address + 4 while it lives, 0 once it is gone (0x2E5D54: the effect is this - 4)
 survarium::game_effect_player	first	0x2C	ptr<survarium::medical_effect_node>	the first of the effects it plays (add 0x2DE090 links a new one after +30h's, remove 0x2DE350 walks them from here)
 survarium::game_effect_player	presenter	0x38	ptr<survarium::effect_presenter_holder>	where the effects it plays are presented: the holder set_effect_presenter 0x1F3740 last gave (its owner player's +390h; the owner's own default +3A8h before any)
@@ -3353,3 +3354,69 @@ survarium::player_stamina	tired	0x78	u8	m_is_low_stamina (0x32985E)
 survarium::player_stamina	boosted	0x7C	u32	m_last_boost_time_in_ms (0x329827)
 survarium::player_stamina	boosted_before	0x80	u32	m_previous_boost_time_in_ms (0x329847)
 boost::function0	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x19780)
+survarium::medical_damage	affect_listeners	0x118	obj<survarium::affect_listeners>	who hears of each affect: 9 lists by its number (dispatch_affect's EAX, 0x32A649)
+survarium::medical_damage	hurt_listeners	0x2C8	obj<survarium::hurt_listeners>	who hears of each hit, by its kind (hit_body_part 0x2E5150's first list)
+survarium::medical_damage	ticked	0x328	u32	m_last_tick_time_in_ms (0x2E5069)
+survarium::medical_damage	invulnerability_fades	0x330	u32	m_invulnerability_attenuation: how long the invulnerability takes to go once its time is over, ms (0x2E558C)
+survarium::medical_damage	broken_legs	0x388	u8	how many legs are broken (on_broken_limb_affect 0x2E537E)
+survarium::medical_damage	broken_hands	0x389	u8	how many hands are broken (0x2E5397)
+survarium::medical_damage	affect_durations	0x38C	u32	how long each of the 9 affects lasts, s (apply_affects 0x32AC54)
+survarium::medical_damage	protector	0x3B8	obj<survarium::player_damage_protector>	its player_damage_protector, inside it (reset 0x2E52E8)
+survarium::player_damage_protector	model	0x0	ptr<survarium::medical_damage>	its damage model (0x332773)
+survarium::player_damage_protector	second_chance	0x4	u8	m_have_second_chance (0x2E53C9)
+survarium::player_damage_protector	last_hit	0x8	u32	m_last_hit_time_ms (0x2E53E6)
+survarium::affect_listeners	lock	0x8	obj<windows::critical_section>	a list's threading::mutex (dispatch_affect 0x2E590B)
+survarium::affect_listeners	first	0x24	ptr<survarium::affect_listener>	0x2E5914
+survarium::affect_listeners	size	0x30	size	a list for each affect (0x32A646)
+survarium::affect_listener	event	0x0	obj<boost::function0>	what it does: a boost::function of the part's name, the affect, the change and the time (0x2E55B0)
+survarium::affect_listener	next	0x20	ptr<survarium::affect_listener>	0x2E5925
+survarium::hurt_listeners	count	0x0	u32	0x2E52E0
+survarium::hurt_listeners	lock	0x8	obj<windows::critical_section>	its threading::mutex (0x2E52CC)
+survarium::hurt_listeners	first	0x24	ptr<survarium::hurt_listener>	0x2E52DA
+survarium::hurt_listeners	last	0x28	ptr<survarium::hurt_listener>	0x2E52DD
+survarium::hurt_listeners	size	0x30	size	the damage model has two of them, at +2C8h and +2F8h
+survarium::medical_pool	next	0x0	ptr<survarium::medical_pool>	the next body part (0x2E505F)
+survarium::medical_pool	hit_kinds	0x18	ptr<survarium::part_hit_kind>	what each kind of hit does to it, in the config's order (hit_by_type 0x32A06A)
+survarium::medical_pool	thresholds	0x28	ptr<survarium::part_threshold>	what its wounds bring, in the config's order (0x32A9C0)
+survarium::medical_pool	affects	0x30	ptr<survarium::part_affect>	what is wrong with it, 8 at most (0x32A60F)
+survarium::medical_pool	affects_end	0x34	ptr<survarium::part_affect>	0x32A608
+survarium::medical_pool	regeneration_speed	0xA4	f32	a second (0x32A4EB)
+survarium::medical_pool	regeneration_limit	0xA8	f32	where its regeneration stops, a share of the maximum (0x32A511)
+survarium::medical_pool	hit_time	0xB0	u32	m_last_hit_time (0x32A547)
+survarium::medical_pool	protector_count	0xBC	u32	0x2E535C
+survarium::medical_pool	first_protector	0xC4	ptr<survarium::part_protector>	who changes the hits it takes and refuses its affects (0x2E5350)
+survarium::medical_pool	last_protector	0xC8	ptr<survarium::part_protector>	0x2E5356
+survarium::medical_pool	slowdown	0xCC	obj<survarium::modifier_node>	m_movement_speed_modifier: what its wounds change of its owner's speed, of the kind 4 (0x32A9C0)
+survarium::medical_pool	hits	0xDC	ptr<survarium::part_hit>	what each hit did to it since its last tick that heals, 64 at most (0x32A5E1)
+survarium::medical_pool	hits_end	0xE0	ptr<survarium::part_hit>	0x32A5E7
+survarium::medical_pool	first_listener	0x2F8	ptr<survarium::part_listener>	who hears of its hits and of its full health (0x32B92A)
+survarium::medical_pool	effect	0x304	obj<survarium::game_effect_ptr_wrapper>	what it plays of its own effect while it is hurt (0x32A7CC)
+survarium::part_affect	kind	0x0	u32	the affect (0x32A630)
+survarium::part_affect	until	0x4	u32	when it ends, ms (0x32A627)
+survarium::part_affect	size	0x8	size	0x32A612
+survarium::part_hit	id	0x0	u32	the hit's id (0x32AEE0)
+survarium::part_hit	damage	0x4	f32	the most it did to the part (0x32AEF9)
+survarium::part_hit	size	0x8	size	0x32AEB0
+survarium::part_threshold	next	0x0	ptr<survarium::part_threshold>	0x32AA08
+survarium::part_threshold	share	0x4	f32	the share of the maximum under which it counts (0x32A9E0)
+survarium::part_threshold	slowdown	0x8	f32	what it changes of the owner's speed (0x32AA03)
+survarium::part_threshold	effect	0x14	obj<survarium::game_effect_ptr_wrapper>	what it plays of its effect: only the weak reference at its start (0x32ADA2)
+survarium::part_hit_kind	next	0x0	ptr<survarium::part_hit_kind>	0x32AFC4
+survarium::part_hit_kind	effect	0x18	obj<survarium::game_effect_ptr_wrapper>	what it plays of its effect (0x32AF74)
+survarium::part_listener	healed	0x20	obj<boost::function0>	a boost::function of the time and the part's name, called when it is in full health again (0x32B931)
+survarium::part_listener	next	0x40	ptr<survarium::part_listener>	0x32B934
+survarium::regeneration_node	event	0x0	obj<boost::function0>	the same node as the boost::function it is, of the part's name and its {speed, delay, limit} (0x32A530)
+survarium::part_name	text	0x0	ptr<u8>	a C string, by ECX at find_body_part's start (0x2E58B9)
+survarium::body_tick_arguments	model	0x4	ptr<survarium::medical_damage>	by ESP at damage_model::update's start 0x2E5040 (0x2E5046)
+survarium::body_tick_arguments	elapsed	0x8	u32	the tick's length, ms (0x2E504A)
+survarium::body_start_arguments	time	0x4	u32	by ESP at damage_model::reset's start 0x2E5290 (0x2E52F3)
+survarium::broken_limb_arguments	affect	0x8	u32	by ESP at on_broken_limb_affect's start 0x2E5370
+survarium::broken_limb_arguments	change	0xC	u32	0 it begins, 1 it ends, 2 it is cured (0x2E5377)
+survarium::body_save_arguments	effects	0x4	ptr<vostok::buffer_writer>	by ESP at damage_model::serialize's start 0x2E53B0: where the effects are saved, 0 for a world without them (0x2E53B1)
+survarium::body_load_arguments	model	0x4	ptr<survarium::medical_damage>	by ESP at damage_model::deserialize's start 0x2E5480 (0x2E5484)
+survarium::body_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	where the effects were saved, 0 for a world without them (0x2E5504)
+survarium::heal_arguments	time	0x4	u32	by ESP at increase_health's start 0x32A420 (0x32A46D)
+survarium::heal_arguments	amount	0x8	f32	0x32A442
+survarium::cure_arguments	part	0x4	ptr<survarium::medical_pool>	by ESP at remove_affect's start 0x32A6A0 (0x32A6A6)
+survarium::cure_arguments	time	0x8	u32	0x32A6D0
+survarium::cure_arguments	affect	0xC	u32	0x32A6C3

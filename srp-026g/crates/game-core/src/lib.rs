@@ -2,11 +2,24 @@
 //! and the world. Every game of a match computes the same, to the bit. Nothing here knows the game's memory: the client's
 //! arena reads it, asks here, and writes the answer back, until that memory is ours too.
 //!
+//! - [`body`]: a body's parts, their health and what is wrong with them;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
 //! - [`stamina`]: the bar that sprinting and jumping empty.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod body;
 pub mod modifiers;
 pub mod stamina;
+
+/// Between nothing and the most. What is no number is the most.
+fn held(value: f32, most: f32) -> f32 {
+    if 0.0 >= value {
+        0.0
+    } else if most >= value {
+        value
+    } else {
+        most
+    }
+}

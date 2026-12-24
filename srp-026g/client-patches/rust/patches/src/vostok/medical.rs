@@ -774,38 +774,25 @@ pub fn initialize(ctx: &mut Context<'_>) {
 const REGENERATION_DELAY: u32 = 10;
 const REGENERATION_LIMIT: u32 = 9;
 
-pub fn regenerate(ctx: &mut Context<'_>) {
-    use raw::site::medical_regenerate as site;
-    let delay = ctx.reg(Reg::Eax);
-    // SAFETY: body_part::regenerate's pool, its model's owner (bound at the
-    // constructor) and the frame's locals live for this hook.
-    let delay = unsafe {
-        let (Some(pool), Some(frame)) = (site::pool(ctx), site::frame(ctx)) else {
-            return;
-        };
-        // A pool that does not regenerate keeps its delay and limit: its
-        // owner's modifiers are not read (most parts, every tick).
-        let rate = *frame.rate();
-        if !Regeneration::regenerates(rate) {
-            return;
-        }
-        let Some(at) = pool.model().and_then(|m| m.owner()) else {
-            return;
-        };
-        let modifiers = Player::new(ctx.thread(), at).modifiers();
-        if modifiers.is_none() {
-            return;
-        }
-        let regeneration = Regeneration::parse(
+pub(super) fn regenerate(thread: &Thread, player: raw::Player, tick: &mut game_core::body::Regeneration) {
+    // A part that does not regenerate keeps its delay and limit: its
+    // owner's modifiers are not read (most parts, every tick).
+    if !Regeneration::regenerates(tick.speed) {
+        return;
+    }
+    let modifiers = Player::new(thread, player).modifiers();
+    if modifiers.is_none() {
+        return;
+    }
+    // SAFETY: the live player's current kit.
+    let regeneration = unsafe {
+        Regeneration::parse(
             raw::engine_apply_modifier(modifiers, REGENERATION_DELAY, 0.0, 1.0),
             raw::engine_apply_modifier(modifiers, REGENERATION_LIMIT, 1.0, 1.0) - 1.0,
         )
-        .unwrap_or_default();
-        let (delay, limit) = regeneration.apply(rate, delay, *frame.limit());
-        *frame.limit() = limit;
-        delay
-    };
-    ctx.set_reg(Reg::Eax, delay);
+    }
+    .unwrap_or_default();
+    (tick.delay, tick.limit) = regeneration.apply(tick.speed, tick.delay, tick.limit);
 }
 pub fn movement(ctx: &mut Context<'_>) {
     // SAFETY: the movement epilogue retains the player and final speed.
@@ -868,7 +855,7 @@ pub fn movement_cap(ctx: &mut Context<'_>) {
         *frame.desired() = skills.cap_desired(*frame.desired(), factor, antitoxin);
     }
 }
-fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
+pub(super) fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
     // SAFETY: hit/heal's pool lives for the hook. Construction has no owner yet.
     unsafe {
         let Some(at) = pool.and_then(|p| p.model()).and_then(|m| m.owner()) else {
@@ -879,10 +866,6 @@ fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
             player.refresh();
         }
     }
-}
-pub fn heal(ctx: &mut Context<'_>) {
-    // SAFETY: generated typed register at this declared pool-heal site.
-    refresh_pool(ctx.thread(), unsafe { raw::site::medical_heal::pool(ctx) });
 }
 pub fn wound(ctx: &mut Context<'_>) {
     // SAFETY: generated typed register at this declared pool-hit site.

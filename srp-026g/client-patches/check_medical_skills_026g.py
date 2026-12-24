@@ -24,6 +24,9 @@ def close(a,b): assert abs(a-b)<0.0001,(a,b)
 
 LOG_OPEN_SLOT = 0x870048                  # CreateFileA's import slot (the patches' log)
 THREAD_ID_SLOT = 0x870118                 # GetCurrentThreadId's import slot (the log's one writer)
+MUTEX_LOCK, LEAVE_SECTION_SLOT = 0xE0A60, 0x8700CC
+
+BODY_TICK, PART_HEAL = 0x2E5040, 0x32A420  # damage_model::update (body, ms; ESI now), body_part::increase_health (now, how much; ESI it)
 
 LIFEBONE_VT = 0xA05FE4  # the image's Lifebone vtable: an artefact's kind (vostok::artefact::kind)
 class MedicalGame(Game):
@@ -43,6 +46,9 @@ class MedicalGame(Game):
         self.emu.mem_write(STOP+0x2100,b'\xb8\xff\xff\xff\xff\xc2\x1c\x00');self.word(LOG_OPEN_SLOT,STOP+0x2100)
         # The log's writer asks whose line it is: GetCurrentThreadId (mov eax,1; ret), one thread.
         self.emu.mem_write(STOP+0x2110,b'\xb8\x01\x00\x00\x00\xc3');self.word(THREAD_ID_SLOT,STOP+0x2110)
+        # One thread: a lock is taken and left (mutex::lock, LeaveCriticalSection) by a ret 4.
+        self.emu.mem_write(MUTEX_LOCK,b'\xc2\x04\x00')
+        self.emu.mem_write(STOP+0x2120,b'\xc2\x04\x00');self.word(LEAVE_SECTION_SLOT,STOP+0x2120)
         self.core=self.block(0x19000)
         self.places=self.block(20*0x30)
         self.word(self.core+0x18458,self.places)
@@ -88,7 +94,9 @@ class MedicalGame(Game):
             pool=self.block(0x400);text=self.block(16);self.emu.mem_write(text,name.encode()+b'\0')
             self.word(pool+0x80,text);self.word(pool+0x7c,model)
             for off in [0x9c,0xa0,0xb4]:self.word(pool+off,bits(maximum))
-            self.word(pool+0xac,8000)
+            self.word(pool+0xac,8000);self.word(pool+0xd4,MOVEMENT)
+            for off,first,end in [(0x30,0x3c,0x7c),(0xdc,0xe8,0x2e8)]:   # its affects, what its hits did
+                self.word(pool+off,pool+first);self.word(pool+off+4,pool+first);self.word(pool+off+8,pool+end)
             if pools:self.word(list(pools.values())[-1],pool)
             else:self.word(model+0x110,pool)
             pools[name]=pool
@@ -255,16 +263,18 @@ def run(data,padding=0,kit=0):
         assert g.read(pool+0xac)==6500
         if name.endswith(('hand','leg')):
             close(g.float(pool+0x9c),.75);close(g.float(pool+0xa0),.75)
-    # Native respawn reset restores the derived maximum, without compounding.
+    # A new life starts with the derived maximum, without compounding.
     limb=g.pools[PLAYER]['left_hand']
+    g.emu.mem_write(0x332760,b'\xc3')                  # the listeners of infection, a part this body has not
     for _ in range(3):
         g.word(limb+0xa0,bits(.1))
-        g.call(0x32ac90,eax=limb)
+        g.call(0x2e5290,(0,),edi=g.read(PLAYER+0x2e0))
         close(g.float(limb+0xa0),.75);close(g.float(limb+0x9c),.75)
     body=g.pools[PLAYER]['body']
     for health,expected in [(1,4),(.3,4),(.29,4.6),(.19,4.6),(0,4)]:
         g.word(body+0xa0,bits(health));close(g.step(0x2dbc91,5,xmm=4,ebx=PLAYER,ebp=STACK+0x40),expected)
-    g.emu.mem_write(PLAYER+0x33e,b'\0');g.step(0x32a460,8,xmm=.4,esi=body)
+    g.emu.mem_write(PLAYER+0x33e,b'\0');g.word(body+0xa0,bits(.1))
+    g.call(PART_HEAL,(1234,bits(.3)),esi=body);close(g.float(body+0xa0),.4)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
     g.emu.mem_write(PLAYER+0x33e,b'\0');g.step(0x32a28b,8,xmm=.1,ebp=body)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
@@ -614,10 +624,9 @@ def check_fleet_foot(data,kit=0):
 
 def check_regeneration(data,kit=0):
     # The kit's regeneration modifiers (10 seconds off the delay, 9 the limit
-    # raised: the Regeneration booster's -2 and 1) at body_part::regenerate's
-    # join 0x32A53F, then the whole native body_part::regenerate. Modifier 10
-    # as the kit's own float, 9 as an item's node in its list (as a booster in
-    # a pocket adds it), so both of the getter's sums are run.
+    # raised: the Regeneration booster's -2 and 1) in the ticks of a body.
+    # Modifier 10 as the kit's own float, 9 as an item's node in its list (as
+    # a booster in a pocket adds it), so both of the getter's sums are run.
     g=MedicalGame(data)
     g.emu.mem_write(PLAYER+0x115,bytes([kit]))
     container=KITS+0xf4+kit*0x704
@@ -632,23 +641,16 @@ def check_regeneration(data,kit=0):
     for on in [False,True]:
         booster(on)
         for name,rate,limit in [('body',.03,.5),('head',.03,.5),('left_leg',.03,.2),('pain',.1,1),('right_hand',0,0)]:
-            pool=pools[name];delay=g.read(pool+0xac)
-            assert delay==6500
-            stack=[0]*12;stack[4]=bits(rate);stack[5]=delay;stack[6]=bits(limit);stack[9]=12345
-            g.step(0x32a53f,6,stack=stack,eax=delay,edi=pool)
-            regenerates=on and rate>0
-            assert g.emu.reg_read(UC_X86_REG_EAX)==(4500 if regenerates else 6500),name
-            close(g.float(STACK-0x100+0x18),1 if regenerates else limit)
-            assert g.emu.reg_read(UC_X86_REG_EBP)==12345
-    # The native regenerates the body from 10 %: to its 50 % without the
-    # booster, to full with it; never before the delay.
-    body=pools['body']
-    for on,now,expected in [(False,3900,.1),(False,200000,.5),(True,1900,.1),(True,200000,1)]:
-        booster(on)
-        g.word(body+0xa0,bits(.1));g.word(body+0xa4,bits(.03));g.word(body+0xa8,bits(.5));g.word(body+0xb0,0)
-        g.call(0x32a4b0,(now,now),edi=body)
-        close(g.float(body+0xa0),expected)
-        close(g.float(body+0xa8),.5)
+            pool=pools[name]
+            assert g.read(pool+0xac)==6500
+            begins=4500 if on and rate>0 else 6500
+            most=g.float(pool+0x9c)*(1 if on else limit)   # never before the delay, to the limit and no further
+            for now,expected in [(begins,.1),(begins+1000,min(.1+rate,most)),(1000000,most)] if rate else [(1000000,.1)]:
+                g.word(pool+0xa0,bits(.1));g.word(pool+0xa4,bits(rate));g.word(pool+0xa8,bits(limit));g.word(pool+0xb0,0)
+                g.call(BODY_TICK,(g.read(PLAYER+0x2e0),now),esi=now)
+                close(g.float(pool+0xa0),expected)
+            close(g.float(pool+0xa8),limit)
+            g.word(pool+0xa4,0)
     print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
 HIT_BY_TYPE = 0x329FF0         # body_part_parameters::hit_by_type (part, bullet, hit, &damage, &piercing), `ret 14h`

@@ -14,8 +14,8 @@ the shared Springs through the game's getters (0x2D5AE0, the weighted 0x2D5BC0) 
 list and one other, beside the recipient's own Springs linked by the game; the shared Onyx through
 hit_by_type's protectors' path (0x32A020 .. 0x32A058), each compared with the game's own Onyx
 protect (0x312BF0) run on that Onyx; the shared Lifebone at body_part::regenerate's join
-(0x32A53F, with patch 94's handler after it) compared with the Lifebone's own regeneration
-callback (0x312590) on its record, and the whole regenerate (0x32A4B0) healing to full; the
+(a tick of the body, 0x2E5040, patch 94's booster after them) compared with the Lifebone's own regeneration
+callback (0x312590) on its record, and a tick healing to full; the
 team, life, roster, reach (9 m passives, 6 m actives), state and cap (4 of a kind, own first)
 rules, a lobby (no match) and a kit that is not the player's current one. The cap of 4 copies of
 a kind with own copies (check_own_cap): five own Springs through the getters, five own Onyx
@@ -41,7 +41,7 @@ import patch_026g as base
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
     PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_LINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
-from check_medical_skills_026g import MedicalGame, bits, close
+from check_medical_skills_026g import BODY_TICK, MedicalGame, bits, close
 
 ARMOUR_AT = 0x32A083   # after `movss xmm0,[eax+8]` (the part's armour for the type), the hook
 ARMOUR_END = 0x32A0B0  # after `movss [ebx],xmm1` (the damage written back)
@@ -769,8 +769,22 @@ def check_resonance_onyx(data):
     return outcomes
 
 
-REGENERATE_JOIN = 0x32A53F
 LIFEBONE_CALLBACK = 0x312590   # a Lifebone record's regeneration modifier: (frame, record), ret 8
+
+
+def heals(m, part, numbers):
+    """What a part of the player, hit at 0, comes back to in one tick of their body (0x2E5040) that ends at each of some
+    times, its config's {rate, delay, limit} being the words `numbers`."""
+    g = m.g
+    pool, out = g.pools[PLAYER][part], []
+    for now in (500, 4000, 4001, 5500, 6100, 8001, 9000, 1000000):
+        g.word(pool + 0xA0, bits(0.01))
+        for at, word in zip((0xA4, 0xAC, 0xA8), numbers):
+            g.word(pool + at, word)
+        g.word(pool + 0xB0, 0)
+        g.call(BODY_TICK, (g.read(PLAYER + 0x2E0), now), esi=now)
+        out.append(g.float(pool + 0xA0))
+    return out
 
 
 def lifebone(m, player, state, record):
@@ -793,6 +807,7 @@ def check_resonance_lifebone(data):
     near = (3.0, 0.0, 0.0)
     release = {'body': (0.1, 1.0, 0.0, 1.0, 1.0, 1.0), 'head': (0.1, 1.0, 0.0, 1.0, 1.0, 1.0)}
     odd = {'body': (0.05, 1.5, -2.0, 0.75, 0.25, 0.8)}
+    alone = Match(data)
     # (what, own Lifebone states, carriers, the record, the part, how many shared)
     cases = [
         ('one, Resonance at 3 m', [], [(1, 0, near, RESONANCE, True, [3])], release, 'body', 1),
@@ -813,13 +828,8 @@ def check_resonance_lifebone(data):
             at = m.player(place, team, position, skills, living)
             for state in states:
                 lifebone(m, at, state, record)
-        pool = g.pools[PLAYER][part]
         for rate, delay, limit in [(0.03, 8000, 0.5), (0.0, 1000, 0.2)]:
-            stack = [0] * 12
-            stack[4], stack[5], stack[6], stack[9] = bits(rate), delay, bits(limit), 12345
-            g.step(REGENERATE_JOIN, 6, stack=stack, eax=delay, edi=pool)
-            have = (g.float(STACK - 0x100 + 0x10), g.emu.reg_read(UC_X86_REG_EAX), g.float(STACK - 0x100 + 0x18))
-            assert g.emu.reg_read(UC_X86_REG_EBP) == 12345
+            have = heals(m, part, (bits(rate), delay, bits(limit)))
             # The game's own Lifebone callback on the same record, as many times.
             frame = g.block(12)
             g.word(frame, bits(rate))
@@ -830,10 +840,9 @@ def check_resonance_lifebone(data):
                 g.emu.mem_write(entry + 0x1C, struct.pack('<6f', *record[part]))
             for _ in range(shared):
                 g.call(LIFEBONE_CALLBACK, (frame, entry), ecx=0)
-            want = (g.float(frame), g.read(frame + 4), g.float(frame + 8))
-            close(have[0], want[0])
-            assert have[1] == want[1], (what, have, want)
-            close(have[2], want[2])
+            want = heals(alone, part, [g.read(frame + 4 * n) for n in range(3)])
+            for one, other in zip(have, want):
+                close(one, other)
             outcomes.append((what, rate, have))
     # The whole regenerate: a body at 10 % regenerates to its 50 % alone, to full with one shared
     # Lifebone (its limit +1), never before its delay.
@@ -847,7 +856,7 @@ def check_resonance_lifebone(data):
         g.word(body + 0xA4, bits(0.03))
         g.word(body + 0xA8, bits(0.5))
         g.word(body + 0xB0, 0)
-        g.call(0x32A4B0, (now, now), edi=body)
+        g.call(BODY_TICK, (g.read(PLAYER + 0x2E0), now), esi=now)
         close(g.float(body + 0xA0), expected)
     print("Resonance, Lifebone: at a part's regeneration tick each teammate's Lifebone within 9 m does to its "
           "rate, delay and limit what the game's own Lifebone callback does with its record for the part, "
@@ -929,10 +938,11 @@ def check_own_cap(data):
             outcomes.append((what, damage, round(have[0], 4)))
 
     # Lifebone: each own Lifebone's regeneration modifier (0x312590, ECX the Lifebone, as its
-    # subscriber's invoker calls it) with its record for the part, then the shared ones at the
-    # join (0x32A53F); compared with the game's callback on that record.
+    # subscriber's invoker calls it) with its record for the part, then the shared ones in a tick of
+    # the body; compared with the game's callback on that record.
     release = {'body': (0.1, 1.0, 0.0, 1.0, 1.0, 1.0)}
     odd = {'body': (0.05, 1.5, -2.0, 0.75, 0.25, 0.8)}
+    alone = Match(data)
     for what, own, carried, record, counted in [
         ('five own', [3, 3, 3, 3, 3], (), odd, 4),
         ('five own, one active', [3, 4, 3, 3, 3], (), odd, 4),
@@ -947,7 +957,6 @@ def check_own_cap(data):
             at = m.player(1, 0, near, RESONANCE)
             for state in carried:
                 lifebone(m, at, state, record)
-        pool = g.pools[PLAYER]['body']
         rate, delay, limit = 0.03, 8000, 0.5
         frame = g.block(12)
         g.word(frame, bits(rate))
@@ -955,10 +964,7 @@ def check_own_cap(data):
         g.word(frame + 8, bits(limit))
         for bone in bones:
             g.call(LIFEBONE_CALLBACK, (frame, g.read(bone + 0x354)), ecx=bone)
-        stack = [0] * 12
-        stack[4], stack[5], stack[6], stack[9] = g.read(frame), g.read(frame + 4), g.read(frame + 8), 12345
-        g.step(REGENERATE_JOIN, 6, stack=stack, eax=g.read(frame + 4), edi=pool)
-        have = (g.float(STACK - 0x100 + 0x10), g.emu.reg_read(UC_X86_REG_EAX), g.float(STACK - 0x100 + 0x18))
+        have = heals(m, 'body', [g.read(frame + 4 * n) for n in range(3)])
         native = g.block(12)
         g.word(native, bits(rate))
         g.word(native + 4, delay)
@@ -967,10 +973,9 @@ def check_own_cap(data):
         g.emu.mem_write(entry + 0x1C, struct.pack('<6f', *record['body']))
         for _ in range(counted):
             g.call(LIFEBONE_CALLBACK, (native, entry), ecx=0)
-        want = (g.float(native), g.read(native + 4), g.float(native + 8))
-        close(have[0], want[0])
-        assert have[1] == want[1], (what, have, want)
-        close(have[2], want[2])
+        want = heals(alone, 'body', [g.read(native + 4 * n) for n in range(3)])
+        for one, other in zip(have, want):
+            close(one, other)
         outcomes.append((what, have))
     print("At most 4 copies of a kind count, own copies included: five own Springs give the game's getters "
           "(one index, the weighted sum) exactly four's passive nodes (a fifth active gives its active no more either), five "
@@ -1200,14 +1205,11 @@ def check_share_matrix(data):
             at = m.player(1, 0, (distance, 0.0, 0.0))
             on_kit(m, at, 1, skill)
             lifebone(m, at, phase, release)
-            stack = [0] * 12
-            stack[4], stack[5], stack[6] = bits(0.03), 8000, bits(0.5)
-            g.step(REGENERATE_JOIN, 6, stack=stack, eax=8000, edi=g.pools[PLAYER]['body'])
-            have = g.float(STACK - 0x100 + 0x10), g.float(STACK - 0x100 + 0x18)
-            want = (0.13, 1.5) if shared and skill == RESONANCE else (0.03, 0.5)
-            close(have[0], want[0])
-            close(have[1], want[1])
-            outcomes.append(('Lifebone', skill, distance, round(have[0], 4)))
+            have = heals(m, 'body', (bits(0.03), 8000, bits(0.5)))
+            rate, limit = (0.13, 1.5) if shared and skill == RESONANCE else (0.03, 0.5)
+            for one, other in zip(have, heals(Match(data), 'body', (bits(rate), 8000, bits(limit)))):
+                close(one, other)
+            outcomes.append(('Lifebone', skill, distance, have))
             # The activation: the kind's glow on the recipient for the active's length, a Lifebone's heal.
             for kind, enable, left, length in [('Spring', SPRING_ACTIVE, 0x394, 10000), ('Lifebone', LIFEBONE_ACTIVE_, 0x494, 3000),
                                                ('Onyx', ONYX_ACTIVE_, 0xF14, 4000)]:
@@ -1617,20 +1619,13 @@ def check_restore(data):
 
 
 def check_pool_walk(data):
-    """Visit the actual native pool loop. Test at a hole in the roster, then change kit in place."""
+    """Whole ticks of a body: the carrier past a hole in the roster, then their kit changed in place."""
     m = Match(data)
     g = m.g
     model = g.read(PLAYER + 0x2E0)
     body = g.pools[PLAYER]["body"]
     other = m.player(15, 0, (1.0, 0.0, 0.0))
     lifebone(m, other, 3, {"body": (0.1, 1.0, 0.0, 1.0, 1.0, 1.0)})
-    gate = base.arena().symbols["artefact_skills_gate_Pools"]
-    visits = []
-
-    def visit(emu, *_):
-        visits.append(emu.mem_read(gate, 1)[0])
-
-    g.emu.hook_add(UC_HOOK_CODE, visit, begin=REGENERATE_JOIN, end=REGENERATE_JOIN)
     now = 200000
 
     def reset(rate):
@@ -1639,43 +1634,36 @@ def check_pool_walk(data):
         g.word(body + 0xA8, bits(0.5))
         g.word(body + 0xB0, 0)
 
-    def walk(wanted, *, rate=0.0, empty=False, check=True):
+    def walk(wanted, *, rate=0.0, empty=False):
         nonlocal now
-        visits.clear()
         now += 1
         reset(rate)
         g.word(model + 0x110, 0 if empty else body)
-        g.call(0x2E5040, (model, now), esi=now)
+        g.call(BODY_TICK, (model, now), esi=now)
         assert g.emu.reg_read(UC_X86_REG_EIP) == STOP
         assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
-        assert g.read(model + 0x328) == now and g.emu.mem_read(gate, 1)[0] == 1
-        assert visits == ([] if empty else [int(check)] * len(g.pools[PLAYER])), visits
+        assert g.read(model + 0x328) == now
         close(g.float(body + 0xA0), wanted)
 
-    walk(0.1, check=False)
-    walk(0.5, rate=0.03, check=False)
+    walk(0.1)
+    walk(0.5, rate=0.03)
     walk(0.1, empty=True)
     on_kit(m, other, 1, RESONANCE)
     walk(1.0)     # zero rate is eligible for a Lifebone
     profile = g.read(other + 0x6B8)
     g.word(profile + 0x45EC, 1)
-    walk(0.1, check=False)
+    walk(0.1)
     g.word(profile + 0x45EC, 0)
     g.word(g.core + 0x18FD8, 1)
-    walk(0.1, check=False)
+    walk(0.1)
     g.word(g.core + 0x18FD8, 1 | (1 << 15))
     g.emu.mem_write(other + 0x33C, bytes([0]))
-    walk(0.1)     # eligibility is only a hint, life is read at the pool
+    walk(0.1)     # life is read at the pool
     g.emu.mem_write(other + 0x33C, bytes([1]))
     walk(1.0)
     g.word(profile + 0xF4 + 0x704 + RANKS * 4, bits(CASCADE))
-    walk(0.1, check=False)
-    # A standalone call after a walk with no candidates uses the live roster.
-    g.word(profile + 0xF4 + 0x704 + RANKS * 4, bits(RESONANCE))
-    reset(0.0)
-    g.call(0x32A4B0, (now, now), edi=body)
-    close(g.float(body + 0xA0), 1.0)
-    print("Full damage model, empty walk, kit/team/roster changes, life and standalone regeneration: PASS")
+    walk(0.1)
+    print("Full damage model, empty walk, kit/team/roster changes and life: PASS")
 
 
 def registry(m, items):

@@ -6990,10 +6990,10 @@ va	name	location	role	basis
 0x002de090	survarium::game_effect_player::add	stack+12	0 from 0x313350; role unknown	observed
 0x002de090	survarium::game_effect_player::add	stack+16	2 from 0x313350; role unknown	observed
 0x002de090	survarium::game_effect_player::add	stack+20	the time calculator (artefact+268h)	observed
-0x002dda80	survarium::game_effect_player::resolve_link	stack+4	the game_effect_player	observed
-0x002dda80	survarium::game_effect_player::resolve_link	stack+8	the game_effect_ptr_wrapper just read	observed
+0x002dda80	survarium::game_effect_player::resolve_link	stack+4	the player: a game_effect_player	observed
+0x002dda80	survarium::game_effect_player::resolve_link	stack+8	the wrapper: the game_effect_ptr_wrapper just read	observed
 0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	ESI	the reader	observed
-0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	stack+4	the game_effect_ptr_wrapper	observed
+0x002e5cf0	survarium::game_effect_ptr_wrapper::deserialize	stack+4	the wrapper: a game_effect_ptr_wrapper	observed
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	EAX	the presented player (presenter+8): the effect played at his simulated transform (his +118h interface's slot 28h, 0x1F17C0: +40Ch) twice, with his hit model (+498h) and model (+F290h) as the play's attachments	observed
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	stack+4	the particle presenter	observed
 0x002ac290	survarium::particle_game_effect_presenter::play_effect	stack+8	the effect entry (18h bytes; +0Ch the particle instance)	observed
@@ -9049,3 +9049,17 @@ va	name	location	role	basis
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	ESI	the modifier	observed
 0x002d5d00	vostok::intrusive_list::unlink	EAX	the node: {prev, next, kind, value}	observed
 0x002d5d00	vostok::intrusive_list::unlink	ESI	the list: {count, first, last}	observed
+0x0004d370	boost::function2::operator() [descriptive]	EAX	the event: a boost::function	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+4	its first argument (a body part's name, 0x32A52F; the time a part is in full health again, 0x32B980; a hit, 0x32A0E4)	observed
+0x0004d370	boost::function2::operator() [descriptive]	entry ESP+8	its second argument (a body part's regeneration, 0x32A52E; the part's name, 0x32B979; a hit's damage, 0x32A0E4)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	EAX	the event: a boost::function	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+4	its first argument (dispatch_affect 0x2E5900: the part's name)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+8	its second (the affect)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+12	its third (the change: 0 it begins, 1 it ends, 2 it is taken away)	observed
+0x002e55b0	boost::function4::operator() [descriptive]	entry ESP+16	its fourth (the time, ms)	observed
+0x002de6b0	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	EDI	the effect, 0 for none	observed
+0x002de6b0	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	entry ESP+4	the wrapper of a reference, or the reference alone: a pointer to the effect's weak cell	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	EAX	the writer	observed
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	ECX	the wrapper: a game_effect_ptr_wrapper	observed
+0x00332760	survarium::damage_model::add_pool_listeners	ESI	the protector: the player_damage_protector in a damage model, at its +3B8h	observed
+0x002e5340	survarium::damage_model::clear_protectors [descriptive]	EAX	the damage model	observed

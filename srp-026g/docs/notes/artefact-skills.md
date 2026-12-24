@@ -1099,7 +1099,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
   hit of its type on a part of its config (+0C90h).
-- Larkspur: `medical.regenerate` (0x32A53F, order 1, patch 94's booster order 2): each shared
+- Larkspur: a part's regeneration (`vostok::body`, patch 490, before patch 94's booster): each shared
   Lifebone's record for the part (+354h), as its regeneration callback (0x312590) does to the
   rate, delay and limit.
 - Every kind's activation: skill 542's edit-list entry also sets modifier 43 (`armored_trap`)
@@ -1200,18 +1200,13 @@ world at both ticks. Removing the replay's six extra roster-object bytes at
 
 A hidden set of leg quarters no longer requests three copy counts.
 
-The logic thread calls damage_model::update at 0x2DAAF3. Between its first
-pool lookup at 0x2E504E and its single exit at 0x2E5068 it walks one player's
-linked list, calling body_part::regenerate at 0x2E505A. Its back edge jumps
-to 0x2E5058. The active kit, team and roster membership stay fixed during
-that walk. The part handlers read modifiers, apply regeneration and update
-health and effects. They do not spawn players, change kits or load worlds.
+A body's tick (damage_model::update 0x2E5040, called at 0x2DAAF3, `vostok::body::tick`)
+walks the parts of one player. The active kit, team and roster membership stay fixed
+during that walk: it reads modifiers, regenerates and updates health and effects, and
+does not spawn players, change kits or load worlds.
 
-At the first lookup remember which active roster slots are allies with
-Resonance. An empty set skips only the sharing handler in medical.regenerate.
-The medical handler always runs. For a nonempty set intersect the current
-roster with those indices and recheck the living players, range, inventory,
-power and part records as usual. Even a part with zero initial regeneration
-can gain a rate from a Lifebone. The common exit, including an empty walk,
-restores the full lookup. No native pointer survives a call, and no derived
-set carries over to another tick, kit, rollback or world.
+At its start it finds which active roster slots are allies with Resonance. With none,
+no part looks for a shared Lifebone; the booster's modifiers are always read. With some,
+each part intersects the current roster with those places and rechecks the living players,
+range, inventory, power and part records as usual. Even a part with zero initial
+regeneration can gain a rate from a Lifebone. The set lives in that one call.

@@ -3368,3 +3368,16 @@ va	status	ref_021d	name
 0x002d5b80	observed		survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]
 0x002d5cd0	observed		survarium::player_params_modifiers_container::has_modifier [descriptive]
 0x002d5d00	reviewed		vostok::intrusive_list::unlink
+0x0004d370	observed		boost::function2::operator() [descriptive]
+0x002e55b0	observed		boost::function4::operator() [descriptive]
+0x002de6b0	observed		survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]
+0x002e5c90	observed		survarium::game_effect_ptr_wrapper::serialize
+0x00332760	observed		survarium::damage_model::add_pool_listeners
+0x002e5340	observed		survarium::damage_model::clear_protectors [descriptive]
+0x002e58b0	observed		survarium::damage_model::find_body_part
+0x0032a420	observed		survarium::body_part::increase_health
+0x0032a600	observed		survarium::body_part::expire_affects
+0x0032a9c0	observed		survarium::body_part::update_movement_speed_modifier
+0x0032ac90	observed		survarium::body_part::reset
+0x002e5900	observed		survarium::damage_model::dispatch_affect
+0x002e5990	observed		survarium::damage_model::recount_broken_limbs [descriptive]

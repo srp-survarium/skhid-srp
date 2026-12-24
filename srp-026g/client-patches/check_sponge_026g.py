@@ -2444,7 +2444,7 @@ def main():
               and phit["radius"] == 10.0 and phit["min"] == f32(0.3) and phit["max"] == f32(0.3)
               and phit["pierce"] == f32(0.1) and phit["type"] == FIRE and phit["bodies"] == [18] + [-1] * 7,
               f"{p.readf(psponge + S_PASSIVE + 0x1C, 6)} {phit}")
-        # the infection pool as the regeneration tick (0x32A4B0) reads it: Hmax +9Ch, H +A0h, speed +A4h,
+        # the infection pool, the one part of its body here, as the body's tick (0x2E5040) reads it: Hmax +9Ch, H +A0h, speed +A4h,
         # threshold +A8h, the timeout +ACh, the last hit +B0h, its modifiers +2E8h
         pool = pgame.pools["infection"]
         owner_of = p.allocate(0x400)
@@ -2453,9 +2453,10 @@ def main():
         p.emu.mem_write(pool + 0x9C, struct.pack("<ffffI", 1.0, 1.0, 0.0, 1.0, 0))
         p.word(pool + 0x30, pool + 0x3C)
         p.word(pool + 0x34, pool + 0x3C)
+        for at, to in ((0x38, 0x7C), (0xDC, 0xE8), (0xE0, 0xE8), (0xE4, 0x2E8)):
+            p.word(pool + at, pool + to)
+        p.word(owner_of + 0x110, pool)
         p.word(pool + 0xD4, 4)
-        p.stub(lambda r: None, 4, at=0x32B920)
-        p.stub(lambda r: None, 0, at=0x32A9C0)
         p.word(psponge + 0x25C, pgame.dict_item)
         p.emu.mem_write(psponge + COUNT, struct.pack("<H", 1))
         p.word(pgame.inventory + 0x10C + 4 * 13, psponge)
@@ -2467,7 +2468,7 @@ def main():
             p.float(pool + 0xA0, h)
             p.word(pool + 0xAC, timeout)
             p.word(pool + 0xB0, 20000)                        # the hit, just now
-            p.call(0x32A4B0, (dt, 20000), {UC_X86_REG_EDI: pool})
+            p.call(0x2E5040, (owner_of, dt), {UC_X86_REG_ESI: 20000})
             return round(p.readf(pool + 0xA0), 5)
         speeds = []
         for uses in (1, 2, 3, 0):
@@ -2483,7 +2484,7 @@ def main():
         threshold0 = toxic(0.25, 0, 50)
         p.float(pool + 0xA8, 1.0)
         check("owned (picked up: its node on infection, 0x313470), the pool heals 1/60 a second from a toxic hit on "
-              "(the regeneration tick 0x32A4B0: a 50 ms tick 0.25 -> 0.25083; a 1 ms tick with a regeneration "
+              "(the body's tick 0x2E5040: a 50 ms tick 0.25 -> 0.25083; a 1 ms tick with a regeneration "
               "timeout of 8 s too: timeout_mul 0), up to full (a 1 s tick from 0.99); not owned, the pool does not "
               "regenerate (speed 0); with a threshold of 0 the same",
               healed == [0.25083, 0.00012, 1.0] and without == 0.25 and threshold0 == 0.25083,

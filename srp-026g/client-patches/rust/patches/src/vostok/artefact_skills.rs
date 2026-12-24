@@ -13,10 +13,11 @@ use super::carry_runtime::{self, Key};
 use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use artefact_carry::keeper;
+use game_core::body::Regeneration;
 use crate::{
     artefact_skills::{
         Copies, Disabling, HitKind, Interference, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Reach,
-        RattleGains, Regeneration, Restoration, Room, SPRING_LISTS, SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
+        RattleGains, Restoration, Room, SPRING_LISTS, SharedKind, Skills, State, Told, Weakens, disabling_ms, wears,
     },
     medical_skills::Stance,
     raw,
@@ -342,10 +343,10 @@ pub fn lifebone_uncounted(ctx: &Context<'_>) -> bool {
         let Some(args) = site::frame(ctx) else { return false };
         let (Some(tick), Some(record)) = (args.tick(), args.record()) else { return false };
         let scaled = regeneration_values(record).at_charge(charge).at_power(Regeneration {
-            rate: *tick.rate(), delay_ms: *tick.delay(), limit: *tick.limit()
+            speed: *tick.rate(), delay: *tick.delay(), limit: *tick.limit()
         }, power);
-        *tick.rate() = scaled.rate;
-        *tick.delay() = scaled.delay_ms;
+        *tick.rate() = scaled.speed;
+        *tick.delay() = scaled.delay;
         *tick.limit() = scaled.limit;
         true
     }
@@ -1032,19 +1033,12 @@ fn regeneration_values(record: raw::LifeboneRegeneration) -> LifeboneRegeneratio
     }
 }
 
-/// A damage model update loops over one player's pools. Only allies with
-/// Resonance can share a passive Lifebone. Keep just their vector indices
-/// across the loop, never players, inventory references or effect values.
-/// The model is the player's own (base_player::tick 0x2DAAF3, damage_model::update's only
-/// caller; 0x2E504E reads it unconditionally), its owner bound at the player's making (0x2D7064).
-pub fn resonance_candidates(ctx: &Context<'_>) -> srp_validate::Places {
-    // SAFETY: EAX at the loop head is the live damage model from the caller.
-    let model = unsafe { raw::site::artefact_begin_pools::model(ctx) }.expect("damage_model::update has its model");
-    // SAFETY: the model is bound to the player for the whole update.
-    let player = unsafe { model.owner() }.expect("a damage model has its player");
+/// The places whose carriers may share a passive Lifebone with `player`: the allies with Resonance. Asked once for a tick
+/// of all its parts: kit, team and places stay as they are during one.
+pub(super) fn resonance_candidates(thread: &Thread, player: raw::Player) -> srp_validate::Places {
     // SAFETY: the player holds its world during the tick.
-    let roster = Roster::of(ctx.thread(), unsafe { player.world_core() });
-    let ally = Player::new(ctx.thread(), player).allies();
+    let roster = Roster::of(thread, unsafe { player.world_core() });
+    let ally = Player::new(thread, player).allies();
     let mut candidates = srp_validate::Places::EMPTY;
     for (place, carrier) in roster.indexed() {
         if ally(carrier) && skills(carrier.get()).reach(Phase::Passive).is_some() {
@@ -1054,41 +1048,25 @@ pub fn resonance_candidates(ctx: &Context<'_>) -> srp_validate::Places {
     candidates
 }
 
-/// Resonance at a part's regeneration tick (body_part::regenerate 0x32A53F, after its own
-/// modifiers, before patch 94's): each shared Lifebone's record for the part, as its own
-/// regeneration modifier does. EAX the delay, the frame's rate and limit.
-pub fn shared_regeneration(ctx: &mut Context<'_>) {
-    use raw::site::medical_regenerate as site;
-    let delay = ctx.reg(Reg::Eax);
-    // SAFETY: body_part::regenerate's pool, its model's player and the frame's locals live for
-    // the tick.
-    let delay = unsafe {
-        let (Some(pool), Some(frame)) = (site::pool(ctx), site::frame(ctx)) else {
-            return;
-        };
-        let Some(recipient) = pool.model().and_then(|model| model.owner()) else {
-            return;
-        };
-        let roster = Roster::of(ctx.thread(), recipient.world_core());
-        let roster = match super::artefact_skills_gate_Pools.read(ctx.thread()) {
-            crate::artefact_skills::Pools::Outside => roster,
-            crate::artefact_skills::Pools::Candidates(places) => roster.restricted(places),
-        };
-        let (passives, _) = shared(roster, Player::new(ctx.thread(), recipient), SharedKind::Both(Kind::Lifebone));
-        let part = pool.name() as *const u8;
-        let mut tick = None;
-        for (record, power) in passives.iter().filter_map(|item| lifebone_regeneration(item, part).map(|r| (r, power(ctx.thread(), item, Phase::Passive)))) {
-            let native = Regeneration { rate: *frame.rate(), delay_ms: delay, limit: *frame.limit() };
-            tick = Some(record.at_power(tick.unwrap_or(native), power));
+/// Resonance at a part's regeneration tick: each Lifebone that `candidates` share changes it as the part's own does.
+pub(super) fn shared_regeneration(
+    thread: &Thread,
+    recipient: raw::Player,
+    part: *const u8,
+    candidates: srp_validate::Places,
+    regeneration: &mut Regeneration,
+) {
+    if candidates == srp_validate::Places::EMPTY {
+        return;
+    }
+    // SAFETY: the player holds its world during the tick.
+    let roster = Roster::of(thread, unsafe { recipient.world_core() }).restricted(candidates);
+    let (passives, _) = shared(roster, Player::new(thread, recipient), SharedKind::Both(Kind::Lifebone));
+    for item in passives.iter() {
+        if let Some(record) = lifebone_regeneration(item, part) {
+            *regeneration = record.at_power(*regeneration, power(thread, item, Phase::Passive));
         }
-        let Some(tick) = tick else {
-            return;
-        };
-        *frame.rate() = tick.rate;
-        *frame.limit() = tick.limit;
-        tick.delay_ms
-    };
-    ctx.set_reg(Reg::Eax, delay);
+    }
 }
 
 

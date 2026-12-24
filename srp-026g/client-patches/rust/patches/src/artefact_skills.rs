@@ -12,6 +12,7 @@ use crate::vostok::{
 };
 
 use artefact_carry::keeper;
+use game_core::body::Regeneration;
 use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
 
 use crate::vostok::types::GameTime;
@@ -554,15 +555,6 @@ impl OnyxProtection {
     }
 }
 
-/// One part's regeneration tick: its rate a second, the delay after a hit (ms) and the limit
-/// (a fraction of the maximum), as body_part::regenerate has them after its own modifiers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Regeneration {
-    pub rate: f32,
-    pub delay_ms: u32,
-    pub limit: f32,
-}
-
 /// What a Lifebone's passive does to one part's regeneration tick (its callback 0x312590),
 /// read once from a carried Lifebone's record for that part.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -587,19 +579,19 @@ impl LifeboneRegeneration {
         let full = self.apply(tick);
         if power == 1.0 { return full; }
         Regeneration {
-            rate: tick.rate + (full.rate - tick.rate) * power,
+            speed: tick.speed + (full.speed - tick.speed) * power,
             limit: tick.limit + (full.limit - tick.limit) * power,
-            delay_ms: (tick.delay_ms as f32 + (full.delay_ms as f32 - tick.delay_ms as f32) * power) as u32,
+            delay: (tick.delay as f32 + (full.delay as f32 - tick.delay as f32) * power) as u32,
         }
     }
 
     pub fn apply(self, tick: Regeneration) -> Regeneration {
         // As the callback: the delay as an unsigned float, each step a float, truncated to 64
         // bits (fistp, rounding toward 0) of which the low 32 are kept (a negative wraps).
-        let delay = (tick.delay_ms as f32 + self.delay_add * 1000.0) * self.delay_mul;
+        let delay = (tick.delay as f32 + self.delay_add * 1000.0) * self.delay_mul;
         Regeneration {
-            rate: (tick.rate + self.rate_add) * self.rate_mul,
-            delay_ms: delay as i64 as u32,
+            speed: (tick.speed + self.rate_add) * self.rate_mul,
+            delay: delay as i64 as u32,
             limit: (tick.limit + self.limit_add) * self.limit_mul,
         }
     }
@@ -768,37 +760,6 @@ pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Resonance and Cascade before a part's protectors (0x32A020): the shared Onyx.
 pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_protection(ctx);
-    Flow::Continue
-}
-
-/// Only the logic thread visits the pools of a damage model. Kit, team
-/// and place selection stay fixed during this one walk. Any standalone
-/// call, including one after an empty walk, must consult the live roster.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Pools {
-    Outside,
-    Candidates(srp_validate::Places),
-}
-
-impl crate::vostok::GateState for Pools {
-    const INACTIVE: Self = Self::Candidates(srp_validate::Places::EMPTY);
-    const FIRST_CALL: Option<Self> = Some(Self::Outside);
-}
-
-pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let scope = Pools::Candidates(artefact_skills::resonance_candidates(ctx));
-    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
-    Flow::Continue
-}
-
-pub fn on_end_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (Pools::Outside, ()));
-    Flow::Continue
-}
-
-/// Resonance at a part's regeneration tick (0x32A53F, before patch 94's): the shared Lifebones.
-pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    artefact_skills::shared_regeneration(ctx);
     Flow::Continue
 }
 
@@ -979,12 +940,12 @@ mod tests {
         let passive = LifeboneRegeneration {
             rate_add: 1.0 / 60.0, rate_mul: 1.0, delay_add: 0.0, delay_mul: 0.0, limit_add: 1.5, limit_mul: 1.0,
         };
-        let pool = Regeneration { rate: 0.0, delay_ms: 8000, limit: 0.0 };
+        let pool = Regeneration { speed: 0.0, delay: 8000, limit: 0.0 };
         for (uses, charge) in [(0, 1.0), (1, 0.7), (2, 0.49), (3, 0.343)] {
             let effect = passive.at_charge(ArtefactWear::new(uses).power(WearRate::Sponge));
             let scaled = effect.apply(pool);
-            assert!((scaled.rate - charge / 60.0).abs() < 1e-8);
-            assert_eq!((scaled.delay_ms, scaled.limit), (0, 1.5));
+            assert!((scaled.speed - charge / 60.0).abs() < 1e-8);
+            assert_eq!((scaled.delay, scaled.limit), (0, 1.5));
             assert_eq!(effect.at_power(pool, 0.0), pool);
         }
     }
@@ -1350,12 +1311,12 @@ mod tests {
         assert_eq!(active.protect(4.0, 0.4), (1.0, 0.1));
         assert_eq!(active.protect(100.0, 0.4), (95.0, 0.1));
         let lifebone = LifeboneRegeneration { rate_add: 0.1, rate_mul: 1.0, delay_add: 0.0, delay_mul: 1.0, limit_add: 1.0, limit_mul: 1.0 };
-        let tick = Regeneration { rate: 0.03, delay_ms: 8000, limit: 0.5 };
+        let tick = Regeneration { speed: 0.03, delay: 8000, limit: 0.5 };
         let once = lifebone.apply(tick);
-        assert_eq!((once.rate, once.delay_ms, once.limit), (0.03 + 0.1, 8000, 1.5));
+        assert_eq!((once.speed, once.delay, once.limit), (0.03 + 0.1, 8000, 1.5));
         let sooner = LifeboneRegeneration { delay_add: -2.0, delay_mul: 0.5, ..lifebone };
-        assert_eq!(sooner.apply(tick).delay_ms, 3000);
+        assert_eq!(sooner.apply(tick).delay, 3000);
         // Below 0 wraps, as the native's (the delay then never ends).
-        assert_eq!(LifeboneRegeneration { delay_add: -9.0, ..sooner }.apply(tick).delay_ms, u32::MAX - 499);
+        assert_eq!(LifeboneRegeneration { delay_add: -9.0, ..sooner }.apply(tick).delay, u32::MAX - 499);
     }
 }

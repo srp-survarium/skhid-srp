@@ -3853,3 +3853,9 @@ va	name	source	ret_cleanup	result
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0
 0x002d5d00	vostok::intrusive_list::unlink	manual	0	takes a node out of its list: its neighbours joined, its links 0, the count one less; nothing when the list is empty
+0x0004d370	boost::function2::operator() [descriptive]	manual	8	calls the functor with its two arguments (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
+0x002e55b0	boost::function4::operator() [descriptive]	manual	16	as 0x4D370, with four arguments
+0x002de6b0	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	manual	4	EAX: the reference; it lets go of what it was to, and is to the effect
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	writes is_exists, and for one that is: its emitter (0x2E5BB0) and m_single_effect_index
+0x00332760	survarium::damage_model::add_pool_listeners	manual	0	its subscriber nodes at +10h and +F0h made (0x3328F0 and 0x332CB0 bound) and put last among the protectors of infection and pain
+0x002e5340	survarium::damage_model::clear_protectors [descriptive]	manual	0	every part's list of protectors is empty: +BCh, +C4h, +C8h
