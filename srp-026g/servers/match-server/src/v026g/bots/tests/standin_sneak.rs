@@ -17,7 +17,6 @@ use std::sync::OnceLock;
 
 use survarium::v026g::maps::RuleMode;
 use survarium::v026g::match_msgs::PlayerInput;
-use survarium::v026g::sounds::Muzzle;
 
 use super::super::carrier_strike::melee_distance_m;
 use super::super::encode::{Decision, Encoder};
@@ -185,7 +184,7 @@ impl<'a> Sneak<'a> {
         bots.tactics.as_mut().expect("the field is ready").leaves = Leaves::hiding(way.hidden);
         // Nobody hints to him where the enemy is.
         bots.sides.iter_mut().for_each(|state| state.cheats = None);
-        bots.tracker.set_shot_reach_of(WALKER, Some(reach_of(GUN, Muzzle::Own).expect("a row of the table")));
+        bots.tracker.set_shot_reach_of(WALKER, Some(reach_of(GUN).expect("a row of the table")));
         bots.bench_camper = Some(BenchCamper::human(MAN, CamperState::Posted { look: way.look() }, chance.seed, tuning));
 
         let mut game = Game::new(field(), &teams, chance.seed.into(), None, None);
