@@ -28,7 +28,8 @@ CALLBACK, CALLED, ANSWERED = 0x233D30, 0x233D36, 0x233D73
 BUTTON = 0x23FF50                                   # on_mouse_key_action (thiscall handler; world, button, kind)
 WHEEL = 0x241011                                    # on_mouse_move: cmp dword [ebp+14h],0 (the wheel's turn)
 CLOSE, CLOSE_PAST = 0x27A790, 0x27A796              # close_current_match's start
-WEAPON_1, WEAPON_2, QUICK_1, GRENADE, USE, FORWARD = 0x1D, 0x1E, 0x39, 0x20, 0x35, 0x0B
+WEAPON_1, WEAPON_2, QUICK_1, QUICK_2, GRENADE, USE, FORWARD = 0x1D, 0x1E, 0x39, 0x3A, 0x20, 0x35, 0x0B
+USE_MEDKIT, QUICK_4 = 0x4E, 0x3C
 NEXT, PREVIOUS, FIRE, MELEE = 0x24, 0x25, 0x26, 0x21
 GFX_NUMBER = 5
 PICK, TURN, USED = "root.mission_talk_pick", "root.mission_talk_turn", "root.mission_use"
@@ -188,6 +189,56 @@ def main():
     patched.says("srp_mission_talk", 0)
     taken("let go after it", lambda game: game.press(b"k2", ((), (False,))))
     as_stock("2 pressed again", lambda game: game.press(b"k2"))
+
+    print("a use, a weapon, an item and a quick use a key holds (patch 258)")
+    patched.menu({})
+    for action, key in ((USE, b"kG"), (QUICK_2, b"kF5"), (WEAPON_2, b"kF8"), (USE_MEDKIT, b"kF7"), (QUICK_4, b"k3")):
+        patched.callback("srp_bind_hold", f"{action} {patched.code(key)}")
+    patched.settle("accept_changes")
+    held = ((True,), (), (), (), (), (), (), (False,), ())
+    begun, let_go = held[:7], held[7:]
+
+    def holds_down(game, key, frames=held, new_match=True):
+        if new_match:
+            game.match()
+        before = len(game.said)
+        out, kept = game.frames([[(game.code(key), down) for down in frame] for frame in frames], ms=100, build=False)
+        assert kept, key
+        return [event for ring, _, _ in out for event in ring], game.said[before:]
+
+    patched.says("srp_mission_talk", 0)
+    ring, said = holds_down(patched, b"kG")
+    case("no talk: the held use is the game's, the movie told",
+         ring[:1] == [(USE, 0)] and ring[-1:] == [(USE, 1)] and said == used, f"{ring} {said}")
+    patched.says("srp_mission_talk", 1)
+    ring, said = holds_down(patched, b"kG")
+    case("a talk: the held use is the talk's", ring == [] and said == used, f"{ring} {said}")
+    for key, what in ((b"kF5", "quick use"), (b"kF8", "weapon"), (b"kF7", "item")):
+        patched.says("srp_mission_talk", 0)
+        ring, said = holds_down(patched, key)
+        case(f"no talk: a held {what} is the game's", len(ring) > 0 and said == [], f"{ring} {said}")
+        patched.says("srp_mission_talk", 1)
+        ring, said = holds_down(patched, key)
+        case(f"a talk: a held {what} does nothing", ring == [] and said == [], f"{ring} {said}")
+
+    ring, said = holds_down(patched, b"k3")
+    case("a talk: a number with a hold picks at once, its hold never fires", ring == [] and said == [(PICK, [3])],
+         f"{ring} {said}")
+    tapped = ((True,), (False,), (), ())
+    ring, said = holds_down(patched, b"kG", tapped)
+    case("a talk: the tap of a grenade's key that holds use does nothing", ring == [] and said == [], f"{ring} {said}")
+    patched.says("srp_mission_talk", 0)
+    ring, said = holds_down(patched, b"kG", tapped)
+    case("no talk: its tap is the grenade's", ring[:1] == [(GRENADE, 0)] and said == [], f"{ring} {said}")
+    ring, _ = holds_down(patched, b"kF8", begun)
+    patched.says("srp_mission_talk", 1)
+    rest, _ = holds_down(patched, b"kF8", let_go, new_match=False)
+    case("a hold begun before the talk: the game has its release too",
+         ring[:1] == [(WEAPON_2, 0)] and rest[-1:] == [(WEAPON_2, 1)], f"{ring} {rest}")
+    ring, _ = holds_down(patched, b"kF8", begun)
+    patched.says("srp_mission_talk", 0)
+    rest, _ = holds_down(patched, b"kF8", let_go, new_match=False)
+    case("a hold the talk took: no release for the game after it", ring == [] and rest == [], f"{ring} {rest}")
 
     print("the match's close")
     patched.says("srp_mission_talk", 1)

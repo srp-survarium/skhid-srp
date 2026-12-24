@@ -4,12 +4,15 @@
 //! the hud movie too, for the hold at what a mission's prompt names.
 //!
 //! - the movie says whether a talk is open: `ExternalInterface.call("srp_mission_talk", 1 or 0)`;
+//! - a key with a hold of patch 258's (but 1 to 6) is left to the hold's machine, and each action it makes of
+//!   it, the hold's or the tap's, is judged by itself before it is queued (`of_hold`);
 //! - a key is the talk's or the game's from its press to its release, by what was open at the press: the game
 //!   never gets a release without its press, or a press without its release.
 //!
 //! Only what the player's game makes of its own keys changes; nothing a match computes does.
 #![forbid(unsafe_code)]
 
+use crate::hold_keys;
 use crate::item_hotkeys::ItemKey;
 use crate::vostok::{
     Action, ActionState, ButtonAction, Context, Flow, GameCell, HudCall, InputHandler, KeyAction, KeyboardAction,
@@ -69,7 +72,7 @@ enum Tell {
 
 /// Who has a key's event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Whose {
+pub enum Whose {
     Game,
     Talk,
 }
@@ -80,12 +83,16 @@ enum Talk {
     Open,
 }
 
-/// The codes whose press the talk took: DirectInput keys and the mouse's buttons, all below 180h.
+/// Where the codes of the holds' actions begin, past the keys' and the buttons'.
+const HELD: u32 = 0x200;
+
+/// The codes whose press the talk took: DirectInput keys, the mouse's buttons and, from [`HELD`], the actions
+/// patch 258's holds make, all below 280h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Taken([u32; 12]);
+struct Taken([u32; 20]);
 
 impl Taken {
-    const NONE: Taken = Taken([0; 12]);
+    const NONE: Taken = Taken([0; 20]);
 
     fn has(self, code: u32) -> bool {
         self.0.get((code / 32) as usize).is_some_and(|word| word >> (code % 32) & 1 != 0)
@@ -157,6 +164,11 @@ fn on_event(handler: &InputHandler<'_>, thread: &Thread, code: u32, state: Actio
     whose
 }
 
+/// An action patch 258 makes of a key, a hold's or a tap's, about to be queued: whose it is.
+pub fn of_hold(thread: &Thread, handler: &InputHandler<'_>, action: Action, state: ActionState) -> Whose {
+    on_event(handler, thread, HELD + action.0, state, Role::of(action))
+}
+
 pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
     let Some(mut press) = KeyAction::at(ctx) else { return Flow::Continue };
     let state = match press.kind() {
@@ -165,6 +177,10 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
         KeyboardAction::Hold => ActionState::Hold,
     };
     let (code, role) = (press.key(), Role::of_key(press.key(), press.action()));
+    // a number picks at once, whatever it holds
+    if !matches!(role, Role::Answer(_)) && hold_keys::machines(ctx.thread(), code, press.action()) {
+        return Flow::Continue;
+    }
     match on_event(press.handler(), ctx.thread(), code, state, role) {
         Whose::Talk => Flow::Exit(MissionKeysOnKeyExit::Taken),
         Whose::Game => Flow::Continue,
