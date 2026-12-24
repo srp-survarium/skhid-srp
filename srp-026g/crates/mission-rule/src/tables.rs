@@ -503,14 +503,14 @@ mod tests {
         )
         .unwrap();
         let run = run(&tables);
-        assert_eq!(run[..7], [14, 3, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 3, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
             &[16, 2, 0, 0x16],
             &[17, 6, 36, 0, 0x21, 1, 0, 0],
         ];
-        assert_eq!(run[7 + 252..], after_the_full_entry.concat());
+        assert_eq!(run[8 + 252..], after_the_full_entry.concat());
     }
 
     #[test]
