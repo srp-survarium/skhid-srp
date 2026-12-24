@@ -3,8 +3,9 @@
 //! A weapon has four places for a hand and four sets of its fingers: idle, reload, reload pivot and
 //! the lobby's. The hand solver (`hand_to_weapon_ik_solver`, weapon +1A20h) and the finger corrector
 //! (`fingers_to_weapon_corrector`, weapon +20F0h) hold which one each hand has now, with the change to
-//! it over 0.3 s; both are part of the world. The clips say which: a clip's word is an event, and both
-//! make a target of it (0x392D90, 0x390AC0). No clip of a match asks for the lobby's place.
+//! it over 0.3 s; a game saves both with its own states, and a world that is sent has neither
+//! (0x2988A0). The clips say which: a clip's word is an event, and both make a target of it (0x392D90,
+//! 0x390AC0). No clip of a match asks for the lobby's place.
 
 use weapon_modules::{Affine, DictId, FINGERS, Placement};
 
