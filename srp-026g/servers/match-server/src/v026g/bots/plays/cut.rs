@@ -430,8 +430,7 @@ fn fine_spots(cx: &Ctx, at: Vec3, from: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot of the ring round `at` is one this bot may take now ([`fine_spots`]' test).
 fn fine(cx: &Ctx, spot: Vec3, at: Vec3) -> bool {
-    cx.tactics.fine_goal(spot, cx.now, cx.bot.map_side)
-        && !cx.spot_taken(spot, super::goals::APART_M)
+    cx.fine_post(spot)
         && cx.can_go(spot)
         && !cx.exposed_climb(spot, at)
 }

@@ -608,6 +608,19 @@ impl ObjectiveMap {
         }
     }
 
+    /// Whether a bot of `side` may take a post at `at`: in Artifact Hunt none within [`BASE_KEEP_M`] of the enemies' base. Bots that wait there
+    /// while the carrier is far off would shut every round, and people do not: an enemy is at the carrier's base in 9 % of moments. Intercept
+    /// goes there by a rule of its own, to be ahead of a carrier who is near it.
+    pub(super) fn may_wait_at(self, view: &MatchView, side: Side, at: Vec3) -> bool {
+        match self.home() {
+            Some(Home::Base) => {
+                let theirs = side.team().and_then(|ours| view.put_by(ours.other()));
+                theirs.is_none_or(|put| put.base().distance_xz(at) >= BASE_KEEP_M)
+            }
+            Some(Home::Container) | None => true,
+        }
+    }
+
     /// What a side brings the mode's item home to: the plays that go with a carrier or against one are offered where there is a
     /// home (`plays::Ctx::home_of` finds each side's). None where nothing is brought home.
     pub(super) fn home(self) -> Option<Home> {
@@ -970,6 +983,10 @@ impl TeamObjectiveView<'_> {
         seen.chain(told).filter(move |_| homes)
     }
 }
+
+/// What waits or lies in wait keeps this far from a base of Artifact Hunt, metres across: a bot's post from the enemies'
+/// ([`ObjectiveMap::may_wait_at`]), a trap from either. The base's room and the way out of it (GUESS).
+pub(super) const BASE_KEEP_M: f32 = 20.0;
 
 /// What keeps a body busy with the objective ([`ObjectiveMap::busy_with_objective`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

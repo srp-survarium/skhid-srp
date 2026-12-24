@@ -273,9 +273,8 @@ fn fine_spots(cx: &Ctx, exit: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot round `exit` is one this bot may take now, `moved` metres or more from its feet ([`fine_spots`]' test).
 fn fine(cx: &Ctx, at: Vec3, exit: Vec3, moved: f32) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
+    cx.fine_post(at)
         && at.distance_xz(cx.me.feet) >= moved
-        && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)
         && !cx.exposed_climb(at, exit)
 }

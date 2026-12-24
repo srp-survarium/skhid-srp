@@ -475,6 +475,8 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
         .map(|&at| {
             if !cx.tactics.fine_goal(at, cx.now, cx.bot.map_side) {
                 "not_fine_goal"
+            } else if !cx.may_wait_at(at) {
+                "by_their_base"
             } else if out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some() {
                 "in_held_line"
             } else if !others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart) {
@@ -508,12 +510,11 @@ fn why_no_fine_spot(cx: &Ctx, choke: &Choke) -> &'static str {
 /// Whether the bot may take `at` now: a fine goal it has a way to, `apart`
 /// degrees round the choke from every teammate in its ring (`others`).
 fn is_fine(cx: &Ctx, choke: &Choke, apart: f32, others: &[(Place, Vec3)], at: Vec3) -> bool {
-    cx.tactics.fine_goal(at, cx.now, cx.bot.map_side)
+    cx.fine_post(at)
         // Never in a held spot's lanes (K3, and a job's pin): where he
         // killed is where the next one dies.
         && !(out_of_lines(cx, choke) && cx.team.orders.threat.line_at(at).is_some())
         && others.iter().all(|(_, o)| round(choke.at, at, *o) >= apart)
-        && !cx.spot_taken(at, super::goals::APART_M)
         && cx.can_go(at)
         && !cx.exposed_climb(at, choke.at)
 }

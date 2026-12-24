@@ -3,7 +3,7 @@
 use mapdata::Vec3;
 
 use super::super::{Bot, SideState};
-use super::super::side::Side;
+use super::super::side::{Side, TEAMS};
 use super::super::know::Track;
 use super::super::plays::PlayKind;
 use super::super::think::Due;
@@ -14,7 +14,7 @@ use super::aim::{press_look, wanted_m};
 use super::camper_job::camper_point;
 use super::habit::{Facts, Refusal, gate, urgent};
 use super::keep_off::{fresh_shut, keep_off, keep_off_open, knows_a_new_trap, take_fields};
-use super::spot::{CarrierWays, Search, Wish, carrier_ways_of, choose_counted, lanes_of, may_lie_at_a_solo_point, nearest_lane, presence};
+use super::spot::{CarrierWays, KeepOut, Search, Wish, carrier_ways_of, choose_counted, lanes_of, may_lie_at_a_solo_point, nearest_lane, presence};
 #[cfg(test)]
 use super::counts::{camper, defeated, gates, onpass, passes, placing, probe};
 #[cfg(test)]
@@ -219,13 +219,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         .filter(|trap| matches!(trap.phase, super::super::trap_know::Phase::Promised { .. }))
         .map(|trap| trap.at)
         .collect();
-    let containers: Vec<Vec3> = due
-        .view
-        .containers
-        .iter()
-        .map(|c| c.at)
-        .chain(due.tactics.world.map.containers.iter().map(|c| c.position))
-        .collect();
+    let containers = due.view.containers.iter().map(|c| c.at).chain(due.tactics.world.map.containers.iter().map(|c| c.position));
     let spawners: Vec<Vec3> = due
         .tactics
         .world
@@ -233,6 +227,12 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         .battery_spawners
         .iter()
         .map(|sp| sp.item)
+        .collect();
+    let keep_outs: Vec<KeepOut> = containers
+        .map(KeepOut::container)
+        .chain(spawners.iter().copied().map(KeepOut::spawner))
+        .chain(TEAMS.into_iter().filter_map(|team| due.view.put_by(team)).map(|put| KeepOut::base(put.base())))
+        .chain(due.view.hunt_places().into_iter().map(KeepOut::artefact))
         .collect();
     let side = bot.map_side;
     let make_ways = || carrier_ways_of(due.tactics, due.view, me.side, side, &spawners);
@@ -258,8 +258,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, state: &mut SideState, others_stan
         lanes: lanes_of(state),
         own: &own,
         promised: &promised,
-        containers: &containers,
-        spawners: &spawners,
+        keep_outs: &keep_outs,
         carrier_ways: Some(&carrier_ways),
         in_spawn: &in_spawn,
         wish,
