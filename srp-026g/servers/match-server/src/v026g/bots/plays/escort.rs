@@ -1,33 +1,45 @@
 //! Play 3, escort (`player_bots_behaviour.md` §3 play 3; §4 "we killed an
 //! enemy carrier: the nearest bot picks it up, one escorts"): our carrier,
-//! bot or human, cannot shoot. One bot goes ahead of him on his way home
-//! (toward our container), looking down that way; one stays behind him,
-//! looking back.
+//! bot or human, brings the mode's item home. Bots go ahead of him on his
+//! way there, looking down that way; one stays behind him, looking back.
 //!
-//! - Two slots per carrier, each a post ([`Post`]): ahead and behind. The
-//!   target is the carrier's place for the one ahead, the battery he
-//!   carries for the one behind (both stand for where he is; a teammate's
+//! - Each slot is a post ([`Post`]). Which posts there are is his hands'
+//!   ([`Post::at`]). One whose hands are full cannot shoot: one bot goes
+//!   ahead and one guards his back. One who can shoot needs his way
+//!   cleared, as deep as the enemies stand in it: up to three go ahead,
+//!   each nearer home than the one before, and one behind. Those ahead
+//!   stand on the way he walks (`Memo::lanes_home`), not on the straight
+//!   line, so that no two come to one spot. How many of them are offered
+//!   is the mode's ([`ObjectiveMap::jobs`]); where there is no place for
+//!   one, the next is offered instead.
+//! - The target is the carrier's place; for the one behind a carrier with
+//!   a battery it is the battery (both stand for where he is; a teammate's
 //!   place is known, the HUD shows it).
-//! - The one behind comes first (the owner's word after the first match
-//!   against the real game, 2026-10-16: the bot that should have guarded
-//!   his carry walked ahead to the base): any carrier of ours, human or
-//!   bot, gets it at [`Rank::Alarm`], above every battery to collect, so
-//!   one bot always takes it. It looks back at where the enemies are: the
-//!   nearest the team knows within [`ENEMY_LOOK_M`] of him, else back
-//!   along his way. The one ahead stays an extra of the objective band.
-//! - The posts are drawn per run within their bands, so two escorts do not
+//! - Behind a carrier with full hands comes first (the owner's word after
+//!   the first match against the real game, 2026-10-16: the bot that
+//!   should have guarded his carry walked ahead to the base): any such
+//!   carrier of ours, human or bot, gets it at [`Rank::Alarm`], above every
+//!   battery to collect, so one bot always takes it. Every other post is an
+//!   extra of the objective band.
+//! - The one behind looks back at where the enemies are: the nearest the
+//!   team knows within [`ENEMY_LOOK_M`] of him, else back along his way.
+//! - Where in its post's band a bot stands is drawn per run, so two escorts do not
 //!   look alike; a post that is no goal (an enemy spawn area, off the
-//!   floors) is pulled in toward him. When he is on floors that are no goal
+//!   floors) is pulled in toward him, one on his way only as far as its
+//!   band goes. When he is on floors that are no goal
 //!   themselves (a zone's), it is pulled to the nearest dry floor that sees
 //!   him ([`Ctx::escort_post`]), and a carrier no dry floor sees gets no
 //!   escort.
 //! - None for a carrier near home (`near_home_m`): it ends there, when he
 //!   no longer carries, or after a time drawn per run.
+//!
+//! [`ObjectiveMap::jobs`]: crate::v026g::bots::objective::ObjectiveMap::jobs
 
 use super::{
-    Candidate, Ctx, Family, Input, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step,
+    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step,
     Tactics, TargetRef, Vec3, considerations,
 };
+use crate::v026g::bots::body::Carried;
 
 /// An enemy the team knows this near the carrier is where the escort
 /// behind him looks.
@@ -39,11 +51,17 @@ const POST_SEARCH_M: f32 = 16.0;
 /// ... at these distances from him, metres, in this many directions.
 const POST_RINGS_M: [f32; 5] = [3.0, 5.0, 8.0, 12.0, POST_SEARCH_M];
 const POST_DIRECTIONS: usize = 16;
+/// A post on his way is looked for in steps of this, metres.
+const WAY_STEP_M: f32 = 1.0;
+/// Why a carrier gets no escort off his way.
+const UNSEEN: &str = "no dry floor sees him";
 
 super::num::numbers! { Escort {
     /// The post ahead of him on his way home, metres, drawn per run.
     AHEAD_MIN_M = 10.0,
     AHEAD_MAX_M = 15.0,
+    /// Where several go ahead, each this much nearer home than the one before.
+    APART_M = 15.0,
     /// The post behind him.
     BEHIND_MIN_M = 6.0,
     BEHIND_MAX_M = 10.0,
@@ -92,35 +110,86 @@ pub(super) const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-/// An escort's post at its carrier, by its slot. The two are for a man whose hands are full: he cannot shoot, so one guards his back.
+/// An escort's post at its carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Post {
     /// Ahead of him on his way home.
     Ahead,
     /// Behind him, looking back.
     Behind,
+    /// Ahead of the one ahead.
+    Deeper,
+    /// Ahead of that one.
+    Deepest,
 }
 
 impl Post {
-    /// The posts, so the slots, of one carrier.
-    const COUNT: u32 = 2;
+    /// Every post, in the order of the slots' keys.
+    const ALL: [Self; 4] = [Self::Ahead, Self::Behind, Self::Deeper, Self::Deepest];
+
+    /// The posts at a carrier, the one that is needed most first.
+    fn at(carried: Carried) -> &'static [Self] {
+        if carried.hands_full() {
+            &[Self::Ahead, Self::Behind]
+        } else {
+            &[Self::Ahead, Self::Deeper, Self::Behind, Self::Deepest]
+        }
+    }
 
     /// The slot of this post at `carrier`.
     fn key(self, carrier: Place) -> u32 {
-        carrier as u32 * Self::COUNT
-            + match self {
-                Self::Ahead => 0,
-                Self::Behind => 1,
-            }
+        (carrier * Self::ALL.len() + self as usize) as u32
     }
 
     /// The post `slot` stands for; ahead with none (no escort is offered without one).
     fn of(slot: Option<SlotKey>) -> Self {
-        match slot.map(|slot| slot.key % Self::COUNT) {
-            Some(1) => Self::Behind,
-            _ => Self::Ahead,
+        slot.map_or(Self::Ahead, |slot| Self::ALL[slot.key as usize % Self::ALL.len()])
+    }
+
+    /// The carrier `slot` is at.
+    #[cfg(test)]
+    fn carrier_of(slot: SlotKey) -> Place {
+        slot.key as usize / Self::ALL.len()
+    }
+
+    /// How many posts lie between him and this one on his way home; none for the one behind, which is not on it.
+    fn posts_before(self) -> Option<u8> {
+        match self {
+            Self::Ahead => Some(0),
+            Self::Deeper => Some(1),
+            Self::Deepest => Some(2),
+            Self::Behind => None,
         }
     }
+
+    /// The least and the most of its distance from him, metres.
+    fn band(self, cx: &Ctx) -> (f32, f32) {
+        match self.posts_before() {
+            Some(before) => {
+                let further = f32::from(before) * cx.num(n::APART_M);
+                (cx.num(n::AHEAD_MIN_M) + further, cx.num(n::AHEAD_MAX_M) + further)
+            }
+            None => (cx.num(n::BEHIND_MIN_M), cx.num(n::BEHIND_MAX_M)),
+        }
+    }
+}
+
+/// Where an escort stands, and where it looks from there while it knows no enemy near him.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    at: Vec3,
+    look: Vec3,
+}
+
+/// `from` moved `metres` along `dir`, a unit direction on the ground.
+fn along(from: Vec3, dir: (f32, f32), metres: f32) -> Vec3 {
+    Vec3::new(from.x + dir.0 * metres, from.y, from.z + dir.1 * metres)
+}
+
+/// The unit direction from `from` to `to` on the ground, and how far that is, metres (1 at least).
+fn way_to(from: Vec3, to: Vec3) -> ((f32, f32), f32) {
+    let far = from.distance_xz(to).max(1.0);
+    (((to.x - from.x) / far, (to.z - from.z) / far), far)
 }
 
 impl Ctx<'_> {
@@ -149,26 +218,58 @@ impl Ctx<'_> {
     /// `HazardTuning::escort_dry_post`; off: his own feet, which no route leads
     /// to). `None`: no dry floor that a walk reaches sees him.
     pub(super) fn escort_post(&self, from: Vec3, dir: (f32, f32), m: f32) -> Option<Vec3> {
-        let wanted = |m: f32| Vec3::new(from.x + dir.0 * m, from.y, from.z + dir.1 * m);
-        let goal = |p: Vec3| self.tactics.fine_goal(p, self.now, self.bot.map_side) && self.reaches(p);
         let mut at = m;
         while at > 1.0 {
-            if goal(wanted(at)) {
-                return Some(wanted(at));
+            if self.escort_goal(along(from, dir, at)) {
+                return Some(along(from, dir, at));
             }
             at *= 0.5;
         }
-        if goal(from) {
+        if self.escort_goal(from) {
             return Some(from);
         }
-        let target = wanted(m);
+        let target = along(from, dir, m);
         self.memo.escort_post(self.tactics, from, target, self.now, self.bot.map_side, || {
             ring_post(self.tactics, from, target, self.now, self.bot.map_side)
         })
     }
-}
 
-impl Ctx<'_> {
+    /// Where the bot in `post` at `carrier` stands while he goes to `home`, `share` of the way through its band; or why it has no place now.
+    fn escort_stand(&self, carrier: &PlaceView, home: Vec3, post: Post, share: f32) -> Result<Stand, &'static str> {
+        let him = carrier.feet;
+        let (least_m, most_m) = post.band(self);
+        let drawn_m = least_m + (most_m - least_m) * share;
+        let (to_home, left_m) = way_to(him, home);
+        if post.posts_before().is_none() {
+            let back = (-to_home.0, -to_home.1);
+            let at = self.escort_post(him, back, drawn_m).ok_or(UNSEEN)?;
+            return Ok(Stand { at, look: along(him, back, self.num(n::LOOK_BACK_M)) });
+        }
+        if !carrier.carried.hands_full() {
+            return self.escort_on_his_way(him, home, (least_m, most_m), drawn_m).ok_or("no place for it on his way");
+        }
+        let at = self.escort_post(him, to_home, drawn_m.min(left_m - self.num(n::HOME_M) * 0.5)).ok_or(UNSEEN)?;
+        Ok(Stand { at, look: along(at, to_home, self.num(n::LOOK_AHEAD_M)) })
+    }
+
+    /// The goal on the way he at `him` walks to `home`, from `least_m` to `most_m` ahead of him, that is nearest to `drawn_m`; none where that
+    /// stretch has none, or is too near his home.
+    fn escort_on_his_way(&self, him: Vec3, home: Vec3, (least_m, most_m): (f32, f32), drawn_m: f32) -> Option<Stand> {
+        let lanes = self.memo.lanes_home(self.tactics, him, home, self.bot.map_side)?;
+        let ahead = |metres: f32| lanes.first.point_ahead(him, home, metres);
+        let (way_m, _) = lanes.first.ahead(him, home).last()?;
+        let last_m = most_m.min(way_m - self.num(n::HOME_M) * 0.5);
+        let marks = (0..).map(|k| least_m + k as f32 * WAY_STEP_M).take_while(|&metres| metres <= last_m);
+        let goals = marks.filter_map(|metres| Some((metres, ahead(metres).filter(|&at| self.escort_goal(at))?)));
+        let (metres, at) = goals.min_by(|(a, _), (b, _)| (a - drawn_m).abs().total_cmp(&(b - drawn_m).abs()))?;
+        Some(Stand { at, look: ahead(metres + self.num(n::LOOK_AHEAD_M)).unwrap_or(home) })
+    }
+
+    /// Whether an escort may be sent to `point`.
+    fn escort_goal(&self, point: Vec3) -> bool {
+        self.tactics.fine_goal(point, self.now, self.bot.map_side) && self.reaches(point)
+    }
+
     /// Whether a walk gets to `point` over floors no zone on all match marks (`Tactics::past_fixed_zones`): a dry island or a
     /// stand inside such zones is a floor, and no goal a route leads to.
     fn reaches(&self, point: Vec3) -> bool {
@@ -212,8 +313,13 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         return;
     };
     let home_m = cx.num(n::NEAR_HOME_M);
+    // Where the mode divides a side among its jobs, as many as go for a carrier; else every post.
+    let jobs = cx.view.objective().jobs(cx.view, cx.me.side, &cx.tuning.hunt.jobs);
+    let sent = jobs.map_or(Post::ALL.len(), |jobs| usize::from(jobs.for_carrier));
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
-    let stuck_in_pocket = !cx.reaches(cx.me.feet);
+    if !cx.reaches(cx.me.feet) {
+        return;
+    }
     for carrier in cx.objective_actors() {
         if carrier.feet.distance_xz(home) < home_m {
             continue;
@@ -224,84 +330,63 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             continue;
         }
         // Nor to one on a zone's floors that no dry floor sees: it would end at once, "no way to its goal". Each
-        // candidate asks its own post: ahead of him toward home, behind him away from it.
-        let left = carrier.feet.distance_xz(home).max(1.0);
-        let ahead = ((home.x - carrier.feet.x) / left, (home.z - carrier.feet.z) / left);
-        let post_ok = |dir: (f32, f32), least_m: Num| {
-            let m = cx.num(least_m);
-            !stuck_in_pocket && cx.escort_post(carrier.feet, dir, m).is_some()
-        };
-        if post_ok(ahead, n::AHEAD_MIN_M) {
-            out.extend(cx.candidate(PlayKind::Escort, TargetRef::Place(carrier.place), Some(Post::Ahead.key(carrier.place))));
-        }
-        // Behind him, by the battery he carries: above the batteries to collect.
-        if let Some(battery) = carrier.carried.battery()
-            && post_ok((-ahead.0, -ahead.1), n::BEHIND_MIN_M)
-            && let Some(mut behind) =
-                cx.candidate(PlayKind::Escort, TargetRef::Battery(battery), Some(Post::Behind.key(carrier.place)))
-        {
-            behind.rank = Rank::Alarm;
-            out.push(behind);
+        // candidate asks its own post.
+        let has_place = |post: &Post| cx.escort_stand(carrier, home, *post, 0.0).is_ok();
+        for post in Post::at(carrier.carried).iter().copied().filter(has_place).take(sent) {
+            // Behind a carrier with a battery, by the battery: above the batteries to collect.
+            let guarded = carrier.carried.battery().filter(|_| post == Post::Behind);
+            let target = guarded.map_or(TargetRef::Place(carrier.place), TargetRef::Battery);
+            let Some(mut candidate) = cx.candidate(PlayKind::Escort, target, Some(post.key(carrier.place))) else {
+                continue;
+            };
+            if guarded.is_some() {
+                candidate.rank = Rank::Alarm;
+            }
+            out.push(candidate);
         }
     }
 }
 
+/// Its post is its slot's at every step: when a mate falls, the slot it has at the same carrier may become another.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum State {
-    /// Ahead of him on his way home.
-    Ahead { m: f32, until: u32 },
-    /// Behind him, looking back.
-    Behind { m: f32, until: u32 },
+pub(crate) struct State {
+    /// Where in its post's band it stands, `[0, 1]`: 0 at the nearest to him.
+    share: f32,
+    until: u32,
 }
 
-pub(super) fn start(
-    _target: TargetRef,
-    slot: Option<SlotKey>,
-    cx: &Ctx,
-    rng: &mut Rng,
-) -> State {
-    let num = |number| cx.num(number);
-    let post = Post::of(slot);
+pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     #[cfg(test)]
-    count_post(cx, slot);
-    let until = cx.now + (rng.range(num(n::GIVE_UP_MIN_S), num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
-    match post {
-        Post::Behind => State::Behind {
-            m: rng.range(num(n::BEHIND_MIN_M), num(n::BEHIND_MAX_M)),
-            until,
-        },
-        Post::Ahead => State::Ahead {
-            m: rng.range(num(n::AHEAD_MIN_M), num(n::AHEAD_MAX_M)),
-            until,
-        },
-    }
+    count_post(cx);
+    let until = cx.now + (rng.range(cx.num(n::GIVE_UP_MIN_S), cx.num(n::GIVE_UP_MAX_S)) * 1000.0) as u32;
+    State { share: rng.unit(), until }
 }
 
 /// The post a play begun gets, for the bench's tally (`hazards::damage_zone_fixes`): on the line to the post, pulled to a dry
 /// floor that sees the carrier, or none.
 #[cfg(test)]
-fn count_post(cx: &Ctx, slot: Option<SlotKey>) {
+fn count_post(cx: &Ctx) {
     use crate::v026g::bots::hazards::damage_zone_fixes::{Ev, count};
-    let carrier = slot.and_then(|slot| cx.escort_carrier(TargetRef::Place((slot.key / Post::COUNT) as Place)));
-    let (Some(carrier), Some(home)) = (carrier, cx.home_of(cx.me.side)) else {
+    let (Some(slot), Some(home)) = (cx.bot.slot, cx.home_of(cx.me.side)) else {
         return;
     };
-    let him = carrier.feet;
-    let left = him.distance_xz(home).max(1.0);
-    let (dx, dz) = ((home.x - him.x) / left, (home.z - him.z) / left);
-    let (dir, least_m) = match Post::of(slot) {
-        Post::Ahead => ((dx, dz), n::AHEAD_MIN_M),
-        Post::Behind => ((-dx, -dz), n::BEHIND_MIN_M),
+    let Some(carrier) = cx.escort_carrier(TargetRef::Place(Post::carrier_of(slot))) else {
+        return;
     };
-    let m = cx.num(least_m);
-    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.side.byte(), || match cx.escort_post(him, dir, m) {
-        None => count(Ev::PostNone),
-        Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.map_side) && cx.tactics.fine_goal(him, cx.now, cx.bot.map_side) => {
-            count(Ev::PostLine)
+    let fine = |at: Vec3| cx.tactics.fine_goal(at, cx.now, cx.bot.map_side);
+    crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.side.byte(), || {
+        match cx.escort_stand(carrier, home, Post::of(cx.bot.slot), 0.0).map(|stand| stand.at) {
+            Err(_) => count(Ev::PostNone),
+            Ok(at) if (fine(at) && fine(carrier.feet)) || at.distance_xz(carrier.feet) <= 0.01 => count(Ev::PostLine),
+            Ok(_) => count(Ev::PostPulled),
         }
-        Some(post) if post.distance_xz(him) > 0.01 => count(Ev::PostPulled),
-        Some(_) => count(Ev::PostLine),
     })
+}
+
+/// The enemy the team knows nearest to our carrier at `him`, within [`ENEMY_LOOK_M`].
+fn nearest_enemy_to(cx: &Ctx, him: Vec3) -> Option<Vec3> {
+    let far = |at: Vec3| at.distance_xz(him);
+    cx.memory.tracks().iter().map(|track| track.at).filter(|&at| far(at) < ENEMY_LOOK_M).min_by(|&a, &b| far(a).total_cmp(&far(b)))
 }
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
@@ -313,60 +398,27 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         return Step::Failed("no home of ours");
     };
     let him = carrier.feet;
-    let left = him.distance_xz(home);
-    if left < num(n::NEAR_HOME_M) {
+    if him.distance_xz(home) < num(n::NEAR_HOME_M) {
         return Step::Done("he is home");
     }
-    let (State::Ahead { until, .. } | State::Behind { until, .. }) = *state;
-    if cx.now >= until {
+    if cx.now >= state.until {
         return Step::Done("escorted long enough");
     }
-    let dir = ((home.x - him.x) / left, (home.z - him.z) / left);
-    let (post, look) = match *state {
-        State::Ahead { m, .. } => {
-            let Some(post) = cx.escort_post(him, dir, m.min(left - num(n::HOME_M) * 0.5)) else {
-                return Step::Failed("no dry floor sees him");
-            };
-            let ahead = num(n::LOOK_AHEAD_M);
-            (
-                post,
-                Vec3::new(post.x + dir.0 * ahead, post.y, post.z + dir.1 * ahead),
-            )
-        }
-        State::Behind { m, .. } => {
-            let back = (-dir.0, -dir.1);
-            let behind = num(n::LOOK_BACK_M);
-            // At the nearest enemy the team knows near him, else back
-            // along his way.
-            let enemy = cx
-                .memory
-                .tracks()
-                .iter()
-                .filter(|t| t.at.distance_xz(him) < ENEMY_LOOK_M)
-                .min_by(|a, b| a.at.distance_xz(him).total_cmp(&b.at.distance_xz(him)))
-                .map(|t| t.at);
-            let Some(post) = cx.escort_post(him, back, m) else {
-                return Step::Failed("no dry floor sees him");
-            };
-            (
-                post,
-                enemy.unwrap_or(Vec3::new(
-                    him.x + back.0 * behind,
-                    him.y,
-                    him.z + back.1 * behind,
-                )),
-            )
-        }
+    let post = Post::of(cx.bot.slot);
+    let stand = match cx.escort_stand(carrier, home, post, state.share) {
+        Ok(stand) => stand,
+        Err(why) => return Step::Failed(why),
     };
-    let pace = if cx.me.feet.distance_xz(post) > num(n::CATCH_UP_M) {
-        cx.pace_toward(post)
+    let enemy = if post == Post::Behind { nearest_enemy_to(cx, him) } else { None };
+    let pace = if cx.me.feet.distance_xz(stand.at) > num(n::CATCH_UP_M) {
+        cx.pace_toward(stand.at)
     } else {
         Pace::Walk
     };
     Step::Continue(
-        Intent::to(post, pace)
+        Intent::to(stand.at, pace)
             .within(num(n::WITHIN_M))
-            .looking(Look::At(look)),
+            .looking(Look::At(enemy.unwrap_or(stand.look))),
     )
 }
 
@@ -375,7 +427,6 @@ mod tests {
     use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
     use crate::v026g::bots::team::{Asking, Commit, assign};
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -470,6 +521,89 @@ mod tests {
             (best.kind, best.target, best.rank),
             (PlayKind::Escort, TargetRef::Battery(0), Rank::Alarm)
         );
+    }
+
+    /// Our human (place 1) has the artefact at `at`, his base at (16, 30); `bots` bots of ours stand near him.
+    fn armed_scene(at: Vec3, bots: usize) -> Scenario {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
+        s.bot(0, 0, at + Vec3::new(0.0, 0.0, 5.0));
+        s.human(1, 0, at).carried = Carried::Artefact;
+        for place in 2..=bots {
+            s.bot(place, 0, at + Vec3::new(place as f32, 0.0, 5.0));
+        }
+        s
+    }
+
+    /// In the opening of the field, 34 m from his base with nothing between.
+    const IN_THE_OPEN: Vec3 = Vec3::new(50.0, 0.0, 30.0);
+
+    /// Where bot 0 stands in `post` at the man of `s`, and where it looks from there.
+    fn stands(s: Scenario, post: Post) -> (Vec3, Vec3) {
+        match at_post(s, post).run(0, PlayKind::Escort, TargetRef::Place(1), 1, 300, 3.5)[0] {
+            Step::Continue(Intent { go: Go::To { at, .. }, look: Look::At(look), .. }) => (at, look),
+            ref other => panic!("{post:?}: {other:?}"),
+        }
+    }
+
+    /// A carrier who can shoot has his way cleared: two go ahead of him, one nearer home than the other, before one goes behind. As many
+    /// as the mode sends for its carrier, all of them extras, and the target of each is the carrier.
+    #[test]
+    fn a_carrier_who_can_shoot_gets_his_escorts_ahead_first() {
+        let order = [Post::Ahead, Post::Deeper, Post::Behind, Post::Deepest];
+        for (bots, sent) in [(2, 1), (4, 2), (6, 3), (8, 4)] {
+            let mut s = armed_scene(IN_THE_OPEN, bots);
+            s.number(n::APART_M, 8.0); // The field is short: all three have room ahead of him.
+            let found = escorts(&s, 0);
+            assert_eq!(found.iter().map(|c| Post::of(c.slot)).collect::<Vec<_>>(), order[..sent], "{bots} bots");
+            assert!(found.iter().all(|c| (c.target, c.rank) == (TargetRef::Place(1), Rank::Objective)), "{bots} bots: {found:?}");
+        }
+    }
+
+    /// 20 m from his base there is room for one ahead of him: the second of two goes behind.
+    #[test]
+    fn a_post_that_would_lie_past_his_base_goes_to_the_next() {
+        let mut s = armed_scene(Vec3::new(36.0, 0.0, 30.0), 4);
+        s.number(n::NEAR_HOME_M, 10.0);
+        assert_eq!(escorts(&s, 0).iter().map(|c| Post::of(c.slot)).collect::<Vec<_>>(), [Post::Ahead, Post::Behind]);
+    }
+
+    /// Those ahead stand one before the other on his way home and look down it, and the one behind looks back.
+    #[test]
+    fn the_escorts_ahead_stand_one_before_the_other() {
+        let [ahead, deeper, behind] = [Post::Ahead, Post::Deeper, Post::Behind].map(|post| stands(armed_scene(IN_THE_OPEN, 8), post));
+        // His base lies toward the smaller x.
+        assert!(ahead.0.x < IN_THE_OPEN.x - 5.0 && ahead.1.x < ahead.0.x, "{ahead:?}");
+        assert!(deeper.0.distance_xz(ahead.0) > 7.0 && deeper.0.x < ahead.0.x && deeper.1.x < deeper.0.x, "{ahead:?} {deeper:?}");
+        assert!(behind.0.x > IN_THE_OPEN.x + 5.0 && behind.1.x > behind.0.x, "{behind:?}");
+    }
+
+    /// The wall is between him, a man of the other side, and his base at (64, 30), and the way round it leads over (40, 25): 30 m of it do not
+    /// come to where 25 m of the straight line through the wall end. He is not of our side because the field's wall has one
+    /// face: from behind it, where our man would be, the grid has jumps through it.
+    #[test]
+    fn the_escorts_ahead_stand_on_the_way_he_walks() {
+        let behind_the_wall = Vec3::new(30.0, 0.0, 4.0);
+        let mut s = armed_scene(behind_the_wall, 8);
+        s.side = Some(1);
+        s.view.places.iter_mut().for_each(|body| body.side = Side::SECOND);
+        let (deeper, _) = stands(s, Post::Deeper);
+        assert!(deeper.x < 47.0 && deeper.z > 20.0, "{deeper:?}");
+    }
+
+    /// The first ahead of him falls, and the commander gives his slot to the one behind him in the same play: it goes to that post.
+    #[test]
+    fn an_escort_goes_to_the_post_of_the_slot_it_has_now() {
+        // 10 m behind him is still off the ground of the enemies' spawns.
+        let him = Vec3::new(46.0, 0.0, 30.0);
+        let mut s = at_post(armed_scene(him, 8), Post::Behind);
+        let mut state = start(TargetRef::Place(1), &s.cx(0), &mut Rng::new(5));
+        let mut goes_to = |s: &Scenario| match step(&mut state, TargetRef::Place(1), &s.cx(0), &mut Rng::new(5)) {
+            Step::Continue(Intent { go: Go::To { at, .. }, .. }) => at.x,
+            other => panic!("{other:?}"),
+        };
+        assert!(goes_to(&s) > him.x + 5.0);
+        s = at_post(s, Post::Ahead);
+        assert!(goes_to(&s) < him.x - 5.0);
     }
 
     /// Behind him it looks at the nearest enemy the team knows near him,
@@ -581,7 +715,7 @@ mod tests {
         assert_eq!(wide.cx(0).escort_post(CARRIER, back, 8.0), None);
         assert!(escorts(&wide, 0).is_empty());
         let steps = wide.run(0, PlayKind::Escort, TargetRef::Place(1), 1, 300, 3.5);
-        assert_eq!(steps[0], Step::Failed("no dry floor sees him"));
+        assert_eq!(steps[0], Step::Failed(UNSEEN));
     }
 
     /// A dry island ringed by zones on all match (4 x 4 m of floor in a ring of boxes): the carrier stands on it.

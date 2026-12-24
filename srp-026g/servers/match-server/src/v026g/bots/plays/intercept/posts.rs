@@ -15,7 +15,7 @@
 
 use super::super::Vec3;
 use crate::v026g::bots::body::Carried;
-use crate::v026g::bots::lane_draw::{TwoLanes, WayThrough};
+use crate::v026g::bots::lane_draw::TwoLanes;
 
 /// A bot's post at a carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,21 +53,11 @@ pub(super) fn posts_at(item: Carried, sent: usize, there_is: impl Fn(Post) -> bo
     }
 }
 
-/// His way home by `way` from where he is: the middles of the regions ahead of him, then his home, each with his metres to it.
-pub(super) fn along(way: &WayThrough, him: Vec3, home: Vec3) -> impl Iterator<Item = (f32, Vec3)> {
-    // The first is the region he is in.
-    way.points.iter().skip(1).copied().chain([home]).scan((0.0, him), |(metres, from), at| {
-        *metres += (at - *from).length();
-        *from = at;
-        Some((*metres, at))
-    })
-}
-
 impl Post {
     /// The points of the post on his ways home, from him on, each with his metres to it; none behind him. Those of two posts are `apart_m`
     /// and more from each other along his way, and those of the other way so far off the first.
     pub(super) fn points(self, lanes: &TwoLanes, him: Vec3, home: Vec3, apart_m: f32) -> Vec<(f32, Vec3)> {
-        let first: Vec<(f32, Vec3)> = along(&lanes.first, him, home).collect();
+        let first: Vec<(f32, Vec3)> = lanes.first.ahead(him, home).collect();
         let half = first.last().map_or(0.0, |&(metres, _)| metres / 2.0);
         match self {
             Self::Ahead => first,
@@ -75,7 +65,7 @@ impl Post {
             Self::Deep => first.into_iter().filter(|&(metres, _)| metres >= half).collect(),
             Self::OtherWay => {
                 let off_first = |at: Vec3| first.iter().all(|(_, on)| on.distance_xz(at) >= apart_m);
-                lanes.second.iter().flat_map(|way| along(way, him, home)).filter(|&(_, at)| off_first(at)).collect()
+                lanes.second.iter().flat_map(|way| way.ahead(him, home)).filter(|&(_, at)| off_first(at)).collect()
             }
             Self::Behind => Vec::new(),
         }
@@ -85,6 +75,7 @@ impl Post {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::bots::lane_draw::WayThrough;
 
     const HOME: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 

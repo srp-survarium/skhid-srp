@@ -208,6 +208,30 @@ pub(super) struct WayThrough {
     pub(super) points: Vec<Vec3>,
 }
 
+impl WayThrough {
+    /// The way on for a man at `him`, in its first region, to its end `home`: the middles of the regions ahead of him, then `home`, each with
+    /// his metres to it.
+    pub(super) fn ahead(&self, him: Vec3, home: Vec3) -> impl Iterator<Item = (f32, Vec3)> {
+        self.points.iter().skip(1).copied().chain([home]).scan((0.0, him), |(metres, from), at| {
+            *metres += (at - *from).length();
+            *from = at;
+            Some((*metres, at))
+        })
+    }
+
+    /// The point `metres` ahead of him on that way; none past its end.
+    pub(super) fn point_ahead(&self, him: Vec3, home: Vec3, metres: f32) -> Option<Vec3> {
+        let (mut from_m, mut from) = (0.0, him);
+        for (to_m, to) in self.ahead(him, home) {
+            if metres < to_m {
+                return Some(from + (to - from) * ((metres - from_m) / (to_m - from_m)));
+            }
+            (from_m, from) = (to_m, to);
+        }
+        None
+    }
+}
+
 /// [objective way] The least-cost walk from the first of `stops` through the others in order, each leg by the regions `open` gives
 /// true for; none when a stop is on no floor or a leg has no way.
 pub(super) fn way_through(tactics: &Tactics, stops: &[Vec3], open: &dyn Fn(u32) -> bool) -> Option<WayThrough> {
@@ -1228,6 +1252,17 @@ mod tests {
     use super::*;
     use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::side::Side;
+
+    /// A man on a way that turns: his metres to each point ahead, and the point so many metres on.
+    #[test]
+    fn a_ways_metres_are_counted_from_the_man_on_it() {
+        let [him, turn, home] = [(2.0, 0.0), (10.0, 0.0), (10.0, 20.0)].map(|(x, z)| Vec3::new(x, 0.0, z));
+        let way = WayThrough { cost: 30.0, points: vec![Vec3::ZERO, turn] };
+        assert_eq!(way.ahead(him, home).collect::<Vec<_>>(), [(8.0, turn), (28.0, home)], "none behind him");
+        let at = |metres| way.point_ahead(him, home, metres);
+        assert_eq!([at(0.0), at(4.0), at(8.0), at(13.0)], [him, Vec3::new(6.0, 0.0, 0.0), turn, Vec3::new(10.0, 0.0, 5.0)].map(Some));
+        assert_eq!(at(28.5), None, "past its end");
+    }
 
     /// The odds are the humans' bins as measured: each bin's weight is its legs over the first bin's, the cap cuts them, and deaths
     /// weigh a lane down.

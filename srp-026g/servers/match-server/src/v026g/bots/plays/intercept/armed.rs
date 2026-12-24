@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::super::at_stay::AtStay;
 use super::super::{Candidate, Ctx, Place, PlayKind, Rank, SlotKey, Step, TargetRef, Vec3};
-use super::posts::{Post, along, posts_at};
+use super::posts::{Post, posts_at};
 use super::{Carry, Run, cut_to, n, stays, wait_at};
 use crate::v026g::bots::know::Stay;
 use crate::v026g::bots::lane_draw::TwoLanes;
@@ -30,7 +30,7 @@ impl Hunted {
     fn metres_to(&self, point: Vec3) -> Option<f32> {
         let lanes = self.lanes.as_deref()?;
         let mut ways = std::iter::once(&lanes.first).chain(&lanes.second);
-        ways.find_map(|way| along(way, self.at, self.home).find(|&(_, at)| at == point)).map(|(metres, _)| metres)
+        ways.find_map(|way| way.ahead(self.at, self.home).find(|&(_, at)| at == point)).map(|(metres, _)| metres)
     }
 }
 
