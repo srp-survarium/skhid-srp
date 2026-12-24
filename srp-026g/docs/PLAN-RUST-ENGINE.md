@@ -40,6 +40,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, not run (patches 487 to 489) |
 | 2l | The match: what a player throws and lays: grenades and booby traps | **written**, not run (patches 498, 499) |
 | 2m | The match: who is in what: sensors, zones and anomalies; what players use; ammo crates | **written**, not run (patches 510 to 514) |
+| 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -585,6 +586,22 @@ In this order, because each uses the ones before:
 - Proof: `check_zones_026g.py` (anomalies, zones and bases with players who walk through a real physics world that each exe
   makes: `live_physics_026g.py`), `check_usables_026g.py`, and `check_traps_026g.py` for the sensor and the use of a trap. All 393,
   37 and 227 changed branches of the original's are noticed, but for those named there with their reason.
+
+**2n, batteries: how** (2026-12-24).
+
+- What a carrier does with a battery is one machine in `game-core` (`battery::Action`): take it, carry it, put it away, and the
+  two strikes of patch 143 with their swings and recoveries, which were states added to the game's machine by hand. What comes
+  next is one function of what they do now, whether its clip is over, and what the carrier is about.
+- The game's state objects stay where they are, because a world names a state by its place among them; their work is Rust. The
+  world's format is the same.
+- A battery that lies follows its body, and is put back where it last was safe when it falls out of the map. It is let fall
+  with ten times the speed of the hand, as before.
+- A container is who may use it, for how long, and which batteries are in it. The rules of the modes (2j) hear of every one that
+  is put in or taken out.
+- What hangs on the tick's length (rule 7): a clip that ends between two ticks is over at the second. A use takes its time in ms.
+- Still the game's: how a battery is made and read from its config, its clips by name, and its camera.
+- Proof: `check_battery_026g.py` (a life of a battery in a physics world that each exe makes, and its containers),
+  `check_battery_hit_026g.py` (the strikes) and `check_batteries_026g.py` (the rules).
 
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of

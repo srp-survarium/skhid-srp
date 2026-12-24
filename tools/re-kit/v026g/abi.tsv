@@ -4010,7 +4010,7 @@ va	name	source	ret_cleanup	result
 0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	manual	8	EAX the out matrix: a bone of its hands' clips, by its name
 0x00295f60	survarium::victory_items_container::put_item	manual	4	none: the battery at the list's end, and its model at a place of the container's for as many (0x246C50)
 0x00246ae0	survarium::victory_item::picked_up_by_player	manual	0	none: the core's 0x300CE0, then its model in the hands
-0x00246b80	survarium::victory_item::taken_from_container	manual	0	none: the core's 0x300D30, then its model in the hands
+0x00246b80	survarium::victory_item::taken_from_container	manual	0	none: +1A8h 0 (0x246BA0, itself: it does not call the core's 0x300D30), then its model in the hands
 0x00300ce0	survarium::victory_item_core::picked_up_by_player	manual	0	none: nobody uses it any more, it is out of the world (vtable +A0h) and its user carries it
 0x00300d30	survarium::victory_item_core::taken_from_container	manual	0	none: +1A8h 0
 0x00300f20	survarium::victory_item_core::put_to_container	manual	4	none: a jump to its container's put_item (vtable +48h) with itself

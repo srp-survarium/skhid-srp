@@ -159,7 +159,7 @@ FIRST_BATTERY = 120
 OPTIONS_READ, OPTIONS_READ_PAST = 0x27B92D, 0x27B932
 PLAYER_TICK, PLAYER_TICK_PAST = quiet_player.TICK, quiet_player.TICK_GOES_ON    # what comes first in it
 TICK_ACTIVE = 0x2D7650
-DROPPED, DROPPED_PAST = 0x301098, 0x30109E
+LET_GO, EVENT_NEW, EVENT_FILE = 0x300F40, 0x2D43B0, 0x2D0A60      # victory_item_core::deactivate; a world's new event, and that it has it
 MARK, MARK_PAST = 0x1F2D8B, 0x1F2D98
 FORGET = 0x3919E0                                   # forget_active_object (EAX player+750h, EDX the object)
 HELD, PENDING, SELECT, ALIVE, INSERTED = 0x128, 0x12C, 0x33E, 0x33C, 0x33F
@@ -232,6 +232,31 @@ class Hands(ctb.Run):
         args = [self.read(sp + 4 + 4 * i) for i in range(pops // 4)]
         self.calls.append((("battery", self.natives.get(emu.reg_read(ctb.UC_X86_REG_ECX))), slot, *args))
         self.ret({0x4: 1}.get(slot, 0), pops)
+
+
+def let_go(run, battery, rule, holder):
+    """victory_item_core::deactivate(1), whole, of `rule`'s battery in the holder's hands, in no container's reach: what it
+    calls is in `run.calls`. The world has nobody who counts, its event is a made-up one, and it was nothing's burden."""
+    clips, methods, event, put_down = run.allocate(0x40), run.allocate(0x20), run.allocate(0x40), run.allocate(0x10)
+    run.emu.mem_write(put_down, bytes.fromhex("c3") + bytes(3) + bytes.fromhex("c20400"))
+    run.word(clips, methods)
+    run.word(methods + 0xC, put_down + 4)                 # its clips stop
+    run.emu.mem_write(EVENT_NEW, b"\xB8" + struct.pack("<I", event) + b"\xC3")
+    run.emu.mem_write(EVENT_FILE, b"\xC3")
+    mine = run.read(battery)
+    lies = run.read(mine + 0xB4)
+    run.word(mine + 0xB4, put_down)                       # it lies in the world, which has no physics here
+    profile, kit = run.read(holder + 0x6B8), run.read(holder + 0x115, 1)
+    slows = profile + 0xF4 + 0x704 * kit + 0x110          # the kit's first list has its burden alone
+    for at, value in ((battery + 8, holder), (battery + 0x1AC, clips), (battery + ctb.B_RULE, rule), (slows, 1),
+                      (slows + 4, battery + 0x1B4), (slows + 8, battery + 0x1B4), (slows + 0x10, 1)):
+        run.word(at, value)
+    statistics = run.read(ctb.CORE + ctb.research.STATISTICS)
+    run.word(ctb.CORE + ctb.research.STATISTICS, 0)
+    run.calls = []
+    run.call(LET_GO, args=(1,), regs={ctb.UC_X86_REG_ECX: battery})
+    run.word(ctb.CORE + ctb.research.STATISTICS, statistics)
+    run.word(mine + 0xB4, lies)
 
 
 def battery_case(original, built, check):
@@ -429,17 +454,14 @@ def battery_case(original, built, check):
     check("a dead holder: his tick leaves the hands to the game's let-go", run.read(holder + PENDING) == 0)
     run.emu.mem_write(holder + ALIVE, b"\1")
 
-    # The drop (victory_item_core::deactivate(1) past its vtable +B4h): out of the world at once.
-    run.calls = []
-    eip, _ = run.span(DROPPED, DROPPED_PAST, {ctb.UC_X86_REG_EDI: batteries[3]})
+    # The drop (victory_item_core::deactivate(1), whole): out of the world at once.
+    stranger, its_rule = run.make_battery(), run.allocate(0x200)
+    run.word(its_rule + 0x158, ctb.CORE)
+    let_go(run, batteries[3], rule, holder)
     check("a battery of the race laid in the world by its drop is taken out of it at once (its own remove, "
-          "vtable +A0h: the client's 0x2466E0)", run.calls == [(("battery", 3), 0xA0)] and eip == DROPPED_PAST,
-          str(run.calls))
-    stranger = run.make_battery()
-    run.word(stranger, 0xA042AC)
-    run.calls = []
-    eip, _ = run.span(DROPPED, DROPPED_PAST, {ctb.UC_X86_REG_EDI: stranger})
-    check("... another rule's battery is left where it lies", run.calls == [] and eip == DROPPED_PAST)
+          "vtable +A0h: the client's 0x2466E0)", (("battery", 3), 0xA0) in run.calls, str(run.calls))
+    let_go(run, stranger, its_rule, holder)
+    check("... another rule's battery is left where it lies", all(slot != 0xA0 for _, slot, *_ in run.calls), str(run.calls))
 
     # The icon record's carry test: no carrier mark over the battery's holder.
     inventory = run.read(holder + 0x10C)

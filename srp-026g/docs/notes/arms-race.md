@@ -388,7 +388,7 @@ info, decoded with the server's own parser):
   hook turns the death into an `Event::Kill`: the killer (the frame's +48h), the victim (ESI's
   place), the weapon: the bullet (the fifth argument, kept in EBP at the hook) of a gun whose dict id is ladder gun `n`,
   shot or stock, is `Weapon::Ladder(n)`; the melee bullet of a killer holding his battery
-  (`battery::struck_by_battery`) is `BatteryStrike`; anything else `Other`. On the battery rung a
+  (`battery_hit::struck_by_battery`) is `BatteryStrike`; anything else `Other`. On the battery rung a
   player never holds anything but the battery, so the strike's test is exact there.
 - **Arm:** `Action::Arm` puts the rung's gun or the battery in the killer's hands at once (below).
   `Action::Won` ends play: the kd rule takes no kill after it (patch 142's freeze, by our
@@ -535,7 +535,7 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
 - **His death and his leaving:** the game's own let-go (`on_holder_death` 0x2FCA50: nothing
   pending; the dead holder's switch then deactivates it with a drop, 0x300F40; a leaver's
   `base_player::remove(1)` the same). The drop lays it at his feet (vtable +B4h, 0x246630 ->
-  0x300E50) and our lohook right after (`arms_race.battery_dropped` 0x301098, its user still
+  0x300E50) and our let-go right after (patch 515, `arms_race::battery_dropped`, its user still
   set) takes it out of the world at once with its own remove (vtable +A0h, 0x2466E0 -> 0x300690:
   its body and usable object out, its models out of the scene, the user's deferred drop hook
   cleared). A world's load that puts away a battery this game had in hands (0x2DB669 calls its

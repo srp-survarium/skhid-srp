@@ -283,7 +283,7 @@
 
   To bring it back: `SLAM` into `swing.STRIKES` (its clips, `battery_hit_slam*`, and the edit
   list's states 7 and 8), `Strike::Slam` with its times, grid and states 8 to 10 (its carry,
-  swing and recovery) in `vostok::battery`, `battery_hit` and srp-validate. The branch had it
+  swing and recovery) in `vostok::battery_hit`, `battery_hit` and srp-validate. The branch had it
   whole at 5f706d8c0.
 - **Eight clips**, four a strike, written in the engine's format with its own spline basis
   (`clips.py`): the carrier's `<name>` (its last frame the strike: 6 frames) and
@@ -372,7 +372,7 @@
 ## The change (exe patch 143, Rust `battery_hit`)
 
 - `battery.logic` (0x2FA7E9, the cook callback after `initialize_logic`): for each strike
-  (`vostok::battery::Strike`: Ram, Shove) a swing and a recovery, take states (0x338940)
+  (`game_core::battery::Strike`: Ram, Shove) a swing and a recovery, take states (0x338940)
   over the config's clips of `states[3 + 2i]` and the next, which the cook loaded (its
   queries_result, the callback's argument: state i's six clips at results 2 + 6i, the managed
   resources at +128h, 2E0h apart, as 0x2FA52D reads the take's), with the strikes' times
@@ -438,7 +438,7 @@
   three-quarter view with its two cell wells, and the gun-stock icon's impact burst, in the weapon
   icons' style (`scripts/kill-feed-icons/make_battery_icon.py`, `kill-feed-icons.md`). No
   simulation change (the hud alone reads the icon).
-- **The ragdoll's knockback.** The same rule (`vostok::battery::struck_by_battery`, one copy)
+- **The ragdoll's knockback.** The same rule (`vostok::battery_hit::struck_by_battery`, one copy)
   tells a strike where the ragdoll records a living player's hit, its bullet's ray
   (`BulletRay::melee`): a blunt bullet is `Blow::BatteryStrike` by it,
   else `Blow::GunStock`; a round none (the hit's record, `shot::Hit::blow: Option<Blow>`). At the death
