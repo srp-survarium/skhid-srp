@@ -10,8 +10,8 @@ Requires Python `unicorn`. check_blackout_026g.py's harness. Two of the game's s
   leaves at the callback's end (0x233D73); another name goes on (0x233D36) as in the original;
 - a frame of the icons (update_ui's call 0x23B206 to past update_player_icons' prologue): what the icons movie is told
   by Scaleform's Invoke, a stub that records it. The game's own point_to_screen (0x23DEC0) finds the place on the
-  screen, on a camera at the origin that looks along +z, 90 degrees wide, on a screen of 1000 x 1000. get_active_player
-  (0x27A9C0) and the translator (0x1FF0F0) are stubs.
+  screen, on a camera away from the world's origin that looks along +z, 90 degrees wide, on a screen of 1000 x 1000.
+  get_active_player (0x27A9C0) and the translator (0x1FF0F0) are stubs.
 """
 import os
 import struct
@@ -34,6 +34,12 @@ VIEWER, PERSON = OBJECTS + 0x100000, OBJECTS + 0x120000
 PLAYERS = {0: VIEWER, 3: PERSON}
 UNIT = "root.mission_pin_unit"
 PIN = "root.mission_pin"
+# Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
+EYE = (30.0, 12.0, -40.0)
+
+
+def from_eye(x, y, z):
+    return EYE[0] + x, EYE[1] + y, EYE[2] + z
 
 
 class Run(frame.Run):
@@ -45,7 +51,9 @@ class Run(frame.Run):
             emu.hook_add(UC_HOOK_CODE, self.game_call, begin=at, end=at)
         self.word(hide.HUD + 0x18, WORLD)
         self.word(WORLD + 0x9C, GAME)
-        emu.mem_write(WORLD + 0xC, struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1))
+        rows = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
+        emu.mem_write(WORLD + 0xC, struct.pack("<16f", *rows, *(-at for at in EYE), 1))     # the view: the eye undone
+        emu.mem_write(HANDLER + 0x48, struct.pack("<16f", *rows, *EYE, 1))                  # the camera's own place
         near, far = 0.1, 1000.0
         emu.mem_write(WORLD + 0x4C, struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, far / (far - near), 1,
                                                 0, 0, -near * far / (far - near), 0))
@@ -60,7 +68,7 @@ class Run(frame.Run):
             emu.mem_write(player + 0x114, bytes([place]))
             emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))       # alive, inserted
         self.word(VIEWER + 0x128, GUN)
-        self.word(VIEWER + 0xF470, HANDLER)                          # the camera is on him, at the origin
+        self.word(VIEWER + 0xF470, HANDLER)                          # the camera is on him
         self.told = []
 
     def game_call(self, emu, address, *_):
@@ -112,7 +120,8 @@ class Run(frame.Run):
         return self.stopped, esp
 
     def stands(self, player, x, y, z):
-        self.emu.mem_write(player + 0x43C, struct.pack("<3f", x, y, z))
+        """`player`'s feet, as seen from the eye."""
+        self.emu.mem_write(player + 0x43C, struct.pack("<3f", *from_eye(x, y, z)))
 
     def aims(self, aims):
         self.emu.mem_write(GUN + 0x5E8, bytes([aims]))
@@ -144,7 +153,7 @@ def main():
 
     unit = [(hide.ICONS_MOVIE, UNIT, ["m"])]
     frame_tells("no pin yet", [])
-    say("a point 10 m ahead, 2 m under the eye", 0.0, -2.0, 10.0)
+    say("a point 10 m ahead, 2 m under the eye", *from_eye(0.0, -2.0, 10.0))
     frame_tells("its first frame: the word for metres, then the middle of the screen, 10 m", unit + pin(500, 500, 10, 0))
     frame_tells("the next frame", [])
     patched.aims(1)
@@ -161,7 +170,7 @@ def main():
     frame_tells("he still is", [])
     say("a place where nobody plays", 7)
     frame_tells("nobody there", [])
-    say("a point again", 0.0, -2.0, 20.0)
+    say("a point again", *from_eye(0.0, -2.0, 20.0))
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another match's icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
