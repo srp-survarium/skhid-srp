@@ -290,8 +290,16 @@ class Check:
         return out
 
     def tells(self, seed, original, some):
-        """Which of `some` turns are told."""
-        programs, job = self.make(seed, "turns")
+        """Which of `some` turns are told: those that one group of rows does not tell go on to the next."""
+        out = []
+        for group in TURN_GROUPS:
+            some = [one for one in some if one[0] not in out]
+            if some:
+                out += self.told_by(self.make(seed, group), original, some)
+        return out
+
+    def told_by(self, made, original, some):
+        programs, job = made
         expected, out = native.Runner().run(original, job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
@@ -310,6 +318,7 @@ class Check:
 
 
 GROUP, TURN_SECONDS, NOTHING = 500, 20, 1e-12
+TURN_GROUPS = ("turns", "more turns", "still more turns", "the last turns")
 #: addss and subss, mulss and minss, divss and mulss
 SSE = {0x58: 0x5C, 0x5C: 0x58, 0x59: 0x5D, 0x5E: 0x59}
 #: the same of the x87: which of add, mul, com, comp, sub, subr, div, divr instead
