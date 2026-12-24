@@ -187,9 +187,20 @@ fn give_weapons(bots: &mut Bots, roster: &BenchRoster, own_kits: bool) {
             .collect();
         bots.set_weapons(weapons);
     }
-    // Every bot's weapon 1: how far its shot is heard, and the shot with its ammunition, from its profile as the live server reads it
-    // (`game/driven.rs`).
-    bots.set_shot_reach(roster.profiles.iter().map(|p| super::super::shot_reach::of_profile(p, 0, 7)).collect());
+    // Every bot's weapon 1 shot reach (H1c, `shot_reach`; read only
+    // when `SenseTuning::shots` is by weapon).
+    let reach = bots
+        .bots
+        .iter()
+        .map(|bot| {
+            let bot = bot.as_ref()?;
+            let gun = bot.gear.worn()?.arms.primary.0;
+            let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+            super::super::shot_reach::reach_of_item(dictionary, dictionary.item_named(gun.item)?.dict_id)
+        })
+        .collect();
+    bots.set_shot_reach(reach);
+    // [FT1] Every bot's weapon 1 and its ammunition, from its profile as the live server reads it (`game/driven.rs`).
     bots.set_enemy_shots(roster.profiles.iter().map(|p| super::super::reflex::EnemyShot::of_profile(p, 0, 7)).collect());
 }
 

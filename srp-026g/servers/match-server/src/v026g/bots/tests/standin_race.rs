@@ -93,8 +93,8 @@ pub(crate) enum BatteryLifeEnd {
 /// What a place's client has done of the rule.
 #[derive(Clone, Debug)]
 struct Climber {
-    /// What it is armed with on each rung, by [`RungGun::index`], and how far a shot of it is heard.
-    arms: Vec<(&'static Arms, Option<f32>)>,
+    /// What it is armed with on each rung, by [`RungGun::index`].
+    arms: Vec<&'static Arms>,
     /// The gun in its kit now.
     held: RungGun,
     /// Since when it has the battery (the rung's kill, or the respawn on it).
@@ -143,10 +143,7 @@ impl RaceRule {
         let climber = |profile: &MatchProfile| {
             let kit = guns::first_kit(profile).expect("the kit of the match");
             let held = |rung| guns::on_rung(profile, kit, &rung).expect("the kit of the match");
-            let on = |rung| {
-                let held = held(rung);
-                (Arms::issued(&held, kit).expect("a gun of the ladder"), shot_reach::of_profile(&held, kit, 7))
-            };
+            let on = |rung| Arms::issued(&held(rung), kit).expect("a gun of the ladder");
             let arms = ladder.guns().map(|(_, rung)| on(rung)).collect();
             Climber { arms, held: RungGun::FIRST, battery_since: None, swing: None, told: RungGun::FIRST }
         };
@@ -189,7 +186,7 @@ impl RaceRule {
     /// What `place`'s client has armed it with.
     pub(crate) fn arms_of(&self, place: Place) -> &'static Arms {
         let climber = &self.climbers[place];
-        climber.arms[climber.held.index()].0
+        climber.arms[climber.held.index()]
     }
 
     /// Whether `place` is on the battery's rung: it fires no gun.
@@ -423,11 +420,11 @@ pub(crate) fn tell(game: &mut Game, bots: &mut Bots, world_tick: u32) -> Vec<Not
         }
         rule.climbers[place].told = gun;
         notes.extend(bots.hold_rung(place, gun, Some(carried), world_tick));
-        let (rung, (arms, shot_reach_m)) = (rule.ladder.gun(gun), rule.climbers[place].arms[gun.index()]);
+        let (rung, arms) = (rule.ladder.gun(gun), rule.climbers[place].arms[gun.index()]);
         let dictionary = Dictionary::shared();
         let ammo = dictionary.item(rung.ammo).map(|ammo| ammo.name.as_str());
         bots.set_weapon(place, Some(WeaponKind::of_gun(arms.primary.0)));
-        bots.set_shot_reach_of(place, shot_reach_m);
+        bots.set_shot_reach_of(place, shot_reach::reach_of_item(dictionary, rung.gun));
         bots.set_enemy_shot_of(place, ammo.and_then(|ammo| EnemyShot::named(dictionary.item(rung.gun)?.name.as_str(), ammo)));
     }
     notes

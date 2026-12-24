@@ -1,79 +1,75 @@
-//! How far a shot is heard by the weapon that fired it and by what is on its muzzle.
+//! How far a shot is heard by the weapon that fired it (H1c).
 //!
-//! The game's own numbers: a weapon config's `states/fire/sounds/third_view` is the shot as the others hear it, layers of sound that each
-//! end at a distance, and the shot reaches the farthest of them (`survarium::v026g::shot_reach` is the reading, `srp-shot-reach` the tool).
+//! The game's own number, per weapon (PROVEN data): the weapon config's `states/fire/sounds/
+//! third_view` names a composite sound whose layers carry a `max_distance`; each layer's sound
+//! (a collection, or a single sound) names a `spl_preset` whose `.spl` volume curve reaches 0 at
+//! its cull. A layer is heard out to min(its `max_distance`, its preset's cull) and the shot
+//! reaches the largest over the weapon's enabled layers: 55 m (the suppressed: VSS, VAL, A9-91,
+//! VSK-94), 100 m (pistols, most shotguns, UZI), 150 m (the AK family, SKS, SVD, SMGs) and 200 m
+//! (the bolt rifles); and 19.3 m (FN P90 and MP7: every layer of their composites is on the
+//! `main_3rd_view` curve, which reaches 0 at 19.293 m, and none is on an echo or distant curve as
+//! the other SMGs' are; PROVEN data, the intent is a GUESS). All 83 weapons of the live archives
+//! have a chain that resolves to the end (`srp-shot-reach --check` says `partial` otherwise).
 //!
-//! - **240 m:** a shot with the game's distant sound. It is among a shot's environment layers, of which each room plays its own
-//!   (`docs/notes/room-acoustics.md`); the bots go by the farthest of them everywhere.
-//! - **80 m:** a silenced shot, which has no distant sound. Nine guns with a factory silencer take their loud shot when a muzzle device is
-//!   fitted in its place ([`Muzzle`]).
-//! - **12 to 85 m:** five workshop weapons with sounds of their own and no distant one: the Gatling gun's 85 m the farthest.
+//! **Rudnya's environment layer.** The 0.29a3 weapons' composites (FN P90, HK416, M4A1, MP7, Neostead,
+//! PKP, Saiga-12, Vepr-12) carry a layer `weapons/environments/level_01/...` (no other level has
+//! one). For the Neostead, Saiga-12 and Vepr-12 it is a `core_distant_one_shot` echo that reaches
+//! 240 m; without it they reach 21 m (Neostead) or 19.3 m. Nothing in the executable (no string for
+//! `environments`) or the data picks an environment layer by level, so the client plays it on every
+//! map (LIKELY-strong, not proven: the composite loader has no level field and the layer is one
+//! more layer of the composite). The table keeps the reach without it in the second column, as
+//! information, and the reach with it in a third where it differs (240). **The owner took the
+//! LIKELY reading (2026-10-27: "are there any other weapon with 200 m+ sound range? if yes I am ok
+//! with 240"; the four guns at exactly 200 m are the bolt rifles Mosin, Rem 700 (and its premium)
+//! and SV-98, nothing is above 200 but these five): the bots hear these five guns to 240 m on
+//! every map.**
 //!
-//! The table is `shot_reach.tsv`, keyed by the weapon's config stem (`wpn_ak_74u` of `gameplay/items/weapons/wpn_ak_74u.options`, the
-//! dictionary item's `cfg_name`). It is kept here because the bots' tests have no sound files; a new weapon, or one whose sound a release
-//! changes, gets its row when the tool is run on that release's files (`srp-shot-reach --dir <game folder> --check shot_reach.tsv` says
-//! what is missing or differs).
+//! The table is `shot_reach.tsv`, made by `srp-shot-reach` from the game's archives
+//! (`survarium::v026g::shot_reach` is the derivation, read from the files), keyed by the weapon's
+//! config stem (`wpn_ak_74u` of `gameplay/items/weapons/wpn_ak_74u.options`, the dictionary
+//! item's `cfg_name`). The server's game data carries no sound files, so a new or patched weapon
+//! gets its row when the tool is run on the release's archives (`srp-shot-reach <archives>
+//! --check shot_reach.tsv` says what is missing or differs).
 
-use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::match_msgs::static_info::MatchProfile;
-use survarium::v026g::sounds::Muzzle;
-
-/// The table's text (`survarium::v026g::shot_reach::row` a line, sorted by name).
+/// The table's text: `name TAB metres` a line, sorted by name.
 const TABLE: &str = include_str!("shot_reach.tsv");
 
-/// How far a gun's shot is heard, metres, the environment layers in it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Reach {
-    own_m: f32,
-    /// With a device in its muzzle slot.
-    device_m: f32,
+/// The shot's reach in metres by weapon config stem, sorted by name.
+fn table() -> &'static [(&'static str, f32)] {
+    static ROWS: std::sync::OnceLock<Vec<(&'static str, f32)>> = std::sync::OnceLock::new();
+    ROWS.get_or_init(|| {
+        TABLE
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                // name, the general metres, and the with-environment metres where they differ: the
+                // bots hear a shot as far as the last of them (the owner, 2026-10-27).
+                let mut fields = line.split('\t');
+                let name = fields.next().expect("a row of shot_reach.tsv");
+                let general = fields.next().expect("metres in shot_reach.tsv");
+                let metres = fields.next().unwrap_or(general);
+                (name, metres.parse().expect("metres in shot_reach.tsv"))
+            })
+            .collect()
+    })
 }
 
-/// The shot's reach by weapon config stem, sorted by name.
-fn table() -> &'static [(&'static str, Reach)] {
-    static ROWS: std::sync::OnceLock<Vec<(&'static str, Reach)>> = std::sync::OnceLock::new();
-    ROWS.get_or_init(|| TABLE.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).map(row).collect())
-}
-
-/// A row: the name, the general metres, those with the environment and those with a muzzle device; a field left out is the one before it.
-fn row(line: &'static str) -> (&'static str, Reach) {
-    let mut fields = line.split('\t');
-    let name = fields.next().expect("a row of shot_reach.tsv");
-    let mut metres = |before: Option<f32>| match fields.next() {
-        None | Some("") => before.expect("metres in shot_reach.tsv"),
-        Some(metres) => metres.parse().expect("metres in shot_reach.tsv"),
-    };
-    let general_m = metres(None);
-    let own_m = metres(Some(general_m));
-    (name, Reach { own_m, device_m: metres(Some(own_m)) })
-}
-
-/// The reach of the weapon whose config is `cfg_name` (a path or a stem) with this on its muzzle, if the table has it.
-pub(crate) fn reach_of(cfg_name: &str, muzzle: Muzzle) -> Option<f32> {
+/// The reach of the weapon whose config is `cfg_name` (a path or a stem), if
+/// the table has it.
+pub(crate) fn reach_of(cfg_name: &str) -> Option<f32> {
     let stem = cfg_name.rsplit('/').next().unwrap_or(cfg_name);
     let stem = stem.strip_suffix(".options").unwrap_or(stem);
     let rows = table();
-    let row = rows.binary_search_by(|(name, _)| name.cmp(&stem)).ok()?;
-    let Reach { own_m, device_m } = rows[row].1;
-    Some(match muzzle {
-        Muzzle::Own => own_m,
-        Muzzle::Device => device_m,
-    })
+    rows.binary_search_by(|(name, _)| name.cmp(&stem))
+        .ok()
+        .map(|i| rows[i].1)
 }
 
 /// The reach of the weapon item `dict_id`: its config's row, else (a form of a part set, whose
 /// config's sounds are its gun's) its gun's (`Dictionary::base_of`).
-pub(crate) fn reach_of_item(dictionary: &Dictionary, dict_id: u16, muzzle: Muzzle) -> Option<f32> {
-    let of = |dict_id: u16| reach_of(&dictionary.item(dict_id)?.cfg_name, muzzle);
-    of(dict_id).or_else(|| of(dictionary.base_of(dict_id)))
-}
-
-/// The reach of the weapon in kit slot `slot` of kit `kit` of `profile`, as it is fitted there. `None`: no weapon there, or one the table
-/// does not have.
-pub(crate) fn of_profile(profile: &MatchProfile, kit: usize, slot: usize) -> Option<f32> {
-    let (index, _) = (*profile.kits.get(kit)?.slots.get(slot)?)?;
-    let gun = profile.items.get(usize::from(index))?;
-    reach_of_item(Dictionary::shared(), gun.dict_id, Muzzle::of(gun))
+pub(crate) fn reach_of_item(dictionary: &survarium::v026g::dictionary::Dictionary, dict_id: u16) -> Option<f32> {
+    let item = dictionary.item(dict_id)?;
+    reach_of(&item.cfg_name).or_else(|| reach_of(&dictionary.item(dictionary.base_of(dict_id))?.cfg_name))
 }
 
 #[cfg(test)]
@@ -83,71 +79,64 @@ mod tests {
     #[test]
     fn the_table_is_sorted_and_finds_a_weapon_by_path_or_stem() {
         assert!(table().windows(2).all(|w| w[0].0 < w[1].0));
-        let own = |name| reach_of(name, Muzzle::Own);
-        assert_eq!(own("gameplay/items/weapons/wpn_ak_74u.options"), Some(240.0));
-        assert_eq!(own("wpn_vss"), Some(80.0));
-        assert_eq!(own("wpn_nothing"), None);
+        assert_eq!(reach_of("gameplay/items/weapons/wpn_ak_74u.options"), Some(240.0));
+        assert_eq!(reach_of("wpn_vss"), Some(80.0));
+        assert_eq!(reach_of("wpn_sr3m"), Some(80.0));
+        assert_eq!(reach_of("wpn_sr3m_premium"), Some(80.0));
+        assert_eq!(reach_of("wpn_spas_12"), Some(240.0));
+        assert_eq!(reach_of("wpn_nothing"), None);
     }
 
-    /// A gun's shot is heard to 240 m; to 80 m the silenced ones, of which nine are loud with a muzzle device; and as far as their own
-    /// sounds go those of the workshop's weapons that have no distant sound.
+    /// In rev 80 (`gun-sounds-069d@3`), silenced weapons and `wpn_l85a2` reach 80 m (the plain MP7
+    /// too since its factory silencer, 2026-12-08: its third view is the MP7A1's mix) while
+    /// unsuppressed weapons with outdoor/room environment tails reach 240 m (the third column);
+    /// the dry general reach stays in the second column as information.
     #[test]
-    fn every_gun_is_loud_silenced_or_one_of_the_five_with_sounds_of_their_own() {
-        const SILENCED: [&str; 5] = ["wpn_val", "wpn_vss", "wpn_vss_premium", "wpn_vssk", "wpn_vssk_camo"];
-        const FACTORY_SILENCER: [&str; 9] = [
+    fn the_guns_with_the_environment_layer_are_heard_to_240_m_and_silenced_to_80() {
+        const SILENCED_OR_80: [&str; 15] = [
             "wpn_a9_91",
             "wpn_kriss_vector",
+            "wpn_l85a2",
             "wpn_mp7",
             "wpn_mp7_silencer",
             "wpn_mp7_silencer_special",
             "wpn_sr3m",
             "wpn_sr3m_premium",
+            "wpn_val",
             "wpn_vsk_94",
             "wpn_vsk_94_premium",
+            "wpn_vss",
+            "wpn_vss_premium",
+            "wpn_vssk",
+            "wpn_vssk_camo",
         ];
-        const OWN_SOUNDS: [(&str, f32); 5] = [
+        for stem in SILENCED_OR_80 {
+            assert_eq!(reach_of(stem), Some(80.0), "{stem}");
+        }
+        const QUIET_NON_FIREARMS: [(&str, f32); 3] = [
             ("wpn_metro_flamethrower", 35.0),
-            ("wpn_metro_gatling", 85.0),
             ("wpn_metro_helsing", 12.0),
-            ("wpn_metro_railgun", 80.0),
-            ("wpn_metro_tikhar", 35.0),
+            ("wpn_metro_tikhar", 18.0),
         ];
-        for &(name, reach) in table() {
-            let own = OWN_SOUNDS.iter().find(|(own, _)| *own == name).map(|&(_, metres)| [metres; 2]);
-            let silenced = SILENCED.contains(&name).then_some([80.0; 2]);
-            let factory = FACTORY_SILENCER.contains(&name).then_some([80.0, 240.0]);
-            assert_eq!([reach.own_m, reach.device_m], own.or(silenced).or(factory).unwrap_or([240.0; 2]), "{name}");
+        for (stem, metres) in QUIET_NON_FIREARMS {
+            assert_eq!(reach_of(stem), Some(metres), "{stem}");
         }
-        let named = SILENCED.into_iter().chain(FACTORY_SILENCER).chain(OWN_SOUNDS.map(|(name, _)| name));
-        assert_eq!(named.filter(|name| reach_of(name, Muzzle::Own).is_none()).collect::<Vec<_>>(), [""; 0], "named, and not in the table");
-    }
-
-    /// A gun with a factory silencer is heard by what stands in its muzzle slot, whatever else is on it; a gun without one is loud with
-    /// a device too.
-    #[test]
-    fn a_kits_gun_is_heard_by_what_is_on_its_muzzle() {
-        use survarium::v026g::lobby::Upgrade as Record;
-        use survarium::v026g::loadouts::Loadout;
-        use survarium::v026g::match_msgs::static_info::Upgrade;
-        use survarium::v026g::scopes::SCOPE_SLOT;
-        use survarium::v026g::weapon_kit::{self, GRIP_SLOT, MUZZLE_SLOT};
-        let heard = |gun: &str, slots: &[u8]| {
-            let dictionary = Dictionary::shared();
-            let kit = Loadout::from_names(dictionary, [(7, gun)]).expect("a kit");
-            let modifiers = [0.0; survarium::v026g::skills::MODIFIERS];
-            let mut profile = MatchProfile::from_loadouts("human", 0, &[&kit], modifiers, dictionary, 1);
-            let fitted = slots.iter().map(|&param| Record { id: 100 + u32::from(param), a: 200 + u32::from(param), value: 0, param });
-            let sent = weapon_kit::pack(&fitted.collect::<Vec<_>>());
-            profile.items[0].upgrades =
-                sent.iter().map(|&Record { id, a, value, param }| Upgrade { id, unknown_4: a, unknown_8: value, param }).collect();
-            of_profile(&profile, 0, 7)
-        };
-        let of_the_sr3m: [(&[u8], f32); 4] =
-            [(&[], 80.0), (&[SCOPE_SLOT, GRIP_SLOT], 80.0), (&[MUZZLE_SLOT], 240.0), (&[SCOPE_SLOT, MUZZLE_SLOT, GRIP_SLOT], 240.0)];
-        for (fitted, metres) in of_the_sr3m {
-            assert_eq!(heard("sr3m", fitted), Some(metres), "slots {fitted:?}");
-        }
-        assert_eq!([heard("ak_74u", &[]), heard("ak_74u", &[MUZZLE_SLOT])], [Some(240.0); 2]);
+        assert_eq!(reach_of("wpn_metro_gatling"), Some(240.0));
+        assert_eq!(reach_of("wpn_metro_railgun"), Some(240.0));
+        let at_80: Vec<_> = table().iter().filter(|(_, m)| *m == 80.0).map(|(n, _)| *n).collect();
+        assert_eq!(at_80, SILENCED_OR_80, "{at_80:?}");
+        let above_200: Vec<_> = table().iter().filter(|(_, m)| *m > 200.0).map(|(n, _)| *n).collect();
+        let quiet: Vec<_> = table()
+            .iter()
+            .filter(|(_, m)| *m < 80.0)
+            .copied()
+            .collect();
+        assert_eq!(quiet, QUIET_NON_FIREARMS, "{quiet:?}");
+        assert_eq!(
+            above_200.len() + at_80.len() + quiet.len(),
+            table().len(),
+            "every gun is 240 m, 80 m, or a quiet non-firearm"
+        );
     }
 
     /// Every weapon any kit of any tier and role can carry has a row: a weapon added to a kit
@@ -162,7 +151,7 @@ mod tests {
                 for role in BotRole::ALL {
                     for arms in Arms::kits_of(BotEquipment::of(tier, kits), role) {
                         let item = arms.primary.0.item;
-                        if reach_of(&format!("wpn_{item}"), Muzzle::Own).is_none() {
+                        if reach_of(&format!("wpn_{item}")).is_none() {
                             missing.insert(item);
                         }
                     }
@@ -178,13 +167,19 @@ mod tests {
     #[ignore = "needs SRP_GAME_DATA, the server's game data"]
     fn every_weapon_of_the_live_game_data_has_a_reach() {
         survarium::v026g::game_data::init().expect("SRP_GAME_DATA");
-        // The table is keyed by the config's stem (`wpn_ak_74u`): the dictionary name (`ak_74u`) is not a key.
-        let dictionary = Dictionary::shared();
+        // The table is keyed by the config's stem (`wpn_ak_74u`), as the readers look it up
+        // (`game/driven.rs`'s `shot_reach_of`): the dictionary name (`ak_74u`) is not a key.
+        let dictionary = survarium::v026g::dictionary::Dictionary::shared();
         let silent: Vec<String> = survarium::v026g::weapons::all()
             .iter()
-            .filter(|w| reach_of_item(dictionary, w.dict_id, Muzzle::Own).is_none())
+            .filter(|w| reach_of_item(dictionary, w.dict_id).is_none())
             .map(|w| w.name.to_owned())
             .collect();
         assert!(silent.is_empty(), "no row in shot_reach.tsv for {silent:?}");
+    }
+
+    #[test]
+    fn the_reaches_are_a_few_hundred_metres_at_most() {
+        assert!(table().iter().all(|&(_, m)| m > 0.0 && m <= 300.0), "{:?}", table());
     }
 }
