@@ -224,9 +224,10 @@ pub(super) use traps::ReactTuning;
 pub(super) use traps::SensedNear;
 pub(super) use traps::TrapTuning;
 pub(super) use unstick::DeadLinksTuning;
+pub(super) use unstick::DropShut;
 #[cfg(test)]
 pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
-pub(super) use unstick::{DropShut, UnstickTuning};
+pub(super) use unstick::UnstickTuning;
 #[cfg(test)]
 pub(super) use worth::WorthTuning;
 
