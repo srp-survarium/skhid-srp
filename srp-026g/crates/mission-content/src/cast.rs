@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::cast::{Character, Group, Life, Patrol, People, Person, Standing, Start};
+use mission::cast::{Character, Group, Patrol, People, Person, Routine, Standing, Start};
 use mission::{Cast, Name};
 
 use crate::definitions::Definitions;
@@ -99,11 +99,11 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
     })
 }
 
-fn life(reader: &mut Reader, line: Given) -> Option<Life> {
+fn life(reader: &mut Reader, line: Given) -> Option<Routine> {
     let block = line.block();
     match (block.at_most_once("site"), block.at_most_once("patrol")) {
-        (Some(site), None) => Some(Life::Site(site.one("id"))),
-        (None, Some(patrol)) => Some(Life::Patrol(Patrol {
+        (Some(site), None) => Some(Routine::Site(site.one("id"))),
+        (None, Some(patrol)) => Some(Routine::Patrol(Patrol {
             route: patrol.one("route"),
             formation: patrol.at_most_one("formation"),
             gap: patrol.at_most_one("gap"),
