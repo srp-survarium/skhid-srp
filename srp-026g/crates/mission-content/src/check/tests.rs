@@ -94,6 +94,21 @@ fn a_number_that_nothing_can_be_done_with_is_refused() {
             format!("test humans=: 4 {}", over(3)),
         ),
         (
+            "hints",
+            "fall player=0",
+            format!("fall player=: 0 {}", under(1)),
+        ),
+        (
+            "hints",
+            "help player=4",
+            format!("help player=: 4 {}", over(3)),
+        ),
+        (
+            "test-acts",
+            "disconnect player=4 for=5",
+            format!("disconnect player=: 4 {}", over(3)),
+        ),
+        (
             "stage",
             "on stay=meadow for=0 {\n}",
             format!("on for=: 0 {}", under(1)),
