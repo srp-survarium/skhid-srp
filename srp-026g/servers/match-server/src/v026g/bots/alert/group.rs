@@ -108,6 +108,10 @@ impl Group {
         self.highest = self.highest.max(self.alarm.level());
     }
 
+    pub(crate) fn alarm(&self) -> GroupAlarm {
+        self.alarm
+    }
+
     /// How watchful a man of it is at the least, wherever he stands.
     pub(crate) fn guard(&self) -> Guard {
         match self.alarm {

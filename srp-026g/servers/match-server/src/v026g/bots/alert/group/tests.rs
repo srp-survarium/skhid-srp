@@ -38,13 +38,13 @@ fn what_a_group_is_told_moves_its_alarm() {
     ] {
         let mut group = group();
         group.step(seconds(0.0), event, &numbers());
-        assert_eq!(group.alarm.level(), is, "{event:?}");
+        assert_eq!(group.alarm().level(), is, "{event:?}");
         group.step(seconds(86_400.0), GroupEvent::Quiet, &numbers());
-        assert_eq!((group.alarm.level(), group.was_alarmed()), (a_day_later, is), "{event:?}, later");
+        assert_eq!((group.alarm().level(), group.was_alarmed()), (a_day_later, is), "{event:?}, later");
         // Nothing but its clock takes a raised group down.
         group.step(seconds(86_400.0), GroupEvent::EnemyAbout, &numbers());
         group.step(seconds(86_400.0), event, &numbers());
-        assert_eq!(group.alarm.level(), Alarm::Fighting, "{event:?} to a raised group");
+        assert_eq!(group.alarm().level(), Alarm::Fighting, "{event:?} to a raised group");
     }
 }
 
@@ -54,10 +54,10 @@ fn a_raised_group_fights_and_searches_from_its_last_contact_and_is_wary_for_good
     group.step(seconds(0.0), GroupEvent::EnemyAbout, &numbers());
     group.step(seconds(10.0), GroupEvent::EnemyAbout, &numbers());
     group.step(seconds(47.9), GroupEvent::Quiet, &numbers());
-    assert_eq!(group.alarm.level(), Alarm::Fighting);
+    assert_eq!(group.alarm().level(), Alarm::Fighting);
     assert_eq!(group.guard(), Guard::WARY_FOR_GOOD, "a man out of the shout");
     group.step(seconds(48.0), GroupEvent::Quiet, &numbers());
-    assert_eq!(group.alarm, GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD));
+    assert_eq!(group.alarm(), GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD));
 }
 
 #[test]

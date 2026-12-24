@@ -5,7 +5,7 @@
 //! same signs at the same times always make the same man, however often he thinks between them.
 //!
 //! A man's knowledge is his own until he calls out ([`Call`]). Whoever sees or hears it first has a short time in which he turns
-//! and his gun comes up ([`awareness::Tell::Startled`]); a man who is stopped in it has told nobody.
+//! and his gun comes up ([`Tell::Startled`]); a man who is stopped in it has told nobody.
 
 mod awareness;
 mod calls;
@@ -20,7 +20,7 @@ use mapdata::Vec3;
 
 use super::tuning::{AlertTuning, Difficulty, Positive};
 
-pub(crate) use awareness::{Awareness, Event, LookPhase, Order};
+pub(crate) use awareness::{Awareness, Cause, Event, LookPhase, Order, Tell};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};

@@ -160,6 +160,7 @@ fn a_man_has_two_seconds_from_the_first_thing_he_has_to_tell() {
             let mut man = Man { numbers: Numbers::of(&AlertTuning::default(), difficulty), ..Man::at(level) };
             assert_eq!(man.gets(0.0, Event::Enemy(place(7.0))), []);
             assert_eq!(man.gets(until - 0.01, Event::Quiet), []);
+            assert!(matches!(man.is, Awareness::Fighting { tell: Tell::Startled { .. }, .. }));
             assert_eq!(man.gets(until, Event::Quiet), [trouble(News::Enemy, place(7.0))], "{difficulty:?}, from {level:?}");
         }
     }
@@ -275,6 +276,7 @@ fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing(
     let mut man = Man::calm();
     man.gets(0.0, Event::Sign(step));
     man.gets(0.0, Event::Heard { by: MATE, call: Call::Look(step) });
+    assert_eq!(man.is, Awareness::Suspicious { of: Cause::Mate(MATE, step), since: seconds(0.0), guard: Guard::Calm });
     let mut waits_in_vain = man.clone();
     man.gets(9.0, Event::Heard { by: OTHER_MATE, call: Call::Nothing(step) });
     assert_eq!(man.is.level(), Suspicious, "another man's word");
