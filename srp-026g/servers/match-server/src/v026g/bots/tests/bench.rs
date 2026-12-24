@@ -832,7 +832,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let work_viewed = super::bench_work::totals();
     super::path::slowest::part("commander");
     let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
-    let play = play_now(clock.match_runs);
+    let play = view.play_now(clock.match_runs);
     super::route_twins::phase(play == PlayNow::On, now);
     bots.commanders(play, &view, |bots, slot| {
         let side = bots.sides.side(slot).side;

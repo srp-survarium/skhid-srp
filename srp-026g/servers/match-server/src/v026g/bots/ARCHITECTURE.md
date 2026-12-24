@@ -54,7 +54,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/kill_feed.rs` (who killed whom since the last world: `KillFeed`, read from the games' own table), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary), `view/lone.rs` (what the HUD shows of Catch the Artifact and Arms Race: `LoneShown`, made the same way; its tests `view/lone/tests.rs`), `view/artefact.rs` (a mode's one artefact on everyone's maps: `ArtefactOnMap`, and the mode's own rules that take it and put it into a base: `TakeRule`, `PutRule`), `view/rounds.rs` (a match of rounds as the screen shows it: `RoundShown`; whether the games take the players' input now: `PlayNow`, made once a poll), `view/hunt.rs` (Artifact Hunt as the screen shows it, its rounds and its artefact: `HuntShown`, made from the rule's own HUD at the boundary); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
 - `body/`: parts split out of `body.rs`: `body/track.rs` (`BodyTrack`: reckoned from its inputs, put right by each world), `body/carried.rs` (what a body has taken up: `Carried`), `body/advance.rs` (one reckoned tick), `body/kept.rs` (the client's controller kept across the steps, the crouch selector, the flown jump), `body/slide.rs` (a step along the grid's floors), `body/stop.rs` (where the body stops if the keys are let go), `body/press.rs` (the forecast of a jump's press, and `is_up`), `body/counters.rs` (the counts); `body/tests.rs` holds the unit tests.
-- `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
+- `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft, and a new round ends what the sides knew of the one before.
 - `objective.rs`: what a match is won by, asked as questions (`Mode`: `Teams(TeamMode)` or `Lone(LoneMode)`, `ModeRules`, `LoneGoal`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
 - `maps/`: parts split out of `maps.rs`: `maps/build_map.rs` (one map made: its files read, or built and written), `maps/prebuilt.rs` (the maps built ahead of a release), `maps/relabel.rs` (built files put under new names); `maps/tests.rs` holds the unit tests.
@@ -257,6 +257,12 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   (team 1 put off a tick, or pulled half a period early, so the two passes seldom share a poll). Every player alone: at most two
   passes a poll, the side due longest first, its due time counted from no earlier than the match's latest pass, so a wake-up to an
   old time (a world's new life) does not put a side ahead of those waiting longer; each side due runs by the `ceil(n / 2)`-th poll.
+- **A new round** (a mode of rounds, `view/rounds.rs`). While the screen fades and counts down the bots are held (`PlayNow::Held`, made
+  once a poll by `MatchView::play_now`): they rest, as before the match's go. The world that first shows everyone at a spawn point
+  (`RoundShown::placed_anew_by`) ends the round before for the sides (`Bots::round_began` in `facts.rs`, `SideState::round_began`): what
+  a side knows and plans goes, but its traps and the ways of the enemies' people. Then each side's commander opens the round once,
+  still in the countdown (`CommanderClock::open_again`). A new field of the knowledge or of the threat state goes with the round unless
+  its `round_began` keeps it.
 - **Each enemy side.** What a death tells the dead's enemies (`facts.rs`: the dead shooter's spots, the breach's kill list, the
   concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. Who
   killed him is the kill feed's word (`view/kill_feed.rs`); a teammate's kill names no killer to any of them. A human

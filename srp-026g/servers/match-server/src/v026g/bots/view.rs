@@ -69,7 +69,7 @@ pub(crate) use moment::{
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
-pub(crate) use rounds::{PlayNow, RestartShown, RestartStep, RoundClock, RoundShown, Then, play_now};
+pub(crate) use rounds::{PlayNow, RestartShown, RestartStep, RoundClock, RoundShown, Then};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -1554,10 +1554,12 @@ impl Tracker {
                 batteries: self.container_counts.get(id).copied().unwrap_or(0),
             })
             .collect();
+        // The clock on the screen is the round's own in sudden death.
+        let own_time_left_ms = self.hunt.and_then(|hunt| hunt.round.own_time_left_ms(clock.clock));
         MatchView {
             clock: clock.clock,
             mode: self.mode,
-            time_left_s: clock.time_left_s,
+            time_left_s: own_time_left_ms.map_or(clock.time_left_s, |ms| ms as f32 / 1000.0),
             total_s: clock.total_s,
             standing: self.standing.clone(),
             places,
