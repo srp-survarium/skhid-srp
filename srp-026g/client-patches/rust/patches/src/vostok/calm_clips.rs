@@ -12,7 +12,9 @@
 use core::ffi::CStr;
 use core::sync::atomic::{AtomicU32, Ordering};
 
+use super::calm_walk::List;
 use super::context::{Context, Reg};
+use super::hook::Thread;
 use super::world::read;
 use crate::raw;
 
@@ -84,6 +86,13 @@ impl ClipList {
         // SAFETY: the caller's: its count, which the game too changes atomically.
         unsafe { AtomicU32::from_ptr(list.references()).fetch_add(1, Ordering::AcqRel) };
         ClipList(list)
+    }
+
+    /// Its clips by the way a man goes.
+    pub fn clips<'t>(&self, thread: &'t Thread) -> List<'t> {
+        // SAFETY: a loaded list. Our reference keeps it until another world is made, and no hook that
+        // reads a man's clips makes one.
+        unsafe { List::new(thread, self.0) }
     }
 
     /// At `calm_clips.rules_registered`: its clips get their numbers with those of the match's rules.

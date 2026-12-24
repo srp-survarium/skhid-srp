@@ -282,6 +282,7 @@ pub mod technical_return_to_sender;
 pub mod technical_dead_man;
 pub mod mission_rule;
 pub mod calm_clips;
+pub mod calm_walk;
 pub mod offscreen_sounds;
 pub mod technical_smoke;
 pub mod keeper;

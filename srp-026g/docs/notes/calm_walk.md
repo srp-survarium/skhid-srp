@@ -11,8 +11,8 @@ game uses them yet.
 | Clip list | `gameplay/srp/calm_walk.user_animations`, a copy of the rifles' with the calm clips in it (`content-edit/calm-walk-1.json`, by `scripts/calm-walk/make_list.py`) |
 | Numbers | `scripts/calm-walk/calm_clips.py`: entries, lengths, metres. The crate `calm-walk` has the same, and its test holds the two together |
 
-The list serves every weapon: a weapon's own hold is not in it, but laid over the body's clip from the weapon's states
-(`weapons-046.md`). The rifles' list is not changed, and no item names the calm one.
+The list serves every weapon that is held as a rifle is: a weapon's own hold is not in it, but laid over the body's clip
+from the weapon's states (`weapons-046.md`). The rifles' list is not changed, and no item names the calm one.
 
 ## The clips
 
@@ -57,5 +57,10 @@ game has him: within 3 cm over two recorded walks of 5.7 and 9.4 m.
   mission's mark): the list itself, the man's own rifle lowered. He sets off, walks at 1.55 m/s, stops from either step
   and stands; the mark taken from him in mid-walk and given back while he runs. A game that was thrown back 50 to
   400 ms in every frame came to the same worlds.
-- **Not seen:** the list in a match with a server; any weapon but a rifle; slopes over 5 degrees, on which the game does
-  not set boots to the ground.
+- **A machine gun** (RPK, the same day, in a house and on rubble): both hands on it, lowered in every step, up at an
+  alarm and down again.
+- **A pistol does not go with these clips** (APS, the same day): their arms are a rifle's, his left arm folds back at the
+  elbow and the hand is gone. Whoever calls a man calm must not do it while he holds a pistol. Mending it takes a
+  lowered pose of its own and a second list.
+- **Not seen:** the list in a match with a server; shotguns and long rifles; slopes over 5 degrees, on which the game
+  does not set boots to the ground.

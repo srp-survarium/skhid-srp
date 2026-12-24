@@ -13,14 +13,20 @@ use core::ffi::CStr;
 
 use crate::mission_rule;
 use crate::vostok::calm_clips::{self as native, ClipList, Missing};
+use crate::vostok::calm_walk::List;
 use crate::vostok::log::{Piece::Text, line};
-use crate::vostok::{Context, Flow, Lock, NoExit};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 const PATH: &CStr = c"gameplay/srp/calm_walk.user_animations";
 
 /// The list of the match whose world was made last; none if that is no mission. It is kept as long as
 /// that world's clips can be asked for.
 static LIST: Lock<Option<ClipList>> = Lock::new(None);
+
+/// The clips of a calm man in this match; none if it is no mission.
+pub fn list(thread: &Thread) -> Option<List<'_>> {
+    LIST.with(thread, |kept| Some(kept.as_ref()?.clips(thread)))
+}
 
 /// The world's cook about to make room for what it asks for.
 pub fn on_request_room(ctx: &mut Context<'_>) -> Flow<NoExit> {

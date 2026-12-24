@@ -7189,3 +7189,31 @@ PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a
 - **A game without the list** would number every other clip as a match without it does and take one for another, and the
   server could not tell, for it only knows how many there are. So the game says so in its log and stops.
 - **Kept** by a reference of the patch's own until the next world is made.
+
+### 3.163 How a calm man stands and walks (patch 606)
+
+PROVEN in the code at the addresses given; which of its effects were seen in a game is said at each.
+
+- **What it is.** A calm man of a mission (`mission_rule::calm`) stands and walks with the clips of the calm list
+  (`calm_clips::list`), his own weapon in his hands. The game takes a man's movement clips from the set of the weapon he
+  holds; a man with a battery takes them from the battery's. The calm list is a third such set, and the man's state, not
+  an item, chooses it.
+- **Where the clips are picked.** One function, `movement_clip_pair` 0x335990, reads a set by a slot (the way he goes)
+  and by whether his sights are up. The stand states ask it at 0x335A82, the run state at 0x335F46. Right after each, the
+  patch puts the calm list's pair in the picked one's place, made by the same function, and gives the picked one's
+  references back. Only for a man who stands or goes straight ahead with his sights down and does not fire.
+- **Which clip** is the crate `calm-walk`'s decision, from what his keys say and what his tree of clips plays. The tree
+  is part of the world, so a rollback and a late joiner have it, and the patch keeps nothing.
+- **What his tree plays.** Its animations are +10h, B0h each, +20h of them; one that ends says so by its next weight
+  event (+94h, bit 1). A clip given up while it was itself still fading in shows its own fade's end first, so two clips
+  can look alike for up to 0.3 s; the one that belongs to what he does is taken.
+- **Setting off and stopping by the step.** The clips of a time group share the piece they are in and how far they have
+  got (`walk_blend.md`), and every walking clip has two pieces, a step each. The start's second piece is the walk's, the
+  stop's first piece is the walk's. Three fields of the request make them join: the game begins its forward clips with
+  their second piece (0x336079), the start needs its first (+3Ch); a standing man's clip has no time group (+4Ch) and
+  does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
+- **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
+  which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
+  before a clip of a moment ends, and when the rule's word has changed. As patch 109 does, only on the 50 ms grid.
+- **What it leaves alone:** crouching (0x337750), the sprint (0x2DEFA0), jumps, every other way and the look up and down
+  (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
