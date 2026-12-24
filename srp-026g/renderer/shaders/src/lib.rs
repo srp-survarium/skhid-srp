@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The renderer's shaders, and what they share with the processor.
+//!
+//! The WGSL under `wgsl/` has the programs and nothing else: every `struct` of a buffer, every binding, every vertex
+//! attribute and target, every switch and every list of numbers is declared from its Rust definition here, so there is
+//! one of each. A module's `source()` is the whole text. naga reads all of them in a test, and the tool `shader-proof`
+//! holds them to the programs that the game shipped.
+//!
+//! No graphics card and no file is touched here.
+
+#![forbid(unsafe_code)]
+
+pub mod bind;
+pub mod seen;
+pub mod shared;
+pub mod surface;
+pub mod view;
+
+/// What every module begins with.
+const LIBRARY: &str = concat!(
+    include_str!("../wgsl/lib/number.wgsl"),
+    "\n",
+    include_str!("../wgsl/lib/space.wgsl"),
+    "\n",
+    include_str!("../wgsl/lib/seen.wgsl"),
+    "\n",
+);

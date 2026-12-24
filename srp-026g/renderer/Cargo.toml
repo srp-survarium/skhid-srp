@@ -1,5 +1,5 @@
 [workspace]
-members = ["programs"]
+members = ["programs", "shaders"]
 resolver = "3"
 
 [workspace.package]
@@ -10,5 +10,6 @@ edition = "2024"
 unsafe_code = "forbid"
 
 [workspace.dependencies]
+naga = { version = "31.0.1", default-features = false, features = ["wgsl-in"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 thiserror = "2.0.12"
