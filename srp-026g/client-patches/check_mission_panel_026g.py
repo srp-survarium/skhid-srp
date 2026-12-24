@@ -153,7 +153,7 @@ def main():
         print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f"\n      {detail}" if not ok and detail else ""))
 
     stock, patched = Run(original), Run(bytes(built))
-    state = ["M|", "G 3 90 -|Знайдіть табір", "T 1 border|Сокіл", "S - border 1 1|Сокіл|" + "ї" * 980]
+    state = ["M|", "G 3 90 -|Перше завдання", "T 1 border|Вартовий", "S - border 1 1|Вартовий|" + "ї" * 984]
     for what, lines in (("one line", state[:1]), ("a state, one line of 2000 bytes with it", state)):
         payload = b"\x02" + b"".join(line.encode() + b"\0" for line in lines)
         where, after, _ = patched.message(UPLOAD_REQUEST, payload)
