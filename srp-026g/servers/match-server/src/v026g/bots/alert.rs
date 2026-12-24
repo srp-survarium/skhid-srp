@@ -23,7 +23,7 @@ use super::tuning::{AlertTuning, Difficulty, Positive};
 pub(crate) use awareness::{Awareness, Event, LookPhase, Order};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
-pub(crate) use signs::{News, Sign, SignKind, Sound, Strength};
+pub(crate) use signs::{News, Sign, SignKind, Noise, Strength};
 
 /// A moment of the match's information clock (`MatchView::clock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

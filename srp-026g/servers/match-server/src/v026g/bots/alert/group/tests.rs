@@ -5,7 +5,7 @@ use mission::words::{Alarm, Alert};
 use super::super::super::tuning::{AlertTuning, Difficulty};
 use super::super::super::view::Place;
 use super::super::tests::{Man, place, seconds, sign, trouble};
-use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Numbers, Shot, SignKind, Sound, Until};
+use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Numbers, Shot, SignKind, Noise, Until};
 
 fn numbers() -> Numbers {
     Numbers::of(&AlertTuning::default(), Difficulty::Normal)
@@ -21,7 +21,7 @@ fn called(by: Place, news: News) -> GroupEvent {
 
 #[test]
 fn what_a_group_is_told_moves_its_alarm() {
-    let step = sign(SignKind::Heard(Sound::Step), 0.0);
+    let step = sign(SignKind::Heard(Noise::Step), 0.0);
     for (event, is, a_day_later) in [
         (GroupEvent::Quiet, Alarm::Calm, Alarm::Calm),
         (GroupEvent::Called { by: 1, call: Call::Look(step) }, Alarm::Calm, Alarm::Calm),
@@ -117,7 +117,7 @@ impl Camp {
     /// Everybody hears a silenced shot at second `s`; whoever the group sends walks there for 5 s. How many went, and the group's
     /// guard once they have looked.
     fn is_lured(&mut self, s: f32) -> (usize, Guard) {
-        let shot = sign(SignKind::Heard(Sound::QuietShot), s);
+        let shot = sign(SignKind::Heard(Noise::QuietShot), s);
         for man in 0..self.men.len() {
             self.gets(man, s, Event::Sign(shot));
         }

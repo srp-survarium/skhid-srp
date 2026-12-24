@@ -52,13 +52,8 @@ pub(crate) struct HearingTuning {
     /// The game's own sound of a step ends here: he hears a run from as far as a player would.
     pub(crate) run_m: Metres,
     pub(crate) trap_snap_m: Metres,
-    /// Of the guns with a silencer built in, from the gun.
+    /// Of a gun with a silencer built in, from the gun.
     pub(crate) silenced_shot_m: Metres,
-    /// Of the two air guns, where the game's own sounds of them end.
-    pub(crate) helsing_shot_m: Metres,
-    pub(crate) tikhar_shot_m: Metres,
-    /// From where the bullet strikes.
-    pub(crate) bullet_strike_m: Metres,
     /// The game plays a dying man's cry a tenth as loud here.
     pub(crate) cry_m: Metres,
     /// A gun with no silencer, or a blast, is near within this. Farther off it is only far away...
@@ -78,9 +73,6 @@ impl Default for HearingTuning {
             run_m: Metres::of(17.0),
             trap_snap_m: Metres::of(10.0),
             silenced_shot_m: Metres::of(20.0),
-            helsing_shot_m: Metres::of(12.0),
-            tikhar_shot_m: Metres::of(18.0),
-            bullet_strike_m: Metres::of(10.0),
             cry_m: Metres::of(8.0),
             near_bang_m: Metres::of(60.0),
             passing_shot_m: Metres::of(10.0),

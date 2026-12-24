@@ -50,7 +50,7 @@ impl Man {
             Calm => {}
             Wary => man.is = Awareness::at_post(Guard::WARY_FOR_GOOD),
             Suspicious => _ = man.gets(0.0, Event::Sign(sign(SignKind::Glimpse, 0.0))),
-            Looking => _ = man.gets(0.0, Event::Sent(sign(SignKind::Heard(Sound::Step), 0.0))),
+            Looking => _ = man.gets(0.0, Event::Sent(sign(SignKind::Heard(Noise::Step), 0.0))),
             Searching => _ = man.senses(0.0, SignKind::NearBang),
             Fighting => {
                 man.senses(0.0, SignKind::NearBang);
@@ -84,7 +84,7 @@ fn a_sign_moves_a_man_as_far_as_its_strength_lets_it() {
     for (kind, to) in [
         // The second faint one: he had turned to the first when it came.
         (SignKind::Glimpse, [Suspicious, Suspicious, Looking, Looking, Searching, Fighting]),
-        (SignKind::Heard(Sound::Step), [Looking, Looking, Looking, Looking, Searching, Fighting]),
+        (SignKind::Heard(Noise::Step), [Looking, Looking, Looking, Looking, Searching, Fighting]),
         (SignKind::Body(MATE), [Searching, Searching, Searching, Searching, Searching, Fighting]),
         (SignKind::NearBang, [Searching, Searching, Searching, Searching, Searching, Fighting]),
         (SignKind::FarBang, [Wary, Wary, Suspicious, Looking, Searching, Fighting]),
@@ -112,10 +112,10 @@ fn only_an_enemy_he_is_sure_of_or_a_hit_makes_a_man_fight() {
 fn steps_heard_while_he_turns_are_one_sign_and_the_next_is_the_second() {
     let mut man = Man::calm();
     for s in [0.0, 0.3, 0.6, 0.9] {
-        man.senses(s, SignKind::Heard(Sound::CrouchedStep));
+        man.senses(s, SignKind::Heard(Noise::CrouchedStep));
         assert_eq!(man.is.level(), Suspicious, "at {s} s");
     }
-    man.senses(1.0, SignKind::Heard(Sound::CrouchedStep));
+    man.senses(1.0, SignKind::Heard(Noise::CrouchedStep));
     assert_eq!(man.is.level(), Looking);
 }
 
@@ -144,12 +144,12 @@ fn each_level_goes_down_by_its_own_time() {
 #[test]
 fn a_small_scare_is_forgotten_and_an_alarm_is_not() {
     let mut man = Man::at(Looking);
-    assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(sign(SignKind::Heard(Sound::Step), 0.0))]);
+    assert_eq!(man.gets(45.0, Event::Quiet), [Call::Nothing(sign(SignKind::Heard(Noise::Step), 0.0))]);
     assert_eq!((man.level_at(134.9), man.level_at(135.0)), (Wary, Calm));
     assert_eq!(Man::at(Searching).level_at(100_000.0), Wary);
     // A scare does not make a man less watchful than he was.
     let mut man = Man::at(Wary);
-    man.senses(1.0, SignKind::Heard(Sound::Step));
+    man.senses(1.0, SignKind::Heard(Noise::Step));
     assert_eq!(man.level_at(100_000.0), Wary);
 }
 
@@ -168,7 +168,7 @@ fn a_man_has_two_seconds_from_the_first_thing_he_has_to_tell() {
 #[test]
 fn the_two_seconds_do_not_start_again_and_he_tells_the_gravest_thing_he_knows() {
     let mut man = Man::calm();
-    assert_eq!(man.senses(0.0, SignKind::Heard(Sound::Cry(MATE))), []);
+    assert_eq!(man.senses(0.0, SignKind::Heard(Noise::Cry(MATE))), []);
     assert_eq!(man.senses(0.5, SignKind::Body(OTHER_MATE)), []);
     assert_eq!(man.gets(1.0, Event::Quiet), []);
     let mut sees_who_did_it = man.clone();
@@ -224,7 +224,7 @@ fn a_man_back_at_his_post_has_two_seconds_again() {
 
 #[test]
 fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
-    let step = sign(SignKind::Heard(Sound::Step), 0.0);
+    let step = sign(SignKind::Heard(Noise::Step), 0.0);
     let mut man = Man::calm();
     assert_eq!(man.gets(0.0, Event::Sign(step)), []);
     assert_eq!(man.is, Awareness::Looking { into: step, phase: LookPhase::Facing, since: seconds(0.0), guard: Guard::Calm });
@@ -240,7 +240,7 @@ fn a_man_goes_to_look_when_his_group_sends_him_and_says_so() {
 
 #[test]
 fn a_man_goes_on_to_the_next_noise_and_his_way_still_has_its_end() {
-    let [second, third] = [20.0, 60.0].map(|s| sign(SignKind::Heard(Sound::Step), s));
+    let [second, third] = [20.0, 60.0].map(|s| sign(SignKind::Heard(Noise::Step), s));
     let mut man = Man::at(Looking);
     assert_eq!(man.gets(20.0, Event::Sign(second)), []);
     let mut arrives = man.clone();
@@ -254,7 +254,7 @@ fn a_man_goes_on_to_the_next_noise_and_his_way_still_has_its_end() {
 
 #[test]
 fn a_call_moves_its_hearer() {
-    let looks = Call::Look(sign(SignKind::Heard(Sound::Step), 0.0));
+    let looks = Call::Look(sign(SignKind::Heard(Noise::Step), 0.0));
     let calls = [
         (looks, [Suspicious, Suspicious, Suspicious, Looking, Searching, Fighting]),
         (trouble(News::Body(OTHER_MATE), place(0.0)), [Searching, Searching, Searching, Searching, Searching, Fighting]),
@@ -271,7 +271,7 @@ fn a_call_moves_its_hearer() {
 
 #[test]
 fn a_man_watches_the_mate_who_looks_until_that_mate_says_that_there_was_nothing() {
-    let step = sign(SignKind::Heard(Sound::Step), 0.0);
+    let step = sign(SignKind::Heard(Noise::Step), 0.0);
     let mut man = Man::calm();
     man.gets(0.0, Event::Sign(step));
     man.gets(0.0, Event::Heard { by: MATE, call: Call::Look(step) });
@@ -322,9 +322,9 @@ fn made_up_events(seed: u64) -> impl Iterator<Item = (f32, Event)> {
     let mut rng = Rng::new(seed);
     let kinds = [
         SignKind::Glimpse,
-        SignKind::Heard(Sound::CrouchedStep),
-        SignKind::Heard(Sound::Step),
-        SignKind::Heard(Sound::Cry(MATE)),
+        SignKind::Heard(Noise::CrouchedStep),
+        SignKind::Heard(Noise::Step),
+        SignKind::Heard(Noise::Cry(MATE)),
         SignKind::Body(OTHER_MATE),
         SignKind::ShotAt,
         SignKind::NearBang,

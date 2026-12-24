@@ -15,7 +15,7 @@ pub(crate) struct Sign {
 pub(crate) enum SignKind {
     /// He has half of what he needs to be sure of somebody.
     Glimpse,
-    Heard(Sound),
+    Heard(Noise),
     /// A gun with no silencer, or a blast.
     NearBang,
     FarBang,
@@ -56,10 +56,10 @@ pub(crate) enum News {
     Enemy,
 }
 
-/// A sound that carries some metres and no farther. How far is the senses' to know (`HearingTuning`); a loud gun is heard by
-/// everybody ([`SignKind::of_bang`]).
+/// What a man hears that carries some metres and no farther. How far is the senses' to know (`HearingTuning`); a loud gun is heard
+/// by everybody ([`SignKind::of_bang`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sound {
+pub(crate) enum Noise {
     CrouchedStep,
     Use,
     Step,
@@ -80,17 +80,17 @@ impl SignKind {
     /// The one place that says what a sign can do. No sound makes a man fight: for that he sees for himself, or is hit.
     pub(crate) fn strength(self) -> Strength {
         match self {
-            Self::Glimpse | Self::Heard(Sound::CrouchedStep | Sound::Use) => Strength::Weak,
+            Self::Glimpse | Self::Heard(Noise::CrouchedStep | Noise::Use) => Strength::Weak,
             Self::Heard(
-                Sound::Step
-                | Sound::Handling
-                | Sound::StockBlow
-                | Sound::Run
-                | Sound::TrapSnap
-                | Sound::QuietShot
-                | Sound::BulletStrike,
+                Noise::Step
+                | Noise::Handling
+                | Noise::StockBlow
+                | Noise::Run
+                | Noise::TrapSnap
+                | Noise::QuietShot
+                | Noise::BulletStrike,
             ) => Strength::Strong,
-            Self::Heard(Sound::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
+            Self::Heard(Noise::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
             Self::ShotAt => Strength::Grave(News::ShotAt),
             Self::Body(mate) => Strength::Grave(News::Body(mate)),
             Self::MateMissed(mate) => Strength::Grave(News::Missed(mate)),
@@ -123,20 +123,20 @@ mod tests {
     fn each_sign_can_do_what_its_strength_says() {
         for (kind, strength) in [
             (SignKind::Glimpse, Strength::Weak),
-            (SignKind::Heard(Sound::CrouchedStep), Strength::Weak),
-            (SignKind::Heard(Sound::Use), Strength::Weak),
-            (SignKind::Heard(Sound::Step), Strength::Strong),
-            (SignKind::Heard(Sound::Handling), Strength::Strong),
-            (SignKind::Heard(Sound::StockBlow), Strength::Strong),
-            (SignKind::Heard(Sound::Run), Strength::Strong),
-            (SignKind::Heard(Sound::TrapSnap), Strength::Strong),
-            (SignKind::Heard(Sound::QuietShot), Strength::Strong),
-            (SignKind::Heard(Sound::BulletStrike), Strength::Strong),
+            (SignKind::Heard(Noise::CrouchedStep), Strength::Weak),
+            (SignKind::Heard(Noise::Use), Strength::Weak),
+            (SignKind::Heard(Noise::Step), Strength::Strong),
+            (SignKind::Heard(Noise::Handling), Strength::Strong),
+            (SignKind::Heard(Noise::StockBlow), Strength::Strong),
+            (SignKind::Heard(Noise::Run), Strength::Strong),
+            (SignKind::Heard(Noise::TrapSnap), Strength::Strong),
+            (SignKind::Heard(Noise::QuietShot), Strength::Strong),
+            (SignKind::Heard(Noise::BulletStrike), Strength::Strong),
             (SignKind::MateMissed(MATE), Strength::Grave(News::Missed(MATE))),
             (SignKind::Body(MATE), Strength::Grave(News::Body(MATE))),
             (SignKind::ShotAt, Strength::Grave(News::ShotAt)),
             (SignKind::MateFell(MATE), Strength::Grave(News::ManDown(MATE))),
-            (SignKind::Heard(Sound::Cry(MATE)), Strength::Grave(News::ManDown(MATE))),
+            (SignKind::Heard(Noise::Cry(MATE)), Strength::Grave(News::ManDown(MATE))),
             (SignKind::NearBang, Strength::Alarm),
             (SignKind::FarBang, Strength::Far),
         ] {
