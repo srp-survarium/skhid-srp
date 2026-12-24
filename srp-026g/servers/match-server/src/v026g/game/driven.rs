@@ -1025,6 +1025,11 @@ impl Game {
     }
 
 
+    /// Whether the place is a mission's body: one of its people comes in there, now, later or never.
+    pub(super) fn is_body(&self, index: usize) -> bool {
+        matches!(self.drives[index], Some(PlaceDriver::Body))
+    }
+
     /// Whether the place's last roster change was its leave (a stand-in's,
     /// `start`, is none of the place's own).
     pub(super) fn has_left(&self, index: usize) -> bool {
@@ -1644,7 +1649,7 @@ impl Game {
                 .iter()
                 .any(|(_, who, entered)| *who == index && *entered);
             if !entered {
-                if !may_enter || matches!(self.drives[index], Some(PlaceDriver::Body)) {
+                if !may_enter || self.is_body(index) {
                     continue;
                 }
                 let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);

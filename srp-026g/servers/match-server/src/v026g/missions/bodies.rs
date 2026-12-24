@@ -5,7 +5,7 @@
 
 use mission::{Drawn, Name};
 
-use super::cast::{Begins, begins};
+use super::cast::{Begins, Out, begins};
 use super::entries::{APART, Field, distance};
 
 /// A man comes into the match at this point.
@@ -19,8 +19,8 @@ pub struct Entry {
 pub struct Bodies(Vec<Body>);
 
 enum Body {
-    /// Nobody has asked for him yet.
-    Out,
+    /// He has not been asked for since the mission began without him.
+    Out(Out),
     /// He comes at this point when the man before him has gone on from it by `gap` metres.
     Behind {
         man: usize,
@@ -59,10 +59,19 @@ impl Bodies {
                     stop: stop.clone(),
                     gap,
                 },
-                Begins::Out => Body::Out,
+                Begins::Out(why) => Body::Out(why),
             });
         }
         (Bodies(bodies), entries)
+    }
+
+    /// Who has no body and does not wait for one, and why.
+    pub fn out(&self) -> impl Iterator<Item = (usize, Out)> {
+        let bodies = self.0.iter().enumerate();
+        bodies.filter_map(|(man, body)| match body {
+            Body::Out(why) => Some((man, *why)),
+            Body::Behind { .. } | Body::In { .. } | Body::Again { .. } | Body::Gone => None,
+        })
     }
 
     /// He is dead, or the match has no life for him: nobody waits for him any longer.
@@ -99,7 +108,7 @@ impl Bodies {
         let wanted_at = match &self.0[man] {
             Body::Behind { man, stop, gap } if self.has_gone_on(*man, stop, *gap, field) => stop,
             Body::Again { at } => at,
-            Body::Out | Body::Behind { .. } | Body::In { .. } | Body::Gone => return None,
+            Body::Out(_) | Body::Behind { .. } | Body::In { .. } | Body::Gone => return None,
         };
         let entry = field.entry_for(wanted_at, &|point| self.is_taken(point, field));
         entry.cloned()
@@ -107,7 +116,7 @@ impl Bodies {
 
     fn has_gone_on(&self, man: usize, point: &Name, gap: f64, field: &Field) -> bool {
         match self.0[man] {
-            Body::Out | Body::Behind { .. } | Body::Again { .. } => false,
+            Body::Out(_) | Body::Behind { .. } | Body::Again { .. } => false,
             Body::In { .. } => away(field, man, point).is_some_and(|gone| gone >= gap),
             Body::Gone => true,
         }
@@ -117,7 +126,7 @@ impl Bodies {
     fn is_taken(&self, point: &Name, field: &Field) -> bool {
         self.0.iter().enumerate().any(|(man, body)| match body {
             Body::In { at } => away(field, man, point).map_or(at == point, |away| away < APART),
-            Body::Out | Body::Behind { .. } | Body::Again { .. } | Body::Gone => false,
+            Body::Out(_) | Body::Behind { .. } | Body::Again { .. } | Body::Gone => false,
         })
     }
 }
