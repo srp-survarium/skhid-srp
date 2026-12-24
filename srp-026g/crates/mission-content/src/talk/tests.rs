@@ -2,7 +2,7 @@ use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{Deed, Step};
 use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Talk, Topic};
 use mission::words::{OnDead, OnFight};
-use mission::{Metres, Name, Seconds, Speaker};
+use mission::{Metres, Name, Seconds, Speaker, Text};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files, said};
@@ -52,8 +52,8 @@ fn name(word: &str) -> Name {
     Name::new(word).unwrap()
 }
 
-fn text(text: &str) -> String {
-    text.to_owned()
+fn text(text: &str) -> Text {
+    Text::read(text).unwrap()
 }
 
 fn hint(line: &str) -> Vec<Step> {
@@ -153,7 +153,7 @@ fn a_talk_may_be_nothing_but_its_speaker_and_the_way_out() {
         greet: vec![],
         questions: vec![],
         leave: Answer {
-            label: "Goodbye.".to_owned(),
+            label: text("Goodbye."),
             steps: vec![],
         },
         on_fight: None,

@@ -76,7 +76,7 @@ fn routes_run(bots: &Bots) -> Vec<Option<usize>> {
 
 fn claimed(bots: &Bots, now: u32) -> usize {
     (0..2)
-        .map(|route| bots.sides.of(Side::FIRST).knowledge.route_claims_of_others(usize::MAX, 0, route, now, 600_000).count())
+        .map(|route| bots.sides.of(Scope::FIRST).knowledge.route_claims_of_others(usize::MAX, 0, route, now, 600_000).count())
         .sum()
 }
 
@@ -131,8 +131,8 @@ fn the_claims_go_with_the_runs() {
     bots.bots[ender].as_mut().unwrap().end_play(3_050, "test", &mut notes);
     poll(&mut bots, &mut game, 3_050, true);
     let held: Vec<bool> = (0..6)
-        .map(|p| bots.sides.of(Side::FIRST).knowledge.route_claims_of_others(usize::MAX - 1, 0, 0, 3_050, 600_000).any(|c| c.who == p)
-            || bots.sides.of(Side::FIRST).knowledge.route_claims_of_others(usize::MAX - 1, 0, 1, 3_050, 600_000).any(|c| c.who == p))
+        .map(|p| bots.sides.of(Scope::FIRST).knowledge.route_claims_of_others(usize::MAX - 1, 0, 0, 3_050, 600_000).any(|c| c.who == p)
+            || bots.sides.of(Scope::FIRST).knowledge.route_claims_of_others(usize::MAX - 1, 0, 1, 3_050, 600_000).any(|c| c.who == p))
         .collect();
     assert!(!held[ender], "the bot that ended its run holds no route: {held:?}");
 }
@@ -173,12 +173,12 @@ fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
     for clock in (0..=3_000).step_by(25) {
         poll_shown(&mut bots, &mut game, clock, false, over_a_restart);
     }
-    let passes = |bots: &Bots| [Side::FIRST, Side::SECOND].map(|side| bots.sides.of(side).clock.last);
+    let passes = |bots: &Bots| [Side::FIRST, Side::SECOND].map(|side| bots.sides.of(Scope::Side(side)).clock.last);
     let (mut held, mut moved) = (Vec::new(), [false; 2]);
     let (mut taken_at, mut drawn_at) = (Vec::new(), Vec::new());
     for clock in (3_025..=17_000).step_by(25) {
         if clock == 10_000 {
-            let knowledge = &mut bots.sides.of_mut(Side::FIRST).knowledge;
+            let knowledge = &mut bots.sides.of_mut(Scope::FIRST).knowledge;
             knowledge.combat.danger.push(crate::v026g::bots::know::DangerSpot { at: Vec3::ZERO, time: clock, victim: 0 });
             knowledge.trapping.traps.promise(0, Vec3::new(20.0, 0.0, 30.0), clock);
         }
@@ -205,7 +205,7 @@ fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
     assert_eq!(held, [(11_000, 0), (11_000, 1)], "one pass a side, from the spawn points");
     assert_eq!(taken_at, [11_000; 7], "every bot is given its play anew there");
     assert!(!drawn_at.is_empty() && drawn_at.iter().all(|&at| at == 11_000), "the leaders draw their routes there: {drawn_at:?}");
-    let knowledge = &bots.sides.of(Side::FIRST).knowledge;
+    let knowledge = &bots.sides.of(Scope::FIRST).knowledge;
     assert!(knowledge.combat.danger.iter().all(|spot| spot.time > 11_000), "the last round's danger is gone");
     assert_eq!(knowledge.trapping.traps.all().len(), 1, "the trap stands");
 }

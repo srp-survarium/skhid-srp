@@ -56,3 +56,10 @@ pub use game::GameData;
 
 pub(crate) use fault::Fault;
 pub(crate) use unfit::Unfit;
+
+/// The kept compiled mission, of people and places that no real mission has: for the tests of whoever plays one.
+#[cfg(feature = "test-support")]
+pub fn kept_mission() -> mission::Mission {
+    let kept = mission::Mission::load(include_str!("compile/first.json"));
+    kept.expect("the kept mission is of this form")
+}

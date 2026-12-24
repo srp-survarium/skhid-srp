@@ -20,6 +20,7 @@
 # Free for All has a day layout of its own on each of the eight levels and one
 # on each of the six S.T.A.L.K.E.R. ports: their files hold the solo spawns
 # alone. They extend the leaves file, and the grass file by the ports.
+# The missions have a day layout of their own of Rudnya. It extends the leaves file.
 # Add a file with `release/bot-data add <folder> <path>[=<name>]`, change one
 # with --replace, and commit the list with the change that was benched.
 mapdata/level_01_day_2.mapdata	234a12d646ade0f9b6147444dbd185db0a66634a774dbe087547cabab81d9aad	14058343
@@ -47,7 +48,7 @@ mapdata/level_06_day_3.mapdata	7699168a1adbe6560ce7ccc0acb1660e30d5dab33445a245f
 mapdata/level_07_day_3.mapdata	930f601a49eaa2425e2dce456b254e039430d65439c2bc81397c13d57b93d4bc	17522953
 mapdata/level_08_day_3.mapdata	2a18987565274c2a6bcd3a2332b92cbc29009ab06f4916d4647b8a6e6c379a31	10120169
 mapdata/bot-routes.json	fce4a1c6a4ba2377bc89a5c9a673b70d648f7c00d95984a506a000c59a6b47ad	454851
-mapdata/bot-leaves.bin	56374dba9be89a9cbc907077adf180b2baf14bfcad509dfbfa329467532e1b3f	13284782
+mapdata/bot-leaves.bin	df6925640776c299e947eb5a4069eb1cb6522c7b173ff7e42e4eb64ead1a80f3	13284808
 mapdata/bot-grass.json	f0b5cdf08ddf7f6e2f98bf4b678b572813f851dd7d55fe514773d0a236775822	5555512
 mapdata/v011w_level_03_day_2.mapdata	fb034ac6abd49acb257b003cbe12a88cbb9455b051eef8b8a6789ed0a87a33d2	12643688
 mapdata/v011w_level_03_day_4.mapdata	29eadd83d3aca9e683aa2e2fd59dc69bd4e599ee209d8a58b833b42230eec6bf	12621408
@@ -315,3 +316,7 @@ mapdata/built/tactics-64d1585d7fd57f70.bin	aa3f37cde6e11377fa444f6e15b21dc234ca1
 mapdata/built/tactics-83404354f90e0cdf.bin	92abbbfe01ee0b2e7e18b29beb5404dd38d95e6e97dab65cfecbcc3cb8d9b29c	2096890
 mapdata/built/tactics-b008edc372357b87.bin	9b0e36730ef00545f9aa43ffcf9191de8431bf270faa28c494d7c72b336922d6	8100787
 mapdata/built/tactics-ffd0368e2008e53d.bin	93ef56b7f9ec6348672372fe8ee972934a94a93871482e5127fbfcea56bfc92a	7099378
+mapdata/level_01_day_mission.mapdata	7ee2f85f0078690676b514f45d2437ebd2c0fdbe1be1fe424272319dc6d41252	14110229
+mapdata/built/grid-1a52dab7a6279e5d.bin	a6d89a156bb7ac51334bbee6c3262d3c9b1d1a8fd762c894fe8b5d645ab25f6f	32287872
+mapdata/built/sight-8ea0246123cbc7ca.bin	da52ecc798237bf482a7f9713794814ac523000e53b03e7cea37707930704d4d	31854656
+mapdata/built/tactics-14fc8577960e6fad.bin	2f59293dfbdbb74e0fdaa0f5afb8a776d9bf00a7fd713a0042b7f23173457508	8099651
