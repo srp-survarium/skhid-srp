@@ -11,8 +11,8 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mission::Drawn;
 use mission::story::Deed;
-use mission::{Drawn, Name};
 
 use super::run::{End, NoStage, Note, Round, Run, Use, World};
 use super::tell::{Around, Moment, Teller, Told};

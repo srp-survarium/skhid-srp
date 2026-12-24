@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::map::Position;
 use mission::{Drawn, Name};
 
-use super::super::meadow::{Bell, Meadow, drawn, name};
+use super::super::meadow::{Bell, Meadow, drawn};
 use super::super::run::End;
 use super::super::tell::Around;
 use super::super::watch::{Eye, Player, Press, Sight};
