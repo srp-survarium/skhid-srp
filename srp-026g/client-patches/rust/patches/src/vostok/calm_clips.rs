@@ -43,16 +43,19 @@ pub fn make_room(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Edi, count + 1);
 }
 
-/// At `calm_clips.asked`: the list at `path` is asked for in that room, after all that the cook asks for.
+/// At `calm_clips.asked`: the list at `path` is asked for in the room that `make_room` made, after all that
+/// the cook asks for. The cook counts its own requests exactly, so without that room there is none.
 pub fn ask(ctx: &Context<'_>, path: &'static CStr) {
     // SAFETY: the cook's frame and its two arrays, a request and what is given with it each, both with
-    // room for `make_room`'s one more and read by no one before the query, which copies them.
+    // room for as many more as their capacity says and read by no one before the query, which copies them.
     let asked = unsafe {
         raw::site::calm_clips_asked::frame(ctx).and_then(|frame| {
             let (requests, parameters) = (frame.requests(), frame.parameters());
             let (request, parameter) = (requests.end()?, parameters.end()?);
-            if requests.capacity()?.index_from(request)? != 1 || parameters.capacity()?.index_from(parameter)? != 1 {
-                return None;
+            match (requests.capacity()?.index_from(request)?, parameters.capacity()?.index_from(parameter)?) {
+                (0, 0) => return Some(()),
+                (1, 1) => {}
+                _ => return None,
             }
             request.set_path(path.as_ptr().cast_mut().cast());
             request.class().write(CLIP_LIST);
@@ -62,7 +65,7 @@ pub fn ask(ctx: &Context<'_>, path: &'static CStr) {
             Some(())
         })
     };
-    assert!(asked.is_some(), "a match's query with no room for its list of clips");
+    assert!(asked.is_some(), "a match's query with another room than its own and that of a list of clips");
 }
 
 /// The list was asked for and did not load: its file or one of its clips is not there.
