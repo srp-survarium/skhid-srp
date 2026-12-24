@@ -1,0 +1,232 @@
+//! A man of the server's who is no common bot: a mission's people. He carries what the bots of his role
+//! carry, and his clothes, his tier and his grenades can be his own.
+
+use super::bot_skills::{self, BotSkillTier};
+use super::clothes::{Clothes, Vest};
+use super::dictionary::Dictionary;
+use super::loadouts::{
+    self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
+    BotPocketKit, BotRole, BotTier, Loadout, RusherKits,
+};
+use super::match_msgs::static_info::MatchProfile;
+use super::skills::MODIFIERS;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outfit {
+    pub role: BotRole,
+    /// So many tiers above the match's.
+    pub tiers_up: i64,
+    pub clothes: Clothes,
+    /// Whether he carries hand grenades, as many as his pocket holds. None: as the bots of his role do.
+    pub grenades: Option<bool>,
+}
+
+impl Outfit {
+    /// The profile of the man who wears it, in a match of this tier. He has one kit, the first of his
+    /// role's, and the skills of his tier, whatever the level of a piece of his own is.
+    pub fn profile(
+        &self,
+        name: &str,
+        team: u8,
+        tier: BotTier,
+        rushers: RusherKits,
+    ) -> MatchProfile {
+        let tier = tier.up(self.tiers_up);
+        let equipment = BotEquipment::of(tier, rushers);
+        let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
+        // Whoever would be too heavy to run wears a lighter vest.
+        let mut lighter = [Vest::Medium, Vest::Light].into_iter();
+        let mut kit = self.kit(equipment, self.clothes.vest);
+        while !runs(&kit, &skills)
+            && let Some(vest) = lighter.next()
+        {
+            kit = self.kit(equipment, Some(vest));
+        }
+        MatchProfile::from_loadouts(name, team, &[&kit], skills, Dictionary::shared(), 1)
+    }
+
+    fn kit(&self, equipment: BotEquipment, vest: Option<Vest>) -> Loadout {
+        let clothes = Clothes {
+            vest,
+            ..self.clothes.clone()
+        };
+        let pockets = BotPocketKit::default();
+        let [new, upgrades] = [loadouts::new_kit(), loadouts::upgrades_on()];
+        let mut items =
+            loadouts::kit_items(equipment, self.role, 0, &clothes, new, upgrades, pockets);
+        match self.grenades {
+            Some(true) => give_grenades(&mut items),
+            Some(false) => items.retain(|item| !loadouts::is_grenade(item.name)),
+            None => {}
+        }
+        loadouts::bot_loadout(&items, pockets.store)
+    }
+}
+
+/// Whether the game lets a man with this kit run: at the most that he can carry it does not.
+fn runs(kit: &Loadout, skills: &[f32; MODIFIERS]) -> bool {
+    let modifiers = loadouts::kit_block(skills, kit.items.iter().map(|item| item.dict_id));
+    kit.weight() < bot_skills::carry_capacity(kit, &modifiers)
+}
+
+/// If he has none, they take the pocket of what he misses least.
+fn give_grenades(items: &mut [BotKitItem]) {
+    if items.iter().any(|item| item.name == BOT_GRENADE.name) {
+        return;
+    }
+    let mut least = [BOT_TRAP, BOT_RADIO, BOT_BANDAGES, BOT_MEDKIT].into_iter();
+    let at = least.find_map(|given| items.iter().position(|item| item.name == given.name));
+    if let Some(at) = at {
+        items[at] = BotKitItem {
+            slot: items[at].slot,
+            count: loadouts::frag_units_in_a_pocket(),
+            ..BOT_GRENADE
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::v026g::clothes::OwnPiece;
+    use crate::v026g::loadouts::{POCKET_SLOTS, SlotItem, bot_profile};
+
+    const PACK: usize = 3;
+    const GUN: usize = 7;
+
+    fn roles_and_tiers() -> impl Iterator<Item = (BotRole, BotTier)> {
+        let roles = BotRole::ALL.into_iter();
+        roles.flat_map(|role| BotTier::ALL.map(|tier| (role, tier)))
+    }
+
+    /// The outfit of his role with these pieces of his own.
+    fn with_own(role: BotRole, own: &[&str]) -> Outfit {
+        let own = own.iter().map(|name| OwnPiece::named(name).unwrap());
+        Outfit {
+            role,
+            tiers_up: 0,
+            clothes: Clothes {
+                own: own.collect(),
+                ..Clothes::default()
+            },
+            grenades: None,
+        }
+    }
+
+    impl Outfit {
+        fn worn_by_scar(&self, tier: BotTier) -> MatchProfile {
+            self.profile("Scar", 1, tier, RusherKits::default())
+        }
+    }
+
+    fn held(profile: &MatchProfile, slot: usize) -> Option<&'static str> {
+        let (index, _) = profile.kits[0].slots[slot]?;
+        let item = Dictionary::shared().item(profile.items[usize::from(index)].dict_id)?;
+        Some(&item.name)
+    }
+
+    #[test]
+    fn a_man_has_his_own_name_and_one_kit_with_the_gun_of_his_role() {
+        for (role, tier) in roles_and_tiers() {
+            let man = with_own(role, &["edge_back_6"]).worn_by_scar(tier);
+            assert_eq!(
+                (man.name.as_str(), man.team, man.kits.len()),
+                ("Scar", 1, 1)
+            );
+            let equipment = BotEquipment::of(tier, RusherKits::default());
+            let bot = bot_profile(1, 1, role, equipment);
+            assert_eq!(held(&man, GUN), held(&bot, GUN), "{role} {tier}");
+            assert_eq!(held(&man, PACK), Some("edge_back_6"));
+        }
+    }
+
+    /// A pack of the highest level on a man of the lowest tier.
+    #[test]
+    fn a_piece_of_a_higher_level_gives_nobody_the_skills_of_that_level() {
+        let skills = |own: &[&str]| {
+            let man = with_own(BotRole::Support, own).worn_by_scar(BotTier::Low);
+            man.kits[0].modifiers
+        };
+        assert_eq!(skills(&["edge_back_6"]), skills(&[]));
+    }
+
+    #[test]
+    fn a_man_a_tier_above_has_its_gun_and_nobody_is_above_the_last_tier() {
+        let gun = |tiers_up, tier| {
+            let outfit = Outfit {
+                tiers_up,
+                ..with_own(BotRole::Support, &[])
+            };
+            held(&outfit.worn_by_scar(tier), GUN)
+        };
+        assert_eq!(gun(1, BotTier::Six), gun(0, BotTier::Mid));
+        assert_ne!(gun(1, BotTier::Six), gun(0, BotTier::Six));
+        assert_eq!(gun(1, BotTier::High), gun(0, BotTier::High));
+        assert_eq!(gun(i64::MAX, BotTier::Low), gun(0, BotTier::High));
+        assert_eq!(gun(i64::MIN, BotTier::High), gun(0, BotTier::Low));
+    }
+
+    #[test]
+    fn a_man_carries_hand_grenades_or_none_as_he_is_told() {
+        for (role, tier) in roles_and_tiers() {
+            let pockets = |grenades| {
+                let outfit = Outfit {
+                    grenades,
+                    ..with_own(role, &[])
+                };
+                let man = outfit.worn_by_scar(tier);
+                let pockets = POCKET_SLOTS.map(|slot| held(&man, usize::from(slot)));
+                let grenades = pockets.iter().flatten();
+                grenades.filter(|&&name| name == BOT_GRENADE.name).count()
+            };
+            assert_eq!([pockets(Some(true)), pockets(Some(false))], [1, 0]);
+        }
+    }
+
+    /// With the heaviest vest of the Fringe Settlers, of 15 kg, most of their men of the highest tier
+    /// would only walk.
+    #[test]
+    fn nobody_is_dressed_too_heavily_to_run() {
+        let factions = Dictionary::shared().factions.iter();
+        let weights = [Vest::Light, Vest::Medium, Vest::Heavy].map(Some);
+        let vests = || weights.into_iter().chain([None]);
+        for (faction, vest) in factions.flat_map(|faction| vests().map(move |vest| (faction, vest)))
+        {
+            for (role, tier) in roles_and_tiers() {
+                let outfit = Outfit {
+                    clothes: Clothes {
+                        faction: Some(faction),
+                        vest,
+                        mask: Some(true),
+                        own: Vec::new(),
+                    },
+                    ..with_own(role, &[])
+                };
+                let man = outfit.worn_by_scar(tier);
+                let slots = man.kits[0].slots.iter().zip(0..);
+                let items = slots.filter_map(|(held, slot)| {
+                    let (index, count) = (*held)?;
+                    let item = &man.items[usize::from(index)];
+                    let mods = item.modifications.iter().map(|&(id, _)| id);
+                    Some(SlotItem {
+                        slot,
+                        dict_id: item.dict_id,
+                        count: count.into(),
+                        stored: 1,
+                        mods: mods.collect::<Vec<u32>>().leak(),
+                    })
+                });
+                let kit = Loadout {
+                    items: items.collect(),
+                };
+                let capacity = bot_skills::carry_capacity(&kit, &man.kits[0].modifiers);
+                let weight = kit.weight();
+                assert!(
+                    weight < capacity,
+                    "{} {role} {tier} {vest:?}: {weight} of {capacity} kg",
+                    faction.word()
+                );
+            }
+        }
+    }
+}

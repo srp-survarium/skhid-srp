@@ -17,7 +17,8 @@ and the remove are played for the game.
 3. A match is a mission by its options alone, in a live match and in a replay: by the run of its
    tables, whole. Any other saves, loads and ticks as the original does.
 4. The game's check of a world (patch 87) takes a mission's world with the rule, and refuses one
-   without it, with a rule that does not read, or with a rule in another match.
+   without it, with a rule that does not read, with Team Deathmatch's bytes after it, or with a rule
+   in a match of Team Deathmatch.
 5. The crate's kept run of lives (crates/mission-rule/runs/lives.txt): each begins at the point and in
    the kit of the rows its command named, with no protection, in a game that stayed and in one that
    has just come in, whatever kit the place chose. So does one from the last rows of full tables.
@@ -40,6 +41,7 @@ import patch_026g as base
 from check_blackout_026g import empty_options, srpx
 
 KEPT_RUNS = Path(__file__).resolve().parent.parent / "crates/mission-rule/runs"
+TEAM_DEATHMATCH_MODE = 4
 TICK_MS, PLACES = 50, 20
 
 TICK = 0x316820                          # thiscall (ms, time, on the grid), ret 0Ch
@@ -351,10 +353,11 @@ def which_match_is_a_mission(exe, original, plain):
 
 
 class WorldCheck(worlds.Run):
-    """The game's two loads of a world, in a match with the options' `entries`."""
+    """The game's two loads of a world, in a match of `mode` with the options' `entries`."""
 
-    def __init__(self, exe, *entries):
+    def __init__(self, exe, mode, *entries):
         super().__init__(exe)
+        self.match_context(mode)
         options, block, world = worlds.HOLDER + 0xC, srpx(*entries), worlds.GAME + 0x10000
         self.emu.mem_write(options + 0x577B5, bytes([PLACES]))
         self.emu.mem_write(worlds.WORLD, block)
@@ -376,25 +379,29 @@ class WorldCheck(worlds.Run):
 
 
 def the_world_check(exe):
+    sections = worlds.sections()
+    after = 5 * PLACES + 2                               # the kills, the flags
+    before, tdm, end = sections[4][:-after - 12], sections[4][-after - 12:-after], sections[4][-after:]
+
     def world(rule):
-        """A Team Deathmatch's, with `rule` between the respawn rule and the mode's own bytes."""
-        sections = worlds.sections()
-        after = 12 + 5 * PLACES + 2                      # the tickets and masks, the kills, the flags
-        rules = sections[4]
-        sections[4] = rules[:-after] + rule + rules[-after:]
-        return worlds.state(worlds.body([(0, worlds.player(), None)], sections))
+        """A world with `rule` as its mode's, after the respawn rule."""
+        of_rule = [*sections[:4], before + rule + end, *sections[5:]]
+        return worlds.state(worlds.body([(0, worlds.player(), None)], of_rule))
 
     rules = sorted(set(RULES.values()))
-    in_a_mission, of_one_row, plain = WorldCheck(exe, *mission(1024, 64)), WorldCheck(exe, *mission(1, 1)), WorldCheck(exe)
+    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows)) for rows in ((1024, 64), (1, 1)))
+    plain = WorldCheck(exe, TEAM_DEATHMATCH_MODE)
     assert all(in_a_mission.takes(world(rule)) for rule in (EMPTY, *rules))
-    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(b""))
+    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(tdm))
     another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]
-    for name, check, rule in (("a mission's without it", in_a_mission, b""), ("one of another version", in_a_mission, another_version),
-                              ("one that is cut", in_a_mission, EMPTY[:-1]), ("one in another match", plain, EMPTY),
-                              ("one with a life of no row", of_one_row, RULES[max(RULES)])):
+    for name, check, rule in (("a mission's without it", in_a_mission, b""), ("a mission's as Team Deathmatch's", in_a_mission, tdm),
+                              ("one with the tickets after it", in_a_mission, EMPTY + tdm),
+                              ("one of another version", in_a_mission, another_version), ("one that is cut", in_a_mission, EMPTY[:-1]),
+                              ("one with a life of no row", of_one_row, RULES[max(RULES)]),
+                              ("one in Team Deathmatch", plain, EMPTY), ("one before the tickets", plain, EMPTY + tdm)):
         assert not check.takes(world(rule)), name
     print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, of "
-          f"another version, cut, in another match, or with a life whose rows are in no table of the match")
+          f"another version, cut, with the tickets, in Team Deathmatch, or with a life whose rows are in no table of the match")
 
 
 def life(place, time, row, character):

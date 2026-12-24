@@ -2,6 +2,7 @@
 //! with no client, entered and played by the match server
 //! (`game/driven.rs`).
 
+use survarium::v026g::maps::MapId;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
@@ -436,16 +437,17 @@ fn a_registry_makes_the_bots_kits_with_the_store_of_the_bot_tuning() {
 /// to, written where `SRP_MAPDATA_DIR` would point: a store that has not
 /// loaded it yet, and its project.
 fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
-    walking_map_file_with(Vec::new())
+    walking_map_file_of(MAP_TDM, Vec::new())
 }
 
-/// [`walking_map_file`] with these on the floor.
-fn walking_map_file_with(
+/// [`walking_map_file`] for this map, with these on the floor.
+fn walking_map_file_of(
+    map: MapId,
     more: Vec<mapdata::Library>,
 ) -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
     use mapdata::{Library, MapData, Placement, Vec3, WalkerBehaviour};
 
-    let project = survarium::v026g::maps::map_mode(MAP_TDM).unwrap().project;
+    let project = survarium::v026g::maps::map_mode(map).unwrap().project;
     let floor = Library {
         name: "floor".into(),
         vertices: vec![
@@ -490,11 +492,16 @@ fn walking_map_file_with(
 
 /// [`walking_map_file`]'s store with its walk grid built.
 pub(super) fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
-    built(walking_map_file())
+    walking_map_of(MAP_TDM)
 }
 
-/// [`walking_map`] with a wall 4 m high along the middle, from its southern edge to its centre.
-pub(super) fn walled_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+/// [`walking_map`] for this map.
+pub(super) fn walking_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    built(walking_map_file_of(map, Vec::new()))
+}
+
+/// [`walking_map_of`] with a wall 4 m high along the middle, from its southern edge to its centre.
+pub(super) fn walled_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
     use mapdata::{Library, Vec3, WalkerBehaviour, library::Face};
 
     let corner = |y, z| Vec3::new(0.0, y, z);
@@ -506,7 +513,7 @@ pub(super) fn walled_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
             .into(),
         primitives: 0,
     };
-    built(walking_map_file_with(vec![wall]))
+    built(walking_map_file_of(map, vec![wall]))
 }
 
 fn built(

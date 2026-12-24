@@ -150,6 +150,7 @@ mod late_join;
 mod late_watch;
 mod live;
 mod mission;
+mod panel;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
@@ -340,9 +341,8 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
-/// A mission without a verdict is stopped after so many times its map's match time. Once that time holds every restart with
-/// the mission's own clock and scenes; the other is for the talks, in which that clock stands and which have no end of
-/// their own.
+/// A mission without a verdict is stopped after so many times its map's match time. The mission's own clock, which ends it
+/// before, goes back with a restart and stands in a short scene, so the mission may outlast that time.
 const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
@@ -990,6 +990,8 @@ struct Peer {
     inputs_log: RefusalLog,
     /// Its refused and ignored uploads' log lines.
     uploads_log: RefusalLog,
+    /// Its mission panel, once it has one (`panel`).
+    panel: Option<panel::PanelLink>,
     /// The log lines of the worlds and handshakes it refused, and of its
     /// receipts that matched no offer.
     receipts_log: RefusalLog,
@@ -1499,8 +1501,6 @@ impl Game {
             "match_level": self.formed.match_level,
             "growing_roster": self.formed.growing_roster,
             "vs_bots": self.formed.kind.vs_bots(),
-            // Read by `record::is_mission`.
-            "mission": self.formed.kind == MatchKind::Mission,
             "initial_players": self.formed.initial_players,
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
@@ -1777,6 +1777,7 @@ impl Game {
             input_violations: InputViolations::default(),
             inputs_log: RefusalLog::default(),
             uploads_log: RefusalLog::default(),
+            panel: None,
             receipts_log: RefusalLog::default(),
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
@@ -1957,12 +1958,23 @@ impl Game {
         let Some(carrier) = srp_validate::report::Carrier::parse(payload) else {
             return false;
         };
-        // The weapon desk's requests are told apart by their number (`desk`), not by the key.
-        if let srp_validate::report::Body::Desk(request) = carrier.body {
-            if carrier.match_id == super::registry::static_id(self.id) {
-                self.desk_request(index, request, now);
+        // The weapon desk's requests and the panel's lines are told apart by their number (`desk`, `panel`), not by
+        // the key.
+        let of_this_match = carrier.match_id == super::registry::static_id(self.id);
+        match carrier.body {
+            srp_validate::report::Body::Desk(request) => {
+                if of_this_match {
+                    self.desk_request(index, request, now);
+                }
+                return true;
             }
-            return true;
+            srp_validate::report::Body::Panel(said) => {
+                if of_this_match {
+                    self.panel_said(index, &said, now);
+                }
+                return true;
+            }
+            _ => {}
         }
         let (Some(peer), Some(place)) = (
             self.peers.get_mut(index).and_then(Option::as_mut),
@@ -1970,7 +1982,7 @@ impl Game {
         ) else {
             return true;
         };
-        if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+        if !of_this_match || !peer.reports_heard.insert(carrier.key()) {
             return true;
         }
         if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
@@ -4029,6 +4041,9 @@ impl Game {
         }
         peer.entered_early = None;
         let reload = std::mem::take(&mut peer.reload_due);
+        if entering {
+            self.open_panel(index);
+        }
         if let Some(at) = early {
             log::info!(
                 "Match {id:#x}: player {index} is back in, from the snapshot at {time} ms (it \
@@ -4942,7 +4957,7 @@ impl Game {
         let over = playing
             && match self.game_mode() {
                 // A mission's end is its own rule's verdict, whoever died.
-                RuleMode::TeamDeathmatch if self.formed.kind == MatchKind::Mission => decoded
+                RuleMode::Mission => decoded
                     .rules
                     .as_ref()
                     .and_then(|read| read.mission)
@@ -6807,6 +6822,7 @@ impl Game {
     /// has taken its datagrams, before the poll (`server::run_bot_worker`).
     pub fn transmit(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
         let mut datagrams = Vec::new();
+        let mut begin_panels = Vec::new();
         for (index, peer) in self.peers.iter_mut().enumerate() {
             let Some(peer) = peer else {
                 continue;
@@ -6815,6 +6831,9 @@ impl Game {
                 flush_held(peer);
                 peer.held_until = now + WAITING_RELAY_FLUSH;
             }
+            if peer.panel.as_mut().is_some_and(|panel| panel.send(&mut peer.transport)) {
+                begin_panels.push(index);
+            }
             let sent = peer.transport.poll(now);
             if let Some(recording) = self.recording.as_mut() {
                 for datagram in &sent {
@@ -6822,6 +6841,9 @@ impl Game {
                 }
             }
             datagrams.extend(sent.into_iter().map(|datagram| (peer.addr, datagram)));
+        }
+        for index in begin_panels {
+            self.begin_panel(index);
         }
         datagrams
     }

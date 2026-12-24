@@ -33,6 +33,7 @@ pub mod input_report;
 pub mod memory;
 pub mod messages;
 pub mod modules;
+pub mod panel;
 pub mod perf_report;
 pub mod recovery;
 pub mod reader;
@@ -81,6 +82,10 @@ pub mod mode {
     /// the gather cook's, in the registry, one a place, carried only by its own place on the
     /// battery rung.
     pub const ARMS_RACE: u8 = 20;
+    /// A mission (`mission_maps.md`): its rule read through [`mission_rule`]. Far from the others, which count up
+    /// from the game's own 2 to 4, so that no mode made elsewhere comes to have it too. Every other file that needs
+    /// the number and is no Rust repeats it (a test in survarium's `maps.rs` holds them to this one).
+    pub const MISSION: u8 = 200;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
     /// The modes whose batteries are in the registry of active objects (in

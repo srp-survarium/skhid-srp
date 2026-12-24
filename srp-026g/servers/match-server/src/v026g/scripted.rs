@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
 use mission_rule::{Command, Place, Value, Verdict};
+use srp_validate::panel::{Line, Said};
+use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::{Kind, MatchProfile, Start};
@@ -1042,6 +1044,14 @@ impl Client {
         self.queue.push_back((body, reliable));
     }
 
+    /// Its mission panel says `line`, its line of that number.
+    pub fn say_on_panel(&mut self, number: u16, line: &str) {
+        let said = Line::new(line).and_then(|line| Said::new(number, line)).expect("a line a panel can say");
+        let match_id = self.model.options.as_ref().expect("the static info").match_id;
+        let (report, len) = Report::Panel(said).part(match_id, 0).expect("one part");
+        self.send(id::LEAVE, &report[..len], true);
+    }
+
     /// A load receipt (0xE0), reliable; twice with `receipt_copies`.
     fn send_receipt(&mut self, receipt: &[u8]) {
         for _ in 0..if self.receipt_copies { 2 } else { 1 } {
@@ -1567,6 +1577,15 @@ impl Client {
     /// The messages taken that `pick` names.
     pub fn got<T>(&self, pick: impl Fn(&ServerMessage) -> Option<T>) -> Vec<T> {
         self.taken.iter().filter_map(pick).collect()
+    }
+
+    /// The lines its mission panel was told, in order.
+    pub fn panel_lines(&self) -> Vec<String> {
+        let lines = self.got(|message| match message {
+            ServerMessage::PanelLines(lines) => Some(lines.lines()),
+            _ => None,
+        });
+        lines.concat()
     }
 
     /// The distinct inputs of `player` relayed to it, in order (a relay
