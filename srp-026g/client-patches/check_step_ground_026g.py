@@ -49,6 +49,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 
 import check_closest_points_026g as shapes
 import check_object_queries_026g as queries
+import laid_world_026g as laid
 import patch_026g as base
 
 ON_STEP, RAY_TEST, MATERIAL_PAIR, EMIT, FREE = 0x248AD0, 0x75E20, 0x306D50, 0x657C0, 0xE0210
@@ -94,7 +95,7 @@ class Step:
         emu.mem_map(CONTROLLER, 0x30000, UC_PROT_ALL)
         emu.mem_write(THREAD, bytes.fromhex("b801000000c3"))     # GetCurrentThreadId: mov eax,1 / ret
         self.log, self.environment, self.lines, self.forbidden = log, 0, [], []
-        # every import the arena calls fails the check but the log's and the thread's
+        # every import the arena calls fails the check but the log's, the thread's and the heap's, whose world it walks in
         for line in open(ENGINE_TSV, encoding="utf-8"):
             cells = line.rstrip("\n").split("\t")
             if len(cells) > 4 and cells[4] == "import":
@@ -102,6 +103,7 @@ class Step:
         for slot, stub in ((ENVIRONMENT, IMPORT), (CREATE_FILE, IMPORT + 4), (WRITE_FILE, IMPORT + 8),
                            (CLOSE_HANDLE, IMPORT + 12), (THREAD_SLOT, THREAD)):
             self.word(slot, stub)
+        self.laid = laid.InUnicorn(emu)
         emu.hook_add(UC_HOOK_CODE, self.code)
         self.world()
 
@@ -250,12 +252,13 @@ class Step:
         emu, box = self.emu, shapes.Shape(shapes.BOX, (1.96, 0.46, 1.96), 0.04)
         self.calls = []
         material, at = touched or (None, FOOT)
-        world, leaf, proxy, body, shape, made_by = (BODIES + 0x200 * i for i in range(6))
+        world, leaf, proxy, body, shape, made_by, listed = (BODIES + 0x200 * i for i in range(7))
         place = (shapes.IDENTITY, (at[0], at[1] - 0.5, -at[2]))
-        emu.mem_write(world, queries.world_of(world, 0, leaf if touched else 0))
+        emu.mem_write(world, queries.world_of(world, 0, leaf if touched else 0, listed))
+        emu.mem_write(listed, struct.pack("<2I", 1 if touched else 0, body))
         emu.mem_write(leaf, queries.floats4([-1e3] * 3, [1e3] * 3) + struct.pack("<4I", 0, proxy, 0, 0))
         emu.mem_write(proxy, struct.pack("<I2H", body, 2, 0xFFFF))
-        emu.mem_write(body, queries.object_of(place, proxy, shape, made_by))
+        emu.mem_write(body, queries.object_of(place, proxy, shape, made_by, leaf))
         emu.mem_write(shape, box.bytes(0))
         self.word(made_by, OBJECT_VTABLE)
         self.word(OBJECT_VTABLE + 0x14, WALKER_OF)
@@ -270,7 +273,7 @@ class Step:
         emu.mem_write(CONTROLLER + 0x202, b"\1")
         emu.mem_write(CONTROLLER + 0x2C704, struct.pack("<2f", 0.05, 9.8))
         self.stands()
-        sp = STACK + 0x8000
+        world, sp = self.laid.asked(world), STACK + 0x8000
         emu.mem_write(sp, struct.pack("<2If", FORBIDDEN + 8, world, 0.05))
         emu.reg_write(UC_X86_REG_ECX, CONTROLLER)
         emu.reg_write(UC_X86_REG_ESP, sp)

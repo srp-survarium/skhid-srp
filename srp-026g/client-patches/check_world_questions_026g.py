@@ -32,6 +32,7 @@ import check_closest_points_026g as shapes
 import check_object_queries_026g as queries
 import check_physics_tick_026g as tick
 import check_walk_step_026g as walk
+import laid_world_026g as laid
 import native_run_026g as native
 import patch_026g as patch
 from check_object_queries_026g import DATA
@@ -543,9 +544,9 @@ SHALLOW_M = 0.1
 
 
 def make(seed, group):
-    rng, memory = random.Random(f"{seed} {group}"), queries.Memory(walk.CODE)
-    frame, heap = memory.put(b"", FRAME_SIZE), memory.put(b"", tick.HEAP_SIZE)
-    made = tick.assembled(code(frame, heap))
+    rng, memory = random.Random(f"{seed} {group}"), queries.Memory(walk.CODE, walk.CODE_ROOM)
+    frame, heap = memory.put(b"", FRAME_SIZE), memory.put(b"", tick.HEAP_SIZE + laid.ROOM_SIZE)
+    made = laid.assembled(code(frame, heap))
     assert tick.CODE_AT + len(made) < queries.FRAME
     memory.data[tick.CODE_AT - DATA:tick.CODE_AT - DATA + len(made)] = made
     held, frames, worlds = stock(rng, memory), [], []
@@ -562,12 +563,19 @@ def make(seed, group):
     return worlds, native.Job(tick.CODE_AT, (), DATA, memory.bytes(), frame, frames)
 
 
+def numbers_of(frame):
+    """The case's objects by their addresses, which are not the same in the two exes: their numbers from 1, 0 none."""
+    return {0: 0} | {made: n + 1 for n, made in enumerate(struct.unpack_from(f"<{OBJECTS}I", frame, MADE)) if made}
+
+
 def hits_of(frame, at):
     """A ray's hits: each its point, fraction, normal, object, part and kind."""
-    size = struct.unpack_from("<I", frame, at)[0]
+    size, numbers, hits = struct.unpack_from("<I", frame, at)[0], numbers_of(frame), []
     assert size % HIT == 0
-    return size // HIT, [struct.unpack_from("<8I", frame, at + 4 + n * HIT)[:3] + struct.unpack_from("<5IB", frame, at + 16 + 4 + n * HIT)
-                         for n in range(min(size // HIT, LISTED))], [
+    for n in range(min(size // HIT, LISTED)):
+        *point, _, a, b, c, thing, part, kind = struct.unpack_from("<9IB", frame, at + 4 + n * HIT)
+        hits.append((*point, a, b, c, numbers[thing], part, kind))
+    return size // HIT, hits, [
         struct.unpack_from("<f", frame, at + 16 + n * HIT)[0] for n in range(min(size // HIT, LISTED))]
 
 
@@ -594,17 +602,17 @@ def compare(seed, group, original, built, strict=True):
             told.lines.append(f"  {what}: case {group}/{line}")
     for n, (placed, (a, left_a), (b, left_b)) in enumerate(zip(worlds, runner.run(original, job), runner.run(built, job))):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (left_a, left_b)
-        made = struct.unpack_from(f"<{OBJECTS}I", a, MADE)
-        assert made == struct.unpack_from(f"<{OBJECTS}I", b, MADE)
-        what = lambda user: next((("ground", "primitive", "parts", "model")[t.kind if k else 0]
-                                  for k, (t, m) in enumerate(zip(placed, made)) if m == user), hex(user))
+        numbers = numbers_of(a), numbers_of(b)
+        assert sorted(numbers[0].values()) == sorted(numbers[1].values())
+        what = lambda number: ("ground", "primitive", "parts", "model")[placed[number - 1].kind if number > 1 else 0]
         for which in range(RAYS):
             at = LEFT_RAYS + which * RAY_LEFT
             was, now = (struct.unpack_from("<9IB3xI", f, at) for f in (a, b))
+            was, now = ((*w[:7], known[w[7]], *w[8:]) for w, known in zip((was, now), numbers))
             seen["rays"] += 1
             seen[f"rays at a {what(was[7])}" if was[7] else "rays at nothing"] += 1
             if was != now:
-                parted("rays part", f"{n} ray {which}: {what(was[7])} {number(was[3])} {was[8:]}, built {what(now[7])} "
+                parted("rays part", f"{n} ray {which}: {what(was[7])} {number(was[3])} {was[8:]}, built {what(now[7]) if now[7] else 'nothing'} "
                                     f"{number(now[3])} {now[8:]}")
         for which, thing in enumerate(placed):
             posed = [struct.unpack_from("<I", f, ASKED_OBJECTS + which * OBJECT_SIZE + 0x10)[0] for f in (a, b)]
@@ -631,16 +639,17 @@ def compare(seed, group, original, built, strict=True):
             seen["sensors touched"] += was
             if was != now:
                 pair = struct.unpack_from("<2I", a, ASKED_SENSORS + which * SENSOR_SIZE)
-                parted("sensors part", f"{n} sensor {which}: {[(what(made[p]), placed[p].place[1]) for p in pair]} {was}, built {now}")
+                parted("sensors part", f"{n} sensor {which}: {[(what(p + 1), placed[p].place[1]) for p in pair]} {was}, built {now}")
         for which in range(REACHES):
             at = LEFT_REACHES + which * REACH_LEFT
-            lists = [struct.unpack_from(f"<{struct.unpack_from('<I', f, at)[0] // 4}I", f, at + 4) for f in (a, b)]
+            lists = [[known[o] for o in struct.unpack_from(f"<{struct.unpack_from('<I', f, at)[0] // 4}I", f, at + 4)]
+                     for f, known in zip((a, b), numbers)]
             seen["blasts"] += 1
             seen["blasts' objects"] += len(lists[0])
             if sorted(lists[0]) != sorted(lists[1]):
                 parted("blasts part", f"{n} blast {which}: {[what(o) for o in set(lists[0]) ^ set(lists[1])]}")
             centre = flip(struct.unpack_from("<3f", a, ASKED_REACHES + which * REACH_SIZE))
-            far = [math.dist(centre, placed[made.index(o)].place[1]) for o in lists[1]]
+            far = [math.dist(centre, placed[o - 1].place[1]) for o in lists[1]]
             if any(y < x - 1e-4 for x, y in zip(far, far[1:])):
                 parted("blasts out of order", f"{n} blast {which}: {far}")
         for which in range(PUSHES):
@@ -666,6 +675,10 @@ def compare(seed, group, original, built, strict=True):
     return told
 
 
+#: around the box of what was moved the original's trees keep 5 cm, so a ray that misses the box by less is asked all the
+#: same, and now and then its cast ends far outside the thing. The built exe asks of the box itself (Differences), and so
+#: does the original here: every box is taken as that of something that has gone far.
+SLACK = 0xB51B0, "0f85d5000000", "90e9d5000000"
 #: the original with a step left out: what, where, its bytes, the bytes then, what must part
 GROUPS = (
     ("the ball about a hit model is hit", 0x75C74, "740d", "eb0d", "rays part"),
@@ -692,7 +705,7 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
-    original = args.original.read_bytes()
+    original = queries.turned(args.original.read_bytes(), *SLACK)
     if args.patched:
         built = args.patched.read_bytes()
     else:

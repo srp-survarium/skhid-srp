@@ -116,12 +116,14 @@ Two builds, both i686 (`i686-unknown-linux-gnu`), so no `#[cfg(target_arch)]`
 appears anywhere:
 
 - the game's: link_026g.py builds the crate with the dev-shell nightly rustc
-  alone (no cargo, offline), `opt-level=s`, `panic=abort`, fat LTO, no
-  allocator; a release records the arena's SHA-256.
+  alone (no cargo, offline), `opt-level=s`, `panic=abort`, fat LTO,
+  `core` and `alloc`; a release records the arena's SHA-256.
 - the host's: `cargo test` and `cargo clippy --all-targets` in `rust/`, the
   logic and the views, built for i686 too (`rust/.cargo/config.toml` sets the
   target; the dev shell has the 32-bit std and linker). State a patch keeps
-  lives in `static`s (`vostok::GameCell`, below); nothing allocates.
+  lives in `static`s (`vostok::GameCell`, below), or in a box the
+  game holds for it (patch 476's world). `alloc`'s boxes and vectors come from the
+  process's heap (`vostok/rt.rs`), 8-byte aligned at most.
 
 Logic shared beyond the client (with srp, the match server) is a library
 crate of its own -- pure Rust, no game bindings, so it needs no `cfg` -- that

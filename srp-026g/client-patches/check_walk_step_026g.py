@@ -34,6 +34,7 @@ from pathlib import Path
 
 import check_closest_points_026g as shapes
 import check_object_queries_026g as queries
+import laid_world_026g as laid
 import native_run_026g as native
 import patch_026g as patch
 from check_object_queries_026g import DATA, FRAME, SSE2_FLAG
@@ -45,6 +46,8 @@ ALLOCATOR = 0x1F1D384
 CONTROLLER_SIZE, CONTROLLER = 0x2C790, queries.OBJECTS
 #: what the engine allocates in a body's life comes from here, and is never given back
 HEAP, HEAP_SIZE = CONTROLLER + CONTROLLER_SIZE, 0x400000
+#: and what the built exe allocates for its worlds, from here
+ROOM, ROOM_SIZE = HEAP + HEAP_SIZE, 0x100000
 
 #: where a controller and its sweeps keep the world they are in (0x7F4A0)
 WORLDS = (0x14, 0x5288, 0xB3A8, 0x11438, 0x14498, 0x174F8, 0x1C560, 0x215E8, 0x26668, 0x2C6F8)
@@ -73,7 +76,12 @@ HEARD = (0xB0, 0xB4, 0xB8, 0x2C770, 0x2C774, 0x2C778, 0x2C710, 0x2C714, 0x2C718,
 #: the unused fourth floats
 FOURTH = {at for at in (0x2C, 0x3C, 0x4C, 0x5C, 0x8C, 0x9C, 0xAC, 0xBC, 0xCC, 0xDC, 0xEC, 0xFC, 0x1DC, 0x2C71C, 0x2C72C,
                         0x2C73C, 0x2C77C)}
+#: a controller's words that are addresses, and its ghost's list of what its box meets, which nobody asks: the two exes
+#: keep their worlds in other memory
+ADDRESSES = {0x138, 0x13C, 0x144, 0x168, 0x184, 0x188, 0x18C, 0x190, 0x1A0}
 
+#: the program's room, from DATA
+CODE_ROOM = 0x2000
 IDLE, STEP_END, CLEAN_SOLVER, LANDED, BY_SLOPE, BY_FACE = 0x900, 0x940, 0x9C0, 0xA00, 0xD00, 0xD40
 
 CODE = f"""
@@ -111,13 +119,25 @@ lives:
     push 0
     push body
     call {CONSTRUCTOR}
-    mov eax, [frame + {WORLD}]
+    push dword [frame + {WORLD}]
+    call world_asked
+    mov [asked], eax
 {"".join(f"    mov [body + {at}], eax" + chr(10) for at in WORLDS)}    mov eax, [frame + {PROXY}]
     mov [body + 0x138], eax
     mov dword [body + 0x1A0], pairs
     mov eax, frame + {STANDING}
     mov esi, body
     call {SET_SHAPE}
+    cmp byte [{laid.MAKE}], 0xE9
+    jne .in_world
+    push 0xFFFF                         ; the built exe's world has it as any other
+    mov dword [body + 0x138], 0
+    push 2
+    push body + 0x70
+    mov ecx, [asked]
+    mov eax, [ecx]
+    call [eax + 0x1C]
+.in_world:
     cmp dword [frame + {CROUCHED}], 0
     je .stands
     mov edi, body
@@ -153,7 +173,7 @@ lives:
     mov [body + 0x2C70C], al            ; jumps
     mov eax, [step]
     push dword [eax]
-    push dword [frame + {WORLD}]
+    push dword [asked]
     mov ecx, body
     call {UPDATE_ACTION}
     mov edi, [left]
@@ -167,6 +187,13 @@ lives:
     add dword [left], {LEFT_SIZE}
     cmp dword [step], frame + {LEFT}
     jb .step
+    cmp byte [{laid.MAKE}], 0xE9
+    jne .out_of_world
+    push body + 0x70
+    mov ecx, [asked]
+    mov eax, [ecx]
+    call [eax + 0x20]
+.out_of_world:
     pop edi
     pop esi
     pop ebx
@@ -265,6 +292,7 @@ give:
     ret
 take.full: ud2
 heap: dd 0
+asked: dd 0
 step: dd 0
 left: dd 0
 times {BY_SLOPE} - ($ - $$) db 0xCC
@@ -291,7 +319,7 @@ walks: db 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2
 material:
     mov eax, [esp + 4]
     ret 8
-"""
+{laid.code(ROOM, ROOM_SIZE)}"""
 
 
 def jump(to):
@@ -511,11 +539,10 @@ def yard(rng, memory):
     own = memory.put(struct.pack("<I2H", CONTROLLER + 0x70, 2, 0xFFFF), 0x10)
     proxies.append(own)
     boxes.append(([m - 40.0 for m in middle], [m + 40.0 for m in middle]))
+    boxes = [laid.box(*box) for box in boxes]
     moved = rng.randint(0, len(boxes))
-    roots = [queries.linked(memory, queries.shaped(rng, len(b), "random") if b else None, b, p)
-             for b, p in ((boxes[:moved], proxies[:moved]), (boxes[moved:], proxies[moved:]))]
-    at = memory.put(b"", queries.WORLD_SIZE)
-    memory.data[at - DATA:at - DATA + queries.WORLD_SIZE] = queries.world_of(at, *roots)
+    at = queries.laid_world(memory, *((queries.shaped(rng, len(b), "random") if b else None, b, p) for b, p in (
+        (boxes[:moved], proxies[:moved]), (boxes[moved:], proxies[moved:]))), joins_later=own)
     return Yard(at, tuple(middle), [rng.choice(spot).place[1] for spot in spots], height,
                 [spot[0].place[1] for spot, low in stands if low], own)
 
@@ -642,7 +669,7 @@ def first_difference(one, other):
         if a != b:
             # how often a step sets the shape is the engine's own business: the shape is compared
             places = [PLACES[i] for i in range(len(PLACES)) if a[4 * i:4 * i + 4] != b[4 * i:4 * i + 4]
-                      and PLACES[i] not in FOURTH and PLACES[i] != "shape set"]
+                      and PLACES[i] not in FOURTH | ADDRESSES and PLACES[i] != "shape set"]
             if places:
                 return n, places
     return None
@@ -657,8 +684,8 @@ GROUP = 250
 
 
 def make(seed, group):
-    rng, memory = random.Random(f"{seed} {group}"), queries.Memory(CODE)
-    assert memory.put(b"", CONTROLLER_SIZE) == CONTROLLER and memory.put(b"", HEAP_SIZE) == HEAP
+    rng, memory = random.Random(f"{seed} {group}"), queries.Memory(CODE, CODE_ROOM)
+    assert (memory.put(b"", CONTROLLER_SIZE), memory.put(b"", HEAP_SIZE), memory.put(b"", ROOM_SIZE)) == (CONTROLLER, HEAP, ROOM)
     yards = [yard(rng, memory) for _ in range(25)]
     bodies = [body(rng, yards) for _ in range(GROUP)]
     return bodies, native.Job(DATA, (), DATA, memory.bytes(), FRAME, [b.frame for b in bodies])

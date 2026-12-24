@@ -15,9 +15,9 @@ each triangle of a made-up mesh, `call [vtable+4]` thiscall (triangle,
 part, index) with the triangle's three btVector3, `ret 0Ch`). The game's
 own code runs the rest: on_configs_loaded's start, the console's execute
 (0xEB980), update_camera (0x1F3480 to its call of 0x243440) over a made-up
-physics world laid out as the game's (bullet_physics_world +3Ch its Bullet
-world; an object's m_worldTransform +10h, proxy +0C8h, shape +0CCh, flags
-+0D8h; a proxy's group +4 and box; a convex shape's type +4, scaling +10h,
+physics world laid out as the game's (bullet_physics_world +3Ch the exe's own
+world, laid_world_026g.py; an object's m_worldTransform +10h, entry +0C8h,
+shape +0CCh, flags +0D8h; an entry's group +4; a convex shape's type +4, scaling +10h,
 dimensions +20h, margin +30h, up axis +40h; a compound's children +10h/+18h,
 50h each), and renderer::render's span at `render.debug_lines` (0x13D9C1 to
 0x13D9CB). Checked:
@@ -77,6 +77,7 @@ import check_blackout_026g as blackout
 import check_console_where_026g as where
 import check_hide_ui_026g as hide
 import check_language_026g as language
+import laid_world_026g as laid
 
 DRAW_LINES, PROCESS_ALL_TRIANGLES = 0x11CD10, 0xA8660
 TRIANGLE_METHODS, TRIANGLE_DTOR, TRIANGLE_PROCESS, TRIANGLE_RTTI = 0x9E4F90, 0xC55B0, 0xC5600, 0xA3D4DC
@@ -131,6 +132,7 @@ class Run(where.Run):
         emu.hook_add(UC_HOOK_CODE, self.virtual_alloc, begin=STUB + 0x100, end=STUB + 0x100)
         self.word(SYSTEM_RENDERER_SLOT, SYSTEM_RENDERER)
         self.draws, self.queries, self.shapes = [], [], 0
+        self.laid = laid.InUnicorn(emu)
         emu.hook_add(UC_HOOK_CODE, self.draw_lines, begin=DRAW_LINES, end=DRAW_LINES)
         self.fills = []
         emu.hook_add(UC_HOOK_CODE, self.draw_triangles, begin=DRAW_TRIANGLES, end=DRAW_TRIANGLES)
@@ -241,25 +243,24 @@ class Run(where.Run):
         return at
 
     def world(self, objects):
-        """The physics world: `objects` (group, flags, rows, origin, shape; None: no proxy)."""
+        """The physics world: `objects` (group, flags, rows, origin, shape)."""
         self.emu.mem_write(PHYSICS, bytes(0x80000))
-        self.word(PHYSICS + 0x3C, WORLD)
-        self.word(WORLD + 0x8, len(objects))
-        self.word(WORLD + 0x10, ARRAY)
+        there = []
         for i, item in enumerate(objects):
             obj = OBJECTS + 0x200 * i
-            self.word(ARRAY + 4 * i, obj)
-            if item is None:
-                continue
             group, flags, rows, origin, shape = item
-            proxy = obj + 0x100
+            proxy, leaf = obj + 0x100, obj + 0x120
+            there.append(obj)
+            self.word(obj + laid.LEAF, leaf)
             self.emu.mem_write(obj + 0x10, transform(rows, origin))
             self.word(obj + 0xC8, proxy)
             self.word(obj + 0xCC, shape)
             self.word(obj + 0xD8, flags)
             self.emu.mem_write(proxy + 4, struct.pack("<HH", group, 0xFFFF))
-            self.emu.mem_write(proxy + 0x10, struct.pack("<4f", *(c - 40.0 for c in origin), 0.0))
-            self.emu.mem_write(proxy + 0x20, struct.pack("<4f", *(c + 40.0 for c in origin), 0.0))
+            self.emu.mem_write(leaf, struct.pack("<8f", *(c - 40.0 for c in origin), 0.0, *(c + 40.0 for c in origin), 0.0))
+        self.emu.mem_write(ARRAY, struct.pack(f"<{1 + len(there)}I", len(there), *there))
+        self.word(WORLD + laid.LIST, ARRAY)
+        self.word(PHYSICS + 0x3C, self.laid.asked(WORLD))
 
     def in_match(self):
         """A match's world shown: the engine world's game in a match, its game world active (+0D4h)."""
@@ -412,8 +413,7 @@ def main():
                  (0xA18, 0, IDENTITY, (10.0, 1.0, -20.0), box),      # a battery
                  (0x2, 0, IDENTITY, (10.0, 1.0, -20.0), box),        # a walker group's, moving
                  (0x2, 1, IDENTITY, (80.0, 1.0, -20.0), box),        # its box 30 m away
-                 (0x2, 1, IDENTITY, (10.0, 1.0, -20.0), other),      # another shape type
-                 None])
+                 (0x2, 1, IDENTITY, (10.0, 1.0, -20.0), other)])     # another shape type
     drawn_old, regs_old = old.debug_lines()
     drawn_new, regs_new = new.debug_lines()
     check(drawn_old == [] and drawn_new == [] and regs_old == regs_new == (RENDERER, 0x51525354),

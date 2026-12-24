@@ -33,6 +33,7 @@
 // Patch 297 evaluates three independent noise sums in SSE lanes.
 #![feature(portable_simd)]
 
+extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
@@ -375,6 +376,7 @@ pub mod convex_cast;
 pub mod ray_cast;
 pub mod walk_step;
 pub mod world_tick;
+pub mod world_contents;
 pub mod world_questions;
 mod frame;
 mod parts;

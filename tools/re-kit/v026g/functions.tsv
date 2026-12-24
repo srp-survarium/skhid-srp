@@ -181,6 +181,8 @@ va	status	ref_021d	name
 0x000716c0	reviewed	0x00053e64	vostok::physics::bt_animated_rigid_body::get_collision_group
 0x00077560	reviewed	0x00057966	vostok::physics::bullet_physics_world::ray_query
 0x00077890	reviewed	0x00057bbe	vostok::physics::contact_result_callback::addSingleResult
+0x00078450	observed		vostok::physics::count_triangles [descriptive]
+0x000784f0	observed		vostok::physics::bullet_physics_world::triangle_count [descriptive]
 0x0007ab10	reviewed	0x0021c787	vostok::physics::bullet_character_controller::get_collision_group
 0x0007ab30	reviewed	0x00155e22	vostok::network_core::mutable_buffer::resize
 0x0007ab70	observed		vostok::network_core::mutable_buffer::reallocate
@@ -190,6 +192,8 @@ va	status	ref_021d	name
 0x0007bd10	reviewed		vostok::physics::bullet_character_controller::need_push_from_low_ceiling
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
+0x0008a900	reviewed		btCompoundShape::getAabb
+0x0008bbc0	reviewed		btRigidBody::setGravity
 0x0008c2e0	reviewed		btRigidBody::updateInertiaTensor
 0x0008c690	reviewed		btRigidBody::integrateVelocities
 0x0008c890	reviewed		btRigidBody::setCenterOfMassTransform
@@ -197,8 +201,21 @@ va	status	ref_021d	name
 0x00096130	reviewed		btSequentialImpulseConstraintSolver::resolveSingleConstraintRowGenericSIMD
 0x000986b0	reviewed		btSequentialImpulseConstraintSolver::convertContact
 0x0009b390	reviewed		btDiscreteDynamicsWorld::internalSingleStepSimulation
+0x0009b4e0	reviewed		btDiscreteDynamicsWorld::addCollisionObject
+0x0009b4f0	reviewed		btDiscreteDynamicsWorld::removeCollisionObject
+0x0009b510	reviewed		btDiscreteDynamicsWorld::removeRigidBody
+0x0009b540	reviewed		btDiscreteDynamicsWorld::addRigidBody
+0x0009b6c0	reviewed		btDiscreteDynamicsWorld::addRigidBody(body, group, mask) [descriptive]
 0x0009b880	reviewed		btDiscreteDynamicsWorld::updateActivationState
+0x0009bc00	reviewed		btDiscreteDynamicsWorld::addAction
+0x0009bcf0	reviewed		btDiscreteDynamicsWorld::removeAction
 0x0009c780	reviewed		btDiscreteDynamicsWorld::integrateTransforms
+0x0009fdd0	reviewed		btCollisionWorld::addCollisionObject
+0x000a0270	reviewed		btCollisionWorld::removeCollisionObject
+0x000a6b50	reviewed		btSphereShape::getAabb
+0x000a79c0	reviewed		btBvhTriangleMeshShape::getAabb
+0x000a97b0	reviewed		btBoxShape::getAabb
+0x000b2910	reviewed		btConvexHullShape::getAabb
 0x000b4fe0	reviewed		btDbvtBroadphase::rayTest
 0x000b5370	reviewed		btDbvtBroadphase::calculateOverlappingPairs
 0x000b53a0	reviewed		btDbvtBroadphase::performDeferredRemoval

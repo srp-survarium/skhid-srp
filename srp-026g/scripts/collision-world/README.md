@@ -3,6 +3,9 @@
 What the tools are for and what they found: `docs/notes/collision_world.md`. A test tool for a worker's own
 game on Windows; nothing here is in the players' download, and nothing is written into the game.
 
+The walk reads Bullet's own world, so it needs a game without patch 476 (up to `026g-rev114`): since then the
+world is kept by Rust and holds no list of objects in Bullet's form.
+
 | file | what it does |
 |---|---|
 | `bw_run_replay.py` | starts the game on a hidden desktop with a replay (`-match_replay=`), waits until the map's Bullet world has stopped loading, captures it and ends that one process; `--fpu N` also samples every thread's x87 control word and MXCSR |

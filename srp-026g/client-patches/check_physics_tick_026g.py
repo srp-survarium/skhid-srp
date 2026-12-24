@@ -35,6 +35,7 @@ from pathlib import Path
 
 import check_closest_points_026g as shapes
 import check_object_queries_026g as queries
+import laid_world_026g as laid
 import check_walk_step_026g as walk
 import native_run_026g as native
 import patch_026g as patch
@@ -46,7 +47,7 @@ MAKE_STATIC, MAKE_DYNAMIC, PLACE_BODY = 0x356D60, 0x357100, 0x8C890
 JOIN_WORLD, PLACE_CONTROLLER, UPDATE_BOX = 0x7F4A0, 0x7F6D0, 0x750F0
 #: the class of the functions that listen, as boost::function keeps it: movable by its bytes
 LISTENER = 0xA13FAC | 1
-CODE_AT = DATA + 0x2000
+CODE_AT = DATA + walk.CODE_ROOM
 
 STATICS, STATIC_SIZE = 6, 0x50
 THING_SIZE, WALKER_SIZE = 0x80, 0x40
@@ -132,6 +133,7 @@ frame equ {frame}
     mov dword [nodes + 0x20], nodes + 0x40
     mov dword [nodes + 0x40], 0
     mov dword [0xAF00F0], nodes
+    call heap_anew                      ; our own world asks the process's heap
     push 0x100
     call take
     add esp, 4
@@ -200,6 +202,7 @@ allocator: dd .class
     ret 24
 .give:
     ret 16
+{laid.heap(heap + HEAP_SIZE, laid.ROOM_SIZE)}
 take:                                   ; (bytes): zeroed
     push edi
     mov edi, [heap]
@@ -484,14 +487,6 @@ listeners: times 40 dd 0
 """ + helpers(heap)
 
 
-def assembled(text):
-    with tempfile.TemporaryDirectory(prefix="physics-tick-") as folder:
-        source, out = Path(folder, "code.asm"), Path(folder, "code.bin")
-        source.write_text(text)
-        subprocess.run(["nasm", "-w-all", "-f", "bin", "-o", out, source], check=True)
-        return out.read_bytes()
-
-
 # --- the yards (a box has a pointer where a capsule has its axis: none)
 
 def mesh(rng, memory, triangles, margin=0.04):
@@ -669,9 +664,9 @@ GROUP = 120
 
 
 def make(seed, group, at):
-    rng, memory = random.Random(f"{seed} {group} {at.walkers}"), queries.Memory(walk.CODE)
-    frame, heap = memory.put(b"", at.size), memory.put(b"", HEAP_SIZE)
-    made = assembled(code(at, frame, heap))
+    rng, memory = random.Random(f"{seed} {group} {at.walkers}"), queries.Memory(walk.CODE, walk.CODE_ROOM)
+    frame, heap = memory.put(b"", at.size), memory.put(b"", HEAP_SIZE + laid.ROOM_SIZE)
+    made = laid.assembled(code(at, frame, heap))
     assert CODE_AT + len(made) < queries.FRAME
     memory.data[CODE_AT - DATA:CODE_AT - DATA + len(made)] = made
     shapes_at = {GRENADE: memory.put(shapes.Shape(shapes.CAPSULE, *MADE[GRENADE]).bytes(0)),
@@ -825,7 +820,7 @@ def check_enemies(seed, group, original, built):
     cases, job = make(seed, group, ENEMIES)
     runner, lines, seen = native.Runner(), [], Counter()
     one, other = (runner.run(exe, job) for exe in (walk.reference(original), built))
-    skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.FOURTH or place == ISLAND}
+    skipped = {i for i, place in enumerate(walk.PLACES[:WALKER_LEFT // 4]) if place in walk.FOURTH | walk.ADDRESSES | {ISLAND}}
     marked = walk.PLACES.index(0x204)
     for n, (case, (a, left_a), (b, left_b)) in enumerate(zip(cases, one, other)):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (case.what, left_a, left_b)

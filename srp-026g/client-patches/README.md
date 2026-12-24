@@ -245,6 +245,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/walk_step.rs`, `src/walk_step.toml`, `src/vostok/controller.rs` (`SteppedController`), `src/vostok/shapes.rs` (`Met`), `srp-026g/crates/physics` (`controller/`), `sites_026g.tsv` (`controller.step`), `check_walk_step_026g.py` | Patch 473: a body's walk step (`bullet_character_controller::updateAction` 0x7B730, whole) is Rust, the code the bots walk by, in the game's own world. It took in patches 72, 118, 166, 409 and the walk's half of 168; a simulation change only by its caches being gone. See "A body's walk step, in Rust (patch 473)"; checked by `tools/check walk-step` |
 | `rust/patches/src/world_tick.rs`, `src/world_tick.toml`, `src/parts.rs`, `srp-026g/crates/physics` (`thrown.rs`, `overlap.rs`), `sites_026g.tsv` (`physics.tick`), `check_physics_tick_026g.py` | Patch 474: a tick of the physics world (`bullet_physics_world::tick` 0x75550, whole) is Rust: how a grenade, the Sponge and a battery fly, bounce and come to rest, the notices of their contacts, and two enemies who walk into each other. A simulation change. See "What moves by itself, and what the match asks (patches 474 and 475)"; checked by `tools/check physics-tick` |
 | `rust/patches/src/world_questions.rs`, `src/world_questions.toml`, `src/parts.rs`, `src/frame.rs`, `src/vostok/questions.rs`, `srp-026g/crates/physics` (`overlap.rs`, `ray.rs`), `sites_026g.tsv` (`physics.ray_test`, `.ray_query`, `.objects_in_radius`, `.recover`, `.sensor_touched`), `check_world_questions_026g.py` | Patch 475: what the match asks its physics world is Rust: a ray's first hit and all its hits, whom a blast reaches, how a trap gets out of a wall, who is in a sensor. A simulation change. The same section; checked by `tools/check world-questions` |
+| `rust/patches/src/world_contents.rs`, `src/world_contents.toml`, `src/vostok/contents.rs`, `srp-026g/crates/physics` (`space.rs`, `box_tree.rs`), `sites_026g.tsv` (`physics.make` to `physics.sensor_asks_anew`), `laid_world_026g.py`, `check_world_contents_026g.py` | Patch 476: what is in the physics world is kept by Rust, in place of Bullet's collision world: who joins, leaves and moves, and what a sensor's box meets. A simulation change. The same section; checked by `tools/check world-contents` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
@@ -9045,9 +9046,9 @@ One difference, only with broken numbers: for a sweep that starts or ends 10^19 
 that its call before left in the simplex solver. The check compares with the original made to clear that memory before
 each call, and fails if that changes the answer of any other query. Not yet run in the game; its speed is not measured.
 
-## What moves by itself, and what the match asks (patches 474 and 475, unreleased)
+## The physics world: what moves in it, what the match asks, what is in it (patches 474 to 476, unreleased)
 
-Parts 1d and 1e of `docs/PLAN-RUST-ENGINE.md`: with them nothing in the game asks Bullet's narrowphase for a contact any more.
+Parts 1d to 1f of `docs/PLAN-RUST-ENGINE.md`: with them nothing in the game asks Bullet's narrowphase for a contact any more.
 
 **The tick** (474). `bullet_physics_world::tick` (0x75550) whole: `thrown.rs` steps each grenade, Sponge and battery, and
 `world_tick.rs` tells the game of their contacts and puts two enemies who walked into each other back where they stood. How and
@@ -9073,6 +9074,21 @@ parts, controllers, hit models that are posed when first asked for) and asks bot
 last bit, lists must name the same, and pushes may part as the plan's Differences say. It then leaves one step out of the
 original's code, six times, and must tell each. Over five seeds of 1,200 worlds: all 240,000 rays and 72,000 rays through
 everything the same, 1 to 5 of 28,800 sensors and 2 to 9 of 21,000 objects in a blast not.
+
+**What is in it** (476). What `bullet_physics_world` points to at +3Ch is a world of ours (`vostok/contents.rs`), made and
+ended where the game made and ended Bullet's (0x74B20, 0x74F20). The game calls its methods as before, by the table at its
+start: a thing joins (+1Ch, a body +4Ch, a controller +38h) and leaves (+20h, +54h, +3Ch). A slot the game was never seen to
+call is 0. An object's proxy at +C8h is our entry, with the object, its group (+4) and its mask (+6) where the game reads them.
+
+- `update_single_aabb` 0x750F0, and 0x9FF40 inside a controller's `set_transform`: a thing was moved.
+- 0x75130: wakes the bodies around a thing that leaves.
+- `query_overlapping_objects` 0x3078D0 and `requery_overlapping_objects` 0x308220, before they read their ghosts' lists: the
+  lists are made there, of what each box meets now.
+
+`tools/check world-contents` does all of that at random in both exes, 4,000 rows of 48 steps, and compares every list, body
+and count after each step, and a ray. The checks that lay a Bullet world by hand (object-queries, walk-step, footsteps,
+subtick-hits, collision-view) put the same objects into the built exe's own world (`laid_world_026g.py`). The tools of
+`scripts/collision-world` read Bullet's world and so need an exe without this patch.
 
 ## Catch the Battery (patch 270, unreleased)
 

@@ -21,8 +21,8 @@ use crate::vostok::physics_world::{Moving, Other, TickedWorld, seconds};
 use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Spot};
 
 /// The match asks its physics world for a tick of `elapsed` milliseconds.
-pub fn on_tick(_original: &Original, world: &mut TickedWorld<'_>, elapsed: u32, value: u32) {
-    world.note(value);
+pub fn on_tick(_original: &Original, world: &mut TickedWorld<'_>, elapsed: u32, _value: u32) {
+    world.update_boxes();
     let walkers = world.walkers();
     let mut things = Things { world, everything: world.everything() };
     thrown::step(&mut things, elapsed);

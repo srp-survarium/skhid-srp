@@ -579,6 +579,13 @@ Patches:
   (0x760C0, the nearest first) and recover_from_penetrations (0x763D0, which
   looks around anew after every push) whole, and whether an object is in a
   sensor (a lohook at 0x357C4E). A simulation change;
+- what is in the physics world is kept by the physics crate (patch 476, the
+  Rust patch world_contents; docs/PLAN-RUST-ENGINE.md, part 1f): a world of
+  ours in the place of Bullet's from its making (0x74B20) to its end
+  (0x74F20), with who joins, leaves (0x9FDD0, 0xA0270, 0x9BC00, 0x9BCF0) and
+  moves (0x750F0, a lohook at 0x9FF40), what a leaving thing wakes (0x75130),
+  and what a sensor's box meets (lohooks at 0x3078E5 and 0x30824C). A
+  simulation change;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -3451,6 +3458,16 @@ INSTALLS[0x75E20] = (ENTRY, "bullet_physics_world::ray_test: world_questions (Ru
 INSTALLS[0x77560] = (ENTRY, "bullet_physics_world::ray_query: world_questions (Rust `splice` hook)", None, None)
 INSTALLS[0x760C0] = (ENTRY, "bullet_physics_world::get_all_objects_in_radius: world_questions (Rust `splice` hook)", None, None)
 INSTALLS[0x763D0] = (ENTRY, "bullet_physics_world::recover_from_penetrations: world_questions (Rust `splice` hook)", None, None)
+# Patch 476 (the Rust patch world_contents): what is in the physics world, kept by the physics crate
+INSTALLS[0x74B20] = (ENTRY, "bullet_physics_world::initialize: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x74F20] = (ENTRY, "bullet_physics_world::destroy: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x750F0] = (ENTRY, "bullet_physics_world::update_single_aabb: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x75130] = (ENTRY, "bullet_physics_world's waking of what is around: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x784F0] = (ENTRY, "bullet_physics_world's count of triangles: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x9FDD0] = (ENTRY, "btCollisionWorld::addCollisionObject: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0xA0270] = (ENTRY, "btCollisionWorld::removeCollisionObject: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x9BC00] = (ENTRY, "btDiscreteDynamicsWorld::addAction: world_contents (Rust `splice` hook)", None, None)
+INSTALLS[0x9BCF0] = (ENTRY, "btDiscreteDynamicsWorld::removeAction: world_contents (Rust `splice` hook)", None, None)
 
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
@@ -3889,7 +3906,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the shared shaders' table (patch 419: 64 KiB of state) to 0x410000,
 # the range desk's display and asynchronous weapon preparation to 0x420000,
 # and the mechanism, flamethrower, 3D projectile and loop audio patches (420..423) to 0x440000.
-# The physics in Rust (471..475, docs/PLAN-RUST-ENGINE.md part 1) took it to 0x480000: Bullet's code in the image
+# The physics in Rust (471..476, docs/PLAN-RUST-ENGINE.md part 1) took it to 0x480000: Bullet's code in the image
 # is no longer called, but takes its room until the last part of that plan deletes it.
 ARENA_LIMIT = 0x480000
 ArenaBlock = linker.ArenaBlock

@@ -24,6 +24,8 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1c | Physics: the character controller | **built**: the whole step (patch 473), by the code the bots walk by. The original's bits over 64,000 lives of a body, 2 million steps. Not played, not on main |
 | 1d | Physics: thrown and dropped things | **built**, not played: the physics world's whole tick (patch 474), with a rigid body step of our own. In a built exe things fly as in the original to the bit and enemies part alike; after a touch throws end in the same spread |
 | 1e | Physics: what the match asks its world | **built**, not played: rays, blasts, traps that are put down and sensors (patch 475). Compared in real worlds: 312,000 rays the original's bits, sensors and blasts the same but for 1 in 5,000 |
+| 1f | Physics: what is in its world | **built**, not played: who joins, leaves and moves, and what each sensor's box meets (patch 476), in a world of our own. In a built exe 192,000 such steps leave the same lists, rays and bodies as the original |
+| 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | next |
 | 2 | The match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -155,8 +157,8 @@ and the standalone program (7).
   late joins and long matches.
 - List every function of physics and `game_core` with our own hooks inside it. The thing to
   reproduce is the executable as we ship it, not the stock one.
-- Decide where large parts live: the arena is 4.25 MiB with no allocator. Proposed: hooks in
-  the arena, large parts in one DLL shared with the interface.
+- Decide where large parts live: the arena is 4.5 MiB. Since 1f its Rust may allocate, from the
+  process's own heap. Proposed: hooks in the arena, large parts in one DLL shared with the interface.
 
 **Done when** `world-diff` finds nothing between a build and itself, and finds a planted
 one-bit change.
@@ -251,8 +253,7 @@ differences says, and Bullet's native code is unreachable.
   `get_all_objects_in_radius` 0x760C0, `recover_from_penetrations` 0x763D0, each whole; and the contact test of a sensor,
   inside `ghost_object_contact_test` 0x357C20. `object_query` 0x76920 has no caller. `adjust_foot_transform` 0x778B0 goes with the legs'
   animation, part 2: until then its sweep is patch 471's.
-- With it Bullet's narrowphase, dispatcher and manifolds have no caller left. The box trees do: adding, removing and moving
-  objects, and the sensors' lists of what their boxes meet, are the next part, 1f.
+- With it Bullet's narrowphase, dispatcher and manifolds have no caller left. The box trees do, until 1f.
 - One kind of answer serves the tick, the blast, the trap and the sensor: `overlap.rs`' `WayOut`, how to get one shape out of
   another. `parts.rs` asks it for each primitive, child and triangle within reach.
 - A hit model is posed when a ray first asks for it. The original did that in the middle of its walk and went through the
@@ -265,6 +266,23 @@ differences says, and Bullet's native code is unreachable.
   `parts.rs` keeps that rule. Two boxes, two capsules and two balls have a formula each (`formulas.rs`).
 - Proof: `check_world_questions_026g.py`, real worlds with hit models that are posed as they are asked, in both exes. With one
   push instead of three, 2,009 of 2,015 pushes end within 0.1 mm of the original's.
+
+**1f, what is in the physics world: how** (2026-12-24).
+
+- The cut: Bullet's world itself. `bullet_physics_world` keeps its place for one at +3Ch, and what it points to is ours from
+  the world's making (0x74B20) to its end (0x74F20). The game puts things in and takes them out through that world's table of
+  methods: ours has the six slots the game calls, and 0 in the others, so a call nobody knew of stops there and says where.
+- What every object has at +C8h, Bullet's proxy, is now our entry: the object, its group and its mask at the places where the
+  game reads them, and behind them what only we read.
+- `space.rs` finds what a box meets: a tree of boxes (`box_tree.rs`, which the bots' compounds had already), and each thing's
+  own box beside it. It answers in the order things joined, whatever the tree looks like.
+- Gone with it: the sweep of the three axes, its two trees, the cache of pairs and the ghost pairs' callback. A sensor asks
+  what its box meets when it wants to know, and nobody keeps pairs up to date in between.
+- The first Rust in the arena that allocates: the process's heap, as `alloc`'s global allocator.
+- Proof: `check_world_contents_026g.py`. Both exes make a world with their own functions, then things join, leave, move, fall
+  asleep and are woken at random; after each step every sensor's list, a ray, every body's weight and state and the count of
+  triangles are compared. The checks of 1b to 1e ran again on the new exe, with their hand-made worlds put into it by its own
+  functions (`laid_world_026g.py`): the same bits as before.
 
 ### 2. The match
 
@@ -409,6 +427,10 @@ until its simulation passes the same replays.
 | 2026-12-23 | Lists from the physics world are ordered by distance, not by the box tree, so two games never deal a blast's damage in two orders | mine |
 | 2026-12-23 | A trap that is put down looks around anew after each of its three pushes. The original keeps to what it met at first, and can be pushed into something else | mine |
 | 2026-12-23 | A compound's tree is walked by its nodes' parents, with no array of waiting nodes: the same order, no memory, no deepest tree | mine |
+| 2026-12-24 | What a question finds comes in the order it joined the world, not in the order of a tree | mine |
+| 2026-12-24 | A sensor's list of what its box meets is made when it asks. Bullet kept every pair in the world up to date all the time | mine |
+| 2026-12-24 | Rust in the arena may allocate, from the process's heap. Before, everything had a fixed room | mine |
+| 2026-12-24 | A thing put into the world twice, or moved when it is in none, stops the game with a report | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
 
 ## Open decisions
@@ -462,3 +484,7 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1e | Whether a trap's place is free | Less than 0.1 mm deep is free. Of the places the original refused, about half are taken now; none of up to 10 cm that it took is refused, but for 1 in 500 | After a push by the whole depth the rounding alone said whether the trap still touched | patch 475 |
 | 1e | A ball at the edge of a triangle | It gets out by the nearest edge. Bullet takes the last of the three that is within reach | The last one is a slip of `SphereTriangleDetector`'s loop | patch 475 |
 | 1e | All hits of a ray: how far along it each is | The hit's own distance. The original writes 1 for each | Nobody reads it | patch 475 |
+| 1f | A ray that passes a thing's box by less than 5 cm | It does not meet the thing. In the original about 1 ray in 10,000 did, at a point up to 0.7 m outside of it | The original's trees keep 5 cm of room around a box that moved, and its cast, asked about a shape the ray misses, now and then ends anywhere | patch 476 |
+| 1f | What a sensor's list holds, and what a leaving thing wakes | Exactly what the box meets. The original's has about 1 in 30 more, and wakes a body beside the box once in 1,000 times. Who is *in* a sensor is asked after that and is the same | Its broadphase rounds every box outwards, to 1/65,536 of the map | patch 476 |
+| 1f | Two things a ray meets at the very same distance | The one that joined first. The original: whichever its tree offered first | That order hung on each game's own past | patch 476 |
+| 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
