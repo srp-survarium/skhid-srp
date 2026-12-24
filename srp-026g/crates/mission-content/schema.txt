@@ -106,7 +106,7 @@ node | built | profile | senses |  | sight:metres | - | How far he sees straight
 node | built | profile | alertness |  | notice:number starts:@alarm | - | A factor on every time he needs to be sure of somebody: 1.0 an ordinary man, 0.7 a veteran, 1.5 a drunk at the fire. "starts=wary": his group is on guard from the beginning; a group cannot start raised
 node | built | profile | fight |  | leave-post:metres run-to-alarm:bool fire:@fire keep-behind:bool chosen-last:bool spots:bool unnoticed:bool grenade-first:bool | - | How far he leaves his post; whether he runs to an alarm. "unnoticed" and "chosen-last" are how he starts: the step "treat" changes them. "grenade-first": a grenade thrower: at a foe behind cover within a throw he throws before he fires, while he has grenades (other men throw as the bots do today); "fire=with-humans" holds fire until the players fight; "chosen-last": enemies pick him last among their targets while he carries nothing and no order names him; "spots": presses the spot key (friends only). "unnoticed": enemies who are calm, suspicious or wary neither see nor hear him; only a friend of the players may have it
 node | built | profile | follow | | near:metres far:metres wait-beyond:metres ahead:metres | - | A follower keeps between near and far behind; a guide waits when the players are further back than wait-beyond, and is never further ahead of the nearest player than "ahead"
-node | built | profile | calm | | pace:number stop:span turn:number | - | The calm walk in m/s (1.5), how long he stays at a stop that names no time, and the seconds a turn takes
+node | built | profile | calm | | stop:span turn:number | - | How long he stays at a stop that names no time, and the seconds a turn takes
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/difficulty.kdl
@@ -455,7 +455,7 @@ reading | built | humans          |                  | int[1..3] | Players in th
 reading | built | humans-standing |                  | int[0..3] | Players who are neither down nor dead
 reading | built | humans-down     |                  | int[0..3] | Players who lie and wait for help
 reading | built | humans-in       | area             | int[0..3] | Living players inside an area
-reading | built | foes-in         | area             | int[0..] | Living people of sides hostile to the players inside an area, with or without a body
+reading | built | foes-in         | area             | int[0..] | Living people of sides that are hostile to the players now, inside an area, with or without a body
 reading | built | alert | group | @alert | Now: the higher of the group's alarm and its most aware man. A man inside his two seconds counts as looking: nobody else knows yet. So "alert(g) >= fighting" says that the group is raised
 reading | built | was-alarmed | group | @alarm | The group's alarm alone, the highest it has been in this run: calm, wary or fighting. A man who was sure and was stopped before he told anybody leaves it where it was. A restart takes it back to the checkpoint's copy
 reading | built | health          | character        | percent  | A character's health, as the last world showed it
@@ -500,7 +500,7 @@ enum | built | rest           | ground seat table counter           | Where a po
 enum | built | bare-part      | helmet back gloves                  | Where a look can leave a man without a piece of clothing
 enum | built | body-part      | arms whole                          | What a gesture moves
 enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here | Kinds of short line
-enum | built | caption-kind   | alarm grenade noticed searching calmed reloading none | The six lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
+enum | built | caption-kind   | alarm grenade noticed searching calmed none | The five lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
 enum | built | shape          | circle polygon                      | An area's shape
 enum | built | post-kind      | guard lookout sit stand squat walk inside work | Kinds of post
 enum | built | relation       | hostile neutral allied              | How two sides stand: they fight; they leave each other alone, and the bots of the one neither aim at the other's men nor fire or throw where they would be hit; as neutral, and a shout of one also reaches the other's men (what a group knows stays the group's)

@@ -507,6 +507,7 @@ pub(super) fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026
 
 #[cfg(test)]
 mod tests {
+    use super::super::tuning::SkillBracket;
     use super::*;
     use crate::v026g::bots::objective::TeamMode;
     use crate::v026g::bots::view::MatchTime;
@@ -697,6 +698,22 @@ mod tests {
         }
         assert_eq!(m0, m1);
         assert!(m0.aggression >= 0.25);
+    }
+
+    #[test]
+    fn a_man_left_to_the_dial_follows_it_and_a_man_of_his_own_skill_stays() {
+        let tuning = SkillTuning::default();
+        let mut dial = Skill::new(&tuning, BotTier::Mid, Some(DialReads::Duels(Sides::Teams)));
+        let of = |dialled, dial: &Skill| ManSkill { bracket: SkillBracket::Mid, dialled }.life(&tuning, dial).aim;
+        let [left, own] = [of(true, &dial), of(false, &dial)];
+        assert_eq!(left, own);
+        // The players win eight duels of ten: the bots are too weak.
+        for k in 0..10 {
+            dial.duel(Duel { time: 1_000 + k * 1_000, bot_won: k >= 8 });
+        }
+        stepped(dial.balance(60_000, &tuning));
+        assert!(of(true, &dial) > left, "{} and {left}", of(true, &dial));
+        assert_eq!(of(false, &dial), own);
     }
 
     #[test]
@@ -1002,7 +1019,7 @@ mod tests {
         assert_eq!(file.of_tier(BotTier::Mid).start, 0.8);
         assert_eq!(file.of_tier(BotTier::Low).start, file.start);
         // A ceiling over the scale's top is held to it, a start over its ceiling to the ceiling.
-        use super::super::tuning::{SkillBracket, TierSkill};
+        use super::super::tuning::TierSkill;
         let wide = SkillTuning {
             max: 0.7,
             tiers: [(SkillBracket::High, TierSkill { start: 0.85, min: 0.3, max: 0.9 })].into_iter().collect(),

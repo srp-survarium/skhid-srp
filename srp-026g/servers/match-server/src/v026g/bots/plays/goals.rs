@@ -61,9 +61,10 @@ const SETTLE_MS: u32 = 8_000;
 /// The plays [`keep_apart`] moves: the holds, whose spot choices read the
 /// claims too, and the two that walk to a mate (PairUp, Buddy), whose goals
 /// are the mate's place: two of them on one mate stood on one spot (12 of 24
-/// standing pairs of nine live matches were PairUp and PairUp).
-fn keeps_apart(kind: PlayKind) -> bool {
+/// standing pairs of nine live matches were PairUp and PairUp). Two who follow one player walk in his steps, and stand apart.
+fn keeps_apart(kind: PlayKind, go: &Go) -> bool {
     match kind {
+        PlayKind::Follow => matches!(go, Go::Stay),
         PlayKind::Crossfire | PlayKind::Cut | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::PairUp
         | PlayKind::Buddy => true,
         PlayKind::Roam | PlayKind::Collect | PlayKind::Ambush | PlayKind::Intercept | PlayKind::Escort
@@ -126,7 +127,7 @@ pub(crate) fn keep_apart(cx: &Ctx, apart: &mut Apart, kind: PlayKind, intent: In
         Go::To { at, .. } => at,
         Go::Stay => cx.me.feet,
     };
-    let exempt = !keeps_apart(kind)
+    let exempt = !keeps_apart(kind, &intent.go)
         || cx.view.objective().walk_is_objective(cx.me)
         || cx.now.saturating_sub(cx.me.spawned) < SETTLE_MS
         || intent.objective

@@ -250,6 +250,7 @@ use plays::PlayKind;
 use plays::Running;
 use plays::Step;
 pub(super) use plays::duty::Duty;
+pub(super) use plays::follow::Follow;
 use plays::goals::goal_shut;
 pub(super) use plays::round::Behind;
 pub(super) use plays::round::Leg;
@@ -285,6 +286,7 @@ use stuck::Stuck;
 use tactics::Tactics;
 use team::Asking;
 use team::Assignment;
+pub use think::alert::Did;
 use trace::Trace;
 use tuning::Tuning;
 use view::BatteryState;
@@ -869,6 +871,7 @@ impl Bots {
             bots.commander(slot, &view, &mut notes);
             bench!(bench_work::set(bench_work::Who::Shared));
         });
+        self.friends_join_the_fight(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
         self.each_bot(&view, |bots, index| {

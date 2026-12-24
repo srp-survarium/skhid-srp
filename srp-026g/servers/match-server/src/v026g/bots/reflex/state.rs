@@ -53,13 +53,15 @@ pub(super) struct ReflexWorth {
     pub(super) worth_notes: Vec<String>,
 }
 
-/// [Gap 8] The enemies that cannot be hurt now. Part of [`Reflex`].
+/// The enemies it does not shoot at: [Gap 8] those who cannot be hurt now, and those it is not to wake. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexProtection {
     /// [Gap 8] Enemies that cannot be hurt and until when (exclusive), as the last world gave them.
     pub(super) protected: Vec<(Place, u32)>,
     /// [Gap 8] [measure] Ticks a shot was held off a protected target.
     pub(super) protected_held: u32,
+    /// Enemies whom it must not wake, with a shot or a grenade: they have noticed nobody.
+    pub(super) unaware: Vec<Place>,
     /// [patch 179] [measure] Its protected enemies that truly fired in their life (the bench's count only).
     #[cfg(test)]
     pub(super) shooters: Vec<Place>,
@@ -314,9 +316,26 @@ pub(super) struct ReflexFootwork {
 /// The enemies it calls out with the spot key. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexSpotting {
+    /// He is one who presses no spot key (set by the think before each reflex think).
+    pub(super) keeps_quiet: bool,
     pub(super) spot_pending: Option<Place>,
     pub(super) last_spot: Option<u32>,
     pub(super) spotted: Vec<(Place, u32)>,
+}
+
+impl ReflexSpotting {
+    /// Whether it presses the key at `who`, who is in its crosshair: it has him to call out, and its last press is `cooldown_ms` past.
+    pub(super) fn calls_out(&mut self, who: Place, now: u32, cooldown_ms: u32) -> bool {
+        let may = !self.keeps_quiet && self.last_spot.is_none_or(|last| now >= last + cooldown_ms);
+        if !may || self.spot_pending != Some(who) {
+            return false;
+        }
+        self.last_spot = Some(now);
+        self.spotted.retain(|&(spotted, _)| spotted != who);
+        self.spotted.push((who, now));
+        self.spot_pending = None;
+        true
+    }
 }
 
 /// The fragmentation grenades: the throw under way, the rolls, the orders and the claims. Part of [`Reflex`].
@@ -324,6 +343,8 @@ pub(super) struct ReflexSpotting {
 pub(super) struct ReflexGrenade {
     /// [fix-team 5 T7] The held-spot frag's share (set by the think before each reflex think).
     pub(super) held_frag_share: HeldFragShare,
+    /// Nothing is thrown now ([`Reflex::hold_throws`], set by the think before each reflex think).
+    pub(super) on_hold: bool,
     pub(super) throw: Option<Throw>,
     pub(super) thrown: u8,
     pub(super) next_grenade_roll: u32,

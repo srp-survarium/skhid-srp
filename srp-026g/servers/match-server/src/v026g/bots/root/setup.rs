@@ -23,9 +23,9 @@ use super::super::objective::Mode;
 use super::super::objective::ModeRules;
 use super::super::plays::duty::Duty;
 use super::super::search::SearchMemory;
-use super::super::side::{BadSide, Part, Relations, Scope, Side};
+use super::super::side::{BadSide, Part, Relations, Scope, Side, Treated};
 use super::super::side_states::SideStates;
-use super::super::think::alert::{BotState, Watch};
+use super::super::think::alert::Watch;
 use super::super::tuning::LevelTimes;
 use super::super::trace::Trace;
 #[cfg(test)]
@@ -365,20 +365,25 @@ impl Bots {
         self.layers.leaves = leaves;
     }
 
-    /// The men of every group go by an alarm from now on (`alert.rs`), each calm at first, by these times of the mission's level. Or why no
-    /// man can go by them.
+    /// The men of every group go by an alarm from now on (`alert.rs`), each calm at first, by these times of the mission's level; those of
+    /// the players' side go by the players' fight. Or why no man can go by them.
     pub(crate) fn keep_watch(&mut self, level: &LevelTimes) -> Result<(), String> {
+        let players: Vec<Side> = self.tracker.scopes().filter(|scope| scope.part() == Part::Whole).map(|scope| scope.side()).collect();
         for slot in self.sides.slots() {
             let scope = self.sides.state(slot).scope;
             if scope.part() == Part::Whole {
                 continue;
             }
+            if players.contains(&scope.side()) {
+                for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
+                    bot.features.alert.goes_with_the_players();
+                }
+                continue;
+            }
             let numbers = Numbers::of(&self.sides.tuning(slot).alert, level)?;
             let mut men = Vec::new();
             for bot in self.bots.iter_mut().flatten().filter(|bot| bot.scope() == scope) {
-                let kind = bot.features.alert.kind();
-                bot.features.alert = BotState::on_guard();
-                bot.features.alert.is_of(kind);
+                bot.features.alert.stands_guard();
                 men.push(bot.place);
             }
             self.sides.state_mut(slot).features.alert = Some(Watch::new(men, numbers));
@@ -390,11 +395,21 @@ impl Bots {
     pub(crate) fn set_kind(&mut self, place: Place, kind: Kind) {
         if let Some(bot) = &mut self.bots[place] {
             bot.features.alert.is_of(kind);
+            let slot = self.sides.slot_of(bot.scope());
+            if kind.starts_wary
+                && let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut()
+            {
+                watch.stands_guard();
+            }
             if kind.skill.is_some() {
-                let slot = self.sides.slot_of(bot.scope());
                 bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
             }
         }
+    }
+
+    /// How his enemies treat the man at `place` from now on.
+    pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
+        self.tracker.treat(place, treated);
     }
 
     /// The duty that the bot at `place` has from now on; none takes it from him.

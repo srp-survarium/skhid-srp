@@ -429,3 +429,19 @@ pub(crate) fn a_bots_habit_is_armed_from_the_traps_in_its_kit() {
         assert_eq!(kit, wanted, "{role:?} (owner's kit on: {})", new_kit());
     }
 }
+
+/// Two flankers with the same kit: one of a mission's group, one of the whole side that he fights.
+#[test]
+fn a_man_of_a_missions_group_lays_no_traps() {
+    use super::side::{Party, Scope};
+    use super::tuning::CrewTunings;
+    use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, new_kit};
+    let role = BotRole::ALL.into_iter().find(|role| role.name() == "flanker").expect("such a role");
+    let scopes = [Scope::of_group(Party::numbered(1), 1), Scope::whole(Side::party(0))];
+    let (mode, tunings) = (Mode::Teams(TeamMode::TeamDeathmatch), CrewTunings::new(Arc::new(Tuning::all_off())));
+    let who = BotIdentity { equipment: BotEquipment::of(BotTier::Mid, RusherKits::default()), role };
+    let bots = Bots::new_with(0x41C, mode, 0, &scopes, &[true; 2], &[Some(who); 2], tunings, Trace::none(0));
+    let bots = super::kits::in_the_lobbys_kits(bots, &[who; 2]);
+    let lays = [0, 1].map(|place: Place| bots.bots[place].as_ref().expect("a bot").features.traps.habit.kit().is_some());
+    assert_eq!(lays, [false, new_kit()]);
+}

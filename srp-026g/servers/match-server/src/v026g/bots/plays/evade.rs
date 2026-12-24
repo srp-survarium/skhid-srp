@@ -241,7 +241,7 @@ const BEARINGS: usize = 8;
 const WALL_M: f32 = 12.0;
 
 /// How shut in the standing eye at `feet` is, `[0, 1]`: the share of the bearings on which a wall ends a shot within [`WALL_M`].
-fn shelter(cx: &Ctx, feet: Vec3) -> f32 {
+pub(super) fn shelter(cx: &Ctx, feet: Vec3) -> f32 {
     let eye = view::still_eye(feet, false);
     let walls = (0..BEARINGS).filter(|&k| {
         let bearing = k as f32 * std::f32::consts::TAU / BEARINGS as f32;

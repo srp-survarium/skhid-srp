@@ -25,6 +25,11 @@ pub(crate) struct HearingTuning {
     pub(crate) trap_snap_m: Metres,
     /// Of a gun with a silencer built in, from the gun.
     pub(crate) silenced_shot_m: Metres,
+    /// A silenced bullet that strikes something, from where it strikes.
+    pub(crate) bullet_strike_m: Metres,
+    /// Such a bullet was meant for the man if it passes him within this. A choice, not measured: no wider of him than he is tall, for
+    /// who misses by more has fired at something else.
+    pub(crate) near_miss_m: Metres,
     /// The game plays a dying man's cry a tenth as loud here.
     pub(crate) cry_m: Metres,
     /// A gun with no silencer, or a blast, is near within this. Farther off it is only far away...
@@ -44,6 +49,8 @@ impl Default for HearingTuning {
             run_m: Metres::of(17.0),
             trap_snap_m: Metres::of(10.0),
             silenced_shot_m: Metres::of(20.0),
+            bullet_strike_m: Metres::of(10.0),
+            near_miss_m: Metres::of(2.0),
             cry_m: Metres::of(8.0),
             near_bang_m: Metres::of(60.0),
             passing_shot_m: Metres::of(10.0),
@@ -178,6 +185,8 @@ pub(crate) struct AlertTuning {
     pub(crate) vain_look_s: Positive,
     /// ...and so many of them leave it wary for the rest of the run.
     pub(crate) vain_looks: u8,
+    /// The players fight on for this long after the last shot, for the men who go with them.
+    pub(crate) squad_fights_s: Positive,
 }
 
 impl Default for AlertTuning {
@@ -199,6 +208,7 @@ impl Default for AlertTuning {
             contact_s: Positive::of(8.0),
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
+            squad_fights_s: Positive::of(10.0),
         }
     }
 }
