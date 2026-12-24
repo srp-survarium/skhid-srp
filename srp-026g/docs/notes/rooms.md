@@ -157,17 +157,17 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       the reason in its tip, for whom no room can be made (a squad's soldier, a maintenance near)
       and while the server plays no match with bots (none of its maps is theirs).
     - **Presses.** The game gives some presses to the window's content instead of the control under the
-      pointer. Seen in the game: the create window's maps and scroll bar took no press while they had
-      only listeners of their own and the footer was drawn after them; in revision 114, drawn after
-      the footer, the same kind of rows did. So the drawing order is the LIKELY cause, not a proven
-      one (the footer does not lie over the rows the box shows), and the window relies on neither:
-      the footer is drawn before the maps, and every control is made pressable in one place,
-      `Presses`, which hears the content. A control acts as the button goes down, whoever got the
-      press, and the click that ends the press is kept from what the press drew anew under the
-      pointer. A row scrolled out of its box takes none. Ruffle gives every press to the control, so
-      `RoomsHarness.checkPresses` sends the events itself, to the content and to the control, and
-      refuses a control with a mouse listener of its own; which of the two the game does only the
-      game shows.
+      pointer. Seen in the game: the create window's maps took no press while they had only listeners
+      of their own and the footer was drawn after them (its scroll bar, made the same way, was not
+      tried); in revision 114, drawn after the footer, the same kind of rows did. So the drawing order
+      is the LIKELY cause, not a proven one (the footer does not lie over the rows the box shows), and
+      the window relies on neither: the footer is drawn before the maps, and every control is made
+      pressable in one place, `Presses`, which hears the content. A control acts as the button goes
+      down, whoever got the press, and the click that ends the press is kept from what the press drew
+      anew under the pointer. A row scrolled out of its box takes none. Ruffle gives every press to the
+      control, so `RoomsHarness.checkPresses` sends the events itself, to the content and to the
+      control, and refuses a control with a mouse listener of its own; which of the two the game does
+      only the game shows.
     - **Server and window meet in a check:** `scripts/rooms-start/server_rows.tsv` holds the rows
       the server writes for the window (the pool, the last room, a room and why no match started,
       the list) and a create it reads. A test of `survarium` holds the file to the writers, and
