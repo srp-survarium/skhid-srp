@@ -54,10 +54,6 @@ site = "mech.shot_cost"
 handler = "on_shot_cost"
 
 [[hook]]
-site = "mech.pierce_clamp"
-handler = "on_pierce_clamp"
-
-[[hook]]
 site = "mech.can_reload"
 handler = "on_can_reload"
 

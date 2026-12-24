@@ -5372,8 +5372,8 @@ game.**
 Bullets are ticked on the 50 ms grid only (`bullet_manager::tick` 0x321D10): at a grid step a
 bullet's one ray spans its flight since the last step, and every player is tested where the step
 left him, up to 50 ms after the bullet passed (25 cm at a run). The patch (the Rust patch
-`subtick_hits`, one lohook at `bullet.ray_traced` 0x32D627, first of the chain the ragdoll and the
-lamps share) tests each player near the ray where he stood at the ms the bullet reached him: the
+`subtick_hits`, asked by the bullet's flight, `bullet_flight.rs`, before the ragdoll and the lamps)
+tests each player near the ray where he stood at the ms the bullet reached him: the
 game's own hit time of the ray's point nearest him, and back along his character controller's last
 step (`m_last_pos` to its position, world state) by the share of the step since then, at most the
 step's whole move. A ray whose closest hit the game gave is a hit model is traced again for the
@@ -7531,27 +7531,25 @@ the letter and the field) is written the first time, then not while it is among 
 A bullet's damage falls with distance by its weapon's and round's own falloff (min_damage_amount x
 k_min_damage_amount between their damage distances); its armour penetration fell with it, by the same
 fraction, in `update_bullet_position` (0x32EE90). The owner, 2026-11-21: "make it so that penetration
-doesn't fall with distance". `PIERCE_DISTANCE` (0x32F174, the store of the piercing after the falloff,
-a five-byte nop) keeps the bullet's penetration where the muzzle, walls and ricochets left it; damage
-falls as before. Penetration also decides which walls a bullet gets through, so a far bullet goes
+doesn't fall with distance". The flight (`crates/game-core/src/bullet.rs`) keeps the bullet's
+penetration where the muzzle, walls and ricochets left it; damage falls as before. Penetration also decides which walls a bullet gets through, so a far bullet goes
 through what a near one does. A simulation change. The code: `../docs/notes/client_patch.md` section
-3.94. Checked with `check_pierce_distance_026g.py` (Unicorn; `tools/check pierce-distance`). Not run in
-a game.
+3.94. Checked with `check_bullet_flight_026g.py` (`tools/check bullet-flight`). Not run in a game.
 
 ## Every wall costs a bullet something (patch 175, unreleased)
 
 A wall of armour A let a bullet of piercing P through with its damage, piercing and speed x k, k = 1 -
 (1 - clamp((P - A) / A, 0, 1))^2: 1 from P = 2A on, so with patch 173 (piercing kept at every range) a
 strong round went through brick (0.20) and concrete (0.23) for nothing at any distance. The owner,
-2026-11-21: a bit more wall cost; of the rules weighed, the softer. `PIERCE_WALLS` (try_pierce
-0x32D960, 49 bytes in place at 0x32D99E) makes it k = 1 - q^3 (2 - q), q = A / P (1 - q^2 until the owner, 2026-12-02,
+2026-11-21: a bit more wall cost; of the rules weighed, the softer. The flight
+(`crates/game-core/src/bullet.rs`) makes it k = 1 - q^3 (2 - q), q = A / P (1 - q^2 until the owner, 2026-12-02,
 found walls too punishing: brick kept 56 / 81 / 94 %, concrete 41 / 75 / 93 %; this is above the square and never above
 the original at any P / A): A = 0 still lets a bullet through
 whole, P <= A still stops it, which walls a bullet gets through is unchanged, a body hit is untouched.
 Brick at P 0.3 / 0.46 / 0.84 keeps 60 / 87 / 98 % (the original 75 / 100 / 100 %), concrete 44 / 81 / 96 %
 (the original 52 / 100 / 100 %). A simulation change. The damage calculator and the weapon card's Pierces
 percent follow it. The code: `../docs/notes/client_patch.md` section 3.96. Checked with
-`check_pierce_walls_026g.py` (Unicorn; `tools/check pierce-walls`). Not run in a game.
+`check_wall_pierce_026g.py` (Unicorn; `tools/check wall-pierce`). Not run in a game.
 
 ## A capture run (patch 176, unreleased)
 
@@ -8899,24 +8897,6 @@ once (`draw_no_tree:` in srp_patches.log); the draw goes on, the match plays on
 Checked by `check_draw_no_tree_026g.py` (needs Unicorn).
 
 
-## Projectile motion (patch 263, unreleased)
-
-The two parabolic motion helpers at 0x32CB10 and 0x32C950 compute the same operations on
-three separate components. Patch 263 runs them in SSE lanes, preserving each component's
-operand order and rounding. The fourth lane repeats Z to preserve floating-point exception
-flags. Both helpers keep their original near-vertical path. The velocity helper preserves XMM7,
-which its caller uses for the remaining time after the end of the first motion segment. The
-packed paths embed their float constants and preserve the original flags at return.
-
-`tools/check bullet-motion` compares the two helpers and their trajectory callers in the stock
-and built executables over 16,384 cases at each of two image bases, 0x10000 and 0x10010000.
-Cases include overlapping output, page-ended gravity vectors, NaN payloads and all SSE rounding,
-FTZ and DAZ modes. On a Ryzen 9 5900X, the stock step selector took 7.1% fewer TSC ticks
-with the relocation-safe kernels over 930 captured bullet records.
-In the native full-tick harness with a no-hit world and tracer rendering disabled, the same
-inputs took 9.4% fewer ticks. The entire updated 140-byte bullet record matched in every
-case. The game replay procedure and measurements are in [Bullet throughput](../docs/notes/bullet-throughput.md).
-
 ## The closest points of two shapes in Rust (patch 470, unreleased)
 
 The first native subsystem replaced whole (`docs/PLAN-RUST-ENGINE.md`, part 1a). Every sweep of a
@@ -10091,11 +10071,10 @@ Nothing a match computes. The server must ship with it (kind 6). Not played.
 The weapons' armour penetration rolls 2112-2114 become wall penetration, +8/+9/+10 % (the owner,
 2026-12-09). Each weapon config has `parameters/srp_wall_pierce` at 0, which the rolls raise
 (`wall-pierce-rolls-1.json`). The patch reads a weapon's cooked value w when the weapon is made
-(`sights.made`, after patch 206) and keeps it until the weapon is destroyed. In try_pierce
-(`bullet.wall_armour`, 0x32D989), before patch 175's k, a bullet of that weapon (its +0Ch is the
-weapon + 10h) weighs the wall's armour as A / (1 + w): it gets through when P > A / (1 + w) and keeps
+(`sights.made`, after patch 206) and keeps it until the weapon is destroyed. In the bullet's flight
+(`bullet_flight.rs`), before patch 175's k, a bullet of that weapon weighs the wall's armour as A / (1 + w): it gets through when P > A / (1 + w) and keeps
 k of that A. The bullet's own piercing, a body's hit and the world are unchanged. A simulation change
-(the `next` row). `check_wall_pierce_026g.py` (`tools/check wall-pierce`) runs both sites in the build
+(the `next` row). `check_wall_pierce_026g.py` (`tools/check wall-pierce`) runs whole ticks in the build
 and the original (client_patch.md 3.137). Not played.
 
 ## Room for a match's inputs (patch 318, unreleased)

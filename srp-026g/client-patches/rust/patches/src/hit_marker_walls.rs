@@ -99,14 +99,11 @@ fn through_wall(pierce: Pierce) -> bool {
     pierce.kind == Some(HitType::Ranged) && pierce.through == Through::Wall
 }
 
-/// check_collision once try_pierce let a bullet through (`bullet.pierced`).
-pub fn on_pierced(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(pierce) = hit_marker::pierce(ctx)
-        && through_wall(pierce)
-    {
-        WALLED.insert(ctx.thread(), pierce.bullet);
+/// A bullet went through something.
+pub fn on_pierced(thread: &Thread, pierce: Pierce) {
+    if through_wall(pierce) {
+        WALLED.insert(thread, pierce.bullet);
     }
-    Flow::Continue
 }
 
 /// A bullet's hit written into its shooter's collector (`damage_collector.hit`).

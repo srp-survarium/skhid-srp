@@ -505,7 +505,6 @@ generated entry saves the machine, calls the handler and replays the span, or sk
 | `player_draw.cull` | 0x24757C, 7 | `on_cull` | EBX the player | a corpse of ours whose bones can change (dying, moving, settled not drawn yet): ZF set, skip (the `je` draws); else replay |
 | `player_draw.bones` | 0x247716, 6 | `on_bones` | EBX the player, EBP mt_draw's frame | replay |
 | `camera.eye` | 0x1F3643, 6 | `on_eye` | EBX the player, EAX the eye given | EAX our eye for our corpse, replay |
-| `bullet.ray_traced` | 0x32D627, 10 | `on_ray` | EDI the bullet, EAX its result, ESP its frame | replay (the two moves) |
 | `player_draw.held_item` | 0x24754F, 6 | `on_held_item` | EBX the player | a corpse of ours holding nothing: its bones to update_skeleton, exit `no_bones` 0x24781E (464f, section 14); else replay |
 
 What the game is, is vostok's: `vostok::world` (the game world, the network client and its
@@ -727,8 +726,8 @@ settled body hits its head, the head swings with the shot more than the pelvis, 
 wakes and settles again within 6 s, above the ground; a shot pushes a moving ragdoll's
 forearm ahead of an unshot twin's; a miss (beside, above, short) and a push for another
 death do nothing; the same shot traced twice moves the body exactly as once.
-`check_ragdoll_026g.py` (Unicorn): the hook against the original exe's two moves (the same
-registers, frame and XMM0), the bullet and the result untouched; a ray above, short of or
+`check_ragdoll_026g.py` (Unicorn): a bullet's tick beside the original exe's, the bullet
+the same after it; a ray above, short of or
 stopped before the corpse plays nothing; one through it plays the pair's particle (on the
 body, along the ray, the body's normal, the pair's parameter) and its sound, the next steps
 wake the corpse, the same ray again plays nothing, another bullet does, and the body settles
@@ -864,8 +863,8 @@ cinematic". 464c's model stays; this is the proof of its push and small tuning.
 - **The speed it reads:** `[bullet+1Ch]` is the bullet's velocity, its segment's start. The
   bullet's ctor 0x32BA60 writes the fire velocity (EAX) to +1Ch and +34h (0x32BA8E, 0x32BAAC;
   the self-test's check 76). change_trajectory 0x32EE20 writes a pierce's or a ricochet's new
-  velocity to both and counts the segment; `check_ragdoll_026g.py` runs it from the original
-  exe and reads them back. compute_parabolic_velocity 0x32C950 reads +34h and takes the air's
+  velocity to both and counts the segment (`check_bullet_flight_026g.py` compares both with the
+  original exe's). compute_parabolic_velocity 0x32C950 reads +34h and takes the air's
   drag off it (+6Ch, the ammo's `air_resistance`): over a tick the drag is small, so the push is
   the segment's start speed (464c's "LIKELY" is settled).
 - **The mass:** `[bullet+40h]` is the ammo's data. The ctor checks it against the weapon's

@@ -546,9 +546,9 @@ field offsets. The engine functions and their ABIs remain in the engine
 library and re-kit. Native handles stay behind the registry's interface;
 workers can reach only the patch's simulation data.
 
-Bullet and frame handlers share the existing `bullet.ray_traced` (0x32D627)
-and `game_world.after_move` (0x1F7C3C) sites with ragdolls, in explicit order.
-One generated entry saves/restores the machine and replays the native span.
+The bullet's flight (`bullet_flight.rs`) calls the lamps after the ragdolls once its ray has met
+what it meets; the frame handler shares the `game_world.after_move` (0x1F7C3C) site with them, in
+explicit order. One generated entry saves/restores the machine and replays the native span.
 The ray is clipped at the nearest native hit before testing fixtures; the
 original bullet and collision result remain unchanged.
 
@@ -719,8 +719,7 @@ the glass. The collision of every stock fixture (and the ported alarm, white
 and plafon ones) is all `glass`, and the collision stays after a break, so
 later shots at a broken lamp hit the same glass.
 
-Four lohooks sit at the material pair's decal slot of each hit kind
-(`bullet.decal_front`/`back`/`reflect`/`collide`: entering, leaving,
+The bullet's flight asks the lamps before each mark it leaves (entering, leaving,
 ricocheting off and stopping in a surface). A hit of the metadata's
 `break_material` inside any fixture's bounds (1 cm margin) skips the
 `add_decal` call; its sound and particles stay. The shot that breaks a lamp
@@ -781,7 +780,7 @@ repeated hits, quiet bullets, effects, history loading, malformed suffixes,
 rollback/resimulation, ordinary removal, destructor fallback and reset.
 Additional cases verify that a wrong binding leaves the map unbound and a
 malformed one refuses, both before any vtable changes, and unconfigured scenery.
-The four decal sites run natively up to add_decal: no glass mark inside a
+A bullet's tick in each of the four ways, up to add_decal: no glass mark inside a
 fixture (or its margin) for an intact lamp, a broken one, after rollback and
 in a late joiner; marks of another material, outside the bounds and on maps
 without metadata are queued. Renderer/effect queue endpoints, add_decal, the splash trace 0x3393F0, the

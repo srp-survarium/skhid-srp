@@ -123,8 +123,17 @@ impl<'t> ConsoleArguments<'t> {
     }
 }
 
-/// The level of a line: info (as the console's own echo of a line, 0x1D67F).
-const INFO: u32 = 4;
+/// Where a line of the game's log is from: its channel, as the filters and as the line name it, and its level.
+struct Heading {
+    channel: &'static CStr,
+    said: &'static CStr,
+    level: u32,
+}
+
+/// Info, as the console's own echo of a line (0x1D67F).
+const GAME: Heading = Heading { channel: c"game", said: c"game:", level: 4 };
+/// The match's warnings (0x32E624).
+const MATCH_WARNING: Heading = Heading { channel: c"game_core", said: c"game_core:", level: 3 };
 
 /// Runs `line` as the console runs a typed line (on_text_commit 0x1D6DB:
 /// `console_commands::execute(line, 2, 2)`), on the game's thread: the
@@ -140,7 +149,16 @@ pub fn execute(_: &Thread, line: &CStr) {
 /// log_message (0x111ED0) writes its callers' with the format "%s": only when
 /// the filters pass it (has_passed_filters, asked only while the log is
 /// filtered), through the log's sink (none: nothing written).
-pub fn game_line(_: &Thread, text: &CStr) {
+pub fn game_line(thread: &Thread, text: &CStr) {
+    write(thread, &GAME, text);
+}
+
+/// Writes `text` as a warning of the match's.
+pub fn match_warning(thread: &Thread, text: &CStr) {
+    write(thread, &MATCH_WARNING, text);
+}
+
+fn write(_: &Thread, heading: &Heading, text: &CStr) {
     let state = raw::image::log_state();
     let mut function = raw::LogFunctionStorage::zeroed();
     let mut helper = raw::LogHelperStorage::zeroed();
@@ -152,7 +170,7 @@ pub fn game_line(_: &Thread, text: &CStr) {
     // callers make it; the helper is the template's copy (helper::helper
     // 0x111C90). The format "%s" takes one C string, the va_list's one word.
     unsafe {
-        if *state.filtered() != 0 && raw::engine_log_passes(c"game".as_ptr().cast(), INFO) == 0 {
+        if *state.filtered() != 0 && raw::engine_log_passes(heading.channel.as_ptr().cast(), heading.level) == 0 {
             return;
         }
         let f = function.handle();
@@ -169,8 +187,8 @@ pub fn game_line(_: &Thread, text: &CStr) {
             c"srp".as_ptr().cast(),
             0,
             c"srp".as_ptr().cast(),
-            c"game:".as_ptr().cast(),
-            INFO,
+            heading.said.as_ptr().cast(),
+            heading.level,
         );
         let arguments = [text.as_ptr() as usize as u32];
         raw::engine_log_write(line, c"%s".as_ptr().cast(), arguments.as_ptr().cast());
@@ -200,6 +218,13 @@ impl Line {
 
     pub fn push(&mut self, text: &str) {
         text.bytes().for_each(|b| self.byte(b));
+    }
+
+    /// # Safety
+    /// `text` is a C string.
+    pub(super) unsafe fn push_c(&mut self, text: *const u8) {
+        // SAFETY: the caller's: every byte up to the terminator is there.
+        (0..).map(|n| unsafe { text.add(n).read() }).take_while(|byte| *byte != 0).for_each(|byte| self.byte(byte));
     }
 
     /// ` x y z`, each to `decimals`.

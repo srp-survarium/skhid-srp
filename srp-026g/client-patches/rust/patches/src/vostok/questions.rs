@@ -135,8 +135,8 @@ pub struct RayHit {
     /// How far along the ray, of its length.
     pub fraction: f32,
     pub normal: Vec3,
-    /// The game's object.
-    object: u32,
+    /// The game's object, none when it met nothing.
+    pub(super) object: Option<raw::HitObject>,
     /// The number of its part: a triangle, or a compound's child.
     pub part: u32,
     /// Whether the part is a child.
@@ -148,13 +148,15 @@ const NO_PART: u32 = u32::MAX;
 impl RayHit {
     /// What the game reads where a ray met nothing.
     const NOTHING: RayHit =
-        RayHit { point: [0.0; 3], fraction: 0.0, normal: [0.0; 3], object: 0, part: NO_PART, is_child: false };
+        RayHit { point: [0.0; 3], fraction: 0.0, normal: [0.0; 3], object: None, part: NO_PART, is_child: false };
 
     /// A hit on an object, its point and normal in the physics world's space. Without a part it is one of an object that
     /// is a single primitive.
     pub fn on(object: &QueriedObject<'_>, part: Option<(u32, bool)>, point: Vec3, normal: Vec3, fraction: f32) -> RayHit {
         let (part, is_child) = part.unwrap_or((NO_PART, false));
-        RayHit { point: flip(point), fraction, normal: flip(normal), object: object.user(), part, is_child }
+        // SAFETY: an object in the world, alive while the call runs.
+        let object = unsafe { object.raw().user() };
+        RayHit { point: flip(point), fraction, normal: flip(normal), object, part, is_child }
     }
 
     /// # Safety
@@ -163,7 +165,7 @@ impl RayHit {
         // SAFETY: this function's contract; its own fields.
         unsafe {
             Some(RayHit {
-                object: at.object()?.address(),
+                object: Some(at.object()?),
                 point: floats(at.point()),
                 fraction: read(at.fraction()),
                 normal: floats(at.normal()),
@@ -178,6 +180,14 @@ impl RayHit {
     pub(super) unsafe fn write(at: raw::RayResult, hit: Option<RayHit>) {
         // SAFETY: this function's contract; it has `RayHit`'s layout.
         unsafe { (at.address() as usize as *mut RayHit).write(hit.unwrap_or(RayHit::NOTHING)) }
+    }
+
+    /// Room with it in it, for a call of the game's that takes one.
+    pub(super) fn stored(hit: Option<RayHit>) -> raw::RayResultStorage {
+        let mut room = raw::RayResultStorage::zeroed();
+        // SAFETY: the room is ours.
+        unsafe { RayHit::write(room.handle(), hit) };
+        room
     }
 }
 

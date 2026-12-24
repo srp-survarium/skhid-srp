@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Run patch 76's nine hooks (ragdoll and headwear; ../docs/notes/ragdoll.md)
-in the built exe, with Unicorn (2.1.4).
+"""Run patch 76's eight hooks (ragdoll and headwear; ../docs/notes/ragdoll.md)
+and what it does on a bullet's way in the built exe, with Unicorn (2.1.4).
 
     python check_ragdoll_026g.py <original survarium.exe>
 
 The exe is built as patch_026g.py builds it (with the late join and the
-arena); the build without the late join keeps the original's nine sites.
+arena); the build without the late join keeps the original's eight sites.
 The hooks are the Rust patch `ragdoll` (rust/patches/src/ragdoll.rs, its
 lohooks ragdoll.toml), each site a jmp to its generated entry
 (hook_entries_026g.asm), which saves the machine, calls the handler and
@@ -14,9 +14,9 @@ held item's read for a corpse holding nothing).
 Each hook runs from its site in the build to the game's next instruction:
 game_world::tick 0x1F7C3C (the step), mt_draw 0x24754F (the held item's
 read; 0x24781E when it is 0), 0x24757C (the cull) and 0x247716 (the
-bones), update_camera 0x1F3643 (the eye), bullet::
-check_collision 0x32D627 (a bullet's ray; the original's code at the same
-site runs too, from the original exe, for the same state). The step reaches the
+bones), update_camera 0x1F3643 (the eye). A bullet is ticked whole (0x32C180,
+laid_bullet_026g.py), in the original exe too, from the same state. The step
+reaches the
 places through the game's own virtual methods: live-client vtable 0x9FFB14
 (match_options 0x219990, get_active_player 0x27A9C0), and replay vtable
 0x9FF344 (0x2189E0, 0x26D6A0). Both use active_player_ptr 0x2D0AB0 on a
@@ -34,7 +34,7 @@ play_sound (0x3222F0), which record their arguments. The material pair
 (0x306D50) is the game's own code on a made-up material manager.
 
 Checked:
-- the nine sites: the original's bytes in the original and the build
+- the eight sites: the original's bytes in the original and the build
   without the late join, a jmp to the hook's entry in patches.code here;
 - every hook keeps the registers the game's code after it reads, and the
   flags of the two compares it stands in for (the step's `[esp+0Fh]`, the
@@ -55,10 +55,8 @@ Checked:
   bushes' slabs (their groups and masks the game's and the STALKER maps'
   bushes' 8/20h: the filter meets none); the level is read only through
   ray_test with the level's filter;
-- a bullet's ray: the build's hook does the original's two moves (the same
-  registers, frame and XMM0 as the original exe's code from the same
-  state) and changes no byte of the bullet, its result or the frame; with
-  no corpse, or a ray that misses the corpse, or one the game's own ray
+- a bullet's ray: after its tick the bullet is the original's, byte for
+  byte; with no corpse, or a ray that misses the corpse, or one the game's own ray
   stopped short of it (a wall), nothing is played; a ray through the
   settled corpse plays the pair bullet x actor's particle (at the hit on
   the body, along the ray, the body's normal, the pair's parameter) and its
@@ -68,8 +66,7 @@ Checked:
 - a body that falls onto batteries rests on them (the stub's filter is
   Bullet's: the batteries' group 0A18h, mask 418h);
 - a bullet in a living player's hit model (its body a bt_animated_rigid_body,
-  actor) is kept by the hook (registers, frame and XMM0 the original exe's)
-  once, and the death that follows falls along it; the players' inventories
+  actor) is kept once, and the death that follows falls along it; the players' inventories
   (a torso armour, a stack) are read for the kit's weight;
 - 464f: a battery carrier's ragdoll has no gun; once its held item is 0
   (the simulation dropped the battery) mt_draw's read of it gives the
@@ -83,16 +80,15 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
-                               UC_X86_REG_XMM0)
+                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
+import laid_bullet_026g as laid
 import patch_026g as base
 
 STEP_SITE, STEP_NEXT = 0x1F7C3C, 0x1F7C41
 CULL_SITE, CULL_NEXT = 0x24757C, 0x247583
 APPLY_SITE, APPLY_NEXT = 0x247716, 0x24771C
 EYE_SITE, EYE_NEXT = 0x1F3643, 0x1F3649
-BULLET_SITE, BULLET_NEXT = 0x32D627, 0x32D631
 HELD_SITE, HELD_NEXT, NO_BONES = 0x24754F, 0x24755D, 0x24781E      # mt_draw's read of the held item, its je's target
 UPDATE_SKELETON = 0x22490
 QUERY_RESOURCES = 0xE5B60
@@ -107,7 +103,6 @@ KILLED_SITE, KILLED_NEXT = 0x2DA3DF, 0x2DA3E5
 VICTORY_ITEM_VTABLE = 0xA042AC
 RAY_TEST, QPC_SLOT, QPF_SLOT, THREAD_SLOT = 0x75E20, 0x870158, 0x870150, 0x870118
 CREATE_FILE_SLOT, WRITE_FILE_SLOT, USER_DATA = 0x870048, 0x870108, 0x18BD0
-CHANGE_TRAJECTORY = 0x32EE20
 PLAY_PARTICLE, PLAY_SOUND = 0x3223E0, 0x3222F0
 CLIENT_VTABLE, REPLAY_CLIENT_VTABLE = 0x9FFB14, 0x9FF344
 HITTABLE_FLOOR = 0.04                         # the collision bullets hit, over the walker floor at 0
@@ -120,12 +115,11 @@ WORLD, GAME, OPTIONS, NC_CORE = HEAP + 0x300000, HEAP + 0x301000, HEAP + 0x31000
 PLACES_ARRAY, NAMES, SKELETON, OTHER_SKELETON = HEAP + 0x3B0000, HEAP + 0x3B1000, HEAP + 0x3B2000, HEAP + 0x3B3000
 MODEL, OTHER_MODEL, ARRAY, FRAME = HEAP + 0x3B4000, HEAP + 0x3B5000, HEAP + 0x3B6000, HEAP + 0x3B9000
 PLAYERS = HEAP + 0x400000                      # 0x10000 each
-# a bullet and what it points to; the bullet's ray's result; check_collision's frame
-BULLET, SHOOTER, DAMAGE, MANAGER, BULLET_MAT, ACTOR_MAT = (HEAP + 0x800000 + 0x400 * i for i in range(6))
-MATERIALS, PAIR, RESULT, SHOT_FRAME = HEAP + 0x810000, HEAP + 0x830000, HEAP + 0x831000, HEAP + 0x840000
+# a bullet and what its tick asks of a match, and the materials it meets
+SHOT, SHOOTER, SHOT_STACK, WALL, ACTOR = HEAP + 0x800000, 1, HEAP + 0x880000, 2, 10
 PARTICLE_SLOTS, SOUND_RESOURCE = HEAP + 0x832000, 0x50D50000
-# what the game's bullet ray hit: a wall (a static body) or a living player's hit model
-WALL_OBJECT, HIT_BODIES, HIT_MODELS, INVENTORIES = HEAP + 0x833000, HEAP + 0x834000, HEAP + 0x835000, HEAP + 0x836000
+# a living player's hit model
+HIT_BODIES, HIT_MODELS, INVENTORIES = HEAP + 0x834000, HEAP + 0x835000, HEAP + 0x836000
 ANIMATED_BODY_VTABLE = 0x9E2AF4
 # a held weapon and a held battery (a victory_item: its vtable); the renderer
 # update_skeleton is given (the game's renderer +200064h)
@@ -403,59 +397,32 @@ class Game:
 
     # -- a bullet --------------------------------------------------------------
     def make_bullet(self):
-        """A bullet (ragdoll_bullet's fields) and the game materials: bullet
-        (7) and actor (10), each its own base (+66h 0FFFFh), their pair."""
-        self.u32(BULLET + 0x4, 4242)
-        self.u32(BULLET + 0x8, SHOOTER)
-        self.u8(SHOOTER + 0x4, 1)
-        self.u32(BULLET + 0x40, DAMAGE)                  # the ammo's data: +14h mass (a 5.45 mm round's)
-        self.emu.mem_write(DAMAGE + 0x14, struct.pack("<f", 0.02))
-        self.emu.mem_write(BULLET + 0x1C, struct.pack("<3f", 800.0, 0.0, 0.0))  # its velocity
-        self.u32(BULLET + 0x44, MANAGER)
-        self.u32(BULLET + 0x48, BULLET_MAT)
-        self.u8(BULLET + 0x80, 0)
-        self.u32(BULLET + 0x84, 0)
-        self.u32(MANAGER + 0x90, 0x0E0E0000)
-        self.u32(MANAGER + 0x94, MATERIALS)
-        for material, ident in ((BULLET_MAT, 7), (ACTOR_MAT, 10)):
-            self.emu.mem_write(material + 0x64, struct.pack("<HH", ident, 0xFFFF))
-            self.u32(MATERIALS + 0x108 + 4 * ident, material)
-        self.u32(MATERIALS + 0x308 + 4 * (7 * 128 + 10), PAIR)
-        self.u32(PAIR + 0x18, SOUND_RESOURCE)
-        self.u32(PAIR + 0x24, PARTICLE_SLOTS)
-        self.u32(PAIR + 0x28, PARTICLE_SLOTS + 4)
-        self.u32(PAIR + 0x74, 1)
+        """What a bullet asks of a match: a wall and a living player stop it,
+        and its round on somebody has a particle and a sound."""
+        self.shot = there = laid.Laid(self.emu, SHOT, handles=(laid.SPARKS, laid.SOUND))
+        for material in (WALL, ACTOR):
+            there.material(material, armour=100.0)
+        self.u8(there.player + 0x114, SHOOTER)
+        self.u32(there.pair + 0x18, SOUND_RESOURCE)
+        self.u32(there.pair + 0x24, PARTICLE_SLOTS)
+        self.u32(there.pair + 0x28, PARTICLE_SLOTS + 4)
+        self.u32(there.pair + 0x74, 1)
+        self.wall = there.thing(WALL)
 
-    def shoot(self, origin, direction, length, hit=None, exe=None, body=None):
-        """check_collision at 0x32D627 with the ray (origin, unit direction,
-        length) just traced: `hit` the point the game's own ray hit, if any.
-        Returns the registers, the frame, XMM0 and the bullet's and the
-        result's bytes after."""
-        emu = self.emu if exe is None else exe
-        frame = bytearray(0xA0)
-        struct.pack_into("<f", frame, 0x14, length)
-        struct.pack_into("<3f", frame, 0x20, *direction)
-        struct.pack_into("<3f", frame, 0x90, *origin)
-        struct.pack_into("<I", frame, 0x38, 0x5EED5EED)
-        if hit is None:
-            result = struct.pack("<3ff3fIIB3x", 0, 0, 0, 0.0, 0, 0, 0, 0, 0xFFFFFFFF, 0)
-        else:
-            result = struct.pack("<3ff3fIIB3x", *hit, 0.5, -direction[0], -direction[1], -direction[2],
-                                 WALL_OBJECT if body is None else body, 3, 0)
-        emu.mem_write(RESULT, result)
-        emu.mem_write(SHOT_FRAME, bytes(frame))
-        regs = {UC_X86_REG_EAX: RESULT, UC_X86_REG_EBX: 0, UC_X86_REG_ECX: 0xC1, UC_X86_REG_EDX: 0xD1,
-                UC_X86_REG_ESI: 0x51, UC_X86_REG_EDI: BULLET, UC_X86_REG_EBP: 0x5A5A0001}
-        bullet = bytes(emu.mem_read(BULLET, 0x90))
-        emu.reg_write(UC_X86_REG_ESP, SHOT_FRAME)
-        for reg, value in regs.items():
-            emu.reg_write(reg, value)
-        emu.reg_write(UC_X86_REG_XMM0, 0)
-        emu.emu_start(BULLET_SITE, BULLET_NEXT, count=40_000_000)
-        assert emu.reg_read(UC_X86_REG_EIP) == BULLET_NEXT and emu.reg_read(UC_X86_REG_ESP) == SHOT_FRAME
-        out = {r: emu.reg_read(r) for r in regs}
-        return (out, bytes(emu.mem_read(SHOT_FRAME, 0xA0)), emu.reg_read(UC_X86_REG_XMM0) & (1 << 64) - 1,
-                bytes(emu.mem_read(BULLET, 0x90)) == bullet and bytes(emu.mem_read(RESULT, 0x28)) == result)
+    def shoot(self, origin, direction, length, hit=None, body=None, bullet=4242, segment=0, mass=0.02, speed=800.0):
+        """A tick in which a bullet looks about `length` far from `origin`;
+        `hit`: where the game's own ray meets `body` (a wall). Its bytes after
+        it but its gun's and its shooter's."""
+        there = self.shot
+        there.round(there.ammo, mass=mass)
+        self.emu.mem_write(there.ammo + 0x3C, struct.pack("<f", speed))
+        there.shot(origin, [speed * d for d in direction])
+        self.u32(there.bullet + 0x4, bullet)
+        self.u32(there.bullet + 0x84, segment)
+        there.way = [] if hit is None else [there.met(body or self.wall, hit, [-d for d in direction], part=3)]
+        flies = there.tick(round(length / speed * 1000), SHOT_STACK)
+        assert flies == (hit is None) and not there.way
+        return bytes(self.emu.mem_read(there.bullet, 0x8C))
 
     # -- the made-up match -----------------------------------------------------
     def add_player(self, place, x, z, model=MODEL):
@@ -627,9 +594,9 @@ def main():
     entries = {h["entry"] for h in base.hooks_026g.hooks(exe=base.hooks_026g.original_reader(original))
                if any(m["patch"] == "ragdoll" for m in h.get("chain", [h]))}
     hooks = [h for h in base.rust_hooks(original) if h[2] in entries]
-    check(len(hooks) == 9 and {h[0] for h in hooks} == {STEP_SITE, CULL_SITE, APPLY_SITE, EYE_SITE, BULLET_SITE, HELD_SITE,
-                                                       POST_SITE, RENDER_SITE, KILLED_SITE},
-          "the Rust patch ragdoll's nine lohooks (ragdoll.toml, sites_026g.tsv)")
+    check(len(hooks) == 8 and {h[0] for h in hooks} == {STEP_SITE, CULL_SITE, APPLY_SITE, EYE_SITE, HELD_SITE, POST_SITE,
+                                                       RENDER_SITE, KILLED_SITE},
+          "the Rust patch ragdoll's eight lohooks (ragdoll.toml, sites_026g.tsv)")
     for va, old, symbol, opcode in hooks:
         at = base.file_offset(va)
         target = linked.symbols[symbol]
@@ -641,12 +608,9 @@ def main():
     check_corpse_voices(built)
     game = Game(built)
     stock = Game(original)
-    # the bullet's site: the build's hook against the original's two moves, all alive
+    # a bullet that meets nothing, all alive
     ray = ((-3.0, 0.5, 0.0), (1.0, 0.0, 0.0), 6.0)
-    mine, theirs = game.shoot(*ray), stock.shoot(*ray, exe=stock.emu)
-    check(mine == theirs and mine[3] and struct.unpack_from("<I", mine[1], 0x38)[0] == 0 and mine[2] == 0,
-          "a bullet's ray: the hook does the original's two moves (registers, frame, XMM0 the original exe's), "
-          "the bullet and its result untouched")
+    check(game.shoot(*ray) == stock.shoot(*ray), "a bullet's tick: after it the bullet is the original's")
     a = game.add_player(0, 0.0, 0.0)
     b = game.add_player(1, 5.0, 0.0)
     other = game.add_player(2, 10.0, 0.0, OTHER_MODEL)
@@ -719,16 +683,15 @@ def main():
           "a ray above the corpse, one short of it, and one the game's ray stopped at a wall before it: "
           "nothing played, nothing pushed")
     out, theirs = game.shoot(*through), stock.shoot(*through)
-    check(out == theirs and out[3], "a ray through the corpse: the hook's registers, frame and XMM0 are the "
-          "original exe's, the bullet and its result untouched")
+    check(out == theirs, "a ray through the corpse: the bullet is the original's after it")
     check(len(game.particles) == 1 and len(game.sounds) == 1, f"a ray through the corpse: one particle, one sound "
           f"({len(game.particles)}, {len(game.sounds)})")
     point, manager, particle, direction, normal, parameter = game.particles[0]
-    check(manager == MANAGER and particle == PARTICLE_SLOTS and parameter == 1 and direction == (1.0, 0.0, 0.0)
+    check(manager == game.shot.manager and particle == PARTICLE_SLOTS and parameter == 1 and direction == (1.0, 0.0, 0.0)
           and normal[0] < -0.3 and spin[0] - 0.4 < point[0] < spin[0] and abs(point[1] - spin[1]) < 0.2,
           f"the particle: the pair bullet x actor's first, at the hit on the body ({point[0] - spin[0]:+.2f} m "
           f"before the bone), along the ray, the body's normal {normal[0]:+.2f}, the pair's parameter")
-    check(game.sounds[0][:2] == (MANAGER, PAIR + 0x18) and game.sounds[0][2] == point,
+    check(game.sounds[0][:2] == (game.shot.manager, game.shot.pair + 0x18) and game.sounds[0][2] == point,
           "the sound: the pair's, at the hit")
     game.step()
     woken = []
@@ -740,9 +703,8 @@ def main():
     # the same ray traced again (a rollback re-simulates the tick)
     game.shoot(*through)
     check(len(game.particles) == 1 and len(game.sounds) == 1, "the same shot traced again plays nothing more")
-    game.u32(BULLET + 0x4, 4243)
     shifted = game.draw(a)[0][7][12:15]
-    game.shoot((shifted[0] - 3.0, shifted[1], shifted[2]), (1.0, 0.0, 0.0), 6.0)
+    game.shoot((shifted[0] - 3.0, shifted[1], shifted[2]), (1.0, 0.0, 0.0), 6.0, bullet=4243)
     check(len(game.particles) == 2, "another bullet's shot plays again")
     for _ in range(600):
         game.step()
@@ -791,13 +753,8 @@ def main():
     pushed = game.add_player(4, 30.0, 0.0)
     calm = game.add_player(5, 40.0, 0.0)
     game.step()
-    game.u32(BULLET + 0x4, 5000)
-    out = game.shoot((27.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(29.88, 1.3, 0.0), body=game.hit_body(pushed))
-    theirs = stock.shoot((27.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(29.88, 1.3, 0.0), body=WALL_OBJECT)
-    check(out[:3] == theirs[:3] and out[3], "a bullet in a living player: the hook's registers, frame and XMM0 are "
-          "the original exe's, the bullet and the result untouched")
-    # the same ray traced again (a rollback): kept once
-    game.shoot((27.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(29.88, 1.3, 0.0), body=game.hit_body(pushed))
+    for _ in range(2):  # traced again (a rollback): kept once
+        game.shoot((27.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(29.88, 1.3, 0.0), body=game.hit_body(pushed), bullet=5000)
     for player in (pushed, calm):
         game.set_alive(player, False, 1000)
     hips = {}
@@ -812,32 +769,12 @@ def main():
           f"unshot death's {hips[calm][0]:+.2f} m")
     check(not game.files and not game.written, "the build's diagnostics are off: no file opened, nothing written")
 
-    # the bullet's +1Ch: its segment's velocity (the original exe's change_trajectory
-    # writes a pierce's new one there and to +34h, as the bullet's ctor does)
-    emu = stock.emu
-    probe = HEAP + 0x900000
-    emu.mem_write(probe, bytes(0x100))
-    emu.mem_write(probe + 0xC0, struct.pack("<3f3f", 1.0, 2.0, 3.0, 610.0, -20.0, 35.0))
-    esp = STACK - 0x2000
-    emu.mem_write(esp, struct.pack("<If", RET, 0.25))
-    emu.reg_write(UC_X86_REG_ESP, esp)
-    emu.reg_write(UC_X86_REG_ESI, probe)
-    emu.reg_write(UC_X86_REG_ECX, probe + 0xC0)
-    emu.reg_write(UC_X86_REG_EAX, probe + 0xCC)
-    emu.mem_write(RET, b"\xF4")
-    emu.emu_start(CHANGE_TRAJECTORY, RET, count=1_000_000)
-    check(stock.floats(probe + 0x1C, 3) == (610.0, -20.0, 35.0) and stock.floats(probe + 0x34, 3) == (610.0, -20.0, 35.0)
-          and stock.u32(probe + 0x84) == 1,
-          "the bullet's +1Ch is its segment's velocity: the original exe's change_trajectory (0x32EE20) writes a "
-          "pierce's new velocity to +1Ch and +34h and counts the segment (+84h)")
-
     # the diagnostics build: a living hit's line, then its death's
     traced = Game(base.with_diagnostics(built))
     runner = traced.add_player(0, 0.0, 0.0)
     traced.set_local(runner)
     traced.step()
-    traced.u32(BULLET + 0x4, 6000)
-    traced.shoot((-3.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(-0.12, 1.3, 0.0), body=traced.hit_body(runner))
+    traced.shoot((-3.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(-0.12, 1.3, 0.0), body=traced.hit_body(runner), bullet=6000)
     traced.step()
     traced.set_alive(runner, False, 1000)
     for _ in range(4):
@@ -856,15 +793,10 @@ def main():
     # at three segments through the same body (a pierce), then the death:
     # one hit a bullet, each pushing as 0.04 kg; the knock of the three a spike
     heavy = traced.add_player(1, 5.0, 0.0)
-    traced.emu.mem_write(DAMAGE + 0x14, struct.pack("<f", 0.1))
-    traced.emu.mem_write(DAMAGE + 0x3C, struct.pack("<f", 850.0))
-    traced.emu.mem_write(BULLET + 0x1C, struct.pack("<3f", 850.0, 0.0, 0.0))
     for bullet in (7001, 7002, 7003):
-        traced.u32(BULLET + 0x4, bullet)
         for segment in (0, 1, 2):
-            traced.u32(BULLET + 0x84, segment)
-            traced.shoot((2.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(4.88, 1.3, 0.0), body=traced.hit_body(heavy))
-    traced.u32(BULLET + 0x84, 0)
+            traced.shoot((2.0, 1.3, 0.0), (1.0, 0.0, 0.0), 6.0, hit=(4.88, 1.3, 0.0), body=traced.hit_body(heavy),
+                         bullet=bullet, segment=segment, mass=0.1, speed=850.0)
     traced.step()
     traced.set_alive(heavy, False, 1000)
     for _ in range(4):
@@ -886,10 +818,9 @@ def main():
     target = traced.add_player(2, 6.0, 0.0)
     traced.step()
     x, y, z = traced.draw(runner)[0][7][12:15]
-    traced.u32(BULLET + 4, 7100)
     before_effects = len(traced.particles), len(traced.sounds)
     for _ in range(2):  # the same segment replayed
-        traced.shoot((x - 3.0, y, z), (1.0, 0.0, 0.0), 10.0, hit=(5.88, y, z), body=traced.hit_body(target))
+        traced.shoot((x - 3.0, y, z), (1.0, 0.0, 0.0), 10.0, hit=(5.88, y, z), body=traced.hit_body(target), bullet=7100)
     traced.step()
     living = [line.split(",") for line in traced.written.decode().splitlines() if line.startswith("hit,")]
     check(sum(row[2] == "2" and row[8] == "7100" for row in living) == 1

@@ -6,7 +6,7 @@ python check_lamps_026g.py <original survarium.exe> --patched <local test exe>
 Renderer/effect queue endpoints, the splash trace (0x3393F0), the writer's byte sink and GetCurrentThreadId are stubbed;
 each queued shard burst is then oriented by the game's own game_world::play_particle (0x25B9B0). Config
 lookup, project iteration, vtable dispatch, visual/light methods, empty-bullet
-serialization/deserialization and all installed lamp hooks execute x86 code.
+serialization/deserialization, a bullet's ticks (laid_bullet_026g.py) and all installed lamp hooks execute x86 code.
 """
 import argparse
 import importlib.util
@@ -18,6 +18,7 @@ from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
     UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
     UC_X86_REG_EIP, UC_X86_REG_EFLAGS, UC_X86_REG_XMM0)
+import laid_bullet_026g as laid
 import patch_026g as base
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,20 +38,20 @@ PROBES, PROBE_VTABLE, PROBE = HEAP + 0x4c0000, 0xa0abec, (4., 1.5, .75)
 LIT, DARK = {('probe', 0): PROBE}, {('probe', 1): PROBE}
 # The project's lights, ambient lights, particles and probes (the room's, then its stand-in's).
 PLACED = ([(0., 0., 0.), (3., 0., 0.)], [(3., .5, 0.)], [(0., .2, 0.)], [(0., 1., 0.), (0., 1.01, 0.)])
-MANAGER, BULLET, RESULT, WRITER, READER, BUFFER = (HEAP + i * 0x10000 for i in range(5, 11))
+WRITER, READER, BUFFER = (HEAP + i * 0x10000 for i in range(8, 11))
+# a bullet and what its tick asks of a match, and the materials it meets
+SHOT, SHOT_STACK, GLASS, WALL = HEAP + 0x200000, HEAP + 0x230000, 29, 2
+MANAGER, PAIR = SHOT + 0x1000, SHOT + 0x2900
 # The project config, relocated: Vector's, with its 99 fixtures, is 72 KB.
 CFG, CFG_SIZE = HEAP + 0x600000, 0x100000
 PHYSICS = HEAP + 0xb0000
-# A hit about to queue its decal: process_front_face_piercing, back_face,
-# reflection and collision, each at its pair's decal slot (site, the label
-# past add_decal, the slot).
-DECAL_SITES = ((0x32e672, 0x32e6ba, 0x08), (0x32e8cc, 0x32e914, 0x0c),
-               (0x32eaf2, 0x32eb4e, 0x10), (0x32ed71, 0x32edb9, 0x14))
-HIT, DECAL = HEAP + 0xb8000, HEAP + 0xb9000
+# The four ways a bullet leaves a decal, and the pair's own of each: it goes in, out of its back, glances off or stops.
+MARKS = (0x08, 0x0c, 0x10, 0x14)
+DECAL = 0x5eca1000
 CAMERA, CORE = HEAP + 0xd0000, HEAP + 0xe0000
 # A blast: its splash (bullet_manager::explode's ESI) and its centre.
 SPLASH, CENTRE = HEAP + 0xba000, HEAP + 0xbb000
-MATERIALS, BULLET_MAT, GLASS_MAT, PAIR, PARTICLES = (HEAP + i for i in (0x200000, 0x211000, 0x212000, 0x213000, 0x214000))
+PARTICLES = HEAP + 0x250000
 # game_world::play_particle's receiver (game_world+0ECh: its +(-50h) is the
 # world whose renderer holds the scene) and the arguments of one call.
 ENGINE, ORIENT = HEAP + 0x800100, HEAP + 0x810000
@@ -132,14 +133,12 @@ class Game:
             self.w(VISUALS + i * 0x48 + 0x44, MODELS + i * 0x200)
         self.objects(*PLACED)
         u.mem_write(CFG, bytes(relocated_config(config_tree())))
-        self.w(MANAGER + 0x98, PHYSICS); self.w(BULLET + 0x44, MANAGER)
-        self.w(MANAGER + 0x90, RENDERER); self.w(MANAGER + 0x94, MATERIALS)
-        self.w(BULLET + 0x48, BULLET_MAT)
-        for address, ident in ((BULLET_MAT, 7), (GLASS_MAT, 29)):
-            u.mem_write(address + 0x64, struct.pack('<HH', ident, 0xffff))
-            self.w(MATERIALS + 0x108 + ident * 4, address)
-        self.w(MATERIALS + 0x308 + 4 * (7 * 128 + 29), PAIR)
-        self.w(PAIR + 0x18, HEAP + 0x215000)
+        self.shot = there = laid.Laid(u, SHOT, handles=(laid.DECAL, laid.SOUND, laid.SPARKS))
+        assert (there.manager, there.pair) == (MANAGER, PAIR)
+        u.mem_write(PHYSICS, bytes(u.mem_read(there.own_physics, 0x60)))
+        self.w(MANAGER + 0x98, PHYSICS)
+        self.shots, self.quiet = 0, 0
+        self.w(PAIR + 0x18, HEAP + 0x251000)
         self.w(PAIR + 0x24, PARTICLES); self.w(PAIR + 0x28, PARTICLES + 4)
         # particle_orientation: the bullet x glass pair's is 0 (material.pairs).
         self.w(PAIR + 0x74, 0)
@@ -161,6 +160,8 @@ class Game:
         # frame: unset, as on players' machines (GetEnvironmentVariableA).
         self.w(0x8701b4, RET + 0x1c0)
         u.mem_write(RET + 0x1c0, bytes.fromhex('31c0c20c00'))
+        # query_resources, which other patches call at their first frame.
+        u.mem_write(0xe5b60, b'\xc3')
 
     def map_metadata(self, metadata):
         assert not self.active and not self.probes
@@ -340,24 +341,33 @@ class Game:
         self.run(0x339630, 0x339636, args=(MANAGER, CENTRE, 0), regs={UC_X86_REG_ESI: SPLASH})
         assert self.u.reg_read(UC_X86_REG_ESI) == SPLASH
 
-    def mark(self, point, surface=GLASS_MAT):
-        """How many of the four hit kinds queue their decal at `point` on a
-        surface of `surface`'s material. Each runs from its site to the
-        native code after add_decal, with the function's registers intact."""
-        placed = 0
-        self.w(BULLET + 0x4c, surface)
-        for site, after, slot in DECAL_SITES:
+    def mark(self, point, direction=(1., 0., 0.), surface=GLASS):
+        """How many of the four ways a bullet meets a surface of this material at `point`, after half a metre in
+        `direction` (along an axis), leave their decal."""
+        there, placed, sparks, chance = self.shot, 0, self.u.mem_read(PAIR + 0x18, 0x14), self.r(MANAGER)
+        self.u.mem_write(PAIR + 0x18, bytes(0x14))
+        side = direction[1:] + direction[:1]
+        for slot in MARKS:
+            against, armour, turns = {0x08: (-1., 0., 1), 0x0c: (1., 0., 0), 0x10: (-.1, 100., 1), 0x14: (-1., 100., 0)}[slot]
+            at = there.material(surface, armour)
+            there.round(there.ammo)
+            if slot == 0x10:
+                self.f(at + 0x54, (1.,)); self.f(at + 0x60, (1.,))
+                self.f(there.ammo + 0x2c, (1.5,)); self.f(there.ammo + 0x38, (1.,))
             self.w(PAIR + slot, DECAL)
-            self.f(HIT, point); self.f(HIT + 0x10, (-1., 0., 0.))
+            there.shot([p - d / 2 for p, d in zip(point, direction)], [d * 10 for d in direction])
+            if slot == 0x0c:
+                self.w(there.bullet + 0x4c, at)             # what it went into
+            there.way = [there.met(there.thing(surface), point, [against * d + (1 - against ** 2) ** .5 * o for d, o in zip(direction, side)])]
             before = len(self.decals)
-            regs = {UC_X86_REG_EBP: BULLET, UC_X86_REG_EBX: HIT, UC_X86_REG_ESI: PAIR}
-            assert self.run(site, after, regs=regs) == STACK
-            assert all(self.u.reg_read(r) == v for r, v in regs.items())
+            there.tick(50, SHOT_STACK)
+            assert not there.way and there.turns() == turns, (hex(slot), there.turns())
             assert self.decals[before:] in ([], [struct.unpack('<3f', struct.pack('<3f', *point))]), self.decals[before:]
             placed += len(self.decals) - before
             self.w(PAIR + slot, 0)
-        self.w(BULLET + 0x4c, 0)
-        assert placed in (0, len(DECAL_SITES)), placed
+        self.u.mem_write(PAIR + 0x18, bytes(sparks))
+        self.w(MANAGER, chance)
+        assert placed in (0, len(MARKS)), placed
         return placed != 0
 
     def run(self, site, stop=RET, args=(), regs=None, flags=2):
@@ -387,15 +397,13 @@ class Game:
         self.u.mem_write(STACK + 0xf, bytes([0]))
         self.run(0x1f7c3c, 0x1f7c6c)
 
-    def shoot(self, start=(-1., 0., 0.), length=2., hit=None, direction=(1., 0., 0.)):
-        self.f(STACK + 0x90, start); self.f(STACK + 0x20, direction); self.f(STACK + 0x14, (length,))
-        self.w(RESULT + 0x1c, HEAP if hit is not None else 0)
-        if hit is not None:
-            self.f(RESULT, hit)
-        before = bytes(self.u.mem_read(BULLET, 0x100))
-        self.run(0x32d627, 0x32d63c, regs={UC_X86_REG_EAX: RESULT, UC_X86_REG_EDI: BULLET})
-        assert before == bytes(self.u.mem_read(BULLET, 0x100))
-        assert bytes(self.u.mem_read(STACK + 0x40, 8)) == bytes(self.u.mem_read(RESULT + 8, 8))
+    def shoot(self, start=(-1., 0., 0.), length=2., hit=None, direction=(1., 0., 0.), quiet=False):
+        there = self.shot
+        there.shot(start, [d * length / .05 for d in direction])
+        self.u.mem_write(there.bullet + 0x80, bytes([quiet]))
+        there.material(WALL, armour=100.)
+        there.way = [] if hit is None else [there.met(there.thing(WALL), hit, [-d for d in direction])]
+        assert there.tick(50, SHOT_STACK) == (hit is None)
 
     def save(self):
         self.output.clear()
@@ -465,9 +473,10 @@ def main():
     # fixture's glass would outlive the glass. No glass mark is queued inside
     # a fixture's bounds (1 cm margin), entering, leaving, ricocheting or
     # stopping, whatever the lamp's state; other materials and places are.
+    # The bullets stop short of the bounds themselves: a lamp breaks there.
     def marks(game):
-        return (not game.mark((-.1, 0., 0.)) and not game.mark((3., .1, -.05)) and not game.mark((-.105, 0., 0.))
-                and game.mark((-.12, 0., 0.)) and game.mark((1.5, 0., 0.)) and game.mark((-.1, 0., 0.), BULLET_MAT))
+        return (not game.mark((-.101, 0., 0.)) and not game.mark((3., .105, -.05), (0., -1., 0.)) and not game.mark((-.105, 0., 0.))
+                and game.mark((-.12, 0., 0.)) and game.mark((1.5, 0., 0.)) and game.mark((-.101, 0., 0.), surface=WALL))
     assert marks(g) and g.active == intact and not g.effects
     print('ok: no glass decal on an intact fixture (four hit kinds); other surfaces and materials keep theirs')
     start = len(g.events)
@@ -495,8 +504,8 @@ def main():
     assert late.active == broken and late.probes == DARK
     assert marks(late)
     assert not late.effects  # snapshot loading must not replay a historical break
-    quiet = Game(built); quiet.insert(); quiet.u.mem_write(BULLET + 0x80, b'\x01')
-    quiet.shoot(); quiet.present(); assert quiet.active == broken and not quiet.effects
+    quiet = Game(built); quiet.insert()
+    quiet.shoot(quiet=True); quiet.present(); assert quiet.active == broken and not quiet.effects
     print('ok: each new break queues glass sound and shards once; quiet bullets and snapshot loads stay silent')
     # The game builds a burst's basis from normalize(normal x direction):
     # a normal along the ray made it NaN, and the shards were drawn nowhere.
@@ -537,7 +546,7 @@ def main():
     # A map without metadata retains the original bullet wire format.
     g.u.mem_write(CFG, bytes(relocated_config({})))
     g.insert(); assert len(g.save()) == 16
-    assert g.mark((-.1, 0., 0.)) and g.mark((3., 0., 0.))
+    assert g.mark((-.101, 0., 0.)) and g.mark((2.8, 0., 0.))
     g.remove()
     print('ok: new match resets lamps; maps without lamp metadata retain native history and decals')
     # Invalid metadata must fail before any native binding changes. Objects

@@ -131,6 +131,8 @@ class Run(hide.Run):
             self.ret(0)
         elif address == QUERY:                      # EAX requests, ECX count; callback, allocator, users, parent, flag
             count, requests, users = reg(UC_X86_REG_ECX), reg(UC_X86_REG_EAX), arg(3)
+            if not users:                           # another patch's, at its first frame
+                return self.ret(0)
             batch = [(self.read(requests + 8 * n), self.read(requests + 8 * n + 4), self.read(users + 4 * n))
                      for n in range(count)]
             variant = self.read(batch[0][2], 0x30) if count == 1 and batch[0][2] else None
@@ -2536,7 +2538,7 @@ def stage2(patched, original):
 WEAPON_DRAW, WEAPON_DRAWN, WEAPON_SKIPPED = 0x2477C8, 0x2477CE, 0x2477DF
 ICONS_SITE, ICONS_AFTER = 0x23AA10, 0x23AA16
 BUILDER_END, BUILDER_AFTER = 0x2421B0, 0x2421B5
-RAY_TEST, REMOVE_MODEL, TRANSLATE = 0x75E20, 0x21F40, 0x1FF0F0
+RAY_TEST, RAY_QUERY, REMOVE_MODEL, TRANSLATE = 0x75E20, 0x77560, 0x21F40, 0x1FF0F0
 USE_GATHER, USE_FREE = 0x2DC390, 0xEB5B0     # the use scan's usable objects' query and its frees
 USE = 1 << 21
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
@@ -2555,22 +2557,21 @@ class Prompt(Pick):
         self.wall, self.removed = False, []
         for at in (RAY_TEST, REMOVE_MODEL, TRANSLATE):
             self.emu.hook_add(UC_HOOK_CODE, self.fixtures, begin=at, end=at)
-        # The physics world: ray_test by its address; the use scan's ray_query
-        # (vtable+4Ch) and what it asks of a hit by stubs. use_hit: None, no
+        # The physics world: ray_test and the use scan's ray_query by their
+        # addresses, and what it asks of a hit by stubs. use_hit: None, no
         # usable object in the use ray; "usable" or "refusing", one whose
         # can_use says yes or no.
         self.use_hit = None
         self.world, table, self.use_stubs = self.blk(0x10), self.blk(0x100), self.blk(0x40)
         self.emu.mem_write(self.use_stubs, b"\xCC" * 0x40)
         self.word(self.world, table)
-        self.word(table + 0x4C, self.use_stubs)
-        for at in (self.use_stubs, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
+        for at in (RAY_QUERY, self.use_stubs + 0x10, self.use_stubs + 0x20, self.use_stubs + 0x30,
                    USE_GATHER, USE_FREE):
             self.emu.hook_add(UC_HOOK_CODE, self.use_scan, begin=at, end=at)
 
     def use_scan(self, emu, address, *_):
         sp, s = emu.reg_read(UC_X86_REG_ESP), self.use_stubs
-        if address == s:                            # ray_query(world; origin, direction, length, hits, group, mask)
+        if address == RAY_QUERY:                    # (ECX world; origin, direction, length, hits, group, mask)
             if self.use_hit is not None:
                 hit, obj, obj_table, owner, owner_table = (self.blk(0x28), self.blk(0x10), self.blk(0x10),
                                                            self.blk(0x10), self.blk(0x10))

@@ -13,8 +13,7 @@ initialize, execute and finalize, the functors' invokers, the carry -> put
 predicate (0x301B30), the animation player's clip-end handler (0x344830),
 emit_bullet (0x322830) with the bullet's constructor (0x32BA60),
 player_stance (0x2E43A0), the melee damage functions (0x2E1CF0, 0x2E1C80),
-bullet::tick (0x32C180) with check_collision, update_bullet_position and
-try_pierce, victory_item_core::deactivate (0x300F40, to past its state's
+bullet::tick (0x32C180), victory_item_core::deactivate (0x300F40, to past its state's
 finalize) and is_ready_to_be_deactivated (0x301270), fsm::serialize and
 deserialize (0x38CC90, 0x38CCF0) with the take's own. Stubbed: the
 allocator (0xE4F90, a bump of ours), the allocation name (0x420789), a
@@ -47,12 +46,11 @@ writers (their bytes kept). Checked:
   data; damage 1.5; its stance the original's for a held gun in that
   posture), the deactivated gun's bytes never written;
 - the bullet's flight (bullet::tick, a tick meeting nothing, every step
-  reading the gun's melee damage) and a hit (a body met: try_pierce hits it
-  once, the carrier the shooter, the gun's item the source, the damage read
-  again at 0x32DA5A); the gun never written;
+  reading the gun's melee damage) and a hit (a body met is hit once, the
+  carrier the shooter, the gun's item the source); the gun never written;
 - the strikes in turn: the ram, then from its own carry the shove, then
   the ram again, each one strike at its swing's end;
-- the strike's aim: 15 ray tests from the eye as check_collision's (the
+- the strike's aim: 15 ray tests from the eye as a bullet's own (the
   melee distance, group 10h, mask 48h, the carrier's own body skipped);
   a body off the look within the battery's width, or below the look at
   its height: the bullet along the first ray to it, one hit; a body just
@@ -84,8 +82,9 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL, UcError
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI,
                                UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
-import patch_026g as base
 import check_hide_ui_026g as hide
+import laid_bullet_026g as laid
+import patch_026g as base
 
 INITIALIZE_LOGIC = 0x301920      # EAX the battery; take clips, take time, carry clips, put clips, put time; ret 14h
 SITE, SITE_AFTER = 0x2FA7E9, 0x2FA7EF   # battery.logic: mov ecx,[esp+20h] / mov eax,[ecx] replayed
@@ -116,7 +115,7 @@ OWNER_WORLD, PROFILE, BULLET = DATA + 0x60000, DATA + 0x80000, DATA + 0x90000
 GUN_ANIMS, BATTERY_ANIMS, POSTURE = DATA + 0x92000, DATA + 0x93000, DATA + 0x94000
 # the bullet manager's physics world (+98h: ray test +48h, the level's bounds +64h), a body the ray
 # meets (its collision object, game object and the hit target the object casts to)
-PHYS, RESULT, BOUNDS = DATA + 0x95000, DATA + 0x95200, DATA + 0x95300
+PHYS = DATA + 0x95000
 COLLISION, GAME_OBJECT, TARGET, MATERIAL = DATA + 0x96000, DATA + 0x96100, DATA + 0x96200, DATA + 0x97000
 WALL = DATA + 0x96400            # a level object between (not a hit model's body, no game object)
 RAY_TEST = 0x75E20               # bullet_physics_world::ray_test, called directly by the strike's aim (ret 20h)
@@ -124,8 +123,8 @@ ANIMATED_BODY_VTABLE = 0x9E2AF4  # a hit model's body (bt_animated_rigid_body; i
 ACTOR = 10                       # its material (+38h)
 STRIKE_FACE = 0.7                # battery.rs STRIKE_FACE
 RIGHT, UP, FORWARD = (1.0, 0.0, 0.0), (0.0, 0.8, -0.6), (0.0, 0.6, 0.8)   # the carrier's eye
-BULLET_TICK, AFTER_PIERCE = 0x32C180, 0x32D886   # bullet::tick (EAX now; the bullet; ret 4); check_collision after try_pierce
-PIERCE_DAMAGE, STEP_DAMAGE = 0x32DA5A, 0x32F09A     # try_pierce's and update_bullet_position's damage calls
+BULLET_TICK = laid.TICK          # bullet::tick (EAX now; the bullet; ret 4)
+DAMAGE, LEAST_DAMAGE = 0x2E1CF0, 0x2E1C80        # weapon::damage and min_damage (ECX the gun)
 MELEE_DAMAGE_READ = 0x2E1D00
 CLIP_END = 0x344830          # victory_item_core_animation_end_aware_state::on_animation_end (ECX the state; the event; ret 4)
 DEACTIVATE, DEACTIVATED = 0x300F40, 0x300FBE   # victory_item_core::deactivate (ECX, a bool; ret 4), past its state's finalize
@@ -150,8 +149,10 @@ class Run(hide.Run):
                             (SUBSCRIBE, self.subscribe), (UNSUBSCRIBE, self.unsubscribe), (EMIT, self.emit),
                             (POOL, self.pool), (LISTED, self.listed), (STUBS + 0x40, self.ray), (STUBS + 0x80, self.hit),
                             (RAY_TEST, self.ray_direct),
-                            (PIERCE_DAMAGE, self.pierce_damage), (STEP_DAMAGE, self.step_damage)):
+                            (DAMAGE, self.damage_read), (LEAST_DAMAGE, self.damage_read)):
             self.emu.hook_add(UC_HOOK_CODE, handler, begin=at, end=at)
+        self.emu.mem_write(laid.ATEXIT, b"\xC3")
+        self.emu.mem_write(laid.TRAIL, b"\xC2" + struct.pack("<H", laid.SHOWS[laid.TRAIL]))
         self.written = bytearray()
         for at in WRITERS:
             self.emu.hook_add(UC_HOOK_CODE, self.write, begin=at, end=at)
@@ -230,31 +231,34 @@ class Run(hide.Run):
         self.ret(0, BULLET)
 
     def ray(self, emu, *_):
-        """The physics world's ray test (+48h, thiscall, 8 arguments): what
-        the case says the ray meets, in the result it was given (28h bytes:
-        the point, the normal, +1Ch the collision object), EAX the result.
-        With a scene: the nearest object whose box on the battery's front
-        (right and up spans, STRIKE_FACE ahead of the eye) the ray crosses;
-        else `meets`: the body."""
+        """The physics world's ray test (+48h, thiscall, 8 arguments) for a
+        bullet: what the case says it meets, once."""
+        self.meet(None if self.struck else self.scene or [(COLLISION, None, None, 0.01)] * self.meets)
+        self.struck = self.read(self.arg(1) + 0x1C) != 0
+
+    def meet(self, scene):
+        """What a ray meets, in the result it was given (28h bytes: the
+        point, the normal, +1Ch the collision object), EAX the result: the
+        nearest object of the scene whose box on the battery's front (right
+        and up spans, STRIKE_FACE ahead of the eye; None: all of it) it
+        crosses."""
         result = self.arg(1)
         origin = struct.unpack("<3f", self.read(self.arg(2), 12))
         direction = struct.unpack("<3f", self.read(self.arg(3), 12))
         self.rays.append(origin)
         self.emu.mem_write(result, bytes(0x28))
         met = None
-        if self.scene is None:
-            met = (COLLISION, 0.01) if self.meets else None
-        else:
-            dot = lambda axis: sum(a * b for a, b in zip(axis, direction))
-            right, up = (dot(RIGHT) / dot(FORWARD) * STRIKE_FACE, dot(UP) / dot(FORWARD) * STRIKE_FACE)
-            for thing, (left, right_edge), (low, high), distance in self.scene:
-                if left <= right <= right_edge and low <= up <= high and (met is None or distance < met[1]):
-                    met = (thing, distance)
+        dot = lambda axis: sum(a * b for a, b in zip(axis, direction))
+        for thing, across, along, distance in scene or ():
+            right, up = (dot(axis) / dot(FORWARD) * STRIKE_FACE for axis in (RIGHT, UP))
+            there = across is None or across[0] <= right <= across[1] and along[0] <= up <= along[1]
+            if there and (met is None or distance < met[1]):
+                met = (thing, distance)
         if met is not None:
             self.floats(result, [origin[i] + direction[i] * met[1] for i in range(3)])
             self.floats(result + 0x10, [0.0, 0.0, -1.0])
             self.word(result + 0x1C, met[0])
-        emu.reg_write(UC_X86_REG_EAX, result)
+        self.emu.reg_write(UC_X86_REG_EAX, result)
 
     def ray_direct(self, emu, *_):
         """ray_test 0x75E20 called directly (the strike's aim): as the stub,
@@ -264,18 +268,15 @@ class Run(hide.Run):
         self.aims.append((struct.unpack("<3f", self.read(self.arg(2), 12)),
                           struct.unpack("<f", struct.pack("<I", self.arg(4)))[0], self.arg(5), self.arg(6),
                           requester and self.read(requester + 8), self.arg(8) & 0xFF))
-        self.ray(emu)
+        self.meet(self.scene)
         self.ret(0x20, self.arg(1))
 
-    def pierce_damage(self, emu, *_):
-        self.reads.append(("pierce", emu.reg_read(UC_X86_REG_ECX)))
-
-    def step_damage(self, emu, *_):
-        self.reads.append(("step", emu.reg_read(UC_X86_REG_ECX)))
+    def damage_read(self, emu, address, *_):
+        self.reads.append((address, emu.reg_read(UC_X86_REG_ECX)))
 
     def hit(self, emu, *_):
-        """The struck target's hit (+24h, thiscall, 10 arguments), as
-        try_pierce calls it: its arguments kept."""
+        """The struck target's hit (+24h, thiscall, 10 arguments): its
+        arguments kept."""
         self.hits.append(tuple(self.arg(i) for i in range(1, 11)))
 
     def listed(self, emu, *_):
@@ -292,23 +293,22 @@ class Run(hide.Run):
         self.emu.mem_write(DATA, bytes(SIZE))
         self.next, self.allocated, self.times, self.channels, self.emitted = HEAP, [], [], [], []
         self.bullets, self.rays, self.hits, self.meets, self.reads = [], [], [], False, []
-        self.scene, self.aims = None, []
+        self.scene, self.aims, self.struck = None, [], False
         # the physics world: its ray test (a hook of ours at STUBS+40h, then
-        # ret 20h), the level's bounds (a box of 10 km); a body: its
+        # ret 20h), the level's bounds (a box of 20 km); a body: its
         # collision object (a hit model's: the game's vtable, its material
         # +38h actor, which the vtable's +10h 0x70C00 reads), its game
         # object (+0Ch; its +0 casts to the target), the target (its hit
         # +24h a hook of ours at STUBS+80h, then ret 28h; +8h: pierceable)
-        stubs = {0x40: b"\xC2\x20\x00", 0x60: b"\xB8" + struct.pack("<I", BOUNDS) + b"\xC2\x04\x00",
-                 0x80: b"\xC2\x28\x00", 0xA0: b"\x66\xB8\xFF\xFF\xC2\x08\x00",
+        stubs = {0x40: b"\xC2\x20\x00", 0x60: b"\x31\xC0\xC3", 0x80: b"\xC2\x28\x00", 0xA0: b"\x66\xB8\xFF\xFF\xC2\x08\x00",
                  0xC0: b"\xB8" + struct.pack("<I", TARGET) + b"\xC3", 0xE0: b"\xB8\x01\x00\x00\x00\xC3"}
         for at, code in stubs.items():
             self.emu.mem_write(STUBS + at, code)
         self.word(MANAGER + 0x98, PHYS)
         self.word(PHYS, PHYS + 0x100)
         self.word(PHYS + 0x100 + 0x48, STUBS + 0x40)
-        self.word(PHYS + 0x100 + 0x64, STUBS + 0x60)
-        self.floats(BOUNDS, [-1e4, -1e4, -1e4, 1e4, 1e4, 1e4])
+        self.word(PHYS + 0x100 + 0x64, laid.BOUNDS)
+        self.floats(PHYS + 0x48, [-1e4, -1e4, -1e4, 1e4, 1e4, 1e4])
         self.word(COLLISION, ANIMATED_BODY_VTABLE)
         self.emu.mem_write(COLLISION + 0x38, struct.pack("<H", ACTOR))
         self.word(WALL, WALL + 0x80)
@@ -316,6 +316,7 @@ class Run(hide.Run):
         self.word(COLLISION + 0xC, GAME_OBJECT)
         self.word(GAME_OBJECT, GAME_OBJECT + 0x80)
         self.word(GAME_OBJECT + 0x80, STUBS + 0xC0)
+        self.word(GAME_OBJECT + 0x80 + 0x10, STUBS + 0x60)    # no battery that lies there
         self.word(TARGET, TARGET + 0x80)
         self.word(TARGET + 0x80 + 0x24, STUBS + 0x80)
         self.word(TARGET + 0x80 + 0x8, STUBS + 0xE0)
@@ -356,8 +357,8 @@ class Run(hide.Run):
         self.word(MANAGER + 0x80, MANAGER + 0x400)
         self.word(MANAGER + 0x400 + 0x34, 1)
         self.word(MANAGER + 0x94, OWNER_WORLD)
-        self.word(OWNER_WORLD + 0x108, MATERIAL)     # the materials: every one the same made-up one
-        self.word(OWNER_WORLD + 0x10308, MATERIAL)
+        for at in (0x108, 0x108 + 4 * ACTOR, 0x10308):
+            self.word(OWNER_WORLD + at, MATERIAL)    # the materials: every one the same made-up one
         self.word(PLAYER + 0x6B8, PROFILE)
         for gun, slot in ((GUN7, 7), (GUN10, 10)):
             self.word(gun, WEAPON_VTABLE)
@@ -634,29 +635,30 @@ def main():
     print("the bullet's flight and hit (bullet::tick 0x32C180, the game's own)")
     struck = new.read(BULLET, 0x100)
 
-    def flight(r, meets, stops=(hide.SENTINEL,)):
+    def flight(r, meets):
         r.emu.mem_write(BULLET, struck)
-        r.meets, r.rays, r.hits, r.reads = meets, [], [], []
+        r.meets, r.struck, r.rays, r.hits, r.reads = meets, False, [], [], []
         sp = hide.STACK + 0x9000
         r.word(sp, hide.SENTINEL)
         r.word(sp + 4, BULLET)
         try:
-            r.run(BULLET_TICK, stops, sp, {**hide.GAME, UC_X86_REG_EAX: 1050})
+            r.run(BULLET_TICK, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_EAX: 1050})
             return r.stopped
         except UcError:
             return ("fault", r.emu.reg_read(UC_X86_REG_EIP))
 
+    read = {(DAMAGE, GUN7), (LEAST_DAMAGE, GUN7)}
     end = flight(new, False)
-    check(end == hide.SENTINEL and new.rays and ("step", GUN7) in new.reads and new.read(GUN7, 0x600) == gun7_before,
-          "a tick in which it meets nothing: its steps (update_bullet_position 0x32EE90, its melee damage "
-          "0x2E1CF0 and 0x2E1C80 through the gun) run to the tick's end; the gun never written")
-    end = flight(new, True, (hide.SENTINEL, AFTER_PIERCE))
-    check(end == AFTER_PIERCE and len(new.hits) == 1 and new.hits[0][1] == PLAYER + 0x110
-          and new.hits[0][9] == GUN7 + 0x10 and ("pierce", GUN7) in new.reads and ("step", GUN7) in new.reads
+    check(end == hide.SENTINEL and new.rays and set(new.reads) == read and new.read(GUN7, 0x600) == gun7_before,
+          "a tick in which it meets nothing: its steps (its melee damage 0x2E1CF0 and 0x2E1C80 through the gun) run "
+          "to the tick's end; the gun never written")
+    steps = len(new.reads)
+    end = flight(new, True)
+    check(end == hide.SENTINEL and len(new.hits) == 1 and new.hits[0][1] == PLAYER + 0x110
+          and new.hits[0][9] == GUN7 + 0x10 and set(new.reads) == read and len(new.reads) > steps
           and new.read(GUN7, 0x600) == gun7_before,
-          "meeting a body: check_collision 0x32D4E0, its step to the point and try_pierce 0x32D960 hit the target "
-          "once (the carrier its shooter, the gun's item the source) and read the gun's melee damage again "
-          "(0x32DA5A); the gun never written")
+          "meeting a body: the target is hit once (the carrier its shooter, the gun's item the source) and the "
+          "gun's melee damage read again; the gun never written")
 
     print("the strike's aim over where its battery lands (battery.rs Strike::grid: the game's ray test from the eye)")
 
@@ -671,11 +673,11 @@ def main():
         made = len(new.emitted)
         velocity = struct.unpack("<3f", new.read(BULLET + 0x1C, 12))
         start = struct.unpack("<3f", new.read(BULLET + 0x34, 12))
-        new.hits = []
+        new.hits, new.struck = [], False
         sp = hide.STACK + 0x9000
         new.word(sp, hide.SENTINEL)
         new.word(sp + 4, BULLET)
-        new.run(BULLET_TICK, (hide.SENTINEL, AFTER_PIERCE), sp, {**hide.GAME, UC_X86_REG_EAX: 1050})
+        new.run(BULLET_TICK, (hide.SENTINEL,), sp, {**hide.GAME, UC_X86_REG_EAX: 1050})
         return made, velocity, start, len(new.hits)
 
     def toward(x, y):
@@ -690,7 +692,7 @@ def main():
     TALL = (-1.0, 1.0)
     made, velocity, start, hits = aimed([(COLLISION, (0.36, 0.6), TALL, 0.9)])
     check(len(new.aims) == 15 and all(aim == ((1.0, 2.0, 3.0), f32(1.7), 0x10, 0x48, PLAYER + 0x110, 1) for aim in new.aims),
-          "nothing on the battery's face: its 15 rays, each the game's ray test as check_collision's (from the eye, the "
+          "nothing on the battery's face: its 15 rays, each the game's ray test as a bullet's own (from the eye, the "
           "melee distance 1.7 m, group 10h, mask 48h, unflipped), its requester's shooter the carrier's (+110h: his "
           "own body skipped, 0x2DA5E3)")
     centre = toward(0.0, 0.0)

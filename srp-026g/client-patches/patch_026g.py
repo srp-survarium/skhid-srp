@@ -1778,48 +1778,6 @@ SPOT_HOOK = (0x2D8A0F, bytes.fromhex("8b0e8b490c"), 0, 0xE9)
 SPOT_OWNER_VTABLE = 0xA13EEC                  # victory_item_core at +58h: its rigid body's owner
 SPOT_EXITS = (0x2D888F, 0x2D8A8F, 0x2D8A14)   # spotted; not spotted, the next hit; the original
 
-# A bullet's armour penetration does not fall with distance (patch 173,
-# ../docs/notes/client_patch.md section 3.94). update_bullet_position 0x32EE90
-# ends every move with the falloff by speed: u = clamp((speed - +7Ch) /
-# (+78h - +7Ch), 0, 1), damage +70h = min(+70h, Dmin + (Dmax - Dmin) u)
-# (0x32F0E0) and piercing +74h likewise from weapon +520h x ammo +24h and
-# their minimum x weapon +534h x ammo +20h (0x32F174). The bullet's +74h is
-# written only there, by the constructor (0x32BB7B), a record's load
-# (0x32BCDE), try_pierce (0x32DAA1, a wall's or a body's k) and try_reflect
-# (0x32E3C6, a ricochet's minimum). PIERCE_DISTANCE makes the last store of
-# update_bullet_position a five-byte nop: damage falls as before, piercing
-# keeps what the muzzle, walls and ricochets left it. Nothing branches into
-# the site; no base relocation under it.
-PIERCE_DISTANCE = (0x32F174, bytes.fromhex("f30f114f74"), bytes.fromhex("0f1f440000"))
-
-# Every wall costs a bullet something (patch 175, ../docs/notes/client_patch.md
-# section 3.96). try_pierce 0x32D960 gives a wall's k = 1 - (1 - t)^2, t =
-# clamp((P - A) / A, 0, 1): 1 once P >= 2A, so with patch 173 a strong round
-# went through brick and concrete for nothing at any range. PIERCE_WALLS makes
-# it k = 1 - q^3 (2 - q), q = A / P, in place (0x32D99E..0x32D9CE; 1 - q^2 until
-# the owner, 2026-12-02, found walls too punishing: above the square, never above
-# the original): xmm0 is 1.0, xmm1 P,
-# xmm2 A, xmm3 0 and AH the flags of A against 0. A = 0 still jumps to the
-# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A (q >= 1, P = 0's
-# q infinite too) gives k = 1 - q <= 0 and the bullet stops as before: the
-# formula would let q >= 2 through. Only the site's own branches land in it; no
-# base relocation under it; xmm1 and xmm2 are dead after it.
-PIERCE_WALLS = (0x32D99E,
-                bytes.fromhex("f6c4447b17f30f5ccaf30f5eca0f2fd972050f28cbeb080f2fc173030f28c8"
-                              "0f28d0f30f5cd10f28caf30f59caf30f5cc1"),
-                bytes.fromhex(("f6c4447b2c"             # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
-                               "f30f5ed1"               # divss xmm2,xmm1: q = A / P
-                               "0f2fd0"                 # comiss xmm2,xmm0
-                               "731d"                   # jae stop (q >= 1)
-                               "0f28c8"                 # movaps xmm1,xmm0
-                               "f30f5cca"               # subss xmm1,xmm2: 1 - q
-                               "f30f58c8")              # addss xmm1,xmm0: 2 - q
-                              + "f30f59ca" * 3          # mulss xmm1,xmm2, three times: q^3 (2 - q)
-                              + ("f30f5cc1"             # subss xmm0,xmm1: k = 1 - q^3 (2 - q)
-                                 "eb06"                 # jmp 0x32D9CF
-                                 "f30f5cc2"             # stop: subss xmm0,xmm2: k = 1 - q <= 0
-                                 "6690")))              # nop; 0x32D9CF: the store
-
 # A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
 # grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
 # radius 0.05 m (0x3038DB) and continuous collision: motion threshold 0.03 m
@@ -3437,10 +3395,6 @@ INSTALLS[0x743B2] = (CALLEE, "get_axis_and_angle's atan2: animation_math (Rust `
 INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
                               "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
                               "then a grip's finger sets", None, None)
-INSTALLS[0x32CB10] = (ENTRY, "bullet::compute_parabolic_position: packed XYZ, ret 8, or its stock vertical branch",
-                      None, None)
-INSTALLS[0x32C950] = (ENTRY, "bullet::compute_parabolic_velocity: packed XYZ, ret 8, or its stock vertical branch",
-                      None, None)
 INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot channel, then its cubic at "
                             "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
@@ -4786,10 +4740,6 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sites.append((site[0], site[0] + len(site[1])))
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
-        patch(data, *PIERCE_DISTANCE)
-        sites.append((PIERCE_DISTANCE[0], PIERCE_DISTANCE[0] + len(PIERCE_DISTANCE[1])))
-        patch(data, *PIERCE_WALLS)
-        sites.append((PIERCE_WALLS[0], PIERCE_WALLS[0] + len(PIERCE_WALLS[1])))
         # An address of .rdata for another: its relocation stays.
         patch(data, *GRENADE_CCD)
         for site in MOUSE_BUTTONS:

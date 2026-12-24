@@ -1,6 +1,6 @@
 // The wiki's formulas page computes walls with engine.js (wiki/formulas.js): its wall share k
 // against the exe's, as the Unicorn check of patch 175 holds the build to it
-// (client-patches/check_pierce_walls_026g.py: k = 1 - q^3 (2 - q), q = A / P, the bullet stopped
+// (client-patches/check_wall_pierce_026g.py: k = 1 - q^3 (2 - q), q = A / P, the bullet stopped
 // when P <= A; its walls, piercings and pinned value are read from that file, not copied).
 // node srp-026g/scripts/damage-calc/test_formulas.js
 const assert = require("node:assert/strict");
@@ -8,10 +8,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { bulletAt } = require("./engine.js");
 
-const check = fs.readFileSync(path.join(__dirname, "../../client-patches/check_pierce_walls_026g.py"), "utf8");
+const check = fs.readFileSync(path.join(__dirname, "../../client-patches/check_wall_pierce_026g.py"), "utf8");
 const tuple = name => {
   const found = check.match(new RegExp(`^${name} = \\(([^)]*)\\)`, "m"));
-  assert.ok(found, `check_pierce_walls_026g.py has no ${name}`);
+  assert.ok(found, `check_wall_pierce_026g.py has no ${name}`);
   return found[1].split(",").map(Number);
 };
 const walls = tuple("WALLS"), pierces = tuple("PIERCES");
@@ -34,6 +34,6 @@ for (const a of walls) {
   }
 }
 const pinned = check.match(/abs\(k_built\(([\d.]+), ([\d.]+)\) - ([\d.]+)\)/);
-assert.ok(pinned, "check_pierce_walls_026g.py pins no k");
+assert.ok(pinned, "check_wall_pierce_026g.py pins no k");
 assert.ok(Math.abs(k(+pinned[1], +pinned[2]) - +pinned[3]) < 1e-6, `k(${pinned[1]}, ${pinned[2]}) is the check's ${pinned[3]}`);
 console.log(`ok: the page's wall share, ${walls.length} walls x ${pierces.length} piercings, is the exe's`);

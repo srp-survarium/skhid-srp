@@ -302,9 +302,9 @@ class Check:
                     out.append((start + at, was, now))
         return out
 
-    def tells(self, seed, original, some):
-        """Which of `some` turns are told."""
-        programs, job = self.make(seed, "turns")
+    def tells(self, seed, original, some, group="turns"):
+        """Which of `some` turns a group of rows tells."""
+        programs, job = self.make(seed, group)
         expected, out = native.Runner().run(original, job), []
         runner = native.Runner(TURN_SECONDS)
         for va, was, now in some:
@@ -323,6 +323,8 @@ class Check:
 
 
 GROUP, TURN_SECONDS = 500, 20
+#: the rows that tell the turns: the next ones only when too few were told
+TURN_GROUPS = ("turns", "more turns", "and more")
 #: addss and subss, mulss and minss, divss and mulss
 SSE = {0x58: 0x5C, 0x5C: 0x58, 0x59: 0x5D, 0x5E: 0x59}
 #: the same of the x87: which of add, mul, com, comp, sub, subr, div, divr instead
@@ -379,8 +381,12 @@ def main(check, doc, seed, says, cases=20_000):
     every = check.turns(original)
     with ProcessPoolExecutor(4) as pool:
         done = list(pool.map(check.group, *zip(*((args.seed, group, original, built) for group in groups))))
-        parts = [every[n::8] for n in range(8)]
-        found = {va for part in pool.map(check.tells, [args.seed] * 8, [original] * 8, parts) for va in part}
+        found = set()
+        for group in TURN_GROUPS:
+            left = [turn for turn in every if turn[0] not in found]
+            if len(found) < check.told * len(every):
+                parts = [left[n::8] for n in range(8)]
+                found.update(va for part in pool.map(check.tells, [args.seed] * 8, [original] * 8, parts, [group] * 8) for va in part)
     seen, lines = {}, []
     for counts, failed in done:
         lines += failed

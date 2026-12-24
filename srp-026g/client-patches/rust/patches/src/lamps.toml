@@ -17,10 +17,6 @@ order = 1
 site = "game_world.after_move"
 handler = "on_present"
 order = 1
-[[hook]]
-site = "bullet.ray_traced"
-handler = "on_ray"
-order = 1
 # the bells' ring's query: its sound kept
 [[hook]]
 site = "resources.query_done"
@@ -95,23 +91,6 @@ proof = "probe insert through project loop"
 site = "probe.remove"
 handler = "on_probe_remove"
 proof = "probe remove through project loop"
-
-# Bullet decals: a glass mark inside a fixture's bounds is never queued.
-[[hook]]
-site = "bullet.decal_front"
-handler = "on_decal_enter"
-order = 0
-[[hook]]
-site = "bullet.decal_back"
-handler = "on_decal_leave"
-order = 0
-[[hook]]
-site = "bullet.decal_reflect"
-handler = "on_decal_ricochet"
-[[hook]]
-site = "bullet.decal_collide"
-handler = "on_decal_stop"
-order = 0
 
 # Blasts: a grenade's or a trap's splash breaks the fixtures it reaches.
 [[hook]]

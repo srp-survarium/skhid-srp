@@ -7,11 +7,15 @@
 
 use core::ffi::CStr;
 
+use game_core::bullet::Mark;
+
+use super::bullet::BulletDecal;
 use super::carry_runtime::Scene;
 use super::clock;
 use super::context::Context;
 use super::geometry::WorldPoint;
 use super::hook::Thread;
+use super::questions::RayHit;
 use super::resources::{self, Arrived, KeptModel, QueryCallback, QueryResults, QueryTag, Serial};
 use super::sound::Emitter;
 use super::world::{GameWorld, floats, read};
@@ -522,18 +526,18 @@ pub fn on_tracer_remove(ctx: &Context<'_>) -> bool {
     }
 }
 
-unsafe fn queue_stuck_bolt(thread: &Thread, bullet: raw::Bullet, hit: raw::RayResult) -> bool {
+unsafe fn queue_stuck_bolt(thread: &Thread, bullet: raw::Bullet, hit: &RayHit) -> bool {
     unsafe {
         if bullet_kind(bullet) != Some(ProjKind::Helsing) {
             return false;
         }
         // Reject living bodies (ANIMATED_BODY_VTABLE).
-        if let Some(obj) = hit.object()
+        if let Some(obj) = hit.object
             && read(obj.vtable()) == raw::image::ANIMATED_BODY_VTABLE
         {
             return false;
         }
-        let pos: [f32; 3] = floats(hit.point());
+        let pos = hit.point;
         let vel: [f32; 3] = floats(bullet.velocity());
         if !pos.iter().all(|v| v.is_finite()) || !vel.iter().all(|v| v.is_finite()) {
             return true;
@@ -545,32 +549,16 @@ unsafe fn queue_stuck_bolt(thread: &Thread, bullet: raw::Bullet, hit: raw::RayRe
     }
 }
 
-/// Worker-thread hook (`bullet.decal_front`, `0x32E672`): embeds wall-stuck Helsing bolts on
-/// piercable surfaces (e.g. plaster/wood walls) and suppresses stock entry bullet-hole decals.
-pub fn on_decal_front(ctx: &Context<'_>) -> bool {
-    use raw::site::bullet_decal_front as site;
+/// Whether a bullet's mark is a bolt's own: one that stays in a wall, or begins to go through it, is left there in place of a
+/// hole, and none is left where it comes out.
+pub fn leaves_bolt(decal: &BulletDecal<'_>, mark: Mark) -> bool {
+    // SAFETY: a decal's bullet is alive, and what it hit.
     unsafe {
-        let (Some(bullet), Some(hit)) = (site::bullet(ctx), site::hit(ctx)) else { return false };
-        queue_stuck_bolt(ctx.thread(), bullet, hit)
-    }
-}
-
-/// Worker-thread hook (`bullet.decal_back`): suppresses exit bullet-hole decals for Helsing bolts.
-pub fn on_decal_back(ctx: &Context<'_>) -> bool {
-    use raw::site::bullet_decal_back as site;
-    unsafe {
-        let Some(bullet) = site::bullet(ctx) else { return false };
-        bullet_kind(bullet) == Some(ProjKind::Helsing)
-    }
-}
-
-/// Worker-thread hook (`bullet.decal_collide`, `0x32ED71`): queues wall-stuck Helsing bolts
-/// and suppresses bullet-hole decals under them.
-pub fn on_decal_collide(ctx: &Context<'_>) -> bool {
-    use raw::site::bullet_decal_collide as site;
-    unsafe {
-        let (Some(bullet), Some(hit)) = (site::bullet(ctx), site::hit(ctx)) else { return false };
-        queue_stuck_bolt(ctx.thread(), bullet, hit)
+        match mark {
+            Mark::Enters | Mark::Stops => queue_stuck_bolt(decal.thread, decal.bullet, &decal.hit),
+            Mark::Leaves => bullet_kind(decal.bullet) == Some(ProjKind::Helsing),
+            Mark::Glances => false,
+        }
     }
 }
 

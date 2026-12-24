@@ -55,8 +55,16 @@ survarium::ammo_data	falls_to	0x1C	f32	the distance its damage is least from (0x
 survarium::ammo_data	pierce	0x24	f32	its piercing, times its gun's (0x32BB6F)
 survarium::ammo_data	drag	0x28	f32	its air resistance (0x32BB05)
 survarium::ammo_data	material	0x46	u16	its material's id (0x32BB80)
+survarium::ammo_data	reach	0x0	f32	how far it flies at most, m (update_bullet_position 0x32EF5B)
+survarium::ammo_data	least	0x20	f32	k_min_damage_amount: its share of its gun's least damage and piercing (try_reflect 0x32E3AE)
+survarium::ammo_data	ricochet_angle	0x2C	f32	the steepest angle it glances off at, rad, times the surface's (0x32DED0)
+survarium::ammo_data	ricochet_scatter	0x30	f32	how far a ricochet turns it at most, rad, times the surface's (0x32E123)
+survarium::ammo_data	scatter	0x34	f32	how far what it goes through turns it at most, rad, times the surface's (try_pierce 0x32DBF4)
+survarium::ammo_data	ricochet_chance	0x38	f32	its chance of a ricochet, times the surface's (0x32DEFB)
 survarium::bullet_manager	engine	0x90	ptr<survarium::bullet_manager_engine>	the game world's interface (the world's +0ECh; its slot +24h get_player, bullet::bullet 0x32BD3E); 0: no effects (play_particle 0x3223EB)
 survarium::bullet_manager	materials	0x94	ptr<survarium::game_material_manager>	the game material manager (check_collision 0x32D845)
+survarium::bullet_manager	chance	0x0	u32	the state of its random numbers, which a world keeps (try_pierce 0x32DB58)
+survarium::bullet_manager	gravity	0x14	f32	what bends a bullet's way, a float3 (tick 0x32C1BA)
 survarium::game_material	id	0x64	u16	its id (the material pair's index, 0x306D50)
 survarium::game_material_manager	default_id	0x1030C	u16	the default material's id, 11 (the constructor 0x306BBF; the manager is 10310h bytes, 0x2CD1F2): material_pair's master and second for an id whose slot is empty. The manager's tables: +108h 128 material slots by id (0x200 bytes zeroed at 0x306BC6; find by name 0x306E00 walks 128), +308h 128 x 128 pair slots, [master x 128 + second] (0x10000 bytes, 0x306BD8), +10308h the default material
 survarium::game_material_manager	materials	0x108	obj<survarium::game_material_slot>	its materials by id (0x32BB97)
@@ -64,10 +72,25 @@ survarium::game_material_manager	default_material	0x10308	ptr<survarium::game_ma
 survarium::game_material_slot	material	0x0	ptr<survarium::game_material>	the material of an id, 0 for none
 survarium::game_material_slot	size	0x4	size	a pointer
 survarium::game_material	master	0x66	u16	its pair master's id, 0FFFFh itself (material_pair 0x306D5F)
+survarium::game_material	name	0x0	ptr<u8>	its name, a C string (0x32E60E)
+survarium::game_material	slows	0x50	f32	reflection_speed_down: what it takes of a ricochet's speed at the steepest angle (try_reflect 0x32E21E)
+survarium::game_material	ricochet_angle	0x54	f32	k_ricochet: its share of a round's steepest angle (0x32DED5)
+survarium::game_material	ricochet_scatter	0x58	f32	its share of a ricochet's scatter (0x32E12C)
+survarium::game_material	scatter	0x5C	f32	its share of a round's scatter when it goes through (try_pierce 0x32DC5D)
+survarium::game_material	ricochet_chance	0x60	f32	k_ricochet_chance: its share of a round's chance (0x32DF01)
 survarium::material_pair	sound	0x18	u32	its sound's resource slot (process_front_face_piercing 0x32E6BA)
 survarium::material_pair	particles	0x24	ptr<survarium::particle_slot>	its particles' slots, begin (0x32E6E9)
 survarium::material_pair	particles_end	0x28	ptr<survarium::particle_slot>	their end (0x32E6EC)
 survarium::material_pair	parameter	0x74	u32	the particles' parameter (0x32E708)
+survarium::material_pair	decals	0x8	u32	its marks' resource slots: a bullet's that goes in, out, glances off and stays (0x32E672, 0x32E8CC, 0x32EAF2, 0x32ED71)
+survarium::material_pair	glance_sound	0x1C	u32	a ricochet's sound's resource slot (process_reflection 0x32EB4E)
+survarium::material_pair	effects	0x24	obj<survarium::material_pair_particles>	its particles' slots, four lists in the decals' order (0x32E6E9, 0x32E914, 0x32EB7D, 0x32EDE8)
+survarium::material_pair	next_effects	0x64	u32	which slot of each of the four lists is next (0x32E6F9, 0x32E924, 0x32EB8D, 0x307209)
+survarium::material_pair	glance_length	0x84	f32	how much longer than wide a ricochet's mark is (0x32EB23)
+survarium::material_pair_particles	first	0x0	ptr<survarium::particle_slot>	a list of particles' slots, begin
+survarium::material_pair_particles	end	0x4	ptr<survarium::particle_slot>	its end
+survarium::material_pair_particles	size	0x10	size	a list's 16 bytes in the pair
+survarium::particle_slot	size	0x4	size	a resource pointer
 vostok::physics::ray_result	point	0x0	f32	the hit point, a float3 (ray_test 0x75E20, abi.tsv)
 vostok::physics::ray_result	normal	0x10	f32	the hit normal, a float3, toward the ray's start
 vostok::physics::ray_result	object	0x1C	ptr<vostok::physics::hit_object>	the object hit (the collision object's +0F8h; 0: none)
@@ -77,9 +100,6 @@ survarium::mt_draw_frame	bone_count	-0x1C	u32	their count (ebp-1Ch)
 survarium::mt_draw_frame	item_bones	-0xC	ptr<vostok::float4x4>	the held item's bone matrices (ebp-0Ch; its vtable+44h, compute_bones_matrices 0x2E2F50 for a weapon, fills them at 0x2476AB; weapon::draw takes them at 0x2477D5): model space, row-vector, in its render model's bind_pose order
 survarium::mt_draw_frame	item_bone_count	-0x18	u32	their count (ebp-18h, 0x24760D)
 survarium::mt_draw_frame	decal_transform	-0xE8	obj<vostok::float4x4>	the decal pose's transform, translate(0, -10, 0) (0x2477BB), which the held item is drawn with in the decal pose; patch 45's matrix entry writes the bench's transform here and draws the table's player's held item with it (weapon_table_026g.asm, its decal flag 0)
-survarium::check_collision_frame	length	0x14	f32	the ray's length (esp+14h at 0x32D627; check_collision 0x32D56C)
-survarium::check_collision_frame	direction	0x20	f32	the ray's unit direction, a float3 (esp+20h; 0x32D5A2)
-survarium::check_collision_frame	origin	0x90	f32	the ray's origin, a float3 (esp+90h: the by-value argument; 0x32D5FE)
 survarium::image	animated_body_vtable	0x9E2AF4	u32	bt_animated_rigid_body's vtable (RTTI; its ctor 0x70E70 writes it)
 survarium::inventory	slots_end	0x168	obj<survarium::inventory_slot>	the slots' end: 23 slots (inventory::update_weight's loop, 0x2FC6FF mov ebx,17h)
 survarium::inventory_slot	item	0x0	ptr<survarium::item>	the slot's item (0: empty; inventory::update_weight 0x2FC6E0)
@@ -258,6 +278,7 @@ survarium::artefact	state	0x280	u32	native artefact state; 3 passive, 4 active
 survarium::image	weapon_vtable	0xA04174	u32	client weapon active interface; constructor 0x243640
 survarium::image	weapon_core_vtable	0xA11094	u32	weapon_core active interface; constructor 0x2DF116
 survarium::image	bullet_vtable	0xA19160	u32	a bullet's (the constructors 0x32BA79, 0x32BBDF)
+survarium::image	shootmarks	0xA2AE3B8	obj<survarium::shootmarks>	where shots left marks of late, process_*'s function statics: of those that stay (0x32EC6F), glance off (0x32E9ED), go out (0x32E7CA) and in (0x32E570)
 survarium::player	world_core	0x120	ptr<survarium::core_world>	world core, generate_killed_event 0x2DA170
 survarium::player	time	0x324	u32	simulation milliseconds, tick 0x2DAA7F
 survarium::player	actions	0x330	u32	current input action mask, set_input 0x2D876C
@@ -852,9 +873,6 @@ vostok::sound::sound_propagator_emitter	options	0x8	obj<vostok::sound::sound_opt
 vostok::sound::sound_options	can_be_displaced	0x11	u8	the HDR cull may take its voice (0x5CACD); single_sound_cook's default 1 (0x6129F), raw_options can_be_displaced false makes it 0
 survarium::bullet	now	0x60	u32	the time it was last ticked to (bullet::tick 0x32C18E writes its EAX): at its check_collision, the end of the world's step
 survarium::bullet_owner	world_core	0x10	ptr<survarium::core_world>	the shooter's world core: a bullet's owner is its player's +110h (weapon_core::set_user 0x2E299D, the other emit 0x33AB8C; +4 the place is the player's +114h), so +10h is the player's +120h
-survarium::check_collision_frame	start	0x9C	ptr<f32>	the ray's start time (entry ESP+10h: s since the segment's origin; bullet::tick's +64h)
-survarium::check_collision_frame	end	0xA0	ptr<f32>	the piece's end time (entry ESP+14h): the ray ends where the bullet is then; a hit's time is start + (end - start) x distance / length (0x32D7D6)
-survarium::check_collision_frame	step_end	0xA4	ptr<f32>	the step's end time (entry ESP+18h): the world's time the bullet is ticked to, s since the segment's origin
 vostok::physics::ray_result	fraction	0xC	f32	the hit's fraction of the ray, 0..1 (its callback's m_closestHitFraction; 0 on a miss)
 vostok::physics::ray_result	part	0x20	u32	the hit's shape part (the callback's +60h: a compound child's or a triangle's index, 0 a bare primitive, -1 none)
 vostok::physics::ray_result	part_kind	0x24	u8	the callback's +68h (1 a bare primitive)
@@ -1204,6 +1222,7 @@ survarium::detect_frame	player	0x4	ptr<survarium::player>	detect_usable_object's
 survarium::detect_frame	point	0x8	ptr<f32>	its point: a float3 written with the hit point of the object found, or 0 (entry ESP+8)
 vostok::physics::hit_object	user	0xC	ptr<vostok::collision::game_object>	base_physics_object's user data, the game's object (0.10b +8; detect_usable_object reads +0Ch at 0x2D8587)
 vostok::physics::hit_object	poser	0x10	u32	a hit model's: the boost function that poses it for whoever asks (base_player's constructor binds recompute_damage_collision_bones, 0x2D6F77; needsCollision 0x75C09 calls it)
+vostok::collision::game_object	owner	0x0	obj<survarium::collision_owner>	itself as what a hit is of
 vostok::collision::game_object	vtable	0x0	u32	its vtable (0.10b: cast_to_hit_receiver +0, cast_to_collision_geometry +4, cast_to_base_player +8)
 survarium::collision_geometry	subscribers	0xC	u32	its subscribers' begin (+10h the end): collision_geometry_subscriber pointers (damage and effect zones, sensors, players_checker, usable objects), not all usable; query_objects_by_type 0x2DC39A walks them through the cast it is given
 survarium::collision_geometry	ghost	0x18	ptr<vostok::physics::bt_ghost_object>	its ghost (collision_sensor::insert 0x3080F9 adds the ghost's object to the world with the geometry's group +20h and mask +22h while a subscriber senses)
@@ -1734,6 +1753,7 @@ survarium::weapon	blow	0x53C	obj<survarium::ammo_data>	melee_data as the round o
 survarium::weapon	bullet_pierce	0x520	f32	what its rounds' piercing is multiplied by (0x32BB67)
 survarium::weapon	falls_from	0x52C	f32	max_damage_distance: what the round's is multiplied by (0x32C5F4)
 survarium::weapon	falls_to	0x530	f32	min_damage_distance (0x32C640)
+survarium::weapon	least	0x534	f32	min_damage_amount: what is left at the least of its rounds' damage and piercing (try_reflect 0x32E399)
 survarium::weapon	melee_distance	0x578	f32	melee/data/distance (1.7 m): the gun-stock bullet's speed, the eye's forward times it (0x33AB9B)
 survarium::victory_item_core	user_animations	0x1AC	ptr<survarium::user_animations>	its carrier's clip set (gameplay/victory_items/default.user_animations), ticked with it (victory_item_core::tick 0x301250); +20h its posture now (selected_animations 0x3012C1)
 survarium::weapon	user	0x8	ptr<survarium::player>	its user (weapon_core::set_user 0x2E2996); 0 once deactivated (0x2E2EE0), as a gun is while its player carries a battery; the bullet's constructor reads it through the gun's vtable +7Ch (0x2E43A0) and melee damage (0x2E1CFD)
@@ -2676,6 +2696,7 @@ survarium::ctb_battery_slot	battery	0x0	ptr<survarium::victory_item_core>	a batt
 survarium::ctb_battery_slot	size	0x4	size	an entry of the items vector
 survarium::victory_item_core	inserted	0x2C8	u8	in the world: insert sets it (0x300950), remove clears it (0x300690); deserialize inserts a lying battery that is not (0x301709)
 survarium::victory_item_core	rule	0x2AC	u32	its rule object's address (the gather cook's results set it, 0x2F2A0A..0x2F2AC3; initialize 0x300B2E and the drop 0x300FE6 read its +158h core): compared only, the owning rule told by address
+survarium::victory_item_core	body	0x2A8	ptr<vostok::physics::bt_dynamic_rigid_body>	its body while it lies in the world (apply_hit_impulse 0x32E438)
 survarium::victory_item_core	transform	0x204	f32	m_transform, a row-major 4x4, the translation its fourth row (+234h; serialize 0x301595)
 survarium::inventory	carried	0x178	ptr<survarium::victory_item_core>	m_carried_item: the battery it carries, set when the take is done (initialize 0x300B20: a lying one through its slot +BCh, 0x246AE0, to picked_up_by_player 0x300D19; one from a container at 0x300B81), cleared at the drop (0x300FE0); the minimap's is_carrying_item (0x239521)
 survarium::match_rule	team_2_points	0x190	ptr<survarium::respawn_point_core>	the respawn rule's (type 0) team-2 group, inline (player_respawn_rule_base's +190h); only of the respawn rule
@@ -3285,7 +3306,20 @@ survarium::load_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at the
 survarium::load_bullet_arguments	gravity	0x8	ptr<f32>	the manager's gravity, a float3 (0x32BE68)
 survarium::load_bullet_arguments	reader	0xC	ptr<vostok::buffer_reader>	the world's reader (0x32BBC5)
 survarium::save_bullet_arguments	writer	0x4	ptr<vostok::buffer_writer>	by ESP at bullet::serialize 0x32BEC0: the world's writer (0x32BEC1)
+survarium::tick_bullet_arguments	bullet	0x4	ptr<survarium::bullet>	by ESP at bullet::tick 0x32C180: the bullet (0x32C184)
 vostok::math::float3	numbers	0x0	f32	its x, y and z
+survarium::shootmarks	places	0x0	obj<survarium::shootmarks_of_place>	player_shootmarks_storage: a list for each of the 20 places (0x32E46B)
+survarium::shootmarks	made	0x14F0	u32	bit 0 once the lists are made (0x32E4F3)
+survarium::shootmarks	size	0x14F8	size	from one of the four to the next
+survarium::shootmarks_of_place	first	0x0	ptr<survarium::shootmark>	a buffer_vector: begin (0x32E527)
+survarium::shootmarks_of_place	end	0x4	ptr<survarium::shootmark>	its end (0x32E52A)
+survarium::shootmarks_of_place	room_end	0x8	ptr<survarium::shootmark>	the end of its room, 32 marks (0x32E52D)
+survarium::shootmarks_of_place	room	0xC	obj<survarium::shootmark>	its room
+survarium::shootmarks_of_place	size	0x10C	size	from one place's to the next's
+survarium::shootmark	bullet	0x0	u32	the bullet's id (add_shootmark 0x32E47B)
+survarium::shootmark	turns	0x4	u8	its segment (0x32E486)
+survarium::shootmark	times	0x5	u8	how often it left this mark: the world is ticked again after a rollback (0x32E4DC)
+survarium::shootmark	size	0x8	size	a mark
 survarium::bullet_manager	bullets_begin	0x8	ptr<survarium::bullet_slot>	m_bullets.begin vector pointer (serialize 0x321BF6, tick 0x3226F7)
 survarium::bullet_manager	bullets_end	0xC	ptr<survarium::bullet_slot>	m_bullets.end vector pointer
 survarium::bullet_manager	current_time	0x84	u32	m_current_time_in_ms (serialize 0x321B90, tick 0x322739)

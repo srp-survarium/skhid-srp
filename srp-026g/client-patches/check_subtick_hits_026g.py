@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Patch 103 (rust/patches/src/subtick_hits.rs, docs/notes/subtick_bullet_hits.md):
-a bullet meets a player where he stood when it crossed him. Runs
-bullet::check_collision's ray test (0x32D5E5, after the ray's end is made,
-to 0x32D631, past the site `bullet.ray_traced` 0x32D627 and its two moves)
-in the original exe and in the patched one, with Unicorn, from the same
-state.
+a bullet meets a player where he stood when it crossed him. Runs a
+bullet's tick (0x32C180, laid_bullet_026g.py) in the original exe and in
+the patched one, with Unicorn, from the same state: one straight look, 35 m
+in 50 ms, at whose end or first hit it stays.
 
     python check_subtick_hits_026g.py <original survarium.exe>
 
@@ -22,13 +21,10 @@ calls; a stub answering 2, "posed", or 0 for the shooter's own body, as
 recompute_damage_collision_bones 0x2DA5B0 does), the players (their place,
 world core, spawn time, alive, character controller's m_last_pos +50h and
 position +0B0h, hit model +498h -> +12Ch), the world core (the places,
-the active mask, its time +18FC0h), the bullet (its owner, the player's
-+110h; its manager -> the physics world; its time +60h) and
-check_collision's frame (origin, direction, length, the flight's three
-times).
+the active mask, its time +18FC0h), and the bullet (its shooter a player).
 
-Checked, each case's result (the 28h bytes check_collision then reads),
-registers and frame, and every byte of the made-up world after the run:
+Checked, each case's hit (the ray's own 28h bytes, as whom it struck is
+told them), and every byte of the made-up world after the run:
 - a still target the ray meets: both exes the same, byte for byte; with a
   moving player elsewhere in the world too; with a moving player near the
   ray (the patch then traces the level again and tests every body near it,
@@ -47,22 +43,22 @@ registers and frame, and every byte of the made-up world after the run:
   move (x and z): put back on both axes;
 - the world's bytes (bodies, transforms, proxies, shapes, players, the
   core) are the same after the run as before, in both exes: nothing is
-  moved; the result is the patch's only write.
+  moved.
 """
 import math
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_MODE_32, UC_PROT_ALL
-from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
-                               UC_X86_REG_FPCW, UC_X86_REG_MXCSR)
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL
+from unicorn.x86_const import (UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESP, UC_X86_REG_FPCW,
+                               UC_X86_REG_MXCSR)
 
+import laid_bullet_026g as laid_bullet
 import laid_world_026g as laid
 import patch_026g as base
 from native_run_026g import FPCW, MXCSR
 
-START, STOP, SITE = 0x32D5E5, 0x32D631, 0x32D627
+SITE = laid_bullet.TICK
 FROM_VOSTOK = 0x74470
 PHYSICS_VTABLE, SPHERE_VTABLE, ANIMATED_BODY_VTABLE = 0x9E2EBC, 0x9E2FCC, 0x9E2AF4
 COLLISION_WORLD_RAY_TEST = 0xA33A0
@@ -74,17 +70,17 @@ RET = STUBS + 0xF00                              # a return address: the stop of
 # made-up memory
 PW, CW, CW_VT, BP, BP_VT, LIST = (HEAP + 0x100 * i for i in range(6))
 LAID, LAID_LIST, SEATS = HEAP + 0x3000, HEAP + 0x3010, HEAP + 0x3100  # what the patched exe's own world is made of
-BULLET, MANAGER, TIMES, MATRIX = HEAP + 0x1000, HEAP + 0x1200, HEAP + 0x1400, HEAP + 0x1500
+MATRIX = HEAP + 0x1500
 CORE = HEAP + 0x10000                            # +18458h places .. +18FD8h mask: 0x19000 bytes
 PLACES = HEAP + 0x40000
 OBJECTS = HEAP + 0x50000                         # 0x1000 each: object, proxy, shape, game object, hit model
 PLAYERS = HEAP + 0x80000                         # 0x1000 each, +0x800 the controller and its holder
 WORLD_END = HEAP + 0xA0000
+SHOT = HEAP + 0x100000                           # the bullet, and what else its tick asks of a match
+ACTOR, WALL = 10, 2                              # materials that a bullet does not go through
 G = 1050                                         # the step's end (ms)
 BOOST_POSED, BOOST_SELF = STUBS + 0x100, STUBS + 0x110
 BOOST_TABLE_POSED, BOOST_TABLE_SELF = STUBS + 0x120, STUBS + 0x130
-TRAMPOLINE = STUBS + 0x200                       # fld dword [length]; jmp START
-LENGTH_AT = STUBS + 0x240
 
 # player fields (fields_026g.tsv)
 REFS, PLACE, CORE_FIELD, SPAWNED, ALIVE, CONTROLLER, HIT_MODEL = 0xD0, 0x114, 0x120, 0x328, 0x33C, 0x494, 0x498
@@ -137,12 +133,13 @@ class World:
         for slot in (QPC_SLOT, QPF_SLOT):
             emu.mem_write(slot, struct.pack("<I", STUBS + 0x90))
         emu.mem_write(STUBS + 0x90, b"\xC2\x04\x00")
-        emu.mem_write(TRAMPOLINE, b"\xD9\x05" + struct.pack("<I", LENGTH_AT) + b"\xE9"
-                      + struct.pack("<i", START - (TRAMPOLINE + 11)))
         # the core: twenty places, none active yet
         self.u32(CORE + 0x18458, PLACES)
         self.u32(CORE + 0x1845C, PLACES + 20 * 0x30)
-        self.u32(MANAGER + 0x98, PW)
+        self.shot = laid_bullet.Laid(emu, SHOT, physics=PW)
+        self.floats(PW + 0x48, [-1e4] * 3 + [1e4] * 3)
+        for material in (ACTOR, WALL):
+            self.shot.material(material, armour=100.0)
         self.objects, self.players = 0, 0
         self.laid = laid.InUnicorn(emu)
 
@@ -166,9 +163,10 @@ class World:
         self.emu.emu_start(va, RET, count=1_000_000)
 
     # -- the world --------------------------------------------------------
-    def body(self, position, radius, group, mask, boost=None, user=None):
+    def body(self, position, radius, group, mask, boost=None):
         """A collision object with a sphere at `position` (game frame); its
-        game object a hit model's (with `boost`, its delegate) or `user`."""
+        game object a hit model's (with `boost`, its delegate) or a wall's.
+        Somebody is told of the hits on either."""
         at = OBJECTS + 0x1000 * self.objects
         self.objects += 1
         obj, proxy, shape, game, model = at, at + 0x200, at + 0x300, at + 0x400, at + 0x600
@@ -191,10 +189,12 @@ class World:
             self.u32(game, ANIMATED_BODY_VTABLE)
             self.u32(game + 0x10, boost)
             self.u32(game + 0x30, obj)
-            self.emu.mem_write(game + 0x38, struct.pack("<H", 10))
+            self.emu.mem_write(game + 0x38, struct.pack("<H", ACTOR))
             self.u32(model + 0x12C, game)
         else:
-            self.u32(game, user)                         # the game object's vtable
+            self.u32(game, self.shot.thing_vtable)
+            self.emu.mem_write(game + 0x10, struct.pack("<H", WALL))
+        self.u32(game + 0xC, self.shot.owner())
         self.u32(obj + 0xF8, game)
         self.u32(LIST + 4 * (self.objects - 1), proxy)
         self.u32(LIST + 4 * self.objects, 0)
@@ -240,61 +240,25 @@ class World:
         self.u32(PW + 0x3C, CW if world == LAID else world)
 
     def wall(self, position, radius):
-        return self.body(position, radius, 0x08, 0x10, user=0x12340000)    # a vtable no hit model has
+        return self.body(position, radius, 0x08, 0x10)
 
-    def shoot(self, origin, direction, length, flight, shooter, step_from=G - 50):
-        """check_collision's ray test from 0x32D5E5 to 0x32D631: the
-        result (28h bytes), the registers, the frame, the world's bytes
-        before and after."""
-        emu = self.emu
+    def shoot(self, origin, direction, length, shooter, step_from=G - 50):
+        """The tick of a bullet that flies so far in it: the hit (28h bytes),
+        and whether the world's bytes are the same after it."""
         self.world_asked()
-        self.u32(BULLET + 8, shooter + 0x110)
-        self.u32(BULLET + 0x44, MANAGER)
-        self.u32(BULLET + 0x60, G)
         self.u32(CORE + 0x18FC0, step_from)
-        self.floats(TIMES, list(flight))
-        self.floats(LENGTH_AT, [length])
-        esp = STACK - 0x1000
-        frame = bytearray(0xC0)
-        struct.pack_into("<f", frame, 0x14, length)
-        struct.pack_into("<3f", frame, 0x20, *direction)
-        struct.pack_into("<3f", frame, 0x90, *origin)
-        struct.pack_into("<3I", frame, 0x9C, TIMES, TIMES + 4, TIMES + 8)
-        emu.mem_write(esp, bytes(frame))
-        emu.reg_write(UC_X86_REG_ESP, esp)
-        regs = {UC_X86_REG_EBP: PW, UC_X86_REG_EDI: BULLET, UC_X86_REG_EAX: 0xA1, UC_X86_REG_ECX: 0xC1,
-                UC_X86_REG_EDX: 0xD1, UC_X86_REG_EBX: 0xB1, UC_X86_REG_ESI: 0x51}
-        for reg, value in regs.items():
-            emu.reg_write(reg, value)
-        before = bytes(emu.mem_read(HEAP, WORLD_END - HEAP))
-        trail = []
-        hook = emu.hook_add(UC_HOOK_BLOCK, lambda _e, address, *_: trail.append(address))
-        try:
-            emu.emu_start(TRAMPOLINE, STOP, count=20_000_000)
-        except Exception as error:
-            sys.exit(f"FAIL: {error} at {emu.reg_read(UC_X86_REG_EIP):#x}; the last blocks "
-                     + " ".join(f"{a:#x}" for a in trail[-16:]))
-        emu.hook_del(hook)
-        assert emu.reg_read(UC_X86_REG_EIP) == STOP
-        assert emu.reg_read(UC_X86_REG_ESP) == esp, "the stack is balanced"
-        after = bytes(emu.mem_read(HEAP, WORLD_END - HEAP))
-        # the ray test is a call: ECX and EDX are whatever it left, and nothing reads them
-        out = {r: emu.reg_read(r) for r in (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
-                                             UC_X86_REG_EBP)}
-        # what follows its last byte is nobody's, here and in its copy at the frame's +60h
-        result = bytes(emu.mem_read(out[UC_X86_REG_EAX], 0x25)).ljust(0x28, b"\0")
-        frame = bytearray(emu.mem_read(esp, 0xC0))
-        frame[0x85:0x88] = bytes(3)
-        return {"result": result, "regs": out, "frame": bytes(frame), "same": before == after}
+        self.shot.shot(origin, [length / 0.05 * d for d in direction], born=G - 50, shooter=shooter)
+        before = bytes(self.emu.mem_read(HEAP, WORLD_END - HEAP))
+        flies = self.shot.tick(G, STACK - 0x1000)
+        after = bytes(self.emu.mem_read(HEAP, WORLD_END - HEAP))
+        hits = self.shot.hits
+        assert len(hits) == (not flies), "it stays where it struck"
+        return {"result": hits[0].ray if hits else (0.0,) * 7 + (0, 0, 0), "same": before == after}
 
 
 def hit(shot):
     r = shot["result"]
-    point = struct.unpack_from("<3f", r, 0)
-    fraction, = struct.unpack_from("<f", r, 0xC)
-    normal = struct.unpack_from("<3f", r, 0x10)
-    obj, part = struct.unpack_from("<II", r, 0x1C)
-    return {"point": point, "fraction": fraction, "normal": normal, "object": obj, "part": part, "kind": r[0x24]}
+    return {"point": r[:3], "fraction": r[3], "normal": r[4:7], "object": r[7], "part": r[8], "kind": r[9]}
 
 
 FAILED = []
@@ -311,19 +275,17 @@ def scene(data, build):
     return world, build(world)
 
 
-def both(original, built, build, origin, direction, length, flight, step_from=G - 50):
+def both(original, built, build, origin, direction, length, step_from=G - 50):
     """The same scene and shot in the original exe and the patched one."""
     shots = []
     for data in (original, built):
         world, parts = scene(data, build)
-        shots.append((world, parts, world.shoot(origin, direction, length, flight, parts["shooter"]["player"],
-                                                step_from)))
+        shots.append((world, parts, world.shoot(origin, direction, length, parts["shooter"]["player"], step_from)))
     return shots
 
 
 # the ray: from 10 m in front, along -z through x = -0.2, 1.2 m up; 35 m in a step (700 m/s)
 ORIGIN, DIRECTION, LENGTH = (-0.2, 1.2, 10.0), (0.0, 0.0, -1.0), 35.0
-WHOLE = (0.0, 0.05, 0.05)                        # fired at the step's start
 
 
 def check_roster(data):
@@ -338,7 +300,7 @@ def check_roster(data):
     mask = w.u32(CORE + 0x18FD8)
 
     def expect(winner, note):
-        shot = w.shoot(ORIGIN, DIRECTION, LENGTH, WHOLE, shooter["player"])
+        shot = w.shoot(ORIGIN, DIRECTION, LENGTH, shooter["player"])
         check(hit(shot)["object"] == winner and shot["same"], note)
 
     expect(lower["game"], "equal fractions: lower place wins even when allocated second")
@@ -414,7 +376,7 @@ def main():
         world = World(original)
         sh = shooter(world)
         world.player(0, position)
-        return hit(world.shoot(origin, direction, LENGTH, WHOLE, sh["player"]))
+        return hit(world.shoot(origin, direction, LENGTH, sh["player"]))
 
     def as_stood(h, ref):
         """The same hit as the original's on him standing there (Bullet's GJK
@@ -423,11 +385,10 @@ def main():
                 and all(abs(a - b) < 1e-5 for a, b in zip(h["point"] + h["normal"], ref["point"] + ref["normal"]))
                 and abs(h["fraction"] - ref["fraction"]) < 1e-6)
 
-    def compare(name, build, flight=WHOLE, step_from=G - 50):
-        (_, _, old), (_, _, new) = both(original, built, build, ORIGIN, DIRECTION, LENGTH, flight, step_from)
-        check(old["result"] == new["result"] and old["regs"] == new["regs"] and old["frame"] == new["frame"]
-              and old["same"] and new["same"], f"{name}: the original's result, registers and frame, byte for byte; "
-                                               "the world untouched")
+    def compare(name, build):
+        (_, _, old), (_, _, new) = both(original, built, build, ORIGIN, DIRECTION, LENGTH)
+        check(struct.pack("<7f3I", *old["result"]) == struct.pack("<7f3I", *new["result"]) and old["same"] and new["same"],
+              f"{name}: the original's hit, bit for bit; the world untouched")
         return old, new
 
     # -- a still target --------------------------------------------------
@@ -456,7 +417,7 @@ def main():
     # crossing 0.714 x 0.25 back, at x = 0.0714 (0.271 m: met)
     def moving(w):
         return {"shooter": shooter(w), "target": w.player(0, (0.25, 1.2, 0.0), moved=(0.25, 0.0, 0.0))}
-    (_, _, old), (wn, parts, new) = both(original, built, moving, ORIGIN, DIRECTION, LENGTH, WHOLE)
+    (_, _, old), (wn, parts, new) = both(original, built, moving, ORIGIN, DIRECTION, LENGTH)
     share = (0.05 - 0.05 * f32(10.0 / 35.0)) * 1000 / 50
     x = 0.25 - 0.25 * share
     dz = math.sqrt(0.3 ** 2 - (x - ORIGIN[0]) ** 2)
@@ -472,10 +433,6 @@ def main():
           f"{[round(v, 4) for v in normal]}), fraction {h['fraction']:.5f}")
     check(as_stood(h, stood((x, 1.2, 0.0))), "  the original's own hit of him standing still there")
     check(new["same"] and old["same"], "  the world untouched: the body is tested at a copy of its transform")
-    # the frame: ray_test's result at ESP+60h and check_collision's copy at +38h aside
-    check(new["regs"] == old["regs"] and new["frame"][:0x38] == old["frame"][:0x38]
-          and new["frame"][0x88:] == old["frame"][0x88:],
-          "  the registers and the frame the original's (the result and its copy aside)")
 
     # -- walls ----------------------------------------------------------
     def wall_in_front(w):
@@ -489,7 +446,7 @@ def main():
         parts = moving(w)
         parts["wall"] = w.wall((-0.2, 1.2, -5.0), 0.5)
         return parts
-    (_, _, old), (_, parts, new) = both(original, built, wall_behind, ORIGIN, DIRECTION, LENGTH, WHOLE)
+    (_, _, old), (_, parts, new) = both(original, built, wall_behind, ORIGIN, DIRECTION, LENGTH)
     check(hit(old)["object"] == parts["wall"]["game"] and hit(new)["object"] == parts["target"]["game"],
           "a wall behind the moving target: the original the wall, the patch him")
 
@@ -516,7 +473,7 @@ def main():
     # by the part's whole move, at x = -0.05 (on the ray), no further
     def split(w):
         return {"shooter": shooter(w), "target": w.player(0, (0.15, 1.2, 0.0), moved=(0.2, 0.0, 0.0))}
-    (_, _, old), (_, parts, new) = both(original, built, split, ORIGIN, DIRECTION, LENGTH, WHOLE, step_from=G - 20)
+    (_, _, old), (_, parts, new) = both(original, built, split, ORIGIN, DIRECTION, LENGTH, step_from=G - 20)
     dz = math.sqrt(0.3 ** 2 - (-0.05 - ORIGIN[0]) ** 2)
     check(hit(old)["object"] == 0 and hit(new)["object"] == parts["target"]["game"]
           and abs(hit(new)["point"][2] - dz) < 2e-3 and as_stood(hit(new), stood((f32(0.15) - f32(0.2), 1.2, 0.0))),
@@ -532,7 +489,7 @@ def main():
     # he is missed
     def along_z(w):
         return {"shooter": shooter(w), "target": w.player(0, (0.0, 1.2, 0.55), moved=(0.0, 0.0, 0.25))}
-    (_, _, old), (_, parts, new) = both(original, built, along_z, (-10.0, 1.2, 0.2), (1.0, 0.0, 0.0), LENGTH, WHOLE)
+    (_, _, old), (_, parts, new) = both(original, built, along_z, (-10.0, 1.2, 0.2), (1.0, 0.0, 0.0), LENGTH)
     z = 0.55 - 0.25 * share
     dx = math.sqrt(0.3 ** 2 - (z - 0.2) ** 2)
     check(hit(old)["object"] == 0 and hit(new)["object"] == parts["target"]["game"]
@@ -547,7 +504,7 @@ def main():
     # that crossing: on both axes end - share x move
     def diagonal(w):
         return {"shooter": shooter(w), "target": w.player(0, (0.25, 1.2, 0.25), moved=(0.25, 0.0, -0.25))}
-    (_, _, old), (_, parts, new) = both(original, built, diagonal, ORIGIN, DIRECTION, LENGTH, WHOLE)
+    (_, _, old), (_, parts, new) = both(original, built, diagonal, ORIGIN, DIRECTION, LENGTH)
     crossed = (0.05 - 0.05 * f32(9.75 / 35.0)) * 1000 / 50
     at = (0.25 - 0.25 * crossed, 1.2, 0.25 + 0.25 * crossed)
     check(hit(old)["object"] == 0 and hit(new)["object"] == parts["target"]["game"]

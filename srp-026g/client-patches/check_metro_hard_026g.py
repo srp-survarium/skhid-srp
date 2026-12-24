@@ -41,7 +41,6 @@ MECH_SPRINT, MECH_SPRINT_AFTER, MECH_SPRINT_DENY = 0x2E3A13, 0x2E3A1A, 0x2E3A69
 MECH_FIRE, MECH_FIRE_AFTER, MECH_FIRE_REJECT = 0x2E3D1C, 0x2E3D21, 0x2E3D23
 MECH_SPEED, MECH_SPEED_AFTER = 0x2E248E, 0x2E2493
 MECH_COST, MECH_COST_AFTER = 0x2E2533, 0x2E253A
-MECH_CLAMP, MECH_CLAMP_AFTER = 0x32DA68, 0x32DA6E
 
 # Patch 421 sites
 FLAME_FIRE, FLAME_FIRE_AFTER, FLAME_FIRE_SKIP = 0x2E2480, 0x2E2486, 0x2E2533
@@ -180,15 +179,12 @@ def run_checks(original):
     assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 115.0) < 0.05
     r.site(MECH_COST, (MECH_COST_AFTER,), {UC_X86_REG_EBX: W_TIKHAR})
     assert r.serialize_mech(W_TIKHAR)[0] == 241
-    r.emu.reg_write(UC_X86_REG_XMM0, f32_bits(1.45))
-    r.site(MECH_CLAMP, (MECH_CLAMP_AFTER,), {UC_X86_REG_EBX: BULLET})
-    assert abs(bits_f32(r.emu.reg_read(UC_X86_REG_XMM0)) - 1.0) < 1e-5
     r.deserialize_mech(W_GATLING, bytes([180, 140, 245]))
     stopped, _, _, _ = r.site(MECH_SPRINT, (MECH_SPRINT_AFTER, MECH_SPRINT_DENY), {UC_X86_REG_ESI: W_GATLING})
     assert stopped == MECH_SPRINT_DENY
     stopped, _, _, _ = r.site(MECH_FIRE, (MECH_FIRE_AFTER, MECH_FIRE_REJECT), {UC_X86_REG_ESI: W_GATLING})
     assert stopped == MECH_FIRE_REJECT
-    out.append((True, "patch 420: muzzle scaling, shot cost, pierce clamp <= 1.0, Gatling gates"))
+    out.append((True, "patch 420: muzzle scaling, shot cost, Gatling gates"))
 
     # 6. Patch 421: Flamethrower instant_fire bypasses emit_bullet (exits to 0x2E2533)
     r.word(W_FLAME + 8, 0)  # no user -> returns SkipEmit safely without touching physics world

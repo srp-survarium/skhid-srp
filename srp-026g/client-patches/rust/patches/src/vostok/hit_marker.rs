@@ -1,8 +1,7 @@
 //! The crosshair's white hit marker and the bullets that make it
 //! (docs/notes/hit-marker-walls.md):
 //!
-//! - `bullet.pierced`: check_collision once try_pierce let a bullet through
-//!   what its ray met;
+//! - a bullet's flight (patch 495) once it went through what it met;
 //! - `damage_collector.hit`: player::generate_hit_event writing a bullet's
 //!   hit into its shooter's inflicted_damage_collector, world state every
 //!   game computes;
@@ -64,7 +63,7 @@ impl Through {
     }
 }
 
-/// A bullet that just went through something (`bullet.pierced`).
+/// A bullet that just went through something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pierce {
     pub bullet: BulletKey,
@@ -73,20 +72,17 @@ pub struct Pierce {
     pub through: Through,
 }
 
-/// The pierce at `bullet.pierced`.
-pub fn pierce(ctx: &Context<'_>) -> Option<Pierce> {
-    use raw::site::bullet_pierced as site;
-    // SAFETY: the context is this site's: check_collision's bullet, its ammo
-    // and its struck material (check_collision set it before try_pierce),
-    // alive while it runs, on its thread.
-    unsafe {
-        let bullet = site::bullet(ctx)?;
-        let through = match site::receiver(ctx) {
-            0 => Through::surface(read(bullet.surface()?.armor())),
-            _ => Through::Receiver,
-        };
-        let kind = bullet.ammo().and_then(|ammo| HitType::parse(read(ammo.damage_type())));
-        Some(Pierce { bullet: BulletKey::of(bullet), kind, through })
+impl Pierce {
+    /// # Safety
+    /// `bullet` is alive, and with it what it struck last, which is what it went through; `receiver` whether hits on that
+    /// are told to somebody.
+    pub(super) unsafe fn of(bullet: raw::Bullet, receiver: bool) -> Option<Pierce> {
+        // SAFETY: the caller's.
+        unsafe {
+            let through = if receiver { Through::Receiver } else { Through::surface(read(bullet.surface()?.armor())) };
+            let kind = bullet.ammo().and_then(|ammo| HitType::parse(read(ammo.damage_type())));
+            Some(Pierce { bullet: BulletKey::of(bullet), kind, through })
+        }
     }
 }
 

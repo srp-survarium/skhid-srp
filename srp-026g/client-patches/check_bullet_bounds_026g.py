@@ -4,7 +4,7 @@
 python check_bullet_bounds_026g.py ORIGINAL [PATCHED]
 
 Runs native world construction, add/remove, the body's shape and its box, AABB
-union/getter and the real bullet trajectory and cutoff. The Bullet body
+union/getter and a bullet's tick (laid_bullet_026g.py) with its cutoff. The Bullet body
 insertion/removal, body queries and broadphase update endpoints are fixtures;
 no bounds or bullet lifetime decision is stubbed. No private match data is
 required.
@@ -16,11 +16,13 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EIP)
 import check_closest_points_026g as shapes
+import laid_bullet_026g as laid
 import patch_026g as base
+from calls_026g import THREAD_ID
 
 HEAP, STACK, STOP = 0x30000000, 0x30100000, 0x30200000
-WORLD, BTWORLD, BODY, PHYSBODY, SHAPE, VT1, VT2, VT3, BULLET, MANAGER, AMMO, ACCEL = (
-    HEAP + i * 0x1000 for i in range(12))
+WORLD, BTWORLD, BODY, PHYSBODY, SHAPE, VT1, VT2, VT3 = (HEAP + i * 0x1000 for i in range(8))
+SHOT = HEAP + 0x40000
 GETBODY, INSERT, REMOVE, UPDATE = (STOP + 0x100 + i * 0x100 for i in range(4))
 LEVEL = ((-100., -10., -100.), (100., 20., 100.))
 OUTSIDE = ((-1., -100., -1.), (1., -90., 1.))
@@ -39,18 +41,17 @@ class Game:
             u.mem_write(addr, b'\xc2' + struct.pack('<H', cleanup))
             u.hook_add(UC_HOOK_CODE, self.endpoint, begin=addr, end=addr)
         self.word(VT1 + 0x20, UPDATE)
-        self.word(VT1 + 0x64, 0x728f0)
+        self.word(THREAD_ID, GETBODY)                       # any number is a thread's
+        self.shot = laid.Laid(u, SHOT, physics=WORLD)
+        self.word(VT1 + 0x48, SHOT)                         # its ray test: nothing is met
+        self.word(VT1 + 0x64, laid.BOUNDS)
         self.word(VT2 + 0x4c, INSERT)
         self.word(VT2 + 0x54, REMOVE)
         self.word(VT3 + 4, GETBODY)
         self.word(VT3 + 0xc, GETBODY)
-        for at, val in ((BTWORLD, VT2), (BODY, VT3), (PHYSBODY + 0xcc, SHAPE),
-                        (MANAGER + 0x98, WORLD), (BULLET + 0x44, MANAGER), (BULLET + 0x40, AMMO)):
+        for at, val in ((BTWORLD, VT2), (BODY, VT3), (PHYSBODY + 0xcc, SHAPE)):
             self.word(at, val)
-        u.mem_write(AMMO, struct.pack('<f', 1000.))
-        u.mem_write(BULLET + 0x34, struct.pack('<3f', 1., 0., 0.))
-        u.mem_write(BULLET + 0x6c, struct.pack('<f', .001))
-        assert self.read(0x9e2ebc + 0x64) == 0x728f0
+        assert self.read(0x9e2ebc + 0x64) == laid.BOUNDS
         self.fresh()
 
     def word(self, at, value): self.u.mem_write(at, struct.pack('<I', value))
@@ -97,22 +98,9 @@ class Game:
     def bounds(self): return struct.unpack('<6f', self.u.mem_read(WORLD + 0x48, 24))
 
     def survives(self, position):
-        self.u.mem_write(BULLET + 0x28, struct.pack('<3f', *position))
-        self.u.mem_write(BULLET + 0x10, struct.pack('<3f', *position))
-        self.word(BULLET + 0x68, 0)
-        reached = []
-        def stop(u, address, size, data):
-            reached.append(address)
-            u.emu_stop()
-        hooks = [self.u.hook_add(UC_HOOK_CODE, stop, begin=a, end=a) for a in (0x32ef6a, 0x32ef76)]
-        sp = STACK + 0x8000
-        self.u.mem_write(sp, struct.pack('<III', STOP, 0, ACCEL))
-        self.u.reg_write(UC_X86_REG_ESP, sp)
-        self.u.reg_write(UC_X86_REG_EAX, BULLET)
-        self.u.emu_start(0x32ee90, STOP, count=20000)
-        for hook in hooks: self.u.hook_del(hook)
-        assert len(reached) == 1
-        return reached[0] == 0x32ef76
+        """Whether a bullet there flies on."""
+        self.shot.shot(position, (1.5, 0., 0.))
+        return self.shot.tick(10, STACK + 0x8000)
 
 
 def checks(original, built):

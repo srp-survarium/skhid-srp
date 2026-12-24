@@ -9,7 +9,7 @@ use crate::vostok::clock::FrameClock;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::Emitter;
 use crate::vostok::world::GameWorld;
-use crate::vostok::bullet::{BulletDecal, BulletRay, DecalSite, MaterialId, SurfaceBreakEffects};
+use crate::vostok::bullet::{BulletDecal, BulletRay, MaterialId, SurfaceBreakEffects};
 use crate::vostok::explosion::Explosion;
 use crate::vostok::collection::BoundedVec;
 use crate::vostok::config::{ConfigError, ConfigTable};
@@ -549,25 +549,24 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     PROJECT.present(ctx);
     Flow::Continue
 }
-pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(ray) = BulletRay::at(ctx) && let Some(physics) = ray.physics() {
-        let seed = shot_seed(ray.origin());
-        let segment = (|| {
-            let hit = match ray.struck() { Some(p) => Some(WorldPoint::parse(p)?), None => None };
-            BulletSegment::clipped(WorldPoint::parse(ray.origin())?, RayDirection::parse(ray.direction())?,
-                                   Distance::parse(ray.length())?, hit)
-        })();
-        if let Some(segment) = segment {
-            PROJECT.with_physics(ctx.thread(), physics, |lamps| {
-                lamps.shoot(segment, seed, |glass, direction, look| {
-                    shatter(ray.surface_break_effects(look.effect, look.material), glass, direction);
-                }, |point, direction, look| {
-                    knock(ray.surface_break_effects(look.effect, look.material), point, direction);
-                });
+/// A bullet's ray through them.
+pub fn shoot(ray: &BulletRay<'_>) {
+    let Some(physics) = ray.physics() else { return };
+    let seed = shot_seed(ray.origin());
+    let segment = (|| {
+        let hit = match ray.struck() { Some(p) => Some(WorldPoint::parse(p)?), None => None };
+        BulletSegment::clipped(WorldPoint::parse(ray.origin())?, RayDirection::parse(ray.direction())?,
+                               Distance::parse(ray.length())?, hit)
+    })();
+    if let Some(segment) = segment {
+        PROJECT.with_physics(ray.thread(), physics, |lamps| {
+            lamps.shoot(segment, seed, |glass, direction, look| {
+                shatter(ray.surface_break_effects(look.effect, look.material), glass, direction);
+            }, |point, direction, look| {
+                knock(ray.surface_break_effects(look.effect, look.material), point, direction);
             });
-        }
+        });
     }
-    Flow::Continue
 }
 
 /// Patch 421: forwards a Flamethrower thermal cone ray to breakable map lamps/bottles/bells.
@@ -607,24 +606,13 @@ pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     Flow::Continue
 }
-fn glass_mark(ctx: &Context<'_>, site: DecalSite) -> bool {
-    let Some(decal) = BulletDecal::at(ctx, site) else { return false };
+/// Whether a bullet's mark would be on a lamp's glass: none is left there.
+pub fn on_glass(decal: &BulletDecal<'_>) -> bool {
     let (Some(physics), Some(surface), Some(point)) = (decal.physics(), decal.surface(), decal.point()) else {
         return false;
     };
-    PROJECT.with_physics(ctx.thread(), physics, |lamps| lamps.marks_glass(surface, point)).unwrap_or(false)
+    PROJECT.with_physics(decal.thread(), physics, |lamps| lamps.marks_glass(surface, point)).unwrap_or(false)
 }
-macro_rules! decal_hook {
-    ($fn:ident, $site:ident, $exit:ident) => {
-        pub fn $fn(ctx: &mut Context<'_>) -> Flow<vostok::$exit> {
-            if glass_mark(ctx, DecalSite::$site) { Flow::Exit(vostok::$exit::Skip) } else { Flow::Continue }
-        }
-    };
-}
-decal_hook!(on_decal_enter, Enter, LampsOnDecalEnterExit);
-decal_hook!(on_decal_leave, Leave, LampsOnDecalLeaveExit);
-decal_hook!(on_decal_ricochet, Ricochet, LampsOnDecalRicochetExit);
-decal_hook!(on_decal_stop, Stop, LampsOnDecalStopExit);
 pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(mut writer) = HistoryWriter::at_saved(ctx) {
         PROJECT.with_physics(ctx.thread(), writer.physics(), |lamps| writer.append(lamps.state.words()));

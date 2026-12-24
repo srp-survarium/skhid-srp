@@ -6,13 +6,12 @@ default build beside the original.
 
     python check_hit_marker_walls_026g.py <original survarium.exe>
 
-Requires Python `unicorn`. The game's own code is run at the three sites, on
+Requires Python `unicorn`. The game's own code is run in the three places, on
 made-up bullets, players and a hud, the state of the build's patch kept from
 run to run as a game keeps it:
 
-- a pierce: check_collision from its test of try_pierce's answer (0x32D886,
-  AL the answer) to its next step (0x32D8C4, or 0x32D891 when the bullet
-  stopped), the bullet in EDI, the hit receiver in ESI;
+- a pierce: a bullet's tick (0x32C180, laid_bullet_026g.py) that meets a
+  surface of some armour, of the level or of somebody hits are told to;
 - a hit: player::generate_hit_event's store of the shooter's collector from
   the fraction's sum (0x1F3D50) to its `ret 1Ch`, with the shooter's place
   and the time in its arguments;
@@ -39,7 +38,7 @@ What a game shows, for a shooter at place 2 on the victim at place 7:
   hit made again with other damage, the copy changed: none; both made again,
   then a round through a wall: none;
 - another shooter's (place 5) collector: its own hits only;
-- a bullet try_pierce stopped is not noted;
+- a bullet that the wall stopped is not noted;
 - a lethal round through a wall: no white marker, then its kill event, run
   through the game world's walk of its events (0x1FB6C0, 0x233770 with
   patch 191's hook, 0x23CF20 to the invoke): the kill marker (1.0, killed)
@@ -65,25 +64,27 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
+import laid_bullet_026g as laid
 import patch_026g as base
 
-PIERCE_FROM, PIERCE_ON, PIERCE_STOPPED = 0x32D886, 0x32D8C4, 0x32D891
+BULLET_TICK = laid.TICK
 HIT_FROM = 0x1F3D50
 DRAW_FROM, DRAW_DONE = 0x24745B, 0x24746C
 INVOKE = 0x511600
 KILL_MARKER, DRAW_SITE = (0x23CF20, 0x23D100), 0x238272
 DRAW_BEFORE, DRAW_AFTER = (0x238230, DRAW_SITE), (DRAW_SITE + 5, 0x2383AA)
-SITES = {0x32D88A: "bullet.pierced", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw",
+SITES = {BULLET_TICK: "bullet.tick", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw",
          0x2337FA: "kill_cross.walked"}
 THREAD_SLOT = 0x870118
 HEAP, STUBS, STACK = 0x30000000, 0x38000000, 0x39000000
 PLAYERS = {2: HEAP, 5: HEAP + 0x10000}
 UI, HOLDER, MOVIE_HOLDER = HEAP + 0x20000, HEAP + 0x21000, HEAP + 0x22000
-BULLETS, AMMO, MATERIALS = HEAP + 0x30000, HEAP + 0x40000, HEAP + 0x50000
+BULLETS, AMMO, LAID = HEAP + 0x30000, HEAP + 0x40000, HEAP + 0x60000
 RETURN = STUBS + 0xF00
 COLLECTOR, PLACE, UI_OF = 0xF534, 0x114, 0xF480
 RANGED, BLUNT = 0, 1
 CONCRETE, GLASS_HARD = 0.23, 0.10    # game.materials' armor
+WALL, PIERCES = 3, 2.0               # a wall's material, and what a bullet has to go through each of them
 VICTIM = 7
 KILL_WALK, SHOW_KILL_MARKER = 0x1FB6C0, 0xA70EC6    # process_kill_cross_events, show_enemy_killed_marker
 KILL_EVENT, BATTERY_EVENT, HIT_EVENT = 0, 1, 2    # a world event's type (+18h): a kill, a victory item's user, a hit
@@ -106,7 +107,7 @@ class Game:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
-        emu.mem_map(HEAP, 0x60000, UC_PROT_ALL)
+        emu.mem_map(HEAP, 0x60000 + laid.SIZE, UC_PROT_ALL)
         for at in (STUBS, STACK):
             emu.mem_map(at, 0x10000, UC_PROT_ALL)
         self.u32(THREAD_SLOT, STUBS + 0x80)
@@ -119,6 +120,8 @@ class Game:
         self.u32(HOLDER + 0x108, MOVIE_HOLDER)
         self.u32(MOVIE_HOLDER + 4, STUBS + 0x400)
         emu.hook_add(UC_HOOK_CODE, self.invoke, begin=INVOKE, end=INVOKE)
+        self.laid = laid.Laid(emu, LAID)
+        self.wall, self.body = self.laid.thing(WALL), self.laid.thing(WALL, self.laid.owner())
         self.bullets = 0
         self.kept = {}
         self.markers = []
@@ -152,26 +155,24 @@ class Game:
         return hits[0], {reg: emu.reg_read(reg) for reg in KEPT}
 
     def bullet(self, kind=RANGED):
-        """A made-up bullet: its id, born time, ammo (its damage type)."""
+        """A bullet, its round of this damage type."""
         self.bullets += 1
         bullet, ammo = BULLETS + 0x100 * self.bullets, AMMO + 0x100 * self.bullets
-        self.u32(bullet + 4, 1000 + self.bullets)
-        self.u32(bullet + 0x5C, 40_000)
-        self.u32(bullet + 0x40, ammo)
+        self.laid.round(ammo)
         self.u32(ammo + 0x4C, kind)
-        return bullet
+        return self.laid.shot((0.0, 0.0, 0.0), (300.0, 0.0, 0.0), born=40_000, pierce=PIERCES, ammo=ammo, at=bullet)
 
-    def pierce(self, bullet, armor, receiver=0, pierced=True):
-        """check_collision after try_pierce: the bullet struck a material of
-        this armour (its +4Ch, try_pierce's A)."""
-        at = MATERIALS + 0x100 * self.bullets
-        self.emu.mem_write(at + 0x4C, struct.pack("<f", armor))
-        self.u32(bullet + 0x4C, at)
-        sp = STACK + 0x8000
-        stop, kept = self.run(PIERCE_FROM, {PIERCE_ON, PIERCE_STOPPED},
-                              {UC_X86_REG_EAX: int(pierced), UC_X86_REG_EDI: bullet, UC_X86_REG_ESI: receiver,
-                               UC_X86_REG_EBX: 0, UC_X86_REG_EBP: 0x0BADF00D, UC_X86_REG_ESP: sp})
-        return stop, self.emu.reg_read(UC_X86_REG_EBP), kept
+    def pierce(self, bullet, armor, body=False, stops=False):
+        """A tick in which the bullet meets a surface of this armour, a body's or a wall's, and goes through; whether it
+        did. `stops`: it cannot any more."""
+        there = self.laid
+        there.material(WALL, armour=armor)
+        there.way = [there.met(self.body if body else self.wall, there.vector(bullet + 0x10), (-1.0, 0.0, 0.0))]
+        self.emu.mem_write(bullet + 0x74, struct.pack("<f", 0.0 if stops else PIERCES))
+        turns = there.turns(bullet)
+        there.tick(max(self.u32(bullet + 0x5C), self.u32(bullet + 0x60)) + 7, STACK + 0x7000, bullet)
+        assert not there.way and len(there.hits) == body
+        return there.turns(bullet) == turns + 1
 
     def hit(self, shooter, bullet, time, fraction, victim=VICTIM):
         """generate_hit_event's store of `shooter`'s collector: the victim, the
@@ -262,12 +263,10 @@ def main():
     def clear(time, fraction, shooter=2, victim=VICTIM):
         return lambda game: game.hit(shooter, game.bullet(), time, fraction, victim)
 
-    def through(material, time, fraction, kind=RANGED, receiver=0, shooter=2, victim=VICTIM):
+    def through(material, time, fraction, kind=RANGED, body=False, shooter=2, victim=VICTIM):
         def steps(game):
             bullet = game.bullet(kind)
-            stop, ebp, _ = game.pierce(bullet, material, receiver)
-            assert stop == PIERCE_ON and ebp == 2, "check_collision goes on, pierced"
-            game.u32(bullet + 0x5C, game.u32(bullet + 0x5C) + 7)    # change_trajectory's move of its +5Ch (0x32EE7E)
+            assert game.pierce(bullet, material, body), "it goes on"
             return game.hit(shooter, bullet, time, fraction, victim)
         return steps
 
@@ -279,13 +278,8 @@ def main():
             return kept
         return run
 
-    for game in (stock, ours):
-        game_kept = [game.pierce(game.bullet(), CONCRETE, pierced=pierced) for pierced in (True, False)]
-        if game is stock:
-            pierce_regs = game_kept
-    check([(s, e) for s, e, _ in pierce_regs] == [(PIERCE_ON, 2), (PIERCE_STOPPED, 0x0BADF00D)]
-          and pierce_regs == game_kept, "check_collision after try_pierce: on when pierced, stopped when not, "
-          "the registers the original's")
+    check(all(game.pierce(game.bullet(), CONCRETE) and not game.pierce(game.bullet(), CONCRETE, stops=True) for game in (stock, ours)),
+          "a bullet goes through the wall, and one that pierces nothing does not, in both")
 
     both("a clear hit", clear(100, 0.2), [0.2], [0.2])
     both("a round through a wall (concrete, armour 0.23)", through(CONCRETE, 150, 0.4), [0.4], [])
@@ -300,7 +294,7 @@ def main():
     for n, open_ in enumerate((0.0, -0.0)):
         both(f"a round through glass, foliage, cloth, paper (armour {open_})", through(open_, 250 + n, 0.7 + n / 100),
              [0.7 + n / 100], [0.7 + n / 100])
-    both("a round through a body (a hit receiver)", through(CONCRETE, 300, 0.75, receiver=0x5A5A0000), [0.75], [0.75])
+    both("a round through a body (a hit receiver)", through(CONCRETE, 300, 0.75, body=True), [0.75], [0.75])
     both("a gun-stock (blunt) through a wall", through(CONCRETE, 320, 0.8, kind=BLUNT), [0.8], [0.8])
     both("a walled pellet, then a clear one, one step", then(through(CONCRETE, 350, 0.82), clear(350, 0.84)), [0.84], [0.84])
     both("a clear pellet, then a walled one, one step", then(clear(400, 0.86), through(CONCRETE, 400, 0.88)), [0.88], [0.88])
@@ -329,10 +323,9 @@ def main():
 
     def stopped(game):
         bullet = game.bullet()
-        stop, _, _ = game.pierce(bullet, CONCRETE, pierced=False)
-        assert stop == PIERCE_STOPPED
+        assert not game.pierce(bullet, CONCRETE, stops=True)
         return game.hit(2, bullet, 550, 0.3)
-    both("a bullet try_pierce stopped, then its hit", stopped, [0.3], [0.3])
+    both("a bullet that the wall stopped, then its hit", stopped, [0.3], [0.3])
 
     both("place 5's clear hit", clear(600, 0.4, shooter=5), [0.4], [0.4], shooter=5)
     both("place 2 through a wall, the same victim and step as place 5's next clear hit",

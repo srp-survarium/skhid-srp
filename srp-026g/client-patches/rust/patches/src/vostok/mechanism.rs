@@ -642,13 +642,6 @@ pub(super) fn shot_by(thread: &Thread, gun: raw::Weapon, damage: f32, pierce: f3
     (scaled(damage), scaled(pierce))
 }
 
-pub fn on_pierce_clamp(ctx: &mut Context<'_>) {
-    let k = ctx.xmm_f32(0);
-    if k.is_finite() && k > 1.0 {
-        ctx.set_xmm_f32(0, 1.0);
-    }
-}
-
 pub fn should_allow_reload(ctx: &Context<'_>) -> bool {
     // SAFETY: `mech.can_reload` ESI is live weapon.
     let Some(weapon) = (unsafe { raw::site::mech_can_reload::weapon(ctx) }) else { return false };

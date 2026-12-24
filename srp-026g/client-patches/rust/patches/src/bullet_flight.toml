@@ -1,10 +1,16 @@
 # Patch 495: a bullet is Rust (bullet_flight.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
 name = "bullet_flight"
 patch = 495
+uses = ["subtick_hits", "ragdoll", "lamps", "hit_marker_walls", "wall_pierce"]
 
 [[hook]]
 site = "bullet.make"
 handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "bullet.tick"
+handler = "on_tick"
 replaces = true
 
 [[hook]]

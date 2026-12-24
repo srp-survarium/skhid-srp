@@ -97,11 +97,6 @@ pub fn on_shot_cost(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_pierce_clamp(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::on_pierce_clamp(ctx);
-    Flow::Continue
-}
-
 pub fn on_can_reload(ctx: &mut Context<'_>) -> Flow<MetroMechanismOnCanReloadExit> {
     if mechanism::should_allow_reload(ctx) {
         Flow::Exit(MetroMechanismOnCanReloadExit::Allow)

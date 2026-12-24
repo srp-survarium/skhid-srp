@@ -551,6 +551,9 @@ va	name	location	role	basis
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	entry ESP+24	the ray's filter mask (u16): the object cgroup bits it hits (2 walkable: the level alone, 8 hittable, 40h hit models)	observed
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	entry ESP+28	argument for a group-40h object's filter delegate (boost::function at [user object+0F8h]+10h, 0x205E0, from needsCollision 0x75BD0); 0 when the mask has no 40h	observed
 0x00075e20	vostok::physics::bullet_physics_world::ray_test	low byte of entry ESP+32	nonzero (unflipped): m_flags bit 2 (0x75F2E), so a mesh hit gives the unflipped normal: the triangle's -(v1-v0)x(v2-v0) whichever side (0xB8482); 0: turned toward the ray's start; the game passes 1	observed
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	ECX	the body	observed
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	entry ESP+4	the impulse (float3*, game frame)	observed
+0x00357370	vostok::physics::bt_dynamic_rigid_body::apply_impulse	entry ESP+8	the point it is at (float3*, the hit's)	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	ECX	the physics world	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+4	the bt_collision_shape (+108h the btCollisionShape; convex, or a compound's child 0)	observed
 0x00076920	vostok::physics::bullet_physics_world::object_query	entry ESP+8	the start float4x4* (game frame, via 0x74470)	observed
@@ -5113,6 +5116,9 @@ va	name	location	role	basis
 0x00306d50		ECX	the game material manager (the bullet manager's +94h)	observed
 0x00306d50		EDX	the first material id (u16 in DX; a bullet's material +64h; not bounded: an id past 127 reads past the 128 slots at +108h, patch 193 takes it as the default)	observed
 0x00306d50		EDI	the second material id (u16 in DI; the hit object's material; not bounded: an id past 127 reads past the 128 slots at +108h, patch 193 takes it as the default)	observed
+0x00307230	survarium::material_pair::front_decal_size [descriptive]	ECX	the material pair	observed
+0x003072a0	survarium::material_pair::back_decal_size [descriptive]	ECX	the material pair	observed
+0x00307310	survarium::material_pair::reflection_decal_size [descriptive]	ECX	the material pair	observed
 0x00307870	survarium::collision_sensor::min_normalised_distance	EDI	the sensor (shapes array +14h, count +18h)	observed
 0x00307870	survarium::collision_sensor::min_normalised_distance	entry ESP+4	the point tested	observed
 0x00309dc0	survarium::grenade_set_core::want_throw	ECX	the grenade item (item+250h owner, +254h its slot)	observed
@@ -5138,6 +5144,11 @@ va	name	location	role	basis
 0x00321fa0	survarium::bullet_manager::add_decal	entry ESP+24	the surface normal (float3*, the hit's +10h)	observed
 0x00321fa0	survarium::bullet_manager::add_decal	entry ESP+28	the caller's third argument (0: none)	observed
 0x00321fa0	survarium::bullet_manager::add_decal	entry ESP+32	a flag (byte; the hit's +20h with that argument, else 0)	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+4	the manager	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+8	the bullet	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+12	where the trail ends (float3*, the bullet's position)	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+16	its direction (float3*, a unit vector)	observed
+0x003225d0	survarium::bullet_manager::update_tracer	entry ESP+20	its length, m	observed
 0x0032d4e0	survarium::bullet::check_collision	EAX	the bullet (+4 its id, +8 its shooter (+4 the place), +1Ch its velocity (LIKELY), +40h its ammo data (0x332440's: +0Ch k_power, +14h mass, +3Ch muzzle_speed, +50h combat_log_icon), +44h the bullet manager, +48h its material, +80h, +84h its segments)	observed
 0x00332440		entry ESP+4	the ammo data filled (the config's `data`: +0 distance, +4 dispersion, +8 k_damage, +0Ch k_power, +10h k_stamina_damage, +14h mass, +18h k_max_damage_distance, ... +28h air_resistance, +3Ch muzzle_speed, +50h combat_log_icon); EAX the config	observed
 0x002fc6e0	survarium::inventory::update_weight	ESI	the inventory (+10Ch its 23 slots' items, +180h m_carried_weight, +184h m_need_to_recalculate_weight)	observed
@@ -6772,6 +6783,16 @@ va	name	location	role	basis
 0x00305540	survarium::booby_trap_core::hit	ECX	the booby trap (hit_receiver slot +24h of its first vtable, 0xA141A4 and 0xA0455C): +194h its set, +220h a byte that sends a defusing hit to slot +40h (0x3056D0: the trap removed and bullet_manager::explode) instead of defuse_completed	observed
 0x00305540	survarium::booby_trap_core::hit	entry ESP+4	the initiator (bullet::try_pierce 0x32DA33: the bullet +60h), all slot +40h is given	observed
 0x00305540	survarium::booby_trap_core::hit	entry ESP+10h	the hit type (hit_type_enum; try_pierce 0x32DA00 pushes the bullet ammo damage_type, ammo_data +4Ch): the hit defuses only when it is the set defuse_by_hit (+298h, 8 none; data/defuse_by_hit, ranged in blackmarket_trap), 0x30554C	observed
+0x00305540	survarium::booby_trap_core::hit	ECX	the receiver	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+4	the hit's time	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+8	the attacker	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+12	the bone	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+20	the damage, its amount	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+24	the pierce	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+28	the initiator, a bullet	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+32	the hit's position	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+36	whether it met the back side	observed
+0x00305540	survarium::booby_trap_core::hit	entry ESP+40	the item	observed
 0x00305580	survarium::booby_trap_core::hit	ECX	the booby trap (hit_receiver slot +20h): defuses whatever the hit type, by the byte +220h as 0x305540	observed
 0x003050c0	survarium::booby_trap_core::defuse_completed	EAX	the booby trap: an armed one (+198h 1) leaves the physics world (its users ended, usable_object::remove, collision_sensor::remove, the hittable body unless defuse_by_hit is 8), then state 3 disarmed with the set disarmed_life_time (+290h) as its timer (+268h), or removed at once (0x304F00) when that is 0	observed
 0x0032c520	survarium::bullet::compute_damage_speed	ESI	the bullet	observed
@@ -8410,6 +8431,18 @@ va	name	location	role	basis
 0x002f8fe0	survarium::collision_geometry::set_transform	ECX	the geometry	observed
 0x002f8fe0	survarium::collision_geometry::set_transform	stack+4	&the matrix	observed
 0x00300040	a folded `xor eax,eax / ret`	ECX	this, unread (any object; as a physics object's owner, vostok::collision::game_object slot +8: an owner that is no player)	observed
+0x00246390	survarium::victory_item_core::game_object_item (adjustor)	ECX	this: the object, a victory item's vostok::collision::game_object at +58h	observed
+0x00300af0	survarium::victory_item_core::hit	ECX	the receiver, not read	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+4	the hit's time	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+8	the attacker	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+12	the bone	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+16	the damage type	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+20	the damage, its amount	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+24	the pierce	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+28	the initiator, a bullet	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+32	the hit's position	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+36	whether it met the back side	observed
+0x00300af0	survarium::victory_item_core::hit	entry ESP+40	the item	observed
 0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	EAX	pointer to the value (a float4x4, 64 bytes)	observed
 0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+4	buffer_writer receiver	observed
 0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+8	diagnostic source filename	observed
@@ -8632,6 +8665,10 @@ va	name	location	role	basis
 0x002d9a60	survarium::base_player::hit	stack+28	the initiator (hit +20h): try_pierce's bullet (0x32DA1C), explode's hit inflictor (0x33986A); its +4 is the hit's id (hit_body_part 0x2E50BF), not a place	observed
 0x002d9a60	survarium::base_player::hit	stack+32	the hit's position, a float3 pointer (hit +24h: hit_info::hit_info's EDI, 0x2D9A79)	observed
 0x002d9a60	survarium::base_player::hit	stack+40	the item (hit +40h): try_pierce's weapon item, explode's inflictor +0Ch (the grenade or trap set)	observed
+0x002d9a60	survarium::base_player::hit	ECX	the receiver: a player's +118h	observed
+0x002d9a60	survarium::base_player::hit	stack+20	the damage, its amount (try_pierce 0x32DA2B)	observed
+0x002d9a60	survarium::base_player::hit	stack+24	the pierce (0x32DA20)	observed
+0x002d9a60	survarium::base_player::hit	stack+36	whether it met the back side (0x32DA10)	observed
 0x00304a40	survarium::booby_trap_core::hit_victim	entry ESP+8	the hit's time, passed to base_player::hit (0x304B63)	observed
 0x00304a40	survarium::booby_trap_core::hit_victim	entry ESP+0Ch	the attacker passed to base_player::hit (0x304B5F): on_enter's, the trap set's holder's player +110h, or 0 with no holder (0x304C62..0x304C8C); its hits pass no initiator (push 0, 0x304B2F)	observed
 0x0036c0f0	vostok::particle::particle_action_distance_attenuation::fill_emitter_parameters [descriptive]	ECX	the action	observed
