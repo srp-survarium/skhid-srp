@@ -5,7 +5,7 @@ use mapdata::Vec3;
 use super::super::guns::{Arms, GunReads, Hands, Kept, LoopEnd, ModCounts};
 use super::super::plays::heal::Wish as HealWish;
 use super::super::recoil::{Cadence, Recoil};
-use super::super::view::Place;
+use super::super::view::{Heard, Place};
 use super::super::worth::{Known, WorthStats};
 use super::CombatTempo;
 use super::aim::{FireAim, Lapse, SightsUp, SightsYield};
@@ -282,8 +282,8 @@ pub(super) struct ReflexHit {
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexManeuver {
     pub(super) duel_until: u32,
-    /// Reload and switch sounds up to this time were weighed.
-    pub(super) punished_until: u32,
+    /// The sounds it has weighed for one that tells of a busy man ([`Reflex::punish`]).
+    pub(super) weighed: Heard,
     pub(super) push: Option<Push>,
     pub(super) cover: Cover,
     /// The spot it last fought from (play 7: not again next).

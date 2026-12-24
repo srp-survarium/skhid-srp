@@ -1720,7 +1720,6 @@ mod tests {
                 let percepts = sense(
                     &LookFrom { me: &me, view: &view, sight: &world.sight, veil: Veil::Clear, tuning: &senses },
                     &CheatTuning::default(),
-                    clock,
                     &[1],
                     &mut RayBudget::new(400),
                     &mut rng,
