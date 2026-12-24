@@ -15,7 +15,7 @@ mod unused;
 pub use answers::AnswerSlip;
 pub use calm::CalmSlip;
 pub use facts::FactMisuse;
-pub use rule::{MissionEnd, RuleSlip};
+pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use tasks::TaskSlip;

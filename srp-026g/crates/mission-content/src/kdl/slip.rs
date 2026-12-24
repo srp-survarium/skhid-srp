@@ -1,11 +1,13 @@
 use std::fmt;
 
+use mission::MOST_DIGITS;
+
 use super::DEEPEST;
 
 /// A line that is not of the kind the language allows: the slips a hand is known to make, and what else
 /// KDL 2 has and the language has not.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Slip {
+pub(crate) enum Slip {
     // The line.
     /// A line that ends as Windows ends it.
     CarriageReturn,
@@ -86,6 +88,7 @@ pub enum Slip {
     UnderscoreInNumber(String),
     /// `+5`, `.5`, `007`
     NotPlainNumber(String),
+    /// `0.1234567890123456`
     LongNumber(String),
 }
 
@@ -183,7 +186,7 @@ impl fmt::Display for Slip {
             Slip::OtherBase(word) => write!(f, "'{word}': a number is written in tens: 25"),
             Slip::UnderscoreInNumber(word) => write!(f, "'{word}': a number has no '_': 1000"),
             Slip::NotPlainNumber(word) => write!(f, "'{word}': a number is written plainly: 25, -3, 0.5"),
-            Slip::LongNumber(word) => write!(f, "'{word}': no number of a mission is so large"),
+            Slip::LongNumber(word) => write!(f, "'{word}': a number has {MOST_DIGITS} digits at the most, those behind the point among them"),
         }
     }
 }
