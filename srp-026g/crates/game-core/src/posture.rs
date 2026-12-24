@@ -81,6 +81,17 @@ impl Keys {
     pub const AIM: u32 = 1 << 7;
     pub const CROUCH: u32 = 1 << 8;
     pub const SPRINT: u32 = 1 << 9;
+    pub const FIRST_GUN: u32 = 1 << 12;
+    pub const SECOND_GUN: u32 = 1 << 13;
+    /// The first of the six keys of what a player carries at hand, one bit after another.
+    pub const AT_HAND: u32 = 1 << 14;
+    pub const USE: u32 = 1 << 21;
+    pub const DROP: u32 = 1 << 22;
+    pub const GRENADE: u32 = 1 << 23;
+    pub const SUICIDE: u32 = 1 << 24;
+    pub const NEXT_GUN: u32 = 1 << 25;
+    pub const PREVIOUS_GUN: u32 = 1 << 26;
+    pub const SPOT: u32 = 1 << 28;
 
     pub fn hold(self, key: u32) -> bool {
         self.0 & key != 0

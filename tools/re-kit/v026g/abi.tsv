@@ -3968,3 +3968,15 @@ va	name	source	ret_cleanup	result
 0x003018e0	survarium::victory_item_core::register_animations [descriptive]	manual	4	none
 0x00314b90	survarium::match_time_vi_spawn_rule_core::deserialize	manual	8	none
 0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	manual	4	none
+0x00303600	survarium::active_object::set_look_pitch	manual	4	none
+0x00300b00	survarium::active_object::set_user	manual	4	none
+0x00300b20	survarium::active_object::initialize	manual	0	none
+0x00246a30	survarium::active_object::activate	manual	4	none
+0x00300da0	survarium::active_object::activate	manual	4	none
+0x00246ad0	survarium::active_object::deactivate	manual	4	none
+0x00301270	survarium::active_object::is_ready_to_be_deactivated	manual	0	AL: whether it can be put away now
+0x002e30d0	survarium::active_object::is_crouching	manual	0	AL: whether who holds it crouches (their posture's +20h is 1)
+0x00301450	survarium::active_object::is_crouching	manual	0	AL: whether who holds it crouches (their posture's +20h is 1)
+0x00075aa0	vostok::physics::bullet_physics_world::move	manual	8	none
+0x002dd8a0	survarium::game_effect_player::tick	manual	8	none; its nodes to the time
+0x002d9690	survarium::base_player::select_animations	manual	4	none; ticks what is held (0x2D7650), then builds its clips' tree and sets it to the animation player

@@ -9403,3 +9403,134 @@ va	name	location	role	basis
 0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	ECX	the rule	observed
 0x00314cd0	survarium::match_time_vi_spawn_rule_core::set_game_world_core	entry ESP+4	the core	observed
 0x001af330	survarium::match_time_vi_spawn_rule_core::on_victory_item_spawned	ECX	the rule, unread: the core does nothing (vtable 0xA15CAC slot +54h)	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	entry ESP+4	player: whose hands	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300d40	survarium::victory_item_core::can_be_activated	entry ESP+4	player: whose hands	observed
+0x002e3800	survarium::weapon_core::could_be_used	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e3800	survarium::weapon_core::could_be_used	entry ESP+4	player: whose hands	observed
+0x00300d70	survarium::victory_item_core::can_be_held	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300d70	survarium::victory_item_core::can_be_held	entry ESP+4	player: whose hands	observed
+0x002e0fb0	survarium::active_object::set_look_pitch	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e0fb0	survarium::active_object::set_look_pitch	entry ESP+4	pitch: how much higher they look, as the input has it	observed
+0x00303600	survarium::active_object::set_look_pitch	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00303600	survarium::active_object::set_look_pitch	entry ESP+4	pitch: how much higher they look, as the input has it	observed
+0x002445e0	survarium::weapon::set_user	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002445e0	survarium::weapon::set_user	entry ESP+4	player: whose hands	observed
+0x002e2990	survarium::weapon_core::set_user	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2990	survarium::weapon_core::set_user	entry ESP+4	player: whose hands	observed
+0x00300b00	survarium::active_object::set_user	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300b00	survarium::active_object::set_user	entry ESP+4	player: whose hands	observed
+0x002449e0	survarium::weapon::initialize	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2a30	survarium::weapon_core::initialize	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300b20	survarium::active_object::initialize	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244610	survarium::weapon::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244610	survarium::weapon::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x002e2cc0	survarium::weapon_core::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2cc0	survarium::weapon_core::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00246a30	survarium::active_object::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00246a30	survarium::active_object::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00300da0	survarium::active_object::activate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300da0	survarium::active_object::activate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00244860	survarium::weapon::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244860	survarium::weapon::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x002e2db0	survarium::weapon_core::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2db0	survarium::weapon_core::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00246ad0	survarium::active_object::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00246ad0	survarium::active_object::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00300f40	survarium::victory_item_core::deactivate	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300f40	survarium::victory_item_core::deactivate	entry ESP+4	switch_flag: 1 in a match	observed
+0x00244ab0	survarium::weapon::tick	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00244ab0	survarium::weapon::tick	entry ESP+4	time: the tick's, ms	observed
+0x002e09e0	survarium::active_object::tick	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e09e0	survarium::active_object::tick	entry ESP+4	time: the tick's, ms	observed
+0x00075af0	a folded `ret 4`	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00075af0	a folded `ret 4`	entry ESP+4	time: the tick's, ms	observed
+0x002e0ba0	survarium::weapon_core::update_logic	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301240	survarium::victory_item_core::tick [descriptive]	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e2f00	survarium::active_object::is_ready_to_be_deactivated	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301270	survarium::active_object::is_ready_to_be_deactivated	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e30a0	survarium::weapon_core::is_sprinting	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00397c20	survarium::victory_item_core_take_state::is_ready_to_be_deactivated [descriptive]	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x002e30d0	survarium::active_object::is_crouching	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00301450	survarium::active_object::is_crouching	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00246380	survarium::inventory_item::cast_artefact	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300040	survarium::active_object::cast_weapon	ECX	held: what a player has in the hands, or can (its active_object)	observed
+0x00300830	survarium::victory_item_core::update_use	ECX	usable: what is used	observed
+0x00300830	survarium::victory_item_core::update_use	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x00300830	survarium::victory_item_core::update_use	entry ESP+8	time: the tick's, ms	observed
+0x00300830	survarium::victory_item_core::update_use	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x00304f30	survarium::booby_trap_core::use_execute	ECX	usable: what is used	observed
+0x00304f30	survarium::booby_trap_core::use_execute	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x00304f30	survarium::booby_trap_core::use_execute	entry ESP+8	time: the tick's, ms	observed
+0x00304f30	survarium::booby_trap_core::use_execute	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x002f8120	survarium::resupply_zone_core::update_use	ECX	usable: what is used	observed
+0x002f8120	survarium::resupply_zone_core::update_use	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x002f8120	survarium::resupply_zone_core::update_use	entry ESP+8	time: the tick's, ms	observed
+0x002f8120	survarium::resupply_zone_core::update_use	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x0031c780	survarium::artefact_container_core::use_execute	ECX	usable: what is used	observed
+0x0031c780	survarium::artefact_container_core::use_execute	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x0031c780	survarium::artefact_container_core::use_execute	entry ESP+8	time: the tick's, ms	observed
+0x0031c780	survarium::artefact_container_core::use_execute	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	ECX	usable: what is used	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	entry ESP+8	time: the tick's, ms	observed
+0x0031ccf0	survarium::victory_items_container_core::update_use	entry ESP+12	found: what a use would take now, 0 for nothing	observed
+0x003007e0	survarium::victory_item_core::use_initialize	ECX	usable: what is used	observed
+0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x003007e0	survarium::victory_item_core::use_initialize	entry ESP+8	time: the input's, ms	observed
+0x002f8570	survarium::usable_object::use_initialize	ECX	usable: what is used	observed
+0x002f8570	survarium::usable_object::use_initialize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x002f8570	survarium::usable_object::use_initialize	entry ESP+8	time: the input's, ms	observed
+0x0031cc40	survarium::victory_items_container_core::use_initialize	ECX	usable: what is used	observed
+0x0031cc40	survarium::victory_items_container_core::use_initialize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x0031cc40	survarium::victory_items_container_core::use_initialize	entry ESP+8	time: the input's, ms	observed
+0x002f85b0	survarium::usable_object::use_finalize	ECX	usable: what is used	observed
+0x002f85b0	survarium::usable_object::use_finalize	entry ESP+4	user: the user node of who uses it (a player's +130h)	observed
+0x002dc0b0	survarium::base_player::set_spotted	ECX	spottable: who or what may be spotted	observed
+0x002dc0b0	survarium::base_player::set_spotted	entry ESP+4	spotter: the player who spots	observed
+0x00301c40	survarium::victory_item_core::set_spotted	ECX	spottable: who or what may be spotted	observed
+0x00301c40	survarium::victory_item_core::set_spotted	entry ESP+4	spotter: the player who spots	observed
+0x002dc0c0	survarium::base_player::can_be_spotted_by	ECX	spottable: who or what may be spotted	observed
+0x002dc0c0	survarium::base_player::can_be_spotted_by	entry ESP+4	spotter: the player who spots	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	ECX	spottable: who or what may be spotted	observed
+0x00301ca0	survarium::victory_item_core::can_be_spotted_by	entry ESP+4	spotter: the player who spots	observed
+0x002d86e0	survarium::base_player::apply_new_input	ECX	player: whose tick it is	observed
+0x002d86e0	survarium::base_player::apply_new_input	entry ESP+4	time: ms	observed
+0x002d86e0	survarium::base_player::apply_new_input	entry ESP+8	input: the two turns and the keys	observed
+0x001f36d0	survarium::player::apply_new_input	ECX	player: whose tick it is	observed
+0x001f36d0	survarium::player::apply_new_input	entry ESP+4	time: ms	observed
+0x001f36d0	survarium::player::apply_new_input	entry ESP+8	input: the two turns and the keys	observed
+0x002daa60	survarium::base_player::tick	ECX	player: whose tick it is	observed
+0x002daa60	survarium::base_player::tick	entry ESP+4	time: ms	observed
+0x00246f10	survarium::player::tick	ECX	player: whose tick it is	observed
+0x00246f10	survarium::player::tick	entry ESP+4	time: ms	observed
+0x002d77c0	survarium::base_player::on_player_death	ECX	player: whose tick it is	observed
+0x002d77c0	survarium::base_player::on_player_death	entry ESP+4	time: ms	observed
+0x001f28e0	survarium::player::on_player_death	ECX	player: whose tick it is	observed
+0x001f28e0	survarium::player::on_player_death	entry ESP+4	time: ms	observed
+0x00075aa0	vostok::physics::bullet_physics_world::move	ECX	world: the physics world	observed
+0x00075aa0	vostok::physics::bullet_physics_world::move	entry ESP+4	body: put at a place (its vtable +18h), its box in the world with it	observed
+0x00075aa0	vostok::physics::bullet_physics_world::move	entry ESP+8	matrix: the place, a float4x4	observed
+0x002dd8a0	survarium::game_effect_player::tick	entry ESP+4	effects: a player's +358h	observed
+0x002dd8a0	survarium::game_effect_player::tick	entry ESP+8	time: ms	observed
+0x002dda40	survarium::game_effect_player::update_effects [descriptive]	EDI	effects: a player's +358h	observed
+0x002d9690	survarium::base_player::select_animations	ESI	player: whose	observed
+0x002d9690	survarium::base_player::select_animations	entry ESP+4	time: ms	observed
+0x002da4b0	survarium::base_player::update_head_matrix	EAX	player: whose head	observed
+0x003917d0	vostok::animation::animation_player::tick	ESI	animation: a player's +750h	observed
+0x003917d0	vostok::animation::animation_player::tick	entry ESP+4	time: ms	observed
+0x00392300	vostok::animation::animation_player::tree_next_event_time	ECX	animation: a player's +750h	observed
+0x00391960	vostok::animation::animation_player::set_object_transform	EAX	animation: a player's +750h	observed
+0x00391960	vostok::animation::animation_player::set_object_transform	EDX	matrix: the place	observed
+0x00391960	vostok::animation::animation_player::set_object_transform	entry ESP+4	object: what the clips move	observed
+0x003919a0	vostok::animation::animation_player::get_object_transform	EAX	animation: a player's +750h	observed
+0x003919a0	vostok::animation::animation_player::get_object_transform	ECX	object: what the clips move	observed
+0x003919a0	vostok::animation::animation_player::get_object_transform	EDI	matrix: where the place goes	observed
+0x002fc6e0	survarium::inventory::update_weight	ESI	inventory: a player's	observed
+0x002fcaa0	survarium::inventory::action	EDI	inventory: a player's	observed
+0x002fcaa0	survarium::inventory::action	entry ESP+4	slot: 0..22	observed
+0x002fcaa0	survarium::inventory::action	entry ESP+8	pressed: 1 down, 0 up	observed
+0x002fcaa0	survarium::inventory::action	entry ESP+12	time: ms	observed
+0x002fe8b0	survarium::inventory::first_grenade_set_slot	entry ESP+4	inventory: a player's	observed
+0x00011140	boost::function_base::clear	ESI	event: a boost function	observed

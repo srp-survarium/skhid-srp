@@ -727,3 +727,82 @@ vtable	slot	va	class	base	basis
 0x00a042ac	0x24	0x00300a20	survarium::victory_item	survarium::victory_item_core	observed: get_transform, called by fill_match_hud_state 0x3141DB
 0x00a15cac	0x54	0x001af330	survarium::vi_spawn_rule_core	survarium::match_time_vi_spawn_rule_core	observed: on_victory_item_spawned, called by the tick 0x31498F; the core's does nothing
 0x00a06c04	0x54	0x002677f0	survarium::match_time_vi_spawn_rule	survarium::match_time_vi_spawn_rule_core	observed: on_victory_item_spawned, called by the tick 0x31498F: the hud says so
+0x00a04174	0x0	0x00301ca0	survarium::weapon	survarium::active_object	observed: can_be_activated: tick_active_object asks what is to be held (0x2D766D, 0x2D76BC)
+0x00a11094	0x0	0x00301ca0	survarium::weapon_core	survarium::active_object	observed: can_be_activated: tick_active_object asks what is to be held (0x2D766D, 0x2D76BC)
+0x00a13dbc	0x0	0x00300d40	survarium::victory_item_core	survarium::active_object	observed: can_be_activated: tick_active_object asks what is to be held (0x2D766D, 0x2D76BC)
+0x00a04174	0x4	0x002e3800	survarium::weapon	survarium::active_object	observed: can_be_held: tick_active_object asks what is held, of a player who lives (0x2D7749), and a fallback (0x2D7777); process_quick_slots a gun (0x2D8D61)
+0x00a11094	0x4	0x002e3800	survarium::weapon_core	survarium::active_object	observed: can_be_held: tick_active_object asks what is held, of a player who lives (0x2D7749), and a fallback (0x2D7777); process_quick_slots a gun (0x2D8D61)
+0x00a13dbc	0x4	0x00300d70	survarium::victory_item_core	survarium::active_object	observed: can_be_held: tick_active_object asks what is held, of a player who lives (0x2D7749), and a fallback (0x2D7777); process_quick_slots a gun (0x2D8D61)
+0x00a04174	0xc	0x002e0fb0	survarium::weapon	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a11094	0xc	0x002e0fb0	survarium::weapon_core	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a042ac	0xc	0x00303600	survarium::victory_item	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a13dbc	0xc	0x00303600	survarium::victory_item_core	survarium::active_object	observed: set_look_pitch: apply_rotation gives it an input's (0x2D8B9F)
+0x00a04174	0x10	0x002445e0	survarium::weapon	survarium::active_object	observed: set_user: tick_active_object's switch (0x2D7706)
+0x00a11094	0x10	0x002e2990	survarium::weapon_core	survarium::active_object	observed: set_user: tick_active_object's switch (0x2D7706)
+0x00a13dbc	0x10	0x00300b00	survarium::victory_item_core	survarium::active_object	observed: set_user: tick_active_object's switch (0x2D7706)
+0x00a04174	0x14	0x002449e0	survarium::weapon	survarium::active_object	observed: initialize: the switch's 0x2D7713
+0x00a11094	0x14	0x002e2a30	survarium::weapon_core	survarium::active_object	observed: initialize: the switch's 0x2D7713
+0x00a13dbc	0x14	0x00300b20	survarium::victory_item_core	survarium::active_object	observed: initialize: the switch's 0x2D7713
+0x00a04174	0x18	0x00244610	survarium::weapon	survarium::active_object	observed: activate: the switch's 0x2D7722
+0x00a11094	0x18	0x002e2cc0	survarium::weapon_core	survarium::active_object	observed: activate: the switch's 0x2D7722
+0x00a13dbc	0x18	0x00300da0	survarium::victory_item_core	survarium::active_object	observed: activate: the switch's 0x2D7722
+0x00a04174	0x1c	0x00244860	survarium::weapon	survarium::active_object	observed: deactivate: the switch's 0x2D76DD
+0x00a11094	0x1c	0x002e2db0	survarium::weapon_core	survarium::active_object	observed: deactivate: the switch's 0x2D76DD
+0x00a13dbc	0x1c	0x00300f40	survarium::victory_item_core	survarium::active_object	observed: deactivate: the switch's 0x2D76DD
+0x00a04174	0x28	0x00244ab0	survarium::weapon	survarium::active_object	observed: tick: base_player::tick's 0x2DAAD1
+0x00a11094	0x28	0x002e09e0	survarium::weapon_core	survarium::active_object	observed: tick: base_player::tick's 0x2DAAD1
+0x00a042ac	0x28	0x00075af0	survarium::victory_item	survarium::active_object	observed: tick: base_player::tick's 0x2DAAD1
+0x00a04174	0x2c	0x002e0ba0	survarium::weapon	survarium::active_object	observed: update_logic: tick_active_object's 0x2D768A and 0x2D772F
+0x00a11094	0x2c	0x002e0ba0	survarium::weapon_core	survarium::active_object	observed: update_logic: tick_active_object's 0x2D768A and 0x2D772F
+0x00a04174	0x30	0x002e2f00	survarium::weapon	survarium::active_object	observed: is_ready_to_be_deactivated: tick_active_object's 0x2D76A3
+0x00a11094	0x30	0x002e2f00	survarium::weapon_core	survarium::active_object	observed: is_ready_to_be_deactivated: tick_active_object's 0x2D76A3
+0x00a13dbc	0x30	0x00301270	survarium::victory_item_core	survarium::active_object	observed: is_ready_to_be_deactivated: tick_active_object's 0x2D76A3
+0x00a04174	0x50	0x002e30a0	survarium::weapon	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a11094	0x50	0x002e30a0	survarium::weapon_core	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a042ac	0x50	0x00397c20	survarium::victory_item	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a13dbc	0x50	0x00397c20	survarium::victory_item_core	survarium::active_object	observed: is_sprinting: tick_animations' 0x2D8FA5, notify_actions_subscribers' 0x2D95C9
+0x00a04174	0x54	0x002e30d0	survarium::weapon	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a11094	0x54	0x002e30d0	survarium::weapon_core	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a042ac	0x54	0x00301450	survarium::victory_item	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a13dbc	0x54	0x00301450	survarium::victory_item_core	survarium::active_object	observed: is_crouching: notify_actions_subscribers' 0x2D9621
+0x00a04174	0x70	0x00246380	survarium::weapon	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a11094	0x70	0x00246380	survarium::weapon_core	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a042ac	0x70	0x00300040	survarium::victory_item	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a13dbc	0x70	0x00300040	survarium::victory_item_core	survarium::active_object	observed: cast_weapon: process_quick_slots' 0x2D8C80
+0x00a13e8c	0x38	0x00300830	survarium::victory_item_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a04604	0x38	0x00304f30	survarium::booby_trap	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a14244	0x38	0x00304f30	survarium::booby_trap_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a029ec	0x38	0x002f8120	survarium::resupply_zone	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a1327c	0x38	0x002f8120	survarium::resupply_zone_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a0b2c4	0x38	0x0031c780	survarium::artefact_container	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a16c0c	0x38	0x0031c780	survarium::artefact_container_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a0b45c	0x38	0x0031ccf0	survarium::victory_items_container	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a16d2c	0x38	0x0031ccf0	survarium::victory_items_container_core	survarium::usable_object	observed: update_use: base_player::update_use's 0x2D86C6 (no ends the use)
+0x00a13e8c	0x3c	0x003007e0	survarium::victory_item_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a04604	0x3c	0x002f8570	survarium::booby_trap	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a14244	0x3c	0x002f8570	survarium::booby_trap_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a029ec	0x3c	0x002f8570	survarium::resupply_zone	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a1327c	0x3c	0x002f8570	survarium::resupply_zone_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a0b2c4	0x3c	0x002f8570	survarium::artefact_container	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a16c0c	0x3c	0x002f8570	survarium::artefact_container_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a0b45c	0x3c	0x0031cc40	survarium::victory_items_container	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a16d2c	0x3c	0x0031cc40	survarium::victory_items_container_core	survarium::usable_object	observed: use_initialize: apply_new_input's 0x2D898F
+0x00a13e8c	0x40	0x002f85b0	survarium::victory_item_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a04604	0x40	0x002f85b0	survarium::booby_trap	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a14244	0x40	0x002f85b0	survarium::booby_trap_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a029ec	0x40	0x002f85b0	survarium::resupply_zone	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a1327c	0x40	0x002f85b0	survarium::resupply_zone_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a0b2c4	0x40	0x002f85b0	survarium::artefact_container	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a16c0c	0x40	0x002f85b0	survarium::artefact_container_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a0b45c	0x40	0x002f85b0	survarium::victory_items_container	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x00a16d2c	0x40	0x002f85b0	survarium::victory_items_container_core	survarium::usable_object	observed: use_finalize: base_player::update_use's 0x2D86D4
+0x009fb41c	0x0	0x002dc0b0	survarium::player	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x00a10b64	0x0	0x002dc0b0	survarium::base_player	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x00a043d0	0x0	0x00301c40	survarium::victory_item	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x00a13ee0	0x0	0x00301c40	survarium::victory_item_core	survarium::spottable	observed: set_spotted: apply_new_input's 0x2D888D and 0x2D8A65
+0x009fb41c	0x4	0x002dc0c0	survarium::player	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x00a10b64	0x4	0x002dc0c0	survarium::base_player	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x00a043d0	0x4	0x00301ca0	survarium::victory_item	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x00a13ee0	0x4	0x00301ca0	survarium::victory_item_core	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
+0x009fb35c	0x44	0x001f36d0	survarium::player	survarium::base_player	observed: apply_new_input: update_to's 0x2DAA1E
+0x009e2ebc	0x3c	0x00075aa0	vostok::physics::bullet_physics_world	vostok::physics::world	observed: move: assign_physics_transform's 0x2D94A9 (a hit model's body)

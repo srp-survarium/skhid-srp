@@ -942,7 +942,6 @@ vostok::physics::bullet_character_controller	position	0xB0	f32	its position, a f
 vostok::physics::bullet_character_controller	support_normal	0x2C710	f32	the supporting surface normal, a float3 (on_ground 0x7EF90: its y at least cos 50 deg [0x21E51D8]; need_slide_on_supporting_surface 0x7BC20)
 vostok::physics::bullet_character_controller	velocity	0x2C770	f32	its fall and slide velocity, a float3, never the walk's: step_down 0x7E1B0 zeroes it on walkable ground (0x7E502..0x7E51A) and adds gravity in the air (0x7E6E6..0x7E754), player_step writes only the up axis's part (0x7BF8A), update_slide_velocity 0x7FEA0 a slope's; so 0 for a player walking, running or sprinting on the ground (on_ground 0x7EF90: |y| under 4.0 [0xA7AB10]). The travelled speed is the player's +334h
 vostok::physics::bullet_character_controller	tick	0x2C704	f32	the physics tick in seconds, 0.05: updateAction 0x7B760 compares a step's dt with it, player_step gives a part its share dt over it (0x7C140)
-survarium::assign_physics_transform_frame	ends_tick	0x10	u8	base_player::assign_physics_transform's third argument (a tick delegate's: ms, time, this byte; tick_delegates 0x2D1DF8): 1 when the step ends on a 50 ms boundary (atomic_tick's sete, 0x2D1E32); only the low byte is set
 vostok::physics::bt_broadphase_proxy	group	0x4	u16	m_collisionFilterGroup (needsCollision 0x75BD8; 40h a hit model)
 vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask: the groups that meet it (needsCollision 0x73D7E)
 vostok::physics::bullet_physics_world	listeners	0xC	obj<vostok::physics::contact_listener>	the header of its map of contact listeners by object (a multimap, 0x78310): parent is the root, left the first
@@ -2102,7 +2101,6 @@ survarium::image	pistol_fire_sound_handler	0xA05248	u32	weapon_sound_events_hand
 survarium::grenade_core	spent	0x154	u8	exploded: explode sets it (0x303B85, the game's 0x248758), arm clears it (0x303BA8); saved (serialize's flag bit 2)
 survarium::grenade_core	centre	0x1C0	f32	this tick's position, a float3: the transform +190h's translation (+30h), from the body while in the world (tick 0x303A8B..0x303A96), the hand's otherwise; deserialize loads it (0x3040B5)
 survarium::grenade_set	throw_power	0x2B8	f32	throw_power (ctor 0x309BB9): a throw's speed, times the thrower's modifier 27 (grenade_set_core::throw_grenade 0x30A2D5..0x30A312)
-survarium::set_input_frame	time	0x8	u32	base_player::set_input's first argument by EBP (push ebp / mov ebp,esp at 0x2D86E0): the input's time, ms
 survarium::core_place	kit_in_use	0xC	u8	the kit in use: its player is [place + kit x 4] (core_active_player 0x2D0AE7 with kit +0Ch; the late join copies it at 0x2D4CFD, the next kit +0Dh beside it)
 survarium::core_place	core	0x28	ptr<survarium::core_world>	its world core (apply_profile_input 0x321794: mov edx,[ecx+28h])
 survarium::core_place	place	0x2C	u8	its place (apply_profile_input 0x321790: movzx eax,byte [ecx+2Ch])
@@ -2206,7 +2204,6 @@ vostok::animation::n_ary_tree	animation_count	0x20	u32	their count (0x39F774)
 vostok::animation::animation_state	node	0xA8	ptr<vostok::animation::animation_node>	its animation's node in the tree (bone_matrices_computer 0x3B1956, 0x3B20C0)
 vostok::animation::animation_state	size	0xB0	size	a record: B0h bytes (0x3B1920, 0x3B1A83)
 vostok::animation::animation_node	animated_object	0x30	u32	whose bones it poses: the object's address as a key (a weapon's own for its item clips, weapon_core_base_state::animation_lexeme 0x31EDA5; the computer compares it at 0x3B1959, 0x3B20C6)
-survarium::freeze_tick_frame	time	0x4	u32	base_player::tick entry argument, simulation milliseconds (0x2DAA6C after four pushes)
 survarium::player	input_rotation	0x32C	u32	packed half2 input delta, cleared by spawn 2DAC8D
 survarium::game_world	player_input	0x4D58	ptr<survarium::player_input_handler>	the camera/input handler, switch_to_warmup_camera 1F8190 and switch_to_player_camera 1F8200
 survarium::player_input_handler	turn	0x338	u32	packed half-float yaw/pitch input; process_warmup_mode 242211/242238 consumes it and 24229D clears it
@@ -2336,23 +2333,17 @@ vostok::animation::member_bind	adjust	0x4	u32	the member pointer's this adjustme
 vostok::animation::member_bind	object	0x8	u32	the object the function is called on, as an address (the state, 0x30DA8C)
 vostok::animation::event_resource	resource	0x0	u32	a subscription's resource pointer slot (subscribe_event_channel's fourth argument; every caller's is null, 0x30DACA)
 vostok::animation::event_resource	size	0x4	size	one pointer
-survarium::tick_animations_frame	return_address	0x0	u32	base_player::tick_animations (0x2D8EE0) entry return address: 0x2DAAE0 from base_player::tick, 0x2D8A06 from apply_new_input
-survarium::tick_animations_frame	previous	0x4	u32	tick_animations entry first stack argument: the player's last tick time (+324h)
-survarium::tick_animations_frame	now	0x8	u32	tick_animations entry second stack argument: the time it ticks the animations and the stamina (0x2D8FC2) to
 survarium::world_load_frame	return_address	0x0	u32	game_world_core::deserialize (0x2D2770) entry return address: 0x2D2FF5 and 0x2D357F game_world_core::move, 0x2D0FBE the server's world (0x2D0B70), 0x325296 and 0x325305 load_history_state
 survarium::world_load_frame	core	0x4	ptr<survarium::core_world>	deserialize entry first stack argument: the world core
 survarium::world_load_frame	item	0x8	ptr<survarium::history_item>	deserialize entry second stack argument: the history item (state) it loads
 survarium::history_item	time	0xC0BB0	u32	game_state_history_item's time (move 0x2D3568, deserialize 0x324DA0)
 survarium::image	set_input_applied	0x1F3731	u8	player::set_input's return from its call of base_player::apply_new_input (0x1F372C, the only call of it)
-survarium::image	input_ticked	0x2D8A06	u8	base_player::apply_new_input's return from its call of tick_animations (0x2D8A01: the input's time)
-survarium::image	step_ticked	0x2DAAE0	u8	base_player::tick's return from its call of tick_animations (0x2DAADB)
 survarium::image	rollback_loaded	0x2D2FF5	u8	game_world_core::move's return from deserialize (0x2D2FF0): a state loaded for an input of a past tick
 survarium::image	frame_loaded	0x2D357F	u8	game_world_core::move's return from deserialize (0x2D357A): the newest state loaded again before a frame's step
 survarium::image	server_world_loaded	0x2D0FBE	u8	game_world_core::deserialize (0x2D0B70, the server's world, 0xE8)'s return from deserialize (0x2D0FB9)
 survarium::image	history_loaded	0x325296	u8	load_history_state (0x325270)'s return from deserialize (0x325291)
 survarium::image	history_loaded_again	0x325305	u8	load_history_state (0x325270)'s return from deserialize (0x325300)
 survarium::player	spotted_time	0x348	u32	m_spotted_time_left_in_ms: update_minimap_players lists an enemy while it is above 0 (0x239505; serialized, motion.rs)
-survarium::applied_input_frame	before_actions	0x24	u32	base_player::apply_new_input by ESP once process_quick_slots (0x2D8BB0, ret 0Ch) returned (0x2D877C): the actions mask the player had before this input, its copy at 0x2D8764 (mov [esp+24h],edx from +330h); the edges of spot (0x2D8782) and use (0x2D88B1) are read against it
 survarium::weapon_core_ctor_frame	weapon	0x4	u32	weapon_core::weapon_core (0x2DF0D0) entry first stack argument: the weapon being made (identity only: nothing of it is built yet)
 survarium::weapon_core_ctor_frame	config	0x8	ptr<vostok::engine_cfg>	its second: the weapon config's root, the cook's (weapon_cook::on_weapon_config_loaded's EBX, 0x24AC2A -> allocate_weapon [ebp+8] 0x24A7BA -> weapon ctor ECX 0x24364F); read by the ctor through config child 0xF6B10 (0x2DF11D)
 survarium::weapon_core_dtor_frame	weapon	0x4	u32	weapon_core::~weapon_core (0x2DF570) entry first stack argument: the weapon going (identity only)
@@ -3951,3 +3942,17 @@ survarium::landing_arguments	speed	0x4	f32	by ESP at on_physical_controller_land
 survarium::player	fatal_fall	0x30C	f32	its config's: over this speed a landing does all it can, m/s (0x2D822F)
 survarium::player	harmless_fall	0x310	f32	and up to this one nothing (0x2D8366)
 survarium::player	fall_damage	0x314	f32	what it does to each leg at most (0x2D82BF)
+survarium::player	air_control_speed	0x304	f32	its config's: how fast the keys steer a jump, m/s (0x2D7996)
+survarium::player	spot_wait	0x34C	u32	how long until they can spot again, ms (0x2D878F, 0x2DAB44)
+survarium::player	when_moved	0xF270	obj<boost::function0>	what is to be done once its body has gone its step, once (0x2D9537)
+survarium::player	spottable	0x11C	obj<survarium::spottable>	itself as what can be spotted (0x2D8862)
+survarium::spottable	vtable	0x0	u32	its vtable: +0 it is spotted, +4 whether a player can spot it (0x2D8872, 0x2D888D)
+survarium::usable_slot	spottable	0x0	ptr<survarium::spottable>	of a list asked for with spottable_cast: what can be spotted (0x2D8A4A)
+survarium::image	spottable_cast	0x2DD760	u32	the cast apply_new_input hands query_objects_by_type (mov eax,[ecx] / jmp [eax+28h])
+survarium::native_player_input	rotation	0x0	u32	the turn to the side and the pitch, two half floats (0x2D870C)
+survarium::usable_user	used	0x4	ptr<survarium::usable_object>	the same object, as what it is (0x2D86A4)
+survarium::item	lets_throw	0xE	u8	an active object's: a grenade can be thrown out of these hands (0x2D8DA0, 0x2D8E0B)
+survarium::time_arguments	time	0x4	u32	by ESP at the start of base_player::tick 0x2DAA60 and tick_active_object 0x2D7650: ms
+survarium::delegate_arguments	elapsed	0x4	u32	a tick delegate's by ESP at its start (update_to 0x2DA9A0, assign_physics_transform 0x2D93A0): how long the step is, ms
+survarium::delegate_arguments	time	0x8	u32	when it ends, ms
+survarium::delegate_arguments	ends_tick	0xC	u8	1 when the step ends on a 50 ms boundary, 0 at a frame's part (atomic_tick 0x2D1E32)

@@ -776,3 +776,38 @@ engine_usable_remove	0x2f83c0	ESP+4:usable	void engine_usable_remove(struct usab
 engine_spawners_copy	0x3143d0	ESI:to ESP+4:from	void engine_spawners_copy(struct battery_spawner_vector *to, const struct battery_spawner_vector *from)	thunk	
 engine_spawners_resize	0x2f3100	EAX:vector EDX:count ESP+4:value	void engine_spawners_resize(struct battery_spawner_vector *vector, unsigned int count, struct battery_spawner *const *value)	thunk	
 engine_objects_push	0x2d4540	ESI:vector ESP+4:object	void engine_objects_push(struct object_vector *vector, struct inventory_slot *object)	thunk	
+engine_held_can_take	survarium::active_object+0x0	ECX:held ESP+4:player	unsigned char engine_held_can_take(struct item *held, struct player *player)	virtual	
+engine_held_can_stay	survarium::active_object+0x4	ECX:held ESP+4:player	unsigned char engine_held_can_stay(struct item *held, struct player *player)	virtual	
+engine_held_look	survarium::active_object+0xC	ECX:held ESP+4:pitch	void engine_held_look(struct item *held, float pitch)	virtual	
+engine_held_set_user	survarium::active_object+0x10	ECX:held ESP+4:player	void engine_held_set_user(struct item *held, struct player *player)	virtual	
+engine_held_initialize	survarium::active_object+0x14	ECX:held	void engine_held_initialize(struct item *held)	virtual	
+engine_held_activate	survarium::active_object+0x18	ECX:held ESP+4:switch_flag	void engine_held_activate(struct item *held, unsigned int flag)	virtual	
+engine_held_deactivate	survarium::active_object+0x1C	ECX:held ESP+4:switch_flag	void engine_held_deactivate(struct item *held, unsigned int flag)	virtual	
+engine_held_tick	survarium::active_object+0x28	ECX:held ESP+4:time	void engine_held_tick(struct item *held, unsigned int time)	virtual	
+engine_held_update	survarium::active_object+0x2C	ECX:held	void engine_held_update(struct item *held)	virtual	
+engine_held_can_go	survarium::active_object+0x30	ECX:held	unsigned char engine_held_can_go(struct item *held)	virtual	
+engine_held_sprints	survarium::active_object+0x50	ECX:held	unsigned char engine_held_sprints(struct item *held)	virtual	
+engine_held_crouches	survarium::active_object+0x54	ECX:held	unsigned char engine_held_crouches(struct item *held)	virtual	
+engine_use_goes_on	survarium::usable_object+0x38	ECX:usable ESP+4:user ESP+8:time ESP+12:found	unsigned char engine_use_goes_on(struct usable_object *usable, struct usable_user *user, unsigned int time, struct usable_object *found)	virtual	
+engine_use_begins	survarium::usable_object+0x3C	ECX:usable ESP+4:user ESP+8:time	void engine_use_begins(struct usable_object *usable, struct usable_user *user, unsigned int time)	virtual	
+engine_use_ends	survarium::usable_object+0x40	ECX:usable ESP+4:user	void engine_use_ends(struct usable_object *usable, struct usable_user *user)	virtual	
+engine_spotted	survarium::spottable+0x0	ECX:spottable ESP+4:spotter	void engine_spotted(struct spottable *spottable, struct player *spotter)	virtual	
+engine_can_be_spotted	survarium::spottable+0x4	ECX:spottable ESP+4:spotter	unsigned char engine_can_be_spotted(struct spottable *spottable, struct player *spotter)	virtual	
+engine_player_applies	survarium::base_player+0x44	ECX:player ESP+4:time ESP+8:input	void engine_player_applies(struct player *player, unsigned int time, const struct native_player_input *input)	virtual	
+engine_player_ticks	survarium::base_player+0x48	ECX:player ESP+4:time	void engine_player_ticks(struct player *player, unsigned int time)	virtual	
+engine_player_dies	survarium::base_player+0x4C	ECX:player ESP+4:time	void engine_player_dies(struct player *player, unsigned int time)	virtual	
+engine_physics_move	vostok::physics::world+0x3C	ECX:world ESP+4:body ESP+8:matrix	void engine_physics_move(struct bullet_physics_world *world, struct bt_animated_rigid_body *body, const float *matrix)	virtual	
+engine_select_animations	0x2d9690	ESI:player ESP+4:time	void engine_select_animations(struct player *player, unsigned int time)	thunk	
+engine_player_head	0x2da4b0	EAX:player	void engine_player_head(struct player *player)	thunk	
+engine_animation_tick	0x3917d0	ESI:animation ESP+4:time	unsigned char engine_animation_tick(void *animation, unsigned int time)	thunk	
+engine_animation_next_event	0x392300	ECX:animation	unsigned int engine_animation_next_event(void *animation)	thunk	
+engine_animation_place	0x391960	EAX:animation EDX:matrix ESP+4:object	void engine_animation_place(void *animation, const float *matrix, const void *object)	thunk	
+engine_tree_place	0x39f360	ESP+4:tree ESP+8:matrix ESP+12:object	float *engine_tree_place(struct n_ary_tree *tree, float *matrix, const void *object)	stdcall	
+engine_tree_set_place	0x39f690	EAX:tree ESP+4:object ESP+8:matrix	void engine_tree_set_place(struct n_ary_tree *tree, const void *object, const float *matrix)	thunk	
+engine_inventory_weigh	0x2fc6e0	ESI:inventory	unsigned char engine_inventory_weigh(struct inventory *inventory)	thunk	
+engine_inventory_action	0x2fcaa0	EDI:inventory ESP+4:slot ESP+8:pressed ESP+12:time	unsigned char engine_inventory_action(struct inventory *inventory, unsigned int slot, unsigned int pressed, unsigned int time)	thunk	
+engine_inventory_put_down	0x2fc810	ECX:inventory	void engine_inventory_put_down(struct inventory *inventory)	thunk	
+engine_inventory_grenades	0x2fe8b0	ESP+4:inventory	unsigned int engine_inventory_grenades(struct inventory *inventory)	stdcall	
+engine_effects_tick	0x2dd8a0	ESP+4:effects ESP+8:time	void engine_effects_tick(struct game_effect_player *effects, unsigned int time)	stdcall	
+engine_effects_update	0x2dda40	EDI:effects	void engine_effects_update(struct game_effect_player *effects)	thunk	
+engine_event_clear	0x011140	ESI:event	void engine_event_clear(struct function0 *event)	thunk	

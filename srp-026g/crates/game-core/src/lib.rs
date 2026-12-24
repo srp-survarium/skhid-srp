@@ -18,6 +18,7 @@
 //! - [`breath`]: how a gun at the eye sways, and holding one's breath;
 //! - [`gun`]: what a gun does, one thing after another, and what is in it, [`action`]: how each of these goes on;
 //! - [`posture`]: how a player stands, moves and jumps, [`pace`]: how fast, [`landing`]: what a fall does;
+//! - [`walk`]: how a body goes along with its clips, [`hands`]: which gun the keys ask for;
 //! - [`statistics`]: what each place of a match did, and its score;
 //! - [`kills`]: whose kill a death is;
 //! - [`respawn`]: when and where a player comes back;
@@ -42,6 +43,7 @@ pub mod bullet;
 pub mod bullets;
 pub mod deliveries;
 pub mod gun;
+pub mod hands;
 pub mod hit;
 pub mod kills;
 pub mod landing;
@@ -59,6 +61,7 @@ pub mod stamina;
 pub mod statistics;
 pub mod tickets;
 pub mod time_limit;
+pub mod walk;
 
 /// Between nothing and the most. What is no number is the most.
 fn held(value: f32, most: f32) -> f32 {
