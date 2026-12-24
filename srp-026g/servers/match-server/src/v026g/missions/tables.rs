@@ -2,22 +2,30 @@
 //!
 //! The rows are a contract between the server, which commands lives by them, and whoever reads a recording:
 //! - a point of the mission's map is the row of its place among the map's points in the order of their names;
-//! - a character is the row of his kit's number.
+//! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on.
+//!
+//! A mission's own traps are in none of them yet: the server commands none.
 
 use std::fmt;
 
 use mission::Name;
 use mission::map::{Map, Point as MapPoint};
 use mission_rule::tables::{Character, Kit, Point};
-use mission_rule::{CharacterRow, Life, PointRow, Tables};
+use mission_rule::{CharacterRow, Life, PointRow, Side, Tables};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 /// The kit that a man of a mission brings.
 const FIRST: Kit = Kit::ALL[0];
 
-/// The row of a character in this kit, by [`tables_of`].
-const fn in_kit(kit: Kit) -> CharacterRow {
-    CharacterRow::new(kit.get()).expect("a row")
+/// The characters that a life can name, in the order of their rows.
+fn characters() -> impl Iterator<Item = Character> {
+    let sides = (0..Side::COUNT).filter_map(Side::new);
+    sides.flat_map(|side| Kit::ALL.map(|kit| Character { kit, side }))
+}
+
+fn row_of(character: Character) -> Option<CharacterRow> {
+    let row = characters().position(|one| one == character)?;
+    CharacterRow::new(u8::try_from(row).ok()?)
 }
 
 /// Why a map's points make no table.
@@ -35,27 +43,32 @@ pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
         .iter()
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
-    let characters = Kit::ALL.map(|kit| Character { kit });
-    Tables::of(&points, &characters).ok_or(Unfit::Points(points.len()))
+    let characters: Vec<Character> = characters().collect();
+    Tables::of(&points, &characters, &[]).ok_or(Unfit::Points(points.len()))
 }
 
 /// Why a match has no such life: its games could not begin it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoLife {
     /// The map's tables have no such point.
-    NoPoint(Name),
+    UnknownPoint(Name),
     /// The place has no first kit, so the games have made no body for it.
     NoKit,
+    /// The place's team is that of no side.
+    UnknownSide(u8),
 }
 
-/// A life in the first kit that begins at this point of the map, for the place with this profile.
+/// A life in the first kit that begins at this point of the map, for the place with this profile. He is of the side
+/// whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
 pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
     let row = map.points.keys().position(|name| name == point);
     let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
-    let point = row.ok_or_else(|| NoLife::NoPoint(point.clone()))?;
+    let point = row.ok_or_else(|| NoLife::UnknownPoint(point.clone()))?;
     let kit = profile.loaded_kit(usize::from(FIRST.get()));
     kit.ok_or(NoLife::NoKit)?;
-    let character = in_kit(FIRST);
+    let side = Side::of_team(profile.team);
+    let character = side.and_then(|side| row_of(Character { kit: FIRST, side }));
+    let character = character.ok_or(NoLife::UnknownSide(profile.team))?;
     Ok(Life { point, character })
 }
 
@@ -86,8 +99,9 @@ impl fmt::Display for Unfit {
 impl fmt::Display for NoLife {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            NoLife::NoPoint(name) => write!(f, "the map's tables have no point '{name}'"),
+            NoLife::UnknownPoint(name) => write!(f, "the map's tables have no point '{name}'"),
             NoLife::NoKit => f.write_str("its place has no first kit"),
+            NoLife::UnknownSide(team) => write!(f, "its place is in team {team}, which is no side's"),
         }
     }
 }
@@ -137,7 +151,7 @@ mod tests {
 
     /// What the rows mean is written in the recordings of matches: another order would read them wrongly.
     #[test]
-    fn the_points_are_in_the_order_of_their_names_and_the_characters_are_the_kits() {
+    fn the_points_are_in_the_order_of_their_names_and_the_characters_are_each_sides_kits() {
         let map = map([
             (name("well"), point(3.0, None)),
             (name("barn"), point(1.0, Some(90.0))),
@@ -151,24 +165,24 @@ mod tests {
             );
             tables
                 .rows(Life { point, character })
-                .map(|(point, character)| (point.position()[0], character.kit.get()))
+                .map(|(point, character)| (point.position()[0], character.side.get(), character.kit.get()))
         };
         assert_eq!(
-            [rows(0, 0), rows(1, 1), rows(2, 2)],
-            [Some((1.0, 0)), Some((2.0, 1)), Some((3.0, 2))]
+            [rows(0, 0), rows(1, 1), rows(2, 2), rows(0, 3), rows(0, 23)],
+            [Some((1.0, 0, 0)), Some((2.0, 0, 1)), Some((3.0, 0, 2)), Some((1.0, 1, 0)), Some((1.0, 7, 2))]
         );
-        assert_eq!((rows(3, 0), rows(0, 3)), (None, None));
+        assert_eq!((rows(3, 0), rows(0, 24)), (None, None));
     }
 
-    /// The profile of a place that has kits in these states.
-    fn with_kits(states: &[u8]) -> MatchProfile {
+    /// The profile of a place in this team that has kits in these states.
+    fn profile(team: u8, states: &[u8]) -> MatchProfile {
         let kits = states.iter().zip(0..);
         let kits = kits.map(|(&state, id)| MatchKit {
             state,
             ..MatchKit::empty(id, "")
         });
         MatchProfile {
-            team: 1,
+            team,
             name: String::new(),
             clan_tag: String::new(),
             protection: NO_PROTECTION,
@@ -186,17 +200,32 @@ mod tests {
             (name("barn"), point(1.0, None)),
             (name("mill"), point(2.0, None)),
         ]);
-        let life_at = |point, kits| life_at(&map, &name(point), &with_kits(kits));
-        let mill = Life {
-            point: PointRow::new(1).expect("a row"),
-            character: CharacterRow::new(0).expect("a row"),
-        };
-        assert_eq!(life_at("mill", &[KIT_USABLE]), Ok(mill));
-        let no_point = NoLife::NoPoint(name("well"));
+        let life_at = |point, kits| life_at(&map, &name(point), &profile(1, kits));
+        assert!(life_at("mill", &[KIT_USABLE]).is_ok());
+        let no_point = NoLife::UnknownPoint(name("well"));
         assert_eq!(life_at("well", &[KIT_USABLE]), Err(no_point));
         let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
         assert_eq!(life_at("mill", &second_kit_alone), Err(NoLife::NoKit));
         assert_eq!(life_at("mill", &[]), Err(NoLife::NoKit));
+    }
+
+    /// A trap that spares the players' side would let a foe pass whose life named a character of theirs.
+    #[test]
+    fn a_man_is_of_the_side_whose_team_his_place_is_in() {
+        let map = map([
+            (name("barn"), point(1.0, None)),
+            (name("mill"), point(2.0, None)),
+        ]);
+        let tables = tables_of(&map).expect("tables");
+        let lives_as = |team| -> Result<(f32, u8, Kit), NoLife> {
+            let life = life_at(&map, &name("mill"), &profile(team, &[KIT_USABLE]))?;
+            let (point, character) = tables.rows(life).expect("the rows of a life");
+            Ok((point.position()[0], character.side.team(), character.kit))
+        };
+        for team in [0, 1, 4, 9] {
+            assert_eq!(lives_as(team), Ok((2.0, team, FIRST)));
+        }
+        assert_eq!(lives_as(2), Err(NoLife::UnknownSide(2)));
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.

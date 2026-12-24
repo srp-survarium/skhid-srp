@@ -37,7 +37,7 @@ fn sprint_tracker(keys: u32, ms: u32, by_body: f32) -> Tracker {
         now += 50;
         tracker.input(1, now, keys, (0.0, 0.0), 0.0, &kin, None);
     }
-    tracker.held_sounds(now, by_body);
+    tracker.held_sounds(now, by_body, &kin, None);
     tracker
 }
 
@@ -88,6 +88,27 @@ fn the_sprint_sound_follows_the_body_speed() {
     assert_eq!(sprint_sounds(sprint | key::CROUCH, 800, 4.6), 0);
 }
 
+/// A man who runs on with no new input is heard where he is seen by then, and not where his last input left him.
+#[test]
+fn a_sprint_is_heard_where_the_man_is_by_then() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.entered(1, true);
+    assert!(tracker.fixed(1, fix(1_000, Vec3::new(5.0, 0.0, 5.0)), Some(0.8), &kin, None));
+    tracker.input(1, 1_050, key::SPRINT | key::FORWARD, (0.0, 0.0), 0.0, &kin, None);
+    let mut heard = Vec::new();
+    for now in (1_100..=3_000).step_by(50) {
+        tracker.held_sounds(now, 4.6, &kin, None);
+        let view = tracker.view(&Clock::running(now, 600.0, 900.0), &kin, None);
+        if let Some(sound) = view.sounds.last().filter(|sound| sound.time == now) {
+            assert_eq!((sound.kind, sound.at), (SoundKind::Sprint, view.place(1).unwrap().feet));
+            heard.push((now, sound.at.z));
+        }
+    }
+    assert!(heard.windows(2).all(|pair| pair[1].0 == pair[0].0 + 500 && pair[1].1 > pair[0].1 + 2.0), "{heard:?}");
+    assert!(heard.len() >= 3, "{heard:?}");
+}
+
 #[test]
 fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
     let kin = Kinematics::default();
@@ -109,7 +130,7 @@ fn a_humans_body_is_reckoned_to_the_clock_and_its_keys_are_heard() {
         &kin,
         None,
     );
-    tracker.held_sounds(1_100, 4.6);
+    tracker.held_sounds(1_100, 4.6, &kin, None);
     let clock = Clock::running(3_000, 600.0, 900.0);
     let view = tracker.view(&clock, &kin, None);
     let human = view.place(1).unwrap();

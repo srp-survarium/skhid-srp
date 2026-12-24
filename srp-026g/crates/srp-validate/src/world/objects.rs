@@ -226,12 +226,14 @@ use crate::{Finite, KITS, MAX_PLAYERS, Part, Place, Places, Reason, Refusal};
 /// The list of objects a world's section holds, in its order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Objects<'a> {
-    /// The places' grenades and traps, in the list's order.
+    /// The places' grenades and traps, in the list's order, then the match's own traps
+    /// ([`Kind::own_traps`](super::Kind::own_traps)).
     pub held: &'a [Held],
     pub map: &'a Map<'a>,
 }
 
-/// A grenade or a trap a place's kit holds: one object of the list each.
+/// A grenade or a trap that a place's kit holds, or one of the match's own traps: one object of the
+/// list each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Held {
     Grenade,
@@ -2219,6 +2221,28 @@ mod tests {
     #[test]
     fn a_section_that_reads_to_its_end_passes() {
         assert_eq!(reason(&LIST, &good()), None);
+    }
+
+    /// A mission's world has the mission's own traps behind what the places brought and before the
+    /// map's things. It is no other match's world, nor is another's a mission's.
+    #[test]
+    fn only_a_missions_world_has_traps_of_its_own() {
+        use crate::world::Kind;
+        let held = |kind: Kind| [LIST.held, &std::vec![Held::Trap; kind.own_traps()]].concat();
+        let mut mission = good();
+        let after_the_places = LIST.held.len();
+        mission.splice(after_the_places..after_the_places, [0; mission_rule::TRAPS as usize]);
+        let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()], &[]).unwrap();
+        for kind in [Kind::Plain, Kind::Range, Kind::Mission(&tables)] {
+            let held = held(kind);
+            let list = Objects { held: &held, ..LIST };
+            let (own, other) = match kind {
+                Kind::Mission(_) => (&mission, &good()),
+                Kind::Plain | Kind::Range => (&good(), &mission),
+            };
+            assert_eq!(reason(&list, own), None, "{kind:?}");
+            assert!(reason(&list, other).is_some(), "{kind:?}");
+        }
     }
 
     #[test]

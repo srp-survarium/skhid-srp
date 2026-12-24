@@ -64,6 +64,7 @@ pub(super) mod resupply;
 pub(super) mod retreat;
 pub(super) mod roam;
 mod search_area;
+pub(super) mod sentry;
 mod sneak;
 mod station;
 pub(super) mod strike;
@@ -249,6 +250,8 @@ plays! {
     Prowl(prowl),
     /// Artifact Hunt: carry the artefact home and put it into the base.
     Bring(bring),
+    /// Stand at the post it was given and look about from it.
+    Sentry(sentry),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -673,6 +676,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) slot: Option<SlotKey>,
     /// When it last ran each play.
     pub(super) last_ran: &'a [(PlayKind, u32)],
+    /// The post it was given, if any.
+    pub(super) post: Option<&'a sentry::Post>,
     /// Its partner (play 21), if it has one.
     pub(super) partner: Option<Place>,
     /// Whether the partner has it for partner too (a pair, play 25); a
@@ -2118,7 +2123,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry, _) => None,
     }
 }
 

@@ -1,9 +1,9 @@
-//! What a mission shows its players on the panel of their HUD: the present goal with its pin, the time that is left, hints,
-//! and what people say.
+//! What a mission shows its players on the panel of their HUD: the present goal with its pin, the time that is left, what they
+//! can use, hints, and what people say.
 //!
 //! **State, not a backlog.** A panel says its player's language when it is empty: at the start, after its game came back,
-//! or after it has missed lines. It gets what it should show at that moment and nothing older: the goal, the time, and
-//! the words that somebody is just saying.
+//! or after it has missed lines. It gets what it should show at that moment and nothing older: the goal, the time, what
+//! its player can use where he looks, and the words that somebody is just saying.
 //!
 //! A line is `<kind> <field> <field>...|<text>` ([`line`]).
 
@@ -20,8 +20,8 @@ use std::time::Duration;
 use mission::story::Deed;
 use mission::{Name, Speaker, Spot, Text, Whereabouts};
 
-use super::run::{Run, World};
-use line::{Heard, Line, Pin, Voice};
+use super::run::{Run, Use, World};
+use line::{Heard, Line, Pin, Prompt, Voice};
 use words::{filled, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
@@ -42,6 +42,8 @@ pub struct Moment<'a> {
     pub run: &'a Run,
     pub world: &'a dyn World,
     pub around: &'a dyn Around,
+    /// What the players at these places could use now ([`super::watch::offered`]).
+    pub offered: &'a BTreeMap<usize, Use<'a>>,
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -53,9 +55,15 @@ pub struct Told {
 
 #[derive(Default)]
 pub struct Teller {
-    /// The goal line that each panel shows. Only a panel that has said its language is told anything.
-    panels: BTreeMap<usize, String>,
+    /// Only a panel that has said its language is told anything.
+    panels: BTreeMap<usize, Panel>,
     caption: Option<Caption>,
+}
+
+/// The lines of state that a panel shows.
+struct Panel {
+    goal: String,
+    prompt: String,
 }
 
 /// What somebody is just saying.
@@ -72,15 +80,21 @@ impl Teller {
             return Vec::new();
         }
         let goal = goal_line(moment);
-        self.panels.insert(from, goal.clone());
-        let lines = [goal, time_line(moment)];
+        let prompt = prompt_line(from, moment);
+        let lines = [goal.clone(), time_line(moment), prompt.clone()];
         let lines = lines.into_iter().chain(self.caption_line(from, moment));
+        self.panels.insert(from, Panel { goal, prompt });
         lines.map(|line| Told { to: from, line }).collect()
+    }
+
+    /// The player at this place has left the match. Whoever comes into it has a panel that must say its language first.
+    pub fn leaves(&mut self, from: usize) {
+        self.panels.remove(&from);
     }
 
     /// What the panels are told after a round of the story from which these deeds came.
     pub fn round(&mut self, deeds: &[Deed], moment: Moment) -> Vec<Told> {
-        let mut told = self.changed_goals(moment);
+        let mut told = self.changed_state(moment);
         for deed in deeds {
             match deed {
                 Deed::Hint(text) => {
@@ -99,15 +113,20 @@ impl Teller {
         told
     }
 
-    fn changed_goals(&mut self, moment: Moment) -> Vec<Told> {
-        let line = goal_line(moment);
-        let changed = self.panels.iter_mut().filter(|(_, shown)| **shown != line);
-        let told = changed.map(|(to, shown)| {
-            shown.clone_from(&line);
-            let (to, line) = (*to, line.clone());
-            Told { to, line }
-        });
-        told.collect()
+    fn changed_state(&mut self, moment: Moment) -> Vec<Told> {
+        let goal = goal_line(moment);
+        let mut told = Vec::new();
+        for (&to, panel) in &mut self.panels {
+            let prompt = prompt_line(to, moment);
+            let state = [(&mut panel.goal, goal.clone()), (&mut panel.prompt, prompt)];
+            for (shown, line) in state {
+                if *shown != line {
+                    shown.clone_from(&line);
+                    told.push(Told { to, line });
+                }
+            }
+        }
+        told
     }
 
     fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
@@ -180,6 +199,20 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
     }
 }
 
+fn prompt_line(to: usize, moment: Moment) -> String {
+    let offered = moment.offered.get(&to);
+    let line = offered.and_then(|offered| {
+        let word = match (offered.prompt, offered.spot) {
+            (Some(text), _) => Prompt::Own(filled(text, moment)),
+            (None, Spot::Character(_)) => Prompt::Talk,
+            (None, Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_)) => return None,
+        };
+        let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
+        Some(Line::Prompt { word, hold })
+    });
+    line.unwrap_or(Line::NoPrompt).to_string()
+}
+
 fn time_line(moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let limit = mission.head.time_limit.duration();
@@ -207,6 +240,7 @@ fn voice(speaker: &Speaker, to: usize, moment: Moment) -> Voice {
     }
 }
 
+/// Rounded up: a panel takes no parts of a second.
 fn whole_seconds(time: Duration) -> u64 {
     time.as_secs() + u64::from(time.subsec_nanos() > 0)
 }

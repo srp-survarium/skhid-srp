@@ -116,6 +116,9 @@ use super::play::{MatchPlayer, Running, match_profile};
 /// The rooms a mission is played from: those with a PIN and bots.
 const MISSIONS_FROM: BotsFrom = BotsFrom::Room(wire::Entry::Pin);
 
+#[cfg(feature = "client-test")]
+pub mod test_room;
+
 /// The name of the lobby's own room in the list, where a player's has its
 /// maker's (the owner's of 2026-12-01: "it should be named FFA-only").
 const STANDING_NAME: &str = "FFA-only";
@@ -372,7 +375,7 @@ impl RoomKind {
         match self {
             Self::Open | Self::Private => BotSeats::Teams([0, 0]),
             Self::WithBots { start, .. } => *start,
-            Self::Mission(roster) => BotSeats::Teams(roster.on_teams()),
+            Self::Mission(roster) => BotSeats::Teams(roster.beside_and_against()),
         }
     }
 }

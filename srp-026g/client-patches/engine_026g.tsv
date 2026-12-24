@@ -638,3 +638,8 @@ engine_source_voice_set_frequency_ratio	IXAudio2SourceVoice+0x68	-	unsigned int 
 engine_bullet_add_decal	0x321fa0	EAX:manager ESP+4:decal ESP+8:size ESP+12:second ESP+16:position ESP+20:direction ESP+24:normal ESP+28:argument ESP+32:flag	void engine_bullet_add_decal(struct bullet_manager *manager, const void *decal, float size, float second_size, const float *position, const float *direction, const float *normal, const void *body, unsigned int flag)	thunk
 engine_scene_add_light	0x024750	ESP+4:receiver ESP+8:scene ESP+12:ID ESP+16:light_props	void engine_scene_add_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id, const void *props)	stdcall
 engine_scene_remove_light	0x024890	ESP+4:receiver ESP+8:scene ESP+12:ID	void engine_scene_remove_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id)	stdcall
+engine_trap_set_register	0x3067a0	ECX:set ESP+4:core	void engine_trap_set_register(struct booby_trap_set *set, struct core_world *core)	thiscall	
+engine_trap_set_clear	0x306820	ECX:set	void engine_trap_set_clear(struct booby_trap_set *set)	thiscall	
+engine_trap_clear	0x3055b0	ECX:trap	void engine_trap_clear(struct booby_trap_core *trap)	thiscall	
+engine_trap_set_transform	0x3049c0	ESP+4:trap ESP+8:transform	void engine_trap_set_transform(struct booby_trap_core *trap, const float *transform)	stdcall	
+engine_trap_lie	0x306030	ECX:point EDI:normal ESI:output ESP+4:facing	float *engine_trap_lie(const float *point, const float *normal, float *output, const float *facing)	thunk	

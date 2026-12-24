@@ -13,6 +13,7 @@ use super::super::legs::{LegDamage, LegGate};
 use super::super::sprint_gates::{OwnGates, Stagger};
 use super::{Carried, ClientPress, Enemy, EnemyFeet, Estimate, Fall, Fix, GridExtra, JumpGate, LOCATE_M, MOVE_KEYS, Role, Tick, Walls};
 use super::advance::{CLIENT_FALLING_MS, StepWorld, advance, advance_held, capsule_crouched, put_down};
+use super::calm::{Calm, Told};
 use super::counters::{carrier_levels, creep_steps};
 use super::kept::{Creep, Jump, KeptBody, WALK_CAP_MS};
 use crate::v026g::drive::key;
@@ -55,6 +56,8 @@ struct Reckoned {
     grid_extra: GridExtra,
     /// [F42] The crouch selector state after the tick's input ([`Estimate::creep`]): what a world of this tick would show.
     creep: Creep,
+    /// The calm walk after the tick ([`Estimate::calm`]).
+    calm: Calm,
 }
 
 /// The decided ticks from the world before to the last one of a life (A302: what the drift line reports of them).
@@ -137,6 +140,8 @@ pub(crate) struct BodyTrack {
     world_creep: Option<(u32, Creep)>,
     /// [A318] The map's walls a jump in the air is held by ([`Self::set_walls`]; none: the grid's floors alone).
     walls: Option<Walls>,
+    /// When a mission's rule called him calm ([`Self::tell_calm`]).
+    told_calm: Told,
     /// The lives the worlds showed, the present one counted.
     lives: u32,
     /// Where the body was last reckoned alive, and which life that was:
@@ -420,6 +425,17 @@ impl BodyTrack {
         (self.level() - self.stagger.share(time)).max(0.0)
     }
 
+    /// A mission's rule calls him calm, or no more, from the tick at `from` on, with a pistol in his hands or another weapon: to be
+    /// said before that tick is decided. Whether he is calm then, and what the games are to be told: never with a pistol, for the calm
+    /// clips' arms are a rifle's, and his left arm would fold back at the elbow.
+    #[cfg_attr(not(test), expect(dead_code, reason = "nobody calls a man calm yet"))]
+    #[must_use = "the games have to be told the same"]
+    pub(crate) fn tell_calm(&mut self, from: u32, calm: bool, holds_pistol: bool) -> bool {
+        let calm = calm && !holds_pistol;
+        self.told_calm.tell(from, calm);
+        calm
+    }
+
     /// [A318] Whether a jump the body presses next would go ([`JumpGate`]): a bot's own reckoning sets it before each tick.
     pub(crate) fn set_may_jump(&mut self, may: bool) {
         self.jump_gate = JumpGate::of(may);
@@ -591,11 +607,12 @@ impl BodyTrack {
         if let Some(before) = self.estimate {
             let over = StepWorld { kin, level, bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
             let (mut estimate, held) = advance_held(before, tick, &over, event);
+            estimate.calm.tell(self.told_calm.at(time));
             if super::pairs::put_back(before.feet, estimate.feet, enemies) {
                 estimate = self.put_back(before, estimate, level, grid);
             }
             self.estimate = Some(estimate);
-            self.trail.push_back(Reckoned { time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
+            self.trail.push_back(Reckoned { time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep, calm: estimate.calm });
             while self
                 .trail
                 .front()
@@ -918,7 +935,10 @@ impl BodyTrack {
             landing_walk: None,
             client: None,
             client_due: None,
+            // A world does not say how far his calm clip is, but the reckoning knows it: his clips go by his keys alone.
+            calm: self.trail.iter().find(|r| r.time == fix.time).map(|r| r.calm).unwrap_or_default(),
         };
+        estimate.calm.tell(self.told_calm.at(fix.time));
         if estimate.step.is_some()
             && self.ticks.iter().find(|tick| tick.time + TICK_MS == fix.time).is_some_and(|before| before.keys != held)
             && self.leg_damage.at(fix.time) == LegGate::Stand
@@ -972,10 +992,11 @@ impl BodyTrack {
             let over = StepWorld { kin, level, bonuses: self.speed_bonuses, grid, walls: self.walls.as_ref().map(|w| &*w.0) };
             let before = estimate;
             (estimate, held) = advance_held(estimate, self.as_taken(*tick), &over, event);
+            estimate.calm.tell(self.told_calm.at(tick.time));
             if super::pairs::put_back(before.feet, estimate.feet, enemies.at(tick.time)) {
                 estimate = self.put_back(before, estimate, level, grid);
             }
-            self.trail.push_back(Reckoned { time: tick.time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep });
+            self.trail.push_back(Reckoned { time: tick.time, feet: estimate.feet, held, grid_extra: estimate.grid_extra, creep: estimate.creep, calm: estimate.calm });
         }
         // A world newer than every decided tick: the body is as it shows.
         self.estimate = Some(estimate);

@@ -190,6 +190,11 @@ const DEFAULT_SESSION_GRACE: Duration = Duration::from_secs(60);
 /// From then on no match is made (`rooms`, `pvb`).
 pub(super) const MAINTENANCE_WINDOW: u32 = 30;
 
+/// What a server with the cargo feature `client-test` says at its start. Neither the release's image nor the players' offline
+/// server is made with these words in it (`Dockerfile`, `servers/srp/build-offline.sh`).
+#[cfg(any(test, feature = "client-test"))]
+const TESTS_ALONE: &str = "a server for tests alone (cargo feature client-test)";
+
 /// What the lobby is run with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -230,6 +235,9 @@ pub struct Settings {
     pub profile: Profile,
     /// The shooting range (`SRP_SHOOTING_RANGE`, the range map; `range`).
     pub range: range::Config,
+    /// TEST ONLY: the room that plays by itself (`SRP_TEST_ROOM`; `rooms::test_room`).
+    #[cfg(feature = "client-test")]
+    pub test_room: Option<rooms::test_room::Wanted>,
 }
 
 /// As which server the lobby runs: `srp` sets it from its own (`login_server::offline_sync::Profile`) when it starts
@@ -375,7 +383,35 @@ impl Settings {
             rooms: rooms::Config::default(),
             profile: Profile::Online,
             range: range::Config::default(),
+            #[cfg(feature = "client-test")]
+            test_room: None,
         }
+    }
+
+    /// TEST ONLY: with the room of `SRP_TEST_ROOM`, if `setting` asks for one (`docs/notes/test_room.md`). A build without the
+    /// cargo feature `client-test` has none, and is not started with the setting.
+    pub fn with_test_room(self, setting: Option<&str>) -> Result<Self, String> {
+        #[cfg(feature = "client-test")]
+        log::warn!("This is {TESTS_ALONE}");
+        match setting.filter(|setting| !setting.trim().is_empty()) {
+            None => Ok(self),
+            Some(setting) => self.with_the_room_of(setting),
+        }
+    }
+
+    #[cfg(feature = "client-test")]
+    fn with_the_room_of(self, setting: &str) -> Result<Self, String> {
+        let wanted = rooms::test_room::Wanted::parse(setting)
+            .ok_or_else(|| format!("SRP_TEST_ROOM is `{setting}`; it must be <players>:<map>:<size>:<matches>"))?;
+        Ok(Self { test_room: Some(wanted), ..self })
+    }
+
+    #[cfg(not(feature = "client-test"))]
+    fn with_the_room_of(self, setting: &str) -> Result<Self, String> {
+        Err(format!(
+            "SRP_TEST_ROOM is `{setting}`, but this build has no test room (cargo feature `client-test`): it is for a local \
+             server only"
+        ))
     }
 }
 

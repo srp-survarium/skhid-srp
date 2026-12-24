@@ -9,7 +9,7 @@ fn told(event: &str, things: &str) -> Vec<String> {
 
 #[test]
 fn a_use_of_a_point_says_what_it_does() {
-    let slip = "first/stages/crossing.kdl:3: a use of the point 'bridge' needs prompt=, what players read there: prompt=\"Switch off the power\"";
+    let slip = "first/stages/crossing.kdl:3: a use of the point 'bridge' needs prompt=, the few words that players read there";
     assert_eq!(told("use=bridge", ""), [slip]);
     assert_eq!(told("use=bridge prompt=\"Ring the bell\"", ""), [""; 0]);
     // The panel has a word of its own for these.

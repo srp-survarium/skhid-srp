@@ -1,7 +1,7 @@
 //! What a player looks at within the reach of the use key.
 
 use mission::map::Position;
-use mission::{Map, Name, Spot};
+use mission::{Map, Spot};
 
 use super::Sight;
 
@@ -9,6 +9,8 @@ use super::Sight;
 const REACH: f64 = 1.8;
 /// The view has to pass a point, or a part of a man, within so many metres.
 const NEAR: f64 = 0.4;
+/// A point lies on a floor, which would stand in the way itself. So the clear line goes to a place so many metres over it.
+const OVER_A_POINT: f64 = 0.3;
 /// The parts of a man, by their heights over his feet: together he is looked at from his shins to his head.
 const PARTS: [f64; 4] = [0.4, 0.8, 1.2, 1.6];
 
@@ -29,20 +31,13 @@ impl Eye {
     ) -> Option<&'a Spot> {
         let places = spots.flat_map(|spot| {
             let places = places_of(spot, sight, map).into_iter();
-            places.map(move |place| (self.passes(place), place, spot))
+            places.map(move |place| (self.passes(place.at), place.clear_to, spot))
         });
-        let near = places.filter(|(distance, place, _)| {
-            *distance <= NEAR && (sight.is_clear)(self.at, self.short_of(*place))
+        let near = places.filter(|(distance, clear_to, _)| {
+            *distance <= NEAR && (sight.is_clear)(self.at, *clear_to)
         });
         let nearest = near.min_by(|(one, ..), (other, ..)| one.total_cmp(other));
         nearest.map(|(_, _, spot)| spot)
-    }
-
-    /// On the line from the eye to the place, `NEAR` before it.
-    fn short_of(&self, place: Position) -> Position {
-        let back = less(self.at, place);
-        let share = (NEAR / dot(back, back).sqrt()).min(1.0);
-        less(place, times(back, -share))
     }
 
     /// How near the view passes the place on its way, in metres.
@@ -54,25 +49,38 @@ impl Eye {
     }
 }
 
+/// Something to look at.
+struct Place {
+    at: Position,
+    /// Nothing may stand between the eye and here.
+    clear_to: Position,
+}
+
 /// Where the spot is. A character who has no body is nowhere.
-fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Position> {
-    let point = |name: &Name| vec![map.points[name].position];
+fn places_of(spot: &Spot, sight: &Sight, map: &Map) -> Vec<Place> {
     match spot {
-        Spot::Point(name) => point(name),
-        Spot::Crate(name) => point(&map.crates[name]),
+        Spot::Point(name) => {
+            let at = map.points[name].position;
+            let clear_to = over(at, OVER_A_POINT);
+            vec![Place { at, clear_to }]
+        }
         Spot::Character(name) => {
             let feet = sight.characters.get(name);
-            let parts = feet.map(|feet| {
-                PARTS.map(|height| Position {
-                    y: feet.y + height,
-                    ..*feet
-                })
-            });
+            let part = |feet: Position, height| {
+                let at = over(feet, height);
+                Place { at, clear_to: at }
+            };
+            let parts = feet.map(|feet| PARTS.map(|height| part(*feet, height)));
             parts.into_iter().flatten().collect()
         }
-        // No compiled mission has a thing yet.
-        Spot::Thing(_) => Vec::new(),
+        // At an ammo crate the use key is the game's own: it fills up ammunition. No compiled mission has a thing yet.
+        Spot::Crate(_) | Spot::Thing(_) => Vec::new(),
     }
+}
+
+fn over(place: Position, metres: f64) -> Position {
+    let y = place.y + metres;
+    Position { y, ..place }
 }
 
 fn less(one: Position, other: Position) -> Position {

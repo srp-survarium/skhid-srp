@@ -26,6 +26,8 @@ mod not_started;
 mod scaling;
 mod squads;
 mod standing_bots;
+#[cfg(feature = "client-test")]
+mod test_room;
 
 /// Fields of the state's header (`S1;R;<key>;<level>;<max level>;<size>;
 /// <wait>;<phase>;<secs>;<owner>;<pool>;<members>;<serial>;<pin>;<next map>;

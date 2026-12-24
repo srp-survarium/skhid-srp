@@ -24,6 +24,9 @@ const GRAVITY: f32 = 9.8;
 /// 67.48 degrees, not a radian: `pitch::PitchScale`).
 const MAX_PITCH: f32 = 1.0;
 
+/// The speed over which a calm man who stands is held, m/s.
+const CALM_HELD_OVER_MS: f32 = 0.2;
+
 /// What a tick of the body goes by: its movement model, speed level and bonuses, the floors, and the walls.
 #[derive(Clone, Copy)]
 pub(super) struct StepWorld<'a> {
@@ -58,7 +61,9 @@ pub(super) fn advance_held(at: Estimate, tick: Tick, over: &StepWorld<'_>, event
     let StepWorld { kin, level, bonuses, grid, .. } = *over;
     let meant = kin.target_local_with(at.step_by().0, level, bonuses);
     let next = advance(at, tick, over, Role::Reckoning, event);
-    let held = grid.is_some() && meant[0].hypot(meant[1]) > 1e-3 && next.velocity == [0.0, 0.0];
+    // A calm man begins and ends his walk so slowly that no step of his is counted there.
+    let meant = next.calm.speed(kin).map_or(meant[0].hypot(meant[1]) > 1e-3, |speed| speed > CALM_HELD_OVER_MS);
+    let held = grid.is_some() && meant && next.velocity == [0.0, 0.0];
     (next, held)
 }
 
@@ -85,7 +90,7 @@ pub(super) fn advance_move(mut at: Estimate, steps: u32, legs_broken: bool, over
     let client_walker = client_walks(&at, role, grid);
     let lattice_steps = match client_walker {
         Some(grid) => {
-            client_steps(&mut at, legs_broken, level, bonuses, grid, steps, role);
+            client_steps(&mut at, legs_broken, over, grid, steps, role);
             0
         }
         None => steps,
@@ -99,6 +104,8 @@ pub(super) fn advance_move(mut at: Estimate, steps: u32, legs_broken: bool, over
         if legs_broken && role != Role::Press {
             creep_steps::step(creep);
         }
+        // A calm man goes by his own clips ([`Calm`]), and by any move that is none of them from there.
+        let calm = if legs_broken || at.in_jump() { None } else { at.calm.step(step_keys, level, &mut at.blend, kin) };
         let target = if legs_broken {
             creep.target(kin.target_local_with(step_keys, level, bonuses))
         } else {
@@ -114,7 +121,7 @@ pub(super) fn advance_move(mut at: Estimate, steps: u32, legs_broken: bool, over
         if let (Some(grid), Fall::Falling { .. }, Some(node), None) = (grid, at.fall, at.node, at.arc) {
             at.feet.y = grid.position(node).y;
         }
-        let local = at.blend.tick(target, kin.blend_ticks);
+        let local = calm.unwrap_or_else(|| at.blend.tick(target, kin.blend_ticks));
         // [A318] The client's jump: the clip's arc moves the body, the blend ticks on under it so the landing resumes from the
         // client's mix (fx-zones' `kin.mixer`).
         // [A388 step 3] The client's own flight: its next step's feet; at its landing step the controller it left is the body's kept
@@ -463,7 +470,8 @@ fn client_walks<'g>(at: &Estimate, role: Role, grid: Option<&'g WalkGrid>) -> Op
 /// The feet. A body without one yet is put down at the feet ([`client_body::ClientBody::placed`]). The rest of the estimate is read off
 /// it: the feet, the last step's move, the floor `locate` names, a fall ([`CLIENT_FALLING_MS`]), and for the press forecast (S4) its
 /// controller as the kept one and its move as the blend.
-pub(super) fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bonuses: SpeedBonuses, grid: &WalkGrid, steps: u32, role: Role) {
+pub(super) fn client_steps(at: &mut Estimate, legs_broken: bool, over: &StepWorld<'_>, grid: &WalkGrid, steps: u32, role: Role) {
+    let StepWorld { kin, level, bonuses, .. } = *over;
     // [bot CPU] Enable exact bit-for-bit sweep memoization for Reckoning, Press, and Forecast steps
     // (nested holds are reference-counted in `sweep_memo::On`): Reckoning's `k = 0` hits right after
     // `lip_guard`, and the six sprint `press_forecast` variants share their identical prefix sweeps.
@@ -491,7 +499,12 @@ pub(super) fn client_steps(at: &mut Estimate, legs_broken: bool, level: f32, bon
             creep_steps::step(if step == 1 { at.step_creep } else { at.creep });
         }
         before = body.feet();
-        last = Some(body.tick_with_bonuses(&walker, ck, bonuses, now));
+        let keys = if step == 1 { at.step_by().0 } else { at.keys };
+        let calm = if legs_broken || body.flying() { None } else { at.calm.step(keys, level, &mut at.blend, kin) };
+        last = Some(match calm {
+            Some(local) => body.tick_walking(&walker, ck, now, local),
+            None => body.tick_with_bonuses(&walker, ck, bonuses, now),
+        });
     }
     let Some(t) = last else { return };
     at.feet = t.feet;

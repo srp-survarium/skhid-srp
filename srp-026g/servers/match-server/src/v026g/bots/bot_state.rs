@@ -13,6 +13,7 @@ use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
+use super::view::Heard;
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
     nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, sense, smoke, stamina, stuck,
@@ -49,8 +50,8 @@ pub(super) struct BotSensing {
     /// (seen or no part showing; one the rays ran out on did not): the
     /// longest unchecked is looked at first (`sense::look_order`).
     pub(super) tested: Vec<u32>,
-    /// Sounds up to this time were heard already.
-    pub(super) heard_until: u32,
+    /// The sounds it has listened to.
+    pub(super) heard: Heard,
     /// [patch 179] Its enemies' gun shots it heard or saw, and the lives whose protection they ended.
     pub(super) shots_known: protection::ShotsKnown,
 }
@@ -59,14 +60,14 @@ impl BotSensing {
     pub(super) fn new() -> Self {
         Self {
             tested: Vec::new(),
-            heard_until: 0,
+            heard: Heard::default(),
             shots_known: protection::ShotsKnown::default(),
         }
     }
 
-    /// A new life. What it heard and looked at goes by the match's clock, and the shots by their shooters' lives.
+    /// A new life. What it heard and looked at goes by the match, and the shots by their shooters' lives.
     pub(super) fn new_life(&mut self) {
-        let Self { tested: _, heard_until: _, shots_known: _ } = self;
+        let Self { tested: _, heard: _, shots_known: _ } = self;
     }
 }
 
@@ -374,6 +375,8 @@ pub(super) struct BotPlaying {
     /// The enemy and the place its Crossfire began on, and when
     /// (`commit.crossfire_point`): the choke after the memory forgot him.
     pub(super) held_choke: Option<(Place, Vec3, u32)>,
+    /// The post it was given ([`Bots::give_post`](super::Bots::give_post)).
+    pub(super) post: Option<plays::sentry::Post>,
     pub(super) partner: Option<Place>,
     /// Whether its partner has it for partner too (a pair); a team's odd
     /// bot has a partner one way, for its trades only.
@@ -391,6 +394,7 @@ impl BotPlaying {
             intent_for: 0,
             use_pressed: None,
             held_choke: None,
+            post: None,
             partner: None,
             paired: false,
         }
@@ -415,6 +419,8 @@ impl BotPlaying {
             intent_for: _,
             use_pressed,
             held_choke,
+            // Its post is his to take who gave it.
+            post: _,
             // Its partner is the commander's to change.
             partner: _,
             paired: _,

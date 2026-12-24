@@ -1,0 +1,7 @@
+[package]
+name = "calm-walk"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

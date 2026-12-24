@@ -38,8 +38,8 @@
 //! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
 //!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
-//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing. Its people enter where its story has them
-//!   and stand ([`PlaceDriver::Body`]).
+//! - in a mission (`MatchKind::Mission`): its people enter where its story has them. With its map's data the bots play them
+//!   (`super::super::missions::bots`), and without it they stand ([`PlaceDriver::Body`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -65,13 +65,15 @@ use crate::v026g::bots::grass::{self, Grass};
 use crate::v026g::bots::leaves::{self, Leaves, Plants};
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::shot_reach;
+use crate::v026g::bots::side::{Relations, Scope, Side};
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
+use crate::v026g::missions;
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -182,7 +184,7 @@ pub(super) struct Walkers {
     /// kit in use (`Supplies::kit`), as the client prices the live kit.
     armour_kits: Vec<u8>,
     /// [Gap 6] The kit and the hands slot each place's weapon kind and shot reach were last worked out for (`weapon_of`,
-    /// `shot_reach_of`): slot 7 of its first kit until a world names the weapon in hands (`combat.weapon_in_hands`); none
+    /// `shot_reach::of_profile`): slot 7 of its first kit until a world names the weapon in hands (`combat.weapon_in_hands`); none
     /// with the switch off.
     held_weapons: Vec<Option<(u8, u8, Option<Recipe>)>>,
     /// [Gap 6] Each place's gun picked into its hands slot (client patch 85: the pick's recipe, the donor's profile kit
@@ -254,8 +256,8 @@ impl Walkers {
     /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
     /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
-        // No fighting bot: no map load, no map hold.
-        if formed.kind.server_places() != ServerPlaces::Bots {
+        // No bot: no map load, no map hold.
+        if formed.kind.server_places() == ServerPlaces::Targets {
             return None;
         }
         let maps = settings.maps.clone()?;
@@ -280,6 +282,10 @@ impl Walkers {
                 log::error!("Match {id:#x}: no bots: {error}");
                 return None;
             }
+        };
+        let (scopes, relations) = match &formed.mission {
+            Some(mission) => (missions::bots::scopes(&mission.cast, &sides), missions::bots::relations(&mission.cast, &sides)),
+            None => (sides.into_iter().map(Scope::whole).collect(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -336,9 +342,9 @@ impl Walkers {
             .map(|(profile, &driven)| Throws::of_profile(profile, Player::of(driven), true))
             .collect();
         let pantries = formed.profiles.iter().map(crate::v026g::bots::stock::Pantry::of_profile).collect();
-        let reach: Vec<Option<f32>> = formed.profiles.iter().map(shot_reach_of).collect();
         // Each place with the kit its first life is in, until a world names the kit in use.
         let first_kits = || formed.profiles.iter().map(|profile| (profile, start_kit(profile)));
+        let reach = first_kits().map(|(profile, kit)| shot_reach::of_profile(profile, kit, 7)).collect();
         // [FT1] Each place's weapon 1 and its ammunition (`reflex::EnemyShot`), until a world shows the hands'.
         let enemy_shots: Vec<_> =
             first_kits().map(|(profile, kit)| crate::v026g::bots::reflex::EnemyShot::of_profile(profile, kit, 7)).collect();
@@ -361,7 +367,7 @@ impl Walkers {
             id,
             rules,
             formed.played.map().level,
-            &sides,
+            &scopes,
             &driven,
             &identities,
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
@@ -413,6 +419,7 @@ impl Walkers {
             weapon_by_data: true,
         })
         .map(|mut walkers| {
+            walkers.bots.set_relations(relations);
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
             walkers.bots.set_throws(throws);
@@ -684,26 +691,6 @@ fn weapon_in(
         );
     }
     WeaponKind::of_item(kind, category)
-}
-
-/// How far a shot of a place's weapon 1 (the item in slot 7 of the kit it
-/// starts in) is heard, metres: the game's sound data per weapon config
-/// ([`crate::v026g::bots::shot_reach`]); None where the item is not in the
-/// table.
-fn shot_reach_of(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> Option<f32> {
-    shot_reach_in(profile, start_kit(profile), 7)
-}
-
-/// [Gap 6] [`shot_reach_of`] for the weapon in kit slot `slot` of kit `kit`.
-fn shot_reach_in(
-    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
-    kit: usize,
-    slot: usize,
-) -> Option<f32> {
-    let kit = profile.kits.get(kit)?;
-    let (index, _) = (*kit.slots.get(slot)?)?;
-    let item = profile.items.get(usize::from(index))?;
-    crate::v026g::bots::shot_reach::reach_of_item(survarium::v026g::dictionary::Dictionary::shared(), item.dict_id)
 }
 
 /// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that
@@ -979,7 +966,6 @@ fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
                 Shown::Alive(range_targets::Body {
                     feet: body.feet(),
                     yaw: motion.rotation_y,
-                    keys: motion.actions_mask,
                     speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
                     life: motion.inserted_time_ms,
                 })
@@ -994,8 +980,8 @@ pub(super) enum PlaceDriver {
     Script(Drive),
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
-    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]) and stands: no script
-    /// plays it (the stage 0 script fires).
+    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]). It stands, unless the fighting
+    /// bots ([`Walkers`]) play it: it has no script, as the stage 0 script fires.
     Body,
 }
 
@@ -1527,7 +1513,7 @@ impl Game {
                     log::debug!("Match {:#x}: player {place} holds a picked gun: {kind:?}", self.id);
                 }
                 walkers.bots.set_weapon(place, kind);
-                walkers.bots.set_shot_reach_of(place, shot_reach_in(&profile, kit, slot));
+                walkers.bots.set_shot_reach_of(place, shot_reach::of_profile(&profile, kit, slot));
                 walkers.bots.set_enemy_shot_of(place, crate::v026g::bots::reflex::EnemyShot::of_profile(&profile, kit, slot));
             }
             let driven = self.formed.places.get(place).is_some_and(|p| p.driven);
@@ -2077,6 +2063,7 @@ mod tests {
         use survarium::v026g::arms_race::{self, Race, Tier};
         use survarium::v026g::bot_skills::profile_kit_speeds;
         use survarium::v026g::loadouts::RusherKits;
+        use survarium::v026g::sounds::Muzzle;
         let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
         let camper = bot_profile(1, 0, BotRole::Camper, equipment);
         let mut roll = 0usize;
@@ -2112,8 +2099,10 @@ mod tests {
             let kind = WeaponKind::of_weapon(weapon);
             assert_eq!(held_kind(&held.profile, held.kit, held.slot, true), Some(kind), "{}", weapon.name);
             let dictionary = survarium::v026g::dictionary::Dictionary::shared();
-            let reach = crate::v026g::bots::shot_reach::reach_of_item(dictionary, rung.gun);
-            assert_eq!(shot_reach_in(&held.profile, held.kit, held.slot), reach, "{}", weapon.name);
+            let muzzle = race.dress(gun).fitted().muzzle.map_or(Muzzle::Own, |_| Muzzle::Device);
+            let reach = shot_reach::reach_of_item(dictionary, rung.gun, muzzle);
+            assert!(reach.is_some(), "{}", weapon.name);
+            assert_eq!(shot_reach::of_profile(&held.profile, held.kit, held.slot), reach, "{}", weapon.name);
             let ammo = &dictionary.item(rung.ammo).unwrap().name;
             let shot = EnemyShot::of_profile(&held.profile, held.kit, held.slot);
             assert_eq!(shot, EnemyShot::named(weapon.name, ammo), "{}", weapon.name);
@@ -2134,7 +2123,6 @@ mod tests {
         profile.kits[0].state = KIT_NOT_LOADED;
         assert_eq!(start_kit(&profile), 1);
         assert_eq!(weapon_of(&profile, true), weapon_in(&profile, 1, 7, true));
-        assert_eq!(shot_reach_of(&profile), shot_reach_in(&profile, 1, 7));
         for kit in &mut profile.kits {
             kit.state = KIT_NOT_LOADED;
         }
@@ -2390,8 +2378,7 @@ mod tests {
         assert_eq!(weapon_in(&profile, 0, 10, false), Some(WeaponKind::Pistol));
         assert_eq!(weapon_in(&profile, 1, 10, false), None, "an empty slot");
         assert_eq!(weapon_in(&profile, 3, 7, false), None, "no such kit");
-        assert_eq!(shot_reach_in(&profile, 0, 7), shot_reach_of(&profile));
-        assert!(shot_reach_in(&profile, 1, 7).is_some());
+        assert!([0, 1].iter().all(|&kit| shot_reach::of_profile(&profile, kit, 7).is_some()));
         let equipment = BotEquipment { tier: BotTier::Mid, rusher: RusherKit::Smg, mask: BotMask::Table };
         let bot = bot_profile(1, 0, BotRole::Camper, equipment);
         assert_eq!(held_kind(&bot, 0, 10, false), WeaponKind::of_role(BotRole::Camper.name()));

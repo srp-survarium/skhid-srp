@@ -1,0 +1,152 @@
+//! How a man who neither searches nor fights sees ([`Eyes`]), and how long he takes to be sure of somebody. Whoever searches or fights
+//! sees as every bot does.
+
+use std::time::Duration;
+
+use mission::words::Alert;
+
+use super::super::tuning::{EyesTuning, Metres, Positive};
+
+/// The numbers that an author may give a kind of man.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Kind {
+    /// How far he sees straight ahead; none: as far as any man.
+    pub(crate) ahead_m: Option<Metres>,
+    /// A factor on every time he needs to be sure.
+    pub(crate) notice: Positive,
+}
+
+/// How somebody is to be seen: his stance, and what he does in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Figure {
+    pub(crate) stance: Stance,
+    pub(crate) act: Act,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stance {
+    Upright,
+    Crouched,
+}
+
+/// Of what he does the thing that shows most, the first of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Act {
+    Fires,
+    Sprints,
+    /// Upright or crouched.
+    Walks,
+    KeepsStill,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Eyes {
+    pub(crate) ahead_m: Metres,
+    /// The same at the edge of his view. Between the two his sight falls evenly.
+    pub(crate) edge_m: Metres,
+    /// What his level, his kind and the mission's difficulty make of every time he needs to be sure.
+    slowness: f32,
+}
+
+impl Eyes {
+    /// Those of a man of `kind` at `level`, on a difficulty that has this factor for every such time (`notice`). None if he searches or
+    /// fights.
+    pub(crate) fn of(level: Alert, kind: &Kind, notice: Positive, tuning: &EyesTuning) -> Option<Self> {
+        let (edge_m, unease) = match level {
+            Alert::Calm => (tuning.edge_calm_m, 1.0),
+            Alert::Suspicious | Alert::Looking => (tuning.edge_uneasy_m, tuning.uneasy.get()),
+            Alert::Wary => (tuning.edge_uneasy_m, tuning.wary.get()),
+            Alert::Searching | Alert::Fighting => return None,
+        };
+        let ahead_m = kind.ahead_m.unwrap_or(tuning.ahead_m);
+        Some(Self { ahead_m, edge_m, slowness: unease * kind.notice.get() * notice.get() })
+    }
+
+    /// How long he takes to be sure of a man who is `far` off: 0 close to him, 1 as far as he sees in that direction.
+    pub(crate) fn sure_after(&self, far: f32, figure: Figure, tuning: &EyesTuning) -> Duration {
+        let stance = match figure.stance {
+            Stance::Upright => 1.0,
+            Stance::Crouched => tuning.crouched.get(),
+        };
+        let act = match figure.act {
+            Act::Fires => tuning.fires.get(),
+            Act::Sprints => tuning.sprints.get(),
+            Act::Walks => 1.0,
+            Act::KeepsStill => tuning.keeps_still.get(),
+        };
+        let in_the_open = tuning.sure_near_s.get() + tuning.sure_far_s.get() * far.clamp(0.0, 1.0);
+        Duration::from_secs_f32(in_the_open * stance * act * self.slowness)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANY_MAN: Kind = Kind { ahead_m: None, notice: Positive::of(1.0) };
+    const NORMAL: Positive = Positive::of(1.0);
+
+    const fn figure(stance: Stance, act: Act) -> Figure {
+        Figure { stance, act }
+    }
+
+    /// The time to be sure of `figure` in tenths of a second, as the design's table has it.
+    fn tenths(eyes: &Eyes, far: f32, figure: Figure) -> f32 {
+        (eyes.sure_after(far, figure, &EyesTuning::default()).as_secs_f32() * 10.0).round()
+    }
+
+    fn eyes(level: Alert, kind: &Kind, notice: Positive) -> Eyes {
+        Eyes::of(level, kind, notice, &EyesTuning::default()).unwrap()
+    }
+
+    #[test]
+    fn a_calm_man_is_sure_as_the_design_has_it() {
+        let calm = eyes(Alert::Calm, &ANY_MAN, NORMAL);
+        // How far off he is, and how far the man sees in that direction: 70 m ahead, 40 m at 30 degrees and 20 m at 50.
+        for (away_m, sees_m, walking, creeping, crouching) in [
+            (5.0, 70.0, 5.0, 7.0, 11.0),
+            (10.0, 70.0, 7.0, 11.0, 16.0),
+            (20.0, 70.0, 12.0, 18.0, 27.0),
+            (40.0, 70.0, 21.0, 32.0, 47.0),
+            (60.0, 70.0, 30.0, 46.0, 68.0),
+            (10.0, 40.0, 11.0, 16.0, 24.0),
+            (20.0, 40.0, 19.0, 28.0, 42.0),
+            (10.0, 20.0, 19.0, 28.0, 42.0),
+        ] {
+            let far = away_m / sees_m;
+            let told = [figure(Stance::Upright, Act::Walks), figure(Stance::Crouched, Act::Walks), figure(Stance::Crouched, Act::KeepsStill)]
+                .map(|figure| tenths(&calm, far, figure));
+            assert_eq!(told, [walking, creeping, crouching], "{away_m} m of {sees_m}");
+        }
+    }
+
+    #[test]
+    fn what_shows_more_and_a_man_who_is_uneasy_take_less_time() {
+        let upright = |act| figure(Stance::Upright, act);
+        let calm = eyes(Alert::Calm, &ANY_MAN, NORMAL);
+        assert_eq!([Act::Fires, Act::Sprints, Act::Walks, Act::KeepsStill].map(|act| tenths(&calm, 1.0, upright(act))), [11.0, 18.0, 35.0, 53.0]);
+        let careless = Kind { notice: Positive::of(2.0), ..ANY_MAN };
+        for (level, kind, notice, time) in [
+            (Alert::Suspicious, ANY_MAN, 1.0, 21.0),
+            (Alert::Looking, ANY_MAN, 1.0, 21.0),
+            (Alert::Wary, ANY_MAN, 1.0, 18.0),
+            (Alert::Calm, careless, 1.0, 70.0),
+            (Alert::Calm, ANY_MAN, 0.75, 26.0),
+        ] {
+            let eyes = eyes(level, &kind, Positive::of(notice));
+            assert_eq!(tenths(&eyes, 1.0, upright(Act::Walks)), time, "{level:?}, {kind:?}, {notice}");
+        }
+    }
+
+    #[test]
+    fn unease_and_a_lookouts_eyes_reach_farther_each_in_its_own_direction() {
+        let lookout = Kind { ahead_m: Some(Metres::of(90.0)), ..ANY_MAN };
+        let reach = |level, kind| Eyes::of(level, &kind, NORMAL, &EyesTuning::default()).map(|eyes| (eyes.ahead_m.get(), eyes.edge_m.get()));
+        assert_eq!(reach(Alert::Calm, ANY_MAN), Some((70.0, 15.0)));
+        assert_eq!(reach(Alert::Calm, lookout), Some((90.0, 15.0)));
+        for level in [Alert::Wary, Alert::Suspicious, Alert::Looking] {
+            assert_eq!(reach(level, ANY_MAN), Some((70.0, 25.0)), "{level:?}");
+        }
+        assert_eq!([Alert::Searching, Alert::Fighting].map(|level| reach(level, lookout)), [None; 2]);
+    }
+}

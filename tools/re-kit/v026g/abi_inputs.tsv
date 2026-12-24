@@ -8859,3 +8859,13 @@ va	name	location	role	basis
 0x003046f0	survarium::booby_trap_core::load	the config at 0x304849..0x3049AB	is_explosive (+220h); only when it is true: splash_radius +208h, splash_max_damage +210h, splash_min_damage +20Ch, splash_pierce +214h, splash_damage_type +204h, splash_affected_bodies +1E4h, delay_explosion +270h (ms: added to the step's time at 0x304D7E)	observed
 0x003056d0	survarium::booby_trap_core::explode	ECX	the trap: out of the world, state 0, action time -1, then bullet_manager::explode 0x339630 at its +1D0h with 0x3055F0's parameters	observed
 0x003056d0	survarium::booby_trap_core::explode	entry ESP+4	the time, passed on to 0x339630	observed
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	ECX	the trap set	observed
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	entry ESP+4	the core world, inside its start (its registration counter set)	observed
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	ECX	the trap set (inventory::clear 0x2FE300 calls it as slot +3Ch)	observed
+0x003055b0	survarium::booby_trap_core::inventory_item_clear	ECX	the trap (booby_trap_core)	observed
+0x003049c0	survarium::booby_trap_core::set_transform	entry ESP+4	the trap (booby_trap_core)	observed
+0x003049c0	survarium::booby_trap_core::set_transform	entry ESP+8	the transform, 16 floats in rows	observed
+0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	ECX	the point it lies at, 3 floats (0x30653F, 0x30657E)	observed
+0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	EDI	the ground's normal, 3 floats (0x30657A)	observed
+0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	ESI	the output, 16 floats in rows	observed
+0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	entry ESP+4	the facing: a transform whose third row (+20h) is the way it faces; the caller pops it	observed

@@ -11073,7 +11073,7 @@ original and the build). See
 ## A mission's rule (patch 600, unreleased)
 
 A mission is a mode of its own (number 200) with none of the engine's mode rules:
-its options carry its tables of points and characters (`mission_rule::Tables`, from the
+its options carry its tables of points, characters and own traps (`mission_rule::Tables`, from the
 tag 14 on), by which the game knows it. The match server tells its story and commands the
 games: where and as whom a body's next life begins, how the mission ended. The
 games keep what they were told in the crate `mission-rule`'s state, which is part
@@ -11110,3 +11110,25 @@ which a line that still waits goes.
 
 Checked: `tools/check mission-panel-link` (Unicorn: the dispatch and the movie's calls in the original and
 the build). See [the note](../docs/notes/mission_panel_link.md).
+
+## A bear trap that belongs to nobody (patch 605, unreleased)
+
+A mission lays bear traps that nobody brought. The game has none like that: a trap is a pocket's, and the game asks its
+owner for the side, the damage, the statistics and the mark over it without a look whether there is one.
+
+`rust/patches/src/nobodys_trap.rs` answers those six questions for a trap without an owner; a trap with one is as ever.
+The kill list shows a death by such a trap as the trap and the victim (`kill_feed_026g.asm`, `CombatLogItem.as`). No match
+of before has such a trap, so recorded matches play as they did, and `simulation_changes.tsv` has no row.
+
+Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the kill list's Ruffle harness. See
+[the note](../docs/notes/bear_traps.md#nobodys-traps-exe-patch-605).
+
+### A mission's own traps
+
+`rust/patches/src/mission_traps.rs` makes a set of 24 in no one's pocket when a mission's world starts, puts it into the
+world and lays and takes away what patch 600's rule says. Where a trap lies and which of the mission's sides it lets pass
+stand in the match's options. No other match makes the set.
+
+A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
+(`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
+[the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).

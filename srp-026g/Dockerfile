@@ -28,6 +28,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p srp -p match-server --bin srp --bin srp-history-backfill \
  && cp target/release/srp /srp \
  && cp target/release/srp-history-backfill /srp-history-backfill
+# The server for tests alone starts matches with nobody asking for one: it is
+# never released (docs/notes/test_room.md; what it says at its start).
+RUN if grep -qF 'a server for tests alone (cargo feature client-test)' /srp; then \
+      echo 'srp is built with the cargo feature client-test: it is for tests alone' >&2; exit 1; \
+    fi
 
 FROM debian:bookworm-slim
 RUN apt-get update \
