@@ -431,6 +431,11 @@ impl Notice {
 }
 
 impl MatchProfile {
+    /// The kit of this number, if the match loads it: its games make no body for any other.
+    pub fn loaded_kit(&self, number: usize) -> Option<&MatchKit> {
+        self.kits.get(number).filter(|kit| kit.state == KIT_USABLE)
+    }
+
     /// Its kits' quick keys, a kit it lacks the default ([`SRPX_QUICK_KEYS`]).
     pub fn quick_keys(&self) -> [Order; MAX_KITS] {
         core::array::from_fn(|at| self.kits.get(at).map_or(Order::DEFAULT, |kit| kit.quick_order))
@@ -606,7 +611,7 @@ impl MatchProfile {
         kit: usize,
         dictionary: &Dictionary,
     ) -> Result<Vec<Item<'static>>, String> {
-        let Some(kit) = self.kits.get(kit).filter(|kit| kit.state == KIT_USABLE) else {
+        let Some(kit) = self.loaded_kit(kit) else {
             return Ok(Vec::new());
         };
         let entry = |index: u16| self.items.get(usize::from(index)).filter(|item| item.dict_id != 0);

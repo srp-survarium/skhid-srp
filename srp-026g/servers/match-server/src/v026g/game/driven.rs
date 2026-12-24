@@ -38,8 +38,8 @@
 //! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
 //!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
-//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing, its bodies stand
-//!   ([`PlaceDriver::Body`]).
+//! - in a mission (`MatchKind::Mission`), whatever the settings: nothing. Its people enter where its story has them
+//!   and stand ([`PlaceDriver::Body`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -966,13 +966,34 @@ fn world_facts(
     }
 }
 
+/// Each place of a trusted world: alive or not, its feet, yaw, speed and life.
+fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
+    let places = checked.places.iter();
+    places
+        .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
+            None => Shown::Unseen,
+            Some(motion) if !motion.alive => Shown::Dead,
+            Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
+                Shown::Alive(range_targets::Body {
+                    feet: body.feet(),
+                    yaw: motion.rotation_y,
+                    keys: motion.actions_mask,
+                    speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
+                    life: motion.inserted_time_ms,
+                })
+            }),
+        })
+        .collect()
+}
+
 /// What drives one of the server's places.
 pub(super) enum PlaceDriver {
     /// The stage 0 script (`super::super::drive`), unless the fighting bots ([`Walkers`]) play it.
     Script(Drive),
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
-    /// A body of a mission, which stands where it entered: no script plays it (the stage 0 script fires).
+    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]) and stands: no script
+    /// plays it (the stage 0 script fires).
     Body,
 }
 
@@ -1004,6 +1025,11 @@ impl Game {
         }
     }
 
+
+    /// Whether the place is a mission's body: one of its people comes in there, now, later or never.
+    pub(super) fn is_body(&self, index: usize) -> bool {
+        matches!(self.drives[index], Some(PlaceDriver::Body))
+    }
 
     /// Whether the place's last roster change was its leave (a stand-in's,
     /// `start`, is none of the place's own).
@@ -1049,6 +1075,9 @@ impl Game {
         if let Some(range) = self.range.as_ref() {
             return range.world_period(every, self.settings.timing.pvb_world);
         }
+        if self.people.as_ref().is_some_and(super::mission::People::need_world) {
+            return every.min(WAITING_REFRESH);
+        }
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };
@@ -1087,25 +1116,11 @@ impl Game {
     /// (`checked`: the world format's one definition, read once).
     pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, decoded: &Decoded) {
         let id = self.id;
-        // A shooting range's targets: each place alive or not, its feet, yaw, speed and life.
         if let Some(range) = self.range.as_mut() {
-            let shown: Vec<Shown> = checked
-                .places
-                .iter()
-                .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
-                    None => Shown::Unseen,
-                    Some(motion) if !motion.alive => Shown::Dead,
-                    Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
-                        Shown::Alive(range_targets::Body {
-                            feet: body.feet(),
-                            yaw: motion.rotation_y,
-                            speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
-                            life: motion.inserted_time_ms,
-                        })
-                    }),
-                })
-                .collect();
-            range.world(snapshot.time, &shown);
+            range.world(snapshot.time, &shown(checked));
+        }
+        if let (Some(people), Some(rules)) = (self.people.as_mut(), &decoded.rules) {
+            people.world(snapshot.time, shown(checked), rules);
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;
@@ -1621,6 +1636,9 @@ impl Game {
         let started = Instant::now();
         let may_enter = self.live() > 0 && self.bots_may_enter(now, clock);
         let entry_now = now + started.elapsed();
+        if may_enter {
+            self.let_people_in(entry_now);
+        }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {
             if self.drives[index].is_none() {
@@ -1631,7 +1649,7 @@ impl Game {
                 .iter()
                 .any(|(_, who, entered)| *who == index && *entered);
             if !entered {
-                if !may_enter {
+                if !may_enter || self.is_body(index) {
                     continue;
                 }
                 let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);

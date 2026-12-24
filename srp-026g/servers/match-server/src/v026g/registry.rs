@@ -12,9 +12,9 @@ use std::net::IpAddr;
 
 use srp_validate::Team;
 use mission::cast::Man;
-use mission::{Humans, Mission};
+use mission::{Drawn, Humans, Mission};
 use udp_transport::relay::{Peer, Route};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
@@ -330,6 +330,8 @@ pub(crate) struct Formed {
     /// What its options say it is beyond its mode: a mission, with the tables its games were given; a shooting range by
     /// its map.
     pub beyond: static_info::Kind,
+    /// The mission it plays, with what was drawn for this match: Some exactly for a [`MatchKind::Mission`] match.
+    pub mission: Option<Arc<Drawn>>,
 }
 
 /// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
@@ -484,13 +486,23 @@ fn mission_roster(players: &[MatchPlayer], mission: &Mission) -> Result<(), Crea
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
 /// [`pool_race_tier`]).
 fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms_race::Race, CreateError> {
+    let tier = played.race_tier().unwrap_or(pool_tier);
+    arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
+}
+
+/// The mission as the match with this id plays it.
+fn drawn_for(match_id: u32, mission: Mission) -> Drawn {
+    let mut below = draws(match_id);
+    mission.draw(&mut |all| below(all as usize) as i64)
+}
+
+/// Numbers from `seed`, one after the other: each from 0 up to the one it is asked with, which is left out.
+fn draws(seed: u32) -> impl FnMut(usize) -> usize {
     let mut state = u64::from(seed) | 1;
-    let mut below = |n: usize| {
+    move |n| {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((state >> 33) as usize) % n.max(1)
-    };
-    let tier = played.race_tier().unwrap_or(pool_tier);
-    arms_race::Race::draw(tier, &mut below).ok_or(CreateError::NoLadder)
+    }
 }
 
 /// The tier a pool's mode-20 match draws (only a local test's `SRP_MATCH_MODES=20` plays one; a
@@ -869,19 +881,19 @@ impl MatchRegistry {
         let map = played.map();
         // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
         // A mission: one the server has for the map.
-        let (range, beyond) = match setup.kind {
+        let (range, mission, beyond) = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), map.beyond_mode())
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None, map.beyond_mode())
             }
             MatchKind::Mission => {
                 let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
                 mission_roster(&setup.players, mission)?;
-                (None, static_info::Kind::Mission(tables.clone()))
+                (None, Some(Mission::clone(mission)), static_info::Kind::Mission(tables.clone()))
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, map.beyond_mode()),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None, map.beyond_mode()),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -1024,6 +1036,7 @@ impl MatchRegistry {
                 equipment,
                 range,
                 beyond,
+                mission: mission.map(|mission| Arc::new(drawn_for(match_id, mission))),
             }),
         );
         let count = |which: fn(&Place) -> bool| {

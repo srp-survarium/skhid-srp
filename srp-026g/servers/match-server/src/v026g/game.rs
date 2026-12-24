@@ -149,6 +149,7 @@ mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod mission;
 mod panel;
 mod reentry;
 mod rejoin_window;
@@ -431,6 +432,10 @@ const MOVE_STEPS: u32 = 4;
 /// its own ("CORRECTED", match.md section 5.1). Another 0.26g server ran
 /// with 300 ms against real clients.
 const ROSTER_LEAD_MS: u32 = 300;
+/// The first value that this server makes itself ([`Game::relay_own`]) is for a tick this far ahead: every game must have
+/// its relay before it plays that tick (a relay that comes 500 ms or more behind a game's clock is moved by it,
+/// `change_input` 0x1FAD1E), and a tick is not final for [`HORIZON_MS`].
+const OWN_VALUES_LEAD_MS: u32 = 300;
 /// How often clients' disagreeing hashes are logged at most.
 const DISAGREEMENT_LOG: Duration = Duration::from_secs(10);
 /// How often each live client is pinged (0xE6): its round trip and clock.
@@ -1286,7 +1291,7 @@ enum Relayed {
 enum Recipients {
     /// Every game but the player's own (its own input is its game's already).
     Others,
-    /// Every game: a value the server made for the player (the weapon desk's commit).
+    /// Every game: a value that the server made ([`Game::relay_own`]).
     Everyone,
 }
 
@@ -1368,6 +1373,8 @@ pub(crate) struct Game {
     drives: Vec<Option<driven::PlaceDriver>>,
     /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
     range: Option<super::range_targets::RangeTargets>,
+    /// A mission's people (`MatchKind::Mission`). None in any other match.
+    people: Option<mission::People>,
     /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
     /// other match.
     desk: Option<desk::Desk>,
@@ -1404,6 +1411,7 @@ impl Game {
         let players = formed.places.len();
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
+        let people = mission::People::of(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
         // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
         // `pvb_zero_activity`.
@@ -1471,6 +1479,7 @@ impl Game {
             afk,
             drives,
             range,
+            people,
             desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
             formed,
@@ -4370,10 +4379,10 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
-        // A weapon desk's value only this server makes (`desk`), in every match: a game never sends
-        // one; its owner drops it as a late one.
-        if range_desk::Value::parse(value).is_some() {
-            log::warn!("Match {:#x}: player {index} sent the desk's value {value:#x} itself: discarded", self.id);
+        // A value of the weapon desk (`desk`) or of a mission's command (`mission`) only this server makes, in every
+        // match: a game never sends one; its owner drops it as a late one.
+        if range_desk::Value::parse(value).is_some() || mission_rule::Value::parse(value).is_some() {
+            log::warn!("Match {:#x}: player {index} sent the server's own value {value:#x} itself: discarded", self.id);
             answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), clock, now);
             return;
         }
@@ -4478,8 +4487,7 @@ impl Game {
         self.relay_to(index, what, time, now, Recipients::Others);
     }
 
-    /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
-    /// commit, which this server makes: `desk`).
+    /// [`Self::relay_to_others`], or to every game, the player's own too ([`Self::relay_own`]).
     fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
         self.note_choice(index, what, time);
         // A solo human's inputs have no recipient. Keep the accepted
@@ -4536,6 +4544,30 @@ impl Game {
                 _ => {}
             }
         }
+    }
+
+    /// The time of the first of the values that [`Self::relay_own`] relays now.
+    fn own_values_from(&self, free_from: u32, now: Instant) -> u32 {
+        grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from))
+    }
+
+    /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
+    /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
+    /// Gives the first time after the last of them.
+    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, now: Instant) -> u32 {
+        let mut time = self.own_values_from(free_from, now);
+        for value in values {
+            // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
+            // and would keep another than the others do.
+            while self.inputs.iter().any(|&(at, of, what)| at == time && of == index && matches!(what, Relayed::Profile { .. })) {
+                time += TICK_MS;
+            }
+            let what = Relayed::Profile { tick: tick_byte(time), value };
+            self.relay_to(index, &what, time, now, Recipients::Everyone);
+            self.inputs.push((time, index, what));
+            time += TICK_MS;
+        }
+        time
     }
 
     /// A client's whole world came (its 0xE0 chunks).
@@ -7042,9 +7074,11 @@ impl Game {
         self.empty_since.is_some()
             && !self.rejoin.holds()
             && self.first_entered.is_some_and(|first| {
+                // Nobody waits for a mission's body.
                 let all_came = (0..self.players()).all(|index| {
-                    self.players_events()
-                        .any(|(_, who, entered)| *who == index && *entered)
+                    self.is_body(index)
+                        || self.players_events()
+                            .any(|(_, who, entered)| *who == index && *entered)
                 });
                 all_came || self.clock(now) >= first + SEATS_COME_WITHIN_MS
             })
