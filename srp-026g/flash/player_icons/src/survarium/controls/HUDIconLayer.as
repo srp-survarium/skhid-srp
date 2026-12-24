@@ -71,11 +71,14 @@ package survarium.controls
       // Research's units on the screen (research_markers).
       protected var _research:Array = [];
 
-      // Aim visibility belongs to the world markers' parent. Individual
+      // Research's units and a mission's goal. Aim visibility belongs to the world markers' parent. Individual
       // swords pulses can never undo this fade or affect the top HUD.
       protected var _researchLayer:Sprite;
       protected var _researchTarget:Number = 1;
       protected var _researchFade:Object = null;
+
+      // The goal of a mission (mission_pin).
+      protected var _missionMarker:MissionMarker;
 
       public function HUDIconLayer()
       {
@@ -84,6 +87,8 @@ package survarium.controls
          this._researchLayer.mouseEnabled = false;
          this._researchLayer.mouseChildren = false;
          addChildAt(this._researchLayer,0);
+         this._missionMarker = new MissionMarker();
+         this._researchLayer.addChild(this._missionMarker);
       }
       
       public function set objectsHidden(hidden:Boolean) : void
@@ -180,6 +185,27 @@ package survarium.controls
             }
             i++;
          }
+      }
+
+      // A mission's goal in the world, told by the game at each change: its place on the screen in pixels, its
+      // distance in metres and whether the player aims (it fades then, as Research's markers); no value while
+      // there is none or it is not on the screen.
+      public function mission_pin(values:Array) : void
+      {
+         if(values.length == 0)
+         {
+            this._missionMarker.hide();
+         }
+         else
+         {
+            this._missionMarker.show(values[0],values[1],values[2]);
+            this.setResearchAiming(values[3] != 0);
+         }
+      }
+
+      public function set missionUnit(value:String) : void
+      {
+         this._missionMarker.unit = value;
       }
 
       protected function setResearchAiming(aiming:Boolean) : void

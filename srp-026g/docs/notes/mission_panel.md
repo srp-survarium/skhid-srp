@@ -55,6 +55,11 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
+- **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
+  game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
+  `ExternalInterface.call("srp_mission_pin", ...)` with no value, x, y and z in metres, or a person's place.
+  `root.mission_pin(x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
+  metres and faded while the player aims; without values it goes. `root.mission_pin_unit` is the word for metres.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
@@ -77,4 +82,5 @@ progress does not show, neither a score nor the match's clock. A new match (`HUD
 ## The test
 
 `tools/check mission-panel` runs `scripts/mission-panel/check.sh` in Ruffle: `lines.txt` holds the lines and
-what must show after each. What Ruffle cannot tell is how the game's Scaleform sets the letters.
+what must show after each. What Ruffle cannot tell is how the game's Scaleform sets the letters. `mission-pin`
+shows the pin in the player icons movie.
