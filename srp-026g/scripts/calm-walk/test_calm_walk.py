@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from calm_clips import CLIPS, FRAMES_A_SECOND
+from calm_clips import CLIPS, FORWARD_RATE, FRAMES_A_SECOND
 import make_list as m
 
 RIFLES_ENTRIES = 54  # nine ways (standing and the eight directions), six entries each
@@ -42,7 +42,7 @@ class Clips(unittest.TestCase):
 
     def test_he_walks_at_a_calm_pace(self):
         walk = CLIPS['walk']
-        self.assertAlmostEqual(walk.metres / walk.frames * FRAMES_A_SECOND, 1.54, places=2)
+        self.assertAlmostEqual(walk.metres / walk.frames * FRAMES_A_SECOND * FORWARD_RATE, 1.55, places=2)
 
 
 if __name__ == '__main__':

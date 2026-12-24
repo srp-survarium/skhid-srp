@@ -20,7 +20,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit')]
 import calm_clips  # noqa: E402
 import clips  # noqa: E402
 
-PACK_ID, VERSION = 'calm-walk', '2'
+PACK_ID, VERSION = 'calm-walk', '3'
 FRAMES_OFF, METRES_OFF = 0.01, 0.05
 ROOT_MOTION, FORWARD = 'object_movement', 2
 PIECES = 'anim_intervals'
@@ -59,10 +59,10 @@ def main():
         sys.exit(f'{args.out}: already there')
     files = pack_files(args.clips)
     walk = calm_clips.CLIPS['walk']
-    pace = walk.metres / walk.frames * calm_clips.FRAMES_A_SECOND
+    pace = walk.metres / walk.frames * calm_clips.FRAMES_A_SECOND * calm_clips.FORWARD_RATE
     pack = {
         'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
-        'description': f'The clips of a man who walks calmly with a lowered weapon, {pace:.2f} m/s at rate 1: '
+        'description': f'The clips of a man who walks calmly with a lowered weapon, {pace:.2f} m/s without a load: '
                        'standing, walking, setting off, stopping and turning on the spot to either side '
                        '(docs/notes/calm_walk.md). Only the calm clip list (content-edit/calm-walk-1.json) names them.',
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],

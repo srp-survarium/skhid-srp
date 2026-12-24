@@ -19,13 +19,13 @@ The list serves every weapon: a weapon's own hold is not in it, but laid over th
 | Entry of `stand` | Clip | Frames (30 a second) | Second piece at | Metres |
 |---|---|---|---|---|
 | 0 | stands, looks left and right | 798, again and again | 399 | 0 |
-| 6 | walks | 36, a cycle of two steps | 18 | 1.85 |
-| 12 | sets off | 76.2 | 58.2 | 3.25 |
-| 48 | stops and stands on | 116.4 | 18 | 2.46 |
-| 18, 42 | turns a quarter on the spot, right and left | 92.4 | 63.2 | 0 |
+| 6 | walks | 38, a cycle of two steps | 19 | 1.85 |
+| 12 | sets off | 80.5 | 61.5 | 3.25 |
+| 48 | stops and stands on | 122.9 | 19 | 2.46 |
+| 18, 42 | turns a quarter on the spot, right and left | 97.6 | 66.8 | 0 |
 
-- **Pace:** 1.54 m/s at rate 1. The game plays a walking clip at the man's own rate (what he wears and holds, his
-  skills), and the clip moves his body, so his boots do not slide at any rate.
+- **Pace:** 1.55 m/s for a man without a load. The game plays a man's forward clips at 1.06 times his own factor (what
+  he wears and holds, his skills), and the clip moves his body, so his boots do not slide at any rate.
 - **Two pieces a clip,** as every walking clip of the game has: one a step. A clip that joins others of its time group
   takes over the piece and how far it has got (`walk_blend.md`). So the start ends in the walk's second step, and the
   stop begins with the walk's first.
