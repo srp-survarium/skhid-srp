@@ -20,6 +20,8 @@ from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPER
     RANDOM, RECOIL, SPREAD, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_numbers_026g import APPLY
 
+#: where the original says that a dead player shoots, and then goes on without the shot: here it only does that
+SAYS_THEY_ARE_DEAD = 0x2E23E1
 GIVE, START, SHOW, PUT_AWAY, IS_AWAY, IS_USABLE, IS_SPRINTING, USER_DIES, AWAITS, SPRINT_OVER, SHOT, SAVE, LOAD = \
     0x2E2990, 0x2E2A30, 0x2E2CC0, 0x2E2DB0, 0x2E2F00, 0x2E3800, 0x2E30A0, 0x2E3390, 0x2E0D00, 0x2E25C0, 0x2E23A0, 0x2E3130, \
     0x2E3490
@@ -144,9 +146,9 @@ class Life(Whole):
                    + floats(*(rng.uniform(-3, 3) if fired is not None else 0 for _ in range(15))))
 
     def shoots(self):
-        """One who is alive, with ammunition; sometimes with no spread at all."""
+        """One with ammunition, who is alive most of the time; sometimes with no spread at all."""
         rng, program, weapon = self.rng, self.program, self.weapon
-        program.write(self.player + ALIVE, 1)
+        program.write(self.player + ALIVE, int(rng.random() < 0.9))
         # an empty one does not get so far
         program.write(weapon + ROUNDS, self.capacity | rng.choice((1, self.capacity)) << 8 | rng.randrange(self.queues) << 16 | self.queues << 24)
         if rng.random() < 0.4:
@@ -449,14 +451,14 @@ CHECK = Check(
     untold=frozenset((
         # who listens to a channel is a small object of the game's own, which it puts away again
         0x2E0D82, 0x2E0D86, 0x2E0D8F, 0x2E2CDF, 0x2E2D38, 0x2E2D3C, 0x2E2D45, 0x2E36FE, 0x2E3702, 0x2E370B,
-        0x2E23B6, 0x2E23D0, 0x2E23E1, 0x2E2426, 0x2E242D,                  # what it says of the dead who shoot
+        0x2E23B6, 0x2E23D0, 0x2E23E1, 0x2E2426, 0x2E242D,                  # what it writes to its log of the dead who shoot
         0x2E2B45,                                                          # who keeps the ammunition is counted, never nobody
         0x2E48E0, 0x2E49FD, 0x2E4A4B,                                      # about 0, from 0
         0x2E4A41,                                                          # a whole number over 2^31
         0x2E2079,                                                          # a shot straight along the map's third axis: by 1 or -1
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
-    setup="    mov dword [0x870118], thread\n" + stands_in(MALLOC, "malloc") + stands_in(TYPE_NAME, "yes") + stands_in(ON_GROUND, "on_ground")
+    setup=f"    mov dword [0x870118], thread\n    mov word [{SAYS_THEY_ARE_DEAD:#x}], 0xE990\n" + stands_in(MALLOC, "malloc") + stands_in(TYPE_NAME, "yes") + stands_in(ON_GROUND, "on_ground")
     + stands_in(SUBSCRIBE, "subscribes") + stands_in(UNSUBSCRIBE, "unsubscribes") + stands_in(BULLET, "bullet")
     + stands_in(ITEM_SAVE, "item_saves") + stands_in(ITEM_LOAD, "item_loads") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
     + f"    mov esi, {OF_A_GUN:#x}\n    mov edi, of_this_gun\n    mov ecx, 0x2C\n    rep movsd\n"

@@ -313,7 +313,10 @@ pub fn shoot(ctx: &mut Context<'_>) {
         let hands = InHand::of(told.weapon(), ctx.thread());
         let event = told.event().expect("gun: what shot it");
         let (weapon, thread) = (hands.weapon, hands.thread);
-        assert!(read(hands.user.alive()) != 0, "gun: the dead do not shoot");
+        // the dead do not: the original writes that to its log, and goes on
+        if read(hands.user.alive()) == 0 {
+            return;
+        }
         let now = GameTime(read(event.time()));
         let [rx, ry, rz, _, _, _, _, _, fx, fy, fz, _, x, y, z, _] = floats(hands.user.eye());
         let eyes = Eyes { right: Vec3::new(rx, ry, rz), forward: Vec3::new(fx, fy, fz) };
