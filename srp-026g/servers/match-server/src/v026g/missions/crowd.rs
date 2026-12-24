@@ -9,6 +9,9 @@ use mission::{Company, Mission, Name, Spot, Whereabouts, Who};
 use super::bodies::Presence;
 use super::cast::belongs_at;
 
+/// How these two sides stand to each other.
+pub type Relating<'a> = dyn Fn(&[Name; 2]) -> Relation + 'a;
+
 /// Everybody of a mission's match, as its games have shown them last.
 pub struct Crowd<'a> {
     pub mission: &'a Mission,
@@ -27,15 +30,16 @@ pub struct Somebody {
 }
 
 impl Crowd<'_> {
-    /// What the reading says. None: it asks for something else than who lives and who is where.
-    pub fn number(&self, reading: &Reading) -> Option<f64> {
+    /// What the reading says. None: it asks for something else than who lives and who is where. `relation`: how two sides
+    /// stand to each other now.
+    pub fn number(&self, reading: &Reading, relation: &Relating) -> Option<f64> {
         let count = match reading {
             Reading::Alive(company) => self.count_of(company, &[Presence::Alive]),
             Reading::Left(company) => self.count_of(company, &[Presence::Alive, Presence::Coming]),
             Reading::Killed(who) => self.count(who, &[Presence::Dead]),
             Reading::Humans => self.players.len(),
             Reading::HumansIn(area) => self.inside(area, self.living_players()),
-            Reading::FoesIn(area) => self.inside(area, self.living_foes()),
+            Reading::FoesIn(area) => self.inside(area, self.living_foes(relation)),
             Reading::Near(one, other) => return Some(self.apart(one, other)),
             Reading::HumansStanding
             | Reading::HumansDown
@@ -86,11 +90,11 @@ impl Crowd<'_> {
         living.filter_map(|player| player.feet).collect()
     }
 
-    fn living_foes(&self) -> Vec<Position> {
+    fn living_foes(&self, relation: &Relating) -> Vec<Position> {
         let cast = &self.mission.cast;
         let is_foe = |man: &Man| {
-            let side = &cast.groups[man.group].side;
-            cast.relation(side, &cast.players) == Relation::Hostile
+            let side = cast.groups[man.group].side.clone();
+            relation(&[side, cast.players.clone()]) == Relation::Hostile
         };
         let men = cast.men().into_iter().enumerate();
         let foes = men.filter(|(_, man)| is_foe(man));
@@ -183,8 +187,12 @@ mod tests {
         }
     }
 
+    /// The sides as they stand at the mission's start.
     fn number(crowd: &Crowd, reading: Reading) -> f64 {
-        crowd.number(&reading).expect("a reading of the people")
+        let cast = &crowd.mission.cast;
+        let relation = |[one, other]: &[Name; 2]| cast.relation(one, other);
+        let number = crowd.number(&reading, &relation);
+        number.expect("a reading of the people")
     }
 
     #[test]
@@ -254,7 +262,7 @@ mod tests {
     /// The barn's middle is 1 m from the bridge. The villagers, who are there too, are no foes.
     #[test]
     fn a_foe_whom_no_game_shows_is_where_he_belongs() {
-        let mut mission = with_herdsmen();
+        let mission = with_herdsmen();
         let mut crowd = crowd(&mission);
         let foes = |crowd: &Crowd| number(crowd, Reading::FoesIn(name("bridge_end")));
         assert_eq!(foes(&crowd), 2.0);
@@ -264,18 +272,29 @@ mod tests {
             crowd.men[5].presence = presence;
             assert_eq!(foes(&crowd), 0.0, "{presence:?}");
         }
-        crowd.men[5].presence = Presence::Alive;
-        let (men, players) = (crowd.men, crowd.players);
+    }
+
+    /// The millers began as the villagers' foes; a story can turn one into the other.
+    #[test]
+    fn who_is_a_foe_is_asked_of_how_the_sides_stand_now() {
+        let mut mission = with_herdsmen();
+        let millers = |now: Relation| {
+            move |[side, _]: &[Name; 2]| {
+                if side.as_str() == "millers" {
+                    now
+                } else {
+                    Relation::Allied
+                }
+            }
+        };
+        let foes = |mission: &Mission, now: Relation| {
+            let reading = Reading::FoesIn(name("bridge_end"));
+            let number = crowd(mission).number(&reading, &millers(now));
+            number.expect("a reading of the people")
+        };
+        assert_eq!(foes(&mission, Relation::Neutral), 0.0);
         mission.cast.relations[0].relation = Relation::Neutral;
-        let mission = &mission;
-        assert_eq!(
-            foes(&Crowd {
-                mission,
-                men,
-                players
-            }),
-            0.0
-        );
+        assert_eq!(foes(&mission, Relation::Hostile), 2.0);
     }
 
     /// The baker belongs to the bridge, as his own line says, and the crate stands there.
