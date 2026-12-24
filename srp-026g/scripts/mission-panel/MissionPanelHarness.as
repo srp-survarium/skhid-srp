@@ -35,6 +35,8 @@ package
       private var _loader:Loader = new Loader();
       private var _hud:*;
       private var _steps:Array;
+      // The lines the match server's telling writes for a whole mission, each after its second.
+      private var _server:Array;
       private var _sent:Array = [];
       // What the game was told last of the pin in the world.
       private var _pin:String = "";
@@ -56,6 +58,9 @@ package
          var lines:URLLoader = new URLLoader();
          lines.addEventListener(Event.COMPLETE,function(e:Event):void { _steps = String(lines.data).split("\n"); });
          lines.load(new URLRequest("lines.txt"));
+         var whole:URLLoader = new URLLoader();
+         whole.addEventListener(Event.COMPLETE,function(e:Event):void { _server = String(whole.data).split("\n"); });
+         whole.load(new URLRequest("whole.txt"));
          addEventListener(Event.ENTER_FRAME,this.tick);
       }
 
@@ -63,7 +68,7 @@ package
       {
          if(_hud == null)
          {
-            if(_steps == null || _loader.content == null || Object(_loader.content).mission == null) return;
+            if(_steps == null || _server == null || _loader.content == null || Object(_loader.content).mission == null) return;
             _hud = _loader.content;
          }
          if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
@@ -117,6 +122,12 @@ package
             case "chat":
                _hud.focus_chat(rest == "open");
                break;
+            case "server":
+               serverLines();
+               break;
+            case "refused":
+               if(_hud.mission.hear(rest)) fail("taken: " + rest);
+               break;
             case "say":
                _hud.show_chat(true);
                _hud.add_tab({id:1,name:"All",channels:[5],channel_to_send:5});
@@ -163,6 +174,20 @@ package
             default:
                fail("no such step: " + step);
          }
+      }
+
+      // Every line the server writes tells the panel something.
+      private function serverLines() : void
+      {
+         var told:int = 0;
+         for each(var line:String in _server)
+         {
+            var at:Array = /^\s*[0-9.]+ (.*?)\r?$/.exec(line) as Array;
+            if(at == null) continue;
+            told++;
+            if(!_hud.mission.hear(at[1])) fail("not taken: " + at[1]);
+         }
+         if(told == 0) fail("no line of the server's");
       }
 
       // A match's start, as the game tells it.

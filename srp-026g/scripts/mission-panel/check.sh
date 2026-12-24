@@ -11,7 +11,7 @@ hud=$(readlink -f "$1")
 harness_work "${2:-}"
 harness_compile "$here/MissionPanelHarness.as" 1280,720 -default-background-color=0x4A5257
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$hud" "$work/hud.swf"
-cp "$here/lines.txt" "$work/"
+cp "$here/lines.txt" "$here/../../servers/match-server/src/v026g/missions/tell/tests/whole.txt" "$work/"
 harness_display 1280x720 ffmpeg-full
 harness_run MissionPanelHarness.log -p high --no-gui --width 1280 --height 720 MissionPanelHarness.swf
 for name in $(sed -n 's/^shot //p' "$here/lines.txt"); do

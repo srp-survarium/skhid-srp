@@ -36,6 +36,8 @@ package survarium.mission
       private var _maps:Array;
       // Tells the hud how high a talk stands on the screen (0 while there is none) and where its words begin.
       private var _talking:Function;
+      // Whether a line of this match has told nothing.
+      private var _missed:Boolean = false;
       // The goal told last, so that a line sent again does not show it anew.
       private var _task:int = 0;
       private var _line:String = "";
@@ -65,10 +67,17 @@ package survarium.mission
          return _tab;
       }
 
-      // A line of the match server.
-      public function hear(line:String) : void
+      // A line of the match server; whether the panel was told something. The first of a match that tells
+      // nothing goes to the log.
+      public function hear(line:String) : Boolean
       {
-         MissionLines.tell(line,this);
+         var told:Boolean = MissionLines.tell(line,this);
+         if(!told && !_missed)
+         {
+            _missed = true;
+            trace("mission panel: a line it does not take: " + line);
+         }
+         return told;
       }
 
       // A line to the match server.
@@ -246,6 +255,7 @@ package survarium.mission
       // A new match.
       public function reset() : void
       {
+         _missed = false;
          _tab.goal = _line = "";
          _goal.clear();
          _caption.clear();
