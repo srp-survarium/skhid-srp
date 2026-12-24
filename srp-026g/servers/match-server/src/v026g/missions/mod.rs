@@ -10,13 +10,13 @@ mod folder;
 mod posts;
 mod tables;
 
-use mission::Mission;
+use mission::Drawn;
 use mission_rule::Life;
 
 pub use folder::{Missions, OnMap, Refused};
 
 /// The life with which each of the mission's people begins, in the order of its match's bodies. None: he has no body yet.
-pub fn first_lives(mission: &Mission) -> Vec<Option<Life>> {
+pub fn first_lives(mission: &Drawn) -> Vec<Option<Life>> {
     let points = cast::first_points(mission).into_iter();
     points
         .map(|point| Some(tables::life_at(&mission.map, point?)))
