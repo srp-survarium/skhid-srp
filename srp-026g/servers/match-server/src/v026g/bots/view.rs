@@ -59,7 +59,9 @@ use crate::v026g::drive::key;
 
 pub(crate) use artefact::{ArtefactOnMap, PutRule, TakeRule};
 use carriers::{Carry, UsePress};
-pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
+#[cfg(test)]
+pub(crate) use hunt::HuntArtefact;
+pub(crate) use hunt::{HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use moment::{
@@ -339,6 +341,8 @@ pub(super) struct Tracker {
     /// `survarium::v026g::maps::MapMode::respawn_time`), before a radio's shortening (the respawn rule 0x316AA0 through
     /// the getter 0x2D5AE0); `None` until the match sets it.
     plain_respawn_ms: Option<u32>,
+    /// Artifact Hunt: what the artefact adds to its carrier's speed factor (`MapMode::artefact_carrier_movement`); 0 in another mode.
+    artefact_term: f32,
     deaths: VecDeque<Death>,
     kill_feed: KillFeed,
     world_time: u32,
@@ -421,6 +425,7 @@ impl Tracker {
             protection: Vec::new(),
             spawn_protection: SpawnProtection::none(mode.sides()),
             plain_respawn_ms: None,
+            artefact_term: 0.0,
             deaths: VecDeque::new(),
             kill_feed: KillFeed::default(),
             world_time: 0,
@@ -1172,17 +1177,17 @@ impl Tracker {
             Some(state) if !state.body.stale(fix.time) => self.enemy_feet_of(place, fix.time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)),
             _ => super::body::EnemyFeet::default(),
         };
-        // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
-        // move its body at a run, and its level is read against the run.
-        let carried = fix.carried.unwrap_or_else(|| self.believed_carry(place).into());
+        // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY), nor does the artefact's: the believed
+        // carrier's world keys move its body at a run, and its level is read against the run.
+        let carried = fix.carried.unwrap_or_else(|| self.carried_by(place));
         if !carried.sprints() {
             fix.keys &= !key::SPRINT;
         }
         let Some(state) = self.places.get_mut(place) else {
             return false;
         };
-        // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term.
-        state.body_mut().set_carried(carried);
+        // [A388 (e) gap 18] A carrier's level is its kit's with empty hands and the battery's term; the artefact's, his kit's with its own.
+        state.body_mut().set_carried(carried, self.artefact_term);
         state.alive = fix.alive;
         let new_life = state.spawned != fix.inserted;
         if new_life && let Some(pockets) = state.throws.pockets_mut() {
@@ -1374,6 +1379,11 @@ impl Tracker {
             .is_some_and(|(spawned, shot)| shot >= spawned)
     }
 
+    /// Artifact Hunt: what the artefact adds to its carrier's speed factor.
+    pub(super) fn set_artefact_term(&mut self, term: f32) {
+        self.artefact_term = term;
+    }
+
     /// [Gap 13] The mode's plain respawn delay, ms (no radio).
     pub(super) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.plain_respawn_ms = Some(ms);
@@ -1498,7 +1508,10 @@ impl Tracker {
                     kills: state.stats.0,
                     deaths: state.stats.1,
                     streak: state.stats.2,
-                    carried: self.believed_carry(place).or(own_battery).into(),
+                    carried: match self.carried_by(place) {
+                        Carried::Nothing => own_battery.into(),
+                        carried => carried,
+                    },
                     seen_at: state.body.fix().map_or(0, |fix| fix.time),
                     late_ms: state.late.map_or(0, |late| late.round() as u32),
                     known_at: estimate.map_or(clock.clock, |e| e.time),

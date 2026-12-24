@@ -464,6 +464,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::objective::{Mode, TeamMode};
@@ -530,6 +531,30 @@ mod tests {
                 .all(|s| !matches!(s, Step::Continue(i) if !i.fire)),
             "fire held without a battery"
         );
+    }
+
+    /// Back it goes as its body can: a battery's carrier walks and cannot fire, the artefact's walks and fires.
+    #[test]
+    fn it_falls_back_as_fast_and_as_armed_as_what_it_carries_lets_it() {
+        for (carried, pace, fires) in
+            [(Carried::Nothing, Pace::Run, true), (Carried::Battery(0), Pace::Walk, false), (Carried::Artefact, Pace::Walk, true)]
+        {
+            let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+            with_zones(&mut s);
+            let me = s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0));
+            (me.health, me.carried) = (0.3, carried);
+            s.enemy(1, 1, Vec3::new(65.0, 0.0, 33.0), Some(Source::Seen));
+            let mut walks = 0;
+            for step in s.run(0, PlayKind::Retreat, TargetRef::None, 60, 300, 4.0) {
+                let Step::Continue(intent) = step else { continue };
+                assert_eq!(intent.fire, fires, "{carried:?}");
+                if matches!(intent.go, Go::To { .. }) {
+                    assert_eq!(intent.pace, pace, "{carried:?}");
+                    walks += 1;
+                }
+            }
+            assert!(walks > 3, "{carried:?}: {walks}");
+        }
     }
 
     #[test]

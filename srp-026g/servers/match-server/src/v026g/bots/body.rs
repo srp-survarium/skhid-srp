@@ -120,7 +120,7 @@ pub(crate) struct Fix {
     /// [Gap 10] The body's jump as the world's animation selector saves it ([`super::jump_arc::WorldJump`]), if the held
     /// object's selector was read: every body's, a human's too.
     pub(crate) jump: Option<super::jump_arc::WorldJump>,
-    /// What this world's place block carries (`m_carried_item`), if read.
+    /// What this world has the body carry: a battery (its place block's `m_carried_item`), or the artefact (the mode's rule); if read.
     pub(crate) carried: Option<Carried>,
 }
 

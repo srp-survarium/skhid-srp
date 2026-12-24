@@ -13,13 +13,16 @@ pub(crate) enum Carried {
     /// number (the exe read of `inventory::serialize` 0x2FE360, the rule's push 0x313F80..0x313F9D, attached before any player
     /// 0x2D3B40; checked on every world, `Tracker::carriers_named`).
     Battery(usize),
+    /// Artifact Hunt's artefact. His gun stays in his hands, and he fights as before; he cannot sprint, and the artefact's term slows
+    /// him (`docs/notes/artefact_hunt.md`, "The carrier").
+    Artefact,
 }
 
 impl Carried {
     /// The battery it has, by its number.
     pub(crate) fn battery(self) -> Option<usize> {
         match self {
-            Self::Nothing => None,
+            Self::Nothing | Self::Artefact => None,
             Self::Battery(number) => Some(number),
         }
     }
@@ -27,16 +30,16 @@ impl Carried {
     /// Whether what it carries fills its hands: it cannot fire, throw, raise its sights, use an item or take anything more.
     pub(crate) fn hands_full(self) -> bool {
         match self {
-            Self::Nothing => false,
+            Self::Nothing | Self::Artefact => false,
             Self::Battery(_) => true,
         }
     }
 
-    /// Whether the client lets it sprint with what it carries (`can_sprint` 0x2DBF40).
+    /// Whether the client lets it sprint with what it carries (`can_sprint` 0x2DBF40; the artefact's patch hooks it).
     pub(crate) fn sprints(self) -> bool {
         match self {
             Self::Nothing => true,
-            Self::Battery(_) => false,
+            Self::Battery(_) | Self::Artefact => false,
         }
     }
 }
@@ -53,9 +56,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_battery_fills_the_hands_and_takes_the_sprint() {
+    fn a_battery_fills_the_hands_and_both_take_the_sprint() {
         let answers = |carried: Carried| (carried.battery(), carried.hands_full(), carried.sprints());
         assert_eq!(answers(Carried::Nothing), (None, false, true));
         assert_eq!(answers(Carried::Battery(3)), (Some(3), true, false));
+        assert_eq!(answers(Carried::Artefact), (None, false, false));
     }
 }

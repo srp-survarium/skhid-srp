@@ -421,6 +421,9 @@ impl Walkers {
             walkers.bots.set_research_units(formed.played.map().research);
             // The places of the mode's artefact: the stands at them are made with the map's load too.
             walkers.bots.set_artefact(crate::v026g::bots::view::TakeRule::of_map(formed.played.map()));
+            if let Some(term) = formed.played.map().artefact_carrier_movement {
+                walkers.bots.set_artefact_term(term);
+            }
             // [Gap 8] The map's spawn protection.
             walkers.bots.set_spawn_protection(formed.played.map().spawn_protection);
             for (place, armour) in armours.into_iter().enumerate() {
@@ -815,6 +818,16 @@ fn carried_by(world: &world_validation::PlaceWorld) -> Carried {
     world.carried.as_ref().map(|battery| usize::from(battery.id())).into()
 }
 
+/// Artifact Hunt: what the HUD shows of the rule in the world of `time`, with what the match has of its map (`hunt`); none in another mode.
+fn hunt_hud<'a>(
+    rules: Option<&survarium::v026g::match_msgs::snapshot::Rules>,
+    hunt: Option<&'a HuntMap>,
+    time: u32,
+) -> Option<(artefact_hunt_rule::Hud, &'a HuntMap)> {
+    let (state, map) = rules?.artefact_hunt.as_ref().zip(hunt)?;
+    Some((state.rule(map.params)?.hud(map.params, artefact_hunt_rule::Time::from_ms(time)), map))
+}
+
 /// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
 fn world_facts(
     time: u32,
@@ -853,10 +866,7 @@ fn world_facts(
         .zip(research)
         .and_then(|(rule, params)| crate::v026g::bots::view::UnitsShown::of(rule, params));
     // Artifact Hunt: what the HUD shows of the world's rule. Its state goes no further: when the artefact comes is on no screen.
-    let hunt = rules
-        .and_then(|rules| rules.artefact_hunt.as_ref())
-        .zip(hunt)
-        .and_then(|(state, map)| Some((state.rule(map.params)?.hud(map.params, artefact_hunt_rule::Time::from_ms(time)), map)));
+    let hunt = hunt_hud(rules, hunt, time);
     let points = rules.and_then(|rules| {
         rules
             .gather
@@ -1142,6 +1152,10 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
+        // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
+        let artefact_by = hunt_hud(decoded.rules.as_ref(), walkers.hunt.as_ref(), snapshot.time)
+            .and_then(|(hud, map)| HuntShown::of(&hud, map, snapshot.time).artefact())
+            .and_then(crate::v026g::bots::view::ArtefactOnMap::carrier);
         // [Gap 3, A388 (e) gap 5] The player blocks, for the mixing trees: split at the first body seen reloading, else never.
         let mut blocks: Option<Vec<survarium::v026g::match_msgs::players::PlayerBlock>> = None;
         let ladder = self.formed.equipment.ladder();
@@ -1209,7 +1223,10 @@ impl Game {
                     };
                     portable.map(|portable| crate::v026g::bots::jump_arc::WorldJump::of(portable.selector()))
                 },
-                carried: Some(carried_by(world)),
+                carried: Some(match carried_by(world) {
+                    Carried::Nothing if artefact_by == Some(place) => Carried::Artefact,
+                    carried => carried,
+                }),
             };
             let health = motion
                 .damage

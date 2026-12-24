@@ -827,7 +827,9 @@ fn a_carrier_a_hurt_leg_and_a_fresh_hit_are_not_at_full_pace() {
         super::gait::full_pace(&bot, me, now)
     };
     assert!(of(&me, hurt([0.5, 0.5], 0)));
-    assert!(!of(&PlaceView { carried: Carried::Battery(0), ..me.clone() }, hurt([0.5, 0.5], 0)), "a battery in its hands");
+    for carried in [Carried::Battery(0), Carried::Artefact] {
+        assert!(!of(&PlaceView { carried, ..me.clone() }, hurt([0.5, 0.5], 0)), "{carried:?} lets it no sprint");
+    }
     assert!(!of(&me, hurt([0.5, 0.05], 0)), "a hurt leg slows it");
     assert!(!of(&me, hurt([0.5, 0.5], 0).with_leg_damage(LegDamage::One { until: now + 1_000 })), "a leg wound lets it no sprint");
     assert!(!of(&me, hurt([0.5, 0.5], now - 100)), "a hit's stagger");
@@ -1119,6 +1121,10 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
     // A carrier: no press (and no ray).
     let carrier = PlaceView { carried: Carried::Battery(0), ..me.clone() };
     assert_eq!(run(&mut fresh, &carrier, &asks, true, 6_000), [false; 6]);
+    // The artefact's carrier has his hands free: he presses as one who carries nothing.
+    let armed = PlaceView { carried: Carried::Artefact, ..me.clone() };
+    let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+    assert_eq!(run(&mut bot, &armed, &asks, true, 6_000), [true, false, true, false, true, false]);
     // A press the tick's keys lost (the escape's strip) is not kept as one.
     let mut stripped = Bot::new(1, 0, Side::FIRST, None, &tuning);
     let pressed = press_on_meet(&mut stripped, &me, me.eye(), &asks, true, &s.tactics, 7_000);

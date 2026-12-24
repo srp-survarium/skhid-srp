@@ -461,8 +461,10 @@ mod tests {
         assert_eq!(run(&s, PlayKind::Intercept, &mut None, away).0, away, "a walk away");
         assert_eq!(run(&s, PlayKind::Retreat, &mut None, walk_in).0, walk_in, "a retreat");
         let mut s = scene(&[]);
-        s.view.places[0].carried = Carried::Battery(0);
-        assert_eq!(run(&s, PlayKind::Collect, &mut None, walk_in).0, walk_in, "a carrier");
+        for carried in [Carried::Battery(0), Carried::Artefact] {
+            s.view.places[0].carried = carried;
+            assert_eq!(run(&s, PlayKind::Collect, &mut None, walk_in).0, walk_in, "a carrier: {carried:?}");
+        }
     }
 
     /// [row 8] A take holds off only for its own battery: a Collect of a loose battery no man is known by walks on though its

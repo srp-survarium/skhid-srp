@@ -6505,9 +6505,9 @@ fn it_fires_only_once_the_sights_are_up_unless_the_hip_cone_fits() {
 /// The heal habit: the field of `hit_in_a_duel_it_breaks_sight...`, the
 /// bot west of the wall at (32, 28) with a target 23 m off. Returns the
 /// reflex, the world and what the walk needs.
-fn heal_duel(enemy_at: Vec3, carrying: bool) -> (Reflex, PlaceView, MatchView, Memory, Rng) {
+fn heal_duel(enemy_at: Vec3, carried: Carried) -> (Reflex, PlaceView, MatchView, Memory, Rng) {
     let mut me = body(0, 0, Vec3::new(32.0, 0.0, 28.0), 0.0);
-    me.carried = carrying.then_some(0).into();
+    me.carried = carried;
     let view = view_of(vec![me.clone(), body(1, 1, enemy_at, 0.0)]);
     (Reflex::default(), me, view, Memory::default(), Rng::new(8))
 }
@@ -6526,7 +6526,7 @@ fn a_heal_wish_presses_the_key_once_beside_everything_else_the_bot_does() {
     let enemy_at = Vec3::new(55.0, 0.0, 30.0);
     let aim = AimTuning::default();
     let run = |wished: bool| {
-        let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, false);
+        let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, Carried::Nothing);
         let sit = Situation {
             tactics: Some(&tactics),
             side: Some(0),
@@ -6556,27 +6556,31 @@ fn a_heal_wish_presses_the_key_once_beside_everything_else_the_bot_does() {
     }
 }
 
+/// No carrier walks off to heal. A battery's presses nothing either, for the key does nothing with full hands; the artefact's heals on
+/// his way.
 #[test]
-fn a_carrier_presses_nothing_and_walks_nowhere() {
+fn a_carrier_walks_nowhere_to_heal_and_presses_if_its_hands_are_free() {
     let tactics = Tactics::new(crate::v026g::bots::tactics::tests::field(), 1.0);
     let enemy_at = Vec3::new(55.0, 0.0, 30.0);
     let aim = AimTuning::default();
-    let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, true);
-    let sit = Situation {
-        tactics: Some(&tactics),
-        side: Some(0),
-        ..Situation::of(&view)
-    };
-    for now in [1_000, 1_300] {
-        sense(&mut memory, &[percept(1, enemy_at, now, Source::Seen)], now);
-        reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
+    for (carried, presses) in [(Carried::Battery(0), 0), (Carried::Artefact, 1)] {
+        let (mut reflex, me, view, mut memory, mut rng) = heal_duel(enemy_at, carried);
+        let sit = Situation {
+            tactics: Some(&tactics),
+            side: Some(0),
+            ..Situation::of(&view)
+        };
+        for now in [1_000, 1_300] {
+            sense(&mut memory, &[percept(1, enemy_at, now, Source::Seen)], now);
+            reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
+        }
+        reflex.set_heal(Some(wish(7.0)));
+        let o = reflex.tick(&me, &view, &memory, 1_350, true, &aim, 0.5, &mut rng);
+        assert_eq!(o.keys & key::QUICK[0] != 0, presses == 1, "{carried:?}");
+        assert_eq!(reflex.heal.heal_presses, presses, "{carried:?}");
+        reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.5, &mut rng);
+        assert_eq!(reflex.heal.heal_walks, 0, "{carried:?}");
     }
-    reflex.set_heal(Some(wish(7.0)));
-    let o = reflex.tick(&me, &view, &memory, 1_350, true, &aim, 0.5, &mut rng);
-    assert_eq!(o.keys & key::QUICK[0], 0, "a battery in the hands: the key does nothing");
-    assert_eq!(reflex.heal.heal_presses, 0);
-    reflex.think_with(&me, &sit, &memory, 1_600, &aim, 0.5, &mut rng);
-    assert_eq!(reflex.heal.heal_walks, 0);
 }
 
 #[test]
@@ -6586,7 +6590,7 @@ fn in_a_duel_it_walks_to_cover_within_the_items_delay_and_not_when_it_should_not
     let aim = AimTuning::default();
     // Press, then the next think: the reflex's own cover search, within the reach, the key not blocked by it.
     let walk = |reach_m: f32, enemy_at: Vec3, think_at: u32| {
-        let (mut reflex, mut me, view, mut memory, mut rng) = heal_duel(enemy_at, false);
+        let (mut reflex, mut me, view, mut memory, mut rng) = heal_duel(enemy_at, Carried::Nothing);
         me.feet = Vec3::new(32.0, 0.0, 28.0);
         let sit = Situation {
             tactics: Some(&tactics),

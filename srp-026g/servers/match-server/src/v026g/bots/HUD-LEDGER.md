@@ -161,6 +161,9 @@ artefact lies it takes with its height (a player who knows the map's places read
   grenade roll weighs (`reflex/grenade.rs`) and the place Prowl comes at (`plays/at_stay.rs`: a floor that sees it, and the view held
   on it over the last of the walk). A look at a place where a man is expected, never the gun's aim. `TeamKnowledge::shown_at` → `think.rs`:
   a man seen about where the map shows him is noticed as soon as one who moves (`know/noticing.rs`).
+- Artifact Hunt: `MatchView::hunt`'s carrier → `PlaceView::carried` (`Carried::Artefact`, `view/carriers.rs` `carried_by`) → every
+  question of his hands, his legs and his part in the objective (`body::Carried`, `ObjectiveMap::carries` and beside it), and the
+  reckoned body's speed (`BodyTrack::set_carried`; the term is the map's, `MapMode::artefact_carrier_movement`).
 - `TeamKnowledge::carrier_dot` (`know/minimap.rs`): at each think the dot, on that floor, as a percept of `Source::Hud`, for every other
   side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.

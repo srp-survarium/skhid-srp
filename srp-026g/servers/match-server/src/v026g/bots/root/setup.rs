@@ -304,6 +304,11 @@ impl Bots {
         self.artefact = artefact;
     }
 
+    /// Artifact Hunt: what the artefact adds to its carrier's speed factor (`MapMode::artefact_carrier_movement`).
+    pub(crate) fn set_artefact_term(&mut self, term: f32) {
+        self.tracker.set_artefact_term(term);
+    }
+
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.
     pub(crate) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.tracker.set_plain_respawn_ms(ms);

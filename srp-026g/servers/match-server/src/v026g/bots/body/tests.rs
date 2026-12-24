@@ -615,11 +615,65 @@ fn a_carriers_level_is_its_kits_empty_hands_level_with_the_batterys_term() {
     let mut track = BodyTrack::default();
     track.set_speed_candidates(vec![0.83, 0.78]);
     let kit = track.level();
-    track.set_carried(Carried::Battery(0));
+    track.set_carried(Carried::Battery(0), 0.0);
     let expected = survarium::v026g::bot_skills::carried_battery_term().map_or(kit, |term| (0.78 + term).max(0.0));
     assert!((track.level() - expected).abs() < 1e-6, "{} {expected}", track.level());
-    track.set_carried(Carried::Nothing);
+    track.set_carried(Carried::Nothing, 0.0);
     assert!((track.level() - kit).abs() < 1e-6);
+}
+
+/// The artefact's carriers of 14 recorded matches of Artifact Hunt, walking (`tests/data/hunt_carrier_speeds.tsv`: each world's kit factor
+/// and speed): reckoned at the kit's factor with the artefact's term, before any world has told, he goes within 0.03 of the speed's
+/// share in two thirds of the worlds, and the middle world is met within 0.01. A world's reading is taken in nine of ten, and leaves
+/// him his kit's own factor when he has the artefact no more. Without the term every one of these holds for under a tenth.
+#[test]
+fn a_recorded_carrier_of_the_artefact_goes_at_his_kits_factor_with_its_term() {
+    const TERM: f32 = -0.2;
+    let kin = Kinematics::default();
+    let rows: Vec<(f32, f32)> = include_str!("../tests/data/hunt_carrier_speeds.tsv")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let (factor, speed) = line.split_once('\t').expect("two columns");
+            (factor.parse().expect("a factor"), speed.parse().expect("a speed"))
+        })
+        .collect();
+    assert_eq!(rows.len(), 191);
+    // Each world's error of the reckoned share, and whether its own reading was taken.
+    let told = |carried: Carried| -> (Vec<f32>, usize) {
+        let mut errors = Vec::new();
+        let mut taken = 0;
+        for &(factor, speed) in &rows {
+            let mut track = BodyTrack::default();
+            track.set_speed_candidates(vec![factor]);
+            track.set_carried(carried, TERM);
+            errors.push((track.level() - speed / kin.walk[0]).abs());
+            taken += usize::from(track.read_level(&kin, key::FORWARD, speed).is_some());
+            track.set_carried(Carried::Nothing, TERM);
+            assert_eq!(track.level(), factor, "his kit's own again");
+        }
+        errors.sort_by(f32::total_cmp);
+        (errors, taken)
+    };
+    let near = |errors: &[f32]| errors.iter().filter(|&&error| error <= 0.03).count();
+    let (errors, taken) = told(Carried::Artefact);
+    assert!(errors[95] < 0.01 && near(&errors) >= 127 && taken >= 172, "{} {} {taken}", errors[95], near(&errors));
+    let (errors, taken) = told(Carried::Nothing);
+    assert!(errors[95] > 0.15 && near(&errors) < 19 && taken < 19, "{} {} {taken}", errors[95], near(&errors));
+}
+
+/// The artefact's carrier walks with the sprint key held, at his kit's factor with the artefact's term, and no slower for a battery's
+/// reasons: his sights go up.
+#[test]
+fn the_artefacts_carrier_gets_no_sprint_and_keeps_his_sights() {
+    let mut track = BodyTrack::default();
+    track.set_speed_candidates(vec![1.02]);
+    track.set_carried(Carried::Artefact, -0.2);
+    assert!((track.level() - 0.82).abs() < 1e-6, "{}", track.level());
+    let tick = |keys: u32| Tick { time: 1_000, keys, turn: (0.0, 0.0), kick: 0.0, jump: JumpGate::Open, legs_broken: false };
+    let taken = |keys: u32| track.as_taken(tick(keys)).keys;
+    assert_eq!(taken(key::FORWARD | key::SPRINT), key::FORWARD);
+    assert_eq!(taken(key::FORWARD | key::AIM), key::FORWARD | key::AIM);
 }
 
 /// [A331] [`LevelSource::Computed`]: a settled world's reading takes the nearest of the kit's values when within
@@ -1952,7 +2006,7 @@ fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
     // Single-element held-weapon candidate (hands_slot = Some(slot)) with explicit KitSpeeds::none.
     track.set_speed_candidates(vec![1.05]);
     track.set_none_speed_level(Some(0.986));
-    track.set_carried(Carried::Battery(0));
+    track.set_carried(Carried::Battery(0), 0.0);
     if let Some(term) = survarium::v026g::bot_skills::carried_battery_term() {
         let expected = (0.986 + term).max(0.0);
         assert!(
@@ -1963,7 +2017,7 @@ fn carrier_level_uses_explicit_none_speed_level_over_single_held_candidate() {
     } else {
         assert_eq!(track.none_level, Some(0.986));
     }
-    track.set_carried(Carried::Nothing);
+    track.set_carried(Carried::Nothing, 0.0);
     assert!((track.level() - 1.05).abs() < 1e-6);
 }
 

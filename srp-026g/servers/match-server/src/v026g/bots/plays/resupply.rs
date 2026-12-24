@@ -441,8 +441,10 @@ mod tests {
         s.ammo = Ammo { storage: 0, ..ammo(0) };
         assert!(!offered(&s), "nothing in the kit's storage to give");
         s.ammo = ammo(30);
-        s.view.places[0].carried = Carried::Battery(0);
-        assert!(!offered(&s), "a carrier brings its battery");
+        for carried in [Carried::Battery(0), Carried::Artefact] {
+            s.view.places[0].carried = carried;
+            assert!(!offered(&s), "a carrier brings home what it has: {carried:?}");
+        }
         s.view.places[0].carried = Carried::Nothing;
         s.enemy(1, 1, Vec3::new(35.0, 0.0, 45.0), Some(Source::Heard));
         assert!(!offered(&s), "an enemy known within 30 m");
