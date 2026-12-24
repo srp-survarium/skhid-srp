@@ -175,6 +175,7 @@ mod facts;
 mod fairness;
 mod features;
 mod fixed;
+mod foresight;
 mod geom;
 #[cfg(test)]
 mod hold_trace;

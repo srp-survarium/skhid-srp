@@ -2055,6 +2055,11 @@ impl Running {
         }
     }
 
+    /// Whether a man does this while nothing is wrong, and draws all of it from the play's own numbers.
+    pub(super) fn is_a_calm_duty(&self) -> bool {
+        matches!(self, Self::Sentry(_) | Self::Round(_))
+    }
+
     /// [Research] Whether this is a Capture still walking to its stand or watch spot, the bot at `feet`
     /// (`capture::arriving`).
     pub(super) fn capture_arriving(&self, feet: Vec3) -> bool {

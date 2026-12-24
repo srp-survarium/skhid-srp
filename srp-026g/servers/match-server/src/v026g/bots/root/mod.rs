@@ -7,6 +7,7 @@ mod calm;
 #[cfg(test)]
 mod live_vision_tests;
 mod map_load;
+mod men_ahead;
 mod readings;
 mod reports;
 mod setup;

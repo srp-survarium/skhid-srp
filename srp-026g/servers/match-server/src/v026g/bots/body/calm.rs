@@ -81,6 +81,10 @@ impl Calm {
         Some(local)
     }
 
+    pub(super) fn gait(&self) -> Option<Gait> {
+        self.walk.map(|walk| walk.gait)
+    }
+
     /// Whether to let the forward key go now, for a point so many metres straight ahead; none for one who
     /// does not go calmly.
     pub(super) fn lets_go(&self, ahead: f32) -> Option<bool> {
