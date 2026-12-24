@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Patch 600 (mission_rule): a mission's rule is part of its world, and the match server's commands
-change it in every game alike (docs/notes/client_patch.md).
+"""Patch 600 (mission_rule): a mission's rule is part of its world, the match server's commands change
+it in every game alike, and each life of a body begins where it says (docs/notes/client_patch.md).
 
     python check_mission_rule_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. The game's own functions run whole over a made-up core of 20 places with
-their lists of profile inputs: the options' read, the respawn rule's tick (0x316820), its serialize
-and its deserialize.
+their lists of profile inputs: the options' read, the respawn rule's tick (0x316820) and spawn
+(0x316DA0), its serialize and its deserialize. Of a player's own functions the initialize, the insert
+and the remove are played for the game.
 
 1. The crate's kept run of commands (crates/mission-rule/runs/commands.txt), its values in the lists
    from the start: after each tick the world holds the rule the crate says. So it does in a game that
    comes in from the world of any tick before, and nobody but one place is in the match.
 2. What else a list holds, kit choices and other patches' values of the same tick, changes nothing;
    a match of fewer places has fewer lists, and what lies past them is not read.
-3. A match is a mission by its options' entry alone, in a live match and in a replay. Any other
-   saves, loads and ticks as the original does.
+3. A match is a mission by its options alone, in a live match and in a replay: by the run of its
+   tables, whole. Any other saves, loads and ticks as the original does.
 4. The game's check of a world (patch 87) takes a mission's world with the rule, and refuses one
    without it, with a rule that does not read, or with a rule in another match.
+5. The crate's kept run of lives (crates/mission-rule/runs/lives.txt): each begins at the point and in
+   the kit of the rows its command named, with no protection, in a game that stayed and in one that
+   has just come in, whatever kit the place chose. So does one from the last rows of full tables.
+6. The game's own rule has the players' lives, those that name a row or a kit which is not there, and
+   all in another match.
 """
+import math
 import struct
 import sys
 from pathlib import Path
@@ -32,8 +39,7 @@ import check_world_check_026g as worlds
 import patch_026g as base
 from check_blackout_026g import empty_options, srpx
 
-KEPT_RUN = Path(__file__).resolve().parent.parent / "crates/mission-rule/runs/commands.txt"
-MISSION = (14, b"\x01")                  # mission_rule::TAG and its byte
+KEPT_RUNS = Path(__file__).resolve().parent.parent / "crates/mission-rule/runs"
 TICK_MS, PLACES = 50, 20
 
 TICK = 0x316820                          # thiscall (ms, time, on the grid), ret 0Ch
@@ -51,11 +57,46 @@ KERNEL_CODE = {0x870048: (KERNEL, "b844000000c21c00"),         # CreateFileA: a 
                0x870040: (KERNEL + 0x20, "b801000000c20400"),  # CloseHandle
                0x8701B8: (KERNEL + 0x30, "b82a000000c3"),      # GetCurrentProcessId
                0x870090: (KERNEL + 0x40, "a1" + CLOCK.to_bytes(4, "little").hex() + "c3")}     # GetTickCount
+# A player for each kit of a place, and the functions the respawn asks of him.
+PLAYERS, PLAYER_SIZE, KITS = 0x36200000, 0x1000, 3
+SELECT, SPAWN, REMOVE = 0x3171D0, 0x316DA0, 0x1F2870
+STUBS = PLAYERS + PLACES * KITS * PLAYER_SIZE
+RULE_TABLE, PLAYER_TABLE, MODEL_TABLE = STUBS + 0x100, STUBS + 0x200, STUBS + 0x300
+INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT = (STUBS + 0x10 * at for at in range(4))
+TIMES = respawn.RULE + 0x138             # when each place's next life begins
+NEVER = 0xFFFFFFFF
+UNPROTECTED = (NEVER, 0)                 # a damage model as made: until when, and the fade
 KEPT_REGISTERS = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP)
 
 
+def near(number):
+    return round(number, 3)
+
+
+def point(row):
+    """A point's bytes: x, y and z in steps of 2 cm, and which way it looks in 256ths of a turn."""
+    return struct.pack("<3hB", 100 + row, 10 - row, 32767 - 7 * row, 251 * row % 256)
+
+
+def kit_of(character):
+    return character % KITS
+
+
+def mission(points, characters):
+    """The options' entries of a mission whose tables have so many rows (mission_rule::tables)."""
+    full = 36
+    points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
+    return (14, b"\x01"), *points, (16, bytes(map(kit_of, range(characters))))
+
+
+MISSION = mission(1, 1)
+
+
 class Game(respawn.Run):
-    """A game of a match with the options' `entries`, of which one place alone is in."""
+    """A game of a match with the options' `entries`, of which one place alone is in.
+
+    `lives`: what the places' players went through, in order: ("out", place, kit) and
+    ("in", place, kit, time, feet, yaw)."""
 
     def __init__(self, exe, *entries):
         super().__init__(exe)
@@ -65,7 +106,7 @@ class Game(respawn.Run):
         self.word(respawn.RULE + 0x134, respawn.CORE)
         self.word(PLACES_END, PLACES_FIRST + PLACES * PLACE_SIZE)
         self.word(IN_THE_MATCH, 1)
-        self.word(respawn.player(0) + REFERENCES, 1)
+        self._make_players()
         self.lanes({})
         self.begin(*entries)
 
@@ -80,6 +121,69 @@ class Game(respawn.Run):
     def _line(self, emu, *_):
         text, length = struct.unpack("<2I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP) + 8, 8))
         self.said.append(bytes(emu.mem_read(text, length)).decode().strip())
+
+    def _make_players(self):
+        self.emu.mem_map(PLAYERS, PLACES * KITS * PLAYER_SIZE + 0x1000, UC_PROT_ALL)
+        self.lives = []
+        for slot, function in ((RULE_TABLE + 0x54, SELECT), (RULE_TABLE + 0x5C, SPAWN), (RULE_TABLE + 0x60, SHOW_KIT),
+                               (PLAYER_TABLE + 0x1C, INITIALIZE), (PLAYER_TABLE + 0x20, INSERT),
+                               (MODEL_TABLE + 8, DAMAGE_MODEL), (respawn.RULE, RULE_TABLE)):
+            self.word(slot, function)
+        for at in (INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT, REMOVE):
+            self.emu.hook_add(UC_HOOK_CODE, self._player_calls, begin=at, end=at)
+        for place in range(PLACES):
+            self.word(respawn.profile(place) + 0x45EC, 0)            # all of one team
+            for kit in range(KITS):
+                player = self.player(place, kit)
+                self.word(PLACES_FIRST + place * PLACE_SIZE + 4 * kit, player)
+                for at, value in ((0, PLAYER_TABLE), (REFERENCES, 1), (0x108, MODEL_TABLE), (0x10C, player + 0x800),
+                                  (0x6B8, respawn.profile(place)), (0x700, player + 0x900)):
+                    self.word(player + at, value)
+                self.emu.mem_write(player + 0x114, bytes([place, kit]))
+                # What an earlier life left there, which a game that has loaded a world does not know.
+                self.emu.mem_write(player + 0x900 + 0x32C, struct.pack("<2I", 0x7FFFFFFF, 3))
+
+    @staticmethod
+    def player(place, kit):
+        return PLAYERS + (place * KITS + kit) * PLAYER_SIZE
+
+    def _player_calls(self, emu, address, *_):
+        this, sp = emu.reg_read(UC_X86_REG_ECX), emu.reg_read(UC_X86_REG_ESP)
+        if address == SHOW_KIT:
+            return self.leave(emu, 4)
+        if address == DAMAGE_MODEL:
+            emu.reg_write(UC_X86_REG_EAX, this - 0x108 + 0x700)
+            return self.leave(emu, 0)
+        place, kit = emu.mem_read(this + 0x114, 2)
+        if address == INITIALIZE:                        # (time, feet, yaw, pitch)
+            time, feet = struct.unpack("<2I", emu.mem_read(sp + 4, 8))
+            yaw, pitch = struct.unpack("<2f", emu.mem_read(sp + 12, 8))
+            assert pitch == 0
+            feet = struct.unpack("<3f", emu.mem_read(feet, 12))
+            self.lives.append(("in", place, kit, time, tuple(map(near, feet)), near(yaw)))
+            emu.mem_write(this + 0x33C, b"\x01")
+            return self.leave(emu, 16)
+        assert emu.mem_read(sp + 4, 1) == b"\x01"
+        emu.mem_write(this + 0x33F, bytes([address == INSERT]))
+        if address == REMOVE:
+            self.lives.append(("out", place, kit))
+        return self.leave(emu, 4)
+
+    def enters(self, place, time):
+        self.word(IN_THE_MATCH, self.read(IN_THE_MATCH) | 1 << place)
+        self.enter(place, time)
+
+    def dies(self, place, back):
+        """`back`: when the game lets him live again."""
+        kit, = self.emu.mem_read(PLACES_FIRST + place * PLACE_SIZE + 0xC, 1)
+        self.emu.mem_write(self.player(place, kit) + 0x33C, b"\x00")
+        self.word(TIMES + 4 * place, back)
+
+    def protection(self, place, kit):
+        return struct.unpack("<2I", self.emu.mem_read(self.player(place, kit) + 0x900 + 0x32C, 8))
+
+    def next_life(self, place):
+        return self.read(TIMES + 4 * place)
 
     def begin(self, *entries):
         assert self.static_info(empty_options(srpx(*entries)))[0]
@@ -119,38 +223,50 @@ class Game(respawn.Run):
         assert self.deserialize(world) == len(world)
 
 
-def read_run():
-    """The values by the lane, and the rule after each tick: the run tells it after those that bring a value."""
-    lanes, told = {}, {}
-    for line in KEPT_RUN.read_text().splitlines():
-        if line.startswith("#"):
-            continue
-        time, what, *rest = line.split(" ")
-        if what == "value":
-            lanes.setdefault(int(rest[0]), []).append((int(time), int(rest[1], 16)))
-        else:
-            assert what == "world", line
-            told[int(time)] = bytes.fromhex(rest[0])
+def read_run(name):
+    """What comes in each tick of a run, as (what, of which place or lane, a value's byte); the last is ("world", bytes)."""
+    ticks = {}
+    for line in (KEPT_RUNS / name).read_text().splitlines():
+        if not line.startswith("#"):
+            time, *event = line.split(" ")
+            ticks.setdefault(int(time), []).append(event)
+    return ticks
+
+
+def lanes_of(run):
+    """The run's values, by the lane."""
+    lanes = {}
+    for time, events in run.items():
+        for what, *rest in events:
+            if what == "value":
+                lanes.setdefault(int(rest[0]), []).append((time, int(rest[1], 16)))
+    return lanes
+
+
+def rules_of(run):
+    """The rule after each tick from the match's start on."""
+    told = {time: bytes.fromhex(events[-1][1]) for time, events in run.items()}
     first = told[min(told)]
     rule = first[:1] + bytes(len(first) - 1)             # a match begins with the version, and nothing yet
     rules = {0: rule}
     for time in range(TICK_MS, max(told) + 2 * TICK_MS, TICK_MS):
         rule = rules[time] = told.get(time, rule)
-    return lanes, rules
+    return rules
 
 
-LANES, RULES = read_run()
+COMMANDS = read_run("commands.txt")
+LANES, RULES = lanes_of(COMMANDS), rules_of(COMMANDS)
 EMPTY = RULES.pop(0)
 
 
 def play(exe, plain):
     """The run in one game, and each of its ticks in another that has just loaded the world before it.
     `plain`: what the original saves of the respawn rule. What the games said in their logs."""
-    stays, comes_in = Game(exe, MISSION), Game(exe, MISSION)
+    stays, comes_in = Game(exe, *MISSION), Game(exe, *MISSION)
     for game in (stays, comes_in):
         game.lanes(LANES)
     for time, rule in RULES.items():
-        comes_in.begin(MISSION)                          # it knows nothing but the world it loads
+        comes_in.begin(*MISSION)                         # it knows nothing but the world it loads
         comes_in.load(stays.serialize())
         for game in (stays, comes_in):
             game.tick(time)
@@ -185,7 +301,7 @@ def among_others():
 
 
 def what_else_a_list_holds(exe, plain):
-    game = Game(exe, MISSION)
+    game = Game(exe, *MISSION)
     game.lanes(among_others())
     for time, rule in RULES.items():
         game.tick(time)
@@ -194,7 +310,7 @@ def what_else_a_list_holds(exe, plain):
     few = 6
     of_few = {lane: values for lane, values in LANES.items() if lane < few}
     assert of_few and of_few != LANES
-    short, whole = Game(exe, MISSION), Game(exe, MISSION)
+    short, whole = Game(exe, *MISSION), Game(exe, *MISSION)
     short.lanes(LANES, places=few)
     whole.lanes(of_few)
     for time in RULES:
@@ -206,11 +322,13 @@ def what_else_a_list_holds(exe, plain):
 
 def which_match_is_a_mission(exe, original, plain):
     stock = Game(original)
-    others = {"no entry": (), "a private room's": ((8, b"\x01"),), "another byte": ((14, b"\x00"),),
-              "two bytes": ((14, b"\x01\x01"),), "no byte": ((14, b""),)}
+    mark, points, characters = MISSION
+    others = {"no entry": (), "a private room's": ((8, b"\x01"),), "another mark": ((14, b"\x00"), points, characters),
+              "no tables": (mark,), "no points": (mark, characters), "no characters": (mark, points),
+              "a point cut short": (mark, (points[0], points[1][:-1]), characters), "no mark": (points, characters)}
     for start in (Game.begin, Game.begin_replay):
         game = Game(exe)
-        start(game, (4, b"\x2c\x01"), MISSION)
+        start(game, (4, b"\x2c\x01"), *MISSION)
         assert game.serialize() == plain + EMPTY
         for name, entries in others.items():
             start(game, *entries)
@@ -219,14 +337,16 @@ def which_match_is_a_mission(exe, original, plain):
                 run.tick(TICK_MS)
             assert game.serialize() == stock.serialize() == plain, name
             game.load(plain)
-    game = Game(exe, MISSION)
+    game = Game(exe, *MISSION)
     game.lanes(LANES)
     game.tick(TICK_MS)
     assert game.serialize() == plain + RULES[TICK_MS] != plain + EMPTY
-    game.begin(MISSION)
+    game.begin(*MISSION)
     assert game.serialize() == plain + EMPTY
-    print("ok: a mission by its options' entry alone, live and in a replay, each with a rule of its own; any other match "
-          "saves and loads the original's bytes")
+    game = Game(exe, mark)
+    assert game.said == ["srp: mission rule: the options' tables do not read, so the match is no mission"], game.said
+    print("ok: a mission by its options alone, live and in a replay, each with a rule of its own; any other match saves "
+          "and loads the original's bytes, and the log says if tables did not read")
 
 
 class WorldCheck(worlds.Run):
@@ -264,15 +384,108 @@ def the_world_check(exe):
         return worlds.state(worlds.body([(0, worlds.player(), None)], sections))
 
     rules = sorted(set(RULES.values()))
-    mission, plain = WorldCheck(exe, MISSION), WorldCheck(exe)
-    assert all(mission.takes(world(rule)) for rule in (EMPTY, *rules))
+    in_a_mission, plain = WorldCheck(exe, *MISSION), WorldCheck(exe)
+    assert all(in_a_mission.takes(world(rule)) for rule in (EMPTY, *rules))
     assert plain.takes(world(b""))
     another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]
-    for name, check, rule in (("a mission's without it", mission, b""), ("one of another version", mission, another_version),
-                              ("one that is cut", mission, EMPTY[:-1]), ("one in another match", plain, EMPTY)):
+    for name, check, rule in (("a mission's without it", in_a_mission, b""), ("one of another version", in_a_mission, another_version),
+                              ("one that is cut", in_a_mission, EMPTY[:-1]), ("one in another match", plain, EMPTY)):
         assert not check.takes(world(rule)), name
     print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, of "
           f"another version, cut, or in another match")
+
+
+def life(place, time, row, character):
+    """What the place's player goes through as his life begins from these rows."""
+    *steps, heading = struct.unpack("<3hb", point(row))
+    return "in", place, kit_of(character), time, tuple(near(0.02 * step) for step in steps), near(heading * math.tau / 256)
+
+
+def each_life_begins_as_commanded(exe):
+    run = read_run("lives.txt")
+    # By the tick, for each place that enters in it: the rows that the last command for the place named.
+    begins = {500: {1: (0, 0), 2: (1, 1)}, 1100: {2: (2, 2)}, 1300: {1: (1, 0)}, 1900: {1: (0, 1)}}
+    stays, comes_in = games = [Game(exe, *mission(3, 3)) for _ in range(2)]
+    for game in games:
+        game.lanes({**lanes_of(run), 1: [(450, 2)]})     # place 1 chooses a kit, which is not its character's
+    worn = {}
+    for time in range(TICK_MS, max(run) + TICK_MS, TICK_MS):
+        comes_in.begin(*mission(3, 3))           # it knows nothing but the world it loads
+        comes_in.load(stays.serialize())
+        expected = []
+        for place, (row, character) in begins.get(time, {}).items():
+            if place in worn:                            # it lay dead in the world till now
+                expected.append(("out", place, worn[place]))
+            expected.append(life(place, time, row, character))
+            worn[place] = kit_of(character)
+        for game in games:
+            entered = []
+            for what, *rest in run.get(time, ()):
+                if what == "enters":
+                    game.enters(int(rest[0]), time)
+                    entered.append(int(rest[0]))
+                elif what == "dies":
+                    place = int(rest[0])
+                    game.dies(place, next((later for later in begins if later > time and place in begins[later]), NEVER))
+            game.tick(time)
+            assert entered == list(begins.get(time, ())) and game.lives == expected, (time, game.lives)
+            game.lives.clear()
+            for place in entered:
+                assert game.next_life(place) == NEVER and game.protection(place, worn[place]) == UNPROTECTED
+    print(f"ok: {sum(map(len, begins.values()))} lives of two places begin at their points, in their characters' kits, "
+          f"unprotected, in a game that stayed and in one that has just come in")
+
+
+# What the run of commands leaves: the rows that the last command for each place named.
+NAMED = {2: (1, 1), 4: (77, 2), 7: (300, 40), 19: (1023, 63)}
+
+
+def after_the_commands(exe, *entries, start=Game.begin):
+    """A game in which that run is over, and the time of its next tick."""
+    game = Game(exe)
+    start(game, *entries)
+    game.lanes(LANES)
+    for time in RULES:
+        game.tick(time)
+    game.said.clear()
+    return game, max(RULES) + TICK_MS
+
+
+def begun_by_the_rule(game, time, places):
+    """`places` enter at `time`, and the player at place 0 is due. Those whose lives begin as they were named; the others
+    are the game's, which puts them off by 50 ms, for this match has no points of its own."""
+    game.word(TIMES, time)
+    for place in places:
+        game.enters(place, time)
+    game.tick(time)
+    begun = [begins[1] for begins in game.lives]
+    assert game.lives == [life(place, time, *NAMED[place]) for place in begun], game.lives
+    put_off = [place for place in range(PLACES) if game.next_life(place) == time + 50]
+    assert sorted(begun + put_off) == [0, *places], (begun, put_off)
+    return begun
+
+
+def whose_lives_the_rule_has(exe, original):
+    full = mission(1024, 64)
+    for start in (Game.begin, Game.begin_replay):
+        game, time = after_the_commands(exe, *full, start=start)
+        assert begun_by_the_rule(game, time, NAMED) == list(NAMED) and not game.said
+    print("ok: full tables are read to their last rows, live and in a replay; a player's life is the game's own")
+
+    nothing = "a life of a point, a character or a kit that the match has not"
+    game, time = after_the_commands(exe, *mission(3, 3))
+    assert begun_by_the_rule(game, time, (2, 19)) == [2]
+    assert game.said == [f"srp: mission rule: place 19: {nothing}"], game.said
+    game, time = after_the_commands(exe, *full)
+    game.word(PLACES_FIRST + 2 * PLACE_SIZE + 4 * kit_of(NAMED[2][1]), 0)
+    assert begun_by_the_rule(game, time, (2, 19)) == [19]
+    assert game.said == [f"srp: mission rule: place 2: {nothing}"], game.said
+    print("ok: a life of a row or a kit that is not there begins as the game would have it, and the log says so")
+
+    for data in (exe, original):
+        game, time = after_the_commands(data, *full[1:])
+        assert begun_by_the_rule(game, time, NAMED) == [] and not game.said
+    print("ok: in another match every life is the game's own")
 
 
 def main():
@@ -286,6 +499,8 @@ def main():
     what_else_a_list_holds(exe, plain)
     which_match_is_a_mission(exe, original, plain)
     the_world_check(exe)
+    each_life_begins_as_commanded(exe)
+    whose_lives_the_rule_has(exe, original)
 
 
 if __name__ == "__main__":

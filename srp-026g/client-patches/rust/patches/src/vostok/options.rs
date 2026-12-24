@@ -137,9 +137,9 @@ impl<'t> OptionsRead<'t> {
         unsafe { unread(self.reader) }
     }
 
-    /// What `tag`'s entry in srp's block after the options holds, if the block has one.
-    pub fn srp_entry(&self, tag: u8) -> Option<&'t [u8]> {
-        entry_in(self.rest(), tag)
+    /// Srp's block after the options from its first entry of `tag` on, if it has one.
+    pub fn srp_block_from(&self, tag: u8) -> Option<&'t [u8]> {
+        block_from(self.rest(), tag)
     }
 
     /// Where these options' places are.
@@ -197,17 +197,18 @@ impl<'t> OptionsRead<'t> {
 /// srp's block after the options begins with this; its entries follow, `{u8 tag, u8 length, bytes}`.
 const SRPX: [u8; 4] = *b"SRPX";
 
-/// The bytes of the block's first entry of `tag`. An entry that is cut ends the block.
-fn entry_in<'a>(mut block: Reader<'a>, tag: u8) -> Option<&'a [u8]> {
+/// The block from its first entry of `tag` on. An entry before it that is cut ends the block.
+fn block_from<'a>(mut block: Reader<'a>, tag: u8) -> Option<&'a [u8]> {
     if block.array::<4>()? != SRPX {
         return None;
     }
     loop {
+        let from_here = block.remaining();
         let (of, length) = (block.u8()?, block.u8()?);
-        let entry = block.take(usize::from(length))?;
         if of == tag {
-            return Some(entry);
+            return Some(from_here);
         }
+        block.take(usize::from(length))?;
     }
 }
 
@@ -217,13 +218,13 @@ mod tests {
 
     #[test]
     fn an_entry_is_found_among_others_and_a_cut_block_has_none_past_the_cut() {
-        let entry = |block, tag| entry_in(Reader::new(block), tag);
-        assert_eq!(entry(b"SRPX\x04\x02\x2c\x01\x0e\x01\x01", 14), Some(&[1][..]));
-        assert_eq!(entry(b"SRPX\x0e\x00", 14), Some(&[][..]), "an entry of no bytes");
+        let from = |block, tag| block_from(Reader::new(block), tag);
+        assert_eq!(from(b"SRPX\x04\x02\x2c\x01\x0e\x01\x01\x0f\x00", 14), Some(&b"\x0e\x01\x01\x0f\x00"[..]));
+        assert_eq!(from(b"SRPX\x0e\x02\x01", 14), Some(&b"\x0e\x02\x01"[..]), "a cut one is its reader's to refuse");
         for (block, why) in [(&b""[..], "no block"), (b"SRPY\x0e\x01\x01", "another block"), (b"SRPX", "no entry"),
                              (b"SRPX\x04\x02\x0e\x01", "the tag in another's bytes"), (b"SRPX\x0e", "no length"),
-                             (b"SRPX\x0e\x02\x01", "cut"), (b"SRPX\x04\x05\x01\x0e\x01\x01", "after a cut one")] {
-            assert_eq!(entry(block, 14), None, "{why}");
+                             (b"SRPX\x04\x05\x01\x0e\x01\x01", "after a cut one")] {
+            assert_eq!(from(block, 14), None, "{why}");
         }
     }
 }
