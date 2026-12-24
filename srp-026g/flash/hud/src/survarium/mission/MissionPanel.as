@@ -94,6 +94,8 @@ package survarium.mission
       public function begin() : void
       {
          endTalk();
+         // The game's side may still hold the talk of a hud before this one.
+         tellTalking(false);
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -109,6 +111,7 @@ package survarium.mission
          _enemy.clear();
          follow();
          showTalk();
+         tellTalking(true);
       }
 
       public function endTalk() : void
@@ -117,7 +120,14 @@ package survarium.mission
          {
             _talk = null;
             showTalk();
+            tellTalking(false);
          }
+      }
+
+      // To the game, which gives a talk its keys (the wheel, 1 to 6, the use key) while one is open.
+      private function tellTalking(open:Boolean) : void
+      {
+         call("srp_mission_talk",open ? 1 : 0);
       }
 
       private function tellPick(talk:int, row:int) : void

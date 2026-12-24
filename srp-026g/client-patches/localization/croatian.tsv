@@ -4427,7 +4427,7 @@ st_srp_hud_black_market_faction	Crno tržište
 st_srp_hud_blackout_intro	Zamračenje: donesite baterije do uređaja svoje ekipe. Sučelje i pokazatelji pogodaka skriveni su radi uranjanja u igru. Držite Tab za streljivo, zdravlje, razgovor i odabir opreme nakon smrti.
 st_srp_hud_blackout_start	Zamračenje\nDonesite baterije do uređaja svoje ekipe.\nSučelje i pokazatelji pogodaka su skriveni. Držite Tab za pregled streljiva i zdravlja.
 st_srp_hud_border_faction	Doseljenici s ruba
-st_srp_hud_brief_pay	Plaća
+st_srp_hud_brief_pay	Nagrada
 st_srp_hud_brief_pay_value	%1$s srebra na kraju
 st_srp_hud_brief_time	Vrijeme
 st_srp_hud_brief_time_value	do %1$s min

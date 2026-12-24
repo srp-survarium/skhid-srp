@@ -19,11 +19,12 @@ handler = "on_configs_texts"
 order = 1
 
 # player_input_handler::on_keyboard_action with the binder's answer: a key with
-# a hold is its machine's, and its own event is not pushed
+# a hold is its machine's, and its own event is not pushed (after patch 603,
+# order 0, whose talk takes its keys first)
 [[hook]]
 site = "hold_keys.key"
 handler = "on_key"
-order = 0
+order = 1
 
 # on_after_processing's start: the frame's keys handed out, its input not built
 [[hook]]
