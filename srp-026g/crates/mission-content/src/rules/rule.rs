@@ -37,6 +37,8 @@ pub enum RuleSlip {
     NoSteps,
     /// It fires again on an event that comes once.
     AgainOn(&'static str),
+    /// A rule that fires again counts from now on by itself.
+    AgainFromNow,
     /// This step waits, outside a sequence.
     Waits(&'static str),
     /// So many lines are said at one moment.
@@ -159,6 +161,9 @@ fn of_rule(rule: Given) -> Vec<RuleSlip> {
     if rule.has("again") && matches!(event(rule), Some(EventKind::Entered | EventKind::Left)) {
         slips.push(RuleSlip::AgainOn(rule.event().word()));
     }
+    if rule.has("again") && rule.has("from-now") {
+        slips.push(RuleSlip::AgainFromNow);
+    }
     let said = said(rule.block());
     if said.with_one_if > 1 {
         slips.push(RuleSlip::SaidAtOnce(said.with_every_if));
@@ -259,6 +264,9 @@ impl fmt::Display for RuleSlip {
             RuleSlip::AgainOn(event) => write!(
                 f,
                 "again= on '{event}': a stage begins once and ends once at each visit"
+            ),
+            RuleSlip::AgainFromNow => f.write_str(
+                "from-now= beside again=: a rule that fires again never counts what was before",
             ),
             RuleSlip::Waits(step) => write!(
                 f,
