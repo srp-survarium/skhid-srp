@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Run patch 602, the goal's pin in the world (rust/patches/src/mission_pin.rs; ../docs/notes/mission_panel.md), in the
+default build beside the original exe, on made-up game objects.
+
+    python check_mission_pin_026g.py <original survarium.exe>
+
+Requires Python `unicorn`. check_blackout_026g.py's harness. Two of the game's sites run from their own code:
+
+- a call of the hud movie (scaleform_callback 0x233D30): srp_mission_pin, with no value, a point or a person's place,
+  leaves at the callback's end (0x233D73); another name goes on (0x233D36) as in the original;
+- a frame of the icons (update_ui's call 0x23B206 to past update_player_icons' prologue): what the icons movie is told
+  by Scaleform's Invoke, a stub that records it. The game's own point_to_screen (0x23DEC0) finds the place on the
+  screen, on a camera away from the world's origin that looks along +z, 90 degrees wide, on a screen of 1000 x 1000.
+  get_active_player (0x27A9C0) and the translator (0x1FF0F0) are stubs.
+"""
+import os
+import struct
+import sys
+
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESP
+
+import check_blackout_026g as frame
+import check_hide_ui_026g as hide
+import patch_026g as base
+
+CALLBACK, CALLED, ANSWERED = 0x233D30, 0x233D36, 0x233D73
+ACTIVE_PLAYER, TRANSLATE = 0x27A9C0, 0x1FF0F0
+LIVE_CLIENT, WEAPON = 0x9FFB14, 0xA04174           # the vtables of a live match's client and of a client weapon
+GFX_UINT, GFX_NUMBER, GFX_STRING = 4, 5, 6
+OBJECTS = 0x31000000
+WORLD, GAME, CLIENT, VIEWPORT, HANDLER, GUN, CALL = (OBJECTS + 0x10000 * i for i in range(7))
+VIEWER, PERSON = OBJECTS + 0x100000, OBJECTS + 0x120000
+PLAYERS = {0: VIEWER, 3: PERSON}
+UNIT = "root.mission_pin_unit"
+PIN = "root.mission_pin"
+# Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
+EYE = (30.0, 12.0, -40.0)
+
+
+def from_eye(x, y, z):
+    return EYE[0] + x, EYE[1] + y, EYE[2] + z
+
+
+class Run(frame.Run):
+    def __init__(self, data):
+        super().__init__(data)
+        emu = self.emu
+        emu.mem_map(OBJECTS, 0x200000, UC_PROT_ALL)
+        for at in (ACTIVE_PLAYER, TRANSLATE):
+            emu.hook_add(UC_HOOK_CODE, self.game_call, begin=at, end=at)
+        self.word(hide.HUD + 0x18, WORLD)
+        self.word(WORLD + 0x9C, GAME)
+        rows = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
+        emu.mem_write(WORLD + 0xC, struct.pack("<16f", *rows, *EYE, 1))                     # where the camera stands
+        emu.mem_write(HANDLER + 0x48, struct.pack("<16f", *rows, *EYE, 1))                  # the camera's own place
+        near, far = 0.1, 1000.0
+        emu.mem_write(WORLD + 0x4C, struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, far / (far - near), 1,
+                                                0, 0, -near * far / (far - near), 0))
+        self.word(GAME + 0x53B0, VIEWPORT)
+        self.word(VIEWPORT + 0x108, 1000)
+        self.word(VIEWPORT + 0x10C, 1000)
+        self.word(GAME + 0x53AC, CLIENT)
+        self.word(CLIENT, LIVE_CLIENT)
+        self.word(GUN, WEAPON)
+        for place, player in PLAYERS.items():
+            self.word(player + 0xD0, 1)
+            emu.mem_write(player + 0x114, bytes([place]))
+            emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))       # alive, inserted
+        self.word(VIEWER + 0x128, GUN)
+        self.word(VIEWER + 0xF470, HANDLER)                          # the camera is on him
+        self.told = []
+
+    def game_call(self, emu, address, *_):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        out, asked = self.read(sp + 4), self.read(sp + 8)
+        if address == ACTIVE_PLAYER:                                 # (out, place), ret 8: a reference added
+            player = PLAYERS.get(asked, 0)
+            self.word(out, player)
+            if player:
+                self.word(player + 0xD0, self.read(player + 0xD0) + 1)
+            emu.reg_write(UC_X86_REG_EAX, out)
+        else:                                                        # (key, out), ret 8
+            emu.mem_write(asked, b"m\0" if self.text(out) == b"st_srp_hud_metres" else b"?\0")
+        emu.reg_write(UC_X86_REG_ESP, sp + 12)
+        emu.reg_write(UC_X86_REG_EIP, self.read(sp))
+
+    def stub(self, emu, address, size, user):
+        if address == hide.INVOKE:
+            name, _, values, count = (self.read(emu.reg_read(UC_X86_REG_ESP) + 4 * i) for i in range(1, 5))
+            name = self.text(name).decode()
+            if name in (UNIT, PIN):
+                self.told.append((emu.reg_read(UC_X86_REG_ECX), name, [self.value(values + 24 * i) for i in range(count)]))
+        super().stub(emu, address, size, user)
+
+    def value(self, at):
+        kind = self.read(at + 4)
+        if kind == GFX_NUMBER:
+            return struct.unpack("<d", self.read(at + 8, 8))[0]
+        return self.text(self.read(at + 8)).decode() if kind == GFX_STRING else self.read(at + 8)
+
+    def frame(self, icons=hide.ICONS_MOVIE):
+        """A frame of the icons: whether it went on as the game's, and what the pin's functions were told."""
+        self.told = []
+        back, _ = self.icons_fed(icons)
+        return back, self.told
+
+    def says(self, name, *values):
+        """The hud movie's ExternalInterface.call(name, ...): where it came out, with the stack as it was."""
+        self.emu.mem_write(CALL, bytes(0x1000))
+        self.emu.mem_write(CALL + 0x100, name.encode() + b"\0")
+        for i, value in enumerate(values):
+            whole = isinstance(value, int)
+            self.word(CALL + 0x200 + 24 * i + 4, GFX_UINT if whole else GFX_NUMBER)
+            self.emu.mem_write(CALL + 0x200 + 24 * i + 8, struct.pack("<Q", value) if whole else struct.pack("<d", value))
+        sp = hide.STACK + 0x8000
+        for i, value in enumerate((0x3E000F00, hide.HUD_MOVIE, CALL + 0x100, CALL + 0x200, len(values))):
+            self.word(sp + 4 * i, value)
+        _, esp = self.run(CALLBACK, (CALLED, ANSWERED), sp, {**hide.GAME, UC_X86_REG_ECX: hide.HUD})
+        return self.stopped, esp
+
+    def stands(self, player, x, y, z):
+        """`player`'s feet, as seen from the eye."""
+        self.emu.mem_write(player + 0x43C, struct.pack("<3f", *from_eye(x, y, z)))
+
+    def aims(self, aims):
+        self.emu.mem_write(GUN + 0x5E8, bytes([aims]))
+
+    def camera_mode(self, mode):
+        """The camera on the viewed player: 0 through its eyes, 3 around it."""
+        self.word(HANDLER + 0x358, mode)
+
+
+def main():
+    os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
+    original = open(sys.argv[1], "rb").read()
+    code = open(base.default_bin("section"), "rb").read()
+    built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    stock, patched = Run(original), Run(bytes(built))
+    failed = 0
+
+    def case(what, ok, detail=""):
+        nonlocal failed
+        failed += not ok
+        print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f"\n      {detail}" if not ok else ""))
+
+    def pin(*values, movie=hide.ICONS_MOVIE):
+        return [(movie, PIN, [float(value) for value in values])]
+
+    def frame_tells(what, want, icons=hide.ICONS_MOVIE):
+        back, told = patched.frame(icons)
+        case(f"{what}: " + ("nothing told" if not want else str([value for _, _, value in want])), back and told == want, told)
+
+    def say(what, *values):
+        where, esp = patched.says("srp_mission_pin", *values)
+        case(f"{what}: answered (0x233D73)", where == ANSWERED and esp == hide.STACK + 0x8000, f"{where} {esp:#x}")
+
+    unit = [(hide.ICONS_MOVIE, UNIT, ["m"])]
+    frame_tells("no pin yet", [])
+    say("a point 10 m ahead, 2 m under the eye", *from_eye(0.0, -2.0, 10.0))
+    frame_tells("its first frame: the word for metres, then the middle of the screen, 10 m", unit + pin(500, 500, 10, 0))
+    frame_tells("the next frame", [])
+    patched.aims(1)
+    frame_tells("the player aims", pin(500, 500, 10, 1))
+    patched.aims(0)
+    frame_tells("he aims no more", pin(500, 500, 10, 0))
+    patched.aims(1)
+    patched.camera_mode(3)
+    frame_tells("he aims, seen from outside", [])
+    patched.camera_mode(0)
+    frame_tells("seen through his eyes again", pin(500, 500, 10, 1))
+    patched.aims(0)
+    frame_tells("he aims no more", pin(500, 500, 10, 0))
+    say("a person's place", 3)
+    patched.stands(PERSON, 5.0, -2.0, 10.0)
+    frame_tells("he stands 5 m to the right, 11.2 m away", pin(750, 500, 11, 0))
+    patched.stands(PERSON, -5.0, -2.0, 10.0)
+    frame_tells("he has walked to the left", pin(250, 500, 11, 0))
+    patched.stands(PERSON, -5.0, -2.0, -10.0)
+    frame_tells("he is behind the camera", pin())
+    frame_tells("he still is", [])
+    say("a place where nobody plays", 7)
+    frame_tells("nobody there", [])
+    say("a point again", *from_eye(0.0, -2.0, 20.0))
+    frame_tells("20 m ahead", pin(500, 500, 20, 0))
+    other = frame.OTHER_ICONS
+    frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
+    say("the goal is gone")
+    frame_tells("no pin any more", pin(movie=other), other)
+    frame_tells("the next frame", [], other)
+    want, got = stock.says("profile_changed", 1), patched.says("profile_changed", 1)
+    case("another call of the hud: on to the callback, as the original", want == got and got[0] == CALLED, f"{want} {got}")
+    back, told = stock.frame()
+    case("the original's frame: nothing told", back and not told, told)
+    print("all cases passed" if not failed else f"{failed} FAILED")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
