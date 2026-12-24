@@ -7,6 +7,7 @@ use mapdata::{Vec3, WalkGrid};
 use super::super::SideState;
 use super::super::know::{HumanLanes, Track, LANE_CELL_M};
 use super::super::match_spawns::MatchSpawns;
+use super::super::objective::BASE_KEEP_M;
 use super::super::side::Side;
 use super::super::trap_clear::{OTHER_FLOOR_M, off_route_m};
 use super::super::tuning::{LaneSource, TrapTuning};
@@ -62,10 +63,8 @@ pub(super) struct Search<'a> {
     pub(super) own: &'a [Vec3],
     /// [own way out] Those of `own` still only promised (their floors shut wider, [`PROMISE_MARGIN_M`]).
     pub(super) promised: &'a [Vec3],
-    /// Base containers on the map: no trap within [`CONTAINER_KEEP_OUT_M`] on the same floor.
-    pub(super) containers: &'a [Vec3],
-    /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
-    pub(super) spawners: &'a [Vec3],
+    /// Where the mode's objective is.
+    pub(super) keep_outs: &'a [KeepOut],
     /// [carrier ways] The team's carriers' ways home kept for the map ([`carrier_ways_of`]): no trap within [`OWN_TRAP_CLEAR_M`]
     /// of one on its floor ([`on_carrier_way`]).
     pub(super) carrier_ways: Option<&'a CarrierWays<'a>>,
@@ -241,6 +240,43 @@ pub(super) const SPAWNER_KEEP_OUT_M: f32 = 2.0;
 
 /// Vertical window for objective keep-out checks around containers and spawners, metres.
 const OBJECTIVE_FLOOR_M: f32 = 2.0;
+
+/// Minimum ground clearance of an own trap from any place where Artifact Hunt's artefact appears, metres: the room round it where both
+/// teams go for it (GUESS).
+const ARTEFACT_KEEP_OUT_M: f32 = 5.0;
+
+/// A place of the mode's objective that no trap is laid by: a mate walks there as often as an enemy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct KeepOut {
+    at: Vec3,
+    within_m: f32,
+    /// How far over or under it still counts, metres.
+    up_m: f32,
+}
+
+impl KeepOut {
+    pub(super) fn container(at: Vec3) -> Self {
+        Self { at, within_m: CONTAINER_KEEP_OUT_M, up_m: OBJECTIVE_FLOOR_M }
+    }
+
+    pub(super) fn spawner(at: Vec3) -> Self {
+        Self { at, within_m: SPAWNER_KEEP_OUT_M, up_m: OBJECTIVE_FLOOR_M }
+    }
+
+    /// A base of Artifact Hunt, on every storey: the ways into it may climb.
+    pub(super) fn base(at: Vec3) -> Self {
+        Self { at, within_m: BASE_KEEP_M, up_m: f32::INFINITY }
+    }
+
+    /// A place where Artifact Hunt's artefact appears, on every storey: it may lie by a slope or by steps.
+    pub(super) fn artefact(at: Vec3) -> Self {
+        Self { at, within_m: ARTEFACT_KEEP_OUT_M, up_m: f32::INFINITY }
+    }
+
+    fn covers(&self, spot: Vec3) -> bool {
+        (self.at.y - spot.y).abs() < self.up_m && self.at.distance_xz(spot) < self.within_m
+    }
+}
 
 /// [carrier ways] Whether a trap at `spot` would lie on the carriers' way `way`: a leg of it on the spot's floor (an end within
 /// [`OTHER_FLOOR_M`] of its height) passes nearer than the own-trap clearance [`OWN_TRAP_CLEAR_M`], the clearance the carriers'
@@ -430,13 +466,7 @@ pub(super) fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::A
             }
             continue;
         }
-        if s.containers
-            .iter()
-            .any(|c| (c.y - spot.y).abs() < OBJECTIVE_FLOOR_M && c.distance_xz(spot) < CONTAINER_KEEP_OUT_M)
-            || s.spawners
-                .iter()
-                .any(|sp| (sp.y - spot.y).abs() < OBJECTIVE_FLOOR_M && sp.distance_xz(spot) < SPAWNER_KEEP_OUT_M)
-        {
+        if s.keep_outs.iter().any(|keep_out| keep_out.covers(spot)) {
             refuse(Candidate::Objective);
             continue;
         }
