@@ -3,6 +3,11 @@ use mission::Name;
 use super::{Row, TEXT, Task, page, rows};
 use crate::files::tests::Game;
 use crate::rules::tests::broken_with;
+use crate::shown_text::ShownText;
+
+fn text(written: &str) -> ShownText {
+    ShownText::read(written).unwrap()
+}
 
 fn near(high: f64, expected: f64) {
     assert!((high - expected).abs() < 1e-9, "{high} is not {expected}");
@@ -11,15 +16,17 @@ fn near(high: f64, expected: f64) {
 #[test]
 fn a_text_is_broken_at_its_spaces() {
     // A letter of the tests' game is half as wide as it is high.
-    let high = |text: &str| TEXT.high(text, 109.0, &Game);
-    for (text, expected) in [
+    let high = |written: &str| TEXT.high(&text(written), 109.0, &Game);
+    for (written, expected) in [
         ("aaaaaaaaaa", 31.6),
         ("aaaa aaaaa", 31.6),
         ("aaaaa aaaaa", 60.2),
         ("aaaaa aaaaa aaaa", 60.2),
         ("aaaaa aaaaa aaaaa", 87.8),
+        // The first form has fewer letters than the second, and broader ones.
+        ("MMMMM MMMMM MMMMM|{now:jars} aaaaaaa aaaaaaa aa", 87.8),
     ] {
-        near(high(text).unwrap(), expected);
+        near(high(written).unwrap(), expected);
     }
     let word = "aaaaaaaaaaa";
     assert_eq!(high(&format!("aaa {word} aaa")), Err(word.to_owned()));
@@ -28,11 +35,11 @@ fn a_text_is_broken_at_its_spaces() {
 #[test]
 fn finished_tasks_without_room_stand_in_one_row() {
     let row = |name: &str, side: Option<&str>, done: bool| Row {
-        name: name.to_owned(),
+        name: text(name),
         side: side.map(str::to_owned),
         done,
     };
-    let height = |rows: &[Row]| page("Go", "Go", rows, &Game).unwrap();
+    let height = |rows: &[Row]| page(&text("Go"), &text("Go"), rows, &Game).unwrap();
     let alone = height(&[]);
     near(alone, 41.1 + 1.0 + 31.6 + 10.0 + 9.0);
     let done = |count: usize| {
@@ -70,7 +77,7 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         id: Name::new(id).unwrap(),
         order,
         optional,
-        name: id.to_owned(),
+        name: text(id),
         texts: Vec::new(),
     };
     let tasks = [
@@ -85,7 +92,7 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         rows.map(|row| (row.name, row.side.unwrap_or_default(), row.done))
             .collect::<Vec<_>>()
     };
-    let row = |name: &str, side: &str, done: bool| (name.to_owned(), side.to_owned(), done);
+    let row = |name: &str, side: &str, done: bool| (text(name), side.to_owned(), done);
     let mut expected = vec![
         row("gate", "", true),
         row("bell", "", true),
@@ -189,6 +196,11 @@ fn a_key_and_a_note_have_a_row_for_their_names() {
     assert_eq!(
         thing("document", &"M".repeat(19)),
         of_things("the name of this note is 384 wide, and its row in Tab holds 366")
+    );
+    let two_forms = format!("{}|{{n:watch}} {}", "M".repeat(19), "x".repeat(22));
+    assert_eq!(
+        thing("document", &two_forms),
+        thing("document", &"M".repeat(19))
     );
 }
 

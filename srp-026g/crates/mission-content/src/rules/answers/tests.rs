@@ -25,7 +25,7 @@ fn a_question_has_two_to_six_answers() {
     assert_eq!(question(false, &["Yes."; 6]), [""; 0]);
     let told = |answers| {
         vec![format!(
-            "5: a question has two to 6 answers, and this one has {answers}"
+            "5: a question has 2 to 6 answers, and this one has {answers}"
         )]
     };
     assert_eq!(question(false, &["Yes."]), told(1));

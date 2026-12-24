@@ -76,7 +76,7 @@ struct Letters {
 
 /// One of the tasks below the text of the present one.
 struct Row {
-    name: String,
+    name: ShownText,
     /// The word at the right.
     side: Option<String>,
     done: bool,
@@ -87,8 +87,8 @@ struct Task {
     id: Name,
     order: i64,
     optional: bool,
-    name: String,
-    texts: Vec<String>,
+    name: ShownText,
+    texts: Vec<ShownText>,
 }
 
 pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
@@ -147,7 +147,7 @@ fn of_things(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     }
     let notes = things(sources, ThingKind::Document);
     for (file, note) in &notes {
-        let wide = title(*note).map_or(0.0, |title| ROW.width(title.longest(), game) + FIELD);
+        let wide = title(*note).map_or(0.0, |title| ROW.widest(&title, game) + FIELD);
         if wide > NOTE_WIDE {
             slips.push((*file, *note, TabSlip::NoteName(wide)));
         }
@@ -168,7 +168,7 @@ fn tasks(sources: &Sources) -> Vec<Task> {
         .filter(|file| file.checked.block() == "objectives");
     let lines = files.flat_map(|file| file.checked.lines().all("objective"));
     let tasks = lines.filter_map(|line| {
-        let shown = |line: Given| line.one::<ShownText>("t").longest().to_owned();
+        let shown = |line: Given| line.one("t");
         Some(Task {
             id: line.one("id"),
             order: line.one("order"),
@@ -194,7 +194,7 @@ fn rows(tasks: &[Task], present: &Task, stashes: usize) -> Vec<Row> {
         done: !task.optional,
     });
     let find_stashes = (stashes > 0).then(|| Row {
-        name: FIND_STASHES.to_owned(),
+        name: ShownText::checked(FIND_STASHES),
         side: Some(format!("0 / {stashes}")),
         done: false,
     });
@@ -202,7 +202,12 @@ fn rows(tasks: &[Task], present: &Task, stashes: usize) -> Vec<Row> {
 }
 
 /// The height of a page. An error is a word that is wider than its column.
-fn page(name: &str, text: &str, rows: &[Row], game: &dyn GameData) -> Result<f64, String> {
+fn page(
+    name: &ShownText,
+    text: &ShownText,
+    rows: &[Row],
+    game: &dyn GameData,
+) -> Result<f64, String> {
     // Between the parts, and around the line above the rows.
     let mut high = NAME.high(name, WIDE, game)? + 1.0 + TEXT.high(text, WIDE, game)? + 10.0 + 9.0;
     for row in rows.iter().filter(|row| !row.done) {
@@ -215,7 +220,7 @@ fn page(name: &str, text: &str, rows: &[Row], game: &dyn GameData) -> Result<f64
         let is_last = place + 1 == done.len();
         if !is_last && high + 2.0 * own > HIGH {
             let all_left = Row {
-                name: MORE_DONE.to_owned(),
+                name: ShownText::checked(MORE_DONE),
                 side: None,
                 done: true,
             };
@@ -235,19 +240,32 @@ impl Row {
 }
 
 impl Letters {
-    /// The width of a text in one line. A letter that the font lacks is told by itself.
+    /// The width of the broadest form of a text, each in one line.
+    fn widest(&self, text: &ShownText, game: &dyn GameData) -> f64 {
+        let widths = text.forms().map(|form| self.width(form, game));
+        widths.fold(0.0, f64::max)
+    }
+
+    /// The width of a form in one line. A letter that the font lacks is told by itself.
     fn width(&self, text: &str, game: &dyn GameData) -> f64 {
         let widths = text.chars().filter_map(|letter| game.width(letter));
         f64::from(widths.sum::<u32>()) * self.size / 2048.0
     }
 
-    /// The height of a text in a column so `wide`, broken at its spaces.
-    fn high(&self, text: &str, wide: f64, game: &dyn GameData) -> Result<f64, String> {
+    /// The height of the highest form of a text in a column so `wide`.
+    fn high(&self, text: &ShownText, wide: f64, game: &dyn GameData) -> Result<f64, String> {
+        text.forms().try_fold(0.0, |highest: f64, form| {
+            Ok(highest.max(self.high_of(form, wide, game)?))
+        })
+    }
+
+    /// The height of one form, broken at its spaces.
+    fn high_of(&self, form: &str, wide: f64, game: &dyn GameData) -> Result<f64, String> {
         let room = wide - FIELD;
         let space = self.width(" ", game);
         let mut lines = 1.0;
         let mut filled = 0.0;
-        for word in text.split(' ') {
+        for word in form.split(' ') {
             let own = self.width(word, game);
             if own > room {
                 return Err(word.to_owned());
@@ -264,7 +282,8 @@ impl Letters {
                 filled = with_it;
             }
         }
-        // Each line after the first stands closer by one.
+        // From the second on each line stands closer by one, and a single line is lower by one, too: so the
+        // game's own movie draws them.
         Ok(lines * self.line - f64::max(1.0, lines - 1.0) + FIELD)
     }
 }
