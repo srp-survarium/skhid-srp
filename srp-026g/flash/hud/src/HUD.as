@@ -50,6 +50,7 @@ package
    import survarium.controls.ForcedView;
    import survarium.controls.HoldCharge;
    import survarium.controls.PerfReadout;
+   import survarium.mission.MissionPanel;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -299,6 +300,9 @@ package
 
       private var _researchCountdowns:ResearchCountdownLayout;
 
+      // What a mission tells the player, over the match screen.
+      public var mission:MissionPanel;
+
       // Voice chat: the teammates talking now (srp_voice_talking).
       public var voiceSpeakers:VoiceSpeakers;
 
@@ -514,6 +518,8 @@ package
          addChild(this.contextInfo);
          player_list = new SrvPlayerList();
          addChild(this.player_list);
+         mission = new MissionPanel(this.pregameInfo.contextText,this.hideMatchProgress);
+         addChild(this.mission);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
          gameInfo = new GameInfo();
@@ -1374,6 +1380,7 @@ package
                this.chat.stopEnterMessage();
             }
          }
+         this.mission.chatOpen = bool;
          // forced (Blackout): the chat shows while typed in (keptWhileTyping)
          this._forcedView.typing = bool;
       }
@@ -1413,6 +1420,8 @@ package
          if(value)
          {
             trace("add_chat_message::");
+            if(this.mission.receive(value,this.chat.send_function))
+               return;
             // The room's channel in a match: the answer to the ask for the room's last lines.
             if(this._roomHistory.receive(value))
                return;
@@ -1791,9 +1800,15 @@ package
       
       public function show_game_info(bool:Boolean) : void
       {
-         this.progress_indicator.visible = bool;
+         this.progress_indicator.visible = bool && !this.mission.running;
       }
       
+      // A mission is played in Team Deathmatch's mode and has neither its score nor its time.
+      private function hideMatchProgress() : void
+      {
+         this.progress_indicator.visible = false;
+      }
+
       public function show_crosshair(bool:Boolean) : void
       {
          if(this.crosshair)
@@ -1902,6 +1917,7 @@ package
          this._pregameText = "";
          this._roomHistory.reset();
          this.followRoomHistory();
+         this.mission.reset();
          // a new match starts with the interface shown (the movie is the last match's; the exe's
          // patch 62 shows the player icons' with it); a forced one stays forced until patch 65
          // tells the movie the new match's state
@@ -3161,6 +3177,7 @@ package
          this._profilePanel.y = int(this.stageHeight - 120);
          this.layout.reflow();
          this.placeTopRow();
+         this.mission.place(this.stageWidth,this.stageHeight);
       }
    }
 }

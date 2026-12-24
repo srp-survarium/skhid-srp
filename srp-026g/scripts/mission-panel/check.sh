@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# check.sh <hud.swf> [work dir]: the mission panel (docs/notes/mission_panel.md) in Ruffle on a private
+# CPU-only virtual display: MissionPanelHarness.as feeds the hud movie the match server's hidden lines of
+# lines.txt and checks what shows after them. Pictures into the work dir: mission-<name>.png. Exits 0
+# when it says pass; prints its lines. A work dir given is kept. Java and Flex from
+# private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+hud=$(readlink -f "$1")
+. "$here/../ruffle_harness.sh"
+harness_work "${2:-}"
+harness_compile "$here/MissionPanelHarness.as" 1280,720 -default-background-color=0x4A5257
+"${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$hud" "$work/hud.swf"
+cp "$here/lines.txt" "$work/"
+harness_display 1280x720 ffmpeg-full
+harness_run MissionPanelHarness.log -p high --no-gui --width 1280 --height 720 MissionPanelHarness.swf
+for name in $(sed -n 's/^shot //p' "$here/lines.txt"); do
+    wait_for MissionPanelHarness.log "MISSION SHOT $name\$\|MISSION RESULT" || break
+    ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/mission-$name.png"
+done
+wait_for MissionPanelHarness.log 'MISSION RESULT' || true
+harness_stop
+harness_report 'MISSION .*' MissionPanelHarness.log
+grep -q 'MISSION RESULT pass' "$work/MissionPanelHarness.log"
