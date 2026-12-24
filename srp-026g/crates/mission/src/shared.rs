@@ -1,11 +1,13 @@
 //! What every mission can use: people, levels, pastimes, motions and short lines.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
-use crate::words::{Armour, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom};
+use crate::words::{
+    Armour, BarePart, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom,
+};
 use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -40,28 +42,30 @@ pub struct ShownName {
     pub faction: Name,
 }
 
-/// The outfit that bots of this role have at a tier of gear, in the faction's clothes.
+/// The outfit that bots of this role have, in the faction's clothes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub faction: Name,
     pub role: Role,
-    pub tier: Tier,
+    pub gear: Gear,
     /// None, here and below: as the outfit has it.
     pub armour: Option<Armour>,
     pub mask: Option<bool>,
     /// Pieces of clothing, by the game's own names, each in place of the outfit's.
     pub wears: Vec<String>,
+    /// These parts of the body are bare.
+    pub without: BTreeSet<BarePart>,
     /// Whether he has hand grenades.
     pub grenades: Option<bool>,
 }
 
-/// A row of the bots' gear.
+/// For which squad an outfit is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Tier {
-    /// So many above the one of the players' gear.
-    Above(i64),
-    /// This one, whatever the players have; the first is 1.
-    Always(i64),
+pub enum Gear {
+    /// The players' own, and then so many tiers up.
+    OfPlayers { tiers_up: i64 },
+    /// One of this level, whatever the players' own is.
+    OfLevel(i64),
 }
 
 /// A kind of person. What is None is as it is for every man.
@@ -270,10 +274,11 @@ impl Asks for Look {
         let Look {
             faction,
             role: _,
-            tier: _,
+            gear: _,
             armour: _,
             mask: _,
             wears: _,
+            without: _,
             grenades: _,
         } = self;
         each(NameKind::Faction, faction);

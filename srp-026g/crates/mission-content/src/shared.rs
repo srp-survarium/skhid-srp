@@ -10,8 +10,9 @@ pub(crate) use profiles::read as profiles;
 
 use mission::Shared;
 use mission::shared::{
-    Bearing, Chat, Difficulty, Faction, Look, Pastime, Prop, ShownName, SmallAct, Tier,
+    Bearing, Chat, Difficulty, Faction, Gear, Look, Pastime, Prop, ShownName, SmallAct,
 };
+use mission::words::BarePart;
 
 use crate::definitions::Definitions;
 use crate::read::Given;
@@ -50,17 +51,22 @@ fn shown_name(line: Given) -> ShownName {
 }
 
 fn look(reader: &mut Reader, line: Given) -> Look {
-    let (always, above) = (line.at_most_one("tier"), line.at_most_one("tier-up"));
-    if always.is_some() && above.is_some() {
-        reader.fault(Fault::new(line.node.line, Unfit::TwoTiers));
+    let (level, tiers_up) = (line.at_most_one("gear"), line.at_most_one("tier-up"));
+    if level.is_some() && tiers_up.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::TwoGears));
     }
+    let of_players = Gear::OfPlayers {
+        tiers_up: tiers_up.unwrap_or(0),
+    };
+    let without: Option<Vec<BarePart>> = line.at_most_one("without");
     Look {
         faction: line.one("faction"),
         role: line.one("role"),
-        tier: always.map_or(Tier::Above(above.unwrap_or(0)), Tier::Always),
+        gear: level.map_or(of_players, Gear::OfLevel),
         armour: line.at_most_one("armour"),
         mask: line.at_most_one("mask"),
         wears: line.at_most_one("wears").unwrap_or_default(),
+        without: without.into_iter().flatten().collect(),
         grenades: line.at_most_one("grenades"),
     }
 }

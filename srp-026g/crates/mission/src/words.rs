@@ -115,6 +115,11 @@ words! {
         Arms = "arms", Whole = "whole",
     }
 
+    /// A part of the body on which a man wears nothing.
+    BarePart in "bare-part" {
+        Helmet = "helmet", Back = "back", Gloves = "gloves",
+    }
+
     /// A kind of short line.
     Bark in "bark" {
         Chat = "chat", Suspicious = "suspicious", SawYou = "saw-you", LostSight = "lost-sight",

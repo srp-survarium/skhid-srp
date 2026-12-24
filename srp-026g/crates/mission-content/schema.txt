@@ -30,7 +30,7 @@
 #   def(kind)        a new name of that kind
 #   point, area ...  the name of a thing of that kind: every kind that some "def" gives
 #   one(a/b)         the name of a thing of one of these kinds
-#   names(type)      one or more of that type in one quoted text, parted by spaces
+#   names(type)      one or more of that type in one quoted text, parted by spaces: names(point), names(@bare-part)
 #   @name            one word of the enum "name"
 #   game(kind)       a name of the game's own data, quoted: a sound, a model, an emblem, clothes, a voice, a take
 #   text             a line a player reads, quoted, in English; the other languages' tables name it by these very words.
@@ -95,7 +95,7 @@ node | built | props | prop | id:def(prop) kind:@prop-kind | model:game(model)! 
 # shared/looks.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | looks | name | id:def(shown-name) shown:text[..20] | faction:faction! | - | A name over a head and in the kill list, with its faction. A body shows the name of the character it has now
-node | built | looks | look | id:def(look) | faction:faction! role:@role! tier:int[1..4] tier-up:int armour:@armour mask:bool wears:names(game(piece)) grenades:bool | - | A kit: clothes, armour, weapons. It is the outfit Player vs Bots gives that role at the tier of the players' gear, in the faction's clothes, so looks stay right when items change. "tier": the row of the bots' tiers that it always takes, in the place of the players' own (1 a squad of level 0 to 5, 2 of level 6, 3 of 7 to 10, 4 of 11 to 15). "tier-up": so many rows above the players' own. It says one of the two at the most. "wears": pieces of clothing by the game's own names (a pack for the back, a mask, a helmet, boots), each in the place of the kit's piece for that part of the body, so that the eye tells this man from the men beside him. "grenades": whether he carries hand grenades (left out: as the kit has it)
+node | built | looks | look | id:def(look) | faction:faction! role:@role! gear:int[0..15] tier-up:int armour:@armour mask:bool wears:names(game(piece)) without:names(@bare-part) grenades:bool | - | A kit: clothes, armour, weapons. It is the outfit Player vs Bots gives that role at the tier of the players' gear, in the faction's clothes, so looks stay right when items change. "gear": it is always the outfit for a squad of this level, whatever the players' own is. "tier-up": so many of the bots' tiers above the players'. It says one of the two at the most. "wears": pieces of clothing by the game's own names (a pack for the back, a mask, a helmet, boots), each in the place of the kit's piece for that part of the body, so that the eye tells this man from the men beside him. "without": the parts of the body that stay bare, whatever the kit has there. "grenades": whether he carries hand grenades (left out: as the kit has it)
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/profiles.kdl
@@ -497,6 +497,7 @@ enum | built | word           | wait follow                         | A player's
 enum | built | gun            | down ready up hidden | Where the gun is: lowered, ready, or at the eye. "hidden": no gun is seen on him and he does not fire, whatever he is ordered, until a step gives him another "gun="; a man who never gets one has empty hands for the whole mission. A man whose gun is hidden takes no part in a fight or a search: he keeps to his place or his order and does not walk to a noise
 enum | built | base           | stand crouch                        | The stance the match computes under a pose
 enum | built | rest           | ground seat table counter           | Where a pose is held: on the ground; on a seat; on a seat at a table; standing at a table or a ledge
+enum | built | bare-part      | helmet back gloves                  | Where a look can leave a man without a piece of clothing
 enum | built | body-part      | arms whole                          | What a gesture moves
 enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here | Kinds of short line
 enum | built | caption-kind   | alarm grenade noticed searching calmed reloading none | The six lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike

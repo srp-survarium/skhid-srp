@@ -328,6 +328,10 @@ fn names(text: &str, kind: &'static Kind) -> Result<(), Not> {
     if text.trim().is_empty() {
         return Err(Not::Empty);
     }
+    if let Kind::Word(_) = kind {
+        let mut words = text.split_whitespace();
+        return words.try_for_each(|word| is(&Value::Word(word.to_owned()), kind));
+    }
     // The names of the game's data have letters of their own.
     let strange = |word: &&str| !matches!(kind, Kind::Game(_)) && !fits_name(word, kind);
     match text.split_whitespace().find(strange) {
