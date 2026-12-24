@@ -71,6 +71,8 @@ pub(crate) enum Noise {
     TrapSnap,
     /// Of a gun with a silencer, or an air gun: heard where the gun is, not where its bullet goes.
     QuietShot,
+    /// The bullet of such a gun strikes something: heard where it strikes.
+    BulletStrike,
     /// This mate dies: his cry and his fall.
     Cry(Place),
 }
@@ -80,9 +82,15 @@ impl SignKind {
     pub(crate) fn strength(self) -> Strength {
         match self {
             Self::Glimpse | Self::Heard(Noise::CrouchedStep | Noise::Use) => Strength::Weak,
-            Self::Heard(Noise::Step | Noise::Handling | Noise::StockBlow | Noise::Run | Noise::TrapSnap | Noise::QuietShot) => {
-                Strength::Strong
-            }
+            Self::Heard(
+                Noise::Step
+                | Noise::Handling
+                | Noise::StockBlow
+                | Noise::Run
+                | Noise::TrapSnap
+                | Noise::QuietShot
+                | Noise::BulletStrike,
+            ) => Strength::Strong,
             Self::Heard(Noise::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
             Self::ShotAt => Strength::Grave(News::ShotAt),
             Self::Body(mate) => Strength::Grave(News::Body(mate)),
@@ -124,6 +132,7 @@ mod tests {
             (SignKind::Heard(Noise::Run), Strength::Strong),
             (SignKind::Heard(Noise::TrapSnap), Strength::Strong),
             (SignKind::Heard(Noise::QuietShot), Strength::Strong),
+            (SignKind::Heard(Noise::BulletStrike), Strength::Strong),
             (SignKind::MateMissed(MATE), Strength::Grave(News::Missed(MATE))),
             (SignKind::Body(MATE), Strength::Grave(News::Body(MATE))),
             (SignKind::ShotAt, Strength::Grave(News::ShotAt)),

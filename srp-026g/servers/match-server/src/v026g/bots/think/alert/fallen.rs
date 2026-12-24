@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 use mission::cast::Patrol;
 
-use super::super::super::alert::{Event, Eyes, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::super::super::alert::{Event, Eyes, GroupAlarm, GroupEvent, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::super::super::sense::Senses;
 use super::super::super::view::{Place, PlaceView};
 use super::super::Due;
@@ -69,7 +69,10 @@ pub(super) fn events(due: &Due, eyes: Option<&Eyes>, watch: &Watch, with: Compan
         } else if sees.him_lie(fallen) {
             SignKind::Body(fallen.man)
         } else {
-            let misses = with.misses(fallen, due.me.feet).filter(|_| watch.group.counts_on(fallen.man));
+            // The men of a group that fights call to each other: whoever is in reach of a call answers.
+            let is_called = matches!(watch.group.alarm(), GroupAlarm::Raised { .. }) && away <= due.tuning.alert.shout_m.get();
+            let called = is_called.then_some(Where::At(fallen.at));
+            let misses = with.misses(fallen, due.me.feet).or(called).filter(|_| watch.group.counts_on(fallen.man));
             return misses.map(|at| Event::Silent { mate: fallen.man, at });
         };
         Some(Event::Sign(Sign { kind, at: Where::At(fallen.at), time: Time::of_clock(due.now) }))
@@ -144,15 +147,17 @@ mod tests {
 
     /// He falls behind the man's back, to a gun that nobody hears.
     #[test]
-    fn whoever_walks_or_sits_with_a_man_is_struck_by_his_silence() {
+    fn whoever_is_with_a_man_or_calls_to_him_in_a_fight_is_struck_by_his_silence() {
         let stands = Vec3::new(20.0, 0.0, 15.0);
         let (behind, here) = (|away_m: f32| stands - Vec3::new(0.0, 0.0, away_m), stands);
-        for (away_m, beside, follows, looks) in [
-            (9.9, vec![MATE], None, Some(behind(9.9))),
-            (10.1, vec![MATE], None, None),
-            (9.9, vec![], None, None),
-            (9.9, vec![MATE], Some(MATE), Some(behind(9.9))),
-            (14.0, vec![MATE], Some(MATE), Some(here)),
+        for (away_m, beside, follows, fights, looks) in [
+            (9.9, vec![MATE], None, false, Some(behind(9.9))),
+            (10.1, vec![MATE], None, false, None),
+            (9.9, vec![], None, false, None),
+            (9.9, vec![MATE], Some(MATE), false, Some(behind(9.9))),
+            (14.0, vec![MATE], Some(MATE), false, Some(here)),
+            (9.9, vec![], None, true, Some(behind(9.9))),
+            (14.9, vec![], None, true, Some(behind(14.9))),
         ] {
             let falls = behind(away_m);
             let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
@@ -160,13 +165,16 @@ mod tests {
             s.bot(MATE, 0, falls);
             let mut watch = Watch::for_test([0, MATE]);
             watch.falls(MATE, falls, 0, Shot::Quiet);
+            if fights {
+                watch.group.step(Time::of_clock(500), GroupEvent::EnemyAbout, &watch.numbers);
+            }
             let tuning = Tuning::default();
             let due = Due { now: 1_000, view: &s.view, me: &s.view.places[0], tactics: &s.tactics, tuning: &tuning };
             let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, watch.numbers.notice, &tuning.alert.eyes);
             let learns = |had| events(&due, eyes.as_ref(), &watch, Company { beside: &beside, follows }, had);
             let silent = looks.map(|at| Event::Silent { mate: MATE, at: Where::At(at) });
             for had in [0, 1] {
-                assert_eq!(learns(had), Vec::from_iter(silent), "{away_m} m away, beside {beside:?}, behind {follows:?}");
+                assert_eq!(learns(had), Vec::from_iter(silent), "{away_m} m away, beside {beside:?}, behind {follows:?}, in a fight: {fights}");
             }
         }
     }

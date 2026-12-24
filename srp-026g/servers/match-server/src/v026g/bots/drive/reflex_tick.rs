@@ -53,12 +53,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     bench!(super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize)));
     bot.reflex.set_client_sway(bot.gear.client_sway);
     bot.reflex.set_sights_yield(sights_yield(bot, me));
-    // The word that he goes calmly no more takes its ticks to the games: until then nobody there sees his gun up.
-    let is_shown_calm = bot.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
-    let gun = match bot.features.alert.gun() {
-        Gun::Free if is_shown_calm => Gun::ComesUp,
-        gun => gun,
-    };
+    let gun = bot.gun_now();
     let over = bot.reflex.tick(
         aiming_me,
         view,

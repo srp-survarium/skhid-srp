@@ -447,7 +447,7 @@ fn a_man_misses_the_mate_beside_him_who_does_not_answer() {
     }
     assert_eq!((man.level_at(14.9), man.level_at(15.0)), (Calm, Searching));
     assert_eq!((man.gets(16.9, silent), man.gets(17.0, silent)), (vec![], vec![trouble(News::Missed(MATE), place(9.0))]));
-    assert_eq!(man.gets(30.0, silent), [], "he has said it");
+    assert_eq!(man.gets(25.0, Event::Quiet), [], "he has said it");
     for learns in [Event::Dead(MATE), Event::Heard { by: OTHER_MATE, call: trouble(News::Missed(MATE), place(50.0)) }] {
         let mut man = Soldier::calm();
         man.gets(10.0, silent);

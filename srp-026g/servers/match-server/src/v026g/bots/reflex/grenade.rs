@@ -110,6 +110,11 @@ pub(super) fn grenade_roll_cooldown_ms(base_ms: u32, skill: TacticsSkill) -> u32
 }
 
 impl Reflex {
+    /// Whether it throws nothing now, neither a frag nor a smoke.
+    pub(crate) fn hold_throws(&mut self, hold: bool) {
+        self.grenades.on_hold = hold;
+    }
+
     /// [fix-team 5 T7] The held-spot frag's share at the bot's skill (`skill.tactics.frags`; 1 with the tactics off).
     pub(crate) fn set_held_frag_share(&mut self, share: f32) {
         self.grenades.held_frag_share = HeldFragShare(share.clamp(0.0, 1.0));
@@ -211,6 +216,9 @@ impl Reflex {
     /// ([`pick_place`]), up to `grenade_places` of them, nearest first. How often, and how near the place it lands, goes by the
     /// tactics' skill ([`super::Situation::tactics_skill`]).
     pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, rng: &mut Rng) {
+        if self.grenades.on_hold {
+            return;
+        }
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
         if self.hands_broken(look.now) || look.me.carried.hands_full() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {

@@ -100,7 +100,8 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 Who is left of a mission's group is one question, `think::alert::Watch::mate`: it asks what the group knows (`alert::Group::known`), so a man
 who died unseen counts until a mate finds or misses him. `PlaceView::alive` is the truth, which his mates do not have.
-A group that fights counts its men (`alert::Group`), so there the two are the same: the partners and the plays of a fight ask who is alive.
+In a fight the men call to each other, and whoever does not answer for 5 s is missed. The partners and the plays of a fight ask who is
+alive: a man no longer keeps to a partner who fell, and learns no more by it.
 
 - `sense.rs`: what a bot sees and hears at a think: the only way enemy facts reach it besides callouts and cheats. How far its senses reach is one value, `Senses`.
 - `sense/`: parts split out of `sense.rs`: `sense/unalarmed.rs` (the senses of a man of a mission's group who neither searches nor fights: `Senses::unalarmed`; how somebody is to be seen: `figure`).
@@ -160,7 +161,7 @@ A group that fights counts its men (`alert::Group`), so there the two are the sa
 ### Team, root and the per-poll pipeline
 
 - `mod.rs`: the root: `Bots` (all the match sees of its bots) and its poll (`Bots::poll`), `Bot`, the module list.
-- `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/map_load.rs` (the map comes), `root/readings.rs` (a trusted world's word on one place), `root/calm.rs` (who goes calmly, for the match to tell the games), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.
+- `root/`: the methods of `Bots` and `Bot` by subject (`root/mod.rs` the list): `root/bot.rs` (one bot's own state, its kits and its new life), `root/setup.rs` (what the match gives its bots before it begins), `root/map_load.rs` (the map comes), `root/readings.rs` (a trusted world's word on one place), `root/calm.rs` (who goes calmly, for the match to tell the games), `root/alarms.rs` (how alarmed a mission's groups are, for its story), `root/world_objects.rs` (a world's anomalies, grenades and traps), `root/reports.rs` (the match-end lines); the unit tests `root/live_vision_tests.rs`.
 - `bot_state.rs`: the sub-states of `Bot`, by what they are about (its route, its play, its reckoning, ...), each with its start (`new`) and its reset at a new life (`new_life`).
 - `fixed/`: `Bots::fixed`, a trusted world's word on one body, as ordered stages (`fixed/mod.rs` holds the list), one file a stage.
 - `side_states.rs`: what a match's bots keep by side and by crew, in one owner (`SideStates`): a side's knowledge, orders, signals, cheat and commander clocks (`SideState`), a crew's tuning, difficulty dial, the score's part of its skill and memory of bad ground (`CrewState`), each found by a `SideSlot`. See [Each side's state](#each-sides-state).
@@ -173,7 +174,7 @@ A group that fights counts its men (`alert::Group`), so there the two are the sa
 - `commander.rs`: `Bots::commander`, a side's pass that hands out plays, jobs and Breaches.
 - `commander/`: the stages of `Bots::commander`, one file each, run in the order of `COMMANDER_STAGES` in `commander.rs`.
 - `think.rs`: `impl Bots`: a bot's think when due (`think`) and its ticks (`ticks`).
-- `think/`: the stages of a tick (`think/tick.rs` their shared types, `think/tick_*.rs`); `think/alert.rs`, what a man of a mission's group makes of what he senses, and what he and his group keep of it (`alert.rs` has the rules; `think/alert/fallen.rs`: a mate's death); `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
+- `think/`: the stages of a tick (`think/tick.rs` their shared types, `think/tick_*.rs`); `think/alert.rs`, what a man of a mission's group makes of what he senses, and what he and his group keep of it (`alert.rs` has the rules; `think/alert/fallen.rs`: a mate's death; `think/alert/bullets.rs`: a silenced gun's bullet); `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
   lane). Under `think/`, not `plays/`: it uses the think's `Due` and `share`, and a play naming `think` is a back-edge.
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll, shared by crew (a lane a crew; the lanes never hold more searches under way than a poll goes on with).
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
