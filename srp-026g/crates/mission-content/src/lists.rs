@@ -244,9 +244,14 @@ impl Lists {
         &self.words[list]
     }
 
+    /// The lines of every file and block.
+    pub fn lines(&self) -> impl Iterator<Item = &Line> {
+        self.blocks.values().flatten()
+    }
+
     /// The kind of every value that a line, an event or a reading takes.
     pub fn kinds(&self) -> impl Iterator<Item = &Kind> {
-        let lines = self.blocks.values().flatten().flat_map(Line::kinds);
+        let lines = self.lines().flat_map(Line::kinds);
         let events = self.events().flat_map(|event| event.line.kinds());
         let readings = self.readings.values().flat_map(|reading| &reading.of);
         lines.chain(events).chain(readings)

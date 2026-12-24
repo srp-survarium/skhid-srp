@@ -4483,8 +4483,25 @@ st_srp_hud_talk_move	red
 st_srp_hud_talk_next	dalje
 st_srp_hud_talk_use	{USE}
 st_srp_hud_talk_wheel	kotačić
+st_srp_hud_time_left	Preostalo vrijeme
+st_srp_hud_time_left_five_minutes	Još 5 minuta
+st_srp_hud_time_left_one_minute	Još 1 minuta
 st_srp_hud_unmute	Uključi razgovor
 st_srp_hud_unmuted	Razgovor je uključen
+st_srp_hud_use_close	Zatvori ({USE})
+st_srp_hud_use_follow	Prati me ({USE})
+st_srp_hud_use_give	Daj ({USE})
+st_srp_hud_use_lead	Vodi dalje ({USE})
+st_srp_hud_use_locked	Zaključano
+st_srp_hud_use_needs	Potrebno: %1$s
+st_srp_hud_use_open	Otvori ({USE})
+st_srp_hud_use_own	%1$s ({USE})
+st_srp_hud_use_progress	Napredak: %1$s%
+st_srp_hud_use_repair	Popravi ({USE})
+st_srp_hud_use_take	Uzmi ({USE})
+st_srp_hud_use_talk	Razgovaraj ({USE})
+st_srp_hud_use_untie	Odveži ({USE})
+st_srp_hud_use_wait	Čekaj ovdje ({USE})
 st_srp_hud_voice_mute	Utišaj glas
 st_srp_hud_voice_muted	Glas je utišan
 st_srp_hud_voice_not_muted	Glasovni razgovor nije dostupan

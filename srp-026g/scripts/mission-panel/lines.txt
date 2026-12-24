@@ -3,8 +3,11 @@
 ;   mode <n>                     a new match of another mode
 ;   < <line>                     a line of the match server
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
+;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
-;   turn <rows>, pick <n>, take  the wheel, a number key, the use key in a talk
+;   turn <rows>, pick <n>        the wheel and a number key in a talk
+;   use held | let go, take      the use key; both at once
+;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat
 ;   wait <ms>                    time that goes by
 ;   shot <name>                  a picture for check.sh
@@ -59,18 +62,23 @@ wait 9000
 = goal
 = pins 10 -20
 
-[Tab held shows the goal's line again]
+[Tab has the goal, the map and the players' own side, the match after it both sides]
+list Ann ally, Stranger enemy, Miller ally
 < M|
+< G 0 - 5340,0,-4940|Reach the old mill by the river before the ferry leaves at noon.
+= tab-goal
 tab held
-= goal
-tab let go
-< G 0 - -|Speak with the miller.
-wait 9000
-tab held
-= goal Speak with the miller.
+= tab-goal Reach the old mill by the river before the ferry leaves at noon.
+= tab-names - / Ann, Miller
+= tab-places 290 62, 1220 328, 1364 330
 shot tab
 tab let go
-= goal
+= tab-goal
+mode 4
+tab held
+= tab-goal
+= tab-names Ann, Miller / Stranger
+= tab-places 298 62, 1225 416, 1279 418
 
 [a stage without a goal takes the one before it away, and its pin]
 < M|
@@ -79,8 +87,41 @@ tab let go
 = goal
 = pins
 tab held
-= goal
+= tab-goal
 tab let go
+
+[Tab has what is left of the mission's time, which runs or stands]
+< M|
+tab held
+= tab-time
+< N 800 r|
+= tab-time Time left 13:20
+shot tab-time
+< N 1 r|
+wait 2500
+= tab-time Time left 0:00
+< N 754 s|
+wait 1500
+= tab-time Time left 12:34
+
+[a warning comes once when the mission's time passes five minutes and one, none at the start]
+< M|
+< N 299 r|
+= hint
+< N 302 r|
+= hint
+wait 3000
+= hint 5 minutes left
+shot warning
+< N 298 r|
+wait 9000
+= hint
+< N 62 r|
+wait 3000
+= hint 1 minute left
+wait 9000
+< N 40 r|
+= hint
 
 [a pin stands on a person and goes with him]
 < M|
@@ -277,6 +318,53 @@ pick 1
 = talk
 = gun there
 
+[a prompt stands beside the crosshair over the game's own, until it is taken away]
+< M|
+game Pick up (E)
+= prompt Pick up (E)
+< U talk -|
+= prompt Talk (E)
+shot prompt
+chat open
+= prompt
+chat closed
+= prompt Talk (E)
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning.
+= prompt
+< T -|
+< U locked -|
+use held
+= prompt Locked
+use let go
+< U needs -|the cellar's key
+= prompt Needs: the cellar's key
+< U - -|
+= prompt Pick up (E)
+
+[a use that takes time shows its bar while the key is held, and begins anew]
+< M|
+< U own 2|Open the sluice
+= prompt Open the sluice (E)
+= prompt-bar gone
+use held
+wait 1000
+= prompt-bar there
+shot prompt-bar
+< U own 2|Open the sluice
+wait 1500
+= prompt Progress: 100%
+use let go
+= prompt Open the sluice (E)
+= prompt-bar gone
+use held
+wait 200
+< U own 2|Close the sluice
+wait 1000
+= prompt Close the sluice (E)
+= prompt-bar gone
+use let go
+
 [a brief stands between his words and the answers, until new words come]
 < M|
 < T 4 -|Stranger
@@ -305,12 +393,17 @@ shot talk-brief
 < S 3 border x|Miller|No such way
 < S 3 border n|Miller|
 < H 5|
+< N 90|
+< U run -|No such kind
+< U talk x|No such time
+< N 90 x|No such state
 < Z 1|Something newer
 < T x border|No number
 = speaker
 = words
 < S 3 border n|Miller|A caption, as no talk is open.
 = talk
+= prompt
 = words A caption, as no talk is open.
 < T 4 border|Miller
 < S - border 3 2|Miller|No such page
@@ -341,13 +434,19 @@ shot talk-brief
 [the next match starts with an empty panel]
 < M|
 < G 0 90 5340,0,-4940|Reach the old mill by the river.
+< U talk -|
+< N 800 s|
 < T 4 border|Miller
 < S - border 1 1|Miller|Good morning. The water is high today.
 [no mission after a mission]
+tab held
+= tab-goal
+= tab-time
 mode 4
 = goal
 = words
 = talk
 = gun there
+= prompt
 = clock
 = pins

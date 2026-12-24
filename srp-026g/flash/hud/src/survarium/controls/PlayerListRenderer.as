@@ -114,6 +114,7 @@ package survarium.controls
             {
                this.ui_score.text = _data.score;
             }
+            this.widen();
             this.showStats(!this.namesOnly);
             if(this.background)
             {
@@ -226,6 +227,27 @@ package survarium.controls
             this._nameWidth = this.ui_name.width;
          }
          this.ui_name.width = shown ? this._nameWidth : this.columnsRight() - this.ui_name.x;
+      }
+
+      // How much wider than authored the row is now.
+      private var _wider:Number = 0;
+
+      // The row as wide as the list has it (PlayerList.rowsWider), its columns at its right end.
+      public function widen() : void
+      {
+         var more:Number = (this.board != null ? this.board.rowsWider : 0) - this._wider;
+         _wider += more;
+         for each(var column:TextField in [this.ui_kills,this.ui_deaths,this.ui_rank,this.ui_score,this.ui_artifacts])
+         {
+            if(column)
+            {
+               column.x += more;
+            }
+         }
+         if(this.background)
+         {
+            this.background.width += more;
+         }
       }
 
       private function columnsRight() : Number

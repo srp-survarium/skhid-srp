@@ -43,7 +43,7 @@ pub struct Sources {
 }
 
 impl Sources {
-    pub(crate) fn head(&self) -> &Head {
+    pub fn head(&self) -> &Head {
         &self.head
     }
 
