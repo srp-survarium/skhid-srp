@@ -26,6 +26,8 @@ pub struct Man<'a> {
     /// None: one without a name of his own.
     pub character: Option<&'a Character>,
     pub person: &'a Person,
+    /// The number of his side: [`Cast::side_number`].
+    pub side: u8,
     /// On the players' own side.
     pub with_players: bool,
 }
@@ -39,6 +41,7 @@ impl Cast {
             .iter()
             .flat_map(|(name, group)| {
                 let with_players = group.side == self.players;
+                let side = self.side_number(&group.side);
                 group.people.iter().flat_map(move |people| {
                     let (count, character, person) = match people {
                         People::Character(character) => (1, Some(character), &character.person),
@@ -48,6 +51,7 @@ impl Cast {
                         group: name,
                         character,
                         person,
+                        side,
                         with_players,
                     })
                 })
@@ -343,6 +347,11 @@ mod tests {
         cast.sides.extend([name("army"), name("herders")]);
         let sides = ["guests", "army", "herders", "millers"].map(name);
         assert_eq!(sides.map(|side| cast.side_number(&side)), [0, 1, 2, 3]);
+        let men = cast.men();
+        assert_eq!(
+            men.iter().map(|man| man.side).collect::<Vec<_>>(),
+            [0, 3, 3, 3, 3]
+        );
     }
 
     #[test]
