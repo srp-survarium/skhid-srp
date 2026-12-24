@@ -36,6 +36,8 @@ pub struct Walk {
     /// Of them, with a solid surface.
     solid: [usize; 3],
     triangles: [usize; 3],
+    /// Of each placed model, at each level.
+    pub by_still: Vec<[usize; 3]>,
     /// Solid ones whose material blends by a weight a vertex and whose mesh has no colour.
     weight_by_uv: [usize; 3],
     /// Solid ones with colours whose material says it is not made for them (`with_static_vertex_color_meshes`).
@@ -71,10 +73,8 @@ impl Kept<'_> {
     }
 }
 
-pub fn walk(files: &mut GameFiles, path: &Path, map: &Map) -> anyhow::Result<Walk> {
+pub fn walk(files: &mut GameFiles, project: &Project<'_>, map: &Map) -> anyhow::Result<Walk> {
     let mut walk = Walk::default();
-    let mut bytes = Vec::new();
-    let project = Project::parse(path, files.read(path, &mut bytes)?)?;
     let mut kept = Kept {
         files,
         bytes: HashMap::new(),
@@ -98,6 +98,7 @@ pub fn walk(files: &mut GameFiles, path: &Path, map: &Map) -> anyhow::Result<Wal
             walk.differences
                 .push(format!("render_visuals[{number}]: {entry}"));
         }
+        let mut by_level = [0; 3];
         for level in Level::ALL {
             let surfaces = named(&mut kept, &still.model, level as usize)?;
             let mut wanted = Vec::new();
@@ -106,6 +107,7 @@ pub fn walk(files: &mut GameFiles, path: &Path, map: &Map) -> anyhow::Result<Wal
                 walk.solid(&kept, surface, world, level as usize, &mut wanted)?;
             }
             let mut drawn = drawn(map, world, &groups[number], level);
+            by_level[level as usize] = wanted.len();
             wanted.sort_unstable();
             drawn.sort_unstable();
             if wanted != drawn {
@@ -118,6 +120,7 @@ pub fn walk(files: &mut GameFiles, path: &Path, map: &Map) -> anyhow::Result<Wal
                 ));
             }
         }
+        walk.by_still.push(by_level);
     }
     Ok(walk)
 }
