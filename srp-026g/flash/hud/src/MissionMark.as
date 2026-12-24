@@ -6,7 +6,7 @@ package
    // (bitmaps/, which the build adds).
    public dynamic class MissionMark extends BitmapData
    {
-      public function MissionMark(w:int = 854, h:int = 64)
+      public function MissionMark(w:int = 990, h:int = 64)
       {
          super(w,h);
       }
