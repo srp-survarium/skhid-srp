@@ -55,12 +55,15 @@ impl Match {
 
     /// The three men are `scope`: with a whole side nobody goes by an alarm.
     fn of(player: [f32; 2], scope: Scope) -> Self {
+        Self::under(Mode::Teams(TeamMode::TeamDeathmatch), Tuning::bench(), player, scope)
+    }
+
+    fn under(mode: Mode, tuning: Tuning, player: [f32; 2], scope: Scope) -> Self {
         let scopes = [Scope::whole(Side::party(0)), scope, scope, scope];
-        let tunings = CrewTunings::new(Arc::new(Tuning::bench()));
+        let tunings = CrewTunings::new(Arc::new(tuning));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
         let world = field_with(|map| map.spawns = party_points(&[(0, 8.0, 10.0), (1, 34.0, 5.0)]));
         let driven = [false, true, true, true];
-        let mode = Mode::Teams(TeamMode::TeamDeathmatch);
         let mut bots = Bots::new_with(0x7A1, mode, 0, &scopes, &driven, &[None; 4], tunings, Trace::none(0));
         let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
         bots.keep_watch(&times).expect("times to go by");
@@ -457,4 +460,20 @@ fn a_group_looks_on_for_a_player_who_died_where_none_of_it_saw() {
     assert!(is_looked_for(group(), false));
     assert!(!is_looked_for(group(), true));
     assert!(!is_looked_for(Scope::whole(Side::party(1)), false));
+}
+
+/// The men that a mission leaves to its dial go by how their fights with the players end: they gain skill when the player wins.
+#[test]
+fn the_players_kills_move_the_dial_of_a_missions_group() {
+    let mut tuning = Tuning::bench();
+    tuning.skill.min_events = 2;
+    let look_ms = tuning.skill.every_s * 1000;
+    let mut run = Match::under(Mode::Mission, tuning, HIDDEN, group());
+    for man in [GUARD, MATE] {
+        run.kills(man, STANDS[man], Shot::Quiet);
+    }
+    run.until(look_ms + 1_000);
+    let sides = &run.bots.sides;
+    let moved = sides.crew_of(sides.slot_of(group())).dial.moved();
+    assert!(moved > 0.0, "{moved}");
 }
