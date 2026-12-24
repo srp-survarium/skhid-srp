@@ -68,7 +68,7 @@ super::num::numbers! { Lead {
     LOOKS_FOR_THEM_M = 60.0,
     /// Who is told to wait goes no further for cover, metres.
     WAITS_WITHIN_M = 10.0,
-    /// Whoever is this near the way to a next stop is ahead, metres.
+    /// Whoever is this near the way to a next stop, and not behind him as he looks along it, is ahead, metres.
     AHEAD_IS_M = 40.0,
     /// So long he looks ahead from a cover that names no time, seconds.
     LOOKS_S = 1.0,
@@ -274,7 +274,7 @@ impl State {
     fn goes_on(&mut self, lead: &Lead, squad: &Squad, cx: &Ctx) {
         let needs_a_guide = !self.have_passed(squad, cx);
         if lead.told == Told::ToWait {
-            self.says = self.left.says(cx);
+            self.says = self.left.says(lead.keeps.wait_beyond_m, cx);
             return self.waits_as_told(lead, cx);
         }
         self.left = LeftBehind::default();
@@ -358,7 +358,11 @@ impl State {
             return None;
         };
         if lead.how == How::Cover && !next.is_empty() && !std::mem::replace(&mut told.what_is_ahead, true) {
-            let is_ahead = |at: Vec3| next.iter().any(|&next| flat_to_segment_hypot(at, cx.me.feet, next) <= cx.num(n::AHEAD_IS_M));
+            let is_ahead = |at: Vec3| {
+                let me = cx.me.feet;
+                let is_behind = |next: Vec3| (at.x - me.x) * (next.x - me.x) + (at.z - me.z) * (next.z - me.z) <= 0.0;
+                next.iter().any(|&next| !is_behind(next) && flat_to_segment_hypot(at, me, next) <= cx.num(n::AHEAD_IS_M))
+            };
             let knows_of_men = cx.memory.tracks().iter().any(|track| is_ahead(track.at));
             return Some(if knows_of_men { Bark::MenAhead } else { Bark::WayClear });
         }
@@ -797,9 +801,11 @@ mod tests {
     fn from_each_cover_he_says_once_whether_there_are_men_ahead() {
         let mut squad = Squad::of(leads(How::Cover));
         assert_eq!(said(&squad.thinks(12)), [Bark::WayClear, Bark::WayClear], "at the first cover and at the second");
-        let mut squad = Squad::of(leads(How::Cover));
-        squad.s.enemy(OTHER, 1, Vec3::new(20.0, 0.0, 10.0), Some(Source::Seen));
-        assert_eq!(said(&squad.thinks(3)), [Bark::MenAhead]);
+        for (x, says) in [(20.0, Bark::MenAhead), (1.0, Bark::WayClear)] {
+            let mut squad = Squad::of(leads(How::Cover));
+            squad.s.enemy(OTHER, 1, Vec3::new(x, 0.0, 10.0), Some(Source::Seen));
+            assert_eq!(said(&squad.thinks(3)), [says], "of a man at {x}, he himself is at 5");
+        }
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 
 use super::duty::{Duty, Told};
 use super::evade::shelter;
+use super::lead::Keeps;
 use super::left_behind::LeftBehind;
 use super::search_area::search_spots;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
@@ -114,7 +115,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             *state = State::waits_at(cover_within(cx.num(n::WAITS_WITHIN_M), cx).unwrap_or(cx.me.feet));
         }
         if let State::Waits { at, left } = state {
-            return Step::Continue(waits(*at, cx).saying(left.says(cx)));
+            return Step::Continue(waits(*at, cx).saying(left.says(Keeps::default().wait_beyond_m, cx)));
         }
     }
     Step::Continue(match (leader(whom, follow.far_m, cx), &mut *state) {
