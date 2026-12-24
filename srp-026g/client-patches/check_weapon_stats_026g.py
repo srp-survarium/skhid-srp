@@ -11,13 +11,11 @@ build, the same calls in both:
   on_player_weapon_firing counts event 22; the build also counts the bullets
   for the weapon in the shooter's hands (its inventory's selected slot's
   item when that is the item held), none known with a battery in the hands;
-- base_player::generate_hit_event (0x2D9F40), whole, the event queue
+- player::generate_hit_event (0x1F3C70), whole, the event queue
   stubbed: the damage record and event 23 as the original's; the build also
   counts the hit and the pain for the bullet's weapon, under the
   statistics' own tests (an enemy place, the flag, no stock hit);
-- generate_killed_event from the handler's load to its call's return
-  (0x2DA3E5..0x2DA46E), the frame as the function's own code leaves it:
-  events 2, 0, 15 and the rest as the original's; the build also counts the
+- generate_killed_event (0x2DA170), whole: events 2, 0, 15 and the rest as the original's; the build also counts the
   death for the weapon in the victim's hands and the kill, the headshot, the
   distance and what the bullet keeps of a pierce and of a bounce for the
   damage source's dict id; and the death at its killer's hand (an enemy's or
@@ -42,16 +40,13 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
+import a_match_026g as a_match
 import patch_026g as base
 import check_hide_ui_026g as hide
 import quiet_player_026g as quiet_player
 
-ON_FIRE = 0x2D7800                       # thiscall (ecx the player + 110h; the count); ret 4
-HIT_EVENT = 0x2D9F40                     # ecx the victim; 7 arguments; ret 1Ch
-KILL_FROM, KILL_TO = 0x2DA3E5, 0x2DA46E  # generate_killed_event: mov ecx,[eax+18FA8h] .. after the handler's call
 CONSTRUCT, RESET = 0x2F4B40, 0x26D880    # edi the shared statistics; esi their handler; ret
 SERIALIZE, DESERIALIZE = 0x26DB40, 0x26DB60   # ecx the handler; the writer, ret 4; the reader and a word, ret 8
-QUEUE_NODE, QUEUE_PUSH = 0x2D43B0, 0x2D0A60   # the world's event queue: a node in eax; ret
 WRITERS = {0x1F3DE0: 1, 0x80FA0: 1, 0x2F5DA0: 2, 0x1F48A0: 4, 0x804E0: 4}   # eax the value; writer + 4 names; ret 14h
 APPEND = 0x7AC10                         # buffer_writer::w: the writer, the bytes; edi the count; ret 8
 HANDLER_VTABLE = 0xA0755C
@@ -64,20 +59,17 @@ SHARED = HANDLER + 8
 BATTERIES_COUNTER = 0x2760    # victory_item_event_manager's boost::function
 OPTIONS = DATA + 0x50000                 # a place's team at +45ECh + place x 45FCh
 PLACES = DATA + 0xB0000                  # 30h a place: three kit players, +0Ch the kit in use
-PLAYERS = DATA + 0xC0000                 # 2000h a player
 PROFILE = DATA + 0xF0000
 INVENTORIES = DATA + 0x100000            # 200h each: +10Ch its 23 slots, +170h the selected one
 ITEMS = DATA + 0x110000                  # 800h an object; its inventory item at +10h
 ENTRIES = DATA + 0x120000                # 400h a dictionary entry: +0 the dict id, +228h the category
 CODE = DATA + 0x130000
 BULLETS = DATA + 0x140000                # 100h each
-NODE = DATA + 0x150000
 RETURN, WRITER, READER, STREAM = DATA + 0x160000, DATA + 0x160100, DATA + 0x160200, DATA + 0x170000
 QUIET = DATA + 0x180000                  # what goes on with every player in a tick
 RECORD, PLACE_SIZE, KITS, COUNT = 0x1F8, 0x45FC, 3, 20
 STANCE = CODE                            # mov eax,3 / ret: a held item's vtable +7Ch
-TRANSFORM = CODE + 0x10                  # lea eax,[ecx+2F4h] / ret: the player's +118h interface's +28h
-ITEM_VTABLE, PLAYER_VTABLE = CODE + 0x100, CODE + 0x200
+ITEM_VTABLE = CODE + 0x100
 BATTERY = 31                             # the item index the made-up battery is: no inventory slot's
 GRENADE = 6                              # the item whose category is the grenades'
 
@@ -97,16 +89,12 @@ class Run(hide.Run):
         for at in WRITERS:
             emu.hook_add(UC_HOOK_CODE, self.write, begin=at, end=at)
         emu.hook_add(UC_HOOK_CODE, self.append, begin=APPEND, end=APPEND)
-        emu.hook_add(UC_HOOK_CODE, self.node, begin=QUEUE_NODE, end=QUEUE_NODE)
-        emu.hook_add(UC_HOOK_CODE, self.ret, begin=QUEUE_PUSH, end=QUEUE_PUSH)
         # query_resources (cdecl): returns, nothing loads (Forest Protection's glow, patch 111,
         # asks its effect at a player's first tick)
         emu.hook_add(UC_HOOK_CODE, self.ret, begin=0xE5B60, end=0xE5B60)
         emu.mem_write(STANCE, bytes.fromhex("b803000000c3"))
-        emu.mem_write(TRANSFORM, bytes.fromhex("8d81f4020000c3"))
         for slot in range(0, 0x100, 4):
             self.word(ITEM_VTABLE + slot, STANCE)
-            self.word(PLAYER_VTABLE + slot, TRANSFORM)
         for slot in quiet_player.HELD:
             self.word(ITEM_VTABLE + slot, 0)
         quiet_player.held(emu, ITEM_VTABLE, CODE + 0x300)

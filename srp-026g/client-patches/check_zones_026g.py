@@ -13,7 +13,8 @@ what the artefacts did.
 A player who is out of memory while an anomaly's zone still has them ends the original's game (0x319A10 looks for them by
 an address that it reads from 0): here only a base forgets such ones.
 
-Two things the original of this check does as ours. It keeps who is in a zone as they came, ours by their places in the
+Three things the original of this check does as ours. A base gives a player whose protection has ended by a shot none back
+(patch 179). It keeps who is in a zone as they came, ours by their places in the
 match: here it sorts them too, before it tells its zone who is there. And a zone that rests after it hurt somebody is turned
 off by it for each whom it hurt in a step: the second time that moves the memory behind the list of who hears its shape by
 -4 bytes, and the game is over. Here, as in ours, it is off since the first."""
@@ -37,6 +38,8 @@ SAVE_ZONE, LOAD_ZONE, RESOLVE_ZONE, EFFECT_TIME, HOLD = 0x3193F0, 0x319470, 0x31
 TELLS_WHO = 0x307E80
 #: and there it turns a zone off that hurt somebody (push 0 / push edx / call eax)
 RESTS = 0x31C028
+#: where a base protects who is in it
+PROTECT = 0x31AD0F
 ZONE_TABLES = {0: 0xA165A0, 0x108: 0xA165CC, 0x12C: 0xA16620, 0x130: 0xA16628}
 ANOMALY_TABLE, BASE_TABLE, GEOMETRY_TABLES, CONTAINER_SAVED = 0xA169CC, 0xA1668C, (0xA13428, 0xA13454), 0xA16C64
 #: a zone, and its lists, its curves, its effects and their clocks
@@ -64,8 +67,8 @@ MOST_OPS = 195
 ZONES, WALKS, PASSES = (0x100, 0x818), (0x808, 0x100), (0x4, 0xFFFF)
 
 AT = live.MORE
-SORTED, FORGETS, SAYS, RESTS_ONCE = (AT + 0x10 * n for n in range(4))
-FACTORY, ARTEFACT_TABLE, COUNTS = AT + 0x40, AT + 0x80, AT + 0x120
+SORTED, FORGETS, SAYS, RESTS_ONCE, PROTECTS = (AT + 0x10 * n for n in range(5))
+FACTORY, ARTEFACT_TABLE, COUNTS = AT + 0x50, AT + 0x80, AT + 0x120
 STANDS_IN = {0x2D9AE0: "hits", 0x2DE090: "plays", 0x2DE350: "stops", 0x111860: "no", 0x101330: "takes", 0x1015E0: "gives",
              0x421E7E: "take", 0x420F17: "nothing", 0x405FE0: "takes_of", 0x405F60: "nothing"}
 
@@ -92,6 +95,8 @@ align 16
     jmp says
 align 16
     jmp rests_once
+align 16
+    jmp protects
 align 16
 {table(FACTORY, {0x1C: "destroys", 0x20: "emits", 0x28: "sets"})}
 {table(ARTEFACT_TABLE, {slot: f"told_{slot:x}h" for slot in TOLD})}
@@ -179,6 +184,13 @@ rests_once:                             ; the anomaly ecx, its zone edx, what tu
     push edx
     call eax
 .off: ret
+protects:                               ; until edx, after ecx less and less: a body eax
+    cmp dword [eax + 0x32C], -1
+    je .ended
+    mov [eax + 0x330], ecx
+    mov [eax + 0x32C], edx
+.ended:
+    jmp 0x31AD1B
 frees: log 2, [esp + 4]
     ret 16
 hits:                                   ; (when, by whom, what part, a kind, how much, how deep, 0, with what)
@@ -382,7 +394,7 @@ class Somebody:
         self.at = put(bytes(PLAYER_END - PLAYER)) - PLAYER
         body = put(bytes(0x18))
         self.holder = put(struct.pack("<3I", body + 4, 1, match.counts))
-        self.body, self.team = put(bytes(0x20)) - PROTECTED, rng.randrange(2)
+        self.body, self.team = put(struct.pack("<8I", 0, 0, 0, rng.choice((0, 5000, 0xFFFFFFFF)), 7, 0, 0, 0)) - PROTECTED, rng.randrange(2)
         feet = live.feet_near(rng, match.forms())
         self.walker = live.Walker(program, feet, put(struct.pack("<2I", 0, self.holder)), *group)
         program.fill(body, struct.pack("<6I", BODY_TABLE, 0, 0, self.at + OBJECT, 0, self.walker.object))
@@ -672,7 +684,8 @@ CHECK = Check(
     extra=EXTRA,
     room=live.ROOM,
     patched=((TELLS_WHO, bytes.fromhex("558bec8b4608"), goes_to(TELLS_WHO, SORTED) + b"\x90"),
-             (RESTS, bytes.fromhex("6a0052ffd0"), goes_to(RESTS, RESTS_ONCE, b"\xE8"))),
+             (RESTS, bytes.fromhex("6a0052ffd0"), goes_to(RESTS, RESTS_ONCE, b"\xE8")),
+             (PROTECT, bytes.fromhex("898830030000 89902c030000"), goes_to(PROTECT, PROTECTS) + b"\x90" * 7)),
 )
 
 if __name__ == "__main__":
