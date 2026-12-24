@@ -92,7 +92,7 @@ impl SideState {
             trap_lanes: _,
             // The caller's: whether the side opens again is the match's to say.
             clock: _,
-            features: SideFeatures { lanes, threat, traps: _ },
+            features: SideFeatures { alert: _, lanes, threat, traps: _ },
             suspended,
         } = self;
         knowledge.round_began();

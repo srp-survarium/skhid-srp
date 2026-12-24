@@ -16,6 +16,7 @@ use smoke_uses::smoke_uses;
 use tick::TickCtx;
 use tick_encode::encode;
 
+pub(super) mod alert;
 mod smoke_uses;
 mod tick;
 mod tick_drive;
@@ -138,6 +139,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        alert::stage(&due, bot, state, &percepts);
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);
         }
@@ -1174,7 +1176,7 @@ fn decide(
             current: bot.playing.assignment.as_ref().map(|a| (a.kind, a.target, a.since)),
             slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
             last_ran: &bot.playing.last_ran,
-            post: bot.playing.post.as_ref(),
+            post: bot.features.alert.keeps(bot.playing.post.as_ref()),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
             pantry: &bot.features.stock.pantry,

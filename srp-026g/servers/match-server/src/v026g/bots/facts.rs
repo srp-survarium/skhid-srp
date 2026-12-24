@@ -541,7 +541,7 @@ impl Bots {
             }
         };
         for bot in self.bots_of(scope) {
-            if let Some(track) = bot.memory.tracks().iter().find(|t| t.who == who)
+            if let Some(track) = bot.told().iter().find(|t| t.who == who)
                 && let Some((at, sensed)) = track.own
             {
                 let killer = killers.contains(&bot.place) && track.source == Source::Seen;

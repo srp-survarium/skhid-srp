@@ -92,7 +92,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
     let keep = tuning.threat.concede.map(|c| c.rules()).filter(|r| r.keep_ms.is_some());
     let mut enemies = Vec::new();
     for bot in bots.iter() {
-        for track in bot.memory.tracks() {
+        for track in bot.told() {
             if let Some((at, time)) = track.own
                 && now.saturating_sub(time) <= threat::NOW_MS
             {
@@ -128,7 +128,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
         let exposed_m = tuning.number(plays::collect::n::EXPOSED_M);
         let newest = |who: Place| {
             bots.iter()
-                .flat_map(|b| b.memory.tracks().iter().filter(move |t| t.who == who).filter_map(|t| t.own))
+                .flat_map(|b| b.told().iter().filter(move |t| t.who == who).filter_map(|t| t.own))
                 .max_by_key(|&(_, time)| time)
         };
         let on_m = rules.on_m();

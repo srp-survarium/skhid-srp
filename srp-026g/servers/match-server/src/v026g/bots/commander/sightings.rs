@@ -11,7 +11,7 @@ impl CommanderPass<'_> {
         let tracks = self
             .bots
             .iter()
-            .flat_map(|b| b.memory.tracks());
+            .flat_map(|b| b.told());
         self.sides.state_mut(slot)
             .knowledge
             .learn_humans_as(side, view, tracks, now, self.enemy_human_lanes);
@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
             let mut region_tracks: Vec<(Place, Vec3, u32)> = Vec::new();
             let mut heavy_hits: Vec<(Vec3, u32)> = Vec::new();
             for bot in self.bots.iter() {
-                for t in bot.memory.tracks() {
+                for t in bot.told() {
                     if let Some((at, time)) = t.own
                         && now.saturating_sub(time) <= 12_000
                         && view.place(t.who).is_some_and(|p| p.alive && view.is_foe(side, p))

@@ -19,7 +19,7 @@
 
 use super::{
     Place, artefact_know, body, crossing, dead_links, grenade_threat, guns, holds, lane_draw, plays, reflex, search, stock,
-    threat, trap_know, traps,
+    think, threat, trap_know, traps,
 };
 
 /// What a feature may need to know at the start of a bot's new life.
@@ -73,6 +73,8 @@ macro_rules! features {
 features! {
     /// A bot's states, by feature.
     pub(super) struct BotFeatures reset new_life {
+        /// What it makes of what it senses, if it is a man of a mission's group (`think::alert`).
+        alert: think::alert::BotState,
         /// Stepping out of the live grenades it knows of, and what it did (`grenade_threat`).
         avoid: grenade_threat::Avoid,
         /// Crossing zones (`crossing`).
@@ -128,6 +130,8 @@ features! {
     /// A side's states, by feature.
     #[derive(Debug)]
     pub(super) struct SideFeatures {
+        /// The alarm of a mission's group; none for any other side (`think::alert`).
+        alert: Option<think::alert::Watch>,
         /// The lanes its bots walk now or walked lately (`lane_draw`).
         lanes: lane_draw::TeamLanes,
         /// Where a shooter killed its bots from (`threat`).
