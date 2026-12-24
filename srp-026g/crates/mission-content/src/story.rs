@@ -5,7 +5,9 @@ pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
-use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
+use mission::story::{
+    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step,
+};
 use mission::{Name, Seconds, Speaker, Spot, Text};
 
 use crate::condition::Written;
@@ -110,6 +112,10 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
         EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
+        EventKind::Arrived => Event::Happening(Happening::Arrived {
+            who: line.one("arrived"),
+            at: line.one("at"),
+        }),
         EventKind::NoProgress => Event::NoProgress(line.one("no-progress")),
         EventKind::Leave
         | EventKind::Stay
@@ -119,7 +125,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Killed
         | EventKind::Missing
         | EventKind::BodyFound
-        | EventKind::Arrived
         | EventKind::Taken
         | EventKind::Dropped
         | EventKind::Delivered
@@ -298,13 +303,16 @@ fn order(reader: &mut Reader, line: Given) -> Option<Order> {
             Order::Stay(order.one("at"))
         }
         OrderKind::Follow => {
-            reader.not_yet_values(*order, &["place", "enemies", "listens"]);
-            Order::Follow(reader.one(*order, "w"))
+            reader.not_yet_values(*order, &["place", "enemies"]);
+            Order::Follow {
+                who: reader.one(*order, "w"),
+                listens: order.at_most_one("listens").unwrap_or(true),
+            }
         }
+        OrderKind::Walk => walk(reader, *order),
         OrderKind::Hold
         | OrderKind::Attack
         | OrderKind::Hunt
-        | OrderKind::Walk
         | OrderKind::Ambush
         | OrderKind::Carry
         | OrderKind::Man
@@ -315,4 +323,28 @@ fn order(reader: &mut Reader, line: Given) -> Option<Order> {
             return None;
         }
     })
+}
+
+/// The words about those whom he takes with him say nothing when he takes nobody.
+fn walk(reader: &mut Reader, order: Given) -> Order {
+    reader.not_yet_values(order, &["enemies"]);
+    let led = match reader.at_most_one(order, "with") {
+        Some(who) => Some(Led {
+            who,
+            wait_beyond: order.at_most_one("wait-beyond"),
+            how: order.at_most_one("how"),
+            listens: order.at_most_one("listens").unwrap_or(true),
+        }),
+        None => {
+            let of_company = ["wait-beyond", "how", "listens"].into_iter();
+            for word in of_company.filter(|word| order.has(word)) {
+                reader.fault(Fault::new(order.node.line, Unfit::NobodyLed(word)));
+            }
+            None
+        }
+    };
+    Order::Walk {
+        route: order.one("route"),
+        led,
+    }
 }

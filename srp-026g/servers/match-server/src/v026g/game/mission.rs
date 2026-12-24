@@ -129,7 +129,7 @@ impl People {
         let due = time.saturating_add(after.map_or(0, millis));
         let goes_to = match order {
             Some(Order::Stay(point)) => Some(point.clone()),
-            Some(Order::Follow(_)) | None => None,
+            Some(Order::Follow { .. } | Order::Walk { .. }) | None => None,
         };
         let its_way = Wave { from: from.to_vec(), entry_wait: millis(entry_wait), goes_to };
         let mut is_anybody_sent = false;

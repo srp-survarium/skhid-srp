@@ -1,6 +1,6 @@
 {
-  "form": 16,
-  "hash": "dfaaea0c6c67868c1cefce10998be9297efa4885ad044b5cd9853b7d2747cc0c",
+  "form": 17,
+  "hash": "31c371e22b239a57344a3e32f084d46e9963abd0e8f5fd94a752ad8e25ee6ee0",
   "mission": {
     "sources": "bbdde8749359d38135e7f29966068993ec15682ba8fbcde08254e1bd8b3f3297",
     "head": {
@@ -1184,7 +1184,10 @@
                       }
                     },
                     "order": {
-                      "Follow": "Humans"
+                      "Follow": {
+                        "who": "Humans",
+                        "listens": true
+                      }
                     }
                   }
                 }

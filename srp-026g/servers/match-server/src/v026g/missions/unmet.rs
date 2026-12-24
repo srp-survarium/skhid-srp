@@ -161,6 +161,7 @@ fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
         Happening::Enter(_) | Happening::Use { .. } | Happening::Done(_) => None,
         Happening::Seen(_) => Some("seen"),
+        Happening::Arrived { .. } => Some("arrived"),
     }
 }
 
@@ -222,7 +223,8 @@ fn in_step(step: &Step) -> Option<&'static str> {
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
         Deed::Wave { order, .. } => match order {
-            Some(Order::Follow(_)) => Some("order follow"),
+            Some(Order::Follow { .. }) => Some("order follow"),
+            Some(Order::Walk { .. }) => Some("walk"),
             Some(Order::Stay(_)) | None => None,
         },
         Deed::Order { .. } => Some("order"),
@@ -385,7 +387,8 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
-        assert_eq!(wave(Some(Order::Follow(mission::Who::Humans))), Some("order follow"));
+        let follow = Order::Follow { who: mission::Who::Humans, listens: true };
+        assert_eq!(wave(Some(follow)), Some("order follow"));
     }
 
     #[test]
