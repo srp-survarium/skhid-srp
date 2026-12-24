@@ -14,7 +14,7 @@ use survarium::v026g::maps::{self, MapMode};
 use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
-use survarium::v026g::match_msgs::static_info::{self, Kind};
+use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 use survarium::v026g::twist::Played;
 
 use super::{Bench, Client, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
@@ -166,6 +166,59 @@ fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
     for body in standing {
         assert_eq!(life_before_entry(client, Place::new(body).expect("a place")), Some(first), "body {body}");
     }
+    bench.assert_no_faults();
+}
+
+/// Time passes in a match whose places from `first_body` on are bodies. A body that is in a match without a life ends the
+/// game that has it so. So after every step a game that has been told to let one in was told his whole life before.
+fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
+    for _ in 0..ms.div_ceil(5) {
+        bench.step(5);
+        for (player, client) in bench.clients.iter().enumerate() {
+            for body in client.entered().into_iter().filter(|&place| place >= first_body) {
+                let life = life_before_entry(client, Place::new(body).expect("a place"));
+                assert!(life.is_some(), "body {body} in the game of player {player} at {} ms", bench.ms);
+            }
+        }
+    }
+}
+
+/// The second player's game loads while the first plays, so it hears of the people in another way.
+#[test]
+fn no_body_enters_before_its_life() {
+    let mut bench = mission_bench(2);
+    bench.clients[0].connect();
+    bench.clients[1].connect();
+    run_with_lives(&mut bench, 2, 500);
+    bench.clients[0].ready();
+    run_with_lives(&mut bench, 2, 1_000);
+    bench.clients[1].ready();
+    run_with_lives(&mut bench, 2, 5_000);
+    for player in [0, 1] {
+        assert_eq!(bench.clients[player].entered().len(), 2 + STANDING, "player {player}");
+    }
+    bench.assert_no_faults();
+}
+
+/// One of its people has no kit that a life could begin in: his body stays out, and the mission plays on without him.
+#[test]
+fn a_body_whose_life_is_refused_stays_out() {
+    let mut setup = mission_setup(1);
+    let kitless = 3;
+    let kits = &mut setup.players[kitless].profile.kits;
+    kits.push(kits[0].clone());
+    kits[0].state = KIT_NOT_LOADED;
+    let bodies: Vec<usize> = (1..MAX_PLAYERS).collect();
+    let mission = mission(Humans { least: 1, most: 1 }, STANDING);
+    let mut bench = Bench::with_registry(registry(mission), setup, Settings::default(), &[], &bodies, true);
+    bench.clients[0].connect();
+    run_with_lives(&mut bench, 1, 500);
+    bench.clients[0].ready();
+    run_with_lives(&mut bench, 1, 5_000);
+    assert!(plays(&bench));
+    let mut entered = bench.clients[0].entered();
+    entered.sort_unstable();
+    assert_eq!(entered, [0, 2, 4, 5, 6]);
     bench.assert_no_faults();
 }
 

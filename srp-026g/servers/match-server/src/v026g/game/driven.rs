@@ -975,7 +975,7 @@ pub(super) enum PlaceDriver {
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
     /// A body of a mission, which stands where this life of it begins: no script plays it (the stage 0 script fires).
-    /// None: it stays out, for the mission has nobody for it when it begins.
+    /// None: it stays out, for the mission has nobody for it when it begins, or its games could not begin his life.
     Body(Option<Life>),
 }
 
@@ -985,14 +985,17 @@ impl Game {
     pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
         let driven = formed.places.iter().map(|place| place.driven);
         let mission = formed.mission.iter();
-        let mut lives = mission.flat_map(|mission| missions::first_lives(mission));
-        let mut driver = || match formed.kind.server_places() {
+        let mut points = mission.flat_map(|mission| missions::first_points(mission));
+        let mut driver = |index| match formed.kind.server_places() {
             ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
             ServerPlaces::Targets => PlaceDriver::Target,
-            ServerPlaces::Bodies => PlaceDriver::Body(lives.next().flatten()),
+            ServerPlaces::Bodies => {
+                let point = points.next().flatten();
+                PlaceDriver::Body(point.and_then(|point| mission::life_of(formed, index, point)))
+            }
         };
         let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
-        (driven.map(|driven| driven.then(&mut driver)).collect(), targets)
+        (driven.enumerate().map(|(index, driven)| driven.then(|| driver(index))).collect(), targets)
     }
 
     /// A place a late joiner takes: never one of the server's bots.

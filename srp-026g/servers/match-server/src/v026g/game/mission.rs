@@ -2,9 +2,23 @@
 
 use std::time::Instant;
 
+use ::mission::Name;
 use mission_rule::{Command, Life, Place, Value};
 
 use super::Game;
+use crate::v026g::missions::life_at;
+use crate::v026g::registry::Formed;
+
+/// The life with which the body at `index` comes in at this point of its mission's map. None: its games could not begin
+/// it, and a body that is in a match without a life ends every game of it, so this one stays out.
+pub(super) fn life_of(formed: &Formed, index: usize, at: &Name) -> Option<Life> {
+    let mission = formed.mission.as_ref()?;
+    let life = life_at(&mission.map, at, &formed.profiles[index]);
+    let life = life.inspect_err(|why| {
+        log::error!("Match {:#x}: player {index}, a body of the mission, stays out: {why}", formed.match_id);
+    });
+    life.ok()
+}
 
 impl Game {
     /// Commands the next life of the body at `index`, by its own place's values. Gives the first time at which it may
