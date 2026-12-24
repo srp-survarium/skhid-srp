@@ -7,14 +7,14 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::ffi::c_void;
 
+use physics::bounds::Bounds;
 use physics::space::{Seat, Space};
-use physics::trees::Bounds;
 
 use super::context::Context;
 use super::controller::SteppedController;
 use super::physics_world::TickedWorld;
 use super::shapes::{Candidate, QueriedObject, QueriedWorld};
-use super::world::{read, write_floats};
+use super::world::{floats, read, write_floats};
 use crate::raw;
 
 /// m_worldTransform's gravity (0x74E2E), m/s2.
@@ -169,8 +169,7 @@ impl TickedWorld<'_> {
     pub fn count_triangles(&self) -> u32 {
         let mut count = 0;
         self.everything().walk(|_| true, |found| {
-            // SAFETY: a thing in the world and its shape, alive while it is in it.
-            unsafe { raw::engine_shape_triangles(found.object().raw().shape(), &raw mut count) }
+            count += found.object().shape().triangles();
         });
         count
     }
@@ -224,16 +223,10 @@ impl<'t> QueriedWorld<'t> {
 
     /// A thing's box: its shape's, and a little room.
     fn box_of(object: raw::BtCollisionObject) -> Bounds {
-        /// As the engine aligns what it calls a vector.
-        #[repr(C, align(16))]
-        struct Corner([f32; 4]);
-        let (mut min, mut max) = (Corner([0.0; 4]), Corner([0.0; 4]));
-        // SAFETY: an object of the game's with its shape; the shape writes two float4s.
-        unsafe {
-            raw::engine_shape_box(object.shape(), Some(object.transform()), min.0.as_mut_ptr(), max.0.as_mut_ptr());
-        }
-        let ([x0, y0, z0, _], [x1, y1, z1, _]) = (min.0, max.0);
-        Bounds { min: [x0, y0, z0].map(|a| a - AROUND_M), max: [x1, y1, z1].map(|a| a + AROUND_M) }
+        // SAFETY: an object of the game's with its shape, alive while the call runs.
+        let object = unsafe { QueriedObject::of(object) };
+        let Bounds { min, max } = object.shape().around(&object.place());
+        Bounds { min: min.map(|a| a - AROUND_M), max: max.map(|a| a + AROUND_M) }
     }
 
     /// Puts a thing in. `group` is what it is, `mask` what it meets.
@@ -405,6 +398,34 @@ impl Sensor {
             let frame = raw::site::physics_sensor_asks_anew::frame(ctx).expect("contents: a frame");
             frame.found().write(sum);
         }
+    }
+}
+
+/// The groups of what stays where it is: bits 1 and 3 (0x758E1). A thrown thing and a case to take have such bits too, and
+/// this one: a game that joined later never saw where they were put, so they count for nothing here (bullet_bounds.md).
+const STAYS: u16 = 0xA;
+const PASSES: u16 = 0x800;
+
+/// The world's bounds grow by what came to stay, at physics.bounds.
+pub fn bounds(ctx: &Context<'_>) {
+    use raw::site::physics_bounds as site;
+    // SAFETY: the thing being added and the world it is added to, alive while the call runs on the match's thread, which
+    // alone changes a world.
+    unsafe {
+        let group = read(site::arguments(ctx).expect("contents: a call's arguments").group());
+        if group & STAYS == 0 || group & PASSES != 0 {
+            return;
+        }
+        let object = raw::engine_object_in_world(site::thing(ctx)).expect("contents: a thing's object");
+        let world = site::frame(ctx).and_then(|frame| frame.world()).expect("contents: a world");
+        let object = QueriedObject::of(object);
+        let Bounds { min: [left, low, front], max: [right, high, back] } = object.shape().around(&object.place());
+        // The game's z is the other way round. A zero is written without its sign (0x7597D).
+        let [min, max] = [[left, low, -back], [right, high, -front]].map(|corner| corner.map(|a| a + 0.0));
+        let (lowest, highest) = (world.bounds(), world.bounds().add(3));
+        let Bounds { min, max } = Bounds { min: floats(lowest), max: floats(highest) }.with(&Bounds { min, max });
+        write_floats(lowest, min);
+        write_floats(highest, max);
     }
 }
 

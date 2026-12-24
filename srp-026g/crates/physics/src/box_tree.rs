@@ -4,18 +4,30 @@
 
 use alloc::vec::Vec;
 
+use crate::bounds::{AXES, Bounds};
 use crate::pair_detector::Vec3;
-use crate::trees::{Bounds, Node, NodeKind, walk};
-
-const AXES: [usize; 3] = [0, 1, 2];
 
 /// A leaf of a tree, for as long as it is in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Leaf(u32);
 
 #[derive(Debug)]
+struct Node<L> {
+    bounds: Bounds,
+    /// None at the root.
+    parent: Option<u32>,
+    kind: Kind<L>,
+}
+
+#[derive(Debug)]
+enum Kind<L> {
+    Leaf(L),
+    Inner { first: u32, second: u32 },
+}
+
+#[derive(Debug)]
 pub struct BoxTree<L> {
-    nodes: Vec<Option<Node<u32, L>>>,
+    nodes: Vec<Option<Node<L>>>,
     /// The places of `nodes` that hold none.
     free: Vec<u32>,
     root: Option<u32>,
@@ -53,7 +65,7 @@ fn parted(one: Vec3, other: Vec3) -> bool {
 
 impl<L> BoxTree<L> {
     pub fn insert(&mut self, bounds: Bounds, held: L) -> Leaf {
-        let leaf = self.add(Node { bounds, parent: None, kind: NodeKind::Leaf(held) });
+        let leaf = self.add(Node { bounds, parent: None, kind: Kind::Leaf(held) });
         self.link(leaf);
         Leaf(leaf)
     }
@@ -62,8 +74,8 @@ impl<L> BoxTree<L> {
     pub fn remove(&mut self, leaf: Leaf) -> L {
         self.unlink(leaf.0);
         match self.take(leaf.0).kind {
-            NodeKind::Leaf(held) => held,
-            NodeKind::Inner { .. } => unreachable!("box_tree: a leaf"),
+            Kind::Leaf(held) => held,
+            Kind::Inner { .. } => unreachable!("box_tree: a leaf"),
         }
     }
 
@@ -80,49 +92,64 @@ impl<L> BoxTree<L> {
 
     pub fn held(&self, leaf: Leaf) -> &L {
         match &self.at(leaf.0).kind {
-            NodeKind::Leaf(held) => held,
-            NodeKind::Inner { .. } => unreachable!("box_tree: a leaf"),
+            Kind::Leaf(held) => held,
+            Kind::Inner { .. } => unreachable!("box_tree: a leaf"),
         }
     }
 
     pub fn held_mut(&mut self, leaf: Leaf) -> &mut L {
         match &mut self.at_mut(leaf.0).kind {
-            NodeKind::Leaf(held) => held,
-            NodeKind::Inner { .. } => unreachable!("box_tree: a leaf"),
+            Kind::Leaf(held) => held,
+            Kind::Inner { .. } => unreachable!("box_tree: a leaf"),
         }
     }
 
-    /// Offers `visit` what every leaf holds whose box, and whose ancestors' boxes, `meets` answers yes to, in the order
-    /// of the original's walks.
-    pub fn walk<'a>(&'a self, meets: impl Fn(&Bounds) -> bool, visit: impl FnMut(&'a L)) {
-        let Some(root) = self.root else { return };
-        let node = |at: u32| {
-            let Node { bounds, parent, kind } = self.at(at);
-            let kind = match kind {
-                NodeKind::Leaf(held) => NodeKind::Leaf(held),
-                &NodeKind::Inner { first, second } => NodeKind::Inner { first, second },
+    /// Offers `visit` what every leaf holds whose box, and whose ancestors' boxes, `meets` answers yes to. The original
+    /// keeps a stack and puts both children on it, so the second comes first (`collideTV` 0xA58F0, `rayTest` 0xA54A0);
+    /// this goes back up by the nodes' parents.
+    pub fn walk<'a>(&'a self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(&'a L)) {
+        let mut next = self.root;
+        while let Some(at) = next {
+            let here = self.at(at);
+            next = match &here.kind {
+                _ if !meets(&here.bounds) => self.after(at),
+                Kind::Leaf(held) => {
+                    visit(held);
+                    self.after(at)
+                }
+                &Kind::Inner { second, .. } => Some(second),
             };
-            Node { bounds: *bounds, parent: *parent, kind }
-        };
-        walk(root, node, meets, visit);
+        }
     }
 
-    fn at(&self, at: u32) -> &Node<u32, L> {
+    /// The subtree that comes after the one at `at`: the first child of the nearest node above that has it on its second
+    /// side.
+    fn after(&self, mut at: u32) -> Option<u32> {
+        while let Some(up) = self.at(at).parent {
+            match self.at(up).kind {
+                Kind::Inner { first, second } if at == second => return Some(first),
+                _ => at = up,
+            }
+        }
+        None
+    }
+
+    fn at(&self, at: u32) -> &Node<L> {
         self.nodes[at as usize].as_ref().expect("box_tree: a node of the tree")
     }
 
-    fn at_mut(&mut self, at: u32) -> &mut Node<u32, L> {
+    fn at_mut(&mut self, at: u32) -> &mut Node<L> {
         self.nodes[at as usize].as_mut().expect("box_tree: a node of the tree")
     }
 
     fn children(&self, at: u32) -> Option<[u32; 2]> {
         match self.at(at).kind {
-            NodeKind::Inner { first, second } => Some([first, second]),
-            NodeKind::Leaf(_) => None,
+            Kind::Inner { first, second } => Some([first, second]),
+            Kind::Leaf(_) => None,
         }
     }
 
-    fn add(&mut self, node: Node<u32, L>) -> u32 {
+    fn add(&mut self, node: Node<L>) -> u32 {
         if let Some(at) = self.free.pop() {
             self.nodes[at as usize] = Some(node);
             return at;
@@ -131,7 +158,7 @@ impl<L> BoxTree<L> {
         (self.nodes.len() - 1) as u32
     }
 
-    fn take(&mut self, at: u32) -> Node<u32, L> {
+    fn take(&mut self, at: u32) -> Node<L> {
         self.free.push(at);
         self.nodes[at as usize].take().expect("box_tree: a node of the tree")
     }
@@ -140,9 +167,9 @@ impl<L> BoxTree<L> {
     fn replace(&mut self, parent: Option<u32>, old: u32, new: u32) {
         match parent {
             Some(parent) => match &mut self.at_mut(parent).kind {
-                NodeKind::Inner { second, .. } if *second == old => *second = new,
-                NodeKind::Inner { first, .. } => *first = new,
-                NodeKind::Leaf(_) => unreachable!("box_tree: a parent is an inner node"),
+                Kind::Inner { second, .. } if *second == old => *second = new,
+                Kind::Inner { first, .. } => *first = new,
+                Kind::Leaf(_) => unreachable!("box_tree: a parent is an inner node"),
             },
             None => self.root = Some(new),
         }
@@ -164,7 +191,7 @@ impl<L> BoxTree<L> {
         let above = self.at(beside).parent;
         let both = around(&bounds, &self.at(beside).bounds);
         let node =
-            self.add(Node { bounds: both, parent: above, kind: NodeKind::Inner { first: beside, second: leaf } });
+            self.add(Node { bounds: both, parent: above, kind: Kind::Inner { first: beside, second: leaf } });
         self.replace(above, beside, node);
         self.at_mut(beside).parent = Some(node);
         self.at_mut(leaf).parent = Some(node);
@@ -232,6 +259,20 @@ mod tests {
         assert_eq!(all(&tree), [2, 1]);
     }
 
+    /// The original's walk: a stack that both children go on.
+    fn by_stack(tree: &BoxTree<u32>, meets: impl Fn(&Bounds) -> bool) -> Vec<u32> {
+        let (mut stack, mut out) = (Vec::from_iter(tree.root), Vec::new());
+        while let Some(at) = stack.pop() {
+            if meets(&tree.at(at).bounds) {
+                match tree.at(at).kind {
+                    Kind::Leaf(held) => out.push(held),
+                    Kind::Inner { first, second } => stack.extend([first, second]),
+                }
+            }
+        }
+        out
+    }
+
     /// Things that come, go and move at random: a walk finds what a look at each box finds, and every node's box holds
     /// its children's.
     #[test]
@@ -262,6 +303,7 @@ mod tests {
             let asked = Bounds { min: low, max: low.map(|a| a + 4.0) };
             let mut found = Vec::new();
             tree.walk(|b| b.meets(&asked), |&held| found.push(held));
+            assert_eq!(found, by_stack(&tree, |b| b.meets(&asked)));
             let mut expected: Vec<u32> = there.iter().filter(|t| t.1.meets(&asked)).map(|t| t.2).collect();
             found.sort_unstable();
             expected.sort_unstable();

@@ -12,7 +12,7 @@ use super::context::Context;
 use super::hook::{Handle, Thread};
 use super::shapes::Candidate;
 use super::world::{floats, read, write_floats};
-use crate::raw;
+use crate::raw::{self, site};
 
 /// The controller a step is asked of.
 pub struct SteppedController<'t> {
@@ -93,8 +93,8 @@ impl<'t> SteppedController<'t> {
     /// where the step began and nothing is rounded yet.
     pub fn finish(&mut self, before: &Controller, body: &Controller, notes: &StepNotes, told: Option<Landing>) {
         let c = self.native;
-        // SAFETY: as in `body`; the step is this controller's writer until it ends. The two engine functions are given
-        // the controller itself, a pair of its own and its own delegate, which `landings_over` found set.
+        // SAFETY: as in `body`; the step is this controller's writer until it ends. The engine's function is given its own
+        // delegate, which `landings_over` found set.
         unsafe {
             write_floats(c.last_position(), notes.start.to_array());
             write_floats(c.working_position(), body.pos.to_array());
@@ -107,7 +107,7 @@ impl<'t> SteppedController<'t> {
             // whole again (0x7CA5D, 0x7E7DB): nothing reads it between the two.
             if body.crouched != before.crouched {
                 let size = if body.crouched { c.crouching() } else { c.standing() };
-                raw::engine_set_capsule(size, Some(c));
+                set_capsule(c, floats(size));
                 // and the facing goes through a quaternion and back (0x7F2D6)
                 let facing = c.object().transform();
                 let [x, y, z] = through_quaternion(&transform(facing).basis).map(|[x, y, z]| [x, y, z, 0.0]);
@@ -126,6 +126,31 @@ impl<'t> SteppedController<'t> {
             write_floats(c.walk(), [0.0; 4]);
             write_floats(c.air_control(), [0.0; 4]);
         }
+    }
+}
+
+/// A walker's capsule becomes the one of these sizes.
+pub fn size(ctx: &mut Context<'_>) {
+    // SAFETY: at the function's start ESI is the controller, a live one on the match's thread, and EAX one of its two
+    // pairs of sizes.
+    unsafe {
+        let controller = site::physics_size_walker::controller(ctx).expect("controller: whose capsule");
+        let sizes = site::physics_size_walker::sizes(ctx).expect("controller: a capsule's sizes");
+        set_capsule(controller, [read(sizes.diameter()), read(sizes.height())]);
+    }
+}
+
+/// Of a diameter and a height as the game keeps them: the radius and half of the straight part.
+///
+/// # Safety
+/// `c` is a live controller, and nobody else writes it now.
+unsafe fn set_capsule(c: raw::BulletCharacterController, [diameter, height]: [f32; 2]) {
+    let (radius, half) = (diameter * 0.5, (height - diameter) * 0.5);
+    // SAFETY: the controller's own members: its capsule lives as long as its object, which has it as its shape.
+    unsafe {
+        write_floats(c.dims(), [radius, half, radius, 0.0]);
+        c.object().set_shape(Some(c.capsule()));
+        c.object().set_root_shape(Some(c.capsule()));
     }
 }
 

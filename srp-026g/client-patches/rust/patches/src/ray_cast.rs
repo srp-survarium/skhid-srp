@@ -9,17 +9,13 @@ use physics::pair_detector::{Transform, Vec3};
 use physics::ray::{
     ConvexRay, RayFlags, TriangleRay, bridge_normal, compose_child, compound_ray, mesh_ray, ray_convex, ray_triangle,
 };
-use physics::trees::{Bounds, Ray};
+use physics::bounds::{Bounds, Ray};
 
 use crate::vostok::ray_cast::{RayHits, TakesRay};
 use crate::vostok::shapes::{Candidate, Child, Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld, Shape, Spot};
-use crate::vostok::{
-    OrigRayTestSingleForRayCastOnRayTestSingle as OriginalAtOne, OrigRayTestWorldForRayCastOnRayTestWorld as Original,
-};
 
 /// A ray through the world: every hit closer than the callback has, on an object it wants, goes to it.
 pub fn on_ray_test_world(
-    _original: &Original,
     world: &mut QueriedWorld<'_>,
     start: &mut QueriedPoint<'_>,
     end: &mut QueriedPoint<'_>,
@@ -31,7 +27,6 @@ pub fn on_ray_test_world(
 /// A ray at one object: every hit closer than the callback has goes to it.
 #[allow(clippy::too_many_arguments)]
 pub fn on_ray_test_single(
-    _original: &OriginalAtOne,
     from: &mut Place<'_>,
     to: &mut Place<'_>,
     object: &mut QueriedObject<'_>,
@@ -95,11 +90,11 @@ impl Way {
                 // a compound asks its children through a callback of its own, whose flags are none (0xA1457)
                 let flags = if child.is_some() { RayFlags(0) } else { callback.flags() };
                 let mut bound = callback.closest();
-                mesh.walk((start, end), &Bounds::NONE, |part, triangle| {
-                    let corners = mesh.triangle(part, triangle).0;
+                mesh.walk((start, end), &Bounds::NONE, |triangle| {
+                    let corners = mesh.triangle(triangle).0;
                     if let TriangleRay::Hit { normal, distance } = ray_triangle(start, end, flags, bound, &corners) {
                         let normal = bridge_normal(&place.basis, normal);
-                        let spot = Spot { child, triangle: Some((part, triangle)) };
+                        let spot = Spot { child, triangle: Some(triangle) };
                         bound = callback.add(object, &spot, normal, distance);
                     }
                 });

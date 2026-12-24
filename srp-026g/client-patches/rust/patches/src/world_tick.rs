@@ -15,13 +15,12 @@ use physics::thrown::{self, Met as Touched, Scene, Standing, Thing, Touch};
 
 use crate::convex_cast;
 use crate::parts::{self, Part};
-use crate::vostok::OrigTickPhysicsForWorldTickOnTick as Original;
 use crate::vostok::convex_cast::TakesSweep;
 use crate::vostok::physics_world::{Moving, Other, TickedWorld, seconds};
 use crate::vostok::shapes::{Candidate, Met, QueriedObject, QueriedWorld, Spot};
 
 /// The match asks its physics world for a tick of `elapsed` milliseconds.
-pub fn on_tick(_original: &Original, world: &mut TickedWorld<'_>, elapsed: u32, _value: u32) {
+pub fn on_tick(world: &mut TickedWorld<'_>, elapsed: u32, _value: u32) {
     world.update_boxes();
     let walkers = world.walkers();
     let mut things = Things { world, everything: world.everything() };

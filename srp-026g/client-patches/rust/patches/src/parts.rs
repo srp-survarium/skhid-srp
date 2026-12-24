@@ -9,7 +9,7 @@
 use physics::cast::compose;
 use physics::overlap::{self, First, Held, Reach, WayOut, WaysOut};
 use physics::pair_detector::{Transform, WorldShape};
-use physics::trees::Bounds;
+use physics::bounds::Bounds;
 
 use crate::vostok::shapes::{Candidate, Child, Primitive, QueriedWorld, Shape, Spot};
 
@@ -47,9 +47,9 @@ fn within_child<'t>(
             let spot = Spot { child, triangle: None };
             visit(&Part { shape: side.shape, margin: side.margin, place: *place, spot });
         }
-        Shape::Mesh(mesh) => mesh.within(&reach.in_mesh(place, mesh.margin()), |of, triangle| {
-            let spot = Spot { child, triangle: Some((of, triangle)) };
-            visit(&Part { shape: mesh.triangle(of, triangle).into(), margin: mesh.margin(), place: *place, spot });
+        Shape::Mesh(mesh) => mesh.within(&reach.in_mesh(place, mesh.margin()), |triangle| {
+            let spot = Spot { child, triangle: Some(triangle) };
+            visit(&Part { shape: mesh.triangle(triangle).into(), margin: mesh.margin(), place: *place, spot });
         }),
         Shape::Compound(compound) => {
             let seen = reach.in_compound(place);

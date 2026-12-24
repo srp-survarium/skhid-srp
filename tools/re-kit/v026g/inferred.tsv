@@ -399,8 +399,6 @@ va	status	ref_021d	name
 0x000a3420	inferred-medium		btSingleSweepCallback::btSingleSweepCallback
 0x000a3660	inferred-medium		btSingleSweepCallback::process
 0x000a3e50	inferred-medium		vostok::physics::bullet_contact_pair_test
-0x000a6510	inferred-medium		btGhostObject::~btGhostObject
-0x000a66f0	inferred-medium		btPairCachingGhostObject::btPairCachingGhostObject
 0x000b8010	inferred-medium		btTriangleRaycastCallback::processTriangle
 0x000de210	inferred-medium	0x000ac9b4	vostok::command_line::check_keys
 0x000de5f0	inferred-medium	0x000acc4a	vostok::command_line::show_help_and_exit

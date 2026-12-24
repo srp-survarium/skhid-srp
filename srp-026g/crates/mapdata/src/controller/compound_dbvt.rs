@@ -12,7 +12,7 @@
 //!   the query comes in the order of this walk over the whole tree.
 
 use physics::box_tree::BoxTree;
-use physics::trees::Bounds;
+use physics::bounds::Bounds;
 
 type V3 = [f32; 3];
 

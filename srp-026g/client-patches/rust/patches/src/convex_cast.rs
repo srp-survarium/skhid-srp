@@ -9,9 +9,8 @@ use physics::cast::{
 };
 use physics::pair_detector::{Transform, WorldShape};
 use physics::ray::ConvexShape;
-use physics::trees::Ray;
+use physics::bounds::Ray;
 
-use crate::vostok::OrigSweepWorldForConvexCastOnSweepWorld as Original;
 use crate::vostok::convex_cast::{SweepHits, TakesSweep};
 use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, QueriedWorld, Shape, Spot};
 
@@ -20,7 +19,6 @@ const ALLOWED_PENETRATION: f32 = 0.0;
 
 /// A shape on its way through the world: every hit closer than the callback has, on an object it wants, goes to it.
 pub fn on_sweep_world(
-    _original: &Original,
     world: &mut QueriedWorld<'_>,
     shape: &mut QueriedShape<'_>,
     start: &mut Place<'_>,
@@ -81,13 +79,13 @@ impl Way {
             Shape::Mesh(mesh) => {
                 let local = sweep_in_mesh(&self.from, &self.to, &self.around, place);
                 let (margin, first) = (mesh.margin(), hits.closest());
-                mesh.walk((local.from, local.to), &local.around, |part, triangle| {
-                    let corners = mesh.triangle(part, triangle);
+                mesh.walk((local.from, local.to), &local.around, |triangle| {
+                    let corners = mesh.triangle(triangle);
                     // a hit is held against the closest one when the sweep began and, by the report, the closest one now
                     let now = hits.closest();
                     let end = cast_triangle_within(&self.cast, &corners, margin, place, allowed, first, now);
                     if let CastEnd::Hit { fraction, normal, point } = end {
-                        let spot = Spot { child, triangle: Some((part, triangle)) };
+                        let spot = Spot { child, triangle: Some(triangle) };
                         hits.add(object, &spot, normal, point, fraction);
                     }
                 });

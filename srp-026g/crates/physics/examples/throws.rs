@@ -10,7 +10,7 @@ use physics::pair_detector::{Axis, Transform, Triangle, WorldShape};
 use physics::ray::{ConvexShape, inverse};
 use physics::overlap::Reach;
 use physics::thrown::{Make, Scene, Slow, Standing, State, Thing, step, touch};
-use physics::trees::Bounds;
+use physics::bounds::Bounds;
 
 const MARGIN: f32 = 0.04;
 

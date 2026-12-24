@@ -7,19 +7,15 @@ the console command `collision` (client_patch.md section 3.112).
 Requires Python `unicorn`. check_console_where_026g.py's harness (the exe's
 sections and the arena loaded as they are, the log's helper write stubbed),
 the original beside the build. Stubbed: kernel32's VirtualAlloc (its
-import slot 0x87015C: fresh zeroed room of ours, `ret 10h`), system_renderer::draw_lines
-(0x11CD10: its arguments and the vertices kept, `ret 14h`) and
-btBvhTriangleMeshShape::processAllTriangles (0xA8660: its shape, callback
-and box kept, then x86 of ours that does what its node callback does with
-each triangle of a made-up mesh, `call [vtable+4]` thiscall (triangle,
-part, index) with the triangle's three btVector3, `ret 0Ch`). The game's
+import slot 0x87015C: fresh zeroed room of ours, `ret 10h`) and system_renderer::draw_lines
+(0x11CD10: its arguments and the vertices kept, `ret 14h`). The game's
 own code runs the rest: on_configs_loaded's start, the console's execute
 (0xEB980), update_camera (0x1F3480 to its call of 0x243440) over a made-up
 physics world laid out as the game's (bullet_physics_world +3Ch the exe's own
 world, laid_world_026g.py; an object's m_worldTransform +10h, entry +0C8h,
 shape +0CCh, flags +0D8h; an entry's group +4; a convex shape's type +4, scaling +10h,
-dimensions +20h, margin +30h, up axis +40h; a compound's children +10h/+18h,
-50h each), and renderer::render's span at `render.debug_lines` (0x13D9C1 to
+dimensions +20h, margin +30h; a mesh and a compound made by the exe's own
+functions, made_shapes_026g.py), and renderer::render's span at `render.debug_lines` (0x13D9C1 to
 0x13D9CB). Checked:
 
 - `collision` registered at configs.start, its vtable cc_delegate's but
@@ -31,11 +27,9 @@ dimensions +20h, margin +30h, up axis +40h; a compound's children +10h/+18h,
   level's static objects within 20 m of the eye in the game's frame (z
   negated), a colour a group: a turned box's twelve edges, a compound's
   sphere, cylinder and capsule where its pose and theirs put them, and the
-  edges of a mesh's triangles near the eye (asked of processAllTriangles
-  with the eye's box in the mesh's space, through a copy of
-  btConvexTriangleCallback's vtable, processTriangle ours); never a hit
-  model (40h, even static), a controller, a battery, anything moving, far
-  or of another shape type; the span's registers
+  edges of a mesh's triangles near the eye; never a hit
+  model (40h, even static), a controller, a battery, anything moving or
+  far; the span's registers
   as the original's;
 - within 20 m: a strip's two triangles 15 m away, their shared edge once,
   one 26 m away not (the cap's step-down and the 32768-vertex draws are the
@@ -78,9 +72,9 @@ import check_console_where_026g as where
 import check_hide_ui_026g as hide
 import check_language_026g as language
 import laid_world_026g as laid
+import made_shapes_026g as made_shapes
 
-DRAW_LINES, PROCESS_ALL_TRIANGLES = 0x11CD10, 0xA8660
-TRIANGLE_METHODS, TRIANGLE_DTOR, TRIANGLE_PROCESS, TRIANGLE_RTTI = 0x9E4F90, 0xC55B0, 0xC5600, 0xA3D4DC
+DRAW_LINES = 0x11CD10
 CYLINDER_VTABLE = 0x9E4B9C
 SITE, SITE_END = 0x13D9C1, 0x13D9CB          # render.debug_lines: mov edi,[esp+1Ch] / mov edx,[edi+6334C4h]
 SYSTEM_RENDERER_SLOT = 0x2260480
@@ -89,9 +83,7 @@ WORLD, ARRAY, OBJECTS, SHAPES = PHYSICS + 0x100, PHYSICS + 0x1000, PHYSICS + 0x1
 SYSTEM_RENDERER = 0x61000000
 LINES = 0x62000000                           # where the renderer's +6334C4h is read
 RENDERER = LINES - 0x6334C4
-STUB, TRIANGLES = 0x63000000, 0x63001000     # processAllTriangles' stand-in and its mesh
-STUB_CODE = bytes.fromhex("5356578b742410bb0010006331ff3b3b731a89f8c1e0048d04408d440310576a005089f18b16ff520447"
-                          "ebe25f5e5bc20c00")
+STUB = 0x63000000                            # VirtualAlloc's stand-in
 EYE = (10.0, 1.7, 20.0)                      # the game's frame; Bullet's (10, 1.7, -20)
 GREEN, MAGENTA, WHITE = 0xFF00FF00, 0xFFFF00FF, 0xFFFFFFFF
 TURNED = ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))     # a quarter turn about y
@@ -120,23 +112,21 @@ class Run(where.Run):
         emu.mem_map(PHYSICS, 0x100000, UC_PROT_ALL)
         emu.mem_map(SYSTEM_RENDERER, 0x1000, UC_PROT_ALL)
         emu.mem_map(LINES, 0x1000, UC_PROT_ALL)
-        emu.mem_map(STUB, 0x200000, UC_PROT_ALL)
+        emu.mem_map(STUB, 0x1000, UC_PROT_ALL)
         emu.mem_map(hide.STACK - 0x100000, 0x100000, UC_PROT_ALL)
-        emu.mem_write(STUB, STUB_CODE)
         emu.mem_map(ROOM, 0x1000000, UC_PROT_ALL)
         for at, size in ((OPTIONS, 0x60000), (WORK, 0x10000)):
             emu.mem_map(at, size, UC_PROT_ALL)
         self.room, self.allocations = ROOM, []
-        self.word(VIRTUAL_ALLOC_SLOT, STUB + 0x100)
-        emu.mem_write(STUB + 0x100, b"\xC2\x10\x00")
-        emu.hook_add(UC_HOOK_CODE, self.virtual_alloc, begin=STUB + 0x100, end=STUB + 0x100)
+        self.word(VIRTUAL_ALLOC_SLOT, STUB)
+        emu.mem_write(STUB, b"\xC2\x10\x00")
+        emu.hook_add(UC_HOOK_CODE, self.virtual_alloc, begin=STUB, end=STUB)
         self.word(SYSTEM_RENDERER_SLOT, SYSTEM_RENDERER)
-        self.draws, self.queries, self.shapes = [], [], 0
-        self.laid = laid.InUnicorn(emu)
+        self.draws, self.shapes = [], 0
+        self.laid, self.making = laid.InUnicorn(emu), made_shapes.InUnicorn(emu)
         emu.hook_add(UC_HOOK_CODE, self.draw_lines, begin=DRAW_LINES, end=DRAW_LINES)
         self.fills = []
         emu.hook_add(UC_HOOK_CODE, self.draw_triangles, begin=DRAW_TRIANGLES, end=DRAW_TRIANGLES)
-        emu.hook_add(UC_HOOK_CODE, self.process_all_triangles, begin=PROCESS_ALL_TRIANGLES, end=PROCESS_ALL_TRIANGLES)
 
     def options_read(self, block=None):
         """check_blackout_026g's runs of the two options reads, the whole chain of their hooks (its addresses are
@@ -207,24 +197,18 @@ class Run(where.Run):
         self.fills.append(dict(renderer=renderer, override=override & 0xFF, vertices=vertices, indices=indices))
         self.ret(0x18)
 
-    def process_all_triangles(self, emu, *_):
-        sp = emu.reg_read(UC_X86_REG_ESP)
-        callback = self.read(sp + 4)
-        vtable = self.read(callback)
-        self.queries.append(dict(
-            shape=emu.reg_read(UC_X86_REG_ECX), low=struct.unpack("<3f", emu.mem_read(self.read(sp + 8), 12)),
-            high=struct.unpack("<3f", emu.mem_read(self.read(sp + 12), 12)),
-            slots=(self.read(vtable - 4), self.read(vtable), self.read(vtable + 4)), vtable=vtable))
-        emu.reg_write(UC_X86_REG_EIP, STUB)
-
     def mesh(self, triangles):
-        """The made-up mesh every processAllTriangles reports: `triangles`, three points each."""
-        self.word(TRIANGLES, len(triangles))
-        blob = b"".join(struct.pack("<4f", *p, 0.0) for t in triangles for p in t)
-        self.emu.mem_write(TRIANGLES + 16, blob)
+        """A mesh of `triangles`, three points each."""
+        source = made_shapes.source(self.making.put, [corner for triangle in triangles for corner in triangle])
+        return self.making.make(made_shapes.Mesh(self.making.put(b"", made_shapes.MESH_SIZE), source, 0.0, len(triangles)))
 
-    def shape(self, kind, dims=(0.0, 0.0, 0.0), margin=0.0, scaling=(1.0, 1.0, 1.0), up=1, vtable=0x9E4AFC,
-              children=()):
+    def compound(self, children):
+        """A compound of `children`: rows, an origin and a shape each."""
+        held = b"".join(transform(rows, origin) + struct.pack("<4I", child, 0, 0, 0) for rows, origin, child in children)
+        at = self.making.put(b"", made_shapes.COMPOUND_SIZE)
+        return self.making.make(made_shapes.Compound(at, self.making.put(held), len(children)))
+
+    def shape(self, kind, dims=(0.0, 0.0, 0.0), margin=0.0, scaling=(1.0, 1.0, 1.0), up=1, vtable=0x9E4AFC):
         at = SHAPES + 0x400 * self.shapes
         self.shapes += 1
         self.word(at, vtable)
@@ -233,13 +217,6 @@ class Run(where.Run):
         self.emu.mem_write(at + 0x20, struct.pack("<4f", *dims, 0.0))
         self.emu.mem_write(at + 0x30, struct.pack("<f", margin))
         self.word(at + 0x40, up)
-        if children:
-            table = at + 0x100
-            self.word(at + 0x10, len(children))
-            self.word(at + 0x18, table)
-            for i, (rows, origin, child) in enumerate(children):
-                self.emu.mem_write(table + 0x50 * i, transform(rows, origin))
-                self.word(table + 0x50 * i + 0x40, child)
         return at
 
     def world(self, objects):
@@ -249,15 +226,15 @@ class Run(where.Run):
         for i, item in enumerate(objects):
             obj = OBJECTS + 0x200 * i
             group, flags, rows, origin, shape = item
-            proxy, leaf = obj + 0x100, obj + 0x120
+            proxy, seat = obj + 0x100, obj + 0x120
             there.append(obj)
-            self.word(obj + laid.LEAF, leaf)
+            self.word(obj + laid.SEAT, seat)
             self.emu.mem_write(obj + 0x10, transform(rows, origin))
             self.word(obj + 0xC8, proxy)
             self.word(obj + 0xCC, shape)
             self.word(obj + 0xD8, flags)
             self.emu.mem_write(proxy + 4, struct.pack("<HH", group, 0xFFFF))
-            self.emu.mem_write(leaf, struct.pack("<8f", *(c - 40.0 for c in origin), 0.0, *(c + 40.0 for c in origin), 0.0))
+            self.emu.mem_write(seat, struct.pack("<8f", *origin, 0.0, 40.0, 40.0, 40.0, 0.0))
         self.emu.mem_write(ARRAY, struct.pack(f"<{1 + len(there)}I", len(there), *there))
         self.word(WORLD + laid.LIST, ARRAY)
         self.word(PHYSICS + 0x3C, self.laid.asked(WORLD))
@@ -299,7 +276,7 @@ class Run(where.Run):
         self.emu.mem_write(where.PLAYER + 0x44C, where.transform(0.5, -0.1, eye))
         self.word(where.HANDLER + 0x358, 4)
         self.word(where.HANDLER + 0x334, where.WORLD)
-        self.writes, self.queries = [], []
+        self.writes = []
         sp = hide.STACK + 0x8000
         self.word(sp, hide.SENTINEL)
         self.word(sp + 4, where.PLAYER)
@@ -392,15 +369,13 @@ def main():
     sphere_at, cylinder_at, capsule_at = (0.0, 1.0, 0.0), (2.0, 0.0, 0.0), (0.0, 0.0, 2.0)
     for r in (old, new):
         r.shapes = 0
-        r.mesh(near + [far])
         box = r.shape(0, dims=(0.96, 1.96, 2.96), margin=0.04)
         sphere = r.shape(8, dims=(0.5, 0.0, 0.0), scaling=(2.0, 2.0, 2.0))
         cylinder = r.shape(13, dims=(0.46, 0.96, 0.46), margin=0.04, vtable=CYLINDER_VTABLE)
         capsule = r.shape(10, dims=(0.3, 0.6, 0.3), up=1)
-        mesh = r.shape(21)
-        compound = r.shape(31, children=((IDENTITY, sphere_at, sphere), (IDENTITY, cylinder_at, cylinder),
-                                         (IDENTITY, capsule_at, capsule), (IDENTITY, (-8.0, 0.0, 18.0), mesh)))
-        other = r.shape(24)
+        mesh = r.mesh(near + [far])
+        compound = r.compound(((IDENTITY, sphere_at, sphere), (IDENTITY, cylinder_at, cylinder),
+                               (IDENTITY, capsule_at, capsule), (IDENTITY, (-8.0, 0.0, 18.0), mesh)))
         r.in_match()
         zone_ball = r.shape(8, dims=(1.5, 0.0, 0.0), scaling=(2.0, 2.0, 2.0))   # radius 3
         zone_box = r.shape(0, dims=(1.0, 1.0, 1.0))
@@ -412,8 +387,7 @@ def main():
                  (0x824, 0x10, IDENTITY, (10.0, 1.0, -20.0), box),   # a character controller
                  (0xA18, 0, IDENTITY, (10.0, 1.0, -20.0), box),      # a battery
                  (0x2, 0, IDENTITY, (10.0, 1.0, -20.0), box),        # a walker group's, moving
-                 (0x2, 1, IDENTITY, (80.0, 1.0, -20.0), box),        # its box 30 m away
-                 (0x2, 1, IDENTITY, (10.0, 1.0, -20.0), other)])     # another shape type
+                 (0x2, 1, IDENTITY, (80.0, 1.0, -20.0), box)])       # its box 30 m away
     drawn_old, regs_old = old.debug_lines()
     drawn_new, regs_new = new.debug_lines()
     check(drawn_old == [] and drawn_new == [] and regs_old == regs_new == (RENDERER, 0x51525354),
@@ -443,22 +417,11 @@ def main():
           "turned on: the two rooms (shown and spare, 4 MiB of vertices each) and their shared indices (64 KiB for the "
           "lines, 128 KiB for the fill), VirtualAlloc'd once, outside the lock")
     check(lines == ["collision: the level's static collision within 20 m (less where that is over 131072 lines):",
-                    "collision: walk (green) 3 in the world: stops walkers only",
+                    "collision: walk (green) 2 in the world: stops walkers only",
                     "collision: shot (magenta) 1 in the world: stops bullets and the camera only",
                     "collision: solid (white) 1 in the world: stops walkers, bullets and the camera",
                     "collision: anomaly (red) 2 in the world: damage zones, dim red while off"],
           "the first frame: the census, a line a group: " + " | ".join(lines))
-    queries = new.queries
-    eye = (10.0, 1.7, -20.0)
-    want_box = tuple(e - 20.0 for e in eye) + tuple(e + 20.0 for e in eye)
-    check(len(queries) == 2 and {q["shape"] for q in queries} == {mesh}
-          and all(all(abs(a - b) < 1e-4 for a, b in zip(q["low"] + q["high"], want_box)) for q in queries)
-          and all(q["slots"][0] == TRIANGLE_RTTI and q["slots"][1] == TRIANGLE_DTOR and q["slots"][2] != TRIANGLE_PROCESS
-                  and q["vtable"] != TRIANGLE_METHODS for q in queries),
-          "a mesh's triangles through processAllTriangles' callback: asked with the eye's box +-20 m in the mesh's "
-          "space (the compound's mesh child and the solid mesh), the callback's vtable a copy of "
-          "btConvexTriangleCallback's (its RTTI and destructor, processTriangle ours)")
-
     draws, regs = new.debug_lines()
     got = segments(draws)
     by_colour = Counter(c for c, _, _ in got)
@@ -500,36 +463,39 @@ def main():
           f"(28 on radius 0.5 within its half height 1), the capsule (52 at 0.3 from its segment): {dict(kinds)}")
     check(segments(new.debug_lines()[0]) == got and old.debug_lines()[0] == [],
           "drawn again the next render frame, the same lines; the original never")
-    check(new.frame() == [] and new.queries == [] and segments(new.debug_lines()[0]) == got,
+    check(new.frame() == [] and segments(new.debug_lines()[0]) == got,
           "the next camera at the same eye: no read, no census, the same lines")
     raw = draws[0]["vertices"][0][:3]
     put = unbias(raw)
     check(abs(math.dist(put, EYE) - math.dist(raw, EYE) - max(0.01, 0.005 * math.dist(put, EYE))) < 1e-4,
           "each end drawn nearer the eye by 1 cm or 0.5 % of its distance, the more")
-    moved = [(dx, bool(new.frame((EYE[0] + dx, EYE[1], EYE[2])) or True) and len(new.queries)) for dx in (0.4, 0.6)]
-    check(moved == [(0.4, 0), (0.6, 2)], f"the eye 0.4 m on: no read; 0.6 m on: read again (both meshes) {moved}")
+    def reads(dx):
+        """Whether the eye there reads the world anew: each end is drawn nearer to the eye of the read."""
+        before = new.debug_lines()[0]
+        new.frame((EYE[0] + dx, EYE[1], EYE[2]))
+        return new.debug_lines()[0] != before
+
+    moved = [(dx, reads(dx)) for dx in (0.4, 0.6)]
+    check(moved == [(0.4, False), (0.6, True)], f"the eye 0.4 m on: no read; 0.6 m on: read again {moved}")
     new.frame()                             # back at EYE: 0.6 m from that read, read again
     new.map(None)
     lobby = new.frame((EYE[0] + 3.0, EYE[1], EYE[2]))
-    check(new.debug_lines()[0] == [] and lobby == [] and new.queries == [],
+    check(new.debug_lines()[0] == [] and lobby == [],
           "no match's world shown (the lobby): nothing drawn, no read even 3 m on")
     new.in_match()
 
     # 20 m: a triangle 15 m away drawn, one 25 m away not; a strip's shared edge drawn once
     a, b, c, d = (25.0, 1.0, -20.0), (25.0, 2.0, -20.0), (25.5, 1.0, -20.0), (25.5, 2.0, -20.0)
     beyond = ((36.0, 1.0, -20.0), (36.0, 2.0, -20.0), (36.5, 1.0, -20.0))
-    new.mesh([(a, b, c), (b, c, d), beyond])
-    new.world([(0x2, 1, IDENTITY, (0.0, 0.0, 0.0), mesh)])
+    new.world([(0x2, 1, IDENTITY, (0.0, 0.0, 0.0), new.mesh([(a, b, c), (b, c, d), beyond]))])
     new.said("collision")
     new.said("collision")                   # off and on: read again
     new.frame()
     draws, _ = new.debug_lines()
     edges = {frozenset((p, q)) for _, p, q in segments(draws)}
     want = {frozenset((rounded(game(p)), rounded(game(q)))) for p, q in ((a, b), (b, c), (c, a), (c, d), (d, b))}
-    check([round(q["high"][0] - eye[0], 3) for q in new.queries] == [20.0] and len(segments(draws)) == 5
-          and edges == want,
+    check(len(segments(draws)) == 5 and edges == want,
           "within 20 m: a strip of two triangles 15 m away, its shared edge drawn once (5 lines); 26 m away not")
-    new.mesh(near + [far])
     new.world([(0x2, 1, TURNED, box_origin, box), (0x8, 1, IDENTITY, compound_origin, compound),
                (0xA, 1, IDENTITY, (0.0, 0.0, 0.0), mesh)])
     new.zones([(True, (14.0, 0.0, -20.0), zone_ball), (False, (6.0, 0.0, -20.0), zone_box)])
@@ -604,7 +570,7 @@ def main():
           and drawn_now() == (1, 1), "collision fill in the private room's match: filled")
     told = new.options_read(b"")
     census = new.frame()
-    check(told == hidden and census == [] and new.queries == [] and drawn_now() == (0, 0),
+    check(told == hidden and census == [] and drawn_now() == (0, 0),
           f"a public match's options (no srp block) while on: told once ({told}), no read, nothing drawn")
     check(new.said("collision shot") == refused and new.frame() == [] and drawn_now() == (0, 0),
           "collision shot there: refused, nothing turned on")

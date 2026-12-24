@@ -586,6 +586,11 @@ Patches:
   moves (0x750F0, a lohook at 0x9FF40), what a leaving thing wakes (0x75130),
   and what a sensor's box meets (lohooks at 0x3078E5 and 0x30824C). A
   simulation change;
+- shapes, bodies and sensors are made, changed and ended by the physics
+  crate (patch 477, the Rust patch world_things; docs/PLAN-RUST-ENGINE.md,
+  part 1g), the same words in them but for what only Bullet read;
+- the game's code that Rust took the place of, and what only that code
+  called, is int3 (gone_026g.tsv, gone_026g.py): 384 KB, Bullet whole;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -786,6 +791,7 @@ import re
 import struct
 import sys
 
+import gone_026g
 import hooks_026g
 import link_026g as linker
 
@@ -3344,12 +3350,6 @@ STARTUP_CLOCK_HOOKS = (
 )
 INSTALLS[0xE5828] = (JUMP, "shorten the CPU MHz sampling interval; EAX:ECX is the QPC deadline, EDX:ESI the current TSC", None, None)
 
-# Bullet lifetime is bounded by the level, never by past transient bodies.
-BULLET_BOUNDS_HOOKS = (
-    (0x758E1, bytes.fromhex("f6450c0a0f844c010000"), "bullet_bounds_static", 0xE9),
-)
-INSTALLS[0x758E1] = (JUMP, "static level bounds after body insertion; transient bodies skip bounds growth, all bodies still update their AABB", None, None)
-
 # The results screen of a game that has loaded no match: its NULL map name reads as "".
 MATCH_STAT_MAP_HOOKS = (
     (0x29ABE1, bytes.fromhex("8b8e3c310000"), "match_stat_map", 0xE9),
@@ -3468,6 +3468,17 @@ INSTALLS[0x9FDD0] = (ENTRY, "btCollisionWorld::addCollisionObject: world_content
 INSTALLS[0xA0270] = (ENTRY, "btCollisionWorld::removeCollisionObject: world_contents (Rust `splice` hook)", None, None)
 INSTALLS[0x9BC00] = (ENTRY, "btDiscreteDynamicsWorld::addAction: world_contents (Rust `splice` hook)", None, None)
 INSTALLS[0x9BCF0] = (ENTRY, "btDiscreteDynamicsWorld::removeAction: world_contents (Rust `splice` hook)", None, None)
+# Patch 477 (the Rust patch world_things): shapes, bodies and sensors, made, changed and ended
+INSTALLS[0xA9BC0] = (ENTRY, "btCylinderShape::getRadius: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0xA9BE0] = (ENTRY, "a box's, a cylinder's and a capsule's setLocalScaling: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8DEF0] = (ENTRY, "btConvexInternalShape::setLocalScaling: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8AD90] = (ENTRY, "btCompoundShape::setLocalScaling: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8AC50] = (ENTRY, "btCompoundShape::calculateLocalInertia: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0xA5D80] = (ENTRY, "btConvexInternalShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x907A0] = (ENTRY, "btBoxShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8A300] = (ENTRY, "btCompoundShape's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0x8B2A0] = (ENTRY, "btRigidBody's deleting destructor: world_things (Rust `splice` hook)", None, None)
+INSTALLS[0xA6760] = (ENTRY, "btPairCachingGhostObject's deleting destructor: world_things (Rust `splice` hook)", None, None)
 
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
@@ -3915,7 +3926,6 @@ ARENA = (
     # the Rattle, patch 59: the asm's nine entries and stubs, then the C code
     ArenaBlock("rattle.code", "code", 0x1000, ("rattle_026g.asm", "rattle_026g.c")),
     ArenaBlock("rattle.state", "state", 0x10, ("rattle_026g.c",)),                  # rt_g: the steps' quiet
-    ArenaBlock("bullet_bounds.code", "code", 0x1000, ("bullet_bounds_026g.asm",)),
     ArenaBlock("match_stat_map.code", "code", 0x10, ("match_stat_map_026g.asm",)),
     ArenaBlock("startup_clock.code", "code", 0x10, ("startup_clock_026g.asm",)),
     ArenaBlock("weight_ui.code", "code", 0x1000, ("weight_ui_026g.asm", "weight_ui_026g.c")),
@@ -4209,6 +4219,10 @@ def instance_of(va):
     return next(iter(names))
 
 
+#: the owner of the int3 over code that is gone (write_over_gone_code)
+GONE = "gone_026g.tsv"
+
+
 def _claim(owner, kind, va, at, new):
     """Records a write's span; stops on an overlap with any earlier one. A
     write outside build() (a check patching its own copy) is not recorded."""
@@ -4405,6 +4419,20 @@ def neutralize_relocs(data, ranges):
             struct.pack_into("<H", _RELOC_NOW[0], at - base_off, e & 0xFFF)
         changed.append(va)
     return changed
+
+
+def write_over_gone_code(data, original):
+    """int3 over the game's code that Rust took the place of (gone_026g.tsv), but for our jumps in it; a patch that still
+    writes there stops the build."""
+    jumps = sorted((h["site"], h["site"] + len(h["original"]))
+                   for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)) if h.get("replaces"))
+    for start, end in gone_026g.listed():
+        for low, high in [jump for jump in jumps if start <= jump[0] < end] + [(end, end)]:
+            if start < low:
+                at = file_offset(start)
+                patch(data, start, bytes(data[at:at + low - start]), b"\xCC" * (low - start), GONE)
+                neutralize_relocs(data, [(start, low)])
+            start = max(start, high)
 
 
 def _reloc_walk(data, o, end, ranges):
@@ -5167,14 +5195,16 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             # hook's target taken from the link by its symbol.
             if linked is not None:
                 patch(data, *REPLAY_OPEN_RESULT)
+                replaced = hooks_026g.replaced_code(hooks_026g.original_reader(original))
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + RATTLE_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
-                        + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
+                        + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS \
                         + STARTUP_CLOCK_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
                         + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS \
                         + REPLAY_LINK_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    if neutralize_relocs(data, [(va, va + len(expected))]):
+                    if neutralize_relocs(data, [(va, va + len(expected))]) and va not in replaced:
                         sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
+                write_over_gone_code(data, original)
                 slot, old, symbol = MATCH_KEYS_POLL_SLOT
                 patch_section_value(data, slot, old, struct.pack("<I", arena_target(linked, symbol)))
                 slot, old, symbol = MODULE_WATCH_TLS_SLOT

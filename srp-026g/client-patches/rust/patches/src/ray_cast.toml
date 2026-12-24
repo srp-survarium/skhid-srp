@@ -8,8 +8,10 @@ patch = 472
 [[hook]]
 site = "physics.ray_test_world"
 handler = "on_ray_test_world"
+replaces = true
 
 # one ray, one object: the controllers' looks and patch 85's ray test
 [[hook]]
 site = "physics.ray_test_single"
 handler = "on_ray_test_single"
+replaces = true

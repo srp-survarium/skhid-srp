@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::context::Context;
 use ::ragdoll::math::Pose;
-use physics::trees::Bounds;
+use physics::bounds::Bounds;
 
 use super::geometry::{Aabb, WorldPoint};
 use super::shape::Shape;

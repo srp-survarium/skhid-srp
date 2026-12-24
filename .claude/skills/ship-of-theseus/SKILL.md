@@ -85,8 +85,10 @@ the code is written, not after seeing the results.
 1. **Shadow**: Rust runs beside the native code on the same input and only compares. Local
    builds only.
 2. **Swap**: Rust's result is used, native code no longer called.
-3. **Trap**: in a local build, fill the native functions with `int3`, then run the replays. A
-   path that still reaches old code stops loudly instead of running quietly.
+3. **Trap**: `replaces = true` on the hooks, then `gone_026g.py <original> --write` (in
+   `client-patches`): it lists every native function nothing gets to any more, and each build fills
+   those with `int3`. `check_gone_026g.py` proves the list; run the part's checks and the replays on
+   that exe. A path that still reaches old code stops loudly instead of running quietly.
 4. **Remove**: delete our hooks, NASM, C and engine rows that only served the old code.
 
 A release may hold several parts, so each must build and run without the others: when one makes

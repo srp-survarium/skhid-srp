@@ -3,10 +3,11 @@
 
 python check_bullet_bounds_026g.py ORIGINAL [PATCHED]
 
-Runs native world construction, add/remove, AABB union/getter and the real
-bullet trajectory and cutoff. The Bullet body insertion/removal, body/shape
-queries and broadphase update endpoints are fixtures; no bounds or bullet
-lifetime decision is stubbed. No private match data is required.
+Runs native world construction, add/remove, the body's shape and its box, AABB
+union/getter and the real bullet trajectory and cutoff. The Bullet body
+insertion/removal, body queries and broadphase update endpoints are fixtures;
+no bounds or bullet lifetime decision is stubbed. No private match data is
+required.
 """
 import struct
 import sys
@@ -14,12 +15,13 @@ from pathlib import Path
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EIP)
+import check_closest_points_026g as shapes
 import patch_026g as base
 
 HEAP, STACK, STOP = 0x30000000, 0x30100000, 0x30200000
-WORLD, BTWORLD, BODY, PHYSBODY, SHAPE, VT1, VT2, VT3, VT4, BULLET, MANAGER, AMMO, ACCEL = (
-    HEAP + i * 0x1000 for i in range(13))
-GETBODY, GETBOX, INSERT, REMOVE, UPDATE = (STOP + 0x100 + i * 0x100 for i in range(5))
+WORLD, BTWORLD, BODY, PHYSBODY, SHAPE, VT1, VT2, VT3, BULLET, MANAGER, AMMO, ACCEL = (
+    HEAP + i * 0x1000 for i in range(12))
+GETBODY, INSERT, REMOVE, UPDATE = (STOP + 0x100 + i * 0x100 for i in range(4))
 LEVEL = ((-100., -10., -100.), (100., 20., 100.))
 OUTSIDE = ((-1., -100., -1.), (1., -90., 1.))
 
@@ -31,18 +33,18 @@ class Game:
             u.mem_map(base.IMAGE_BASE + rva, (max(vs, size) + 4095) & ~4095)
             u.mem_write(base.IMAGE_BASE + rva, bytes(data[raw:raw + min(size, vs or size)]))
         u.mem_map(HEAP, 0x300000)
-        self.box, self.events = LEVEL, []
+        self.events = []
         u.mem_write(GETBODY, b'\xb8' + struct.pack('<I', PHYSBODY) + b'\xc3')
-        for addr, cleanup in ((GETBOX, 12), (INSERT, 12), (REMOVE, 4), (UPDATE, 4)):
+        for addr, cleanup in ((INSERT, 12), (REMOVE, 4), (UPDATE, 4)):
             u.mem_write(addr, b'\xc2' + struct.pack('<H', cleanup))
             u.hook_add(UC_HOOK_CODE, self.endpoint, begin=addr, end=addr)
         self.word(VT1 + 0x20, UPDATE)
         self.word(VT1 + 0x64, 0x728f0)
         self.word(VT2 + 0x4c, INSERT)
         self.word(VT2 + 0x54, REMOVE)
+        self.word(VT3 + 4, GETBODY)
         self.word(VT3 + 0xc, GETBODY)
-        self.word(VT4 + 4, GETBOX)
-        for at, val in ((BTWORLD, VT2), (BODY, VT3), (PHYSBODY + 0xcc, SHAPE), (SHAPE, VT4),
+        for at, val in ((BTWORLD, VT2), (BODY, VT3), (PHYSBODY + 0xcc, SHAPE),
                         (MANAGER + 0x98, WORLD), (BULLET + 0x44, MANAGER), (BULLET + 0x40, AMMO)):
             self.word(at, val)
         u.mem_write(AMMO, struct.pack('<f', 1000.))
@@ -68,10 +70,7 @@ class Game:
 
     def endpoint(self, u, address, size, data):
         sp = u.reg_read(UC_X86_REG_ESP)
-        if address == GETBOX:
-            for i, b in enumerate(self.box):
-                u.mem_write(self.read(sp + 8 + i * 4), struct.pack('<4f', b[0], b[1], -self.box[1 - i][2], 0.))
-        elif address == INSERT:
+        if address == INSERT:
             self.events.append(('insert', self.read(sp + 4), self.read(sp + 8), self.read(sp + 12)))
         else:
             self.events.append(('remove' if address == REMOVE else 'update', self.read(sp + 4)))
@@ -82,7 +81,10 @@ class Game:
         self.word(WORLD + 0x3c, BTWORLD)
 
     def add(self, group, box):
-        self.box = box
+        half, centre = ([(b + sign * a) / 2 for a, b in zip(*box)] for sign in (-1, 1))
+        self.u.mem_write(SHAPE, shapes.Shape(shapes.BOX, dims=half, margin=0.).bytes())
+        self.u.mem_write(PHYSBODY + 0x10, struct.pack('<16f', 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.,
+                                                      centre[0], centre[1], -centre[2], 0.))
         self.events.clear()
         self.call(0x758b0, (BODY, group, 0xffff), {UC_X86_REG_ECX: WORLD})
         assert self.events == [('insert', PHYSBODY, group, 0xffff), ('update', PHYSBODY)]

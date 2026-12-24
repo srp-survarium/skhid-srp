@@ -8,7 +8,7 @@
 use alloc::vec::Vec;
 
 use crate::box_tree::{BoxTree, Leaf};
-use crate::trees::Bounds;
+use crate::bounds::Bounds;
 
 /// Room around the box of something that moved, m: it moves within it without a change of the tree (`setAabb` 0xB50E0).
 const ROOM_M: f32 = 0.05;

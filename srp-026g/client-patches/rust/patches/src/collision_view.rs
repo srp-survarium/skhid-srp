@@ -51,12 +51,12 @@ use crate::vostok::debug_lines::{DebugLines, LineBuffer, LineColor};
 use crate::vostok::geometry::{Distance, WorldPoint, box_within};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::parse::Reader;
-use crate::vostok::shape::{Shape, Triangle, TriangleMethods, TriangleSink};
+use crate::vostok::shape::Shape;
 use crate::vostok::project::PhysicsId;
 use crate::vostok::world::{Motion, PhysicsWorld, PlaceState, ZoneState, for_each_artefact_place, for_each_damage_zone,
                            match_shown};
-use crate::vostok::{Context, Flow, NoExit, OptionsRead, OrigCcDelegateExecute, OrigTriangleProcess, Thread,
-                    YieldingLock, collision_view_methods_vtable_handle, collision_view_triangles_vtable_handle};
+use crate::vostok::{Context, Flow, NoExit, OptionsRead, OrigCcDelegateExecute, Thread, YieldingLock,
+                    collision_view_methods_vtable_handle};
 
 const NAME: &CStr = c"collision";
 
@@ -615,7 +615,6 @@ struct LiveLevel<'w, 't> {
     thread: &'t Thread,
     world: &'w PhysicsWorld<'t>,
     eye: [f32; 3],
-    triangles: TriangleMethods,
 }
 
 impl Level for LiveLevel<'_, '_> {
@@ -638,7 +637,7 @@ impl Level for LiveLevel<'_, '_> {
 
     /// The damage zones first, so the room never drops them for the level.
     fn outline(&self, reach: f32, filter: Filter, lines: &mut LineBuffer) {
-        let near = Near { eye: self.eye, reach, fill: filter.fill, triangles: self.triangles };
+        let near = Near { eye: self.eye, reach, fill: filter.fill };
         if shows(filter.only, Group::Anomaly) {
             for_each_damage_zone(self.thread, |zone| {
                 let color = match zone.state() {
@@ -720,7 +719,6 @@ struct Near {
     eye: [f32; 3],
     reach: f32,
     fill: Fill,
-    triangles: TriangleMethods,
 }
 
 /// A shape's lines where `pose` puts it, the parts within reach.
@@ -734,7 +732,7 @@ fn outline(shape: Shape<'_>, pose: &Pose, color: LineColor, near: &Near, lines: 
             let low = eye.map(|v| v - near.reach);
             let high = eye.map(|v| v + near.reach);
             let mut previous = None;
-            mesh.triangles_in(near.triangles, low, high, &mut |triangle| {
+            mesh.triangles_in(low, high, |triangle| {
                 if lines.is_full() || !triangle_near(triangle, eye, near.reach) {
                     return;
                 }
@@ -766,7 +764,7 @@ fn extent(shape: Shape<'_>) -> f32 {
         Shape::Sphere { radius } => radius,
         Shape::Capsule { radius, half_height, .. } => radius + half_height,
         Shape::Cylinder { radius, half_height } => sqrt(radius * radius + half_height * half_height),
-        Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => 0.0,
+        Shape::Mesh(_) | Shape::Compound(_) => 0.0,
     }
 }
 
@@ -792,7 +790,7 @@ fn primitive_lines(shape: Shape<'_>, pose: &Pose, color: LineColor, fill: Fill, 
                 let profile = [(0.0, -half_height), (radius, -half_height), (radius, half_height), (0.0, half_height)];
                 revolved(1, &profile, &mut triangle)
             }
-            Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => {}
+            Shape::Mesh(_) | Shape::Compound(_) => {}
         }
     }
     let mut line = |a: [f32; 3], b: [f32; 3]| push(lines, place(pose, a), place(pose, b), color);
@@ -801,7 +799,7 @@ fn primitive_lines(shape: Shape<'_>, pose: &Pose, color: LineColor, fill: Fill, 
         Shape::Sphere { radius } => sphere_lines(radius, &mut line),
         Shape::Capsule { up, radius, half_height } => capsule_lines(up, radius, half_height, &mut line),
         Shape::Cylinder { radius, half_height } => cylinder_lines(radius, half_height, &mut line),
-        Shape::Mesh(_) | Shape::Compound(_) | Shape::Other(_) => {}
+        Shape::Mesh(_) | Shape::Compound(_) => {}
     }
 }
 
@@ -1015,8 +1013,7 @@ pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let at = ReadAt { eye, world: world.id(), zones: zone_signature(thread) };
     let Some(mut read) = STATE.with(thread, |state| state.next_read(at)) else { return Flow::Continue };
     let [x, y, z] = view.eye;
-    let level =
-        LiveLevel { thread, world: &world, eye: [x, y, -z], triangles: collision_view_triangles_vtable_handle() };
+    let level = LiveLevel { thread, world: &world, eye: [x, y, -z] };
     let (start, census) = fill(&level, &mut read);
     let only = read.filter.only;
     if let Some(census) = STATE.with(thread, |state| state.finish(read, start, census)) {
@@ -1037,11 +1034,6 @@ fn zone_signature(thread: &Thread) -> u32 {
         signature = signature.wrapping_mul(31).wrapping_add(u32::from(zone.state() == ZoneState::Active));
     });
     signature
-}
-
-/// processAllTriangles' callback of ours: the triangle to its query.
-pub fn on_triangle(_: &OrigTriangleProcess, sink: &mut TriangleSink<'_>, triangle: &Triangle<'_>, _: u32, _: u32) {
-    sink.deliver(triangle);
 }
 
 /// renderer::render's depth-tested debug lines: the last lines read, drawn

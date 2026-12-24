@@ -179,6 +179,7 @@ va	status	ref_021d	name
 0x00070c20	reviewed		btCollisionObject::setWorldTransform
 0x00070c80	reviewed		btCollisionObject::setInterpolationWorldTransform
 0x000716c0	reviewed	0x00053e64	vostok::physics::bt_animated_rigid_body::get_collision_group
+0x00073550	reviewed		btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1 [descriptive]
 0x00077560	reviewed	0x00057966	vostok::physics::bullet_physics_world::ray_query
 0x00077890	reviewed	0x00057bbe	vostok::physics::contact_result_callback::addSingleResult
 0x00078450	observed		vostok::physics::count_triangles [descriptive]
@@ -193,6 +194,7 @@ va	status	ref_021d	name
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
 0x0008a900	reviewed		btCompoundShape::getAabb
+0x0008b1c0	reviewed		btRigidBody::~btRigidBody
 0x0008bbc0	reviewed		btRigidBody::setGravity
 0x0008c2e0	reviewed		btRigidBody::updateInertiaTensor
 0x0008c690	reviewed		btRigidBody::integrateVelocities
@@ -3342,3 +3344,23 @@ va	status	ref_021d	name
 0x0008f860	reviewed		btCollisionDispatcher::defaultNearCallback (the game's own: of the two bodies the one nearer the world's origin is the first)
 0x000d81f0	reviewed		dBoxBox2 (btBoxBoxDetector)
 0x000c7540	reviewed		btConvexConvexAlgorithm::processCollision
+0x0008ac50	reviewed		btCompoundShape::calculateLocalInertia
+0x000a5d80	reviewed		btConvexInternalShape::`scalar deleting destructor'
+0x000907a0	reviewed		btBoxShape::`scalar deleting destructor'
+0x0008a300	reviewed		btCompoundShape::`scalar deleting destructor'
+0x0008a6f0	reviewed		btCompoundShape::removeChildShapeByIndex
+0x000a7950	reviewed		btTriangleMeshShape::btTriangleMeshShape
+0x00079fb0	reviewed		vostok::physics::btBvhTriangleMeshShapeResource::~btBvhTriangleMeshShapeResource
+0x0008e870	reviewed		btCollisionObject::btCollisionObject
+0x0008b6b0	reviewed		btRigidBody::setupRigidBody
+0x0008bc60	reviewed		btRigidBody::setDamping
+0x0008c170	reviewed		btRigidBody::setMassProps
+0x0008b220	reviewed		btRigidBody::setAngularVelocity
+0x000c0460	reviewed		btRigidBody::applyTorqueImpulse
+0x000c0560	reviewed		btRigidBody::applyImpulse
+0x0008b2a0	reviewed		btRigidBody::`scalar deleting destructor'
+0x000a66f0	reviewed		btPairCachingGhostObject::btPairCachingGhostObject
+0x000a6760	reviewed		btPairCachingGhostObject::`scalar deleting destructor'
+0x000a6510	reviewed		btGhostObject::~btGhostObject
+0x00357370	reviewed		vostok::physics::bt_dynamic_rigid_body::apply_impulse
+0x00356f80	reviewed		btRigidBody::setLinearFactor

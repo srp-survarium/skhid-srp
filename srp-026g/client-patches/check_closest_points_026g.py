@@ -4,8 +4,7 @@ the original exe and of the built one on the same inputs, on this machine's CPU 
 
     python check_closest_points_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
-Pairs of every shape the port knows (triangle, box, sphere, cylinder and capsule on each axis) and of a convex hull,
-which the game's own function answers: a character's capsule and cylinder at a map's triangles, at the maps'
+Pairs of every shape the game makes (triangle, box, sphere, cylinder and capsule on each axis): a character's capsule and cylinder at a map's triangles, at the maps'
 coordinates; any two shapes turned any way, apart, touching and inside each other; shapes and places that meet
 exactly; flat, thin, tiny and huge ones; margins ignored; no penetration solver; a small largest distance.
 
@@ -16,8 +15,7 @@ which not-a-number an answer to broken numbers is. The original runs a second ti
 the answers that change are made of what the call before left there, those that end before the first point, and the
 port's is the one a new solver gives (docs/PLAN-RUST-ENGINE.md, Differences). The built exe
 given a place one bit off must be told from the original, or the check checks nothing.
-Then the cycles of a call: the original, the built exe, and the built exe with the game's function back in place
-(what players have without the patch)."""
+Then the cycles of a call, of both."""
 import argparse
 import math
 import random
@@ -31,15 +29,15 @@ import patch_026g as patch
 
 CLOSEST_POINTS, PROLOGUE = 0xD6CD0, bytes.fromhex("558bec83e4f0")
 DETECTOR_VTABLE, EPA_VTABLE = 0x9E4EAC, 0x9E47CC
-BOX, TRIANGLE, HULL, SPHERE, CAPSULE, CYLINDER = 0, 1, 4, 8, 10, 13
-VTABLES = {BOX: 0x9E4AFC, TRIANGLE: 0x9E4254, HULL: 0x9E50B4, SPHERE: 0x9E2FCC, CAPSULE: 0x9E48A4, CYLINDER: 0x9E4B9C}
-NAMES = {BOX: "box", TRIANGLE: "triangle", HULL: "hull", SPHERE: "sphere", CAPSULE: "capsule", CYLINDER: "cylinder"}
+BOX, TRIANGLE, SPHERE, CAPSULE, CYLINDER = 0, 1, 8, 10, 13
+VTABLES = {BOX: 0x9E4AFC, TRIANGLE: 0x9E4254, SPHERE: 0x9E2FCC, CAPSULE: 0x9E48A4, CYLINDER: 0x9E4B9C}
+NAMES = {BOX: "box", TRIANGLE: "triangle", SPHERE: "sphere", CAPSULE: "capsule", CYLINDER: "cylinder"}
 
 DATA = 0x50000000
 ADD, RESULT_VTABLE, RESULT, SOLVER, FRAME = (DATA + at for at in (0, 0x100, 0x200, 0x240, 0x1000))
-# a case's frame: the contact reported, the detector, the input, the shapes, a hull's points; the simplex solver last
-EVENT, DETECTOR, INPUT, SHAPE_A, SHAPE_B, POINTS_A, POINTS_B = 0, 0x40, 0xA0, 0x130, 0x1C0, 0x250, 0x2D0
-SIMPLEX, FRAME_SIZE = 0x350, 0x4E0
+# a case's frame: the contact reported, the detector, the input, the shapes; the simplex solver last
+EVENT, DETECTOR, INPUT, SHAPE_A, SHAPE_B = 0, 0x40, 0xA0, 0x130, 0x1C0
+SIMPLEX, FRAME_SIZE = 0x250, 0x3E0
 #: m_equalVertexThreshold (+140h) at its default, 1e-4: nothing in the game sets another
 THRESHOLD = 0x140
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
@@ -81,22 +79,16 @@ class Shape:
         return single(single(self.dims[0]) * single(self.scaling[0]))
 
     def reach(self):
-        if self.kind in (TRIANGLE, HULL):
+        if self.kind == TRIANGLE:
             return max(math.hypot(*c) for c in self.corners) + self.margin
         return math.hypot(*self.dims) + self.margin
 
-    def bytes(self, points):
+    def bytes(self):
         head = struct.pack("<IiII4f4ff12xI12x", VTABLES[self.kind], self.kind, 0, 0, *self.scaling, 0.0, *self.dims, 0.0,
                            self.margin, self.up)
         if self.kind == TRIANGLE:
             head += b"".join(struct.pack("<4f", *c, 0.0) for c in self.corners)
-        elif self.kind == HULL:
-            head += bytes(0x84 - len(head)) + struct.pack("<iII", len(self.corners), 0, points)
         return head + bytes(0x90 - len(head))
-
-    def points(self):
-        made = b"".join(struct.pack("<4f", *c, 0.0) for c in self.corners) if self.kind == HULL else b""
-        return made + bytes(0x80 - len(made))
 
 
 class Case:
@@ -114,8 +106,7 @@ class Case:
         transforms = b"".join(b"".join(struct.pack("<4f", *row, 0.0) for row in basis) + struct.pack("<4f", *origin, 0.0)
                               for basis, origin in (self.ta, self.tb))
         made = (event + detector + bytes(0x60 - len(detector)) + transforms + struct.pack("<f3I", self.limit, 0, 0, 0)
-                + self.a.bytes(FRAME + POINTS_A) + self.b.bytes(FRAME + POINTS_B) + self.a.points() + self.b.points()
-                + simplex(b"\0"))
+                + self.a.bytes() + self.b.bytes() + simplex(b"\0"))
         assert len(made) == FRAME_SIZE, hex(len(made))
         return made
 
@@ -269,18 +260,6 @@ def broken(rng):
     return case
 
 
-def hull(rng):
-    case = anywhere(rng)
-    corners = [[rng.uniform(-1, 1) for _ in range(3)] for _ in range(rng.randrange(4, 9))]
-    made = Shape(HULL, margin=0.04, corners=corners)
-    if rng.random() < 0.5:
-        case.a = made
-    else:
-        case.b = made
-    case.what = "a hull (the game's function)"
-    return case
-
-
 def numbers(frame):
     """The frame with every not-a-number the same one: which of them an operation makes hangs on the order of its
     operands in the machine code, and nothing tells them apart."""
@@ -337,10 +316,9 @@ def main():
         built = bytes(patch.build(original, "section", section, None, late_join)[0])
     at = patch.file_offset(CLOSEST_POINTS)
     assert original[at:at + 6] == PROLOGUE and built[at] == 0xE9, built[at:at + 6].hex()
-    without = built[:at] + PROLOGUE + built[at + 6:]
 
     rng = random.Random(args.seed)
-    kinds = ((controller, 0.35), (anywhere, 0.32), (exact, 0.14), (degenerate, 0.12), (huge, 0.04), (hull, 0.02), (broken, 0.01))
+    kinds = ((controller, 0.35), (anywhere, 0.32), (exact, 0.14), (degenerate, 0.12), (huge, 0.06), (broken, 0.01))
     cases = [make(rng) for make, share in kinds for _ in range(int(args.cases * share))]
     runner = native.Runner()
     job = native.Job(CLOSEST_POINTS, (FRAME + DETECTOR, FRAME + INPUT, RESULT, 0), DATA, memory(), FRAME,
@@ -383,8 +361,7 @@ def main():
     for what, chosen in (("a character at a triangle", None), ("two shapes anywhere", None)):
         frames = [f for f, c in zip(job.frames, cases) if c.what == what][:4000]
         timed = native.Job(job.entry, job.args, job.data, job.memory, job.frame, frames)
-        cost = {name: runner.cycles(exe, timed) for name, exe in (("original", original), ("without the patch", without),
-                                                                 ("built", built))}
+        cost = {name: runner.cycles(exe, timed) for name, exe in (("original", original), ("built", built))}
         print(f"  cycles a call, {what}: " + ", ".join(f"{name} {value:.0f}" for name, value in cost.items()))
     if failed or told < len(off) // 2 or any(key[2] != 0 for key in stale):
         sys.exit(1)

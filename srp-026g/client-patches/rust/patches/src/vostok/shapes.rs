@@ -7,16 +7,18 @@
 
 use core::marker::PhantomData;
 
-use physics::pair_detector::{Axis, Transform, Triangle, Vec3};
-use physics::ray::ConvexShape;
-use physics::trees::{Bounds, Grid, MeshNode, MeshNodeKind, Node, NodeKind, walk, walk_mesh, walk_mesh_in};
-
+use physics::bounds::Bounds;
 use physics::controller::WalkerBehaviour;
+use physics::mesh_tree::MeshTree;
+use physics::pair_detector::{Transform, Triangle, Vec3};
+use physics::primitive;
+use physics::ray::ConvexShape;
 
 use super::closest_points::{Side, transform};
 use super::hook::{Handle, Thread};
+use super::making::{boxes_of, tree_of};
 use super::step::GroundMaterial;
-use super::world::{floats, read};
+use super::world::{floats, read, write_floats};
 use crate::raw;
 
 /// Handles of objects the hooked call was given, alive while it runs.
@@ -35,6 +37,8 @@ macro_rules! handles {
             }
         }
 
+        // (not every kind is asked for it)
+        #[allow(dead_code)]
         impl $name<'_> {
             pub(in crate::vostok) fn raw(&self) -> raw::$raw {
                 self.native
@@ -63,6 +67,12 @@ impl QueriedPoint<'_> {
         // SAFETY: a point the game handed the call, alive while it runs.
         unsafe { floats(self.native.parts()) }
     }
+
+    /// Of one the game wants filled.
+    pub fn write(&mut self, [x, y, z]: Vec3) {
+        // SAFETY: as in `read`.
+        unsafe { write_floats(self.native.parts(), [x, y, z, 0.0]) }
+    }
 }
 
 impl Place<'_> {
@@ -87,12 +97,14 @@ pub struct Primitive<'a> {
 }
 
 /// The triangles of one mesh (a btBvhTriangleMeshShape).
+#[derive(Clone, Copy)]
 pub struct Mesh<'a> {
     native: raw::BtTriangleMeshShape,
     _shape: PhantomData<&'a ()>,
 }
 
 /// Shapes, each at a place of its own (a btCompoundShape).
+#[derive(Clone, Copy)]
 pub struct Compound<'a> {
     native: raw::BtCompoundShape,
     _shape: PhantomData<&'a ()>,
@@ -114,8 +126,8 @@ pub struct Child<'a> {
 pub struct Spot<'a> {
     /// The child it is on, of an object that is a compound.
     pub child: Option<Child<'a>>,
-    /// The triangle, of a mesh: its part and its number.
-    pub triangle: Option<(u32, u32)>,
+    /// The triangle, of a mesh.
+    pub triangle: Option<u32>,
 }
 
 impl Spot<'_> {
@@ -123,7 +135,7 @@ impl Spot<'_> {
     /// one primitive.
     pub fn number(&self) -> Option<(u32, bool)> {
         match *self {
-            Spot { triangle: Some((_, number)), .. } => Some((number, false)),
+            Spot { triangle: Some(number), .. } => Some((number, false)),
             Spot { child: Some(child), .. } => Some((child.number, true)),
             Spot { child: None, triangle: None } => None,
         }
@@ -131,12 +143,12 @@ impl Spot<'_> {
 }
 
 // BroadphaseNativeTypes
-const BOX: u32 = 0;
-const SPHERE: u32 = 8;
-const CAPSULE: u32 = 10;
-const CYLINDER: u32 = 13;
-const MESH: u32 = 21;
-const COMPOUND: u32 = 31;
+pub(super) const BOX: u32 = 0;
+pub(super) const SPHERE: u32 = 8;
+pub(super) const CAPSULE: u32 = 10;
+pub(super) const CYLINDER: u32 = 13;
+pub(super) const MESH: u32 = 21;
+pub(super) const COMPOUND: u32 = 31;
 
 impl<'a> Shape<'a> {
     /// # Safety
@@ -155,9 +167,49 @@ impl<'a> Shape<'a> {
 }
 
 impl QueriedShape<'_> {
+    /// # Safety
+    /// `native` is a shape alive while the call runs.
+    pub(super) unsafe fn of(native: raw::BtCollisionShape) -> Self {
+        QueriedShape { native, _call: PhantomData }
+    }
+
     pub fn read(&self) -> Shape<'_> {
         // SAFETY: a shape the game handed the call, alive while it runs.
         unsafe { Shape::of(self.native) }
+    }
+}
+
+impl Shape<'_> {
+    /// The box around it where it stands (its getAabb).
+    pub fn around(&self, place: &Transform) -> Bounds {
+        match self {
+            Shape::Primitive(shape) => {
+                let (min, max) = shape.outline().aabb(place);
+                Bounds { min, max }
+            }
+            Shape::Mesh(mesh) => mesh.around().of_what_stands_at(place, mesh.margin()),
+            Shape::Compound(compound) => compound.around(place),
+        }
+    }
+
+    /// What it has around it that counts as it.
+    pub fn margin(&self) -> f32 {
+        match self {
+            Shape::Primitive(shape) => shape.side().margin,
+            Shape::Mesh(mesh) => mesh.margin(),
+            Shape::Compound(_) => 0.0,
+        }
+    }
+
+    /// How many triangles its meshes have.
+    pub fn triangles(&self) -> u32 {
+        match self {
+            Shape::Primitive(_) => 0,
+            Shape::Mesh(mesh) => mesh.triangle_count(),
+            Shape::Compound(compound) => {
+compound.children().map(|child| child.shape().triangles()).sum()
+            }
+        }
     }
 }
 
@@ -180,87 +232,98 @@ impl Primitive<'_> {
 
     /// Whether it is round every way it is met: a sphere or a capsule.
     pub fn is_ball(&self) -> bool {
-        // SAFETY: as in `side`.
-        matches!(unsafe { read(self.native.shape_type()) }, SPHERE | CAPSULE)
+        matches!(self.read().kind, primitive::Kind::Ball | primitive::Kind::Capsule)
     }
 
     /// As the closest points take it.
     pub fn side(&self) -> Side {
-        // SAFETY: alive as long as this value (its `PhantomData`).
-        unsafe { Side::of(self.native) }.expect("shapes: a primitive the closest points know")
+        let (shape, margin) = self.outline().solid();
+        Side { shape, margin }
     }
 
     /// As its own localGetSupportingVertex and getAabb read it, for a ray and for the box around it.
     pub fn outline(&self) -> ConvexShape {
-        // SAFETY: as in `side`. The types matched are the btConvexInternalShapes these fields belong to: +40h is a
-        // capsule's and a cylinder's alone.
+        self.read().outline()
+    }
+
+    /// Its numbers.
+    pub fn read(&self) -> primitive::Primitive {
+        // SAFETY: alive as long as this value (its `PhantomData`), and one of the four kinds (`Shape::of`), all of them
+        // with these fields.
         unsafe {
             let convex = self.native.convex();
-            let (implicit, margin) = (floats::<3>(convex.dimensions()), read(convex.margin()));
-            match read(self.native.shape_type()) {
-                BOX => ConvexShape::Box { implicit, margin },
-                SPHERE => ConvexShape::sphere(implicit[0], floats::<3>(convex.scaling())[0]),
-                CAPSULE => {
-                    let up = Axis::from_index(read(convex.up_axis()) as i32).expect("shapes: a capsule along an axis");
-                    ConvexShape::Capsule { implicit, scaling: floats(convex.scaling()), margin, up }
-                }
-                CYLINDER => ConvexShape::CylinderY { implicit, margin },
+            let kind = match read(self.native.shape_type()) {
+                BOX => primitive::Kind::Box,
+                SPHERE => primitive::Kind::Ball,
+                CAPSULE => primitive::Kind::Capsule,
+                CYLINDER => primitive::Kind::Cylinder,
                 other => unreachable!("shapes: a primitive of type {other}"),
+            };
+            primitive::Primitive {
+                kind,
+                scaling: floats(convex.scaling()),
+                implicit: floats(convex.dimensions()),
+                margin: read(convex.margin()),
             }
         }
     }
 }
 
-impl Mesh<'_> {
+impl<'a> Mesh<'a> {
+    /// # Safety
+    /// `native` is a mesh of the game's that lives as long as `'a`, whole but maybe for its tree and its box.
+    pub(super) unsafe fn of(native: raw::BtTriangleMeshShape) -> Mesh<'a> {
+        Mesh { native, _shape: PhantomData }
+    }
+
     pub fn margin(&self) -> f32 {
         // SAFETY: alive as long as this value.
         unsafe { read(self.native.margin()) }
     }
 
+    /// The box around it in its own frame.
+    pub fn around(&self) -> Bounds {
+        // SAFETY: alive as long as this value, with its box from the moment it is made (`vostok::making`).
+        unsafe { Bounds { min: floats(self.native.lowest()), max: floats(self.native.highest()) } }
+    }
+
+    fn tree(&self) -> &'a MeshTree {
+        // SAFETY: the mesh and its tree, made whole before the shape is used and never changed after (0x7A831).
+        unsafe { tree_of(self.native) }
+    }
+
     /// Goes through the triangles on the way between two places, or on that of a box moved along it.
-    pub fn walk(&self, way: (Vec3, Vec3), around: &Bounds, visit: impl FnMut(u32, u32)) {
-        let (grid, count) = self.tree();
-        walk_mesh(&grid, way, around, count, |at| self.node(at), visit);
+    pub fn walk(&self, way: (Vec3, Vec3), around: &Bounds, visit: impl FnMut(u32)) {
+        self.tree().on_the_way(way, around, visit);
     }
 
     /// Goes through the triangles within a box in the mesh's frame.
-    pub fn within(&self, within: &Bounds, visit: impl FnMut(u32, u32)) {
-        let (grid, count) = self.tree();
-        walk_mesh_in(&grid, within, count, |at| self.node(at), visit);
+    pub fn within(&self, within: &Bounds, visit: impl FnMut(u32)) {
+        self.tree().within(within, visit);
     }
 
-    /// How its tree writes a corner, and how many nodes it has.
-    fn tree(&self) -> (Grid, u32) {
-        // SAFETY: the mesh and its tree, made whole before the shape is used and never changed after (0x7A831).
+    /// Its one part (0x7A6E0 makes no more).
+    fn part(&self) -> raw::BtIndexedMesh {
+        // SAFETY: alive as long as this value, with the triangles it was made of.
         unsafe {
-            let tree = self.native.tree().expect("shapes: a mesh with its tree");
-            let bounds = Bounds { min: floats(tree.lowest()), max: floats(tree.highest()) };
-            (Grid { bounds, scale: floats(tree.scale()) }, read(tree.node_count()))
+            let source = self.native.triangles().expect("shapes: a mesh with its triangles");
+            assert!(read(source.part_count()) == 1);
+            source.parts().expect("shapes: a mesh with its parts")
         }
     }
 
-    fn node(&self, at: u32) -> MeshNode {
-        // SAFETY: as in `tree`; `at` is held against the count of its nodes.
-        unsafe {
-            let tree = self.native.tree().expect("shapes: a mesh with its tree");
-            assert!(at < read(tree.node_count()));
-            let node = tree.nodes().expect("shapes: a tree with its nodes").at(at as usize);
-            MeshNode {
-                min: node.lowest().cast::<[u16; 3]>().read(),
-                max: node.highest().cast::<[u16; 3]>().read(),
-                kind: MeshNodeKind::from_number(read(node.number())),
-            }
-        }
+    pub fn triangle_count(&self) -> u32 {
+        // SAFETY: as in `part`.
+        unsafe { read(self.part().triangle_count()) }
     }
 
     /// A triangle's corners in the mesh's frame, scaled (0xA83E0).
-    pub fn triangle(&self, part: u32, triangle: u32) -> Triangle {
+    pub fn triangle(&self, triangle: u32) -> Triangle {
         // SAFETY: the mesh's own arrays, as 0x7A6E0 makes them (three u32 a triangle, three f32 a corner), each index
         // held against its array's count.
         unsafe {
             let source = self.native.triangles().expect("shapes: a mesh with its triangles");
-            assert!(part < read(source.part_count()));
-            let part = source.parts().expect("shapes: a mesh with its parts").at(part as usize);
+            let part = self.part();
             assert!(triangle < read(part.triangle_count()));
             let scale = floats::<3>(source.scaling());
             let corners = part.indices().add(3 * triangle as usize).cast::<[u32; 3]>().read();
@@ -273,42 +336,30 @@ impl Mesh<'_> {
     }
 }
 
-/// Goes through the leaves of a tree of boxes that meet what is asked for; `visit` gets what `held` reads of a leaf.
-///
-/// # Safety
-/// The tree is alive, and nothing changes it before the walk ends.
-unsafe fn walk_tree<L>(
-    tree: raw::BtDbvt,
-    held: impl Fn(raw::BtDbvtNode) -> L,
-    meets: impl Fn(&Bounds) -> bool,
-    visit: impl FnMut(L),
-) {
-    // SAFETY: the nodes reached from the root of a living tree (this function's contract).
-    unsafe {
-        let Some(root) = tree.root() else { return };
-        let node = |at: raw::BtDbvtNode| {
-            let volume = at.volume();
-            Node {
-                bounds: Bounds { min: floats(volume.lowest()), max: floats(volume.highest()) },
-                parent: at.parent(),
-                kind: match at.second() {
-                    Some(second) => NodeKind::Inner { first: at.first().expect("shapes: a node's first child"), second },
-                    None => NodeKind::Leaf(held(at)),
-                },
-            }
-        };
-        walk(root, node, meets, visit);
-    }
-}
-
 impl<'a> Compound<'a> {
     /// Goes through the children whose boxes meet what is asked for.
     pub fn walk(&self, meets: impl Fn(&Bounds) -> bool, mut visit: impl FnMut(Child<'a>)) {
-        // SAFETY: a compound's tree, made with it (0x8A2C1), and never changed by a query.
-        unsafe {
-            let tree = self.native.tree().expect("shapes: a compound with its tree");
-            walk_tree(tree, |leaf| read(leaf.child()), meets, |number| visit(self.child(number)));
-        }
+        // SAFETY: a compound of the game's, which no query changes.
+        unsafe { boxes_of(self.native) }.walk(meets, |number| visit(self.child(number)));
+    }
+
+    /// The box around it where it stands (`btCompoundShape::getAabb` 0x8A900); an empty one is a point.
+    pub(super) fn around(&self, place: &Transform) -> Bounds {
+        // SAFETY: alive as long as this value.
+        let own = unsafe {
+            match read(self.native.child_count()) {
+                0 => Bounds::NONE,
+                _ => Bounds { min: floats(self.native.lowest()), max: floats(self.native.highest()) },
+            }
+        };
+        own.of_what_stands_at(place, 0.0)
+    }
+
+    /// All of them, in the order it was given them.
+    pub fn children(&self) -> impl Iterator<Item = Child<'a>> {
+        // SAFETY: alive as long as this value.
+        let count = unsafe { read(self.native.child_count()) };
+        (0..count).map(|number| self.child(number))
     }
 
     fn child(&self, number: u32) -> Child<'a> {
@@ -330,6 +381,7 @@ impl<'a> Compound<'a> {
 /// btCollisionWorld::LocalShapeInfo.
 #[repr(C)]
 struct SpotInfo {
+    /// Of a mesh, which has one: 0.
     part: u32,
     number: u32,
     /// Whether the number is a child's, not a triangle's.
@@ -406,7 +458,7 @@ impl<'t> QueriedObject<'t> {
     /// original (0xA2FC2, 0xA142A).
     pub(super) fn hit<R>(&mut self, spot: &Spot<'_>, give: impl FnOnce(u32, u32) -> R) -> R {
         let info = match *spot {
-            Spot { triangle: Some((part, number)), .. } => Some(SpotInfo { part, number, is_child: 0 }),
+            Spot { triangle: Some(number), .. } => Some(SpotInfo { part: 0, number, is_child: 0 }),
             Spot { child: Some(child), .. } => Some(SpotInfo { part: u32::MAX, number: child.number, is_child: 1 }),
             Spot { child: None, triangle: None } => None,
         };

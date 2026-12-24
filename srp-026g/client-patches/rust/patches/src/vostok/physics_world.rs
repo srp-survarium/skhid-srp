@@ -295,7 +295,7 @@ impl QueriedObject<'_> {
 ///
 /// # Safety
 /// `at` is a matrix of the game's, the caller's to write now.
-unsafe fn write_rows(at: *mut f32, rows: [[f32; 3]; 3]) {
+pub(super) unsafe fn write_rows(at: *mut f32, rows: [[f32; 3]; 3]) {
     for (r, row) in rows.into_iter().enumerate() {
         // SAFETY: a row of the matrix (this function's contract).
         unsafe { write_floats(at.add(4 * r), row) }

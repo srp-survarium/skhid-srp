@@ -112,7 +112,9 @@ pub mod model_sort;
 pub mod closest_points;
 pub mod convex_cast;
 pub mod ray_cast;
+pub mod bodies;
 pub mod contents;
+pub mod making;
 pub mod physics_world;
 pub mod questions;
 pub mod shapes;
@@ -206,8 +208,6 @@ mod generated {
     use super::desk_menu::DeskHandler;
     #[allow(unused_imports)]
     use super::battery::{BatteryState, PredicateBuffer};
-    #[allow(unused_imports)]
-    use super::shape::{Triangle, TriangleSink};
     #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     #[allow(unused_imports)]

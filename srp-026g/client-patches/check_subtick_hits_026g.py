@@ -73,7 +73,7 @@ STUBS, STACK = 0x48000000, 0x48200000
 RET = STUBS + 0xF00                              # a return address: the stop of a function run
 # made-up memory
 PW, CW, CW_VT, BP, BP_VT, LIST = (HEAP + 0x100 * i for i in range(6))
-LAID, LAID_LIST, LEAVES = HEAP + 0x3000, HEAP + 0x3010, HEAP + 0x3100  # what the patched exe's own world is made of
+LAID, LAID_LIST, SEATS = HEAP + 0x3000, HEAP + 0x3010, HEAP + 0x3100  # what the patched exe's own world is made of
 BULLET, MANAGER, TIMES, MATRIX = HEAP + 0x1000, HEAP + 0x1200, HEAP + 0x1400, HEAP + 0x1500
 CORE = HEAP + 0x10000                            # +18458h places .. +18FD8h mask: 0x19000 bytes
 PLACES = HEAP + 0x40000
@@ -230,9 +230,9 @@ class World:
         """The world of the exe with the objects of now in it (laid_world_026g.py): each box as wide as the world, so
         that each object is tried, as by the broadphase's stub."""
         for n in range(self.objects):
-            proxy, leaf = self.u32(LIST + 4 * n), LEAVES + 0x20 * n
-            self.floats(leaf, [*(-1e3,) * 3, 0, *(1e3,) * 3, 0])
-            self.u32(self.u32(proxy) + laid.LEAF, leaf)
+            proxy, seat = self.u32(LIST + 4 * n), SEATS + 0x20 * n
+            self.floats(seat, [0] * 4 + [1e3] * 3 + [0])
+            self.u32(self.u32(proxy) + laid.SEAT, seat)
             self.u32(LAID_LIST + 4 + 4 * n, self.u32(proxy))
         self.u32(LAID_LIST, self.objects)
         self.u32(LAID + laid.LIST, LAID_LIST)

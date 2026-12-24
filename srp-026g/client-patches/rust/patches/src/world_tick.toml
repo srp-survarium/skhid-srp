@@ -8,3 +8,4 @@ patch = 474
 [[hook]]
 site = "physics.tick"
 handler = "on_tick"
+replaces = true

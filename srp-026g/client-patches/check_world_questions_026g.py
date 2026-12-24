@@ -386,7 +386,7 @@ def ground(rng, memory):
     triangles = [t for i in range(cells) for k in range(cells)
                  for t in ([corner(i, k), corner(i, k + 1), corner(i + 1, k)],
                            [corner(i + 1, k), corner(i, k + 1), corner(i + 1, k + 1)])]
-    return tick.mesh(rng, memory, triangles)
+    return tick.mesh(memory, triangles)
 
 
 def pieces(rng, memory):
@@ -394,7 +394,7 @@ def pieces(rng, memory):
     out = []
     for _ in range(8):
         corners = lambda: [[rng.uniform(-1, 1) for _ in range(3)] for _ in range(3)]
-        out.append(tick.mesh(rng, memory, [corners() for _ in range(rng.randint(1, 12))]))
+        out.append(tick.mesh(memory, [corners() for _ in range(rng.randint(1, 12))]))
     return out
 
 
@@ -417,7 +417,7 @@ def put(memory, shape):
         shape.up = 0
     if shape.kind == shapes.CAPSULE:
         shape.margin, shape.scaling = 0.04, [1.0] * 3
-    return memory.put(shape.bytes(0))
+    return memory.put(shape.bytes())
 
 
 def primitive(rng, memory, size):
@@ -560,7 +560,7 @@ def make(seed, group):
         assert len(out) == MADE, (len(out), MADE)
         frames.append(out + bytes(FRAME_SIZE - MADE))
         worlds.append(placed)
-    return worlds, native.Job(tick.CODE_AT, (), DATA, memory.bytes(), frame, frames)
+    return worlds, lambda exe: native.Job(tick.CODE_AT, (), DATA, memory.made(exe), frame, frames)
 
 
 def numbers_of(frame):
@@ -600,7 +600,7 @@ def compare(seed, group, original, built, strict=True):
         seen[what] += 1
         if seen[what] <= 2:
             told.lines.append(f"  {what}: case {group}/{line}")
-    for n, (placed, (a, left_a), (b, left_b)) in enumerate(zip(worlds, runner.run(original, job), runner.run(built, job))):
+    for n, (placed, (a, left_a), (b, left_b)) in enumerate(zip(worlds, runner.run(original, job(original)), runner.run(built, job(built)))):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (left_a, left_b)
         numbers = numbers_of(a), numbers_of(b)
         assert sorted(numbers[0].values()) == sorted(numbers[1].values())

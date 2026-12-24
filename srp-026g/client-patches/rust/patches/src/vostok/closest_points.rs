@@ -101,10 +101,6 @@ pub struct Query {
 }
 
 impl PairDetector<'_> {
-    pub(in crate::vostok) fn raw(&self) -> raw::BtGjkPairDetector {
-        self.native
-    }
-
     /// The call's question; None when it is not one the physics crate answers.
     pub fn query(&self) -> Option<Query> {
         // SAFETY: the detector the game called, alive while it runs, with the shapes and the solver it was made with.
@@ -144,10 +140,6 @@ impl PairDetector<'_> {
 }
 
 impl DetectorInput<'_> {
-    pub(in crate::vostok) fn raw(&self) -> raw::BtClosestPointInput {
-        self.native
-    }
-
     pub fn read(&self) -> ClosestPointInput {
         // SAFETY: the input the game handed the call, alive while it runs, and the two transforms inside it.
         unsafe {
@@ -182,10 +174,6 @@ impl Float4 {
 }
 
 impl DetectorResult<'_> {
-    pub(in crate::vostok) fn raw(&self) -> raw::BtDetectorResult {
-        self.native
-    }
-
     /// Reports the contact (the result's own addContactPoint).
     pub fn add(&mut self, contact: &Contact) {
         let (normal, point) = (Float4::of(contact.normal_on_b), Float4::of(contact.point_on_b));

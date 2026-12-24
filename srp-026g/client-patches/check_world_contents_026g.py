@@ -13,7 +13,8 @@ what lies around a thing is woken (0x75130). After each of them:
   0x308220). The original's lists have a little more now and then: its broadphase rounds the boxes outwards;
 - a ray (ray_test 0x75E20) meets the same;
 - the bodies have the same weight, state and time asleep;
-- the world has the same number of triangles (0x784F0).
+- the world has the same number of triangles (0x784F0), but for two slips of the original's (COUNTED), which only its
+  log shows.
 
 At the end the built exe's world is taken apart (0x74F20): nothing that was in it is in one any more.
 
@@ -37,6 +38,8 @@ import patch_026g as patch
 from check_object_queries_026g import DATA
 
 REMOVE, WAKE, COUNT = 0x75A60, 0x75130, 0x784F0
+#: of the physics world: m_world_aabb
+BOUNDS, BOUNDS_SIZE = 0x48, 24
 MAKE_GHOST, SENSOR_IN, SENSOR_OUT, LOOK, LOOK_ANEW = 0x357AA0, 0x3080B0, 0x308170, 0x3078D0, 0x308220
 #: what a sensor does with its lists is the game's own business: both exes stop where they are read
 READS = (
@@ -51,9 +54,12 @@ THING_LEFT = 4 + sum(size for _, size in KEPT)
 STATE, ASLEEP = 0x24, 0x28
 
 THINGS, GHOSTS, OPS = 20, 6, 48
+#: count_triangles 0x78450 takes a primitive's type for how many triangles it has, and a mesh's vertices for triangles too
+COUNTED = (0x78469, "0101", "9090"), (0x784DD, "03c8", "8bc8")
 #: a sensor has two ghosts
 SENSORS = GHOSTS // 2
-THING_SIZE, OP_SIZE, LEFT_SIZE = 0x60, 0x90, 4 + 4 + 8 * GHOSTS + questions.RAY_LEFT + THING_LEFT * THINGS
+THING_SIZE, OP_SIZE, LEFT_SIZE = \
+    0x60, 0x90, BOUNDS_SIZE + 4 + 4 + 8 * GHOSTS + questions.RAY_LEFT + THING_LEFT * THINGS
 NOTHING, STANDS, HAS_MASS = range(3)
 PUT_IN, TAKE_OUT, MOVE, SLEEP, WAKE_AROUND, COME, GO, ANEW = range(8)
 ASKED_THINGS, ASKED_GHOSTS, ASKED_OPS, LEFT, END, FRAME_SIZE = questions.offsets(
@@ -162,6 +168,12 @@ def code(frame, heap):
     jmp [.does + edx * 4]
 .does: dd .put_in, .take_out, .move, .sleep, .wake, .come, .go, .anew
 .put_in:
+    mov eax, [world]                    ; the original's world grows by what is thrown too, and a built one's does not
+%assign at {BOUNDS + BOUNDS_SIZE}
+%rep {BOUNDS_SIZE // 4}
+    %assign at at - 4
+    push dword [eax + at]
+%endrep
     movzx eax, word [esi + 10]
     push eax
     movzx eax, word [esi + 8]
@@ -169,6 +181,19 @@ def code(frame, heap):
     push ebx
     mov ecx, [world]
     call {tick.WORLD_ADD}
+    mov eax, [world]
+    mov ecx, esp
+    add esp, {BOUNDS_SIZE}
+    cmp byte [{laid.MAKE}], 0xE9
+    je .done
+    test word [esi + 8], 0x800
+    jz .done
+%assign at 0
+%rep {BOUNDS_SIZE // 4}
+    mov edx, [ecx + at]
+    mov [eax + {BOUNDS} + at], edx
+    %assign at at + 4
+%endrep
     jmp .done
 .take_out:
     mov esi, [ebx + 0x14]
@@ -217,6 +242,10 @@ def code(frame, heap):
 
     imul edi, [which], {LEFT_SIZE}
     add edi, frame + {LEFT}
+    mov esi, [world]                    ; the box around all that ever came to stay
+    add esi, {BOUNDS}
+    mov ecx, {BOUNDS_SIZE // 4}
+    rep movsd
     mov ecx, [world]
     call {COUNT}
     stosd
@@ -409,7 +438,9 @@ box:                                    ; of the object of eax, into edi: its sh
     push ecx
     mov ecx, [eax + 0xCC]
     mov eax, [ecx]
-    call [eax + 4]
+    mov eax, [eax + 4]
+    add eax, {native.OWN}
+    call eax
 %assign lane 0
 %rep 3
     movss xmm0, [edi + lane]
@@ -522,18 +553,18 @@ def make(seed, group):
     memory.data[tick.CODE_AT - DATA:tick.CODE_AT - DATA + len(made)] = made
     meshes, still = questions.pieces(rng, memory), [questions.primitive(rng, memory, rng.uniform(0.1, 2.0)) for _ in range(40)]
     cases = [case(rng, memory, meshes, still) for _ in range(GROUP)]
-    return cases, native.Job(tick.CODE_AT, (), DATA, memory.bytes(), frame, [c.frame for c in cases])
+    return cases, lambda exe: native.Job(tick.CODE_AT, (), DATA, memory.made(exe), frame, [c.frame for c in cases])
 
 
 def compare(seed, group, original, built):
     cases, job = make(seed, group)
-    runner, seen, lines = native.Runner(), Counter(), []
+    runner, seen, lines = native.Runner(original=original), Counter(), []
 
     def parted(what, line):
         seen[what] += 1
         if seen[what] <= 2:
             lines.append(f"  {what}: case {group}/{line}")
-    for n, (one, (a, left_a), (b, left_b)) in enumerate(zip(cases, runner.run(original, job), runner.run(built, job))):
+    for n, (one, (a, left_a), (b, left_b)) in enumerate(zip(cases, runner.run(original, job(original)), runner.run(built, job(built)))):
         assert native.keeps(left_a, 0) and native.keeps(left_b, 0), (left_a, left_b)
         woken = set()                                                      # by the original alone
         for op in range(OPS):
@@ -541,6 +572,10 @@ def compare(seed, group, original, built):
             does, thing = struct.unpack_from("<2I", one.frame, ASKED_OPS + op * OP_SIZE)
             where = f"{n} op {op} ({does})"
             seen["operations"] += 1
+            old, new = (f[at:at + BOUNDS_SIZE] for f in (a, b))
+            if old != new:
+                parted("the world's bounds part", f"{where}: {struct.unpack('<6f', old)}, built {struct.unpack('<6f', new)}")
+            at += BOUNDS_SIZE
             (triangles, told, *was), (count, tells, *now) = (struct.unpack_from(f"<{2 + 2 * GHOSTS}I", f, at) for f in (a, b))
             if triangles != count:
                 parted("triangles part", f"{where}: {triangles}, built {count}")
@@ -582,6 +617,7 @@ def compare(seed, group, original, built):
 GROUPS = (
     ("what is moved keeps its box", 0x750F0, "53568bd9", "c2040090", "rays part"),
     ("half of what lies around is woken", 0x7519A, "7524", "eb24", "bodies part"),
+    ("what stays leaves the world's bounds alone", 0x758E5, "0f844c010000", "90e94c010000", "the world's bounds part"),
     ("a body gets no weight", 0x9B6CF, "7516", "eb16", "bodies part"),
 )
 
@@ -593,7 +629,9 @@ def main():
     parser.add_argument("--cases", type=int, default=2_000)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    original = queries.turned(args.original.read_bytes(), *questions.SLACK)
+    original = args.original.read_bytes()
+    for change in (questions.SLACK, *COUNTED):
+        original = queries.turned(original, *change)
     if args.patched:
         built = args.patched.read_bytes()
     else:
@@ -604,16 +642,15 @@ def main():
     groups = range(max(1, args.cases // GROUP))
     with ProcessPoolExecutor(4) as pool:
         told = list(pool.map(compare, *zip(*((args.seed, g, original, built) for g in groups))))
-        missed = [what for (what, *_, sign), (shown, _) in zip(GROUPS, pool.map(compare, *zip(*(
-            (args.seed, 0, original, queries.turned(original, at, was, now)) for _, at, was, now, _ in GROUPS))))
-            if not shown[sign]]
+        missed = [what for what, at, was, now, sign in GROUPS if not any(shown[sign] for shown, _ in pool.map(compare, *zip(*(
+            (args.seed, g, original, queries.turned(original, at, was, now)) for g in range(8)))))]
     seen = sum((one for one, _ in told), Counter())
     for line in [line for _, lines in told for line in lines][:12]:
         print(line)
     for what, count in sorted(seen.items()):
         print(f"  {what:40} {count}")
     wrong = [f"{seen[what]} {what}" for what in (
-        "triangles part", "the original's lists lack something", "lists part", "a sensor's sum is another", "rays part",
+        "triangles part", "the world's bounds part", "the original's lists lack something", "lists part", "a sensor's sum is another", "rays part",
         "bodies part", "something is still in a world that is no more") if seen[what]]
     wrong += [f"not told from the original: {what}" for what in missed]
     if wrong:

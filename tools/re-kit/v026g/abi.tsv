@@ -235,7 +235,7 @@ va	name	source	ret_cleanup	result
 0x0007b150	vostok::physics::bullet_character_controller::bullet_character_controller	manual		stack: this, the owner (+10h), byte [player+114h] (+2C780h, 0x7B5D5), the team [[player+6B8h]+45ECh] (+2C781h, 0x7B5C4: the byte tick 0x75550 compares), the stand {width, height}* (+60h), the crouch one (+68h), gravity (+2C708h); from 0x2D6EEC through 0x3569D0, 0x356A40. +205h m_colliding_with_player is cleared here (0x7B29C) and written at 0x75811, 0x75848 (tick) and 0x7FBDC (deserialize)
 0x0007ef90	vostok::physics::bullet_character_controller::on_ground	manual	0	EAX low byte: 1 when |velocity.up| < 4.0 (0xA7AB10) and the last hit normal.up >= the walkable-slope dot (0x21E51D8); 0 if +0x203 is set; first of all 0 when the capsule's crouch flag +203h is set (0x7EF91): three tests, the jump's gate 0x2FC285 its caller
 0x0007f050	vostok::physics::bullet_character_controller::end_jump	manual	0	clears the jump flag +0x2C70C; velocity +0x2C770 := up x min(velocity.up, 0)
-0x0007f100	vostok::physics::bullet_character_controller::setup_shape_dim	manual	0	writes dims +1D0h = {d/2, (h-d)/2, d/2, 0} (radius, half-cylinder, radius) and updates the Bullet shape at +70h
+0x0007f100	vostok::physics::bullet_character_controller::setup_shape_dim	manual	0	writes dims +1D0h = {d/2, (h-d)/2, d/2, 0} (radius, half-cylinder, radius), sets the ghost's (+70h) shape to the capsule at +1B0h (its method +8, 0x7F16E) and, in a world (+14h), has its cache of pairs (+1A0h) forget them (method +24h, 0x7F18D)
 0x0007fe40	vostok::physics::bullet_character_controller::set_landing_callback	manual	4	stores the delegate at +0x2C748 and the minimum speed at +0x2C740
 0x000803d0	vostok::physics::bullet_character_controller::call_landing_callback	manual	4	calls the stored delegate with the speed
 0x000804e0	vostok::network_core::buffer_writer::w<float>	manual	20	
@@ -2951,7 +2951,7 @@ va	name	source	ret_cleanup	result
 0x000a8a40	btBvhTriangleMeshShape::buildOptimizedBvh	manual	0	none; frees an owned tree (+49h), news a btOptimizedBvh (0xC0 bytes; ctor 0xC1720, vtable 0x9E4EC8) into +40h and builds it over the mesh interface (+30h) and the shape's local aabb (+10h, +20h), quantized when +48h is set; sets +49h. Run in Unicorn on 2 captures' meshes it gives the game's header (quantization, node and subtree counts)
 0x000a8ca0	btConvexInternalShape::setSafeMargin	manual	0	none: the smallest of the three half extents (minAxis: on a tie the later axis) x 0.1 (0x921948, x87 fmul stored as f32); setMargin (vtable +24h) to it when getMargin (+28h) is larger
 0x000a96d0	btBoxShape::btBoxShape	manual	0	EAX this (50h bytes): vtable 0x9E4AFC, type 0, margin 0.04 (0xA2D7DC) lowered by setSafeMargin(half extents) 0xA8CA0, then implicit dims +20h = half extents x scaling (1) - margin; +40h 0
-0x000a9bc0	btCylinderShape::getRadius	manual	0	st0 = the x of the half extents with the margin (0x70DD0)
+0x000a9bc0	btCylinderShape::getRadius	manual	0	ST0: the x of the half extents with the margin (0x70DD0)
 0x000a9be0	btBoxShape::setLocalScaling	manual	4	none: the implicit dims +20h become (dims + getMargin()) / old scaling x new scaling - getMargin() per axis, the new scaling (absolute) stored at +10h by 0x8DEF0; box, cylinder and capsule all use it (vtable slot 5)
 0x000a9d40	btCylinderShape::btCylinderShape	manual	0	EAX this (50h bytes): vtable 0x9E4B9C, type 13, up axis +40h 1, margin 0.04 lowered by setSafeMargin(half extents) 0xA8CA0, then implicit dims +20h = half extents x scaling (1) - margin
 0x000a9f10	CylinderLocalSupportY	manual	0	the support point: radius the half extent x, half height the y (EAX the half extents, EDI the direction, ESI the out vector)
@@ -3837,3 +3837,11 @@ va	name	source	ret_cleanup	result
 0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	manual	0	EAX: its btCollisionObject (+30h)
 0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	manual	0	EAX: its btCollisionObject (+18h)
 0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	manual	0	EAX: its btCollisionObject (+70h of the controller, ECX its base_physics_object at +4)
+0x0008def0	btConvexInternalShape::setLocalScaling	manual	4	none: the scaling +10h becomes the new one's absolute values, w 0
+0x0008ad90	btCompoundShape::setLocalScaling	manual	4	none: each child's scaling becomes its own times the new one over the compound's old one, its origin times the new one; then the new scaling +50h and the box around all (vtable +3Ch)
+0x0008ac50	btCompoundShape::calculateLocalInertia	manual	8	none: the inertia of the box around it (getAabb at the identity)
+0x000a5d80	btConvexInternalShape::`scalar deleting destructor'	manual	4	EAX: the shape
+0x000907a0	btBoxShape::`scalar deleting destructor'	manual	4	EAX: the shape; frees its polyhedron +40h (0: a box has none)
+0x0008a300	btCompoundShape::`scalar deleting destructor'	manual	4	EAX: the compound; frees its tree +40h and its array of children +18h
+0x0008b2a0	btRigidBody::`scalar deleting destructor'	manual	4	EAX: the body; frees its array of constraints +204h
+0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	manual	4	EAX: the ghost; frees its cache of pairs +130h and its list +11Ch
