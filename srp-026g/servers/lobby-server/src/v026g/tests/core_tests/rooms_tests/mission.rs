@@ -13,14 +13,11 @@ use crate::v026g::MatchSetup;
 const PIN: Option<u16> = Some(1234);
 const WITH_BOTS: PrivateKind = PrivateKind::WithBots { size: 6, version: None };
 
-/// A lobby with a mission's map and one of the bots' maps. The test data has no mission's map: another of the bots' maps
-/// stands for it, taken from the match pool and from the bots.
+/// A lobby with the missions on: their map and one of the bots' maps.
 fn with_a_mission() -> (World, maps::MapId, maps::MapId) {
     let mut world = with_maps();
     let settings = &mut world.core.settings;
-    let (mission, other) = (settings.pvb.bot_maps[0], settings.pvb.bot_maps[1]);
-    settings.maps.retain(|&id| id != mission);
-    settings.pvb.bot_maps.retain(|&id| id != mission);
+    let (mission, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);
     settings.rooms.missions = [(mission, Arc::new(mission_content::kept_mission()))].into();
     (world, mission, other)
 }

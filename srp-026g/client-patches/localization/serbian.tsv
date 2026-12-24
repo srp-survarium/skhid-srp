@@ -3152,6 +3152,8 @@ st_mode_13_description	Pronađite artefakt "Sjaj Šume" i donesite ga u svoju ba
 st_mode_13_name	Lov na artefakt
 st_mode_19_description	Svako se bori za sebe. Vreme dok nosite artefakt se računa i ostaje i posle smrti i gubitka artefakta. Pobeđuje onaj ko prvi zadrži artefakt ukupno dovoljno dugo; kada istekne vreme, pobeđuje onaj ko ga je najduže držao. Sekundi držanja: 180.
 st_mode_19_name	FFA: Uhvati artefakt
+st_mode_200_description	Priča samo za vaš odred. Izvršavajte njene zadatke: od njih zavisi kako će se završiti.
+st_mode_200_name	Misija
 st_mode_20_description	Svako se bori za sebe. Svi se penju istim lestvicama od 15 oružja, od najjačeg do najslabijeg: dva ubistva svakim oružjem daju sledeće. Posle poslednjeg u rukama je baterija; jedno ubistvo njenim udarcem donosi pobedu.
 st_mode_20_name	FFA: Trka u naoružanju
 st_modification_screen_edit_decal_hint	Kliknite na mesto oznake da promenite njenu veličinu i položaj.
@@ -4624,6 +4626,7 @@ st_srp_mode_cowboy_winchester	FFA: Salun (Winchester)
 st_srp_mode_faction_wars	Zaštitni uređaj: Ratovi frakcija
 st_srp_mode_free_for_all	Svako protiv svakoga
 st_srp_mode_freeze_tag	Zamrzavanje
+st_srp_mode_mission	Misija
 st_srp_mode_pistols	FFA: Pištolji
 st_srp_mode_protective_device	Zaštitni uređaj
 st_srp_mode_racket	FFA: Galama

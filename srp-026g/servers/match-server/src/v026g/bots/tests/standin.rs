@@ -970,7 +970,9 @@ impl Game {
     /// the radio, the time itself if not.
     pub(crate) fn respawn_ms_of_body(&self, place: Place) -> u32 {
         let (time_s, modifier) = self.respawn_rule.unwrap_or_else(|| {
-            (if self.tickets.is_some() || self.lone.is_some() { RESPAWN_TDM_S } else { RESPAWN_BATTERIES_S }, RADIO_MODIFIER)
+            // A mission's config is Team Deathmatch's, but for its rule.
+            let as_in_tdm = self.tickets.is_some() || self.lone.is_some() || self.mission.is_some();
+            (if as_in_tdm { RESPAWN_TDM_S } else { RESPAWN_BATTERIES_S }, RADIO_MODIFIER)
         });
         let body = &self.bodies[place];
         let carries = body.radio.get(body.heal.kit()).copied().unwrap_or(true);
@@ -3689,8 +3691,8 @@ impl Game {
             time: self.tick,
             stats: self.stats.clone(),
             kills: Some(self.deaths.places().iter().take(self.bodies.len()).copied().collect()),
-            // The two teams' of the score display; a match of lone players has none.
-            points: self.lone.is_none().then(|| self.tickets.unwrap_or(self.points)),
+            // The two teams' of the score display; a match of lone players has none, nor has a mission.
+            points: (self.lone.is_none() && self.mission.is_none()).then(|| self.tickets.unwrap_or(self.points)),
             can_respawn: self.lone.is_none().then(|| match &self.hunt {
                 Some(hunt) => [hunt.deaths_respawn(); 2],
                 None => self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0]),

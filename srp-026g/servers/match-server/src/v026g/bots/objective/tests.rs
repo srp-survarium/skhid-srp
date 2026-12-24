@@ -55,6 +55,7 @@ fn every_mode_gets_its_bot_mode_or_none() {
         (G::ArtefactHunt, Some(Mode::Teams(TeamMode::ArtefactHunt))),
         (G::CatchTheBattery, Some(Mode::Lone(LoneMode::CatchTheBattery))),
         (G::ArmsRace, Some(Mode::Lone(LoneMode::ArmsRace))),
+        (G::Mission, None),
     ];
     assert_eq!(table.map(|(game, _)| game), GameMode::ALL);
     for (game, mode) in table {
