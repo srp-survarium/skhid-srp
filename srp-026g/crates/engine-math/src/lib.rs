@@ -1,7 +1,8 @@
 //! The float functions of the engine in Rust: the same bits on every machine, `no_std`, no tables, no state.
 //!
 //! - [`trig`]: the sine, the cosine and the arctangent as the executable's x87 rounds them, or `None` where that is not
-//!   sure; and [`trig::angle`], for code of our own that needs an answer every time;
+//!   sure; [`trig::sine`], [`trig::cosine`] and [`trig::ln`] to within the last places of an `f64`, always; and
+//!   [`trig::angle`], for code of our own;
 //! - [`Vec3`]: a point or a direction;
 //! - [`GameTime`]: the match's clock.
 

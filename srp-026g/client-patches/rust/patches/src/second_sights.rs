@@ -32,7 +32,7 @@ use second_sight::{Event, GameTime, PairReload, Record, Sight, Sights, State, Vi
 use srp_validate::world::DictId;
 
 use crate::vostok::carry_runtime::Key;
-use crate::vostok::second_sight::{self as game, AimRead, Holder, WeaponId};
+use crate::vostok::second_sight::{self as game, Holder, WeaponId};
 use crate::vostok::{Action, ActionMask, ActionState, Context, Flow, GameCell, InputHandler, Lock, NoExit, Thread};
 
 /// A weapon slot's state, for the gun it was made for.
@@ -495,48 +495,20 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The state of the weapon whose aim `read` reads, while it switches.
-fn switching(ctx: &Context<'_>, read: AimRead) -> Option<(State, GameTime)> {
-    let (holder, now) = game::aiming(ctx, read)?;
-    let state = SIGHTS.with(ctx.thread(), |table| table.state(&holder));
-    matches!(state, State::Switching { .. }).then_some((state, now))
+/// The state of a held weapon while it switches.
+fn switching(thread: &Thread, holder: &Holder) -> Option<State> {
+    let state = SIGHTS.with(thread, |table| table.state(holder));
+    matches!(state, State::Switching { .. }).then_some(state)
 }
 
-/// get_dispersed_bullet_direction: the shot compares the effective aim with
-/// 1.0 while the weapon switches (the aim progress itself otherwise, as the
-/// game).
-pub fn on_bullet_aim(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some((state, now)) = switching(ctx, AimRead::Bullet) {
-        let aim = state.effective_aim(game::bullet_aim(ctx), now);
-        game::set_bullet_aim(ctx, aim);
-    }
-    Flow::Continue
+/// Whether a switch lowers the weapon's aim now: its spread is the hip's.
+pub fn lowered(thread: &Thread, holder: &Holder, now: GameTime) -> bool {
+    switching(thread, holder).is_some_and(|state| !state.aimed(now))
 }
 
-/// A read of m_aimed: not aimed while a switch lowers the aim.
-fn aimed_read(ctx: &mut Context<'_>, read: AimRead) -> Flow<NoExit> {
-    match switching(ctx, read) {
-        Some((state, now)) if !state.aimed(now) => {
-            game::take_as_unaimed(ctx, read);
-            Flow::Skip
-        }
-        _ => Flow::Continue,
-    }
-}
-
-/// dispersion_calculator::tick's choice of the aimed multiplier.
-pub fn on_dispersion_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    aimed_read(ctx, AimRead::Dispersion)
-}
-
-/// get_skill_influence's aimed influences.
-pub fn on_skill_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    aimed_read(ctx, AimRead::Skill)
-}
-
-/// get_target_koef's aimed values.
-pub fn on_target_aimed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    aimed_read(ctx, AimRead::Target)
+/// The aim progress `aim` as a shot has it.
+pub fn effective_aim(thread: &Thread, holder: &Holder, now: GameTime, aim: f32) -> f32 {
+    switching(thread, holder).map_or(aim, |state| state.effective_aim(aim, now))
 }
 
 #[cfg(test)]

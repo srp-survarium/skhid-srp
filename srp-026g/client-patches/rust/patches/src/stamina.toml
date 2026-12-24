@@ -23,11 +23,6 @@ handler = "on_start"
 replaces = true
 
 [[hook]]
-site = "stamina.take"
-handler = "on_take"
-replaces = true
-
-[[hook]]
 site = "stamina.jump"
 handler = "on_jump"
 replaces = true

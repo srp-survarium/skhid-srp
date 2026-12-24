@@ -173,44 +173,14 @@ unsafe fn holder(tank: raw::OxygenTank) -> Option<raw::Player> {
     unsafe { Some(tank.item().inventory()?.holder()?.player()) }
 }
 
-/// Steady Breath (403) at the aimed sway's stores (`technical.breath_vibration`): while the
-/// weapon's user has its oxygen tank on, both sway offsets x [`Skills::tank_sway`].
-pub fn breath_vibration(ctx: &mut Context<'_>) {
-    use raw::site::technical_breath_vibration as site;
-    // SAFETY: the calculator's tick runs for a live weapon of a living user (weapon_core::tick
-    // calls it only then); its user owns its kit and inventory.
-    let factor = unsafe {
-        let Some(player) = site::calculator(ctx).and_then(|c| c.user()) else { return };
-        if !tank_on(player) {
-            return;
-        }
-        skills(player).tank_sway()
-    };
-    if factor == 1.0 {
-        return;
-    }
-    let scale = |bits: u32| (f32::from_bits(bits) * factor).to_bits();
-    let (h, v) = (ctx.reg(Reg::Eax), ctx.reg(Reg::Ecx));
-    ctx.set_reg(Reg::Eax, scale(h));
-    ctx.set_reg(Reg::Ecx, scale(v));
-}
-
-/// Steady Breath (403) at a shot's dispersion (`technical.dispersion`): while the shooter's
-/// oxygen tank is on, the dispersion x [`Skills::tank_sway`], as its sway.
-pub fn dispersion(ctx: &mut Context<'_>) {
-    use raw::site::technical_dispersion as site;
-    // SAFETY: instant_fire's weapon, whose user it has just read (0x2E243D).
-    let factor = unsafe {
-        let Some(player) = site::weapon(ctx).and_then(|w| w.user()) else { return };
-        if !tank_on(player) {
-            return;
-        }
-        skills(player).tank_sway()
-    };
-    if factor != 1.0 {
-        let dispersion = ctx.xmm_f32(1);
-        ctx.set_xmm_f32(1, dispersion * factor);
-    }
+/// Steady Breath (403): what is left of an aimed gun's sway and of its shot's spread, [`Skills::tank_sway`] while its user's
+/// oxygen tank is on.
+///
+/// # Safety
+/// `player` is live.
+pub(super) unsafe fn steady(player: raw::Player) -> f32 {
+    // SAFETY: the caller's.
+    unsafe { if tank_on(player) { skills(player).tank_sway() } else { 1.0 } }
 }
 
 /// Deep Breaths (431): what a second of sprinting costs, after Numb Legs: while the player's oxygen tank is on, times

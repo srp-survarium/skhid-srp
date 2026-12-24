@@ -25,10 +25,8 @@ Requires Python `unicorn`. In the patched exe, on made-up players and guns:
    has risen to 1 and come back to 0. Running out by itself (for the
    difference): the tick that spends the reserve empties the stamina too
    (0x31D7B0), the next is in short breathing.
-The breath code's bytes are the original's (fsm::tick runs with patch 143's
-lohook at 0x38CAA0, which leaves states not its own alone), but for the tick's
-sway stores (0x31D95B, patch 180's Steady Breath: the sway scaled while an
-oxygen tank is on, none here).
+The machine's rule is Rust in the patched exe (patch 482, check_gun_numbers_
+026g.py), over the states initialize_logic makes.
 """
 import struct
 import sys
@@ -42,9 +40,6 @@ import patch_026g as base
 SITE, AFTER = 0x2D9CB1, 0x2D9CB7
 SET_ACTIVE, APPLY_MODIFIER, MALLOC = 0x33D390, 0x2D5AE0, 0xE4F90
 INITIALIZE_LOGIC, CALC_TICK = 0x31D450, 0x31D6E0     # EDI the calculator; ret / (dispersion, ms) ret 8
-# fsm::tick has patch 143's lohook (0x38CAA0), for its own states only; the tick's sway stores (0x31D95B) patch
-# 180's lohook, which scales the stored sway while an oxygen tank is on and leaves the machine alone
-ORIGINAL_CODE = ((0x31D040, 0x31D95B), (0x31D961, 0x31D970))
 WEAPON_VTABLE, WEAPON_CORE_VTABLE, MEDKIT_VTABLE = 0xA04174, 0xA11094, 0xA1C79C
 NORMAL, HOLDING, SHORT = 0xA16F64, 0xA16FAC, 0xA16F88
 THREAD_SLOT = 0x870118
@@ -205,9 +200,6 @@ def main():
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     r = Run(bytes(built))
     o = Run(original)
-    for lo, hi in ORIGINAL_CODE:
-        assert r.read(lo, hi - lo) == o.read(lo, hi - lo), hex(lo)
-    print("ok the breath code: the original's bytes")
     reserve = CALC + 0x50 - DATA
 
     print("the hook (patched exe, player.hit_applied 0x2D9CB1)")
@@ -248,7 +240,7 @@ def main():
     assert r.calls == [("set_active", 0, DRUG)], r.calls
     print("  ok patch 84 at the same hit: the drug stopped, then the breath")
 
-    print("the game's machine after it (patched exe, the original's code)")
+    print("the breath after it (patched exe)")
     r.fresh()
     r.victim()
     r.machine()

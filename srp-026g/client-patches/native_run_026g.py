@@ -59,7 +59,8 @@ class Runner:
 
     def __init__(self, seconds=600, original=None):
         self.seconds = seconds
-        self._folder = tempfile.TemporaryDirectory(prefix="native-run-")
+        # in memory where there is such a place: every run writes an exe and all it leaves
+        self._folder = tempfile.TemporaryDirectory(prefix="native-run-", dir="/dev/shm" if Path("/dev/shm").is_dir() else None)
         self.folder = Path(self._folder.name)
         self.program, self.own = self.folder / "native_run", self.folder / "own"
         self.own.write_bytes(own_code(original) if original else bytes(4))

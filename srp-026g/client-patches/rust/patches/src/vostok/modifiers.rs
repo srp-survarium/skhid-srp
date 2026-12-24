@@ -7,6 +7,7 @@ use game_core::modifiers::{Modifier, Modifiers, total};
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::medical::kit_modifiers;
 use super::world::read;
 use super::artefact_hunt::ModifiersKey;
 use super::artefact_skills;
@@ -23,6 +24,14 @@ impl<'t> KitModifiers<'t> {
     /// `at` is a live kit's, on the thread that changes it.
     pub unsafe fn of(at: raw::PlayerParamsModifiersContainer, thread: &'t Thread) -> Self {
         KitModifiers { at, thread }
+    }
+
+    /// The kit a player wears.
+    ///
+    /// # Safety
+    /// `player` is live, and as for [`of`](Self::of).
+    pub unsafe fn of_player(player: raw::Player, thread: &'t Thread) -> Self {
+        KitModifiers { at: kit_modifiers(player).expect("modifiers: a player's kit"), thread }
     }
 
     fn list(&self, kind: Modifier) -> List {

@@ -14,10 +14,9 @@ Requires Python `unicorn`. In the patched exe, on made-up weapons:
   each, the calculator's fields (the generator's seed, the last shot, the
   recoil, its speeds, the controller's error and integral) against the rule
   written out here, the game's own pow (0x3A9B0) run as it is;
-- the calculator's serialize at its end (`recoil.saved`, 0x3320AB, to its
-  `ret`) and deserialize after a shot's fields (`recoil.world_loaded`,
-  0x332135, to its `ret`): the run's streak after them, the game's byte
-  writer stubbed, a reader of ours.
+- the calculator's serialize (0x331FF0) and deserialize (0x3320B0), whole: the
+  run's streak after a shot's fields, the game's byte writer stubbed, a reader
+  of ours (what they write and read before it: check_gun_numbers_026g.py).
 
 Checked: a stock weapon's held trigger at 650 a minute (shots inside the
 ticks) and its way back; a weapon whose config has every new key, from the
@@ -44,7 +43,7 @@ import check_second_sights_026g as sights
 
 LOADED, LOADED_AFTER = 0x2DF2AF, 0x2DF2B6
 SHOT, TICK = 0x331C50, 0x331A50
-SAVED, WORLD_LOADED = 0x3320AB, 0x332135
+SAVE, LOAD = 0x331FF0, 0x3320B0
 GUN = sights.WEAPONS + 0x2000 * 6
 CALC, PARAMETERS = GUN + 0x468, GUN + 0x430
 CLIPS, POSTURE = GUN + 0x1800, GUN + 0x1900
@@ -175,31 +174,31 @@ class Run(sights.Run):
         assert out == {**hide.GAME, **regs}, {hex(r): hex(v) for r, v in out.items()}
 
     def saved(self):
-        """serialize's end, `pop ebx / add esp,8 / ret`, from `recoil.saved`: the bytes the patch
-        writes after the calculator's own."""
+        """serialize: the byte the patch writes after the calculator's own words."""
         self.written.clear()
-        frame = {0: bytes(12), 12: struct.pack("<I", hide.SENTINEL)}
-        regs = {UC_X86_REG_EDI: CALC, UC_X86_REG_ESI: sights.WRITER}
-        _, out, esp, _ = self.site(SAVED, (hide.SENTINEL,), regs, frame)
-        assert esp == hide.STACK + 0x9000 + 16, hex(esp)
-        assert {r: v for r, v in out.items() if r != UC_X86_REG_EBX} == \
-            {r: v for r, v in {**hide.GAME, **regs}.items() if r != UC_X86_REG_EBX}, out
+        room, packet = self.block(0x40), self.block(16)
+        for at, value in ((packet + 4, room), (packet + 8, 0x40), (sights.WRITER + 0x14, packet)):
+            self.word(at, value)
+        self.call(SAVE, {UC_X86_REG_EDI: CALC, UC_X86_REG_ESI: sights.WRITER})
+        assert self.read(room, self.read(packet + 12)) == self.fields(), "the calculator's own"
         return bytes(self.written)
 
-    def world_loaded(self, stream):
-        """deserialize after a shot's fields, `mov [eax+44h],esi / pop esi / ret`, from
-        `recoil.world_loaded` over `stream`: how many bytes the patch read."""
-        at, reader = self.block(len(stream) + 4), self.block(12)
-        self.emu.mem_write(at, stream)
-        for offset, value in ((0, at), (4, at), (8, len(stream))):
+    def fields(self):
+        """What a world keeps of the calculator."""
+        fired = self.read(CALC + 8) != 0xFFFFFFFF
+        return self.read(CALC + 4, 8) + (self.read(CALC + 0xC, 24) + self.read(CALC + 0x30, 24) if fired else b"")
+
+    def world_loaded(self, end):
+        """deserialize of the calculator as it is, its shot's fields followed by `end`: how much of
+        that it read."""
+        fields = self.fields()
+        at, reader = self.block(len(fields) + len(end) + 4), self.block(12)
+        self.emu.mem_write(at, fields + end)
+        for offset, value in ((0, at), (4, at), (8, len(fields) + len(end))):
             self.word(reader + offset, value)
-        integral_z = self.read(CALC + 0x44)
-        frame = {0: struct.pack("<II", 0x05050505, hide.SENTINEL)}
-        regs = {UC_X86_REG_EAX: CALC, UC_X86_REG_ECX: reader, UC_X86_REG_ESI: integral_z}
-        _, _, esp, _ = self.site(WORLD_LOADED, (hide.SENTINEL,), regs, frame)
-        assert esp == hide.STACK + 0x9000 + 8, hex(esp)
-        assert self.read(CALC + 0x44) == integral_z
-        return self.read(reader + 4) - at
+        self.call(LOAD, {UC_X86_REG_EAX: CALC, UC_X86_REG_ECX: reader})
+        assert self.fields() == fields, "the calculator is as it was"
+        return self.read(reader + 4) - at - len(fields)
 
     def state(self):
         seed, shot = struct.unpack("<II", self.read(CALC + 4, 8))

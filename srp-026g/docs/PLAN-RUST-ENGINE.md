@@ -28,6 +28,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 1g | Physics: shapes, bodies and their constructors. **Bullet is gone** | **built**, not played: 29 functions that make, change and end them (patch 477), the original's bits over 20,000 lives. Nothing gets to Bullet any more, so the build writes `int3` over it: 384 KB, 4.5 % of the game's code |
 | 1h | Physics: a walker between its steps: made, started anew, put somewhere, saved and loaded | **built**, not played (patch 478), the original's bits over random lives. With it the physics are Rust; what is left of the layer around them goes with the parts that use it |
 | 2a | The match: a player's modifiers and stamina | **built**, not played (patches 479, 480), the original's bits over 20,000 lives |
+| 2b | The match: a gun's spread, its sway with the breath, its saved recoil | **built**, not played (patches 481, 482, more of 274), the original's bits over random lives |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -361,6 +362,24 @@ In this order, because each uses the ones before:
   `check_player_numbers_026g.py` notices all 131. The lives of 1g and 1h are checked by the same code, now their branches too
   (213 of 221).
 
+**2b, a gun's spread and sway: how** (2026-12-24).
+
+- Two rules in `crates/game-core`: `spread` (what stance, steps, wounds, tiredness and shots add to a gun's own spread, each
+  on its way from one value to another) with `scatter` (where in it a shot and each pellet goes, from the gun's own random
+  numbers), and `breath` (the lying eight a gun draws at the eye, holding it, running out of it). The recoil was Rust
+  since patch 274; now its save, load and reset are too.
+- The breath was a machine of three state objects with predicates between them. It is one `match` over an enum now. The
+  objects stay, because the game's constructor makes them and the sound of a held breath hangs on one: Rust only sets which
+  is the current one.
+- The second sight and the oxygen tank hung on six hooks in the middle of these functions. They are two questions now
+  (`second_sights::lowered`, `effective_aim`) and one factor (`technical::steady`).
+- What hangs on the tick's length (rule 7): the eight's size goes a share of its way each tick, the share being how much of
+  the sway a held breath leaves. At another tick it needs a power of that share. All else is per second or a function of time.
+- `gone_026g.py` looks at the match's code too, not only at the physics: what only the replaced functions called goes with
+  them, and a hook nobody gets to any more is named (one was: the stamina's `decrease`).
+- Proof: `check_gun_numbers_026g.py`. All 224 changed sums, products and branches of the original are noticed; 20 more
+  change nothing, each with its reason there.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -553,3 +572,4 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 1f | Two things a ray meets at the very same distance | The one that joined first. The original: whichever its tree offered first | That order hung on each game's own past | patch 476 |
 | 1f | The order in which bodies walk after one has left | The others keep theirs. The original put the last one in the gap | Same order for all who saw the same joins | patch 476 |
 | 1f | How many triangles the log says a map has | The number it has. The original adds a mesh's vertices, and for a box, a ball or a cylinder the number of its kind | Only the log shows it | patch 476 |
+| 2b | The sway of a gun whose shooter is wholly out of breath | Less than 10^-15 of a radian, where the original has another number below that | It is 1 less a sine that is 1 to its last bits: the x87 keeps 64 of them, our own function 53 | patch 482 |

@@ -14,7 +14,7 @@ import calls_026g as calls
 from calls_026g import BYTE, Check, Program
 
 APPLY, TOGETHER, HAS, LINK, UNLINK = 0x2D5AE0, 0x2D5BC0, 0x2D5CD0, 0x2D5A90, 0x2D5D00
-MAKE, SAVE, LOAD, START, TAKE = 0x329290, 0x329310, 0x329400, 0x3295A0, 0x3296C0
+MAKE, SAVE, LOAD, START = 0x329290, 0x329310, 0x329400, 0x3295A0
 JUMP, CAN_JUMP, TICK, SPEND, BURDEN, OVERBURDENED = 0x329710, 0x2D6420, 0x329790, 0x329A20, 0x329B20, 0x329C60
 KINDS, LISTS, LIST, KIT = 68, 0x110, 0x14, 0x660
 PLAYER, STAMINA, STAMINA_SIZE = 0x1000, 0x6C0, 0x84
@@ -104,8 +104,6 @@ def life(rng, program, at, numbers, now, steps):
             # a yes or a no is a byte: the rest of its word is whatever it was
             told = program.call(TICK, now, 0xAB00 | sprints, 0xCD00 | rng.choice((0, 0, 1)), eax=at)
             program.gives(told, "a tick", BYTE)
-        elif what < 0.64:
-            program.call(TAKE, amount, ecx=at)
         elif what < 0.7:
             program.call(SPEND, amount, eax=at)
         elif what < 0.8:

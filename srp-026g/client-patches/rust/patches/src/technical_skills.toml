@@ -8,15 +8,6 @@ site = "medical.pocket_count"
 handler = "on_kit_parameter"
 order = 1
 
-# Steady Breath: the aimed sway and the shot's dispersion while the oxygen tank is on.
-[[hook]]
-site = "technical.breath_vibration"
-handler = "on_breath_vibration"
-
-[[hook]]
-site = "technical.dispersion"
-handler = "on_dispersion"
-
 # Oxygen Rush: after 20 s of the tank's use without a break (switching on counts from 0) and at
 # its run-out; its end each tick (after the battery, Resonance, Forest glow,
 # Keeper and weapon stats handlers, orders 1-5); its speed after the medical tree's (order 1); its

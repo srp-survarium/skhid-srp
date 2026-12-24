@@ -21,10 +21,6 @@ pub fn on_start(ctx: &mut Context<'_>) {
     stamina::start(ctx);
 }
 
-pub fn on_take(ctx: &mut Context<'_>) {
-    stamina::take(ctx);
-}
-
 pub fn on_jump(ctx: &mut Context<'_>) {
     stamina::jump(ctx);
 }

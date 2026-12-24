@@ -3337,7 +3337,7 @@ survarium::modifier_part	kind	0x0	u32	0x2D5C10
 survarium::modifier_part	weight	0x4	f32	0x2D5C6D
 survarium::modifier_part	size	0x8	size	0x2D5BF5
 survarium::make_stamina_arguments	modifiers	0x4	ptr<survarium::player_params_modifiers_container>	by ESP at player_stamina's constructor 0x329290: the kit's modifiers (0x329294)
-survarium::stamina_amount_arguments	amount	0x4	f32	by ESP at decrease's start 0x3296C0 and spend's 0x329A20
+survarium::stamina_amount_arguments	amount	0x4	f32	by ESP at spend's start 0x329A20
 survarium::stamina_weight_arguments	weight	0x4	f32	by ESP at update_weight_modifiers' start 0x329B20 and is_overburdened's 0x329C60: kg
 survarium::stamina_tick_arguments	time	0x4	u32	by ESP at tick's start 0x329790: now (0x329796)
 survarium::stamina_tick_arguments	sprints	0x8	u8	whether the player sprints (0x329790)
@@ -3353,3 +3353,48 @@ survarium::player_stamina	tired	0x78	u8	m_is_low_stamina (0x32985E)
 survarium::player_stamina	boosted	0x7C	u32	m_last_boost_time_in_ms (0x329827)
 survarium::player_stamina	boosted_before	0x80	u32	m_previous_boost_time_in_ms (0x329847)
 boost::function0	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x19780)
+survarium::weapon	spread	0x3F8	obj<survarium::dispersion_calculator>	its spread (weapon_core::update_dispersion 0x2E178E, instant_fire 0x2E256D; made at 0x2DF1EF)
+survarium::weapon	spread_parameters	0x3D8	f32	eight floats of its config's `dispersion`, in the order weapon_dispersion_params 0x330EE0 reads them: base_dispersion, one_shoot_dispersion_amount, reload_dispersion_amount, speed_of_aiming, growth_speed, max_dispersion, from_the_hip_multiplier, aim_multiplier
+survarium::weapon	sway_parameters	0x27C	f32	three floats of its config's `breath_vibration`: base_horizontal_amplitude, base_vertical_amplitude, base_period (breath_vibration_calculator::tick 0x31D7D5, 0x31D7F6, 0x31D878, 0x31D895)
+survarium::dispersion_calculator	weapon	0x0	ptr<survarium::weapon>	its gun (weapon_core's constructor 0x2DF1EF)
+survarium::dispersion_calculator	character	0x4	ptr<survarium::character_dispersion_params>	the numbers of its user's config (set_user 0x2E29CD; 0 once deactivated 0x2E2EAE)
+survarium::dispersion_calculator	influence	0x8	ptr<survarium::character_dispersion_skill_influence>	the same, how much of their skill counts (set_user 0x2E29D9)
+survarium::dispersion_calculator	body	0xC	obj<survarium::transition_helper>	what its user's stance, steps and wounds add (0x33140E)
+survarium::dispersion_calculator	shots	0x20	obj<survarium::transition_helper>	what its last shots add (fire 0x3311AA)
+survarium::dispersion_calculator	skill	0x34	f32	m_skill_influence (0x331353)
+survarium::transition_helper	values	0x0	f32	four floats: m_current_value, m_start_value, m_target_value, m_transition_time in seconds (serialize 0x32FEE0)
+survarium::transition_helper	began	0x10	u32	m_start_transition_time_in_ms, -1 once it is there (0x32FE9D)
+survarium::character_dispersion_params	postures	0x0	f32	twelve floats, idle_dispersion to prone_aim_dispersion (load 0x2F0D30)
+survarium::character_dispersion_params	rest	0x30	f32	three more: low_stamina_dispersion, injury_penalty_for_double_handed, injury_penalty_for_one_handed (0x2F0F97)
+survarium::character_dispersion_skill_influence	postures	0x0	f32	twelve floats, idle_skill_influence to prone_aim_skill_influence (load 0x2F1050)
+survarium::character_dispersion_skill_influence	low_stamina	0x30	f32	low_stamina_skill_influence (0x2F11E2)
+survarium::ammo_data	spread	0x4	f32	the ammo config's data.dispersion: a share of its gun's (get_base_dispersion 0x331283)
+survarium::ammo_data	pellet_spread	0x40	f32	the ammo config's data.buck_dispersion: the same of its pellets, 0 when they keep together (get_dispersed_buckshot_direction 0x2E2139)
+survarium::player	breath_parameters	0x268	f32	nine floats of the config's character_breath_vibration_params: max_breath_holding_time, base_time_to_hold_breath, time_to_speed_up_after_breath_holding, penalty_for_shortbreathing, time_to_get_penalty_for_shortbreathing, time_to_recover_after_shortbreathing, dispersion_to_amplitude_ratio, dispersion_to_speed_ratio, dispersion_to_time_to_hold_breath_ratio (0x31D058..0x31D231, 0x31D7E9..0x31D8C5)
+survarium::breath_vibration_calculator	first_state	0x8	ptr<survarium::breath_state>	the first of its machine's three states: normal, holding, short breathing (initialize_logic 0x31D542)
+survarium::breath_vibration_calculator	weapon	0x38	ptr<survarium::weapon>	its gun (0x31D7C3)
+survarium::breath_vibration_calculator	numbers	0x40	f32	eight floats: m_phase_time, m_vibration's two, m_amplitude, m_breath_holding_reserve, m_speed_factor, m_penalty_factor, m_not_holding_breath_delay (serialize 0x31DA30)
+survarium::breath_state	next	0x4	ptr<survarium::breath_state>	the next of the three (initialize_logic 0x31D54A)
+survarium::breath_state	sound	0x28	obj<vostok::boost_function>	the holding state's alone: told that a breath is held, or no more (0x31D144, 0x31D1D4)
+survarium::spread_start_arguments	calculator	0x4	ptr<survarium::dispersion_calculator>	by ESP at initialize's start 0x331050 (0x33105F)
+survarium::spread_start_arguments	stance	0x8	u32	0 stands, 1 crouches, 2 is dead (0x331054)
+survarium::spread_start_arguments	movement	0xC	u32	0 idle, 1 crouch walk, 2 walk, 3 sprint, 4 jump (0x331069)
+survarium::spread_start_arguments	low_stamina	0x10	f32	how much of the stamina is gone, 0 for one who is not tired (0x331050)
+survarium::spread_start_arguments	time	0x14	u32	now (0x331059)
+survarium::spread_tick_arguments	stance	0x4	u32	by ESP at calculate_character_dispersion's start 0x331330, as spread_start_arguments' (0x331337)
+survarium::spread_tick_arguments	broken_arms	0x8	u8	how many (0x33135D)
+survarium::spread_tick_arguments	double_handed	0xC	u8	whether the gun takes both hands (0x331361)
+survarium::spread_tick_arguments	low_stamina	0x10	f32	as spread_start_arguments' (0x331330)
+survarium::spread_tick_arguments	time	0x14	u32	now (0x33145D)
+survarium::spread_time_arguments	time	0x4	u32	by ESP at fire's start 0x331150: now (0x3311FB)
+survarium::spread_save_arguments	calculator	0x4	ptr<survarium::dispersion_calculator>	by ESP at serialize's start 0x3312F0
+survarium::spread_shot_arguments	weapon	0x4	ptr<survarium::weapon>	by ESP at get_dispersed_bullet_direction's start 0x2E1D50
+survarium::spread_shot_arguments	out	0x8	ptr<survarium::direction>	room for where the shot goes (0x2E1F31)
+survarium::spread_shot_arguments	eyes	0xC	ptr<survarium::eyes_transform>	its user's eyes' matrix (0x2E1D69)
+survarium::spread_pellet_arguments	out	0x4	ptr<survarium::direction>	by ESP at get_dispersed_buckshot_direction's start 0x2E2120: room for where the pellet goes (0x2E212C)
+survarium::spread_pellet_arguments	shot	0x8	ptr<survarium::direction>	where its shot goes (0x2E2127)
+survarium::direction	value	0x0	f32	three floats
+survarium::eyes_transform	right	0x0	f32	three floats, the matrix's first row
+survarium::eyes_transform	forward	0x20	f32	three floats, its third
+survarium::breath_tick_arguments	spread	0x4	f32	by ESP at breath_vibration_calculator::tick's start 0x31D6E0: the gun's spread now, less its own (0x31D71C)
+survarium::breath_tick_arguments	elapsed	0x8	u32	ms since the last tick (0x31D72A)

@@ -7,8 +7,8 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
 
 - Deep Breaths: a second of sprinting's cost, after Numb Legs: x0.8/0.7/0.6 with the
   tank on, else as it was.
-- Steady Breath: breath_vibration_calculator::tick's stores (0x31D95B): both sway offsets
-  x0.9/0.8 with the tank on; a shot's dispersion (0x2E1DBE, XMM1) the same.
+- Steady Breath: breath_vibration_calculator::tick (0x31D6E0), whole: both sway offsets x0.9/0.8
+  with the tank on; how far a shot (0x2E1D50) goes from its sight the same.
 - Oxygen Rush: the tank's tick after the air is spent (0x33E661, ECX the ms left, EAX the ms spent):
   the tank's use (+292h, u16) counts the air; a tick that ends 20 s of use without a break, or runs
   the tank out, fills its holder's stamina and saves the boost's end (+294h, the stamina clock +
@@ -44,6 +44,7 @@ item configs), Scavenger, Trophy Trap and the tank's save/load are checked by th
 in a game, not here.
 Usage: python check_technical_skills_026g.py ORIGINAL_EXE
 """
+import math
 import struct
 import sys
 from unicorn import UC_HOOK_CODE
@@ -103,22 +104,49 @@ def check_deep_breaths(data, kit):
     print(f'Deep Breaths kit {kit}: the sprint\'s stamina cost x0.8/0.7/0.6 with the oxygen tank on (after Numb Legs); off, absent, no skill or a refused payload: as it was: PASS')
 
 
+def gun(g):
+    """A gun at its shooter's eye, a moment after it came there: (it, where its breath's sway is)."""
+    weapon, states = g.block(0x620), [g.block(0x50) for _ in range(3)]
+    breath, spread = weapon + 0x288, weapon + 0x3F8
+
+    def floats(at, *values):
+        g.emu.mem_write(at, struct.pack(f"<{len(values)}f", *values))
+
+    g.word(weapon + 8, PLAYER)
+    g.emu.mem_write(weapon + 0x5E8, b"\1")
+    floats(weapon + 0x27C, 0.02, 0.01, 3)
+    for state, following in zip(states, states[1:] + [0]):
+        g.word(state + 4, following)
+    for at, value in ((8, states[0]), (0x10, states[0]), (0x38, weapon), (0x3C, PLAYER)):
+        g.word(breath + at, value)
+    floats(breath + 0x40, 0.1, 0, 0, 1, 5, 1, 0, 0)
+    floats(PLAYER + 0x268, 5, 1, 2, 0.2, 1, 2, 0.1, 0.05, 0)
+    g.word(spread, weapon)
+    floats(spread + 0xC, 1.5)
+    floats(spread + 0x20, 0.5)
+    floats(weapon + 0x3D8, 0.4, 0.5, 1, 6, 5, 4, 1.5, 0.8)
+    g.word(weapon + 0x5BC, 4711)
+    floats(weapon + 0x5C0, 0, 2 * math.pi)
+    return weapon, breath + 0x44
+
+
 def check_steady_breath(data, kit):
+    def of(ranks, tank):
+        """Both offsets of a tick, and how far from its sight a shot goes."""
+        g, _ = fixture(data, kit, ranks, tank)
+        weapon, sway = gun(g)
+        g.call(0x31D6E0, (bits(1.0), 50), edi=weapon + 0x288)
+        eyes, shot = g.block(64), g.block(16)
+        g.emu.mem_write(eyes, struct.pack("<12f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0))
+        g.call(0x2E1D50, (weapon, shot, eyes))
+        return g.float(sway), g.float(sway + 4), math.hypot(g.float(shot), g.float(shot + 4)) / g.float(shot + 8)
+
+    plain = of(0, None)
+    assert all(abs(value) > 1e-3 for value in plain), plain
     for ranks, tank, want in [(0, True, 1.0), (rank(403, 1), True, 0.9), (rank(403, 2), True, 0.8),
                               (rank(403, 2), False, 1.0), (rank(403, 2), None, 1.0)]:
-        g, _ = fixture(data, kit, ranks, tank)
-        calc = g.block(0x100)
-        g.word(calc + 0x3C, PLAYER)
-        g.step(0x31D95B, 6, eax=bits(0.02), ecx=bits(-0.01), edi=calc)
-        close(g.float(calc + 0x44), 0.02 * want)
-        close(g.float(calc + 0x48), -0.01 * want)
-        # The shot's dispersion: XMM1, stored by the site's own movss [esp+7Ch],xmm1.
-        g, _ = fixture(data, kit, ranks, tank)
-        weapon = g.block(0x40)
-        g.word(weapon + 8, PLAYER)
-        g.emu.reg_write(UC_X86_REG_XMM1, bits(0.5))
-        g.step(0x2E1DBE, 6, ebx=weapon)
-        close(g.float(STACK - 0x100 + 0x7C), 0.5 * want)
+        for have, whole in zip(of(ranks, tank), plain):
+            assert abs(have / whole - want) < 1e-3, (have, whole, want)
     print(f'Steady Breath kit {kit}: both sway offsets and a shot\'s dispersion x0.9/0.8 with the oxygen tank on, else as they were: PASS')
 
 
