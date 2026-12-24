@@ -4435,6 +4435,11 @@ st_srp_hud_brief_where	Where
 st_srp_hud_brief_who	Who
 st_srp_hud_by_radio	by radio
 st_srp_hud_catch_artifact_start	FFA: Catch the Artifact\nFind the artifact and hold it: the first to hold it for 3 minutes in total wins!
+st_srp_hud_enemy_alarm	raised the alarm!
+st_srp_hud_enemy_calmed	calmed down
+st_srp_hud_enemy_grenade	threw a grenade!
+st_srp_hud_enemy_noticed	noticed something
+st_srp_hud_enemy_searching	is looking for you
 st_srp_hud_faction_wars_attack	Attack
 st_srp_hud_faction_wars_start	Faction Wars\nBring batteries to your team’s device.\nRecognize teammates by their uniforms. There are no teammate markers.
 st_srp_hud_faction_wars_support	Support
@@ -4458,6 +4463,7 @@ st_srp_hud_freeze_win	Victory
 st_srp_hud_friend_not_sent	Friend request not sent
 st_srp_hud_friend_sent	Friend request sent
 st_srp_hud_language	en
+st_srp_hud_metres	m
 st_srp_hud_mute_hide	Hide chat
 st_srp_hud_mute_mask	Show chat as <muted>
 st_srp_hud_mute_not_sent	Not sent

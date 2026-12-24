@@ -30,11 +30,15 @@ package
          st_srp_hud_use_talk:"Talk (E)",st_srp_hud_use_own:"%1$s (E)",st_srp_hud_use_locked:"Locked",
          st_srp_hud_use_needs:"Needs: %1$s",st_srp_hud_use_progress:"Progress: %1$s%",
          st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
-         st_srp_hud_time_left_one_minute:"1 minute left"};
+         st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
+         st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
+         st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
       private var _steps:Array;
+      // The lines the match server's telling writes for a whole mission, each after its second.
+      private var _server:Array;
       private var _sent:Array = [];
       // What the game was told last of the pin in the world.
       private var _pin:String = "";
@@ -56,6 +60,9 @@ package
          var lines:URLLoader = new URLLoader();
          lines.addEventListener(Event.COMPLETE,function(e:Event):void { _steps = String(lines.data).split("\n"); });
          lines.load(new URLRequest("lines.txt"));
+         var whole:URLLoader = new URLLoader();
+         whole.addEventListener(Event.COMPLETE,function(e:Event):void { _server = String(whole.data).split("\n"); });
+         whole.load(new URLRequest("whole.txt"));
          addEventListener(Event.ENTER_FRAME,this.tick);
       }
 
@@ -63,7 +70,7 @@ package
       {
          if(_hud == null)
          {
-            if(_steps == null || _loader.content == null || Object(_loader.content).mission == null) return;
+            if(_steps == null || _server == null || _loader.content == null || Object(_loader.content).mission == null) return;
             _hud = _loader.content;
          }
          if(getTimer() < _until || ++_frames % FRAMES_BEFORE_A_LOOK != 0) return;
@@ -117,6 +124,16 @@ package
             case "chat":
                _hud.focus_chat(rest == "open");
                break;
+            case "server":
+               serverLines();
+               break;
+            case "refused":
+               if(_hud.mission.hear(rest)) fail("taken: " + rest);
+               break;
+            case "face":
+               var pose:Array = rest.split(" ");
+               _hud.update_local_player(Number(pose[0]),Number(pose[1]),Number(pose[2]),0);
+               break;
             case "say":
                _hud.show_chat(true);
                _hud.add_tab({id:1,name:"All",channels:[5],channel_to_send:5});
@@ -163,6 +180,20 @@ package
             default:
                fail("no such step: " + step);
          }
+      }
+
+      // Every line the server writes tells the panel something.
+      private function serverLines() : void
+      {
+         var told:int = 0;
+         for each(var line:String in _server)
+         {
+            var at:Array = /^\s*[0-9.]+ (.*?)\r?$/.exec(line) as Array;
+            if(at == null) continue;
+            told++;
+            if(!_hud.mission.hear(at[1])) fail("not taken: " + at[1]);
+         }
+         if(told == 0) fail("no line of the server's");
       }
 
       // A match's start, as the game tells it.
@@ -234,6 +265,10 @@ package
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
+            case "enemy": return part("MissionEnemy").visible ? field("MissionEnemy",0).text + " " + field("MissionEnemy",1).text : "";
+            case "dart": return String(Math.round(dart().rotation));
+            case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
+            case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
@@ -343,6 +378,27 @@ package
          }
          shown.sortOn("x",Array.NUMERIC);
          return shown.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" ");
+      }
+
+      // How wide the newest message's lines may get, "lost" when the chat has put it away.
+      private function newestMessage() : String
+      {
+         var rows:DisplayObjectContainer = _hud.chat.messageContainer;
+         var row:DisplayObject = rows.getChildAt(rows.numChildren - 1);
+         if(!("textContainer" in row)) return "lost";
+         var text:Object = Object(row).textContainer;
+         return row.alpha > 0 && text.alpha > 0 && text.textField.text.length > 0 ? String(Math.round(text.textField.width)) : "lost";
+      }
+
+      private function dart() : DisplayObject
+      {
+         var enemy:DisplayObjectContainer = part("MissionEnemy");
+         for(var i:int = 0; i < enemy.numChildren; i++)
+         {
+            var child:DisplayObject = enemy.getChildAt(i);
+            if(child is Shape && getQualifiedClassName(child) == "flash.display::Shape") return child;
+         }
+         return null;
       }
 
       // Whether the newest message ends above the line being typed.

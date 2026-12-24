@@ -17,12 +17,13 @@ use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
-use survarium::v026g::match_msgs::{ServerMessage, id};
+use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 
+use super::client::Client;
 use super::driven::{walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
@@ -399,10 +400,9 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     assert!(bench.until(1_000, |bench| life(bench, 0, baker).is_some()));
     let came_in_at = life(&bench, 0, baker).expect("his life").point;
     assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
-    assert!(walks_when_shown_at(&mut bench, baker, room));
-    // From the log he would see the living player and go to look.
-    show(&mut bench, 0, None);
+    // At his place first: a body that is shown still while he walks is reckoned ahead of where it is, and he never comes to stand.
     assert!(!walks_when_shown_at(&mut bench, baker, log));
+    assert!(walks_when_shown_at(&mut bench, baker, room));
     bench.assert_no_faults();
 }
 
@@ -413,12 +413,17 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     (rule.calm(place), rule.commands_done(place))
 }
 
-/// A man goes calmly until he notices a player, and the games are told each once. The player is dead before the man comes in: he
-/// would stand before his eyes, and the server hears only by the next world that he is dead.
+/// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before
+/// the man comes in: he would stand before his eyes, and the server hears only by the next world that he is dead.
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
-    let mut bench = patrol_bench(with_a_patrol(1), open_floor());
+    let mut mission = with_a_patrol(1);
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
+    for profile in mission.shared.profiles.values_mut() {
+        profile.starts_wary = false;
+    }
+    let mut bench = patrol_bench(mission, open_floor());
     show(&mut bench, 0, None);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
     let bridge = ::mission::kept_mission().map.points[&name("bridge")].position;
@@ -917,7 +922,14 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     assert_eq!(result_within(&mut bench, 3_000), (MatchEnd::ModeRule, Some(0)));
 }
 
-/// The player stands so near to the weaver, the only man after the baker, that he looks at him wherever he looks.
+/// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
+fn uses_what_he_looks_at(player: &mut Client) {
+    let time = WireTime::tick(player.clock());
+    player.send_input(PlayerInput { time, rotation: [0; 4], actions: key::USE });
+}
+
+/// The player stands before the weaver, the only man after the baker, and looks at him: within the key's reach, and not so near that the
+/// weaver steps aside for him.
 #[test]
 fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     let talks = Happening::Use { spot: Spot::Character(name("weaver")), hold: None };
@@ -925,14 +937,16 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     one_weaver.head.variants[0].options.truncate(1);
     let mut bench = bench_of_one_at_the_bridge(with_rules(one_weaver, vec![once(talks, vec![Step::Win])]));
     let weaver = 2;
-    show(&mut bench, weaver, Some(bridge()));
+    let [x, y, z] = bridge();
+    show(&mut bench, weaver, Some([x, y, z]));
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench.clients[0].say_on_panel(0, "L uk");
     bench.run(5_000);
     let lines = bench.clients[0].panel_lines();
     assert!(lines.iter().any(|line| line.starts_with("N ")), "his time: {lines:?}");
-    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"));
+    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"), "{lines:?}");
     assert_eq!(verdict(&bench), None);
-    bench.clients[0].input(0, key::USE);
+    uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
     bench.assert_no_faults();
 }
