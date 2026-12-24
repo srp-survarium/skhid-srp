@@ -1183,6 +1183,14 @@ impl WalkGrid {
         (normal.y >= self.body.min_ground_normal_y).then_some(from_y - share * reach)
     }
 
+    /// How far from `from` along `dir` (unit) the level that bodies walk on and bump into is, metres; none within `reach_m`. It is what the
+    /// game's rays for the level alone meet (`ray_test` 0x75E20 with group 24h, mask 2): the use of an artefact, the ground under a dropped
+    /// one. They pass through what only bullets meet ([`crate::RayTree`]). None without [`Self::with_client_walker`] too.
+    pub fn walkers_level_along(&self, from: Vec3, dir: Vec3, reach_m: f32) -> Option<f32> {
+        let (share, _) = self.walker.as_deref()?.ray(from, from + dir * reach_m)?;
+        Some(share * reach_m)
+    }
+
     /// The controller pass (`client_controller`, module documentation).
     /// The bridges are made here; the walk links that fail their check are returned (a floor, a direction and the share the body
     /// got), for the build to take away with `cut_keeping_reach`.

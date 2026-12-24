@@ -7,7 +7,7 @@
 //!   objective (`team::Bands`) the play gives way to the fights, and the taker is hunted by his dot. Not offered where its walk
 //!   takes longer than the artefact still lies there, or where it can get to no stand.
 //! - **Taking it** is the mode's own rule, asked by the drive on every tick ([`view_takes`], `drive::press_on_meet`): USE with the
-//!   view entering its sphere within the key's reach, nothing of the level before it. No time passes: the press is the take. So the
+//!   view entering its sphere within the key's reach, nothing of the walkers' level before it. No time passes: the press is the take. So the
 //!   bot walks in looking at it and presses as it comes within reach, at a run; it never stands for it unless that failed. It
 //!   reckons its own place between two worlds, so it presses only once the view would take it from a little beside that place too.
 //! - **After the press** it goes as the carrier goes ([`super::evade`]), for a world that shows who has the artefact comes up to 2 s
@@ -19,6 +19,7 @@
 //!   (`holds`).
 
 use catch_battery_rule::{Params, Position, REACH, View};
+use mapdata::WalkGrid;
 
 use super::collect::use_seen;
 use super::{
@@ -27,10 +28,10 @@ use super::{
 };
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
+use crate::v026g::bots::path;
 use crate::v026g::bots::pitch::Pitch;
 use crate::v026g::bots::tactics::Tactics;
 use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing, still_eye};
-use crate::v026g::bots::{path, rays};
 
 super::num::numbers! { Grab {
     /// The play's switch, for the bench alone: 1 on, 0 off (nobody goes for the artefact but by chance).
@@ -236,7 +237,7 @@ pub(in super::super) fn stands(tactics: &Tactics, rule: &Params, at: Vec3) -> Ve
         let eye = still_eye(stand.feet, stand.crouch);
         let to = at - eye;
         let forward = to * (1.0 / to.length());
-        let takes_from = |eye: Vec3| view_takes(rule, &tactics.world.sight, eye, forward, at);
+        let takes_from = |eye: Vec3| view_takes(rule, &tactics.world.grid, eye, forward, at);
         to.y.atan2(to.x.hypot(to.z)) > steepest && takes_from(eye) && takes_from(eye - forward * AT_STAND_M)
     };
     grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r])
@@ -315,18 +316,19 @@ fn stands_to_try(cx: &Ctx, rule: &Params, at: Vec3) -> Vec<Stand> {
 /// Two stands of one stance are no nearer than this, metres.
 const STANDS_APART_M: f32 = 0.8;
 
-/// Whether a USE pressed with the view from `eye` along `forward` (unit) takes the artefact lying at `at`: the mode's own rule
-/// ([`Params::takes`]), with the level the view meets. The ray is cast only for a view that enters the artefact.
-pub(in super::super) fn view_takes(rule: &Params, sight: &mapdata::RayTree, eye: Vec3, forward: Vec3, at: Vec3) -> bool {
+/// Whether a USE pressed with the view from `eye` along `forward` (unit) takes the artefact lying at `at`: the game's own test (exe patch
+/// `catch_battery`, `in_view`), the mode's rule ([`Params::takes`]) with the walkers' level the view meets
+/// ([`WalkGrid::walkers_level_along`]). The ray is cast only for a view that enters the artefact.
+pub(in super::super) fn view_takes(rule: &Params, grid: &WalkGrid, eye: Vec3, forward: Vec3, at: Vec3) -> bool {
     let view = View { eye: eye.to_array(), forward: forward.to_array() };
     Position::from_metres(at.to_array())
-        .is_some_and(|at| rule.takes(&view, at, None) && rule.takes(&view, at, rays::ray_cast(sight, eye, forward, REACH)))
+        .is_some_and(|at| rule.takes(&view, at, None) && rule.takes(&view, at, grid.walkers_level_along(eye, forward, REACH)))
 }
 
 /// [`view_takes`], from `margin_m` behind `eye` and from as far to each side of it too.
 pub(in super::super) fn view_takes_within(
     rule: &Params,
-    sight: &mapdata::RayTree,
+    grid: &WalkGrid,
     eye: Vec3,
     forward: Vec3,
     at: Vec3,
@@ -336,7 +338,7 @@ pub(in super::super) fn view_takes_within(
     let back = Vec3::new(-forward.x, 0.0, -forward.z) * (margin_m / across);
     let side = Vec3::new(back.z, 0.0, -back.x);
     let eyes = [eye, eye + back, eye + side, eye - side];
-    eyes.into_iter().take(if margin_m > 0.0 { eyes.len() } else { 1 }).all(|eye| view_takes(rule, sight, eye, forward, at))
+    eyes.into_iter().take(if margin_m > 0.0 { eyes.len() } else { 1 }).all(|eye| view_takes(rule, grid, eye, forward, at))
 }
 
 /// The play's state.
