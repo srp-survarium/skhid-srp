@@ -60,6 +60,7 @@ pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let (bracket, dialled) = skill(profile, level, friend);
     bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
         .fighting_in(bracket, dialled)
+        .fighting_as(friend && profile.fight.spots, profile.fight.grenade_first)
         .turning_in(profile.calm.turn)
 }
 

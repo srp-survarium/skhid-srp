@@ -21,12 +21,23 @@ pub(crate) struct Kind {
     pub(crate) skill: Option<ManSkill>,
     /// How long a turn takes him while he is calm, seconds; none: as any man.
     pub(crate) calm_turn_s: Option<Positive>,
+    /// Whether he presses the spot key: a man of a mission only if he is the players' friend and his kind says so.
+    pub(crate) spots: bool,
+    /// At a foe behind cover he throws a grenade before he fires.
+    pub(crate) grenade_first: bool,
 }
 
 impl Kind {
     /// One of whom nothing is said.
-    pub(crate) const ANY_MAN: Self =
-        Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
+    pub(crate) const ANY_MAN: Self = Self {
+        ahead_m: None,
+        notice: Positive::of(1.0),
+        starts_wary: false,
+        skill: None,
+        calm_turn_s: None,
+        spots: true,
+        grenade_first: false,
+    };
 
     /// As a mission's author says it, within the bounds that its checker holds. None: as for any man.
     pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Self {
@@ -46,6 +57,12 @@ impl Kind {
             Bracket::High => SkillBracket::High,
         };
         self.skill = Some(ManSkill { bracket, dialled });
+        self
+    }
+
+    /// `spots`: whether he presses the spot key; `grenade_first`: whether he throws before he fires.
+    pub(crate) fn fighting_as(mut self, spots: bool, grenade_first: bool) -> Self {
+        (self.spots, self.grenade_first) = (spots, grenade_first);
         self
     }
 

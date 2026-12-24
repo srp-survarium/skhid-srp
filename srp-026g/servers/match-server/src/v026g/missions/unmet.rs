@@ -217,9 +217,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.fight.fire == Some(OpensFire::WithHumans)), "the profiles' `fire=with-humans`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.fight.chosen_last), "the profiles' `chosen-last`"),
-        (of_a_profile(|his| his.fight.spots), "the profiles' `spots`"),
         (of_a_profile(|his| his.fight.unnoticed), "the profiles' `unnoticed`"),
-        (of_a_profile(|his| his.fight.grenade_first), "the profiles' `grenade-first`"),
         (of_a_profile(|his| his.follow != Follow::default()), "the profiles' `follow`"),
         (!shared.difficulties.is_empty(), "the levels' `respawn`"),
         (mission.head.distances.is_some(), "`distances`"),
@@ -378,8 +376,9 @@ mod tests {
         assert_eq!(without_effect(&mission), Vec::<&str>::new());
         let his = mission.shared.profiles.values_mut().next().expect("a profile");
         his.fight.spots = true;
+        his.fight.keep_behind = true;
         his.fight.fire = Some(OpensFire::Free);
-        assert_eq!(without_effect(&mission), ["the profiles' `spots`"]);
+        assert_eq!(without_effect(&mission), ["the profiles' `keep-behind`"]);
     }
 
     #[test]
