@@ -271,6 +271,116 @@ fn a_team_sends_for_it_who_bears_the_way_home_through_the_zone() {
     assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Failed(_)));
 }
 
+/// A round of the hunt on the built map `map`, as its load leaves `tactics`.
+fn hunt_on(map: &survarium::v026g::maps::MapMode, tactics: crate::v026g::bots::tactics::Tactics) -> Scenario {
+    let mut s = hunt(1);
+    s.tuning = Default::default();
+    s.tactics = tactics;
+    s.memo = Default::default();
+    let numbers = crate::v026g::bots::view::HuntMap::of_map(map).expect("the mode's numbers");
+    s.view.hunt.as_mut().expect("the hunt's field has its picture").map = numbers;
+    s
+}
+
+/// What the offer costs the commanders at the places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map`): the
+/// artefact has just appeared, eight bots a side stand at their spawns, each in a kit of its own, and all are asked at each pass, as the polls
+/// between give their budgets. Prints the longest pass, by the thread's time, what each question took of all of them, asked by itself in the
+/// offer's order, and what a bot that is sent takes to choose its stand.
+#[test]
+#[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
+fn real_places_in_zones_cost() {
+    use crate::v026g::bots::cpu_time::thread;
+    use crate::v026g::bots::hunt_spots::{bots_armours, tests::each_built_map};
+    use crate::v026g::bots::plays::{collect::WalkThrough, memo};
+    use crate::v026g::bots::side::TEAMS;
+    use crate::v026g::bots::view::PutRule;
+    const BOTS: usize = 16;
+    const PASSES: usize = 20;
+    const POLLS_A_PASS: u32 = 5;
+    const POLL_MS: u32 = 50;
+    each_built_map(|map, rule, tactics| {
+        let kits = bots_armours();
+        let mut s = hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project)));
+        for (place, team) in (0..BOTS).map(|place| (place, TEAMS[place * TEAMS.len() / BOTS])) {
+            let spawns: Vec<Vec3> = s.tactics.spawns.of_side(Some(PutRule::side_of(team))).map(|spawn| spawn.position).collect();
+            s.bot(place, team.index() as u8, spawns[place % spawns.len()]);
+        }
+        let dressed = |s: &mut Scenario, place: usize| {
+            s.side = Some(PutRule::side_of(TEAMS[place * TEAMS.len() / BOTS]));
+            s.zone_armour = kits[place * kits.len() / BOTS].clone();
+        };
+        for (k, at) in rule.places().into_iter().enumerate() {
+            let press = PressFor::Take { at, rule };
+            let stands = stands_for(&s.tactics, press);
+            if !stands.iter().any(|stand| stand.through_zones) {
+                continue;
+            }
+            shows(&mut s, ArtefactOnMap::Lying { at, until: 900_000, take: rule });
+            // The stands and the ways home from them are the load's.
+            for place in [0, BOTS - 1] {
+                dressed(&mut s, place);
+                let home = s.cx(place).home_of(s.view.places[place].side).expect("a home");
+                stands.iter().for_each(|stand| drop(s.tactics.carrier_static_way(stand.feet, home, s.side, true)));
+            }
+            let ms = |since: std::time::Duration| thread().saturating_sub(since).as_secs_f32() * 1000.0;
+            let between = |s: &mut Scenario| {
+                (0..POLLS_A_PASS).for_each(|_| s.memo.new_poll(Some(&s.tactics), memo::ENTRY_POPS_A_POLL));
+                s.view.clock += POLLS_A_PASS * POLL_MS;
+            };
+            s.memo = Default::default();
+            s.memo.press_stands(&s.tactics, press);
+            let (mut passes, mut offered) = ([0.0f32; PASSES], 0);
+            for pass in &mut passes {
+                between(&mut s);
+                offered = 0;
+                for place in 0..BOTS {
+                    dressed(&mut s, place);
+                    let (cx, mut out, since) = (s.cx(place), Vec::new(), thread());
+                    candidates(&cx, &mut out);
+                    *pass += ms(since);
+                    offered += usize::from(!out.is_empty());
+                }
+            }
+            let (longest, most) = passes.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).expect("a pass");
+            let (name, last) = (format!("{} place {k}, {} stands", map.project, stands.len()), passes[PASSES - 1]);
+            println!("{name}: pass {longest} is the longest, {most:.1} ms, the last {last:.1}; offered to {offered} of {BOTS}");
+            s.memo = Default::default();
+            s.memo.press_stands(&s.tactics, press);
+            let (mut asked, [mut far, mut walk, mut home, mut way, mut drive]) = (0, [0.0f32; 5]);
+            for _ in 0..PASSES {
+                between(&mut s);
+                for place in 0..BOTS {
+                    dressed(&mut s, place);
+                    let cx = s.cx(place);
+                    let timed = |part: &mut f32, ask: &dyn Fn() -> bool| {
+                        let since = thread();
+                        let answer = ask();
+                        *part += ms(since);
+                        answer
+                    };
+                    timed(&mut far, &|| cx.path_dist(at) * first(&cx, at) > 0.0);
+                    for stand in &stands {
+                        asked += 1;
+                        if timed(&mut walk, &|| cx.walk_through(stand.feet) == WalkThrough::Borne)
+                            && timed(&mut home, &|| cx.bears_carry_home(stand.feet, &mut None))
+                            && timed(&mut way, &|| !cx.no_way_lately(stand.feet))
+                            && timed(&mut drive, &|| !cx.search_refuses(stand.feet, true))
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            let parts = format!("how far {far:.1} ms, the walk in {walk:.1}, the way home {home:.1}, a proof {way:.1}, the drive's search {drive:.1}");
+            println!("  {PASSES} passes, {asked} stands asked: {parts}");
+            dressed(&mut s, 0);
+            let (cx, since) = (s.cx(0), thread());
+            start(TargetRef::Point(at), &cx, &mut Rng::new(5));
+            println!("  a stand chosen in {:.1} ms", ms(since));
+        }
+    });
+}
+
 /// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables), and
 /// of the points in `SRP_HUNT_LIES` (`x,y,z`, `;`-joined: where a match's artefact lay) those that do. For each side from its spawn, in each of
 /// the bots' kits: a man in full health goes where the map build's check says that he does. One who has four tenths of every pool goes there only
@@ -285,7 +395,7 @@ fn real_places_in_zones() {
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::side::TEAMS;
     use crate::v026g::bots::stock::Drug;
-    use crate::v026g::bots::view::{HuntMap, PutRule};
+    use crate::v026g::bots::view::PutRule;
     const LEFT: f32 = 0.4;
     let full = Pools::FULL;
     let hurt = Pools { body: full.body * LEFT, head: full.head * LEFT, pain: full.pain * LEFT, infection: full.infection * LEFT, ..full };
@@ -302,11 +412,7 @@ fn real_places_in_zones() {
     let lies: Vec<Vec3> = lies.collect();
     each_built_map(|map, rule, tactics| {
         let kits = bots_armours();
-        let mut s = hunt(1);
-        s.tuning = Default::default();
-        s.tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
-        s.memo = Default::default();
-        s.view.hunt.as_mut().expect("the hunt's field has its picture").map = HuntMap::of_map(map).expect("the mode's numbers");
+        let mut s = hunt_on(map, tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project)));
         for (k, at) in rule.places().into_iter().chain(lies.iter().copied()).enumerate() {
             let stands = stands_for(&s.tactics, PressFor::Take { at, rule });
             if !stands.iter().any(|stand| stand.through_zones) {
