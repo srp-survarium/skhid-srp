@@ -17,6 +17,7 @@ impl GameData for Game {
             ("voice", "loner"),
             ("model", "bottle"),
             ("clip", "sit_down"),
+            ("project", "valley/day"),
         ];
         known.contains(&(kind, name))
     }
@@ -56,7 +57,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "maps/meadow/points.kdl",
-        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\npoint bridge x=5 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\n",
+        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\npoint bridge x=5 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\nproject \"valley/day\"\n",
     ),
     (
         "maps/meadow/areas.kdl",

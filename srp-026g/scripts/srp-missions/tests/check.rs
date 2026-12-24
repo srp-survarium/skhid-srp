@@ -23,7 +23,10 @@ const LETTERS: &str = "# number\twidth\tletter
 
 /// The smallest mission that is played. It is about people and places that no real mission has.
 const FILES: &[(&str, &str)] = &[
-    ("names.tsv", "emblem\tloner\ndress\tloner\n"),
+    (
+        "names.tsv",
+        "emblem\tloner\ndress\tloner\nproject\tvalley/day\n",
+    ),
     ("letters.tsv", LETTERS),
     (
         "missions/shared/factions.kdl",
@@ -35,7 +38,7 @@ const FILES: &[(&str, &str)] = &[
     ),
     (
         "missions/maps/meadow/points.kdl",
-        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\n",
+        "format 1\nmap \"meadow\"\npoint tree_1 x=0 y=0 z=0\nrespawn-group meadow_start {\n    tree_1\n}\nproject \"valley/day\"\n",
     ),
     (
         "missions/maps/meadow/areas.kdl",
