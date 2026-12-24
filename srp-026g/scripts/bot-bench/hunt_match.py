@@ -36,6 +36,7 @@ class Kind(enum.Enum):
 
     WHOLE = "bots alone, the whole mode"
     HEAD_TO_HEAD = "one side has the change"
+    CARRIER = "a model player who carries it home"
     LATE = "bots alone, begun near the end"
 
 
@@ -108,6 +109,8 @@ class Match:
     deaths: list[tuple[int, int]]
     # Every trap laid: by whom, and where; its height is not told.
     traps: list[tuple[int, Point]]
+    # The shots the artefact's carrier had fired in the match, at each world he had it: (ms, place, shots).
+    shots: list[tuple[int, int, int]]
 
     @staticmethod
     def read(log: pathlib.Path) -> Match | None:
@@ -123,7 +126,7 @@ class Match:
 
     @staticmethod
     def of(arm: str, cell: str, story: dict[str, Any], rows: Iterable[dict[str, Any]]) -> Match:
-        match = Match(arm, cell, story, [], [], [])
+        match = Match(arm, cell, story, [], [], [], [])
         for row in rows:
             match._take(row)
         return match
@@ -137,14 +140,18 @@ class Match:
                 self.deaths.append((t, killed))
             case {"trap_placed": {"placer": placer, "at": [x, z]}}:
                 self.traps.append((placer, (x, math.nan, z)))
+            case {"t": t, "artefact": {"by": by, "shots": shots}}:
+                self.shots.append((t, by, shots))
 
     @property
     def person(self) -> int | None:
-        """The place the bots take for a person, if there is one: his numbers are not the bots'."""
+        """The place of the model player, if one plays."""
         return self.story["human"]
 
     @property
     def kind(self) -> Kind:
+        if self.person is not None:
+            return Kind.CARRIER
         return Kind.LATE if self.story["story"]["rounds"][0]["from"] < 0 else Kind.WHOLE
 
     @property
@@ -172,6 +179,10 @@ class Match:
     @property
     def bots_carries(self) -> list[Carry]:
         return [carry for carry in self.carries if carry.by != self.person]
+
+    @property
+    def persons_carries(self) -> list[Carry]:
+        return [carry for carry in self.carries if carry.by == self.person]
 
     def base(self, team: int) -> Point:
         return tuple(self.story["bases"][team])

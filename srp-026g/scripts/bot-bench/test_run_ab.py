@@ -143,11 +143,12 @@ class RunAb(unittest.TestCase):
         cell = cells["B-hunt-m3-s201"]
         expected = {"MAPS": "3/13", "SECONDS": "match", "SEED": "202", "SIDES": "5", "TIER": "4-5", "HIT_MODEL": "on", "ZONE_DAMAGE": "1", "STUCK_EPISODES": "on", "SCORE_SKILL": "on"}
         self.assertEqual(cell | expected, cell)
+        self.assertNotIn("HUMAN_DIAL", cell, "nobody for the dial to read")
         self.assertIn("hunt, bots alone, the whole mode: 4 matches", (out / "hunt-read.log").read_text(encoding="utf-8"))
-        # A late start.
-        rc, text, out = self.run_ab(**run, SEED_OFFSET_B="10", SRP_BENCH_HUNT_START="2,2,870")
+        # A late start, and a model player: the dial reads him.
+        rc, text, out = self.run_ab(**run, SEED_OFFSET_B="10", SRP_BENCH_HUNT_START="2,2,870", SRP_BENCH_HUMAN="3")
         cell = self.cells(out)["B-hunt-m3-s201"]
-        self.assertEqual((cell["HUNT_START"], cell["SEED"]), ("2,2,870", "211"), text)
+        self.assertEqual((cell["HUNT_START"], cell["HUMAN"], cell["HUMAN_DIAL"], cell["SEED"]), ("2,2,870", "3", "on", "211"), text)
         # A head-to-head is read for the rounds of the side with the change.
         sides = {"SRP_BENCH_ONE_SIDE": "on", "SRP_BENCH_TUNING_A": "{}", "SRP_BENCH_SIDE1_TUNING_B": "{}", "H2H_TESTED": "A=0,B=1"}
         rc, text, out = self.run_ab(**run, **sides)

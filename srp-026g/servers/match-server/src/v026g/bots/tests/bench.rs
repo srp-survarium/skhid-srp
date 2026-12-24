@@ -266,7 +266,7 @@ impl BenchEvents {
         for (tick, shooter, killed) in kills {
             self.line(serde_json::json!({"t": tick, "kill": [shooter, killed]}));
         }
-        // Where the mode's artefact lies, or who has it, as everyone's map shows it in this world.
+        // Where the mode's artefact lies, or who has it and the shots he has fired in the match, as everyone's map shows it in this world.
         if let Some(artefact) = artefact_shown(game) {
             let artefact = match artefact {
                 None => serde_json::Value::Null,
@@ -274,7 +274,7 @@ impl BenchEvents {
                     let at = [at.x, at.y, at.z].map(|c| (f64::from(c) * 100.0).round() / 100.0);
                     serde_json::json!({"at": at})
                 }
-                Some(ArtefactOnMap::Carried { by }) => serde_json::json!({"by": by}),
+                Some(ArtefactOnMap::Carried { by }) => serde_json::json!({"by": by, "shots": game.accuracy_counts[by].fired}),
             };
             self.line(serde_json::json!({"t": clock, "artefact": artefact}));
         }
