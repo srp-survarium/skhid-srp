@@ -150,6 +150,16 @@ mod tests {
         assert_eq!([heard("ak_74u", &[]), heard("ak_74u", &[MUZZLE_SLOT])], [Some(240.0); 2]);
     }
 
+    #[test]
+    fn a_shot_is_quiet_when_its_gun_is_known_to_have_no_distant_sound() {
+        use crate::v026g::bots::view::{Sound, SoundKind};
+        let quiet = |reach_m| Sound { from: 0, kind: SoundKind::Shot, at: mapdata::Vec3::ZERO, time: 0, reach_m }.is_quiet_shot();
+        for &(name, Reach { own_m, device_m }) in table() {
+            assert_eq!([own_m, device_m].map(|reach_m| quiet(Some(reach_m))), [own_m, device_m].map(|reach_m| reach_m != 240.0), "{name}");
+        }
+        assert!(!quiet(reach_of("wpn_nothing", Muzzle::Own)));
+    }
+
     /// Every weapon any kit of any tier and role can carry has a row: a weapon added to a kit
     /// without one fails here, named (run `srp-shot-reach` on the archives for its row).
     #[test]

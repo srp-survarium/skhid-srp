@@ -51,7 +51,7 @@ impl Match {
         let driven = [false, true, true, true];
         let mode = Mode::Teams(TeamMode::TeamDeathmatch);
         let mut bots = Bots::new_with(0x7A1, mode, 0, &scopes, &driven, &[None; 4], tunings, Trace::none(0));
-        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), search_s: Positive::of(30.0) };
+        let times = LevelTimes { startle_s: Positive::of(STARTLE_MS as f32 / 1000.0), ..LevelTimes::NORMAL };
         bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
         let mut game = Game::seated(world.clone(), &seats, 5, None, None, None);

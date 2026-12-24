@@ -16,6 +16,8 @@
 //! percepts says of each man in a clear line whether the bot notices him
 //! ([`sense_looks`]), and one not noticed is heard as a man out of sight.
 
+mod unalarmed;
+
 use mapdata::{RayTree, Vec3};
 
 use super::kin::{forward, wrap};
@@ -25,6 +27,7 @@ use super::smoke::Veil;
 use super::rng::Rng;
 use super::tuning::{CheatTuning, Parts, SenseTuning};
 use super::view::{MatchView, Place, PlaceView, Sound, SoundKind};
+pub(super) use unalarmed::figure;
 
 /// A step's and a sprint's cull in the data, metres (`steps.spl`, where its
 /// gain reaches 0: PROVEN, the file).
@@ -94,6 +97,8 @@ pub(super) struct Hearing {
     step_m: f32,
     crouch_step_m: f32,
     unknown_shot_m: f32,
+    /// A quiet shot carries no farther than this; none: as far as the gun's own sound.
+    quiet_shot_m: Option<f32>,
 }
 
 impl Hearing {
@@ -107,6 +112,7 @@ impl Hearing {
             step_m: tuning.step_m,
             crouch_step_m: tuning.ranges.crouch_step_m,
             unknown_shot_m: tuning.shots.unknown_m,
+            quiet_shot_m: None,
         }
     }
 
@@ -114,13 +120,21 @@ impl Hearing {
     /// steps (mods 1412 to 1414) soften a sprint and a landing only.
     pub(super) fn sound(&self, sound: &Sound, enemy: &PlaceView) -> Carries {
         let (base, quiet) = match sound.kind {
-            SoundKind::Shot => return Carries { to_m: sound.reach_m.unwrap_or(self.unknown_shot_m), flat_m: None },
+            SoundKind::Shot => return Carries { to_m: self.shot(sound), flat_m: None },
             SoundKind::Sprint | SoundKind::Jump => (self.sprint_m, enemy.quiet_steps),
             SoundKind::Reload | SoundKind::Switch | SoundKind::PinPull => (self.reload_m, 0.0),
             SoundKind::Use => (self.use_m, 0.0),
             SoundKind::Trap => (self.trap_m, 0.0),
         };
         self.carries(sound.kind, base, quiet)
+    }
+
+    fn shot(&self, shot: &Sound) -> f32 {
+        let carries = shot.reach_m.unwrap_or(self.unknown_shot_m);
+        match self.quiet_shot_m {
+            Some(most) if shot.is_quiet_shot() => carries.min(most),
+            _ => carries,
+        }
     }
 
     /// How far the steps of `enemy` on the move carry, upright or crouched; none: this bot hears no steps.
@@ -272,18 +286,19 @@ impl SightShape {
     }
 
     /// Whether `enemy` stands where `me` can see a man at the yaw it has now, before any ray. Within `touch_m` he does whatever the yaw.
-    fn reaches(&self, me: &PlaceView, enemy: &PlaceView) -> Result<(), Miss> {
+    /// If so how far off he is: 0 within `touch_m`, 1 as far as it sees in his direction.
+    fn reaches(&self, me: &PlaceView, enemy: &PlaceView) -> Result<f32, Miss> {
         let distance = enemy.feet.distance_xz(me.feet);
         if distance > self.sight_m {
             return Err(Miss::Range);
         }
         if distance <= self.touch_m {
-            return Ok(());
+            return Ok(0.0);
         }
         let (off, edge) = (off_view(me.feet, me.yaw, enemy.feet), half_view(self.view_deg));
         if off <= edge {
             let range = self.sight_m + (self.edge_m - self.sight_m) * (off / edge);
-            if distance <= range { Ok(()) } else { Err(Miss::Range) }
+            if distance <= range { Ok(distance / range) } else { Err(Miss::Range) }
         } else {
             Err(Miss::Cone)
         }
@@ -303,7 +318,7 @@ pub(super) fn gate(
     if !enemy.alive || !enemy.present || enemy.spawned > since {
         return Err(Miss::Dead);
     }
-    SightShape::of(tuning).reaches(me, enemy)
+    SightShape::of(tuning).reaches(me, enemy).map(|_| ())
 }
 
 /// One look at `enemy`, whose sight began at `since`: [`gate`], then rays
@@ -465,21 +480,21 @@ pub(super) fn sense_looks_through(
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
-    sense_looks(from, &Senses::of(from.tuning, cheats), &from.view.sounds, order, |_, _| true, rays, rng)
+    sense_looks(from, &Senses::of(from.tuning, cheats), &from.view.sounds, order, |_, _, _| true, rays, rng)
 }
 
 /// The percepts of the bot `from.me` now by `senses`, `sounds` being those new to it (`order` gives the enemies to look at first,
 /// [`look_order`]), and with them what each enemy looked at came to: seen, or failed (past the sight's range, outside the view, dead,
 /// or no part showing). An enemy of the bot's own team is not looked at. An enemy whose parts are behind smoke is not seen
 /// (`smoke.rs`), and a look that found him so is [`Miss::Smoke`]. `notices` is asked of each man some part of whom shows, with the
-/// percept he would be: one it refuses is not seen, his look [`Miss::Leaves`]. The rays are counted in `rays.exempt`, not taken
-/// from it.
+/// percept he would be and how far off he is ([`SightShape::reaches`]): one it refuses is not seen, his look [`Miss::Leaves`]. The rays
+/// are counted in `rays.exempt`, not taken from it.
 pub(super) fn sense_looks(
     from: &LookFrom<'_>,
     senses: &Senses,
     sounds: &[Sound],
     order: &[Place],
-    mut notices: impl FnMut(&PlaceView, &Percept) -> bool,
+    mut notices: impl FnMut(&PlaceView, &Percept, f32) -> bool,
     rays: &mut RayBudget,
     rng: &mut Rng,
 ) -> (Vec<Percept>, Vec<(Place, LookOutcome)>) {
@@ -500,17 +515,21 @@ pub(super) fn sense_looks(
             looks.push((who, LookOutcome::Failed(Miss::Dead)));
             continue;
         }
-        if let Err(miss) = senses.sight.reaches(me, enemy) {
-            let smoke_contact = miss == Miss::Cone
-                && veil
-                    .thin_m()
-                    .and_then(|thin_m| super::view::close_fix_contact(me, enemy, view.clock, thin_m))
-                    .is_some();
-            if !smoke_contact {
-                looks.push((who, LookOutcome::Failed(miss)));
-                continue;
+        let far = match senses.sight.reaches(me, enemy) {
+            Ok(far) => far,
+            Err(miss) => {
+                let smoke_contact = miss == Miss::Cone
+                    && veil
+                        .thin_m()
+                        .and_then(|thin_m| super::view::close_fix_contact(me, enemy, view.clock, thin_m))
+                        .is_some();
+                if !smoke_contact {
+                    looks.push((who, LookOutcome::Failed(miss)));
+                    continue;
+                }
+                0.0
             }
-        }
+        };
         // [aimpoint] Seen when some part of him shows, not only the eyes
         // or the chest: legs on a stair, a head over a wall. An enemy in
         // the view and in range is tested whole, whatever the poll's budget
@@ -525,7 +544,7 @@ pub(super) fn sense_looks(
             if let Some((_, at)) = fix_at {
                 percept.at = at;
             }
-            if !notices(enemy, &percept) {
+            if !notices(enemy, &percept, far) {
                 looks.push((who, LookOutcome::Failed(Miss::Leaves)));
                 continue;
             }
@@ -851,7 +870,7 @@ mod tests {
         Tuning::all_off()
     }
 
-    fn place(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
+    pub(super) fn place(place: Place, team: u8, feet: Vec3, yaw: f32) -> PlaceView {
         PlaceView {
             place,
             side: Side::of_byte(team),

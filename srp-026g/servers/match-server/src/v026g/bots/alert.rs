@@ -22,6 +22,7 @@ use mapdata::Vec3;
 use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
 pub(crate) use calls::{Call, Trouble};
+pub(crate) use eyes::{Act, Eyes, Figure, Kind, Stance};
 pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
 pub(crate) use man::Man;
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
