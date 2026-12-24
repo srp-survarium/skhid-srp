@@ -184,12 +184,12 @@ chat open
 type I am at the
 < T 1 border|Miller
 < S - - 1 1|Miller|Good morning. What brings you here?
-= chat-place 688 750
+= chat-place 478 750
 = typed I am at the
 < A 1 y 3 *|We will repair the wheel.
 < A 2 w 3|Who owns the mill?
 < A 3 w 3|Not now.
-= chat-place 688 600
+= chat-place 478 600
 = typed I am at the
 < T -|
 = chat-place 688 805
@@ -198,7 +198,7 @@ type I am at the
 < M|
 < T 1 border|Miller
 < S - - 1 1|Miller|Good morning. What brings you here?
-= chat-place 688 750
+= chat-place 478 750
 mode 4
 = chat-place 688 805
 

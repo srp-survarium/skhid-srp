@@ -1823,10 +1823,12 @@ package
 
       // While a talk is on the screen (`high`: from the screen's foot to over it; 0: none), what belongs
       // to the gun is away, by `alpha` (the game shows and hides these parts by `visible` meanwhile), and
-      // the chat stands over the talk.
-      private function stepAsideForTalk(high:Number) : void
+      // the chat stands over the talk, its messages beginning where the talk's words do (`left`).
+      private function stepAsideForTalk(high:Number, left:Number) : void
       {
          this.crosshair.alpha = this.contextInfo.alpha = this.playerInfo.alpha = this.quick_slots.alpha = high > 0 ? 0 : 1;
+         this.chat.layoutData.alignH = high > 0 ? "left" : "center";
+         this.chat.layoutData.offsetH = high > 0 ? left - this.chat.messageContainer.x : 0;
          this.chat.layoutData.offsetV = -Math.max(CHAT_FOOT,high);
          this.layout.reflow();
       }
