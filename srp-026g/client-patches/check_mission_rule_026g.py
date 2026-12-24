@@ -150,6 +150,7 @@ def play(exe, plain):
     for game in (stays, comes_in):
         game.lanes(LANES)
     for time, rule in RULES.items():
+        comes_in.begin(MISSION)                          # it knows nothing but the world it loads
         comes_in.load(stays.serialize())
         for game in (stays, comes_in):
             game.tick(time)
