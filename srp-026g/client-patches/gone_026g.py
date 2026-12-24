@@ -54,6 +54,8 @@ NOT_CALLED = {
     0xA141A4: "booby_trap_core", 0xA141EC: "booby_trap_core's collision_geometry_subscriber",
     0xA14244: "booby_trap_core's usable_object", 0xA14298: "booby_trap_core's serializable",
     0xA142A8: "booby_trap_core's hit_inflictor", 0xA142C8: "booby_trap_core_cook", 0xA14414: "booby_trap_set_core",
+    # a battery and a team's container of them without looks: as well (the core's cook is only the start of its own, 0x1ED3F3)
+    0xA13DBC: "victory_item_core", 0xA16D2C: "victory_items_container_core", 0xA134DC: "victory_item_core_cook",
 }
 #: and the tables of what a gun does, of which Rust does all but the clips and how one is destroyed (gun_states.rs)
 SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)
@@ -61,13 +63,18 @@ PARTLY_CALLED = {
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x24) for table in SOUNDING},
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA0D300, 0xA14B9C, 0xA15038, 0xA151AC, 0xA1C0B8, 0xA1C1B0)},
     # how a player stands and moves, and the parts of a jump: all but their clips and how one is destroyed (posture.rs)
-    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A03C, 0xA1A068, 0xA1A094, 0xA1A16C, 0xA1A1BC, 0xA1A1E8, 0xA1A2A0)},
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A03C, 0xA1A068, 0xA1A094, 0xA1A16C, 0xA1A1BC, 0xA1A1E8,
+                                                          0xA1A2A0)},
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A198, 0xA1CE78, 0xA1CEE4, 0xA1CF8C, 0xA1D094, 0xA1D12C)},
     # what a sensor's own and a player tell a zone, a base's zone and a trap (sensors.rs, zones.rs, trap.rs)
     **{table: (0x2C, 0x30, 0x38, 0x3C, 0x40, 0x44) for table in (0xA0B8A4, 0xA165CC, 0xA0B93C, 0xA1668C, 0xA1478C)},
     0xA0B8F8: (0,), 0xA16620: (0,), 0xA045AC: (0x2C, 0x30, 0x3C), **{table: (0x34, 0x38) for table in (0x9FB3DC, 0xA10B24)},
     # an anomaly and its containers (anomalies.rs), and who counts the players where one comes back (respawn.rs)
     0xA169CC: (0x28, 0x2C, 0x30, 0x3C), 0xA16A18: (0,), 0xA0B31C: (0, 4), 0xA16C64: (0, 4), 0xA12D24: (0x2C, 0x30),
+    # what a carrier does with a battery: all but the clips and how one is destroyed; and what only the battery itself asked of
+    # it, its body into the world and out of it, and into its container (battery.rs)
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28, 0x2C) for table in (0xA1BF84, 0xA1BFE8)},
+    0xA1BFB8: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x20, 0x28), 0xA042AC: (0xAC, 0xB0, 0xB8),
 }
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
@@ -77,12 +84,14 @@ CALLED = {
 CONVENTIONS = {
     0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears",
     0x341780: "engine_jump_hears", 0x3041B0: "engine_grenade_contact",
+    0x344830: "engine_battery_state_hears",
 }
 
 #: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {
     0x7F5C0: "where a controller stands", 0x2DC010: "how far a second's steps go", 0x2DBCD0: "what the last hits do",
-    0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina", 0x329B20: "what a player's burden costs them",
+    0x2FB980: "a tick of how a player stands and moves", 0x2E5040: "a tick of a body", 0x329790: "a tick of a player's stamina",
+    0x329B20: "what a player's burden costs them",
 }
 
 #: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick

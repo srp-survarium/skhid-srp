@@ -47,6 +47,11 @@ pub fn then(first: &GameMatrix, second: &GameMatrix) -> GameMatrix {
     out
 }
 
+/// Not turned, so far away.
+pub fn moved([x, y, z]: Vec3) -> GameMatrix {
+    [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, z, 1.0]
+}
+
 /// Turned about x, by an angle of this sine and cosine (0x1BE3A0).
 pub fn turned_about_x([sine, cosine]: [f32; 2]) -> GameMatrix {
     [1.0, 0.0, 0.0, 0.0, 0.0, cosine, -sine, 0.0, 0.0, sine, cosine, 0.0, 0.0, 0.0, 0.0, 1.0]

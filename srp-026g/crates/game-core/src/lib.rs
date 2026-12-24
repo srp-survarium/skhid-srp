@@ -27,7 +27,7 @@
 //! - [`respawn`]: when and where a player comes back;
 //! - [`tickets`]: Team Deathmatch;
 //! - [`grenade`]: a grenade from its pin to its blast, [`trap`]: a booby trap from its laying to its end;
-//! - [`batteries`]: the batteries two teams carry to their containers;
+//! - [`batteries`]: the batteries two teams carry to their containers, [`battery`]: one of them in somebody's hands;
 //! - [`deliveries`]: who brought a battery to its container;
 //! - [`time_limit`]: when a match begins and ends;
 //! - [`order`]: the shuffle and the sort a match goes by.
@@ -42,6 +42,7 @@ pub mod anomaly;
 pub mod armour;
 pub mod artefact;
 pub mod batteries;
+pub mod battery;
 pub mod blast;
 pub mod body;
 pub mod breath;

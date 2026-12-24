@@ -62,6 +62,14 @@ impl<'a> Reader<'a> {
         self.array().map(f32::from_le_bytes)
     }
 
+    pub fn floats<const N: usize>(&mut self) -> Option<[f32; N]> {
+        let mut all = [0.0; N];
+        for one in &mut all {
+            *one = self.f32()?;
+        }
+        Some(all)
+    }
+
     /// These bytes next, or none.
     pub fn expect(&mut self, bytes: &[u8]) -> Option<()> {
         (self.take(bytes.len())? == bytes).then_some(())

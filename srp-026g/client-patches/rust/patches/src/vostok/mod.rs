@@ -103,6 +103,8 @@ pub mod log;
 pub mod run_log;
 pub mod melee;
 pub mod battery;
+pub mod battery_container;
+pub mod battery_hit;
 pub mod artefact_hunt;
 pub mod arms_race;
 pub mod catch_battery;
@@ -129,6 +131,7 @@ pub mod bullet_flight;
 pub mod bullet_manager;
 pub mod medkit;
 pub mod grenades;
+pub mod loose;
 pub mod oxygen_tank;
 pub mod artefact_base;
 pub mod artefact_container;
@@ -230,7 +233,7 @@ mod generated {
     #[allow(unused_imports)]
     use super::desk_menu::DeskHandler;
     #[allow(unused_imports)]
-    use super::battery::{BatteryState, PredicateBuffer};
+    use super::battery::HearingBattery;
     #[allow(unused_imports)]
     use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
     #[allow(unused_imports)]

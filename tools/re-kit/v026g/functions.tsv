@@ -3432,3 +3432,11 @@ va	status	ref_021d	name
 0x0022f590	observed		vostok::buffer_vector<survarium::player_actions_subscriber *>::insert
 0x0031a520	observed		survarium::damage_zone_core::effect_time_calculator::calculate
 0x0031ac60	observed		survarium::effect_zone_core::tick
+0x00357480	observed		vostok::physics::bt_dynamic_rigid_body::apply_central_impulse
+0x00357570	observed		vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse
+0x003013e0	observed		survarium::victory_item_core::bone_transform [descriptive]
+0x00295f60	observed		survarium::victory_items_container::put_item
+0x002467a0	observed		survarium::victory_item::set_transform
+0x00246ae0	observed		survarium::victory_item::picked_up_by_player
+0x00246680	observed		survarium::victory_item::insert
+0x002466e0	observed		survarium::victory_item::remove

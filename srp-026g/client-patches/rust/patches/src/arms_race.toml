@@ -29,12 +29,6 @@ site = "game_world.deactivate"
 handler = "on_deactivate"
 order = 8
 
-# a dropped battery (its holder's death, his leaving, a load's put-away) is
-# taken out of the world at once
-[[hook]]
-site = "arms_race.battery_dropped"
-handler = "on_battery_dropped"
-
 # no carrier mark over a battery's holder (after Artifact Hunt's)
 [[hook]]
 site = "player_icons.carrier_mark"

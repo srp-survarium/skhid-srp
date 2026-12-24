@@ -67,7 +67,7 @@ impl Usable {
         }
     }
 
-    fn begin(self, user: raw::UsableUser, now: GameTime) {
+    pub fn begin(self, user: raw::UsableUser, now: GameTime) {
         self.add(user);
         // SAFETY: `of`'s contract.
         unsafe { user.started().write(now.0) };

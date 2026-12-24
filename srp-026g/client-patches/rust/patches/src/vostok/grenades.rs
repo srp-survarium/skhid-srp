@@ -10,10 +10,10 @@ use game_core::gun::Stack;
 use technical_skills::smoke::Cloud;
 
 use super::artefact_hunt::RuleReader;
-use super::closest_points;
 use super::context::{Context, Reg};
 use super::gun::stack;
 use super::hook::Thread;
+use super::loose::Loose;
 use super::modifiers::KitModifiers;
 use super::saving::{self, Saving};
 use super::technical_smoke;
@@ -21,7 +21,7 @@ use super::ticks::{self, TickList};
 use super::types::Tick;
 use super::world::{floats, read, write_floats};
 use super::{inventory, parse::Reader};
-use crate::frame::{GameMatrix, flip, then, to_game, turned_about_x, turned_about_y};
+use crate::frame::{GameMatrix, then, turned_about_x, turned_about_y};
 use crate::raw::{self, image, site};
 
 /// The bone a grenade lies in, and how: turned with the palm, and so far from the bone along its own three axes, m.
@@ -48,47 +48,6 @@ struct Grenade<'t> {
     thread: &'t Thread,
 }
 
-/// The physics world one flies in, and its body there.
-struct Flight {
-    world: raw::BulletPhysicsWorld,
-    body: raw::BtDynamicRigidBody,
-}
-
-impl Flight {
-    fn object(&self) -> raw::BtRigidBody {
-        // SAFETY: a grenade's body is made with it, and with its Bullet body.
-        unsafe { self.body.bullet().expect("grenade: a body") }
-    }
-
-    fn place(&self) -> GameMatrix {
-        // SAFETY: as `object`.
-        to_game(&unsafe { closest_points::transform(self.object().object().transform()) })
-    }
-
-    fn put(&self, place: &GameMatrix) {
-        // SAFETY: as `object`; it is in its world.
-        unsafe {
-            raw::engine_body_set_transform(Some(self.body), place.as_ptr());
-            raw::engine_physics_update(Some(self.world), raw::engine_body_object(Some(self.body)));
-        }
-    }
-
-    /// How fast it goes, and how fast it turns.
-    fn speeds(&self) -> [[f32; 3]; 2] {
-        // SAFETY: as `object`.
-        unsafe { [floats(self.object().linear()), floats(self.object().angular())].map(flip) }
-    }
-
-    fn set_speeds(&self, [goes, turns]: [[f32; 3]; 2]) {
-        let body = self.body.address() as usize as *mut _;
-        // SAFETY: as `object`.
-        unsafe {
-            raw::engine_body_set_linear_velocity(goes.as_ptr(), body);
-            raw::engine_body_set_angular_velocity(turns.as_ptr(), body);
-        }
-    }
-}
-
 impl<'t> Grenade<'t> {
     /// # Safety
     /// `raw` is one of the grenades of a set that is in a player's inventory, on the thread that ticks its world.
@@ -112,12 +71,9 @@ impl<'t> Grenade<'t> {
         Some(GameTime(unsafe { read(self.raw.explode_time()) })).filter(|&time| time != GameTime::NEVER)
     }
 
-    fn flight(self) -> Option<Flight> {
+    fn flight(self) -> Option<Loose> {
         // SAFETY: `of`'s contract; while it flies its physics world is its world's.
-        unsafe {
-            let world = self.raw.flies_in()?;
-            Some(Flight { world, body: self.raw.body().expect("grenade: a body") })
-        }
+        unsafe { Some(Loose::of(self.raw.body(), self.raw.flies_in()?)) }
     }
 
     fn is_spent(self) -> bool {
@@ -179,29 +135,25 @@ impl<'t> Grenade<'t> {
         // world. The world keeps where who listens is told, which is the grenade's own.
         unsafe {
             let world = self.world().physics().expect("grenade: a physics world");
-            let body = self.raw.body().expect("grenade: a body");
             self.raw.set_flies_in(Some(world));
-            raw::engine_body_set_transform(Some(body), from);
-            body.owner().write(self.raw.what_is_hit().address());
-            raw::engine_physics_add_body(Some(world), Some(body), FLYING, MEETS);
-            let at = body.address() as usize as *mut _;
-            raw::engine_body_set_linear_velocity(speed, at);
-            raw::engine_body_set_angular_velocity([0.0; 3].as_ptr(), at);
+            let flight = Loose::of(self.raw.body(), world);
+            flight.enter(self.raw.what_is_hit(), &floats(from.cast_mut()), FLYING, MEETS);
+            flight.set_speeds([floats(speed.cast_mut()), [0.0; 3]]);
             let told = self.raw.told_of_touches();
             told.vtable().write(image::CONTACT_FUNCTION_VTABLE | 1);
             told.function().write(image::GRENADE_TOUCHES);
             told.adjust().write(0);
             told.object().write(self.raw.address());
-            raw::engine_physics_subscribe_contact(Some(world), Some(body), Some(told));
+            raw::engine_physics_subscribe_contact(Some(world), self.raw.body(), Some(told));
         }
     }
 
     fn land(self) {
-        let Some(Flight { world, body }) = self.flight() else { return };
+        let Some(flight) = self.flight() else { return };
         // SAFETY: `of`'s contract; one that flies is in that world, and listens to its touches.
         unsafe {
-            raw::engine_physics_unsubscribe_contact(Some(world), Some(body), Some(self.raw.told_of_touches()));
-            raw::engine_physics_remove_body(Some(world), Some(body), 1);
+            raw::engine_physics_unsubscribe_contact(self.raw.flies_in(), self.raw.body(), Some(self.raw.told_of_touches()));
+            flight.leave();
             self.raw.set_flies_in(None);
         }
     }
@@ -287,20 +239,12 @@ impl Saved {
         let armed = if has(ARMED) { Some(Armed { ends: GameTime(from.u32()?), id: from.u32()? }) } else { None };
         let cloud = technical_smoke::read_saved(state, from)?;
         let flies = if has(FLIES) {
-            Some(Flying { place: numbers(from)?, speeds: [numbers(from)?, numbers(from)?] })
+            Some(Flying { place: from.floats()?, speeds: [from.floats()?, from.floats()?] })
         } else {
             None
         };
         Some(Saved { spent: has(SPENT), armed, cloud, flies })
     }
-}
-
-fn numbers<const N: usize>(from: &mut Reader<'_>) -> Option<[f32; N]> {
-    let mut all = [0.0; N];
-    for one in &mut all {
-        *one = from.f32()?;
-    }
-    Some(all)
 }
 
 /// A set of grenades: an item.

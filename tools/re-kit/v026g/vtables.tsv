@@ -837,3 +837,15 @@ vtable	slot	va	class	base	basis
 0x00a06124	0x6c	0x00313760	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; deserialize: generic_anomaly_core::deserialize's 0x31B1AA loop
 0x00a06124	0x70	0x0025fb30	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; set_game_world_core: register_artefacts 0x31B978
 0x00a06124	0x74	0x00313200	survarium::artefact<survarium::artefact_rattle_core>	survarium::artefact_base	observed: the client class's own vtable; tick: generic_anomaly_core::tick's 0x31B690 loop
+0x00a13dbc	0xb4	0x00300e50	survarium::victory_item_core	survarium::victory_item_core	observed: drop: deactivate's 0x301096
+0x00a13dbc	0xbc	0x00300ce0	survarium::victory_item_core	survarium::victory_item_core	observed: picked up from the world: initialize's 0x300BD4
+0x00a13dbc	0xc0	0x00300d30	survarium::victory_item_core	survarium::victory_item_core	observed: taken out of a container: initialize's 0x300B91
+0x00a042ac	0xc0	0x00246b80	survarium::victory_item	survarium::victory_item_core	observed: taken out of a container: initialize's 0x300B91
+0x00a1386c	0x0c	0x002ff4a0	survarium::portable_interactive_object_core	survarium::portable_interactive_object_core	observed: deactivate: a gun's 0x2E2EF1 and a battery's 0x300FCD
+0x00a0b3c4	0x0c	0x002ff4a0	survarium::portable_interactive_object	survarium::portable_interactive_object_core	observed: deactivate: a gun's 0x2E2EF1 and a battery's 0x300FCD
+0x00a04c34	0x0c	0x002ff4a0	survarium::portable_interactive_object_with_finger_correction	survarium::portable_interactive_object_core	observed: deactivate: a gun's 0x2E2EF1 and a battery's 0x300FCD
+0x00a16d2c	0x48	0x0031cdb0	survarium::victory_items_container_core	survarium::victory_items_container_core	observed: put_item: a battery's 0x300F31 and a loaded world's 0x31CF73
+0x00a0b45c	0x48	0x00295f60	survarium::victory_items_container	survarium::victory_items_container_core	observed: put_item: a battery's 0x300F31 and a loaded world's 0x31CF73
+0x00a15b04	0x1c	0x00313a50	survarium::gather_victory_items_rule_core	survarium::gather_victory_items_rule_core	observed: on_event: a battery's initialize 0x300BC6 and deactivate 0x301082
+0x00a15cac	0x1c	0x00313a50	survarium::match_time_vi_spawn_rule_core	survarium::gather_victory_items_rule_core	observed: on_event: a battery's initialize 0x300BC6 and deactivate 0x301082
+0x00a0755c	0x0c	0x0026daa0	survarium::base_game_statistics_handler	survarium::base_game_statistics_handler	observed: on_victory_item_event: a battery's 0x300CC7, 0x301123 and 0x301C92

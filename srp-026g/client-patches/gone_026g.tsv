@@ -117,7 +117,7 @@ from	to	functions	what
 0x2d8220	0x2d84ae	0	-
 0x2d86a0	0x2d8a0c	1	survarium::base_player::update_use
 0x2d8ad0	0x2d956a	5	survarium::base_player::apply_rotation; survarium::base_player::process_quick_slots; survarium::base_player::tick_animations; 1 more named
-0x2d95b0	0x2d9690	2	survarium::base_player::notify_actions_subscribers
+0x2d9570	0x2d9690	3	survarium::base_player::set_pending_call; survarium::base_player::notify_actions_subscribers
 0x2d9a60	0x2d9ad1	0	-
 0x2d9ae0	0x2d9b88	0	-
 0x2d9b90	0x2d9f40	1	survarium::base_player::hit_impl
@@ -191,7 +191,9 @@ from	to	functions	what
 0x2f85b0	0x2f8616	0	-
 0x2f8620	0x2f8670	1	-
 0x2f9050	0x2f9b90	5	survarium::damage_zone_shape::box_clamped_point; survarium::damage_zone_shape::capsule_extent; survarium::damage_zone_shape::cylinder_extent; 1 more named
-0x2fb980	0x2fb9f1	0	-
+0x2f9f40	0x2fa050	3	survarium::victory_item_core_cook::new_victory_item_core; survarium::victory_item_core_cook::create_resource
+0x2fa930	0x2fa940	1	-
+0x2fb980	0x2fb9b0	1	survarium::weapon_user_animations_selector::tick
 0x2fba00	0x2fba30	1	-
 0x2fba50	0x2fbb0e	0	-
 0x2fbb30	0x2fbbab	0	-
@@ -205,6 +207,31 @@ from	to	functions	what
 0x2ff57a	0x2ff5af	0	-
 0x2ff990	0x2ff9c3	0	-
 0x2ffda0	0x2ffdf0	2	survarium::inventory_item::set_count; survarium::inventory_item::count
+0x300690	0x300702	0	-
+0x300710	0x30075f	0	-
+0x300770	0x3007d0	0	-
+0x3007e0	0x300825	0	-
+0x300830	0x3008fb	0	-
+0x300900	0x3009a4	0	-
+0x3009b0	0x300a02	0	-
+0x300a20	0x300ae4	0	-
+0x300b00	0x300b15	0	-
+0x300b20	0x300cd0	0	-
+0x300ce0	0x300d20	0	-
+0x300d30	0x300d69	1	survarium::victory_item_core::taken_from_container
+0x300d70	0x300d94	0	-
+0x300da0	0x300e44	1	survarium::victory_item_core::activate
+0x300e50	0x300f1c	0	-
+0x300f20	0x301132	1	survarium::victory_item_core::put_to_container
+0x301140	0x301237	0	-
+0x301240	0x301260	0	-
+0x301270	0x30129d	0	-
+0x301470	0x301657	0	-
+0x301660	0x3018b1	0	-
+0x3018c0	0x3018d1	0	-
+0x301c40	0x301c95	0	-
+0x301cb0	0x301de0	2	survarium::victory_item_core::activate_physics; survarium::victory_item_core::remove_physics_body
+0x3028a0	0x3033a0	5	vostok::network_core::buffer_writer::w<int>
 0x303820	0x303890	1	survarium::grenade_core::register_in_game_world
 0x303a30	0x303a54	0	-
 0x303a60	0x303b14	0	-
@@ -385,6 +412,11 @@ from	to	functions	what
 0x31c720	0x31c77a	0	-
 0x31c780	0x31c898	0	-
 0x31c8a0	0x31c9a0	2	survarium::artefact_container_core::transfer_artefact; survarium::artefact_container_core::set_artefact
+0x31cb10	0x31cba7	0	-
+0x31cbb0	0x31cc3b	0	-
+0x31cc40	0x31cce2	0	-
+0x31ccf0	0x31cda7	0	-
+0x31cdb0	0x31d030	5	survarium::victory_items_container_core::put_item; survarium::victory_items_container_core::take_item; survarium::victory_items_container_core::serialize; 2 more named
 0x31d6e0	0x31e6b0	7	survarium::breath_vibration_calculator::tick; survarium::breath_vibration_calculator::restart_on_aim; survarium::breath_vibration_calculator::serialize; 2 more named
 0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
 0x321af0	0x321c40	1	survarium::bullet_manager::free_bullet
@@ -430,6 +462,9 @@ from	to	functions	what
 0x337810	0x337850	2	survarium::player_logic_crouch_state::request_effective_crouch; survarium::player_logic_crouch_state::release_effective_crouch_if_clear
 0x338330	0x338540	4	survarium::player_logic_dead_state::activate; survarium::player_logic_dead_state::serialize; survarium::player_logic_dead_state::deserialize; 1 more named
 0x3387c0	0x3388a0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::player_logic_dead_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::player_logic_dead_state *>,boost::arg<1> > > >::manager
+0x338930	0x338940	1	survarium::victory_item_core_animation_end_aware_state::is_ready_for_transition
+0x338e90	0x338eb0	1	survarium::victory_item_core_carry_state::is_ready_to_be_deactivated
+0x338ef0	0x338f00	1	survarium::victory_item_core_put_state::on_animation_end_impl
 0x3393f0	0x3398ef	1	survarium::bullet_manager::explosion_trace
 0x339c90	0x339d70	5	survarium::weapon_core_shotgun_reload_state::initialize; survarium::weapon_core_throw_grenade_state::execute; survarium::weapon_core_shotgun_reload_state::finalize; 2 more named
 0x33a450	0x33a6a0	6	survarium::weapon_core_throw_grenade_state::initialize; survarium::weapon_core_throw_grenade_state::finalize; survarium::weapon_core_throw_grenade_state::serialize; 2 more named
@@ -465,7 +500,7 @@ from	to	functions	what
 0x343810	0x3438a0	2	-
 0x3438c0	0x343910	1	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::jump_logic_state_start,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::jump_logic_state_start *>,boost::arg<1> > > >::manager
 0x3440e0	0x344440	8	survarium::jump_logic_state_landing::initialize; survarium::jump_logic_state_landing::finalize; survarium::jump_logic_state_landing::on_interval_end; 3 more named
-0x3446b0	0x344730	2	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize
+0x3446b0	0x344f60	17	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize; survarium::victory_item_core_animation_end_aware_state::initialize; 11 more named
 0x357159	0x357176	0	-
 0x868610	0x86861b	1	-
 0x868e10	0x868e1b	1	-

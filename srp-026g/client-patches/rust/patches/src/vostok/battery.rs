@@ -1,725 +1,1070 @@
-//! A carried battery's strikes (patch 143, docs/notes/battery-hit.md): the
-//! states of the battery's state machine past its own three, and the
-//! gun-stock bullet a strike hits with.
-//!
-//! The cook's callback (victory_item_core_cook::on_animations_loaded
-//! 0x2FA400, the client's batteries and the core's alike) makes a battery's
-//! states with initialize_logic (0x301920): take, carry and put, in that
-//! order in the machine's list (item +168h); it has loaded every `states[i]`
-//! of the config, the content's strikes' clips (3 to 6) too. At
-//! `battery.logic` each [`Strike`]'s swing and recovery are appended: take
-//! states (0x338940) over their authored clips, of the carry's kind (every
-//! native "is carrying" test holds through them), their vtable the patch's
-//! copy of the take's (may-be-put-away the patch's; the strike when fsm::tick
-//! leaves a swing, `battery.state_left`); and, for
-//! each strike but the first, a carry state of its own (0x338BE0, the
-//! carry's clips) before them: the carry a carrier stands in says which
-//! strike the melee key starts. The list: take, carry, put; the ram's swing
-//! and recovery; the shove's carry, swing and recovery. The transitions: a
-//! carry -> its swing (the patch's predicate, after carry ->
-//! put), a swing -> put and its recovery, a recovery -> put and the next
-//! strike's carry, the last's the first carry again (copies of carry ->
-//! put's and take -> carry's), each tried once the state's clip ended. So a
-//! carrier's strikes go round, and which comes next is the machine's current
-//! state, which the game's own fsm runs, saves (its index) and loads, in
-//! every game alike: no field of the patch's.
+//! A battery in the game's memory, for patch 515 (battery): it lies in the physics world or in a container, somebody takes
+//! it, carries it, strikes with it and puts it away or lets it fall. All of it goes on on the match's own thread. How one
+//! looks and sounds is its own class's, which calls what is here; the rule is game-core's.
 
-use core::ffi::c_void;
+use core::ffi::CStr;
+use core::iter::successors;
 
-use super::context::Context;
-use super::hook::{CallbackEntry, Handle, Thread};
-use super::input::ActionMask;
-use super::project::NativeVtable;
-use super::world::{held_battery, read};
-use crate::raw;
+use engine_math::{GameTime, Vec3, trig};
+use game_core::battery::{Action, BOTTOM, Carrier, Hands, Lying, THROWN, is_near, lying};
+use physics::motion::Motion;
 
-/// A battery state's kind (+20h, their constructors 0x338968, 0x338C09,
-/// 0x338F28); the swing is of the carry's.
+use super::arms_race::RuleAddress;
+use super::artefact_hunt::RuleReader;
+use super::batteries::Batteries;
+use super::battery_container::Container;
+use super::battery_hit::Striker;
+use super::context::{Context, Reg};
+use super::gun::broken_arms;
+use super::hearing::{self, CLIP_OVER, Hearer};
+use super::hook::Thread;
+use super::loose::Loose;
+use super::modifiers::KitModifiers;
+use super::parse::Reader;
+use super::posture::Moves;
+use super::reload::AnimationEvent;
+use super::saving::Saving;
+use super::ticks::{self, TickList};
+use super::usables::Usable;
+use super::world::{floats, read, write_floats};
+use crate::frame::{GameMatrix, flip, moved, then, to_physics, turned_about_y};
+use crate::raw::{self, image, site};
+
+/// The bone of a carrier that a battery hangs on, and where the hands' clips have it from there.
+const HANDS: &CStr = c"Weapon";
+const FROM_HANDS: &CStr = c"offset";
+
+/// What of the physics world a lying one is, and what it meets.
+const LIES: u32 = 0xA18;
+const MEETS: u32 = 0x418;
+/// How a body rests in Bullet: it is asleep.
+const ASLEEP: u32 = 2;
+
+const IDENTITY: GameMatrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+
+/// It waits for no clip.
+const NO_CLIP: u8 = 0xFF;
+/// Nobody has it, it is in no container.
+const NOWHERE: u8 = 0xFF;
+
+/// The rule's event of a container's batteries, as the game counts a rule's events.
+const CONTAINER_CHANGED: u32 = 2;
+/// The world's event of a battery.
+const BATTERY_EVENT: u32 = 1;
+
+/// What somebody did with a battery, as the world's events and the statistics have it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Take = 1,
-    Put = 2,
-    Carry = 3,
+enum Deed {
+    PutIn = 0,
+    TakenOut = 1,
+    PickedUp = 2,
+    LetFall = 3,
+    /// Only the statistics count it.
+    Seen = 4,
 }
 
-impl Kind {
-    fn parse(raw: u32) -> Option<Kind> {
-        match raw {
-            1 => Some(Kind::Take),
-            2 => Some(Kind::Put),
-            3 => Some(Kind::Carry),
-            _ => None,
-        }
-    }
+#[derive(Clone, Copy)]
+pub struct Battery<'t> {
+    raw: raw::VictoryItemCore,
+    thread: &'t Thread,
 }
 
-/// A posture's motion (+24h) of a jump (player_logic_stand_jump_state,
-/// 0x336B87): in the air, where weapon_core::melee_pred 0x2E4100 refuses
-/// the gun-stock hit.
-const JUMP: u32 = 4;
-
-/// The machine's states as initialize_logic leaves them.
-const MADE_STATES: u32 = 3;
-
-/// A kind of strike, in the order a carrier's strikes take them: the ram
-/// first, after the shove the ram again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Strike {
-    /// Both arms push the battery out.
-    Ram,
-    /// The right arm shoves its right end forward about the left hand.
-    Shove,
-}
-
-impl Strike {
-    pub const ALL: [Strike; 2] = [Strike::Ram, Strike::Shove];
-
-    /// The config's state of its swing's clips; its recovery's is the next
-    /// (battery-hit-1: 3 and 4 the ram's, 5 and 6 the shove's).
-    const fn swing_clips(self) -> usize {
-        3 + 2 * self as usize
+impl<'t> Battery<'t> {
+    /// # Safety
+    /// `raw` is a battery of a match, on the thread that ticks its world. Who carries it lives as long as they do.
+    pub(super) unsafe fn of(raw: Option<raw::VictoryItemCore>, thread: &'t Thread) -> Self {
+        Battery { raw: raw.expect("battery: which"), thread }
     }
 
-    /// Where its swing stands in the machine's list (the saved state's
-    /// index): 3 the ram's, after take, carry and put; then the shove's
-    /// carry, swing and recovery (5, 6, 7).
-    const fn swing_index(self) -> usize {
-        match self {
-            Strike::Ram => 3,
-            Strike::Shove => 6,
+    pub(crate) fn thread(&self) -> &'t Thread {
+        self.thread
+    }
+
+    pub(crate) fn is_of(&self, rule: RuleAddress) -> bool {
+        self.rule().address() == rule.0
+    }
+
+    /// With what is seen of it.
+    pub(crate) fn leaves_the_world(&self) {
+        // SAFETY: `of`'s contract.
+        unsafe { raw::engine_battery_remove(Some(self.raw)) };
+    }
+
+    fn rule(&self) -> raw::GatherVictoryItemsRuleCore {
+        // SAFETY: `of`'s contract; a battery is made for a rule.
+        unsafe { self.raw.rule() }.expect("battery: whose")
+    }
+
+    fn core(&self) -> raw::CoreWorld {
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.core() }.expect("battery: its world")
+    }
+
+    fn user(&self) -> Option<raw::Player> {
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.user() }
+    }
+
+    fn carrier(&self) -> raw::Player {
+        self.user().expect("battery: who has it")
+    }
+
+    fn container(&self) -> Option<Container> {
+        // SAFETY: `of`'s contract: a container is of the same match.
+        unsafe { self.raw.container().map(|its| Container::of(its)) }
+    }
+
+    fn usable(&self) -> Usable {
+        // SAFETY: `of`'s contract.
+        unsafe { Usable::of(self.raw.usable()) }
+    }
+
+    fn loose(&self) -> Loose {
+        // SAFETY: `of`'s contract; its physics world is the match's.
+        unsafe { Loose::of(self.raw.body(), self.raw.physics().expect("battery: a physics world")) }
+    }
+
+    fn lies(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        unsafe { read(self.raw.inserted()) != 0 }
+    }
+
+    /// From its own origin to its body's middle.
+    fn middle(&self) -> [f32; 3] {
+        // SAFETY: `of`'s contract.
+        unsafe { floats(self.raw.middle()) }
+    }
+
+    fn body_at(&self) -> GameMatrix {
+        // SAFETY: `of`'s contract.
+        unsafe { floats(self.raw.transform()) }
+    }
+
+    /// Where it is: where its carrier or its container is, else where its body lies.
+    fn place(&self) -> GameMatrix {
+        if let Some(user) = self.user() {
+            // SAFETY: `of`'s contract.
+            return unsafe { floats(user.transform()) };
+        }
+        match self.container() {
+            Some(container) => container.usable().place(),
+            None => then(&moved(self.middle().map(|part| -part)), &self.body_at()),
         }
     }
 
-    /// The strike's grid on the plane square to the look [`STRIKE_FACE`]
-    /// ahead, (right, up) m: 5 x 3 points over where its battery lands,
-    /// nearest the look first, left before right: a fixed order, so every
-    /// game picks the same ray. Where the battery is on that plane, posed as
-    /// the game mixes it (scripts/battery-hit/preview.py):
-    /// - the ram's, at the end of its push: 0.38 m left to 0.27 m right,
-    ///   0.06 to 0.35 m below the look: 0.6 m wide around the look, from it
-    ///   down to the battery's lower edge;
-    /// - the shove's right end, which lands: 0.30 to 0.42 m right of the
-    ///   look, its left end the pivot before the carrier's left side, at
-    ///   the ram's height: the ram's grid one column to the right.
-    const fn grid(self) -> [(f32, f32); 15] {
-        match self {
-            Strike::Ram => [
-                (0.0, 0.0),
-                (-0.15, 0.0), (0.15, 0.0),
-                (0.0, -0.175),
-                (-0.15, -0.175), (0.15, -0.175),
-                (-0.3, 0.0), (0.3, 0.0),
-                (-0.3, -0.175), (0.3, -0.175),
-                (0.0, -0.35),
-                (-0.15, -0.35), (0.15, -0.35),
-                (-0.3, -0.35), (0.3, -0.35),
-            ],
-            Strike::Shove => [
-                (0.0, 0.0),
-                (-0.15, 0.0), (0.15, 0.0),
-                (0.0, -0.175),
-                (-0.15, -0.175), (0.15, -0.175),
-                (0.3, 0.0),
-                (0.3, -0.175),
-                (0.0, -0.35),
-                (-0.15, -0.35), (0.15, -0.35),
-                (0.45, 0.0),
-                (0.3, -0.35),
-                (0.45, -0.175),
-                (0.45, -0.35),
-            ],
+    fn stand(&self, place: &GameMatrix) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            write_floats(self.raw.transform(), *place);
+            write_floats(self.raw.drawn_at(), *place);
+        }
+        if self.lies() {
+            self.shape_follows();
+            self.loose().stand(place);
         }
     }
 
-    /// Its rays from the eye whose rows are `right`, `up` and `forward`
-    /// (unit): through each point of its grid, in its order, the first the
-    /// look itself. Each is cast the bullet's own length (the gun's melee
-    /// distance, 1.7 m: 1.0 m past the plane on the look), so the bullet
-    /// reaches what its ray found.
-    pub fn rays(self, right: [f32; 3], up: [f32; 3], forward: [f32; 3]) -> impl Iterator<Item = [f32; 3]> {
-        self.grid().into_iter().map(move |(x, y)| {
-            if (x, y) == (0.0, 0.0) {
-                return forward;
+    /// What somebody looks at when they take it is where its body is.
+    fn shape_follows(&self) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let shape = self.raw.usable().geometries().expect("battery: a shape").at(0).geometry();
+            raw::engine_geometry_set_transform(shape, self.raw.transform());
+        }
+    }
+
+    /// It comes into the physics world, its body at `place`.
+    fn enter(&self, place: &GameMatrix) {
+        self.stand(place);
+        // SAFETY: `of`'s contract.
+        self.usable().enter(unsafe { self.raw.physics() }.expect("battery: a physics world"));
+        self.shape_follows();
+        self.body_enters();
+        // SAFETY: `of`'s contract.
+        unsafe {
+            self.raw.inserted().write(1);
+            let safe = self.user().map_or(*place, |user| floats(user.transform()));
+            write_floats(self.raw.safe_place(), then(&moved(self.middle()), &safe));
+        }
+    }
+
+    fn leave(&self) {
+        if !self.lies() {
+            return;
+        }
+        self.usable().leave();
+        self.body_leaves();
+        // SAFETY: `of`'s contract.
+        unsafe {
+            if let Some(user) = self.user() {
+                raw::engine_event_clear(Some(user.when_moved()));
             }
-            let ray = [0, 1, 2].map(|i| forward[i] * STRIKE_FACE + right[i] * x + up[i] * y);
-            let length = core::f32::math::sqrt(ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]);
-            ray.map(|v| v / length)
+            self.raw.inserted().write(0);
+        }
+    }
+
+    /// Its body lies there, at rest, and every tick asks it where it is.
+    fn body_enters(&self) {
+        let loose = self.loose();
+        // SAFETY: `of`'s contract; it is in no world: it comes in once, and out before it comes in again.
+        unsafe {
+            loose.enter(self.raw.what_is_hit(), &self.body_at(), LIES, MEETS);
+            loose.set_speeds([[0.0; 3]; 2]);
+            loose.object().object().slow_for().write(0.0);
+            ticks::join(self.core(), self.raw.ticked(), TickList::ItemsInUse);
+        }
+    }
+
+    fn body_leaves(&self) {
+        // SAFETY: `of`'s contract; it is in its world and in the list it joined.
+        unsafe {
+            self.loose().leave();
+            ticks::leave(self.core(), self.raw.ticked());
+        }
+    }
+
+    /// A step of the world while it lies in it. One that fell out of the map is back where it was put, asleep.
+    fn follow_body(&self) {
+        if !self.lies() {
+            return;
+        }
+        let loose = self.loose();
+        let place = loose.place();
+        // SAFETY: `of`'s contract.
+        unsafe {
+            write_floats(self.raw.transform(), place);
+            write_floats(self.raw.drawn_at(), place);
+        }
+        loose.update();
+        self.shape_follows();
+        if BOTTOM > place[13] {
+            // SAFETY: `of`'s contract.
+            self.stand(&unsafe { floats(self.raw.safe_place()) });
+            self.body_leaves();
+            self.body_enters();
+            // SAFETY: as above.
+            unsafe { loose.object().object().activation().write(ASLEEP) };
+        }
+    }
+
+    /// It lies where its carrier let it go, and falls: at once if they are dead, else when they have moved, out of their way.
+    fn drop(&self) {
+        let place = then(&moved(self.middle()), &self.body_at());
+        // SAFETY: `of`'s contract. The game copies nothing of the event: its words are plain, and it is cleared before the
+        // battery leaves the world.
+        unsafe {
+            raw::engine_battery_insert(Some(self.raw), place.as_ptr());
+            match self.user().filter(|user| read(user.alive()) != 0) {
+                Some(user) => {
+                    let event = user.when_moved();
+                    raw::engine_event_clear(Some(event));
+                    event.function().write(image::BATTERY_FALLS);
+                    event.adjust().write(0);
+                    event.object().write(self.raw.address());
+                    event.target().write(image::BATTERY_FUNCTOR | 1);
+                }
+                None => self.fall(),
+            }
+        }
+    }
+
+    /// As fast as it left the hands, ten times.
+    fn fall(&self) {
+        self.body_leaves();
+        self.body_enters();
+        // SAFETY: `of`'s contract.
+        let [goes, turns] = unsafe { [floats::<3>(self.raw.goes()), floats(self.raw.turns())] };
+        self.loose().push([goes.map(|part| part * THROWN), turns]);
+    }
+
+    /// A player sees it: their team's hud shows it.
+    fn found_by(&self, player: raw::Player) {
+        // SAFETY: `of`'s contract; a live player of the match has a profile.
+        unsafe {
+            let first_team = read(player.profile().expect("battery: a player's profile").team()) == 0;
+            let shown = self.raw.shown_to();
+            shown.write(read(shown) | if first_team { 1 } else { 2 });
+        }
+        self.count(player, Deed::Seen);
+    }
+
+    fn count(&self, player: raw::Player, deed: Deed) {
+        // SAFETY: `of`'s contract; the rule's world is there as long as it.
+        unsafe {
+            let core = self.rule().core().expect("battery: its rule's world");
+            if let Some(statistics) = core.statistics() {
+                let (place, kit) = (read(player.place()), read(player.kit()));
+                raw::engine_statistics_battery(Some(statistics), place.into(), kit.into(), deed as u32,
+                                               Some(self.raw.item()));
+            }
+        }
+    }
+
+    fn carried_by(&self, player: raw::Player, carried: bool) {
+        // SAFETY: `of`'s contract; a player who has a battery has an inventory.
+        unsafe { player.inventory().expect("battery: its carrier's inventory").set_carried(carried.then_some(self.raw)) };
+    }
+
+    /// Whether it has something to do with what slows its carrier.
+    fn kit_of(&self, player: raw::Player) -> KitModifiers<'t> {
+        // SAFETY: `of`'s contract.
+        unsafe { KitModifiers::of_player(player, self.thread) }
+    }
+
+    /// The world tells of what `user` does with it: when it is done, `what` it was.
+    fn told(&self, user: raw::Player, what: impl FnOnce() -> Deed) {
+        // SAFETY: `of`'s contract; the event is the world's own, new, and is filed once.
+        unsafe {
+            let core = self.rule().core().expect("battery: its rule's world");
+            let event = raw::engine_world_event_new(Some(core.world_events())).expect("battery: an event");
+            event.time().write(read(user.time()));
+            event.kind().write(BATTERY_EVENT);
+            event.carrier().write(read(user.place()));
+            let deed = what();
+            event.deed().write(deed as u8);
+            raw::engine_world_event_file(Some(event), Some(core));
+            self.count(user, deed);
+        }
+    }
+
+    /// Its rule hears that a container has one more, or one less.
+    fn container_changed(&self, container: &Container, taken_out: bool, now: u32) {
+        let mut room = raw::BatteryMovedEventStorage::zeroed();
+        // SAFETY: `of`'s contract; the rule reads the event before it returns.
+        unsafe {
+            let event = room.handle();
+            event.team().write(container.team());
+            event.taken_out().write(taken_out.into());
+            raw::engine_rule_told(Some(self.rule()), CONTAINER_CHANGED, Some(event), now);
+        }
+    }
+
+    /// Its carrier takes it, out of a container or from where it lies.
+    fn taken(&self) {
+        let user = self.carrier();
+        self.told(user, || {
+            // SAFETY: `of`'s contract.
+            let now = unsafe { read(user.time()) };
+            let deed = match self.container() {
+                Some(container) => {
+                    container.lose(self.raw);
+                    self.carried_by(user, true);
+                    // SAFETY: as above.
+                    unsafe { raw::engine_battery_taken_out(Some(self.raw)) };
+                    self.container_changed(&container, true, now);
+                    Deed::TakenOut
+                }
+                None => {
+                    // SAFETY: as above.
+                    unsafe { raw::engine_battery_picked_up(Some(self.raw)) };
+                    Deed::PickedUp
+                }
+            };
+            // SAFETY: as above; its machine and its clips are made with it.
+            unsafe {
+                self.raw.shown_to().write(0);
+                self.found_by(user);
+                self.turn_to(Action::Take);
+                raw::engine_clips_start(self.raw.user_animations(), now);
+                self.kit_of(user).link(self.raw.burden());
+            }
+            deed
+        });
+    }
+
+    fn picked_up(&self) {
+        self.usable().end_all();
+        self.leaves_the_world();
+        self.carried_by(self.carrier(), true);
+    }
+
+    /// It is out of the hands; `for_good` if it is not only what they hold that is put together again.
+    fn let_go(&self, flag: u32) {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            write_floats(self.raw.goes(), [0.0; 3]);
+            write_floats(self.raw.turns(), [0.0; 3]);
+        }
+        if let Some(now) = self.now() {
+            now.end();
+            // SAFETY: as above.
+            unsafe { self.raw.set_machine_current(None) };
+        }
+        // SAFETY: as above; its clips are made with it.
+        unsafe { raw::engine_clips_stop(self.raw.user_animations(), flag) };
+        if flag as u8 == 0 {
+            return;
+        }
+        let user = self.carrier();
+        self.carried_by(user, false);
+        self.told(user, || {
+            // SAFETY: as above.
+            let (at, now) = unsafe { (read(user.use_user().object()), read(user.time())) };
+            let deed = match self.container().filter(|container| container.address() == at) {
+                Some(container) => {
+                    container.gain(self.raw);
+                    // SAFETY: as above.
+                    unsafe { self.raw.shown_to().write(0) };
+                    self.container_changed(&container, false, now);
+                    Deed::PutIn
+                }
+                None => {
+                    // SAFETY: as above.
+                    unsafe {
+                        self.raw.set_container(None);
+                        raw::engine_battery_drop(Some(self.raw));
+                    }
+                    crate::arms_race::battery_dropped(self);
+                    // SAFETY: as above.
+                    unsafe { self.raw.shown_to().write(0) };
+                    self.found_by(user);
+                    Deed::LetFall
+                }
+            };
+            // SAFETY: as above: it was linked when they took it.
+            self.kit_of(user).unlink(unsafe { self.raw.burden() });
+            deed
+        });
+        // SAFETY: as above.
+        unsafe { self.raw.set_user(None) };
+    }
+
+    fn states(&self) -> impl Iterator<Item = raw::BatteryState> + use<> {
+        // SAFETY: `of`'s contract: they are linked when it is put together, and live as long as it.
+        unsafe { successors(self.raw.machine_head(), |state| state.next()) }
+    }
+
+    /// What its carrier does with it now.
+    fn now(&self) -> Option<Doing<'t>> {
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.machine_current() }.map(|state| Doing::of(*self, state))
+    }
+
+    fn doing(&self) -> Doing<'t> {
+        self.now().expect("battery: what is done with it")
+    }
+
+    fn state_of(&self, action: Action) -> raw::BatteryState {
+        let index = Action::ALL.into_iter().position(|one| one == action);
+        self.states().nth(index.expect("battery: one of all")).expect("battery: a state for each")
+    }
+
+    /// Its carrier does this from now on.
+    fn turn_to(&self, action: Action) {
+        let state = self.state_of(action);
+        // SAFETY: `of`'s contract: it is one of its own.
+        unsafe { self.raw.set_machine_current(Some(state)) };
+        Doing { battery: *self, state, action }.begin();
+    }
+
+    fn is_dead(&self) -> bool {
+        // SAFETY: `of`'s contract.
+        self.user().is_some_and(|user| unsafe { read(user.alive()) } == 0)
+    }
+
+    fn how_carrier_is(&self) -> Carrier {
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let user = self.carrier();
+            Carrier {
+                alive: !self.is_dead(),
+                switches: user.held_item() != user.pending_item(),
+                strikes: Striker::of(self.raw, self.thread).is_some_and(|striker| striker.strikes()),
+            }
+        }
+    }
+
+    /// A tick in somebody's hands.
+    fn go_on(&self) {
+        let now = self.doing();
+        if let Some(next) = now.action.next(now.is_over(), self.how_carrier_is()) {
+            // SAFETY: `of`'s contract.
+            if let (Action::Swing(strike), Some(striker)) = (now.action, unsafe { Striker::of(self.raw, self.thread) }) {
+                striker.strike(strike).expect("a carrier's strike (patch 143)");
+            }
+            now.end();
+            self.turn_to(next);
+        }
+        self.doing().follow_hands();
+        // SAFETY: `of`'s contract; who carries it is a live player.
+        unsafe { Moves::of(self.raw.user_animations().expect("battery: its clips").selector(), self.thread) }.go_on();
+    }
+
+    /// Whether something else can be in the hands now.
+    fn can_go(&self) -> bool {
+        let now = self.doing();
+        if !now.action.lets_go(now.is_over(), !self.is_dead()) {
+            return false;
+        }
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let posture = self.raw.user_animations().and_then(|clips| clips.posture());
+            read(posture.expect("battery: how its carrier stands").puts_away()) != 0
+        }
+    }
+
+    /// Whether a player can have it in their hands: nobody has it, and they are at it or at its container.
+    fn can_be_taken_by(&self, player: raw::Player) -> bool {
+        if self.user().is_some() {
+            return false;
+        }
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let at = self.raw.container().map_or(self.raw.usable(), |container| container.usable());
+            player.use_user().used() == Some(at)
+        }
+    }
+
+    fn save(&self, writer: Option<raw::BufferWriter>, effects: Option<raw::BufferWriter>) {
+        // SAFETY: the writer is the world's that is saved.
+        let to = unsafe { Saving::of(writer, c"survarium::victory_item_core::serialize", self.thread) };
+        // SAFETY: `of`'s contract.
+        unsafe {
+            to.u32(c"m_spotted_mask", read(self.raw.shown_to()));
+            let user = self.user().map_or(NOWHERE, |user| read(user.place()));
+            to.u8(c"u8( m_user ? m_user->id : -1 )", user);
+            let container = self.raw.container().map_or(NOWHERE, |its| {
+                let index = Batteries::of(self.raw.rule()).containers().position(|one| one == its);
+                index.expect("battery: one of its rule's containers") as u8
+            });
+            to.u8(c"u8( m_container ? m_game_rule->get_container_id( m_container ) : -1 )", container);
+        }
+        if self.user().is_some() {
+            self.doing().save(writer, self.states());
+            // SAFETY: as above; its clips are made with it.
+            unsafe { raw::engine_clips_save(self.raw.user_animations(), writer, effects) };
+            return;
+        }
+        if self.container().is_some() {
+            return;
+        }
+        let loose = self.loose();
+        let [goes, turns] = loose.speeds();
+        // SAFETY: as above.
+        unsafe {
+            to.floats::<16>(c"m_last_safe_transform", floats(self.raw.safe_place()));
+            to.floats(c"m_transform", self.body_at());
+            to.floats(c"linear_velocity", goes);
+            to.floats(c"angular_velocity", turns);
+            to.f32(c"deactivation_time", read(loose.object().object().slow_for()));
+            to.u32(c"activation_state", read(loose.object().object().activation()));
+        }
+        self.usable().save(writer, self.thread);
+    }
+
+    fn load(&self, reader: Option<raw::BufferReader>, effects: Option<raw::BufferReader>, context: u32) {
+        const ENDS: &str = "battery: a world that ends in one";
+        // SAFETY: the reader is the world's that is loaded.
+        let from = unsafe { RuleReader::from_raw(self.thread, reader) };
+        let (shown_to, user, container) = from.parse(|from| Some((from.u32()?, from.u8()?, from.u8()?))).expect(ENDS);
+        // SAFETY: `of`'s contract.
+        unsafe {
+            self.raw.shown_to().write(shown_to);
+            // Who has it is set by who loads them.
+            if user == NOWHERE {
+                self.raw.set_user(None);
+            }
+            self.raw.set_container((container != NOWHERE).then(|| {
+                Batteries::of(self.raw.rule()).containers().nth(container.into()).expect("battery: one of its rule's containers")
+            }));
+        }
+        self.usable().forget_users();
+        let is_had = self.user().is_some() || self.container().is_some();
+        // SAFETY: as above.
+        unsafe {
+            match (self.lies(), is_had) {
+                (true, true) => raw::engine_battery_remove(Some(self.raw)),
+                (false, false) => raw::engine_battery_insert(Some(self.raw), IDENTITY.as_ptr()),
+                (true, false) | (false, true) => {}
+            }
+        }
+        if let Some(user) = self.user() {
+            let index = from.parse(Reader::u8).expect(ENDS);
+            let action = *Action::ALL.get(usize::from(index)).expect("battery: something that is done with one");
+            let state = self.state_of(action);
+            // SAFETY: as above.
+            unsafe { self.raw.set_machine_current(Some(state)) };
+            Doing { battery: *self, state, action }.load(&from);
+            // SAFETY: as above; its clips are made with it.
+            unsafe {
+                raw::engine_clips_load(self.raw.user_animations(), reader, effects, context);
+                self.kit_of(user).link(self.raw.burden());
+            }
+            return;
+        }
+        if is_had {
+            return;
+        }
+        let lying = from.parse(Resting::parse).expect(ENDS);
+        // SAFETY: as above.
+        unsafe { write_floats(self.raw.safe_place(), lying.safe) };
+        self.stand(&lying.place);
+        let loose = self.loose();
+        loose.set_speeds(lying.speeds);
+        // SAFETY: as above.
+        unsafe {
+            loose.object().object().slow_for().write(lying.slow_for);
+            loose.object().object().activation().write(lying.activation);
+        }
+        self.usable().load(reader, self.thread);
+        self.usable().resolve(self.core(), self.thread);
+        loose.update();
+    }
+}
+
+/// How one lies in a saved world.
+struct Resting {
+    safe: GameMatrix,
+    place: GameMatrix,
+    speeds: [[f32; 3]; 2],
+    slow_for: f32,
+    activation: u32,
+}
+
+impl Resting {
+    fn parse(from: &mut Reader<'_>) -> Option<Resting> {
+        Some(Resting {
+            safe: from.floats()?,
+            place: from.floats()?,
+            speeds: [from.floats()?, from.floats()?],
+            slow_for: from.f32()?,
+            activation: from.u32()?,
         })
     }
 }
 
-/// How long a strike's two states last, s: each plays its clip in that time.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Times {
-    /// The swing: the gather and the drive, its end the strike.
-    pub swing: f32,
-    /// The recovery: the follow-through and the way back to the carry.
-    pub recover: f32,
+/// What a carrier does with it: an object of the game's, which has the clips and is drawn by them.
+struct Doing<'t> {
+    battery: Battery<'t>,
+    state: raw::BatteryState,
+    action: Action,
 }
 
-/// The inventory slots of the kit's guns, the first first (7 and 10).
-const GUN_SLOTS: [usize; 2] = [7, 10];
-
-/// Why a battery has no strikes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoSwing {
-    /// Its machine is not the three states initialize_logic makes (one
-    /// added already, or another layout): left as it is.
-    NotAsMade,
-    /// The cook loaded no states 3 to 6 (the content's battery-hit-1: a
-    /// game without it would play otherwise than the others).
-    NoSwingClips,
-    /// The game's allocator gave nothing.
-    OutOfMemory,
+/// How it lies in the hands, and where that is.
+struct Held {
+    in_hands: GameMatrix,
+    item: GameMatrix,
 }
 
-/// The first clip of a state `i`'s six among the cook's results: the
-/// config first, then 2 + 6i (on_animations_loaded reads the take's from
-/// result 2, 0x2FA52D, the carry's from 8, the put's from 14).
-const fn first_result(state: usize) -> usize {
-    2 + 6 * state
-}
+impl<'t> Doing<'t> {
+    fn of(battery: Battery<'t>, state: raw::BatteryState) -> Self {
+        let index = battery.states().position(|one| one == state).expect("battery: one of its own");
+        Doing { battery, state, action: Action::ALL[index] }
+    }
 
-/// The carry's state in the config: its clips are every strike's carry's.
-const CARRY: usize = 1;
+    fn is_over(&self) -> bool {
+        // SAFETY: `Battery::of`'s contract.
+        unsafe { read(self.state.ready()) != 0 }
+    }
 
-/// A battery at `battery.logic`: its three states made, the cook's results
-/// in hand.
-pub struct MadeBattery<'t> {
-    battery: raw::VictoryItemCore,
-    queries: raw::QueriesResult,
-    _thread: &'t Thread,
-}
-
-impl<'t> MadeBattery<'t> {
-    pub fn at(ctx: &'t Context<'_>) -> Option<MadeBattery<'t>> {
-        use raw::site::battery_logic as site;
-        // SAFETY: the site's ESI, the battery initialize_logic (0x2FA7E4)
-        // has just made the states of, and its EBP frame, whose +8 is the
-        // queries_result the callback was handed (alive through it).
+    fn keep(&self, held: &Held, [goes, turns]: [[f32; 3]; 2]) {
+        // SAFETY: `Battery::of`'s contract.
         unsafe {
-            let battery = site::battery(ctx)?;
-            let queries = site::args(ctx)?.queries()?;
-            Some(MadeBattery { battery, queries, _thread: ctx.thread() })
+            write_floats(self.state.goes(), goes);
+            write_floats(self.state.turns(), turns);
+            write_floats(self.state.item_at(), held.item);
+            write_floats(self.state.hands_at(), held.in_hands);
+            self.state.since().write(read(self.battery.carrier().time()));
         }
     }
 
-    /// The six clips of config state `state`, as the cook loaded them.
-    ///
-    /// # Safety
-    /// The results are alive (the callback's).
-    unsafe fn clips(&self, state: usize, room: &mut raw::BatteryClipsStorage) -> Result<raw::BatteryClips, NoSwing> {
+    fn begin(&self) {
+        // SAFETY: `Battery::of`'s contract.
+        unsafe { self.state.ready().write(0) };
+        self.keep(&Held { in_hands: IDENTITY, item: self.battery.place() }, [[0.0; 3]; 2]);
+        if self.action.has_clip() {
+            self.hear();
+        }
+    }
+
+    /// Its carrier's clips tell when they are over.
+    fn hear(&self) {
+        let (user, hearer) = (self.battery.carrier(),
+                              Hearer::method(super::battery_on_clip_over_entry(), self.state.address()));
+        // SAFETY: `Battery::of`'s contract; it stops listening when it ends.
+        unsafe { hearing::listen(user, CLIP_OVER, &hearer, user.address()) };
+    }
+
+    fn falls(&self) -> bool {
+        self.action.may_fall(!self.battery.is_dead())
+    }
+
+    /// One that leaves the hands now goes on as they moved it.
+    fn end(&self) {
+        // SAFETY: `Battery::of`'s contract.
         unsafe {
-            if (read(self.queries.count()) as usize) < first_result(state) + 6 {
-                return Err(NoSwing::NoSwingClips);
+            if self.falls() {
+                self.battery.stand(&floats(self.state.item_at()));
+                write_floats::<3>(self.battery.raw.goes(), floats(self.state.goes()));
+                write_floats::<3>(self.battery.raw.turns(), floats(self.state.turns()));
             }
-            let clips = room.handle();
-            for i in 0..6 {
-                let clip = read(self.queries.loaded().at(first_result(state) + i).resource());
-                if clip == 0 {
-                    return Err(NoSwing::NoSwingClips);
-                }
-                *clips.clips().at(i).resource() = clip;
+            if self.action.has_clip() {
+                hearing::stop_listening(self.battery.carrier(), CLIP_OVER, self.state.address());
+                self.state.awaited().write(NO_CLIP);
             }
-            Ok(clips)
         }
     }
 
-    /// Appends every [`Strike`]'s states (the module's account): its swing
-    /// and its recovery, take states of the carry's kind over its clips,
-    /// lasting `times`, `methods` their vtable; a carry of its own
-    /// for each strike but the first, whose carry is the machine's; `wants`
-    /// a carry -> its swing's predicate.
-    pub fn add_strikes(&self, times: Times, methods: NativeVtable<raw::TakeStateMethods>,
-                       wants: CallbackEntry<super::OrigFsmAlways>) -> Result<(), NoSwing> {
-        let battery = self.battery;
-        // SAFETY: the battery and its states, alive (its cook's callback, on
-        // the thread that loads it); each read as initialize_logic wrote it
-        // and checked, every clip found and every state made, before
-        // anything of the machine is written; the clips the cook's.
+    /// Where the hands have it now.
+    fn held(&self) -> Held {
+        let user = self.battery.carrier();
+        let [mut bone, mut offset] = [[0.0; 16]; 2];
+        // SAFETY: `Battery::of`'s contract; the rooms are ours.
+        let stands = unsafe {
+            raw::engine_player_bone(Some(user), bone.as_mut_ptr(), HANDS.as_ptr().cast());
+            raw::engine_battery_bone(Some(self.battery.raw), offset.as_mut_ptr(), FROM_HANDS.as_ptr().cast());
+            floats(user.transform())
+        };
+        let half = core::f32::consts::PI;
+        let turned = turned_about_y([trig::sine(half), trig::cosine(half)].map(|part| part as f32));
+        let in_hands = then(&turned, &then(&offset, &then(&turned, &bone)));
+        Held { item: then(&in_hands, &stands), in_hands }
+    }
+
+    /// While it may fall, how fast the hands move it is known.
+    fn follow_hands(&self) {
+        // SAFETY: `Battery::of`'s contract.
+        let (now, since) = unsafe { (GameTime(read(self.battery.carrier().time())), GameTime(read(self.state.since()))) };
+        let seconds = now.elapsed(since) as f32 * 0.001;
+        if !(seconds > 0.0 && self.falls()) {
+            return;
+        }
+        let held = self.held();
+        // SAFETY: as above.
+        let [item, in_hands] = unsafe { [floats(self.state.item_at()), floats(self.state.hands_at())] };
+        let moves = |from: &GameMatrix, to: &GameMatrix| Motion::between(&to_physics(from), &to_physics(to), seconds);
+        let speeds = [moves(&item, &held.item).linear, moves(&in_hands, &held.in_hands).angular].map(flip);
+        self.keep(&held, speeds);
+    }
+
+    fn save(&self, writer: Option<raw::BufferWriter>, mut states: impl Iterator<Item = raw::BatteryState>) {
+        // SAFETY: `Battery::of`'s contract; the writer is the world's that is saved.
         unsafe {
-            let (take, carry, put) = made_states(battery).ok_or(NoSwing::NotAsMade)?;
-            let take_carry = take.transitions_head().filter(|t| t.destination() == Some(carry))
-                .ok_or(NoSwing::NotAsMade)?;
-            let carry_put = carry.transitions_head().filter(|t| t.destination() == Some(put))
-                .ok_or(NoSwing::NotAsMade)?;
-            let mut room = raw::BatteryClipsStorage::zeroed();
-            for strike in Strike::ALL {
-                self.clips(strike.swing_clips(), &mut room)?;
-                self.clips(strike.swing_clips() + 1, &mut room)?;
-            }
-            // A strike's carry, swing and recovery.
-            let mut made = |strike: Strike| -> Result<[raw::BatteryState; 3], NoSwing> {
-                let from = match strike {
-                    Strike::Ram => carry,
-                    Strike::Shove => carry_again(battery, self.clips(CARRY, &mut room)?)?,
-                };
-                let swing = carry_like(battery, self.clips(strike.swing_clips(), &mut room)?, times.swing, methods)?;
-                let recover = carry_like(battery, self.clips(strike.swing_clips() + 1, &mut room)?, times.recover, methods)?;
-                Ok([from, swing, recover])
-            };
-            let states = [made(Strike::Ram)?, made(Strike::Shove)?];
-            // Appended as initialize_logic appends (0x301A28..0x301A4A).
-            let mut tail = put;
-            for state in states.into_iter().flatten().filter(|state| *state != carry) {
-                tail.set_next(Some(state));
-                tail = state;
-                *battery.machine_states() += 1;
-            }
-            tail.set_next(None);
-            battery.set_machine_tail(Some(tail));
-            let mut predicate = raw::FsmPredicateStorage::zeroed();
-            let wanted = predicate.handle();
-            // A function-pointer functor (initialize_logic 0x301A7A: its
-            // vtable tagged 1, copied as bytes), the entry its function, the
-            // battery the buffer's second word.
-            *wanted.manager() = raw::image::FSM_FUNCTION_PREDICATE | 1;
-            *wanted.buffer().function() = wants.entry() as usize as u32;
-            wanted.buffer().set_battery(Some(battery));
-            for (i, [from, swing, recover]) in states.into_iter().enumerate() {
-                if from != carry {
-                    raw::engine_fsm_append_transition(Some(from), Some(put), Some(carry_put.predicate()));
-                }
-                raw::engine_fsm_append_transition(Some(from), Some(swing), Some(wanted));
-                raw::engine_fsm_append_transition(Some(swing), Some(put), Some(carry_put.predicate()));
-                raw::engine_fsm_append_transition(Some(swing), Some(recover), Some(take_carry.predicate()));
-                raw::engine_fsm_append_transition(Some(recover), Some(put), Some(carry_put.predicate()));
-                let [next, ..] = states[(i + 1) % states.len()];
-                raw::engine_fsm_append_transition(Some(recover), Some(next), Some(take_carry.predicate()));
+            let index = states.position(|state| state == self.state).expect("battery: one of its own");
+            Saving::of(writer, c"vostok::ai::fsm::serialize", self.battery.thread).u8(c"state_id", index as u8);
+            let to = Saving::of(writer, c"survarium::victory_item_core_base_state::serialize", self.battery.thread);
+            to.bool(c"m_animation_has_been_ended", self.is_over());
+            to.floats::<3>(c"m_last_angular_speed", floats(self.state.turns()));
+            to.floats::<3>(c"m_last_linear_speed", floats(self.state.goes()));
+            to.floats::<16>(c"m_last_position", floats(self.state.item_at()));
+            to.floats::<16>(c"m_last_rotation", floats(self.state.hands_at()));
+            to.u32(c"m_last_time", read(self.state.since()));
+            if self.action.has_clip() {
+                const PART: &CStr = c"survarium::victory_item_core_animation_end_aware_state::serialize";
+                Saving::of(writer, PART, self.battery.thread).u8(c"m_index_of_animation_to_wait", read(self.state.awaited()));
             }
         }
-        Ok(())
     }
-}
 
-/// A state's room from the game's allocator, as initialize_logic takes it:
-/// `size` bytes under the allocation name at `name` (an image VA).
-///
-/// # Safety
-/// On the loading thread.
-unsafe fn state_room(size: u32, name: u32) -> Result<*mut c_void, NoSwing> {
-    let allocator = super::gun_cook::allocator().ok_or(NoSwing::OutOfMemory)?;
-    // SAFETY: the game's allocator and an allocation name of the image.
-    let room = unsafe { raw::engine_malloc(allocator, size, raw::engine_allocation_name(name as usize as *const c_void)) };
-    if room.is_null() { Err(NoSwing::OutOfMemory) } else { Ok(room) }
-}
-
-/// A carry state (initialize_logic's allocation and constructor, 0x301969)
-/// over the carry's `clips`: a strike's own carry.
-///
-/// # Safety
-/// `battery` and `clips` are alive, on the loading thread.
-unsafe fn carry_again(battery: raw::VictoryItemCore, clips: raw::BatteryClips) -> Result<raw::BatteryState, NoSwing> {
-    unsafe {
-        let room = state_room(raw::BatteryCarryState::SIZE as u32, raw::image::CARRY_STATE_NAME)?;
-        raw::engine_battery_carry_state(Some(battery), room, Some(clips)).ok_or(NoSwing::OutOfMemory)
-    }
-}
-
-/// A take state (initialize_logic's allocation and constructor, 0x30192D)
-/// over `clips` played in `time` s, of the carry's kind, `methods` its vtable.
-///
-/// # Safety
-/// `battery` and `clips` are alive, on the loading thread.
-unsafe fn carry_like(battery: raw::VictoryItemCore, clips: raw::BatteryClips, time: f32,
-                     methods: NativeVtable<raw::TakeStateMethods>) -> Result<raw::BatteryState, NoSwing> {
-    unsafe {
-        let room = state_room(raw::BatteryState::SIZE as u32, raw::image::TAKE_STATE_NAME)?;
-        let state = raw::engine_battery_take_state(room, Some(battery), Some(clips), time).ok_or(NoSwing::OutOfMemory)?;
-        *state.kind() = Kind::Carry as u32;
-        *state.vtable() = methods.address();
-        Ok(state)
-    }
-}
-
-/// The take, carry and put of a machine initialize_logic made, none for any
-/// other.
-///
-/// # Safety
-/// `battery` is alive, its machine made.
-unsafe fn made_states(battery: raw::VictoryItemCore)
-    -> Option<(raw::BatteryState, raw::BatteryState, raw::BatteryState)> {
-    unsafe {
-        if read(battery.machine_states()) != MADE_STATES {
-            return None;
+    fn load(&self, from: &RuleReader<'_>) {
+        const ENDS: &str = "battery: a world that ends in what is done with one";
+        let has_clip = self.action.has_clip();
+        let saved = from.parse(|from| Moving::parse(from, has_clip)).expect(ENDS);
+        // SAFETY: `Battery::of`'s contract.
+        unsafe {
+            self.state.ready().write(saved.is_over.into());
+            write_floats(self.state.turns(), saved.turns);
+            write_floats(self.state.goes(), saved.goes);
+            write_floats(self.state.item_at(), saved.held.item);
+            write_floats(self.state.hands_at(), saved.held.in_hands);
+            self.state.since().write(saved.since);
+            if let Some(awaited) = saved.awaited {
+                self.hear();
+                self.state.awaited().write(awaited);
+            }
         }
-        let take = battery.machine_head()?;
-        let carry = take.next()?;
-        let put = carry.next()?;
-        let kinds = [take, carry, put].map(|s| Kind::parse(read(s.kind())));
-        (kinds == [Some(Kind::Take), Some(Kind::Carry), Some(Kind::Put)] && put.next().is_none() && battery.machine_tail() == Some(put)
-            && read(take.vtable()) == raw::image::take_state_methods().address())
-            .then_some((take, carry, put))
+    }
+
+    /// A clip of its carrier's is over: the one it waits for ends it.
+    fn hears(&self, event: raw::AnimationCallbackParams) {
+        // SAFETY: `Battery::of`'s contract; an event lives while it is heard, and which clip it waits for is one of its own.
+        unsafe {
+            event.stop().write(0);
+            if read(event.clip()) == read(self.state.clips().add(read(self.state.awaited()).into())) {
+                self.state.ready().write(1);
+                event.stop().write(1);
+            }
+        }
     }
 }
 
-/// A swing or a recovery: as fsm::tick leaves it (`battery.state_left`), or
-/// as the game asks whether it may be put away (the patch's vtable slot).
-pub struct BatteryState<'t> {
-    native: raw::BatteryState,
+/// What is done with one in a saved world.
+struct Moving {
+    is_over: bool,
+    turns: [f32; 3],
+    goes: [f32; 3],
+    held: Held,
+    since: u32,
+    awaited: Option<u8>,
+}
+
+impl Moving {
+    fn parse(from: &mut Reader<'_>, has_clip: bool) -> Option<Moving> {
+        Some(Moving {
+            is_over: from.u8()? != 0,
+            turns: from.floats()?,
+            goes: from.floats()?,
+            held: Held { item: from.floats()?, in_hands: from.floats()? },
+            since: from.u32()?,
+            awaited: if has_clip { Some(from.u8()?) } else { None },
+        })
+    }
+}
+
+/// How somebody who looks at a battery or a container has their hands.
+///
+/// # Safety
+/// `player` is live.
+pub(super) unsafe fn hands_of(player: raw::Player) -> Hands {
+    // SAFETY: the caller's; a live player has an inventory.
+    unsafe {
+        Hands {
+            carry: player.inventory().expect("battery: a player's inventory").carried().is_some(),
+            broken: broken_arms(player) != 0,
+            sprint: player.held_item().is_some_and(|held| raw::engine_held_sprints(Some(held)) != 0),
+        }
+    }
+}
+
+/// Whether what somebody uses is where they looked when they began, or not far.
+///
+/// # Safety
+/// `player` is live.
+pub(super) unsafe fn is_at_hand(player: raw::Player) -> bool {
+    // SAFETY: the caller's.
+    unsafe {
+        let its = player.use_user();
+        let [feet, eyes, point] = [player.transform().add(12), its.offset(),
+                                   its.point()].map(|at| Vec3::from_array(floats(at)));
+        is_near(feet, eyes, point)
+    }
+}
+
+/// Whether a player can have it in their hands now.
+pub fn can_take(ctx: &mut Context<'_>) {
+    use site::battery_can_take as at;
+    // SAFETY: at can_be_activated's start ECX is a battery and a live player is on the stack.
+    let answer = unsafe {
+        let player = at::arguments(ctx).and_then(|told| told.user()).expect("battery: who takes it");
+        Battery::of(at::battery(ctx), ctx.thread()).can_be_taken_by(player)
+    };
+    ctx.set_reg(Reg::Eax, answer.into());
+}
+
+/// Whether they still can.
+pub fn can_hold(ctx: &mut Context<'_>) {
+    use site::battery_can_hold as at;
+    // SAFETY: at can_be_held's start a live player is on the stack.
+    let broken = unsafe { broken_arms(at::arguments(ctx).and_then(|told| told.user()).expect("battery: who holds it")) };
+    ctx.set_reg(Reg::Eax, u32::from(broken == 0));
+}
+
+/// Somebody has it.
+pub fn give(ctx: &mut Context<'_>) {
+    use site::battery_give as at;
+    // SAFETY: at set_user's start ECX is a battery and who has it is on the stack. Its clips are told next, by the game, whose
+    // jump there is what the site ends at: ECX is they, EAX the first of their methods.
+    unsafe {
+        let battery = at::battery(ctx).expect("battery: which");
+        battery.set_user(at::arguments(ctx).expect("battery: whose").user());
+        let clips = battery.user_animations().expect("battery: its clips");
+        ctx.set_reg(Reg::Eax, read(read(clips.vtable()) as usize as *mut u32));
+        ctx.set_reg(Reg::Ecx, clips.address());
+    }
+}
+
+/// Its carrier takes it,
+pub fn taken(ctx: &mut Context<'_>) {
+    // SAFETY: at initialize's start ECX is a battery that somebody has.
+    unsafe { Battery::of(site::battery_taken::battery(ctx), ctx.thread()).taken() }
+}
+
+/// and has it no more, or shows it again.
+pub fn let_go(ctx: &mut Context<'_>) {
+    use site::battery_let_go as at;
+    // SAFETY: at deactivate's start ECX is a battery that somebody has and the flag is on the stack.
+    unsafe {
+        let flag = read(at::arguments(ctx).expect("battery: how it goes").flag());
+        Battery::of(at::battery(ctx), ctx.thread()).let_go(flag);
+    }
+}
+
+pub fn place(ctx: &mut Context<'_>) {
+    use site::battery_place as at;
+    // SAFETY: at get_transform's start ECX is a battery, and the room for the answer is on the stack.
+    let to = unsafe {
+        let to = at::arguments(ctx).expect("battery: get_transform's arguments").place();
+        write_floats(to, Battery::of(at::battery(ctx), ctx.thread()).place());
+        to
+    };
+    ctx.set_reg(Reg::Eax, to as u32);
+}
+
+pub fn stand(ctx: &mut Context<'_>) {
+    use site::battery_stand as at;
+    // SAFETY: at set_transform's start ECX is a battery and its place is on the stack.
+    unsafe {
+        let place = floats(at::arguments(ctx).expect("battery: set_transform's arguments").place());
+        Battery::of(at::battery(ctx), ctx.thread()).stand(&place);
+    }
+}
+
+/// It comes into the physics world,
+pub fn enter(ctx: &mut Context<'_>) {
+    use site::battery_enter as at;
+    // SAFETY: at insert's start ECX is a battery and its place is on the stack.
+    unsafe {
+        let place = floats(at::arguments(ctx).expect("battery: insert's arguments").place());
+        Battery::of(at::battery(ctx), ctx.thread()).enter(&place);
+    }
+}
+
+/// and leaves it.
+pub fn leave(ctx: &mut Context<'_>) {
+    // SAFETY: at remove's start ECX is a battery.
+    unsafe { Battery::of(site::battery_leave::battery(ctx), ctx.thread()).leave() }
+}
+
+/// Its user has it from where it lay.
+pub fn picked_up(ctx: &mut Context<'_>) {
+    // SAFETY: at picked_up_by_player's start ECX is a battery that somebody has.
+    unsafe { Battery::of(site::battery_picked_up::battery(ctx), ctx.thread()).picked_up() }
+}
+
+/// It lies where its carrier let it go,
+pub fn drop(ctx: &mut Context<'_>) {
+    // SAFETY: at drop's start ECX is a battery in no world.
+    unsafe { Battery::of(site::battery_drop::battery(ctx), ctx.thread()).drop() }
+}
+
+/// and falls when they moved.
+pub fn falls(ctx: &mut Context<'_>) {
+    // SAFETY: at start_dropped_physics's start ECX is a battery that lies in the world.
+    unsafe { Battery::of(site::battery_falls::battery(ctx), ctx.thread()).fall() }
+}
+
+/// A step of the world while it lies in it,
+pub fn lies(ctx: &mut Context<'_>) {
+    // SAFETY: at tick_physics's start ECX is a battery.
+    unsafe { Battery::of(site::battery_lies::battery(ctx), ctx.thread()).follow_body() }
+}
+
+/// and a tick in somebody's hands.
+pub fn tick(ctx: &mut Context<'_>) {
+    // SAFETY: at tick's start ECX is a battery that somebody has.
+    unsafe { Battery::of(site::battery_tick::battery(ctx), ctx.thread()).go_on() }
+}
+
+pub fn can_go(ctx: &mut Context<'_>) {
+    // SAFETY: as `tick`.
+    let answer = unsafe { Battery::of(site::battery_can_go::battery(ctx), ctx.thread()).can_go() };
+    ctx.set_reg(Reg::Eax, answer.into());
+}
+
+/// Whether it is neither being taken nor put away.
+pub fn is_carried(ctx: &mut Context<'_>) {
+    // SAFETY: as `tick`.
+    let action = unsafe { Battery::of(site::battery_is_carried::battery(ctx), ctx.thread()).doing().action };
+    ctx.set_reg(Reg::Eax, u32::from(!matches!(action, Action::Take | Action::Put)));
+}
+
+pub fn save(ctx: &mut Context<'_>) {
+    use site::battery_save as at;
+    // SAFETY: at serialize's start ECX is a battery, and the world's writer and what its parts are given with it are on the
+    // stack.
+    unsafe {
+        let told = at::arguments(ctx).expect("battery: where it is saved");
+        Battery::of(at::battery(ctx), ctx.thread()).save(told.writer(), told.effects());
+    }
+}
+
+pub fn load(ctx: &mut Context<'_>) {
+    use site::battery_load as at;
+    // SAFETY: at deserialize's start ECX is a battery, and the world's reader and what its parts are given with it are on the
+    // stack.
+    unsafe {
+        let told = at::arguments(ctx).expect("battery: where it is saved");
+        Battery::of(at::battery(ctx), ctx.thread()).load(told.reader(), told.effects(), read(told.context()));
+    }
+}
+
+/// What one that lies there is to who looks at it.
+///
+/// # Safety
+/// Their live player is on the stack at the site.
+unsafe fn is_to(user: Option<raw::UsableUser>) -> Lying {
+    // SAFETY: the caller's.
+    unsafe { lying(hands_of(user.and_then(|user| user.player()).expect("battery: who looks at it"))) }
+}
+
+pub fn can_use(ctx: &mut Context<'_>) {
+    // SAFETY: at can_use's start who looks at it is on the stack.
+    let is = unsafe { is_to(site::battery_can_use::arguments(ctx).and_then(|told| told.user())) };
+    ctx.set_reg(Reg::Eax, u32::from(is == Lying::Free));
+}
+
+/// The key of the text that they read.
+pub fn use_info(ctx: &mut Context<'_>) {
+    // SAFETY: at use_info's start who looks at it is on the stack.
+    let is = unsafe { is_to(site::battery_use_info::arguments(ctx).and_then(|told| told.user())) };
+    ctx.set_reg(Reg::Eax, match is {
+        Lying::Free => image::BATTERY_FREE_KEY,
+        Lying::OneIsEnough => image::BATTERY_CARRIED_KEY,
+        Lying::BrokenArms => image::BATTERY_BROKEN_KEY,
+        Lying::Sprinting => image::EMPTY_TEXT,
+    });
+}
+
+/// They begin to take it: it is what they have next.
+pub fn use_begins(ctx: &mut Context<'_>) {
+    use site::battery_use_begins as at;
+    // SAFETY: at use_initialize's start ECX is a battery's, and who uses it and since when are on the stack.
+    unsafe {
+        let told = at::arguments(ctx).expect("battery: use_initialize's arguments");
+        let (usable, user) = (at::usable(ctx).expect("battery: which"), told.user().expect("battery: who takes it"));
+        Usable::of(usable).begin(user, GameTime(read(told.time())));
+        user.player().expect("battery: who takes it").set_pending_item(Some(usable.battery().item()));
+    }
+}
+
+/// A tick of who takes it.
+pub fn use_goes_on(ctx: &mut Context<'_>) {
+    // SAFETY: at update_use's start who uses it is on the stack.
+    let answer = unsafe {
+        let user = site::battery_use_goes_on::arguments(ctx).and_then(|told| told.user());
+        let player = user.and_then(|user| user.player()).expect("battery: who takes it");
+        broken_arms(player) == 0 && is_at_hand(player)
+    };
+    ctx.set_reg(Reg::Eax, answer.into());
+}
+
+/// A player sees it.
+pub fn found(ctx: &mut Context<'_>) {
+    use site::battery_found as at;
+    // SAFETY: at set_spotted's start ECX is a battery's, and a live player is on the stack.
+    unsafe {
+        let battery = at::spottable(ctx).expect("battery: which").battery();
+        let player = at::arguments(ctx).and_then(|told| told.user()).expect("battery: who sees it");
+        Battery::of(Some(battery), ctx.thread()).found_by(player);
+    }
+}
+
+/// What is done with a battery, whose carrier's clips tell something.
+pub struct HearingBattery<'t> {
+    state: raw::BatteryState,
     thread: &'t Thread,
 }
 
-impl<'t> Handle<'t> for BatteryState<'t> {
-    type Raw = raw::BatteryState;
-
-    unsafe fn from_raw(thread: &'t Thread, native: Option<raw::BatteryState>) -> Option<Self> {
-        Some(BatteryState { native: native?, thread })
-    }
-}
-
-impl<'t> BatteryState<'t> {
-    pub(in crate::vostok) fn raw(&self) -> raw::BatteryState {
-        self.native
-    }
-
-    /// The state fsm::tick leaves at `battery.state_left`, when it is one of
-    /// the strikes' (its vtable `methods`, the patch's copy): a swing or a
-    /// recovery. Any other machine's state is only compared by its vtable.
-    pub fn left_at(ctx: &'t Context<'_>, methods: NativeVtable<raw::TakeStateMethods>) -> Option<BatteryState<'t>> {
-        // SAFETY: the site's ECX, the state fsm::tick leaves, alive through
-        // the tick, on its thread; its first word a vtable whatever its kind,
-        // its fields read as a battery state's only past that compare.
-        unsafe {
-            let native = raw::site::battery_state_left::state(ctx)?;
-            (read(native.vtable()) == methods.address()).then(|| BatteryState { native, thread: ctx.thread() })
-        }
-    }
-
-    /// Its battery's carrier, alive.
-    pub fn carrier(&self) -> Option<Carrier<'t>> {
-        // SAFETY: the live state, on its thread (fsm::tick leaving it, or the game asking
-        // about it); its battery the constructor's (+1Ch).
-        unsafe { Carrier::of(self.thread, self.native.battery()?) }
-    }
-
-    /// The strike it is the swing of, by its place in its machine's list;
-    /// none for a recovery, which shares the swings' vtable.
-    pub fn swing(&self) -> Option<Strike> {
-        // SAFETY: as above; the machine's list as add_strikes linked it.
-        unsafe {
-            let mut state = self.native.battery()?.machine_head();
-            let mut index = 0;
-            while let Some(at) = state {
-                if at == self.native {
-                    return Strike::ALL.into_iter().find(|strike| strike.swing_index() == index);
-                }
-                state = at.next();
-                index += 1;
-            }
-            None
-        }
-    }
-}
-
-/// Carry -> swing's predicate's buffer, as its functor's invoker (0x303450)
-/// enters the predicate with it: its second word is the battery.
-pub struct PredicateBuffer<'t> {
-    native: Option<raw::PredicateBuffer>,
-    thread: &'t Thread,
-}
-
-impl<'t> PredicateBuffer<'t> {
+impl<'t> HearingBattery<'t> {
     /// # Safety
-    /// `native` is the buffer of a functor [`MadeBattery::add_strikes`] made
-    /// (the fsm's copy), alive while the predicate runs, on `thread`.
-    pub(in crate::vostok) unsafe fn from_raw(thread: &'t Thread, native: Option<raw::PredicateBuffer>) -> PredicateBuffer<'t> {
-        PredicateBuffer { native, thread }
+    /// One of the states of a battery in the hands of a player: it stops listening before it leaves them.
+    pub(in crate::vostok) unsafe fn from_raw(thread: &'t Thread, state: Option<raw::BatteryState>) -> Self {
+        HearingBattery { state: state.expect("battery: who hears"), thread }
     }
 
-    /// The carrier of the predicate's battery, alive.
-    pub fn carrier(&self) -> Option<Carrier<'t>> {
-        // SAFETY: the buffer of the functor add_strikes made, copied into the
-        // carry's transition; its battery alive while its machine ticks.
-        unsafe { Carrier::of(self.thread, self.native?.battery()?) }
-    }
-}
-
-/// A battery's carrier (its +8, alive), and the battery.
-pub struct Carrier<'t> {
-    player: raw::Player,
-    battery: raw::VictoryItemCore,
-    _thread: &'t Thread,
-}
-
-impl<'t> Carrier<'t> {
-    /// # Safety
-    /// `battery` is alive, on `thread`.
-    unsafe fn of(thread: &'t Thread, battery: raw::VictoryItemCore) -> Option<Carrier<'t>> {
-        unsafe {
-            let player = battery.user()?;
-            (read(player.alive()) != 0).then_some(Carrier { player, battery, _thread: thread })
-        }
-    }
-
-    /// The melee key in its input (bit 27, as weapon_core::melee_pred 0x2E4100 reads it).
-    pub fn melee_down(&self) -> bool {
-        // SAFETY: the live carrier's current input (set_input 0x2D876C).
-        let actions = ActionMask::from_bits(unsafe { read(self.player.actions()) });
-        actions.intersection(ActionMask::MELEE) == ActionMask::MELEE
-    }
-
-    /// In the air: its posture now (the battery's clip set's, +1ACh -> +20h)
-    /// a jump's (+24h 4), as weapon_core::melee_pred 0x2E4100 reads a held
-    /// gun's. The gun's other rule, not aimed (+5E8h), has no carrier's
-    /// counterpart: a carrier does not aim.
-    pub fn airborne(&self) -> bool {
-        // SAFETY: the live battery's clip set, ticked with it.
-        unsafe {
-            self.battery.user_animations().and_then(|a| a.posture())
-                .is_some_and(|posture| read(posture.motion()) == JUMP)
-        }
-    }
-
-    /// The gun-stock hit's bullet (0x33AB50's emit_bullet) of its first gun
-    /// (slot 7, else 10): from the eye's place, the gun's melee data and
-    /// distance, now; along the first of `strike`'s rays ([`Strike::rays`],
-    /// over where its battery lands) whose first hit is a living player's
-    /// body, else along the look as the gun-stock hit. One bullet, so one
-    /// victim a strike.
-    ///
-    /// The gun is deactivated while the battery is held (weapon_core's
-    /// deactivate 0x2E2EE0: no user, its clip set no posture). Where the
-    /// bullet reads them through the gun, all its life (its stance at the
-    /// constructor, its melee damage each step), [`substitute_player`] and
-    /// [`substitute_posture`] give it the gun's player and that player's
-    /// posture instead; nothing of the gun is written.
-    pub fn strike(&self, strike: Strike) -> Result<(), NoStrike> {
-        // SAFETY: the live carrier's inventory and eye; a slot's item read
-        // as a gun only after its active object's vtable says it is one; the
-        // arguments as 0x33AB50 gives them, EDI the gun.
-        unsafe {
-            let inventory = self.player.inventory().ok_or(NoStrike::NoInventory)?;
-            let gun = GUN_SLOTS.iter().find_map(|&slot| {
-                let gun = inventory.slots().at(slot).item()?.active_object();
-                [raw::image::WEAPON_VTABLE, raw::image::WEAPON_CORE_VTABLE].contains(&read(gun.vtable()))
-                    .then(|| gun.weapon())
-            }).ok_or(NoStrike::NoGun)?;
-            let manager = gun.bullet_manager().ok_or(NoStrike::NoBulletManager)?;
-            let physics = manager.physics().ok_or(NoStrike::NoPhysics)?;
-            let eye = self.player.eye();
-            let row = |r: usize| [0, 1, 2].map(|i| read(eye.add(4 * r + i)));
-            let (right, up, forward, place) = (row(0), row(1), row(2), row(3));
-            let distance = read(gun.melee_distance());
-            let requester = RayRequester { _unread: [0; 2], shooter: self.player.bullet_owner() };
-            let direction = strike.rays(right, up, forward)
-                .find(|direction| first_hits_body(physics, &requester, place, *direction, distance))
-                .unwrap_or(forward);
-            let velocity = direction.map(|v| v * distance);
-            raw::engine_emit_bullet(Some(gun), Some(manager), eye.add(12), velocity.as_ptr(),
-                                    gun.melee_data().cast(), read(self.player.time()),
-                                    Some(self.player.bullet_owner()), self.player.bullet_subject().cast(), 0);
-        }
-        Ok(())
-    }
-}
-
-/// How far ahead of the eye the strikes' grids lie, m: the ram's battery's
-/// front at the end of its push, 0.045 s after its strike (at the strike
-/// itself, the push's fastest moment, it is 5 cm short of that and 7 cm
-/// lower); the other strikes' batteries reach 0.6 m ahead.
-const STRIKE_FACE: f32 = 0.7;
-
-/// check_collision's ray (0x32D5EE..0x32D5F5): group 10h, mask 48h (the
-/// hittable level and the hit models), the unflipped normal.
-const BULLET_GROUP: u32 = 0x10;
-const BULLET_MASK: u32 = 0x48;
-
-/// What a ray test hands a hit model's delegate as check_collision's bullet
-/// (needsCollision 0x75BD0 passes its requester to it, 0x75BFB):
-/// recompute_damage_collision_bones 0x2DA5B0 reads only its +8, the
-/// shooter, whose place (+4) it skips (0x2DA5E3), so the carrier's own body
-/// is not met.
-#[repr(C)]
-struct RayRequester {
-    _unread: [u32; 2],
-    shooter: raw::BulletOwner,
-}
-
-/// Whether the ray's first hit is a living player's body: the game's own
-/// ray test as the bullet's check_collision makes it, so a wall in front
-/// stops it.
-///
-/// # Safety
-/// `physics` is alive, on the simulation's thread.
-unsafe fn first_hits_body(physics: raw::BulletPhysicsWorld, requester: &RayRequester, origin: [f32; 3],
-                          direction: [f32; 3], length: f32) -> bool {
-    let mut room = raw::RayResultStorage::zeroed();
-    let result = room.handle();
-    // SAFETY: our result, float3s and requester, alive for the call.
-    unsafe {
-        raw::engine_ray_test(Some(physics), Some(result), origin.as_ptr(), direction.as_ptr(), length, BULLET_GROUP,
-                             BULLET_MASK, (requester as *const RayRequester).cast(), 1);
-        result.object().is_some_and(|object| super::ray_test::living_body(object))
-    }
-}
-
-/// Why a carrier could not strike. None happens in a match: a living
-/// player has an inventory, a kit without guns in slots 7 and 10 crashes
-/// every game at the spawn, and every roster gun has its bullet manager
-/// (base_player::set_bullet_manager 0x2D7570), every manager the match's
-/// physics world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoStrike {
-    NoInventory,
-    NoGun,
-    NoBulletManager,
-    NoPhysics,
-}
-
-/// The player a gun belongs to: the holder of its inventory (its item's
-/// +250h, the inventory's +174h, the player's +108h interface, 0x1F17A0 for
-/// both player classes), which every game builds with the kit, a late
-/// joiner's and a replay's too.
-///
-/// # Safety
-/// `gun` is alive, on this thread.
-unsafe fn player_of(gun: raw::Weapon) -> Option<raw::Player> {
-    unsafe { Some(gun.item().inventory()?.holder()?.player()) }
-}
-
-/// The posture of `player`'s held battery (its clip set's, +1ACh -> +20h),
-/// none when it holds no battery.
-///
-/// # Safety
-/// `player` is alive, on this thread.
-unsafe fn battery_posture(player: raw::Player) -> Option<raw::PostureState> {
-    unsafe { held_battery(player)?.user_animations()?.posture() }
-}
-
-/// The kill feed's weapon icon of a strike's kill: the hud movie's
-/// CombatLogBatteryIcon (CombatLogItem.BATTERY_ICON), past every weapon's
-/// `combat_log_icon` (0 to 99).
-pub const KILL_FEED_ICON: u32 = 200;
-
-/// `kill_feed.weapon_icon`: generate_killed_event about to write the kill
-/// event's weapon icon (EDX). A kill by a strike's bullet shows the battery's
-/// icon instead of the gun stock's: its data the gun's melee data (the
-/// function's own melee test, 0x2DA2BC..0x2DA2D4) and the gun's player
-/// holding a battery. The hud's handler alone reads the icon: what a match
-/// computes is the same.
-pub fn kill_feed_icon(ctx: &mut Context<'_>) {
-    // SAFETY: the site's EBP, the killing bullet, alive while the function
-    // runs, on its thread.
-    let strike = unsafe { raw::site::kill_feed_weapon_icon::bullet(ctx).is_some_and(|bullet| struck_by_battery(bullet)) };
-    if strike {
-        ctx.set_reg(super::Reg::Edx, KILL_FEED_ICON);
-    }
-}
-
-/// Whether `bullet` is a melee bullet whose gun's player holds a battery: a
-/// strike's (a gun-stock hit needs the gun held). The gun is the bullet's
-/// item's active object (+0Ch less 10h), as the constructor and
-/// generate_killed_event take it; read as a gun only once the bullet's data
-/// is that gun's melee data. The kill feed's icon and the ragdoll's push
-/// (`BulletRay::melee`) both tell a strike by it.
-///
-/// # Safety
-/// `bullet` is alive, on this thread.
-pub(in crate::vostok) unsafe fn struck_by_battery(bullet: raw::Bullet) -> bool {
-    unsafe {
-        let (Some(item), Some(data)) = (bullet.weapon_item(), bullet.ammo()) else { return false };
-        let gun = item.active_object().weapon();
-        if data.address() != gun.melee_data() as usize as u32 {
-            return false;
-        }
-        player_of(gun).and_then(|player| held_battery(player)).is_some()
-    }
-}
-
-/// The sites where a bullet reads its gun's user (`gun.stance_user`,
-/// `gun.melee_damage_user`, `gun.melee_falloff_user`), their entries
-/// filtered to EAX 0: a deactivated gun, whose bullets are only the swing's
-/// strike (no gun shoots natively while it is not held). EAX becomes the
-/// gun's player, so the game reads that player's alive byte, kit and
-/// profile, as it reads a held gun's user's. A gun with no player is the
-/// patch's crash (named), never a skip.
-pub fn substitute_player(ctx: &mut Context<'_>, site: UserSite) {
-    // SAFETY: each site's ECX, the gun whose user (EAX) it just read, alive
-    // while the game reads it, on its thread.
-    let player = unsafe {
-        let gun = match site {
-            UserSite::Stance => raw::site::gun_stance_user::gun(ctx),
-            UserSite::MeleeDamage => raw::site::gun_melee_damage_user::gun(ctx),
-            UserSite::MeleeFalloff => raw::site::gun_melee_falloff_user::gun(ctx),
-        };
-        gun.and_then(|gun| player_of(gun))
-    };
-    let player = player.expect("patch 143: a deactivated gun read by a bullet has a player (its inventory's holder)");
-    ctx.set_reg(super::Reg::Eax, player.address());
-}
-
-/// A site reading a gun's user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UserSite {
-    Stance,
-    MeleeDamage,
-    MeleeFalloff,
-}
-
-/// `gun.stance_posture`, filtered to EAX 0 (a deactivated gun's clip set has
-/// no posture): EAX becomes the posture of the gun's player's held battery,
-/// the carrier's posture now, so the strike's stance is the one a held gun
-/// gives in it. None (no battery held) is the patch's crash (named).
-pub fn substitute_posture(ctx: &mut Context<'_>) {
-    // SAFETY: the site's ECX, the gun whose posture (EAX) it just read,
-    // alive, on its thread.
-    let posture = unsafe {
-        raw::site::gun_stance_posture::gun(ctx).and_then(|gun| battery_posture(player_of(gun)?))
-    };
-    let posture = posture.expect("patch 143: a deactivated gun's player holds a battery with a posture");
-    ctx.set_reg(super::Reg::Eax, posture.address());
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_strikes_rays_start_on_the_look_and_cover_its_grid() {
-        let (right, up, forward) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
-        for strike in Strike::ALL {
-            let rays: Vec<[f32; 3]> = strike.rays(right, up, forward).collect();
-            assert_eq!(rays.len(), 15);
-            assert_eq!(rays[0], forward, "the look first, as the gun-stock hit");
-            for ray in &rays {
-                assert!((ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2] - 1.0).abs() < 1e-6);
-            }
-            // each crosses the plane at its grid point
-            for (ray, (x, y)) in rays.iter().zip(strike.grid()) {
-                assert!((ray[0] / ray[2] * STRIKE_FACE - x).abs() < 1e-6 && (ray[1] / ray[2] * STRIKE_FACE - y).abs() < 1e-6);
-            }
-            assert!(rays.iter().all(|ray| ray[1] <= 0.0), "from the look down");
-        }
-    }
-
-    #[test]
-    fn a_strikes_grid_is_five_by_three_nearest_the_look_first() {
-        let columns = |strike| match strike {
-            Strike::Ram => [-0.3, -0.15, 0.0, 0.15, 0.3],
-            Strike::Shove => [-0.15, 0.0, 0.15, 0.3, 0.45],
-        };
-        for strike in Strike::ALL {
-            let grid = strike.grid();
-            for x in columns(strike) {
-                for y in [0.0, -0.175, -0.35] {
-                    assert_eq!(grid.iter().filter(|point| **point == (x, y)).count(), 1, "{strike:?} ({x}, {y})");
-                }
-            }
-            let far = |(x, y): (f32, f32)| x * x + y * y;
-            for pair in grid.windows(2) {
-                // nearer first; as near, left before right (f32: a hair of tolerance)
-                assert!(far(pair[0]) < far(pair[1]) + 1e-6, "{strike:?} {pair:?}");
-                if (far(pair[0]) - far(pair[1])).abs() < 1e-6 {
-                    assert!(pair[0].0 < pair[1].0, "{strike:?} {pair:?}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_strikes_take_the_configs_states_and_the_machines_places_in_turn() {
-        assert_eq!(Strike::ALL.map(Strike::swing_clips), [3, 5]);
-        assert_eq!(Strike::ALL.map(Strike::swing_index), [3, 6]);
+    pub fn clip_is_over(&self, event: &AnimationEvent<'_>) {
+        // SAFETY: `from_raw`'s contract.
+        let battery = unsafe { Battery::of(self.state.battery(), self.thread) };
+        Doing::of(battery, self.state).hears(event.raw());
     }
 }

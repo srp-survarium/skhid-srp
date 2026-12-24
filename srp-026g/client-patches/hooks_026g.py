@@ -192,14 +192,6 @@ TYPES["u32"] = {
     "raw": "u32", "binding": "let {n} = {a};", "orig_type": "u32", "orig_raw": "{n}", "pass": "{n}", "null": "{a}",
 }
 
-# Patch 143's battery swing (vostok::battery): the state its finalize gets,
-# and the buffer its carry -> swing predicate is entered with.
-TYPES["BatteryState"] = {
-    "raw": "Option<BatteryState>", "fallible": True,
-    "build": "BatteryState::from_raw(&thread, {a})",
-    "orig_type": "&mut BatteryState", "orig_raw": "Some({n}.raw())",
-    "pass": "&mut {n}", "null": "{a}",
-}
 # Patch 171's rule and cook (vostok::artefact_hunt): the objects the slots
 # of our vtable copies are called on (made only by us: fallible, the null
 # path never taken), and what the game passes them: a query, a kill's data
@@ -229,9 +221,11 @@ TYPES["FingerCorrector"] = {
     "pass": "&mut {n}", "null": "{a}",
 }
 # A gun's state which its user's clips tell something (vostok::gun_states), and an animation's event.
-# And of how a player stands and moves (vostok::posture): the moves, a death, and a part of a jump.
+# And of how a player stands and moves (vostok::posture): the moves, a death, and a part of a jump. And what is done with a
+# battery (vostok::battery).
 for _view, _kind in (("HearingState", "WeaponState"), ("HearingMoves", "WeaponUserAnimationsSelector"),
-                     ("HearingPosture", "PostureState"), ("HearingPart", "JumpPart")):
+                     ("HearingPosture", "PostureState"), ("HearingPart", "JumpPart"),
+                     ("HearingBattery", "BatteryState")):
     TYPES[_view] = {
         "raw": f"Option<{_kind}>",
         "binding": f"let {{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
@@ -246,11 +240,6 @@ TYPES["AnimationEvent"] = {
     "raw": "Option<AnimationCallbackParams>",
     "binding": "let {n} = unsafe {{ AnimationEvent::from_raw(&thread, {a}) }};",
     "orig_type": "&AnimationEvent", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
-}
-TYPES["PredicateBuffer"] = {
-    "raw": "Option<PredicateBuffer>",
-    "binding": "let {n} = unsafe {{ PredicateBuffer::from_raw(&thread, {a}) }};",
-    "orig_type": "&PredicateBuffer", "orig_raw": "-", "pass": "{n}", "null": "{a}",
 }
 # Patch 234's model tree (vostok::models_tree): the tree our vtable copy is on,
 # the object its insert, erase and move are given (with its transform), and
@@ -834,7 +823,8 @@ def lohook_hook(patch, row, sites, exe=None):
             "site_name": site["site"], "original": span, "handler": row["handler"], "what": site["what"],
             "exits": site["exits"], "order": row.get("order"), "install": ("lohook", 0xE9),
             "entry": f"{name}_{row['handler']}", "shim": f"hook_{name}_{row['handler']}",
-            "replaces": replaces, "only": only_of(name, row, site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
+            "replaces": replaces, "only": only_of(name, row,
+                                                  site), "save": SAVE if full is None else SAVE_FULL, "full_save_why": full}
 
 
 class Only(NamedTuple):

@@ -318,11 +318,7 @@ engine_listener_position	0x057560	EAX:scene ESI:out	float *engine_listener_posit
 engine_proxy_position	0x05c1f0	EAX:proxy ESI:out	float *engine_proxy_position(struct sound_instance_proxy *proxy, float *out)	thunk
 engine_battery_take_state	0x338940	ESI:room ESP+4:battery ESP+8:clips ESP+12:time	struct battery_state *engine_battery_take_state(void *room, struct victory_item_core *battery, const struct battery_clips *clips, float time)	thunk	
 engine_battery_carry_state	0x338be0	EAX:battery ESP+4:room ESP+8:clips	struct battery_state *engine_battery_carry_state(struct victory_item_core *battery, void *room, const struct battery_clips *clips)	thunk	
-engine_fsm_append_transition	0x38c970	ESP+4:source ESP+8:destination ESP+12:predicate	void engine_fsm_append_transition(struct battery_state *source, struct battery_state *destination, const struct fsm_predicate *predicate)	stdcall	
 engine_emit_bullet	0x322830	EDI:gun ESP+4:manager ESP+8:point ESP+12:velocity ESP+16:data ESP+20:time ESP+24:owner ESP+28:second ESP+32:silent	void engine_emit_bullet(struct weapon *gun, struct bullet_manager *manager, const float *point, const float *velocity, const void *data, unsigned int time, struct bullet_owner *owner, void *second, unsigned int silent)	thunk	
-engine_battery_state_finalize	0x3447f0	ECX:state	void engine_battery_state_finalize(struct battery_state *state)	thiscall	state: BatteryState ->
-engine_fsm_always	0x372420	ESP+4:buffer	unsigned char engine_fsm_always(const struct predicate_buffer *buffer)	cdecl	buffer: PredicateBuffer -> bool
-engine_take_deactivatable	0x397c20	ECX:state	unsigned char engine_take_deactivatable(struct battery_state *state)	thiscall	state: BatteryState -> bool
 engine_get_last_error	0x87005c	-	unsigned int engine_get_last_error(void)	import	
 engine_create_process_w	-	-	unsigned int engine_create_process_w(const unsigned short *application, unsigned short *command, void *process_security, void *thread_security, unsigned int inherit, unsigned int flags, void *environment, const unsigned short *folder, void *startup, void *information)	dynamic	
 engine_swap_chain_get_buffer	IDXGISwapChain+0x24	-	unsigned int engine_swap_chain_get_buffer(struct swap_chain *chain, unsigned int buffer, const void *iid, struct hw_resource **surface)	com	
@@ -749,8 +745,6 @@ engine_log_message	0x111ed0	ESP+4:sink ESP+8:context ESP+12:template ESP+16:file
 engine_battery_register_animations	survarium::active_object+0x20	ECX:battery ESP+4:registry	void engine_battery_register_animations(struct victory_item_core *battery, void *registry)	virtual	
 engine_battery_transform	survarium::victory_item_core+0x24	ECX:battery ESP+4:matrix	void engine_battery_transform(struct victory_item_core *battery, float *matrix)	virtual	
 engine_battery_appeared	survarium::match_time_vi_spawn_rule_core+0x54	ECX:rule	void engine_battery_appeared(struct match_time_vi_spawn_rule_core *rule)	virtual	
-engine_container_save	0x31ce40	ESP+4:container EAX:writer	void engine_container_save(struct victory_items_container_core *container, struct buffer_writer *writer)	thunk	
-engine_container_load	0x31cee0	ESP+4:container EAX:reader	void engine_container_load(struct victory_items_container_core *container, struct buffer_reader *reader)	thunk	
 engine_spawners_copy	0x3143d0	ESI:to ESP+4:from	void engine_spawners_copy(struct battery_spawner_vector *to, const struct battery_spawner_vector *from)	thunk	
 engine_spawners_resize	0x2f3100	EAX:vector EDX:count ESP+4:value	void engine_spawners_resize(struct battery_spawner_vector *vector, unsigned int count, struct battery_spawner *const *value)	thunk	
 engine_objects_push	0x2d4540	ESI:vector ESP+4:object	void engine_objects_push(struct object_vector *vector, struct inventory_slot *object)	thunk	
@@ -809,3 +803,16 @@ engine_artefact_saves	survarium::artefact_base+0x68	ECX:artefact ESP+4:writer ES
 engine_artefact_loads	survarium::artefact_base+0x6c	ECX:artefact ESP+4:reader ESP+8:context ESP+12:third	void engine_artefact_loads(struct artefact *artefact, struct buffer_reader *reader, struct buffer_reader *effects, unsigned int third)	virtual	
 engine_artefact_joins	survarium::artefact_base+0x70	ECX:artefact ESP+4:game_world_core	void engine_artefact_joins(struct artefact *artefact, struct core_world *world)	virtual	
 engine_artefact_steps	survarium::artefact_base+0x74	ECX:artefact ESP+4:dt ESP+8:time	void engine_artefact_steps(struct artefact *artefact, unsigned int elapsed, unsigned int time)	virtual	
+engine_battery_bone	0x3013e0	ECX:battery ESP+4:matrix ESP+8:name	float *engine_battery_bone(struct victory_item_core *battery, float *out, const char *name)	thiscall	
+engine_battery_drop	survarium::victory_item_core+0xb4	ECX:battery	void engine_battery_drop(struct victory_item_core *battery)	virtual	
+engine_battery_picked_up	survarium::victory_item_core+0xbc	ECX:battery	void engine_battery_picked_up(struct victory_item_core *battery)	virtual	
+engine_battery_taken_out	survarium::victory_item_core+0xc0	ECX:battery	void engine_battery_taken_out(struct victory_item_core *battery)	virtual	
+engine_battery_state_hears	0x344830	ECX:state ESP+4:parameters	unsigned int engine_battery_state_hears(struct battery_state *state, struct animation_callback_params *params)	thiscall	state: HearingBattery, params: AnimationEvent -> u32
+engine_clips_stop	survarium::portable_interactive_object_core+0xc	ECX:controller ESP+4:flag	void engine_clips_stop(struct user_animations *clips, unsigned int flag)	virtual	
+engine_container_put	survarium::victory_items_container_core+0x48	ECX:container ESP+4:item	void engine_container_put(struct victory_items_container_core *container, struct victory_item_core *battery)	virtual	
+engine_rule_told	survarium::gather_victory_items_rule_core+0x1c	ECX:rule ESP+4:event ESP+8:data ESP+12:time	void engine_rule_told(struct gather_victory_items_rule_core *rule, unsigned int event, const struct battery_moved_event *moved, unsigned int time)	virtual	
+engine_statistics_battery	survarium::base_game_statistics_handler+0xc	ECX:handler ESP+4:place ESP+8:kit ESP+12:event ESP+16:battery	void engine_statistics_battery(struct base_game_statistics_handler *handler, unsigned int place, unsigned int kit, unsigned int event, struct item *battery)	virtual	
+engine_world_event_new	0x2d43b0	EAX:events	struct world_event *engine_world_event_new(struct world_event_list *events)	thunk	
+engine_world_event_file	0x2d0a60	EAX:event EDX:core	void engine_world_event_file(struct world_event *event, struct core_world *core)	thunk	
+engine_body_shove	0x357480	ECX:body ESP+4:impulse	void engine_body_shove(struct bt_dynamic_rigid_body *body, const float *impulse)	thiscall	
+engine_body_spin	0x357570	ECX:body ESP+4:impulse	void engine_body_spin(struct bt_dynamic_rigid_body *body, const float *impulse)	thiscall	

@@ -12,6 +12,8 @@ use game_core::tickets::Side;
 use game_core::time_limit::Phase;
 
 use super::artefact_hunt::RuleReader;
+use super::battery_container::Container;
+use super::hook::Thread;
 use super::respawn::{List, NO_TIME, player_of};
 use super::saving::Saving;
 use super::ticks::{self, TickList};
@@ -59,7 +61,7 @@ impl Batteries {
     }
 
     /// The teams' containers.
-    fn containers(self) -> impl Iterator<Item = raw::VictoryItemsContainerCore> {
+    pub(super) fn containers(self) -> impl Iterator<Item = raw::VictoryItemsContainerCore> {
         // SAFETY: `of`'s contract; the list ends where the rule says.
         unsafe {
             let first = self.0.containers_begin();
@@ -156,14 +158,15 @@ impl Batteries {
     fn lying(self, count: usize) -> u16 {
         // SAFETY: `of`'s contract.
         let lies = |battery: &raw::VictoryItemCore| unsafe { battery.user() }.is_none();
-        self.all().take(count).enumerate().filter(|(_, battery)| lies(battery)).fold(0, |mask, (index, _)| mask | bit(index) as u16)
+        self.all().take(count).enumerate().filter(|(_, battery)| lies(battery)).fold(0, |mask,
+                                                                                     (index, _)| mask | bit(index) as u16)
     }
 
     /// Saves which of the first `count` batteries lie somewhere, those, and the containers. Who carries a battery saves it.
     ///
     /// # Safety
     /// `native` is a world's live writer, which `out` writes to.
-    unsafe fn save_batteries(self, out: &Saving<'_>, native: Option<raw::BufferWriter>, count: usize) {
+    unsafe fn save_batteries(self, out: &Saving<'_>, native: Option<raw::BufferWriter>, count: usize, thread: &Thread) {
         out.u16(c"items_mask", self.lying(count));
         // SAFETY: the caller's; live batteries and containers of the rule.
         unsafe {
@@ -171,21 +174,22 @@ impl Batteries {
                 raw::engine_battery_serialize(Some(battery), native, 0);
             }
             for container in self.containers() {
-                raw::engine_container_save(Some(container), native);
+                Container::of(container).save(native, thread);
             }
         }
     }
 
     /// # Safety
     /// `native` is a world's live reader, at what [`Self::save_batteries`] saved after the mask.
-    unsafe fn load_batteries(self, native: Option<raw::BufferReader>, count: usize, lying: u16, context: u32) {
+    unsafe fn load_batteries(self, native: Option<raw::BufferReader>, count: usize, lying: u16, told: (u32, &Thread)) {
+        let (context, thread) = told;
         // SAFETY: the caller's; live batteries and containers of the rule.
         unsafe {
             for (_, battery) in self.all().take(count).enumerate().filter(|&(index, _)| u32::from(lying) & bit(index) != 0) {
                 raw::engine_battery_deserialize(Some(battery), native, 0, context);
             }
             for container in self.containers() {
-                raw::engine_container_load(Some(container), native);
+                Container::of(container).load(native, thread);
             }
         }
     }
@@ -315,7 +319,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let native = at::arguments(ctx).and_then(|told| told.writer());
         let out = Saving::of(native, c"batteries", ctx.thread());
         batteries.save_head(&out);
-        batteries.save_batteries(&out, native, usize::MAX);
+        batteries.save_batteries(&out, native, usize::MAX, ctx.thread());
     }
 }
 
@@ -331,7 +335,7 @@ pub fn load(ctx: &mut Context<'_>) {
             .expect("batteries: a world with them");
         batteries.0.random().write(random);
         batteries.keep_stored(Stored(stored));
-        batteries.load_batteries(native, usize::MAX, lying, read(told.context()));
+        batteries.load_batteries(native, usize::MAX, lying, (read(told.context()), ctx.thread()));
     }
 }
 
@@ -492,7 +496,7 @@ pub fn timed_save(ctx: &mut Context<'_>) {
         let out = Saving::of(native, c"batteries", ctx.thread());
         rule.batteries().save_head(&out);
         out.u32(c"m_available_victory_items_count", read(rule.0.out()));
-        rule.batteries().save_batteries(&out, native, read(rule.0.out()) as usize);
+        rule.batteries().save_batteries(&out, native, read(rule.0.out()) as usize, ctx.thread());
         out.u32(c"m_match_start_time_ms", read(rule.0.started_at()));
         out.u32(c"m_next_spawn_time_ms", read(rule.0.next()));
         out.u32(c"m_victory_items_spawn_time_ms", read(rule.0.every()));
@@ -516,7 +520,7 @@ pub fn timed_load(ctx: &mut Context<'_>) {
         batteries.0.random().write(random);
         batteries.keep_stored(Stored(stored));
         rule.0.out().write(out);
-        batteries.load_batteries(native, out as usize, lying, read(told.context()));
+        batteries.load_batteries(native, out as usize, lying, (read(told.context()), ctx.thread()));
         let (started_at, next, every, variation, started) = reader
             .parse(|from| Some((from.u32()?, from.u32()?, from.u32()?, from.u32()?, from.u8()?)))
             .expect("batteries: a world with their times");

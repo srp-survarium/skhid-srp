@@ -1,0 +1,24 @@
+# Patch 516: a team's container of batteries is Rust (vostok/battery_container.rs over crates/game-core). Part 2n of
+# docs/PLAN-RUST-ENGINE.md.
+name = "battery_container"
+patch = 516
+
+[[hook]]
+site = "battery_container.can_use"
+handler = "on_can_use"
+replaces = true
+
+[[hook]]
+site = "battery_container.use_info"
+handler = "on_use_info"
+replaces = true
+
+[[hook]]
+site = "battery_container.use_begins"
+handler = "on_use_begins"
+replaces = true
+
+[[hook]]
+site = "battery_container.use_goes_on"
+handler = "on_use_goes_on"
+replaces = true

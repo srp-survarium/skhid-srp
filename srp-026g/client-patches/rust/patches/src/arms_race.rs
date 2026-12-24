@@ -38,6 +38,7 @@ use weapon_pickup::LadderGun;
 use crate::mode_welcome::{MESSAGE_MS, Welcome};
 use crate::weapon_pickup::LadderPlace;
 
+use crate::vostok::battery::Battery;
 use crate::vostok::artefact_hunt::{RuleCore, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::arms_race::{self as native, Killing};
 use crate::vostok::catch_battery::{self as ctb, CatchWorld, CtbCook, CtbRule, RuleKey};
@@ -485,17 +486,14 @@ pub fn may_hold(player: &Player<'_>) -> bool {
     alive && Place::new(place).is_some_and(|place| race.state.rung(place) == Rung::Battery)
 }
 
-/// victory_item_core::deactivate's drop of a battery of the race (its holder's death or
-/// leaving, a loaded world's put-away of a battery this game had in hands): out of the world at
-/// once, never lying there ("doesn't drop when you die"); its holder takes it again at his
+/// A battery of the race that its holder let fall (their death or leaving, a loaded world's put-away of one this game had in
+/// hands) is out of the world at once, never lying there ("doesn't drop when you die"): its holder takes it again at their
 /// respawn.
-pub fn on_battery_dropped(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Some((_, race)) = playing(thread) else { return Flow::Continue };
-    if native::take_out_dropped(ctx, native::RuleAddress(race.rule.address())) {
+pub fn battery_dropped(battery: &Battery<'_>) {
+    if playing(battery.thread()).is_some_and(|(_, race)| battery.is_of(native::RuleAddress(race.rule.address()))) {
+        battery.leaves_the_world();
         log::line(&[Piece::Text("arms_race: a battery let go is out of the world")]);
     }
-    Flow::Continue
 }
 
 /// on_victory_item_put_take at the viewer's own take of his battery: the battery modes' "bring the
@@ -542,11 +540,13 @@ mod tests {
     fn tab_gets_each_places_ladder_kills() {
         let first = Place::new(0).unwrap();
         assert_eq!(&kills_of(&Rule::NEW, 3)[..4], &[0, 0, 0, 0]);
-        let (state, _) = Rule::NEW.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(), weapon: Weapon::Ladder(Gun::FIRST) });
+        let (state, _) = Rule::NEW.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(),
+                                                     weapon: Weapon::Ladder(Gun::FIRST) });
         assert_eq!(&kills_of(&state, 3)[..4], &[1, 0, 0, 0], "a place past the match's none");
         assert!(won_by(&state, 3, first));
         let battery = starting_on(16).unwrap();
-        let (won, _) = battery.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(), weapon: Weapon::BatteryStrike });
+        let (won, _) = battery.step(Event::Kill { killer: first, victim: Place::new(1).unwrap(),
+                                                 weapon: Weapon::BatteryStrike });
         assert_eq!(&kills_of(&won, 3)[..3], &[31, 30, 30], "the strike's the 31st");
     }
 
@@ -586,7 +586,8 @@ mod tests {
     fn a_test_start_puts_every_place_on_its_rung() {
         let place = Place::new(7).unwrap();
         assert_eq!(starting_on(1), Some(Rule::NEW));
-        assert_eq!(starting_on(15).unwrap().rung(place), Rung::Gun { gun: Gun::LAST, kills: srp_validate::arms_race_rule::GunKills::None });
+        assert_eq!(starting_on(15).unwrap().rung(place),
+                   Rung::Gun { gun: Gun::LAST, kills: srp_validate::arms_race_rule::GunKills::None });
         let battery = starting_on(16).unwrap();
         assert!(Place::all().all(|place| battery.rung(place) == Rung::Battery));
         assert_eq!(battery.outcome(), Outcome::Playing);

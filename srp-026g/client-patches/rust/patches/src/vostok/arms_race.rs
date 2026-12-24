@@ -46,7 +46,7 @@ pub fn kill(ctx: &Context<'_>) -> Option<Kill> {
         }
         let killing = match site::bullet(ctx) {
             None => Killing::Other,
-            Some(bullet) if super::battery::struck_by_battery(bullet) => Killing::BatteryStrike,
+            Some(bullet) if super::battery_hit::struck_by_battery(bullet) => Killing::BatteryStrike,
             Some(bullet) => bullet
                 .weapon_item()
                 .and_then(|item| item.entry())
@@ -90,7 +90,7 @@ unsafe fn battery_of(player: raw::Player, place: u8, rule: RuleAddress) -> Optio
         }
         let item = objects.at(id).item()?;
         let battery = super::world::battery_item(item)?;
-        (read(battery.rule()) == rule.0).then_some(item)
+        (battery.rule()?.address() == rule.0).then_some(item)
     }
 }
 
@@ -159,24 +159,6 @@ pub fn asked_own_battery(player: &Player<'_>, rule: RuleAddress) -> Option<(u8, 
     // SAFETY: the live player's pending object, compared only.
     let own = unsafe { battery_of(player.this, place, rule)? == player.this.pending_item()? };
     own.then(|| (place, player.alive() && player.inserted()))
-}
-
-/// A battery of `rule` that victory_item_core::deactivate has just laid in the world
-/// (`arms_race.battery_dropped`): taken out of it again at once (the battery's own remove, vtable
-/// +A0h: 0x2466E0 -> 0x300690 its body and usable object out of the world, its models out of the
-/// scene, its user's deferred drop hook cleared while the user is still set). Whether it was one.
-pub fn take_out_dropped(ctx: &Context<'_>, rule: RuleAddress) -> bool {
-    // SAFETY: the site's battery, live, on the game's thread; its own remove, which the game calls
-    // on a battery in the world (catch_battery's returns did) and which does nothing to one out
-    // of it (+2C8h, the scene flags).
-    unsafe {
-        let Some(battery) = raw::site::arms_race_battery_dropped::battery(ctx) else { return false };
-        if read(battery.rule()) != rule.0 {
-            return false;
-        }
-        raw::engine_battery_remove(Some(battery));
-        true
-    }
 }
 
 /// The icon record's carry test (`player_icons.carrier_mark`) answered "not a carrier": CL 0 (the

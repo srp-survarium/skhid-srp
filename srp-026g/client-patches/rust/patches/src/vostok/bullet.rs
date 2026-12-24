@@ -97,7 +97,7 @@ impl<'t> BulletRay<'t> {
         }
         // SAFETY: the bullet, alive for the hook; a melee bullet's gun, which
         // the game reads each step of it (its melee damage), alive too.
-        Some(if unsafe { super::battery::struck_by_battery(self.bullet) } { Blow::BatteryStrike } else { Blow::GunStock })
+        Some(if unsafe { super::battery_hit::struck_by_battery(self.bullet) } { Blow::BatteryStrike } else { Blow::GunStock })
     }
 
     /// The ammo config's `muzzle_speed`, m/s (NaN without ammo data): with

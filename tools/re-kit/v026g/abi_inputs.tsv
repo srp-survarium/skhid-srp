@@ -9606,3 +9606,23 @@ va	name	location	role	basis
 0x002f81a0	survarium::resupply_zone_core::finish_use	ECX	the crate, unused	observed
 0x002954d0	survarium::resupply_zone::finish_use	ECX	the crate	observed
 0x002954d0	survarium::resupply_zone::finish_use	entry ESP+4	player holder interface (base_player+108h)	observed
+0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	ECX	the body	observed
+0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	entry ESP+4	the impulse, three floats of the game's space	observed
+0x00357570	vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse	ECX	the body	observed
+0x00357570	vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse	entry ESP+4	the turning impulse, three floats of the game's space	observed
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	ECX	the battery	observed
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	entry ESP+4	the out matrix, 16 floats	observed
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	entry ESP+8	the bone's name	observed
+0x00295f60	survarium::victory_items_container::put_item	ECX	the container	observed
+0x00295f60	survarium::victory_items_container::put_item	entry ESP+4	the item: a battery	observed
+0x00246630	survarium::victory_item::drop	ECX	the battery	observed
+0x00300e50	survarium::victory_item_core::drop	ECX	the battery	observed
+0x00246ae0	survarium::victory_item::picked_up_by_player	ECX	the battery	observed
+0x00300ce0	survarium::victory_item_core::picked_up_by_player	ECX	the battery	observed
+0x00246b80	survarium::victory_item::taken_from_container	ECX	the battery	observed
+0x00300d30	survarium::victory_item_core::taken_from_container	ECX	the battery	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	ECX	the handler	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+4	the place of who does it	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+8	their kit	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+0Ch	the event: 0 put into a container, 1 taken out, 2 picked up, 3 let fall, 4 seen	observed
+0x0026daa0	survarium::base_game_statistics_handler::on_victory_item_event	entry ESP+10h	the battery	observed

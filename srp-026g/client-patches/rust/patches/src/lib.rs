@@ -398,6 +398,8 @@ pub mod zones;
 pub mod anomalies;
 pub mod usables;
 pub mod ammo_crate;
+pub mod battery;
+pub mod battery_container;
 pub mod oxygen_tank;
 pub mod artefact_base;
 pub mod artefact_container;

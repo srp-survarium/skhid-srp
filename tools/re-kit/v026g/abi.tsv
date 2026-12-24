@@ -1637,7 +1637,7 @@ va	name	source	ret_cleanup	result
 0x00344700		auto	12	
 0x00344730	survarium::victory_item_core_animation_end_aware_state::initialize	manual	0	
 0x003447f0	survarium::victory_item_core_animation_end_aware_state::finalize	manual	0	
-0x00344830	survarium::victory_item_core_animation_end_aware_state::on_animation_end	manual	4	
+0x00344830	survarium::victory_item_core_animation_end_aware_state::on_animation_end	manual	4	EAX 0 always, a callback_return_type_enum; the event's +24h 1 when its clip is the one waited for (+0CCh of +0C8h), else 0
 0x00344870	survarium::victory_item_core_animation_end_aware_state::deserialize	manual	12	
 0x00344950	survarium::victory_item_core_animation_end_aware_state::serialize	manual	8	
 0x00344c90	survarium::victory_item_core_base_state::is_user_dead	manual	0	AL = 1 when [[state+1Ch]+8] exists and its +33Ch is 0
@@ -4005,3 +4005,13 @@ va	name	source	ret_cleanup	result
 0x0025f5f0	survarium::artefact<survarium::artefact_onyx_core>::set_game_world_core	manual	4	+248h the world, and its drawable in the scene, as the rattle's 0x25FB30
 0x0031a520	survarium::damage_zone_core::effect_time_calculator::calculate	manual	16	EAX the answer's place: +0 which part of the effect, +4 how far into it, +8 0
 0x0031ac60	survarium::effect_zone_core::tick	manual	12	none
+0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	manual	4	none: awake, its speed more by the impulse over its mass
+0x00357570	vostok::physics::bt_dynamic_rigid_body::apply_torque_impulse	manual	4	none: awake, its turning more by the impulse through its inertia
+0x003013e0	survarium::victory_item_core::bone_transform [descriptive]	manual	8	EAX the out matrix: a bone of its hands' clips, by its name
+0x00295f60	survarium::victory_items_container::put_item	manual	4	none: the battery at the list's end, and its model at a place of the container's for as many (0x246C50)
+0x00246ae0	survarium::victory_item::picked_up_by_player	manual	0	none: the core's 0x300CE0, then its model in the hands
+0x00246b80	survarium::victory_item::taken_from_container	manual	0	none: the core's 0x300D30, then its model in the hands
+0x00300ce0	survarium::victory_item_core::picked_up_by_player	manual	0	none: nobody uses it any more, it is out of the world (vtable +A0h) and its user carries it
+0x00300d30	survarium::victory_item_core::taken_from_container	manual	0	none: +1A8h 0
+0x00300f20	survarium::victory_item_core::put_to_container	manual	4	none: a jump to its container's put_item (vtable +48h) with itself
+0x00300dc0	survarium::victory_item_core::start_dropped_physics	manual	0	none: its body out of the world and in again, with ten times the speed it left the hands with
