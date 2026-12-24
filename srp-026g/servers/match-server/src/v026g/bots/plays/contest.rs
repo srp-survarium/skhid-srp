@@ -13,7 +13,7 @@
 //! [`Attack`]: crate::v026g::bots::know::Attack
 
 use super::capture::{self, Floor, ON_STAND_M, OFF_STAND_M};
-use super::{Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, considerations};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, considerations};
 use crate::v026g::bots::curve::Input;
 use crate::v026g::bots::know::{Advancer, Seen};
 use crate::v026g::bots::unit_answers::AnswerTuning;
@@ -53,7 +53,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };
