@@ -75,6 +75,27 @@ pub(super) mod contacts {
 
     use super::Counted;
 
+    /// Counts what a tick says, at `feet` (test/bench telemetry only; no-op in production).
+    #[inline]
+    pub(crate) fn count(counted: Counted, feet: Vec3) {
+        #[cfg(test)]
+        inner::count(counted, feet);
+        #[cfg(not(test))]
+        let _ = (counted, feet);
+    }
+
+    /// Contacts and milliseconds.
+    #[cfg(test)]
+    pub(crate) fn counts() -> [u64; 2] {
+        inner::counts()
+    }
+
+    /// The `n` spots with the most contacts: ((x, z, y/2) of the bin's low corner, contacts).
+    #[cfg(test)]
+    pub(crate) fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
+        inner::top(n)
+    }
+
     #[cfg(test)]
     mod inner {
         use std::collections::BTreeMap;
@@ -114,27 +135,6 @@ pub(super) mod contacts {
             spots.truncate(n);
             spots
         }
-    }
-
-    /// Counts what a tick says, at `feet` (test/bench telemetry only; no-op in production).
-    #[inline]
-    pub(crate) fn count(counted: Counted, feet: Vec3) {
-        #[cfg(test)]
-        inner::count(counted, feet);
-        #[cfg(not(test))]
-        let _ = (counted, feet);
-    }
-
-    /// Contacts and milliseconds.
-    #[cfg(test)]
-    pub(crate) fn counts() -> [u64; 2] {
-        inner::counts()
-    }
-
-    /// The `n` spots with the most contacts: ((x, z, y/2) of the bin's low corner, contacts).
-    #[cfg(test)]
-    pub(crate) fn top(n: usize) -> Vec<((i32, i32, i32), u64)> {
-        inner::top(n)
     }
 }
 

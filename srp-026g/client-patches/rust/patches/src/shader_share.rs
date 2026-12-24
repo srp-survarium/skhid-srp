@@ -251,7 +251,7 @@ mod tests {
                 // own (never registered: every request comes to the table);
                 // more programs than the table keeps, so it is full a while
                 let which = random(3000) as u32;
-                let program = Program::made_up(if which % 4 == 0 { Stage::Vertex } else { Stage::Pixel }, which % 7, which);
+                let program = Program::made_up(if which.is_multiple_of(4) { Stage::Vertex } else { Stage::Pixel }, which % 7, which);
                 match table.share(program) {
                     Some(shader) => {
                         let held = live.iter_mut().find(|held| held.shader == shader).expect("a shared shader is alive");

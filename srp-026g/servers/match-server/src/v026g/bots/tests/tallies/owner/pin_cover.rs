@@ -2,7 +2,6 @@
 
 use super::*;
 
-#[derive(Default)]
 pub(super) struct PinCoverCounts;
 
 impl Topic for PinCoverCounts {

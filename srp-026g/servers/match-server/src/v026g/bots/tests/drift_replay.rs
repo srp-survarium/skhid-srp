@@ -488,9 +488,9 @@ fn drift_on_a_real_match() {
                                 fix_feet: None,
                                 colliding_with_player: false,
                             };
-                            let client = e.client.is_some().then(|| (e.clone(), copy.level()));
+                            let client = e.client.is_some().then(|| (e, copy.level()));
                             let rel = super::super::kin::wrap(turn.0 - e.yaw);
-                            match super::super::drive::lip_guard_with(&RimWalk { kept: e.kept.clone(), client, ..RimWalk::from_view(g, &kin, &me, rel, rec_keys, &[], 2) }, false) {
+                            match super::super::drive::lip_guard_with(&RimWalk { kept: e.kept, client, ..RimWalk::from_view(g, &kin, &me, rel, rec_keys, &[], 2) }, false) {
                                 super::super::drive::LipGuard::Swapped(to) | super::super::drive::LipGuard::Braked(to) => to,
                                 _ => rec_keys,
                             }
@@ -534,7 +534,7 @@ fn drift_on_a_real_match() {
                 && (from..=to).contains(&time)
                 && let (Some(g), Some(e)) = (grid, track.estimate())
             {
-                let e = e.clone();
+                let e = *e;
                 let me = super::super::view::PlaceView {
                     place,
                     side: Side::SECOND,
@@ -560,16 +560,16 @@ fn drift_on_a_real_match() {
                     fix_feet: None,
                     colliding_with_player: false,
                 };
-                let client = e.client.is_some().then(|| (e.clone(), track.level()));
+                let client = e.client.is_some().then(|| (e, track.level()));
                 let rel = super::super::kin::wrap(turn.0 - e.yaw);
                 let margin = body::RECKONING_M;
-                let ask = |k: u32| super::super::drive::lip_guard_with(&RimWalk { kept: e.kept.clone(), margin, client: client.clone(), ..RimWalk::from_view(g, &kin, &me, rel, k, &[], 2) }, true);
+                let ask = |k: u32| super::super::drive::lip_guard_with(&RimWalk { kept: e.kept, margin, client, ..RimWalk::from_view(g, &kin, &me, rel, k, &[], 2) }, true);
                 let node = g.locate(e.feet, 1.5);
                 if let Some(route) = &a_route {
                     let mut r = route.clone();
                     r.progress(e.feet);
-                    let view = body::Estimate { kept: e.kept.clone(), ..body::Estimate::of_view(&me, node) };
-                    let (at, level) = client.clone().unwrap_or((view, 1.0));
+                    let view = body::Estimate { kept: e.kept, ..body::Estimate::of_view(&me, node) };
+                    let (at, level) = client.unwrap_or((view, 1.0));
                     let stop = body::Stop { kin: &kin, level, grid: g, planned: &[], hold: 2, margin };
                     for k in [keys, 0x201] {
                         let end = super::super::drive::gave_up_landing(g, *body::stop_path(&at, k, rel, &stop).last().unwrap());
