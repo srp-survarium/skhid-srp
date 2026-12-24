@@ -58,5 +58,4 @@ pub use rules::{
     AnswerSlip, Breach, CalmSlip, CastSlip, Clash, FactMisuse, MissionEnd, RuleSlip, StageSlip,
     TabSlip, TaskSlip,
 };
-pub use shown_text::Garbled;
 pub use unfit::Unfit;

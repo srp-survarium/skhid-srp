@@ -21,6 +21,8 @@ pub enum Kind {
     Answer,
     Area,
     Character,
+    /// Whatever a line can count: a fact, the people of a group or of a side, the lives of a target.
+    Counted,
     Crate,
     Cutscene,
     Difficulty,
@@ -155,6 +157,8 @@ impl Mission {
             trials: _,
         } = self;
         let motions = &shared.motions;
+        let facts = head.facts.iter().map(|fact| &fact.name);
+        let counted = facts.clone().chain(cast.groups.keys()).chain(&cast.sides);
         let options = head.variants.iter().flat_map(|variant| &variant.options);
         let posts = map.sites.values().flat_map(|site| &site.posts);
         let people = cast.groups.values().flat_map(|group| &group.people);
@@ -171,12 +175,10 @@ impl Mission {
             (Kind::Act, keys(&motions.acts)),
             (Kind::Area, keys(&map.areas)),
             (Kind::Character, characters.collect()),
+            (Kind::Counted, counted.collect()),
             (Kind::Crate, keys(&map.crates)),
             (Kind::Difficulty, keys(&shared.difficulties)),
-            (
-                Kind::Fact,
-                head.facts.iter().map(|fact| &fact.name).collect(),
-            ),
+            (Kind::Fact, facts.collect()),
             (Kind::Faction, keys(&shared.factions)),
             (Kind::Gesture, keys(&motions.gestures)),
             (Kind::Group, keys(&cast.groups)),
@@ -218,7 +220,7 @@ impl Asks for Mission {
             shared,
             map,
             cast,
-            objectives: _,
+            objectives,
             stages,
             talks,
             trials,
@@ -227,6 +229,7 @@ impl Asks for Mission {
         shared.asks(each);
         map.asks(each);
         cast.asks(each);
+        objectives.asks(each);
         stages.asks(each);
         talks.asks(each);
         trials.asks(each);

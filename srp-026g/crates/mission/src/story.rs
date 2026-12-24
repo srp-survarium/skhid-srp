@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::condition::Condition;
 use crate::names::{Asks, Kind};
 use crate::words::TaskVerb;
-use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Whereabouts, Who};
+use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,7 +13,7 @@ pub struct Objective {
     /// Its place in the list of all, the lowest first.
     pub order: i64,
     /// The line at the top of the screen while it is the present one.
-    pub goal: String,
+    pub goal: Text,
 }
 
 /// A part of the story. Its rules are live while it is the present stage.
@@ -101,7 +101,7 @@ pub enum Step {
     Goto(Name),
     Win,
     /// The mission is lost, and why.
-    Fail(String),
+    Fail(Text),
     Set {
         fact: Name,
         value: i64,
@@ -129,10 +129,10 @@ pub enum Step {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
-    Hint(String),
+    Hint(Text),
     Say {
         speaker: Speaker,
-        line: String,
+        line: Text,
     },
     Talk(Name),
     /// They get bodies now; None: at an entry that nobody sees.
@@ -153,6 +153,13 @@ pub enum Order {
     /// Go to this point and stay.
     Stay(Name),
     Follow(Who),
+}
+
+impl Asks for Objective {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Objective { order: _, goal } = self;
+        goal.asks(each);
+    }
 }
 
 impl Asks for Stage {
@@ -213,8 +220,9 @@ impl Asks for Step {
             Step::Goto(stage) => each(Kind::Stage, stage),
             Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(Kind::Fact, fact),
             Step::Objective { objective, verb: _ } => each(Kind::Objective, objective),
+            Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
-            Step::Win | Step::Fail(_) | Step::Timer { .. } | Step::Cancel(_) => {}
+            Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
         }
     }
 }
@@ -222,8 +230,11 @@ impl Asks for Step {
 impl Asks for Deed {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
         match self {
-            Deed::Hint(_) => {}
-            Deed::Say { speaker, line: _ } => speaker.asks(each),
+            Deed::Hint(text) => text.asks(each),
+            Deed::Say { speaker, line } => {
+                speaker.asks(each);
+                line.asks(each);
+            }
             Deed::Talk(talk) => each(Kind::Talk, talk),
             Deed::Bring { who, at } => {
                 who.asks(each);

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, Kind, all};
 use crate::words::{Armour, Bark, Bracket, Gun, OpensFire, PropKind, Role, SkillFrom};
-use crate::{Metres, Motions, Name, Seconds, Span};
+use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shared {
@@ -34,7 +34,7 @@ pub struct Faction {
 /// A name over a head and in the kill list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShownName {
-    pub shown: String,
+    pub shown: Text,
     pub faction: Name,
 }
 
@@ -192,7 +192,8 @@ impl Asks for Shared {
 
 impl Asks for ShownName {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
-        let ShownName { shown: _, faction } = self;
+        let ShownName { shown, faction } = self;
+        shown.asks(each);
         each(Kind::Faction, faction);
     }
 }

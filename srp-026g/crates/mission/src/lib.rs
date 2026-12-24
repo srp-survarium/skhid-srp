@@ -17,6 +17,7 @@ pub mod shared;
 pub mod story;
 mod subject;
 pub mod talk;
+pub mod text;
 pub mod trial;
 mod units;
 pub mod words;
@@ -31,6 +32,7 @@ pub use names::{Kind, NotDrawn};
 pub use saved::Unloadable;
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Played, Speaker, Spot, Whereabouts, Who};
+pub use text::Text;
 pub use units::{Degrees, Metres, Seconds, Span};
 
 use std::collections::BTreeMap;

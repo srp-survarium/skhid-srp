@@ -6,7 +6,7 @@ use crate::condition::Condition;
 use crate::names::{Asks, Kind};
 use crate::story::Step;
 use crate::words::{OnDead, OnFight};
-use crate::{Metres, Name, Seconds, Speaker};
+use crate::{Metres, Name, Seconds, Speaker, Text};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Talk {
@@ -27,7 +27,7 @@ pub struct Talk {
 /// What a player picks, and what comes of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
-    pub label: String,
+    pub label: Text,
     pub steps: Vec<Step>,
 }
 
@@ -44,28 +44,28 @@ pub struct Topic {
     /// While this does not hold the question is shown dark.
     pub only_if: Option<Condition>,
     /// Why it is dark.
-    pub closed: Option<String>,
+    pub closed: Option<Text>,
 }
 
 /// The answer that takes the job on. It starts nothing yet: the brief comes first.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Job {
     pub name: Name,
-    pub ask: String,
+    pub ask: Text,
     pub brief: Vec<BriefLine>,
     pub start: Answer,
     /// The answer that goes back to the questions.
-    pub back: String,
+    pub back: Text,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BriefLine {
     Say {
         speaker: Speaker,
-        line: String,
+        line: Text,
     },
     /// A thing to know. It may hold numbers in braces, which the cast fills.
-    Row(String),
+    Row(Text),
 }
 
 /// A fight begins near the speaker.
@@ -73,7 +73,7 @@ pub enum BriefLine {
 pub struct Fight {
     pub does: OnFight,
     /// What he says when the talk goes on.
-    pub resume: Option<String>,
+    pub resume: Option<Text>,
 }
 
 /// The players walk away.
@@ -82,7 +82,7 @@ pub struct Away {
     pub distance: Metres,
     pub stop_after: Seconds,
     /// What he calls after them.
-    pub call: Option<String>,
+    pub call: Option<Text>,
 }
 
 impl Asks for Talk {
@@ -92,8 +92,8 @@ impl Asks for Talk {
             greet,
             questions,
             leave,
-            on_fight: _,
-            on_away: _,
+            on_fight,
+            on_away,
             on_dead: _,
             cleanup,
         } = self;
@@ -101,13 +101,16 @@ impl Asks for Talk {
         greet.asks(each);
         questions.asks(each);
         leave.asks(each);
+        on_fight.asks(each);
+        on_away.asks(each);
         cleanup.asks(each);
     }
 }
 
 impl Asks for Answer {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
-        let Answer { label: _, steps } = self;
+        let Answer { label, steps } = self;
+        label.asks(each);
         steps.asks(each);
     }
 }
@@ -127,10 +130,11 @@ impl Asks for Topic {
             name: _,
             ask,
             only_if,
-            closed: _,
+            closed,
         } = self;
         ask.asks(each);
         only_if.asks(each);
+        closed.asks(each);
     }
 }
 
@@ -138,21 +142,44 @@ impl Asks for Job {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
         let Job {
             name: _,
-            ask: _,
+            ask,
             brief,
             start,
-            back: _,
+            back,
         } = self;
+        ask.asks(each);
         brief.asks(each);
         start.asks(each);
+        back.asks(each);
     }
 }
 
 impl Asks for BriefLine {
     fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
         match self {
-            BriefLine::Say { speaker, line: _ } => speaker.asks(each),
-            BriefLine::Row(_) => {}
+            BriefLine::Say { speaker, line } => {
+                speaker.asks(each);
+                line.asks(each);
+            }
+            BriefLine::Row(text) => text.asks(each),
         }
+    }
+}
+
+impl Asks for Fight {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Fight { does: _, resume } = self;
+        resume.asks(each);
+    }
+}
+
+impl Asks for Away {
+    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+        let Away {
+            distance: _,
+            stop_after: _,
+            call,
+        } = self;
+        call.asks(each);
     }
 }

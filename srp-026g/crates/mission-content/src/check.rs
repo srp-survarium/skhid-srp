@@ -8,7 +8,7 @@ pub use misuse::{Misuse, Not, Unlike};
 
 use std::mem;
 
-use mission::Name;
+use mission::{Name, Text};
 
 use crate::Fault;
 use crate::condition::{Asked, Written};
@@ -16,7 +16,7 @@ use crate::forms::Format;
 use crate::kdl::{Node, Number, Value, plain_number};
 use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, THING, Times, Unit, lists};
 use crate::read::{Checked, Held};
-use crate::shown_text::ShownText;
+use crate::shown_text::letters;
 
 /// Holds the lines of a file of this `format` against the lists; `block` is what the lists call them. One
 /// fault for each line at the most, in the order of the lines.
@@ -343,7 +343,7 @@ fn names(text: &str, kind: &'static Kind) -> Result<(), Not> {
 }
 
 fn shown_text(written: &str, most: Option<usize>) -> Result<(), Not> {
-    let letters = ShownText::read(written).map_err(Not::AShownText)?.letters();
+    let letters = letters(&Text::read(written).map_err(Not::AShownText)?);
     match most {
         Some(most) if letters > most => Err(Not::TooLong { letters, most }),
         _ => Ok(()),
