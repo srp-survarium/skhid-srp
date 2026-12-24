@@ -3,6 +3,7 @@ package
    import flash.display.*;
    import flash.events.*;
    import flash.net.URLLoader;
+   import flash.geom.Point;
    import flash.net.URLRequest;
    import flash.system.*;
    import flash.text.TextField;
@@ -124,6 +125,9 @@ package
             case "players":
                _hud.update_players(players(rest));
                break;
+            case "list":
+               _hud.list_set_players(rest.split(", ").map(listed));
+               break;
             case "wait":
                _until = getTimer() + int(rest);
                break;
@@ -170,6 +174,13 @@ package
          });
       }
 
+      // "<name> <ally | enemy>": a row of the Tab list.
+      private static function listed(one:String, i:int, all:Array) : Object
+      {
+         var words:Array = one.split(" ");
+         return {id:i,name:words[0],team:words[1] == "ally" ? 1 : 2,squad_id:i,squad_state:0,rank:100 - i};
+      }
+
       private function expect(what:String) : void
       {
          var gap:int = what.indexOf(" ");
@@ -204,6 +215,9 @@ package
             case "sent": return _sent.join(", ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
+            case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
+            case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
+            case "tab-places": return places();
             default: return "no such thing";
          }
       }
@@ -218,10 +232,36 @@ package
          return null;
       }
 
-      // A part's `index`-th text.
+      // Who stands in a column of the Tab list, "-" for nobody.
+      private static function names(column:*) : String
+      {
+         var rows:Array = [];
+         for(var i:int = 0; i < column.dataProvider.length; i++) rows.push(column.dataProvider[i].name);
+         return rows.length > 0 ? rows.join(", ") : "-";
+      }
+
+      // Of the Tab list itself, its right column, and the last number of the first row there.
+      private function places() : String
+      {
+         var column:* = _hud.player_list.players.team2list;
+         return [place(_hud.player_list),place(column),place(column.getRendererAt(0).ui_deaths)].join(", ");
+      }
+
+      // Where it stands on the hud's screen of 1920 by 1080.
+      private function place(what:DisplayObject) : String
+      {
+         var at:Point = _hud.globalToLocal(what.localToGlobal(new Point()));
+         return Math.round(at.x) + " " + Math.round(at.y);
+      }
+
       private function field(name:String, index:int) : TextField
       {
-         var parent:DisplayObjectContainer = part(name);
+         return textOn(part(name),index);
+      }
+
+      // The `index`-th text on `parent`.
+      private static function textOn(parent:DisplayObjectContainer, index:int) : TextField
+      {
          for(var i:int = 0; i < parent.numChildren; i++)
          {
             var found:TextField = parent.getChildAt(i) as TextField;

@@ -44,8 +44,12 @@ shows nothing, so a newer server can send more than this movie knows.
 
 ## What shows
 
-- **The goal** stands at the top in the middle for 8 s, then again while Tab is held. The same goal told
-  again (for a new pin or a new time) does not show anew.
+- **The goal** stands at the top in the middle for 8 s. The same goal told again (for a new pin or a new
+  time) does not show anew.
+- **While Tab is held** the present goal stands on a page of its own (`MissionTab`): the goal on the left, the
+  Tab list's map in the middle, the players' own side on the right. The other side's rows do not show: they
+  would name the people of the mission's story. In a mission the page places the Tab list, in a match the
+  hud's layout does.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.

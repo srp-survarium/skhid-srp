@@ -5,6 +5,7 @@ package survarium.mission
    import flash.external.ExternalInterface;
    import flash.text.TextField;
    import flash.utils.getTimer;
+   import survarium.controls.Minimap;
    import survarium.data.LocalizationData;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
@@ -21,6 +22,7 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      private var _tab:MissionTab;
       // The maps the goal's pin stands on.
       private var _maps:Array;
       // Tells the hud whether a talk is on the screen.
@@ -29,7 +31,7 @@ package survarium.mission
       private var _task:int = 0;
       private var _line:String = "";
 
-      public function MissionPanel(letters:TextField, clock:TextField, maps:Array, talking:Function)
+      public function MissionPanel(letters:TextField, clock:TextField, minimap:Minimap, list:SrvPlayerList, talking:Function)
       {
          mouseEnabled = mouseChildren = false;
          var look:MissionLetters = new MissionLetters(letters);
@@ -37,12 +39,19 @@ package survarium.mission
          _caption = new MissionCaption(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
-         _maps = maps;
+         _tab = new MissionTab(look,list);
+         _maps = [minimap,list.minimap];
          _talking = talking;
          addChild(_goal);
          addChild(_caption);
          addChild(_clock);
          addChild(_sheet);
+      }
+
+      // Its page of the Tab list, which the hud has under the list.
+      public function get tab() : MissionTab
+      {
+         return _tab;
       }
 
       // A line of the match server.
@@ -138,6 +147,7 @@ package survarium.mission
          }
          _task = task;
          _line = line;
+         _tab.goal = line;
          _goal.setGoal(line,getTimer());
          follow();
       }
@@ -170,12 +180,6 @@ package survarium.mission
          follow();
       }
 
-      public function set tabHeld(value:Boolean) : void
-      {
-         _goal.recalled = value;
-         follow();
-      }
-
       public function set chatOpen(value:Boolean) : void
       {
          _caption.overChat = value;
@@ -187,6 +191,7 @@ package survarium.mission
          _caption.place(screenWidth,screenHeight);
          _clock.place(screenWidth);
          _sheet.place(screenWidth,screenHeight);
+         _tab.place(screenWidth,screenHeight);
          if(_talk != null)
          {
             showTalk();
@@ -196,8 +201,7 @@ package survarium.mission
       // A new match.
       public function reset() : void
       {
-         _line = "";
-         _goal.recalled = false;
+         _tab.goal = _line = "";
          _goal.clear();
          _caption.clear();
          _clock.stop();

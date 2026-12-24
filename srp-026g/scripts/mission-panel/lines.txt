@@ -3,6 +3,7 @@
 ;   mode <n>                     a new match of another mode
 ;   < <line>                     a line of the match server
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
+;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
 ;   turn <rows>, pick <n>, take  the wheel, a number key, the use key in a talk
 ;   chat open | closed           the player types in the chat
@@ -59,18 +60,23 @@ wait 9000
 = goal
 = pins 10 -20
 
-[Tab held shows the goal's line again]
+[Tab has the goal, the map and the players' own side, the match after it both sides]
+list Ann ally, Stranger enemy, Miller ally
 < M|
+< G 0 - 5340,0,-4940|Reach the old mill by the river before the ferry leaves at noon.
+= tab-goal
 tab held
-= goal
-tab let go
-< G 0 - -|Speak with the miller.
-wait 9000
-tab held
-= goal Speak with the miller.
+= tab-goal Reach the old mill by the river before the ferry leaves at noon.
+= tab-names - / Ann, Miller
+= tab-places 290 62, 1220 328, 1364 330
 shot tab
 tab let go
-= goal
+= tab-goal
+mode 4
+tab held
+= tab-goal
+= tab-names Ann, Miller / Stranger
+= tab-places 298 62, 1225 416, 1279 418
 
 [a stage without a goal takes the one before it away, and its pin]
 < M|
@@ -79,7 +85,7 @@ tab let go
 = goal
 = pins
 tab held
-= goal
+= tab-goal
 tab let go
 
 [a pin stands on a person and goes with him]
@@ -344,6 +350,8 @@ shot talk-brief
 < T 4 border|Miller
 < S - border 1 1|Miller|Good morning. The water is high today.
 [no mission after a mission]
+tab held
+= tab-goal
 mode 4
 = goal
 = words
