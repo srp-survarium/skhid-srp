@@ -634,6 +634,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
+            kind: static_info::Kind::Plain,
         };
         StaticInfo::new(&options, dictionary()).unwrap()
     }

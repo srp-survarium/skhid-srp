@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
+use crate::names::{Asks, NameKind};
 use crate::words::TaskVerb;
-use crate::{Arrival, Name, Place, Played, Seconds, Speaker, Spot, Who};
+use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,7 +13,7 @@ pub struct Objective {
     /// Its place in the list of all, the lowest first.
     pub order: i64,
     /// The line at the top of the screen while it is the present one.
-    pub goal: String,
+    pub goal: Text,
 }
 
 /// A part of the story. Its rules are live while it is the present stage.
@@ -27,61 +28,111 @@ pub struct Stage {
 pub struct Goal {
     pub objective: Name,
     /// Where its pin stands.
-    pub marker: Option<Place>,
+    pub marker: Option<Whereabouts>,
 }
 
 /// On this event, if this holds, these steps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rule {
+    /// Where it begins in the file of its stage.
+    pub line: u32,
     pub on: Event,
     pub only_if: Option<Condition>,
-    /// None: it fires once. Else it fires each time, but not sooner than so long after the last.
-    pub again: Option<Seconds>,
+    pub fires: Fires,
     pub steps: Vec<Step>,
 }
 
+/// How often a rule fires, and whether what was before its stage counts for it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Fires {
+    /// What is already so as the stage begins counts, too.
+    Once,
+    /// Only what happens from the stage's beginning on counts.
+    OnceFromNow,
+    /// Each time from the stage's beginning on, but not sooner than so long after the last.
+    Again(Seconds),
+}
+
+/// Everything but a [`Happening`] is made by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     /// The stage has begun.
     Entered,
+    /// This clock has run out.
+    Timer(Name),
+    /// It has become true.
+    When(Condition),
+    /// So long since the story last moved on.
+    NoProgress(Seconds),
+    Happening(Happening),
+}
+
+impl Event {
+    /// Whether it leaves something that is so from then on, as a player who came in is inside. A rule that fires once
+    /// counts that too, as its stage begins. (Of a condition a rule asks at that moment anyway.)
+    pub fn lasts(&self) -> bool {
+        match self {
+            Event::Happening(Happening::Enter(_) | Happening::Done(_)) => true,
+            Event::Entered
+            | Event::Timer(_)
+            | Event::When(_)
+            | Event::NoProgress(_)
+            | Event::Happening(Happening::Use { .. } | Happening::Seen(_)) => false,
+        }
+    }
+}
+
+/// Something that happens in the match around the story.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Happening {
     /// A player comes into this area.
     Enter(Name),
     /// A player holds the use key at it; None: as long as every use takes.
     Use { spot: Spot, hold: Option<Seconds> },
     /// A member of this group has seen a player and told it.
     Seen(Name),
-    /// This clock has run out.
-    Timer(Name),
-    /// It has become true.
-    When(Condition),
     /// It has ended.
     Done(Played),
-    /// So long since the story last moved on.
-    NoProgress(Seconds),
 }
 
+/// Everything but a [`Deed`] is done by the story itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
     Goto(Name),
     Win,
+    /// The mission is lost, and why.
+    Fail(Text),
     Set {
         fact: Name,
         value: i64,
+    },
+    /// The fact goes up or down.
+    Add {
+        fact: Name,
+        by: i64,
     },
     /// Starts this clock, anew if it runs.
     Timer {
         clock: Name,
         runs: Seconds,
     },
+    /// Stops this clock, if it runs.
+    Cancel(Name),
     Objective {
         objective: Name,
         verb: TaskVerb,
     },
+    Deed(Deed),
+}
+
+/// What the story has others do.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Deed {
     /// A line under the goal.
-    Hint(String),
+    Hint(Text),
     Say {
         speaker: Speaker,
-        line: String,
+        line: Text,
     },
     Talk(Name),
     /// They get bodies now; None: at an entry that nobody sees.
@@ -102,4 +153,107 @@ pub enum Order {
     /// Go to this point and stay.
     Stay(Name),
     Follow(Who),
+}
+
+impl Asks for Objective {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Objective { order: _, goal } = self;
+        goal.asks(each);
+    }
+}
+
+impl Asks for Stage {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Stage { goal, rules } = self;
+        goal.asks(each);
+        rules.asks(each);
+    }
+}
+
+impl Asks for Goal {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Goal { objective, marker } = self;
+        each(NameKind::Objective, objective);
+        marker.asks(each);
+    }
+}
+
+impl Asks for Rule {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Rule {
+            line: _,
+            on,
+            only_if,
+            fires: _,
+            steps,
+        } = self;
+        on.asks(each);
+        only_if.asks(each);
+        steps.asks(each);
+    }
+}
+
+impl Asks for Event {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Event::When(condition) => condition.asks(each),
+            Event::Happening(happening) => happening.asks(each),
+            Event::Entered | Event::Timer(_) | Event::NoProgress(_) => {}
+        }
+    }
+}
+
+impl Asks for Happening {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Happening::Enter(area) => each(NameKind::Area, area),
+            Happening::Use { spot, hold: _ } => spot.asks(each),
+            Happening::Seen(group) => each(NameKind::Group, group),
+            Happening::Done(played) => played.asks(each),
+        }
+    }
+}
+
+impl Asks for Step {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Step::Goto(stage) => each(NameKind::Stage, stage),
+            Step::Set { fact, value: _ } | Step::Add { fact, by: _ } => each(NameKind::Fact, fact),
+            Step::Objective { objective, verb: _ } => each(NameKind::Objective, objective),
+            Step::Fail(why) => why.asks(each),
+            Step::Deed(deed) => deed.asks(each),
+            Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
+        }
+    }
+}
+
+impl Asks for Deed {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Deed::Hint(text) => text.asks(each),
+            Deed::Say { speaker, line } => {
+                speaker.asks(each);
+                line.asks(each);
+            }
+            Deed::Talk(talk) => each(NameKind::Talk, talk),
+            Deed::Bring { who, at } => {
+                who.asks(each);
+                at.asks(each);
+            }
+            Deed::Order { who, order } => {
+                who.asks(each);
+                order.asks(each);
+            }
+            Deed::Release(who) => who.asks(each),
+        }
+    }
+}
+
+impl Asks for Order {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Order::Stay(point) => each(NameKind::Point, point),
+            Order::Follow(who) => who.asks(each),
+        }
+    }
 }

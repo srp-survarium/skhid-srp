@@ -340,11 +340,12 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
     );
     // Smoke hides what is behind it, as the team's tuning reads it (`smoke.rs`).
     let veil = view.smoke.veil(view.clock, &tuning.smoke);
+    let senses = sense::Senses::of(&tuning.sense, &tuning.cheats);
     // What hides a man is asked once a think for each in a clear line, and never with the leaves off.
     let leaves_s = tuning.sense.leaves_s;
     let (percepts, looks) = sense::sense_looks(
         &sense::LookFrom { me, view, sight: &tactics.world.sight, veil, tuning: &tuning.sense },
-        &tuning.cheats,
+        &senses,
         bot.sensing.heard_until,
         &order,
         |enemy, percept| {
@@ -356,7 +357,6 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
     bot.measured.heard.add(&std::mem::take(&mut rays.heard));
     // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts.
     let mut vulnerable: Vec<know::VulnerableCue> = Vec::new();
-    let hearing = tuning.cheats.hearing.max(1.0);
     for sound in view.sounds.iter().filter(|sound| sound.time > bot.sensing.heard_until) {
         let kind = match sound.kind {
             view::SoundKind::Reload => know::VulnerableKind::Reload,
@@ -372,11 +372,7 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
             continue;
         }
         let d3 = (me.feet - sound.at).length();
-        let audible_m = match sound.kind {
-            view::SoundKind::Use => (hearing * tuning.sense.use_m).min(know::VULN_HEARD_MAX_M),
-            _ => (hearing * tuning.sense.reload_m).min(sense::RELOAD_CULL_M),
-        };
-        let heard_fair = d3 <= audible_m;
+        let heard_fair = d3 <= senses.hearing.sound(sound, enemy).to_m.min(know::VULN_HEARD_MAX_M);
         let seen_fair = d3 <= know::VULN_SEEN_MAX_M
             && (percepts
                 .iter()
@@ -1628,6 +1624,25 @@ mod phase_tests {
         heard.on_every_map(0.0, 0.0);
         heard.bot.memory.update(&[Percept { who: 1, at: heard.him.feet, error_m: 1.0, time: 4_900, source: Source::Heard, busy: false }], 4_900, |_| 0, 3_000, 20_000);
         assert_eq!(heard.noticed_after().1, noticed(0.0, 0.0, 0.0));
+    }
+
+    /// The sound of a reload or of something taken up tells the bot that the man is busy as far as it hears it, and no farther.
+    #[test]
+    fn a_man_is_known_to_be_busy_as_far_as_he_is_heard() {
+        let (tactics, tuning) = (Tactics::new(tactics::tests::field(), 1.0), Tuning::default());
+        let me = PlaceView { feet: Vec3::new(25.0, 0.0, 20.0), yaw: 0.0, ..us() };
+        let told = |kind: view::SoundKind, behind_m: f32| {
+            let him = PlaceView { feet: me.feet - Vec3::new(0.0, 0.0, behind_m), ..enemy(1, 0) };
+            let sound = view::Sound { from: 1, kind, at: him.feet, time: 4_900, reach_m: None };
+            let view = MatchView { sounds: vec![sound], ..view_at(5_000, vec![me.clone(), him]) };
+            let due = Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
+            let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+            !sense(&due, &mut bot, &SideState::fresh(Side::FIRST), &mut RayBudget::new(0)).vulnerable.is_empty()
+        };
+        for (kind, heard_m) in [(view::SoundKind::Reload, 9.0), (view::SoundKind::Use, 10.0)] {
+            assert!(told(kind, heard_m - 0.1), "{kind:?}");
+            assert!(!told(kind, heard_m + 0.1), "{kind:?}");
+        }
     }
 
     /// One look at him in the open is no noticing: when leaves hide him before the plain delay is over his sight ends, and the log

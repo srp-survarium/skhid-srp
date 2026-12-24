@@ -24,7 +24,7 @@
 //! `mode_introductions.md`), tag 8 a private room's match (patch 156,
 //! the collision view: `collision-view.md`), tag 12 a match that plays from
 //! its first entry (patch 310, [`Start`]), tag 13 a shooting range's (its weapon desk,
-//! `shooting-range-desk.md`); tag 1 is kept for team damage (#370).
+//! `shooting-range-desk.md`), tag 14 a mission's; tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -41,6 +41,7 @@ use super::super::loadouts::{self, Loadout, POCKET_SLOTS};
 use super::super::skills::{MODIFIERS, write_modifier_block};
 use super::super::item_params::{self, ItemClass};
 use super::super::{lzma2, maps};
+pub use srp_validate::world::Kind;
 use srp_validate::world::{AMMO_SLOTS, Ammo, Body, Gun, Held, Item, Measure, WEAPON_SLOTS};
 use super::snapshot::event;
 use super::{MAX_PLAYERS, ServerMessage};
@@ -712,6 +713,10 @@ pub struct MatchOptions {
     /// When its play begins: a match made for one place carries srp's entry
     /// [`SRPX_START_AT_ONCE`] (exe patch 310).
     pub start: Start,
+    /// What the match is beyond its mode, which its worlds are read and checked with too. A shooting
+    /// range exactly on a range's map ([`maps::MapMode::world_kind`], the entry [`SRPX_RANGE`]); a
+    /// mission on any other map of Team Deathmatch (the entry [`SRPX_MISSION`]).
+    pub kind: Kind,
 }
 
 /// When a match's play begins, as its games are told: decided once, when the
@@ -808,6 +813,9 @@ pub const SRPX_START_AT_ONCE: u8 = 12;
 /// byte 1: its rules carry the weapon desk and its players' records may name a desk build (exe
 /// patch 85's desk and srp-validate read it, `shooting-range-desk.md`).
 pub const SRPX_RANGE: u8 = 13;
+/// The entry of a mission's options, its one byte 1: its rules carry the mission's own state
+/// ([`mission_rule::State`], [`Kind::Mission`]).
+pub const SRPX_MISSION: u8 = mission_rule::TAG;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
@@ -1148,7 +1156,7 @@ pub fn options_bytes(
         .notice()
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
-    let block = SrpBlock::of(options.map, options.ladder, options.factions).ok_or(StaticInfoError::SrpBlock)?;
+    let block = SrpBlock::of(options.map, options.ladder, options.factions, options.kind).ok_or(StaticInfoError::SrpBlock)?;
     write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
@@ -1394,6 +1402,7 @@ pub fn parse_options(
         SrpBlock::FactionWars { factions } => (None, factions),
         _ => (None, None),
     };
+    let kind = block.kind();
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
@@ -1410,7 +1419,7 @@ pub fn parse_options(
     // another mode, none on a Blackout map, another kill target than a
     // free-for-all's): no map and mode the client plays.
     let map = maps::MatchMap::of(map_id)
-        .filter(|&map| SrpBlock::of(map, ladder, factions) == Some(block))
+        .filter(|&map| SrpBlock::of(map, ladder, factions, kind) == Some(block))
         .ok_or(StaticInfoError::Map(map_id))?;
     // The notices: in every match of a mode with a notice, in no other.
     if notices.is_some() != map.mode().notice().is_some() {
@@ -1448,6 +1457,7 @@ pub fn parse_options(
         ladder,
         factions,
         start,
+        kind,
     })
 }
 
@@ -1506,6 +1516,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
             (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
             (SRPX_RANGE, [1]) => block.replace(SrpBlock::Range).is_none(),
+            (SRPX_MISSION, [1]) => block.replace(SrpBlock::Mission).is_none(),
             (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
                 .is_ok_and(|ladder| block.replace(SrpBlock::ArmsRace(ladder)).is_none()),
             (SRPX_FREE_FOR_ALL, &[low, high]) if (low, high) != (0, 0) => block
@@ -1583,6 +1594,7 @@ fn write_srp_block(
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
         SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
         SrpBlock::Range => entries.extend([SRPX_RANGE, 1, 1]),
+        SrpBlock::Mission => entries.extend([SRPX_MISSION, 1, 1]),
         SrpBlock::ArmsRace(ladder) => {
             entries.extend([SRPX_ARMS_RACE, super::super::arms_race::Ladder::LEN as u8]);
             entries.extend(ladder.bytes());
@@ -1618,8 +1630,8 @@ fn write_srp_block(
     }
 }
 
-/// What srp's block after the options says of the match: nothing, or the
-/// entry of the map's mode.
+/// What srp's block after the options says of the match: nothing, the
+/// entry of the map's mode, or a mission's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SrpBlock {
     /// No block.
@@ -1638,18 +1650,29 @@ enum SrpBlock {
     ArmsRace(super::super::arms_race::Ladder),
     /// [`SRPX_RANGE`].
     Range,
+    /// [`SRPX_MISSION`].
+    Mission,
 }
 
 impl SrpBlock {
-    /// The block of a match on `map` with `ladder` and `factions`; none when they are not the map's
-    /// (a ladder exactly on an Arms Race map; factions only on a Faction Wars map, [`war_factions`]).
+    /// The block of a match of `kind` on `map` with `ladder` and `factions`; none when they are not the
+    /// map's (a ladder exactly on an Arms Race map; factions only on a Faction Wars map,
+    /// [`war_factions`]; the kinds as [`MatchOptions::kind`] has them).
     fn of(
-        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>,
+        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>, kind: Kind,
     ) -> Option<Self> {
         if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
             return None;
         }
         if factions.is_some_and(|factions| map.mode() != maps::GameMode::FactionWars || !war_factions(factions)) {
+            return None;
+        }
+        let by_map = map.map().world_kind();
+        if kind == Kind::Mission {
+            let fits = map.mode() == maps::GameMode::TeamDeathmatch && by_map == Kind::Plain;
+            return fits.then_some(Self::Mission);
+        }
+        if kind != by_map {
             return None;
         }
         Some(match map.mode() {
@@ -1661,13 +1684,28 @@ impl SrpBlock {
             },
             maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
             maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
-            maps::GameMode::TeamDeathmatch if map.map().is_range() => Self::Range,
+            maps::GameMode::TeamDeathmatch if kind == Kind::Range => Self::Range,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch
             | maps::GameMode::Research
             | maps::GameMode::ArtefactHunt => Self::Plain,
         })
+    }
+
+    /// What its match is beyond its mode ([`MatchOptions::kind`]).
+    fn kind(self) -> Kind {
+        match self {
+            Self::Range => Kind::Range,
+            Self::Mission => Kind::Mission,
+            Self::Plain
+            | Self::FreezeTag
+            | Self::Blackout
+            | Self::FactionWars { .. }
+            | Self::FreeForAll { .. }
+            | Self::CatchTheBattery
+            | Self::ArmsRace(_) => Kind::Plain,
+        }
     }
 }
 
@@ -1777,7 +1815,28 @@ mod tests {
             ladder: None,
             factions: None,
             start: Start::Countdown,
+            kind: Kind::Plain,
         }
+    }
+
+    /// A mission's match: its entry is the mode's, on a map of Team Deathmatch; read back. Of another
+    /// value or length, twice, beside another mode's entry or on another mode's map: refused.
+    #[test]
+    fn a_missions_options_carry_its_entry_and_read_back() {
+        let plain = MatchOptions { map: map_of(maps::GameMode::TeamDeathmatch), ..options(vec![alice()]) };
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        let mission = MatchOptions { kind: Kind::Mission, ..plain.clone() };
+        let bytes = options_bytes(&mission, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x0e\x01\x01"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(mission.clone()));
+        for bad in [&b"SRPX\x0e\x01\x00"[..], b"SRPX\x0e\x02\x01\x01", b"SRPX\x0e\x01\x01\x0e\x01\x01", b"SRPX\x0e\x01\x01\x0d\x01\x01"] {
+            assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        }
+        let elsewhere = MatchOptions { map: blackout_map(), ..mission };
+        assert_eq!(options_bytes(&elsewhere, dictionary()), Err(StaticInfoError::SrpBlock));
+        // A shooting range is its map's, and this one has none.
+        let no_range = MatchOptions { kind: Kind::Range, ..plain };
+        assert_eq!(options_bytes(&no_range, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
     /// A private room's match (tag 8, exe patch 156: the collision view): its entry last,
@@ -1805,12 +1864,16 @@ mod tests {
         assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
-    /// A Blackout map of the test data.
-    fn blackout_map() -> maps::MatchMap {
+    /// A map of `mode` of the test data.
+    fn map_of(mode: maps::GameMode) -> maps::MatchMap {
         maps::playable()
-            .find(|map| map.mode == maps::GameMode::Blackout)
+            .find(|map| map.mode == mode)
             .and_then(|map| maps::MatchMap::of(map.id))
-            .expect("a Blackout map")
+            .unwrap_or_else(|| panic!("a map of {mode:?}"))
+    }
+
+    fn blackout_map() -> maps::MatchMap {
+        map_of(maps::GameMode::Blackout)
     }
 
     #[test]
