@@ -8,6 +8,7 @@
 //! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
+//! - [`spots`]: where each stands when several have one point;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
 //! - [`in_play`]: a mission as a match plays it, of the next three;
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
@@ -25,14 +26,15 @@ pub mod in_play;
 mod meadow;
 mod posts;
 pub mod run;
+pub(super) mod spots;
 mod tables;
 pub mod tell;
 pub(super) mod unseen;
 pub mod watch;
 
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
-pub use cast::{comes_to, goes_to};
+pub use cast::{comes_to, goes_to, starts_at};
 pub use crowd::{Crowd, Somebody};
-pub use entries::Field;
+pub use entries::{APART, Field, distance};
 pub use folder::{Missions, OnMap, Refused};
 pub use tables::life_at;

@@ -16,8 +16,9 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, lane_of, named, settled};
 
 use super::{Game, Settings, TICK_MS};
+use crate::v026g::bots::{Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, life_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, distance, goes_to, life_at, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -27,6 +28,8 @@ pub(super) struct People {
     bodies: Bodies,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
+    /// Where each man has his post. None: he has had none yet, or goes a round.
+    posts: Vec<Option<Vec3>>,
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
@@ -81,12 +84,14 @@ impl People {
         for (man, why) in bodies.out() {
             log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
         }
+        let men = mission.cast.men().len();
         let places = formed.places.iter().enumerate();
         let places = places.filter(|(_, place)| place.driven);
         Some(People {
             commanded: Commanded::default(),
             mission,
             bodies,
+            posts: vec![None; men],
             places: places.map(|(index, _)| index).collect(),
             news: None,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
@@ -160,7 +165,7 @@ impl People {
         let men = self.mission.cast.men().into_iter().enumerate();
         let is_needed = |man: &Man| man.character.is_some_and(|own| own.needed.is_some());
         let mut needed = men.filter(|(_, man)| is_needed(man)).map(|(man, _)| man);
-        needed.find(|&man| self.bodies.never_comes(man, self.sight.has_map_data()))
+        needed.find(|&man| self.presence(man) == Presence::NeverCame)
     }
 
     /// Whether the games have the body of this place, or were told to let it in.
@@ -175,6 +180,9 @@ impl People {
         let mut again = Vec::new();
         let mut entries = self.bodies.first(enters);
         self.bodies.waves_come(enters);
+        if !self.sight.has_map_data() {
+            self.bodies.shut();
+        }
         if let Some(news) = self.news.take() {
             let given_up = self.bodies.hear(&News {
                 time: news.time,
@@ -191,6 +199,31 @@ impl People {
             entries.extend(self.come_unseen(&news, present, enters));
         }
         (again, entries)
+    }
+
+    /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then the
+    /// life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
+    fn duty(&mut self, man: usize, entry: &Name) -> Duty {
+        let map = &self.mission.map;
+        let sent_to = self.bodies.goes_to(man);
+        let his = if sent_to.is_none() { bots::duty(&self.mission, &self.places, man) } else { None };
+        let duty = his.unwrap_or_else(|| {
+            let men = self.mission.cast.men();
+            let point = sent_to.or_else(|| starts_at(&men[man])).map(|point| bots::at(map, point));
+            let near = point.unwrap_or_else(|| bots::at(map, entry));
+            let round = self.sight.map().map(|world| spots::round(&world, near));
+            let mut spots = point.into_iter().chain(round.into_iter().flatten());
+            let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
+            let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
+            let is_free = |spot: &Vec3| taken.iter().all(|other| distance(position(*spot), position(*other)) >= APART);
+            let at = spots.find(is_free).unwrap_or(near);
+            Duty::Post(Post { at, looks: Vec::new() })
+        });
+        self.posts[man] = match &duty {
+            Duty::Post(post) => Some(post.at),
+            Duty::Round(_) => None,
+        };
+        duty
     }
 
     /// Nobody comes while the world does not say where a player is, or the map is not there to say what he could see.
@@ -264,9 +297,9 @@ impl Game {
             let has_life = self.command(&mut people, command, now);
             let enters = self.roster_change(None, place, true, has_life, now);
             people.bodies.enters(man, enters);
+            let duty = people.duty(man, &at);
             if let Some(walkers) = self.walkers.as_mut() {
-                let sent_to = people.bodies.goes_to(man);
-                walkers.bots.give_duty(place, Some(bots::duty(&people.mission, &people.places, man, sent_to, &at)));
+                walkers.bots.give_duty(place, Some(duty));
             }
             log::info!(
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
@@ -305,6 +338,19 @@ impl Game {
     #[cfg(test)]
     pub(crate) fn story_brings(&mut self, men: &[usize], at: &Arrival, time: u32) {
         self.people.as_mut().expect("a mission has people").bring(men, Some(at), time);
+    }
+
+    /// For the tests: what the story does with a `wave` that has no order.
+    #[cfg(test)]
+    pub(crate) fn story_sends(&mut self, wave: u16, from: &[Name], time: u32) {
+        let entry_wait = Seconds(20.0);
+        self.people.as_mut().expect("a mission has people").send(wave, from, None, entry_wait, None, time);
+    }
+
+    /// For the tests: where this man has his post.
+    #[cfg(test)]
+    pub(crate) fn post_of(&self, man: usize) -> Option<Position> {
+        self.people.as_ref()?.posts[man].map(position)
     }
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.

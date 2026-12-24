@@ -92,6 +92,11 @@ fn is_there((_, man): &&Numbered) -> bool {
     man.wave.is_none() && own_start(man).is_none_or(|start| start.has_body)
 }
 
+/// The point at which the man's own line has him. None: he has none.
+pub fn starts_at<'a>(man: &Man<'a>) -> Option<&'a Name> {
+    own_start(man).map(|start| &start.at)
+}
+
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
     man.character?.starts.as_ref()
 }
@@ -126,8 +131,7 @@ pub fn goes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>)
 /// begins. None: he belongs nowhere.
 pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
     let map = &mission.map;
-    let own = own_start(man).map(|start| &start.at);
-    own.or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
+    starts_at(man).or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
         Routine::Site(site) => Some(&map.sites[site].center),
         Routine::Patrol(patrol) => Some(first_stop(map, &patrol.route)),
     })
