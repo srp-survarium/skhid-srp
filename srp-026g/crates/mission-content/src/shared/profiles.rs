@@ -41,6 +41,16 @@ fn profile(blocks: &[Lines]) -> Result<Profile, Fault> {
         Some((_, Some(Alarm::Wary))) => true,
         Some((_, Some(Alarm::Calm) | None)) | None => false,
     };
+    if let Some(line) = nearest("follow") {
+        let own = follow(line);
+        let (near, far) = (
+            own.near.unwrap_or(Follow::NEAR).0,
+            own.far.unwrap_or(Follow::FAR).0,
+        );
+        if near >= far {
+            return Err(Fault::new(line.node.line, Unfit::FollowSpan { near, far }));
+        }
+    }
     Ok(Profile {
         skill: nearest("skill").map(|line| Skill {
             bracket: line.one("bracket"),

@@ -118,6 +118,12 @@ pub struct Follow {
     pub ahead: Option<Metres>,
 }
 
+impl Follow {
+    /// What `near` and `far` are where a profile leaves them out.
+    pub const NEAR: Metres = Metres(4.0);
+    pub const FAR: Metres = Metres(9.0);
+}
+
 /// How a man walks while nothing is wrong.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Calm {

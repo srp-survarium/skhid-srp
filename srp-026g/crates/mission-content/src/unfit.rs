@@ -31,6 +31,11 @@ pub(crate) enum Unfit {
         low: f64,
         high: f64,
     },
+    /// A follower keeps from `near` to `far`, each of the usual distance where it is left out.
+    FollowSpan {
+        near: f64,
+        far: f64,
+    },
     /// `either-way=` on a route that goes there and back.
     EitherWayBack,
     Fork {
@@ -121,6 +126,10 @@ impl fmt::Display for Unfit {
             Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
+            ),
+            Unfit::FollowSpan { near, far } => write!(
+                f,
+                "he follows from {near} m on, and no further than {far} m: near= is under far="
             ),
             Unfit::Heights { low, high } => write!(
                 f,

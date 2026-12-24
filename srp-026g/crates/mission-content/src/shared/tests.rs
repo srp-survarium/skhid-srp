@@ -610,3 +610,23 @@ fn a_factor_on_the_time_to_be_sure_or_to_turn_has_a_floor_and_a_ceiling() {
         }
     }
 }
+
+#[test]
+fn a_follower_keeps_from_near_to_far() {
+    let told = |follow: &str| {
+        let mut texts = texts();
+        let profiles =
+            format!("format 1\nprofile man {{\n    follow {follow}\n}}\nprofile guide {{\n}}\n");
+        texts.insert("shared/profiles.kdl".to_owned(), profiles);
+        compiled(&texts, super::read).err().unwrap_or_default()
+    };
+    let refused = |near: u32, far: u32| {
+        vec![format!(
+            "shared/profiles.kdl:3: he follows from {near} m on, and no further than {far} m: near= is under far="
+        )]
+    };
+    assert_eq!(told("near=4 far=9"), [""; 0]);
+    // What is left out is the usual distance.
+    assert_eq!(told("near=12"), refused(12, 9));
+    assert_eq!(told("far=4"), refused(4, 4));
+}
