@@ -18,23 +18,31 @@ package survarium.mission
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
       private var _clock:MissionClock;
+      // The open talk, null while there is none.
+      private var _talk:MissionTalk = null;
+      private var _sheet:MissionTalkSheet;
       // The maps the goal's pin stands on.
       private var _maps:Array;
+      // Tells the hud whether a talk is on the screen.
+      private var _talking:Function;
       // The goal told last, so that a line sent again does not show it anew.
       private var _task:int = 0;
       private var _line:String = "";
 
-      public function MissionPanel(letters:TextField, clock:TextField, maps:Array)
+      public function MissionPanel(letters:TextField, clock:TextField, maps:Array, talking:Function)
       {
          mouseEnabled = mouseChildren = false;
          var look:MissionLetters = new MissionLetters(letters);
          _goal = new MissionGoal(look);
          _caption = new MissionCaption(look);
          _clock = new MissionClock(clock);
+         _sheet = new MissionTalkSheet(look);
          _maps = maps;
+         _talking = talking;
          addChild(_goal);
          addChild(_caption);
          addChild(_clock);
+         addChild(_sheet);
       }
 
       // A line of the match server.
@@ -54,6 +62,71 @@ package survarium.mission
       public function begin() : void
       {
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
+      }
+
+      public function get talk() : MissionTalk
+      {
+         return _talk;
+      }
+
+      public function beginTalk(number:int, emblem:String, name:String) : void
+      {
+         _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk);
+         _caption.clear();
+         follow();
+         showTalk();
+      }
+
+      public function endTalk() : void
+      {
+         if(_talk != null)
+         {
+            _talk = null;
+            showTalk();
+         }
+      }
+
+      private function tellPick(talk:int, row:int) : void
+      {
+         tell("P " + talk + " " + row);
+      }
+
+      // The player's keys in a talk: the wheel, 1 to 6, the use key.
+      public function turnMark(steps:int) : void
+      {
+         if(_talk != null)
+         {
+            _talk.turn(steps);
+         }
+      }
+
+      public function pickAnswer(number:int) : void
+      {
+         if(_talk != null)
+         {
+            _talk.pick(number);
+         }
+      }
+
+      public function takeAnswer() : void
+      {
+         if(_talk != null)
+         {
+            _talk.take();
+         }
+      }
+
+      // In the next frame, once, however much of the talk changes until then.
+      private function showTalk() : void
+      {
+         addEventListener(Event.ENTER_FRAME,this.drawTalk);
+      }
+
+      private function drawTalk(event:Event) : void
+      {
+         removeEventListener(Event.ENTER_FRAME,this.drawTalk);
+         _sheet.show(_talk);
+         _talking(_sheet.visible);
       }
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
@@ -86,9 +159,14 @@ package survarium.mission
          follow();
       }
 
-      public function say(name:String, words:String, seconds:int) : void
+      // No caption shows while a talk is open.
+      public function say(name:String, way:String, words:String, seconds:int) : void
       {
-         _caption.say(name,words,seconds * 1000,getTimer());
+         if(_talk != null)
+         {
+            return;
+         }
+         _caption.say(name,way,words,seconds * 1000,getTimer());
          follow();
       }
 
@@ -108,6 +186,11 @@ package survarium.mission
          _goal.place(screenWidth);
          _caption.place(screenWidth,screenHeight);
          _clock.place(screenWidth);
+         _sheet.place(screenWidth,screenHeight);
+         if(_talk != null)
+         {
+            showTalk();
+         }
       }
 
       // A new match.
@@ -118,6 +201,7 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _clock.stop();
+         endTalk();
          pinOnMaps(MissionPin.NONE);
          follow();
       }

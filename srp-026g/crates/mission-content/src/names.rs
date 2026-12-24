@@ -25,7 +25,7 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing, lists};
 use crate::read::Held;
-use crate::shown_text::{self, Number, ShownText};
+use crate::shown_text;
 
 /// Where a name is given.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -252,8 +252,8 @@ pub(crate) fn words(kind: &'static Kind, value: &Value) -> Vec<(&'static Kind, S
         }
         (Kind::Counted, Value::Text(text)) => Asked::checked(text).names(),
         (Kind::Text { .. }, Value::Text(text)) => {
-            let text = ShownText::checked(text);
-            let asked = text.numbers().map(Number::asks);
+            let text = shown_text::checked(text);
+            let asked = text.numbers().map(shown_text::asks);
             asked.map(|(kind, name)| (kind, name.to_string())).collect()
         }
         (_, Value::Word(word) | Value::Text(word)) => vec![(kind, word.clone())],
