@@ -4488,6 +4488,20 @@ st_srp_hud_time_left_five_minutes	Restam 5 minutos
 st_srp_hud_time_left_one_minute	Resta 1 minuto
 st_srp_hud_unmute	Reativar chat
 st_srp_hud_unmuted	Chat reativado
+st_srp_hud_use_close	Fechar ({USE})
+st_srp_hud_use_follow	Siga-me ({USE})
+st_srp_hud_use_give	Entregar ({USE})
+st_srp_hud_use_lead	Vá na frente ({USE})
+st_srp_hud_use_locked	Trancada
+st_srp_hud_use_needs	Precisa de: %1$s
+st_srp_hud_use_open	Abrir ({USE})
+st_srp_hud_use_own	%1$s ({USE})
+st_srp_hud_use_progress	Progresso: %1$s%
+st_srp_hud_use_repair	Reparar ({USE})
+st_srp_hud_use_take	Pegar ({USE})
+st_srp_hud_use_talk	Falar ({USE})
+st_srp_hud_use_untie	Desamarrar ({USE})
+st_srp_hud_use_wait	Espere aqui ({USE})
 st_srp_hud_voice_mute	Silenciar voz
 st_srp_hud_voice_muted	Voz silenciada
 st_srp_hud_voice_not_muted	Chat de voz indisponível

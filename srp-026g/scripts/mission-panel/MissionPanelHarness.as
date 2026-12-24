@@ -26,6 +26,8 @@ package
          st_srp_hud_talk_move:"move",st_srp_hud_talk_next:"next",st_srp_hud_brief_where:"Where",
          st_srp_hud_brief_who:"Who",st_srp_hud_brief_time:"Time",st_srp_hud_brief_pay:"Pay",
          st_srp_hud_brief_time_value:"up to %1$s minutes",st_srp_hud_brief_pay_value:"%1$s silver",
+         st_srp_hud_use_talk:"Talk (E)",st_srp_hud_use_own:"%1$s (E)",st_srp_hud_use_locked:"Locked",
+         st_srp_hud_use_needs:"Needs: %1$s",st_srp_hud_use_progress:"Progress: %1$s%",
          st_srp_hud_time_left:"Time left",st_srp_hud_time_left_five_minutes:"5 minutes left",
          st_srp_hud_time_left_one_minute:"1 minute left"};
 
@@ -119,7 +121,14 @@ package
                _hud.mission_talk_pick(int(rest));
                break;
             case "take":
-               _hud.mission_talk_take();
+               _hud.mission_use(true);
+               _hud.mission_use(false);
+               break;
+            case "use":
+               _hud.mission_use(rest == "held");
+               break;
+            case "game":
+               _hud.set_context(rest);
                break;
             case "mode":
                begin(_case,int(rest));
@@ -212,6 +221,8 @@ package
             case "talk": return sheet();
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
+            case "prompt": return _hud.contextInfo.visible && _hud.contextInfo.alpha > 0 ? _hud.contextInfo.contextText.text : "";
+            case "prompt-bar": return _hud.contextInfo.currentFrame == 2 ? "there" : "gone";
             case "words-foot": return String(foot(field("MissionCaption",0)));
             case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");

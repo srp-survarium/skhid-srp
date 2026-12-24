@@ -4488,6 +4488,20 @@ st_srp_hud_time_left_five_minutes	5 minuuttia jäljellä
 st_srp_hud_time_left_one_minute	1 minuutti jäljellä
 st_srp_hud_unmute	Poista mykistys
 st_srp_hud_unmuted	Mykistys poistettu
+st_srp_hud_use_close	Sulje ({USE})
+st_srp_hud_use_follow	Seuraa minua ({USE})
+st_srp_hud_use_give	Anna ({USE})
+st_srp_hud_use_lead	Näytä tietä ({USE})
+st_srp_hud_use_locked	Lukossa
+st_srp_hud_use_needs	Tarvitaan: %1$s
+st_srp_hud_use_open	Avaa ({USE})
+st_srp_hud_use_own	%1$s ({USE})
+st_srp_hud_use_progress	Edistyminen: %1$s%
+st_srp_hud_use_repair	Korjaa ({USE})
+st_srp_hud_use_take	Ota ({USE})
+st_srp_hud_use_talk	Puhu ({USE})
+st_srp_hud_use_untie	Avaa köydet ({USE})
+st_srp_hud_use_wait	Odota tässä ({USE})
 st_srp_hud_voice_mute	Mykistä ääni
 st_srp_hud_voice_muted	Ääni mykistetty
 st_srp_hud_voice_not_muted	Puhechat ei käytettävissä

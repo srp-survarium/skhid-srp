@@ -4488,6 +4488,20 @@ st_srp_hud_time_left_five_minutes	5 perc van hátra
 st_srp_hud_time_left_one_minute	1 perc van hátra
 st_srp_hud_unmute	Némítás feloldása
 st_srp_hud_unmuted	Némítás feloldva
+st_srp_hud_use_close	Bezárás ({USE})
+st_srp_hud_use_follow	Kövess ({USE})
+st_srp_hud_use_give	Átadás ({USE})
+st_srp_hud_use_lead	Vezess tovább ({USE})
+st_srp_hud_use_locked	Zárva
+st_srp_hud_use_needs	Szükséges: %1$s
+st_srp_hud_use_open	Kinyitás ({USE})
+st_srp_hud_use_own	%1$s ({USE})
+st_srp_hud_use_progress	Haladás: %1$s%
+st_srp_hud_use_repair	Javítás ({USE})
+st_srp_hud_use_take	Átvétel ({USE})
+st_srp_hud_use_talk	Beszélgetés ({USE})
+st_srp_hud_use_untie	Eloldozás ({USE})
+st_srp_hud_use_wait	Várj itt ({USE})
 st_srp_hud_voice_mute	Hang némítása
 st_srp_hud_voice_muted	Hang némítva
 st_srp_hud_voice_not_muted	A hangcsevegés nem érhető el

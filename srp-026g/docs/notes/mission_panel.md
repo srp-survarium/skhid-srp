@@ -21,6 +21,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
+| `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
@@ -63,8 +64,12 @@ shows nothing, so a newer server can send more than this movie knows.
 - **A talk** stands low in the middle on the Tab list's ground, as high as its words: emblem, name and
   faction, the question, his words, the brief, the answers, the keys. Nothing shows before his first words,
   and no answers before the last page. The crosshair, the ammunition and the quick slots are away meanwhile.
-- **The keys of a talk** are the game's calls `root.mission_talk_turn(rows)` (the wheel),
-  `mission_talk_pick(row)` (1 to 6) and `mission_talk_take()` (the use key). Nothing calls them yet.
+- **A prompt** stands where the game's own do (`HUD.refresh_context`), over them, with the key the player has
+  bound to "use" ("Talk (E)"). While the key is held for a use that takes time, the game's progress bar runs
+  in its place; let go, or with another prompt, it begins anew. The server decides when the use is done.
+- **The keys** are the game's calls `root.mission_talk_turn(rows)` (the wheel), `mission_talk_pick(row)` (1 to
+  6) and `mission_use(held)` (the use key pressed or let go: in a talk it takes the marked answer). Nothing
+  calls them yet.
 
 The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
 progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.

@@ -28,6 +28,9 @@ package survarium.mission
             case "H":
                tellHint(fields,text,panel);
                break;
+            case "U":
+               tellPrompt(fields,text,panel);
+               break;
             case "N":
                tellTime(fields,panel);
                break;
@@ -80,6 +83,20 @@ package survarium.mission
          if(!isNaN(seconds) && text.length > 0)
          {
             panel.hint(text,seconds);
+         }
+      }
+
+      // U <kind> <seconds the key is held, or ->|<the mission's words>; U - -| for no prompt
+      private static function tellPrompt(fields:Array, text:String, panel:MissionPanel) : void
+      {
+         var seconds:Number = fields[2] == "-" ? 0 : whole(fields[2]);
+         if(fields[1] == "-")
+         {
+            panel.setPrompt(MissionPrompt.NONE);
+         }
+         else if(MissionPrompt.isKind(fields[1]) && !isNaN(seconds))
+         {
+            panel.setPrompt(new MissionPrompt(fields[1],text,seconds * 1000));
          }
       }
 
