@@ -87,3 +87,5 @@ v010b_cop_close_combat/day_8
 v010b_cs_mp_firestation/day_8
 v010b_cs_mp_military_1/day_8
 v010b_soc_ug_station/day_8
+# The missions' maps (scripts/mission-maps): a project of its own by day.
+level_01/day_mission

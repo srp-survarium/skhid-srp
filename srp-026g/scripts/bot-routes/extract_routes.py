@@ -48,7 +48,7 @@ DEFAULT_MAP_LEVELS: dict[int, str] = {
 }
 
 CHECKPOINTS = (0.15, 0.30, 0.45, 0.60, 0.75, 0.90)
-HEADER_RE = re.compile(r"^header:\s+match\s+(\S+)\s+map\s+(\S+)\s+mode\s+(\d+)\s+places\s+(\d+)")
+HEADER_RE = re.compile(r"^header:\s+match\s+(\S+)\s+map\s+(\S+)\s+mode\s+(\d+)\s+places\s+(\d+)(\s+mission)?")
 LEVEL_RE = re.compile(r"(level_\d+)")
 TELEPORT_M = 15.0
 GAP_MS = 12_000
@@ -56,10 +56,11 @@ MIN_TRAVEL_M = 15.0
 
 
 def parse_header(head_path: pathlib.Path, map_levels: dict[int, str]) -> tuple[str, str, int] | None:
-    """Return `(match_id, level, mode)` from `rec_head.txt`, or None if unmapped."""
+    """Return `(match_id, level, mode)` from `rec_head.txt`, or None if unmapped or of a mission: its mode's number is
+    Team Deathmatch's, its lives are not."""
     first_line = head_path.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
     m = HEADER_RE.match(first_line)
-    if not m:
+    if not m or m.group(5):
         return None
     match_id = m.group(1).strip('"')
     raw_map = m.group(2).strip('"')

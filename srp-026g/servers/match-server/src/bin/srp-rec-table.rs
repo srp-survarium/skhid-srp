@@ -107,13 +107,7 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
             continue;
         };
         if k == 0 {
-            head = format!(
-                "header: match {} map {} mode {} places {}",
-                value["match_id"],
-                value["map"],
-                value["mode"],
-                value["places"].as_array().map_or(0, Vec::len)
-            );
+            head = head_line(&value);
         }
         let kind = value
             .as_object()
@@ -343,6 +337,19 @@ fn run(input: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The first line of `rec_head.txt`, of a recording's header note: a mission's says so, for its mode's number is Team
+/// Deathmatch's (`scripts/bot-routes/extract_routes.py` leaves it out).
+fn head_line(header: &serde_json::Value) -> String {
+    format!(
+        "header: match {} map {} mode {} places {}{}",
+        header["match_id"],
+        header["map"],
+        header["mode"],
+        header["places"].as_array().map_or(0, Vec::len),
+        if record::is_mission(header) { " mission" } else { "" }
+    )
+}
+
 /// [TL2] The `carried_id` cell of a block: `state` none where its state did not read, else the id of the battery it carries in
 /// the active-objects table (`m_carried_item`, the id the server's bots compare: `game/driven.rs`, `carried_by`), if any.
 /// The id; `-` for a state read with no battery; empty where the state did not read.
@@ -381,7 +388,18 @@ fn reload_ms(profile: &MatchProfile, kit: usize, slot: u8) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::carried_id_cell;
+    use super::{carried_id_cell, head_line};
+
+    #[test]
+    fn the_head_says_that_a_recording_is_of_a_mission() {
+        let mut header = serde_json::json!({"match_id": "0x1", "map": "level_01_tdm", "mode": 4, "places": [0, 1]});
+        let match_of_the_mode = "header: match \"0x1\" map \"level_01_tdm\" mode 4 places 2";
+        assert_eq!(head_line(&header), match_of_the_mode, "recorded before headers had the mark");
+        header["mission"] = false.into();
+        assert_eq!(head_line(&header), match_of_the_mode);
+        header["mission"] = true.into();
+        assert_eq!(head_line(&header), format!("{match_of_the_mode} mission"));
+    }
 
     #[test]
     fn the_carried_id_cell_tells_a_battery_from_none_and_from_an_unread_state() {
