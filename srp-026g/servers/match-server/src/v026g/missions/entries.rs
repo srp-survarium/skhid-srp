@@ -101,7 +101,7 @@ mod tests {
         let cellar = Entry {
             min_distance: Some(Metres(12.0)),
         };
-        let mut map = mission_content::kept_mission().map;
+        let mut map = mission::kept_mission().map;
         map.points = [
             (name("gate"), point(0.0, None)),
             (name("barn"), point(40.0, Some(any))),

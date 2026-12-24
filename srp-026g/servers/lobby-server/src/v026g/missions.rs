@@ -202,7 +202,7 @@ pub(super) mod tests {
 
     /// For one to three players: a friend of theirs, two guards and their lookout, in place of the kept mission's people.
     pub(crate) fn a_mission() -> Mission {
-        let mut mission = mission_content::kept_mission();
+        let mut mission = mission::kept_mission();
         mission.head.humans = Humans { least: 1, most: 3 };
         let shared = &mut mission.shared;
         let faction = |dress: &str| Faction {

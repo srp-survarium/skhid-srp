@@ -40,7 +40,7 @@ fn name(word: &str) -> Name {
 /// A mission for so many players: first a man whom its story brings later, then so many who stand at its `meeting`, which
 /// is the bridge or a tree, as it is drawn for the match.
 fn mission(humans: Humans, standing: usize) -> Mission {
-    let mut mission = mission_content::kept_mission();
+    let mut mission = ::mission::kept_mission();
     mission.head.humans = humans;
     let villagers = mission.cast.groups.get_mut(&name("villagers"));
     let people = &mut villagers.expect("villagers").people;
@@ -161,7 +161,7 @@ fn a_missions_people_begin_at_their_points() {
     let client = &bench.clients[0];
     let options = client.model.options.as_ref().expect("the static info");
     let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
-    let points = mission_content::kept_mission().map.points;
+    let points = ::mission::kept_mission().map.points;
     let meeting = ["bridge", "tree_1"].map(|point| points[&name(point)].position);
     let first = life(&bench, 0, 3).expect("a life");
     let (point, character) = tables.rows(first).expect("rows of the match's tables");
@@ -223,7 +223,7 @@ fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
 /// A mission with a patrol of so many that begins at the bridge. In a match of one player the baker, whom the story
 /// brings, is at place 1, then come its men.
 fn with_a_patrol(men: i64) -> Mission {
-    let kept = mission_content::kept_mission();
+    let kept = ::mission::kept_mission();
     let [_, People::Unnamed { person, .. }, _] = &kept.cast.groups[&name("villagers")].people[..] else {
         panic!("{:?}", kept.cast)
     };
@@ -249,7 +249,7 @@ fn patrol_bench(mission: Mission, maps: Arc<Maps>) -> Bench {
 /// The first man of the patrol, at place 2, is in, and has gone on from the bridge by its gap.
 fn let_the_first_go_on(bench: &mut Bench) {
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
-    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    let bridge = ::mission::kept_mission().map.points[&name("bridge")].position;
     show(bench, 2, Some([bridge.x as f32 - 4.5, bridge.y as f32, bridge.z as f32]));
 }
 
@@ -304,7 +304,7 @@ fn lose_the_entry(bench: &mut Bench, place: u8, silence_ms: u64) {
 /// gone on, and the player is dead. The story needs both men or none.
 fn with_a_lost_man(is_needed: bool) -> (Bench, u8) {
     let mission = if is_needed {
-        let kept = mission_content::kept_mission();
+        let kept = ::mission::kept_mission();
         let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
         let needed = People::Character(Character { starts: None, ..baker.clone() });
         with_a_patrol_of(vec![needed; 2])

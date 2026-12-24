@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::cast::People;
-use mission::{Mission, Name, NameKind, NotDrawn, Text, Unloadable};
+use mission::{KEPT_MISSION, Mission, Name, NameKind, NotDrawn, Text, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -196,8 +196,7 @@ fn a_level_with_more_men_is_told_only_where_a_mission_offers_it() {
 /// The kept file changes with what a mission is compiled into. `SRP_WRITE_GOLDEN=<that file>` writes it anew.
 #[test]
 fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
-    const KEPT: &str = include_str!("first.json");
-    let kept = Mission::load(KEPT);
+    let kept = Mission::load(KEPT_MISSION);
     assert!(
         matches!(kept, Ok(_) | Err(Unloadable::OtherForm(_))),
         "a mission is saved in another way than before: raise FORM in the crate `mission`, then write the kept file anew ({kept:?})"
@@ -207,7 +206,10 @@ fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
     if let Some(path) = std::env::var_os("SRP_WRITE_GOLDEN") {
         std::fs::write(path, &saved).unwrap();
     }
-    assert_eq!(saved, KEPT, "write the kept file anew if this is meant");
+    assert_eq!(
+        saved, KEPT_MISSION,
+        "write the kept file anew if this is meant"
+    );
     assert_eq!(Mission::load(&saved), Ok(mission));
 }
 

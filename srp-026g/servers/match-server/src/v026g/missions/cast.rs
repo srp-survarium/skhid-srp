@@ -134,7 +134,7 @@ impl fmt::Display for Out {
 #[cfg(test)]
 mod tests {
     use mission::cast::People;
-    use mission_content::kept_mission;
+    use mission::kept_mission;
 
     use super::super::meadow::drawn;
     use super::*;

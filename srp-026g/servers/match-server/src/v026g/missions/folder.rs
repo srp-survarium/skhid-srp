@@ -208,7 +208,7 @@ mod tests {
     use super::*;
 
     fn mission(name: &str, project: &str) -> Mission {
-        let mut mission = mission_content::kept_mission();
+        let mut mission = mission::kept_mission();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
         mission
