@@ -7111,3 +7111,29 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **Why the kit in use too.** The spawn (0x316DA0) is a change from it to the next one: patch 10 starts the guns anew
   at a change alone, and Courier (patch 109) brings the artefacts of the kit the place was in along. The next kit is
   3.158's.
+
+### 3.160 A mission's rule in the game (patch 600)
+
+PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`); not run in a game.
+
+- **What it is.** The match server decides what happens in a mission and commands the games. What a game needs of it to
+  compute the same world as the others is the state of the crate `mission-rule`; its bytes are defined in
+  `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's step is played here, by `srp-validate`'s reader and by the server.
+- **Which match.** A mission's options carry the entry `{14, 1, 1}` in srp's block (`mission_rule::TAG`), read at the
+  match's start and at a replay's (`OptionsRead::srp_entry`). Each read begins a rule of its own; without the entry
+  there is none, and every hook goes on as if it were not there.
+- **In the world.** After the respawn rule's own bytes and before the mode's, where a shooting range has its desk, a
+  free-for-all its spawns and Freeze Tag its round: no match has two of them. Patch 87 tells the world check which one
+  to ask for. A world without it is refused there, so a load that finds none is a fault of ours and stops the game.
+- **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
+  server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
+- **Where they are read.** A place's own tick (0x321790) will not do: it is in the list of ticks only while the place is
+  in the match (3.158), and any place's list may carry a command. The respawn rule's tick will: it is in list 0 of the
+  world's step from the match's making (0x316A30..0x316A5A), `tick_delegates` 0x2D1D20 calls every node of a list with
+  no condition, and it comes before the places' own ticks and before the step's spawns. A step that ends off the 50 ms
+  grid (section 3.56) takes no value, as the values are on it.
+- **How many lists.** One for each of the match's places and no more: `resize` 0x2D4050 makes the core's two vectors of
+  lists (+2FCCh, +89D8h) as long as its places. The room for the others is there and never written, so the reader
+  stops at the vector's end.
+- **What the server never sends** (data with no command, a command broken off, another verdict) is the crate's to
+  refuse, alike in every game; this patch puts a line into the log, at most one a second.
