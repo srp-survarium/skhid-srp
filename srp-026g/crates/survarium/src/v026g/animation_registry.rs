@@ -18,7 +18,8 @@
 //!   vi_spawn, and the patches' Catch the Battery and Arms Race, which are
 //!   gather rules) each battery (0x313FD0, `victory_item_core::
 //!   register_animations` 0x3018E0: its `user_animations` set, then its
-//!   states); the other rules nothing (0x75AF0);
+//!   states); a mission the calm men's set (exe patch 605, right after its
+//!   rules); the other rules nothing (0x75AF0);
 //! - then each place in roster order, each kit it has a player for: the guns of
 //!   its slots 7 and 10 (`base_player::register_animations` 0x2D8100 ->
 //!   `weapon_core::register_animations` 0x2DF720): the gun's `user_animations`
@@ -57,6 +58,9 @@ use super::match_msgs::static_info::{KIT_USABLE, MatchProfile};
 
 /// The config every battery is (`bot_skills::VICTORY_ITEM`).
 const VICTORY_ITEM: &str = super::bot_skills::VICTORY_ITEM;
+
+/// The `user_animations` set of a mission's calm men (exe patch 605, `calm_walk.md`).
+const CALM_MEN: &str = "gameplay/srp/calm_walk.user_animations";
 
 /// The kit slots whose guns a kit player registers (inventory +128h, +134h,
 /// 0x2D8106, 0x2D816E).
@@ -286,21 +290,7 @@ impl PairSet {
     }
 }
 
-/// The modes whose rule registers the batteries (gather, vi_spawn, and the
-/// patches' rules made of a gather rule): their vtable +28h is 0x313FD0.
-fn rule_registers_batteries(mode: RuleMode) -> bool {
-    match mode {
-        RuleMode::Batteries | RuleMode::TimedBatteries | RuleMode::CatchTheBattery | RuleMode::ArmsRace => true,
-        RuleMode::TeamDeathmatch
-        | RuleMode::Research
-        | RuleMode::FreeForAll
-        | RuleMode::FreezeTag
-        | RuleMode::ArtefactHunt
-        | RuleMode::Mission => false,
-    }
-}
-
-/// Every pair the data's guns and battery register, and which each does.
+/// Every pair the data's guns, battery and calm men register, and which each does.
 #[derive(Debug, Default)]
 pub struct Registry {
     /// Sorted as [`Pair`] orders them: a batch's new pairs are numbered in
@@ -309,10 +299,12 @@ pub struct Registry {
     /// Each gun's, by dict id.
     guns: BTreeMap<u16, PairSet>,
     battery: PairSet,
+    /// The calm men's; none in data made before a mission had them.
+    calm: Option<PairSet>,
 }
 
 impl Registry {
-    /// The pairs of the data's guns (every item with `states`) and of its battery.
+    /// The pairs of the data's guns (every item with `states`), of its battery and of its calm men.
     pub fn derive<F: GameFiles + ?Sized>(data: &F, dictionary: &Dictionary) -> Result<Self, GameDataError> {
         let mut sets = Sets::default();
         let mut guns = Vec::new();
@@ -331,7 +323,11 @@ impl Registry {
             config(data, VICTORY_ITEM)?.ok_or_else(|| GameDataError(format!("{VICTORY_ITEM}: not in the data")))?;
         let battery =
             battery_pairs(data, &mut sets, &battery).map_err(|why| GameDataError(format!("{VICTORY_ITEM}: {why}")))?;
-        let mut pairs: Vec<Pair> = guns.iter().flat_map(|(_, pairs)| pairs).chain(&battery).cloned().collect();
+        let calm = config(data, CALM_MEN)?
+            .map(|set| set_pairs(&set).map_err(|why| GameDataError(format!("{CALM_MEN}: {why}"))))
+            .transpose()?;
+        let guns_pairs = guns.iter().flat_map(|(_, pairs)| pairs);
+        let mut pairs: Vec<Pair> = guns_pairs.chain(&battery).chain(calm.iter().flatten()).cloned().collect();
         pairs.sort();
         pairs.dedup();
         let set = |of: &[Pair]| {
@@ -343,16 +339,41 @@ impl Registry {
         };
         let guns = guns.iter().map(|(dict_id, of)| (*dict_id, set(of))).collect();
         let battery = set(&battery);
-        Ok(Self { pairs, guns, battery })
+        let calm = calm.as_deref().map(set);
+        Ok(Self { pairs, guns, battery, calm })
+    }
+
+    /// The registry, if it can count the pairs of a match on each of `missions`. Without the calm men's every world of
+    /// one would be refused, and nobody would know why.
+    fn for_missions<'m>(self, missions: impl IntoIterator<Item = &'m MapMode>) -> Result<Self, GameDataError> {
+        match missions.into_iter().next() {
+            Some(map) if self.calm.is_none() => {
+                Err(GameDataError(format!("{CALM_MEN}: not in the data, which has a mission's map ({})", map.id)))
+            }
+            _ => Ok(self),
+        }
+    }
+
+    /// What the rule of a match on `map` registers: a battery rule (gather, vi_spawn, and the patches' rules made of a
+    /// gather rule: their vtable +28h is 0x313FD0) its batteries, a mission the calm men's set, any other nothing.
+    fn rule(&self, map: &MapMode) -> Option<&PairSet> {
+        match map.mode.rules() {
+            RuleMode::Batteries | RuleMode::TimedBatteries | RuleMode::CatchTheBattery | RuleMode::ArmsRace => {
+                (map.victory_items_count > 0).then_some(&self.battery)
+            }
+            RuleMode::Mission => self.calm.as_ref(),
+            RuleMode::TeamDeathmatch
+            | RuleMode::Research
+            | RuleMode::FreeForAll
+            | RuleMode::FreezeTag
+            | RuleMode::ArtefactHunt => None,
+        }
     }
 
     /// The registry of a match on `map` at its load, before its places: its
-    /// rule's batteries' pairs, which get their ids with the first kit's.
+    /// rule's pairs, which get their ids with the first kit's.
     pub fn at_load(&self, map: &MapMode) -> Registered<'_> {
-        let unnumbered = match rule_registers_batteries(map.mode.rules()) && map.victory_items_count > 0 {
-            true => self.battery.clone(),
-            false => PairSet::default(),
-        };
+        let unnumbered = self.rule(map).cloned().unwrap_or_default();
         Registered { registry: self, numbered: PairSet::default(), ids: Vec::new(), unnumbered }
     }
 
@@ -456,11 +477,11 @@ pub fn shared() -> &'static Registry {
     })
 }
 
-/// The game data's load (`game_data::init`): every gun's and the battery's
-/// clips read, so a config the registry cannot be read from refuses the data
-/// at the start.
+/// The game data's load (`game_data::init`): every gun's, the battery's and
+/// the calm men's clips read, so a config the registry cannot be read from
+/// refuses the data at the start.
 pub(super) fn check(data: &GameData) -> Result<(), GameDataError> {
-    let registry = Registry::derive(data, Dictionary::shared())?;
+    let registry = Registry::derive(data, Dictionary::shared())?.for_missions(super::maps::missions())?;
     SHARED.get_or_init(|| registry);
     Ok(())
 }
@@ -543,6 +564,45 @@ mod tests {
         assert_eq!(with, without + battery.count());
         // Before a kit, nothing is numbered.
         assert_eq!(registry.at_load(batteries).clips(), Clips::registered(0));
+    }
+
+    /// The calm men's set is the rifles' but for its calm clips, so beside a rifle those are all that is new.
+    #[test]
+    fn a_mission_registers_the_calm_mens_clips_with_the_first_kit() {
+        let registry = shared();
+        let mission = maps::missions().next().expect("a mission's map");
+        let tdm = maps::playable_in(GameMode::TeamDeathmatch).next().expect("a TDM map");
+        let numbered = |map| {
+            let mut registered = registry.at_load(map);
+            assert_eq!(registered.clips(), Clips::registered(0));
+            registered.place(&profile(&[(7, "ak_74n"), (10, "pm")]));
+            registered.numbered().collect::<Vec<_>>()
+        };
+        let (mut with, without) = (numbered(mission), numbered(tdm));
+        assert!(with.is_sorted());
+        with.retain(|pair| !without.contains(pair));
+        let of_calm = |pair: &&Pair| pair.second.contains("/srp_calm/");
+        assert!(!with.is_empty() && with.iter().all(of_calm), "{with:?}");
+        let calm = registry.calm.as_ref().expect("the test data has the set");
+        assert_eq!(with.len(), calm.iter().map(|pair| &registry.pairs[pair]).filter(of_calm).count());
+    }
+
+    #[test]
+    fn data_with_a_missions_map_and_no_calm_men_is_refused() {
+        struct Older(&'static GameData);
+        impl GameFiles for Older {
+            fn file(&self, path: &str) -> Option<&[u8]> {
+                self.0.file(path).filter(|_| path != CALM_MEN)
+            }
+            fn has_project(&self, project: &str) -> bool {
+                self.0.has_project(project)
+            }
+        }
+        let data = Older(crate::v026g::game_data::shared());
+        let registry = || Registry::derive(&data, Dictionary::shared()).expect("the other clips read");
+        assert!(registry().for_missions([]).is_ok());
+        let refused = registry().for_missions(maps::missions()).expect_err("a mission's match cannot be counted");
+        assert!(refused.0.starts_with(CALM_MEN), "{refused}");
     }
 
     #[test]
