@@ -8,16 +8,18 @@ A case is a gun of some make and its user, as check_gun_026g.py has them. It is 
 this and that with it, shoot, begin to sprint, die; it is saved in a world, and put back as that has it; and it is put away,
 sometimes for good. What it does are the game's objects, and its user's clips tell those who asked for it of a shot or an end.
 The clips themselves, its flash and the bullets are stand-ins that write down what they are told. Compared are all that is
-written down, in its order, every answer, the gun, who listens to its clips, its ammunition, what of its user it writes, and
-the world."""
+written down, in its order, every answer, the gun, who listens to its clips, its ammunition, what of its user it writes, the
+shots their match counts, and the world."""
 import math
 import struct
 
 import calls_026g as calls
+import check_player_events_026g as events
+import check_player_hit_026g as hit
 from calls_026g import BYTE, COPY, Check, Program
 from check_gun_026g import AMMO_SLOTS, AT_HAND, CLIP, CLIP_OVER, COUNT, HEARD, HEARD_SIZE, KEYS, KINDS, OF_A_GUN, OWN, RESTS, ROUNDS, \
     SETUP, SHOOT, SPEED, STANDS_STILL, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
-from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPERSION, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
+from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPERSION, FIRST_KIT, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
     RANDOM, RECOIL, SPREAD, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_numbers_026g import APPLY
 
@@ -36,13 +38,13 @@ JUMPS, FALLS = 0x2C70C, 0x2C770
 # what is written down: how much of it there is room for, and where
 LOG, LOGGED = HEARD + HEARD_SIZE, 0x700
 #: the methods of what stands in for the clips, the gun, and who shoots
-OF_CLIPS, OF_A_SHOOTER = (calls.EXTRA + at for at in (0x600, 0x700))
+OF_CLIPS = calls.EXTRA + 0x600
 #: what makes a saved run nothing
 UNRUN = calls.EXTRA + 0x720
 #: a world of a gun
 WORLD = 0xC0
-#: of an item, the world it is in; of a world, its places, each with twelve kits
-IN_WORLD, PLACES, KITS = 0x248, 0x18458, 12
+#: of an item, the world it is in
+IN_WORLD = 0x248
 
 
 def direction(rng):
@@ -78,12 +80,13 @@ class Life(Whole):
         kinds = program.put(patched(bytes(0x940), (0x468, struct.pack("<8I", *self.sprints)),
                                     (0x8F8, struct.pack("<8I", *(rng.choice((0, *clip)) for _ in range(8))))))
         character = [rng.uniform(0, 6) for _ in range(12)] + [rng.uniform(0, 5), rng.uniform(1, 3), rng.uniform(1, 3)]
-        self.is_at(player, (SHOOTER, word(OF_A_SHOOTER)), (CHARACTER, floats(*character)),
+        self.place = rng.randrange(hit.PLACE_COUNT)
+        self.is_at(player, (SHOOTER, word(events.SHOOTS_TABLE)), (events.PLACE, bytes((self.place,))), (events.WORLD, word(hit.WORLD)), (CHARACTER, floats(*character)),
                    (INFLUENCE, floats(*(rng.choice((0.0, 1.0, rng.random())) for _ in range(13)))), (JUMP, word(rng.randrange(9))), (EYES, self.sees()))
         self.is_at(self.clips, (0, word(OF_CLIPS)), (0x48, word(kinds)))
         self.base = struct.unpack("<f", floats(rng.choice((0.0, rng.uniform(0.01, 3)))))[0]
-        world = program.put(word(program.put(word(player) * KITS))) - PLACES
-        self.is_at(weapon, (0, word(OF_A_GUN)), (ITEM + IN_WORLD, word(world)), (ENTRY, word(self.entries + rng.choice((0, 4, 4, 4)))),
+        self.match = hit.Match(rng, program, player, self.place)
+        self.is_at(weapon, (0, word(OF_A_GUN)), (ITEM + IN_WORLD, word(hit.WORLD)), (ENTRY, word(self.entries + rng.choice((0, 4, 4, 4)))),
                    (WEAR, floats(rng.choice((0.0, 0.001, 0.3)), rng.choice((0.0, 0.1, 0.6)))), (CONDITION, floats(rng.choice((0.0, 0.2, 1.0, rng.random())))),
                    (BULLETS, word(0x1234)), (LOADS, bytes((rng.choice((0, 1)), rng.choice((0, 1))))), (DISPERSION, floats(self.base)),
                    (KICK, floats(*KICKS)), (BURDEN, struct.pack("<3If", 0, 0, rng.choice((4, 0x3E)), rng.choice((0.0, -0.1, 0.1)))))
@@ -96,6 +99,7 @@ class Life(Whole):
 
     def begins(self, program):
         assert program.put(word(LOG + 4), LOGGED) == LOG
+        program.put(bytes(FIRST_KIT))                                      # their profile, up to its kit: no item is in a slot of it
 
     def sees(self):
         """Along an axis too: a pellet takes another way to find a side then."""
@@ -289,6 +293,7 @@ def of_a_life(rng):
         life.is_saved()
         life.is_loaded()
     life.is_kept()
+    life.match.dump()
     program.dump("log", "what was told", LOGGED, esi=LOG)
     for state in life.breaths:
         program.dump("breath", "whose breath it is", 4, esi=state + 0x1C)
@@ -344,8 +349,6 @@ TOLD = WORLD_OF_A_GUN + """
 %endmacro
 times {extra} + 0x600 - ($ - $$) db 0
     dd clips_of, clips_start, clips_listen, clips_end, nothing, clips_save, clips_load
-times {extra} + 0x700 - ($ - $$) db 0
-    dd nothing, has_fired
 times {extra} + 0x720 - ($ - $$) db 0
 ; patch 274 saves where in its run a gun is after a shot's recoil. These put a byte of nothing there in what the original
 ; saves, as is there of a gun that has none, and take it off again.
@@ -405,7 +408,6 @@ lies: opens 7                           ; the gun is put at a place
 flash: logs 8, 1
 shows: logs 9, 1
 hides: logs 10, 1
-has_fired: logs 11, 1
 bullet: opens 18
     put edi
     mov eax, [esp + 8]
@@ -451,7 +453,7 @@ CHECK = Check(
         0x2E2079,                                                          # a shot straight along the map's third axis: by 1 or -1
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
-    setup=SETUP + STANDS_STILL + stands_in(BULLET, "bullet") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
+    setup=SETUP + STANDS_STILL + hit.NO_STATISTICS + stands_in(BULLET, "bullet") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
     + told_of(OF_A_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
     extra=TOLD,
 )

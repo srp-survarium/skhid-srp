@@ -644,7 +644,6 @@ CHECK = Check(
     )),
     patched=((SAYS_HOW_FAST, SAID, b"\xE9" + struct.pack("<i", OF_A_TICK - SAYS_HOW_FAST - 5) + b"\x90" * 5),
              (WAITS, WAIT, NO_WAIT), statistics.goes(events.KNOWS_KILLS[0], FLAGS_OF, events.KNOWS_KILLS[1]), (NOT_A_PLAYER, ASKS_MORE, b"\xE9" + struct.pack("<i", SPOTS_BATTERIES - NOT_A_PLAYER - 5))),
-    both=statistics.CHECK.both,
     setup=posture.CHECK.setup + body.empty_log(LOG_SIZE) + hit.NO_STATISTICS + "    mov dword [0x870114], enters\n    mov dword [0x8700CC], leaves\n"
     + "".join(stands_in(at, by) for at, by in INSTEAD.items())
     + "".join(f"    mov dword [{table + at:#x}], {by}\n" for table in (OF_A_GUN, OF_A_BATTERY) for at, by in HOLDS.items()),

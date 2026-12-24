@@ -497,7 +497,6 @@ CHECK = Check(
     )),
     setup=SETUP,
     extra=body.extra(HEARD, LOG_SIZE, MORE),
-    both=statistics.CHECK.both,
     patched=(statistics.goes(events.KNOWS_KILLS[0], FLAGS_OF, events.KNOWS_KILLS[1]),),
 )
 
