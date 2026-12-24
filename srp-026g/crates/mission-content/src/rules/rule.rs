@@ -222,6 +222,11 @@ impl Said {
     }
 }
 
+/// Whether a line is said at the moment of these steps.
+pub(super) fn is_said_at_once(steps: Lines) -> bool {
+    said(steps).with_every_if > 0
+}
+
 fn said(steps: Lines) -> Said {
     let mut plain = 0;
     let mut under_ifs = Said::default();

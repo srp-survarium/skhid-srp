@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
+
 use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
 use mission::shared::{
-    Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Look, Pastime, Profile, Prop,
-    ShownName, Skill, SmallAct,
+    BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
+    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct,
 };
 use mission::words::{
-    Armour, Bark, Base, BodyPart, Bracket, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
+    Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role,
+    SkillFrom,
 };
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
@@ -22,7 +25,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" grenades=3
+look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -46,8 +49,12 @@ profile nobody {
 ";
 pub(crate) const DIFFICULTIES: &str = "format 1
 difficulty normal {
-    enemies skill=mid notice=1.0 count=1.5
+    enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
+}
+difficulty hard {
+    enemies skill=high notice=0.8 startle=1.2 search=45 count=1.5
+    humans respawn=20
 }
 ";
 pub(crate) const PASTIMES: &str = "format 1
@@ -75,6 +82,11 @@ pair pass clip=\"sit_idle\" second=\"sit_down\" length=6 mark=2.7 apart=1
 opening pull clip=\"sit_idle\" length=1.6 mark=0.9 gun=down usual=#true
 opening push clip=\"sit_idle\" length=1.6 mark=0.9
 ";
+pub(crate) const BARKS: &str = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup
+saw-you\tloners\tcalm\t\talarm\t30\tx
+saw-you\tfriend\t\tThere!\tnone\t2.5
+chat\tloners\t\tCold today.\tnone\t0
+";
 
 /// The small mission with these shared files.
 fn texts() -> Texts {
@@ -87,6 +99,7 @@ fn texts() -> Texts {
         ("shared/difficulty.kdl", DIFFICULTIES),
         ("shared/pastimes.kdl", PASTIMES),
         ("shared/motions.kdl", MOTIONS),
+        ("shared/barks.tsv", BARKS),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
     }
@@ -124,6 +137,76 @@ fn everything_the_lists_have_for_the_shared_files_is_read() {
         // The format is read before the lines are.
         assert_eq!(asked::missed(block), [format!("{block}: format")]);
     }
+    assert_eq!(asked::missed("barks"), [""; 0]);
+}
+
+#[test]
+fn a_short_line_has_its_words_its_caption_and_its_pause() {
+    let loners = || SaidBy::Faction(name("loners"));
+    let expected = [
+        BarkRule {
+            event: Bark::SawYou,
+            by: loners(),
+            said: Said::Take(text("calm")),
+            caption: Caption::Alarm,
+            cooldown: Seconds(30.0),
+            one_of_group: true,
+        },
+        BarkRule {
+            event: Bark::SawYou,
+            by: SaidBy::Friend,
+            said: Said::Texts(vec![Text::read("There!").unwrap()]),
+            caption: Caption::Nothing,
+            cooldown: Seconds(2.5),
+            one_of_group: false,
+        },
+        BarkRule {
+            event: Bark::Chat,
+            by: loners(),
+            said: Said::Texts(vec![Text::read("Cold today.").unwrap()]),
+            caption: Caption::Nothing,
+            cooldown: Seconds(0.0),
+            one_of_group: false,
+        },
+    ];
+    assert_eq!(shared().barks, expected);
+}
+
+#[test]
+fn a_short_line_is_a_take_of_somebody_with_a_voice_or_a_text() {
+    let told = |more: &str| {
+        let mut texts = texts();
+        texts.insert("shared/barks.tsv".to_owned(), format!("{BARKS}{more}\n"));
+        compiled(&texts, super::read).map(|shared| shared.barks)
+    };
+    let fits = |more: &str| told(more).is_ok();
+    let slip = |slip: &str| Err(vec![format!("shared/barks.tsv:5: {slip}")]);
+    let one = "a short line is a recorded take or a text: one of the cells 'voice' and 'line'";
+    assert_eq!(told("shout\tloners\tcalm\tThere!\tnone\t5"), slip(one));
+    assert_eq!(told("shout\tloners\t\t\tnone\t5"), slip(one));
+    let voiceless = "the faction 'none' has no voice= for a recorded take: its short lines are texts, in the cell 'line'";
+    assert_eq!(told("shout\tnone\tcalm\t\tnone\t5"), slip(voiceless));
+    assert!(fits("shout\tnone\t\tThere!\tnone\t5"));
+    let friend = "a friend of the players may be of a faction without a voice: his short lines are texts, in the cell 'line'";
+    assert_eq!(told("shout\tfriend\tcalm\t\tnone\t5"), slip(friend));
+    // Several texts for one event and the same men are one rule, with one pause.
+    let chat = told("chat\tloners\t\tCold again.\tnone\t0").unwrap();
+    let two = ["Cold today.", "Cold again."].map(|line| Text::read(line).unwrap());
+    assert_eq!(chat.len(), 3);
+    assert_eq!(chat[2].said, Said::Texts(two.to_vec()));
+    let differs = "a line to choose from with the one at line 4: both have the same caption, cooldown and group";
+    for how in ["alarm\t0", "none\t5", "none\t0\tx"] {
+        let row = format!("chat\tloners\t\tCold again.\t{how}");
+        assert_eq!(told(&row), slip(differs), "{how}");
+    }
+    let twice = |first| {
+        slip(&format!(
+            "this event has a rule for these men already (line {first}): only rows that all have a text are lines to choose from"
+        ))
+    };
+    assert_eq!(told("chat\tloners\tcalm\t\tnone\t0"), twice(4));
+    assert_eq!(told("saw-you\tloners\t\tThere!\tnone\t5"), twice(2));
+    assert_eq!(told("saw-you\tloners\tcalm\t\tnone\t5"), twice(2));
 }
 
 #[test]
@@ -160,19 +243,21 @@ fn people_are_read_with_what_they_look_like() {
     let plain = Look {
         faction: name("loners"),
         role: Role::Rusher,
-        tier_up: 0,
+        gear: Gear::OfPlayers { tiers_up: 0 },
         armour: None,
         mask: None,
         wears: vec![],
+        without: BTreeSet::new(),
         grenades: None,
     };
     let villager = Look {
         role: Role::Camper,
-        tier_up: 1,
+        gear: Gear::OfPlayers { tiers_up: 1 },
         armour: Some(Armour::Heavy),
         mask: Some(false),
         wears: vec![text("Pack-01"), text("Pack-01")],
-        grenades: Some(3),
+        without: [BarePart::Back].into(),
+        grenades: Some(true),
         ..plain.clone()
     };
     assert_eq!(
@@ -301,10 +386,21 @@ fn a_level_has_its_numbers() {
     let normal = Difficulty {
         skill: Bracket::Mid,
         notice: 1.0,
-        count: 1.5,
+        startle: Seconds(2.0),
+        search: Seconds(30.0),
+        count: 1.0,
         respawn: Seconds(10.0),
     };
-    assert_eq!(shared().difficulties, [(name("normal"), normal)].into());
+    let hard = Difficulty {
+        skill: Bracket::High,
+        notice: 0.8,
+        startle: Seconds(1.2),
+        search: Seconds(45.0),
+        count: 1.5,
+        respawn: Seconds(20.0),
+    };
+    let levels = [(name("normal"), normal), (name("hard"), hard)];
+    assert_eq!(shared().difficulties, levels.into());
 }
 
 #[test]
@@ -475,4 +571,21 @@ fn every_kind_of_motion_is_read() {
         ]
         .into()
     );
+}
+
+#[test]
+fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
+    let look = |values: &str| {
+        let mut texts = texts();
+        let looks = LOOKS.replace("role=rusher", &format!("role=rusher {values}"));
+        texts.insert("shared/looks.kdl".to_owned(), looks);
+        compiled(&texts, super::read).map(|shared| shared.looks[&name("plain")].clone())
+    };
+    let gear = |values: &str| look(values).unwrap().gear;
+    assert_eq!(gear("tier-up=2"), Gear::OfPlayers { tiers_up: 2 });
+    assert_eq!(gear("gear=0"), Gear::OfLevel(0));
+    let both = "shared/looks.kdl:4: gear= is the level that a look is always dressed for, and tier-up= counts from the players' own: one of the two";
+    assert_eq!(look("gear=6 tier-up=1"), Err(vec![both.to_owned()]));
+    let bare = look("without=\"gloves helmet\"").unwrap().without;
+    assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
 }

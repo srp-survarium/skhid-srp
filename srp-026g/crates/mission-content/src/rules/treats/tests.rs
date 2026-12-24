@@ -87,6 +87,23 @@ group watch side={side} {{
     assert_eq!(told("hamlet", "characters 2 profile=ward"), [""; 0]);
 }
 
+/// Such a profile is told as it is compiled, and the men who have it are not.
+#[test]
+fn a_profile_that_is_refused_by_itself_says_nothing_of_its_men() {
+    for profiles in [
+        "profile man {\nalertness starts=fighting\n}",
+        "profile man base=man {\n}",
+        "profile man base=guard {\n}\nprofile guard base=man {\n}",
+    ] {
+        let profiles = format!("format 1\n{profiles}\n");
+        let files = [
+            ("shared/profiles.kdl", &*profiles),
+            ("first/cast.kdl", CAST),
+        ];
+        assert_eq!(broken_with("", "", &files), [""; 0], "{profiles}");
+    }
+}
+
 #[test]
 fn a_friend_is_treated_in_one_way_or_the_other() {
     for (step, slip) in [

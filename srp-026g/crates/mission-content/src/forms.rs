@@ -100,6 +100,26 @@ forms! {
         Kill = "kill", KillHumans = "kill-humans", Hurt = "hurt", Disconnect = "disconnect",
     }
 
+    /// What a translation is worth.
+    TextState in Words("text-state") {
+        New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
+    }
+
+    /// The grey word before a row of a brief.
+    BriefWord in Words("brief-word") {
+        Where = "where", Who = "who", Time = "time", Pay = "pay",
+    }
+
+    /// Who decides when a wave comes.
+    WaveTiming in Words("wave-timing") {
+        Paced = "paced", Now = "now",
+    }
+
+    /// What takes a target's lives.
+    HurtBy in Words("hurt-by") {
+        Work = "work", Fire = "fire", Both = "both",
+    }
+
     /// What an area looks like from above.
     Shape in Words("shape") {
         Circle = "circle", Polygon = "polygon",

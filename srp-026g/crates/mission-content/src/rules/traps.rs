@@ -10,7 +10,7 @@ use mission::Name;
 
 use super::Breach;
 use crate::files::{FileFault, Sources};
-use crate::read::Given;
+use crate::things::spared;
 
 /// So many the game's own set of traps holds, and a mission has one set.
 const MOST: usize = 24;
@@ -30,7 +30,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for (file, trap) in sources.lines_of("things", "trap") {
         let mut fault = |slip| faults.push(file.fault(trap.node.line, Breach::Trap(slip)));
-        if sides.is_subset(&spared(trap)) {
+        // A cast without a side is told as such.
+        if !sides.is_empty() && sides.is_subset(&spared(trap)) {
             let trap = trap.one("id");
             fault(TrapSlip::CatchesNobody { trap });
         }
@@ -41,13 +42,6 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         }
     }
     faults
-}
-
-/// The sides whose men the `trap` does not catch.
-fn spared(trap: Given) -> BTreeSet<Name> {
-    let spares: Option<Vec<Name>> = trap.at_most_one("spares");
-    let of: Option<Name> = trap.at_most_one("of");
-    BTreeSet::from_iter(spares.unwrap_or_else(|| of.into_iter().collect()))
 }
 
 impl fmt::Display for TrapSlip {

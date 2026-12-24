@@ -6,7 +6,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
-use crate::names::{Asks, NameKind};
+use crate::names::{Asks, NameKind, all};
 use crate::words::TaskVerb;
 use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
@@ -152,6 +152,22 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// New people of a template group come in.
+    Wave {
+        /// From 0 up: [`crate::Mission::number_waves`]. The men of the cast say whose they are by it.
+        wave: u16,
+        group: Name,
+        /// As the author orders them: they are tried one after the other.
+        from: Vec<Name>,
+        /// Seconds that pass before they come.
+        after: Option<Seconds>,
+        /// Seconds at those entries before any that nobody sees will do.
+        entry_wait: Seconds,
+        order: Option<Order>,
+        /// So many come with one player.
+        count: i64,
+        per_player: Option<f64>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -253,6 +269,20 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Wave {
+                wave: _,
+                group,
+                from,
+                after: _,
+                entry_wait: _,
+                order,
+                count: _,
+                per_player: _,
+            } => {
+                each(NameKind::Group, group);
+                all(NameKind::Point, from, each);
+                order.asks(each);
+            }
         }
     }
 }

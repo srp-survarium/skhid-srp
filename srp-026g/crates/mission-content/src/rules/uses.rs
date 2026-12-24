@@ -24,6 +24,8 @@ pub enum UseSlip {
     NoTitle { thing: Name },
     /// A remark says this. It listens to the use that a rule offers, and offers none itself.
     AtRemark(&'static str),
+    /// A rule on a crate says this. The use key there is the game's, and the rule only watches it.
+    AtCrate(&'static str),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -31,12 +33,16 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     for file in sources.own_files() {
         let lines = file.checked.lines().deep();
         for event in uses(&lines, "on") {
-            let slips = [
-                no_prompt(sources, file, event),
-                of_what_it_needs(sources, event),
-            ];
-            let slips = slips.into_iter().flatten();
-            faults.extend(slips.map(|slip| file.fault(event.node.line, Breach::Use(slip))));
+            let slips = match spot(sources, file, event) {
+                Spot::Crate(_) => at_crate(event),
+                spot => [no_prompt(&spot, event), of_what_it_needs(sources, event)]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+            };
+            let line = event.node.line;
+            let slips = slips.into_iter();
+            faults.extend(slips.map(|slip| file.fault(line, Breach::Use(slip))));
         }
         for event in uses(&lines, "remark") {
             let own = ["prompt", "needs"].into_iter().filter(|key| event.has(key));
@@ -55,13 +61,27 @@ fn uses<'a>(lines: &[Given<'a>], word: &str) -> Vec<Given<'a>> {
     uses.collect()
 }
 
-fn no_prompt(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
-    let spot: Name = event.one("use");
+/// What the use is at.
+fn spot(sources: &Sources, file: &File, event: Given) -> Spot {
+    let word: Name = event.one("use");
     let spot = sources
         .seen_from(file)
-        .read(event.kind("use"), spot.as_str());
-    match spot.unwrap_or_else(|why| panic!("a name that was looked up: {why}")) {
-        Spot::Point(point) if !event.has("prompt") => Some(UseSlip::NoPrompt { point }),
+        .read(event.kind("use"), word.as_str());
+    spot.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
+}
+
+/// The use key at a crate is the game's resupply: it takes no words and no hold of the mission's.
+fn at_crate(event: Given) -> Vec<UseSlip> {
+    let own = ["prompt", "hold", "motion", "needs"].into_iter();
+    let own = own.filter(|key| event.has(key));
+    own.map(UseSlip::AtCrate).collect()
+}
+
+fn no_prompt(spot: &Spot, event: Given) -> Option<UseSlip> {
+    match spot {
+        Spot::Point(point) if !event.has("prompt") => Some(UseSlip::NoPrompt {
+            point: point.clone(),
+        }),
         Spot::Point(_) | Spot::Character(_) | Spot::Crate(_) | Spot::Thing(_) => None,
     }
 }
@@ -97,6 +117,10 @@ impl fmt::Display for UseSlip {
             UseSlip::AtRemark(key) => write!(
                 f,
                 "{key}= at a remark: it only listens, and the rule that offers the use says it"
+            ),
+            UseSlip::AtCrate(key) => write!(
+                f,
+                "{key}= at a crate: the use key there is the game's own resupply, and a rule only watches it"
             ),
         }
     }

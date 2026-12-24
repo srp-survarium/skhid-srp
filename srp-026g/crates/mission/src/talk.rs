@@ -60,12 +60,19 @@ pub struct Job {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BriefLine {
-    Say {
-        speaker: Speaker,
-        line: Text,
-    },
-    /// A thing to know. It may hold numbers in braces, which the cast fills.
-    Row(Text),
+    Say { speaker: Speaker, line: Text },
+    Row(Row),
+}
+
+/// A thing to know, by the grey word that stands before it. A text may hold numbers in braces, which the cast fills.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Row {
+    Where(Text),
+    Who(Text),
+    /// None: the panel says the mission's time limit.
+    Time(Option<Text>),
+    /// None: the panel says what the mission pays.
+    Pay(Option<Text>),
 }
 
 /// A fight begins near the speaker.
@@ -161,7 +168,16 @@ impl Asks for BriefLine {
                 speaker.asks(each);
                 line.asks(each);
             }
-            BriefLine::Row(text) => text.asks(each),
+            BriefLine::Row(row) => row.asks(each),
+        }
+    }
+}
+
+impl Asks for Row {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Row::Where(text) | Row::Who(text) => text.asks(each),
+            Row::Time(text) | Row::Pay(text) => text.asks(each),
         }
     }
 }

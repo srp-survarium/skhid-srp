@@ -1,13 +1,14 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Bark, Base, BodyPart, Bracket, Formation, Gun, OnDead, OnFight, OpensFire,
-    PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult, ThingKind, Word,
+    Alarm, Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Formation, Gun, OnDead,
+    OnFight, OpensFire, PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult,
+    ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::Shape;
+use crate::forms::{BriefWord, HurtBy, Shape, TextState, WaveTiming};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -107,26 +108,29 @@ impl Read for Vec<String> {
     }
 }
 
+/// Several words of the language in one text.
+impl Read for Vec<BarePart> {
+    fn reads(kind: &Kind) -> bool {
+        matches!(kind, Kind::Names(kind) if **kind == Kind::Word(BarePart::LIST))
+    }
+
+    fn read(value: &Value) -> Option<Vec<BarePart>> {
+        text(value)?.split_whitespace().map(BarePart::of).collect()
+    }
+}
+
 impl Read for bool {
     fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Bool
+        matches!(kind, Kind::Bool | Kind::Flag)
     }
 
     fn read(value: &Value) -> Option<bool> {
         match value {
             Value::Bool(bool) => Some(*bool),
+            // An x in a cell.
+            Value::Word(_) => Some(true),
             _ => None,
         }
-    }
-}
-
-impl Read for Shape {
-    fn reads(kind: &Kind) -> bool {
-        *kind == Kind::Word("shape")
-    }
-
-    fn read(value: &Value) -> Option<Shape> {
-        word(value).and_then(Shape::of)
     }
 }
 
@@ -199,20 +203,34 @@ read_numbers! {
 }
 
 macro_rules! read_words {
-    ($($list:ident)*) => {
-        $(impl Read for $list {
+    ($($words:ident in $list:expr;)*) => {
+        $(impl Read for $words {
             fn reads(kind: &Kind) -> bool {
-                *kind == Kind::Word($list::LIST)
+                *kind == Kind::Word($list)
             }
 
-            fn read(value: &Value) -> Option<$list> {
-                word(value).and_then($list::of)
+            fn read(value: &Value) -> Option<$words> {
+                word(value).and_then($words::of)
             }
         })*
     };
 }
 
 read_words! {
-    Alarm Armour Bark Base BodyPart Bracket Formation Gun OnDead OnFight OpensFire
+    BriefWord in "brief-word";
+    HurtBy in "hurt-by";
+    Shape in "shape";
+    TextState in "text-state";
+    WaveTiming in "wave-timing";
+}
+
+macro_rules! read_words_of_a_mission {
+    ($($words:ident)*) => {
+        read_words! { $($words in $words::LIST;)* }
+    };
+}
+
+read_words_of_a_mission! {
+    Alarm Armour Bark Base BodyPart Bracket Caption Formation Gun OnDead OnFight OpensFire
     PostKind PropKind Relation Rest Role SkillFrom TaskVerb TestResult ThingKind
 }

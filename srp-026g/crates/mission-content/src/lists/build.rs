@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::rows::{BadRow, Row, rows};
 use super::{
-    Block, Column, Event, File, Holds, Kind, Line, Lists, Need, Reading, Slot, State, Thing, Times,
+    Block, Event, File, Holds, Kind, Line, Lists, Need, ROW, Reading, Slot, State, Thing, Times,
     Word,
 };
 
@@ -247,15 +247,42 @@ impl Build {
     }
 
     fn column(&mut self, row: &Row) -> Done {
-        let [state, table, name, kind, _meaning] = row.fields()?;
+        let [state, table, name, signed, _meaning] = row.fields()?;
         let state = self.state(state, &format!("column {table} {name}"))?;
-        let kind = self.kind(row, kind)?;
+        let (kind, need) = match signed.strip_suffix('!') {
+            Some(kind) => (kind, Need::One),
+            None => (signed, Need::AtMostOne),
+        };
+        let column = Slot {
+            name,
+            state,
+            kind: self.kind(row, kind)?,
+            need,
+        };
         self.given.entry(Part::Table(table)).or_insert(row.line);
-        let columns = self.lists.tables.entry(table).or_default();
-        if columns.iter().any(|column| column.name == name) {
+        let block = self.lists.blocks.entry(table).or_insert_with(|| {
+            vec![Line {
+                word: ROW,
+                state: State::Built,
+                times: Times::Any,
+                values: Vec::new(),
+                named: Vec::new(),
+                on_event: false,
+                block: Block::None,
+            }]
+        });
+        let [
+            Line {
+                word: ROW, named, ..
+            },
+        ] = block.as_mut_slice()
+        else {
+            return Err(format!("a block is called '{table}', like this table"));
+        };
+        if named.iter().any(|column| column.name == name) {
             return Err(format!("the table '{table}' has a column '{name}' already"));
         }
-        columns.push(Column { name, state, kind });
+        named.push(column);
         Ok(())
     }
 

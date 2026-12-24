@@ -97,3 +97,44 @@ fn a_use_needs_something_that_is_found_and_has_a_title() {
         assert_eq!(told, Vec::from_iter(slip.cloned()), "{rope}");
     }
 }
+
+#[test]
+fn a_crate_takes_no_words_and_no_hold_of_the_missions() {
+    let points = "format 1
+map \"meadow\"
+point tree_1 x=0 y=0 z=0
+point bridge x=5 y=0 z=0
+crate box at=bridge
+respawn-group meadow_start {
+    tree_1
+}
+project \"valley/day\"
+";
+    let motions = "format 1\npose sit\nwork mend clip=\"sit_idle\" round=1 apart=1\n";
+    let told = |values: &str| {
+        let rule = format!("on use=box {values} {{\nhint \"Noon.\"\n}}");
+        let files = [
+            ("maps/meadow/points.kdl", points),
+            ("shared/motions.kdl", motions),
+            (
+                "first/things.kdl",
+                "format 1\nthing rope key at=\"tree_1\" title=\"A rope\"\n",
+            ),
+        ];
+        broken_with("", &rule, &files)
+    };
+    assert_eq!(told(""), [""; 0]);
+    let slip = |key| {
+        vec![format!(
+            "first/stages/crossing.kdl:3: {key}= at a crate: the use key there is the game's own resupply, and a rule only watches it"
+        )]
+    };
+    for (value, key) in [
+        ("prompt=\"Fill up\"", "prompt"),
+        ("hold=3", "hold"),
+        ("motion=mend", "motion"),
+        ("needs=rope", "needs"),
+    ] {
+        assert_eq!(told(value), slip(key), "{key}");
+    }
+}

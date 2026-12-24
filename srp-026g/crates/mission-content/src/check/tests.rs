@@ -265,6 +265,39 @@ fn a_file_of_format_1_uses_built_forms_only() {
     }
 }
 
+/// The bots take these times and no others: a man is back at his post soon, and searches for longer than he is startled.
+#[test]
+fn a_level_says_two_times_that_the_bots_can_keep() {
+    let level = |startle, search| {
+        let enemies = format!(
+            "enemies skill=mid notice=1.0 startle={startle} search={search} count=1.0\nhumans respawn=10\n"
+        );
+        said("difficulty", Format::One, &enemies).len()
+    };
+    for (startle, search) in [("0.1", "8"), ("2", "30"), ("7.9", "52")] {
+        assert_eq!(level(startle, search), 0, "{startle} {search}");
+    }
+    for (startle, search) in [("0", "30"), ("8", "30"), ("2", "7.9"), ("2", "52.1")] {
+        assert_eq!(level(startle, search), 1, "{startle} {search}");
+    }
+}
+
+#[test]
+fn a_target_that_fire_hurts_is_a_built_form() {
+    let target = |hurt_by| {
+        format!(
+            "target drums at=\"brook\" title=\"The drums\" lives=2 hurt-by={hurt_by} life=300 model=drum wrecked=\"drum_burnt\"\nformat 1\n"
+        )
+    };
+    for hurt_by in ["work", "fire", "both"] {
+        assert_eq!(
+            said("things", Format::One, &target(hurt_by)),
+            [""; 0],
+            "{hurt_by}"
+        );
+    }
+}
+
 #[test]
 fn a_block_of_names_holds_names_and_nothing_else() {
     let group = |line: &str| {
@@ -302,4 +335,15 @@ fn a_line_stands_as_often_as_the_lists_say() {
     assert_eq!(steps(two), [""; 0]);
     let wave = "wave a count=1 from=\"b\" {\n    order {\n        hold area=c\n    }\n    order {\n        hold area=d\n    }\n}";
     assert_eq!(steps(wave), ["a:5: 'order' stands twice (first at line 2)"]);
+}
+
+#[test]
+fn several_words_in_one_text_are_each_a_word_of_their_list() {
+    let look = |parts: &str| {
+        let look = format!("look guard faction=mill role=camper without=\"{parts}\"\n");
+        said("looks", Format::One, &format!("format 1\n{look}"))
+    };
+    assert_eq!(look("helmet back gloves"), [""; 0]);
+    assert_eq!(look("helmet hat").len(), 1);
+    assert_eq!(look("").len(), 1);
 }

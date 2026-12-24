@@ -22,7 +22,7 @@ use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
 use crate::names::{Names, Seen};
 use crate::read::{Checked, Given};
-use crate::{Fault, format, head};
+use crate::{Fault, format, head, tables};
 
 /// The texts of files by their paths from the missions' folder: `first/mission.kdl`.
 pub type Texts = BTreeMap<String, String>;
@@ -34,17 +34,9 @@ pub(crate) struct File {
     pub checked: Checked,
 }
 
-/// A table of the mission or of the shared files. Its rows are not read yet.
-pub(crate) struct Table {
-    pub path: String,
-    /// What the lists call it.
-    pub name: &'static str,
-}
-
 /// The files of a mission, with everything in them as the language allows and every name given.
 pub struct Sources {
     files: Vec<File>,
-    tables: Vec<Table>,
     names: Names,
     head: Head,
     hash: TextHash,
@@ -63,10 +55,6 @@ impl Sources {
     /// All of them: the shared ones, the map's and the mission's own.
     pub(crate) fn files(&self) -> &[File] {
         &self.files
-    }
-
-    pub(crate) fn tables(&self) -> &[Table] {
-        &self.tables
     }
 
     /// The files of the mission's map.
@@ -139,8 +127,8 @@ struct Lines {
     layer: Layer,
     path: String,
     block: &'static str,
-    format: Format,
-    format_line: u32,
+    /// With its line. None: a table, which has none and uses built forms alone.
+    format: Option<(u32, Format)>,
     nodes: Vec<Node>,
 }
 
@@ -156,11 +144,8 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameData) -> Result<Sources, V
     let path = format!("{name}/mission.kdl");
     let mut lines = read_lines(texts, "shared")?;
     lines.extend(read_lines(texts, name)?);
-    let Some(format) = lines
-        .iter()
-        .find(|file| file.path == path)
-        .map(|head| head.format)
-    else {
+    let head = lines.iter().find(|file| file.path == path);
+    let Some((_, format)) = head.and_then(|head| head.format) else {
         return Err(vec![FileFault {
             file: path,
             fault: Fault::new(1, Filing::NoHead),
@@ -188,7 +173,6 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameData) -> Result<Sources, V
     let hash = hash(texts, &files);
     Ok(Sources {
         files,
-        tables: tables(texts, name),
         names,
         head,
         hash,
@@ -206,26 +190,6 @@ fn hash(texts: &Texts, files: &[File]) -> TextHash {
     TextHash::of(&list)
 }
 
-/// The tables of the mission in the folder `name`: its own and the shared ones.
-fn tables(texts: &Texts, name: &str) -> Vec<Table> {
-    let paths = texts.keys();
-    let paths = paths.filter(|path| stands_in(path, "shared") || stands_in(path, name));
-    let table = |path: &String| match lists().file(path)?.holds {
-        Holds::Table(name) => Some(Table {
-            path: path.clone(),
-            name,
-        }),
-        Holds::Lines(_) => None,
-    };
-    paths.filter_map(table).collect()
-}
-
-/// Whether the file at `path` stands in this `folder`, however deep.
-fn stands_in(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder)
-        .is_some_and(|rest| rest.starts_with('/'))
-}
-
 /// The files of the `map` that the `head` of a mission names.
 fn map_files(texts: &Texts, head: &File, map: &str) -> Result<Vec<File>, Vec<FileFault>> {
     let lines = read_lines(texts, &format!("maps/{map}"))?;
@@ -237,37 +201,19 @@ fn map_files(texts: &Texts, head: &File, map: &str) -> Result<Vec<File>, Vec<Fil
     check_lines(lines)
 }
 
-/// The first stop: the files of lines in a `folder`, each of a kind the lists know and with a format it may have.
+/// The first stop: the files in a `folder`, each of a kind the lists know and with a format it may have.
 fn read_lines(texts: &Texts, folder: &str) -> Result<Vec<Lines>, Vec<FileFault>> {
     let mut files = Vec::new();
     let mut faults = Vec::new();
-    for (path, text) in texts.iter().filter(|(path, _)| stands_in(path, folder)) {
-        let block = match lists().file(path).map(|file| file.holds) {
-            Some(Holds::Lines(block)) => block,
-            Some(Holds::Table(_)) => continue,
-            None => {
-                faults.push(FileFault {
-                    file: path.clone(),
-                    fault: Fault::new(1, Filing::NoKind),
-                });
-                continue;
-            }
+    let inside = |path: &str| {
+        path.strip_prefix(folder)
+            .is_some_and(|rest| rest.starts_with('/'))
+    };
+    for (path, text) in texts.iter().filter(|(path, _)| inside(path)) {
+        let read = match lists().file(path) {
+            Some(file) => Lines::read(path, text, file.holds),
+            None => Err(vec![Fault::new(1, Filing::NoKind)]),
         };
-        let read = kdl::read(text).and_then(|nodes| {
-            let (format_line, format) = format::read(&nodes).map_err(|fault| vec![fault])?;
-            let layer = Layer::of(path);
-            if !matches!(layer, Layer::Mission(_)) && format != Format::One {
-                return Err(vec![Fault::new(format_line, Filing::NotForAll)]);
-            }
-            Ok(Lines {
-                layer,
-                path: path.clone(),
-                block,
-                format,
-                format_line,
-                nodes,
-            })
-        });
         match read {
             Ok(lines) => files.push(lines),
             Err(found) => faults.extend(found.into_iter().map(|fault| FileFault {
@@ -285,15 +231,17 @@ fn read_lines(texts: &Texts, folder: &str) -> Result<Vec<Lines>, Vec<FileFault>>
 
 /// The files of a mission say the format of its head, `own`.
 fn one_format(files: &[Lines], own: Format) -> Result<(), Vec<FileFault>> {
-    let other = files
+    let of_the_mission = files
         .iter()
-        .filter(|file| matches!(file.layer, Layer::Mission(_)) && file.format != own);
-    let faults: Vec<FileFault> = other
-        .map(|file| FileFault {
+        .filter(|file| matches!(file.layer, Layer::Mission(_)));
+    let faults = of_the_mission.filter_map(|file| {
+        let (line, _) = file.format.filter(|(_, format)| *format != own)?;
+        Some(FileFault {
             file: file.path.clone(),
-            fault: Fault::new(file.format_line, Filing::OtherFormat),
+            fault: Fault::new(line, Filing::OtherFormat),
         })
-        .collect();
+    });
+    let faults: Vec<FileFault> = faults.collect();
     if faults.is_empty() {
         Ok(())
     } else {
@@ -311,9 +259,9 @@ fn check_lines(files: Vec<Lines>) -> Result<Vec<File>, Vec<FileFault>> {
         block,
         format,
         nodes,
-        ..
     } in files
     {
+        let format = format.map_or(Format::One, |(_, format)| format);
         match check(nodes, block, format) {
             Ok(checked) => {
                 let file = File {
@@ -334,6 +282,30 @@ fn check_lines(files: Vec<Lines>) -> Result<Vec<File>, Vec<FileFault>> {
         Ok(good)
     } else {
         Err(faults)
+    }
+}
+
+impl Lines {
+    fn read(path: &str, text: &str, holds: Holds) -> Result<Lines, Vec<Fault>> {
+        let layer = Layer::of(path);
+        let (block, nodes, format) = match holds {
+            Holds::Lines(block) => {
+                let nodes = kdl::read(text)?;
+                let (line, format) = format::read(&nodes).map_err(|fault| vec![fault])?;
+                if !matches!(layer, Layer::Mission(_)) && format != Format::One {
+                    return Err(vec![Fault::new(line, Filing::NotForAll)]);
+                }
+                (block, nodes, Some((line, format)))
+            }
+            Holds::Table(table) => (table, tables::read(text, table)?, None),
+        };
+        Ok(Lines {
+            layer,
+            path: path.to_owned(),
+            block,
+            format,
+            nodes,
+        })
     }
 }
 
@@ -360,6 +332,12 @@ impl File {
             };
             self.fault(line.node.line, named)
         })
+    }
+
+    /// Its name without the ending.
+    pub fn stem(&self) -> &str {
+        let name = self.path.rsplit('/').next().unwrap_or(&self.path);
+        name.rsplit_once('.').map_or(name, |(stem, _)| stem)
     }
 
     pub fn fault(&self, line: u32, what: impl Into<What>) -> FileFault {

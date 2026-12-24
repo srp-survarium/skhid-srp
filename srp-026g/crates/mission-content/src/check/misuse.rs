@@ -57,6 +57,7 @@ pub(crate) enum Not {
     AWholeNumber(String),
     ANumber(String),
     ABool(String),
+    AFlag(String),
     ASpan(String),
     /// No word of this list.
     OneOf {
@@ -132,6 +133,7 @@ impl fmt::Display for Not {
             Not::AWholeNumber(value) => write!(f, "'{value}' is no whole number"),
             Not::ANumber(value) => write!(f, "'{value}' is no number"),
             Not::ABool(value) => write!(f, "'{value}' is neither #true nor #false"),
+            Not::AFlag(value) => write!(f, "'{value}' is neither an x nor left empty"),
             Not::ASpan(value) => write!(
                 f,
                 "{value} is no span: two numbers in quotes, the lower one first"

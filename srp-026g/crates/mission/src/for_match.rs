@@ -1,0 +1,119 @@
+//! A mission for one match: how many men it has hangs on the level and on the number of players.
+
+#[cfg(test)]
+mod tests;
+
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+use std::fmt;
+use std::ops::Deref;
+
+use crate::cast::{Mix, People};
+use crate::words::Relation;
+use crate::{Cast, Mission, Name};
+
+/// A mission with the men of one match. The lobby and the server that plays the match both begin with it, so they find
+/// the same men in the same order. After that it is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForMatch {
+    pub(crate) mission: Mission,
+    pub(crate) level: Name,
+}
+
+/// The mission does not offer this level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotOffered(pub Name);
+
+impl Mission {
+    /// The mission at this level with so many players. The level's factor is for the sides that are
+    /// hostile to the players at the start: one that turns later keeps its numbers.
+    pub fn for_match(mut self, level: &Name, players: u8) -> Result<ForMatch, NotOffered> {
+        if !self.head.difficulties.contains(level) {
+            return Err(NotOffered(level.clone()));
+        }
+        let factor = self.shared.difficulties[level].count;
+        let Cast {
+            sides,
+            players: own,
+            ..
+        } = &self.cast;
+        let is_foe = |side: &&Name| self.cast.relation(side, own) == Relation::Hostile;
+        let foes: BTreeSet<Name> = sides.iter().filter(is_foe).cloned().collect();
+        let beyond_the_first = f64::from(players.saturating_sub(1));
+        let of_match = |count: i64, per_player: Option<f64>, factor: f64| {
+            let more = per_player.unwrap_or(0.0);
+            let written = half_up(count as f64 + more * beyond_the_first);
+            half_up(written * factor).max(1.0) as i64
+        };
+        let waves = self.waves();
+        for (name, group) in &mut self.cast.groups {
+            let factor = if foes.contains(&group.side) {
+                factor
+            } else {
+                1.0
+            };
+            for people in &mut group.people {
+                match people {
+                    People::Character(_) | People::Wave { .. } => {}
+                    People::Unnamed {
+                        count, per_player, ..
+                    } => *count = of_match(*count, per_player.take(), factor),
+                }
+            }
+            for wave in waves.iter().filter(|wave| wave.group == *name) {
+                let size = of_match(wave.count, wave.per_player, factor);
+                let of_wave = split(size, &group.mix).into_iter();
+                group
+                    .people
+                    .extend(of_wave.map(|(count, mix)| People::Wave {
+                        wave: wave.wave,
+                        count,
+                        person: mix.person.clone(),
+                    }));
+            }
+        }
+        Ok(ForMatch {
+            mission: self,
+            level: level.clone(),
+        })
+    }
+}
+
+/// So many men as the shares say: each kind its share rounded down, and the men who are left one each to the kinds
+/// that were cut the most, the earlier line first. A kind of whom nobody comes is left out.
+fn split(size: i64, mix: &[Mix]) -> Vec<(i64, &Mix)> {
+    let shares: i64 = mix.iter().map(|mix| mix.share).sum();
+    let cut = mix.iter().map(|mix| (size * mix.share) % shares);
+    let mut counts: Vec<i64> = mix.iter().map(|mix| size * mix.share / shares).collect();
+    let left = size - counts.iter().sum::<i64>();
+    let mut order: Vec<(usize, i64)> = cut.enumerate().collect();
+    order.sort_by_key(|(line, cut)| (Reverse(*cut), *line));
+    for (line, _) in order.into_iter().take(left.try_into().unwrap_or(0)) {
+        counts[line] += 1;
+    }
+    let counts = counts.into_iter().zip(mix);
+    counts.filter(|(count, _)| *count > 0).collect()
+}
+
+/// The nearest whole number, a half up. A product can lie a hair beside the half that it has on paper: 90 times 1.15 is
+/// 103.49999999999999 here.
+fn half_up(number: f64) -> f64 {
+    const HAIR: f64 = 1e-9;
+    (number + 0.5 + HAIR).floor()
+}
+
+impl Deref for ForMatch {
+    type Target = Mission;
+
+    fn deref(&self) -> &Mission {
+        &self.mission
+    }
+}
+
+impl std::error::Error for NotOffered {}
+
+impl fmt::Display for NotOffered {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the mission does not offer the level '{}'", self.0)
+    }
+}
