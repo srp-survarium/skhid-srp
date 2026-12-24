@@ -5,10 +5,10 @@ mod tests;
 
 use std::fmt;
 
-use crate::check::{Given, check};
-use crate::format::{self, Format};
-use crate::lists::MISSION_FILE;
-use crate::{Fault, Metres, Name, Seconds, kdl};
+use crate::check::check;
+use crate::forms::Format;
+use crate::read::Given;
+use crate::{Fault, Metres, Name, Seconds, format, kdl};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mission {
@@ -96,16 +96,18 @@ pub enum Unfit {
     FactStart(Fact),
 }
 
+/// What the lists call the lines of this file.
+const FILE: &str = "mission-file";
+
 /// The most players a mission has places for.
 const MOST_HUMANS: i64 = 3;
 
 /// The head in the text of a `mission.kdl`.
 pub fn read(text: &str) -> Result<Mission, Vec<Fault>> {
-    let mut nodes = kdl::read(text)?;
-    let format = format::take(&mut nodes).map_err(|fault| vec![fault])?;
-    let file = check(&nodes, &MISSION_FILE, 1)?;
-    let mission = file.once("mission");
-    let block = &mission.block;
+    let nodes = kdl::read(text)?;
+    let format = format::read(&nodes).map_err(|fault| vec![fault])?;
+    let mission = check(&nodes, FILE, format, 1)?.once("mission");
+    let block = mission.block();
 
     let mut faults = Vec::new();
     let humans = humans(block.once("humans")).map_err(|fault| faults.push(fault));
@@ -127,7 +129,7 @@ pub fn read(text: &str) -> Result<Mission, Vec<Fault>> {
         time_limit: block.once("time-limit").one("s"),
         restarts: block.once("restarts").one("n"),
         start: block.once("start").one("at"),
-        difficulties: block.once("difficulties").all("d"),
+        difficulties: block.once("difficulties").many("d"),
         distances: block.at_most_once("distances").map(|line| Distances {
             near: line.at_most_one("near"),
             far: line.at_most_one("far"),
@@ -135,15 +137,15 @@ pub fn read(text: &str) -> Result<Mission, Vec<Fault>> {
         }),
         facts,
         variants: block.all("variant").map(variant).collect(),
-        stages: block.once("stages").all("s"),
+        stages: block.once("stages").many("s"),
         tracks: block
             .at_most_once("tracks")
-            .map_or_else(Vec::new, |line| line.all("t")),
+            .map_or_else(Vec::new, |line| line.many("t")),
         bonus: block.at_most_once("pay").map(|line| line.one("bonus")),
     })
 }
 
-fn humans(line: &Given) -> Result<Humans, Fault> {
+fn humans(line: Given) -> Result<Humans, Fault> {
     let humans = Humans {
         least: line.one("least"),
         most: line.one("most"),
@@ -151,11 +153,11 @@ fn humans(line: &Given) -> Result<Humans, Fault> {
     if 1 <= humans.least && humans.least <= humans.most && humans.most <= MOST_HUMANS {
         Ok(humans)
     } else {
-        Err(Fault::new(line.line, Unfit::Humans(humans)))
+        Err(Fault::new(line.node.line, Unfit::Humans(humans)))
     }
 }
 
-fn fact(line: &Given) -> Result<Fact, Fault> {
+fn fact(line: Given) -> Result<Fact, Fault> {
     let fact = Fact {
         name: line.one("id"),
         start: line.one("start"),
@@ -163,27 +165,27 @@ fn fact(line: &Given) -> Result<Fact, Fault> {
         max: line.one("max"),
     };
     if fact.min > fact.max {
-        Err(Fault::new(line.line, Unfit::FactBounds(fact)))
+        Err(Fault::new(line.node.line, Unfit::FactBounds(fact)))
     } else if !(fact.min..=fact.max).contains(&fact.start) {
-        Err(Fault::new(line.line, Unfit::FactStart(fact)))
+        Err(Fault::new(line.node.line, Unfit::FactStart(fact)))
     } else {
         Ok(fact)
     }
 }
 
-fn variant(line: &Given) -> Variant {
-    let alias = |line: &Given| Alias {
+fn variant(line: Given) -> Variant {
+    let alias = |line: Given| Alias {
         name: line.one("alias"),
         names: line.one("is"),
     };
-    let choice = |line: &Given| Choice {
+    let choice = |line: Given| Choice {
         name: line.one("id"),
         weight: line.at_most_one("weight"),
-        aliases: line.block.all("let").map(alias).collect(),
+        aliases: line.block().all("let").map(alias).collect(),
     };
     Variant {
         name: line.one("id"),
-        options: line.block.all("option").map(choice).collect(),
+        options: line.block().all("option").map(choice).collect(),
     }
 }
 

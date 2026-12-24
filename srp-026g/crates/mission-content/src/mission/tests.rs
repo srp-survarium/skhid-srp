@@ -1,5 +1,6 @@
-use super::{Alias, Choice, Distances, Fact, Humans, Mission, Variant, read};
-use crate::format::Format;
+use super::{Alias, Choice, Distances, FILE, Fact, Humans, Mission, Variant, read};
+use crate::forms::Format;
+use crate::read::asked;
 use crate::{Metres, Name, Seconds};
 
 const HEAD: &str = r#"format 1
@@ -94,6 +95,13 @@ fn a_head_reads_into_its_values() {
 }
 
 #[test]
+fn a_head_asks_for_everything_the_lists_have_for_it() {
+    read(HEAD).unwrap();
+    // The format is read before the lines are.
+    assert_eq!(asked::missed(FILE), ["mission-file: format"]);
+}
+
+#[test]
 fn what_a_head_may_leave_out_it_may_leave_out() {
     let short = HEAD
         .replace("    distances near=60 floor=3\n    pay bonus=40000\n", "")
@@ -151,17 +159,17 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
         (
             "    restarts 2",
             "    restart 2",
-            "9: 'restart' may not stand in a mission",
+            "9: 'restart' may not stand in a block 'mission'",
         ),
         (
             "        option shelter {",
             "        fact shelter {",
-            "18: 'fact' may not stand in a variant",
+            "18: 'fact' may not stand in a block 'variant'",
         ),
         (
             "    restarts 2\n",
             "",
-            "3: a mission needs a line 'restarts'",
+            "3: the block 'mission' needs a line 'restarts'",
         ),
         (
             "    restarts 2",
@@ -253,12 +261,12 @@ fn a_value_that_is_not_of_its_kind_is_refused() {
         (
             "map \"rudnya\"",
             "map rudnya",
-            "6: map: 'rudnya' stands without quotes: a text is quoted",
+            "6: map: 'rudnya' stands without quotes: it is written in quotes",
         ),
         (
             "title \"The Medicine\"",
             "title medicine",
-            "4: title: 'medicine' stands without quotes: a text is quoted",
+            "4: title: 'medicine' stands without quotes: it is written in quotes",
         ),
         (
             "restarts 2",

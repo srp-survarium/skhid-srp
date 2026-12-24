@@ -1,0 +1,225 @@
+use super::check;
+use crate::forms::Format;
+use crate::kdl;
+
+/// What the check says of the lines of a `block`.
+fn said(block: &'static str, format: Format, lines: &str) -> Vec<String> {
+    let nodes = kdl::read(lines).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let faults = check(&nodes, block, format, 0).err().unwrap_or_default();
+    faults.iter().map(|fault| fault.in_file("a")).collect()
+}
+
+fn steps(lines: &str) -> Vec<String> {
+    said("steps", Format::One, lines)
+}
+
+const NO_NAME: &str =
+    "cannot be a name: a name is made of small letters, digits and _, and begins with a letter";
+
+#[test]
+fn a_value_of_every_kind_is_taken() {
+    let lines = "\
+on enter=west_way who=hawk if=\"alert(camp) == calm\" again=0 calm=#true {
+    say radio \"All units.\" to=hawk
+    marker at=thing:case label=\"The case\"
+    marker at=nearest-human label=\"You\"
+    bring hawk at=bus_shelter
+    wave soldiers count=4 per-player=0.5 from=\"road_a road_b\" timing=paced times=12 every=\"10 20.5\" {
+        order {
+            attack target=humans
+        }
+    }
+    sound \"cable_cut\" at=mast
+    set job_taken -1
+    wave soldiers count=1 from=\"road_a\" every=\"10 10\"
+}
+on entered from-now=#true {
+    do {
+        wait 0.5
+    }
+}
+";
+    assert_eq!(said("stage", Format::One, lines), [""; 0]);
+    let needed = "needed if-dead=restart through=camp\n";
+    assert_eq!(said("character", Format::One, needed), [""; 0]);
+    for counts in ["counts=papers_read", "counts=\"killed(camp)\""] {
+        let task = format!(
+            "objective papers order=1 count=3 {counts} {{\n    goal \"Find them.\"\n}}\nformat 1\n"
+        );
+        assert_eq!(said("objectives", Format::One, &task), [""; 0]);
+    }
+    let group = "respawn-group yard {\n    start_1\n    start_2\n}\nmap \"rudnya\"\nformat 1\n";
+    assert_eq!(said("points", Format::One, group), [""; 0]);
+    // The game's data has names of its own kind, and a remark may be called like an event.
+    let look = "look scout faction=army role=rusher wears=\"Pack-01 mask.02\"\nformat 1\n";
+    assert_eq!(said("looks", Format::One, look), [""; 0]);
+    let remark = "remark shot hawk enter=yard {\n    line \"Quiet.\"\n}\nformat 1\n";
+    assert_eq!(said("remarks", Format::One, remark), [""; 0]);
+}
+
+#[test]
+fn a_value_of_another_kind_is_refused_in_words() {
+    for (line, message) in [
+        (
+            "switch lamp dim",
+            "switch: 'dim' is none of on-off: on off".to_owned(),
+        ),
+        (
+            "switch lamp \"on\"",
+            "switch: \"on\" stands in quotes: a name or a number is never quoted, only a text is"
+                .to_owned(),
+        ),
+        (
+            "wave a count=0 from=\"b\"",
+            "wave count=: 0 is under 1, the least this may be".to_owned(),
+        ),
+        (
+            "wave a count=1 from=\"b\" times=13",
+            "wave times=: 13 is over 12, the most this may be".to_owned(),
+        ),
+        (
+            "wave a count=1 from=\"b C\"",
+            format!("wave from=: 'C' {NO_NAME}"),
+        ),
+        (
+            "wave a count=1 from=\" \"",
+            "wave from=: there is no name between the quotes".to_owned(),
+        ),
+        (
+            "wave a count=1 from=b",
+            "wave from=: 'b' stands without quotes: it is written in quotes".to_owned(),
+        ),
+        (
+            "wave a count=1 from=\"b\" every=\"20 10\"",
+            "wave every=: \"20 10\" is no span: two numbers in quotes, the lower one first"
+                .to_owned(),
+        ),
+        (
+            "wave a count=1 from=\"b\" every=\"20\"",
+            "wave every=: \"20\" is no span: two numbers in quotes, the lower one first".to_owned(),
+        ),
+        (
+            "pastime fire cards keep=yes",
+            "pastime keep=: 'yes' is neither #true nor #false".to_owned(),
+        ),
+        (
+            "marker at=things:case label=\"The case\"",
+            format!("marker at=: 'things:case' {NO_NAME}"),
+        ),
+        ("goto 5", format!("goto: '5' {NO_NAME}")),
+        (
+            "if calm {\n}",
+            "if: 'calm' stands without quotes: it is written in quotes".to_owned(),
+        ),
+    ] {
+        assert_eq!(steps(line), [format!("a:1: {message}")], "{line}");
+    }
+}
+
+#[test]
+fn a_rule_names_one_event_with_that_events_values() {
+    let rule = |head: &str| {
+        said(
+            "stage",
+            Format::One,
+            &format!("on {head} {{\n    win\n}}\n"),
+        )
+    };
+    for head in [
+        "enter=yard",
+        "stay=yard for=5 who=hawk",
+        "entered",
+        "when=\"job_taken == 1\" again=5",
+        "seen=camp",
+    ] {
+        assert_eq!(rule(head), [""; 0], "{head}");
+    }
+    let form = "(it is written: on EVENT [if=\"condition\"] [again=<seconds, 0 and up>] [calm=#true|#false] \
+                [from-now=#true|#false] { ... })";
+    for (head, message) in [
+        (
+            "calm=#true",
+            format!("on names exactly one event, this one 0 {form}"),
+        ),
+        (
+            "enter=yard killed=scar",
+            format!("on names exactly one event, this one 2 {form}"),
+        ),
+        (
+            "entered killed=scar",
+            format!("on names exactly one event, this one 2 {form}"),
+        ),
+        ("stay=yard", format!("on needs for= {form}")),
+        ("enter=yard for=5", format!("on has no for= {form}")),
+        ("enter=5", format!("on enter=: '5' {NO_NAME}")),
+        ("entered yard", format!("on has a value too many {form}")),
+        (
+            "enter=yard when=\"job_taken == 1\"",
+            "'when=' is an event of its own (\"on when=...\"); a condition beside an event is if="
+                .to_owned(),
+        ),
+    ] {
+        assert_eq!(rule(head), [format!("a:1: {message}")], "{head}");
+    }
+}
+
+#[test]
+fn a_file_of_format_1_uses_built_forms_only() {
+    let traps = "Traps that are laid during the match, when the story arms them";
+    let together = "A rule that needs every player who stands, together (by=all)";
+    let orders = "The orders to lead, to flee and to search; a follower at a player's side; a man who clears \
+                  the way as he goes";
+    for (block, line, form, later) in [
+        ("steps", "arm lane_trap", "the line 'arm'", traps),
+        ("stage", "on enter=yard by=all {\n}", "'on by='", together),
+        (
+            "order",
+            "walk route=lane enemies=clear",
+            "'clear' of enemies",
+            orders,
+        ),
+    ] {
+        let message = format!(
+            "a:1: {form} is proposed: a file of format 1 may not use it (built later: {later})"
+        );
+        assert_eq!(said(block, Format::One, line), [message], "{line}");
+        assert_eq!(said(block, Format::Proposed, line), [""; 0], "{line}");
+    }
+}
+
+#[test]
+fn a_block_of_names_holds_names_and_nothing_else() {
+    let group = |line: &str| {
+        said(
+            "points",
+            Format::One,
+            &format!("map \"a\"\nformat 1\nrespawn-group yard {{\n    {line}\n}}\n"),
+        )
+    };
+    for line in ["start_1 5", "start-1", "start_1 x=5", "start_1 {\n}"] {
+        assert_eq!(
+            group(line),
+            ["a:4: each line of this block is one name and nothing else"],
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn a_line_stands_as_often_as_the_lists_say() {
+    let lacks = |line: u32, block: &str, word: &str| {
+        format!("a:{line}: the block '{block}' needs a line '{word}'")
+    };
+    assert_eq!(
+        said(
+            "steps",
+            Format::One,
+            "ask q hawk \"Which?\" vote=#true no-result=a {\n}"
+        ),
+        [lacks(1, "answers", "answer")]
+    );
+    let two = "ask q hawk \"Which?\" vote=#true no-result=a {\n    answer a \"A\" {\n    }\n    answer b \"B\" {\n    }\n}";
+    assert_eq!(steps(two), [""; 0]);
+    let wave = "wave a count=1 from=\"b\" {\n    order {\n        hold area=c\n    }\n    order {\n        hold area=d\n    }\n}";
+    assert_eq!(steps(wave), ["a:5: 'order' stands twice (first at line 2)"]);
+}
