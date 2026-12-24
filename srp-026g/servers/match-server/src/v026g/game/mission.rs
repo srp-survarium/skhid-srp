@@ -2,6 +2,7 @@
 
 mod commands;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -18,7 +19,7 @@ use commands::{Commanded, named, settled};
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -211,6 +212,17 @@ impl People {
         (again, entries)
     }
 
+    /// The story has given this man no order: he lives his own life.
+    fn is_free(&self, man: usize) -> bool {
+        self.orders[man].is_none()
+    }
+
+    /// Whose duty changes with an order to these men: theirs, and that of everybody who may walk or sit with one of them.
+    fn whom_it_concerns(&self, ordered: &[usize]) -> BTreeSet<usize> {
+        let paired = pairs(&self.mission, |_| true).into_iter().flatten().filter(|&mate| self.is_free(mate));
+        paired.chain(ordered.iter().copied()).collect()
+    }
+
     /// What this man does from his entry at the point `entry` on while nothing is wrong. The story's word comes first, then the
     /// life of his group and his own line. Whoever has no place at all goes off the entry, so that the next one can come in.
     fn duty(&mut self, man: usize, entry: &Name) -> Duty {
@@ -223,7 +235,7 @@ impl People {
             Some(Order::Stay(point)) => Some(point),
             None => self.bodies.goes_to(man),
         };
-        let his = if sent_to.is_none() { bots::duty(&self.mission, &self.places, man) } else { None };
+        let his = if sent_to.is_none() { bots::duty(&self.mission, &self.places, |mate| self.is_free(mate), man) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
@@ -343,6 +355,8 @@ impl Game {
         };
         for &man in men {
             people.orders[man] = order.cloned();
+        }
+        for man in people.whom_it_concerns(men) {
             if let Some(entry) = people.bodies.entry_of(man).cloned() {
                 self.has_a_duty(&mut people, man, &entry);
             }
@@ -356,8 +370,7 @@ impl Game {
         let Some(walkers) = self.walkers.as_mut() else {
             return;
         };
-        let is_ordered = people.orders[man].is_some();
-        let beside = if is_ordered { Vec::new() } else { bots::beside(&people.mission, &people.places, man) };
+        let beside = bots::beside(&people.mission, &people.places, |mate| people.is_free(mate), man);
         let place = people.places[man];
         walkers.bots.give_duty(place, Some(duty));
         walkers.bots.put_beside(place, beside);

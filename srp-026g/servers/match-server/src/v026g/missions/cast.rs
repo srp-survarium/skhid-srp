@@ -182,34 +182,36 @@ pub struct Walker<'a> {
     pub behind: Option<usize>,
 }
 
-/// For each of these men of the patrol. None: he has a start of his own, and does not walk with the others.
-fn walkers<'a>(patrol: &'a Patrol, men: &[&Numbered]) -> Vec<Option<Walker<'a>>> {
+/// For each of these men of the patrol. None: he has a start of his own or is ordered elsewhere, and does not walk with the others.
+fn walkers<'a>(patrol: &'a Patrol, men: &[&Numbered], is_free: impl Fn(usize) -> bool) -> Vec<Option<Walker<'a>>> {
     let mut last = None;
     let walkers = men.iter().map(|(number, man)| match own_start(man) {
-        Some(_) => None,
-        None => Some(Walker { patrol, behind: last.replace(*number) }),
+        None if is_free(*number) => Some(Walker { patrol, behind: last.replace(*number) }),
+        _ => None,
     });
     walkers.collect()
 }
 
-/// The mission's people who walk with a patrol while nothing is wrong, in the order of its match's bodies.
-pub fn on_patrol(mission: &Mission) -> Vec<Option<Walker<'_>>> {
+/// The mission's people who walk with a patrol while nothing is wrong, in the order of its match's bodies. `is_free`: the story has given
+/// this man no order. Whoever has one lives with nobody.
+pub fn on_patrol(mission: &Mission, is_free: impl Fn(usize) -> bool) -> Vec<Option<Walker<'_>>> {
     by_group(mission, |life, there| match life {
-        Some(Routine::Patrol(patrol)) => walkers(patrol, there),
+        Some(Routine::Patrol(patrol)) => walkers(patrol, there, &is_free),
         Some(Routine::Site(_)) | None => Vec::new(),
     })
 }
 
 /// The numbers of the men of the mission who walk behind each other or sit together while nothing is wrong, two by two.
-pub fn pairs(mission: &Mission) -> Vec<[usize; 2]> {
-    let walkers = on_patrol(mission).into_iter().enumerate();
+/// `is_free`: as for [`on_patrol`].
+pub fn pairs(mission: &Mission, is_free: impl Fn(usize) -> bool) -> Vec<[usize; 2]> {
+    let walkers = on_patrol(mission, &is_free).into_iter().enumerate();
     let walk = walkers.filter_map(|(man, walker)| Some([walker?.behind?, man]));
     let gather = |one: &Post, other: &Post| {
         let mut gatherings = mission.map.sites.values().flat_map(|site| site.gatherings.values());
         gatherings.any(|gathering| [one, other].iter().all(|post| gathering.posts.contains(&post.name)))
     };
     let held = posts_held(mission);
-    let holders: Vec<(usize, &Post)> = held.into_iter().enumerate().filter_map(|(man, post)| Some((man, post?))).collect();
+    let holders: Vec<(usize, &Post)> = held.into_iter().enumerate().filter_map(|(man, post)| Some((man, post?))).filter(|&(man, _)| is_free(man)).collect();
     let of_two = holders.iter().flat_map(|one| holders.iter().map(move |other| (one, other)));
     let sit = of_two.filter(|((man, post), (mate, his))| man < mate && gather(post, his));
     walk.chain(sit.map(|((man, _), (mate, _))| [*man, *mate])).collect()
@@ -411,7 +413,9 @@ pub(super) mod tests {
         let men = mission.cast.men();
         let first_of = |group: &str| men.iter().position(|man| man.group.as_str() == group).expect("such a group");
         let [villager, herdsman] = [first_of("villagers") + 1, first_of("herd")];
-        assert_eq!(pairs(&mission), [[villager, villager + 1], [herdsman, herdsman + 1]]);
+        assert_eq!(pairs(&mission, |_| true), [[villager, villager + 1], [herdsman, herdsman + 1]]);
+        assert_eq!(pairs(&mission, |man| man != villager), [[herdsman, herdsman + 1]]);
+        assert_eq!(pairs(&mission, |man| man != herdsman), [[villager, villager + 1]]);
     }
 
     #[test]

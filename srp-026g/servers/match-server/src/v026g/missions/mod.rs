@@ -37,7 +37,7 @@ pub(super) mod unseen;
 pub mod watch;
 
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
-pub use cast::{comes_to, goes_to, starts_at};
+pub use cast::{comes_to, goes_to, pairs, starts_at};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub use folder::{Missions, Refused};

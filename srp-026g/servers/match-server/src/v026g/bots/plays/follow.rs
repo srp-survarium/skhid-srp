@@ -42,6 +42,9 @@ super::num::numbers! { Follow {
     COVER_SHARE = 0.5,
 }}
 
+/// Two places are of one floor when neither lies this much over the other, metres: more than a man jumps, less than a storey.
+const ONE_FLOOR_M: f32 = 1.5;
+
 /// So many steps of a player are remembered: he walks no further ahead of a man who can follow.
 const MOST_STEPS: usize = 100;
 
@@ -112,13 +115,18 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     })
 }
 
-/// The player whom he follows: of those who stand the nearest. He stays with the one he has until another is nearer by `margin_m`.
+/// The player whom he follows: of those who stand, and whom his side does not fight, the nearest. He stays with the one he has until another is nearer by `margin_m`.
 fn leader<'a>(whom: Option<Place>, margin_m: f32, cx: &Ctx<'a>) -> Option<&'a PlaceView> {
-    let away = |player: &PlaceView| player.feet.distance_xz(cx.me.feet);
-    let stand = || cx.view.places.iter().filter(|place| !place.bot && place.present && place.alive && place.side == cx.me.side);
+    let away = |player: &PlaceView| distance(player.feet, cx.me.feet);
+    let stand = || cx.view.places.iter().filter(|place| !place.bot && place.present && place.alive && !cx.view.is_foe(cx.me.side, place));
     let nearest = stand().min_by(|one, other| away(one).total_cmp(&away(other)))?;
     let his = stand().find(|player| Some(player.place) == whom);
     his.filter(|his| away(his) <= away(nearest) + margin_m).or(Some(nearest))
+}
+
+/// In all three dimensions: on a stair a man comes back over the place that he left.
+fn distance(from: Vec3, to: Vec3) -> f32 {
+    (to - from).length()
 }
 
 /// The steps of a player that a man behind him has not come to yet.
@@ -161,10 +169,11 @@ impl Trail {
     /// A step more, if the player has made one, and none of those that he has come to himself or that have no way there. Where the
     /// player crosses his own way, what lies between is left out.
     fn remembers(&mut self, feet: Vec3, cx: &Ctx) {
-        if self.steps.back().is_none_or(|last| last.distance_xz(feet) >= cx.num(n::STEP_M)) {
+        if self.steps.back().is_none_or(|&last| distance(last, feet) >= cx.num(n::STEP_M)) {
             self.steps.push_back(feet);
         }
-        if let Some(reached) = self.steps.iter().rposition(|step| step.distance_xz(cx.me.feet) <= cx.num(n::REACHED_M)) {
+        let is_at = |step: &Vec3| step.distance_xz(cx.me.feet) <= cx.num(n::REACHED_M) && (step.y - cx.me.feet.y).abs() < ONE_FLOOR_M;
+        if let Some(reached) = self.steps.iter().rposition(is_at) {
             self.steps.drain(..=reached);
         }
         self.steps.retain(|&step| !cx.no_way_lately(step));
@@ -175,13 +184,13 @@ impl Trail {
     /// How far it is to the player in his steps.
     fn left_m(&self, leader: &PlaceView, cx: &Ctx) -> f32 {
         let (last, to_last_m) = self.way(cx).last().unwrap_or((cx.me.feet, 0.0));
-        to_last_m + last.distance_xz(leader.feet)
+        to_last_m + distance(last, leader.feet)
     }
 
     /// Each step with how far it is to it.
     fn way(&self, cx: &Ctx) -> impl Iterator<Item = (Vec3, f32)> {
         self.steps.iter().scan((cx.me.feet, 0.0), |(at, gone_m), &step| {
-            *gone_m += at.distance_xz(step);
+            *gone_m += distance(*at, step);
             *at = step;
             Some((step, *gone_m))
         })
@@ -222,6 +231,7 @@ mod tests {
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::objective::Mode;
+    use crate::v026g::bots::side::{Relations, Side};
     use crate::v026g::drive::key;
 
     const FRIEND: Place = 0;
@@ -342,6 +352,28 @@ mod tests {
         assert!(there.go == Go::Stay && there.crouch, "{there:?}");
         squad.s.view.places[PLAYER].keys = 0;
         assert!(!squad.think().crouch);
+    }
+
+    /// The stair turns back, so that its upper end lies over the place where the friend stands.
+    #[test]
+    fn he_comes_up_a_stair_behind_the_player() {
+        let stair = [(12.0, 0.0, 30.0), (22.0, 2.0, 30.0), (22.0, 2.0, 32.0), (10.0, 4.4, 32.0)].map(|(x, y, z)| Vec3::new(x, y, z));
+        let mut squad = Squad::of(Vec3::new(8.0, 0.0, 30.0), stair[0]);
+        for &turn in &stair[1..] {
+            squad.player_walks(turn, WALK_MPS);
+        }
+        squad.thinks(10);
+        assert!(squad.feet(FRIEND).y > 2.0, "{:?}", squad.feet(FRIEND));
+        assert!(squad.apart() <= FOLLOW.far_m, "{} m behind", squad.apart());
+    }
+
+    #[test]
+    fn he_follows_the_players_of_another_side_that_his_does_not_fight() {
+        let mut squad = Squad::of(Vec3::new(5.0, 0.0, 30.0), Vec3::new(35.0, 0.0, 30.0));
+        squad.s.view.places[PLAYER].side = Side::SECOND;
+        assert!(squad.think().crouch, "he waits: they are his foes");
+        squad.s.view.relations = Relations::with_peace_between([[Side::FIRST, Side::SECOND]]);
+        assert_eq!(squad.think().pace, Pace::Cruise);
     }
 
     /// The other player comes up to be a little nearer, then much nearer.

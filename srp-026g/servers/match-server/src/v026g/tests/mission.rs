@@ -967,6 +967,36 @@ fn a_man_goes_with_the_players_as_long_as_the_story_orders_it() {
     bench.assert_no_faults();
 }
 
+/// The first man of a patrol leaves his mate at the bridge and goes with the player. Until then the mate waits for him to go on.
+#[test]
+fn a_mans_mate_walks_on_alone_when_the_story_orders_him_away() {
+    let kept = ::mission::kept_mission();
+    let [_, People::Unnamed { person, .. }, People::Character(weaver)] = &kept.cast.groups[&name("villagers")].people[..] else {
+        panic!("{:?}", kept.cast)
+    };
+    let first = Character { starts: None, needed: None, ..weaver.clone() };
+    let mate = People::Unnamed { count: 1, per_player: None, person: person.clone() };
+    let goes = Deed::Order { who: Who::Character(first.name.clone()), order: Order::Follow(Who::Humans) };
+    let mission = with_rules(with_a_patrol_of(vec![People::Character(first), mate]), vec![at_the_bridge(vec![Step::Deed(goes)])]);
+    let mut bench = patrol_bench(mission, open_floor());
+    let (first, mate, far) = (2, 3, [-20.0, 0.0, 20.0]);
+    let_the_first_go_on(&mut bench);
+    show(&mut bench, 0, None);
+    run_with_lives(&mut bench, 1, 10_000);
+    assert!(bench.clients[0].entered().contains(&mate));
+
+    show(&mut bench, first, Some(bridge()));
+    show(&mut bench, 0, Some(bridge()));
+    bench.run(2_000);
+    show(&mut bench, 0, Some(far));
+    show(&mut bench, first, Some(far));
+    // Longer than he stands at any stop.
+    bench.run(12_000);
+    let [x, y, z] = bridge().map(f64::from);
+    assert!(walks_when_shown_at(&mut bench, mate, Position { x, y, z }));
+    bench.assert_no_faults();
+}
+
 /// Team points in a world, more than any other mode's could be, are no reason to doubt the world, end no mission and make
 /// no winner.
 #[test]
