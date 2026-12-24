@@ -240,6 +240,11 @@ fn with_a_patrol_of(men: Vec<People>) -> Mission {
 /// The match of one player and this mission. The server has the sight data of this map.
 fn patrol_bench(mission: Mission, maps: Arc<Maps>) -> Bench {
     let setup = roster(&mission, 1);
+    patrol_bench_of(mission, setup, maps)
+}
+
+/// [`patrol_bench`] with this roster.
+fn patrol_bench_of(mission: Mission, setup: MatchSetup, maps: Arc<Maps>) -> Bench {
     let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
     bench.join(0);
     // The bots' tactics are built on a thread of their own, in real time, and nobody comes in before them.
@@ -469,9 +474,7 @@ fn nobody_waits_for_a_man_whose_life_is_refused() {
     let mission = with_a_patrol(2);
     let mut setup = roster(&mission, 1);
     without_first_kit(&mut setup, 2);
-    let maps = walking_map_of(missions_map());
-    let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
-    bench.join(0);
+    let mut bench = patrol_bench_of(mission, setup, walking_map_of(missions_map()));
     show(&mut bench, 0, None);
     run_with_lives(&mut bench, 1, 10_000);
     assert_eq!(bench.clients[0].entered(), [0, 3]);
