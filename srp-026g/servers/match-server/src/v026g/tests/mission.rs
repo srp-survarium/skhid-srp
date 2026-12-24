@@ -399,8 +399,6 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     assert!(bench.until(1_000, |bench| life(bench, 0, baker).is_some()));
     let came_in_at = life(&bench, 0, baker).expect("his life").point;
     assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
-    // From the log he would see the living player and go to look.
-    show(&mut bench, 0, None);
     // At his place first: a body that is shown still while he walks is reckoned ahead of where it is, and he never comes to stand.
     assert!(!walks_when_shown_at(&mut bench, baker, log));
     assert!(walks_when_shown_at(&mut bench, baker, room));
@@ -414,12 +412,13 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     (rule.calm(place), rule.commands_done(place))
 }
 
-/// A man who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before
+/// A man of the hostile side who is not posted on guard goes calmly until he notices a player, and the games are told each once. The player is dead before
 /// the man comes in: he would stand before his eyes, and the server hears only by the next world that he is dead.
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
     let mut mission = with_a_patrol(1);
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
     for profile in mission.shared.profiles.values_mut() {
         profile.starts_wary = false;
     }
