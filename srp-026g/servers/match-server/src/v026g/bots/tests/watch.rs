@@ -852,6 +852,10 @@ fn the_man_who_is_left_rings_the_bell_if_nobody_stops_him() {
         }
         game.until(game.clock + 6_000);
         assert_eq!(bell(&game).has_rung().is_some(), !is_stopped);
+        let strikes: Vec<Vec3> = game.bots.take_strikes().into_iter().map(|strike| strike.at).collect();
+        let told = game.bots.take_done().into_iter().filter(|did| did.what == Bark::Bell).map(|did| did.by);
+        let times = usize::from(!is_stopped);
+        assert_eq!((strikes, told.collect::<Vec<_>>()), (vec![at(HANGS); times], vec![GUARD; times]));
     }
 }
 

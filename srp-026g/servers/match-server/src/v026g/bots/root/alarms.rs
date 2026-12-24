@@ -8,7 +8,7 @@ use mission::words::{Alarm, Alert};
 
 use super::super::alert::{Bell, Time, Where};
 use super::super::side::Part;
-use super::super::think::alert::{BotState, Did, Watch};
+use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
@@ -16,6 +16,11 @@ impl Bots {
     /// What the men of the groups have done since the last call.
     pub(crate) fn take_done(&mut self) -> Vec<Did> {
         self.bots.iter_mut().flatten().flat_map(|bot| bot.features.alert.take_done()).collect()
+    }
+
+    /// The bells that men have struck since the last call.
+    pub(crate) fn take_strikes(&mut self) -> Vec<Strike> {
+        self.bots.iter_mut().flatten().filter_map(|bot| bot.features.alert.take_strike()).collect()
     }
 
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:

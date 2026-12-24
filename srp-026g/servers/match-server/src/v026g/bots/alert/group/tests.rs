@@ -104,7 +104,7 @@ fn hands(men: std::ops::Range<Place>) -> Vec<Hand> {
 fn the_nearest_runs_to_the_bell_who_does_not_go_to_a_trouble_with_one_other() {
     for (news, out, runs) in [(None, vec![], Some(0)), (Some(News::ManDown(4)), vec![0, 1], Some(2)), (Some(News::Enemy), vec![0, 1, 2, 3], Some(0))] {
         let mut group = group();
-        for news in news {
+        if let Some(news) = news {
             group.step(seconds(0.0), called(3, news), &numbers());
         }
         let hands: Vec<Hand> = hands(0..4).into_iter().map(|hand| Hand { is_out: out.contains(&hand.man), ..hand }).collect();

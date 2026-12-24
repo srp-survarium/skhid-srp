@@ -9,7 +9,7 @@ mod fallen;
 use std::time::Duration;
 
 use mapdata::Vec3;
-use mission::words::{Alarm, Alert};
+use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{
     Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Tell, Time, Where,
@@ -58,6 +58,15 @@ pub(crate) struct BotState {
     out: bool,
     /// He is the one who runs to the bell.
     bell: Option<BellRun>,
+    /// The bell that he has struck, until the match takes it.
+    struck: Option<Strike>,
+}
+
+/// A bell is struck: where it hangs, and when, on the match's clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strike {
+    pub at: Vec3,
+    pub ms: u32,
 }
 
 /// A man's run to the bell.
@@ -151,7 +160,7 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, goes_by, knows, bullets: _, record: _, felt: _, sent, mates_sent, stood: _, post, out, bell } = self;
+        let Self { kind: _, goes_by, knows, bullets: _, record: _, felt: _, sent, mates_sent, stood: _, post, out, bell, struck: _ } = self;
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
@@ -267,13 +276,18 @@ impl BotState {
     /// He has thrown a grenade. A bot that goes by no alarm tells nobody.
     pub(crate) fn has_thrown(&mut self, by: Place) {
         if self.man().is_some() {
-            self.record.does(by, mission::words::Bark::Grenade);
+            self.record.does(by, Bark::Grenade);
         }
     }
 
     /// What he has done since the match last asked.
     pub(crate) fn take_done(&mut self) -> Vec<Did> {
         self.record.take()
+    }
+
+    /// The bell that he has struck since the match last asked.
+    pub(crate) fn take_strike(&mut self) -> Option<Strike> {
+        self.struck.take()
     }
 
     /// What he has stopped his duty for.
@@ -535,8 +549,14 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     bot.features.alert.goes_through(events, time, me, watch);
     bot.features.alert.stood = Some(me.feet);
-    if let Some(enemy) = bot.features.alert.rings(me, time, &watch.numbers) {
+    // Another group of the site may have rung it before him.
+    let rings = bot.features.alert.rings(me, time, &watch.numbers).filter(|_| watch.heard_the_bell().is_none());
+    if let Some(enemy) = rings {
         watch.bell_rings(enemy);
+        bot.features.alert.struck = watch.bell.map(|bell| Strike { at: bell.hangs_at(), ms: now });
+        bot.features.alert.record.does(bot.place, Bark::Bell);
+        // He is through with it before the commander says so.
+        bot.features.alert.runs_to_the_bell(None);
     }
     if matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. })) {
         let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
@@ -680,7 +700,6 @@ mod tests {
         assert!(pair.hears(1).is_empty());
     }
 
-    /// He listens, and then a mate calls out and dies. To the man in his next life both are over, and what comes after them is news.
     /// Not from under the floor on which it hangs, and not a man who has stopped to fight.
     #[test]
     fn who_runs_to_the_bell_rings_it_when_he_has_been_there_for_a_second() {
@@ -699,6 +718,7 @@ mod tests {
         }
     }
 
+    /// He listens, and then a mate calls out and dies. To the man in his next life both are over, and what comes after them is news.
     #[test]
     fn a_man_who_comes_in_has_no_news_of_what_was_before() {
         let mut pair = Pair::on_guard();
