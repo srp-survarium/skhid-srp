@@ -267,7 +267,7 @@ const IN_PLACE: GameMatrix = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 
 /// # Safety
 /// `mover` is live.
 unsafe fn may_stand_up(mover: &Mover<'_>) -> bool {
-    use game_core::posture::Legs;
+    use game_core::posture::{Body as _, Legs};
     let controller = mover.controller();
     // SAFETY: the caller's.
     unsafe {

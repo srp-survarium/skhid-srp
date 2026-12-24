@@ -6,12 +6,13 @@ use core::ffi::CStr;
 
 use engine_math::{GameTime, Vec3, trig};
 use game_core::grenade::{Power, Steps, Touch, goes_off, thrown, touched};
+use game_core::gun::Stack;
 use technical_skills::smoke::Cloud;
 
 use super::artefact_hunt::RuleReader;
 use super::closest_points;
 use super::context::{Context, Reg};
-use super::gun::{Stack, stack};
+use super::gun::stack;
 use super::hook::Thread;
 use super::modifiers::KitModifiers;
 use super::saving::{self, Saving};
