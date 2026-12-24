@@ -32,7 +32,8 @@ class Rudnya(unittest.TestCase):
 
     def test_the_config_is_a_missions_without_the_tickets_rule(self):
         self.assertEqual({e['path']: e['to'] for e in self.list['set']},
-                         {'mode/mode': 22, 'mode/parameters/match_time': m.MATCH_TIME})
+                         {'mode/mode': 22, 'mode/parameters/match_time': m.MATCH_TIME,
+                          'mode/parameters/wait_player_percent': 0.0})
         self.assertEqual(self.list['remove_item'], [{'file': m.CONFIG, 'path': 'mode/rules', 'value': 90}])
         named = {e['from']: e['to'] for e in self.list['replace_string']}
         self.assertEqual(named['st_mode_04_name'], 'st_mode_22_name')
