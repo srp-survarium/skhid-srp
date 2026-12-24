@@ -584,6 +584,10 @@ What 0.0001 leaves over the last column is the reach 0.11e's own value has: 86 m
 Native Vostok (level_03) has 0.001 on 12 lamps, 13 in rain (1020 and 1165 m2; 135 with a tenth). Its v0.21 port has
 it on 11, but the 0.21 bodies do not read it. Level 04, the lobby and the shooting range have 0.0001 on one, one and
 three lamps that cast (35, 4 and 10 m2, of which the filter's own are 11, 1 and 5).
+`lamp-bias-1.json` gives these four a tenth too (the owner, 2026-12-24): level_03 1020 to 135 m2, rain 1165 to 137, level_04's lamp 35 to 13,
+the range's 10 to 5, the lobby's 4 to 1. For level_03 the reason is 0.11e's code, as above (where its records come from is not traced);
+for the other three a tenth is chosen by these areas. Lit surfaces darkened by themselves: at most 0.1 m2 more on each with the pack.
+Level_04's lamp gets 7.3 m2 of stripes with the released lookup: its edit ships with the pack lamp-shadow and patch 495 or not at all.
 
 **Where a light adds nothing** (pack `light-skip`, `SRP_SKIP_UNLIT` in the sources): both terms are
 exactly 0 before the SSDO factor and the shadow wherever NdotL is 0 (the diffuse term is
