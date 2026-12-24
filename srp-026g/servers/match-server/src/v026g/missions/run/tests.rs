@@ -597,6 +597,25 @@ fn a_story_that_stands_still_is_told_each_time_until_it_moves() {
 }
 
 #[test]
+fn a_mission_is_lost_when_none_of_two_players_stands_and_not_when_one_player_is_down() {
+    let ring = "
+    goal ring_it
+    on enter=bank {
+        win
+    }";
+    for (squad, lost) in [((2, 1), false), ((1, 0), false), ((2, 0), true), ((3, 0), true)] {
+        let mut play = Play::of(&Bell {
+            tasks: TASK,
+            stages: &[("ring", ring)],
+            ..Bell::default()
+        });
+        play.world.squad = squad;
+        play.wait_until(10);
+        assert_eq!(play.run.state().end, lost.then_some(End::Lost(Loss::SquadDown)), "{squad:?}");
+    }
+}
+
+#[test]
 fn a_mission_is_lost_at_its_time_limit() {
     let ring = "
     goal ring_it

@@ -199,12 +199,12 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Left(_)
         | Reading::Humans
         | Reading::HumansIn(_)
+        | Reading::HumansStanding
+        | Reading::HumansDown
         | Reading::FoesIn(_)
         | Reading::Health(_)
         | Reading::Near(..)
         | Reading::Asked(_) => None,
-        Reading::HumansStanding => Some("humans-standing"),
-        Reading::HumansDown => Some("humans-down"),
         Reading::Carried(_) => Some("carried"),
         Reading::Waiting(_) => Some("waiting"),
         Reading::HeldBy { .. } => Some("held-by"),

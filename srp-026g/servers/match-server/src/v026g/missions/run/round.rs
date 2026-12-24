@@ -84,6 +84,7 @@ impl<'a> Playing<'a> {
         self.take_what_came(now, happened);
         self.look_round(now);
         self.lose_with_the_dead(now);
+        self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
@@ -174,6 +175,17 @@ impl<'a> Playing<'a> {
         });
         if let Some(why) = lost {
             self.end(End::Lost(Loss::Told(why.clone())), now);
+        }
+    }
+
+    /// The squad is down when none of two or more players stands. One player alone never makes it so: until a mission has
+    /// checkpoints his only way back is the game's respawn, and his death must not end the mission.
+    fn lose_with_the_squad(&mut self, now: Duration) {
+        let is_down = self.state.end.is_none()
+            && self.world.number(&Reading::Humans) >= 2.0
+            && self.world.number(&Reading::HumansStanding) == 0.0;
+        if is_down {
+            self.end(End::Lost(Loss::SquadDown), now);
         }
     }
 

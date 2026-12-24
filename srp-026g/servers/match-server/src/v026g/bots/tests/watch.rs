@@ -357,7 +357,8 @@ fn nobody_goes_calmly_in_a_group_with_a_man_posted_on_guard() {
 }
 
 /// A player who stops the guard inside his two seconds has given nothing away: all that his group knows then of its enemies, to the last
-/// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see.)
+/// field, is what it knows on a day without him. (That the guard stands otherwise, and does another thing, his mates may see: it brings
+/// their commander's next pass at another time, and nothing else.)
 #[test]
 fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let mut game = Match::with_player_at(IN_SIGHT);
@@ -377,7 +378,8 @@ fn a_man_who_has_not_told_leaves_his_group_as_if_he_had_seen_nobody() {
     let of_its_enemies = |game: &Match| {
         let state = game.bots.sides.of(group());
         let (knows, features) = (&state.knowledge, &state.features);
-        let told = (&knows.calls, &knows.enemies, &knows.combat, &knows.fights, &knows.orders);
+        let ground = (&knows.combat.danger, &knows.combat.losses, &knows.combat.region_field.enemy_danger, &knows.combat.flushed_zones);
+        let told = (&knows.calls, &knows.enemies, ground, &knows.fights, &knows.orders);
         format!("{:#?}", (told, &features.alert, &features.threat.spots, &state.signals))
     };
     let [knows, as_ever] = [&game, &without_him].map(of_its_enemies);
@@ -776,9 +778,10 @@ fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
     assert_eq!(bangs.known(MATE), Some(Known::Dead));
 }
 
-/// A man hit from out of his sight says from where when his two seconds are over, and not before.
+/// A man is hit from out of his sight. Nobody hears of it before his two seconds are over. Then the guard, whom his shout reaches,
+/// searches, and the man behind the wall is wary with the group.
 #[test]
-fn a_man_who_is_hit_says_from_where_once_he_has_told() {
+fn a_man_who_is_hit_tells_it_after_his_two_seconds() {
     let mut game = Match::with_player_at(HIDDEN);
     game.until(2_000);
     let mate = &mut game.game.bodies[MATE];
@@ -788,11 +791,11 @@ fn a_man_who_is_hit_says_from_where_once_he_has_told() {
         assert!(game.clock < 5_000, "he does not feel it");
     }
     let hit = game.clock;
-    let told = |game: &Match| game.bots.sides.of(group()).knowledge.shots_told(FAR, at(STANDS[MATE]), u32::MAX).count();
+    let others = |game: &Match| [GUARD, FAR].map(|man| game.level(man));
     game.until(hit + STARTLE_MS - 50);
-    assert_eq!(told(&game), 0);
+    assert_eq!(others(&game), [Alert::Calm; 2]);
     game.until(hit + STARTLE_MS + 1_000);
-    assert_eq!(told(&game), 1);
+    assert_eq!(others(&game), [Alert::Searching, Alert::Wary]);
 }
 
 /// Whether the guard, who has fought the player for a moment, still looks for him two seconds after he dies: before the guard's eyes, or
