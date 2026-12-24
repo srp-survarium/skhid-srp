@@ -103,7 +103,7 @@ normal and the point's heading. Taking away is 0x3055B0, what the game does to a
 on one is refused, as the game refuses it (0x306591..0x3065A0), and the trap lies nowhere with a line in the log.
 
 **Who lies.** Each place of a trap in the mission's file is one of the 24, at the point that is drawn for the match
-(`missions/tables.rs`). The match server lays them all as the match begins (`game/mission.rs`), and lays one again whose
+(`missions/tables.rs`). The match server lays them all as the match begins, behind its first men's entries (`game/mission.rs`), and lays one again whose
 command a trusted world shows to have got lost. A mission with more places, or a trap at no point of its map, is refused
 at the server's start.
 

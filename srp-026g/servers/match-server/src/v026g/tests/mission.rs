@@ -233,6 +233,26 @@ fn a_missions_traps_lie_from_its_start() {
     bench.assert_no_faults();
 }
 
+/// All the traps a match can have go on one body's lane, two values each: who begins the match is not to wait for them.
+#[test]
+fn a_missions_traps_do_not_hold_up_its_first_man() {
+    let mut mission = the_mission();
+    // The first man of all, on whose lane the traps go, stands there as the match begins.
+    mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.rotate_left(1);
+    let trap = Trap { at: vec![name("tree_1"); 24], spares: mission.cast.sides.iter().cloned().collect() };
+    mission.traps = [(name("snares"), trap)].into();
+    let setup = roster(&mission, 1);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    assert!(bench.until(3_000, |bench: &Bench| bench.clients[0].entered().len() == 1 + STANDING));
+
+    let bodies = bench.clients[0].sim.entries().filter(|&(_, place)| place >= 1);
+    let mut times: Vec<u32> = bodies.map(|(at, _)| at).collect();
+    assert_eq!(times.len(), STANDING);
+    times.dedup();
+    assert_eq!(times.len(), 1, "one comes later than the rest: {times:?}");
+}
+
 /// Time passes in a match whose places from `first_body` on are bodies. A game that has a body in its match without a
 /// life ends. So after every step a game that has been told to let one in knows the whole of its life by then.
 fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {

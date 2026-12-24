@@ -26,7 +26,7 @@ use crate::v026g::shown::{Body, Shown};
 pub(super) struct People {
     mission: Arc<Drawn>,
     bodies: Bodies,
-    /// They are laid with the match's first round.
+    /// They are laid with the match's first round, after its men are let in.
     traps: Vec<TrapRow>,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
@@ -303,9 +303,6 @@ impl Game {
         let enters = self.own_values_from(0, now) + Command::SPAWN_TICKS * TICK_MS;
         let (again, entries) = people.round(&present, enters);
         self.command_again(&mut people, again, now);
-        for trap in std::mem::take(&mut people.traps) {
-            self.command(&mut people, Command::LayTrap(trap), now);
-        }
         for Entry { man, at } in entries {
             let place = people.places[man];
             let Some(life) = life_of(&self.formed, place, &at) else {
@@ -326,6 +323,10 @@ impl Game {
                 "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
                 self.id
             );
+        }
+        // Behind the entries: the traps go on one body's lane, two values each, and his life's values would wait for them.
+        for trap in std::mem::take(&mut people.traps) {
+            self.command(&mut people, Command::LayTrap(trap), now);
         }
         self.people = Some(people);
     }
