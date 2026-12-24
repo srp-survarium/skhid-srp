@@ -4,7 +4,8 @@ package survarium.mission
    import flash.events.Event;
    import flash.text.TextField;
    import flash.utils.getTimer;
-   import survarium.chat.RoomHistory;
+   import survarium.chat.HiddenLine;
+   import survarium.constants.ChatChannel;
    import survarium.data.LocalizationData;
 
    // What a mission tells a player on the match screen (docs/notes/mission_panel.md). It knows no
@@ -26,15 +27,19 @@ package survarium.mission
          addChild(_caption);
       }
 
-      // Takes a chat line that is the server's for the panel; false for every other.
+      // Takes every chat line of a mission, so that none shows in the chat, and does what the server's
+      // say; false for any other line.
       public function receive(value:Object, send:Function) : Boolean
       {
-         if(!RoomHistory.fromServer(value) || String(value.text).indexOf(MissionLines.PREFIX) != 0)
+         if(!HiddenLine.begins(value,MissionLines.PREFIX))
          {
             return false;
          }
-         _send = send;
-         MissionLines.tell(value.text,this);
+         if(HiddenLine.isServers(value))
+         {
+            _send = send;
+            MissionLines.tell(value.text,this);
+         }
          return true;
       }
 
@@ -44,16 +49,18 @@ package survarium.mission
          return _running;
       }
 
-      // The server speaks first and writes in the language it is told.
+      // The server speaks first, writes in the language it is told, and then tells everything the player
+      // should see. It speaks again and again; the panel answers once a match.
       public function begin() : void
       {
+         // before the chat is up there is no way to answer
+         if(_running || _send == null)
+         {
+            return;
+         }
          _running = true;
          _begun();
-         // no way out before the chat is up: the server asks again
-         if(_send != null)
-         {
-            _send({text:MissionLines.PREFIX + "L " + LocalizationData.getName("st_srp_hud_language")},RoomHistory.CHANNEL);
-         }
+         _send({text:MissionLines.PREFIX + "L " + LocalizationData.getName("st_srp_hud_language")},ChatChannel.ROOM);
       }
 
       public function say(name:String, words:String, seconds:int) : void

@@ -18,13 +18,6 @@ package survarium.chat
          this._show = show;
       }
 
-      // Whether a chat line is the server's own to the hud: from "System", in the room's channel,
-      // beginning with "#".
-      public static function fromServer(value:Object) : Boolean
-      {
-         return value.type == CHANNEL && value.name == "System" && String(value.text).charAt(0) == "#";
-      }
-
       // A new match: asked again once its chat is up.
       public function reset() : void
       {
@@ -63,7 +56,7 @@ package survarium.chat
          if(this._state.kind != "asking" || value.text == this._state.request)
             return true;
          // The server's answers (this ask's, or another hud request's).
-         if(fromServer(value))
+         if(HiddenLine.isServers(value) && HiddenLine.begins(value,"#"))
          {
             if(value.text == this._state.request + ":done")
                this._state = {kind:"done"};

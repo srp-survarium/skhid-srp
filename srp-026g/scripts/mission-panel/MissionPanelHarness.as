@@ -15,6 +15,7 @@ package
    public class MissionPanelHarness extends Sprite
    {
       private static const ROOM_CHANNEL:int = 10;
+      private static const PLAYER:String = "Wanderer";
       private static const FRAMES_A_STEP:int = 2;
 
       private var _loader:Loader = new Loader();
@@ -121,6 +122,8 @@ package
          _hud.chat.send_function = function(line:Object, channel:int):void
          {
             if(line.text.indexOf("#m:") == 0) _sent.push(channel + " " + line.text);
+            // the game gives a line back to the one who sent it
+            hear(PLAYER,channel,line.text);
          };
       }
 
@@ -154,6 +157,7 @@ package
             case "words-foot": return String(foot(field("MissionCaption",1)));
             case "match-clock": return _hud.progress_indicator.visible ? "there" : "gone";
             case "sent": return _sent.join(", ");
+            case "chat": return chat();
             default: return "no such thing";
          }
       }
@@ -185,6 +189,20 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      // The lines in the chat's window, each on one line.
+      private function chat() : String
+      {
+         var log:DisplayObjectContainer = _hud.chat.messageContainer;
+         var lines:Array = [];
+         for(var i:int = 0; i < log.numChildren; i++)
+         {
+            var line:* = log.getChildAt(i);
+            if(line is MovieClip && line.textContainer != null)
+               lines.push(line.textContainer.textField.text.replace(/\s+/g," ").replace(/ $/,""));
+         }
+         return lines.join(", ");
       }
 
       private static function foot(text:TextField) : int

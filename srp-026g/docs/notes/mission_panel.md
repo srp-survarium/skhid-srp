@@ -6,9 +6,9 @@ hidden lines say.
 
 ## The lines
 
-A hidden line is a chat line from "System" in the room's channel (10) that begins with `#m:`
-(`RoomHistory.fromServer`). The panel takes it before the room's history does, and it never reaches the
-chat. A player's line, or one in another channel, is not taken.
+A hidden line is a chat line in the room's channel (10) that begins with `#m:`. The panel takes each one
+before the room's history does, so none reaches the chat; it does what the lines from "System" say, and
+nothing for any other sender: the game gives the panel's own answer back under the player's name.
 
 ```text
 #m:<kind> <field> <field>...|<text>
@@ -18,11 +18,11 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 
 | Line | Means |
 |---|---|
-| `#m:M\|` | This match is a mission. The server's first line; the panel answers `#m:L <language>` (`st_srp_hud_language`: two letters), so that the server knows which language to write |
-| `#m:S <seconds> <emblem>\|<name>\|<words>` | Somebody speaks: his faction's emblem (`-`: none; a caption has only the name), his name, his words, for so long |
+| `#m:M\|` | This match is a mission. The server's first line, sent again and again; the panel answers once a match, `#m:L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
+| `#m:S <seconds> <emblem>\|<name>\|<words>` | Somebody speaks: his faction's emblem (a caption shows only the name and does not look at it), his name, his words, for so long |
 
-A line of an unknown kind, or with a field out of its domain, is taken and shows nothing, so a newer
-server can send more than this movie knows.
+A number has at most six digits. A line of an unknown kind, or with a field out of its domain, is taken and
+shows nothing, so a newer server can send more than this movie knows.
 
 ## What shows
 

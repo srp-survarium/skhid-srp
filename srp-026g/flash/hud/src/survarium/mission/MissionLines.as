@@ -7,6 +7,9 @@ package survarium.mission
    {
       public static const PREFIX:String = "#m:";
 
+      // No number of a line has more digits.
+      private static const DIGITS:int = 6;
+
       // `line` begins with PREFIX.
       public static function tell(line:String, panel:MissionPanel) : void
       {
@@ -39,10 +42,10 @@ package survarium.mission
          }
       }
 
-      // The whole number a field writes with digits alone, NaN for any other field.
+      // The whole number a field writes with at most DIGITS digits and nothing else, NaN for any other field.
       private static function whole(field:String) : Number
       {
-         if(field == null || field.length == 0)
+         if(field == null || field.length == 0 || field.length > DIGITS)
          {
             return NaN;
          }

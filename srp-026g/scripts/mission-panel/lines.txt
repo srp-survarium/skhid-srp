@@ -15,6 +15,9 @@
 #m:M|
 = sent 10 #m:L en
 = match-clock gone
+= chat
+#m:M|
+= sent 10 #m:L en
 
 [a speaker's words, the newer in place of the older]
 #m:M|
@@ -38,7 +41,10 @@ chat closed
 [a line that is not the server's, or not whole, shows nothing]
 #m:M|
 from Marta 10 #m:S 5 -|Marta|I am the server
-from System 5 #m:S 5 -|System|In another channel
+= chat
+from Marta 5 Hello
+= chat Marta: Hello
+#m:S 1000000 border|Miller|No such time
 #m:S 3 border|No words
 #m:S 3 border|Miller|
 #m:Z 1|Something newer
