@@ -23,7 +23,6 @@ use super::super::objective::ModeRules;
 use super::super::search::SearchMemory;
 use super::super::side::Side;
 use super::super::side_states::SideStates;
-use super::super::signals::Skill;
 use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
@@ -82,7 +81,8 @@ impl Bots {
     ) -> Self {
         let rules = rules.into();
         let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
-        let states = SideStates::new(&places, tunings);
+        let mut states = SideStates::new(&places, tunings);
+        states.set_dials(BotTier::default(), rules.mode().objective().dial_reads());
         let bots = sides
             .iter()
             .zip(driven)
@@ -97,6 +97,7 @@ impl Bots {
             rules,
             container_teams: None,
             research_units: None,
+            artefact: None,
             static_seed: crate::v026g::registry::static_id(match_id),
             tracker: Tracker::new(rules, sides, driven, Vec::new())
                 .with_use_ray_m(states.match_wide().sense.use_ray_m),
@@ -168,10 +169,7 @@ impl Bots {
     /// them): each crew's skill starts at the tier's and keeps above its
     /// floor ([`tuning::SkillTuning::of_tier`]). Without it, the 4-5 tier.
     fn with_tier(mut self, tier: BotTier) -> Self {
-        let shape = self.sides.shape();
-        for crew in self.sides.crews_mut() {
-            crew.dial = Skill::new(&crew.tuning.skill, tier, shape);
-        }
+        self.sides.set_dials(tier, self.rules.mode().objective().dial_reads());
         for bot in self.bots.iter_mut().flatten() {
             bot.take_skill(self.sides.crew_of(self.sides.slot_of(bot.side)).life_skill());
         }
@@ -298,6 +296,12 @@ impl Bots {
     /// (`unit_spots.rs`). Before the map is ready.
     pub(crate) fn set_research_units(&mut self, units: Option<&research_rule::Params>) {
         self.research_units = units.copied();
+    }
+
+    /// Catch the Artifact's numbers of the match's map (`MapMode::catch_battery`): the map's load makes the stands at its places
+    /// (`plays/grab.rs`). Before the map is ready.
+    pub(crate) fn set_artefact(&mut self, artefact: Option<&'static catch_battery_rule::Params>) {
+        self.artefact = artefact;
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.

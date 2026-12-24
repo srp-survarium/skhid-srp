@@ -29,8 +29,8 @@ fn apart_m(a: Dot, b: Dot) -> f32 {
 pub(in super::super) struct Trail {
     /// By the world's time: the last [`LONG_MS`], and the one before them.
     dots: VecDeque<(u32, Dot)>,
-    /// Where he was when his stay began, while it lasts.
-    home: Option<Dot>,
+    /// Where he was when his stay began, and when that was, while it lasts.
+    home: Option<(Dot, u32)>,
 }
 
 impl Trail {
@@ -40,10 +40,10 @@ impl Trail {
         while self.dots.get(1).is_some_and(|&(at, _)| at + LONG_MS <= now) {
             self.dots.pop_front();
         }
-        let left = self.home.is_some_and(|home| apart_m(home, dot) > LEAVE_M);
+        let left = self.home.is_some_and(|(home, _)| apart_m(home, dot) > LEAVE_M);
         if self.home.is_none() || left {
             let begins = self.kept_within(STAY_M, STAY_MS) || self.kept_within(LEAVE_M, LONG_MS);
-            self.home = begins.then_some(dot);
+            self.home = begins.then_some((dot, now));
         }
     }
 
@@ -61,13 +61,27 @@ impl Trail {
     }
 }
 
+/// Two heights this near each other at one place on the map are one floor, metres.
+const ONE_FLOOR_M: f32 = 1.5;
+/// A floor seen empty is looked at again after so long, ms: a man behind a crate on it is missed by one look (GUESS).
+const EMPTY_MS: u32 = 15_000;
+
+pub(in super::super) fn one_floor(a: f32, b: f32) -> bool {
+    (a - b).abs() < ONE_FLOOR_M
+}
+
 /// The marked man as a side knows him.
 #[derive(Clone, Debug)]
 pub(super) struct Marked {
     pub(super) who: Place,
-    /// The height he took the prize at, if the world before showed it lying.
-    height: Option<f32>,
     trail: Trail,
+    /// The height the side has him at: where he took the prize, if the world before showed it lying; since then where its bot sensed
+    /// him, and its guesses ([`Self::floor`]).
+    height: Option<f32>,
+    /// The floor its bot looks at and does not see him on, and since when.
+    bare: Option<(f32, u32)>,
+    /// The floors it saw empty, and when.
+    empty: Vec<(f32, u32)>,
 }
 
 impl Marked {
@@ -77,19 +91,66 @@ impl Marked {
         let man = marked_man(view, own)?;
         let mut marked = last.filter(|last| last.who == man.place).unwrap_or_else(|| Self {
             who: man.place,
-            height: before.artefact_lies().map(|at| at.y),
             trail: Trail::default(),
+            height: before.artefact_lies().map(|at| at.y),
+            bare: None,
+            empty: Vec::new(),
         });
         let feet = man.fix_feet.unwrap_or(man.feet);
         marked.trail.world(now, [feet.x, feet.z]);
         Some(marked)
     }
 
-    /// Where he stays: his dot now, at the height the side has him at; none while he does not, or it has no height for him.
-    pub(super) fn stay(&self) -> Option<Vec3> {
-        let &(_, [x, z]) = self.trail.dots.back().filter(|_| self.trail.stays())?;
-        self.height.map(|y| Vec3::new(x, y, z))
+    /// The side's bot saw or heard him at `height`: he is there, whatever it took for empty.
+    pub(super) fn sensed(&mut self, height: f32) {
+        self.height = Some(height);
+        self.bare = None;
+        self.empty.retain(|&(floor, _)| !one_floor(floor, height));
     }
+
+    /// His floor among the heights `floors` one can walk on where his dot is, as the side takes it at `now`: the nearest to where it had
+    /// him last (so the guess goes up a stair with him), with nothing known the lowest, where one looks first; not one it saw empty
+    /// while there is another. With no floor there, where it had him last.
+    pub(super) fn floor(&mut self, floors: &[f32], now: u32) -> Option<f32> {
+        self.empty.retain(|&(_, seen)| now.saturating_sub(seen) < EMPTY_MS);
+        let away = |floor: f32| self.height.map_or(floor, |last| (floor - last).abs());
+        let is_empty = |floor: f32| self.empty.iter().any(|&(empty, _)| one_floor(empty, floor));
+        let first = floors.iter().copied().min_by(|&a, &b| is_empty(a).cmp(&is_empty(b)).then(away(a).total_cmp(&away(b))));
+        self.height = first.or(self.height);
+        self.height
+    }
+
+    /// The side's bot does not see him at `now`, and has `floor` before its eyes (`in_sight`) or not. In sight for `notice_ms`, the time
+    /// it takes to notice a man there, that floor is empty.
+    pub(super) fn looked(&mut self, floor: f32, in_sight: bool, notice_ms: u32, now: u32) {
+        let since = self.bare.filter(|&(bare, _)| one_floor(bare, floor)).map_or(now, |(_, since)| since);
+        self.bare = in_sight.then_some((floor, since));
+        if in_sight && now.saturating_sub(since) >= notice_ms {
+            self.bare = None;
+            self.empty.push((floor, now));
+        }
+    }
+
+    /// Whether the map shows him within `metres` of `at`, whatever its height: the floor is the side's guess.
+    pub(super) fn is_near(&self, at: Vec3, metres: f32) -> bool {
+        self.trail.dots.back().is_some_and(|&(_, dot)| apart_m(dot, [at.x, at.z]) <= metres)
+    }
+
+    /// None while he does not stay, or the side has no height for him.
+    pub(super) fn stay(&self) -> Option<Stay> {
+        let ((_, since), &(_, [x, z])) = (self.trail.home?, self.trail.dots.back()?);
+        self.height.map(|y| Stay { who: self.who, at: Vec3::new(x, y, z), since })
+    }
+}
+
+/// The marked man stays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in super::super) struct Stay {
+    pub(in super::super) who: Place,
+    /// His dot now, at the height the side has him at.
+    pub(in super::super) at: Vec3,
+    /// When it began.
+    pub(in super::super) since: u32,
 }
 
 /// The man whose dot marks him to `side`: he has the prize, and is none of its own.

@@ -2587,6 +2587,48 @@ fn kit_run_heard(combat: CombatTuning, frags: Option<u16>, heard_after: Option<u
     (throws, reflex.grenade_stats(), reflex.refused_no_frag())
 }
 
+/// Catch the Artifact: a man every map shows staying is a place the roll weighs as a camp, with the same range and the same throw as
+/// one the senses know; one the senses have camping too is one place, the map's. No stay, no place.
+#[test]
+fn a_man_every_map_shows_staying_is_thrown_at_as_a_camper() {
+    use super::super::view::{ArtefactShown, LoneShown, Standing};
+    const HE: Place = 1;
+    let [me, he] = [(0, Vec3::ZERO), (HE, Vec3::new(0.0, 0.0, 18.0))].map(|(place, feet)| PlaceView { side: Side::Lone(place), ..body(place, 0, feet, 0.0) });
+    let standing = |artefact| Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
+    // The rolls, the camps they weighed, and where it throws, if it does: the map has shown him for `held_s` at `there`, and with
+    // `heard` its own ears have him camping 3 m beside.
+    let rolls = |there: Vec3, held_s: u32, heard: bool| {
+        let he = PlaceView { feet: there, ..he.clone() };
+        let view = MatchView { standing: standing(ArtefactShown::Carried { by: HE }), ..MatchView::for_test(0, vec![me.clone(), he]) };
+        let mut team = TeamKnowledge::default();
+        let lies = standing(ArtefactShown::Lying { at: there, returns_at: 60_000, rule: LoneShown::rule_for_test() });
+        for s in 0..=held_s {
+            team.mark(me.side, &lies, &view, 40_000 - (held_s - s) * 1_000);
+        }
+        let combat = CombatTuning { grenade_chance: 1.0, grenade_track_chance: 0.0, grenade_roll_ms: 500, ..CombatTuning::default() };
+        let aim = AimTuning { combat, ..AimTuning::default() };
+        let (mut memory, mut reflex, mut rng) = (Memory::default(), Reflex::default(), Rng::new(10));
+        let sit = Situation { team: Some(&team), ..Situation::of(&view) };
+        for now in (30_000..=40_000).step_by(250) {
+            let sound = percept(HE, there + Vec3::new(3.0, 0.0, 0.0), now, Source::Heard);
+            sense(&mut memory, if heard { std::slice::from_ref(&sound) } else { &[] }, now);
+            if now >= 39_000 {
+                reflex.think_with(&me, &sit, &memory, now, &aim, 0.5, &mut rng);
+            } else {
+                reflex.watch_enemies(&view, &memory, now, &aim.combat);
+            }
+        }
+        let stats = reflex.grenade_stats();
+        (stats.rolls, stats.places[PlaceSource::Camp.index()], reflex.grenades.throw.map(|throw| throw.at))
+    };
+    let there = Vec3::new(0.0, 0.0, 18.0);
+    assert_eq!(rolls(there, 9, false), (0, 0, None), "he has not stayed yet");
+    assert_eq!(rolls(there, 12, false), (1, 1, Some(there)));
+    assert_eq!(rolls(there, 12, true), (1, 1, Some(there)), "one man, one place");
+    assert_eq!(rolls(there, 9, true), (1, 1, Some(there + Vec3::new(3.0, 0.0, 0.0))), "the senses' camp alone");
+    assert_eq!(rolls(Vec3::new(0.0, 0.0, 40.0), 12, false), (0, 0, None), "out of the roll's range");
+}
+
 /// A bot whose kit holds no frag (a trap role's) rolls no grenade, and counts the roll it refused;
 /// a kit not read (none) and a kit with a frag throw as before.
 #[test]

@@ -699,6 +699,15 @@ impl ObjectiveMap {
         }
     }
 
+    /// What the difficulty dial goes by ([`super::signals::Skill`]): the bots' kills of humans against the humans' of bots; in a mode
+    /// won by the time a thing is held, that time.
+    pub(super) fn dial_reads(self) -> DialReads {
+        match self.mode {
+            Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::ArmsRace) => DialReads::Duels(self.mode.sides()),
+            Mode::Lone(LoneMode::CatchTheBattery) => DialReads::HeldTime,
+        }
+    }
+
     /// How far `place` has come to a lone mode's goal, as the Tab list shows everyone of everyone: its kills, its held time,
     /// its ladder kills. None in a team mode, whose score is a team's, and for a place the match has not.
     pub(crate) fn progress(self, view: &MatchView, place: Place) -> Option<Progress> {
@@ -727,6 +736,15 @@ impl ObjectiveMap {
     fn for_team<'a>(self, view: &'a MatchView, know: &'a TeamKnowledge, side: Side) -> TeamObjectiveView<'a> {
         TeamObjectiveView { map: self, view, know, side }
     }
+}
+
+/// What the difficulty dial goes by ([`ObjectiveMap::dial_reads`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DialReads {
+    /// The bots' K/D against humans, in a match of this shape.
+    Duels(Sides),
+    /// The best bot's held time over the best human's.
+    HeldTime,
 }
 
 /// How far a place has come to a lone mode's goal ([`ObjectiveMap::progress`]), in the rule's own count: kills, ms held, or

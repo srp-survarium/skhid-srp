@@ -1,5 +1,6 @@
 //! A stage of the commander pass (`commander.rs`): the match's signals, the modifiers and the skill balance they move.
 
+use super::super::objective::DialReads;
 use super::super::{MatchSignals, Note, PlaceView};
 use super::CommanderPass;
 
@@ -27,13 +28,17 @@ impl CommanderPass<'_> {
         if !view.standing.may_respawn(side) && !view.objective().enemy_spent(view, side) {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
+        let (reading, event) = match crew.dial.reads {
+            DialReads::Duels(_) => ("K/D against humans", "duel"),
+            DialReads::HeldTime => ("the best bot's held time over the best human's", "gain"),
+        };
         match crew.dial.balance(now, &tuning.skill) {
-            Some(super::super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
+            Some(super::super::signals::Balance::Stepped { before, after, read, new_events }) => {
                 notes.push(Note::decision(
                     usize::MAX,
                     now,
                     format!(
-                        "{whose}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
+                        "{whose}'s skill {before:.2} -> {after:.2} ({reading} {read:.2}) (new {event}s since the last step: {new_events})"
                     ),
                 ));
                 // [A392 `skill.step_reset`] The other way's step count set back by this step.
@@ -41,11 +46,11 @@ impl CommanderPass<'_> {
                     log::debug!("{whose}'s dial at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
                 }
             }
-            // [RL1] Outside the band on old duels only: no step.
-            Some(super::super::signals::Balance::Held { skill, kd }) => notes.push(Note::decision(
+            // [RL1] Outside the band on old events only: no step.
+            Some(super::super::signals::Balance::Held { skill, read }) => notes.push(Note::decision(
                 usize::MAX,
                 now,
-                format!("{whose}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+                format!("{whose}'s skill held at {skill:.2}: no {event} since the last step ({reading} {read:.2})"),
             )),
             None => {}
         }

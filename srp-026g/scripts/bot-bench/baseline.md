@@ -108,7 +108,7 @@ with both arms by place (`ARMS=by-place`).
 | three on one, ON less OFF | at most 0 % | | rooms, `CHANGE=piling` | the same share, all rooms, ON's less OFF's | the two rules against piling must not add to it |
 | the human's share of shots | 0.70 to 1.50 | GUESS | rooms with the stand-in human | the bots' shots at him over an even share (one of each bot's others) | the code's even hand only: the stand-in is a bot |
 | the human's share of traps | 0.70 to 1.50 | GUESS | rooms with the stand-in human | catches in the bots' traps, the placer's own left out | the same |
-| the dial in its band | at least 80 % | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | runs in which a look of the dial finds the K/D of its window inside the band by 300 s | 8 of 10 runs |
+| the dial in its band | at least 80 % | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | runs in which a look of the dial reads its window (the K/D; in `catch` the best bot's held time over the best human's) inside the band by 300 s | 8 of 10 runs |
 | the dial out of its bracket | 0 | GUESS | `SRP_BENCH_HUMAN_DIAL=on` | polls with a skill outside the tier's bracket | the bracket is a clamp |
 | the artefact lies | at most 30 % | GUESS | rooms, `catch` | of the play time, short cells | Grab |
 | from lying to taken | at most 20 s | GUESS | rooms, `catch` | median, short cells | Grab |
@@ -148,6 +148,33 @@ matches such a man won each time, in 262 to 488 s. These rows are read in cells 
 other rows are of the bots among themselves and are read in cells without him. Most of the limits are from three full matches between people,
 read by the same yardstick; the GUESSES are said so. His numbers against the bots of 2026-12-23 stand beside the arms' in the reader's own
 table (`holder_read.py`, which also reads them from the live server's match-end line).
+
+What the stand-in is worth against the bots of 2026-12-23, by 48 matches of these cells and 72 of the four recorded spots, the difficulty dial on. Beside
+the live numbers is what four matches can say of them, nine times in ten:
+
+  | | live | the cells | the four spots |
+  |---|---|---|---|
+  | he dies once in | 51 s (35 to 91) | 43 | 46 |
+  | his hold, mean | 40 s (28 to 56) | 36 | 38 |
+  | of it in holds of 30 s and more | 91 % (79 to 97) | 79 | 83 |
+  | his share of the holding | 74 % (67 to 82) | **37** | **41** |
+  | matches he wins by the hold | 4 of 4, in 460 s (median) | 62 %, in 489 s | 69 %, in 624 s |
+  | others' deaths at his door for each of his | 2.6 (1.6 to 4.6) | 2.3 | 2.2 |
+  | who came to him, ended by him | 60 % (47 to 73) | 46 | 47 |
+  | his kills he hit first | 86 % (76 to 97) | 72 | 69 |
+  | of his staying, a living bot within 12 m on his floor | 20 % (16, 18, 21, 25) | 28 | 20 |
+
+- Judge a change by how long he lives, how long he holds, the long holds, the matches he wins and the deaths at his door: all five fail their limits
+  against these bots, as they should. At his spot he is the live player: he dies there 1.0 times a minute (0.7) and kills from 3, 6 and 10 m
+  (5, 6 and 12, quartiles).
+- **His share is too low**, and at its limit already: no judge of a change. He takes the artefact after 30 % of the bots' holds, the live player did
+  after 12 of 22; and about a third of what the live player held he had from takes that no bot was offered.
+- **Who hit first** reads low in the bench for everyone: the bots who hold it hit first in 65 % of their kills, bots live in 80 %. Live it is
+  flattered: a world shows a living body's hits of the last half second only, a dead one's all, so the killer looks less hit than he was.
+- Two runs of 24 matches with nothing changed had 41 and 50 % for his share: read a change over 48 and more, and fix the seeds and the rule before.
+- **The dial** (`SRP_BENCH_HUMAN_DIAL=on`, set in the cells). Without it the bench takes him for a bot. A dial that goes by kills then stands still, at
+  0.75; one that goes by the held time sees no person hold and takes the bots down to 0.30 within eight minutes. Before a long run of a change of the
+  dial read its notes in one match ("the room's skill ... -> ...").
 
 What the settings of a run do to the limits:
 - **The routes** (`bot-routes.json`). The team gate's numbers above were recorded with them (its header names the file), and the live server has them.

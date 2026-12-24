@@ -141,6 +141,43 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
 - **Release:** the exe, the match server, the content (configs, texts, the lobby and hud movies)
   together; a `next` row of `simulation_changes.tsv`.
 
+## The server's bots against a holder who stays
+
+Every map shows the holder's dot, so every bot knows where he is, and most people who win sit in one room with it. What the bots know
+of him and do about it is one fact and its readers (`bots/know/marked.rs`):
+
+- **He stays** once his dot was within 5 m of where he is for 10 s, or within 10 m for 20 s (he goes from corner to corner of a room),
+  and until he is over 10 m from where that began. Each side reads him at every world, its bot alive or dead.
+- **His floor** the map does not show. A side has him where the artefact lay when he took it, then where its bot saw or heard him, and
+  from there on the floor at his dot nearest to that. A floor its bot looks at without seeing him for as long as it takes to notice a
+  man is empty for 15 s.
+- **A bot that goes for him** (`plays/at_stay.rs`, for Prowl) ends its walk on a floor that sees his place, of any storey, where its
+  gun fights well. It comes there with its view on the place, watches for 6 s, and goes in with its view on the place, once for each
+  floor he may be on. Where it sees him from that floor it fights him from there.
+- **Seen about where the map shows him** he is noticed as soon as a man who moves, and the leaves' part of it is halved.
+- **A grenade** may go at his place by the roll every camper's place has (`reflex/grenade.rs`).
+- **How well the bots play** goes by the held time, not by kills: the best bot's over the best person's in the last five minutes
+  (`bots/signals.rs`). While a person has held it longer than every bot since the match began, they never get easier.
+
+A bot that holds it is come at in the same way.
+
+## Where the server's bots take it from
+
+A bot tests a take as the game does (`plays/grab.rs`): the view enters the artefact's sphere (0.3 m) within 2 m of the eye, and the walkers'
+level is not met before it. The game's ray for that has the filter 24h/2, the walkers' geometry alone (`ragdoll.md`, "The level's queries").
+Until revision 115 the bots asked the bullet mesh, which has more: on level 7 a person took an artefact on open ground that no bot was offered.
+
+- **Its view** goes to the middle, as far down as a view goes. Where no floor gives the middle it goes to the upper, right or left part: a
+  person on level 8 took it so from the edge of a platform with the artefact at its foot.
+- **A stand that failed** waits until the others had their turn; after a second round the play fails and is set aside.
+- **In a zone that is on all match** a bot fetches it at the price it pays for a battery there: a straight walk of 25 m at most in and out,
+  with no stay, for the press is the take. By that the five places of levels 1 (two), 4, 5 and 6 are open to its kits. Closed stay the three
+  with no straight walk to them (level 2's two and level 3's), as does School's ground where a person paid two thirds of his health.
+- **When it is worked out.** The stands at the places are made while the map loads, before the bots enter. The price of a walk through a zone
+  is each kit's own, four walks a poll: where the first place lies in a zone some bots set out up to a second late.
+
+A test holds the list of the places no bot goes to (`tests/artefact_stands.rs`, on the real maps).
+
 ## Open picks for the owner
 
 - The number of batteries by players (1-8 / 9-16 / 17+).

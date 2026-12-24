@@ -1,18 +1,17 @@
-//! What the difficulty dial of a room of lone players did where it counts the stand-in human's duels (`SRP_BENCH_HUMAN_DIAL=on`): `dial`
+//! What the difficulty dial of a room of lone players did where it counts the stand-in as a human (`SRP_BENCH_HUMAN_DIAL=on`): `dial`
 //! of the bench's `lone sums:` line.
 
 use super::super::side_states::CrewState;
 use super::*;
 use survarium::v026g::loadouts::BotTier;
-use survarium::v026g::maps::Sides;
 
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct DialTally {
-    /// The K/D of the bots against humans, from and to, at which the dial stays where it is.
+    /// From and to: what the dial reads (`objective::DialReads`) at which it stays where it is.
     band: (f32, f32),
-    /// The last look read. A look's K/D is read once, after its own poll: later the window holds duels the look did not have.
+    /// The last look read, once, after its own poll: later the window holds events the look did not have.
     looked: u32,
-    /// The first look of the dial that found its window's K/D inside the band, ms. Its own looks alone: the K/D of the match so far
+    /// The first look of the dial that read its window inside the band, ms. Its own looks alone: a reading of the match so far
     /// crosses any band by chance.
     in_band_at: Option<u32>,
     /// Polls with the skill outside the bracket of the bots' tier.
@@ -23,20 +22,20 @@ impl DialTally {
     /// The dial of `crew`, bots of `tier`, after a poll.
     pub(super) fn polled(&mut self, crew: &CrewState, tier: BotTier) {
         let (tuning, dial) = (&crew.tuning.skill, &crew.dial);
-        self.band = tuning.kd_band(Sides::Own);
+        self.band = tuning.dial_band(dial.reads);
         let bracket = tuning.of_tier(tier);
         self.outside_bracket_polls += u32::from(!(bracket.min..=bracket.max).contains(&dial.skill));
-        let (at, kd) = dial.last_look(tuning);
+        let (at, read) = dial.last_look(tuning);
         if at != std::mem::replace(&mut self.looked, at) && self.in_band_at.is_none() {
-            self.in_band_at = kd.filter(|kd| (self.band.0..=self.band.1).contains(kd)).map(|_| at);
+            self.in_band_at = read.filter(|read| (self.band.0..=self.band.1).contains(read)).map(|_| at);
         }
     }
 
     pub(super) fn json(&self) -> serde_json::Value {
-        let rounded = |kd: f32| (f64::from(kd) * 1000.0).round() / 1000.0;
+        let rounded = |read: f32| (f64::from(read) * 1000.0).round() / 1000.0;
         serde_json::json!({
             "band": [rounded(self.band.0), rounded(self.band.1)],
-            "kd_in_band_at_s": self.in_band_at.map(|at| f64::from(at) / 1000.0),
+            "in_band_at_s": self.in_band_at.map(|at| f64::from(at) / 1000.0),
             "outside_bracket_polls": self.outside_bracket_polls,
         })
     }
@@ -44,11 +43,13 @@ impl DialTally {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::objective::DialReads;
     use super::super::super::side::Side;
     use super::super::super::side_states::SideStates;
     use super::super::super::signals::Duel;
     use super::super::super::tuning::{CrewTunings, SkillBracket};
     use super::*;
+    use survarium::v026g::maps::Sides;
 
     /// The first look with duels enough and a K/D inside the band is the one told, not a moment between two looks.
     #[test]
@@ -69,7 +70,7 @@ mod tests {
             }
             tally.polled(sides.crew_of(slot), BotTier::default());
         }
-        let (low, high) = tuning.skill.kd_band(Sides::Own);
+        let (low, high) = tuning.skill.dial_band(DialReads::Duels(Sides::Own));
         assert!(low < 4.0 / 6.0 && 4.0 / 6.0 < high, "{low} to {high}");
         assert_eq!(tally, DialTally { band: (low, high), looked: 120_000, in_band_at: Some(120_000), outside_bracket_polls: 0 });
         // A dial made for another tier than the match's bots are of.

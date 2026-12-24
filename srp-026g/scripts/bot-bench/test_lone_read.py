@@ -379,7 +379,7 @@ class Rooms(LoneReadTest):
 
     def test_the_dial_is_read_from_its_own_looks(self) -> None:
         for seed in range(1, 11):
-            dial = {"band": [0.5, 0.77], "kd_in_band_at_s": {1: 400.0, 2: None}.get(seed, 200.0), "outside_bracket_polls": 0}
+            dial = {"band": [0.5, 0.77], "in_band_at_s": {1: 400.0, 2: None}.get(seed, 200.0), "outside_bracket_polls": 0}
             self.folder.rooms(f"ffa10end-m3-s{seed}", b={"dial": dial})
         verdict = self.folder.read()
         self.assertEqual(self.value(verdict, "the dial in its band"), 0.8)

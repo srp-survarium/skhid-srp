@@ -3,6 +3,7 @@ use survarium::v026g::maps::Sides;
 use super::score::ScoreTuning;
 use super::{BTreeMap, BotTier, Check, Deserialize, Serialize, check};
 use crate::v026g::bots::guns::WeaponClass;
+use crate::v026g::bots::objective::DialReads;
 use crate::v026g::bots::signals::TacticsSkill;
 
 /// The aim at skill 0 (weakest) and 1 (best); `skill` mixes them.
@@ -605,9 +606,13 @@ pub(crate) struct SkillTuning {
     /// The dead band of a team's K/D against humans.
     pub(crate) kd_low: f32,
     pub(crate) kd_high: f32,
-    /// The same where every player is alone: the bots' K/D against humans in the whole room ([`Self::kd_band`]).
+    /// The same where every player is alone: the bots' K/D against humans in the whole room ([`Self::dial_band`]).
     pub(crate) lone_kd_low: f32,
     pub(crate) lone_kd_high: f32,
+    /// The same where the match is won by the time a thing is held (Catch the Artifact): the best bot's held time over the best
+    /// human's. The high one is 1 or more, so the bots never get worse while a human leads.
+    pub(crate) lone_held_low: f32,
+    pub(crate) lone_held_high: f32,
     /// How often it is looked at, and over how long, seconds.
     pub(crate) every_s: u32,
     pub(crate) window_s: u32,
@@ -731,6 +736,9 @@ impl Default for SkillTuning {
             // first live week sets it.
             lone_kd_low: 0.5,
             lone_kd_high: 0.77,
+            // The human level with the best bot or a little behind it: a start value too.
+            lone_held_low: 0.9,
+            lone_held_high: 1.6,
             every_s: 30,
             window_s: 300,
             min_events: 4,
@@ -757,11 +765,12 @@ impl SkillBracket {
 }
 
 impl SkillTuning {
-    /// The K/D of the bots against humans, from and to, that a match of `shape` leaves the skill where it is.
-    pub(crate) fn kd_band(&self, shape: Sides) -> (f32, f32) {
-        match shape {
-            Sides::Teams => (self.kd_low, self.kd_high),
-            Sides::Own => (self.lone_kd_low, self.lone_kd_high),
+    /// From and to: what the dial that goes by `reads` leaves the skill at where it is.
+    pub(crate) fn dial_band(&self, reads: DialReads) -> (f32, f32) {
+        match reads {
+            DialReads::Duels(Sides::Teams) => (self.kd_low, self.kd_high),
+            DialReads::Duels(Sides::Own) => (self.lone_kd_low, self.lone_kd_high),
+            DialReads::HeldTime => (self.lone_held_low, self.lone_held_high),
         }
     }
 
@@ -817,6 +826,7 @@ impl Check for SkillTuning {
         }
         check(self.kd_low < self.kd_high, "skill.kd_*")?;
         check(self.lone_kd_low < self.lone_kd_high, "skill.lone_kd_*")?;
+        check(self.lone_held_low < self.lone_held_high && self.lone_held_high >= 1.0, "skill.lone_held_*")?;
         if let Some(t) = &self.tactics {
             check(0.0 < t.today && t.today < t.top_at && t.top_at <= 1.0, "skill.tactics.today")?;
             check(
