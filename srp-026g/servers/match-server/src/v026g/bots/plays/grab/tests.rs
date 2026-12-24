@@ -84,7 +84,8 @@ fn a_team_sends_so_many_for_it() {
     assert!((alone / sent - n::NEED_LEAST.default_value()).abs() < 0.01, "{alone} {sent}");
 }
 
-/// A team's taker goes home from the press on, asking for nothing, until a world says; one that shows it lying there still sends him back.
+/// A team's taker stays at it for a second press, then goes home, asking for nothing, until a world says; one that shows it lying there still
+/// sends him back.
 #[test]
 fn a_teams_taker_goes_home_after_the_press() {
     let mut s = hunt(4);
@@ -99,6 +100,9 @@ fn a_teams_taker_goes_home_after_the_press() {
     let pressed = s.view.clock;
     s.use_pressed = Some(UsePresses { at: AT, first: pressed, last: pressed, count: 1 });
     let home = Vec3::new(16.0, 0.0, 30.0);
+    let (at, asks) = goes(&s);
+    assert!(at.distance_xz(AT) <= TakeRule::REACH_M && asks, "{at:?}");
+    s.view.clock += PRESSES_MS;
     let (at, asks) = goes(&s);
     assert!(at.distance_xz(home) <= TakeRule::REACH_M && !asks, "{at:?}");
     s.use_pressed = None;
@@ -117,15 +121,16 @@ fn a_teams_taker_finishes_the_take() {
     let mut s = hunt(4);
     let (target, slot, mut rng) = (TargetRef::Point(AT), Some(SlotKey { kind: PlayKind::Grab, key: 0 }), Rng::new(5));
     let mut running = Running::Grab(start(target, &s.cx(0), &mut rng));
-    assert!(!running.finishing_take(target, slot, &s.cx(0)), "on his way");
+    assert!(!running.finishing(target, slot, &s.cx(0)), "on his way");
     s.view.places[0].feet = Vec3::new(27.0, 0.0, 30.0);
-    assert!(running.finishing_take(target, slot, &s.cx(0)));
-    assert!(!running.finishing_take(target, None, &s.cx(0)), "a player alone");
+    assert!(running.finishing(target, slot, &s.cx(0)));
+    assert!(!running.finishing(target, None, &s.cx(0)), "a player alone");
     s.use_pressed = Some(UsePresses { at: AT, first: s.view.clock, last: s.view.clock, count: 1 });
+    s.view.clock += PRESSES_MS;
     let Running::Grab(state) = &mut running else { panic!("{running:?}") };
     step(state, target, &s.cx(0), &mut rng);
     s.view.places[0].feet = Vec3::new(20.0, 0.0, 30.0);
-    assert!(running.finishing_take(target, slot, &s.cx(0)), "pressed, and no world since");
+    assert!(running.finishing(target, slot, &s.cx(0)), "pressed, and no world since");
 }
 
 /// The nearer an enemy it knows of is to the artefact, the less the bot goes for it; with one there it is no objective any more.

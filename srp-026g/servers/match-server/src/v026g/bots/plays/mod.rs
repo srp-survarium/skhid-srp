@@ -30,6 +30,7 @@ mod ambush;
 mod approach;
 mod at_stay;
 mod breach;
+mod bring;
 mod buddy;
 pub(super) mod capture;
 pub(super) mod clear_first;
@@ -239,7 +240,7 @@ plays! {
     Capture(capture, slot),
     /// Research: answer an attack on one of our units, from a watch spot over it, stepping inside as its timer runs out.
     Contest(contest),
-    /// Catch the Artifact: take the artefact where it lies.
+    /// Take the mode's artefact where it lies (Catch the Artifact, Artifact Hunt).
     Grab(grab),
     /// Catch the Artifact: carry the artefact and stay alive.
     Evade(evade),
@@ -247,6 +248,8 @@ plays! {
     Strike(strike),
     /// Every player alone: look for a fight, all match long (Hunt is Team Deathmatch's endgame).
     Prowl(prowl),
+    /// Artifact Hunt: carry the artefact home and put it into the base.
+    Bring(bring),
 }
 
 /// A play's row: what depends on its kind alone. Each play writes its own (`PLAY`, after its `tuning()`) and answers every field.
@@ -455,7 +458,8 @@ pub(super) enum UseOn {
     /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
     Battery(Vec3),
     /// What the mode's artefact is taken or brought home by: by the mode's own rule, from `margin_m` beside the eye too
-    /// ([`press::PressFor::done_within`]). One press is asked at a time: the press does it, and one more could pick up a gun that lies there.
+    /// ([`press::PressFor::done_within`]). The press does it, and one more could pick up a gun that lies there: the drive presses again only
+    /// after a while (`drive::PRESS_AGAIN_MS`), for a press may be lost.
     Press { press: press::PressFor, margin_m: f32 },
 }
 
@@ -1975,12 +1979,13 @@ impl Running {
         matches!(self, Self::Collect(collect::State::Take { .. }))
     }
 
-    /// [A394 (b)] Whether this, on `target` by `slot`, is a take to finish before another play: a Collect's ([`collect::finishing`]), or
-    /// the artefact's by a bot its team sends ([`grab::finishing`]; a player alone has no slot).
-    pub(super) fn finishing_take(&self, target: TargetRef, slot: Option<SlotKey>, cx: &Ctx) -> bool {
+    /// [A394 (b)] Whether this, on `target` by `slot`, is to finish before another play: a Collect's take ([`collect::finishing`]), the
+    /// artefact's by a bot its team sends ([`grab::finishing`]; a player alone has no slot), or its delivery ([`bring::finishing`]).
+    pub(super) fn finishing(&self, target: TargetRef, slot: Option<SlotKey>, cx: &Ctx) -> bool {
         match self {
             Self::Collect(state) => collect::finishing(state, target, cx),
             Self::Grab(state) => slot.is_some() && grab::finishing(state, target, cx),
+            Self::Bring(state) => bring::finishing(state, cx),
             _ => false,
         }
     }
@@ -2083,7 +2088,7 @@ fn advanced(kind: PlayKind, target: TargetRef) -> Option<crate::v026g::bots::tun
         | PlayKind::CoverHuman | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Buddy
         | PlayKind::Resupply | PlayKind::Breach | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl, _) => None,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring, _) => None,
     }
 }
 

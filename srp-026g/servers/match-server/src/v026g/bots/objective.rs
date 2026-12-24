@@ -609,7 +609,7 @@ impl ObjectiveMap {
     }
 
     /// What a side brings the mode's item home to: the plays that go with a carrier or against one are offered where there is a
-    /// home (`plays::Ctx::homes` finds each side's). None where nothing is brought home.
+    /// home (`plays::Ctx::home_of` finds each side's). None where nothing is brought home.
     pub(super) fn home(self) -> Option<Home> {
         match self.mode {
             Mode::Teams(mode) => mode.shape().home,

@@ -47,7 +47,7 @@ impl CommanderPass<'_> {
                                         offers: Default::default(),
                                         grab: Default::default(),
                                     };
-                                    r.finishing_take(a.target, a.slot, &cx)
+                                    r.finishing(a.target, a.slot, &cx)
                                 })
                         });
                     let free = !in_fight && !zone_walk && !in_breach && !finishing;

@@ -11,7 +11,69 @@ use crate::v026g::bots::side_states::SideState;
 fn a_carrier_never_asks_for_a_sprint() {
     let keys = key::FORWARD | key::SPRINT | key::JUMP;
     assert_eq!(carrier_keys(keys, Carried::Battery(0)), key::FORWARD | key::JUMP);
+    assert_eq!(carrier_keys(keys, Carried::Artefact), key::FORWARD | key::JUMP);
     assert_eq!(carrier_keys(keys, Carried::Nothing), keys);
+}
+
+/// Artifact Hunt's carrier, whose hands are free, puts the artefact into his team's base as his view meets its box: one press, a down edge,
+/// and another half a second later, for he may have lost the first.
+/// A bush before the base stops it no more than it stops the game's ray; a wall does. Not from too far, nor at the other team's base; and a
+/// battery's carrier presses for nothing.
+#[test]
+fn the_artefacts_carrier_puts_it_into_his_base_through_a_bush() {
+    use crate::v026g::bots::body::tests::wall_x;
+    use crate::v026g::bots::kin::yaw_of;
+    use crate::v026g::bots::side::Team;
+    use crate::v026g::bots::tactics::tests::{field, field_with_level};
+    use crate::v026g::bots::view::TakeRule;
+    use plays::press::PressFor;
+    let [ours, theirs] = [Vec3::new(30.0, 0.0, 30.0), Vec3::new(60.0, 0.0, 30.0)];
+    let rule = TakeRule::hunt_for_test(0.3, &[Vec3::new(45.0, 0.13, 30.0)], [ours, theirs]);
+    let put = |team| rule.put_by(team).expect("a base a team");
+    let middle = PressFor::Put(put(Team::First)).middle();
+    let from = |away_m: f32, carried: Carried| {
+        let mut me = PlaceView { carried, ..on_the_field(ours - Vec3::new(0.6 + away_m, 0.0, 0.0)) };
+        let eye = me.eye();
+        me.yaw = yaw_of([middle.x - eye.x, middle.z - eye.z]);
+        me.pitch = (middle.y - eye.y).atan2(eye.distance_xz(middle));
+        me
+    };
+    // When he presses in 0.8 s, ms from the first tick.
+    let presses = |tactics: &Tactics, me: &PlaceView, team: Team| -> Vec<u32> {
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let mut bot = Bot::new(1, 0, Side::FIRST, None, &tuning);
+        let asks = Intent::stay().looking(Look::Use(middle)).using_on_meet(plays::UseOn::Press { press: PressFor::Put(put(team)), margin_m: 0.0 });
+        let mut press = |after: &u32| {
+            let time = 1_000 + after;
+            let pressed = press_on_meet(&mut bot, me, me.eye(), &asks, true, tactics, time);
+            let keys = std::mem::take(&mut bot.keying.press);
+            keep_use_press(&mut bot, me, me.eye(), pressed, keys, time);
+            bot.keying.sent_keys = keys;
+            keys & key::USE != 0
+        };
+        (0..16).map(|tick| tick * 50).filter(|after| press(after)).collect()
+    };
+    let (twice, never) = (vec![0, PRESS_AGAIN_MS], Vec::<u32>::new());
+    let open = Tactics::new(field(), 1.0);
+    let carrier = from(1.0, Carried::Artefact);
+    assert_eq!(presses(&open, &carrier, Team::First), twice);
+    assert_eq!(presses(&open, &carrier, Team::Second), never, "the other team's base stands elsewhere");
+    assert_eq!(presses(&open, &from(3.0, Carried::Artefact), Team::First), never, "out of the key's reach");
+    assert_eq!(presses(&open, &from(1.0, Carried::Battery(0)), Team::First), never, "full hands");
+    // Half a metre before him, across his view.
+    let across = wall_x(28.9, 25.0, 35.0);
+    let bare = std::sync::Arc::try_unwrap(field_with_level(&[], |_| {})).ok().expect("a new world");
+    let bushy = Tactics::new(mapdata::World::assemble(bare.map, bare.grid, mapdata::RayTree::build(&across).into()).into(), 1.0);
+    assert!(!bushy.world.sight.visible(carrier.eye(), middle));
+    assert_eq!(presses(&bushy, &carrier, Team::First), twice, "a bush");
+    let walled = Tactics::new(field_with_level(&across, |_| {}), 1.0);
+    assert_eq!(presses(&walled, &carrier, Team::First), never, "a wall");
+}
+
+/// A body of side 0 that stands at `feet`.
+fn on_the_field(feet: Vec3) -> PlaceView {
+    let mut s = crate::v026g::bots::plays::tests::Scenario::field(super::view::Mode::Teams(crate::v026g::bots::objective::TeamMode::TeamDeathmatch));
+    s.bot(0, 0, feet).clone()
 }
 
 #[test]

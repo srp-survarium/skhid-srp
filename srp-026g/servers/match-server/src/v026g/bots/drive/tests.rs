@@ -210,6 +210,7 @@ fn the_fight_stand_gives_way_to_objective_work() {
     assert!(!Gates::stand_yields(&stand, &walk, Some(PlayKind::Flank)), "a fight play's route: the stand holds");
     assert!(Gates::stand_yields(&stand, &walk, Some(PlayKind::Collect)), "a take's walk in, along its path");
     assert!(Gates::stand_yields(&stand, &walk, Some(PlayKind::Intercept)), "the walk that cuts a thief off");
+    assert!(Gates::stand_yields(&stand, &walk, Some(PlayKind::Bring)), "the way home of a carrier who can shoot");
     assert!(Gates::stand_yields(&stand, &walk.looking(Look::Use(Vec3::new(8.0, 0.5, 0.0))), None));
     assert!(Gates::stand_yields(&stand, &walk.into_base(), None));
     assert!(Gates::stand_yields(&stand, &Intent { straight: true, ..walk }, None));

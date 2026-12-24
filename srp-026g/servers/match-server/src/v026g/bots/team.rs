@@ -398,7 +398,8 @@ pub(super) struct Assignment {
 /// bot its team sends (`slot`: a player alone goes for himself): the plays whose start is a
 /// commitment the team counts on, and which end by their own step (arrival, a steal or a take, the job's or the human's
 /// end, "no way", stuck) or the bot's death. Speculative spawner/look-spot Collect walks (`Spawner`, `Point`) are not
-/// held so they never block Push, Breach, or Flank recruitment.
+/// held so they never block Push, Breach, or Flank recruitment. Held is not kept from everything: an alarm still takes a
+/// held play ([`interrupts`]). What nothing may take from a bot but its own life is [`Commit::Finish`]'s.
 pub(super) fn held_kind(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>) -> bool {
     match kind {
         PlayKind::Raid | PlayKind::LateDenial | PlayKind::Breach | PlayKind::CoverHuman => true,
@@ -409,7 +410,7 @@ pub(super) fn held_kind(kind: PlayKind, target: TargetRef, slot: Option<SlotKey>
         | PlayKind::Retreat | PlayKind::PairUp | PlayKind::HoldExit | PlayKind::GuardLead | PlayKind::Trade
         | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply
         | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
+        | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => false,
     }
 }
 
@@ -439,7 +440,7 @@ fn team_role(c: &Candidate) -> bool {
         | PlayKind::LateDenial | PlayKind::GuardLead | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station
         | PlayKind::Raid | PlayKind::Buddy | PlayKind::Cut | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture
         | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => false,
     }
 }
 
@@ -546,7 +547,8 @@ pub(super) enum Commit {
     /// against every play of any band, and while it is no longer a candidate;
     /// its slot is the bot's from the start of the pass. So is a take of the mode's
     /// artefact by a bot its team sends, from a few metres off until a world shows
-    /// who has it (`grab::finishing`).
+    /// who has it (`grab::finishing`), and its delivery in the carrier's last
+    /// metres (`bring::finishing`).
     Finish,
     /// [anomaly batteries] A take inside an energy core's zones (`collect::State::ZoneTake`): kept as [`Commit::Finish`] is,
     /// and against a survival play too, until the take has walked out by its own way (its re-forecast reads the pools now and

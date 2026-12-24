@@ -112,7 +112,7 @@ impl CommanderPass<'_> {
                 // Coordinated TDM strike: hold the active strike play (`Gather`/`Commit`) against all but Survival/Alarm.
                 commits.push((bot.place, team::Commit::Held));
             } else if let Some(a) = bot.playing.assignment.as_ref()
-                && bot.playing.running.as_ref().is_some_and(|r| r.finishing_take(a.target, a.slot, &cx) || r.capturing(a.target, &cx))
+                && bot.playing.running.as_ref().is_some_and(|r| r.finishing(a.target, a.slot, &cx) || r.capturing(a.target, &cx))
             {
                 // [A394 (b)] A take within reach, unseen, before its first press: finished first; the artefact's by a bot its team
                 // sends too, seen or not. [Research] So is a
