@@ -8,9 +8,9 @@ Requires Python `unicorn`. A made-up player (check_movement_bonuses_026g.py's: t
 node lists, its speed tables) and items made from configs at the constructors' entries (armor::armor
 0x33EAA0, booster::booster 0x33F690: patch 229's reads), destroyed at their destructors' entries
 (0x33EFE0, 0x33F850), linked by the game's own add_modifiers (0x33F3A0, 0x33F990), and every place the
-game empties a kit's lists run as the game's code: base_player::initialize's (0x2DACD7, a spawn and a
-respawn), base_player::deserialize's (0x2DB753, a world load: a rollback), base_player::reset_kit's
-(0x2DBEEE), profile_kit_record's constructor (0x2F7BB0) and player_profile::copy_kit (0x284EA0). After
+game empties a kit's lists run whole: base_player::initialize (a spawn and a
+respawn), base_player::deserialize (a world load: a rollback) and base_player::reset_kit (all three
+whole_life_026g.py's), profile_kit_record's constructor (0x2F7BB0) and player_profile::copy_kit (0x284EA0). After
 each step, in both exes:
 
 - the game's own lists give the original's sums (getter 0x2D5AE0 on list 4, an armour's native node);
@@ -32,24 +32,24 @@ import struct
 import subprocess
 import sys
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import check_movement_bonuses_026g as movement
 import patch_026g as base
+import whole_life_026g as whole_life
 from check_movement_bonuses_026g import (CROUCH, DATA, END, INVENTORY, MOVEMENT, MOVEMENT_SPEED, PLAYER, PROFILE,
                                          STUBS, Run, bits, config_bytes, expected)
 
 BOOSTER_MADE = (0x33F690, 0x33F696)
 ARMOUR_UNMADE, BOOSTER_UNMADE = (0x33EFE0, 0x33EFE5), (0x33F850, 0x33F855)
 BOOSTER_ADD = 0x33F990
-SPAWN, LOAD, RESET = (0x2DACD7, 0x2DAD16, UC_X86_REG_ESI), (0x2DB753, 0x2DB796, UC_X86_REG_EBX), \
-    (0x2DBEEE, 0x2DBF29, UC_X86_REG_ESI)
+SPAWN, LOAD, RESET = "a spawn", "a world load", "a reset"
 KIT_RECORD, COPY_KIT = 0x2F7BB0, 0x284EA0
 CROUCHING = (movement.FORWARD, 1, 1, False, 6)                 # direction, posture, mode, aimed; the state
 ITEMS = DATA + 0x50000                                         # 1000h an item, its nodes at +900h, config +C00h
 # A kit change is another player object (the constructor 0x2D6A20 alone writes +115h), on the same
 # profile: the second kit's player, its inventory, its holder and the holder's getter of it.
-PLAYER_2, INVENTORY_2, HOLDER_2, GET_PLAYER_2 = DATA + 0x60000, DATA + 0x62000, DATA + 0x63000, STUBS + 0x40
+PLAYER_2, INVENTORY_2, HOLDER_2, GET_PLAYER_2 = DATA + 0x60000, DATA + 0x80000, DATA + 0x81000, STUBS + 0x40
 
 
 HOOKED, OTHER = "hooked", "other"
@@ -87,9 +87,9 @@ CENSUS = {
     # every loop writing 68 empty list headers (count 44h, stride 14h, the sorted byte 1)
     "empty": {
         0x284ED6: (HOOKED, "player_profile::copy_kit: srp.kit_copied 0x284EF4 after it"),
-        0x2DACF6: (HOOKED, "base_player::initialize: srp.spawn_emptied 0x2DACD7 before it"),
-        0x2DB779: (HOOKED, "base_player::deserialize: srp.load_emptied 0x2DB753 before it"),
-        0x2DBF0D: (HOOKED, "base_player::reset_kit: srp.reset_emptied 0x2DBEEE before it"),
+        0x2DACF6: (HOOKED, "base_player::initialize: player_life.birth, all of it (patch 519)"),
+        0x2DB779: (HOOKED, "base_player::deserialize: player_state.load, all of it (patch 520)"),
+        0x2DBF0D: (HOOKED, "base_player::reset_kit: player_life.reset, all of it (patch 519)"),
     },
     # every use of the list constructor 0x2D59A0
     "list constructor": {
@@ -165,18 +165,24 @@ SET_CROUCH_5_QUIET_10 = float((1 << 8 | 10) | (6 << 8 | 20) << 12)   # and quiet
 
 
 class Life(Run):
-    def __init__(self, data):
+    def __init__(self, data, patched):
         super().__init__(data, (), {})
         for index in range(68):
             self.emu.mem_write(kit_block(1) + 0x120 + index * 0x14, b"\1")
+        for kit in (0, 1):                                        # nothing is in its slots
+            self.emu.mem_write(PROFILE + 0x98 + kit * 0x704, struct.pack("<HH", 0xFFFF, 0) * 23)
         self.emu.mem_write(PLAYER_2, bytes(self.emu.mem_read(PLAYER, 0x700)))
         self.emu.mem_write(PLAYER_2 + 0x115, b"\1")
         self.emu.mem_write(GET_PLAYER_2, b"\xb8" + struct.pack("<I", PLAYER_2) + b"\xc3")
         self.word(INVENTORY_2 + 0x174, PLAYER_2 + 0x108)
         self.word(PLAYER_2 + 0x108, HOLDER_2 + 0x10)
         self.word(HOLDER_2 + 0x10 + 0xC, GET_PLAYER_2)
-        self.kind = {}
+        self.kind, self.now = {}, 1000
         self.player, self.inventory = PLAYER, INVENTORY
+        for player, inventory in ((PLAYER, INVENTORY), (PLAYER_2, INVENTORY_2)):
+            self.word(player + 0x10C, inventory)
+            self.word(inventory + 0x170, 23)                      # nothing is in use
+        self.lives = {player: whole_life.Life(self.emu, player, movement.SP, patched) for player in (PLAYER, PLAYER_2)}
 
     def item(self, n, kind, parameters, nodes=()):
         """Item n made from a config of `parameters`, held by the player's inventory, with its native nodes."""
@@ -206,9 +212,14 @@ class Life(Run):
         self.word(ITEMS + n * 0x1000 + 0x250, self.inventory)
         self.call(add, (), {UC_X86_REG_EDI: ITEMS + n * 0x1000})
 
-    def emptied(self, place):
-        start, end, register = place
-        self.call(start, (), {register: self.player, UC_X86_REG_EDI: 0}, end)   # reset_kit's loop writes EDI's 0
+    def emptied(self, by):
+        life, self.now = self.lives[self.player], self.now + 1000
+        if by == SPAWN:
+            life.is_born(self.now)
+        elif by == LOAD:
+            life.loaded(life.saved().holding(0xFF), self.now)            # with nothing in the hands
+        else:
+            life.begins_again()
 
     def kit(self, kit):
         """The player object of `kit` (0 the first, 1 the second) plays."""
@@ -296,7 +307,7 @@ def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
-    stock, build, model = Life(original), Life(bytes(built)), Model()
+    stock, build, model = Life(original, False), Life(bytes(built), True), Model()
     failed = 0
     check_grenade_times(stock, False)
     check_grenade_times(build, True)

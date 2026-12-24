@@ -36,10 +36,12 @@ STANDS_IN = {
     0x2DE560: "c20400", 0x395B50: "c20800", 0x395690: "c20400", 0x391DB0: "c3", 0x39ED10: "c20400",
     0x39F360: "8b442408c7000000803fc740140000803fc740280000803fc7403c0000803fc20c00",
 }
+#: what makes a body go is put where a life begins: only the original asks its physics world for it
+ORIGINALS = {0x7F310: "c20400"}
 #: the copy of a player's clips (where to put it), a world's new event, and that the world has it
 CLIPS_COPIED, EVENT_NEW, EVENT_FILE = 0x395AF0, 0x2D43B0, 0x2D0A60
-#: the imports that take a lock and leave it
-LOCKS = {0x870114: "b801000000c20400", 0x8700CC: "c20400"}
+#: the imports that take a lock and leave it, and that say what a counter is at
+IMPORTS = {0x870114: "b801000000c20400", 0x8700CC: "c20400", 0x870158: "b801000000c20400"}
 #: a world's writer of a yes or no, which is told last what it is called, and the last that the game itself has of a player
 WRITES_BOOL, LAST = 0x80FA0, b"m_respawn_disabled"
 #: what is before the numbers of the objects in a player's hands and on the way there, as nothing here has effects: a word for
@@ -73,10 +75,11 @@ class State(NamedTuple):
 
 class Life:
     """`player` has a class, a profile, a place, a world and an inventory; whatever else is not there is made here. They are in
-    the world. `stack`: where a call's stack ends."""
+    the world. `stack`: where a call's stack ends. `patched`: whether the exe has our patches."""
 
-    def __init__(self, emu, player, stack):
-        self.emu, self.player, self.stack = emu, player, stack
+    def __init__(self, emu, player, stack, patched=True):
+        self.emu, self.player, self.stack, self.taken_guns = emu, player, stack, TAKEN_GUNS if patched else 0
+        self.stands_in = STANDS_IN if patched else STANDS_IN | ORIGINALS
         if not any(start == ROOM for start, *_ in emu.mem_regions()):
             emu.mem_map(ROOM, ROOM_SIZE, UC_PROT_ALL)
             emu.whole_lives = 0
@@ -93,8 +96,9 @@ class Life:
         if not self.read(player + HIT_RECEIVER):
             self.poke(player + HIT_RECEIVER, self.methods({0x28: "8d81f4020000c3"}, 0x40))       # where they stand (+40Ch)
         self.has(self.read(player), {0x50: "8a442404888140030000c20400"})
+        self.has(self.read(self.read(player + quiet_player.HANDS)), HELD)
         self.tree, self.event = self.put(struct.pack("<I", 1000)), self.put(bytes(0x40))
-        self.locks = {at: self.put(bytes.fromhex(code)) for at, code in LOCKS.items()}
+        self.imports = {at: self.put(bytes.fromhex(code)) for at, code in IMPORTS.items()}
         self.enters()
 
     # memory
@@ -150,9 +154,9 @@ class Life:
     def nobody_draws(self):
         """The game's own that stand in are so for one call: a check may have others of its own there."""
         copied = b"\x8b\x44\x24\x04\xc7\x00" + struct.pack("<I", self.tree) + b"\xc2\x04\x00"
-        made = {at: bytes.fromhex(code) for at, code in STANDS_IN.items()}
+        made = {at: bytes.fromhex(code) for at, code in self.stands_in.items()}
         made |= {CLIPS_COPIED: copied, EVENT_NEW: b"\xb8" + struct.pack("<I", self.event) + b"\xc3", EVENT_FILE: b"\xc3"}
-        made |= {at: struct.pack("<I", code) for at, code in self.locks.items()}
+        made |= {at: struct.pack("<I", code) for at, code in self.imports.items()}
         before = {at: bytes(self.emu.mem_read(at, len(code))) for at, code in made.items()}
         try:
             self.write_code(made)
@@ -230,7 +234,7 @@ class Life:
         self.emu.hook_del(hook)
         made, (end,) = bytes(self.emu.mem_read(saved, self.read(packet + 12))), ends
         things = self.read(self.read(self.player + quiet_player.PROFILE) + COUNTED, 1)
-        return State(made[:TAKEN_GUNS], made[TAKEN_GUNS:end], made[end:], A_THING * things + HOW_THEY_ARE)
+        return State(made[:self.taken_guns], made[self.taken_guns:end], made[end:], A_THING * things + HOW_THEY_ARE)
 
     def loaded(self, state, now, of_another=False):
         """They are as a State has them, but that they live if they did. `of_another`: another game's world has it."""
