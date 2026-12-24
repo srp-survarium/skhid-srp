@@ -98,7 +98,7 @@ impl Sources {
     }
 
     /// The lines of this `word` in the mission's own files that hold this `block`.
-    fn lines_of<'a>(
+    pub(crate) fn lines_of<'a>(
         &'a self,
         block: &'static str,
         word: &'static str,

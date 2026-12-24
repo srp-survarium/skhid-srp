@@ -13,8 +13,8 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod together;
-mod treats;
 mod traps;
+mod treats;
 mod unused;
 mod uses;
 
@@ -28,8 +28,8 @@ pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
-pub use treats::TreatSlip;
 pub use traps::TrapSlip;
+pub use treats::TreatSlip;
 pub use uses::UseSlip;
 
 use std::collections::BTreeSet;
