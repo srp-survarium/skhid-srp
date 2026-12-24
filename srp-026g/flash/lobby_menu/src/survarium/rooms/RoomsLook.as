@@ -12,6 +12,8 @@ package survarium.rooms
     import flash.external.ExternalInterface;
     import flash.geom.ColorTransform;
     import flash.geom.Matrix;
+    import flash.geom.Point;
+    import flash.geom.Rectangle;
     import flash.text.TextField;
     import flash.text.TextFieldType;
     import flash.text.TextFormat;
@@ -103,13 +105,18 @@ package survarium.rooms
         // The window's size in the design's units.
         internal var _w:Number = 900;
         internal var _h:Number = 500;
-        // Controls placed straight in the content, each with what a press on
-        // it does: Scaleform gave such presses to the content itself (the
-        // left of the make view took none: PIN, sliders, modes).
+        // The controls, each with what a press on it does: Scaleform gives the
+        // content itself the presses on some of them, likely those under a
+        // shape drawn later straight in it, as the footer's strip (rooms.md,
+        // "Presses"). So every control is here: one left out may take none.
         internal var _routes:Array = [];
+        // The press being made went to its control here (`onContentDown`).
+        private var _taken:Boolean = false;
         // A scrolled box: its rows go into the sprite it gives; done() sets
         // their height. The wheel and the bar's thumb move it.
         internal var _scrollInner:Sprite;
+        // Where it shows its rows, in the content.
+        private var _scrollBox:Rectangle;
         internal var _scrollThumb:Sprite;
         internal var _scrollTop:Number = 0;
         internal var _scrollViewH:Number = 0;
@@ -303,6 +310,7 @@ package survarium.rooms
             inner.mask = mask;
             _content.addChild(holder);
             _scrollInner = inner;
+            _scrollBox = new Rectangle(x, y, w, h);
             _scrollTop = y;
             _scrollViewH = h;
             _scrollBarX = x + w + 4;
@@ -320,6 +328,7 @@ package survarium.rooms
                 track.graphics.endFill();
                 _content.addChild(track);
                 _scrollThumb = new Sprite();
+                _scrollThumb.name = "scroll:thumb";
                 _scrollThumb.buttonMode = true;
                 var th:Number = Math.max(30, _scrollViewH * _scrollViewH / total);
                 _scrollThumb.graphics.beginFill(0x4C6070, 1);
@@ -327,6 +336,10 @@ package survarium.rooms
                 _scrollThumb.graphics.endFill();
                 _scrollThumb.x = _scrollBarX;
                 _scrollThumb.addEventListener(MouseEvent.MOUSE_DOWN, onThumb, false, 0, true);
+                route(_scrollThumb, function(control:DisplayObject, e:MouseEvent):void
+                {
+                    onThumb(e);
+                });
                 _content.addChild(_scrollThumb);
             }
             else
@@ -455,24 +468,52 @@ package survarium.rooms
         // itself, which then has it (no double press).
         public function onContentDown(e:MouseEvent):void
         {
+            _taken = false;
             // Only the left button presses (a right-click on a member is its
-            // equipment, `onContentClick`).
-            var ex:MouseEventEx = e as MouseEventEx;
-            if (ex != null && ex.buttonIdx != MouseEventEx.LEFT_BUTTON)
+            // equipment, RoomsWindow.onContentClick).
+            if (!isLeft(e))
                 return;
             for (var i:int = _routes.length - 1; i >= 0; i--)
             {
                 var r:Object = _routes[i];
                 var control:DisplayObject = r.control as DisplayObject;
-                if (control.stage == null || !control.visible || !control.hitTestPoint(e.stageX, e.stageY, false))
+                if (!control.visible || !isAt(control, e))
                     continue;
                 var at:DisplayObject = e.target as DisplayObject;
                 while (at != null && at != control && at != _content)
                     at = at.parent;
-                if (at != control)
+                _taken = at != control;
+                if (_taken)
                     r.press(control, e);
                 return;
             }
+        }
+
+        // The click of a press taken here, before any control hears it (the
+        // capture phase): what the press drew anew under the pointer is not
+        // pressed by its release too.
+        internal function onClickFirst(e:MouseEvent):void
+        {
+            if (_taken)
+                e.stopImmediatePropagation();
+            _taken = false;
+        }
+
+        internal static function isLeft(e:MouseEvent):Boolean
+        {
+            var ex:MouseEventEx = e as MouseEventEx;
+            return ex == null || ex.buttonIdx == MouseEventEx.LEFT_BUTTON;
+        }
+
+        // Whether `control` is drawn where the mouse event is: a scrolled
+        // box's row only where the box shows it, not where it lies hidden
+        // under the header or the footer.
+        internal function isAt(control:DisplayObject, e:MouseEvent):Boolean
+        {
+            if (control.stage == null || !control.hitTestPoint(e.stageX, e.stageY, false))
+                return false;
+            return _scrollInner == null || !_scrollInner.contains(control)
+                || _scrollBox.containsPoint(_content.globalToLocal(new Point(e.stageX, e.stageY)));
         }
 
         private function onPress(e:MouseEvent):void

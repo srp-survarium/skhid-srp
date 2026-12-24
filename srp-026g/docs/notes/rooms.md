@@ -138,8 +138,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       Free for all with bots says how many play it in all and has its **version** under it: any
       (each card draws one) or one for every free-for-all of the room, the create's last field. Its
       list closes on a choice or on any other press, which still does what it is on.
-    - On the right **the maps**, a row each: its box takes all its pictures, a picture is the
-      map in a weather, a weather's head takes its column. The hour before the rain has the
+    - On the right **the maps**, a row each: its box takes all its pictures, "Only" leaves this map
+      alone in all its weathers, a picture is the map in a weather, a weather's head takes its
+      column. The hour before the rain has the
       rain's place (no map has both). A map none of the chosen modes is played on is greyed and
       out of the count, `MAPS: 3 / 46`. Over four, the line "The vote draws 4 cards from these."
     - **Create**, and with bots **Play now**: the room is made and its match started at once
@@ -157,6 +158,15 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       always with bots: as the last room when that had bots, else as without one. It is greyed,
       the reason in its tip, for whom no room can be made (a squad's soldier, a maintenance near)
       and while the server plays no match with bots (none of its maps is theirs).
+    - **Presses.** Every drawn control of the rooms window is routed (`RoomsLook.route`): in the game
+      the window's content itself gets the press on what lies under a shape drawn later straight in
+      it, here the footer's strip (LIKELY: read from what worked and what did not in revision 114 and
+      in the first build of this window, whose maps and scroll bar were not routed and took no
+      press). One press is one act: the click that ends a press given on here is stopped before the
+      controls hear it (`onClickFirst`), as the press may have drawn another one under the pointer.
+      A row scrolled out of its box takes none (`isAt`). Ruffle gives such a press to the control, so
+      `RoomsHarness.checkPresses` sends the events itself, to the content and to the control; which
+      of the two the game does only the game shows.
     - **Server and window meet in a check:** `scripts/rooms-start/server_rows.tsv` holds the rows
       the server writes for the window (the pool, the last room, a room and why no match started,
       the list) and a create it reads. A test of `survarium` holds the file to the writers, and

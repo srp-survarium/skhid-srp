@@ -16,6 +16,7 @@ package
    import flash.net.URLRequest;
    import flash.system.ApplicationDomain;
    import flash.system.LoaderContext;
+   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.ui.Keyboard;
@@ -39,6 +40,8 @@ package
    //   the maps' count; "Only" leaves one mode; the weathers' heads tick a column; what a room
    //   still needs is said beside Create and Play now; "Only"'s tip covers nothing of its button;
    //   the versions' list closes on a press anywhere else;
+   // - a press acts once, whether the game gives it to the control or to the window's content, and on
+   //   what is drawn there, never on a row scrolled out of its box (checkPresses);
    // - all of it from the server's own rows too (server_rows.tsv), and a text for each reason of 18 to
    //   22 in every language;
    // - squads (docs/notes/squads.md, the owner's of 2026-10-31): a pair both in the room shows
@@ -120,6 +123,7 @@ package
          {
             checkCardsAt();
             checkCreateAt();
+            checkPresses();
             finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
             return;
          }
@@ -1738,6 +1742,239 @@ package
          trace("ROOMS create, the versions' list after a press: " + left.join(", "));
          if(left.join() != "version:9 9,versions:open 9,tile:1_1 0,maps:none 0,weather:1 0,bots:0 0")
             failures.push("create: the versions' list after a press: " + left.join());
+      }
+
+      // A press as the game may give it, with the window laid out as the game's. Ruffle's own hit test does not do what
+      // Scaleform's does, so the events are sent here: the button going down to the content alone (what lies under a shape
+      // drawn later straight in it) or to the control; the release and the click to the control there by then, which the
+      // press may have drawn anew, or to the content.
+      private static const DELIVERIES:Array = [["content", "control"], ["content", "content"], ["control", "control"]];
+
+      private static const PRESSED:RegExp = /^(bots|modes?|only|onlyMap|versions?|maps?|weather|tile|scroll):/;
+
+      private function pressAt(at:Point, delivery:Array) : void
+      {
+         var content:DisplayObjectContainer = win.getChildAt(1) as DisplayObjectContainer;
+         var send:Function = function(to:DisplayObject, events:Array):void
+         {
+            var here:Point = to.globalToLocal(at);
+            for each(var event:String in events)
+               to.dispatchEvent(new MouseEvent(event,true,false,here.x,here.y));
+         };
+         var under:DisplayObject = delivery[0] == "control" ? controlAt(at) : null;
+         send(under != null ? under : content, [MouseEvent.MOUSE_DOWN]);
+         under = delivery[1] == "control" ? controlAt(at) : null;
+         send(under != null ? under : content, [MouseEvent.MOUSE_UP, MouseEvent.CLICK]);
+      }
+
+      private function pressMiddle(name:String, delivery:Array) : void
+      {
+         var found:Array = named(win, new RegExp("^" + name + "$"));
+         if(found.length == 1)
+            pressAt(middle(found[0]), delivery);
+      }
+
+      private function middle(control:DisplayObject) : Point
+      {
+         var at:Rectangle = control.getBounds(stage);
+         return new Point(at.x + at.width / 2, at.y + at.height / 2);
+      }
+
+      // The window's named control drawn at a point of the stage, the last one there; a button of the game's hears the
+      // mouse from its first frame on.
+      private function controlAt(at:Point) : DisplayObject
+      {
+         var found:DisplayObject = null;
+         for each(var control:DisplayObject in named(win, PRESSED))
+            if(control.getBounds(stage).containsPoint(at) && showsAt(control, at))
+               found = control;
+         if(found != null && "label" in found)
+            Object(found).validateNow();
+         return found;
+      }
+
+      // Not a row of a scrolled box where its mask hides it.
+      private function showsAt(control:DisplayObject, at:Point) : Boolean
+      {
+         for(var up:DisplayObject = control; up != null && up != win; up = up.parent)
+            if(up.mask != null && !up.mask.getBounds(stage).containsPoint(at))
+               return false;
+         return true;
+      }
+
+      private function mapsCounted() : String
+      {
+         var texts:Array = [];
+         walk(win,[],texts,0,0,[]);
+         for each(var t:Object in texts)
+            if(String(t.text).indexOf("MAPS: ") == 0)
+               return String(t.text).substr(6);
+         return "none";
+      }
+
+      private function checkPresses() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         var pool:Array = [];
+         for each(var level:int in [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 25, 26, 29, 31, 32])
+            for each(var weather:int in [1, 3, 2])
+               pool.push([pool.length, 60 + pool.length, level, weather, 4, 0, 1].join(";"));
+         tell(["S1;M;" + pool.length + ";0;6.8;8;6.8;10"].concat(pool));
+         tell(["S1;N;0;0;0"]);
+         tell(["S1;L;0;0"]);
+         if(!pressButton("Back") || !pressButton(say.st_srp_rooms_new))
+            return;
+         // Each press once, whoever gets it: none of the maps, one picture alone, a weather, a map's name (out, then in), a
+         // map alone, a mode (out, then in).
+         var steps:Array = [["maps:none", "0 / 48"], ["tile:2_3", "1 / 48"], ["tile:2_3", "0 / 48"], ["tile:2_3", "1 / 48"],
+            ["weather:1", "17 / 48"], ["map:2", "15 / 48"], ["map:2", "18 / 48"], ["onlyMap:3", "3 / 48"], ["map:3", "0 / 48"],
+            ["onlyMap:3", "3 / 48"], ["mode:4", "0 / 0"], ["mode:4", "3 / 48"], ["maps:all", "48 / 48"]];
+         for each(var delivery:Array in DELIVERIES)
+         {
+            var got:Array = [];
+            for each(var step:Array in steps)
+            {
+               pressMiddle(step[0], delivery);
+               var counted:String = mapsCounted();
+               got.push(step[0] + " " + counted);
+               if(counted != step[1])
+                  failures.push("a press given to the " + delivery.join(", its click to the ") + ": " + step[0] + " leaves " + counted + ", not " + step[1]);
+            }
+            trace("ROOMS presses, down to the " + delivery[0] + ", the click to the " + delivery[1] + ": " + got.join(", "));
+         }
+         // Scrolled row by row: a weather's head takes its own press, not a picture hidden behind it; the foot's strip and
+         // the header none for a hidden row.
+         pressNamed("maps:none");
+         var over:int = 0;
+         var strayed:Array = [];
+         for(var turn:int = 0; turn < 12; turn++)
+         {
+            for each(var head:String in ["weather:1", "weather:2"])
+            {
+               var at:Point = middle(named(win, new RegExp("^" + head + "$"))[0]);
+               for each(var row:DisplayObject in named(win, /^(tile|map|onlyMap):/))
+                  if(row.getBounds(stage).containsPoint(at))
+                     over++;
+               pressAt(at, DELIVERIES[0]);
+               var on:String = mapsCounted();
+               pressAt(at, DELIVERIES[0]);
+               if(on != "16 / 48" || mapsCounted() != "0 / 48")
+                  strayed.push(head + " after " + turn + " turns: " + on + ", " + mapsCounted());
+            }
+            for each(var hidden:DisplayObject in named(win, /^(tile|map|onlyMap):/))
+            {
+               var where:Point = middle(hidden);
+               if(hidden.stage == null || controlAt(where) != null || !win.getBounds(stage).containsPoint(where) || onButton(where))
+                  continue;
+               over++;
+               pressAt(where, DELIVERIES[1]);
+               if(mapsCounted() != "0 / 48")
+               {
+                  strayed.push(hidden.name + " hidden after " + turn + " turns: " + mapsCounted());
+                  pressNamed("maps:none");
+               }
+            }
+            win.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_WHEEL,true,false,0,0,null,false,false,false,false,-1));
+         }
+         trace("ROOMS presses over " + over + " hidden rows: " + (strayed.length == 0 ? "none taken by them" : strayed.slice(0, 4).join("; ")));
+         if(over < 20 || strayed.length != 0)
+            failures.push("a scrolled-out row: " + over + " pressed over, " + strayed.length + " taken: " + strayed.slice(0, 4).join("; "));
+         // The bar's thumb, dragged from a press the content got.
+         var before:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         var thumb:DisplayObject = named(win, /^scroll:thumb$/)[0];
+         var content:DisplayObject = win.getChildAt(1);
+         var grab:Point = thumb != null ? content.globalToLocal(middle(thumb)) : new Point();
+         content.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,grab.x,grab.y));
+         var dragged:Boolean = stage.hasEventListener(MouseEvent.MOUSE_MOVE);
+         stage.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true));
+         trace("ROOMS presses, the scroll bar: " + (dragged ? "dragged" : "not dragged") + (stage.hasEventListener(MouseEvent.MOUSE_MOVE) ? ", never let go" : ""));
+         if(before || !dragged || stage.hasEventListener(MouseEvent.MOUSE_MOVE))
+            failures.push("the scroll bar's thumb: listened before " + before + ", dragged " + dragged);
+         checkPressesElsewhere();
+      }
+
+      private function onButton(at:Point) : Boolean
+      {
+         var buttons:Array = [];
+         walk(win,[],[],0,0,buttons);
+         return buttons.some(function(b:DisplayObject, ... rest):Boolean { return b.getBounds(stage).containsPoint(at); });
+      }
+
+      // The same press elsewhere in the window: the open list of versions, a room of the list, a vote's card, the owner's
+      // move of a member.
+      private function checkPressesElsewhere() : void
+      {
+         var say:Object = HarnessText.DATA.english;
+         var chosen:Array = [];
+         tell(["S1;M;2;0;6.8;8;6.8;10", "0;61;1;1;8;0;1", "1;117;2;1;4;0;1"]);
+         if(!pressButton("Back") || !pressButton(say.st_srp_rooms_new))
+            return;
+         for each(var delivery:Array in DELIVERIES)
+            for each(var version:Array in [["version:9", "FFA: Racket"], ["version:0", say.st_srp_rooms_version_any]])
+            {
+               pressMiddle("versions:open", delivery);
+               var open:int = named(win, /^version:/).length;
+               pressMiddle(version[0], delivery);
+               var shown:Array = [];
+               walk(named(win, /^versions:open$/)[0], [], shown, 0);
+               chosen.push(shown[0].text);
+               if(open != 9 || shown[0].text != version[1] || named(win, /^version:/).length != 0 || mapsCounted() != "2 / 2")
+                  failures.push("a press on " + version[0] + " given to the " + delivery.join() + ": " + open + " listed, then \"" + shown[0].text
+                     + "\", " + named(win, /^version:/).length + " still listed, maps " + mapsCounted());
+            }
+         trace("ROOMS presses, a version: " + chosen.join(", "));
+         // A room's row chosen by one press, joined by two: without its PIN that is refused in words.
+         for each(var way:Array in DELIVERIES)
+         {
+            if(!pressButton("Back"))
+               return;
+            tell(["S1;L;1;0", "1001;15;0;8;1;0;0;61;1;Alice;0;0;0;0"]);
+            var joins:Array = [];
+            for(var press:int = 0; press < 2; press++)
+            {
+               var row:DisplayObject = named(win, /^1001$/)[0];
+               var at:Point = middle(row);
+               var to:DisplayObject = way[0] == "control" ? row : win.getChildAt(1);
+               to.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,to.globalToLocal(at).x,to.globalToLocal(at).y));
+               to = way[1] == "control" ? named(win, /^1001$/)[0] : win.getChildAt(1);
+               to.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,to.globalToLocal(at).x,to.globalToLocal(at).y));
+               joins.push(createText(say.st_srp_rooms_pin_4_digits) != null);
+            }
+            trace("ROOMS presses, a room of the list, given to the " + way.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
+            if(joins[0] || !joins[1])
+               failures.push("a room of the list pressed, given to the " + way.join() + ": a join after one press " + joins[0] + ", after two " + joins[1]);
+            pressButton(say.st_srp_rooms_new);
+         }
+         // A vote's card and the owner's move of a member are drawn anew by the server's answer alone: their press is one
+         // press, given here or to them.
+         var cards:Array = [];
+         tellRoom(1003, false, false, 3, null, 0, [], ["C;0;61;2;1;8","C;1;117;1;0;4"]);
+         voteCards(win, cards);
+         var heard:Array = [clicksHeard(cards[0])];
+         tellRoom(1001, true, true, 0, "01010", 0, []);
+         heard.push(clicksHeard(named(win, /^»0$/)[0]));
+         trace("ROOMS presses, clicks a vote's card and a member's move hear after a press here, and after their own: " + heard.join(", "));
+         if(heard.join() != "0 1,0 1")
+            failures.push("a vote's card and a member's move hear clicks: " + heard.join(", "));
+      }
+
+      private function clicksHeard(control:DisplayObject) : String
+      {
+         if(control == null)
+            return "no control";
+         var heard:int = 0;
+         var here:Function = function(e:MouseEvent):void { heard++; };
+         control.addEventListener(MouseEvent.CLICK, here);
+         var at:Point = middle(control);
+         var counts:Array = [];
+         for each(var to:DisplayObject in [win.getChildAt(1), control])
+         {
+            heard = 0;
+            to.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,to.globalToLocal(at).x,to.globalToLocal(at).y));
+            control.dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,control.globalToLocal(at).x,control.globalToLocal(at).y));
+            counts.push(heard);
+         }
+         return counts.join(" ");
       }
 
       // The room window as a player with no last room opens it, and what each choice does.

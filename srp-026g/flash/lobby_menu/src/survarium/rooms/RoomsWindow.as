@@ -230,6 +230,7 @@ package survarium.rooms
             // Presses Scaleform gives the content itself, not the control
             // under them, go to that control (RoomsLook.route).
             content.addEventListener(MouseEvent.MOUSE_DOWN, look.onContentDown);
+            content.addEventListener(MouseEvent.CLICK, look.onClickFirst, true);
             // A right-click on a member: its equipment (`onContentClick`).
             content.addEventListener(MouseEvent.CLICK, onContentClick);
             addEventListener(MouseEvent.MOUSE_WHEEL, look.onWheel, false, 0, true);
@@ -1644,7 +1645,7 @@ package survarium.rooms
                 {
                     var hit:Object = hits[i];
                     var control:DisplayObject = hit.control as DisplayObject;
-                    if (control.stage == null || !control.hitTestPoint(e.stageX, e.stageY, false))
+                    if (!look.isAt(control, e))
                         continue;
                     var nick:String = hit.place != null ? roomView.wholeName(int(hit.place), String(hit.name)) : String(hit.name);
                     LobbyMenu.showPlayerInfoMenu(nick, uint(hit.player), uint(hit.how), this);

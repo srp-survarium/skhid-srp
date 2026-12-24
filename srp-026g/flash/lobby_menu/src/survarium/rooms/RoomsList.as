@@ -12,7 +12,6 @@ package survarium.rooms
     import flash.utils.getTimer;
     import scaleform.clik.controls.TextInput;
     import scaleform.gfx.FocusManager;
-    import scaleform.gfx.MouseEventEx;
     import flash.ui.Keyboard;
     import survarium.constants.RoomCode;
     import survarium.constants.RoomFit;
@@ -214,14 +213,9 @@ package survarium.rooms
             row.name = String(room.key);
             row.addEventListener(MouseEvent.CLICK, onRow, false, 0, true);
             inner.addChild(row);
-            // A press the content got itself (as on the left side) picks
-            // the row too; only where the list shows it (not scrolled away
-            // under its mask).
+            // A press the content got itself picks the row too.
             look.route(row, function(control:DisplayObject, e:MouseEvent):void
             {
-                var shown:DisplayObject = (control.parent as Sprite).mask;
-                if (shown != null && !shown.hitTestPoint(e.stageX, e.stageY, false))
-                    return;
                 pickRow(int(control.name));
             });
         }
@@ -452,13 +446,11 @@ package survarium.rooms
             }
         }
 
-        private function onRow(e:Event):void
+        private function onRow(e:MouseEvent):void
         {
             // The left button only: two right-clicks are no join.
-            var ex:MouseEventEx = e as MouseEventEx;
-            if (ex != null && ex.buttonIdx != MouseEventEx.LEFT_BUTTON)
-                return;
-            pickRow(int(e.currentTarget.name));
+            if (RoomsLook.isLeft(e))
+                pickRow(int(e.currentTarget.name));
         }
 
         // A row pressed: chosen; pressed again within 450 ms, joined (as

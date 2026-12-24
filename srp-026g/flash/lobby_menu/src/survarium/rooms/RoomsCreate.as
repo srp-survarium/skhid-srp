@@ -30,6 +30,9 @@ package survarium.rooms
         private static const PIC_W:int = 104;
         private static const PIC_H:int = 46;
         private static const PIC_GAP:int = 8;
+        // The "Only" of a mode's row and of a map's.
+        private static const ONLY_W:int = 50;
+        private static const ONLY_H:int = 21;
         // A map's row at the least: the list's height is shared out, so that no row is cut.
         private static const ROW_LEAST:int = 50;
         // The columns of the weathers (RoomsText's numbers): day, evening, rain. The hour before
@@ -345,12 +348,19 @@ package survarium.rooms
                 return;
             }
             pressed(row, "mode:" + mode, onMode);
-            var only:Sprite = framed(MARGIN + FORM_ROW_W - 52, y + 2, 50, 21, 0x3A4854, 0x0F151A);
-            RoomsLook.fitSize(look.text(only, win.say("st_srp_rooms_only"), 1, 0, 48, 13, RoomsLook.GREY, "center"), 10);
-            pressed(only, "only:" + mode, onOnlyMode);
-            ReasonsTip.beside(only, 50, 21, win.say("st_srp_rooms_only_tip"));
+            var only:Sprite = onlyButton(MARGIN + FORM_ROW_W - 52, y + 2, "only:" + mode, onOnlyMode);
+            ReasonsTip.beside(only, ONLY_W, ONLY_H, win.say("st_srp_rooms_only_tip"));
             only.mouseChildren = true;
             look._content.addChild(only);
+        }
+
+        // "Only": a row's mode, or its map, and none of the others.
+        private function onlyButton(x:Number, y:Number, name:String, act:Function):Sprite
+        {
+            var only:Sprite = framed(x, y, ONLY_W, ONLY_H, 0x3A4854, 0x0F151A);
+            RoomsLook.fitSize(look.text(only, win.say("st_srp_rooms_only"), 1, 0, ONLY_W - 2, 13, RoomsLook.GREY, "center"), 10);
+            pressed(only, name, act);
+            return only;
         }
 
         // The version the room's free-for-alls are made in: a room without any has none.
@@ -473,7 +483,7 @@ package survarium.rooms
         }
 
         // A drawn control: named, and `act(what)` on a press, `what` its name after the colon.
-        private function pressed(control:Sprite, name:String, act:Function, routed:Boolean = true):void
+        private function pressed(control:Sprite, name:String, act:Function):void
         {
             var what:String = name.substr(name.indexOf(":") + 1);
             control.name = name;
@@ -482,15 +492,16 @@ package survarium.rooms
             // Strong: a closure held weakly may be collected at once.
             control.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void
             {
+                if (!RoomsLook.isLeft(e))
+                    return;
                 RoomsLook.clickSound();
                 act(what);
             });
-            if (routed)
-                look.route(control, function(at:DisplayObject, e:MouseEvent):void
-                {
-                    RoomsLook.clickSound();
-                    act(what);
-                });
+            look.route(control, function(at:DisplayObject, e:MouseEvent):void
+            {
+                RoomsLook.clickSound();
+                act(what);
+            });
         }
 
         private function onBots(size:String):void
@@ -693,18 +704,22 @@ package survarium.rooms
             row.graphics.beginFill(0x1E2830, 1);
             row.graphics.drawRect(0, rowH - 1, w, 1);
             row.graphics.endFill();
-            // The whole line up to the pictures takes the click.
+            // The whole line up to "Only" takes the click.
+            var onlyX:Number = picsX - PIC_GAP - ONLY_W;
             var name:Sprite = new Sprite();
             name.graphics.beginFill(0x000000, 0.01);
-            name.graphics.drawRect(0, 0, picsX - PIC_GAP, rowH - 1);
+            name.graphics.drawRect(0, 0, onlyX - PIC_GAP, rowH - 1);
             name.graphics.endFill();
             var box:DisplayObject = look.box(map.on);
             box.y = int((rowH - 21) / 2);
             name.addChild(box);
-            var field:TextField = look.text(name, win.levelName(map.level), 30, int((rowH - 24) / 2), picsX - 40, 16, RoomsLook.LIGHT);
+            var field:TextField = look.text(name, win.levelName(map.level), 30, int((rowH - 24) / 2), onlyX - PIC_GAP - 30, 16, RoomsLook.LIGHT);
             field.y += int(RoomsLook.fitSize(field, 12) / 2);
             if (map.usable)
-                pressed(name, "map:" + map.level, onMapRow, false);
+            {
+                pressed(name, "map:" + map.level, onMapRow);
+                row.addChild(onlyButton(onlyX, int((rowH - 1 - ONLY_H) / 2), "onlyMap:" + map.level, onOnlyMap));
+            }
             else
                 name.alpha = 0.35;
             row.addChild(name);
@@ -732,7 +747,7 @@ package survarium.rooms
             edge.graphics.drawRect(0, 0, PIC_W, PIC_H);
             chip.addChild(edge);
             if (tile.usable)
-                pressed(chip, "tile:" + tile.key, onTile, false);
+                pressed(chip, "tile:" + tile.key, onTile);
             return chip;
         }
 
@@ -746,6 +761,14 @@ package survarium.rooms
             for each (var tile:Object in tiles)
                 if (String(tile.level) == level && tile.usable)
                     _off[tile.key] = any;
+            win.render();
+        }
+
+        // One map in all its weathers, every other out.
+        private function onOnlyMap(level:String):void
+        {
+            for each (var tile:Object in poolTiles())
+                _off[tile.key] = String(tile.level) != level;
             win.render();
         }
 
