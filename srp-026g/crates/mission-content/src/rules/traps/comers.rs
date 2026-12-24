@@ -85,21 +85,25 @@ fn comers(sources: &Sources) -> BTreeSet<Comer> {
         let patrol = life.and_then(|life| life.block().at_most_once("patrol"));
         let site = site.map(|line| line.one::<Name>("id").to_string());
         let patrol = patrol.map(|line| line.one::<Name>("route").to_string());
-        let at = site.clone().map(Place::Posts);
-        let at = at.or_else(|| patrol.clone().map(Place::Patrol));
-        comers.extend(at.map(|at| Comer {
-            side: side.clone(),
-            at,
-        }));
+        // Who has a start of his own comes in there, and nowhere else.
+        let mut unnamed_or_unplaced = group.block().all("characters").next().is_some();
         let mut names = vec![name.to_string(), side.to_string()];
         for character in group.block().all("character") {
             names.push(character.one::<Name>("id").to_string());
             let starts = character.block().at_most_once("starts");
+            unnamed_or_unplaced |= starts.is_none();
             comers.extend(starts.map(|starts| Comer {
                 side: side.clone(),
                 at: Place::Point(starts.one::<Name>("at").to_string()),
             }));
         }
+        let site = site.filter(|_| unnamed_or_unplaced);
+        let at = site.clone().map(Place::Posts);
+        let at = at.or_else(|| patrol.filter(|_| unnamed_or_unplaced).map(Place::Patrol));
+        comers.extend(at.map(|at| Comer {
+            side: side.clone(),
+            at,
+        }));
         groups.insert(name.to_string(), Group { side, site, names });
     }
     let players = sources.lines_of("cast", "side");

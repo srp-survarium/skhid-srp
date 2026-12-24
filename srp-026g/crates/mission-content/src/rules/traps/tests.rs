@@ -127,3 +127,36 @@ fn a_trap_does_not_lie_where_somebody_comes_in_whom_it_does_not_spare() {
     assert_eq!(told("trap brook at=\"near\" of=guards"), [""; 0]);
     assert_eq!(told("trap brook at=\"above\" of=hamlet"), [""; 0]);
 }
+
+#[test]
+fn a_man_with_a_start_of_his_own_comes_in_there_and_not_at_his_patrol() {
+    let cast = |starts: &str| {
+        format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+    character porter name=villager look=villager profile=man{starts}
+    life {{
+        patrol route=round
+    }}
+}}
+"
+        )
+    };
+    // The patrol of the cast begins at `bridge`, at x=5.
+    let told = |starts: &str| {
+        let points = files()["maps/meadow/points.kdl"].clone()
+            + "point near x=5.5 y=0 z=0\npoint p9 x=9 y=0 z=9\n";
+        let cast = cast(starts);
+        let things = "format 1\ntrap brook at=\"near\" of=hamlet\n";
+        let more = [
+            ("maps/meadow/points.kdl", &*points),
+            ("first/cast.kdl", &*cast),
+            ("first/things.kdl", things),
+        ];
+        broken_with("", "", &more).len()
+    };
+    assert_eq!(told(""), 1);
+    assert_eq!(told(" {\n        starts at=p9\n    }"), 0);
+}
