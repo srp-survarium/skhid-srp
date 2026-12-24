@@ -15,7 +15,7 @@ pub mod talk;
 mod tests;
 mod words;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::story::Deed;
@@ -59,6 +59,8 @@ pub struct Teller {
     /// Only a panel that has said its language is told anything.
     panels: BTreeMap<usize, Panel>,
     caption: Option<Caption>,
+    /// The players in a talk: its words are all that they are shown of speech.
+    talking: BTreeSet<usize>,
 }
 
 /// The lines of state that a panel shows.
@@ -91,6 +93,10 @@ impl Teller {
     /// Whether the player at this place has a panel that can be told something.
     pub fn has_panel(&self, place: usize) -> bool {
         self.panels.contains_key(&place)
+    }
+
+    pub fn talks_with(&mut self, places: BTreeSet<usize>) {
+        self.talking = places;
     }
 
     /// The player at this place has left the match. Whoever comes into it has a panel that must say its language first.
@@ -161,7 +167,7 @@ impl Teller {
 
     /// What is just being said, as the player at this place hears it; None while nobody speaks.
     fn caption_line(&self, to: usize, moment: Moment) -> Option<String> {
-        let caption = self.caption.as_ref()?;
+        let caption = self.caption.as_ref().filter(|_| !self.talking.contains(&to))?;
         let left = caption.until.saturating_sub(moment.run.state().time);
         if left.is_zero() {
             return None;

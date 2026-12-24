@@ -105,11 +105,13 @@ impl InPlay {
     }
 
     fn due(&mut self, mut round: Round, scene: &Scene) -> Due {
-        let of_talk = self.scenes.round(&mut self.run, scene, &mut round);
+        let mut told = self.scenes.round(&mut self.run, scene, &mut round);
+        told.retain(|told| self.teller.has_panel(told.to));
+        self.teller.talks_with(self.scenes.hearers());
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        let mut told = self.teller.round(&round.deeds, moment);
-        told.extend(of_talk.into_iter().filter(|told| self.teller.has_panel(told.to)));
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
+        told.extend(self.teller.round(&round.deeds, moment));
         Due {
             deeds: round.deeds,
             told,

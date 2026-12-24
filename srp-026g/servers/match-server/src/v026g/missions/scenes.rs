@@ -103,6 +103,12 @@ enum List {
 }
 
 impl Scenes {
+    /// The players who hear the open talk.
+    pub fn hearers(&self) -> BTreeSet<usize> {
+        let open = self.open.as_ref();
+        open.map_or_else(BTreeSet::new, |open| open.hearers.clone())
+    }
+
     /// Takes the talk on after a round of the story: one that a step opens begins, one that cannot go on closes, and
     /// the next words are said. What its steps bring about is added to the `round`.
     pub fn round(&mut self, run: &mut Run, scene: &Scene, round: &mut Round) -> Vec<Told> {
@@ -217,7 +223,12 @@ impl Scenes {
             match open.ahead.pop_front() {
                 Some(Step::Deed(Deed::Say { speaker, line })) => {
                     open.page += 1;
+                    let is_last = open.ahead.is_empty() && !matches!(open.then, Then::Close);
                     self.says(&speaker, &line, run, scene);
+                    // The answers come with the last page, when nothing waits behind it.
+                    if is_last {
+                        self.after_the_steps(run, scene, round);
+                    }
                 }
                 Some(step) => {
                     take(&step, run, scene, round);
@@ -319,7 +330,13 @@ impl Scenes {
         };
         let mission = run.shared_mission();
         let talk = &mission.talks[&open.name];
-        open.hearers.retain(|place| scene.sight.players.contains_key(place));
+        // Whoever dies or leaves hears no more of it, and his panel has to be told.
+        let is_gone = |place: &usize| !scene.sight.players.contains_key(place);
+        let gone: Vec<usize> = open.hearers.iter().copied().filter(is_gone).collect();
+        open.hearers.retain(|place| !gone.contains(place));
+        let end = TalkLine::End.to_string();
+        self.told
+            .extend(gone.into_iter().map(|to| Told { to, line: end.clone() }));
         if open.hearers.is_empty() || scene.around.place_of(&talk.with).is_none() {
             return self.cut_off(None, run, scene, round);
         }
@@ -485,8 +502,12 @@ fn question_rows(talk: &Talk, moment: Moment) -> Vec<TalkLine> {
             Question::Job(job) => (Kind::Takes, filled(&job.ask, moment), String::new()),
         })
         .collect();
+    // The mark begins on the first question not asked yet; on the job only if there is none, and else on the way out.
+    let next = answers.iter().position(|(kind, ..)| *kind == Kind::Other);
+    let takes = || answers.iter().position(|(kind, ..)| *kind == Kind::Takes);
+    let marked = next.or_else(takes).unwrap_or(answers.len());
     answers.push((Kind::Other, filled(&talk.leave.label, moment), String::new()));
-    rows_of(answers)
+    rows_of(answers, marked)
 }
 
 /// What stands under a brief's words: its rows, and the answers that start the mission or go back.
@@ -524,12 +545,11 @@ fn brief_rows(job: &Job, moment: Moment) -> Vec<TalkLine> {
         (Kind::Takes, filled(&job.start.label, moment), String::new()),
         (Kind::Other, filled(&job.back, moment), String::new()),
     ];
-    brief.chain(rows_of(answers)).collect()
+    brief.chain(rows_of(answers, 0)).collect()
 }
 
-/// The list of answers, with the mark on the first that can be picked.
-fn rows_of(answers: Vec<(Kind, String, String)>) -> Vec<TalkLine> {
-    let marked = answers.iter().position(|(kind, ..)| kind.can_be_picked());
+/// The list of answers, with the mark on the one at this place.
+fn rows_of(answers: Vec<(Kind, String, String)>, marked: usize) -> Vec<TalkLine> {
     let rows = answers.len();
     let answers = answers.into_iter().enumerate();
     answers
@@ -537,7 +557,7 @@ fn rows_of(answers: Vec<(Kind, String, String)>) -> Vec<TalkLine> {
             row: place + 1,
             kind,
             rows,
-            is_marked: marked == Some(place),
+            is_marked: marked == place,
             label,
             reason,
         })
