@@ -1,5 +1,7 @@
 //! One line of a file: its tokens, then the node they make.
 
+use mission::MOST_DIGITS;
+
 use super::{Node, Number, Slip, Value};
 
 const BLANKS: [char; 2] = [' ', '\t'];
@@ -249,12 +251,17 @@ pub(super) fn number(word: &str) -> Result<Number, Slip> {
     let digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
     let plain =
         digits(whole) && decimals.is_none_or(digits) && (whole == "0" || !whole.starts_with('0'));
+    if !plain {
+        return Err(not_plain(word));
+    }
+    if whole.len() + decimals.map_or(0, str::len) > MOST_DIGITS {
+        return Err(Slip::LongNumber(word.to_owned()));
+    }
     let read = match decimals {
-        _ if !plain => return Err(not_plain(word)),
         None => word.parse().map(Number::Whole).ok(),
         Some(_) => word.parse().map(Number::Decimal).ok(),
     };
-    read.ok_or_else(|| Slip::LongNumber(word.to_owned()))
+    Ok(read.unwrap_or_else(|| panic!("the plain number '{word}' does not read")))
 }
 
 /// How a `word` that begins like a number is not written plainly.
