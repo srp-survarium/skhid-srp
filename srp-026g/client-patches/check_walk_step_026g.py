@@ -763,7 +763,7 @@ def turn(seed, group, original, sites):
     for site in sites:
         try:
             got = runner.run(queries.turned(base, *site), job)
-        except (RuntimeError, subprocess.TimeoutExpired):                  # it crashed, or never came back: told
+        except RuntimeError:                                               # it crashed, or never came back: told
             told.append(site[0])
             continue
         if any(first_difference(a, b) for (a, _), (b, _) in zip(expected, got)):

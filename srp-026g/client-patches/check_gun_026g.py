@@ -13,7 +13,7 @@ import struct
 
 import calls_026g as calls
 from calls_026g import BYTE, Check, Program
-from check_gun_numbers_026g import ALIVE, ACTIONS, AIMED, BROKEN, CLIPS, EXTRA, INVENTORY, \
+from check_gun_numbers_026g import ALIVE, ACTIONS, AIMED, BREATH, BROKEN, CLIPS, EXTRA, INVENTORY, \
     KEPT, NEVER, POSTURE, STAMINA, TIRED, WEAPON, Hands, floats, patched, stands, word
 
 BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, FILL, EMPTY, PUSH = \
@@ -34,7 +34,7 @@ CALLBACK = 0x338
 # what a gun does: its number, whose gun it is, whether it is done, and of a throw its middle part and which it throws;
 # its methods here, those of how one stands, and a throw's
 OF_A_STATE, OF_A_POSTURE, OF_A_THROW = calls.EXTRA + 0x40, calls.EXTRA + 0x60, calls.EXTRA + 0x80
-ID, OF_GUN, DONE, MIDDLE, INDEX, LASTS, STATE = 0x124, 0x120, 0x12D, 0x150, 0x180, 0x18C, 0x190
+ID, OF_GUN, IS_AWAY, DONE, MIDDLE, INDEX, LASTS, STATE = 0x124, 0x120, 0x12C, 0x12D, 0x150, 0x180, 0x18C, 0x190
 SHOW, HIDE, IDLE, RELOAD, FIRE, CHAMBERS, THROW, STRIKE = range(1, 9)
 KEYS = {"jump": 0x10, "fire": 0x20, "reload": 0x40, "aim": 0x80, "crouch": 0x100, "sprint": 0x201, "way to fire": 0x400,
         "ammunition": 0x800, "breath": 0x100000, "strike": 1 << 27}
@@ -113,7 +113,7 @@ class Whole(Hands):
         for what in range(1, 9):
             self.states[what] = program.put(patched(
                 bytes(STATE), (0, word(OF_A_THROW if what == THROW else OF_A_STATE)), (0xE8, word(1)), (OF_GUN, word(self.weapon)),
-                (ID, word(what)), (MIDDLE, word(middle) if what == THROW else b""), (INDEX, b"\xFF" if what == THROW else b""),
+                (ID, word(what)), (IS_AWAY, bytes((what % 2,))), (MIDDLE, word(middle) if what == THROW else b""), (INDEX, b"\xFF" if what == THROW else b""),
                 (LASTS, word(rng.choice((0, 1, 1, 2, 4))))))
         lacks = {CHAMBERS: not chamber, THROW: rng.random() < 0.3, STRIKE: rng.random() < 0.3}
         cells = program.put(struct.pack("<8I", *(0 if lacks.get(what) else self.states[what] for what in range(1, 9))))
@@ -138,7 +138,10 @@ class Whole(Hands):
         elif what < 0.76:
             program.write(self.player + WANTED, rng.choice((self.weapon, self.weapon, self.player)))
         elif what < 0.82:
-            program.write(self.weapon + AT_HAND, rng.choice((6, 6, 6, 2)))
+            at_hand = rng.choice((6, 6, 6, 2, 2))
+            program.write(self.weapon + AT_HAND, at_hand)
+            if at_hand != 6 and rng.random() < 0.7:
+                program.write(self.player + ACTIONS, KEYS["fire"])           # not at hand it does not shoot, and loads only when empty
         elif what < 0.86:
             program.write(self.controller + 0x204, rng.choice((0, 1)))
         elif what < 0.89:
@@ -254,6 +257,7 @@ CHECK = Check(
             (CAN_AIM, 0x2E3AF6), (0x2E3B00, 0x2E41C0)),
     entry=UPDATE,
     told=1.0,
+    faint=(("gun", BREATH + 0x44),),                                      # where a breath has swung back to
     untold=frozenset((
         0x2DF7D5,                                                          # it is put together once: it had no idle state before
         0x2E3D78,                                                          # of a gun shown or fired: an empty one is loaded anyway

@@ -17,7 +17,8 @@ from calls_026g import BYTE, COPY, Check, Program
 from check_gun_026g import AMMO_SLOTS, AT_HAND, CALLBACK, COUNT, DOES, GUN_TICK, HASH, KINDS, OF_A_GUN, OF_A_STATE, OF_A_THROW, STUNNED, \
     ON_GROUND, MALLOC, ROUNDS, STATES, TYPE_NAME, UPDATE, Whole, stands_in
 from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, CLIPS, DISPERSION, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
-    RANDOM, RECOIL, SPREAD, WEAPON, floats, patched, word
+    RANDOM, RECOIL, SPREAD, STAMINA, WEAPON, floats, patched, word
+from check_player_numbers_026g import APPLY
 
 GIVE, START, SHOW, PUT_AWAY, IS_AWAY, IS_USABLE, IS_SPRINTING, USER_DIES, AWAITS, SPRINT_OVER, SHOT, SAVE, LOAD = \
     0x2E2990, 0x2E2A30, 0x2E2CC0, 0x2E2DB0, 0x2E2F00, 0x2E3800, 0x2E30A0, 0x2E3390, 0x2E0D00, 0x2E25C0, 0x2E23A0, 0x2E3130, \
@@ -100,7 +101,7 @@ class Life(Whole):
     def sees(self):
         """Along an axis too: a pellet takes another way to find a side then."""
         rng = self.rng
-        small = lambda: rng.choice((0.0, 1e-6, -1e-6))
+        small = lambda: rng.choice((0.0, 9e-6, -9e-6))                       # under 1e-5
         if rng.random() < 0.6:
             return eyes(rng)
         forward = rng.choice(([small(), 1.0, small()], [small(), small(), -1.0], [small(), small(), 0.7], [small(), 0.6, 0.8]))
@@ -125,6 +126,7 @@ class Life(Whole):
     def is_taken_up(self):
         self.program.write(self.player + TIME, self.now)
         self.program.write(self.player + STUNNED, self.rng.randrange(2))
+        self.program.write(self.player + STAMINA + 0x6C, struct.unpack("<I", floats(self.rng.uniform(0, 30)))[0])
         self.program.call(START, ecx=self.weapon)
         self.program.dump("spread", "its spread at first", 0x38, esi=self.weapon + SPREAD)
 
@@ -222,6 +224,7 @@ class Life(Whole):
         program.call(LOAD, reader, 0x9ABC, 0x5678, ecx=self.weapon)
         program.dump("saved", "how much of a world is read", 4, esi=reader + 4)
         program.dump("numbers", "a gun a world had", WEAPON - SPREAD, esi=self.weapon + SPREAD)
+        program.gives_float(program.call(APPLY, 0.0, 1.0, eax=self.kit, esi=0x3E), "what weighs on its user")
         self.recoils(None)
 
 
@@ -441,7 +444,6 @@ CHECK = Check(
         0x2E0D82, 0x2E0D86, 0x2E0D8F, 0x2E2CDF, 0x2E2D38, 0x2E2D3C, 0x2E2D45, 0x2E36FE, 0x2E3702, 0x2E370B,
         0x2E23B6, 0x2E23D0, 0x2E23E1, 0x2E2426, 0x2E242D,                  # what it says of the dead who shoot
         0x2E2B45,                                                          # who keeps the ammunition is counted, never nobody
-        0x2E2079,                                                          # of a sum of two that are about 0
         0x2E48E0, 0x2E49FD, 0x2E4A4B,                                      # about 0, from 0
         0x2E4A41,                                                          # a whole number over 2^31
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads

@@ -2,6 +2,8 @@
 checks that a Rust port of a native function gives the original's results: the exe's code runs as in the game (real
 flushing of denormals, real x87), tens of thousands of calls a second in each exe, and its speed can be measured.
 Needs an x86 Linux that runs 32-bit programs, and gcc."""
+import resource
+import signal
 import struct
 import subprocess
 import tempfile
@@ -53,11 +55,16 @@ class Job:
         return head + self.memory + b"".join(self.frames)
 
 
+class Endless(RuntimeError):
+    """A run that did not come back."""
+
+
 class Runner:
     """`original`: the exe whose code a check calls itself, at OWN from its place, for what a built exe no longer has: what
     the game calls stays at its place, where a function that is gone stops it."""
 
     def __init__(self, seconds=600, original=None):
+        # of the processor's time: how busy the machine is says nothing of an exe
         self.seconds = seconds
         # in memory where there is such a place: every run writes an exe and all it leaves
         self._folder = tempfile.TemporaryDirectory(prefix="native-run-", dir="/dev/shm" if Path("/dev/shm").is_dir() else None)
@@ -73,7 +80,9 @@ class Runner:
         image.write_bytes(exe)
         request.write_bytes(job.bytes(repeats))
         done = subprocess.run([self.program, image, request, self.own, answers], capture_output=True, text=True,
-                              timeout=self.seconds)
+                              preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CPU, (self.seconds, self.seconds)))
+        if done.returncode == -signal.SIGKILL:
+            raise Endless(f"a run was killed, after {self.seconds} s of the processor's or by somebody")
         words = done.stderr.split()
         if done.returncode and len(words) > 11 and all(len(w) == 8 for w in words):
             signal, case, eip, address, *kept = (int(w, 16) for w in words)

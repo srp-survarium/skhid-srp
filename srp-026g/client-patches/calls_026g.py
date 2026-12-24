@@ -300,7 +300,7 @@ class Check:
             other[at:at + len(was)] = now
             try:
                 got = runner.run(bytes(other), job)
-            except (RuntimeError, subprocess.TimeoutExpired):              # it ends in a fault, or never
+            except RuntimeError:                                           # it ends in a fault, or never
                 out.append(va)
                 continue
             if any(self.difference(program, a, b) or not native.keeps(left, 0)
