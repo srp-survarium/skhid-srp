@@ -1922,7 +1922,7 @@ mod tests {
         }
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();
-        let world = [&[0; 10][..], &length, &whole, &[0; 4]].concat();
+        let world = [&[0; 12][..], &length, &whole, &[0; 2]].concat();
         let frame = crate::world::frame(&world, 2).unwrap();
         assert_eq!(crate::world::desk(&frame, &mission), Ok(()));
 
@@ -1932,7 +1932,7 @@ mod tests {
         let mission = of(mode::MISSION, Kind::Mission(&of_two_bodies));
         let bodies_of = |mask: u32| {
             let blocks = [1, 0, 0, 0].repeat(mask.count_ones() as usize);
-            let world = [&mask.to_le_bytes()[..], &blocks, &[0; 6], &length, &whole, &[0; 4]].concat();
+            let world = [&mask.to_le_bytes()[..], &blocks, &[0; 8], &length, &whole, &[0; 2]].concat();
             crate::world::bodies(&crate::world::frame(&world, 20).unwrap(), &mission).map_err(|refusal| refusal.reason)
         };
         assert_eq!([0, 1 << 7, 1 << 7 | 1 << 9].map(bodies_of), [Ok(()); 3]);
