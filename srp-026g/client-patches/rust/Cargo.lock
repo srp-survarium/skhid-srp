@@ -26,6 +26,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mission-rule"
+version = "0.1.0"
+dependencies = [
+ "weapon-pickup",
+]
+
+[[package]]
 name = "patches"
 version = "0.1.0"
 dependencies = [
@@ -99,6 +106,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "catch-battery-rule",
+ "mission-rule",
  "quick-order",
  "range-desk",
  "recoil",
