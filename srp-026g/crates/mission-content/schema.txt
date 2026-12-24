@@ -169,7 +169,7 @@ node | built | site | when-wary | | keep:names(post)! man:names(post) pairs:bool
 # ---------------------------------------------------------------------------------------------------------
 # <mission>/mission.kdl
 # ---------------------------------------------------------------------------------------------------------
-node | built | mission-file | mission | id:def(mission) | version:int! | mission | The mission
+node | built | mission-file | mission | id:def(mission) | version:int[1..]! | mission | The mission
 node | built | mission | title | t:text[..28] | | - | Its name on the card and on the results screen
 node | built | mission | about | t:text[..100] | | - | Two lines of story on the card
 node | built | mission | map | id:string | | - | The map
@@ -178,14 +178,14 @@ node | built | mission | time-limit | s:seconds[1..] | | - | Then the mission is
 node | built | mission | restarts | n:int[0..] | | - | Times the squad may start again from a checkpoint
 node | built | mission | start | | at:respawn-group! | - | Where the players begin
 node | built | mission | difficulties | d:difficulty* | | - | The levels offered
-node | built | mission | distances | | near:metres far:metres floor:int | - | Who gets a body: the near and the far distance, and the bodies owed to each player's surroundings
+node | built | mission | distances | | near:metres far:metres floor:int[0..] | - | Who gets a body: the near and the far distance, and the bodies owed to each player's surroundings
 node | built | mission | fact | id:def(fact) start:int | min:int! max:int! | - | The mission's memory: a named whole number
 node | built | mission | variant | id:def(variant) | | variant | One of several is drawn when the match starts and kept for the whole run, restarts included. The names of options are unique in a mission
 node | built | variant | option | id:def(option) | weight:int[1..] | option? | One variant. It may give other names to things
 node | built | option | let | alias:def(alias) is:one(point/area/route/site/group/scene/camera) | | - | From here on the alias names this thing. Every option of a variant must give the same aliases
 node | built | mission | stages | s:stage* | | - | The stages of the main line, the first one first
 node | built | mission | tracks | t:track* | | - | The side tracks that run from the start
-node | built | mission | pay | | bonus:int! | - | Silver on top of what a match against bots pays
+node | built | mission | pay | | bonus:int[0..999999]! | - | Silver on top of what a match against bots pays
 
 # ---------------------------------------------------------------------------------------------------------
 # <mission>/cast.kdl
@@ -376,7 +376,7 @@ node | built | ambush | tell | | ~trap:trap remark:remark ~round:area | - | What
 # ---------------------------------------------------------------------------------------------------------
 # tests
 # ---------------------------------------------------------------------------------------------------------
-node | built | test-file | test | id:def(test) | humans:int! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
+node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
 node | built | test | draw | v:variant o:option | | - | This run draws that option
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
 node | built | test | at | s:stage | | hints | What the test players do in that stage
@@ -409,12 +409,12 @@ node | built | test-acts | disconnect | | player:int! for:seconds! | - | That pl
 # ---------------------------------------------------------------------------------------------------------
 event | built | enter       | area                | who:one(character/group/side) ~by:@by | A player comes into an area; with "who", that character or a member of that group or side | lasting
 event | built | leave       | area                | who:one(character/group/side) ~by:@by | A player goes out of an area; with "who", that character or a member of that group or side | moment
-event | built | stay        | area                | for:seconds! who:one(character/group/side) | Somebody has been inside an area for so long without leaving it | moment
+event | built | stay        | area                | for:seconds[1..]! who:one(character/group/side) | Somebody has been inside an area for so long without leaving it | moment
 event | built | shot        | area                |                        | A player fires a gun that can be heard, inside the area | moment
 event | built | grenade     | area                |                        | A player's grenade goes off inside the area | moment
 event | built | look        | one(point/character/crate) | within:metres hold:seconds | A player looks at it with a clear line, from within so far (40 m if left out), for so long (1 s) | moment
 event | built | seen | group |  | A member of the group has seen a player and told it: his first shot or his shout, two seconds after he was sure. A man who is stopped inside those two seconds has told nobody, and this does not fire | moment
-event | built | no-progress | seconds             |                        | So long since the main line last changed its stage or ticked a task. It is what "stuck" means in a test and in the timeline, with 120 s | moment
+event | built | no-progress | seconds[1..]        |                        | So long since the main line last changed its stage or ticked a task. It is what "stuck" means in a test and in the timeline, with 120 s | moment
 event | built | use | one(point/character/crate/thing) | hold:seconds motion:work prompt:text[..36] needs:thing | A player holds the use key within reach, looking at it. The game's own prompt and bar show. "prompt": the words beside the crosshair; the panel adds the key that the player has bound. A point has none of its own, so a rule on its use says them. Left out at a man: "Talk", or the word of his motion; at a thing: its kind's word; at a crate: the game's own. "needs": a key or a document with a title. Until the squad has found it, the prompt says "Needs:" and the title, and the use does not happen. A use is heard at 5 m by a man who is not fighting | moment
 event | built | killed      | who                 |                        | A character, or any member of a group, dies | lasting
 event | built | missing | group |  | A group has missed one of its own: the other man of a pair, a man sent to look who did not report, a relief or a meeting stop that found nobody, or the roll call | moment

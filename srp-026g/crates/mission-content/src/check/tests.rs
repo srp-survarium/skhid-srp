@@ -59,6 +59,59 @@ on entered from-now=#true {
 }
 
 #[test]
+fn a_number_that_nothing_can_be_done_with_is_refused() {
+    let under = |least: i64| format!("is under {least}, the least this may be");
+    let over = |most: i64| format!("is over {most}, the most this may be");
+    for (block, line, told) in [
+        (
+            "mission-file",
+            "mission errand version=0 {\n}",
+            format!("mission version=: 0 {}", under(1)),
+        ),
+        (
+            "mission",
+            "distances floor=-1",
+            format!("distances floor=: -1 {}", under(0)),
+        ),
+        (
+            "mission",
+            "pay bonus=-1",
+            format!("pay bonus=: -1 {}", under(0)),
+        ),
+        (
+            "mission",
+            "pay bonus=1000000",
+            format!("pay bonus=: 1000000 {}", over(999_999)),
+        ),
+        (
+            "test-file",
+            "test quiet humans=0 {\n}",
+            format!("test humans=: 0 {}", under(1)),
+        ),
+        (
+            "test-file",
+            "test quiet humans=4 {\n}",
+            format!("test humans=: 4 {}", over(3)),
+        ),
+        (
+            "stage",
+            "on stay=meadow for=0 {\n}",
+            format!("on for=: 0 {}", under(1)),
+        ),
+        (
+            "stage",
+            "on no-progress=0 {\n}",
+            format!("on no-progress=: 0 {}", under(1)),
+        ),
+    ] {
+        let lines = format!("{line}\nformat 1\n");
+        let said = said(block, Format::One, &lines);
+        let told = format!("a:1: {told}");
+        assert!(said.contains(&told), "{line}: {said:?}");
+    }
+}
+
+#[test]
 fn a_value_of_another_kind_is_refused_in_words() {
     for (line, message) in [
         (
