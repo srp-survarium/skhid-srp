@@ -19,8 +19,8 @@ CLIPS = {
     'stand': Clip(0, 'on_site/on_site_idle', 798.0, 399.0, 0.0),
     'walk': Clip(6, 'run/forward', 38.0, 19.0, 1.8513),
     'start': Clip(12, 'run/forward_right', 80.4505, 61.4505, 3.2534),
-    'turn_right': Clip(18, 'run/right', 97.5676, 66.7568, 0.0),
-    'turn_left': Clip(42, 'run/left', 97.5676, 66.7568, 0.0),
+    'turn_right': Clip(18, 'run/right', 97.5676, 66.7568, -0.04),
+    'turn_left': Clip(42, 'run/left', 97.5676, 66.7568, 0.0131),
     'stop': Clip(48, 'run/forward_left', 122.9009, 19.0, 2.4614),
 }
 # The entry after a walking clip's is the same way while he fires. Firing where he stands stays the rifles'.

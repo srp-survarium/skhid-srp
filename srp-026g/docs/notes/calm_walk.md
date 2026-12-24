@@ -22,7 +22,7 @@ The list serves every weapon: a weapon's own hold is not in it, but laid over th
 | 6 | walks | 38, a cycle of two steps | 19 | 1.85 |
 | 12 | sets off | 80.5 | 61.5 | 3.25 |
 | 48 | stops and stands on | 122.9 | 19 | 2.46 |
-| 18, 42 | turns a quarter on the spot, right and left | 97.6 | 66.8 | 0 |
+| 18, 42 | turns a quarter on the spot, right and left | 97.6 | 66.8 | -0.04, 0.01 |
 
 - **Pace:** 1.55 m/s for a man without a load. The game plays a man's forward clips at 1.06 times his own factor (what
   he wears and holds, his skills), and the clip moves his body, so his boots do not slide at any rate.
