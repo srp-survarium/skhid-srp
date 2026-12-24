@@ -101,7 +101,7 @@ mod tests {
     use mission::cast::People;
 
     use super::*;
-    use crate::v026g::missions::kept_mission;
+    use mission_content::kept_mission;
 
     fn name(word: &str) -> Name {
         Name::new(word).expect("a name")

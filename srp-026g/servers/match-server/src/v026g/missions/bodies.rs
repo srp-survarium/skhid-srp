@@ -133,7 +133,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::v026g::missions::kept_mission;
+    use mission_content::kept_mission;
 
     /// A field in which these points are watched and these men have gone so far from wherever they came in.
     #[derive(Default)]
