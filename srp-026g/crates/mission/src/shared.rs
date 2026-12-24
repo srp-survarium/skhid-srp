@@ -40,19 +40,28 @@ pub struct ShownName {
     pub faction: Name,
 }
 
-/// The outfit that bots of this role have at the tier of the players' gear, in the faction's clothes.
+/// The outfit that bots of this role have at a tier of gear, in the faction's clothes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub faction: Name,
     pub role: Role,
-    /// So many tiers above the players'.
-    pub tier_up: i64,
+    pub tier: Tier,
     /// None, here and below: as the outfit has it.
     pub armour: Option<Armour>,
     pub mask: Option<bool>,
     /// Pieces of clothing, by the game's own names, each in place of the outfit's.
     pub wears: Vec<String>,
-    pub grenades: Option<i64>,
+    /// Whether he has hand grenades.
+    pub grenades: Option<bool>,
+}
+
+/// A row of the bots' gear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tier {
+    /// So many above the one of the players' gear.
+    Above(i64),
+    /// This one, whatever the players have; the first is 1.
+    Always(i64),
 }
 
 /// A kind of person. What is None is as it is for every man.
@@ -261,7 +270,7 @@ impl Asks for Look {
         let Look {
             faction,
             role: _,
-            tier_up: _,
+            tier: _,
             armour: _,
             mask: _,
             wears: _,

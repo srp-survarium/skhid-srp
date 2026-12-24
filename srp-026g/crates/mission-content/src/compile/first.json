@@ -1,8 +1,8 @@
 {
-  "form": 13,
-  "hash": "53709bde634d0f4f2416912007162d10cb54ff5762e3f1b8ef6bbe8a1247b413",
+  "form": 14,
+  "hash": "2e8e8ff1c42fb2c7dc11990a4e0fe640d8b594cb3a768e7a0aaeeb0c34f8dd46",
   "mission": {
-    "sources": "edc915a917794ef16ae55132beb9defe97d539b36263f9f0e61c48564f34f868",
+    "sources": "2b57c7f25e219c8c2a5a16c86cbd4c7b1fa5de5703b433a3f0f5112c10352dfd",
     "head": {
       "name": "first",
       "version": 1,
@@ -84,7 +84,9 @@
         "plain": {
           "faction": "loners",
           "role": "rusher",
-          "tier_up": 0,
+          "tier": {
+            "Above": 0
+          },
           "armour": null,
           "mask": null,
           "wears": [],
@@ -93,14 +95,16 @@
         "villager": {
           "faction": "loners",
           "role": "camper",
-          "tier_up": 1,
+          "tier": {
+            "Above": 1
+          },
           "armour": "heavy",
           "mask": false,
           "wears": [
             "Pack-01",
             "Pack-01"
           ],
-          "grenades": 3
+          "grenades": true
         }
       },
       "profiles": {

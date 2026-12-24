@@ -10,11 +10,13 @@ pub(crate) use profiles::read as profiles;
 
 use mission::Shared;
 use mission::shared::{
-    Bearing, Chat, Difficulty, Faction, Look, Pastime, Prop, ShownName, SmallAct,
+    Bearing, Chat, Difficulty, Faction, Look, Pastime, Prop, ShownName, SmallAct, Tier,
 };
 
 use crate::definitions::Definitions;
 use crate::read::Given;
+use crate::reader::Reader;
+use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> Shared {
     let factions = definitions.all("factions", "faction", faction);
@@ -22,7 +24,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Shared {
     Shared {
         factions,
         shown_names: definitions.all("looks", "name", shown_name),
-        looks: definitions.all("looks", "look", look),
+        looks: definitions.told("looks", "look", look),
         profiles: profiles(definitions),
         difficulties: definitions.all("difficulties", "difficulty", difficulty),
         pastimes: definitions.all("pastimes", "pastime", pastime),
@@ -47,11 +49,15 @@ fn shown_name(line: Given) -> ShownName {
     }
 }
 
-fn look(line: Given) -> Look {
+fn look(reader: &mut Reader, line: Given) -> Look {
+    let (always, above) = (line.at_most_one("tier"), line.at_most_one("tier-up"));
+    if always.is_some() && above.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::TwoTiers));
+    }
     Look {
         faction: line.one("faction"),
         role: line.one("role"),
-        tier_up: line.at_most_one("tier-up").unwrap_or(0),
+        tier: always.map_or(Tier::Above(above.unwrap_or(0)), Tier::Always),
         armour: line.at_most_one("armour"),
         mask: line.at_most_one("mask"),
         wears: line.at_most_one("wears").unwrap_or_default(),

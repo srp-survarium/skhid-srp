@@ -1,7 +1,7 @@
 use mission::motions::{Act, Gesture, Opening, Pair, Pose, Work};
 use mission::shared::{
     BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Look, Pastime, Profile,
-    Prop, Said, SaidBy, ShownName, Skill, SmallAct,
+    Prop, Said, SaidBy, ShownName, Skill, SmallAct, Tier,
 };
 use mission::words::{
     Armour, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role, SkillFrom,
@@ -22,7 +22,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" grenades=3
+look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" grenades=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -240,7 +240,7 @@ fn people_are_read_with_what_they_look_like() {
     let plain = Look {
         faction: name("loners"),
         role: Role::Rusher,
-        tier_up: 0,
+        tier: Tier::Above(0),
         armour: None,
         mask: None,
         wears: vec![],
@@ -248,11 +248,11 @@ fn people_are_read_with_what_they_look_like() {
     };
     let villager = Look {
         role: Role::Camper,
-        tier_up: 1,
+        tier: Tier::Above(1),
         armour: Some(Armour::Heavy),
         mask: Some(false),
         wears: vec![text("Pack-01"), text("Pack-01")],
-        grenades: Some(3),
+        grenades: Some(true),
         ..plain.clone()
     };
     assert_eq!(
@@ -566,4 +566,18 @@ fn every_kind_of_motion_is_read() {
         ]
         .into()
     );
+}
+
+#[test]
+fn a_look_has_the_players_tier_or_one_of_its_own() {
+    let tier = |values: &str| {
+        let mut texts = texts();
+        let looks = LOOKS.replace("role=rusher", &format!("role=rusher {values}"));
+        texts.insert("shared/looks.kdl".to_owned(), looks);
+        compiled(&texts, super::read).map(|shared| shared.looks[&name("plain")].tier)
+    };
+    assert_eq!(tier("tier-up=2"), Ok(Tier::Above(2)));
+    assert_eq!(tier("tier=3"), Ok(Tier::Always(3)));
+    let both = "shared/looks.kdl:4: tier= is the row that a look always takes, and tier-up= counts from the players' own: one of the two";
+    assert_eq!(tier("tier=3 tier-up=1"), Err(vec![both.to_owned()]));
 }
