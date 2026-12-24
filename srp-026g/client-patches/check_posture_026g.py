@@ -13,17 +13,22 @@ import struct
 
 import calls_026g as calls
 from calls_026g import BYTE, COPY_AT, Check, Program
-from check_gun_026g import FALLING, HEARD, HEARD_SIZE, HELD, KEYS, NUMBERS, NUMBERS_SIZE, OWN, SETUP, SPEED, WEIGHT, \
+from check_gun_026g import FALLING, HEARD, HEARD_SIZE, HELD, KEYS, NORMAL, NUMBERS, NUMBERS_SIZE, OWN, SETUP, SPEED, WEIGHT, \
     WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_life_026g import Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, CLIPS, KEPT, STAMINA, TIRED, WEAPON, floats, patched, word
-from check_player_numbers_026g import LINK, STAMINA_SIZE
+from check_player_numbers_026g import LINK, LIST, LISTS, STAMINA_SIZE, node
+from check_world_things_026g import UPRIGHT
 
 MAKE, TICK, START, LISTEN, SAVE, LOAD, PUT_AWAY = 0x2FAB70, 0x2FB980, 0x2FBA50, 0x2FBB30, 0x2FBBB0, 0x2FF970, 0x2FF4A0
 OF_CLIPS, OF_STEPS, STAGGER_AT = 0x2DBB50, 0x2DC010, 0x2DBCD0
 # the game's own, which the case has stand-ins for: what looks at the clips that play, and what else of what is held a world has
 # and is put away
-LOOK, MAKE_LOOK, ELSE_LOADED, ELSE_PUT_AWAY = 0x2D78B0, 0x344440, 0x330A20, 0x2E57E0
+LOOK, MAKE_LOOK, ELSE_LOADED, ELSE_PUT_AWAY = 0x39EDE0, 0x344440, 0x330A20, 0x2E57E0
+#: where a player has the clips that play: what is counted there is who looks at them
+PLAYING = 0xE850
+#: the numbers of a kit that the game has no use for, and our own skills and modifiers have
+OURS = (37, 40, 42, 43, 45, 47)
 #: the methods of how one jumps and of the dead, of a battery, and of who looks for a foot
 OF_A_JUMP, OF_THE_DEAD, OF_A_BATTERY, OF_A_FOOT = 0xA1A16C, 0xA1A2A0, 0xA13DBC, 0xA135BC
 # the things of a set of clips: a sprint's and a jump's, first the first person's; the deaths, and how many
@@ -42,7 +47,7 @@ PART, PART_SIZE = JUMPING + 0x128, 0x34
 #: what is found of the clips that play, and who was told of a sprint: where the stand-ins have it
 FOUND, TOLD = HEARD + HEARD_SIZE, HEARD + HEARD_SIZE + 0x10
 #: the case's own calls: a clip tells something; and one is chosen for a part of a jump, as drawing them does
-CLIP_TELLS, CHOOSES, OF_A_HEARER, OF_A_CALL = (calls.EXTRA + 0xC0 + 0x10 * n for n in range(4))
+CLIP_TELLS, CHOOSES, OF_A_HEARER, OF_A_CALL, STILL_FEELS = (calls.EXTRA + 0xC0 + 0x10 * n for n in range(5))
 CLIP_OVER, STEP, LEAPS = 1, 2, int.from_bytes(b"jump", "little")
 FORWARD, BACK, LEFT, RIGHT, SPRINT = 1, 2, 4, 8, 0x200
 WAYS = (FORWARD, BACK, LEFT, RIGHT, FORWARD | LEFT, FORWARD | RIGHT, BACK | LEFT, BACK | RIGHT)
@@ -101,8 +106,16 @@ class Moving(Whole):
             if rng.random() < 0.8:
                 self.pours(at, word(OF_A_CALL) + word(0) + word(name) + word(0))
         self.is_well()
+        # they go aside too, and up a slope; how their speed is mixed of a walk's and of one who aims
+        for at in (FALLING - 4, FALLING + 4, NORMAL, NORMAL + 8):
+            program.write(self.controller + NUMBERS + at, struct.unpack("<I", floats(rng.uniform(-3, 3)))[0])
+        for _ in range(rng.choice((0, 3))):
+            program.call(LINK, ecx=node(rng, program, 20), edx=self.kit)
         if rng.random() < 0.2:
             program.write(self.controller + 0x200, 0)                       # a life can begin where one has to crouch
+        for kind in OURS:
+            program.write(self.kit + kind * 4, 0)
+        program.write(self.player + PLAYING, program.put(word(1)))
         program.call(START, rng.randrange(1 << 32), esi=self.moves)
         program.call(LISTEN, edi=self.moves)
         self.is_seen()
@@ -279,14 +292,17 @@ def of_a_pace(rng):
     player = one.player
     slowed = program.put(struct.pack("<2IIf", 0, 0, 4, rng.uniform(-0.6, 0.0)))
     program.call(LINK, ecx=slowed, edx=one.kit)
-    kit = struct.unpack("<I", word(one.kit))[0]
+    for kind in OURS:
+        program.write(one.kit + kind * 4, 0)
+        program.write(one.kit + LISTS + kind * LIST + 4, 0)
     now = rng.randrange(1000, 1 << 23)
     # most hits are over soon, and they are in the order they came in
     came = sorted(now - rng.choice((0, 50, 100, 300, 900, 1000)) for _ in range(rng.randrange(5)))
+    felt = program.put(bytes(8 * max(len(came), 1)))
     blows = program.put(b"".join(word(at) + floats(rng.uniform(-0.4, 0.5)) for at in came) or bytes(8))
     one.is_at(player, (BLOWS, word(blows) + word(blows + 8 * len(came)) if came else bytes(8)), (STAGGER + 8, word(4) + floats(0.0)),
               (MOST_STAGGER, floats(rng.uniform(0.1, 0.9), rng.choice((0.1, 0.3, 1.0)))))
-    program.call(LINK, ecx=player + STAGGER, edx=kit)
+    program.call(LINK, ecx=player + STAGGER, edx=one.kit)
     program.write(one.moves + NOW, rng.choice(one.postures))
     if rng.random() < 0.5:
         one.is_well()
@@ -304,7 +320,9 @@ def of_a_pace(rng):
             now += rng.choice((0, 50, 200, 500))
             program.gives(program.call(STAGGER_AT, now, eax=player), "whether it staggers otherwise", BYTE)
             program.dump("stagger", "how much it staggers", 0x18, esi=player + BLOWS)
-            program.dump("blows", "the hits it still feels", 8 * max(len(came), 1), esi=blows)
+            if came:
+                program.call(STILL_FEELS, player, felt, len(came))
+                program.dump("blows", "the hits it still feels", 8 * len(came), esi=felt)
     return program
 
 
@@ -319,15 +337,15 @@ CHECK = Check(
             (0x3440E0, 0x344380), (0x3446B0, 0x344730)),
     entry=TICK,
     told=1.0,
-    untold=frozenset((
+    untold=frozenset(UPRIGHT | {
+        0x2D5BE6, 0x2D5C90,                                                # nobody asks for those that are added together
         0x2DBD19,                                                          # of a hit more than 2^31 ms ago
         0x2F0990,                                                          # both ways go on alike
         0x2FB9DD,                                                          # of a gun that is not at the eye: lowering it changes nothing
         0x2FBAB8,                                                          # a constant
-        0x2FBAD0,                                                          # the clips that play are looked at by a stand-in
         0x2FBCFB, 0x2FBD17,                                                # of one who would sprint on, so moves: they do not come to stand
         0x342C67, 0x342C94, 0x342C99, 0x342C9E, 0x342CA3, 0x342CCC,        # how a call for later is kept, copied and dropped: ours is none
-    )),
+    }),
     setup=SETUP + stands_in(LOOK, "looks") + stands_in(MAKE_LOOK, "makes_look")
     + "".join(f"    mov byte [{at:#x}], 0xC3\n" for at in (ELSE_LOADED, ELSE_PUT_AWAY)),
     extra=WORLD_OF_A_GUN.replace("yes: mov al, 1\n    ret\n", """times 0xC0 - ($ - $$ - {extra}) db 0
@@ -338,6 +356,8 @@ times 0xE0 - ($ - $$ - {extra}) db 0
     dd hears_action
 times 0xF0 - ($ - $$ - {extra}) db 0
     dd nothing, is_called
+times 0x100 - ($ - $$ - {extra}) db 0
+    jmp still_feels
 yes: mov al, 1
     ret
 """.replace("{extra}", str(calls.EXTRA - calls.DATA)), 1) + f"""
@@ -410,18 +430,37 @@ is_called:                              ; (what a functor holds)
     mov eax, [eax]
     inc dword [{TOLD:#x} + eax * 4]
     ret
-looks:                                  ; eax: a player, (who looks)
+looks:                                  ; eax: the clips that play, (who looks, who is told whether to go on)
     mov eax, [esp + 4]
     cmp dword [eax], {OF_A_FOOT:#x}
     jne .step
     mov cl, [{FOUND:#x}]
     mov [eax + 8], cl
-    ret 4
+    ret 8
 .step: mov ecx, [{FOUND + 4:#x}]
     mov [eax + 0x48], ecx
     mov ecx, [{FOUND + 8:#x}]
     mov [eax + 0x4C], ecx
-    ret 4
+    ret 8
+still_feels:                            ; (a player, where to, how many at most): the hits, and nothing after them
+    push esi
+    push edi
+    mov eax, [esp + 12]
+    mov edi, [esp + 16]
+    mov edx, [esp + 20]
+    mov esi, [eax + {BLOWS:#x}]
+    mov ecx, [eax + {BLOWS + 4:#x}]
+    sub ecx, esi
+    shr ecx, 2
+    lea edx, [edx * 2]
+    sub edx, ecx
+    rep movsd
+    mov ecx, edx
+    xor eax, eax
+    rep stosd
+    pop edi
+    pop esi
+    ret 12
 makes_look:                             ; (who looks, a set of clips, a player)
     push edi
     push ebx

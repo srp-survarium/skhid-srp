@@ -29,6 +29,8 @@ EMIT = 0x322830
 KEYS, OF_A_GUN, NEVER = whole.KEYS, whole.OF_A_GUN, gun.NEVER
 #: how much zeroed memory a user takes
 ROOM = 0x4000
+#: their body, which is more than the memory a check of one thing has: whoever has a gun here stands on even ground
+BODY, BODY_SIZE = 0x5E000000, 0x2D000
 # in it
 CLIPS, POSTURE, CONTROLLER, WOUNDS, LUNGS, SPREADS, METHODS, CODE, STATES, KITS = \
     0, 0x80, 0x100, 0x400, 0x800, 0xA00, 0xB00, 0xC00, 0x1000, 0x2000
@@ -58,14 +60,17 @@ class User:
         code = room + CODE
         emu.mem_write(code, bytes.fromhex("c3"))                                      # ret
         emu.mem_write(code + YES, bytes.fromhex("b001c3"))                            # mov al, 1 / ret
-        emu.mem_write(whole.ON_GROUND, bytes.fromhex("8a8004020000c3"))               # mov al, [eax+204h] / ret
         self.words(room + METHODS, *(code + YES if n == 6 else code for n in range(8)))
         clips, posture = room + CLIPS, room + POSTURE
         self.words(posture, room + METHODS)
         self.words(clips + 0x10, 1, 0, posture, posture, posture)
         self.words(clips + 0x4C, player)
-        emu.mem_write(room + CONTROLLER + 0x100 + 0x202, b"\1\0\1")
-        self.words(room + CONTROLLER, room + CONTROLLER + 0x100)
+        if all(begins != BODY for begins, _, _ in emu.mem_regions()):
+            emu.mem_map(BODY, BODY_SIZE)
+        emu.mem_write(BODY, bytes(BODY_SIZE))
+        emu.mem_write(BODY + 0x202, b"\1")                                             # they have room above them
+        emu.mem_write(BODY + whole.NUMBERS + whole.NORMAL, gun.floats(0, 1, 0))
+        self.words(room + CONTROLLER, BODY)
         self.words(player + whole.HELD, weapon, weapon)                                # and what they are to hold
         for at, value in ((gun.WOUNDED, gun.WOUNDS_OF), (gun.MODEL, room + WOUNDS), (whole.CONTROLLER, room + CONTROLLER),
                           (gun.PROFILE, room + KITS)):

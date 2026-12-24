@@ -5,17 +5,18 @@ stamina, of the original exe and of the built one, on this machine's CPU (calls_
     python check_player_numbers_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
 
 A case is a kit with numbers of its own and with nodes of every kind that join, change and leave its lists, asked for
-values, alone and several together; or a player's stamina through a life: made, started, ticked while they sprint, rest and
-carry more or less, jumping, hit, out of breath, saved and loaded by another, with whoever hears that they are tired.
-Compared are every answer, the kit with its lists and nodes, and the stamina."""
+values; or a player's stamina through a life: made, started, ticked while they sprint, rest and carry more or less, hit, out
+of breath, saved and loaded by another, with whoever hears that they are tired. Compared are every answer, the kit with its
+lists and nodes, and the stamina. Several modifiers together, a jump and whether one is too heavy are asked for in
+check_posture_026g.py."""
 import struct
 
 import calls_026g as calls
 from calls_026g import BYTE, Check, Program
 
-APPLY, TOGETHER, HAS, LINK, UNLINK = 0x2D5AE0, 0x2D5BC0, 0x2D5CD0, 0x2D5A90, 0x2D5D00
+APPLY, LINK, UNLINK = 0x2D5AE0, 0x2D5A90, 0x2D5D00
 MAKE, SAVE, LOAD, START = 0x329290, 0x329310, 0x329400, 0x3295A0
-JUMP, CAN_JUMP, TICK, SPEND, BURDEN, OVERBURDENED = 0x329710, 0x2D6420, 0x329790, 0x329A20, 0x329B20, 0x329C60
+TICK, SPEND, BURDEN = 0x329790, 0x329A20, 0x329B20
 KINDS, LISTS, LIST, KIT = 68, 0x110, 0x14, 0x660
 PLAYER, STAMINA, STAMINA_SIZE = 0x1000, 0x6C0, 0x84
 SAVED = 29
@@ -79,16 +80,8 @@ def of_a_kit(rng):
 
 def ask(rng, program, kit, kinds):
     base = rng.choice((0.0, 1.0, -1.0, rng.uniform(-50, 50), rng.uniform(0, 300)))
-    kind, what = rng.choice(kinds), rng.random()
-    if what < 0.6:
-        program.gives_float(program.call(APPLY, base, rng.choice((1.0, 0.0, rng.uniform(0, 1))), eax=kit, esi=kind), "a value")
-    elif what < 0.8:
-        parts = b"".join(struct.pack("<If", rng.choice(kinds), rng.uniform(0, 1)) for _ in range(rng.choice((1, 2, 2, 5))))
-        at = program.put(parts)
-        list_of = program.put(struct.pack("<2I", at, at + len(parts)))
-        program.gives_float(program.call(TOGETHER, kit, list_of, base), "a value of several")
-    else:
-        program.gives(program.call(HAS, eax=kit, esi=kind), "whether", BYTE)
+    given = program.call(APPLY, base, rng.choice((1.0, 0.0, rng.uniform(0, 1))), eax=kit, esi=rng.choice(kinds))
+    program.gives_float(given, "a value")
 
 
 def life(rng, program, at, numbers, now, steps):
@@ -104,16 +97,10 @@ def life(rng, program, at, numbers, now, steps):
             # a yes or a no is a byte: the rest of its word is whatever it was
             told = program.call(TICK, now, 0xAB00 | sprints, 0xCD00 | rng.choice((0, 0, 1)), eax=at)
             program.gives(told, "a tick", BYTE)
-        elif what < 0.7:
-            program.call(SPEND, amount, eax=at)
         elif what < 0.8:
-            program.call(JUMP, edi=at)
-        elif what < 0.9:
-            program.call(BURDEN, weight(rng, numbers), eax=at)
-        elif what < 0.95:
-            program.gives(program.call(CAN_JUMP, edi=at), "whether one can jump", BYTE)
+            program.call(SPEND, amount, eax=at)
         else:
-            program.gives(program.call(OVERBURDENED, weight(rng, numbers), edi=at), "whether it is too much", BYTE)
+            program.call(BURDEN, weight(rng, numbers), eax=at)
     return now
 
 
@@ -164,8 +151,6 @@ def of_a_stamina(rng):
         joined(kit)
         program.dump("saved", "how much a stamina reads", 4, esi=reader + 4)
         life(rng, program, at, numbers, now, 5)
-    program.gives(program.call(CAN_JUMP, edi=at), "whether one can jump", BYTE)
-    program.gives(program.call(OVERBURDENED, weight(rng, numbers), edi=at), "whether it is too much", BYTE)
     program.dump("stamina", "a stamina", STAMINA_SIZE, esi=at)
     program.dump("kit", "the stamina's kit", KIT, esi=kit)
     return program
@@ -178,11 +163,10 @@ def weight(rng, numbers):
 CHECK = Check(
     kinds=((of_a_kit, 0.5), (of_a_stamina, 0.5)),
     own={},
-    ported=((0x2D59C0, 0x2D5A83), (0x2D5A90, 0x2D5ADA), (0x2D5AE0, 0x2D5B70), (0x2D5B80, 0x2D5BC0), (0x2D5BC0, 0x2D5CC8),
-            (0x2D5CD0, 0x2D5CF5), (0x2D5D00, 0x2D5D4D), (0x2D5DD0, 0x2D5E0D), (0x2D6420, 0x2D6468), (0x329290, 0x329310),
-            (0x329310, 0x3293FE), (0x329400, 0x329598), (0x3295A0, 0x3296C0), (0x3296C0, 0x329707), (0x329710, 0x32978D),
+    ported=((0x2D59C0, 0x2D5A83), (0x2D5A90, 0x2D5ADA), (0x2D5AE0, 0x2D5B70), (0x2D5B80, 0x2D5BC0), (0x2D5D00, 0x2D5D4D), (0x2D5DD0, 0x2D5E0D), (0x329290, 0x329310),
+            (0x329310, 0x3293FE), (0x329400, 0x329598), (0x3295A0, 0x3296C0), (0x3296C0, 0x329707),
             (0x329790, 0x3298BF), (0x3298C0, 0x329960), (0x329960, 0x329A1F), (0x329A20, 0x329A67), (0x329A70, 0x329B1F),
-            (0x329B20, 0x329C55), (0x329C60, 0x329CC1)),
+            (0x329B20, 0x329C55)),
     entry=TICK,
     told=1.0,
     untold=frozenset((
