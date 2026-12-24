@@ -225,7 +225,7 @@ impl Mission {
         let people = cast.groups.values().flat_map(|group| &group.people);
         let characters = people.filter_map(|people| match people {
             People::Character(character) => Some(&character.name),
-            People::Unnamed { .. } => None,
+            People::Unnamed { .. } | People::Wave { .. } => None,
         });
         let questions = talks.values().flat_map(|talk| &talk.questions);
         let topics = questions.map(|question| match question {

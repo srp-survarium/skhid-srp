@@ -1,8 +1,8 @@
 {
-  "form": 15,
-  "hash": "0a4c68db3359b9f1aa4385fcbded587f930e2a3d912fd2ef71eeb2c93ae963d5",
+  "form": 16,
+  "hash": "dfaaea0c6c67868c1cefce10998be9297efa4885ad044b5cd9853b7d2747cc0c",
   "mission": {
-    "sources": "5a9628e9d89b3b7b9da43c32ef6dbf1814a759d241f182cb323cbc7f840931a6",
+    "sources": "bbdde8749359d38135e7f29966068993ec15682ba8fbcde08254e1bd8b3f3297",
     "head": {
       "name": "first",
       "version": 1,
@@ -216,6 +216,60 @@
           }
         },
         "nobody": {
+          "skill": null,
+          "sight": null,
+          "notice": null,
+          "starts_wary": false,
+          "fight": {
+            "leave_post": null,
+            "run_to_alarm": false,
+            "fire": null,
+            "keep_behind": false,
+            "chosen_last": false,
+            "spots": false,
+            "unnoticed": false,
+            "grenade_first": false
+          },
+          "follow": {
+            "near": null,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "metres_per_second": null,
+            "stop": null,
+            "turn": null
+          }
+        },
+        "raider": {
+          "skill": null,
+          "sight": null,
+          "notice": null,
+          "starts_wary": false,
+          "fight": {
+            "leave_post": null,
+            "run_to_alarm": false,
+            "fire": null,
+            "keep_behind": false,
+            "chosen_last": false,
+            "spots": false,
+            "unnoticed": false,
+            "grenade_first": false
+          },
+          "follow": {
+            "near": null,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "metres_per_second": null,
+            "stop": null,
+            "turn": null
+          }
+        },
+        "scout": {
           "skill": null,
           "sight": null,
           "notice": null,
@@ -871,6 +925,7 @@
         "herd": {
           "side": "millers",
           "people": [],
+          "mix": [],
           "life": {
             "Site": "barn"
           }
@@ -878,6 +933,30 @@
         "idle": {
           "side": "millers",
           "people": [],
+          "mix": [],
+          "life": null
+        },
+        "raiders": {
+          "side": "millers",
+          "people": [],
+          "mix": [
+            {
+              "person": {
+                "shown_name": "villager",
+                "look": "villager",
+                "profile": "raider"
+              },
+              "share": 2
+            },
+            {
+              "person": {
+                "shown_name": "villager",
+                "look": "villager",
+                "profile": "scout"
+              },
+              "share": 1
+            }
+          ],
           "life": null
         },
         "villagers": {
@@ -931,6 +1010,7 @@
               }
             }
           ],
+          "mix": [],
           "life": {
             "Patrol": {
               "route": "brook",
@@ -990,6 +1070,25 @@
             "fires": "Once",
             "steps": [
               {
+                "Deed": {
+                  "Wave": {
+                    "wave": 0,
+                    "group": "raiders",
+                    "from": [
+                      "bridge",
+                      "tree_1"
+                    ],
+                    "after": null,
+                    "entry_wait": 20.0,
+                    "order": {
+                      "Stay": "bridge"
+                    },
+                    "count": 4,
+                    "per_player": 1.0
+                  }
+                }
+              },
+              {
                 "Objective": {
                   "objective": "find",
                   "verb": "show"
@@ -1033,7 +1132,7 @@
             ]
           },
           {
-            "line": 11,
+            "line": 16,
             "on": {
               "Happening": {
                 "Enter": "bridge_end"
@@ -1114,7 +1213,7 @@
             ]
           },
           {
-            "line": 23,
+            "line": 28,
             "on": {
               "Happening": {
                 "Use": {
@@ -1133,7 +1232,7 @@
             ]
           },
           {
-            "line": 26,
+            "line": 31,
             "on": {
               "Happening": {
                 "Use": {
@@ -1154,7 +1253,7 @@
             ]
           },
           {
-            "line": 29,
+            "line": 34,
             "on": {
               "Happening": {
                 "Seen": "villagers"
@@ -1181,7 +1280,7 @@
             ]
           },
           {
-            "line": 33,
+            "line": 38,
             "on": {
               "Timer": "brew"
             },
@@ -1203,7 +1302,7 @@
             ]
           },
           {
-            "line": 37,
+            "line": 42,
             "on": {
               "When": {
                 "Numbers": {
@@ -1229,7 +1328,7 @@
             ]
           },
           {
-            "line": 40,
+            "line": 45,
             "on": {
               "Happening": {
                 "Done": {
@@ -1250,7 +1349,7 @@
             ]
           },
           {
-            "line": 43,
+            "line": 48,
             "on": {
               "NoProgress": 120.0
             },
@@ -1266,7 +1365,7 @@
             ]
           },
           {
-            "line": 46,
+            "line": 51,
             "on": {
               "Happening": {
                 "Use": {

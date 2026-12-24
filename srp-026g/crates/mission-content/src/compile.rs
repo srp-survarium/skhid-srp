@@ -28,7 +28,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         return Err(breaches);
     }
     let mut definitions = sources.definitions();
-    let mission = Mission {
+    let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
         shared: shared::read(&mut definitions),
@@ -41,6 +41,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         trials: trial::read(&mut definitions),
         translations: translations::read(&mut definitions),
     };
+    mission.number_waves();
     for block in NOT_YET {
         definitions.files(block, |reader, lines| {
             for line in lines.every().filter(|line| line.word() != "format") {

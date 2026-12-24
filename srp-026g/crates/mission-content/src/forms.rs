@@ -110,6 +110,11 @@ forms! {
         Where = "where", Who = "who", Time = "time", Pay = "pay",
     }
 
+    /// Who decides when a wave comes.
+    WaveTiming in Words("wave-timing") {
+        Paced = "paced", Now = "now",
+    }
+
     /// What takes a target's lives.
     HurtBy in Words("hurt-by") {
         Work = "work", Fire = "fire", Both = "both",

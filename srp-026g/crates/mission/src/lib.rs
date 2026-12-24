@@ -24,6 +24,7 @@ pub mod text;
 pub mod things;
 pub mod trial;
 mod units;
+mod waves;
 pub mod words;
 
 pub use cast::Cast;

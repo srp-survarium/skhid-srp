@@ -132,13 +132,31 @@ fn full_texts() -> Texts {
     let pays = format!("{offered}    pay bonus=500\n");
     let head = texts["first/mission.kdl"].replace(offered, &pays);
     let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
+    // Profiles for the template group's mix: those of the friends would be refused for hostile people.
+    let cast = cast.replace(
+        "profile=man name=villager share=2",
+        "profile=raider name=villager share=2",
+    );
+    let cast = cast.replace(
+        "profile=guide name=villager share=1",
+        "profile=scout name=villager share=1",
+    );
+    let entered = "    on entered {\n";
+    let wave = format!(
+        "{entered}        wave raiders count=4 per-player=1 from=\"bridge tree_1\" timing=now {{\n            order {{\n                stay at=bridge\n            }}\n        }}\n"
+    );
+    let stage = story::tests::STAGE.replace(entered, &wave);
+    let profiles = format!(
+        "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
+        shared::tests::PROFILES
+    );
     let sites = map::tests::SITES.replace("site herd", "site lodge");
     let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
     for (path, text) in [
         ("shared/factions.kdl", shared::tests::FACTIONS),
         ("shared/props.kdl", shared::tests::PROPS),
         ("shared/looks.kdl", shared::tests::LOOKS),
-        ("shared/profiles.kdl", shared::tests::PROFILES),
+        ("shared/profiles.kdl", &profiles),
         ("shared/difficulty.kdl", shared::tests::DIFFICULTIES),
         ("shared/pastimes.kdl", shared::tests::PASTIMES),
         ("shared/barks.tsv", shared::tests::BARKS),
@@ -153,7 +171,7 @@ fn full_texts() -> Texts {
         ("first/cast.kdl", &cast),
         ("first/things.kdl", things::tests::THINGS),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
-        ("first/stages/crossing.kdl", story::tests::STAGE),
+        ("first/stages/crossing.kdl", &stage),
         ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
         ("first/text/de.tsv", translations::tests::TABLE),

@@ -89,7 +89,7 @@ fn baker(mission: &mut Mission) -> &mut Character {
         .flat_map(|group| &mut group.people);
     let baker = people.find_map(|people| match people {
         People::Character(character) => Some(character),
-        People::Unnamed { .. } => None,
+        People::Unnamed { .. } | People::Wave { .. } => None,
     });
     baker.unwrap()
 }

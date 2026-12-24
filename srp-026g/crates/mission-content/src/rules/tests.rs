@@ -1078,3 +1078,57 @@ fn a_death_that_loses_the_mission_has_its_line() {
     assert_eq!(told("if-dead=crossing"), [""; 0]);
     assert_eq!(told(&format!("if-dead=crossing {why}")), [idle]);
 }
+
+#[test]
+fn a_template_group_has_a_mix_and_nobody_of_its_own() {
+    let group = |settings: &str, people: &str| {
+        let cast = format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+    characters 1 look=villager profile=man name=villager
+    life {{
+        patrol route=round
+    }}
+}}
+group raiders side=guards{settings} {{
+{people}
+}}
+"
+        );
+        broken_with("", "", &[("first/cast.kdl", &cast)])
+    };
+    let mix = "    mix look=villager profile=man name=villager share=1";
+    let men = "    characters 2 look=villager profile=man name=villager";
+    let life = "    life {\n        patrol route=round\n    }";
+    assert_eq!(group(" template=#true", mix), [""; 0]);
+    let slip = |told: &str| vec![format!("first/cast.kdl:10: {told}")];
+    let people =
+        "the template group 'raiders' has nobody of its own: waves make its people, from its mix";
+    assert_eq!(
+        group(" template=#true", &format!("{mix}\n{men}")),
+        slip(people)
+    );
+    let no_template =
+        "mix is the people of a template group, and 'raiders' is none: it needs template=#true";
+    assert_eq!(
+        group("", &format!("{men}\n{life}\n{mix}")),
+        slip(no_template)
+    );
+    let cast = format!(
+        "format 1
+side hamlet with-players=#true
+side guards
+group watch side=guards {{
+{men}
+    life {{
+        patrol route=round
+    }}
+}}
+"
+    );
+    let rule = "on entered {\nwave watch count=1 from=\"bridge\" timing=now\n}";
+    let none = "first/stages/crossing.kdl:4: a wave brings new people of a template group with a mix, and 'watch' has none";
+    assert_eq!(broken_with("", rule, &[("first/cast.kdl", &cast)]), [none]);
+}
