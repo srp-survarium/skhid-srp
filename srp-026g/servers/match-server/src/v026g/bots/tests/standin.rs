@@ -369,6 +369,8 @@ pub(crate) struct Body {
     /// How the pitch unit relates to the elevation the shots and the eye go along (`SRP_BENCH_PITCH_SCALE`).
     pub(crate) scale: PitchScale,
     pub(crate) blend: Blend,
+    /// The calm walk of a man whom a mission's rule calls calm.
+    pub(crate) calm: body::Calm,
     /// [landing walk] A flown jump just landed, its travel (m/s): the next tick still walks at it whatever its keys (the client's
     /// landing substate), as the reckoning's `Estimate::landing_walk`.
     pub(crate) landing_walk: Option<f32>,
@@ -1086,6 +1088,7 @@ impl Game {
             pitch: 0.0,
             scale: pitch_scale(),
             blend: Blend::default(),
+            calm: body::Calm::default(),
             landing_walk: None,
             keys: 0,
             held: None,
@@ -1361,6 +1364,7 @@ impl Game {
         body.yaw = yaw;
         body.pitch = 0.0;
         body.blend = Blend::default();
+        body.calm = body::Calm::default();
         body.landing_walk = None;
         body.held = None;
         body.jump_due = None;
@@ -1767,7 +1771,9 @@ impl Game {
                 Some(travel) => [travel, 0.0],
                 None => self.kin.target_local(keys, level),
             };
-            let local = body.blend.tick(target, self.kin.blend_ticks);
+            let flies = body.flight.is_some() || body.client.is_some_and(|client| client.flying());
+            let calm = if flies { None } else { body.calm.step(keys, level, &mut body.blend, &self.kin) };
+            let local = calm.unwrap_or_else(|| body.blend.tick(target, self.kin.blend_ticks));
             // [A364 P11] The client's step cap (`max_speed` 0x2DC010 in 0x2D9060: the sprint's 5.0 x F in the sprint state, else the
             // walk's 3.5 x F), not in a jump: a change of F (a stagger, a released sprint) reaches a gait at its cap at once, and the
             // 0.3 s blend only the gaits under it and the way back (PROVEN, `docs/notes/stagger_and_legs.md`: walking forward 0.664 of
@@ -1827,7 +1833,12 @@ impl Game {
                         newest &= !key::AIM;
                     }
                     let kin = client_body::Kin { level, legs_broken: gate == super::super::legs::LegGate::Stand };
-                    let t = client.tick(&super::standin_jump::GridWalker(grid), kin, client_body::Input { keys: newest, yaw: body.yaw });
+                    let walker = super::standin_jump::GridWalker(grid);
+                    let now = client_body::Input { keys: newest, yaw: body.yaw };
+                    let t = match calm.filter(|_| !client.flying()) {
+                        Some(local) => client.tick_walking(&walker, kin, now, local),
+                        None => client.tick(&walker, kin, now),
+                    };
                     // An enemy body in the way: the move that closes on it within the two radii is not made (the world sets both back).
                     let blocker = self.body_block_m.and_then(|m| {
                         standing.iter().enumerate().position(|(other, &(at, side, alive))| {

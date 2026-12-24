@@ -1,10 +1,11 @@
 use std::time::Duration;
 
 use mission::story::{Deed, Happening};
-use mission::{Played, Seconds, Speaker, Spot, Text};
+use mission::cast::People;
+use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
-use super::super::meadow::{self, Bell, Play, name};
-use super::{End, Happened, Loss, Task};
+use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
+use super::{End, Happened, Loss, NoStage, Run, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
 fn facts(names: &[&str]) -> String {
@@ -28,6 +29,62 @@ fn text(written: &str) -> Text {
 
 /// The bell's own task, for the stages that have it as their goal.
 const TASK: &str = "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}";
+
+#[test]
+fn a_mission_begins_in_its_first_stage_or_not_at_all() {
+    let win = "
+    on enter=orchard {
+        win
+    }";
+    let ring = "
+    on enter=bank {
+        goto rest
+    }";
+    let stages = &[("ring", ring), ("rest", win)];
+    let bell = Bell {
+        stages,
+        ..Bell::default()
+    };
+    assert_eq!(Play::of(&bell).run.state().stage, name("ring"));
+    let mut mission = bell.compiled();
+    mission.head.stages.clear();
+    let begun = Run::begin(drawn(mission), &Meadow::default());
+    assert_eq!(begun.err(), Some(NoStage));
+}
+
+/// He dies as the players come to the bank, where they would win: what the story's rules say comes first.
+#[test]
+fn a_character_whom_the_mission_does_not_outlive_loses_it_in_its_own_words() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    let begun = || {
+        let bell = Bell {
+            stages: &[("ring", ring)],
+            ..Bell::default()
+        };
+        let mut mission = bell.compiled();
+        let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+        let People::Character(baker) = &mut villagers.people[0] else {
+            panic!("the baker is the first of them");
+        };
+        baker.needed = Some(DeadEnd::Fail(why.clone()));
+        Play::begin(mission)
+    };
+    let mut play = begun();
+    play.wait_until(1);
+    assert_eq!(play.run.state().end, None);
+    play.world.dead.push(name("baker"));
+    play.wait_until(2);
+    assert_eq!(play.run.state().end, Some(End::Lost(Loss::Told(why.clone()))));
+
+    let mut play = begun();
+    play.world.dead.push(name("baker"));
+    play.enter(1, "bank");
+    assert_eq!(play.run.state().end, Some(End::Won));
+}
 
 #[test]
 fn a_rule_fires_once_and_one_with_again_each_time_but_no_sooner() {

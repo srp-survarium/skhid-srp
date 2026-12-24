@@ -67,12 +67,15 @@ package survarium.mission
       private static const GROUND_SIDE:Number = 250;
       private static const GROUND_ABOVE:Number = 52;
       private static const GROUND_BELOW:Number = 60;
+      // What stands over a talk begins so far above its head's row.
+      private static const ABOVE:Number = 36;
 
       private var _letters:MissionLetters;
       private var _ground:MissionShade = new MissionShade();
       private var _screenWidth:Number = 0;
       private var _screenHeight:Number = 0;
       private var _left:Number = 0;
+      private var _high:Number = 0;
 
       public function MissionTalkSheet(letters:MissionLetters)
       {
@@ -85,6 +88,17 @@ package survarium.mission
          _screenWidth = screenWidth;
          _screenHeight = screenHeight;
          _left = (screenWidth - WIDE) / 2;
+      }
+
+      // From the screen's foot to where what stands over the talk begins; 0 while it does not show.
+      public function get high() : Number
+      {
+         return visible ? _high : 0;
+      }
+
+      public function get wordsLeft() : Number
+      {
+         return _left;
       }
 
       // Null: no talk is open.
@@ -105,6 +119,7 @@ package survarium.mission
          top = addBrief(talk.briefRows,top);
          top = addWords(talk.words,top) - HEAD;
          addHead(talk,top);
+         _high = _screenHeight - top + ABOVE;
          _ground.cover(_left - GROUND_SIDE,top - GROUND_ABOVE,WIDE + 2 * GROUND_SIDE,
             _screenHeight - top + GROUND_ABOVE + GROUND_BELOW);
          addChildAt(_ground,0);

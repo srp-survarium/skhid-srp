@@ -23,6 +23,13 @@ pub struct ForMatch {
 pub struct NotOffered(pub Name);
 
 impl Mission {
+    /// The mission with so many players at the first level that it offers: a room has no word for one. None: it offers
+    /// none.
+    pub fn for_players(&self, players: u8) -> Option<ForMatch> {
+        let level = self.head.difficulties.first()?;
+        self.clone().for_match(level, players).ok()
+    }
+
     /// The mission at this level with so many players. The level's factor is for the sides that are
     /// hostile to the players at the start: one that turns later keeps its numbers.
     pub fn for_match(mut self, level: &Name, players: u8) -> Result<ForMatch, NotOffered> {

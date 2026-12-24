@@ -210,7 +210,7 @@ impl Need {
 impl Unreached {
     fn of(point: Name, need: Need, place: Position, floors: &dyn Floors) -> Option<Unreached> {
         let too_far = |at: Position| {
-            let metres = distance(place, at);
+            let metres = place.distance(at);
             (metres > need.within()).then_some(Floor { at, metres })
         };
         if let Some(floor) = too_far(floors.nearest(place)) {
@@ -219,11 +219,6 @@ impl Unreached {
         let floor = too_far(floors.nearest_with_a_way(place))?;
         Some(Unreached::ShutOff { point, floor })
     }
-}
-
-fn distance(one: Position, other: Position) -> f64 {
-    let apart = [one.x - other.x, one.y - other.y, one.z - other.z];
-    apart.iter().map(|apart| apart * apart).sum::<f64>().sqrt()
 }
 
 impl fmt::Display for Unreached {

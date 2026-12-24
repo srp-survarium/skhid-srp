@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use mission::condition::Condition;
+use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{Drawn, Name, Seconds};
+use mission::{DeadEnd, Drawn, Name, Seconds, Who};
 
 use super::conditions::{Asked, World};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
@@ -32,7 +32,6 @@ pub struct Round {
 /// A round in work.
 pub(super) struct Playing<'a> {
     mission: &'a Drawn,
-    difficulty: &'a Name,
     world: &'a dyn World,
     state: &'a mut State,
     round: Round,
@@ -54,15 +53,9 @@ enum Turn<'a> {
 }
 
 impl<'a> Playing<'a> {
-    pub fn new(
-        mission: &'a Drawn,
-        difficulty: &'a Name,
-        world: &'a dyn World,
-        state: &'a mut State,
-    ) -> Playing<'a> {
+    pub fn new(mission: &'a Drawn, world: &'a dyn World, state: &'a mut State) -> Playing<'a> {
         Playing {
             mission,
-            difficulty,
             world,
             state,
             round: Round::default(),
@@ -79,6 +72,7 @@ impl<'a> Playing<'a> {
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
         self.look_round(now);
+        self.lose_with_the_dead(now);
         self.keep_the_time_limit(now);
         self.state.time = now;
         self.round
@@ -135,7 +129,7 @@ impl<'a> Playing<'a> {
 
     /// Whether the condition that the rule at this place waits for holds and did not hold before.
     fn becomes_true(&mut self, place: usize, condition: &Condition) -> bool {
-        if self.holds(condition) {
+        if self.asked().holds(condition) {
             self.state.held.insert(place)
         } else {
             self.state.held.remove(&place);
@@ -153,6 +147,25 @@ impl<'a> Playing<'a> {
         (at <= now).then_some(at)
     }
 
+    /// Some characters the mission does not outlive, and says so in its own words.
+    fn lose_with_the_dead(&mut self, now: Duration) {
+        if self.state.end.is_some() {
+            return;
+        }
+        let characters = self.mission.cast.men().into_iter();
+        let mut characters = characters.filter_map(|man| man.character);
+        let lost = characters.find_map(|character| match &character.needed {
+            Some(DeadEnd::Fail(why)) => {
+                let is_dead = Reading::Killed(Who::Character(character.name.clone()));
+                (self.world.number(&is_dead) > 0.0).then_some(why)
+            }
+            Some(DeadEnd::Restart(_) | DeadEnd::Stage(_)) | None => None,
+        });
+        if let Some(why) = lost {
+            self.end(End::Lost(Loss::Told(why.clone())), now);
+        }
+    }
+
     fn keep_the_time_limit(&mut self, now: Duration) {
         if self.state.end.is_none() && now >= self.mission.head.time_limit.duration() {
             self.end(End::Lost(Loss::TimeLimit), now);
@@ -165,7 +178,7 @@ impl<'a> Playing<'a> {
         let mut turn = None;
         for place in places {
             let rule = &self.rules()[place];
-            if !self.may_fire(place, rule, at) {
+            if !self.asked().may_fire(place, rule, at) {
                 continue;
             }
             self.state.fired.insert(place, at);
@@ -181,16 +194,6 @@ impl<'a> Playing<'a> {
             }
         }
         turn
-    }
-
-    fn may_fire(&self, place: usize, rule: &Rule, at: Duration) -> bool {
-        let ready = match (self.state.fired.get(&place), rule.fires) {
-            (None, _) => true,
-            (Some(_), Fires::Once | Fires::OnceFromNow) => false,
-            (Some(last), Fires::Again(apart)) => at >= last.saturating_add(apart.duration()),
-        };
-        let condition = rule.only_if.as_ref();
-        ready && condition.is_none_or(|condition| self.holds(condition))
     }
 
     fn take(&mut self, step: &'a Step, at: Duration) -> Option<Turn<'a>> {
@@ -340,13 +343,11 @@ impl<'a> Playing<'a> {
             .collect()
     }
 
-    fn holds(&self, condition: &Condition) -> bool {
-        let asked = Asked {
+    fn asked(&self) -> Asked<'_> {
+        Asked {
             mission: self.mission,
-            difficulty: self.difficulty,
             state: self.state,
             world: self.world,
-        };
-        asked.holds(condition)
+        }
     }
 }

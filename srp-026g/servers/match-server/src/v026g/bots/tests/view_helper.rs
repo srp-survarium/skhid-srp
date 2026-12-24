@@ -7,7 +7,7 @@ use mapdata::Vec3;
 use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::objective::{Mode, TeamMode};
 use crate::v026g::bots::side::Side;
-use crate::v026g::bots::view::{MatchTime, MatchView, Place, PlaceView, Standing};
+use crate::v026g::bots::view::{MatchTime, MatchView, Place, PlaceView, Sounds, Standing};
 
 impl MatchView {
     /// A Team Deathmatch view at `clock` of `places` and nothing else: 600 s of 900 left, no points, no batteries, marks,
@@ -22,7 +22,7 @@ impl MatchView {
             batteries: Vec::new(),
             marks: Vec::new(),
             containers: Vec::new(),
-            sounds: Vec::new(),
+            sounds: Sounds::default(),
             deaths: Vec::new(),
             world_time: 0,
             battery_clock: None,

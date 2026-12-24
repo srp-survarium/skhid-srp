@@ -46,12 +46,15 @@ pub(crate) struct Numbers {
     pub(super) look: Duration,
     pub(super) one_look: Metres,
     pub(super) report: Duration,
+    pub(super) answer: Duration,
     pub(super) wary: Duration,
     pub(super) startle: Duration,
     pub(super) contact: Duration,
     pub(super) search: Duration,
     pub(super) vain_look: Duration,
     pub(super) vain_looks: u8,
+    /// A factor on every time he needs to be sure of somebody ([`super::Eyes`]).
+    pub(crate) notice: Positive,
 }
 
 impl Numbers {
@@ -67,12 +70,14 @@ impl Numbers {
             look: time(tuning.look_s),
             one_look: tuning.one_look_m,
             report: time(tuning.report_s),
+            answer: time(tuning.answer_s),
             wary: time(tuning.wary_s),
             startle: time(level.startle_s),
             contact: time(tuning.contact_s),
             search: time(level.search_s),
             vain_look: time(tuning.vain_look_s),
             vain_looks: tuning.vain_looks,
+            notice: level.notice,
         })
     }
 

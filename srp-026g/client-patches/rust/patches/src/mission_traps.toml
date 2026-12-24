@@ -1,0 +1,20 @@
+# Patch 605: a mission's own traps, which belong to nobody (docs/notes/bear_traps.md, "A mission's own
+# traps"). The logic is mission_traps.rs; the rule that lays them is patch 600's.
+name = "mission_traps"
+patch = 605
+
+# the set, made and put into the world between the places' things and the map's
+[[hook]]
+site = "world.places_bound"
+handler = "on_places_bound"
+
+# out of the world with every pocket's, and freed once nothing of the world is left to ask it
+[[hook]]
+site = "match_core.unload"
+handler = "on_unload"
+order = 4
+
+[[hook]]
+site = "input_list.core_destroyed"
+handler = "on_world_destroyed"
+order = 1

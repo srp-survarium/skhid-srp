@@ -223,6 +223,18 @@ impl<'t> GameWorldUi<'t> {
         unsafe { movie_of(self.this.icons_movie()) }
     }
 
+    /// Where a point of the world stands on the screen, in pixels; `None` off the screen or behind the
+    /// camera (point_to_screen 0x23DEC0 of the hud's world).
+    pub fn on_screen(&self, point: [f32; 3]) -> Option<[f32; 2]> {
+        let mut out = [0.0; 2];
+        // SAFETY: the ui's world, alive for the hook; three floats read, two written.
+        let seen = unsafe {
+            let world = self.this.world()?;
+            raw::engine_point_to_screen(world.address() as usize as *mut _, point.as_ptr(), out.as_mut_ptr())
+        };
+        (seen & 1 != 0).then_some(out)
+    }
+
     /// A dictionary text of the running language (text_translator::
     /// translate_text 0x1FF0F0 of the ui's game; the key itself when the
     /// dictionary has none) into `out`; empty without a game.
@@ -269,13 +281,17 @@ pub struct Movie<'t> {
     thread: PhantomData<&'t Thread>,
 }
 
-/// A GFx value's type (Scaleform::GFx::Value's, 0x2384E2): a bool, an
-/// unsigned int, a string; with the managed bit, a string its node holds.
+/// A GFx value's type (Scaleform::GFx::Value's, 0x2384E2): a bool, an int,
+/// an unsigned int, a number, a string; with the managed bit, a string its
+/// node holds.
 const GFX_BOOL: u32 = 2;
+const GFX_INT: u32 = 3;
 pub(super) const GFX_UINT: u32 = 4;
 pub(super) const GFX_NUMBER: u32 = 5;
 pub(super) const GFX_STRING: u32 = 6;
 pub(super) const GFX_MANAGED: u32 = 0x40;
+/// The bits of a call's argument that say its type, the managed one left out.
+const GFX_ARGUMENT_TYPE: u32 = 0x3F;
 
 /// Up to this many strings in one Invoke.
 pub const MAX_STRINGS: usize = 64;
@@ -315,7 +331,7 @@ pub(super) unsafe fn string_argument<'a>(values: Option<raw::GfxValue>, count: u
     unsafe {
         let value = values?.at(index as usize);
         let kind = *value.kind();
-        if kind & 0x3F != GFX_STRING {
+        if kind & GFX_ARGUMENT_TYPE != GFX_STRING {
             return None;
         }
         let text = if kind & GFX_MANAGED != 0 {
@@ -324,6 +340,28 @@ pub(super) unsafe fn string_argument<'a>(values: Option<raw::GfxValue>, count: u
             value.text()
         };
         c_string(text, TEXT_LIMIT)
+    }
+}
+
+/// A movie's ExternalInterface call's argument `index` when it is a number (an AS3 `int`, `uint` or
+/// `Number` reaches the exe as one of the three).
+///
+/// # Safety
+/// As [`string_argument`].
+pub(super) unsafe fn number_argument(values: Option<raw::GfxValue>, count: u32, index: u32) -> Option<f64> {
+    if index >= count {
+        return None;
+    }
+    // SAFETY: the caller's: `index` is below the count.
+    let (kind, low, high) = unsafe {
+        let value = values?.at(index as usize);
+        (*value.kind() & GFX_ARGUMENT_TYPE, *value.value(), *value.value_high())
+    };
+    match kind {
+        GFX_UINT => Some(f64::from(low)),
+        GFX_INT => Some(f64::from(low as i32)),
+        GFX_NUMBER => Some(f64::from_bits(u64::from(high) << 32 | u64::from(low))),
+        _ => None,
     }
 }
 

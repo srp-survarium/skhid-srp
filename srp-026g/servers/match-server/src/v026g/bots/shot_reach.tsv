@@ -1,11 +1,10 @@
 # How far a shot is heard by weapon, metres: `srp-shot-reach --dir <game folder>` (survarium::v026g::shot_reach)
-# over the live archives (resources.db and patches 12-80, live revision 80, gun-sounds-069d@3). Columns: name,
-# the reach without a map's environment layer (information), and where it differs the reach with the environment
-# tail layer, which the bots use (see shot_reach.rs). Regenerate, or check a release's archives with
-# `srp-shot-reach --dir <game folder> --check shot_reach.tsv`; sorted by name, tabs. The nine Metro guns and
-# the tactical AK-74 were read from revision 112's archives (patches 97-112 on the base 96).
+# over the players' files of revision 115 (base 96, patches 97 to 115). Columns, with tabs between: the name, the
+# reach without a map's environment layers (information), the reach with them, and the reach with a device in the
+# muzzle slot. A field that is empty or left out is the one before it. The bots go by the last two (shot_reach.rs).
+# Write it anew, or check a release's files with `srp-shot-reach --dir <game folder> --check shot_reach.tsv`.
 wpn_a545	21	240
-wpn_a9_91	80
+wpn_a9_91	80		240
 wpn_aek_919k	60	240
 wpn_ak74_tactical	21	240
 wpn_ak_12	21	240
@@ -41,9 +40,9 @@ wpn_jackhammer	21	240
 wpn_kedr	21	240
 wpn_kiparis	21	240
 wpn_kiparis_premium	21	240
-wpn_kriss_vector	80
+wpn_kriss_vector	80		240
 wpn_ks_23m	21	240
-wpn_l85a2	25	80
+wpn_l85a2	25	240
 wpn_m4a1	21	240
 wpn_magnum	25	240
 wpn_mauser_m712	85	240
@@ -51,22 +50,22 @@ wpn_metro_ashot	25	240
 wpn_metro_bastard	21	240
 wpn_metro_bulldog	21	240
 wpn_metro_flamethrower	35
-wpn_metro_gatling	85	240
+wpn_metro_gatling	85
 wpn_metro_helsing	12
 wpn_metro_kalash	21	240
-wpn_metro_railgun	60	240
+wpn_metro_railgun	80
 wpn_metro_revolver	21	240
 wpn_metro_sammy	21	240
 wpn_metro_shambler	25	240
 wpn_metro_stallion	21	240
-wpn_metro_tikhar	18
+wpn_metro_tikhar	35
 wpn_metro_valve	25	240
 wpn_mosin_nagant	35	240
 wpn_mp443	25	240
 wpn_mp5a1	25	240
-wpn_mp7	80
-wpn_mp7_silencer	80
-wpn_mp7_silencer_special	80
+wpn_mp7	80		240
+wpn_mp7_silencer	80		240
+wpn_mp7_silencer_special	80		240
 wpn_mp_153	80	240
 wpn_msbs_carbine	21	240
 wpn_neostead	25	240
@@ -92,8 +91,8 @@ wpn_soc_vepr	21	240
 wpn_socom16	25	240
 wpn_spas_12	21	240
 wpn_sr2m	25	240
-wpn_sr3m	80
-wpn_sr3m_premium	80
+wpn_sr3m	80		240
+wpn_sr3m_premium	80		240
 wpn_sv_98	25	240
 wpn_svd	21	240
 wpn_svu_a	21	240
@@ -114,8 +113,8 @@ wpn_vepr_premium	25	240
 wpn_vhs_2	21	240
 wpn_vityaz	25	240
 wpn_vityaz_premium	25	240
-wpn_vsk_94	80
-wpn_vsk_94_premium	80
+wpn_vsk_94	80		240
+wpn_vsk_94_premium	80		240
 wpn_vss	80
 wpn_vss_premium	80
 wpn_vssk	80

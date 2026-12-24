@@ -23,6 +23,10 @@
 //!
 //! He is a sight from the look on that leaves no more of the gauge than the plain delay, and noticed when that rest is over, as any
 //! man seen. Until then he is no sight at all: no track, no callout, and his sounds are heard as those of a man out of sight.
+//!
+//! To a bot that is not alarmed he is no sight before the whole is over ([`Open::Unseen`]). Half way it has a glimpse of him.
+
+use std::time::Duration;
 
 use mapdata::Vec3;
 
@@ -65,6 +69,30 @@ const DEEP_MS: u32 = 2_000;
 /// ...and his last shot is this long ago, ms.
 const QUIET_MS: u32 = 5_000;
 
+/// This much of the noticing done is a glimpse.
+const GLIMPSE: f32 = 0.5;
+
+/// How long a man takes to be noticed in the open, ms, and what he is to the bot until then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Open {
+    /// A sight, whose delay runs (`sense::notice_ms`).
+    Delay(u32),
+    /// Nobody: the bot is not sure that there is a man (`alert::Eyes::sure_after`).
+    Unseen(u32),
+}
+
+impl Open {
+    pub(in super::super) fn unseen(after: Duration) -> Self {
+        Self::Unseen(u32::try_from(after.as_millis()).unwrap_or(u32::MAX))
+    }
+
+    fn ms(self) -> u32 {
+        match self {
+            Self::Delay(ms) | Self::Unseen(ms) => ms,
+        }
+    }
+}
+
 /// What gives a man behind leaves away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum GivenAway {
@@ -85,8 +113,7 @@ pub(in super::super) struct Look {
     pub(in super::super) time: u32,
     /// The share of him leaves hide (`Leaves::hidden`), 0..=1.
     pub(in super::super) hidden: f32,
-    /// How long he takes to be noticed in the open, ms (`sense::notice_ms`).
-    pub(in super::super) open_ms: u32,
+    pub(in super::super) open: Open,
     pub(in super::super) given_away: GivenAway,
     /// Every map shows him about here ([`super::TeamKnowledge::shown_at`]).
     pub(in super::super) expected: bool,
@@ -205,10 +232,18 @@ impl Known {
 enum Sight {
     /// Nothing: he is not seen.
     None,
+    /// Nothing yet, but with this look he is half noticed.
+    Glimpse,
     /// A sight with the delay every sight has: no leaves had a part in it.
     Plain,
     /// A sight that has this much of the noticing left, ms.
     Left(u32),
+}
+
+impl Sight {
+    fn is_one(self) -> bool {
+        matches!(self, Self::Plain | Self::Left(_))
+    }
 }
 
 /// Nearly all of a noticed man is hidden: since when, with no break, and his last shot known.
@@ -236,27 +271,27 @@ impl Stage {
         match before.map(|(_, stage)| stage).filter(|_| gap <= BREAK_MS) {
             Some(Self::Noticed { deep }) => Self::noticed(deep.filter(|_| unbroken), look, leaves),
             _ if had => Self::noticed(None, look, leaves),
-            Some(Self::Filling { done, full_ms, sight }) => {
-                let done = if unbroken { done + gap as f32 / full_ms.max(1.0) } else { done };
-                if done >= 1.0 && sight != Sight::None {
+            Some(Self::Filling { done: before, full_ms, sight }) => {
+                let done = if unbroken { before + gap as f32 / full_ms.max(1.0) } else { before };
+                if done >= 1.0 && sight.is_one() {
                     return Self::noticed(None, look, leaves);
                 }
-                Self::filling(done, sight, look, leaves)
+                Self::filling((before, done), sight, look, leaves)
             }
-            None => Self::filling(0.0, Sight::Plain, look, leaves),
+            None => Self::filling((0.0, 0.0), Sight::Plain, look, leaves),
         }
     }
 
-    /// Not noticed yet, `done` of it done; `sight` what he was at the look before.
-    fn filling(done: f32, sight: Sight, look: &Look, leaves: f32) -> Self {
-        let (open_ms, full_ms) = (look.open_ms as f32, look.open_ms as f32 + leaves);
+    /// Not noticed yet, `done` of it done, and `before` of it at the look before; `sight` what he was then.
+    fn filling((before, done): (f32, f32), sight: Sight, look: &Look, leaves: f32) -> Self {
+        let full_ms = look.open.ms() as f32 + leaves;
         let left_ms = (1.0 - done).max(0.0) * full_ms;
-        let sight = if left_ms > open_ms {
-            Sight::None
-        } else if leaves <= 0.0 && sight == Sight::Plain {
-            Sight::Plain
-        } else {
-            Sight::Left(left_ms.round() as u32)
+        let sight = match look.open {
+            Open::Delay(open_ms) if left_ms > open_ms as f32 => Sight::None,
+            Open::Delay(_) if leaves <= 0.0 && sight == Sight::Plain => Sight::Plain,
+            Open::Unseen(_) if done < 1.0 && before < GLIMPSE && done >= GLIMPSE => Sight::Glimpse,
+            Open::Unseen(_) if done < 1.0 => Sight::None,
+            Open::Delay(_) | Open::Unseen(_) => Sight::Left(left_ms.round() as u32),
         };
         Self::Filling { done, full_ms, sight }
     }
@@ -270,7 +305,7 @@ impl Stage {
         let fired = fired.max(look.fired.map(|(fired, _)| fired));
         let quiet = fired.is_none_or(|fired| look.time.saturating_sub(fired) >= QUIET_MS);
         if quiet && look.given_away == GivenAway::Not && look.time.saturating_sub(since) >= DEEP_MS {
-            return Self::filling(0.0, Sight::None, look, leaves);
+            return Self::filling((0.0, 0.0), Sight::None, look, leaves);
         }
         Self::Noticed { deep: Some(Deep { since, fired }) }
     }
@@ -304,7 +339,15 @@ impl Noticing {
             Some(k) => self.men[k] = man,
             None => self.men.push(man),
         }
-        !matches!(stage, Stage::Filling { sight: Sight::None, .. })
+        match stage {
+            Stage::Filling { sight, .. } => sight.is_one(),
+            Stage::Noticed { .. } => true,
+        }
+    }
+
+    /// Whether the look at `who` at `time` gave the bot a glimpse of him: one each time he gets half noticed.
+    pub(super) fn glimpsed(&self, who: Place, time: u32) -> bool {
+        self.men.iter().any(|man| matches!(*man, (man, at, Stage::Filling { sight: Sight::Glimpse, .. }) if man == who && at == time))
     }
 
     /// The bot learned at `time` that `who` is at `at`: it noticed him, heard him or saw him fire there.
@@ -348,7 +391,7 @@ mod tests {
     const S: f32 = 2.0;
 
     fn look(time: u32, hidden: f32) -> Look {
-        Look { who: 1, at: Vec3::default(), time, hidden, open_ms: OPEN_MS, given_away: GivenAway::Not, expected: false, fired: None }
+        Look { who: 1, at: Vec3::default(), time, hidden, open: Open::Delay(OPEN_MS), given_away: GivenAway::Not, expected: false, fired: None }
     }
 
     /// Looks every `step` ms from 0 at a man of whom `hidden(t)` is hidden, each as `with` makes it: when he is a sight first, and
@@ -390,7 +433,7 @@ mod tests {
             let (_, had) = noticed(400, |_| hidden, |l| l);
             assert!((whole_ms(hidden) - 1..=whole_ms(hidden) + 100).contains(&had), "{hidden}: {had}");
         }
-        assert_eq!(noticed(100, |_| 1.0, |l| Look { open_ms: 100, ..l }).1, 12_100, "the skill's part alone is shorter");
+        assert_eq!(noticed(100, |_| 1.0, |l| Look { open: Open::Delay(100), ..l }).1, 12_100, "the skill's part alone is shorter");
     }
 
     /// Switched off, leaves hide nobody.
@@ -571,5 +614,50 @@ mod tests {
         // One burst from the next bush is his first there.
         noticing.look(&Look { at: meters(14.0), fired: Some((13_000, meters(14.0))), ..look(13_000, 0.85) }, false, S);
         assert!(found_after(&noticing, 15_000, meters(14.0)).abs_diff(OPEN_MS + 4_000) <= 2);
+    }
+
+    /// A look of a bot that is not alarmed and takes 950 ms to be sure of him.
+    fn unalarmed(time: u32, hidden: f32) -> Look {
+        Look { open: Open::Unseen(950), ..look(time, hidden) }
+    }
+
+    /// Such looks every 100 ms from `from` on: when the bot has a glimpse of him, and when he is a sight, his delay over.
+    fn made_out(noticing: &mut Noticing, from: u32, hidden: f32) -> (Vec<u32>, u32) {
+        let mut glimpses = Vec::new();
+        let seen = (from..).step_by(100).find(|&t| {
+            let seen = noticing.look(&unalarmed(t, hidden), false, S);
+            glimpses.extend(noticing.glimpsed(1, t).then_some(t - from));
+            seen
+        });
+        let seen = seen.unwrap();
+        assert_eq!(noticing.left_ms(1, seen), Some(0));
+        (glimpses, seen - from)
+    }
+
+    #[test]
+    fn to_a_bot_that_is_not_alarmed_a_man_is_nobody_until_it_is_sure() {
+        assert_eq!(made_out(&mut Noticing::default(), 0, 0.0), (vec![500], 1_000));
+        assert_eq!(made_out(&mut Noticing::default(), 0, 0.5), (vec![1_500], 3_000), "the leaves' two seconds come on top");
+    }
+
+    /// Who shows himself for a moment again and again gives a glimpse each time.
+    #[test]
+    fn a_man_half_made_out_who_is_gone_for_a_while_is_made_out_anew() {
+        let mut noticing = Noticing::default();
+        for time in (0..=700).step_by(100) {
+            assert!(!noticing.look(&unalarmed(time, 0.0), false, S));
+        }
+        assert_eq!(made_out(&mut noticing, 1_800, 0.0), (vec![500], 1_000));
+    }
+
+    /// Alarmed in the middle of it, the bot goes on with what it has, by the shorter delay it has now.
+    #[test]
+    fn a_man_half_made_out_is_noticed_soon_by_a_bot_that_is_alarmed() {
+        let mut noticing = Noticing::default();
+        for time in (0..=400).step_by(100) {
+            assert!(!noticing.look(&unalarmed(time, 0.0), false, S));
+        }
+        assert!(noticing.look(&look(500, 0.0), false, S));
+        assert!(noticing.left_ms(1, 500).is_some_and(|left_ms| left_ms < OPEN_MS / 2));
     }
 }

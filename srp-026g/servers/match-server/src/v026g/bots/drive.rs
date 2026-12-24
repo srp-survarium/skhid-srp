@@ -2,6 +2,7 @@ mod apart_step;
 mod arrival;
 #[cfg(test)]
 mod bench_hooks;
+mod calm;
 mod carrier_keep;
 mod ctx;
 mod fight_legs;
@@ -56,6 +57,7 @@ use super::{
 #[cfg(test)]
 use super::{Route, UnstickKind, arc, search, smoke, tactics, team, view};
 
+pub(super) use calm::STANDS_MPS;
 use gait::{
     apply_calm_sprint_gate, carrier_keys, crossing_held_line, held_line_dash_override, slow_pace, sprint_block, sprint_link_pace,
     tick_sprint_block, urgent,
@@ -250,6 +252,7 @@ const STAGES: &[Stage] = &[
     strafe_step::run,
     apart_step::run,
     queue::run,
+    calm::run,
     key_guards::run,
     stance::run,
     reflex_keys::run,

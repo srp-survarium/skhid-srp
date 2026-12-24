@@ -3,11 +3,10 @@
 //! enum on the bot ([`super::Bot::control`]), set from the runner once a poll, so the drive reads the one owner of the
 //! body and never a flag a think wrote.
 
-use super::reflex::Override;
-
+use super::alert::Gun;
 #[cfg(any(test, feature = "client-test"))]
 use super::client_tests::Grip;
-#[cfg(any(test, feature = "client-test"))]
+use super::reflex::Override;
 use crate::v026g::drive::key;
 
 /// Who has the body.
@@ -61,8 +60,19 @@ impl Driver {
     }
 }
 
-#[cfg(any(test, feature = "client-test"))]
-/// What a script that lets the reflex do nothing leaves of its wish: the reload, which fires nothing and moves nothing.
+/// The reflex's wish as far as a man of a mission's group has his gun up. While it comes up he stands and turns with it.
+pub(super) fn by_gun(gun: Gun, over: Override) -> Override {
+    match gun {
+        Gun::Free => over,
+        Gun::ComesUp => {
+            let keys = over.keys & (key::RELOAD | key::AIM);
+            Override { fire: false, keys, legs: None, strafe: 0, strafe_away: false, band_m: None, ..over }
+        }
+        Gun::Down => only_reload(over),
+    }
+}
+
+/// What a man or a script that lets the reflex do nothing leaves of its wish: the reload, which fires nothing and moves nothing.
 pub(super) fn only_reload(over: Override) -> Override {
     Override {
         keys: over.keys & key::RELOAD,

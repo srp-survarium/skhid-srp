@@ -177,6 +177,15 @@ impl Kind<'_> {
         }
     }
 
+    /// The traps in the world's list of objects that no place brought, behind the places' things and
+    /// before the map's.
+    pub fn own_traps(self) -> usize {
+        match self {
+            Kind::Plain | Kind::Range => 0,
+            Kind::Mission(_) => usize::from(mission_rule::TRAPS),
+        }
+    }
+
     /// The bytes of srp's own state after the respawn rule.
     pub fn state_bytes(self) -> usize {
         match self {
@@ -294,6 +303,7 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(frame, context)?;
+    bodies(frame, context)?;
     artefact_hunt(frame, context)?;
     relations(frame, context)?;
     physics(&frame.physics())?;
@@ -320,6 +330,24 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
     for block in frame.blocks() {
         if player_tail::desk_builds(&block).iter().flatten().any(|build| build.get() >= count) {
             return Err(Refusal::new(Part::Player(block.place), block.at.saturating_add(2), Reason::PickupRecord));
+        }
+    }
+    Ok(())
+}
+
+/// A mission's world: every body in the match has a life. In the match with nobody there it would stop
+/// each game that loads the world, so no game lets one in without (exe patch 600). The rules are read
+/// again; nothing in other matches.
+pub fn bodies(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    let Kind::Mission(tables) = context.kind else { return Ok(()) };
+    let read = Rules::read(&frame.rules(), context)?;
+    let ModeRule::Mission(rule) = read.mode_rule() else {
+        return Err(Refusal::new(Part::Rules, frame.rules().at, Reason::NoMissionRule));
+    };
+    for block in frame.blocks() {
+        let body = mission_rule::Place::new(block.place).filter(|&place| tables.bodies().contains(place));
+        if body.is_some_and(|place| rule.life(place).is_none()) {
+            return Err(Refusal::new(Part::Player(block.place), block.at, Reason::MissionBody { place: usize::from(block.place) }));
         }
     }
     Ok(())
@@ -549,6 +577,7 @@ pub fn validate_kept<'a>(
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(&frame, context)?;
+    bodies(&frame, context)?;
     physics(&frame.physics())?;
     effects(&frame.effects())
 }

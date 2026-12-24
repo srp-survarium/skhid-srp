@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::alert::ManSkill;
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
 use super::side::Scope;
@@ -54,7 +55,8 @@ impl MatchSignals {
     /// [`Self::read`] with the gap fully behind where `full` says (`ObjectiveMap::score_gap_full_at`).
     pub(super) fn read_full_at(view: &MatchView, scope: Scope, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full: GapFull) -> Self {
         let side = scope.side();
-        let alive = |p: &&PlaceView| p.alive || back(p);
+        // Whoever does not read who lives reckons with everybody.
+        let alive = |p: &&PlaceView| !scope.reads_the_screen() || p.alive || back(p);
         let ours = view.places.iter().filter(|p| p.present && p.scope() == scope);
         let theirs = || view.places.iter().filter(|p| p.present && view.is_foe(side, p));
         let alive_theirs = theirs().filter(alive).count();
@@ -65,7 +67,10 @@ impl MatchSignals {
             progress: view.time.gone(),
             alive_ours: ours.filter(alive).count(),
             alive_theirs,
-            enemies_dead: 1.0 - alive_theirs as f32 / theirs().count().max(1) as f32,
+            enemies_dead: match theirs().count() {
+                0 => 0.0,
+                all => 1.0 - alive_theirs as f32 / all as f32,
+            },
             since_theft_s,
             humans: view.places.iter().filter(|p| p.present && !p.bot).count(),
         }
@@ -239,6 +244,15 @@ impl TacticsSkill {
     }
 }
 
+impl ManSkill {
+    /// The skill of a life of his that begins now, with the dial's state `dial`.
+    pub(super) fn life(self, tuning: &SkillTuning, dial: &Skill) -> LifeSkill {
+        let row = tuning.bracket(self.bracket);
+        let moved = if self.dialled { dial.moved() } else { 0.0 };
+        LifeSkill::even((row.start + moved).clamp(row.min, row.max))
+    }
+}
+
 /// The skill a life is played at from its spawn to its end ([`Skill::life`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LifeSkill {
@@ -334,6 +348,11 @@ impl Skill {
     pub(super) fn life(&self, by_score: f32) -> LifeSkill {
         let whole = (self.skill + by_score.max(0.0)).min(self.ceiling + OVER_CEILING).clamp(0.0, 1.0);
         LifeSkill { aim: (whole + by_score.min(0.0)).max(0.0), ..LifeSkill::even(whole) }
+    }
+
+    /// How far it has gone from where it started, up or down.
+    pub(super) fn moved(&self) -> f32 {
+        self.skill - self.path.start
     }
 
     /// The duels it keeps, for the tests of who books one.
@@ -518,6 +537,26 @@ mod tests {
         assert!((500..700).contains(&used), "{used} of 2000 at 0.3");
         let both = keys.iter().filter(|&&k| life_uses(k, Tactic::Smoke, 0.3) && life_uses(k, Tactic::Traps, 0.3)).count();
         assert!(both < used, "the tactics draw apart");
+    }
+
+    /// A whole party reads on its screen that one of its two foes is dead.
+    #[test]
+    fn a_group_of_a_party_is_not_told_who_is_dead() {
+        use crate::v026g::bots::side::{Party, Side};
+        let man = |place: Place, party: u8| PlaceView::for_test(place, Side::party(party), mapdata::Vec3::ZERO);
+        let dead = PlaceView { alive: false, ..man(2, 0) };
+        let view = MatchView::for_test(1_000, vec![man(0, 1), man(1, 0), dead]);
+        let reads = |scope: Scope| MatchSignals::read(&view, scope, 1e6, |_| false);
+        assert_eq!(reads(Scope::whole(Side::party(1))).enemies_dead, 0.5);
+        assert_eq!(reads(Scope::of_group(Party::numbered(1), 1)).enemies_dead, 0.0);
+    }
+
+    #[test]
+    fn without_a_foe_no_foe_is_dead() {
+        use crate::v026g::bots::side::Side;
+        let me = PlaceView::for_test(0, Side::FIRST, mapdata::Vec3::ZERO);
+        let view = MatchView::for_test(1_000, vec![me]);
+        assert_eq!(MatchSignals::read(&view, Scope::FIRST, 1e6, |_| false).enemies_dead, 0.0);
     }
 
     /// Whoever plays without a known end is neither more aggressive nor in more of a hurry than at a long match's start.

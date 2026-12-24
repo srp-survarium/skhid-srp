@@ -15,6 +15,10 @@ name = "ban-reason"
 version = "0.1.0"
 
 [[package]]
+name = "calm-walk"
+version = "0.1.0"
+
+[[package]]
 name = "catch-battery-rule"
 version = "0.1.0"
 
@@ -39,6 +43,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "calm-walk",
  "catch-battery-rule",
  "ffa-spawn",
  "mission-rule",

@@ -1,0 +1,85 @@
+# The calm walk
+
+A man who does not expect anything walks at about 1.5 m/s with his weapon lowered, stops, looks round. The game has no
+such walk. Being calm is a **state of the man**: his weapon stays in his hands, and his body takes its clips from a list
+of its own, as the body of a man who carries a battery does. This note is about the clips and the list. Nothing in the
+game uses them yet.
+
+| | |
+|---|---|
+| Clips | pack `calm-walk` (`scripts/calm-walk/make_pack.py`), `animations/single/weapons/srp_calm/player/` |
+| Clip list | `gameplay/srp/calm_walk.user_animations`, a copy of the rifles' with the calm clips in it (`content-edit/calm-walk-1.json`, by `scripts/calm-walk/make_list.py`) |
+| Numbers | `scripts/calm-walk/calm_clips.py`: entries, lengths, metres. The crate `calm-walk` has the same, and its test holds the two together |
+
+The list serves every weapon that is held as a rifle is: a weapon's own hold is not in it, but laid over the body's clip
+from the weapon's states (`weapons-046.md`). The rifles' list is not changed, and no item names the calm one.
+
+## The clips
+
+| Entry of `stand` | Clip | Frames (30 a second) | Second piece at | Metres |
+|---|---|---|---|---|
+| 0 | stands, looks left and right | 798, again and again | 399 | 0 |
+| 6 | walks | 38, a cycle of two steps | 19 | 1.85 |
+| 12 | sets off | 80.5 | 61.5 | 3.25 |
+| 48 | stops and stands on | 122.9 | 19 | 2.46 |
+| 18, 42 | turns a quarter on the spot, right and left | 97.6 | 66.8 | -0.04, 0.01 |
+
+- **Pace:** 1.55 m/s for a man without a load. The game plays a man's forward clips at 1.06 times his own factor (what
+  he wears and holds, his skills), and the clip moves his body, so his boots do not slide at any rate.
+- **Two pieces a clip,** as every walking clip of the game has: one a step. A clip that joins others of its time group
+  takes over the piece and how far it has got (`walk_blend.md`). So the start ends in the walk's second step, and the
+  stop begins with the walk's first.
+- **Entries 12, 18, 42 and 48** are ways that a calm man never takes. They only carry the clips; nobody presses such keys
+  for him. The entry after each is the same way while he fires.
+- The turning clips do not turn the body.
+
+## Which clip, when
+
+The crate `calm-walk` says it, from what his keys say and what he plays: the exe patch asks it at the game's own pick of
+his clips, and the match server where it reckons his body.
+
+- He stands; with the forward key he sets off, and walks once he has set off. With the key let go he stops, and stands
+  once he has stopped.
+- **The stop has to begin in the walk's first step,** at least 0.3 s before it ends. Let go later he walks on to the next
+  first step. Let go before he has taken his first step, he just stands.
+- So **a calm walk comes in lengths:** 5.7 m from stand to stand, or 1.85 m more, or twice that more.
+- Made calm while he runs, he goes over to the walk in step.
+
+How far that takes him in each tick is the crate's too (`calm_walk::Gait`), so that the match server finds him where the
+game has him: within 3 cm over two recorded walks of 5.7 and 9.4 m.
+
+## Where the match server has him
+
+The server reckons every man of its own from his keys, tick by tick, between two worlds of the game. A calm man goes by
+the crate's metres there (`bots/body/calm.rs`), in the game's own body and in the simple one, and in the bench's
+stand-in for the game.
+
+- **A man of a mission goes calmly as long as his alarm is calm** and he holds no pistol: the clips' arms are a rifle's,
+  and with a pistol his left arm would fold back at the elbow (`Bots::calm_to_tell`). When that changes, the match
+  commands his games so (`Command::Calm`) and tells the reckoning the same for the command's last tick
+  (`BodyTrack::tell_calm`), 0.35 s ahead of the clock and so before the bot decides that tick.
+- **He goes by his clips** while he stands or goes straight ahead, without crouch, sprint, sights, fire or jump. Any other
+  move is every man's, and he goes over to it from the speed that he had.
+- **A world does not say how far his clip is.** The server keeps it beside the feet of each tick, for his clips go by his
+  keys alone, and goes on from there when a world corrects his place.
+- **`Estimate::lets_go`** says when to let the key go for a point ahead.
+- **A bot asks for the pace `Pace::Calm`** (`bots/drive/calm.rs`): he turns to his way before he sets off, comes round a corner
+  in a curve, turns slowly, and lets the key go in time to stand where he goes. His round is `bots/plays/round.rs`.
+- One who is made calm with the key down walks at once, without setting off.
+
+## What is known
+
+- **Seen in the real game** (23 December 2026, flat ground), with the same poses on a rifle: the walk at 1.487 m/s, never
+  more than 0.75 m from where the server reckoned the man.
+- **Measured without the game:** a boot slides at most 4 cm when he sets off, 3 cm when he stops, about 1 cm a step.
+- **Seen in the real game** (24 December 2026, a replay on uneven grass and sand, with a trial's stand-in for the
+  mission's mark): the list itself, the man's own rifle lowered. He sets off, walks at 1.55 m/s, stops from either step
+  and stands; the mark taken from him in mid-walk and given back while he runs. A game that was thrown back 50 to
+  400 ms in every frame came to the same worlds.
+- **A machine gun** (RPK, the same day, in a house and on rubble): both hands on it, lowered in every step, up at an
+  alarm and down again.
+- **A pistol does not go with these clips** (APS, the same day): their arms are a rifle's, his left arm folds back at the
+  elbow and the hand is gone. Whoever calls a man calm must not do it while he holds a pistol. Mending it takes a
+  lowered pose of its own and a second list.
+- **Not seen:** the list in a match with a server; shotguns and long rifles; slopes over 5 degrees, on which the game
+  does not set boots to the ground.

@@ -30,8 +30,6 @@ pub struct Man<'a> {
     pub side: u8,
     /// The number of the wave that brings him; None: the story does not bring him by a wave.
     pub wave: Option<u16>,
-    /// On the players' own side.
-    pub with_players: bool,
 }
 
 impl Cast {
@@ -42,7 +40,6 @@ impl Cast {
             .groups
             .iter()
             .flat_map(|(name, group)| {
-                let with_players = group.side == self.players;
                 let side = self.side_number(&group.side);
                 group.people.iter().flat_map(move |people| {
                     let (count, character, person, wave) = match people {
@@ -62,12 +59,11 @@ impl Cast {
                         person,
                         side,
                         wave,
-                        with_players,
                     })
                 })
             })
             .collect();
-        men.sort_by_key(|man| !man.with_players);
+        men.sort_by_key(|man| man.side != 0);
         men
     }
 
@@ -434,17 +430,17 @@ mod tests {
             .map(|man| {
                 let own_name = man.character.map(|character| character.name.as_str());
                 let look = man.person.look.as_str();
-                (man.group.as_str(), own_name, look, man.with_players)
+                (man.group.as_str(), own_name, look, man.side)
             })
             .collect();
         assert_eq!(
             told,
             [
-                ("weavers", Some("weaver"), "own", true),
-                ("barn", None, "herder", false),
-                ("mill", None, "worker", false),
-                ("mill", None, "worker", false),
-                ("mill", Some("miller"), "own", false),
+                ("weavers", Some("weaver"), "own", 0),
+                ("barn", None, "herder", 1),
+                ("mill", None, "worker", 1),
+                ("mill", None, "worker", 1),
+                ("mill", Some("miller"), "own", 1),
             ]
         );
     }

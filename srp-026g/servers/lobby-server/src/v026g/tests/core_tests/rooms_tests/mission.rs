@@ -1,5 +1,6 @@
 //! A mission played from a player's own room: its people stand beside the players and against them.
 
+use ::mission::cast::People;
 use ::mission::{Humans, Mission};
 use session::v026g::match_kind::{BotsFrom, MatchKind};
 use survarium::v026g::dictionary::Dictionary;
@@ -8,19 +9,19 @@ use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
 use super::not_started::told;
 use super::standing_bots::with_maps;
 use super::*;
-use crate::v026g::missions::{Roster, tests::a_mission};
+use crate::v026g::missions::{Rosters, tests::a_mission};
 use crate::v026g::{MatchPlayer, MatchSetup};
 
 const PIN: u16 = 1234;
 const WITH_BOTS: PrivateKind = PrivateKind::WithBots { size: 6, version: None };
 
 /// A lobby with this mission on its map, and that map and one of the bots' maps.
-fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::MapId) {
+pub(super) fn with_a_mission(mission: &Mission) -> (World, maps::MapId, maps::MapId) {
     let mut world = with_maps();
     let settings = &mut world.core.settings;
     let (map, other) = (maps::missions().next().expect("the test data has one").id, settings.pvb.bot_maps[0]);
-    let roster = Roster::of(mission).expect("the game has its clothes");
-    settings.rooms.missions = [(map, roster)].into();
+    let rosters = Rosters::of(mission).expect("the game has its clothes");
+    settings.rooms.missions = [(map, rosters)].into();
     (world, map, other)
 }
 
@@ -81,7 +82,8 @@ fn seen(player: &MatchPlayer) -> Seen {
 }
 
 /// The friend comes first and stands with the players in his own faction's clothes; behind him the guards by their groups,
-/// each as his look says, the lookout with the gun of his role.
+/// each as his look says, the lookout with the gun of his role. Each side is a team of its own: those after the players' by
+/// their names, past the two numbers that the game keeps for itself.
 #[test]
 fn a_missions_people_stand_on_their_sides_in_their_own_clothes_behind_one_to_three_players() {
     for players in [&["Alice"][..], &["Alice", "Bob"], &["Alice", "Bob", "Carol"]] {
@@ -96,13 +98,33 @@ fn a_missions_people_stand_on_their_sides_in_their_own_clothes_behind_one_to_thr
             bodies.iter().map(seen).collect::<Vec<_>>(),
             [
                 person("Wren", 0, "vityaz", "scav_torso_1", false),
+                person("Guard", 4, "ak_74u", "bm_torso_2", false),
+                person("Guard", 4, "ak_74u", "bm_torso_2", false),
+                person("Lookout", 4, "rem_700", "bm_torso_2", true),
                 person("Guard", 1, "ak_74u", "bm_torso_2", false),
-                person("Guard", 1, "ak_74u", "bm_torso_2", false),
-                person("Lookout", 1, "rem_700", "bm_torso_2", true),
+                person("Guard", 5, "ak_74u", "bm_torso_2", false),
             ],
             "{players:?}"
         );
     }
+}
+
+/// The camp has one guard more for each player after the first.
+#[test]
+fn a_mission_has_the_people_of_a_match_of_its_size() {
+    let mut mission = a_mission();
+    let mut people = mission.cast.groups.values_mut().flat_map(|group| &mut group.people);
+    let guards = people.find_map(|people| match people {
+        People::Unnamed { per_player, .. } => Some(per_player),
+        People::Character(_) | People::Wave { .. } => None,
+    });
+    *guards.expect("the camp's guards") = Some(1.0);
+    let bodies = [&["Alice"][..], &["Alice", "Bob"], &["Alice", "Bob", "Carol"]].map(|players| {
+        let (mut world, map, _) = with_a_mission(&mission);
+        let setup = started(&mut world, players, Some(PIN), WITH_BOTS, map).expect("a match");
+        setup.players.iter().filter(|player| player.driven).count()
+    });
+    assert_eq!(bodies, [6, 7, 8]);
 }
 
 #[test]
