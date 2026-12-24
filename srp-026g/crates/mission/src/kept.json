@@ -1,8 +1,8 @@
 {
-  "form": 17,
-  "hash": "0a6683a7e060d60350523c5f8e7dff85c946841a3bbd9332153c7e31d0d2ae97",
+  "form": 22,
+  "hash": "5cec42c56a3a1de09acf7cef37fcb0b19d30a25de4fb0d605dd1f66646c97301",
   "mission": {
-    "sources": "51befd177f822c213543bb70ee98449ea4951cae6e782c33af34c6d26b6615f6",
+    "sources": "78c99e9a233823a857f333c837c28c3c668902fb41a3faa7dcee04109a7530f6",
     "head": {
       "name": "first",
       "version": 1,
@@ -89,6 +89,7 @@
               "tiers_up": 0
             }
           },
+          "gun": null,
           "armour": null,
           "mask": null,
           "wears": [],
@@ -103,6 +104,7 @@
               "tiers_up": 1
             }
           },
+          "gun": "carbine",
           "armour": "heavy",
           "mask": false,
           "wears": [
