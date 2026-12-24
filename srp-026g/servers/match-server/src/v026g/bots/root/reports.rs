@@ -54,7 +54,7 @@ impl Bots {
                 c.spawn_exit_due, c.opened, c.went, c.throws_asked, c.battery_due, c.battery_refused, c.battery_takeovers, c.battery_cleared
             )
         };
-        Some(self.sides.iter().map(|state| format!("{}: {}", state.side(), line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; "))
+        Some(self.sides.iter().map(|state| format!("{}: {}", state.scope, line(&state.features.threat.breach_counts))).collect::<Vec<_>>().join("; "))
     }
 
     /// [own base] The match-end smoke line: by crew, the smoke keys seen, the clouds placed and those dropped (the

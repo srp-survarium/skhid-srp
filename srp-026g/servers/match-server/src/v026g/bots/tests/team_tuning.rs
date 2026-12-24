@@ -161,13 +161,13 @@ fn the_teams_commanders_run_as_recorded() {
         let (mut bots, now) = after_one_poll(team0, team1);
         let mut passes: Vec<(u32, Side)> = [Side::FIRST, Side::SECOND]
             .into_iter()
-            .filter(|&side| bots.sides.of(Scope::Side(side)).clock.last == Some(now))
+            .filter(|&side| bots.sides.of(Scope::whole(side)).clock.last == Some(now))
             .map(|side| (now, side))
             .collect();
         let mut notes = Vec::new();
         for clock in (now + tick..=to).step_by(tick as usize) {
             for &(_, side) in wakes.iter().filter(|&&(at, _)| at == clock) {
-                bots.sides.of_mut(Scope::Side(side)).clock.wake(Wake::At(clock));
+                bots.sides.of_mut(Scope::whole(side)).clock.wake(Wake::At(clock));
             }
             let clock = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
             let world = bots.tactics.as_ref().map(|t| t.world.clone());
@@ -404,7 +404,7 @@ fn the_cover_rule_is_the_rule_of_the_team_that_asks() {
     team0.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::of(0.5);
     team1.cover.spot_cost = crate::v026g::bots::tuning::SpotCost::of(1.0);
     let (bots, _) = after_one_poll(team0, team1);
-    let costs = [0u8, 1].map(|team| bots.tuning_of(Scope::Side(Side::of_byte(team))).cover.rule().spot_cost.get());
+    let costs = [0u8, 1].map(|team| bots.tuning_of(Scope::whole(Side::of_byte(team))).cover.rule().spot_cost.get());
     assert_eq!(costs, [0.5, 1.0], "each team's own spot cost");
 }
 
@@ -509,7 +509,7 @@ fn the_spacing_switches_are_the_switches_of_the_team_that_asks() {
     let (team0, mut team1) = (Tuning::default(), Tuning::default());
     team1.spacing.lane_draw = None;
     let (bots, _) = after_one_poll(team0, team1);
-    assert_eq!([0u8, 1].map(|team| bots.tuning_of(Scope::Side(Side::of_byte(team))).spacing.lane_draw.is_some()), [true, false]);
+    assert_eq!([0u8, 1].map(|team| bots.tuning_of(Scope::whole(Side::of_byte(team))).spacing.lane_draw.is_some()), [true, false]);
 }
 
 /// The gang-up cap (PR C item 20) is a team's switch: team 0 as today (on), team 1 without it. The commander of a team builds
@@ -519,7 +519,7 @@ fn the_gang_up_switch_is_the_switch_of_the_team_that_asks() {
     let (team0, mut team1) = (Tuning::default(), Tuning::default());
     team1.threat.gang_up = None;
     let (bots, _) = after_one_poll(team0, team1);
-    assert_eq!([0u8, 1].map(|team| bots.tuning_of(Scope::Side(Side::of_byte(team))).threat.gang_rule().is_some()), [true, false]);
+    assert_eq!([0u8, 1].map(|team| bots.tuning_of(Scope::whole(Side::of_byte(team))).threat.gang_rule().is_some()), [true, false]);
 }
 
 /// Edge watch through the real poll: a cloud of each team between them from the start, nobody sees anybody.
@@ -662,9 +662,9 @@ fn the_team_jobs_open_by_their_teams_job_kills() {
     // lanes (the bots stand 40 degrees and more off them).
     let spot = Vec3::new(40.0, 0.0, 0.0);
     for (team, shooter) in [(0usize, 2), (1, 0)] {
-        let rules = crate::v026g::bots::threat::SpotRules::of(&bots.tuning_of(Scope::Side(Side::of_byte(team as u8))).threat);
+        let rules = crate::v026g::bots::threat::SpotRules::of(&bots.tuning_of(Scope::whole(Side::of_byte(team as u8))).threat);
         for (i, victim) in [Vec3::new(40.0, 0.0, 20.0), Vec3::new(43.0, 0.0, 20.0)].into_iter().enumerate() {
-            bots.sides.of_mut(Scope::Side(Side::of_byte(team as u8))).features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
+            bots.sides.of_mut(Scope::whole(Side::of_byte(team as u8))).features.threat.spots.died(victim, shooter, spot, now, now + i as u32, rules);
         }
     }
     for clock in (now + 100..=now + 1_500).step_by(100) {
@@ -785,8 +785,8 @@ fn a_side_out_of_respawns_is_cautious_only_while_the_enemys_dead_come_back() {
         let mut view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
         view.standing.set_can_respawn(can_respawn);
         [Side::FIRST, Side::SECOND].map(|side| {
-            bots.commander(bots.sides.slot_of(Scope::Side(side)), &view, &mut Vec::new());
-            bots.sides.of(Scope::Side(side)).mods.aggression
+            bots.commander(bots.sides.slot_of(Scope::whole(side)), &view, &mut Vec::new());
+            bots.sides.of(Scope::whole(side)).mods.aggression
         })
     };
     let even = aggression([true, true]);

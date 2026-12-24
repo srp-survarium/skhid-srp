@@ -8,7 +8,7 @@ use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundC
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
-use super::super::side::{Relations, Scope, Side, Team};
+use super::super::side::{Part, Relations, Scope, Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -113,6 +113,8 @@ pub(crate) enum BatteryState {
 pub(crate) struct PlaceView {
     pub(crate) place: Place,
     pub(crate) side: Side,
+    /// The part of its side that it stands in.
+    pub(crate) part: Part,
     pub(crate) bot: bool,
     /// Entered and not left.
     pub(crate) present: bool,
@@ -204,7 +206,7 @@ pub(crate) fn close_fix_contact(
 impl PlaceView {
     /// Whom the one here shares what it knows with.
     pub(crate) fn scope(&self) -> Scope {
-        Scope::Side(self.side)
+        Scope::of(self.side, self.part)
     }
 
     pub(crate) fn crouched(&self) -> bool {

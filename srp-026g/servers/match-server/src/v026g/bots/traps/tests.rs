@@ -1276,7 +1276,7 @@ fn a_player_alone_does_not_wait_at_a_campers_way() {
             seen: SeenRefusals::default(),
         });
         let let_go = (1_000..=1_000 + ms).step_by(500).find(|&now| {
-            camper_tick(&ScopeBots::of(Scope::Side(side), &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, side, traps_left, std::slice::from_ref(&line), now, 500, &mut Vec::new());
+            camper_tick(&ScopeBots::of(Scope::whole(side), &mut bots), (&mut k, &mut Vec::new()), &s.view, &s.tactics, &t, side, traps_left, std::slice::from_ref(&line), now, 500, &mut Vec::new());
             camper_point(&k, 0).is_none()
         });
         (let_go, k.trapping.camper_no_way)

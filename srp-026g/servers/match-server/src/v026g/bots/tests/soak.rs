@@ -175,18 +175,7 @@ pub(crate) fn lone_soak(play: LonePlay, size: RoomSize, limit_s: u32, seed: u64,
 /// went, and its bots and bodies then. The field has a corner for each party of three, and party 5 stands in the gap of the wall, where
 /// the others meet. Whoever falls comes back where he began.
 pub(crate) fn party_soak(parties: &[u8], relations: Relations, limit_s: u32, seed: u64) -> (Outcome, Bots, Game) {
-    let world = super::tactics::tests::field_with_solids(&[], |map| {
-        let point = |team: i32, x: f32, z: f32| mapdata::project::Spawn {
-            position: Vec3::new(x, 0.0, z),
-            rotation: Vec3::ZERO,
-            team,
-            priority: 0,
-            point_id: 0,
-            layer: "default".into(),
-        };
-        let corners = [(0, 5.0, 5.0), (1, 75.0, 5.0), (4, 34.0, 33.0), (5, 40.0, 28.0)];
-        map.spawns = corners.iter().flat_map(|&(team, x, z)| (0..5).map(move |n| point(team, x, z + n as f32))).collect();
-    });
+    let world = party_field(&[(0, 5.0, 5.0), (1, 75.0, 5.0), (4, 34.0, 33.0), (5, 40.0, 28.0)]);
     let sides: Vec<Side> = parties.iter().map(|&party| Side::party(party)).collect();
     let tunings = CrewTunings::new(Arc::new(bench_tuning()));
     let seats: Vec<Seat> = sides.iter().map(|&side| Seat { side, crew: tunings.crew_of(side) }).collect();
@@ -197,6 +186,21 @@ pub(crate) fn party_soak(parties: &[u8], relations: Relations, limit_s: u32, see
     bots.map_ready(world.clone());
     let game = Game::seated(world, &seats, seed, None, None, None);
     play_soak(Soak { bots, game, name: format!("parties{}-s{seed}", sides.len()), win: 0, limit_s })
+}
+
+/// The soak's field for parties: five points in a row for each `(party, x, z)`, the first of them there.
+pub(crate) fn party_field(corners: &[(i32, f32, f32)]) -> Arc<World> {
+    super::tactics::tests::field_with_solids(&[], |map| {
+        let point = |team: i32, x: f32, z: f32| mapdata::project::Spawn {
+            position: Vec3::new(x, 0.0, z),
+            rotation: Vec3::ZERO,
+            team,
+            priority: 0,
+            point_id: 0,
+            layer: "default".into(),
+        };
+        map.spawns = corners.iter().flat_map(|&(team, x, z)| (0..5).map(move |n| point(team, x, z + n as f32))).collect();
+    })
 }
 
 /// The soak's field for lone players: solo points all over it, and nothing of a team's.

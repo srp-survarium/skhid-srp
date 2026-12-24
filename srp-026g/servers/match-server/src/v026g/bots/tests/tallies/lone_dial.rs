@@ -60,7 +60,7 @@ mod tests {
         let mut sides = SideStates::new(&[(Side::Lone(0), true), (Side::Lone(1), true)], CrewTunings::new(Arc::new(tuning.clone())));
         let reads = DialReads::Duels(Sides::Own);
         sides.set_dials(BotTier::default(), reads);
-        let slot = sides.slot_of(Scope::Side(Side::Lone(0)));
+        let slot = sides.slot_of(Scope::whole(Side::Lone(0)));
         let mut tally = DialTally::default();
         // The bots win every duel up to the first look, then lose until two of three are the human's.
         let duels = [(1, true), (2, true), (3, true), (4, true), (61, false), (62, false), (63, false), (64, false), (65, false), (66, false)];

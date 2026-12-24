@@ -43,7 +43,7 @@ fn tier_of(identities: &[Option<BotIdentity>]) -> BotTier {
 }
 
 impl Bots {
-    /// `sides[place]`, `driven[place]` (a bot's place), `roles[place]` (a
+    /// `scopes[place]`, `driven[place]` (a bot's place), `roles[place]` (a
     /// bot's role by its name, in the lowest tier's gear); `mode` and `level` the map's. For tests that name the mode by its id.
     #[cfg(test)]
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named at each test's start")]
@@ -51,7 +51,7 @@ impl Bots {
         match_id: u32,
         mode: survarium::v026g::maps::RuleMode,
         level: u8,
-        sides: &[Side],
+        scopes: &[impl Into<Scope> + Copy],
         driven: &[bool],
         roles: &[Option<&str>],
         tuning: Arc<Tuning>,
@@ -62,34 +62,35 @@ impl Bots {
         let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
         let role = |name| BotRole::ALL.into_iter().find(|role| role.name() == name).expect("a test names a role");
         let identities: Vec<_> = roles.iter().map(|name| name.map(|name| BotIdentity { equipment, role: role(name) })).collect();
-        Self::new_with(match_id, mode, level, sides, driven, &identities, tuning::CrewTunings::new(tuning), trace)
+        Self::new_with(match_id, mode, level, scopes, driven, &identities, tuning::CrewTunings::new(tuning), trace)
     }
 
-    /// The bots of a match: `sides[place]`, `driven[place]` (a bot's place), `identities[place]` (who the bot there is); `rules`
-    /// and `level` the map's (a test may give a mode alone); `tunings` what each crew plays by (the bench's one-sided runs give
+    /// The bots of a match: `scopes[place]` (a side is one whole scope), `driven[place]` (a bot's place), `identities[place]` (who the bot
+    /// there is); `rules` and `level` the map's (a test may give a mode alone); `tunings` what each crew plays by (the bench's one-sided runs give
     /// team 1 another).
     #[allow(clippy::too_many_arguments, reason = "a match's setup, named once by the server")]
     pub(crate) fn new_with(
         match_id: u32,
         rules: impl Into<ModeRules>,
         level: u8,
-        sides: &[Side],
+        scopes: &[impl Into<Scope> + Copy],
         driven: &[bool],
         identities: &[Option<BotIdentity>],
         tunings: tuning::CrewTunings,
         trace: Trace,
     ) -> Self {
         let rules = rules.into();
-        let places: Vec<(Side, bool)> = sides.iter().copied().zip(driven.iter().copied()).collect();
+        let scopes: Vec<Scope> = scopes.iter().map(|&scope| scope.into()).collect();
+        let places: Vec<(Scope, bool)> = scopes.iter().copied().zip(driven.iter().copied()).collect();
         let mut states = SideStates::new(&places, tunings);
         states.set_dials(BotTier::default(), rules.mode().objective().dial_reads());
-        let bots = sides
+        let bots = scopes
             .iter()
             .zip(driven)
             .enumerate()
-            .map(|(place, (&side, &driven))| {
+            .map(|(place, (&scope, &driven))| {
                 let role = identities.get(place).copied().flatten().map(|bot| bot.role);
-                driven.then(|| Bot::new(match_id, place, side, role, states.tuning_of(Scope::Side(side))))
+                driven.then(|| Bot::new(match_id, place, scope, role, states.tuning_of(scope)))
             })
             .collect();
         Self {
@@ -99,12 +100,15 @@ impl Bots {
             research_units: None,
             artefact: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(rules, sides, driven, Vec::new())
+            tracker: Tracker::new(rules, &scopes, driven, Vec::new())
                 .with_use_ray_m(states.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
-            client_tests: client_tests::for_match(match_id, client_tests::group_of(level, rules.mode().id(), sides)),
+            client_tests: {
+                let sides: Vec<Side> = scopes.iter().map(|scope| scope.side()).collect();
+                client_tests::for_match(match_id, client_tests::group_of(level, rules.mode().id(), &sides))
+            },
             #[cfg(all(test, not(feature = "client-test")))]
             client_tests: None,
             polls: Default::default(),

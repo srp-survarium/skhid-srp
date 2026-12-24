@@ -168,24 +168,67 @@ impl Relations {
     }
 }
 
-/// Whose knowledge it is: what one bot of a scope senses all its bots know, and one commander gives them their plays. Who is a foe is
-/// told by the [`Side`], never by the scope.
+/// The part of a side that a place stands in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Scope {
-    /// A whole side: a team, a party, or a player alone.
-    Side(Side),
+pub(crate) enum Part {
+    /// The side is one: every team, every player alone, and a party that the match does not divide.
+    Whole,
+    /// One of its groups, by the number the match gives it: the guards of one camp, the pair on one road.
+    Group(u8),
+}
+
+/// Whose knowledge it is: what one bot of a scope senses all its bots know, and one commander gives them their plays. It is a whole side,
+/// or one group of a party. Who is a foe is told by the [`Side`], never by the scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Scope {
+    side: Side,
+    part: Part,
+}
+
+impl From<Side> for Scope {
+    fn from(side: Side) -> Self {
+        Self::whole(side)
+    }
 }
 
 impl Scope {
     /// `team`'s: its players share all they know.
     pub(crate) fn of_team(team: Team) -> Self {
-        Self::Side(Side::Team(team))
+        Self::whole(Side::Team(team))
+    }
+
+    /// Of a place in `part` of `side`.
+    pub(crate) fn of(side: Side, part: Part) -> Self {
+        Self { side, part }
+    }
+
+    /// All of `side`.
+    pub(crate) fn whole(side: Side) -> Self {
+        Self { side, part: Part::Whole }
+    }
+
+    /// The group `number` of `party`.
+    #[cfg_attr(not(test), expect(dead_code, reason = "for whoever sets up a match of parties, and the server has none"))]
+    pub(crate) fn of_group(party: Party, number: u8) -> Self {
+        Self { side: Side::Party(party), part: Part::Group(number) }
     }
 
     /// The side its bots play for.
     pub(crate) fn side(self) -> Side {
-        let Self::Side(side) = self;
-        side
+        self.side
+    }
+
+    pub(crate) fn part(self) -> Part {
+        self.part
+    }
+}
+
+impl fmt::Display for Scope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.part {
+            Part::Whole => self.side.fmt(f),
+            Part::Group(number) => write!(f, "{}, group {number}", self.side),
+        }
     }
 }
 
@@ -294,12 +337,19 @@ impl Crew {
     pub(crate) const SECOND: Self = Self(1);
 }
 
+#[cfg(test)]
+impl Party {
+    /// The party with the game's number `number`.
+    pub(crate) fn numbered(number: u8) -> Self {
+        Self::of(number).expect("a number the game has for a side")
+    }
+}
+
 /// A match whose parties of the numbers in each pair leave each other alone.
 #[cfg(test)]
 impl Relations {
     pub(crate) fn at_peace_for_test(pairs: &[[u8; 2]]) -> Self {
-        let party = |number| Party::of(number).expect("a number the game has for a side");
-        Self { at_peace: pairs.iter().map(|pair| pair.map(party)).collect() }
+        Self { at_peace: pairs.iter().map(|pair| pair.map(Party::numbered)).collect() }
     }
 }
 
@@ -323,7 +373,7 @@ impl Side {
 
     /// The party with the game's number `number`.
     pub(crate) fn party(number: u8) -> Self {
-        Self::of(MatchShape::Parties, 0, number).expect("a number the game has for a side")
+        Self::Party(Party::numbered(number))
     }
 
     /// The sides of a roster by place, from its teams, 0 or 1.

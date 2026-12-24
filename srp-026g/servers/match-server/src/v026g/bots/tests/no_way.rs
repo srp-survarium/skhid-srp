@@ -41,6 +41,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
     let mut me = PlaceView {
         place: 0,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,

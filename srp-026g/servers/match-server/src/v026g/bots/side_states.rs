@@ -13,7 +13,7 @@ use super::features::SideFeatures;
 use super::know::TeamKnowledge;
 use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
-use super::side::{Crew, MatchShape, Relations, Scope, Side, TEAMS};
+use super::side::{Crew, MatchShape, Part, Relations, Scope, Side, TEAMS};
 use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
 use super::stuck::CrewGround;
 use super::team;
@@ -27,6 +27,7 @@ pub(super) use scope_bots::{ScopeBots, scope_bots};
 pub(super) struct SideSlot(usize);
 
 /// What the bots of one scope share: what they know of their enemies, their orders, when their commander runs.
+#[derive(Debug)]
 pub(super) struct SideState {
     /// Whose it is.
     pub(super) scope: Scope,
@@ -110,7 +111,7 @@ impl SideState {
 #[cfg(test)]
 impl SideState {
     pub(super) fn fresh(side: Side) -> Self {
-        Self::new(Scope::Side(side), Crew::of(side))
+        Self::new(Scope::whole(side), Crew::of(side))
     }
 }
 
@@ -153,16 +154,17 @@ pub(super) struct SideStates {
 }
 
 impl SideStates {
-    /// The states of a match whose places play for `places` (a place's side, and whether one of the server's bots plays it), its
-    /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Else a slot for each side
-    /// that has a bot, in the order of their first bots' places, and none for a side of people alone (nobody there asks it).
-    pub(super) fn new(places: &[(Side, bool)], tunings: CrewTunings) -> Self {
-        let shape = places.first().map_or(MatchShape::Teams, |(side, _)| side.shape());
+    /// The states of a match whose places are of `places` (a place's scope, and whether one of the server's bots plays it), its
+    /// crews by `tunings`. Two teams: a slot a team, by the team's index, both made also for a team with no bot. Else a slot for each
+    /// scope that has a bot, in the order of their first bots' places, and none for one of people alone (nobody there asks it).
+    pub(super) fn new(places: &[(impl Into<Scope> + Copy, bool)], tunings: CrewTunings) -> Self {
+        let places: Vec<(Scope, bool)> = places.iter().map(|&(scope, bot)| (scope.into(), bot)).collect();
+        let shape = places.first().map_or(MatchShape::Teams, |(scope, _)| scope.side().shape());
         let scopes: Vec<Scope> = match shape {
             MatchShape::Teams => TEAMS.map(Scope::of_team).to_vec(),
             MatchShape::Parties | MatchShape::Alone => {
                 let mut with_a_bot = Vec::new();
-                for scope in places.iter().filter(|&&(_, bot)| bot).map(|&(side, _)| Scope::Side(side)) {
+                for &(scope, _) in places.iter().filter(|(_, bot)| *bot) {
                     if !with_a_bot.contains(&scope) {
                         with_a_bot.push(scope);
                     }
@@ -195,9 +197,9 @@ impl SideStates {
         self.sides.iter().position(|state| state.scope == scope).map(SideSlot)
     }
 
-    /// The slot of a scope that has a state: a bot's own, a team's. Any other stops the match with its side's name.
+    /// The slot of a scope that has a state: a bot's own, a team's. Any other stops the match with the scope's name.
     pub(super) fn slot_of(&self, scope: Scope) -> SideSlot {
-        self.slot(scope).unwrap_or_else(|| panic!("{} came to code that knows the sides of the server's bots only", scope.side()))
+        self.slot(scope).unwrap_or_else(|| panic!("{scope} came to code that knows the sides of the server's bots only"))
     }
 
     /// Every slot, in slot order. It borrows nothing: the states may change while it runs.
@@ -205,10 +207,15 @@ impl SideStates {
         (0..self.sides.len()).map(SideSlot)
     }
 
-    /// The slots of `side`'s enemies as the sides stand to each other, in slot order: two teams, the other team's; else those of its foes
-    /// that have a bot.
-    pub(super) fn enemies(&self, side: Side, relations: &Relations) -> Vec<SideSlot> {
-        self.slots().filter(|&slot| relations.foes(side, self.state(slot).side())).collect()
+    /// The slots that learn of a death on `side`, at the hands of men of `killers`, in slot order: those of its foes. A whole side reads it
+    /// in the kill feed; of a side in groups, a group knows what its own men did.
+    pub(super) fn that_learn_of_a_death(&self, side: Side, killers: &[Scope], relations: &Relations) -> Vec<SideSlot> {
+        let learns = |scope: Scope| match scope.part() {
+            Part::Whole => true,
+            Part::Group(_) => killers.contains(&scope),
+        };
+        let scope = |slot| self.state(slot).scope;
+        self.slots().filter(|&slot| relations.foes(side, scope(slot).side()) && learns(scope(slot))).collect()
     }
 
     pub(super) fn state(&self, slot: SideSlot) -> &SideState {
@@ -340,6 +347,7 @@ impl SideStates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::side::Party;
     use super::super::tuning::FirstHas;
 
     fn tunings() -> CrewTunings {
@@ -355,7 +363,7 @@ mod tests {
             assert_eq!(sides, [Side::FIRST, Side::SECOND], "{places:?}");
             assert_eq!(states.shape(), MatchShape::Teams);
             assert_eq!(states.slots().map(|slot| states.state(slot).side()).collect::<Vec<_>>(), sides);
-            assert_eq!([Side::FIRST, Side::SECOND].map(|side| states.slot(Scope::Side(side))), [Some(SideSlot(0)), Some(SideSlot(1))]);
+            assert_eq!([Side::FIRST, Side::SECOND].map(|side| states.slot(Scope::whole(side))), [Some(SideSlot(0)), Some(SideSlot(1))]);
             assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), [0, 1], "a team is a crew");
             assert!(states.iter().all(|state| state.cheats.is_some() && state.clock.last.is_none()));
         }
@@ -369,8 +377,8 @@ mod tests {
         let sides: Vec<Side> = states.iter().map(|state| state.side()).collect();
         assert_eq!(sides, [Side::Lone(1), Side::Lone(2), Side::Lone(4)]);
         assert_eq!(states.shape(), MatchShape::Alone);
-        assert_eq!(states.slot(Scope::Side(Side::Lone(0))), None, "a human has no state");
-        assert_eq!(states.slot_of(Scope::Side(Side::Lone(4))), SideSlot(2));
+        assert_eq!(states.slot(Scope::whole(Side::Lone(0))), None, "a human has no state");
+        assert_eq!(states.slot_of(Scope::whole(Side::Lone(4))), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
         assert!(states.iter().all(|state| state.crew == states.state(SideSlot(0)).crew && state.cheats.is_none()));
         assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
@@ -384,7 +392,7 @@ mod tests {
         let states = SideStates::new(&places, tunings());
         assert_eq!(states.iter().map(|state| state.side()).collect::<Vec<_>>(), [army, bandits]);
         assert_eq!(states.shape(), MatchShape::Parties);
-        assert_eq!([players, captive].map(|side| states.slot(Scope::Side(side))), [None; 2], "nobody there asks it");
+        assert_eq!([players, captive].map(|side| states.slot(Scope::whole(side))), [None; 2], "nobody there asks it");
         assert_eq!(states.crews().count(), 1);
         assert!(states.iter().all(|state| state.crew == Crew::FIRST && state.cheats.is_none()));
         assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
@@ -412,13 +420,24 @@ mod tests {
         }
     }
 
-    /// A side's enemies: two teams, the other team; else every other side with a bot, and all of them for a side of people.
+    /// A party in groups: a slot for each group with a bot, in the order of their first places, and none for the party as a whole; one crew.
     #[test]
-    fn a_sides_enemies_are_every_other_sides_state() {
+    fn a_party_in_groups_has_a_slot_for_each_with_a_bot() {
+        let [camp, pair, empty] = [1, 2, 3].map(|group| Scope::of_group(Party::numbered(1), group));
+        let states = SideStates::new(&[(camp, true), (pair, true), (camp, true), (empty, false)], tunings());
+        assert_eq!(states.iter().map(|state| state.scope).collect::<Vec<_>>(), [camp, pair]);
+        assert_eq!([Scope::whole(Side::party(1)), empty].map(|scope| states.slot(scope)), [None; 2]);
+        assert_eq!((states.shape(), states.crews().count()), (MatchShape::Parties, 1));
+    }
+
+    /// A death is told to a whole side of foes by the kill feed, whoever did it; of a party in groups, to those whose men did it.
+    #[test]
+    fn a_death_is_told_to_whole_sides_and_to_the_groups_that_did_it() {
         let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
-        let enemies = |states: &SideStates, side| -> Vec<Side> {
-            states.enemies(side, &Relations::default()).into_iter().map(|slot| states.state(slot).side()).collect()
+        let told = |states: &SideStates, side, killers: &[Scope]| -> Vec<Scope> {
+            states.that_learn_of_a_death(side, killers, &Relations::default()).into_iter().map(|slot| states.state(slot).scope).collect()
         };
+        let enemies = |states: &SideStates, side| told(states, side, &[]).into_iter().map(Scope::side).collect::<Vec<_>>();
         assert_eq!(enemies(&teams, Side::FIRST), [Side::SECOND]);
         assert_eq!(enemies(&teams, Side::SECOND), [Side::FIRST]);
         let places = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)];
@@ -429,6 +448,12 @@ mod tests {
         let parties = SideStates::new(&[(players, false), (bandits, true), (bandits, true), (army, true)], tunings());
         assert_eq!(enemies(&parties, bandits), [army]);
         assert_eq!(enemies(&parties, players), [bandits, army]);
+        let [camp, pair] = [1, 2].map(|group| Scope::of_group(Party::numbered(1), group));
+        let groups = SideStates::new(&[(Scope::whole(players), false), (camp, true), (pair, true)], tunings());
+        for killers in [&[][..], &[pair], &[camp, pair]] {
+            assert_eq!(told(&groups, players, killers), killers);
+        }
+        assert_eq!(told(&groups, bandits, &[pair]), [], "a mate's bullet");
     }
 
     /// A count by crew: two teams, each team's own column, its humans' in it; every player alone, the bots' one column, a human's
@@ -464,7 +489,7 @@ mod tests {
     #[should_panic(expected = "place 3 came to code that knows the sides of the server's bots only")]
     fn a_side_with_no_state_stops_the_match_where_one_is_needed() {
         let states = SideStates::new(&[(Side::Lone(1), true), (Side::Lone(3), false)], tunings());
-        states.slot_of(Scope::Side(Side::Lone(3)));
+        states.slot_of(Scope::whole(Side::Lone(3)));
     }
 
     /// The crew's limit counts the traps of every side of it: a team's own alone, every bot's where all are alone.
@@ -472,16 +497,16 @@ mod tests {
     fn a_crews_other_sides_traps_are_counted_with_a_lone_sides_own() {
         let promise = |states: &mut SideStates, side, n: usize| {
             for k in 0..n {
-                states.of_mut(Scope::Side(side)).knowledge.trapping.traps.promise(1, mapdata::Vec3::new(10.0 * k as f32, 0.0, 0.0), 1_000);
+                states.of_mut(Scope::whole(side)).knowledge.trapping.traps.promise(1, mapdata::Vec3::new(10.0 * k as f32, 0.0, 0.0), 1_000);
             }
         };
         let mut teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], tunings());
         promise(&mut teams, Side::SECOND, 3);
-        assert_eq!([Side::FIRST, Side::SECOND].map(|side| teams.others_standing_traps(teams.slot_of(Scope::Side(side)))), [0, 0]);
+        assert_eq!([Side::FIRST, Side::SECOND].map(|side| teams.others_standing_traps(teams.slot_of(Scope::whole(side)))), [0, 0]);
         let mut lone = SideStates::new(&[(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)], tunings());
         promise(&mut lone, Side::Lone(1), 1);
         promise(&mut lone, Side::Lone(3), 2);
-        assert_eq!([1, 2, 3].map(|place| lone.others_standing_traps(lone.slot_of(Scope::Side(Side::Lone(place))))), [2, 3, 1]);
+        assert_eq!([1, 2, 3].map(|place| lone.others_standing_traps(lone.slot_of(Scope::whole(Side::Lone(place))))), [2, 3, 1]);
     }
 
     /// A side's crew is reached from its slot, also to change both at once.
@@ -507,7 +532,7 @@ mod tests {
         let mut given = tunings();
         given.give_second(Arc::new(other));
         let states = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, true)], given);
-        let [first, second] = [Side::FIRST, Side::SECOND].map(|side| states.tuning_of(Scope::Side(side)).feel.landing_cancel_deg);
+        let [first, second] = [Side::FIRST, Side::SECOND].map(|side| states.tuning_of(Scope::whole(side)).feel.landing_cancel_deg);
         assert_ne!(first, second);
         assert!(std::ptr::eq(states.match_wide(), &**states.tuning_of(Scope::FIRST)), "the first crew's");
     }

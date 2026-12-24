@@ -191,6 +191,7 @@ impl Scenario {
             self.view.places.push(PlaceView {
                 place: n,
                 side: Side::FIRST,
+                part: crate::v026g::bots::side::Part::Whole,
                 bot: false,
                 present: false,
                 alive: false,
@@ -322,7 +323,7 @@ impl Scenario {
             Mode::Teams(_) => Side::FIRST,
             Mode::Lone(_) => Side::Lone(0),
         };
-        self.sig = MatchSignals::read(&self.view, Scope::Side(side), 1e6, |_| false);
+        self.sig = MatchSignals::read(&self.view, Scope::whole(side), 1e6, |_| false);
         for _ in 0..40 {
             self.mods.update(&self.sig, &self.tuning.mods);
         }

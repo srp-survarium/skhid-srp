@@ -296,9 +296,9 @@ fn a_trap_only_its_placer_knows_is_in_his_field_alone() {
     let placer = bots.bots[0].as_ref().expect("a bot at 0");
     assert_eq!(placer.features.traps.mine.standing_count(), 1);
     assert_eq!(placer.features.traps.field.discs(), &[at][..], "he keeps off it");
-    assert!(bots.sides.of(Scope::Side(side)).knowledge.trapping.traps.all().is_empty(), "his team is not told");
+    assert!(bots.sides.of(Scope::whole(side)).knowledge.trapping.traps.all().is_empty(), "his team is not told");
     // The team's field is what every other bot of the team is given (`traps::take_fields` with nothing of its own).
-    assert!(bots.sides.of(Scope::Side(side)).features.traps.field.is_empty(), "nor does a mate keep off it");
+    assert!(bots.sides.of(Scope::whole(side)).features.traps.field.is_empty(), "nor does a mate keep off it");
     bots.traps_from_world(&objects_with(at + Vec3::new(0.2, 0.0, 0.0), 1, 5_000), 5_500);
     let mine = bots.bots[0].as_ref().expect("a bot at 0").features.traps.mine.all();
     assert_eq!((mine.len(), mine[0].phase), (1, crate::v026g::bots::trap_know::Phase::Armed));
@@ -347,13 +347,13 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
     let think = |bots: &mut Bots, place: usize, notes: &mut Vec<_>| {
         let me = view.place(place).unwrap().clone();
         let due = crate::v026g::bots::think::Due { now: 5_000, view: &view, me: &me, tactics: &tactics, tuning: &tuning };
-        let state = bots.sides.of_mut(Scope::Side(Side::of_byte(team)));
+        let state = bots.sides.of_mut(Scope::whole(Side::of_byte(team)));
         crate::v026g::bots::traps::think(bots.bots[place].as_mut().unwrap(), &due, &bots.memo, state, 0, notes);
     };
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at));
     bots.bots[0].as_mut().unwrap().features.traps.placed = Some((at, 4_900));
     think(&mut bots, 0, &mut notes);
-    assert!(bots.sides.of(Scope::Side(Side::of_byte(team))).features.traps.field.discs().contains(&at), "the team's field has it");
+    assert!(bots.sides.of(Scope::whole(Side::of_byte(team))).features.traps.field.discs().contains(&at), "the team's field has it");
     assert!(!bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at), "the mate has not thought yet");
     think(&mut bots, mate, &mut notes);
     assert!(bots.bots[mate].as_ref().unwrap().features.traps.field.discs().contains(&at), "the mate keeps off it at its next think");
@@ -376,16 +376,16 @@ pub(crate) fn an_own_trap_that_goes_off_under_a_mate_is_an_own_team_catch() {
     let side = view.place(0).unwrap().side;
     // A metre off its feet, a broken leg or not: not on the sensor, not caught (the old 8 m proxy counted it).
     bots.bots[0].as_mut().unwrap().hits.hurt.leg_broken = true;
-    bots.count_own_traps(5_000, &[(Scope::Side(side), feet + Vec3::new(1.0, 0.0, 0.0))]);
+    bots.count_own_traps(5_000, &[(Scope::whole(side), feet + Vec3::new(1.0, 0.0, 0.0))]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (1, 0));
     // On its sensor: caught. The other team's trap there is not ours.
     let at = feet + Vec3::new(0.3, 0.0, 0.0);
-    bots.count_own_traps(5_000, &[(Scope::Side(side), at)]);
+    bots.count_own_traps(5_000, &[(Scope::whole(side), at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (2, 1));
     bots.count_own_traps(5_000, &[(Scope::of_team(side.team().unwrap().other()), at)]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (3, 1));
     // Far from it: not caught.
-    bots.count_own_traps(5_000, &[(Scope::Side(side), at + Vec3::new(30.0, 0.0, 0.0))]);
+    bots.count_own_traps(5_000, &[(Scope::whole(side), at + Vec3::new(30.0, 0.0, 0.0))]);
     assert_eq!((bots.own_trap_counts().fired, bots.own_trap_counts().own_team_caught), (4, 1));
 }
 

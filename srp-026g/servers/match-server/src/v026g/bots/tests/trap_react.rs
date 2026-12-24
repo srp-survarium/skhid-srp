@@ -407,6 +407,7 @@ fn mate_at(place: usize, feet: Vec3, yaw: f32) -> PlaceView {
     PlaceView {
         place,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,

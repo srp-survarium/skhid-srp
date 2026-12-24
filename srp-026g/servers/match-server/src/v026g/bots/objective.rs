@@ -509,7 +509,7 @@ impl TeamObjectiveView<'_> {
     /// The team's own bodies doing the scoring act: its own are known.
     #[cfg(test)]
     fn own_actors(&self) -> impl Iterator<Item = &PlaceView> {
-        self.map.own_actors(self.view, Scope::Side(self.side))
+        self.map.own_actors(self.view, Scope::whole(self.side))
     }
 
     /// The enemy actors the team knows of: haulers a bot saw carrying, and

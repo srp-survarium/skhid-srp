@@ -43,6 +43,7 @@ impl PlaceView {
         PlaceView {
             place,
             side,
+            part: crate::v026g::bots::side::Part::Whole,
             bot: false,
             present: true,
             alive: true,

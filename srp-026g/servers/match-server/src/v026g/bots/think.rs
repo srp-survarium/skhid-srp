@@ -1681,6 +1681,7 @@ mod phase_tests {
         PlaceView {
             place,
             side: Side::SECOND,
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,

@@ -261,6 +261,7 @@ use search::long_kept;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;
+use side::Part;
 use side::Scope;
 use side::Side;
 #[cfg(test)]
@@ -410,6 +411,7 @@ struct Unstick {
 struct Bot {
     place: Place,
     side: Side,
+    part: Part,
     rng: Rng,
     encoder: Encoder,
     motor: Motor,

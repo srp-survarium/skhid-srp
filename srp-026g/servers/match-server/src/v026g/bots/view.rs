@@ -50,7 +50,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Relations, Scope, Side, Team};
+use super::side::{Part, Relations, Scope, Side, Team};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -178,6 +178,7 @@ struct HumanProjection {
 #[derive(Clone, Debug)]
 struct PlaceState {
     side: Side,
+    part: Part,
     bot: bool,
     present: bool,
     body: BodyTrack,
@@ -218,9 +219,11 @@ struct PlaceState {
 
 impl PlaceState {
     /// A place nothing is known of yet but whose it is.
-    fn new(side: Side, bot: bool) -> Self {
+    fn new(scope: impl Into<Scope>, bot: bool) -> Self {
+        let scope = scope.into();
         Self {
-            side,
+            side: scope.side(),
+            part: scope.part(),
             bot,
             present: false,
             body: BodyTrack::default(),
@@ -390,12 +393,12 @@ pub(super) struct Tracker {
 const JITTER_STEP_MS: i32 = 14;
 
 impl Tracker {
-    /// `rules` the match's (a test may give a mode alone); `sides[place]`, `bots[place]`; `containers[id]` = (team, place).
-    pub(super) fn new(rules: impl Into<ModeRules>, sides: &[Side], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
+    /// `rules` the match's (a test may give a mode alone); `scopes[place]`, `bots[place]`; `containers[id]` = (team, place).
+    pub(super) fn new(rules: impl Into<ModeRules>, scopes: &[impl Into<Scope> + Copy], bots: &[bool], containers: Vec<(Team, Vec3)>) -> Self {
         let rules = rules.into();
         let mode = rules.mode();
         Self {
-            places: sides.iter().zip(bots).map(|(&side, &bot)| PlaceState::new(side, bot)).collect(),
+            places: scopes.iter().zip(bots).map(|(&scope, &bot)| PlaceState::new(scope, bot)).collect(),
             mode,
             container_counts: vec![0; containers.len()],
             containers,
@@ -1056,7 +1059,7 @@ impl Tracker {
             .filter_map(|(place, state)| {
                 let feet = state.body.estimate()?.feet;
                 let d = feet.distance_xz(at);
-                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, Scope::Side(state.side), d))
+                (d <= within && (feet.y - at.y).abs() < NEAR_FLOOR_M).then_some((place, Scope::of(state.side, state.part), d))
             })
             .min_by(|a, b| a.2.total_cmp(&b.2))
             .map(|(place, scope, _)| (place, scope))
@@ -1509,6 +1512,7 @@ impl Tracker {
                 PlaceView {
                     place,
                     side: state.side,
+                    part: state.part,
                     bot: state.bot,
                     present: state.present,
                     alive: state.alive && estimate.is_some(),

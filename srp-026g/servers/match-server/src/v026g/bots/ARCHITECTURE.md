@@ -241,7 +241,9 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   up may make parties of its sides instead. A party (`Side::Party`) has mates and no base, and a match as many of them as it names. The rules
   by which two teams' bots differ from the others' hang on the shape.
 - **Whose knowledge: the scope** (`Scope`, `side.rs`). What one bot of a scope senses all its bots know, and one commander gives them
-  their plays: one `SideState` a scope. In every mode a scope is a whole side. Who is a foe goes by the side, never by the scope. So
+  their plays: one `SideState` a scope. A scope is a whole side, but for a party that the match divides in groups (`side::Part`): the guards
+  of a camp and the pair on the road are two scopes of one side, and what the one goes through the other does not know
+  (`tests/groups.rs`). Who is a foe goes by the side, never by the scope. So
   there are three questions about the others, and each has its own name:
   - who shares what he knows: `Bot::scope` and `PlaceView::scope`, `MatchView::mates_of(scope)`, and for the bots `ScopeBots` (all that a
     commander's pass reaches) and `Bots::bots_of`. A play that counts on a mate, a mate's place on the HUD, what the bots sensed together;
@@ -286,7 +288,8 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   still in the countdown (`CommanderClock::open_again`). A new field of the knowledge or of the threat state goes with the round unless
   its `round_began` keeps it.
 - **Each enemy side.** What a death tells the dead's enemies (`facts.rs`: the dead shooter's spots, the breach's kill list, the
-  concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. Who
+  concede memory, the lost carrier) goes to the states of his foes, `SideStates::that_learn_of_a_death`: two teams, the other
+  team's; of a party in groups, those of the groups whose men killed him. Who
   killed him is the kill feed's word (`view/kill_feed.rs`); a teammate's kill names no killer to any of them. A human
   killed by bots books the duel once for each crew of his killers (the dial is a crew's). The score the view shows is
   `view::Standing`: two teams' points and respawn rights by `Team`, read by a side as its own (`Standing::points`, none for a

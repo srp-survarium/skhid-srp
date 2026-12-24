@@ -242,6 +242,7 @@ mod tests {
         let mut body = PlaceView {
             place: 1,
             side: Side::SECOND,
+            part: crate::v026g::bots::side::Part::Whole,
             bot: false,
             present: true,
             alive: true,
