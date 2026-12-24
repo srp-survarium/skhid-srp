@@ -74,7 +74,7 @@ class Match:
             self.emu.mem_write(self.names[name], name.encode() + b"\0")
         return self.names[name]
 
-    def plays(self, place, player=None, kit=0, spawned=0):
+    def plays(self, place, player=None, kit=0, spawned=None):
         """A player at a place, and what they have to have; one of the check's own, or one made here."""
         player = player or PEOPLE + PERSON * place
         self.poke(self.read(self.core + HAS_PLACES) + 0x30 * place + 4 * kit, player)
@@ -85,7 +85,8 @@ class Match:
         self.poke(player + IN_WORLD, self.core)
         self.poke(player + KEPT, 1000)
         self.poke(player + PRESENTERS, CLIENT + 4 - OF_PRESENTERS)
-        self.poke(player + LIFE, spawned)
+        if spawned is not None:
+            self.poke(player + LIFE, spawned)
         for at, size in ((INVENTORY, 0x190), (PROFILE, 0x2000)):
             if not self.read(player + at):
                 self.poke(player + at, self.put(size))

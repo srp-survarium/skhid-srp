@@ -82,6 +82,7 @@ from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_RE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
+import a_match_026g as a_match
 import laid_bullet_026g as laid
 import patch_026g as base
 import quiet_player_026g as quiet_player
@@ -100,7 +101,6 @@ DEATH_QUERIES = [[(path, 256)] for path in DEATH_TAKES]
 WORLD_PLAY_SOUND = 0x25B940
 POST_SITE, POST_NEXT = 0x2477DF, 0x2477E8
 RENDER_SITE, RENDER_NEXT = 0x15A950, 0x15A957
-KILLED_SITE, KILLED_NEXT = 0x2DA3DF, 0x2DA3E5
 VICTORY_ITEM_VTABLE = 0xA042AC
 RAY_TEST, QPC_SLOT, QPF_SLOT, THREAD_SLOT = 0x75E20, 0x870158, 0x870150, 0x870118
 CREATE_FILE_SLOT, WRITE_FILE_SLOT, USER_DATA = 0x870048, 0x870108, 0x18BD0
@@ -610,9 +610,9 @@ def main():
     entries = {h["entry"] for h in base.hooks_026g.hooks(exe=base.hooks_026g.original_reader(original))
                if any(m["patch"] == "ragdoll" for m in h.get("chain", [h]))}
     hooks = [h for h in base.rust_hooks(original) if h[2] in entries]
-    check(len(hooks) == 8 and {h[0] for h in hooks} == {STEP_SITE, CULL_SITE, APPLY_SITE, EYE_SITE, HELD_SITE, POST_SITE,
-                                                       RENDER_SITE, KILLED_SITE},
-          "the Rust patch ragdoll's eight lohooks (ragdoll.toml, sites_026g.tsv)")
+    check(len(hooks) == 7 and {h[0] for h in hooks} == {STEP_SITE, CULL_SITE, APPLY_SITE, EYE_SITE, HELD_SITE, POST_SITE,
+                                                       RENDER_SITE},
+          "the Rust patch ragdoll's seven lohooks (ragdoll.toml, sites_026g.tsv)")
     for va, old, symbol, opcode in hooks:
         at = base.file_offset(va)
         target = linked.symbols[symbol]
@@ -1040,17 +1040,20 @@ def check_headwear(built):
     worn = post()
     check(worn[69] == worn[44], 'a living player wears the helmet on Head')
 
+    other = game.add_player(1, 5.0, 0.0)
+    match = a_match.Match(game.emu, STACK - 0x1000, game.core)
+    place_of = lambda somebody: game.emu.mem_read(somebody + PLACE, 1)[0]
+    for somebody in (player, other):
+        match.plays(place_of(somebody), somebody)
+
     def killed(cause, victim=player):
-        regs = {UC_X86_REG_ESI: victim, UC_X86_REG_EBX: 0x123400 | cause,
-                UC_X86_REG_EDI: 0xDA, UC_X86_REG_ECX: 0xCB, UC_X86_REG_EDX: 0xDC}
-        out = game.run(KILLED_SITE, KILLED_NEXT, regs)
-        check(all(out[r] == value for r, value in regs.items())
-              and out[UC_X86_REG_EAX] == game.u32(victim + 0x120),
-              'fatal-hit hook preserves registers and replays the world read')
+        """The death of a player as the match is told of it: a headshot (1) or not (0) of the other's, or nobody's (3)."""
+        by = a_match.NOBODY if cause == 3 else place_of(other if victim == player else player)
+        event = match.is_killed(victim, 1000, by, "brain" if cause == 1 else "chest", bullet=match.bullet(match.item()))
+        check(game.emu.mem_read(event + 4, 1)[0] == cause, f"a death of the cause {cause}")
 
     # Unknown, body hit and suicide/environmental death all stay attached.
     # A classification from another life or another place cannot authorize it.
-    other = game.add_player(1, 5.0, 0.0)
     for cause in (None, 0, 3, 'old-life', 'other-player', 'corrected'):
         game.set_alive(player, True, 999)
         game.step()
