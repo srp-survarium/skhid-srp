@@ -150,13 +150,22 @@ pub fn make_sensor(ctx: &mut Context<'_>) {
     // (vostok::contents), and empty until then.
     unsafe {
         let ghost = site::physics_make_sensor::sensor(ctx).expect("bodies: a sensor's memory");
+        sensor(ghost);
+        ctx.set_reg(Reg::Eax, ghost.object().address());
+    }
+}
+
+/// # Safety
+/// `ghost` is memory the game made for a sensor, or for a walker with one in it, which nobody reads yet.
+pub(super) unsafe fn sensor(ghost: raw::BtGhost) {
+    // SAFETY: this function's contract.
+    unsafe {
         make(ghost.object(), GHOST);
         ghost.object().methods().write(raw::image::SENSOR_METHODS);
         ghost.found_count().write(0);
         ghost.found_room().write(0);
         ghost.set_found(core::ptr::null_mut());
         ghost.found_owned().write(0);
-        ctx.set_reg(Reg::Eax, ghost.object().address());
     }
 }
 

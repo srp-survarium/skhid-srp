@@ -9009,6 +9009,13 @@ va	name	location	role	basis
 0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	ECX	the object, a hit model body	observed
 0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	ECX	the object, a sensor	observed
 0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	ECX	the object: the controller's base_physics_object (+4h)	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	EAX	the controller (0x7F31D)	observed
+0x0007f310	vostok::physics::bullet_character_controller::initialize	entry ESP+4	the place, a btTransform at its feet (0x7F46B)	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+4	the controller (0x7F4A1)	observed
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	entry ESP+8	the btCollisionWorld (0x7F4B4)	observed
+0x0007f520	vostok::physics::bullet_character_controller::remove	ESI	the controller	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	EAX	the controller (0x7FB1A)	observed
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	ECX	the buffer_reader: its cursor at +4 moves on	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+12	the name of the type (a char*, not read)	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+16	the function (a char*, not read)	observed
 0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+20	the file (a char*, not read)	observed

@@ -4,8 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::contents::{self, Sensor, moved_at};
-use crate::vostok::controller::SteppedController;
+use crate::vostok::contents::{self, Sensor};
 use crate::vostok::physics_world::TickedWorld;
 use crate::vostok::shapes::{QueriedObject, QueriedWorld};
 use crate::vostok::{Context, Flow, NoExit};
@@ -37,29 +36,9 @@ pub fn on_take_out(world: &mut QueriedWorld<'_>, object: &mut QueriedObject<'_>)
     world.take_out(object);
 }
 
-pub fn on_put_in_walker(
-    world: &mut QueriedWorld<'_>,
-    walker: &mut SteppedController<'_>,
-) {
-    world.put_in_walker(walker);
-}
-
-pub fn on_take_out_walker(
-    world: &mut QueriedWorld<'_>,
-    walker: &mut SteppedController<'_>,
-) {
-    world.take_out_walker(walker);
-}
-
 /// Something was put in or moved.
 pub fn on_update_box(world: &mut TickedWorld<'_>, object: &mut QueriedObject<'_>) {
     world.update_box(object);
-}
-
-/// A controller was put in its place.
-pub fn on_moved(ctx: &mut Context<'_>) {
-    let (mut world, object) = moved_at(ctx);
-    world.moved(&object);
 }
 
 /// Something leaves, and what lay on it is to fall.

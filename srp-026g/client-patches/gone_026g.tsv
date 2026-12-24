@@ -1,6 +1,6 @@
 from	to	functions	what
 0x72920	0x72a50	2	-
-0x73520	0x73d70	4	btCollisionWorld::RayResultCallback::needsCollision; btCollisionWorld::AllHitsRayResultCallback::addSingleResult
+0x73520	0x73d70	4	btCollisionWorld::RayResultCallback::needsCollision; btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1; btCollisionWorld::AllHitsRayResultCallback::addSingleResult
 0x73ea0	0x73ef0	2	-
 0x73f10	0x74190	7	btTriangleShape::getAabb
 0x741a0	0x74210	2	btConvexInternalShape::serialize
@@ -19,20 +19,25 @@ from	to	functions	what
 0x78e60	0x79c40	12	-
 0x79fc0	0x79fee	0	-
 0x7a950	0x7ab10	3	vostok::physics::capsule_bottom_to_center_position; vostok::physics::capsule_center_to_bottom_position; vostok::physics::normalized_safe
-0x7ac50	0x7b150	2	vostok::physics::get_wall_slide_vector; vostok::physics::get_slope_slide_vector
-0x7b6e4	0x7b713	0	-
-0x7b730	0x7ef90	22	vostok::physics::round_up; vostok::physics::bullet_character_controller::get_corrected_walk_vector; vostok::physics::bullet_character_controller::get_slide_acceleration; 19 more named
-0x7f100	0x7f192	0	-
-0x7f7b0	0x7f7f0	2	vostok::physics::bullet_character_controller::can_stand_up
+0x7ac50	0x7b5f4	2	vostok::physics::get_wall_slide_vector; vostok::physics::get_slope_slide_vector
+0x7b661	0x7b713	0	-
+0x7b730	0x7f044	22	vostok::physics::round_up; vostok::physics::bullet_character_controller::get_corrected_walk_vector; vostok::physics::bullet_character_controller::get_slide_acceleration; 19 more named
+0x7f050	0x7f0f0	0	-
+0x7f100	0x7f497	2	vostok::physics::bullet_character_controller::setup_shape_dim; vostok::physics::bullet_character_controller::setup_crouch_state
+0x7f4a0	0x7f51a	0	-
+0x7f520	0x7f5b1	0	-
+0x7f5c0	0x7f6cc	0	-
+0x7f6d0	0x7f7a1	0	-
+0x7f7b0	0x7fb0a	2	vostok::physics::bullet_character_controller::can_stand_up
+0x7fb10	0x7fe35	0	-
 0x7fea0	0x803d0	1	vostok::physics::bullet_character_controller::update_slide_velocity
-0x83f80	0x859b0	18	btQuaternion::getIdentity; vostok::physics::closest_ray_result_callback::closest_ray_result_callback; vostok::physics::closest_ray_result_callback::addSingleResult; 10 more named
-0x85a90	0x8a130	45	vostok::physics::character_controller_move_step_tester::convex_sweep_test; vostok::physics::character_controller_move_step_tester::convex_sweep_test_split; vostok::physics::character_controller_capsule_move_step_tester::convex_sweep_test; 27 more named
+0x83f80	0x8a130	64	btQuaternion::getIdentity; vostok::physics::closest_ray_result_callback::closest_ray_result_callback; vostok::physics::closest_ray_result_callback::addSingleResult; 40 more named
 0x8a190	0x8a1e0	5	-
 0x8a1f0	0x8a2f3	1	-
 0x8a300	0x8a61c	2	-
 0x8a620	0x8a6eb	0	-
 0x8a6f0	0x8a763	0	-
-0x8a770	0x8b299	7	btCompoundShape::getAabb
+0x8a770	0x8b299	7	btCompoundShape::getAabb; btRigidBody::~btRigidBody
 0x8b2a0	0x8ba87	2	btTransformUtil::integrateTransform
 0x8ba90	0x8c687	6	btRigidBody::setGravity; btRigidBody::setDamping; btRigidBody::setMassProps
 0x8c690	0x8e400	14	btRigidBody::integrateVelocities; btRigidBody::setCenterOfMassTransform; convexHullSupport; 4 more named
@@ -43,9 +48,8 @@ from	to	functions	what
 0x8fe20	0x94370	48	btTriangleShape::localGetSupportingVertexWithoutMargin; btTriangleShape::btTriangleShape
 0x94380	0x943b0	1	-
 0x943c0	0x9a9e0	54	btAxisSweep3Internal<unsigned short>::setAabb; btAxisSweep3Internal<unsigned short>::rayTest; btAxisSweep3Internal<unsigned short>::sortMinDown; 3 more named
-0x9a9f0	0x9f7e0	45	btDiscreteDynamicsWorld::stepSimulation; btDiscreteDynamicsWorld::internalSingleStepSimulation; btDiscreteDynamicsWorld::addCollisionObject; 9 more named
-0x9f7f0	0xa0220	13	btCollisionWorld::LocalConvexResult::LocalConvexResult
-0xa0230	0xa1050	4	BridgeTriangleRaycastCallback::reportHit
+0x9a9f0	0x9f7e0	47	btDiscreteDynamicsWorld::stepSimulation; btDiscreteDynamicsWorld::internalSingleStepSimulation; btDiscreteDynamicsWorld::addCollisionObject; 11 more named
+0x9f7f0	0xa1050	19	btCollisionWorld::LocalConvexResult::LocalConvexResult; btCollisionWorld::updateSingleAabb; btCollisionWorld::updateAabbs; 1 more named
 0xa1060	0xa5db0	34	LocalInfoAdder2::addSingleResult; RayTester::Process; vostok::physics::closest_ray_result_callback::`scalar deleting destructor'; 16 more named
 0xa5dc0	0xa5e89	1	-
 0xa5e90	0xa674c	7	btCapsuleShape::localGetSupportingVertexWithoutMargin; btGhostObject::~btGhostObject

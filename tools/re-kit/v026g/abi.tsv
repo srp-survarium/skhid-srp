@@ -3837,6 +3837,10 @@ va	name	source	ret_cleanup	result
 0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	manual	0	EAX: its btCollisionObject (+30h)
 0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	manual	0	EAX: its btCollisionObject (+18h)
 0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	manual	0	EAX: its btCollisionObject (+70h of the controller, ECX its base_physics_object at +4)
+0x0007f310	vostok::physics::bullet_character_controller::initialize	manual	4	none; every flag of its state off, its velocity, walk, air control and ceiling slide 0, both normals -up, standing (setup_crouch_state 0x7F1A0), put at the place (set_transform 0x7F6D0), +50h m_last_pos := its position
+0x0007f4a0	vostok::physics::bullet_character_controller::insert	manual	8	none; +14h := the world, which gets its object (+70h; the world's method +1Ch, group +2C700h 824h, mask +2C702h 3), its box anew (0x9FF40) and itself (method +38h)
+0x0007f520	vostok::physics::bullet_character_controller::remove	manual	0	none; itself (the world's method +3Ch) and its object (+20h) out of the world +14h, its ghost's list emptied, +14h := 0
+0x0007fb10	vostok::physics::bullet_character_controller::deserialize	manual	0	none; reads what serialize 0x7F7F0 wrote (67 bytes), a flag as != 0, and its capsule by +203h (setup_shape_dim 0x7F100); where it stands is not of it
 0x0008def0	btConvexInternalShape::setLocalScaling	manual	4	none: the scaling +10h becomes the new one's absolute values, w 0
 0x0008ad90	btCompoundShape::setLocalScaling	manual	4	none: each child's scaling becomes its own times the new one over the compound's old one, its origin times the new one; then the new scaling +50h and the box around all (vtable +3Ch)
 0x0008ac50	btCompoundShape::calculateLocalInertia	manual	8	none: the inertia of the box around it (getAabb at the identity)

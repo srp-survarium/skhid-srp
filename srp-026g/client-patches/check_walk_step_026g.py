@@ -39,7 +39,7 @@ import native_run_026g as native
 import patch_026g as patch
 from check_object_queries_026g import DATA, FRAME, SSE2_FLAG
 
-UPDATE_ACTION, CONSTRUCTOR, DESTRUCTOR, SET_SHAPE, SET_CROUCH = 0x7B730, 0x7B150, 0x7B620, 0x7F100, 0x7F1A0
+UPDATE_ACTION, CONSTRUCTOR, DESTRUCTOR, START = 0x7B730, 0x7B150, 0x7B620, 0x7F310
 PROLOGUE = bytes.fromhex("558bec83e4f0")
 #: the physics allocator
 ALLOCATOR = 0x1F1D384
@@ -64,7 +64,7 @@ FLAGS = {0xA71FA7: 1, 0xA7203E: 1, 0xA7203F: 1, 0xA7206D: 1, 0xA7206E: 1, 0xA720
 #: a body's frame: its world, its sizes, whether it starts crouched, the words set in it at the start; its steps; and
 #: after each what it is, the landings told (how many, the last one's speed, the body then), the shape's settings counted
 STEPS, STEP_SIZE, POKES = 32, 0x34, 48
-WORLD, GRAVITY, CROUCHED, PROXY, STANDING, CROUCHING, POKED = 0, 4, 8, 0xC, 0x10, 0x18, 0x20
+WORLD, GRAVITY, PROXY, STANDING, CROUCHING, POKED = 0, 4, 0xC, 0x10, 0x18, 0x20
 STEP = POKED + POKES * 8
 #: what is kept of a controller: from, bytes
 KEPT = ((0x20, 0x1F0), (0x2C700, 0x90))
@@ -81,6 +81,9 @@ FOURTH = {at for at in (0x2C, 0x3C, 0x4C, 0x5C, 0x8C, 0x9C, 0xAC, 0xBC, 0xCC, 0x
 #: a controller's words that are addresses, and its ghost's list of what its box meets, which nobody asks: the two exes
 #: keep their worlds in other memory
 ADDRESSES = {0x138, 0x13C, 0x144, 0x168, 0x184, 0x188, 0x18C, 0x190, 0x1A0}
+#: what the built exe does not keep: a controller's group and what it meets, which are constants, and an argument of its
+#: constructor's that nobody reads, a byte beside its side
+OWN = FOURTH | ADDRESSES | {0x2C700, 0x2C780}
 
 #: the program's room, from DATA
 CODE_ROOM = 0x2000
@@ -121,6 +124,9 @@ lives:
     push 0
     push body
     call {CONSTRUCTOR}
+    mov eax, body
+    push somewhere
+    call {START}
     push dword [frame + {WORLD}]
     call world_asked
     mov [asked], eax
@@ -133,9 +139,6 @@ lives:
 .no_pairs:
     xchg eax, [body + 0x1A0]
     mov [own_pairs], eax
-    mov eax, frame + {STANDING}
-    mov esi, body
-    call {SET_SHAPE}
     cmp byte [{laid.MAKE}], 0xE9
     jne .in_world
     push 0xFFFF                         ; the built exe's world has it as any other
@@ -146,12 +149,6 @@ lives:
     mov eax, [ecx]
     call [eax + 0x1C]
 .in_world:
-    cmp dword [frame + {CROUCHED}], 0
-    je .stands
-    mov edi, body
-    push 1
-    call {SET_CROUCH}
-.stands:
     xor ecx, ecx
 .poke:
     mov eax, [frame + {POKED} + ecx * 8]
@@ -310,6 +307,8 @@ asked: dd 0
 step: dd 0
 own_pairs: dd 0
 left: dd 0
+align 16, db 0
+somewhere: dd 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0
 times {BY_SLOPE} - ($ - $$) db 0xCC
 by_slope: times 4 dd 0                  ; what an object is in the game: its material and how a face is walked
     dd material, .walked
@@ -604,6 +603,10 @@ def body(rng, yards):
         basis = yaw(rng.uniform(-3, 3))
         for r in range(3):
             poke(0x80 + 16 * r, *basis[r])
+    if starts_crouched:
+        width, height = map(f32, crouching)
+        poke(0x1D0, width * 0.5, f32(height - width) * 0.5, width * 0.5)
+        pokes[0x200] = 1 << 24                                             # its capsule is, and it may not stand up yet
     what = "from rest"
     if rng.random() < 0.5:
         what = "on its way"
@@ -620,7 +623,7 @@ def body(rng, yards):
     if rng.random() < 0.02:
         what = "broken numbers"
         poke(rng.choice((0x2C770, 0x2C774, 0x2C778)), rng.choice((math.nan, math.inf, -math.inf)))
-    head = (struct.pack("<IfII", around.at, 9.8, starts_crouched, around.own) + struct.pack("<4f", *standing, *crouching)
+    head = (struct.pack("<IfII", around.at, 9.8, 0, around.own) + struct.pack("<4f", *standing, *crouching)
             + b"".join(struct.pack("<2I", *p) for p in pokes.items()))
     assert len(pokes) < POKES
     head += bytes(STEP - len(head))
@@ -681,7 +684,7 @@ def first_difference(one, other):
             # how often a step sets the shape is the engine's own business: the shape is compared
             places = [PLACES[i] for i in range(len(PLACES))
                       if a[4 * i:4 * i + 4] not in (b[4 * i:4 * i + 4], struct.pack("<I", NOBODY_WROTE))
-                      and PLACES[i] not in FOURTH | ADDRESSES and PLACES[i] != "shape set"]
+                      and PLACES[i] not in OWN and PLACES[i] != "shape set"]
             if places:
                 return n, places
     return None

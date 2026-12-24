@@ -31,25 +31,10 @@ site = "physics.take_out"
 handler = "on_take_out"
 replaces = true
 
-[[hook]]
-site = "physics.put_in_walker"
-handler = "on_put_in_walker"
-replaces = true
-
-[[hook]]
-site = "physics.take_out_walker"
-handler = "on_take_out_walker"
-replaces = true
-
 # what was moved
 [[hook]]
 site = "physics.update_box"
 handler = "on_update_box"
-replaces = true
-
-[[hook]]
-site = "physics.moved"
-handler = "on_moved"
 replaces = true
 
 # a body is taken away from under others
