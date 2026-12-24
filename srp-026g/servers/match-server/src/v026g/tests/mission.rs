@@ -1,6 +1,7 @@
 //! A mission match (`MatchKind::Mission`): its players and the server's places, the bodies of its people, on a mission's
 //! map.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -402,9 +403,9 @@ fn lose_from(bench: &mut Bench, id: u8, place: u8, silence_ms: u64) {
 }
 
 /// The bench of a patrol whose second man, at the place given with it, got lost on the way to the only game. The first has
-/// gone on, and the player is dead. The story needs both men or none.
+/// gone on, and the player is dead. The story needs both men or none. The mission lasts longer than a lost man looks for an entry.
 fn with_a_lost_man(is_needed: bool) -> (Bench, u8) {
-    let mission = if is_needed {
+    let mut mission = if is_needed {
         let kept = mission_content::kept_mission();
         let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
         let needed = People::Character(Character { starts: None, ..baker.clone() });
@@ -412,6 +413,7 @@ fn with_a_lost_man(is_needed: bool) -> (Bench, u8) {
     } else {
         with_a_patrol(2)
     };
+    mission.head.time_limit = Seconds(300.0);
     let mut bench = patrol_bench(mission, walking_map_of(missions_map()));
     let second = 3;
     let_the_first_go_on(&mut bench);
@@ -440,10 +442,12 @@ fn a_man_whose_life_got_lost_too_is_given_one_new_life() {
     lose_from(&mut bench, id::PROFILE_INPUT_RELAY, second, 1_500);
     run_with_lives(&mut bench, 1, 5_000);
     assert!(bench.clients[0].entered().contains(&second));
+    // A value comes again until the game has acknowledged it: each is of a tick of its own.
     let values = bench.clients[0].got(|message| match *message {
-        ServerMessage::ProfileInputRelay { player, value, .. } if player == second => Some(value),
+        ServerMessage::ProfileInputRelay { tick, player, value } if player == second => Some((tick, value)),
         _ => None,
     });
+    let values: BTreeSet<(u8, u8)> = values.into_iter().collect();
     assert_eq!(values.len(), Command::SPAWN_TICKS as usize, "{values:?}");
     bench.assert_no_faults();
 }
@@ -460,11 +464,12 @@ fn a_lost_man_whom_a_player_would_always_see_come_does_not_come() {
     bench.assert_no_faults();
 }
 
-/// From where the player stands he sees every entry, but not the tree, which is lower than the floor and is no entry.
+/// From where the player stands he sees every entry, but not the tree, which is lower than the floor and is no entry. He is so
+/// far from it that he could not run near it while the man comes in.
 #[test]
 fn a_lost_man_whom_the_story_needs_takes_any_point_in_the_end() {
     let (mut bench, lost) = with_a_lost_man(true);
-    show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
+    show(&mut bench, 0, Some([-28.0, 0.0, -28.0]));
     bench.run_long(55_000);
     assert!(!bench.clients[0].entered().contains(&lost));
     bench.run_long(10_000);
@@ -517,6 +522,7 @@ fn no_body_enters_before_its_life() {
 /// The profile of this place has a second kit alone, in which no life of a mission begins.
 fn without_first_kit(setup: &mut MatchSetup, place: usize) {
     let kits = &mut setup.players[place].profile.kits;
+    kits.truncate(1);
     kits.push(kits[0].clone());
     kits[0].state = KIT_NOT_LOADED;
 }

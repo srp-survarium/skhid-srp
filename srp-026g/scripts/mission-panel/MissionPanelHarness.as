@@ -35,6 +35,8 @@ package
       private var _hud:*;
       private var _steps:Array;
       private var _sent:Array = [];
+      // What the game was told last of the pin in the world.
+      private var _pin:String = "";
       private var _until:int = 0;
       private var _frames:int = 0;
       private var _case:String = "[before the first match]";
@@ -168,9 +170,10 @@ package
          _hud.set_minimap_props({map:"level_01"});
          _hud.update_local_player(0,0,0,0);
          _hud.update_players([]);
-         _hud.mission.call = function(name:String, line:String):void
+         _hud.mission.call = function(name:String, ... values):void
          {
-            _sent.push(name == "srp_mission_line" ? line : "no such call: " + name);
+            if(name == "srp_mission_pin") _pin = values.join(" ");
+            else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
          };
       }
 
@@ -228,6 +231,7 @@ package
             case "sent": return _sent.join(", ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
+            case "world-pin": return _pin;
             case "tab-goal": return _hud.mission.tab.visible ? textOn(_hud.mission.tab,0).text : "";
             case "tab-time": return timeLeft();
             case "tab-names": return names(_hud.player_list.players.team1list) + " / " + names(_hud.player_list.players.team2list);
