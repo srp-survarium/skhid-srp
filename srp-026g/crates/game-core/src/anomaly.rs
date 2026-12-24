@@ -5,25 +5,15 @@ use engine_math::{GameTime, floor};
 
 use crate::order::Random;
 
-/// What players near an anomaly do that it feels.
+/// What players near an anomaly do that it feels. Its config has a number for a shot and for a kill too, of which nobody
+/// tells one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
     Run,
     Walk,
     Sprint,
     Jump,
-    Shoot,
     Hit,
-    Kill,
-}
-
-impl Deed {
-    /// By the game's number.
-    pub fn parse(number: u32) -> Option<Deed> {
-        [Deed::Run, Deed::Walk, Deed::Sprint, Deed::Jump, Deed::Shoot, Deed::Hit, Deed::Kill]
-            .get(number as usize)
-            .copied()
-    }
 }
 
 /// An anomaly's energy with `more` of it. It has no more than `most`, unless that is 0.

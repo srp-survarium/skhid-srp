@@ -52,6 +52,14 @@ pub fn share(
     held(curve::at(by_speed, speed, 1.0), 1.0) * near
 }
 
+/// Where an effect is that a player sees `share` of. It is made of spans, each with its beginning and its length: which of
+/// them it is in, and how far. It is at its very beginning if it is in none.
+pub fn moment(spans: impl Iterator<Item = (f32, f32)> + Clone, share: f32) -> (usize, f32) {
+    let at = share * spans.clone().fold(0.0, |all, (_, lasts)| all + lasts);
+    let span = spans.enumerate().find(|&(_, (from, lasts))| from + lasts >= at);
+    span.map_or((0, 0.0), |(span, (from, _))| (span, at - from))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +91,12 @@ mod tests {
         assert_eq!([of(0.0, 0.0), of(0.5, 4.0), of(3.0, 4.0)], [0.5, 0.5, 0.0]);
         assert_eq!(share(place.into_iter(), [].into_iter(), 0.25, 9.0), 0.75);
         assert_eq!(share([].into_iter(), [].into_iter(), 0.0, 9.0), 0.0);
+    }
+
+    #[test]
+    fn an_effect_is_as_far_as_the_share_that_a_player_sees() {
+        let spans = [(0.0, 1.0), (1.0, 3.0)];
+        assert_eq!([0.0, 0.25, 0.75, 1.0].map(|share| moment(spans.into_iter(), share)), [(0, 0.0), (0, 1.0), (1, 2.0), (1, 3.0)]);
+        assert_eq!(moment([].into_iter(), 0.5), (0, 0.0));
     }
 }

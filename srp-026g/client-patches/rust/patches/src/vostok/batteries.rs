@@ -15,6 +15,7 @@ use super::artefact_hunt::RuleReader;
 use super::respawn::{List, NO_TIME, player_of};
 use super::saving::Saving;
 use super::ticks::{self, TickList};
+use super::usables::Usable;
 use super::world::{floats, read, write_floats};
 use super::{Context, Reg};
 use crate::raw::{self, site};
@@ -222,10 +223,8 @@ pub(super) unsafe fn battery_at(battery: raw::VictoryItemCore) -> [f32; 3] {
 /// # Safety
 /// It is live.
 unsafe fn container_at(container: raw::VictoryItemsContainerCore) -> [f32; 3] {
-    let mut transform = [0.0; 16];
     // SAFETY: the caller's.
-    unsafe { raw::engine_usable_transform(Some(container.usable()), transform.as_mut_ptr()) };
-    position(&transform)
+    position(&unsafe { Usable::of(container.usable()) }.place())
 }
 
 /// The spawners of a list of the rule's.
@@ -366,7 +365,7 @@ pub fn match_ready(ctx: &mut Context<'_>) {
             raw::engine_battery_insert(Some(battery), batteries.chosen(index));
         }
         for container in batteries.containers() {
-            raw::engine_usable_insert(Some(container.usable()), container.physics());
+            Usable::of(container.usable()).enter(container.physics().expect("batteries: a physics world"));
         }
     }
 }
@@ -377,7 +376,7 @@ pub fn remove(ctx: &mut Context<'_>) {
     unsafe {
         let batteries = Batteries::of(site::gather_rule_remove::rule(ctx));
         batteries.all().for_each(|battery| raw::engine_battery_remove(Some(battery)));
-        batteries.containers().for_each(|container| raw::engine_usable_remove(Some(container.usable())));
+        batteries.containers().for_each(|container| Usable::of(container.usable()).leave());
     }
 }
 

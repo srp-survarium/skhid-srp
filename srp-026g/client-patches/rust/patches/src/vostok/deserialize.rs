@@ -10,14 +10,6 @@ pub fn fsm_has_state(ctx: &Context<'_>) -> bool {
         .is_some_and(|fsm| read(fsm.selected()) != 0) }
 }
 
-pub fn anomaly_has_index(ctx: &Context<'_>) -> bool {
-    // SAFETY: EDI owns this live vector for the synchronous load. We read
-    // only the vector bounds, never an element chosen by the packet.
-    unsafe { raw::site::deserialize_anomaly_state::anomaly(ctx).is_some_and(|anomaly|
-        contains(anomaly.states_begin() as usize, anomaly.states_end() as usize,
-                 ctx.reg(Reg::Ecx) & 0xff)) }
-}
-
 pub fn artefact_has_index(ctx: &Context<'_>) -> bool {
     // SAFETY: ECX is the inventory's live core at this site. Its registry
     // cannot change during the synchronous load; EAX is the zero-extended id.

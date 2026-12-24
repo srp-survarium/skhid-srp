@@ -22,15 +22,6 @@ order = 1
 site = "sponge.query"
 handler = "on_query"
 
-# the damage zone's hits: a sponge's zone names its thrower
-[[hook]]
-site = "sponge.zone_hit"
-handler = "on_zone_hit"
-
-[[hook]]
-site = "sponge.zone_hit_done"
-handler = "on_zone_hit_done"
-
 # the object's vtables: Rattle's with ten slots ours, its drawable's draw,
 # grenade_core's hit inflictor's with two
 [[vtable]]

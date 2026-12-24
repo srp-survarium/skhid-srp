@@ -45,20 +45,5 @@ site = "pickup.remove"
 handler = "on_remove"
 order = 0
 
-# the crate: its checks and its use see the own loadout; the borrowed
-# reserve is refilled for free
-[[hook]]
-site = "pickup.can_use"
-handler = "on_can_use"
-
-[[hook]]
-site = "pickup.use_hint"
-handler = "on_use_hint"
-
-[[hook]]
-site = "pickup.resupply"
-handler = "on_resupply"
-
-[[hook]]
-site = "pickup.client_resupply"
-handler = "on_client_resupply"
+# The crate (ammo_crate) asks at_crate and refilled: it sees the own loadout, and
+# refills the borrowed reserve for free.

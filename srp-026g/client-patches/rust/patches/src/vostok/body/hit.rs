@@ -5,6 +5,7 @@ use core::ffi::CStr;
 use core::iter::successors;
 
 use engine_math::GameTime;
+use game_core::anomaly::Deed;
 use game_core::body::{Affect, Change};
 use game_core::hands::Gun;
 use game_core::hit::{self, HitKind, Invulnerability, Standing, handicapped, once_more, through_armour};
@@ -22,7 +23,7 @@ use crate::vostok::melee::DealingHit;
 use crate::vostok::modifiers::KitModifiers;
 use crate::vostok::player_input::slot_of;
 use crate::vostok::world::{floats, read, write_floats};
-use crate::vostok::{artefact_skills, medical, srp_modifiers, stamina, technical, technical_smoke};
+use crate::vostok::{artefact_skills, medical, srp_modifiers, stamina, technical, technical_smoke, zones};
 use crate::{breath_hit, drug_interrupt, hand_kill};
 
 /// The attacker of a hit that nobody dealt.
@@ -481,15 +482,7 @@ impl Victim<'_> {
 
     /// The anomalies that a player is in hear of what hits them.
     fn tell_zones(self, damage: f32) {
-        const HIT: u32 = 5;
-        // SAFETY: as `hit`; a zone leaves the player's list before it goes.
-        unsafe {
-            let (first, end) = (self.raw.subscribers(), self.raw.subscribers_end());
-            let count = first.zip(end).and_then(|(first, end)| end.index_from(first)).unwrap_or(0);
-            for zone in first.into_iter().flat_map(|first| (0..count).map(move |at| first.at(at))) {
-                raw::engine_tell_zone(zone.subscriber(), Some(self.raw.player_game_object()), HIT, damage);
-            }
-        }
+        zones::tell(self.raw, self.thread, Deed::Hit, damage);
     }
 
     fn die(self, hit: Hit, bullet: Option<raw::Bullet>) {

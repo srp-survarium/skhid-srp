@@ -38,11 +38,6 @@ handler = "on_wear_init"
 site = "artefact.wear_glow"
 handler = "on_wear_glow"
 
-# Rattle II filters a trap contact before the closest entrant is chosen.
-[[hook]]
-site = "artefact.trap_contact"
-handler = "on_trap_contact"
-
 # Patch 59 asks for the emitting player's own and shared Rattle gains.
 [[hook]]
 site = "artefact.rattle_gains"

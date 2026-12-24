@@ -11,6 +11,7 @@
 //! - [`artefact`]: how artefacts grow, work and cool down;
 //! - [`anomaly`]: where they grow, what stirs it and how its zones take turns, [`zone`]: whom one hurts and how much, by
 //!   how far out of its middle they are ([`reach`]) and the lines its config draws ([`curve`]);
+//! - [`ammo_crate`]: whom a crate of ammunition serves, and for how long;
 //! - [`medicine`]: medkits, bandages, painkillers and antitoxins in use;
 //! - [`oxygen`]: oxygen tanks: their air and their condition;
 //! - [`protection`]: what a thing in use keeps off a part of the body;
@@ -36,6 +37,7 @@
 #![feature(core_float_math)]
 
 pub mod action;
+pub mod ammo_crate;
 pub mod anomaly;
 pub mod armour;
 pub mod artefact;

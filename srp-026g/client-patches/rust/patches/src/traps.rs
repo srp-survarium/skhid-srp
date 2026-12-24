@@ -26,11 +26,6 @@ pub fn on_tick(ctx: &mut Context<'_>) {
     trap::tick(ctx);
 }
 
-/// Who steps into it.
-pub fn on_entered(ctx: &mut Context<'_>) {
-    trap::enter(ctx);
-}
-
 /// A tick of its disarming,
 pub fn on_use(ctx: &mut Context<'_>) {
     trap::disarm(ctx);

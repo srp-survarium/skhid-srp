@@ -24,11 +24,6 @@ handler = "on_removed"
 replaces = true
 
 [[hook]]
-site = "artefact_base.grow"
-handler = "on_grow"
-replaces = true
-
-[[hook]]
 site = "artefact_base.effect_time"
 handler = "on_effect_time"
 replaces = true

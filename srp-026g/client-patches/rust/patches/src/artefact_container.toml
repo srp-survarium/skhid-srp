@@ -17,18 +17,3 @@ replaces = true
 site = "container.use"
 handler = "on_update_use"
 replaces = true
-
-[[hook]]
-site = "container.set_artefact"
-handler = "on_set_artefact"
-replaces = true
-
-[[hook]]
-site = "container.save"
-handler = "on_save"
-replaces = true
-
-[[hook]]
-site = "container.load"
-handler = "on_load"
-replaces = true

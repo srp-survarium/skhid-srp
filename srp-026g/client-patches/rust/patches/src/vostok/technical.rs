@@ -467,20 +467,6 @@ pub fn battery_take(ctx: &Context<'_>) {
     }
 }
 
-/// Dexterous Hands (401) at an ammo crate's use (`technical.resupply_time`): EAX, the ms passed
-/// since the use began, counted as the user's rank speeds them ([`Skills::crate_ms`]); the use
-/// ends by them and the hud's bar divides them.
-pub fn resupply_time(ctx: &mut Context<'_>) {
-    use raw::site::technical_resupply_time as site;
-    // SAFETY: update_use's live user, the player at the crate.
-    let skills = unsafe {
-        let Some(player) = site::player(ctx) else { return };
-        skills(player)
-    };
-    let elapsed = ctx.reg(Reg::Eax);
-    ctx.set_reg(Reg::Eax, skills.crate_ms(elapsed));
-}
-
 /// `item` as a grenade stack, none for another item (a trap set answers no grenade set).
 ///
 /// # Safety

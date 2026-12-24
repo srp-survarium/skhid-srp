@@ -25,14 +25,10 @@ handler = "on_tank_construct"
 site = "technical.tank_unmade"
 handler = "on_tank_unmade"
 
-# Dexterous Hands: the battery take animation's time scale; the time passed at an ammo crate.
+# Dexterous Hands: the battery take animation's time scale.
 [[hook]]
 site = "technical.battery_take"
 handler = "on_battery_take"
-[[hook]]
-site = "technical.resupply_time"
-handler = "on_resupply_time"
-order = 0
 
 # Scavenger: after the ragdoll's death (order 1).
 [[hook]]

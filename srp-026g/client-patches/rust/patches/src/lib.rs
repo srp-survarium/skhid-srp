@@ -123,7 +123,6 @@ pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
 pub mod grenade_icons;
 pub mod footsteps;
-pub mod zone_guards;
 // patch 261: a player drawn before his first spawn is not ticked with no animation tree
 pub mod draw_no_tree;
 // patch 153: a step on a walker-only floor finds its ground
@@ -394,6 +393,11 @@ pub mod bullet_manager;
 pub mod medkit;
 pub mod grenades;
 pub mod traps;
+pub mod sensors;
+pub mod zones;
+pub mod anomalies;
+pub mod usables;
+pub mod ammo_crate;
 pub mod oxygen_tank;
 pub mod artefact_base;
 pub mod artefact_container;

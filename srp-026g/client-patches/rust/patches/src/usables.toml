@@ -1,0 +1,43 @@
+# Patch 513: what a player can use is Rust (usables.rs over crates/game-core). Part 2m of docs/PLAN-RUST-ENGINE.md.
+name = "usables"
+patch = 513
+
+[[hook]]
+site = "usables.enter"
+handler = "on_enter"
+replaces = true
+
+[[hook]]
+site = "usables.leave"
+handler = "on_leave"
+replaces = true
+
+[[hook]]
+site = "usables.place"
+handler = "on_place"
+replaces = true
+
+[[hook]]
+site = "usables.begin"
+handler = "on_begin"
+replaces = true
+
+[[hook]]
+site = "usables.end"
+handler = "on_end"
+replaces = true
+
+[[hook]]
+site = "usables.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "usables.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "usables.resolve"
+handler = "on_resolve"
+replaces = true

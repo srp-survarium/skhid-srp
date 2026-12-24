@@ -133,7 +133,23 @@ impl<'t> Artefact<'t> {
         self.cool_down();
     }
 
-    fn tick(self, passed: u32, time: GameTime) {
+    /// An anomaly puts it in one of its containers, by the container's number, where it starts to grow, as new.
+    pub(super) fn grow(self, container: u8) {
+        artefact_skills::renew(self.raw);
+        // SAFETY: `of`'s contract.
+        unsafe {
+            let count = match read(self.raw.default_count()) {
+                u16::MAX => 1,
+                count => count,
+            };
+            inventory::set_count(self.raw.item(), count);
+            self.raw.container_id().write(container);
+            self.set_times(Times { to_grow: read(self.raw.spawn_time()), to_cool: 0 });
+        }
+        self.set_state(State::Growing);
+    }
+
+    pub(super) fn tick(self, passed: u32, time: GameTime) {
         let (state, mut times) = (self.state(), self.times());
         times.pass(state, passed);
         self.set_times(times);
@@ -317,26 +333,6 @@ pub fn removed(ctx: &mut Context<'_>) {
         }
         raw::engine_artefact_disable_passive(Some(artefact.raw));
         artefact.set_state(State::Away);
-    }
-}
-
-/// An anomaly puts it in one of its containers, where it starts to grow, as new.
-pub fn grow(ctx: &mut Context<'_>) {
-    use site::artefact_base_grow as at;
-    // SAFETY: at on_spawned's start EAX is an artefact and the container on the stack.
-    unsafe {
-        let raw = at::artefact(ctx).expect("artefact: which");
-        let container = at::arguments(ctx).and_then(|told| told.container()).expect("artefact: which container");
-        artefact_skills::renew(raw);
-        let count = match read(raw.default_count()) {
-            u16::MAX => 1,
-            count => count,
-        };
-        inventory::set_count(raw.item(), count);
-        raw.container_id().write(read(container.id()));
-        let artefact = Artefact::of(raw, ctx.thread());
-        artefact.set_times(Times { to_grow: read(raw.spawn_time()), to_cool: 0 });
-        artefact.set_state(State::Growing);
     }
 }
 

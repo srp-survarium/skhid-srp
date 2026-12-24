@@ -294,10 +294,6 @@ pub enum Site {
     Save,
     Load,
     Remove,
-    CanUse,
-    UseHint,
-    Resupply,
-    ClientResupply,
     Destroy,
 }
 
@@ -308,10 +304,6 @@ pub fn player<'t>(ctx: &'t Context<'_>, site: Site) -> Option<Player<'t>> {
             Site::Save => raw::site::pickup_save::player(ctx),
             Site::Load => raw::site::pickup_load::player(ctx),
             Site::Remove => raw::site::pickup_remove::player(ctx),
-            Site::CanUse => raw::site::pickup_can_use::player(ctx),
-            Site::UseHint => raw::site::pickup_use_hint::player(ctx),
-            Site::Resupply => raw::site::pickup_resupply::player(ctx),
-            Site::ClientResupply => raw::site::pickup_client_resupply::player(ctx),
             Site::Destroy => raw::site::player_destroy::player(ctx),
         }
     };
@@ -346,16 +338,6 @@ pub fn read_record(ctx: &Context<'_>) -> Option<[u8; weapon_pickup::Record::BYTE
 pub fn removing(ctx: &Context<'_>) -> bool {
     // SAFETY: base_player::remove's entry frame, its first argument's low byte.
     unsafe { raw::site::pickup_remove::frame(ctx).is_some_and(|frame| read(frame.unload()) != 0) }
-}
-
-/// Sets EAX or ECX (the inventory the native resupply is about to be
-/// handed) to `view`.
-pub fn hand_view(ctx: &mut Context<'_>, site: Site, view: View) {
-    let reg = match site {
-        Site::CanUse | Site::UseHint => super::Reg::Ecx,
-        _ => super::Reg::Eax,
-    };
-    ctx.set_reg(reg, view.0.address());
 }
 
 /// `place`'s player of `kit` in `core`'s place table (core+18458h), whether
@@ -1551,6 +1533,12 @@ pub fn refill(player: &Player<'_>, installed: &Installed) -> Crate {
 /// The crate's inventory view (our room's copy, handed to the native resupply).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View(raw::Inventory);
+
+impl View {
+    pub(super) fn inventory(self) -> raw::Inventory {
+        self.0
+    }
+}
 
 static VIEW: Lock<raw::InventoryStorage> = Lock::new(raw::InventoryStorage::zeroed());
 

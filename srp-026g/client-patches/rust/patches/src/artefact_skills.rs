@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::{
-    ArtefactSkillsOnTrapContactExit, Context, Flow, NoExit, artefact_skills, carry_runtime,
+    Context, Flow, NoExit, artefact_skills, carry_runtime,
     side::{PlayerRecords, Slot},
 };
 
@@ -675,16 +675,6 @@ pub fn on_coil_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_wear_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::wear_init(ctx);
     Flow::Continue
-}
-
-/// Skip just this body. An unprotected player can enter on the same tick, and a
-/// stationary holder becomes a new entrant when the active ends.
-pub fn on_trap_contact(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnTrapContactExit> {
-    if artefact_skills::bypasses_trap(ctx) {
-        Flow::Exit(ArtefactSkillsOnTrapContactExit::Ignore)
-    } else {
-        Flow::Continue
-    }
 }
 
 /// Patch 59 asks for the gains of the player making a step or firing a shot.

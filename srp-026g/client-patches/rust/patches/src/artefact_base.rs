@@ -22,10 +22,6 @@ pub fn on_removed(ctx: &mut Context<'_>) {
     artefact_base::removed(ctx);
 }
 
-pub fn on_grow(ctx: &mut Context<'_>) {
-    artefact_base::grow(ctx);
-}
-
 pub fn on_effect_time(ctx: &mut Context<'_>) {
     artefact_base::effect_time(ctx);
 }

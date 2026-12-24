@@ -17,9 +17,11 @@ use super::modifiers::KitModifiers;
 use super::parse::Reader;
 use super::questions::RayHit;
 use super::saving::{self, Saving};
+use super::sensors::{Sensor, Thing, Watcher};
 use super::ticks::{self, TickList};
+use super::usables::Usable;
 use super::world::{floats, read, write_floats};
-use super::{inventory, technical};
+use super::{artefact_skills, inventory, technical};
 use crate::frame::GameMatrix;
 use crate::raw::{self, image, site};
 
@@ -86,18 +88,23 @@ impl<'t> Trap<'t> {
         unsafe { self.raw.action_time().write(time.unwrap_or(GameTime::NEVER).0) };
     }
 
-    fn sensor(self) -> *mut c_void {
+    fn sensor(self) -> Sensor<'t> {
         // SAFETY: `of`'s contract.
-        unsafe { self.raw.sensor() }.address() as usize as *mut c_void
+        unsafe { Sensor::of(self.raw.sensor(), self.thread) }
+    }
+
+    fn usable(self) -> Usable {
+        // SAFETY: `of`'s contract.
+        unsafe { Usable::of(self.raw.usable()) }
     }
 
     /// It is in the way: who steps into it, who disarms it and, unless no hit does that, what is shot meets it.
     fn enter(self) {
         let physics = self.physics();
+        self.sensor().turn_on(physics);
+        self.usable().enter(physics);
         // SAFETY: `of`'s contract; one that is not armed is in no physics world.
         unsafe {
-            raw::engine_sensor_insert(self.sensor(), physics.address() as usize as *mut c_void);
-            raw::engine_usable_insert(Some(self.raw.usable()), Some(physics));
             if self.set().is_hittable() {
                 let body = self.raw.body().expect("trap: a body");
                 self.raw.set_lies_in(Some(physics));
@@ -110,10 +117,10 @@ impl<'t> Trap<'t> {
 
     /// It is not any more. What lies on it wakes, unless a world is loaded.
     fn leave(self, wakes: bool) {
+        self.usable().leave();
+        self.sensor().turn_off();
         // SAFETY: `of`'s contract; an armed one is in its physics world.
         unsafe {
-            raw::engine_usable_remove(Some(self.raw.usable()));
-            raw::engine_sensor_remove(self.sensor());
             if self.set().is_hittable() {
                 raw::engine_physics_remove_body(self.raw.lies_in(), self.raw.body(), wakes.into());
                 self.raw.set_lies_in(None);
@@ -123,15 +130,12 @@ impl<'t> Trap<'t> {
 
     /// It is something else from now on: an armed one lets go who disarms it.
     fn turn(self, to: State) {
-        // SAFETY: `of`'s contract; its users are live players', and each that ends its use is none of them any more.
+        if self.state() == State::Armed {
+            self.usable().end_all();
+            self.leave(true);
+        }
+        // SAFETY: `of`'s contract.
         unsafe {
-            let usable = self.raw.usable();
-            if self.state() == State::Armed {
-                while usable.first_user().is_some() {
-                    raw::engine_use_ends(Some(usable), usable.last_user());
-                }
-                self.leave(true);
-            }
             if to == State::Gone {
                 ticks::leave(self.world(), self.raw.node());
                 self.act_at(None);
@@ -199,9 +203,9 @@ impl<'t> Trap<'t> {
                 Some(ms) => self.raw.state_timer().write(ms),
                 None => self.turn(self.state().outlived()),
             }
-            if self.state() == State::Armed {
-                raw::engine_sensor_ask(Some(self.raw.sensor()), elapsed, now.0);
-            }
+        }
+        if self.state() == State::Armed {
+            self.sensor().ask(&self, elapsed, now);
         }
     }
 
@@ -328,7 +332,7 @@ impl<'t> Trap<'t> {
             to.u32(c"m_state_timer", read(self.raw.state_timer()));
             to.u32(c"m_deploy_time_in_ms", read(self.raw.laid_at()));
             if state == State::Armed {
-                raw::engine_usable_save(Some(self.raw.usable()), writer);
+                self.usable().save(writer, self.thread);
             }
         }
     }
@@ -342,10 +346,7 @@ impl<'t> Trap<'t> {
             match (was, saved.state()) {
                 (State::Armed, State::Armed) => {}
                 (State::Armed, _) => {
-                    let usable = self.raw.usable();
-                    usable.set_first_user(None);
-                    usable.set_last_user(None);
-                    usable.user_count().write(0);
+                    self.usable().forget_users();
                     self.leave(false);
                 }
                 (_, State::Armed) => self.enter(),
@@ -358,7 +359,7 @@ impl<'t> Trap<'t> {
                 self.raw.laid_at().write(laid_at.0);
             }
             if saved.state() == State::Armed {
-                raw::engine_usable_load(Some(self.raw.usable()), reader);
+                self.usable().load(reader, self.thread);
             }
             match (was, saved) {
                 (State::Gone, Saved::Laid { .. }) => ticks::join(self.world(), self.raw.node(), TickList::ItemsInUse),
@@ -366,6 +367,17 @@ impl<'t> Trap<'t> {
                 (_, Saved::InSet) => ticks::leave(self.world(), self.raw.node()),
             }
         }
+    }
+}
+
+/// Who steps into it, unless a Rattle hides them.
+impl Watcher for Trap<'_> {
+    fn overlooks(&self, thing: &Thing) -> bool {
+        thing.player().is_some_and(|player| artefact_skills::bypasses_trap(self.thread, player))
+    }
+
+    fn came(&self, who: &[Thing], now: GameTime) {
+        self.entered(who.iter().filter_map(Thing::player), now);
     }
 }
 
@@ -588,18 +600,6 @@ unsafe fn team(player: raw::Player) -> u32 {
     unsafe { read(player.profile().expect("trap: a player's profile").team()) }
 }
 
-/// # Safety
-/// A site's contacts: who is in it is live while the call runs.
-unsafe fn players(contacts: raw::TrapContacts) -> impl Iterator<Item = raw::Player> + Clone {
-    // SAFETY: the caller's.
-    let who = unsafe { contacts.begin().zip(contacts.end()) };
-    let count = who.and_then(|(first, end)| end.index_from(first)).unwrap_or(0);
-    // SAFETY: the caller's; only players are of what a trap's sensor meets.
-    (0..count).filter_map(move |index| unsafe {
-        raw::engine_collision_owner(Some(who?.0.at(index).holder()?.object()?.owner()?))
-    })
-}
-
 /// A step of the world.
 pub fn tick(ctx: &mut Context<'_>) {
     use site::traps_ticks as at;
@@ -609,17 +609,6 @@ pub fn tick(ctx: &mut Context<'_>) {
         if read(told.whole()) != 0 {
             Trap::of(at::trap(ctx), ctx.thread()).tick(read(told.elapsed()), GameTime(read(told.time())));
         }
-    }
-}
-
-/// Who steps into one.
-pub fn enter(ctx: &mut Context<'_>) {
-    use site::traps_entered as at;
-    // SAFETY: at on_enter's start ECX is a trap's sensor and the rest on the stack.
-    unsafe {
-        let told = at::arguments(ctx).expect("trap: on_enter's arguments");
-        let who = players(told.contacts().expect("trap: who steps into it"));
-        Trap::of(at::sensor(ctx).map(|sensor| sensor.trap()), ctx.thread()).entered(who, GameTime(read(told.time())));
     }
 }
 
@@ -695,8 +684,8 @@ pub fn resolve(ctx: &mut Context<'_>) {
     unsafe {
         let trap = Trap::of(at::saved(ctx).map(|part| part.trap()), ctx.thread());
         if trap.state() == State::Armed {
-            let world = at::arguments(ctx).and_then(|told| told.world());
-            raw::engine_usable_resolve(Some(trap.raw.usable()), world);
+            let world = at::arguments(ctx).and_then(|told| told.world()).expect("trap: whose world");
+            trap.usable().resolve(world, ctx.thread());
         }
     }
 }

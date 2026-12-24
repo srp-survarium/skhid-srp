@@ -2,12 +2,8 @@ name = "artefact_keeper"
 patch = 109
 
 # Keeper of the Artifacts (artefact-skills.md): the map's hidden pool as the core world
-# registers it, and each player's tick giving a due Keeper its place's artefact of the match's
+# registers it (the anomalies' register, patch 512), and each player's tick giving a due Keeper its place's artefact of the match's
 # kind once a match.
-[[hook]]
-site = "keeper.register"
-handler = "on_register"
-
 # the core world's artefact registry: room for 255 (an artefact's id is a byte, 0xFF none) where the
 # game keeps 128 inline, so the hidden pool's six kinds (120) fit beside a map's own (Radar's 28)
 [[hook]]

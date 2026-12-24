@@ -113,12 +113,6 @@ pub fn gift(skills: Skills, place: u8, standing: Standing, containers: Container
     }
 }
 
-/// The register_artefacts entry (0x31B8E0): the map's Keeper pool, as the core world numbers it.
-pub fn on_register(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::keeper::register(ctx);
-    Flow::Continue
-}
-
 /// The core world's constructor at its artefact registry's capacity: room for 255.
 pub fn on_registry_room(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::vostok::keeper::registry_room(ctx);

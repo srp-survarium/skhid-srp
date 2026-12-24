@@ -1,0 +1,43 @@
+# Patch 511: an anomaly's zones and a base's are Rust (zones.rs over crates/game-core). Part 2m of docs/PLAN-RUST-ENGINE.md.
+name = "zones"
+patch = 511
+
+[[hook]]
+site = "zones.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "zones.turn_off"
+handler = "on_turn_off"
+replaces = true
+
+[[hook]]
+site = "zones.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "zones.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "zones.resolve"
+handler = "on_resolve"
+replaces = true
+
+[[hook]]
+site = "zones.effect_time"
+handler = "on_effect_time"
+replaces = true
+
+[[hook]]
+site = "zones.protect"
+handler = "on_protect"
+replaces = true
+
+[[hook]]
+site = "zones.resolve_protection"
+handler = "on_resolve_protection"
+replaces = true

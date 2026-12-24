@@ -1,5 +1,5 @@
 //! Patch 504: a container of an anomaly is Rust (docs/PLAN-RUST-ENGINE.md, part 2i): who can search it, how long that takes,
-//! whose the artefact in it is then, and its place in a saved world.
+//! and whose the artefact in it is then. Its anomaly (patch 512) puts one in it and saves it.
 
 #![forbid(unsafe_code)]
 
@@ -15,16 +15,4 @@ pub fn on_use_info(ctx: &mut Context<'_>) {
 
 pub fn on_update_use(ctx: &mut Context<'_>) {
     artefact_container::update_use(ctx);
-}
-
-pub fn on_set_artefact(ctx: &mut Context<'_>) {
-    artefact_container::set_artefact(ctx);
-}
-
-pub fn on_save(ctx: &mut Context<'_>) {
-    artefact_container::save(ctx);
-}
-
-pub fn on_load(ctx: &mut Context<'_>) {
-    artefact_container::load(ctx);
 }

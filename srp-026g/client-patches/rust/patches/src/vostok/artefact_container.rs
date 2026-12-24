@@ -8,21 +8,26 @@ use engine_math::GameTime;
 use game_core::artefact::State;
 use game_core::artefact::container::{Offer, Room, Search, Searched, offer, search};
 
+use super::anomalies::Anomaly;
 use super::artefact::ArtefactPickup;
-use super::carry_runtime::read_bytes;
+use super::artefact_base::Artefact;
+use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::input::ActionMask;
 use super::modifiers::KitModifiers;
-use super::world::read;
+use super::saving::Saving;
+use super::usables::Usable;
 use super::medical;
+use super::world::read;
 use crate::artefact_score;
 use crate::raw::{self, site};
 
 /// What a world says for a container that holds nothing.
 const NONE: u8 = u8::MAX;
 
-struct Container<'t> {
+#[derive(Clone, Copy)]
+pub(super) struct Container<'t> {
     raw: raw::ArtefactContainerCore,
     thread: &'t Thread,
 }
@@ -30,11 +35,71 @@ struct Container<'t> {
 impl<'t> Container<'t> {
     /// # Safety
     /// `raw` is a live container, on the thread that ticks its world.
-    unsafe fn of(raw: Option<raw::ArtefactContainerCore>, thread: &'t Thread) -> Self {
+    pub(super) unsafe fn of(raw: Option<raw::ArtefactContainerCore>, thread: &'t Thread) -> Self {
         Container { raw: raw.expect("container: which"), thread }
     }
 
-    fn searched(&self, asks: raw::UsableUser) -> Searched {
+    pub(super) fn usable(self) -> Usable {
+        // SAFETY: `of`'s contract.
+        unsafe { Usable::of(self.raw.usable()) }
+    }
+
+    /// Players can search it from now on.
+    pub(super) fn enter(self, physics: raw::BulletPhysicsWorld) {
+        self.usable().enter(physics);
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.inserted().write(1) };
+    }
+
+    pub(super) fn leave(self) {
+        self.usable().leave();
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.inserted().write(0) };
+    }
+
+    /// When another artefact can grow in it; None while it holds one.
+    pub(super) fn next_growth(self) -> Option<GameTime> {
+        // SAFETY: `of`'s contract.
+        unsafe { self.raw.artefact().is_none().then(|| GameTime(read(self.raw.next_spawn()))) }
+    }
+
+    /// An artefact grows in it from now on, as new.
+    pub(super) fn grow(self, artefact: Artefact<'_>) {
+        // SAFETY: `of`'s contract; the artefact is its anomaly's.
+        unsafe {
+            self.hold(Some(counted(artefact.raw)));
+            artefact.grow(read(self.raw.id()));
+        }
+    }
+
+    pub(super) fn save(self, writer: Option<raw::BufferWriter>) {
+        self.usable().save(writer, self.thread);
+        // SAFETY: `of`'s contract; the writer is the world's that is saved.
+        unsafe {
+            let to = Saving::of(writer, c"survarium::artefact_container_core::serialize", self.thread);
+            to.u8(c"m_artefact", self.raw.artefact().map_or(NONE, |artefact| read(artefact.id())));
+            to.u32(c"m_next_artefact_spawn_time_ms", read(self.raw.next_spawn()));
+        }
+    }
+
+    pub(super) fn load(self, reader: Option<raw::BufferReader>) {
+        self.usable().load(reader, self.thread);
+        // SAFETY: `of`'s contract; the reader is the world's that is loaded. That world's artefacts are registered before,
+        // and it has a reference to each.
+        unsafe {
+            let (held, next) = RuleReader::from_raw(self.thread, reader)
+                .parse(|from| Some((from.u8()?, from.u32()?)))
+                .expect("container: a world with its containers");
+            let artefact = |id: u8| {
+                let artefacts = self.raw.world_core().and_then(|world| world.artefacts_begin());
+                artefacts.expect("container: its world's artefacts").at(id.into()).item().map(|item| counted(item.artefact()))
+            };
+            self.hold(if held == NONE { None } else { artefact(held) });
+            self.raw.next_spawn().write(next);
+        }
+    }
+
+    fn searched(self, asks: raw::UsableUser) -> Searched {
         // SAFETY: `of`'s contract; its list is of live players' own.
         let users = || successors(unsafe { self.raw.users() }, |user| unsafe { user.next() });
         match users().next() {
@@ -44,12 +109,12 @@ impl<'t> Container<'t> {
         }
     }
 
-    fn holds(&self) -> Option<State> {
+    fn holds(self) -> Option<State> {
         // SAFETY: `of`'s contract; it has a reference to what it holds.
         unsafe { self.raw.artefact().map(|artefact| State::parse(read(artefact.state()))) }
     }
 
-    fn offers(&self, asks: raw::UsableUser) -> Offer {
+    fn offers(self, asks: raw::UsableUser) -> Offer {
         // SAFETY: a player who looks at it lives, with an inventory.
         let room = unsafe {
             let inventory = asks.player().and_then(|player| player.inventory()).expect("container: whose inventory");
@@ -63,7 +128,7 @@ impl<'t> Container<'t> {
     }
 
     /// A tick of a player's search of it: whether it goes on.
-    fn search(&self, user: raw::UsableUser, time: GameTime) -> bool {
+    fn search(self, user: raw::UsableUser, time: GameTime) -> bool {
         // SAFETY: `of`'s contract; who searches it is a live player with a kit.
         unsafe {
             let player = user.player().expect("container: who searches");
@@ -89,7 +154,7 @@ impl<'t> Container<'t> {
     ///
     /// # Safety
     /// `player` is live and has an inventory.
-    unsafe fn give(&self, player: raw::Player, time: GameTime) {
+    unsafe fn give(self, player: raw::Player, time: GameTime) {
         // SAFETY: `of`'s contract and the caller's. It keeps its reference to the artefact until the inventory has its own.
         unsafe {
             raw::engine_container_searched(Some(self.raw), Some(player));
@@ -100,7 +165,7 @@ impl<'t> Container<'t> {
             self.hold(None);
             self.raw.next_spawn().write(time.after(read(self.raw.cooldown())).0);
             if let Some(anomaly) = self.raw.anomaly() {
-                raw::engine_anomaly_container_used(Some(anomaly), Some(self.raw), time.0);
+                Anomaly::of(anomaly, self.thread).searched(time);
             }
             if let Some(statistics) = self.raw.world_core().expect("container: its world").statistics() {
                 let (place, kit) = (u32::from(read(player.place())), u32::from(read(player.kit())));
@@ -113,7 +178,7 @@ impl<'t> Container<'t> {
     ///
     /// # Safety
     /// The artefact is live, and a reference to it is the container's now.
-    unsafe fn hold(&self, artefact: Option<raw::Artefact>) {
+    unsafe fn hold(self, artefact: Option<raw::Artefact>) {
         // SAFETY: `of`'s contract and the caller's; the last reference's end destroys the object.
         unsafe {
             let held = self.raw.artefact();
@@ -126,6 +191,16 @@ impl<'t> Container<'t> {
             }
         }
     }
+}
+
+/// An artefact with another reference to it.
+///
+/// # Safety
+/// It is live.
+unsafe fn counted(artefact: raw::Artefact) -> raw::Artefact {
+    // SAFETY: the caller's.
+    unsafe { AtomicU32::from_ptr(artefact.item().references()) }.fetch_add(1, Ordering::AcqRel);
+    artefact
 }
 
 /// Whether a player can search it.
@@ -165,54 +240,4 @@ pub fn update_use(ctx: &mut Context<'_>) {
             && container.search(told.user().expect("container: use_execute's user"), GameTime(read(told.time())))
     };
     ctx.set_reg(Reg::Eax, u32::from(goes_on));
-}
-
-/// An anomaly puts an artefact into it.
-pub fn set_artefact(ctx: &mut Context<'_>) {
-    use site::container_set_artefact as at;
-    // SAFETY: at set_artefact's start EAX is a container, and the artefact on the stack comes with a reference.
-    unsafe {
-        let artefact = at::arguments(ctx).expect("container: set_artefact's argument").artefact();
-        Container::of(at::container(ctx), ctx.thread()).hold(artefact);
-    }
-}
-
-pub fn save(ctx: &mut Context<'_>) {
-    use site::container_save as at;
-    // SAFETY: at serialize's start ECX is a container's part that a world saves, and the rest on the stack. A writer copies
-    // its value before it returns; the names are terminated statics.
-    unsafe {
-        let container = Container::of(at::saved(ctx).map(|saved| saved.container()), ctx.thread()).raw;
-        let writer = at::arguments(ctx).and_then(|told| told.writer()).expect("container: serialize's writer");
-        let (file, function) = (c"artefact_container.rs".as_ptr().cast(), c"artefact_container::save".as_ptr().cast());
-        raw::engine_usable_save(Some(container.usable()), Some(writer));
-        let held = container.artefact().map_or(NONE, |artefact| read(artefact.id()));
-        raw::engine_write_u8((&raw const held).cast(), Some(writer), file, 0, function, c"m_artefact".as_ptr().cast());
-        let next = container.next_spawn().cast();
-        raw::engine_write_u32(next, Some(writer), file, 0, function, c"m_next_artefact_spawn_time_ms".as_ptr().cast());
-    }
-}
-
-pub fn load(ctx: &mut Context<'_>) {
-    use site::container_load as at;
-    const ENDS: &str = "container: a world that ends in a container";
-    // SAFETY: at deserialize's start ECX is a container's part that a world loads, and the rest on the stack. The world's
-    // artefacts are registered before a world is loaded, and it has a reference to each.
-    unsafe {
-        let container = Container::of(at::saved(ctx).map(|saved| saved.container()), ctx.thread());
-        let reader = at::arguments(ctx).and_then(|told| told.reader()).expect("container: deserialize's reader");
-        raw::engine_usable_load(Some(container.raw.usable()), Some(reader));
-        let held = match read_bytes(reader).expect(ENDS) {
-            [NONE] => None,
-            [id] => {
-                let artefacts = container.raw.world_core().and_then(|world| world.artefacts_begin());
-                artefacts.expect("container: its world's artefacts").at(usize::from(id)).item().map(|item| item.artefact())
-            }
-        };
-        if let Some(held) = held {
-            AtomicU32::from_ptr(held.item().references()).fetch_add(1, Ordering::AcqRel);
-        }
-        container.hold(held);
-        container.raw.next_spawn().write(u32::from_le_bytes(read_bytes(reader).expect(ENDS)));
-    }
 }

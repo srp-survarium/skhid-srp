@@ -56,12 +56,6 @@ pub fn on_battery_take(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Dexterous Hands (401): a skilled player's time at an ammo crate counts faster.
-pub fn on_resupply_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical::resupply_time(ctx);
-    Flow::Continue
-}
-
 /// Scavenger (443): a grenade kill gives the grenade back.
 pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::scavenger(ctx);

@@ -190,6 +190,11 @@ impl<'t> OwnedEffect<'t> {
         self.play(target, time, TIMED.listener(thread));
     }
 
+    /// Where it is held.
+    pub(super) fn slot(&mut self) -> raw::GameEffectSlot {
+        self.slot.handle()
+    }
+
     pub(super) fn effect(&mut self) -> Option<raw::GameEffect> {
         // SAFETY: the slot holds this guard's own reference.
         unsafe { self.slot.handle().effect() }

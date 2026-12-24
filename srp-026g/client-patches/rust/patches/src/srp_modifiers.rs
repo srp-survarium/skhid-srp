@@ -48,7 +48,7 @@ pub fn blast_damage(damage: f32, sum: f32) -> f32 {
     damage * (1.0 + sum).max(0.0)
 }
 
-/// The ms passed at an ammo crate (update_use's EAX, compared with the crate's
+/// The ms passed at an ammo crate (compared with the crate's
 /// `resupply_time_in_ms` and divided by it for the bar) for a kit whose
 /// [`SrpModifier::CrateRefillTime`] is `sum`: they count as elapsed / max(0, 1 + sum), so the crate
 /// takes its time times max(0, 1 + sum). Whole numbers, the same in every game; at 0 or below the
@@ -319,13 +319,6 @@ pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::grenade_throw(ctx);
-    Flow::Continue
-}
-
-/// An ammo crate's use: the ms passed count faster for a backpack's refill time (after Dexterous
-/// Hands, order 0).
-pub fn on_crate_refill(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::crate_refill(ctx);
     Flow::Continue
 }
 

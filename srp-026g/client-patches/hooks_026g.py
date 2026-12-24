@@ -175,6 +175,12 @@ for _view, _raw in (("Sponge", "Artefact"), ("SpongeDrawable", "SceneDrawable"),
         "orig_type": f"&mut crate::vostok::sponge::{_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}", "null": "{a}",
     }
+# ... and where the effects of its world are saved or loaded, if they are.
+for _view, _raw in (("SpongeEffectsOut", "BufferWriter"), ("SpongeEffectsIn", "BufferReader")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "binding": f"let {{n}} = unsafe {{{{ crate::vostok::sponge::{_view}::from_raw(&thread, {{a}}) }}}};",
+        "orig_type": f"&crate::vostok::sponge::{_view}", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
+    }
 # ... and as a runtime callback's arguments (bindings: no Original to fall back on).
 for _view, _raw in (("SpongeCallee", "Artefact"), ("SpongeLoad", "QueriesResult")):
     TYPES[_view] = {

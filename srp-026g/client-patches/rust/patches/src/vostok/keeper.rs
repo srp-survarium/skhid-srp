@@ -125,15 +125,9 @@ pub(super) fn mark_given(item: raw::Artefact) {
     unsafe { item.active_since().write_volatile(GIVEN) };
 }
 
-/// generic_anomaly_core::register_artefacts' entry: a load's first registration forgets the
-/// last pool; an anomaly with no container and a pool is the Keeper pool.
-pub fn register(ctx: &Context<'_>) {
-    use raw::site::keeper_register as site;
-    // SAFETY: the site's arguments (by its ESP), the anomaly and the core world it registers
-    // into, alive through the load's resolve links.
-    let Some(frame) = (unsafe { site::frame(ctx) }) else { return };
-    // SAFETY: as above.
-    let (Some(anomaly), Some(world)) = (unsafe { frame.anomaly() }, unsafe { frame.world() }) else { return };
+/// An anomaly registers its artefacts in its world: a load's first registration forgets the last pool; an anomaly with no
+/// container and a pool is the Keeper pool.
+pub(super) fn register(anomaly: raw::GenericAnomalyCore, world: raw::CoreWorld, thread: &Thread) {
     // SAFETY: the core world's artefact vector bounds; the anomaly's container vector bounds
     // and pool count, set by its load.
     let (start, hidden, count) = unsafe {
@@ -141,7 +135,7 @@ pub fn register(ctx: &Context<'_>) {
         (start, anomaly.containers_begin() == anomaly.containers_end(), read(anomaly.pool_count()))
     };
     let Some(start) = start else { return };
-    POOL.update(ctx.thread(), |pool| {
+    POOL.update(thread, |pool| {
         // A load's first registration: the last map's pool is gone.
         let pool = pool.filter(|_| start != 0);
         match (pool, u8::try_from(start), u8::try_from(count)) {

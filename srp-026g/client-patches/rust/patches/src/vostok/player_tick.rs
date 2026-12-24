@@ -5,6 +5,7 @@
 use core::ffi::c_void;
 
 use engine_math::{GameTime as Time, Vec3};
+use game_core::anomaly::Deed;
 use game_core::hands::Gun;
 use game_core::posture::Leap;
 use game_core::walk;
@@ -17,7 +18,7 @@ use super::posture::Mover;
 use super::stamina::Exertion;
 use super::types::GameTime;
 use super::world::{Player, read, write_floats};
-use super::{body, stamina};
+use super::{body, stamina, zones};
 use crate::frame::{GameMatrix, flip, to_game, to_physics};
 use crate::raw::{self, site};
 
@@ -26,15 +27,6 @@ const GUNS: [Gun; 2] = Gun::BOTH;
 
 /// What the hands are told when they are changed: that it is for something else, not for good.
 const FOR_ANOTHER: u32 = 1;
-
-/// What who hears a player is told of how they go.
-#[derive(Clone, Copy)]
-#[repr(u32)]
-enum Goes {
-    Upright,
-    Crouched,
-    Sprinting,
-}
 
 /// Slower than this, in m/s, nobody hears.
 const HEARD_FROM: f32 = 0.001;
@@ -341,19 +333,15 @@ impl<'t> Ticked<'t> {
         unsafe {
             let held = player.held_item();
             let goes = if held.is_some_and(|held| raw::engine_held_sprints(Some(held)) != 0) {
-                Goes::Sprinting
+                Deed::Sprint
             } else if HEARD_FROM > read(player.speed()).abs() {
                 return;
             } else if held.is_some_and(|held| raw::engine_held_crouches(Some(held)) != 0) {
-                Goes::Crouched
+                Deed::Walk
             } else {
-                Goes::Upright
+                Deed::Run
             };
-            let (Some(first), Some(end)) = (player.subscribers(), player.subscribers_end()) else { return };
-            for at in 0..end.index_from(first).expect("tick: who hears a player") {
-                let hears = first.at(at).subscriber();
-                raw::engine_tell_zone(hears, Some(player.player_game_object()), goes as u32, self.elapsed as f32 * MS);
-            }
+            zones::tell(player, self.player.thread(), goes, self.elapsed as f32 * MS);
         }
     }
 

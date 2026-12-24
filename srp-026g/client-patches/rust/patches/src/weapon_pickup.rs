@@ -78,7 +78,6 @@ use crate::vostok::pickup::{self as native, Failure, GunBox, GunPose, Installed,
 use crate::vostok::world::{GameWorld, ItemId, MatchId, NetworkClient, Player, PlayerId, WorldKey};
 use crate::vostok::{clock, ActionMask, Context, Flow, GameCell, GameWorldUi, InputHandler, Lock, NoExit, Thread, WorldLoad};
 use crate::use_scan::rule::{use_owner, UseOwner};
-use crate::vostok::{WeaponPickupOnCanUseExit, WeaponPickupOnUseHintExit};
 
 /// The longest a wait runs the callbacks before it gives up (the pickup is
 /// then refused, logged).
@@ -2204,68 +2203,37 @@ fn diagnose_world(thread: &Thread, world: WorldKey) {
 
 // ---- the crate --------------------------------------------------------------------------------
 
-/// The player at `site` and its slots' installs, if a gun is picked into one.
-fn picked_at<'t>(ctx: &'t Context<'_>, site: Site) -> Option<(Player<'t>, [Option<Installed>; 2])> {
-    let player = native::player(ctx, site)?;
-    let installs = SLOTS.map(|s| held(ctx.thread(), player.id(), s).map(|h| h.2));
-    installs.iter().any(Option::is_some).then_some((player, installs))
+/// The installs of a player's slots, if a gun is picked into one.
+fn installs(player: &Player<'_>) -> Option<[Option<Installed>; 2]> {
+    let installs = SLOTS.map(|s| held(player.thread(), player.id(), s).map(|h| h.2));
+    installs.iter().any(Option::is_some).then_some(installs)
 }
 
-/// `pickup.can_use`: a picker's crate is available while a picked gun's
-/// stack is below its refill; else the native check sees the own loadout.
-pub fn on_can_use(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnCanUseExit> {
-    match check(ctx, Site::CanUse) {
-        Check::Available => Flow::Exit(WeaponPickupOnCanUseExit::Available),
-        Check::View => Flow::Skip,
-        Check::Native => Flow::Continue,
+/// What a crate takes a player to carry.
+pub enum AtCrate {
+    /// A picked gun's stack is below what a crate refills it to.
+    Lacks,
+    /// Their own guns, not the picked ones.
+    Carries(View),
+    /// What they do carry: no gun of it is picked, or their own can't be made.
+    CarriesOwn,
+}
+
+pub fn at_crate(player: &Player<'_>) -> AtCrate {
+    let Some(installs) = installs(player) else { return AtCrate::CarriesOwn };
+    if installs.iter().flatten().any(|i| native::reserve_low(player, i)) {
+        return AtCrate::Lacks;
     }
+    native::crate_view(player, &installs, player.thread()).map_or(AtCrate::CarriesOwn, AtCrate::Carries)
 }
 
-/// `pickup.use_hint`: as can_use, for the crate's hint.
-pub fn on_use_hint(ctx: &mut Context<'_>) -> Flow<WeaponPickupOnUseHintExit> {
-    match check(ctx, Site::UseHint) {
-        Check::Available => Flow::Exit(WeaponPickupOnUseHintExit::Available),
-        Check::View => Flow::Skip,
-        Check::Native => Flow::Continue,
-    }
-}
-
-enum Check {
-    Available,
-    /// The view is handed to check_resupply in place of the inventory.
-    View,
-    Native,
-}
-
-fn check(ctx: &mut Context<'_>, site: Site) -> Check {
-    let Some((player, installs)) = picked_at(ctx, site) else { return Check::Native };
-    if installs.iter().flatten().any(|i| native::reserve_low(&player, i)) {
-        return Check::Available;
-    }
-    let Some(view) = native::crate_view(&player, &installs, ctx.thread()) else { return Check::Native };
-    native::hand_view(ctx, site, view);
-    Check::View
-}
-
-/// `pickup.resupply`: the crate's use refills the picked guns by the game's
-/// rule for free; the native resupply sees the own loadout.
-pub fn on_resupply(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    resupply(ctx, Site::Resupply)
-}
-
-/// `pickup.client_resupply`: the client's own finish_use, the same.
-pub fn on_client_resupply(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    resupply(ctx, Site::ClientResupply)
-}
-
-fn resupply(ctx: &mut Context<'_>, site: Site) -> Flow<NoExit> {
-    let Some((player, installs)) = picked_at(ctx, site) else { return Flow::Continue };
+/// A crate refills the picked guns by the game's rule for free. What it is to fill up instead of what they carry then.
+pub fn refilled(player: &Player<'_>) -> Option<View> {
+    let installs = installs(player)?;
     for installed in installs.iter().flatten() {
-        log_refill(&player, &native::refill(&player, installed));
+        log_refill(player, &native::refill(player, installed));
     }
-    let Some(view) = native::crate_view(&player, &installs, ctx.thread()) else { return Flow::Continue };
-    native::hand_view(ctx, site, view);
-    Flow::Skip
+    native::crate_view(player, &installs, player.thread())
 }
 
 // ---- stage 2b: the ragdoll's gun, the prompt, the command --------------------------------------

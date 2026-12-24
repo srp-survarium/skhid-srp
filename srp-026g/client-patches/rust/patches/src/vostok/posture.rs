@@ -5,6 +5,7 @@
 use core::ffi::CStr;
 use core::iter::successors;
 
+use game_core::anomaly::Deed;
 use game_core::gun::Doing;
 use game_core::modifiers::{Modifier, Modifiers};
 use game_core::posture::{
@@ -20,13 +21,11 @@ use super::modifiers::KitModifiers;
 use super::reload::AnimationEvent;
 use super::saving::Saving;
 use super::world::{Player, read};
-use super::{stamina, walker};
+use super::{stamina, walker, zones};
 use crate::raw::{self, image, site};
 
 /// A clip's jump leaves the ground, or lands.
 const JUMP: &CStr = c"jump";
-/// What who hears a player is told of a jump.
-const JUMPS: u32 = 3;
 /// The state of a battery that is carried: 0x3018C0.
 const CARRIED: u32 = 3;
 
@@ -549,11 +548,7 @@ impl<'t> Leaping<'t> {
             stamina::jump(player.stamina(), self.moves.mover.thread);
             player.jump().write(self.leap() as u32);
             self.moves.stand_up();
-            if let (Some(first), Some(end)) = (player.subscribers(), player.subscribers_end()) {
-                for at in 0..end.index_from(first).expect("posture: who hears a player") {
-                    raw::engine_action_heard(first.at(at).subscriber(), Some(player.hit_receiver()), JUMPS, 0.0);
-                }
-            }
+            zones::tell(player, self.moves.mover.thread, Deed::Jump, 0.0);
             controller.jumping().write(1);
         }
     }

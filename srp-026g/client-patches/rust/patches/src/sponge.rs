@@ -20,9 +20,9 @@
 //!   credit), its inflictor and it.
 #![forbid(unsafe_code)]
 
-use crate::vostok::sponge::{self, Sponge, SpongeCallee, SpongeDrawable, SpongeInflictor, SpongeLoad, SpongeReader, SpongeWriter};
+use crate::vostok::sponge::{self, Sponge, SpongeCallee, SpongeDrawable, SpongeEffectsIn, SpongeEffectsOut, SpongeInflictor, SpongeLoad, SpongeReader, SpongeWriter};
 use crate::vostok::{
-    Context, Flow, NoExit, OrigArtefactAction, OrigArtefactAdded, OrigArtefactDeserialize, OrigArtefactRemoved,
+    Context, Flow, OrigArtefactAction, OrigArtefactAdded, OrigArtefactDeserialize, OrigArtefactRemoved,
     OrigArtefactSerialize, OrigArtefactTick, OrigInflictorIsGrenade, OrigInflictorPosition, OrigNothing,
     OrigRattleDestroy, OrigRattleDraw, OrigRattleSetWorld, SpongeOnConstructExit,
     SpongeOnQueryExit, SpongeOnSizeExit,
@@ -50,20 +50,6 @@ pub fn on_loaded(sponge: &mut SpongeCallee<'_>, results: &mut SpongeLoad) {
     sponge::loaded(sponge, results);
 }
 
-// ---- the throw-grenade state ---------------------------------------------
-
-// ---- the damage zone's hits ----------------------------------------------
-
-pub fn on_zone_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    sponge::zone_hit(ctx);
-    Flow::Continue
-}
-
-pub fn on_zone_hit_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    sponge::zone_hit_done(ctx);
-    Flow::Continue
-}
-
 // ---- the object's slots --------------------------------------------------
 
 pub fn on_destroy(_: &OrigRattleDestroy, sponge: &mut Sponge<'_>, flags: u32) -> u32 {
@@ -82,12 +68,12 @@ pub fn on_revived(_: &OrigArtefactAdded, sponge: &mut Sponge<'_>) {
     sponge.revived();
 }
 
-pub fn on_serialize(_: &OrigArtefactSerialize, sponge: &mut Sponge<'_>, writer: &mut SpongeWriter, dumper: u32) {
-    sponge.serialize(writer, dumper);
+pub fn on_serialize(_: &OrigArtefactSerialize, sponge: &mut Sponge<'_>, writer: &mut SpongeWriter, effects: &SpongeEffectsOut) {
+    sponge.serialize(writer, effects);
 }
 
-pub fn on_deserialize(_: &OrigArtefactDeserialize, sponge: &mut Sponge<'_>, reader: &mut SpongeReader, a: u32, b: u32) {
-    sponge.deserialize(reader, a, b);
+pub fn on_deserialize(_: &OrigArtefactDeserialize, sponge: &mut Sponge<'_>, reader: &mut SpongeReader, effects: &SpongeEffectsIn, third: u32) {
+    sponge.deserialize(reader, effects, third);
 }
 
 pub fn on_set_world(_: &OrigRattleSetWorld, sponge: &mut Sponge<'_>, world: u32) {

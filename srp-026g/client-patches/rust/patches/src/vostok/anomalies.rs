@@ -115,15 +115,10 @@ impl<'t> Anomaly<'t> {
                 Deed::Run => self.raw.by_run(),
                 Deed::Sprint => self.raw.by_sprint(),
                 Deed::Jump => self.raw.by_jump(),
-                Deed::Shoot => self.raw.by_shoot(),
                 Deed::Hit => self.raw.by_hit(),
-                Deed::Kill => self.raw.by_kill(),
             })
         };
         self.feed(gives as f32 * amount);
-        if deed == Deed::Shoot {
-            self.set_stirred(Stirred { by_shot: true, ..self.stirred() });
-        }
     }
 
     /// The state it is in or comes into now. One that lasts a while is not left before.
@@ -154,7 +149,8 @@ impl<'t> Anomaly<'t> {
         if self.grows() && self.next_artefact().is_some_and(|next| next.0 <= now.0) {
             self.grow(now);
         }
-        self.artefacts().for_each(|artefact| artefact.tick(elapsed, now));
+        // SAFETY: `of`'s contract. How an artefact ticks is its own class's.
+        self.artefacts().for_each(|artefact| unsafe { raw::engine_artefact_steps(Some(artefact.raw), elapsed, now.0) });
     }
 
     /// Whether artefacts grow in it.

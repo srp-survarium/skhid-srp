@@ -1058,31 +1058,17 @@ fn active_rattles(thread: &Thread, player: raw::Player) -> impl Iterator<Item = 
     local.chain(lent.copies.into_iter().flatten())
 }
 
-/// The trap checks the effective stance on every contact. Rising over an armed
-/// trap can trigger it immediately. Only active protection travels via Cascade.
-pub fn bypasses_trap(ctx: &Context<'_>) -> bool {
-    use raw::site::artefact_trap_contact as site;
-    // SAFETY: query_overlapping_objects keeps its sensor and this loose_ptr
-    // alive until the contact loop finishes. Other sensors use this loop too.
-    let owner = unsafe {
-        let Some(sensor) = site::sensor(ctx) else { return false };
-        if *sensor.vtable() != raw::image::TRAP_SENSOR_VTABLE {
-            return false;
-        }
-        site::contact(ctx).and_then(|entry| entry.holder()?.object()?.owner())
-    };
-    // SAFETY: the live physics owner's player cast is the same one the
-    // trap uses to measure distance. Bodies without a player pass through.
-    let Some(player) = owner.and_then(|owner| unsafe { raw::engine_collision_owner(Some(owner)) }) else {
-        return false;
-    };
-    let body = Player::new(ctx.thread(), player);
+/// Whether an armed trap takes no notice of a player who touches it. It asks for the effective stance at every step: rising
+/// over one can trigger it at once, and who stands still over it is a new entrant when the active ends. Only active
+/// protection travels via Cascade.
+pub(super) fn bypasses_trap(thread: &Thread, player: raw::Player) -> bool {
+    let body = Player::new(thread, player);
     if skills(player).rattle_ii() && body.stance() == Stance::Crouched
-        && passive_rattles(ctx.thread(), player).next().is_some()
+        && passive_rattles(thread, player).next().is_some()
     {
         return true;
     }
-    active_rattles(ctx.thread(), player)
+    active_rattles(thread, player)
         .any(|item| holder(item).is_some_and(|carrier| skills(carrier).rattle_ii()))
 }
 

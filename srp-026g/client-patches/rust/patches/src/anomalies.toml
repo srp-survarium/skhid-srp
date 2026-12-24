@@ -1,0 +1,38 @@
+# Patch 512: anomalies are Rust (anomalies.rs over crates/game-core). Part 2m of docs/PLAN-RUST-ENGINE.md.
+name = "anomalies"
+patch = 512
+
+[[hook]]
+site = "anomalies.enter"
+handler = "on_enter"
+replaces = true
+
+[[hook]]
+site = "anomalies.leave"
+handler = "on_leave"
+replaces = true
+
+[[hook]]
+site = "anomalies.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "anomalies.register"
+handler = "on_register"
+replaces = true
+
+[[hook]]
+site = "anomalies.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "anomalies.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "anomalies.resolve"
+handler = "on_resolve"
+replaces = true

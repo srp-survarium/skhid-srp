@@ -9,8 +9,3 @@ patch = 179
 site = "weapon_stats.fired"
 handler = "on_fired"
 order = 1
-
-# the effect zone's stores of an own-team player's protection
-[[hook]]
-site = "effect_zone.protect"
-handler = "on_zone_protect"

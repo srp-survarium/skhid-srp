@@ -2,13 +2,15 @@
 //! damage model's m_invulnerability_time_in_ms (+32Ch), the time its player
 //! is invulnerable until, -1 for none (get_invulnerability 0x2E5550).
 //! - The spawn starts it: the time + its point's protection (0x316E90).
-//! - A base's effect zone moves the end on each time it finds an own-team
-//!   player inside (0x31ACA0: the time + the zone's duration, with a fade).
+//! - A base's zone (zones.rs) moves the end on each time it finds an own-team
+//!   player inside: the time + the zone's duration, with a fade.
 //! - base_player::initialize makes it -1 (damage_model::reset 0x2E5290); a
 //!   spawn follows, so a life never has -1 of the game's own, save patch
 //!   31's kit switch once the protection has run out.
 
 use core::marker::PhantomData;
+
+use engine_math::GameTime;
 
 use super::context::Context;
 use super::hook::Thread;
@@ -34,13 +36,10 @@ impl<'h> Protection<'h> {
         Some(Protection { model, thread: PhantomData })
     }
 
-    /// The player's whose protection a zone is about to move on, at
-    /// `effect_zone.protect`.
-    pub fn at_zone(ctx: &'h Context<'_>) -> Option<Protection<'h>> {
-        // SAFETY: the context is this site's: EAX the damage model of a
-        // player the zone holds a reference of.
-        let model = unsafe { raw::site::effect_zone_protect::model(ctx)? };
-        Some(Protection { model, thread: PhantomData })
+    /// # Safety
+    /// `model` is a living player's, on the thread that ticks its world.
+    pub(super) unsafe fn of(model: raw::MedicalDamage, _: &'h Thread) -> Protection<'h> {
+        Protection { model, thread: PhantomData }
     }
 
     /// Whether the life has none: it was ended, not left to run out (a time
@@ -48,6 +47,18 @@ impl<'h> Protection<'h> {
     pub fn is_ended(&self) -> bool {
         // SAFETY: the damage model of a living player.
         unsafe { read(self.model.invulnerable_until()) == NONE }
+    }
+
+    /// A base's zone moves its end on, and how long it fades then. It gives none to a life whose protection was ended.
+    pub(super) fn last(&self, until: GameTime, fade: u32) {
+        if self.is_ended() {
+            return;
+        }
+        // SAFETY: the damage model of a living player.
+        unsafe {
+            self.model.invulnerability_fades().write(fade);
+            self.model.invulnerable_until().write(until.0);
+        }
     }
 
     /// Ends it: no protection, and no fade of one, from this tick on.

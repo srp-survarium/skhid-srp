@@ -5,7 +5,6 @@
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
-use core::ffi::c_void;
 
 use engine_math::{GameTime, Vec3};
 use game_core::order::Random;
@@ -17,6 +16,7 @@ use super::context::Context;
 use super::hook::Thread;
 use super::inventory::SLOTS;
 use super::saving;
+use super::sensors::{Sensor, Thing, Watcher};
 use super::ticks::{self, TickList};
 use super::world::{Places, floats, read};
 use super::{courier, freeze, medical};
@@ -219,9 +219,8 @@ impl<'t> Rule<'t> {
             // SAFETY: a live point of the rule, with its two zones, which count who is in them.
             unsafe {
                 let (own, others) = (point.ally_zone().expect("respawn: a zone"), point.enemy_zone().expect("respawn: a zone"));
-                raw::engine_zone_count(Some(own), step.elapsed, step.now);
-                raw::engine_zone_count(Some(others), step.elapsed, step.now);
-                if read(own.inside()) != 0 || read(others.inside()) != 0 {
+                let count = |raw| Checker { raw, thread: self.thread }.count(step);
+                if [own, others].map(count) != [0; 2] {
                     continue;
                 }
             }
@@ -682,19 +681,58 @@ pub fn load(ctx: &mut Context<'_>) {
     }
 }
 
-/// The sensor a point's zone is.
-fn sensor(zone: Option<raw::PlayersChecker>) -> *mut c_void {
-    zone.expect("respawn: a zone").address() as usize as *mut c_void
+/// The zone of a point that counts who of a team is in it.
+struct Checker<'t> {
+    raw: raw::PlayersChecker,
+    thread: &'t Thread,
+}
+
+impl<'t> Checker<'t> {
+    fn sensor(&self) -> Sensor<'t> {
+        // SAFETY: a live point's, on the match's own thread.
+        unsafe { Sensor::of(self.raw.sensor(), self.thread) }
+    }
+
+    fn count(&self, step: Step) -> u8 {
+        self.sensor().ask(self, step.elapsed, GameTime(step.now));
+        // SAFETY: as in `sensor`; who is in it is a live player, with a profile.
+        unsafe {
+            let its = read(self.raw.team());
+            let of = |thing: &Thing| thing.player().and_then(|player| player.profile()).expect("respawn: a player's profile");
+            let count = self.sensor().who().iter().filter(|thing| read(of(thing).team()) == its).count() as u8;
+            self.raw.inside().write(count);
+            count
+        }
+    }
+}
+
+impl Watcher for Checker<'_> {
+    /// Players, by the group of their bodies.
+    fn wants(&self, group: u16) -> bool {
+        const PLAYERS: u16 = 0x20;
+        group & PLAYERS != 0
+    }
+}
+
+/// The zones of a rule's points.
+///
+/// # Safety
+/// `rule` is live, on the thread that ticks its world.
+unsafe fn zones<'t>(rule: Rule<'t>) -> impl Iterator<Item = (raw::RespawnPointCore, [Checker<'t>; 2])> {
+    rule.points().map(move |point| {
+        // SAFETY: the caller's: a point is made with both.
+        let both = unsafe { [point.ally_zone(), point.enemy_zone()] };
+        (point, both.map(|zone| Checker { raw: zone.expect("respawn: a zone"), thread: rule.thread }))
+    })
 }
 
 /// The points' zones join the world they count in, which each point knows.
 pub fn insert_zones(ctx: &mut Context<'_>) {
     // SAFETY: at the function's start ECX is the rule; its points, their zones and the physics' world are live.
     unsafe {
-        for point in Rule::of(site::respawn_rule_insert_zones::rule(ctx), ctx.thread()).points() {
-            let world = point.physics().map_or(core::ptr::null_mut(), |world| world.address() as usize as *mut c_void);
-            raw::engine_sensor_insert(sensor(point.ally_zone()), world);
-            raw::engine_sensor_insert(sensor(point.enemy_zone()), world);
+        for (point, both) in zones(Rule::of(site::respawn_rule_insert_zones::rule(ctx), ctx.thread())) {
+            let physics = point.physics().expect("respawn: a physics world");
+            both.iter().for_each(|zone| zone.sensor().turn_on(physics));
         }
     }
 }
@@ -702,9 +740,8 @@ pub fn insert_zones(ctx: &mut Context<'_>) {
 pub fn remove_zones(ctx: &mut Context<'_>) {
     // SAFETY: at the function's start ECX is the rule; its points and their zones are live.
     unsafe {
-        for point in Rule::of(site::respawn_rule_remove_zones::rule(ctx), ctx.thread()).points() {
-            raw::engine_sensor_remove(sensor(point.ally_zone()));
-            raw::engine_sensor_remove(sensor(point.enemy_zone()));
+        for (_, both) in zones(Rule::of(site::respawn_rule_remove_zones::rule(ctx), ctx.thread())) {
+            both.iter().for_each(|zone| zone.sensor().turn_off());
         }
     }
 }

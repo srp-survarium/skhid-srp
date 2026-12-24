@@ -8,11 +8,6 @@ handler = "on_tick"
 replaces = true
 
 [[hook]]
-site = "traps.entered"
-handler = "on_entered"
-replaces = true
-
-[[hook]]
 site = "traps.laid"
 handler = "on_laid"
 replaces = true
