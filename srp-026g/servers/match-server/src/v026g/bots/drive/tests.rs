@@ -1183,6 +1183,25 @@ fn a_use_takes_the_view_when_in_reach_and_the_reflex_holds_none_for_a_grenade() 
     assert!(!Gates::using(&Intent::stay(), eye, false));
 }
 
+/// A walking body keeps its view on a place where it expects a man; any other place it looks at is a glance off its course.
+#[test]
+fn a_watched_place_keeps_a_walking_bodys_view() {
+    use view_schedule::{Ask, Take, View};
+    let at = Vec3::new(5.0, 0.0, 5.0);
+    let ticks_looked = |look| {
+        let mut view = View::default();
+        let looks = (0..100u32).filter(|tick| {
+            let ask = Ask { look: true, urgent: is_look_urgent(false, &reflex::Override::default(), false, false, look), walking: true };
+            let (next, take) = view.step(ask, tick * 100);
+            view = next;
+            take == Take::Look
+        });
+        looks.count()
+    };
+    assert_eq!(ticks_looked(Look::Watch(at)), 100);
+    assert!(ticks_looked(Look::At(at)) < 50, "{}", ticks_looked(Look::At(at)));
+}
+
 #[test]
 fn a_zone_way_out_is_wanted_with_no_goal_and_a_play_that_does_not_stand_there_on_purpose() {
     let goal = Some(Vec3::new(1.0, 0.0, 2.0));

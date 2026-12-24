@@ -30,7 +30,6 @@ use super::standin_hunter::in_fight;
 use super::*;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::path;
-use crate::v026g::bots::pitch::Pitch;
 use crate::v026g::bots::plays::{Go, Intent, Look, Pace, UseOn, grab};
 use crate::v026g::bots::tactics::{Tactics, WayTo};
 use crate::v026g::bots::think::Due;
@@ -456,15 +455,10 @@ impl Hold {
 /// `Look::At` goes a metre over its point: this over a man's feet it is on his chest and head, metres.
 const KNOWN_LOOK_M: f32 = 0.3;
 
-/// Whether a man who stands at `feet`, or crouches there, takes the artefact lying at `at` by the mode's rule alone, his view as straight
-/// at it as a view goes down.
+/// Whether a man who stands at `feet`, or crouches there, takes the artefact lying at `at` by the mode's rule alone, his view on it.
 fn takes_from(grid: &mapdata::WalkGrid, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> bool {
     let eye = still_eye(feet, crouch);
-    let to = at - eye;
-    let flat = to.x.hypot(to.z).max(1e-3);
-    let (up, along) = to.y.atan2(flat).max(Pitch::new(-1.0).elevation()).sin_cos();
-    let forward = Vec3::new(to.x / flat * along, up, to.z / flat * along);
-    grab::view_takes(rule, grid, eye, forward, at)
+    grab::view_takes(rule, grid, eye, grab::view_on(eye, at), at)
 }
 
 /// The `open` floors the mode's rule takes the artefact lying at `at` from, by the view as straight at it as a view goes down: standing

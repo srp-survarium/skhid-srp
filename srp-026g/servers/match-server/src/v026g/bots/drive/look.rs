@@ -43,11 +43,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             (yaw + over.error.0, pitch + over.error.1)
         })
         .or(match intent.look {
-            Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
+            Look::At(p) | Look::Watch(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
             Look::Use(p) if intent.use_on_meet == Some(plays::UseOn::Battery(p)) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
-            _ => None,
+            Look::Path | Look::Around => None,
         });
     // [A416, human-steering part D] The view schedule: a walking body's look that is no threat, no active throw and no use
     // is a glance of the humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the

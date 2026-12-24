@@ -11,6 +11,7 @@ use super::cheats::CheatClock;
 use super::commander::CommanderClock;
 use super::features::SideFeatures;
 use super::know::TeamKnowledge;
+use super::objective::DialReads;
 use super::score_skill::ScoreSkill;
 use super::side::{Crew, Side, Team};
 use super::signals::{LifeSkill, MatchSignals, Mods, Skill};
@@ -81,7 +82,7 @@ impl SideState {
 pub(super) struct CrewState {
     /// The tuning every decision of its bots and of their commanders reads.
     pub(super) tuning: Arc<Tuning>,
-    /// The difficulty dial: the skill its bots play at, balanced by their duels with humans (`signals::Skill`).
+    /// The difficulty dial: the skill its bots play at, balanced by how they do against the humans (`signals::Skill`).
     pub(super) dial: Skill,
     /// What the score gives that skill or takes from it (`score_skill.rs`): nothing in a lone room, whose score nobody looks at.
     pub(super) by_score: ScoreSkill,
@@ -90,10 +91,10 @@ pub(super) struct CrewState {
 }
 
 impl CrewState {
-    /// A crew of a match of `shape`, playing by `tuning`, its dial at the lowest tier's until the match's tier is known
-    /// (`Bots::with_issued_kits`).
+    /// A crew of a match of `shape`, playing by `tuning`, its dial the lowest tier's and by its duels till the match gives it its own
+    /// ([`SideStates::set_dials`]).
     fn new(tuning: Arc<Tuning>, shape: Sides) -> Self {
-        let dial = Skill::new(&tuning.skill, BotTier::default(), shape);
+        let dial = Skill::new(&tuning.skill, BotTier::default(), DialReads::Duels(shape));
         Self { dial, by_score: ScoreSkill::default(), tuning, ground: CrewGround::default() }
     }
 
@@ -132,6 +133,13 @@ impl SideStates {
         let crews = Crew::ALL[..count].iter().map(|&crew| CrewState::new(tunings.of(crew).clone(), shape)).collect();
         bench!(super::side::tell_columns(sides.iter().map(|state| (state.side, state.crew)).collect()));
         Self { shape, sides, crews, match_wide: tunings.match_wide().clone() }
+    }
+
+    /// Every crew's dial made anew: of bots of `tier`, by what the match's mode has it read (`ObjectiveMap::dial_reads`).
+    pub(super) fn set_dials(&mut self, tier: BotTier, reads: DialReads) {
+        for crew in &mut self.crews {
+            crew.dial = Skill::new(&crew.tuning.skill, tier, reads);
+        }
     }
 
     /// The match's shape: two teams, or every player alone.
