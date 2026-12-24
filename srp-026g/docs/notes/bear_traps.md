@@ -51,7 +51,7 @@ and an explosive trap's splash 0x30560C):
 | Where | It asks | Nobody's |
 |---|---|---|
 | a body meets it, 0x304C62 | the cause of the hit | none: the kill has no killer |
-| the same, 0x304CCA | their side, and does their modifier 44 spare it | the side that the mission says |
+| the same, 0x304CCA | their side, and does their modifier 44 spare it | whether the mission lets them pass |
 | its hit, 0x304ADA | their modifier 11, the damage | the plain amount |
 | after the hit, 0x304B78 | whose catch the statistics count | no one's |
 | it is disarmed, 0x304FCF | does it go off then (modifier 46) | no, it is gone |
@@ -66,9 +66,11 @@ kill by nobody's trap is marked in its event, and its row is the trap's picture 
 
 ## A mission's own traps (exe patch 605)
 
-A mission's world has 24 bear traps that no player brought (`mission_rule::TRAPS`), laid or not. The match server lays
-them and takes them away by the rule's commands (patch 600), and the rule says which side one lets pass, if any. In any
-other match there is no such set: the list of what a world saves, the objects' numbers and the bytes are as ever.
+A mission's world has 24 bear traps that no player brought (`mission_rule::TRAPS`), laid or not. The match's options say
+where each lies and which of the mission's sides it lets pass (`mission_rule::tables`); the match server lays one and
+takes one away by the rule's commands (patch 600). The mission's sides are its own and not the match's two teams: a player
+is of the players' side, a body of its character's (`mission_rule::State::lets_pass`). In any other match there is no such
+set: the list of what a world saves, the objects' numbers and the bytes are as ever.
 
 **The set.** One set of the dictionary's `base_trap` (68) with 24 traps, cooked as the first pocket of an inventory of
 our own (`vostok/gun_cook.rs`, `start_pocket`), which has no holder.
