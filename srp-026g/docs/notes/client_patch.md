@@ -7146,7 +7146,10 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   3: `logic_tick` 0x318100 does nothing there, `rule_completed` 0x318360 is asked by the world's save alone, and nothing
   reads what the save writes of it (`modes_maps.md` §11, the correction). Only the hud's clock is empty from then on
   (0x267B45..0x267B5C). So a mission plays on until the server ends it, as Artifact Hunt does past its 900 s.
-- **What the server never sends** (data with no command, a command broken off, another verdict) is the crate's to
+- **Who walks calmly** is a mark of a body's life: the server sets it and takes it back, a death ends it. This patch
+  keeps it and answers for it (`mission_rule::calm`); what a calm man plays is `calm_walk.md`'s.
+- **What the server never sends** (data with no command, a command broken off, calm for a place that is no body,
+  another verdict) is the crate's to
   refuse, alike in every game; this patch puts a line into the log, at most one a second.
 - **A body's life** begins in the same hook, after the tick's commands and before the tick reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
@@ -7160,3 +7163,9 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   left it. A game that loaded a world since has it as made, -1. So "none" is given as -1 less now, which the spawn
   adds up to -1 (`RespawnTick::respawn`, which patch 31's switch in a round's countdown shares).
 - **A life that cannot be,** of a row or a kit that the match has not, begins as the game would have it; the log says so.
+- **The dead who are held.** A hit that kills tells every rule in its own step (hit_impl 0x2D9EF7 -> 0x2D1EA0 -> the
+  rules' slot +1Ch); the respawn rule's handler 0x316AA0 then gives the victim a time, unless his team may not respawn.
+  The patch notes the death at that handler's entry, whatever the team may do. At the next tick, before any place's
+  time is read, each held place's time goes back to -1 (`RespawnTick::void`), so the game never brings a body back. An
+  entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
+  in the world until the server takes the place out of the match, which removes it (0x316BE0).

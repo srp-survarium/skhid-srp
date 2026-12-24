@@ -26,6 +26,13 @@ fn trap(n: u8) -> TrapRow {
     TrapRow::new(n).unwrap()
 }
 
+fn calm(at: u8, calm: bool) -> Command {
+    Command::Calm {
+        place: place(at),
+        calm,
+    }
+}
+
 /// `command` sent whole on `lane`: what its last value did.
 fn send(state: &mut State, lane: u8, command: Command) -> Stepped {
     command
@@ -83,6 +90,18 @@ fn a_state_has_a_command_once_its_last_value_is_played() {
     }
 }
 
+/// A calm that a death has ended is had no more: whoever sent it knows of the death.
+#[test]
+fn a_state_has_a_calm_as_long_as_the_life_it_is_of() {
+    let mut state = State::EMPTY;
+    send(&mut state, 3, spawn(7, 1, 1));
+    assert!(state.has(calm(7, false)) && !state.has(calm(7, true)));
+    send(&mut state, 3, calm(7, true));
+    assert!(state.has(calm(7, true)) && !state.has(calm(7, false)));
+    state.died(place(7));
+    assert!(!state.has(calm(7, true)));
+}
+
 #[test]
 fn a_command_replaces_an_earlier_one_about_the_same_thing() {
     let end = Command::End(Verdict::Won);
@@ -91,6 +110,11 @@ fn a_command_replaces_an_earlier_one_about_the_same_thing() {
         assert!(!spawn(7, 37, 5).replaces(earlier));
     }
     assert!(!end.replaces(spawn(7, 37, 5)));
+
+    assert!(calm(7, false).replaces(calm(7, true)));
+    for earlier in [calm(8, true), spawn(7, 37, 5), end] {
+        assert!(!calm(7, false).replaces(earlier) && !earlier.replaces(calm(7, true)));
+    }
 
     let (lay, take) = (Command::LayTrap(trap(5)), Command::TakeTrap(trap(5)));
     for command in [lay, take] {
@@ -157,17 +181,19 @@ fn a_trap_lets_pass_whom_the_mission_says() {
 fn a_command_sent_again_changes_nothing_but_the_count() {
     for command in [
         spawn(7, 37, 5),
+        calm(7, true),
         Command::End(Verdict::Won),
         Command::LayTrap(trap(5)),
         Command::TakeTrap(trap(5)),
     ] {
         let mut state = State::EMPTY;
+        send(&mut state, 2, spawn(7, 37, 5));
         send(&mut state, 0, command);
         let once = state;
         assert_eq!(send(&mut state, 1, command), Stepped::Done(command));
         assert_eq!(
-            (state.life(place(7)), state.verdict(), state.laid(trap(5))),
-            (once.life(place(7)), once.verdict(), once.laid(trap(5)))
+            (state.life(place(7)), state.calm(place(7)), state.verdict(), state.laid(trap(5))),
+            (once.life(place(7)), once.calm(place(7)), once.verdict(), once.laid(trap(5)))
         );
         assert_eq!(
             (state.commands_done(place(0)), state.commands_done(place(1))),
@@ -260,6 +286,58 @@ fn a_player_who_died_is_never_held() {
 }
 
 #[test]
+fn a_calm_comes_as_it_was_sent_to_one_body_and_takes_two_ticks() {
+    let mut everyone = State::EMPTY;
+    for at in places() {
+        send(&mut everyone, 0, spawn(at.get(), 37, 5));
+    }
+    for at in 0..PLACES {
+        let mut state = everyone;
+        assert_eq!(calm(at, true).values().count(), 2);
+        assert_eq!(send(&mut state, 1, calm(at, true)), Stepped::Done(calm(at, true)));
+        assert!(places().all(|other| state.calm(other) == (other == place(at))));
+        assert_eq!(send(&mut state, 1, calm(at, false)), Stepped::Done(calm(at, false)));
+        assert!(places().all(|other| !state.calm(other)));
+    }
+}
+
+/// A next life that is commanded early does not wake him who walks calmly now.
+#[test]
+fn calm_ends_with_the_life_and_not_with_the_next_ones_command() {
+    let mut state = State::EMPTY;
+    let body = place(7);
+    send(&mut state, 0, spawn(7, 37, 5));
+    state.entered(body);
+    send(&mut state, 0, calm(7, true));
+    send(&mut state, 0, spawn(7, 40, 6));
+    assert!(state.calm(body));
+    state.died(body);
+    assert!(!state.calm(body));
+    state.entered(body);
+    assert!(!state.calm(body));
+}
+
+#[test]
+fn a_dead_body_made_calm_is_calm_from_its_next_lifes_first_moment() {
+    let mut state = State::EMPTY;
+    let body = place(7);
+    send(&mut state, 0, spawn(7, 37, 5));
+    state.died(body);
+    send(&mut state, 0, calm(7, true));
+    assert!(!state.calm(body));
+    let mut state = through_the_world(&state);
+    state.entered(body);
+    assert!(state.calm(body));
+}
+
+#[test]
+fn a_player_is_never_calm() {
+    let mut state = State::EMPTY;
+    assert_eq!(send(&mut state, 0, calm(3, true)), Stepped::Fault(Fault::NoBody));
+    assert_eq!(state, State::EMPTY);
+}
+
+#[test]
 fn the_first_verdict_stands() {
     let mut state = State::EMPTY;
     send(&mut state, 0, Command::End(Verdict::Won));
@@ -281,8 +359,8 @@ fn a_fault_leaves_the_state_as_it_was() {
         (played, state),
         (Stepped::Fault(Fault::DataWithoutCode), State::EMPTY)
     );
-    // a spawn of place 20, the first the match has not, and an end without a verdict
-    for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x10, 0x40]] {
+    // a spawn and a calm of place 20, the first the match has not, and an end without a verdict
+    for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x13, 0x60 + 20], &[0x10, 0x40]] {
         let played = bytes
             .iter()
             .map(|&byte| state.step(place(0), data(byte)))
@@ -300,6 +378,8 @@ fn the_worlds_bytes_are_these() {
     let mut state = State::EMPTY;
     send(&mut state, 0, spawn(1, 0x155, 0x2A));
     state.died(place(1));
+    send(&mut state, 0, spawn(4, 0x201, 0));
+    send(&mut state, 0, calm(4, true));
     send(&mut state, 0, Command::End(Verdict::Lost));
     for n in [0, 9, 23] {
         send(&mut state, 0, Command::LayTrap(trap(n)));
@@ -309,9 +389,10 @@ fn the_worlds_bytes_are_these() {
     }
     let mut bytes = [0; State::BYTES];
     bytes[..2].copy_from_slice(&[2, 2]);
-    bytes[5..8].copy_from_slice(&[2, 0x55, 0xA9]);
+    bytes[5..8].copy_from_slice(&[3, 0x55, 0xA9]);
+    bytes[14..17].copy_from_slice(&[5, 0x01, 0x02]);
     bytes[62..65].copy_from_slice(&[0x01, 0x02, 0x80]);
-    bytes[65..67].copy_from_slice(&[5, 0]);
+    bytes[65..67].copy_from_slice(&[7, 0]);
     bytes[160..].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
     assert_eq!(state.encode(), bytes);
     assert_eq!(State::BYTES, 165);
@@ -372,14 +453,14 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            0x08 + draw(11)
+            0x08 + draw(12)
         } else {
             0x40 + draw(64)
         } as u8;
         match state.step(lane, Value::parse(byte).unwrap()) {
             Stepped::Done(Command::Spawn { place, .. }) => state.died(place),
             Stepped::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
-            Stepped::Done(Command::LayTrap(_) | Command::TakeTrap(_)) => {}
+            Stepped::Done(Command::LayTrap(_) | Command::TakeTrap(_) | Command::Calm { .. }) => {}
             _ => continue,
         }
         done += 1;

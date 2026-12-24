@@ -26,6 +26,16 @@ site = "respawn.load"
 handler = "on_load"
 order = 3
 
+# a body that died stays dead until its place enters the match again
+[[hook]]
+site = "respawn.event"
+handler = "on_event"
+
+[[hook]]
+site = "respawn.entered"
+handler = "on_entered"
+order = 2
+
 # every step of the world, before its spawns: the commands' values of this tick
 [[hook]]
 site = "respawn.tick"

@@ -3,10 +3,11 @@
 //! A mission is a match whose options carry its tables of points and characters
 //! (`mission_rule::Tables`), of a mode of its own without a rule of the engine's. The rule's state is
 //! part of its world as its mode's rule: saved after the respawn rule's bytes, loaded with them, and
-//! changed by nothing but the match server's commands, which every game plays at their tick. What a
-//! command does is the crate's (`mission_rule::State::step`). Each life of a body begins at the point
-//! and as the character that the rule names for its place, and the mission's own traps lie where it
-//! says (patch 605). In any other match this patch does nothing.
+//! changed by nothing but the match server's commands, which every game plays at their tick, and by
+//! who dies and who enters. What any of it does is the crate's (`mission_rule::State`). Each life of a
+//! body begins at the point and as the character that the rule names for its place, a body that died
+//! stays dead until its place enters again, and the mission's own traps lie where it says (patch 605).
+//! In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Command, Fault, PLACES, Place, State, Stepped, Tables, TrapRow};
@@ -42,6 +43,11 @@ pub fn lets_pass(thread: &Thread, trap: TrapRow, place: Place) -> bool {
     MISSION.with(thread, |mission| {
         mission.as_ref().is_some_and(|Mission { tables, rule }| rule.lets_pass(tables, trap, place))
     })
+}
+
+/// Whether the one who lives at `place` is a body of a mission that walks calmly.
+pub fn calm(thread: &Thread, place: Place) -> bool {
+    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.calm(place)))
 }
 
 /// process_static_match_info after its deserialize.
@@ -92,9 +98,31 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// An event of the respawn rule's: a kill, in the step of its hit.
+pub fn on_event(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    happened(ctx.thread(), respawn::killed(ctx), State::died);
+    Flow::Continue
+}
+
+/// A place enters the match, in the tick of its entry and before that tick's spawns.
+pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    happened(ctx.thread(), respawn::entered(ctx), State::entered);
+    Flow::Continue
+}
+
+/// The rule of a mission hears what happened to a place.
+fn happened(thread: &Thread, place: Option<srp_validate::Place>, what: fn(&mut State, Place)) {
+    let Some(place) = place.and_then(|place| Place::new(place.get())) else { return };
+    MISSION.with(thread, |mission| {
+        if let Some(Mission { rule, .. }) = mission {
+            what(rule, place);
+        }
+    });
+}
+
 /// The respawn rule's tick, before the tick's spawns: the commands of the tick, then what they change
-/// about the traps, in their order, and the lives that begin at the tick where the rule says. The
-/// players' are the game's own.
+/// about the traps, in their order; the held dead lose the time that the game gave them; the lives
+/// that begin at the tick do so where the rule says. The players' lives are the game's own.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     // At most one command a lane ends in a tick.
@@ -112,8 +140,11 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
     });
-    if running(thread) && let Some(tick) = RespawnTick::at(ctx) {
+    let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
+    if let Some((rule, tick)) = rule.zip(RespawnTick::at(ctx)) {
         moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
+        let places = (0..PLACES).filter_map(Place::new);
+        places.filter(|place| rule.held(*place)).for_each(|place| tick.void(place.get()));
         tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
     }
     Flow::Continue
@@ -152,6 +183,7 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::Dropped => "a command began before the one coming was whole",
         Fault::DataWithoutCode => "data with no command coming",
         Fault::NoCommand => "a code with data that are no command",
+        Fault::NoBody => "calm for a place that is no body",
         Fault::Decided(_) => "another verdict than the one that stands",
     }
 }
