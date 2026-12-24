@@ -200,6 +200,13 @@ def main():
         events = {action for frame in ring for action, _ in frame}   # the game queues it and has no use for it
         case(f"B with talk {talk}: the movie told {calls}, the game given no other action",
              events <= {CALL_COMPANION} and said == calls, f"{ring} {said}")
+    before = len(patched.said)
+    held = [[(patched.code(b"kB"), True)], [], []]
+    patched.frames(held, build=False)
+    case("B held: told once, at the press", patched.said[before:] == calls[:1], f"{patched.said[before:]}")
+    patched.frames(["lost", [], []], build=False)
+    case("the focus lost while it is down (no release comes): told as let go, once", patched.said[before:] == calls,
+         f"{patched.said[before:]}")
     patched.bind(CALL_COMPANION, b"mouse5")
     said = patched.button(b"mouse5", 0)[1] + patched.button(b"mouse5", 1)[1]
     case("a mouse button bound to it: the movie told the same", said == calls, f"{said}")
