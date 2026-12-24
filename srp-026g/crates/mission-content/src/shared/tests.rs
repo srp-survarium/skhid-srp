@@ -25,7 +25,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
+look villager faction=loners role=camper tier-up=1 gun=\"carbine\" armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -244,6 +244,7 @@ fn people_are_read_with_what_they_look_like() {
         faction: name("loners"),
         role: Role::Rusher,
         gear: Gear::OfPlayers { tiers_up: 0 },
+        gun: None,
         armour: None,
         mask: None,
         wears: vec![],
@@ -253,6 +254,7 @@ fn people_are_read_with_what_they_look_like() {
     let villager = Look {
         role: Role::Camper,
         gear: Gear::OfPlayers { tiers_up: 1 },
+        gun: Some(text("carbine")),
         armour: Some(Armour::Heavy),
         mask: Some(false),
         wears: vec![text("Pack-01"), text("Pack-01")],

@@ -18,7 +18,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
 use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
-use survarium::v026g::outfit::{GearTier, Outfit};
+use survarium::v026g::outfit::{GearTier, Outfit, OwnGun};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Person {
@@ -128,7 +128,8 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
         let piece = OwnPiece::named(name);
         piece.ok_or((Clothing::Piece, name.as_str()))
     });
-    Ok(Outfit {
+    let gun = look.gun.as_deref().map(|name| OwnGun::named(name).ok_or((Clothing::Gun, name)));
+    let outfit = Outfit {
         role: match look.role {
             Role::Rusher => BotRole::Rusher,
             Role::Support => BotRole::Support,
@@ -142,6 +143,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
                 GearTier::Always(BotTier::of_gear(level))
             }
         },
+        gun: gun.transpose()?,
         clothes: Clothes {
             faction,
             vest: look.armour.map(|armour| match armour {
@@ -154,7 +156,11 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             bare: look.without.iter().map(|&part| bare(part)).collect(),
         },
         grenades: look.grenades,
-    })
+    };
+    match &look.gun {
+        Some(name) if !outfit.can_load_its_gun(RusherKits::default()) => Err((Clothing::Rounds, name)),
+        _ => Ok(outfit),
+    }
 }
 
 fn bare(part: BarePart) -> clothes::BarePart {
@@ -178,6 +184,9 @@ pub struct NotInGame {
 enum Clothing {
     Dress,
     Piece,
+    Gun,
+    /// In the look's kit, for the gun of this name.
+    Rounds,
 }
 
 impl std::error::Error for NotInGame {}
@@ -193,6 +202,8 @@ impl fmt::Display for NotInGame {
         let kind = match kind {
             Clothing::Dress => "the dress",
             Clothing::Piece => "the piece of clothing",
+            Clothing::Gun => "the gun",
+            Clothing::Rounds => "a kit with the rounds of the gun",
         };
         write!(
             f,
@@ -250,6 +261,7 @@ pub(super) mod tests {
             faction: name(faction),
             role,
             gear: Gear::OfPlayers { tiers_up: 0 },
+            gun: None,
             armour: None,
             mask,
             wears: Vec::new(),
@@ -333,6 +345,19 @@ pub(super) mod tests {
         assert_eq!(
             piece,
             "the mission 'first': its look 'lookout' asks for the piece of clothing 'ak_74u', which the game does not have"
+        );
+    }
+
+    /// The guards' rifle has other rounds at some of the players' levels.
+    #[test]
+    fn a_gun_that_the_game_does_not_have_or_that_the_kit_cannot_load_is_refused() {
+        let with = |gun: &str| {
+            refused(|mission| mission.shared.looks.get_mut(&name("guard")).unwrap().gun = Some(gun.to_owned()))
+        };
+        assert_eq!(with("bm_back_1"), "the mission 'first': its look 'guard' asks for the gun 'bm_back_1', which the game does not have");
+        assert_eq!(
+            with("ak_74n"),
+            "the mission 'first': its look 'guard' asks for a kit with the rounds of the gun 'ak_74n', which the game does not have"
         );
     }
 
