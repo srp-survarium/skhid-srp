@@ -6,7 +6,7 @@ use mission::story::Happening;
 use mission::{Name, Seconds, Spot};
 
 use super::super::meadow::{Bell, Play, name};
-use super::super::word::FriendWord;
+use super::super::word::{Friend, FriendWord};
 use super::{Eye, Offer, Player, Press, Seen, Sight, Watch, offered};
 
 /// The bridge stands 5 m east of the tree, and the baker 5 m east of the bridge, if a test says nothing else.
@@ -92,7 +92,7 @@ impl Watched {
             at: Duration::from_millis(millis),
             players: players.iter().cloned().collect(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
-            words: self.word.map(|word| (name("baker"), word)).into_iter().collect(),
+            friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)
@@ -106,7 +106,7 @@ impl Watched {
         let Seen { happened, told } = self.with_sight(millis, players, |watch, play, sight| {
             watch.look(sight, &play.run, &play.world)
         });
-        let told = told.iter().map(|told| format!("{millis} {} tells {}", told.by, told.friend));
+        let told = told.iter().map(|told| format!("{millis} {} tells {} {:?}", told.by, told.friend, told.word));
         let seen = happened.iter().map(|happened| {
             let what = match &happened.what {
                 Happening::Enter(area) => format!("enters {area}"),
@@ -195,7 +195,7 @@ fn at_a_friend_at_whom_no_rule_waits_the_key_is_a_players_word() {
     });
     assert_eq!(offers(&mut watched, &[(0, before_him.clone())]), ["0 Wait"]);
     assert_eq!(watched.look(1100, &[(0, presses(900))]), NOTHING, "the key was down before");
-    assert_eq!(watched.look(1200, &[(0, presses(1150))]), ["1200 0 tells baker"]);
+    assert_eq!(watched.look(1200, &[(0, presses(1150))]), ["1200 0 tells baker Wait"]);
     assert_eq!(watched.look(1300, &[(0, presses(1150))]), NOTHING, "once a press");
     watched.word = None;
     assert_eq!(watched.look(1400, &[(0, presses(1350))]), NOTHING, "he takes no word now");

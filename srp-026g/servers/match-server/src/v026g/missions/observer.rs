@@ -16,7 +16,7 @@ use super::in_play::Scene;
 use super::run::World;
 use super::tell::{Around, Does};
 use super::watch::{Eye, Player, Press, Sight, is_at};
-use super::word::FriendWord;
+use super::word::Friend;
 use crate::v026g::bots::Did;
 
 #[cfg(test)]
@@ -66,16 +66,16 @@ impl Observer {
         }
     }
 
-    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `words`: what each can be told
-    /// now. `done`: what the
-    /// bots who play them have done since the last look; what the dead have done is told no more.
+    /// The match at this time of the story. `presence`: how it stands with each of the mission's people. `friends`: the
+    /// same for those who go with the players. `done`: what the bots who play them have done since the last look; what the dead have
+    /// done is told no more.
     pub fn look<'m>(
         &mut self,
         mission: &'m Mission,
         at: Duration,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
-        words: impl Fn(usize) -> Option<FriendWord>,
+        friends: impl Fn(usize) -> Option<Friend>,
         done: &[Did],
     ) -> Look<'m> {
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
@@ -108,9 +108,9 @@ impl Observer {
             presses.retain(|press| press.up.is_none());
         }
         let named = || mission.cast.men().into_iter().enumerate();
-        let words = named().filter_map(|(man, someone)| {
+        let friends = named().filter_map(|(man, someone)| {
             let character = someone.character?;
-            Some((character.name.clone(), words(man)?))
+            Some((character.name.clone(), friends(man)?))
         });
         let characters = named().filter_map(|(man, someone)| {
             let name = someone.character?.name.clone();
@@ -144,7 +144,7 @@ impl Observer {
             at,
             done: done.iter().filter_map(does).collect(),
             characters: characters.collect(),
-            words: words.collect(),
+            friends: friends.collect(),
             living,
             crowd: Crowd {
                 mission,
@@ -179,7 +179,7 @@ pub struct Look<'m> {
     /// The players who live, by their places.
     living: BTreeMap<usize, Player>,
     characters: BTreeMap<Name, Character>,
-    words: BTreeMap<Name, FriendWord>,
+    friends: BTreeMap<Name, Friend>,
 }
 
 impl Look<'_> {
@@ -192,13 +192,19 @@ impl Look<'_> {
                 at: self.at,
                 players: self.living.clone(),
                 characters: characters.collect(),
-                words: self.words.clone(),
+                friends: self.friends.clone(),
                 is_clear,
             },
             world: self,
             around: self,
             done: &self.done,
         }
+    }
+
+    /// Whether he lives, and a player's word holds him.
+    fn waits(&self, character: &Name) -> bool {
+        let friend = self.friends.get(character).filter(|_| self.characters.contains_key(character));
+        friend.is_some_and(Friend::waits)
     }
 
     fn health(&self, character: &Name) -> f64 {
@@ -217,6 +223,7 @@ impl World for Look<'_> {
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
             Reading::Health(character) => self.health(character),
+            Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             reading => (self.crowd.number(reading, &|sides| self.relation(sides)))
                 .unwrap_or_else(|| unreachable!("a mission that asks {reading:?} is not played")),
         }

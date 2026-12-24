@@ -17,6 +17,7 @@ use mission::story::Deed;
 use super::run::{End, NoStage, Note, Round, Run, State, World};
 use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
 use super::watch::{Offer, Seen, Sight, ToldAFriend, Watch, offered};
+use super::word::FriendWord;
 
 /// The match around the mission at one moment.
 pub struct Scene<'a> {
@@ -111,6 +112,7 @@ impl InPlay {
         let moment = moment(&self.run, scene, &offered);
         Due {
             told: self.teller.hears(from, line, moment),
+            words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
     }
@@ -140,9 +142,23 @@ impl InPlay {
     }
 }
 
+/// `C 7`: a living player calls the friend at place 7 of the match, from however far, who waits by a player's word. None: the line says
+/// nothing of the kind, or somebody else has called him already.
+fn called(from: usize, line: &str, scene: &Scene) -> Option<ToldAFriend> {
+    let place: usize = line.strip_prefix("C ")?.parse().ok()?;
+    let mut friends = scene.sight.friends.iter();
+    let (name, friend) = friends.find(|(name, _)| scene.around.place_of(name) == Some(place))?;
+    let word = friend.offers.filter(|&word| word != FriendWord::Wait)?;
+    scene.sight.players.contains_key(&from).then(|| ToldAFriend {
+        by: from,
+        friend: name.clone(),
+        word,
+    })
+}
+
 fn moment<'a>(
     run: &'a Run,
-    scene: &Scene<'a>,
+    scene: &'a Scene<'a>,
     offered: &'a BTreeMap<usize, Offer<'a>>,
 ) -> Moment<'a> {
     Moment {
@@ -150,5 +166,6 @@ fn moment<'a>(
         world: scene.world,
         around: scene.around,
         offered,
+        friends: &scene.sight.friends,
     }
 }

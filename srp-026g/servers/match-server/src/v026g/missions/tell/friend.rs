@@ -133,6 +133,7 @@ mod tests {
                 world: &Meadow::default(),
                 around: &Away([4.0, 12.0, 60.0]),
                 offered: &BTreeMap::new(),
+                friends: &BTreeMap::new(),
             };
             of(&mut self.teller, moment).into_iter().map(|told| (told.to, told.line)).collect()
         }

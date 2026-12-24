@@ -125,6 +125,7 @@ fn moment<'a>(
         world: &play.world,
         around,
         offered,
+        friends: const { &BTreeMap::new() },
     }
 }
 

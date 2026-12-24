@@ -22,6 +22,16 @@ pub(super) enum Line<'a> {
         hold: Option<u64>,
     },
     NoPrompt,
+    /// The friend at this place in the match does what the player at `by` has told him. None: it was the panel's own player.
+    Friend {
+        does: FriendWord,
+        place: usize,
+        by: Option<usize>,
+        /// The panel's player can call him from where he is.
+        can_be_called: bool,
+        name: String,
+    },
+    NoFriend,
     /// So many seconds are left of the mission's time, and it runs.
     Time(u64),
     Hint {
@@ -97,6 +107,16 @@ impl fmt::Display for Line<'_> {
                 }
             }
             Line::NoPrompt => f.write_str("U - -|"),
+            Line::Friend { does, place, by, can_be_called, name } => {
+                let does = match does {
+                    FriendWord::Wait => "waits",
+                    FriendWord::Follow | FriendWord::Lead => "comes",
+                };
+                let by = by.map_or("you".to_owned(), |by| by.to_string());
+                let call = if *can_be_called { "call" } else { "-" };
+                write!(f, "W {does} {place} {by} {call}|{name}")
+            }
+            Line::NoFriend => f.write_str("W - - - -|"),
             Line::Time(seconds) => write!(f, "N {seconds} r|"),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {

@@ -20,7 +20,8 @@ use commands::{Commanded, named, settled};
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post, Told};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::word::{FriendWord, Orders};
+use crate::v026g::missions::watch::ToldAFriend;
+use crate::v026g::missions::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{APART, Bodies, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -217,9 +218,10 @@ impl People {
         (again, entries)
     }
 
-    /// What a player can tell this man at this time of the match.
-    pub(super) fn can_be_told(&self, man: usize, time: u32) -> Option<FriendWord> {
-        self.orders[man].offers(Duration::from_millis(time.into()))
+    /// How it stands at this time of the match with this man, who goes with the players. None: he does not.
+    pub(super) fn friend(&self, man: usize, time: u32) -> Option<Friend> {
+        let friend = self.orders[man].stand(Duration::from_millis(time.into()));
+        (friend != Friend::default()).then_some(friend)
     }
 
     /// The story has given this man no order: he lives his own life.
@@ -423,18 +425,19 @@ impl Game {
         self.people = Some(people);
     }
 
-    /// The player at `by` tells this character what can be told him now: to wait where he is, or to come along.
-    pub(super) fn tell_a_friend(&mut self, friend: &Name, by: usize, now: Instant) {
+    /// A player tells a friend to wait where he is, or to come along.
+    pub(super) fn tell_a_friend(&mut self, told: &ToldAFriend, now: Instant) {
+        let ToldAFriend { by, friend, word } = told;
         let time = self.clock(now);
         let Some(mut people) = self.people.take() else {
             return;
         };
         let man = people.mission.cast.man(friend);
-        let word = people.orders[man].hears(Duration::from_millis(time.into()));
-        if let (Some(word), Some(entry)) = (word, people.bodies.entry_of(man).cloned()) {
+        let does_it = people.orders[man].hears(*word, *by, Duration::from_millis(time.into()));
+        if let Some(entry) = people.bodies.entry_of(man).filter(|_| does_it).cloned() {
             log::info!("Match {:#x}: player {by} tells '{friend}': {word:?}", self.id);
             self.has_a_duty(&mut people, man, &entry);
-            let answer = if word == FriendWord::Wait { Bark::WaitsHere } else { Bark::ComesAlong };
+            let answer = if *word == FriendWord::Wait { Bark::WaitsHere } else { Bark::ComesAlong };
             if let Some(walkers) = self.walkers.as_mut() {
                 walkers.bots.says(people.places[man], answer);
             }

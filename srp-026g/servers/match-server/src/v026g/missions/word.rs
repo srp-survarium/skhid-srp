@@ -20,6 +20,30 @@ pub enum FriendWord {
     Lead,
 }
 
+/// How it stands with a friend who goes with the players.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Friend {
+    /// What a player can tell him now. None: he listens to nobody, or has just been told something.
+    pub offers: Option<FriendWord>,
+    /// The last word since his order. None: nobody has told him anything.
+    pub last: Option<LastWord>,
+}
+
+impl Friend {
+    /// Whether a player's word holds him.
+    pub fn waits(&self) -> bool {
+        self.last.is_some_and(|last| last.word == FriendWord::Wait)
+    }
+}
+
+/// The player at this place in the match has told him this, so long ago.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastWord {
+    pub word: FriendWord,
+    pub by: usize,
+    pub ago: Duration,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Orders {
     order: Option<Order>,
@@ -27,10 +51,11 @@ pub struct Orders {
     last: Option<Spoken>,
 }
 
-/// A word, and when it was spoken by the match's clock.
+/// A word, of which player, and when it was spoken by the match's clock.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spoken {
     word: FriendWord,
+    by: usize,
     at: Duration,
 }
 
@@ -52,8 +77,19 @@ impl Orders {
         self.last.is_some_and(|last| last.word == FriendWord::Wait)
     }
 
-    /// What a player can tell him now. None: he listens to nobody, or has just been told something.
-    pub fn offers(&self, now: Duration) -> Option<FriendWord> {
+    pub fn stand(&self, now: Duration) -> Friend {
+        let last = |last: &Spoken| LastWord {
+            word: last.word,
+            by: last.by,
+            ago: now.saturating_sub(last.at),
+        };
+        Friend {
+            offers: self.offers(now),
+            last: self.last.as_ref().map(last),
+        }
+    }
+
+    fn offers(&self, now: Duration) -> Option<FriendWord> {
         let comes = match self.order.as_ref()? {
             Order::Follow { listens: true, .. } => FriendWord::Follow,
             Order::Walk {
@@ -69,11 +105,13 @@ impl Orders {
             .then_some(if self.waits() { comes } else { FriendWord::Wait })
     }
 
-    /// A player tells him what can be told him now. Gives what that was.
-    pub fn hears(&mut self, now: Duration) -> Option<FriendWord> {
-        let word = self.offers(now)?;
-        self.last = Some(Spoken { word, at: now });
-        Some(word)
+    /// The player at `by` tells him this. Gives whether he does it: only what can be told him now counts.
+    pub fn hears(&mut self, word: FriendWord, by: usize, now: Duration) -> bool {
+        let takes_it = self.offers(now) == Some(word);
+        if takes_it {
+            self.last = Some(Spoken { word, by, at: now });
+        }
+        takes_it
     }
 }
 
@@ -111,9 +149,12 @@ mod tests {
     fn he_is_told_to_wait_and_then_to_come_as_his_order_has_him_go() {
         for (order, comes) in [(follows(true), FriendWord::Follow), (leads(true), FriendWord::Lead)] {
             let mut orders = Orders::of_the_story(Some(&order));
-            assert_eq!((orders.hears(secs(5)), orders.waits()), (Some(FriendWord::Wait), true));
-            assert_eq!((orders.hears(secs(9)), orders.waits()), (Some(comes), false));
-            assert_eq!(orders.offers(secs(12)), Some(FriendWord::Wait));
+            assert_eq!(orders.stand(secs(5)), Friend { offers: Some(FriendWord::Wait), last: None });
+            assert!(!orders.hears(comes, 3, secs(5)), "he comes already");
+            assert_eq!((orders.hears(FriendWord::Wait, 3, secs(5)), orders.waits()), (true, true));
+            assert_eq!((orders.hears(comes, 4, secs(9)), orders.waits()), (true, false));
+            let last = LastWord { word: comes, by: 4, ago: secs(3) };
+            assert_eq!(orders.stand(secs(12)), Friend { offers: Some(FriendWord::Wait), last: Some(last) });
             assert_eq!(orders.order(), Some(&order));
         }
     }
@@ -121,17 +162,17 @@ mod tests {
     #[test]
     fn for_two_seconds_after_a_word_he_takes_no_other() {
         let mut orders = Orders::of_the_story(Some(&follows(true)));
-        orders.hears(secs(5));
-        assert_eq!(orders.hears(Duration::from_millis(6_999)), None);
+        orders.hears(FriendWord::Wait, 3, secs(5));
+        assert!(!orders.hears(FriendWord::Follow, 3, Duration::from_millis(6_999)));
         assert!(orders.waits());
-        assert_eq!(orders.hears(secs(7)), Some(FriendWord::Follow));
+        assert!(orders.hears(FriendWord::Follow, 3, secs(7)));
     }
 
     #[test]
     fn who_does_not_go_with_the_players_or_is_not_to_listen_takes_no_word() {
         let stays = Order::Stay(Name::new("tree").unwrap());
         for order in [None, Some(stays), Some(follows(false)), Some(leads(false))] {
-            assert_eq!(Orders::of_the_story(order.as_ref()).hears(secs(5)), None, "{order:?}");
+            assert!(!Orders::of_the_story(order.as_ref()).hears(FriendWord::Wait, 3, secs(5)), "{order:?}");
         }
     }
 }

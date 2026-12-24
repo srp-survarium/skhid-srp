@@ -174,11 +174,11 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::HumansIn(_)
         | Reading::FoesIn(_)
         | Reading::Health(_)
-        | Reading::Near(..) => None,
+        | Reading::Near(..)
+        | Reading::Waiting(_) => None,
         Reading::HumansStanding => Some("humans-standing"),
         Reading::HumansDown => Some("humans-down"),
         Reading::Carried(_) => Some("carried"),
-        Reading::Waiting(_) => Some("waiting"),
         Reading::HeldBy { .. } => Some("held-by"),
         Reading::Delivered(_) => Some("delivered"),
         Reading::Found(_) => Some("found"),

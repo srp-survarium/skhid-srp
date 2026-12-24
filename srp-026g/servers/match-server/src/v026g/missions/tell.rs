@@ -16,6 +16,7 @@ mod friend;
 mod line;
 #[cfg(test)]
 mod tests;
+mod waits;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,9 +30,11 @@ use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, World};
 use super::watch::Offer;
+use super::word::Friend;
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
+use waits::friend_line;
 use words::{filled_in, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
@@ -57,6 +60,8 @@ pub struct Moment<'a> {
     pub around: &'a dyn Around,
     /// What the players at these places could use now ([`super::watch::offered`]).
     pub offered: &'a BTreeMap<usize, Offer<'a>>,
+    /// Those who go with the players.
+    pub friends: &'a BTreeMap<Name, Friend>,
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -82,6 +87,8 @@ struct Panel {
     language: Option<Language>,
     goal: String,
     prompt: String,
+    /// The friend who waits, or comes, by a player's word.
+    friend: String,
 }
 
 /// The hint that was given last.
@@ -114,13 +121,17 @@ impl Teller {
         };
         let goal = goal_line(language, moment);
         let prompt = prompt_line(from, language, moment);
-        let lines = [goal.clone(), time_line(moment), prompt.clone()];
-        let lines = lines.into_iter().chain(self.hint_line(language, moment));
+        let friend = friend_line(from, language, moment);
+        // A panel that shows nothing yet has no such row.
+        let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
+        let lines = [goal.clone(), time_line(moment), prompt.clone()].into_iter().chain(row);
+        let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
             language,
             goal,
             prompt,
+            friend,
         };
         self.panels.insert(from, panel);
         lines.map(|line| Told { to: from, line }).collect()
@@ -189,7 +200,8 @@ impl Teller {
         for (&to, panel) in &mut self.panels {
             let goal = goal_line(panel.language, moment);
             let prompt = prompt_line(to, panel.language, moment);
-            let state = [(&mut panel.goal, goal), (&mut panel.prompt, prompt)];
+            let friend = friend_line(to, panel.language, moment);
+            let state = [(&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
             for (shown, line) in state {
                 if *shown != line {
                     shown.clone_from(&line);

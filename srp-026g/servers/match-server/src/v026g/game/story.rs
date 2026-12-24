@@ -22,8 +22,7 @@ use crate::v026g::missions::observer::{Observer, Reckoned};
 use crate::v026g::missions::run::{End, NoStage};
 use crate::v026g::missions::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
-use crate::v026g::missions::watch::ToldAFriend;
-use crate::v026g::missions::word::FriendWord;
+use crate::v026g::missions::word::Friend;
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -110,12 +109,12 @@ impl Story {
         time: u32,
         reckoned: &[Reckoned],
         presence: impl Fn(usize) -> Presence,
-        words: impl Fn(usize) -> Option<FriendWord>,
+        friends: impl Fn(usize) -> Option<Friend>,
         done: &[Did],
         is_clear: &dyn Fn(Position, Position) -> bool,
     ) -> Result<Vec<Due>, NoStage> {
         let at = self.reached(time);
-        let look = self.observer.look(&self.mission, at, reckoned, presence, words, done);
+        let look = self.observer.look(&self.mission, at, reckoned, presence, friends, done);
         let scene = look.scene(is_clear);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
@@ -201,7 +200,7 @@ impl Game {
         let reckoned = reckoned(&walkers.bots.view(&clock));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
-        let dues = story.look(time, &reckoned, |man| people.presence(man), |man| people.can_be_told(man, time), &done, &is_clear);
+        let dues = story.look(time, &reckoned, |man| people.presence(man), |man| people.friend(man, time), &done, &is_clear);
         dues.map_err(Unplayable::NoStage)
     }
 
@@ -216,7 +215,7 @@ impl Game {
                 None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
             }
         }
-        words.iter().for_each(|ToldAFriend { by, friend }| self.tell_a_friend(friend, *by, now));
+        words.iter().for_each(|told| self.tell_a_friend(told, now));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, now));
         if let Some(end) = end {
             let verdict = match end {

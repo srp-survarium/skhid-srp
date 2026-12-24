@@ -1044,7 +1044,7 @@ fn a_man_goes_a_route_before_the_players_and_the_story_hears_that_he_has_come() 
     bench.assert_no_faults();
 }
 
-/// The player tells him to wait, goes away, comes back and tells him to come along.
+/// The player tells him to wait, goes away, comes back and tells him to come along. Then he has him wait again, and calls him from afar.
 #[test]
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
     let who = || Who::Character(name("weaver"));
@@ -1078,6 +1078,20 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
     assert!(!walks_when_shown_at(&mut bench, weaver, at_the_bridge));
     tells(&mut bench, "U follow -|");
     assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge));
+
+    tells(&mut bench, "U wait -|");
+    bench.run(2_000);
+    let row = |bench: &mut Bench| {
+        let lines = bench.clients[0].panel_lines();
+        lines.into_iter().rfind(|line| line.starts_with("W "))
+    };
+    let waits = row(&mut bench).unwrap_or_default();
+    assert!(waits.starts_with(&format!("W waits {weaver} you call|")), "{waits}");
+    bench.clients[0].say_on_panel(1, &format!("C {weaver}"));
+    bench.run(1_000);
+    let comes = row(&mut bench).unwrap_or_default();
+    assert!(comes.starts_with(&format!("W comes {weaver} you -|")), "{comes}");
+    assert!(walks_when_shown_at(&mut bench, weaver, at_the_bridge), "he was called from afar");
     bench.assert_no_faults();
 }
 
