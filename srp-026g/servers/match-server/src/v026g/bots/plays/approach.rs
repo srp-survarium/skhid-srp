@@ -46,10 +46,25 @@ impl ShutStands {
         false
     }
 
+    /// Whether zones are among what shuts them: some of the stands, or of the ways there or home. A way with no price yet is none that a zone
+    /// has shut.
+    pub(super) fn for_zones(&self) -> bool {
+        let Self { zone, too_dear, no_way_through, way_home, unpriced: _, pocket: _, no_way_ever: _, own_proof: _, crews_proof: _, no_route: _ } = self;
+        zone + too_dear + no_way_through + way_home > 0
+    }
+
     /// What shuts all of `stands`, those for `press`, to this bot now; none if one is open.
     pub(super) fn all(cx: &Ctx, press: PressFor, stands: &[Stand]) -> Option<Self> {
         let mut shut = Self::default();
         (!stands.iter().any(|stand| shut.open(closed(cx, press, stand)))).then_some(shut)
+    }
+}
+
+#[cfg(test)]
+impl ShutStands {
+    /// Stands that a walk through zones leads to, which is more than the bot bears.
+    pub(super) fn in_zones_for_test() -> Self {
+        Self { too_dear: 1, ..Self::default() }
     }
 }
 

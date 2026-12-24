@@ -8,7 +8,7 @@ import json
 import pathlib
 import tempfile
 import unittest
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import hunt_match
 import hunt_read
@@ -31,8 +31,9 @@ def ended(at: int, how: str, lies: list[float] | None = None) -> dict[str, Any]:
     return {"at": at, "how": how, "lies": lies}
 
 
-def carry(by: int, since: int, end: dict[str, Any] | None, lay: list[float] = POINT, artefact: int = 0) -> dict[str, Any]:
-    return {"artefact": artefact, "by": by, "from": since, "lay": lay, "end": end}
+def carry(by: int, since: int, end: dict[str, Any] | None, lay: list[float] = POINT, artefact: int = 0,
+          zones: dict[str, Any] | None = None) -> dict[str, Any]:
+    return {"artefact": artefact, "by": by, "from": since, "lay": lay, "end": end, "zones": zones}
 
 
 def artefact(since: int, gone: tuple[int, str] | None) -> dict[str, Any]:
@@ -106,14 +107,31 @@ class TheMatch(HuntReadTest):
             match(score=[3, 2], result={"won": 0, "why": "time out", "at": 900_000}),
             match({}, {"sudden_death": 900_000}, score=[2, 2], result={"won": None, "why": "time out", "at": 1_080_000}),
         )
-        self.assertAlmostEqual(self.value("matches that end by deliveries", five, clock, level), 1 / 3)
+        self.assertAlmostEqual(self.value("matches won with five deliveries", five, clock, level), 1 / 3)
         self.assertAlmostEqual(self.value("matches that come to sudden death", five, clock, level), 1 / 3)
         self.assertAlmostEqual(self.value("matches that end in a draw", five, clock, level), 1 / 3)
+
+    def test_the_side_behind_at_half_time_wins(self) -> None:
+        def won_by(winner: int | None, *deliveries: tuple[int, int]) -> Match:
+            result = {"won": winner, "why": "time out", "at": 900_000}
+            return match(told={"rounds": [played_round(at - 90_000, (at, team)) for at, team in deliveries]}, result=result)
+
+        ahead_early = ((100_000, 0), (450_000, 0), (450_001, 1), (600_000, 1), (700_000, 1))
+        name = "matches that the side behind at half time wins"
+        self.assertEqual(self.value(name, won_by(1, *ahead_early)), 1)
+        self.assertEqual(self.value(name, won_by(0, *ahead_early)), 0)
+        self.assertEqual(self.value(name, won_by(None, *ahead_early)), 0, "a draw is no win")
+        self.assertIsNone(self.value(name, won_by(1, (100_000, 0), (200_000, 1), (600_000, 1))), "level at half time")
 
     def test_a_rounds_length_is_the_median_of_a_match_and_the_mean_of_the_matches(self) -> None:
         rounds = [played_round(0, (100_000, 0)), played_round(110_000, (230_000, 1)), played_round(240_000, (540_000, 0)), played_round(550_000, None)]
         self.assertEqual(self.value("a round,", match(told={"rounds": rounds})), 120)
         self.assertEqual(self.value("a round,", match(told={"rounds": rounds}), match()), 110)
+
+    def test_the_longest_round_that_the_end_cut(self) -> None:
+        cut = [match(told={"rounds": [played_round(0, (100_000, 0)), played_round(since, None)]}) for since in (400_000, 550_000)]
+        self.assertEqual(self.value("the longest round", *cut, match()), 200)
+        self.assertIsNone(self.value("the longest round", match()))
 
     def test_one_key_while_the_players_stand_is_a_miss(self) -> None:
         self.assertIs(line("keys and turns").read([match(), match()]).state, State.OK)
@@ -154,9 +172,10 @@ class TheWait(HuntReadTest):
             "rounds": [played_round(0, (300_000, 0)), played_round(309_000, None)],
             "appearances": [artefact(60_000, (180_000, "untaken")), artefact(240_000, (300_000, "delivered")), artefact(370_000, None)],
         }
-        waited = match([{"t": 10_000, "kill": [1, 2]}, {"t": 100_000, "kill": [1, 2]}, {"t": 200_000, "kill": [2, 0]}], told)
+        kills = [{"t": 10_000, "kill": [1, 2]}, {"t": 100_000, "kill": [1, 2]}, {"t": 200_000, "kill": [2, 0]}]
+        waited = match([*kills, *(world(t, {}, dead=[2] if t in (20_000, 30_000) else ()) for t in range(0, 371_000, 10_000))], told)
         self.assertEqual(waited.waits, [(0, 60_000), (180_000, 240_000), (309_000, 370_000)])
-        self.assertAlmostEqual(self.value("the wait: deaths", waited), 2 / (4 * 181 / 60))
+        self.assertAlmostEqual(self.value("the wait: deaths", waited), 2 / ((3 * 4 * 50 - 20) / 60), msg="one of the four is dead for 20 s")
         self.assertEqual(self.value("artefacts nobody takes", waited), 0.5)
 
     def test_one_that_lay_before_the_match_began_is_no_case(self) -> None:
@@ -178,10 +197,27 @@ class TheTake(HuntReadTest):
         self.assertEqual(self.value("bots' carries", match(told=told, human=0)), 0.5, "the model player's are not the bots'")
 
     def test_seconds_nobody_is_sent(self) -> None:
-        self.assertEqual(self.value("it lies and", match(lying=[{"unoffered_s": 11.5}, {"unoffered_s": 0.0}, {"unoffered_s": 20.0}])), 31.5)
-        self.assertEqual(self.value("it lies and", match(lying=[{"unoffered_s": 9.0}] * 3)), 0, "the one sent died, and his mates were not asked yet")
-        reading = line("it lies and").read([match(lying=None)])
+        def lay(*spells: tuple[float, float]) -> Match:
+            return match(lying=[{"unoffered_s": unoffered, "for_zones_s": for_zones} for unoffered, for_zones in spells])
+
+        self.assertEqual(self.value("it lies and is offered", lay((11.5, 0), (0, 0), (20, 0))), 31.5)
+        self.assertEqual(self.value("it lies and is offered", lay(*[(9, 0)] * 3)), 0, "the one sent died, and his mates were not asked yet")
+        self.assertEqual(self.value("it lies and is offered", lay((40, 35), (60, 45))), 15)
+        self.assertEqual(self.value("it lies and zones", lay((40, 35), (60, 45), (9, 9))), 80)
+        reading = line("it lies and is offered").read([match(lying=None)])
         self.assertIs(reading.state, State.NO_CASE, "a build that does not count it")
+
+
+    def test_one_that_zones_put_out_of_reach_is_not_left_untaken(self) -> None:
+        def gone(*spells: tuple[float, bool]) -> Match:
+            told = {"appearances": [artefact(60_000, (180_000, "untaken")), artefact(240_000, (300_000, "delivered"))]}
+            return match(told=told, lying=[{"from_s": since, "out_of_reach_for_zones": out} for since, out in spells])
+
+        self.assertEqual(self.value("artefacts nobody takes", gone((60.0, False), (240.0, False))), 0.5)
+        self.assertEqual(self.value("artefacts nobody takes", gone((60.1, True), (240.0, False))), 0)
+        self.assertEqual(self.value("artefacts that zones put", gone((60.1, True), (240.0, False))), 0.5)
+        self.assertEqual(self.value("artefacts that zones put", gone((90.0, True))), 0, "where somebody dropped it, not where it appeared")
+        self.assertIsNone(self.value("artefacts that zones put", match(lying=None)), "a build that does not count it")
 
 
 class TheHunt(HuntReadTest):
@@ -202,6 +238,35 @@ class TheHunt(HuntReadTest):
         # He came when the carrier was near.
         rows = [world(70_000 + 1_000 * s, {0: (-2.0 * s, 0.0), 2: (-60.0, 0.0) if s >= 10 else AWAY}) for s in range(30)]
         self.assertEqual(self.value("carries with an enemy at the base", match(rows)), 0)
+
+    def test_a_carrier_in_a_zone(self) -> None:
+        hurt, killed = {"ms": 3_000, "killed": False}, {"ms": 4_000, "killed": True}
+        told = {"carries": [
+            carry(0, 70_000, ended(80_000, "died", POINT), zones=killed), carry(1, 84_000, ended(90_000, "died", POINT), zones=hurt),
+            carry(2, 92_000, ended(120_000, "delivered"), zones=hurt),
+        ]}
+        self.assertEqual(self.value("bots' deliveries through a zone", match(told=told), match()), 0.5)
+        self.assertEqual(self.value("bots a zone killed", match(told=told), match()), 0.5)
+        self.assertEqual(self.value("bots a zone killed", match(told=told, human=0)), 0)
+
+    def test_a_carry_without_an_end(self) -> None:
+        def carried(since: int, end: dict[str, Any] | None, **changes: Any) -> State:
+            return line("bots' carries longer").read([match(told={"carries": [carry(0, since, end)]}, **changes), match()]).state
+
+        self.assertIs(carried(400_000, ended(521_000, "delivered")), State.MISS)
+        self.assertIs(carried(400_000, ended(520_000, "delivered")), State.OK)
+        self.assertIs(carried(470_000, None), State.MISS, "he has it still as the match ends")
+        self.assertIs(carried(470_000, None, human=0), State.OK, "the model player's are his own")
+
+    def test_a_carrier_who_stays_or_is_late(self) -> None:
+        def gone_for(at: Callable[[int], tuple[float, float]]) -> set[int]:
+            m = match([world(70_000 + 1_000 * s, {0: at(s)}) for s in range(30)])
+            return {(t - 70_000) // 1_000 for t in m.gone_for(m.carries[0])}
+
+        self.assertEqual(gone_for(lambda s: (-2.0 * s, 0.0)), set())
+        self.assertEqual(gone_for(lambda s: (-2.0 * min(s, 4), 0.0)), set(range(12, 30)), "within 5 m of where he stands for 10 s")
+        self.assertEqual(gone_for(lambda s: (0.0, 8.0 * (s % 2))), set(range(15, 30)), "from side to side of a room: late before he stays")
+        self.assertEqual(gone_for(lambda s: (2.0 * s, 0.0)), set(range(15, 30)), "he walks the other way")
 
     def test_two_hunters_side_by_side(self) -> None:
         both = {2: "Intercept", 3: "Intercept"}
@@ -311,9 +376,10 @@ class ModelPlayers(HuntReadTest):
 
 class Reports(HuntReadTest):
     def test_the_verdict_names_what_must_hold_and_does_not(self) -> None:
-        readings = [line(name).read([match(score=[3, 2])]) for name in ("matches that end by deliveries", "artefacts delivered")]
+        level = match(told={"sudden_death": 900_000})
+        readings = [line(name).read([level]) for name in ("matches that come to sudden death", "artefacts delivered")]
         self.assertEqual([reading.state for reading in readings], [State.MISS, State.MISS])
-        self.assertEqual(hunt_read.verdict(readings), "MISS: matches that end by deliveries")
+        self.assertEqual(hunt_read.verdict(readings), "MISS: matches that come to sudden death")
         self.assertEqual(hunt_read.verdict(readings[1:]), "PASS", "the other one is told, and no stop")
         unread = [line("bots' carries").read([match(told={"carries": []})])]
         self.assertTrue(hunt_read.verdict(unread).startswith("INCOMPLETE"))
@@ -338,6 +404,11 @@ class Reports(HuntReadTest):
         self.assertIn("hunt, bots alone, the whole mode: 2 matches", text)
         self.assertIn("hunt, a model player who carries it home: 1 matches", text)
         self.assertRegex(text, r"at the appearance: bots past the middle +25 % .* 2 +8")
+
+    def test_the_pace_by_map(self) -> None:
+        there = match(map="level_03/day-8v8", score=[2, 2], played_s=900)
+        rows = hunt_read.pace([match(map="level_03/day-5v5"), match(map="level_01/day-5v5"), there])
+        self.assertEqual([" ".join(row.split()) for row in rows[1:]], ["level_01/day 6.0 10.0 5:1 in 10.0", "level_03/day 5.0 12.5 5:1 in 10.0, 2:2 in 15.0"])
 
     def test_a_side_has_the_change_in_one_arm_alone(self) -> None:
         self.assertEqual(hunt_read.parse_tested("A=1,B=0"), {"A": 1, "B": 0})

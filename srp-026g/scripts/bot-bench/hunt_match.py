@@ -1,7 +1,7 @@
 """A match of Artifact Hunt as a cell of the bench leaves it: its story, and who was where (hunt_read.py reads its numbers).
 
 The story is the log's line `hunt story: {json}` (`tests/bench/report_hunt.rs`): how the match ended and what became of its rounds, its
-artefacts and its waves. Who was where comes from the cell's events folder (EVENTS=1), a world a second.
+artefacts and its waves. Who was where comes from the cell's events folder (EVENTS=1), a world every second or two.
 """
 
 from __future__ import annotations
@@ -9,12 +9,13 @@ from __future__ import annotations
 import bisect
 import enum
 import functools
+import itertools
 import json
 import math
 import pathlib
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable, Iterator, NamedTuple
+from typing import Any, Iterable, Iterator, NamedTuple, Sequence
 
 CELL = re.compile(r"^([AB])-(hunt-m\d+-s\d+)\.log$")
 STORY = re.compile(r"hunt story: (\{.*\})")
@@ -25,10 +26,12 @@ Point = tuple[float, float, float]
 # A moment is read from the world nearest to it, if one is this near, ms.
 WORLD_NEAR_MS = 1_500
 
-
-# A carrier stays where he was within so many metres of one place for so long (`know/marked.rs`, STAY_M and STAY_MS).
-STAY_M = 5
-STAY_MS = 10_000
+# When the bots go for a carrier where he is, and not to posts on his way (`know/marked.rs`): he stays within so many metres of one place for
+# so many ms, or he is late, not having come so much nearer to his base than ever before for so long. They measure what is left of his way,
+# the reader the straight line.
+STAYS = ((5, 10_000), (10, 20_000))
+NEARER_M = 5
+COMES_MS = 15_000
 
 
 class Kind(enum.Enum):
@@ -66,6 +69,13 @@ def across(a: Point, b: Point) -> float:
     return math.hypot(a[0] - b[0], a[2] - b[2])
 
 
+def kept_within(trail: Sequence[tuple[int, Point]], metres: float, span_ms: int) -> bool:
+    """Whether he was within `metres` of the trail's last place for the last `span_ms`."""
+    now, last = trail[-1]
+    near = itertools.takewhile(lambda seen: across(seen[1], last) < metres, reversed(trail))
+    return min(t for t, _ in near) + span_ms <= now
+
+
 def ground_angle(at: Point, to: Point, other: Point) -> float | None:
     """Between the ways from `at` to `to` and to `other` over the ground, degrees; None within half a metre of either."""
     ways = [(p[0] - at[0], p[2] - at[2]) for p in (to, other)]
@@ -74,6 +84,16 @@ def ground_angle(at: Point, to: Point, other: Point) -> float | None:
         return None
     cos = sum(a * b for a, b in zip(*ways)) / math.prod(lengths)
     return math.degrees(math.acos(max(-1.0, min(1.0, cos))))
+
+
+@dataclass(frozen=True)
+class InZones:
+    """What zones did to a carrier while he had the artefact."""
+
+    # For how long they hurt him.
+    ms: int
+    # He died of it.
+    killed: bool
 
 
 @dataclass(frozen=True)
@@ -88,6 +108,8 @@ class Carry:
     lay: Point
     until: int | None
     how: str | None
+    # None: no zone hurt him.
+    zones: InZones | None
 
     @property
     def seconds(self) -> float | None:
@@ -166,6 +188,13 @@ class Match:
     def artefacts(self) -> list[dict[str, Any]]:
         return self.story["story"]["appearances"]
 
+    def out_of_reach_for_zones(self, artefact: dict[str, Any]) -> bool:
+        """Whether zones kept it, where it appeared, from every bot that was asked to go for it."""
+        return any(
+            spell["out_of_reach_for_zones"] and abs(1000 * spell["from_s"] - artefact["from"]) <= WORLD_NEAR_MS
+            for spell in self.story["lying"] or []
+        )
+
     @property
     def seen_to_appear(self) -> list[dict[str, Any]]:
         """Not the one that lay already as a match begun late began."""
@@ -175,7 +204,10 @@ class Match:
     def carries(self) -> list[Carry]:
         teams = self.story["teams"]
         return [
-            Carry(c["by"], teams[c["by"]], c["artefact"], c["from"], tuple(c["lay"]), end and end["at"], end and end["how"])
+            Carry(
+                c["by"], teams[c["by"]], c["artefact"], c["from"], tuple(c["lay"]), end and end["at"], end and end["how"],
+                InZones(**c["zones"]) if c["zones"] else None,
+            )
             for c in self.story["story"]["carries"]
             for end in [c["end"]]
         ]
@@ -212,12 +244,19 @@ class Match:
     def bots(self, bodies: dict[int, Body]) -> dict[int, Body]:
         return {place: body for place, body in bodies.items() if place != self.person}
 
-    def stays(self, carry: Carry, t: int) -> bool:
-        """Whether the carrier stays where he is at `t`."""
-        if t < carry.since + STAY_MS:
-            return False
-        seen = [world.bodies[carry.by].at for world in self.between(t - STAY_MS, t + 1) if carry.by in world.bodies]
-        return all(across(at, seen[-1]) < STAY_M for at in seen)
+    def gone_for(self, carry: Carry) -> set[int]:
+        """The times of the worlds in which the bots go for the carrier where he is: he stays, or is late."""
+        times: set[int] = set()
+        trail: list[tuple[int, Point]] = []
+        nearest_m, since = math.inf, carry.since
+        for world, his in self.carried(carry):
+            trail.append((world.t, his.at))
+            left_m = math.dist(his.at, self.base(carry.team))
+            if left_m <= nearest_m - NEARER_M:
+                nearest_m, since = left_m, world.t
+            if world.t - since >= COMES_MS or any(kept_within(trail, *stay) for stay in STAYS):
+                times.add(world.t)
+        return times
 
     def carried(self, carry: Carry) -> Iterator[tuple[World, Body]]:
         """The worlds of a carry, with its carrier."""

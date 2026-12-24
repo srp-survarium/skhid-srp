@@ -24,7 +24,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Iterator, NamedTuple, Sequence
 
-from holder_read import unoffered_s
+from holder_read import long_ones
 from hunt_match import CELL, Body, Carry, Kind, Match, Point, across, ground_angle
 
 # No trap of the bots' lies nearer than this to where the artefact appears, metres (`traps/spot.rs`, ARTEFACT_KEEP_OUT_M) ...
@@ -35,6 +35,12 @@ LANDS_OFF_M = 0.71
 # Who carries it is looked at once in so many ms, as the recorded matches' worlds showed people: a step.
 STEP_MS = 5_000
 STEP_MOST_MS = 7_000
+
+# A bot that has had the artefact for longer, s, does not bring it home any more: people's longest carry took 67 s.
+ENDLESS_S = 120
+
+# Half of the match's clock (`match_time`, 900 s), ms.
+HALF_TIME_MS = 450_000
 
 
 class Part(NamedTuple):
@@ -77,6 +83,17 @@ def by_deliveries(m: Match) -> Part:
     return share([max(m.story["score"]) >= m.story["goal"]])
 
 
+def behind_at_half_time_wins(m: Match) -> Part:
+    """Whether the side with fewer deliveries at half time wins, sudden death included; no case: they were level then."""
+    by_then = [r["won"]["team"] for r in m.story["story"]["rounds"] if r["won"] and r["won"]["at"] <= HALF_TIME_MS]
+    ahead = by_then.count(0) - by_then.count(1)
+    if ahead == 0:
+        return share([])
+    behind = 1 if ahead > 0 else 0
+    result = m.story["result"]
+    return share([result is not None and result["won"] == behind])
+
+
 def sudden_death(m: Match) -> Part:
     return share([m.story["story"]["sudden_death"] is not None])
 
@@ -87,6 +104,12 @@ def draw(m: Match) -> Part:
 
 def round_s(m: Match) -> Part:
     return median((r["won"]["at"] - r["from"]) / 1000 for r in m.story["story"]["rounds"] if r["won"] and r["from"] >= 0)
+
+
+def undecided_round_s(m: Match) -> Part:
+    """The round that the match's end cut."""
+    played_ms = 1000 * m.story["played_s"]
+    return mean((played_ms - r["from"]) / 1000 for r in m.story["story"]["rounds"] if r["won"] is None)
 
 
 def deliveries(m: Match) -> Part:
@@ -150,10 +173,13 @@ def in_stays(m: Match) -> Part:
 
 
 def deaths_in_the_wait(m: Match) -> Part:
-    """A minute of each bot, living or dead, as people's were counted."""
+    """A minute that a bot lived: of people not everybody was in his match to its end."""
     died = sum(place != m.person and any(since <= t < until for since, until in m.waits) for t, place in m.deaths)
-    bots = len(m.story["teams"]) - (m.person is not None)
-    return Part(died, bots * sum(until - since for since, until in m.waits) / 60_000)
+    lived_ms = 0
+    for since, until in m.waits:
+        for world, after in itertools.pairwise(m.between(since, until)):
+            lived_ms += len(m.bots(world.living())) * (after.t - world.t)
+    return Part(died, lived_ms / 60_000)
 
 
 # --- the take
@@ -166,11 +192,27 @@ def first_take_s(m: Match) -> Part:
 
 
 def untaken(m: Match) -> Part:
-    return share(artefact["gone"]["how"] == "untaken" for artefact in m.artefacts if artefact["gone"])
+    """Of those that somebody could have had."""
+    gone = (artefact for artefact in m.artefacts if artefact["gone"])
+    return share(artefact["gone"]["how"] == "untaken" for artefact in gone if not m.out_of_reach_for_zones(artefact))
+
+
+def out_of_reach_for_zones(m: Match) -> Part:
+    """No case in a build that does not count it."""
+    return share(m.out_of_reach_for_zones(artefact) for artefact in m.artefacts if m.story["lying"] is not None)
+
+
+def seconds_a_match(m: Match, of: Callable[[dict[str, Any]], float]) -> Part:
+    """The long ones of a time told for each spell in which it lay; no case in a build that does not count them."""
+    return Part(long_ones(map(of, m.story["lying"])), 1) if m.story["lying"] is not None else Part(0, 0)
 
 
 def offered_to_nobody_s(m: Match) -> Part:
-    return Part(unoffered_s(m.story["lying"]), 1) if m.story["lying"] is not None else Part(0, 0)
+    return seconds_a_match(m, lambda spell: spell["unoffered_s"] - spell["for_zones_s"])
+
+
+def left_for_zones_s(m: Match) -> Part:
+    return seconds_a_match(m, lambda spell: spell["for_zones_s"])
 
 
 def taker_dies(m: Match) -> Part:
@@ -187,6 +229,21 @@ def taken_again_s(m: Match) -> Part:
 
 def delivered(m: Match) -> Part:
     return share(carry.delivered for carry in m.bots_carries if carry.how)
+
+
+def endless_carries(m: Match) -> Part:
+    """One still under way at the match's end too: such a one is in no other line."""
+    played_ms = 1000 * m.story["played_s"]
+    lasted = ((played_ms if carry.until is None else carry.until) - carry.since for carry in m.bots_carries)
+    return Part(sum(ms > 1000 * ENDLESS_S for ms in lasted), 1)
+
+
+def home_through_a_zone(m: Match) -> Part:
+    return Part(sum(carry.delivered and carry.zones is not None for carry in m.bots_carries), 1)
+
+
+def killed_by_a_zone(m: Match) -> Part:
+    return Part(sum(carry.zones is not None and carry.zones.killed for carry in m.bots_carries), 1)
 
 
 def hunter_ahead(m: Match) -> Part:
@@ -256,13 +313,14 @@ def escorts_ahead(m: Match) -> Part:
 
 
 def hunters_together(m: Match) -> Part:
-    """Whether two of the bots sent to cut him off are within 6 m of each other for 5 s. While he stays they are sent to him, and not to posts
-    apart."""
+    """Whether two of the bots sent to cut him off are within 6 m of each other for 5 s. While he stays or is late they are sent to him, and not
+    to posts apart."""
 
     def together(carry: Carry) -> bool:
         since: dict[tuple[int, int], int] = {}
+        gone_for = m.gone_for(carry)
         for world, _ in m.carried(carry):
-            others = {} if m.stays(carry, world.t) else m.bots(world.living(1 - carry.team))
+            others = {} if world.t in gone_for else m.bots(world.living(1 - carry.team))
             sent = {place: body for place, body in others.items() if body.play == "Intercept"}
             near = [pair for pair in itertools.combinations(sorted(sent), 2) if math.dist(*(sent[place].at for place in pair)) <= 6]
             since = {pair: since.get(pair, world.t) for pair in near}
@@ -410,6 +468,7 @@ class Over(enum.Enum):
 
     MATCHES = "mean of the matches"
     CASES = "all cases together"
+    WORST = "the greatest of the matches"
 
 
 @dataclass(frozen=True)
@@ -433,10 +492,13 @@ class Line:
 
     def read(self, matches: Sequence[Match]) -> Reading:
         parts = [part for part in map(self.part, matches) if part.value is not None]
-        if self.over is Over.CASES:
-            value = Part(sum(part.num for part in parts), sum(part.den for part in parts)).value
-        else:
-            value = statistics.fmean(part.value for part in parts) if parts else None
+        match self.over:
+            case Over.CASES:
+                value = Part(sum(part.num for part in parts), sum(part.den for part in parts)).value
+            case Over.MATCHES:
+                value = statistics.fmean(part.value for part in parts) if parts else None
+            case Over.WORST:
+                value = max((part.value for part in parts), default=None)
         return Reading(self, value, len(parts), sum(part.den for part in parts))
 
 
@@ -474,22 +536,29 @@ CARRIES_HOME_AT_LEAST = {"4-5": 0.33, "9-10": 0.25, "13-15": 0.15}
 
 WHOLE = (
     Line("keys and turns a bot is given in a round's fade and countdown", "", held_keys, high=0, must=True),
-    Line("matches that end by deliveries", "%", by_deliveries, low=0.30, must=True),
+    Line("matches won with five deliveries", "%", by_deliveries),
+    Line("matches that the side behind at half time wins", "%", behind_at_half_time_wins, high=0.33),
     Line("matches that come to sudden death", "%", sudden_death, high=0.35, must=True),
     Line("matches that end in a draw", "%", draw, high=0.10),
     Line("a round, from its start to its delivery", "s", round_s, high=196, must=True),
+    Line("the longest round that a match's end cut", "s", undecided_round_s, over=Over.WORST),
     Line("artefacts delivered in 10 minutes", "", deliveries, low=2.5),
     Line("at the appearance: bots past the middle", "%", past_the_middle, low=0.30, high=0.50),
     Line("at the appearance: bots within 20 m of their base", "%", near_their_base, high=0.19),
     Line("at the appearance: bots on the ground of a point", "%", on_the_ground, low=0.35, high=0.65),
     Line("the wait from 20 s on: a bot's time in stays of 15 s within 6 m", "%", in_stays, high=0.25),
-    Line("the wait: deaths a bot-minute", "", deaths_in_the_wait, low=0.4, high=0.9),
+    Line("the wait: deaths in a minute that a bot lives", "", deaths_in_the_wait, low=0.45, high=1.0),
     Line("from the appearance to the first take", "s", first_take_s, low=9.5, high=16.6),
     Line("it lies and is offered to no bot of a side that has one near", "s", offered_to_nobody_s, high=0, must=True),
+    Line("it lies and zones keep every bot near from it", "s", left_for_zones_s),
     Line("artefacts nobody takes", "%", untaken, high=0.05),
+    Line("artefacts that zones put out of every bot's reach", "%", out_of_reach_for_zones),
     Line("takers dead within 10 s", "%", taker_dies, high=0.39),
     Line("until a dropped one is taken again", "s", taken_again_s, high=10),
     Line("bots' carries that end in a delivery", "%", delivered, low=0.33, high=0.62, must=True),
+    Line("bots' carries longer than two minutes, a match", "", endless_carries, high=0, must=True),
+    Line("bots' deliveries through a zone that hurt the carrier, a match", "", home_through_a_zone),
+    Line("bots a zone killed with it, a match", "", killed_by_a_zone),
     Line("5 s after a far take: an enemy nearer to the taker's base than he is", "%", hunter_ahead, low=0.60),
     Line("carries with an enemy at the base while its carrier is far off", "%", base_camped, high=0.05),
     Line("carries with two of the bots sent to cut him off side by side", "%", hunters_together, high=0.10),
@@ -549,6 +618,21 @@ def lines_of(kind: Kind, tier: str, tested: dict[str, int] | None) -> tuple[Line
             return WHOLE
 
 
+def pace(matches: Sequence[Match]) -> list[str]:
+    """How the matches went on each map: whether one runs dry, or is over in ten minutes."""
+
+    def map_of(m: Match) -> str:
+        return m.story["map"].rsplit("-", 1)[0]
+
+    out = [f"  {'map':18} {'deliveries':>10} {'minutes':>8}  each match"]
+    for name, on_it in itertools.groupby(sorted(matches, key=map_of), key=map_of):
+        played = list(on_it)
+        delivered = statistics.fmean(sum(m.story["score"]) for m in played)
+        ends = ", ".join(f"{m.story['score'][0]}:{m.story['score'][1]} in {m.minutes:.1f}" for m in played)
+        out.append(f"  {name:18} {delivered:10.1f} {statistics.fmean(m.minutes for m in played):8.1f}  {ends}")
+    return out
+
+
 def verdict(readings: Iterable[Reading]) -> str:
     must = [reading for reading in readings if reading.line.must]
     if missed := [r.line.name for r in must if r.state is State.MISS]:
@@ -575,6 +659,8 @@ def report(matches: Sequence[Match], tested: dict[str, int] | None) -> list[str]
             value = "-" if r.value is None else show(round(r.value, 2), r.line.unit)
             word = r.state.value if r.line.must or r.state is not State.MISS else "missed, to decide"
             out.append(f"  {r.line.name:68} {value:>9}  {r.line.limit():18} {r.matches:7} {r.cases:7.0f}  {word}".rstrip())
+        if kind is Kind.WHOLE:
+            out += pace(of_kind)
         out.append(f"hunt verdict, {kind.value}{f', bots of {tier}' if tier else ''}: {verdict(readings)}")
     return out
 

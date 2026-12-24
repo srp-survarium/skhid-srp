@@ -426,9 +426,7 @@ cell_settings() {
     research) idx=5 ;;
     factions) idx=2; export SRP_BENCH_FACTION_WARS=on ;;
     tdm) idx=4 ;;
-    hunt)
-        idx=13
-        export SRP_BENCH_SECONDS=match
+    hunt) idx=13; export SRP_BENCH_SECONDS=match
         [[ -z $BENCH_HUNT_START ]] || export SRP_BENCH_HUNT_START="$BENCH_HUNT_START"
         ;;
     *)

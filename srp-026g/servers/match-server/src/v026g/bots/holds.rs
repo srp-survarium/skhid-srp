@@ -13,7 +13,8 @@
 //! - **Round him** ([`Round`]): the yardstick that matches between people were read by, whose worlds come every 3 to 5 s: one world in
 //!   [`LOOK_MS`], a death being a man alive in one of them and dead in the next.
 //! - **It lies** ([`Lying`]), and for how long of that a bot lived within [`NEAR_ARTEFACT_M`] while no bot was offered it, in a match of two
-//!   teams no bot of its team: a line in the log once a spell says which test refused each of them.
+//!   teams no bot of its team: a line in the log once a spell says which test refused each of them. A bot that would come too late for it is
+//!   none that was left out.
 
 use std::collections::BTreeMap;
 
@@ -199,6 +200,11 @@ struct Lying {
     taken_by: Option<Place>,
     /// How long a bot lived within [`NEAR_ARTEFACT_M`] while nobody of its team, or nobody at all, was offered it.
     unoffered_ms: u32,
+    /// How much of that zones kept each of those bots from it.
+    for_zones_ms: u32,
+    /// Whether a bot was ever offered it, and whether zones ever kept one from it.
+    offered: bool,
+    zones_kept_one: bool,
     /// What each living bot was last told, by place.
     told: BTreeMap<Place, Answer>,
     /// The log has its line.
@@ -207,7 +213,19 @@ struct Lying {
 
 impl Lying {
     fn new(at: Vec3, now: u32, left_by: Option<Place>) -> Self {
-        Self { at, from: now, until: now, left_by, taken_by: None, unoffered_ms: 0, told: BTreeMap::new(), said: false }
+        Self {
+            at,
+            from: now,
+            until: now,
+            left_by,
+            taken_by: None,
+            unoffered_ms: 0,
+            for_zones_ms: 0,
+            offered: false,
+            zones_kept_one: false,
+            told: BTreeMap::new(),
+            said: false,
+        }
     }
 
     /// The log's line, the first time nobody has been offered it for [`SAID_AFTER_MS`].
@@ -217,14 +235,18 @@ impl Lying {
         self.told.retain(|place, _| bodies.iter().any(|body| body.place == *place && body.alive));
         let sends = |team| bodies.iter().any(|body| body.team == team && self.told.get(&body.place) == Some(&Answer::Offered));
         let refused = |body: &Body| match self.told.get(&body.place) {
-            Some(Answer::Refused(why)) if body.alive && !body.person => {
-                Some((body.place, (body.feet - self.at).length(), *why)).filter(|&(_, away_m, _)| away_m <= NEAR_ARTEFACT_M)
+            Some(Answer::Offered | Answer::Refused(Refusal::TooFar { .. })) | None => None,
+            Some(Answer::Refused(why)) => {
+                let away_m = (body.feet - self.at).length();
+                (body.alive && !body.person && away_m <= NEAR_ARTEFACT_M).then_some((body.place, away_m, *why))
             }
-            Some(Answer::Offered | Answer::Refused(_)) | None => None,
         };
         let left_out = bodies.iter().find(|body| refused(body).is_some() && !sends(body.team))?;
         let of_team: Vec<(Place, f32, Refusal)> = bodies.iter().filter(|body| body.team == left_out.team).filter_map(refused).collect();
         self.unoffered_ms += since_ms;
+        if of_team.iter().all(|(.., why)| why.for_zones()) {
+            self.for_zones_ms += since_ms;
+        }
         if self.said || self.unoffered_ms < SAID_AFTER_MS {
             return None;
         }
@@ -398,6 +420,10 @@ impl Holds {
         if let Now::Lies(lying) = &mut self.now
             && !self.people.contains(&place)
         {
+            match answer {
+                Answer::Offered => lying.offered = true,
+                Answer::Refused(why) => lying.zones_kept_one |= why.for_zones(),
+            }
             lying.told.insert(place, answer);
         }
     }
@@ -430,6 +456,9 @@ impl Holds {
             serde_json::json!({
                 "at": [m(lying.at.x), m(lying.at.y), m(lying.at.z)], "from_s": s(lying.from), "s": s(lying.until - lying.from),
                 "left_by": lying.left_by, "taken_by": lying.taken_by, "unoffered_s": s(lying.unoffered_ms),
+                "for_zones_s": s(lying.for_zones_ms),
+                // No bot could ever have had it, and zones were why for one at least.
+                "out_of_reach_for_zones": lying.zones_kept_one && !lying.offered,
             })
         });
         let round = self.rounds.iter().map(|(by, round)| {
@@ -638,8 +667,12 @@ mod tests {
         // Bot 2 dies: what it was told goes with it.
         worlds(&mut holds, (21, 22), lies(HIS), |_| vec![body(1, beside(12.0)), dead(2)]);
         assert_eq!(unoffered(&holds), Some(12.0));
+        // It goes before bot 1 could be there: nobody is left out.
+        holds.asked(1, Answer::Refused(Refusal::TooFar { walk_s: 5.0, left_s: 4.0 }));
+        worlds(&mut holds, (23, 26), lies(HIS), |_| vec![body(1, beside(12.0)), dead(2)]);
+        assert_eq!(unoffered(&holds), Some(12.0));
         // It lies elsewhere now, with nobody near: another spell.
-        let far = worlds(&mut holds, (23, 30), lies(beside(200.0)), near);
+        let far = worlds(&mut holds, (27, 34), lies(beside(200.0)), near);
         assert!(far.is_empty(), "{far:?}");
         assert_eq!(holds.json().expect("a match with the artefact")["lying"][1]["unoffered_s"], json!(0.0));
     }
@@ -663,6 +696,40 @@ mod tests {
         holds.asked(4, Answer::Offered);
         worlds(&mut holds, (11, 20), lies(HIS), teams);
         assert_eq!(holds.json().expect("a match with the artefact")["lying"][0]["unoffered_s"], json!(10.0));
+    }
+
+    /// What zones keep every bot near from is told apart: one that no zone keeps off and is not sent is no such time.
+    #[test]
+    fn zones_keep_the_bots_from_it() {
+        let near = |_: u32| vec![body(1, beside(12.0)), body(2, beside(20.0))];
+        let shut = Answer::Refused(Refusal::for_zones_for_test());
+        let mut holds = Holds::default();
+        worlds(&mut holds, (0, 0), lies(HIS), near);
+        holds.asked(1, shut);
+        holds.asked(2, shut);
+        worlds(&mut holds, (1, 10), lies(HIS), near);
+        holds.asked(2, Answer::Refused(Refusal::SetAside));
+        worlds(&mut holds, (11, 15), lies(HIS), near);
+        let json = holds.json().expect("a match with the artefact");
+        assert_eq!(values(&json["lying"][0], ["unoffered_s", "for_zones_s"]), json!([15.0, 10.0]));
+    }
+
+    /// Out of reach for zones is what no bot was ever offered, zones having kept one from it: one offer to one bot, and it was in reach.
+    #[test]
+    fn zones_put_it_out_of_reach() {
+        let out_of_reach = |answers: &[Answer]| {
+            let mut holds = Holds::default();
+            worlds(&mut holds, (0, 0), lies(HIS), |_| vec![body(1, beside(12.0))]);
+            for &answer in answers {
+                holds.asked(1, answer);
+            }
+            holds.json().expect("a match with the artefact")["lying"][0]["out_of_reach_for_zones"].clone()
+        };
+        let (zones, too_far) = (Answer::Refused(Refusal::for_zones_for_test()), Answer::Refused(Refusal::TooFar { walk_s: 5.0, left_s: 4.0 }));
+        assert_eq!(out_of_reach(&[zones, too_far]), json!(true));
+        assert_eq!(out_of_reach(&[zones, Answer::Offered, zones]), json!(false));
+        assert_eq!(out_of_reach(&[too_far]), json!(false));
+        assert_eq!(out_of_reach(&[]), json!(false));
     }
 
     /// A match without the artefact has no line.

@@ -8,7 +8,8 @@ use super::super::super::objective::BASE_KEEP_M;
 use super::super::super::plays::roam::GROUND_M;
 use super::super::super::side::TEAMS;
 use super::super::super::view::HuntMap;
-use super::super::standin_hunt::{CarryEnd, Gone, Story};
+use super::super::standin_hunt::{Carry, CarryEnd, Gone, Story};
+use super::super::tallies::zone_spell::ZoneNote;
 use super::*;
 use super::game::map_row;
 use super::report::Report;
@@ -53,7 +54,7 @@ pub(super) fn hunt_story(m: &mut MatchBench, _: &mut Report) {
         "score": hunt.score(),
         "result": result,
         "held_inputs": hunt.held_inputs,
-        "story": story(&hunt.story),
+        "story": story(&hunt.story, &game.every_zone_spell().iter().map(InZones::of).collect::<Vec<_>>()),
         // Where it lay, and for how long of that a bot was near and none was sent (`holds.rs`).
         "lying": bots.features.holds.json().map(|holds| holds["lying"].clone()),
     });
@@ -64,8 +65,35 @@ fn metres(at: [f32; 3]) -> Value {
     at.map(|c| (f64::from(c) * 100.0).round() / 100.0).into_iter().collect()
 }
 
+/// A time zones hurt somebody.
+struct InZones {
+    who: Place,
+    from: i32,
+    /// Their last hit.
+    until: i32,
+    /// He died of it.
+    killed: bool,
+}
+
+impl InZones {
+    fn of(note: &ZoneNote) -> Self {
+        Self { who: note.place, from: note.spell.start as i32, until: note.spell.last as i32, killed: note.died.is_some() }
+    }
+}
+
+/// What the zones did to the one who had it while he had it: for how long they hurt him, and whether they killed him; null: nothing.
+fn in_zones(carry: &Carry, spells: &[InZones]) -> Value {
+    let until = carry.end.map_or(i32::MAX, |(at, _)| at);
+    let with_it: Vec<&InZones> = spells.iter().filter(|s| s.who == carry.by && s.from <= until && s.until >= carry.from).collect();
+    if with_it.is_empty() {
+        return Value::Null;
+    }
+    let ms: i32 = with_it.iter().map(|s| s.until.min(until) - s.from.max(carry.from)).sum();
+    json!({"ms": ms, "killed": with_it.iter().any(|s| s.killed && s.until <= until)})
+}
+
 /// A thing under way at the match's end has a null for its end.
-fn story(story: &Story) -> Value {
+fn story(story: &Story, spells: &[InZones]) -> Value {
     let rounds = story.rounds.iter().map(|round| {
         let won = round.won.map(|(at, side)| json!({"at": at, "team": side.byte()}));
         json!({"from": round.from, "won": won})
@@ -90,7 +118,10 @@ fn story(story: &Story) -> Value {
             };
             json!({"at": at, "how": how, "lies": lies})
         });
-        json!({"artefact": carry.artefact, "by": carry.by, "from": carry.from, "lay": metres(carry.at.to_array()), "end": end})
+        json!({
+            "artefact": carry.artefact, "by": carry.by, "from": carry.from, "lay": metres(carry.at.to_array()), "end": end,
+            "zones": in_zones(carry, spells),
+        })
     });
     let returns = story.returns.iter().map(|man| json!({"by": man.by, "wave": man.wave, "walks": man.walks}));
     json!({
@@ -114,7 +145,14 @@ mod tests {
     #[test]
     fn a_story_is_told_by_the_readers_names() {
         let (point, fell) = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(4.004, 0.0, -6.0));
-        let told = story(&Story {
+        let spells = [
+            // He came out of one with it, went into another and died there; what hurt him before he took it is none of it.
+            InZones { who: 3, from: 60_000, until: 65_000, killed: false },
+            InZones { who: 3, from: 69_000, until: 71_500, killed: false },
+            InZones { who: 3, from: 78_000, until: 80_000, killed: true },
+            InZones { who: 4, from: 82_000, until: 90_000, killed: false },
+        ];
+        let played = Story {
             rounds: vec![RoundPlayed { from: 0, won: Some((95_000, Side::of_byte(1))) }, RoundPlayed { from: 104_000, won: None }],
             appearances: vec![
                 Appearance { from: 60_000, at: point, gone: Some((95_000, Gone::Delivered)) },
@@ -127,7 +165,7 @@ mod tests {
             ],
             returns: vec![Return { by: 3, wave: 100_000, walks: Some(100_300) }],
             sudden_death: None,
-        });
+        };
         let expected = json!({
             "rounds": [{"from": 0, "won": {"at": 95_000, "team": 1}}, {"from": 104_000, "won": null}],
             "appearances": [
@@ -136,13 +174,14 @@ mod tests {
             ],
             "carries": [
                 {"artefact": 0, "by": 3, "from": 70_000, "lay": [1.0, 2.0, 3.0],
-                 "end": {"at": 80_000, "how": "died", "lies": [4.0, 0.0, -6.0]}},
-                {"artefact": 0, "by": 9, "from": 82_000, "lay": [4.0, 0.0, -6.0], "end": {"at": 95_000, "how": "delivered", "lies": null}},
-                {"artefact": 1, "by": 3, "from": 175_000, "lay": [1.0, 2.0, 3.0], "end": null},
+                 "end": {"at": 80_000, "how": "died", "lies": [4.0, 0.0, -6.0]}, "zones": {"ms": 3_500, "killed": true}},
+                {"artefact": 0, "by": 9, "from": 82_000, "lay": [4.0, 0.0, -6.0], "end": {"at": 95_000, "how": "delivered", "lies": null},
+                 "zones": null},
+                {"artefact": 1, "by": 3, "from": 175_000, "lay": [1.0, 2.0, 3.0], "end": null, "zones": null},
             ],
             "returns": [{"by": 3, "wave": 100_000, "walks": 100_300}],
             "sudden_death": null,
         });
-        assert_eq!(told, expected);
+        assert_eq!(story(&played, &spells), expected);
     }
 }

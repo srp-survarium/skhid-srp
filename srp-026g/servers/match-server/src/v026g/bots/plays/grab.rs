@@ -113,6 +113,18 @@ pub(in super::super) enum Refusal {
     Worthless,
 }
 
+impl Refusal {
+    /// Whether zones keep the bot from it, which it does not bear in what it wears.
+    pub(in super::super) fn for_zones(&self) -> bool {
+        matches!(self, Self::Shut(shut) if shut.for_zones())
+    }
+
+    #[cfg(test)]
+    pub(in super::super) fn for_zones_for_test() -> Self {
+        Self::Shut(ShutStands::in_zones_for_test())
+    }
+}
+
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

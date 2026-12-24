@@ -106,7 +106,11 @@ def total(holds: Iterable[dict[str, Any]], field: str) -> float:
 
 def unoffered_s(lying: Iterable[dict[str, Any]]) -> float:
     """How long it lay with a bot near and nobody sent, of the times that is told of."""
-    return sum(spell["unoffered_s"] for spell in lying if spell["unoffered_s"] >= UNOFFERED_S)
+    return long_ones(spell["unoffered_s"] for spell in lying)
+
+
+def long_ones(times: Iterable[float]) -> float:
+    return sum(seconds for seconds in times if seconds >= UNOFFERED_S)
 
 
 @dataclass(frozen=True)
