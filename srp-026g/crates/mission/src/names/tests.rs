@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
+use crate::cast::{Character, People};
 use crate::saved::{Loaded, read};
+use crate::{Alias, Mission, Name, NameKind, Text};
 
 /// It has everything that a mission can have.
 const KEPT: &str = include_str!("../../../mission-content/src/compile/first.json");
@@ -61,4 +63,58 @@ fn every_line_for_players_is_looked_through_for_its_numbers() {
     ];
     assert_eq!(others, hashes.into_iter().chain(of_the_game).collect());
     assert!(missed > 10, "{missed}");
+}
+
+/// The kept mission's first villager.
+fn baker(mission: &mut Mission) -> &mut Character {
+    let mut people = mission
+        .cast
+        .groups
+        .values_mut()
+        .flat_map(|group| &mut group.people);
+    let baker = people.find_map(|people| match people {
+        People::Character(character) => Some(character),
+        People::Unnamed { .. } => None,
+    });
+    baker.unwrap()
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+/// From now on `alias` stands for this thing, whatever is drawn.
+fn alias(mission: &mut Mission, alias: &str, thing: &Name) {
+    for option in &mut mission.head.variants[0].options {
+        option.aliases.push(Alias {
+            name: name(alias),
+            names: thing.clone(),
+        });
+    }
+}
+
+/// The kept mission's `meeting` is another point with each option.
+#[test]
+fn an_alias_stands_for_a_place_and_never_for_how_somebody_looks() {
+    let Loaded { mut mission } = read(KEPT).unwrap();
+    let look = baker(&mut mission).person.look.clone();
+    alias(&mut mission, "clothes", &look);
+    baker(&mut mission).starts.as_mut().unwrap().at = name("meeting");
+    assert_eq!(mission.unknown(), None);
+    baker(&mut mission).person.look = name("clothes");
+    assert_eq!(mission.unknown(), Some((NameKind::Look, name("clothes"))));
+}
+
+/// By the people that it has, and by those of them who live now.
+#[test]
+fn a_line_counts_a_group_by_its_alias() {
+    let Loaded { mut mission } = read(KEPT).unwrap();
+    let group = mission.cast.groups.keys().next().unwrap().clone();
+    alias(&mut mission, "watch", &group);
+    for number in ["n", "now"] {
+        let line = format!("One is there.|{{{number}:watch}} are there.");
+        let mut objectives = mission.objectives.values_mut();
+        objectives.next().unwrap().goal = Text::read(&line).unwrap();
+        assert_eq!(mission.unknown(), None, "{line}");
+    }
 }
