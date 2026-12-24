@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Name;
-use crate::names::{Asks, Kind};
+use crate::names::{Asks, NameKind};
 
 /// A character, a group, a side or all players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,46 +70,46 @@ pub enum DeadEnd {
 }
 
 impl Asks for Who {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Who::Humans => {}
-            Who::Character(name) => each(Kind::Character, name),
+            Who::Character(name) => each(NameKind::Character, name),
             Who::Company(company) => company.asks(each),
         }
     }
 }
 
 impl Asks for Company {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Company::Group(name) => each(Kind::Group, name),
-            Company::Side(name) => each(Kind::Side, name),
+            Company::Group(name) => each(NameKind::Group, name),
+            Company::Side(name) => each(NameKind::Side, name),
         }
     }
 }
 
 impl Asks for Speaker {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Speaker::Radio => {}
-            Speaker::Character(name) => each(Kind::Character, name),
+            Speaker::Character(name) => each(NameKind::Character, name),
         }
     }
 }
 
 impl Asks for Spot {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Spot::Point(name) => each(Kind::Point, name),
-            Spot::Character(name) => each(Kind::Character, name),
-            Spot::Crate(name) => each(Kind::Crate, name),
-            Spot::Thing(name) => each(Kind::Thing, name),
+            Spot::Point(name) => each(NameKind::Point, name),
+            Spot::Character(name) => each(NameKind::Character, name),
+            Spot::Crate(name) => each(NameKind::Crate, name),
+            Spot::Thing(name) => each(NameKind::Thing, name),
         }
     }
 }
 
 impl Asks for Whereabouts {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Whereabouts::NearestHuman => {}
             Whereabouts::At(spot) => spot.asks(each),
@@ -118,29 +118,29 @@ impl Asks for Whereabouts {
 }
 
 impl Asks for Arrival {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Arrival::Point(name) => each(Kind::Point, name),
-            Arrival::Site(name) => each(Kind::Site, name),
+            Arrival::Point(name) => each(NameKind::Point, name),
+            Arrival::Site(name) => each(NameKind::Site, name),
         }
     }
 }
 
 impl Asks for Played {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Played::Talk(name) => each(Kind::Talk, name),
-            Played::Scene(name) => each(Kind::Scene, name),
-            Played::Cutscene(name) => each(Kind::Cutscene, name),
+            Played::Talk(name) => each(NameKind::Talk, name),
+            Played::Scene(name) => each(NameKind::Scene, name),
+            Played::Cutscene(name) => each(NameKind::Cutscene, name),
         }
     }
 }
 
 impl Asks for DeadEnd {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             DeadEnd::Restart | DeadEnd::Fail => {}
-            DeadEnd::Stage(name) => each(Kind::Stage, name),
+            DeadEnd::Stage(name) => each(NameKind::Stage, name),
         }
     }
 }

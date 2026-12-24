@@ -1,9 +1,9 @@
 //! Where each of a mission's people is when it begins.
 
-use mission::cast::{Life, Man, Patrol, Start};
+use mission::cast::{Man, Patrol, Routine, Start};
 use mission::map::{Leg, Map, PostPlace, Site};
 use mission::words::Formation;
-use mission::{Mission, Name};
+use mission::{Drawn, Mission, Name};
 
 use super::entries::APART;
 use super::posts;
@@ -23,7 +23,7 @@ pub enum Begins<'a> {
 }
 
 /// For each of the mission's people, in the order of its match's bodies ([`mission::cast::Cast::men`]).
-pub fn begins(mission: &Mission) -> Vec<Begins<'_>> {
+pub fn begins(mission: &Drawn) -> Vec<Begins<'_>> {
     let men = mission.cast.men();
     let mut begins = Vec::new();
     for group in men.chunk_by(|man, next| man.group == next.group) {
@@ -37,8 +37,8 @@ fn of_group<'a>(mission: &'a Mission, men: &[Man<'a>], first: usize) -> Vec<Begi
     let own_starts = men.iter().map(|man| man.character?.starts.as_ref());
     let own_starts: Vec<Option<&Start>> = own_starts.collect();
     let by_life = match mission.cast.groups[men[0].group].life.as_ref() {
-        Some(Life::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], men),
-        Some(Life::Patrol(patrol)) => in_line(&mission.map, patrol, &own_starts, first),
+        Some(Routine::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], men),
+        Some(Routine::Patrol(patrol)) => in_line(&mission.map, patrol, &own_starts, first),
         None => vec![Begins::Out; men.len()],
     };
     let begins = own_starts.into_iter().zip(by_life);
@@ -127,13 +127,14 @@ mod tests {
         }
         let group = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
         group.people = vec![herd];
-        group.life = Some(Life::Site(name("lodge")));
+        group.life = Some(Routine::Site(name("lodge")));
         mission
     }
 
     /// Where each man of the group begins: a point, how far behind whom at which point, or `out`.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
-        let men = mission.cast.men().into_iter().zip(begins(mission));
+        let mission = mission.clone().draw(&mut |_| 0);
+        let men = mission.cast.men().into_iter().zip(begins(&mission));
         men.filter(|(man, _)| man.group.as_str() == group)
             .map(|(_, begins)| match begins {
                 Begins::At(point) => point.to_string(),

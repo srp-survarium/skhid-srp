@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::{Asks, Kind, all};
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Alarm, Alert, Relation};
 use crate::{Company, Name, Whereabouts, Who};
 
@@ -130,7 +130,7 @@ pub enum Reading {
 }
 
 impl Asks for Condition {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Condition::All(parts) | Condition::Any(parts) => parts.asks(each),
             Condition::Not(part) => part.asks(each),
@@ -143,7 +143,7 @@ impl Asks for Condition {
                 is: _,
                 level,
             } => {
-                each(Kind::Group, group);
+                each(NameKind::Group, group);
                 level.asks(each);
             }
             Condition::Alarm {
@@ -151,37 +151,37 @@ impl Asks for Condition {
                 is: _,
                 level,
             } => {
-                each(Kind::Group, group);
+                each(NameKind::Group, group);
                 level.asks(each);
             }
-            Condition::Relation { sides, is: _ } => all(Kind::Side, sides, each),
+            Condition::Relation { sides, is: _ } => all(NameKind::Side, sides, each),
             Condition::Drawn { variant, option } => {
-                each(Kind::Variant, variant);
-                each(Kind::Option, option);
+                each(NameKind::Variant, variant);
+                each(NameKind::Option, option);
             }
             Condition::Answered { question, answer } => {
-                each(Kind::Question, question);
-                all(Kind::Answer, answer, each);
+                each(NameKind::Question, question);
+                all(NameKind::Answer, answer, each);
             }
-            Condition::Difficulty(level) => each(Kind::Difficulty, level),
+            Condition::Difficulty(level) => each(NameKind::Difficulty, level),
         }
     }
 }
 
 impl<T> Asks for Level<T> {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Level::Is(_) => {}
-            Level::Of(group) => each(Kind::Group, group),
+            Level::Of(group) => each(NameKind::Group, group),
         }
     }
 }
 
 impl Asks for Quantity {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            Quantity::Fact(fact) => each(Kind::Fact, fact),
-            Quantity::Done(task) | Quantity::Failed(task) => each(Kind::Objective, task),
+            Quantity::Fact(fact) => each(NameKind::Fact, fact),
+            Quantity::Done(task) | Quantity::Failed(task) => each(NameKind::Objective, task),
             Quantity::Reading(reading) => reading.asks(each),
             Quantity::Number(_) | Quantity::RestartsUsed => {}
         }
@@ -189,29 +189,29 @@ impl Asks for Quantity {
 }
 
 impl Asks for Reading {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Reading::Alive(company) | Reading::Left(company) => company.asks(each),
             Reading::Killed(who) => who.asks(each),
-            Reading::HumansIn(area) | Reading::FoesIn(area) => each(Kind::Area, area),
-            Reading::Health(who) | Reading::Waiting(who) => each(Kind::Character, who),
+            Reading::HumansIn(area) | Reading::FoesIn(area) => each(NameKind::Area, area),
+            Reading::Health(who) | Reading::Waiting(who) => each(NameKind::Character, who),
             Reading::Near(one, other) => {
                 one.asks(each);
                 other.asks(each);
             }
             Reading::HeldBy { thing, who } => {
-                each(Kind::Thing, thing);
+                each(NameKind::Thing, thing);
                 who.asks(each);
             }
             Reading::Carried(thing)
             | Reading::Delivered(thing)
             | Reading::Found(thing)
-            | Reading::Thrown(thing) => each(Kind::Thing, thing),
-            Reading::Armed(trap) => each(Kind::Trap, trap),
-            Reading::Open(door) => each(Kind::Door, door),
-            Reading::Asked(topic) => each(Kind::Topic, topic),
-            Reading::Radio(site) => each(Kind::Site, site),
-            Reading::Lives(target) => each(Kind::Target, target),
+            | Reading::Thrown(thing) => each(NameKind::Thing, thing),
+            Reading::Armed(trap) => each(NameKind::Trap, trap),
+            Reading::Open(door) => each(NameKind::Door, door),
+            Reading::Asked(topic) => each(NameKind::Topic, topic),
+            Reading::Radio(site) => each(NameKind::Site, site),
+            Reading::Lives(target) => each(NameKind::Target, target),
             Reading::Humans | Reading::HumansStanding | Reading::HumansDown => {}
         }
     }

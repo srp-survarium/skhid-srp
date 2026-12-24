@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::names::{Asks, Kind, all};
+use crate::names::{Asks, NameKind, all};
 use crate::words::{Base, BodyPart, Gun, Rest};
 use crate::{Metres, Name, Seconds, Span};
 
@@ -99,7 +99,7 @@ pub struct Opening {
 }
 
 impl Asks for Motions {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Motions {
             poses,
             gestures: _,
@@ -114,7 +114,7 @@ impl Asks for Motions {
 }
 
 impl Asks for Pose {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Pose {
             clip: _,
             base: _,
@@ -127,15 +127,15 @@ impl Asks for Pose {
             out,
             alarm,
         } = self;
-        all(Kind::Pose, stands_for, each);
-        all(Kind::Act, into, each);
-        all(Kind::Act, out, each);
-        all(Kind::Act, alarm, each);
+        all(NameKind::Pose, stands_for, each);
+        all(NameKind::Act, into, each);
+        all(NameKind::Act, out, each);
+        all(NameKind::Act, alarm, each);
     }
 }
 
 impl Asks for Act {
-    fn asks(&mut self, each: &mut dyn FnMut(Kind, &mut Name)) {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Act {
             clip: _,
             length: _,
@@ -144,7 +144,7 @@ impl Asks for Act {
             to,
             gun: _,
         } = self;
-        all(Kind::Pose, from, each);
-        all(Kind::Pose, to, each);
+        all(NameKind::Pose, from, each);
+        all(NameKind::Pose, to, each);
     }
 }

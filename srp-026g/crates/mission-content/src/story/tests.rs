@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use mission::condition::{Comparison, Condition, Quantity};
 use mission::story::{Deed, Event, Fires, Goal, Happening, Objective, Order, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{Arrival, Company, Name, Played, Seconds, Speaker, Spot, Whereabouts, Who};
+use mission::{Arrival, Company, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::files::tests::{compiled, files};
 use crate::files::{Layer, Part, Texts};
@@ -109,7 +109,7 @@ fn bell_rung() -> Condition {
 fn an_objective_has_a_place_and_a_line() {
     let objective = |order, goal: &str| Objective {
         order,
-        goal: goal.to_owned(),
+        goal: Text::read(goal).unwrap(),
     };
     let expected = [
         (name("find"), objective(2, "Find the oven.")),
@@ -128,7 +128,7 @@ fn a_stage_has_a_goal_and_rules() {
         fires: Fires::Once,
         steps,
     };
-    let text = |text: &str| text.to_owned();
+    let text = |text: &str| Text::read(text).unwrap();
     let baker = || Who::Character(name("baker"));
     let villagers = || Who::Company(Company::Group(name("villagers")));
     let entered = vec![
