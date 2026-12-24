@@ -12,7 +12,7 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::map::PostPlace;
 use mission::shared::{Follow, Profile};
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
-use mission::words::OpensFire;
+use mission::words::{OpensFire, SkillFrom};
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name};
 
 use super::cast::posts_held;
@@ -211,7 +211,9 @@ fn in_step(step: &Step) -> Option<&'static str> {
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
+    let is_dialled = |his: &Profile| his.skill.is_some_and(|skill| skill.from == Some(SkillFrom::Dial));
     let said = [
+        (of_a_profile(is_dialled), "the dial that moves a man inside his bracket (`from=dial`)"),
         (of_a_profile(|his| his.fight.leave_post.is_some()), "the profiles' `leave-post`"),
         (of_a_profile(|his| his.fight.run_to_alarm), "the profiles' `run-to-alarm`"),
         (of_a_profile(|his| his.fight.fire == Some(OpensFire::WithHumans)), "the profiles' `fire=with-humans`"),
@@ -250,6 +252,8 @@ impl fmt::Display for Unmet {
 
 #[cfg(test)]
 mod tests {
+    use mission::shared::Skill;
+    use mission::words::Bracket;
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::{People, Routine};
     use mission::kept_mission;
@@ -377,10 +381,12 @@ mod tests {
         }
         assert_eq!(without_effect(&mission), Vec::<&str>::new());
         let his = mission.shared.profiles.values_mut().next().expect("a profile");
+        his.skill = Some(Skill { bracket: Bracket::Mid, from: Some(SkillFrom::Dial) });
         his.fight.spots = true;
         his.calm.metres_per_second = Some(1.5);
         his.fight.fire = Some(OpensFire::Free);
-        assert_eq!(without_effect(&mission), ["the profiles' `spots`", "the profiles' calm `pace`"]);
+        let dial = "the dial that moves a man inside his bracket (`from=dial`)";
+        assert_eq!(without_effect(&mission), [dial, "the profiles' `spots`", "the profiles' calm `pace`"]);
     }
 
     #[test]

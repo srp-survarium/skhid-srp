@@ -51,6 +51,12 @@ pub enum Refused {
         level: Name,
         why: String,
     },
+    /// The server's bots cannot go by a number of a kind of people that it has.
+    Profile {
+        mission: Name,
+        profile: Name,
+        why: String,
+    },
     /// A room chooses a map and gets its mission: nobody could choose between two on one.
     OneMap {
         map: MapId,
@@ -159,7 +165,7 @@ impl Missions {
     }
 }
 
-/// Whether a match can have this mission: bodies for its people, the times of its levels and its tables.
+/// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
 fn check(mission: &Mission) -> Result<(), Refused> {
     let name = || mission.head.name.clone();
     if let Some(seats) = too_few_seats(mission) {
@@ -173,6 +179,13 @@ fn check(mission: &Mission) -> Result<(), Refused> {
         bots::can_go_by(times).map_err(|why| Refused::Level {
             mission: name(),
             level: level.clone(),
+            why,
+        })?;
+    }
+    for (profile, says) in &mission.shared.profiles {
+        bots::senses_of(says).map_err(|why| Refused::Profile {
+            mission: name(),
+            profile: profile.clone(),
             why,
         })?;
     }
@@ -247,6 +260,11 @@ impl fmt::Display for Refused {
                 level,
                 why,
             } => write!(f, "the mission '{mission}' at its level '{level}': {why}"),
+            Refused::Profile {
+                mission,
+                profile,
+                why,
+            } => write!(f, "the mission '{mission}' has the profile '{profile}': {why}"),
             Refused::OneMap {
                 map,
                 missions: [first, second],
@@ -328,6 +346,22 @@ mod tests {
         let told = refused(vec![yard]);
         assert!(told.starts_with(&format!("the mission 'yard' at its level '{level}': ")), "{told}");
         assert!(told.contains("search_s"), "{told}");
+    }
+
+    #[test]
+    fn a_mission_with_a_profile_that_no_man_can_go_by_is_refused() {
+        let [here, _] = two_maps();
+        let told = |change: fn(&mut mission::shared::Profile)| {
+            let mut yard = mission("yard", here.project);
+            let profile = yard.shared.profiles.values_mut().next().expect("a profile");
+            change(profile);
+            refused(vec![yard])
+        };
+        let first = mission("yard", here.project).shared.profiles.into_keys().next();
+        let says = |what: &str| format!("the mission 'yard' has the profile '{}': {what}", first.clone().expect("a profile"));
+        assert_eq!(told(|his| his.notice = Some(0.0)), says("notice: 0 is not above nothing"));
+        assert_eq!(told(|his| his.calm.turn = Some(0.0)), says("a calm turn: 0 is not above nothing"));
+        assert_eq!(told(|his| his.sight = Some(mission::Metres(-1.0))), says("how far he sees: -1 m is below nothing"));
     }
 
     /// The kept mission has a wave of four and four other people, two of them without a name, and is for one player.
