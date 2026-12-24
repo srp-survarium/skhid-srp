@@ -70,7 +70,7 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, 
     // What is wrong between two files is told in the mission's own.
     files.sort_by_key(|file| matches!(file.layer, Layer::Mission(_)));
 
-    let names = Names::of(&files, &mission)?;
+    let names = Names::of(&files)?;
     let faults = names.faults(&files, game);
     if faults.is_empty() {
         Ok(mission)

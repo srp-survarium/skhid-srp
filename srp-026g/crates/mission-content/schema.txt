@@ -41,7 +41,7 @@
 #   bool             #true or #false
 #   flag             a cell of a table: "x" or empty
 #   cond             a condition, quoted (see the readings)
-#   counted          what a task counts: a fact, or in quotes a reading that gives a number
+#   counted          what a task counts: a fact, or in quotes a reading that gives a whole number or a per cent
 #   who              a character, a group, a side, or the word "humans" for the players
 #   actor            a character, or the word "radio"
 #   place            a point, a character, a crate, or "nearest-human", "thing:<name>"

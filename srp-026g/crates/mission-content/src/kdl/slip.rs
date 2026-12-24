@@ -1,5 +1,7 @@
 use std::fmt;
 
+use super::DEEPEST;
+
 /// A line that is not of the kind the language allows: the slips a hand is known to make, and what else
 /// KDL 2 has and the language has not.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,6 +17,8 @@ pub enum Slip {
     NothingToClose,
     /// A block that is still open at the file's end, by its node's word.
     BlockNotClosed(String),
+    /// Too many blocks inside each other.
+    TooDeep,
     /// `/-` alone, or before a value.
     OffNotBeforeANode,
     /// A line that begins with a value or a sign.
@@ -105,6 +109,7 @@ impl fmt::Display for Slip {
             Slip::CloseNotAlone => f.write_str("a block closes with a '}' on a line of its own"),
             Slip::NothingToClose => f.write_str("a '}' with no block open"),
             Slip::BlockNotClosed(word) => write!(f, "the block of this '{word}' is not closed"),
+            Slip::TooDeep => write!(f, "more than {DEEPEST} blocks stand inside each other"),
             Slip::OffNotBeforeANode => {
                 f.write_str("'/-' switches a whole node off: it stands before the node's word, on the same line")
             }

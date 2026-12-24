@@ -9,7 +9,7 @@ use super::Comparison;
 use crate::check::fits_name;
 use crate::forms::ReadingKind;
 use crate::kdl::{Number, plain_number};
-use crate::lists::{Kind, Reading, lists};
+use crate::lists::{Kind, Reading, Unit, lists};
 
 #[derive(Debug)]
 pub(crate) enum Written {
@@ -61,11 +61,16 @@ pub enum Unread {
         takes: usize,
     },
     NoName(String),
-    /// Something else than a reading that gives a number, where one is to be counted.
+    /// Something else than a reading that gives a whole number or a per cent, where one is to be counted.
     NotCounted,
+    /// Too many brackets and `not` inside each other.
+    TooDeep,
 }
 
 const JOINS: [&str; 2] = ["and", "or"];
+
+/// How many brackets and `not` may stand inside each other.
+const DEEPEST: usize = 8;
 
 impl Written {
     pub fn read(text: &str) -> Result<Written, Unread> {
@@ -80,16 +85,23 @@ impl Asked {
     pub fn counted(text: &str) -> Result<Asked, Unread> {
         let mut words = Words::of(text);
         match words.side()? {
-            Side::Reading(asked) if matches!(asked.form.gives, Kind::Number(..)) => {
-                words.end(asked)
-            }
+            Side::Reading(asked) if is_counted(&asked.form.gives) => words.end(asked),
             _ => Err(Unread::NotCounted),
         }
     }
 }
 
+/// Whether a task can show the number as `3 / 6`.
+fn is_counted(gives: &Kind) -> bool {
+    matches!(gives, Kind::Number(Unit::Whole | Unit::Percent, _))
+}
+
 /// The words and signs of a condition that are still to be read.
-struct Words<'a>(Peekable<IntoIter<&'a str>>);
+struct Words<'a> {
+    left: Peekable<IntoIter<&'a str>>,
+    /// In how many brackets and `not` the next one stands.
+    depth: usize,
+}
 
 impl<'a> Words<'a> {
     fn of(text: &'a str) -> Words<'a> {
@@ -108,11 +120,14 @@ impl<'a> Words<'a> {
             words.push(word);
             rest = after.trim_start();
         }
-        Words(words.into_iter().peekable())
+        Words {
+            left: words.into_iter().peekable(),
+            depth: 0,
+        }
     }
 
     fn end<T>(mut self, read: T) -> Result<T, Unread> {
-        match self.0.next() {
+        match self.left.next() {
             Some(word) => Err(Unread::Stray(word.to_owned())),
             None => Ok(read),
         }
@@ -121,14 +136,14 @@ impl<'a> Words<'a> {
     /// Parts with one `and` or one `or` between any two of them.
     fn joined(&mut self) -> Result<Written, Unread> {
         let mut parts = vec![self.part()?];
-        let first = self.0.next_if(|word| JOINS.contains(word));
+        let first = self.left.next_if(|word| JOINS.contains(word));
         let mut join = first;
         while let Some(word) = join {
             if first != Some(word) {
                 return Err(Unread::Mixed);
             }
             parts.push(self.part()?);
-            join = self.0.next_if(|word| JOINS.contains(word));
+            join = self.left.next_if(|word| JOINS.contains(word));
         }
         Ok(match first {
             None => parts.remove(0),
@@ -137,13 +152,27 @@ impl<'a> Words<'a> {
         })
     }
 
-    fn part(&mut self) -> Result<Written, Unread> {
-        if self.0.next_if_eq(&"not").is_some() {
-            return Ok(Written::Not(Box::new(self.part()?)));
+    /// What `read` reads one bracket or one `not` further in.
+    fn inside(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<Written, Unread>,
+    ) -> Result<Written, Unread> {
+        if self.depth == DEEPEST {
+            return Err(Unread::TooDeep);
         }
-        if self.0.next_if_eq(&"(").is_some() {
-            let inner = self.joined()?;
-            return match self.0.next() {
+        self.depth += 1;
+        let inner = read(self)?;
+        self.depth -= 1;
+        Ok(inner)
+    }
+
+    fn part(&mut self) -> Result<Written, Unread> {
+        if self.left.next_if_eq(&"not").is_some() {
+            return Ok(Written::Not(Box::new(self.inside(Words::part)?)));
+        }
+        if self.left.next_if_eq(&"(").is_some() {
+            let inner = self.inside(Words::joined)?;
+            return match self.left.next() {
                 Some(")") => Ok(inner),
                 Some(word) => Err(Unread::Stray(word.to_owned())),
                 None => Err(Unread::NotClosed),
@@ -154,12 +183,12 @@ impl<'a> Words<'a> {
 
     fn compared(&mut self) -> Result<Written, Unread> {
         let left = self.side()?;
-        let is = match self.0.next() {
+        let is = match self.left.next() {
             Some("=") => return Err(Unread::SingleEquals),
             sign => sign.and_then(Comparison::of).ok_or(Unread::NoComparison)?,
         };
         let right = self.side()?;
-        let more = self.0.peek().copied().and_then(Comparison::of);
+        let more = self.left.peek().copied().and_then(Comparison::of);
         if more.is_some() {
             return Err(Unread::Chained);
         }
@@ -167,13 +196,13 @@ impl<'a> Words<'a> {
     }
 
     fn side(&mut self) -> Result<Side, Unread> {
-        let word = self.0.next();
+        let word = self.left.next();
         let value = word.filter(|word| {
             let begins = |c: char| c.is_alphanumeric() || c == '-';
             word.starts_with(begins) && !JOINS.contains(word) && *word != "not"
         });
         let word = value.ok_or_else(|| Unread::NoValue(word.map(str::to_owned)))?;
-        if self.0.next_if_eq(&"(").is_some() {
+        if self.left.next_if_eq(&"(").is_some() {
             return self.reading(word).map(Side::Reading);
         }
         if let Some(number) = plain_number(word) {
@@ -208,13 +237,13 @@ impl<'a> Words<'a> {
 
     /// Names with commas between them, and the closing bracket.
     fn about(&mut self) -> Result<Vec<&'a str>, Unread> {
-        if self.0.next_if_eq(&")").is_some() {
+        if self.left.next_if_eq(&")").is_some() {
             return Ok(Vec::new());
         }
         let mut names = Vec::new();
         loop {
-            names.push(self.0.next().ok_or(Unread::NotClosed)?);
-            match self.0.next() {
+            names.push(self.left.next().ok_or(Unread::NotClosed)?);
+            match self.left.next() {
                 Some(",") => {}
                 Some(")") => return Ok(names),
                 Some(word) => return Err(Unread::Stray(word.to_owned())),
@@ -239,6 +268,10 @@ impl fmt::Display for Unread {
             Unread::Mixed => f.write_str(
                 "'and' and 'or' stand side by side: put brackets round the part that belongs together",
             ),
+            Unread::TooDeep => write!(
+                f,
+                "more than {DEEPEST} brackets and 'not' stand inside each other: say it more simply"
+            ),
             Unread::NotClosed => f.write_str("a bracket is not closed"),
             Unread::Stray(word) => write!(f, "'{word}' may not stand here"),
             Unread::NoReading(name) => write!(f, "no reading named '{name}'"),
@@ -249,7 +282,7 @@ impl fmt::Display for Unread {
             }
             Unread::NoName(word) => write!(f, "'{word}' cannot be a name"),
             Unread::NotCounted => f.write_str(
-                "in quotes stands one reading that gives a number, and nothing else",
+                "in quotes stands one reading that gives a whole number or a per cent, and nothing else",
             ),
         }
     }
