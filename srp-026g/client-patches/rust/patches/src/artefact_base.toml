@@ -1,0 +1,54 @@
+# Patch 502: what every artefact does alike is Rust (artefact_base.rs over crates/game-core). Part 2 of
+# docs/PLAN-RUST-ENGINE.md.
+name = "artefact_base"
+patch = 502
+
+[[hook]]
+site = "artefact_base.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "artefact_base.press"
+handler = "on_press"
+replaces = true
+
+[[hook]]
+site = "artefact_base.taken"
+handler = "on_taken"
+replaces = true
+
+[[hook]]
+site = "artefact_base.removed"
+handler = "on_removed"
+replaces = true
+
+[[hook]]
+site = "artefact_base.grow"
+handler = "on_grow"
+replaces = true
+
+[[hook]]
+site = "artefact_base.end_active"
+handler = "on_end_active"
+replaces = true
+
+[[hook]]
+site = "artefact_base.effect_time"
+handler = "on_effect_time"
+replaces = true
+
+[[hook]]
+site = "artefact_base.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "artefact_base.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "artefact_base.shown"
+handler = "on_shown"
+replaces = true

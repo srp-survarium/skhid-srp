@@ -16,7 +16,6 @@ engine_show_message	0x2375c0	ECX:key ESP+4:game_world_ui ESP+8:first ESP+12:seco
 engine_find_pool	0x2e58b0	EAX:pools ECX:name	struct medical_pool *engine_find_pool(struct medical_pools *pools, const char *const *name)	thunk
 engine_increase_health	0x32a420	ESI:pool ESP+4:time ESP+8:amount	void engine_increase_health(struct medical_pool *pool, unsigned int time, float amount)	thunk
 engine_artefact_effect	0x313350	ESP+4:artefact ESP+8:time	void engine_artefact_effect(void *artefact, unsigned int time)	thunk	
-engine_artefact_end_active	0x313530	EDI:artefact	void engine_artefact_end_active(struct artefact *artefact)	thunk	
 engine_apply_modifier	0x2d5ae0	EAX:modifiers ESI:index ESP+4:value ESP+8:weight	float engine_apply_modifier(const struct player_params_modifiers_container *modifiers, unsigned int index, float value, float weight)	thunk	
 engine_apply_kit_parameter	0x2f7660	EAX:kit ECX:parameter ESP+4:base ESP+8:profile ESP+12:dictionary	float engine_apply_kit_parameter(unsigned int kit, unsigned int parameter, float base, const struct player_profile *profile, const struct items_dictionary *dictionary)	thunk
 engine_setup_profile	0x284b10	EAX:profile ESP+4:lobby_character ESP+8:kit	void engine_setup_profile(const void *profile, void *character, unsigned int kit)	thunk	
@@ -184,10 +183,6 @@ engine_cc_float	0x01ddb0	EAX:object ESP+4:name ESP+8:value ESP+12:saved ESP+16:k
 engine_query_one	0x0e5b60	EAX:requests ECX:count ESP+4:callback ESP+8:allocator ESP+12:user ESP+16:parent ESP+20:flag	void engine_query_one(const struct resource_request *requests, unsigned int count, const struct query_function *callback, struct game_allocator *allocator, struct query_user_data *user, const void *parent, unsigned int flag)	thunk	
 engine_release_emitter	0x011540	ECX:pointer	void engine_release_emitter(struct sound_emitter **pointer)	thunk	
 engine_set_listener	0x0587d0	ESI:scene EAX:position ESP+4:front ESP+8:top	void engine_set_listener(struct sound_scene *scene, const float *position, const float *front, const float *top)	thunk	
-engine_oxygen_tank_action	0x33e3a0	ECX:oxygenreceiver ESP+4:pressedboolean ESP+8:time	void engine_oxygen_tank_action(struct oxygen_tank *tank, unsigned int pressed, unsigned int time)	thunk
-engine_oxygen_tank_set_active	0x33e400	EDI:tank AL:active	void engine_oxygen_tank_set_active(struct oxygen_tank *tank, unsigned int active)	thunk
-engine_medkit_set_active	0x33d390	ESP+4:medkit AL:active ESP+8:time	void engine_medkit_set_active(struct medkit *medkit, unsigned int active, unsigned int time)	thunk	
-engine_drug_activity_link	0x2d5a90	ECX:node EDX:modifiers	void engine_drug_activity_link(struct drug_activity_node *node, struct player_params_modifiers_container *modifiers)	thunk	
 engine_profile_destroy	0x26f3b0	ECX:this	void engine_profile_destroy(struct player_profile *profile)	thunk	
 engine_release_inventory	0x0e0210	ECX:instance EAX:count	void engine_release_inventory(struct inventory *object, unsigned int *count)	thunk	
 engine_global_memory_status_ex	0x870164	-	unsigned int engine_global_memory_status_ex(void *status)	import	
@@ -715,8 +710,8 @@ engine_clips_listen	survarium::portable_interactive_object_core+0x8	ECX:clips ES
 engine_clips_save	survarium::portable_interactive_object_core+0x14	ECX:clips ESP+4:writer ESP+8:context	void engine_clips_save(struct user_animations *clips, struct buffer_writer *writer, const void *context)	virtual	
 engine_clips_load	survarium::portable_interactive_object_core+0x18	ECX:clips ESP+4:reader ESP+8:second ESP+12:context	void engine_clips_load(struct user_animations *clips, struct buffer_reader *reader, const void *second, const void *context)	virtual	
 engine_has_fired	survarium::hit_initiator+0x4	ECX:initiator ESP+4:pellets	void engine_has_fired(struct bullet_owner *initiator, unsigned int pellets)	virtual	
-engine_item_save	0x2ffdf0	ECX:item ESP+4:writer ESP+8:context	void engine_item_save(struct item *item, struct buffer_writer *writer, const void *context)	thunk	
-engine_item_load	0x2fff10	ECX:item ESP+4:reader ESP+8:second ESP+12:context	void engine_item_load(struct item *item, struct buffer_reader *reader, const void *second, const void *context)	thunk	
+engine_item_save	0x2ffdf0	ECX:item ESP+4:writer ESP+8:context	void engine_item_save(struct item *item, struct buffer_writer *writer, struct buffer_writer *effects)	thunk	
+engine_item_load	0x2fff10	ECX:item ESP+4:reader ESP+8:second ESP+12:context	void engine_item_load(struct item *item, struct buffer_reader *reader, struct buffer_reader *effects, unsigned int context)	thunk	
 engine_moves_hear	0x2fc000	ECX:moves ESP+4:parameters	unsigned int engine_moves_hear(struct weapon_user_animations_selector *moves, struct animation_callback_params *params)	thiscall	moves: HearingMoves, params: AnimationEvent -> u32
 engine_posture_hears	0x3384e0	ECX:state ESP+4:parameters	unsigned int engine_posture_hears(struct posture_state *state, struct animation_callback_params *params)	thiscall	state: HearingPosture, params: AnimationEvent -> u32
 engine_jump_hears	0x341780	ECX:state ESP+4:parameters	unsigned int engine_jump_hears(struct jump_part *part, struct animation_callback_params *params)	thiscall	part: HearingPart, params: AnimationEvent -> u32
@@ -752,3 +747,15 @@ engine_tell_killed	0x2da170	ESI:victim ESP+4:time ESP+8:killer ESP+12:name ESP+1
 engine_tell_zone	survarium::player_actions_subscriber+0x0	ECX:subscriber ESP+4:player ESP+8:action ESP+12:amount	void engine_tell_zone(struct zone_subscriber *subscriber, struct player_game_object *player, unsigned int action, float amount)	virtual	
 engine_tell_hit	survarium::base_player+0x40	ECX:player ESP+4:time ESP+8:attacker ESP+12:victim ESP+16:health ESP+20:pain ESP+24:bullet ESP+28:counted	void engine_tell_hit(struct player *player, unsigned int time, unsigned int attacker, unsigned int place, float health, float pain, struct bullet *bullet, unsigned int counted)	virtual	
 engine_forget_event	0x011140	ESI:delegate	void engine_forget_event(struct function0 *delegate)	thunk	
+engine_tell_drug_listener	0x3fe2c0	EAX:delegate ESP+4:first ESP+8:second ESP+12:last	void engine_tell_drug_listener(struct drug_listener *listener, unsigned int time, struct medkit *medkit, unsigned int active)	thunk	
+engine_artefact_tick_active	survarium::artefact_base+0x78	ECX:artefact ESP+4:elapsed ESP+8:time	void engine_artefact_tick_active(struct artefact *artefact, unsigned int elapsed, unsigned int time)	virtual	
+engine_artefact_enable_passive	survarium::artefact_base+0x7c	ECX:artefact	void engine_artefact_enable_passive(struct artefact *artefact)	virtual	
+engine_artefact_enable_active	survarium::artefact_base+0x80	ECX:artefact ESP+4:time	void engine_artefact_enable_active(struct artefact *artefact, unsigned int time)	virtual	
+engine_artefact_disable_passive	survarium::artefact_base+0x84	ECX:artefact	void engine_artefact_disable_passive(struct artefact *artefact)	virtual	
+engine_artefact_disable_active	survarium::artefact_base+0x88	ECX:artefact	void engine_artefact_disable_active(struct artefact *artefact)	virtual	
+engine_artefact_active_is_over	survarium::artefact_base+0x8c	ECX:artefact	unsigned char engine_artefact_active_is_over(struct artefact *artefact)	virtual	
+engine_usable_save	0x2f8460	EAX:usable_receiver EDI:writer	void engine_usable_save(struct usable_object *usable, struct buffer_writer *writer)	thunk	
+engine_usable_load	0x2f84c0	EAX:usable_receiver EDI:reader	void engine_usable_load(struct usable_object *usable, struct buffer_reader *reader)	thunk	
+engine_container_searched	survarium::artefact_container_core+0x48	ECX:container ESP+4:player	void engine_container_searched(struct artefact_container_core *container, struct player *player)	virtual	
+engine_anomaly_container_used	survarium::generic_anomaly_core+0x28	ECX:generic_anomaly_core ESP+4:artefact_container_core ESP+8:current_time_ms	void engine_anomaly_container_used(struct generic_anomaly_core *anomaly, struct artefact_container_core *container, unsigned int time)	virtual	
+engine_statistics_artefact_taken	survarium::base_game_statistics_handler+0x10	ECX:handler ESP+4:place ESP+8:kit	void engine_statistics_artefact_taken(struct base_game_statistics_handler *statistics, unsigned int place, unsigned int kit)	virtual	

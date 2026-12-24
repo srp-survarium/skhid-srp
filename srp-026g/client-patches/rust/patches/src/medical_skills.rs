@@ -661,35 +661,10 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::duration_start(ctx);
-    Flow::Continue
-}
-pub fn on_duration_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::duration_tick(ctx);
-    Flow::Continue
-}
-pub fn on_duration_restore(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::duration_restore(ctx);
-    Flow::Continue
-}
-pub fn on_use_time(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::use_time(ctx);
-    Flow::Continue
-}
 pub fn on_initialize(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::initialize(ctx);
     Flow::Continue
 }
-pub fn on_artefact(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::share_active(ctx);
-    Flow::Continue
-}
-pub fn on_protection(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnProtectionExit> {
-    medical::protect(ctx);
-    Flow::Exit(crate::vostok::MedicalSkillsOnProtectionExit::Returned)
-}
-
 /// The native profile getter has already added base, skills and equipment.
 /// Cap both the number of pockets (15) and their capacity (17) at return.
 pub fn on_pocket_count(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -720,10 +695,6 @@ pub fn on_effect_clock(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkil
     }
 }
 
-pub fn on_medicine_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::medicine_heal(ctx);
-    Flow::Continue
-}
 /// Concentration at each reload state's clip speed, after its reload modifier.
 pub fn on_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::reload(ctx);
@@ -739,11 +710,6 @@ pub fn on_reload_pistol(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_reload_shotgun(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::reload_shotgun(ctx);
-    Flow::Continue
-}
-/// Second Wind as a drug's active time begins (its affects just removed).
-pub fn on_drug_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::drug_begin(ctx);
     Flow::Continue
 }
 

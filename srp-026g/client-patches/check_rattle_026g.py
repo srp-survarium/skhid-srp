@@ -715,6 +715,8 @@ def main():
                  "rt_disable_active", "rt_active_effect_ended"):
         r.emu.hook_add(UC_HOOK_CODE, lambda emu, address, size, name: entered.append(
             (name, r.read(emu.reg_read(UC_X86_REG_ESP)))), name, begin=SYMBOLS[name], end=SYMBOLS[name])
+    rust = next((base.IMAGE_BASE + rva, base.IMAGE_BASE + rva + size)
+                for name, rva, size, *_ in base.Headers(built).sections(built) if name.rstrip(b"\0") == b".srpx")
     called_from = lambda name, start, end: [ret for n, ret in entered if n == name and start <= ret < end]
 
     # 1. The cook: the size and the object.
@@ -772,7 +774,7 @@ def main():
           "every ready one of the kind, returning to native action): both Rattles active from it (state 4, +2A0h "
           "the time), each for its duration as the holder's artefact_duration modifier makes it (10000 x 1.2 = "
           "12000 ms); ret 8",
-          cleanup == 8 and len(called_from("rt_enable_active", 0x313300, 0x313344)) == 2 and [r.read(x + STATE_AT) for x in (first, second)] == [4, 4]
+          cleanup == 8 and len(called_from("rt_enable_active", *rust)) == 2 and [r.read(x + STATE_AT) for x in (first, second)] == [4, 4]
           and [r.read(x + ACTIVATED) for x in (first, second)] == [100000, 100000]
           and [r.read(x + R_LEFT) for x in (first, second)] == [12000, 12000],
           str([(r.read(x + STATE_AT), r.read(x + R_LEFT)) for x in (first, second)]))
@@ -802,13 +804,13 @@ def main():
           f"cooldown {r.read(first + COOLDOWN)}")
     check("driven: slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200: called by it at each of "
           "the 240 ticks, the time left taken down by dt (50), not by the time",
-          len(called_from("rt_tick_impl", 0x313200, 0x313300)) == 240 and left_before_end == 50)
+          len(called_from("rt_tick_impl", *rust)) == 240 and left_before_end == 50)
     check("driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200: asked at each tick, true "
           "at the 240th (the cooldown started then, not before)",
-          len(called_from("rt_active_effect_ended", 0x313200, 0x313300)) == 240 and r.read(first + COOLDOWN) == 40000)
+          len(called_from("rt_active_effect_ended", *rust)) == 240 and r.read(first + COOLDOWN) == 40000)
     check("driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
           "active's end (amount -1: the Rattle is not used up)",
-          len(called_from("rt_disable_active", 0x313530, 0x313600)) == 1 and len(entered) == 240 * 2 + 1
+          len(called_from("rt_disable_active", *rust)) == 1 and len(entered) == 240 * 2 + 1
           and r.read(first + 0x27C, 2) == 0xFFFF, str(sorted(set((n, hex(a)) for n, a in entered))))
     r.thiscall(vt(r, first, 18), first, info)
     check("the hud's timer at 0 after it", r.read(info + 2, 2) == 0)
@@ -1198,7 +1200,7 @@ def main():
     _, cleanup = r.thiscall(vt(r, coil, 11), coil, 1, 600000)
     check("driven: the Coil's slot 32, enable_active(time), through artefact_base::action 0x313300: active (state "
           "4, +2A0h the time) for its duration (10000 ms, a fresh copy's whole power), a use spent; ret 8",
-          cleanup == 8 and len(called_from("rt_enable_active", 0x313300, 0x313344)) == 1
+          cleanup == 8 and len(called_from("rt_enable_active", *rust)) == 1
           and r.read(coil + STATE_AT) == 4 and r.read(coil + ACTIVATED) == 600000 and r.read(coil + R_LEFT) == 10000
           and r.read(coil + 0x286, 2) == 1, f"state {r.read(coil + STATE_AT)}, left {r.read(coil + R_LEFT)}")
     r.word(coil + R_LEFT, 4321)
@@ -1241,14 +1243,14 @@ def main():
         r.thiscall(vt(r, coil, 29), coil, 50, time)
         ticks += 1
     check("driven: the Coil's slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200: 87 ticks of 50 ms "
-          "take its 4321 ms", len(called_from("rt_tick_impl", 0x313200, 0x313300)) == 87 and ticks == 87)
+          "take its 4321 ms", len(called_from("rt_tick_impl", *rust)) == 87 and ticks == 87)
     check("driven: the Coil's slot 35, active_effect_ended, through artefact_base::tick 0x313200: true at the 87th, "
           "its cooldown (60000 ms) started then",
-          len(called_from("rt_active_effect_ended", 0x313200, 0x313300)) == 87 and r.read(coil + COOLDOWN) == 60000
+          len(called_from("rt_active_effect_ended", *rust)) == 87 and r.read(coil + COOLDOWN) == 60000
           and r.read(coil + STATE_AT) == 3)
     check("driven: the Coil's slot 34, disable_active, through artefact_base::decrement_amount 0x313530: once, at the "
           "active's end (amount -1: never used up)",
-          len(called_from("rt_disable_active", 0x313530, 0x313600)) == 1 and r.read(coil + 0x27C, 2) == 0xFFFF)
+          len(called_from("rt_disable_active", *rust)) == 1 and r.read(coil + 0x27C, 2) == 0xFFFF)
     coil_pack = os.path.join(args.pack, "..", "coil-2", "files", "gameplay", "items", "artefacts", "artefact_coil.options")
     if os.path.isfile(coil_pack):
         check("the coil pack's artefact_coil.options is the config these cases ran on, value for value",

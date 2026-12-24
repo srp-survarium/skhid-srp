@@ -243,7 +243,7 @@ impl Part<'_> {
         // SAFETY: `of`'s contract; who protects the part is a live object, which changes the locals it is given before it
         // returns. The next one is read after that.
         unsafe {
-            let mut at = self.raw.first_protector();
+            let mut at = self.raw.protectors().first();
             while let Some(protector) = at {
                 if read(protector.on_hit().target()) != 0 {
                     raw::engine_change_hit(Some(protector.on_hit()), Some(hit.raw), &raw mut damage, &raw mut piercing);
@@ -252,7 +252,7 @@ impl Part<'_> {
             }
             let armour = artefact_skills::isolation(owner, read(kind.armour()), hit.kind);
             damage = through_armour(damage, armour, piercing);
-            let mut at = self.raw.first_protector();
+            let mut at = self.raw.protectors().first();
             while let Some(protector) = at {
                 if read(protector.on_wound().target()) != 0 {
                     raw::engine_change_wound(Some(protector.on_wound()), Some(hit.raw), &raw mut damage);
@@ -348,7 +348,7 @@ impl Part<'_> {
     /// Whether one of those who protect it keeps an affect from it.
     fn refuses(self, affect: Affect) -> bool {
         // SAFETY: as `reduced`.
-        successors(unsafe { self.raw.first_protector() }, |protector| unsafe { protector.next() }).any(|protector| unsafe {
+        successors(unsafe { self.raw.protectors().first() }, |protector| unsafe { protector.next() }).any(|protector| unsafe {
             read(protector.refuses().target()) != 0
                 && raw::engine_refuse_affect(Some(protector.refuses()), self.name(), affect as u32) != 0
         })

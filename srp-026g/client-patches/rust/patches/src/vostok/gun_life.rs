@@ -3,7 +3,6 @@
 //! the clips, the sounds and the machine's states are the game's objects, told here what happens.
 
 use core::ffi::{CStr, c_void};
-use core::ptr::null;
 
 use engine_math::{GameTime, Vec3};
 use game_core::breath::Breath;
@@ -132,7 +131,7 @@ impl InHand<'_> {
             spread::fire(weapon, thread, now);
             raw::engine_has_fired(weapon.initiator(), pellets.into());
             let item = weapon.item();
-            item.condition().write(worn(read(item.condition()), read(item.wear_of_shot())));
+            item.condition().write(worn(read(item.condition()), read(item.degrade_per_use())));
         }
     }
 }
@@ -342,8 +341,7 @@ pub fn save(ctx: &mut Context<'_>) {
         let weapon = at::weapon(ctx).expect("gun: which");
         let told = at::arguments(ctx).expect("gun: where it is saved");
         let (thread, writer, effects) = (ctx.thread(), told.writer(), told.effects());
-        let context = effects.map_or(null(), |effects| effects.address() as usize as *const c_void);
-        raw::engine_item_save(Some(weapon.item()), writer, context);
+        raw::engine_item_save(Some(weapon.item()), writer, effects);
         let to = Saving::of(writer, c"survarium::weapon_core", thread);
         to.u32(c"m_random_generator", read(weapon.random_state()));
         to.u32(c"m_last_tick_time_in_ms", read(weapon.last_tick()));
@@ -453,10 +451,8 @@ pub fn load(ctx: &mut Context<'_>) {
         let weapon = at::weapon(ctx).expect("gun: which");
         let told = at::arguments(ctx).expect("gun: where it is saved");
         let (thread, reader) = (ctx.thread(), told.reader());
-        let context = read(told.context()) as usize as *const c_void;
-        let second = told.effects().map_or(null(), |effects| effects.address() as usize as *const c_void);
         let from = RuleReader::from_raw(thread, reader);
-        raw::engine_item_load(Some(weapon.item()), reader, second, context);
+        raw::engine_item_load(Some(weapon.item()), reader, told.effects(), read(told.context()));
 
         let saved = from.parse(Saved::parse).expect(ENDS);
         weapon.random_state().write(saved.random);

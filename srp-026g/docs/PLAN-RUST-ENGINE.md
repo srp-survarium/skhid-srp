@@ -35,6 +35,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2f | The match: how a player stands, moves and jumps, and how fast | **written**, not proven (patch 486) |
 | 2g | The match: a body, what a hit does to it, and what is worn against that | **built**, not played (patches 490 to 492), the original's bits over 20,000 bodies, hits and pieces |
 | 2h | The match: bullets and blasts | **built**, not played (patches 495 to 497), the original's bits over 20,000 bullets, matches of them and blasts |
+| 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 500 to 504), the original's bits over 20,000 cases of each |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -500,6 +501,21 @@ In this order, because each uses the ones before:
   walls and bodies, whole matches of them, and blasts. All 683, 74 and 58 changed sums, products and branches of the original's
   are noticed, but for those named there with their reason.
 
+**2i, what a player carries: how** (2026-12-24).
+
+- `game-core` has three things: `medicine`, that works for a time and is over; `oxygen`, a tank that spends its air while it is
+  on; `artefact`, that is in one state (nobody's, growing in a container, grown, carried, active, its player dead).
+- None of them changes a player by itself. They put what they give on the lists of 2a, and on two lists of a part of the
+  body: who protects it, and whom it asks how it heals. When they are over they take it back.
+- What a Spring, a Lifebone and an Onyx are is only what begins and what ends with their states. The states, the press that
+  fires all of a kind, the cooldown and the wear are every artefact's, written once.
+- A container's search is one question (may this player) and one time (how long), and the artefact's change of hands at its end.
+- Twenty-eight of our hooks, and most of what was assembly for patch 54, are plain calls in these.
+- Proof: `check_carried_026g.py`, `check_artefact_base_026g.py`, `check_artefact_kinds_026g.py` and
+  `check_artefact_container_026g.py`: used, worn, hit through, saved and loaded in the middle of it, by players with random
+  skills. All 127, 41, 89 and 46 changed sums, products and branches of the original's are noticed, but for those named there
+  with their reason.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -702,3 +718,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2h | A blast at a bone its victim's hit model has not, a bullet with no gun, more bullets than there is room for | The game stops with a report. The original reads or writes past the end | A world is checked before it is loaded; nothing in the game makes one | patches 495 to 497 |
 | 2h | A stretch of a bullet's path longer than 2^24 ms, a number below 1e-38, the last bit of an arc cosine | May differ | A bullet lives seconds; the processor makes such numbers nothing | patch 495 |
 | 2h | More than 255 bullets at once | One way of ticking them, the original's for fewer | There is room for 192 | patch 496 |
+| 2i | A world that ends inside a thing, a search that ends on an empty container, a kit's number above 2 | The game stops with a report. The original reads what is not there | A world is checked before it is loaded; nothing in the game makes one | patches 500 to 504 |
+| 2i | How long something is used or cools down, past 2^24 ms | May differ by the last bit | Four and a half hours; a match is shorter | patches 500 to 504 |
+| 2i | How full a cooling artefact's cell is drawn when its kind has no cooldown and time is left | Another number | No artefact of the game has none; it is only drawn | patch 502 |

@@ -191,7 +191,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `sites_026g.tsv` | The game sites the Rust patches hook, by name: each a VA, a kind (call/splice/...), the callee it uses and a short note. A patch names a site; the addresses live here, not in the patch (`docs/notes/rust_patches.md`, "The design principle") |
 | `spot_026g.asm`, `spot_026g.section.bin` | The source of patch 38's code (a spot's hit on a battery's body spots the battery) and that code assembled for 0x7C0 of `.srp`, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_spot_026g.py` | Runs the original's and patch 38's input apply (the spot and its wait, the player's tick's countdown) with the game's own spottable code of players and batteries on made-up ray hits (needs Unicorn) |
-| `artefacts_026g.asm`, `check_artefacts_026g.py` | Patch 54: a Spring's passive and active take aim time from its config and its active takes the bullets' slow away, a Lifebone's active fills every body part's pool, one press fires every ready artefact of its kind; the arena's block `artefacts.code` (linked by `link_026g.py`); its check runs Spring's loader and links, the modifier getter, Lifebone's active and the action with the game's own code on made-up artefacts, and the press through inventory::action and Spring's own enable/disable_active (needs Unicorn) |
+| `artefacts_026g.asm`, `check_artefacts_026g.py` | Patch 54: a Spring's passive and active take aim time from its config and its active takes the bullets' slow away, a Lifebone's active fills every body part's pool, one press fires every ready artefact of its kind; the arena's block `artefacts.code` (linked by `link_026g.py`) has Spring's loader and Onyx's pop-up, the rest is Rust since patches 502 and 503; its check runs all of it on made-up artefacts through the game's own entries (needs Unicorn) |
 | `check_artefact_glow_026g.py` | No patch: the artefacts' first-person glow is the content pack `artefact-glow` (`../scripts/artefact-glow/make_pack.py`, `../docs/notes/artefacts.md`). Runs the game's own effect code, in the original and the build: the particle cook's `view` (0x25A86F) on the pack's composite, the first- and third-person presenters' constructors (their particle presenters' views 0 and 1), the particle presenter's handler 0x2AC400 (an activation plays an effect only in the presenters of its view), the whole chain from player::set_effect_presenter and game_effect_player's dispatch 0x2DE3A0 and the artefact's effect calculator 0x313640 (the effect ends when the artefact is no longer active) (needs Unicorn) |
 | `rust/patches/src/blackout.rs`, `src/blackout.toml`, `check_blackout_026g.py` | Patch 65 (a prototype): Blackout, a battery match with no interface, the teammates' markers kept and their names on Tab, the player's input on Tab as in every mode: five `lohook`s at sites of its own (`sites_026g.tsv`); its check runs each from the game's code before the site on made-up objects, the original beside (needs Unicorn) |
 | `check_suicide_key_026g.py` | Runs the original's and patch 34's last action call of the input builder, with the game's own event buffer code, on made-up input handlers (needs Unicorn) |
@@ -225,7 +225,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/spawn_clearance.rs`, `src/spawn_clearance.toml`, `src/vostok/respawn.rs` (`PointTest`, `PointTake`), `sites_026g.tsv` (`respawn.point_test`, `respawn.point_take`), `fields_026g.tsv` (`respawn_point_vector`, `respawn_point_slot`), `check_spawn_clearance_026g.py` | Patch 414: a respawn point of teams 0 and 1 is not given with a body on it: select_respawn_points refuses a point with a body of the tick's living vector less than 1 m across and 2 m in height from it, whatever its radii (0x317250, before the game's clear test), and leaves a shuffled candidate that near a point taken before at the same select (0x31733D); a due player with no point waits a tick, as the game's rule does with none free ("Spawns clear of bodies" below; `../docs/notes/rules_and_score.md`, "The respawn"). The draw and the saved state are the game's; its check runs the whole select in both exes (needs Unicorn) |
 | `rust/patches/src/mode_welcome.rs`, `src/mode_welcome.toml` | Patches 142, 171, 270 and 279: the start line of srp's modes, one hook at `game_world_ui.welcome` (0x23B36A, after patch 88's): each mode says whether the match is its own and what its line needs (`Welcome`: Free for all's kills, Artifact Hunt, Catch the Artifact's held time as m:ss, Arms Race), and the dictionary's `st_start_match_welcome_message_<mode>` is shown with its `%1$s` for 6 s, as the game's welcome; the game's own modes (2, 3, 4; Research's 5 by `research_026g.asm`) keep the exe's; its tests are the crate's, its sites `check_free_for_all_026g.py`'s, `check_artefact_hunt_026g.py`'s and `check_catch_battery_026g.py`'s |
 | `rust/patches/src/battery_hit.rs`, `src/battery_hit.toml`, `src/vostok/battery.rs`, `check_battery_hit_026g.py` | Patch 143: a battery's carrier hits with it, two strikes in turn (the ram, the shove): five states appended to the battery's machine (each strike's swing and recovery: take states over the content's authored clips, 0.2 s and 0.35 s; the shove's own carry before them, so the carry the machine stands in is the strike that comes next) entered from a carry by the melee key, fsm::tick leaving a swing striking with the gun-stock hit's bullet (the impact; a battery put away never strikes); two lohooks (the cook's callback after initialize_logic, fsm::tick's taken transition), a runtime callback (carry -> swing's predicate), a runtime vtable copy (the swing's may-be-put-away) and four filtered lohooks where a bullet reads its deactivated gun's user or posture (the gun's player and its battery's posture instead); a lohook giving a strike's kill the kill feed's battery icon (200); and the battery cook's request buffer given room for 64 (three displacements of process_loading_victory_item_core 0x2FA050, BATTERY_COOK_REQUESTS in patch_026g.py: the stock room of 20 takes three states); its check runs them inside initialize_logic, fsm::tick, emit_bullet, bullet::tick, deactivate and a save and load (needs Unicorn) |
-| `rust/patches/src/artefact_skills.rs`, `src/artefact_skills.toml`, `src/vostok/artefact_skills.rs`, `check_artefact_skills_026g.py`, `src/artefact_keeper.rs`, `src/artefact_keeper.toml`, `src/vostok/keeper.rs`, `check_artefact_keeper_026g.py`, `src/artefact_courier.rs`, `src/artefact_courier.toml`, `src/vostok/courier.rs`, `check_artefact_courier_026g.py` | Patch 109: the artefact tree's skills the exe computes (`../docs/notes/artefact-skills.md`), their ranks packed in kit modifier 40; Resistance (+0.05 armour a rank against the anomalous hit types, 0x32A083), Onyx II (the landing 0x2D8220), Larkspur II (the activation 0x313333), Spring II (patch 54's reload nodes, its entry), Resonance and Cascade (the aura at the getters 0x2D5AE6 / 0x2D5C18, the protectors 0x32A020, the regeneration 0x32A53F), Keeper of the Artifacts (a Keeper gets a dormant artefact of the match's kind from the map's hidden pool at the match's start, into its first empty container, once a match: register_artefacts 0x31B8E0, the player's tick 0x2DAAD3), Courier (a respawn into another kit takes the dead kit's artefacts into the new kit's empty containers: the respawn rule's spawn 0x316DDA / 0x316EAB); their checks run the game's code for each (needs Unicorn) |
+| `rust/patches/src/artefact_skills.rs`, `src/artefact_skills.toml`, `src/vostok/artefact_skills.rs`, `check_artefact_skills_026g.py`, `src/artefact_keeper.rs`, `src/artefact_keeper.toml`, `src/vostok/keeper.rs`, `check_artefact_keeper_026g.py`, `src/artefact_courier.rs`, `src/artefact_courier.toml`, `src/vostok/courier.rs`, `check_artefact_courier_026g.py` | Patch 109: the artefact tree's skills the exe computes (`../docs/notes/artefact-skills.md`), their ranks packed in kit modifier 40; Resistance (+0.05 armour a rank against the anomalous hit types, 0x32A083), Onyx II (the landing 0x2D8220), Larkspur II (the activation, patch 502), Spring II (patch 54's reload nodes, its entry), Resonance and Cascade (the aura at the getters 0x2D5AE6 / 0x2D5C18, the protectors 0x32A020, the regeneration 0x32A53F), Keeper of the Artifacts (a Keeper gets a dormant artefact of the match's kind from the map's hidden pool at the match's start, into its first empty container, once a match: register_artefacts 0x31B8E0, the player's tick 0x2DAAD3), Courier (a respawn into another kit takes the dead kit's artefacts into the new kit's empty containers: the respawn rule's spawn 0x316DDA / 0x316EAB); their checks run the game's code for each (needs Unicorn) |
 | `rust/patches/src/forest_glow.rs`, `src/forest_glow.toml`, `src/vostok/effect.rs`, `check_forest_glow_026g.py` | Patch 111: Forest Protection's grey glow on the arms while it protects a player (inside a damage zone, a rank of modifier 41 in its kit), seen by everyone; and the leg quarters, each passive artefact copy counting for a player (own and Resonance's shared, at most 4 a kind) lighting a quarter of its legs in its kind's colour, shown only by a game whose local player's current kit has Artifact Sight (513, modifier 40 bit 12) or that has no local player (pack artefact-glow@13); a place's third-person presenter given back to its current kit's object (the stock game left it on another kit's after a respawn, so other games showed none of that player's effects); played from the player's simulation tick with its own calculator, which ends each when the game no longer shows it; its check runs the tick, the effects' query and callback, the clock and the cook in the built exe (needs Unicorn) |
 | `rust/patches/src/unplayed_match.rs`, `src/unplayed_match.toml`, `src/vostok/match_close.rs`, `check_unplayed_match_026g.py` | Patch 120: a match its game never played (the time rule's state 0: the handshake, a level loading, a level loaded before its first world) closes too, kicked, timed out, cut off or given its farewell: five lohooks (connect_to_match's connect, the logoff, close_current_match's guard, on_project_loaded's abort test, on_match_ready's end); its check runs each from the game's code on a made-up network client, the original beside (needs Unicorn; `../docs/notes/client_patch.md` section 3.74) |
 | `rust/patches/src/faces.rs`, `src/faces.toml`, `src/vostok/skin_cook.rs`, `check_faces_026g.py` | Patch 123: every player drawn with srp's face of the account (`../docs/notes/face-choice.md`): the faces srp gives: the account's and its squad's by name (0x87's and 0x88's byte), a match's or replay's by place (its options' entry 5) until its scene is left; the character cook's head made from `body_parts.heads[face]`, its mask or helmet variant by the kit's models, its hair, `f<face>_` in the skin's name; a worn helmet's or mask's `data_head_<face>` entry when its config has one; a late joiner's face from srp's block after its proposal's profile; eight lohooks; its check runs each site, the head beside the original's (needs Unicorn; `../docs/notes/client_patch.md` section 3.87) |
@@ -255,6 +255,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/posture.rs`, `src/posture.toml`, `src/vostok/posture.rs`, `src/vostok/pace.rs`, `srp-026g/crates/game-core` (`posture.rs`, `pace.rs`), `check_posture_026g.py`, `sites_026g.tsv` (`posture.*`, `jump.*`, `pace.*`) | Patch 486: how a player stands, moves, sprints, crouches and jumps, how fast, and how much the last hits slow them is Rust, the rules in `game-core`. Its clips are the game's still, and tell it when a step or a part of a jump is over. `docs/PLAN-RUST-ENGINE.md`, part 2f; checked by `tools/check posture` |
 | `rust/patches/src/body.rs`, `src/player_hit.rs`, `src/armour.rs` and their `.toml`, `src/vostok/body.rs`, `src/vostok/body/`, `srp-026g/crates/game-core` (`body.rs`, `hit.rs`, `armour.rs`), `a_hit_026g.py`, `check_body_026g.py`, `check_player_hit_026g.py`, `check_armour_026g.py`, `sites_026g.tsv` (`body.*`, `player_hit.*`, `armor.*`) | Patches 490 to 492: a player's body is Rust, the rules in `game-core`: its parts between hits, how they heal and what is wrong with them; what a hit does, from what is taken off it on its way to what its victim suffers; and what a worn piece adds and how it wears. `docs/PLAN-RUST-ENGINE.md`, part 2g; checked by `tools/check body`, `player-hit` and `armour` |
 | `rust/patches/src/bullet_flight.rs`, `src/bullet_manager.rs`, `src/blast.rs` and their `.toml`, `src/vostok/bullet_flight.rs`, `src/vostok/bullet_manager.rs`, `src/vostok/explosion.rs`, `srp-026g/crates/game-core` (`bullet.rs`, `bullets.rs`, `blast.rs`), `laid_bullet_026g.py`, `check_bullet_flight_026g.py`, `check_bullet_manager_026g.py`, `check_blast_026g.py` | Patches 495 to 497: bullets are Rust, the rules in `game-core`: a bullet's way through the air, what it goes through, glances off and hits, and what is seen and heard of it; which bullets a match has in the air, their record in a world; and whom a blast hurts. `docs/PLAN-RUST-ENGINE.md`, part 2h; checked by `tools/check bullet-flight`, `bullet-manager` and `blast` |
+| `rust/patches/src/medkit.rs`, `src/oxygen_tank.rs`, `src/artefact_base.rs`, `src/artefact_kinds.rs`, `src/artefact_container.rs` and their `.toml`, `src/vostok/` (the same names but `artefact_kinds`; `spring.rs`, `lifebone.rs`, `onyx.rs`, `protectors.rs`, `ticks.rs`), `srp-026g/crates/game-core` (`medicine.rs`, `oxygen.rs`, `protection.rs`, `artefact.rs`, `artefact/`), `check_carried_026g.py`, `check_artefact_base_026g.py`, `check_artefact_kinds_026g.py`, `check_artefact_container_026g.py` | Patches 500 to 504: what a player carries and uses is Rust, the rules in `game-core`: medicines, oxygen tanks, what every artefact does alike, what a Spring, a Lifebone and an Onyx give, and the containers of anomalies. `docs/PLAN-RUST-ENGINE.md`, part 2i; checked by `tools/check carried`, `artefact-base`, `artefact-kinds` and `artefact-container` |
 | `gone_026g.tsv`, `gone_026g.py`, `check_gone_026g.py` | The game's code that nothing gets to any more, because Rust does its work: the build writes `int3` over it. `python gone_026g.py <original> --write` lists it anew after a hook got `replaces = true`; checked by `tools/check gone-code` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
@@ -3508,7 +3509,7 @@ does what no config of 0.26g could.
   (and a seventh at +3C8h, below). The two are after a Spring's own fields: its two sizes
   (artefact<artefact_spring_core> 0x3B8 at 0x25E7A8, the bare core 0x398 at 0x2EEA74) become
   0x3D8. The active's link (0x311BC0) and unlink (0x311DA0) take them in and out with the
-  three others, so they are linked
+  three others (Rust since patch 503, `vostok/spring.rs`), so they are linked
   exactly while they are (a deserialized active Spring links it through 0x311BC0 too). The
   getter (0x2D5AE0) sums a list's nodes: a stack of Springs adds up.
 - **No slow from bullets while a Spring is active.** A hit's stopping power slows its target:
@@ -3519,19 +3520,18 @@ does what no config of 0.26g could.
   seventh node there, +3C8h with `active/stopping_power_mod` (-1), linked and unlinked as the
   aim node; the object is 0x3D8 bytes. A hit's stamina damage is not changed.
 - **Lifebone's heal.** Its enable_active (0x312250) removed the hand and leg injuries only. After
-  them (0x3122AA, where the time is still its argument) every body part's pool (the table
-  `heals`: `pain`, `body`, `head`, `left_hand`, `right_hand`, `left_leg`, `right_leg`) is
+  them (Rust since patch 503, `vostok/lifebone.rs`) every body part's pool ( `pain`, `body`, `head`, `left_hand`, `right_hand`, `left_leg`, `right_leg`) is
   found by name (0x2E58B0) and filled with increase_health (0x32A420, Hmax - H), as a medkit
   heals a pool (0x33D9C3). The four limbs since the owner's 2026-11-14 report ("larkspur doesn't
   heal body parts when active"): before, a limb lost its injury and kept its health, which the
   hud's doll and a leg's slow read (`../docs/notes/artefacts.md`). `infection` is not filled.
 - **One press, every artefact of a kind.** artefact_base::action (0x313300) activated the
-  artefact pressed only, when it was in its passive with no cooldown. At its entry a key-down
-  now activates the pressed one and every other artefact of the same class (vtable) and kind 1
+  artefact pressed only, when it was in its passive with no cooldown. A key-down (Rust since
+  patch 502, `vostok/artefact_base.rs`) now activates the pressed one and every other artefact of the same class (vtable) and kind 1
   in the inventory's artefact slots (13..18) that is ready, each as action does (enable_active,
-  its effect 0x313350, the time, state 4), and returns: a press of one cooling or active still
-  fires the ready ones. A key-up goes on in action. Different kinds keep their keys. Ready
-  includes patch 109's cap (2026-11-07, its entry `artefact.fire`): a copy past the first 4 of
+  its effect 0x313350, the time, state 4): a press of one cooling or active still
+  fires the ready ones. Different kinds keep their keys. Ready
+  includes patch 109's cap (2026-11-07): a copy past the first 4 of
   its kind in the containers is not fired and stays ready, so a press fires at most 4.
 - **Onyx: a stack is a longer burst, not a stronger one** (the owner, 2026-10-25; its numbers,
   -75 % for 3 s, in `artefacts.tsv`). Its enable_active (0x3128C0) sets the active's time left
@@ -3541,8 +3541,8 @@ does what no config of 0.26g could.
   parts with its own hit callback (0x312BF0, one per protected part in the pool's list): in its
   passive (state 3) damage and piercing x `passive/*_mul`, else damage - min(absorb_total,
   damage - damage x `active/damage_mul`) and piercing x `active/armor_piercing_mul`; n active
-  Onyx multiplied a hit n times. At 0x312C03, its state test, an active Onyx that is not the
-  first active Onyx (its class) of the slots 13..18 returns (`ret 0Ch`) and leaves the hit as it
+  Onyx multiplied a hit n times. Now (Rust since patch 503, `vostok/onyx.rs`) an active Onyx that is not the
+  first active Onyx (its class) of the slots 13..18 leaves the hit as it
   is: n active Onyx reduce it once. The passive and an Onyx in no slot go on as before.
 - **Onyx's pop-up.** Onyx's client update (0x25F640, slot 0 of its wrapper's vtable 0xA06118,
   ebx = the Onyx +F20h) shows the activation hint (+2F0h, a localization key, fixed text) with
@@ -3556,22 +3556,14 @@ does what no config of 0.26g could.
   other name nothing (the owner's test of `{s}`: "for  s.").
 
 The code is `artefacts_026g.asm` in the arena (`.srpx`, "The arena" above): its block
-`artefacts.code`, a code page after Research's two (0xA431000 today, as linked): eight `jmp near`
-entries, global symbols the hooks jump to (artefacts_loader ... artefacts_popup), 1088 bytes in
-all. No base relocation is under a site and nothing aims inside one. Only in the builds with the
-late join.
+`artefacts.code`, a code page after Research's two: two `jmp near` entries, global symbols the
+hooks jump to (artefacts_loader, artefacts_popup); what were its other entries is Rust since patches
+486, 502 and 503. No base relocation is under a site and nothing aims inside one. Only in the
+builds with the late join.
 
-**Call shapes.** The seven sites are declared in `INSTALLS`: Spring's active link 0x311BC0, its
-unlink 0x311DA0 and artefact_base::action 0x313300 are ENTRY (their first bytes jump to ours;
-ours goes on in the function or, for a key-down, returns `ret 8` itself: each pops what the
-function does, 0, 4 and 8, checked by the self-test against the original and `abi.tsv`); the
-loader's 0x33AE13 and Lifebone's 0x3122AA are JUMP (from the middle of
-the game's code, back at the same stack depth). The patch hands the game no pointer: no
-callback, no vtable. Each hook's arguments were read against the game's callers: the loader's
-registers (0x33AE0B), the link's eax (0x311946, 0x311A4F), the unlink's pushed Spring
-(0x311973), Lifebone's time at [esp+14h] with its four pushes, action's (pressed, time) as
-inventory::action 0x2FCAA0 pushes them for its vtable +2Ch call, the effect 0x313350's (the
-artefact, the time), and increase_health's (time, amount) as the medkit at 0x33D9C3.
+**Call shapes.** The two sites are declared in `INSTALLS`: the loader's 0x33AE13 and the pop-up's
+0x25F9DD are JUMP (from the middle of the game's code, back at the same stack depth). The patch
+hands the game no pointer: no callback, no vtable. The loader's registers were read at 0x33AE0B.
 
 **Revisions.** It changes what a match computes (every game runs every press and every
 modifier), so a server asks for the release's revision, and
@@ -3579,9 +3571,9 @@ modifier), so a server asks for the release's revision, and
 `aim_time_mod` keys: it goes with the edit list's resources.db patch (patch 49 makes the release's
 exe require it). `../docs/notes/client_patch.md` section 3.51 has the proof.
 
-Checked: `selftest_026g.py` check 54 (the six sites and the two sizes before and after, no
+Checked: `selftest_026g.py` check 54 (the sites and the two sizes before and after, no
 relocation or branch inside, the code, its exits and calls, its texts), the arena's layout
-(`artefacts.code` at 0xA431000) and the call shapes (the three ENTRY sites' `ret`);
+and the call shapes;
 `check_artefacts_026g.py` (Unicorn, the game's own code: the loader with the config lookup on
 a binary config of the release's numbers, both Springs' links with the getter: aim time x0.95
 passive, x0.85 active, x0.7 for two active Springs, speed x1.05 / x1.15 / x1.3; Lifebone's
@@ -4463,13 +4455,13 @@ runs the hooks from the game's code; `../scripts/hud-options/check.sh` the movie
 
 An anomaly's artefact scores 15 taken into an empty artefact slot, 5 with every
 slot full (the owner, 2026-10-29; `docs/notes/artefact-score.md`). The game
-counts event 5 for every artefact an anomaly gives; the Rust `artefact_score`
-hook, before `artefact_container_core::use_execute` hands it over (0x31C810),
+counts event 5 for every artefact an anomaly gives; the Rust `artefact_score`,
+asked as a search of the container ends (patch 504) and before its artefact is handed over,
 counts event 16 too when one of the user's artefact slots is empty, in the
 user's place and kit cell, and tells the statistics' listener, as the game
 counts one. srp weighs event 5 5 and event 16 10. A match's computation
 changes: every client of a match needs it. `check_artefact_score_026g.py`
-runs the hook from the game's site and compares it with the game's own count
+runs a search to its end and compares it with the game's own count
 of event 5 and `take_artefact`'s own slot search.
 
 ## Battery progress (patch 92, unreleased)
@@ -5944,12 +5936,12 @@ piercing's subtraction and the clamp. Other types unchanged.
 Onyx II: `artefact.landing` (0x2D8220, the landing's start: all it does is the fall damage) exits at its
 `ret 4` (0x2D84AE) for a player with the skill and an Onyx of its containers in state 4, and for a
 teammate Cascade gives such a holder's active Onyx to. Larkspur II:
-at `medical.artefact` (0x313333, the actual activation; after Medic's handler) a Larkspur's holder
+at the actual activation (in the press, patch 502; after Medic's part) a Larkspur's holder
 with the skill gets its stamina's maximum (+6C0h, current +6Ch), and so does each teammate that
 activation's Cascade reached. Spring II: patch 54 gives each
 Spring two reload nodes (list 13, +3D8h and +3E8h; the object 3F8h), the first linked with the
-passive (new hooks at 0x311AD0 / 0x311D10), the second with the active; patch 109's entry
-`artefact.spring_reload` sets their values at the passive's link (+0.05 / +0.10 with the skill, else 0).
+passive, the second with the active, their values given at the passive's link (+0.05 / +0.10 with the
+skill, else 0; Rust since patch 503, `vostok/spring.rs`).
 Resonance (bit 4) shares Spring, Lifebone and Onyx passives with living teammates within 9 m.
 Cascade (bit 8) shares their actives and Rattle with teammates within 6 m at activation. The
 existing saved places follow the recipients until expiry. Rattle II follows the carrier's skill.
@@ -5970,10 +5962,8 @@ stock game sums every carried copy's passive): of a player's own copies of a kin
 or active, in container order, the first 4 count, the one count the sharing's room and the leg
 quarters use (`vostok::artefact_skills::own`). One past them gives no passive: the lists' sums
 (`own_modifier`, asked by patch 479's getter) leave out its passive
-nodes (+340h, +350h, +3D8h); an Onyx's protect in its passive returns (`artefact.own_onyx` 0x312BF0, `ret 0Ch`);
-a Lifebone's regeneration modifier returns (`artefact.own_lifebone` 0x312590, ECX the Lifebone,
-`ret 8`). Nor its active: patch 54's `ready` (artefacts_026g.asm) asks the entry `artefact.fire`
-(cdecl: the copy, its fires pushed 1, made 0 for one past the 4), so a press fires at most the 4
+nodes (+340h, +350h, +3D8h); an Onyx in its passive keeps nothing off a hit and a Lifebone changes no
+part's regeneration (patch 503). Nor its active: a press (patch 502) fires at most the 4
 that count, a fifth stays ready (state 3, no cooldown) and adds no Onyx time; each carrier shares
 only its copies that count (`shared`).
 Checked with `check_artefact_skills_026g.py` (`check_own_cap`, `check_active_cap`); not run in a game.
@@ -7345,18 +7335,18 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   `data.type` 1) gets a pocket or a pocket size a rank (2 at most). srp's kit layout counts the same.
 - Steady Breath (403) in the breath's tick (patch 482) and a shot's spread (patch 481), Deep Breaths (431) in the stamina's tick (patch 480), while the player's oxygen tank
   (vtable 0xA1C874) is on.
-- Oxygen Rush (442, Last Gasp until 2026-11-22): `technical.tank_spent` (0x33E661, ECX the air
-  left, EAX the ms the tick spent) counts the tank's use without a break (`technical_skills::TankUse`,
-  +292h u16, 0 again when switched on at `technical.tank_switch` 0x33E403 and at both refills) and
+- Oxygen Rush (442, Last Gasp until 2026-11-22), in the tank's own code (patch 501): its tick
+  counts the tank's use without a break (`technical_skills::TankUse`,
+  +292h u16, 0 again when switched on and at both refills) and
   starts the boost after every 20 s of it and when the tank runs out (one start when both): stamina
   full, the boost's end in the tank's tail padding +294h (a running one's end moved to now + 20 s),
-  both saved after m_amount_ms: `technical.tank_save` / `tank_load` (6 bytes: a world-format
+  both saved after m_amount_ms (6 bytes: a world-format
   change), cleared by `tank_construct` and both refills; the clips' rate x1.1 (`vostok/pace.rs`); its
   end at `battery.carrier_tick` (order 6). srp-validate's `OxygenTank` reads both.
 - The tank's own player modifiers (an oxygen pack's weight limit and energy cost rolls): a node
   of each of its 68 floats (+108h) that is not 0, made at `technical.tank_construct`, linked into
-  its holder's current kit as `booster::add_modifiers` links a booster's at `technical.tank_refill`
-  (vtable +38h, a spawn) and `technical.tank_load` (a world load), its room freed at
+  its holder's current kit as `booster::add_modifiers` links a booster's when it is refilled
+  (vtable +38h, a spawn) and when a world is loaded (patch 501), its room freed at
   `technical.tank_unmade` (0x33E2C0, ~oxygen_tank's entry). The game links none for a tank, so the
   lobby's limit counted them and no match did (`technical-skills.md`, "The tank's own modifiers").
   A simulation change.

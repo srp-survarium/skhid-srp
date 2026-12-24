@@ -4,30 +4,31 @@ drug he is using (docs/notes/drug-interrupt.md).
 
     python check_drug_interrupt_026g.py <original survarium.exe>
 
-1. Whole hits (a_hit_026g.py) in the patched exe on made-up objects,
-   medkit::set_active (0x33D390) stubbed to record its calls: a ranged hit
-   that takes health stops each healing
-   drug in use in the victim's slots, in slot order, as set_active(0, drug,
-   the hit's time), whether in its use time or its active time; nothing for
+1. Whole hits (a_hit_026g.py) in the patched exe on made-up objects, who
+   hears of a drug's end (0x3FE2C0) stubbed to record it: a ranged hit that
+   takes health stops each healing drug in use in the victim's slots, in slot
+   order, at the hit's time, whether in its use time or its active time;
+   nothing for
    a drug not in use, the painkiller (no influences), the antitoxin (its
    influences heal the infection pool alone: the live config's one record,
    or the medkit template's seven at 0 beside it), an item of another
    vtable, a victim without an inventory, any other hit type or a hit that
-   takes nothing; the inventory and the drugs unchanged.
+   takes nothing; the inventory and the drugs unchanged where none stops.
 2. The game's own set_active(0) on a made-up drug in the original exe (what
    the stop does): in the use time it clears the use and unlinks the drug's
    tick node and tells the listeners, and leaves the drug_activity node alone
    (it was never linked); in the active time it unlinks that node too;
    between the end of the use time and the first active tick it does not;
    the healed-so-far floats zeroed, the time counters left.
-3. Two bullet tasks hitting one holder (whole hits in the patched exe, the
-   game's own set_active): the second saw the drug in use, then the first
-   stopped it before the second took the lock. The second reads the use flag
-   again under it and leaves the drug: set_active once, the tick list and
-   the kit's drug_activity list as the first stop left them.
-apply_modifier (0x2D5AE0) is stubbed to return its value (no modifier set),
-the holder's two virtual calls to return the made-up damage model and
-player, the listener (0x3FE2C0) and the node unlink (0x2D5D00) to record.
+3. Two bullet tasks hitting one holder (the patched exe): the second saw the
+   drug in use, then the first stopped it before the second took the lock.
+   The second reads the use flag again under it and leaves the drug: stopped
+   once, the tick list and the kit's drug_activity list as the first stop left
+   them.
+In the original, apply_modifier (0x2D5AE0) is stubbed to return its value (no
+modifier set), the holder's two virtual calls to return the made-up damage
+model and player, and the node unlink (0x2D5D00) to record; the listener
+(0x3FE2C0) is in both.
 """
 import struct
 import sys
@@ -47,12 +48,15 @@ MEDKIT_VTABLE, THREAD_SLOT = 0xA1C79C, 0x870118
 DATA = 0x30000000
 PLAYER, INVENTORY, OTHER = DATA, DATA + 0x1000, DATA + 0x3000
 DRUGS = DATA + 0x4000                     # drug i at DRUGS + 0x1000 x i
-HOLDER, OWNER, OWNER_VT, PDM, DM, PLAYER2 = (DATA + 0x20000 + 0x400 * i for i in range(6))
-NODE, TOTALS, PROFILE = DATA + 0x22000, DATA + 0x22400, DATA + 0x23000
+HOLDER_VT, PDM, NODE, PROFILE = (DATA + 0x20000 + 0x800 * i for i in range(4))
+KIT = 1                                   # his kit: its modifiers, where the lists of each kind are
+LISTS = PROFILE + 0x704 * KIT + 0xF4 + 0x110
+WORKING = LISTS + 20 * 3                  # the list of the drugs that work
 STUBS = DATA + 0x30000                    # DM_CALL, PLAYER_CALL, THREAD
 DM_CALL, PLAYER_CALL, THREAD = STUBS, STUBS + 0x10, STUBS + 0x20
 RETURN = STUBS + 0x40
-WORLD = 0x31000000                        # its tick lists at +18840h, 16 bytes each; list 6 +188A0h
+WORLD = 0x31000000                        # its tick lists at +18840h, 16 bytes each
+TICKS = WORLD + 0x188A0                   # list 6: count, head, tail
 STACK = 0x21000000
 GAME = {UC_X86_REG_EAX: 0x0A0A0A0A, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D,
         UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505, UC_X86_REG_EDI: 0x0E0E0E0E,
@@ -66,11 +70,12 @@ SCIENCE = HEALS + (("infection", 0.3),)                                # the sci
 PROTECTS = ()                                                          # the painkiller: none
 ANTITOXIN = (("infection", 0.05),)                                     # gameplay/items/drugs/antitoxin.options
 ANTITOXIN_OVER_TEMPLATE = tuple((pool, 0.0) for pool in TEMPLATE) + ANTITOXIN
-RECORDS = 0x400                           # a made-up drug's records, in its own block
+RECORDS, TOTALS = 0x400, 0x600            # a made-up drug's records and what they healed, in its own block
+DURATION = 3000                           # its whole active time
 
 
 class Run:
-    def __init__(self, data, stub_set_active):
+    def __init__(self, data):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -82,8 +87,7 @@ class Run:
         self.calls = []
         self.stops = ()
         emu.hook_add(UC_HOOK_CODE, self.stop)
-        stubs = [APPLY_MODIFIER, UNLINK_NODE, LISTENER_CALL, DM_CALL, PLAYER_CALL]
-        for stub in stubs + ([SET_ACTIVE] if stub_set_active else []):
+        for stub in (APPLY_MODIFIER, UNLINK_NODE, LISTENER_CALL, DM_CALL, PLAYER_CALL):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
 
     def word(self, at, value):
@@ -109,10 +113,7 @@ class Run:
     def stub(self, emu, address, size, _):
         sp = emu.reg_read(UC_X86_REG_ESP)
         pops = 0
-        if address == SET_ACTIVE:
-            self.calls.append(("set_active", emu.reg_read(UC_X86_REG_EAX) & 0xFF, self.read(sp + 4), self.read(sp + 8)))
-            pops = 8
-        elif address == APPLY_MODIFIER:          # eax the modifiers, esi the index; value, weight; ret 8
+        if address == APPLY_MODIFIER:          # eax the modifiers, esi the index; value, weight; ret 8
             emu.reg_write(UC_X86_REG_XMM0, self.read(sp + 4))
             pops = 8
         elif address == UNLINK_NODE:             # esi the kit's list, eax the node
@@ -124,7 +125,7 @@ class Run:
         elif address == DM_CALL:                 # the holder's vtable +8: a pointer to the damage model
             emu.reg_write(UC_X86_REG_EAX, PDM)
         elif address == PLAYER_CALL:             # vtable +0Ch: the player
-            emu.reg_write(UC_X86_REG_EAX, PLAYER2)
+            emu.reg_write(UC_X86_REG_EAX, PLAYER)
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
@@ -142,83 +143,84 @@ class Run:
         self.emu.emu_start(start, 0, count=500000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 
-    def victim(self):
-        self.word(PLAYER + 0x6B8, PROFILE)
-        self.body = Victim(self.emu, PLAYER, STACK + 0x8000, ("body", "pain"))
 
-    def is_hit(self, kind=RANGED, damage=0.25, time=123456):
-        self.stops, self.calls = (), []
-        assert self.body.hit("body", kind, damage, time=time) == damage
-        return self.calls
-
-
-class Hits(Run):
-    """The patched exe, set_active stubbed."""
+class Game(Run):
+    """A victim with drugs in his slots, hit in the patched exe; or a drug's own set_active(0) in the original."""
 
     def setup(self, drugs, inventory=True):
         """`drugs`: per slot None (empty), "other" (an item of another vtable, its +2B0h set) or
         (active, influences, delay, remaining)."""
         self.fresh()
+        self.word(PLAYER + 0x108, HOLDER_VT)
         self.word(PLAYER + 0x10C, INVENTORY if inventory else 0)
-        self.victim()
+        self.emu.mem_write(PLAYER + 0x114, bytes([4, KIT]))
+        self.word(PLAYER + 0x6B8, PROFILE)
+        self.body = Victim(self.emu, PLAYER, STACK + 0x8000, ("body", "pain"))
+        self.word(HOLDER_VT + 8, DM_CALL)
+        self.word(HOLDER_VT + 0xC, PLAYER_CALL)
+        self.word(PDM, self.body.model)
+        self.word(self.body.model + 0x518 + 4, NODE)    # one listener: [node] set, its next (+20h) none
+        self.word(NODE, 1)
+        for index in range(68):                  # every list in order: asking it writes nothing
+            self.emu.mem_write(LISTS + 20 * index + 0x10, b"\x01")
+        self.word(INVENTORY + 0x174, PLAYER + 0x108)
         self.word(OTHER, 0xA00000)
         self.emu.mem_write(OTHER + 0x2B0, b"\x01")
         self.emu.mem_write(OTHER + 0x288, bytes([len(HEALS)]))
         for i, drug in enumerate(drugs):
-            at = DRUGS + 0x1000 * i
             if drug == "other":
                 self.word(INVENTORY + 0x10C + 4 * i, OTHER)
             elif drug is not None:
-                active, influences, delay, remaining = drug
-                self.word(at, MEDKIT_VTABLE)
-                self.emu.mem_write(at + 0x2B0, bytes([active]))
-                self.influences(at, influences)
-                self.word(at + 0x2AC, delay)
-                self.word(at + 0x2A8, remaining)
-                self.word(INVENTORY + 0x10C + 4 * i, at)
+                self.drug(DRUGS + 0x1000 * i, *drug)
+                self.word(INVENTORY + 0x10C + 4 * i, DRUGS + 0x1000 * i)
 
-    def hit(self, **hit):
-        """The set_active calls of a hit."""
-        before = self.read(INVENTORY, HOLDER - INVENTORY)
-        calls = self.is_hit(**hit)
-        assert self.read(INVENTORY, HOLDER - INVENTORY) == before, "the hit wrote the items"
-        return [c for c in calls if c[0] == "set_active"]
+    def drug(self, at, active, influences, delay, remaining):
+        self.word(at, MEDKIT_VTABLE)
+        self.word(at + 0x248, WORLD)
+        self.word(at + 0x250, INVENTORY)
+        self.influences(at, influences)
+        self.word(at + 0x284, at + TOTALS)
+        self.emu.mem_write(at + TOTALS, struct.pack("<f", 0.25) * len(influences))
+        self.word(at + 0x29C, DURATION)
+        self.emu.mem_write(at + 0x2A0, struct.pack("<f", 1.0))
+        self.word(at + 0x2A4, 2000)
+        self.word(at + 0x2A8, remaining)
+        self.word(at + 0x2AC, delay)
+        self.emu.mem_write(at + 0x2B0, bytes([active]))
+        self.word(at + 0x2BC, 3)                  # its modifier's index
+        self.emu.mem_write(at + 0x268 + 0x14, b"\x06" if active else b"\xFF")
+        if active:
+            self.link(TICKS, (0, 4, 8), at + 0x268, (8, 0xC))
+            if delay == 0 and remaining != DURATION:
+                self.link(WORKING, (0, 4, 8), at + 0x2B4, (0, 4))
 
+    def link(self, at, of_list, node, of_node):
+        """A node last in a list: (count, first, last) and (previous, next)."""
+        (count, first, last), (before, after) = of_list, of_node
+        tail = self.read(at + last)
+        self.word(node + before, tail)
+        self.word(tail + after if tail else at + first, node)
+        self.word(at + last, node)
+        self.word(at + count, self.read(at + count) + 1)
 
-class Game(Run):
-    """The original exe's own set_active(0) on a drug."""
+    def memory(self):
+        """The things of the victim, and the world's."""
+        return self.read(INVENTORY, STUBS - INVENTORY), self.read(WORLD, 0x20000)
 
-    def setup(self, delay, remaining, duration=3000):
-        self.fresh()
-        drug = DRUGS
-        self.word(drug, MEDKIT_VTABLE)
-        self.word(drug + 0x248, WORLD)
-        self.word(drug + 0x250, HOLDER)
-        self.word(HOLDER + 0x174, OWNER)
-        self.word(OWNER, OWNER_VT)
-        self.word(OWNER_VT + 8, DM_CALL)
-        self.word(OWNER_VT + 0xC, PLAYER_CALL)
-        self.word(PDM, DM)
-        self.word(DM + 0x518 + 4, NODE)          # one listener: [node] set, its next (+20h) none
-        self.word(NODE, 1)
-        self.emu.mem_write(PLAYER2 + 0x114, bytes([4, 1]))    # place 4, kit 1
-        self.word(PLAYER2 + 0x6B8, PROFILE)
-        # the tick node +268h, alone in the world's list 6 (count, head, tail)
-        self.emu.mem_write(drug + 0x268 + 0x14, b"\x06")
-        self.word(WORLD + 0x188A0, 1)
-        self.word(WORLD + 0x188A4, drug + 0x268)
-        self.word(WORLD + 0x188A8, drug + 0x268)
-        self.word(drug + 0x284, TOTALS)
-        self.influences(drug, HEALS[:2])
-        self.emu.mem_write(TOTALS, struct.pack("<ff", 0.25, 0.5))
-        self.word(drug + 0x29C, duration)
-        self.emu.mem_write(drug + 0x2A0, struct.pack("<f", 1.0))
-        self.word(drug + 0x2A4, 2000)
-        self.word(drug + 0x2A8, remaining)
-        self.word(drug + 0x2AC, delay)
-        self.emu.mem_write(drug + 0x2B0, b"\x01")
-        self.word(drug + 0x2BC, 3)                # its modifier's index
-        return drug
+    def deals(self, kind=RANGED, damage=0.25, time=123456):
+        self.stops, self.calls = (), []
+        assert self.body.hit("body", kind, damage, time=time) == damage
+
+    def hit(self, kind=RANGED, damage=0.25, time=123456):
+        """A hit on the body: the drugs that stop, each with the time its listener heard."""
+        before = self.memory()
+        self.deals(kind, damage, time)
+        assert all(call[:2] == ("listener", NODE) and call[4] == 0 for call in self.calls), self.calls
+        stopped = [(drug, time) for _, _, time, drug, _ in self.calls]
+        assert stopped or self.memory() == before, "the hit wrote the things"
+        for drug, _ in stopped:
+            assert self.read(drug + 0x2B0, 1) == b"\x00" and self.read(drug + 0x268 + 0x14, 1) == b"\xff", hex(drug)
+        return stopped
 
     def stop_drug(self, drug, time):
         sp = STACK + 0x8000 - 12
@@ -229,24 +231,12 @@ class Game(Run):
 
 
 class Race(Game):
-    """The patched exe, the game's own set_active: a drug in the
-    active time in the victim's first slot."""
+    """A drug in the active time in the victim's first slot, and another task that hits him too."""
 
     def __init__(self, data):
-        super().__init__(data, stub_set_active=False)
-        self.emu.hook_add(UC_HOOK_CODE, self.entered, begin=SET_ACTIVE, end=SET_ACTIVE)
+        super().__init__(data)
         self.emu.hook_add(UC_HOOK_MEM_READ, self.flag_read, begin=DRUGS + 0x2B0, end=DRUGS + 0x2B0)
         self.flag_reads, self.between = 0, None
-
-    def setup(self):
-        drug = super().setup(0, 1200)
-        self.word(PLAYER + 0x10C, INVENTORY)
-        self.victim()
-        self.word(INVENTORY + 0x10C, drug)
-        return drug
-
-    def entered(self, emu, address, size, _):
-        self.calls.append(("set_active",))
 
     def flag_read(self, emu, access, address, size, value, _):
         """The use flag's reads in this hit: the slots' walk's, then the stop's
@@ -254,16 +244,9 @@ class Race(Game):
         before the second, as if that task took the lock first."""
         self.flag_reads += 1
         if self.flag_reads == 2 and self.between is not None:
-            data, world = self.between
-            emu.mem_write(DATA, data)
+            things, world = self.between
+            emu.mem_write(INVENTORY, things)
             emu.mem_write(WORLD, world)
-
-    def memory(self):
-        return self.read(DATA, 0x40000), self.read(WORLD, 0x20000)
-
-    def hit(self, time, between=None):
-        self.flag_reads, self.between = 0, between
-        return self.is_hit(time=time)
 
 
 def main():
@@ -274,17 +257,17 @@ def main():
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
 
     print("whole hits (patched exe)")
-    h = Hits(bytes(built), stub_set_active=True)
+    h = Game(bytes(built))
     using, healing = (1, HEALS, 900, 3000), (1, HEALS, 0, 1200)
     for label, drug in [("in its use time", using), ("in its active time", healing),
                         ("the first active tick not yet", (1, HEALS, 0, 3000))]:
         h.setup([None, drug])
-        assert h.hit(time=777) == [("set_active", 0, DRUGS + 0x1000, 777)], label
+        assert h.hit(time=777) == [(DRUGS + 0x1000, 777)], label
         print("  ok a ranged hit stops a healing drug", label)
 
     slots = [using, None, "other", (0, HEALS, 900, 3000), (1, PROTECTS, 500, 10000), healing]
     h.setup(slots)
-    assert h.hit(time=4242) == [("set_active", 0, DRUGS, 4242), ("set_active", 0, DRUGS + 0x5000, 4242)]
+    assert h.hit(time=4242) == [(DRUGS, 4242), (DRUGS + 0x5000, 4242)]
     print("  ok two in use: both, in slot order; not one out of use, the painkiller, another item")
 
     for label, drug in [("in its use time", (1, ANTITOXIN, 900, 15000)),
@@ -292,68 +275,66 @@ def main():
                         ("the first active tick not yet", (1, ANTITOXIN, 0, 15000)),
                         ("its records after the medkit template's at 0", (1, ANTITOXIN_OVER_TEMPLATE, 0, 7000))]:
         h.setup([None, drug])
-        assert h.hit() == [], label
+        assert h.hit(time=777) == [], label
         assert h.read(DRUGS + 0x1000 + 0x2B0, 1) == b"\x01", label
-    print("  ok a ranged hit leaves an antitoxin in use: no set_active, its use flag (what the medical"
+    print("  ok a ranged hit leaves an antitoxin in use: its use flag (what the medical"
           " tree's antitoxin skills read) set as before")
 
     h.setup([(1, ANTITOXIN, 0, 7000), (1, SCIENCE, 0, 1200), (1, PROTECTS, 0, 5000), healing])
-    assert h.hit(time=88) == [("set_active", 0, DRUGS + 0x1000, 88), ("set_active", 0, DRUGS + 0x3000, 88)]
+    assert h.hit(time=88) == [(DRUGS + 0x1000, 88), (DRUGS + 0x3000, 88)]
     h.setup([(1, tuple((pool, 0.0) for pool in TEMPLATE), 0, 1200)])
-    assert h.hit(time=89) == [("set_active", 0, DRUGS, 89)]
+    assert h.hit(time=89) == [(DRUGS, 89)]
     print("  ok beside an antitoxin: the science medkit (the infection pool and the body) and a medkit stop,"
           " the antitoxin and the painkiller go on; records that heal nothing are no antitoxin")
 
     for kind in KINDS[1:]:
         h.setup([using, healing])
-        assert h.hit(kind=kind) == [], kind
+        assert h.hit(kind) == [], kind
     h.setup([using, healing])
     assert h.hit(damage=0.0) == []
-    print("  ok blunt, slash, explosive, toxic, radiation, fire, shock, a hit that takes nothing: nothing")
+    print("  ok blunt, slash, explosive, toxic, radiation, fire and shock, and a bullet that takes nothing: nothing")
 
     h.setup([healing], inventory=False)
     assert h.hit() == []
     h.setup([None] * 23)
     assert h.hit() == []
     h.setup([None] * 22 + [healing])
-    assert h.hit(time=9) == [("set_active", 0, DRUGS + 0x16000, 9)]
+    assert h.hit(time=9) == [(DRUGS + 0x16000, 9)]
     print("  ok no inventory, empty slots: nothing; the 23rd slot is walked")
 
     print("the game's own set_active(0) (original exe)")
-    g = Game(original, stub_set_active=False)
-    for label, delay, remaining, unlinked in [("in the use time", 900, 3000, False),
+    g = Game(original)
+    for label, delay, remaining, unlinked in [("in the use time", 900, DURATION, False),
                                               ("in the active time", 0, 1200, True),
-                                              ("before the first active tick", 0, 3000, False)]:
-        drug = g.setup(delay, remaining)
+                                              ("before the first active tick", 0, DURATION, False)]:
+        g.setup([(1, HEALS[:2], delay, remaining)])
+        drug = DRUGS
         calls = g.stop_drug(drug, 555)
-        kit_list = PROFILE + 0x704 * 1 + 20 * 3 + 0x204
-        assert (("unlink", kit_list, drug + 0x2B4) in calls) == unlinked, (label, calls)
+        assert (("unlink", WORKING, drug + 0x2B4) in calls) == unlinked, (label, calls)
         assert ("listener", NODE, 555, drug, 0) in calls, (label, calls)
         assert g.read(drug + 0x2B0, 1) == b"\x00", label
-        assert g.read(TOTALS, 8) == bytes(8), label
+        assert g.read(drug + TOTALS, 8) == bytes(8), label
         assert (g.read(drug + 0x2AC), g.read(drug + 0x2A8)) == (delay, remaining), label
-        assert (g.read(WORLD + 0x188A0), g.read(WORLD + 0x188A4), g.read(WORLD + 0x188A8)) == (0, 0, 0), label
+        assert (g.read(TICKS), g.read(TICKS + 4), g.read(TICKS + 8)) == (0, 0, 0), label
         assert g.read(drug + 0x268 + 0x14, 1) == b"\xff", label
         print(f"  ok {label}: the use ended, the tick node out of list 6, the listener told,"
               f" healed-so-far zeroed, the drug_activity node {'unlinked' if unlinked else 'left (never linked)'}")
 
-    print("two bullet tasks hit one holder (patched exe, the game's own set_active)")
+    print("two bullet tasks hit one holder (patched exe)")
     r = Race(bytes(built))
-    drug = r.setup()
-    first = r.hit(31)
-    kit_list = PROFILE + 0x704 * 1 + 20 * 3 + 0x204
-    assert first.count(("set_active",)) == 1 and ("unlink", kit_list, drug + 0x2B4) in first, first
-    assert r.read(drug + 0x2B0, 1) == b"\x00"
+    r.setup([healing])
+    assert r.read(WORKING + 4) == DRUGS + 0x2B4
+    assert r.hit(time=31) == [(DRUGS, 31)]
+    assert (r.read(WORKING), r.read(WORKING + 4), r.read(WORKING + 8)) == (0, 0, 0)
     stopped = r.memory()
-    r.setup()
-    second = r.hit(32, between=stopped)
-    assert r.flag_reads == 2, r.flag_reads
-    assert second == [], second
+    r.setup([healing])
+    r.flag_reads, r.between = 0, stopped
+    r.deals(time=32)
+    assert r.flag_reads == 2 and r.calls == [], (r.flag_reads, r.calls)
     assert r.memory() == stopped, "the second stop wrote"
-    assert (r.read(WORLD + 0x188A0), r.read(WORLD + 0x188A4), r.read(WORLD + 0x188A8)) == (0, 0, 0)
-    assert r.read(drug + 0x268 + 0x14, 1) == b"\xff"
+    assert (r.read(TICKS), r.read(TICKS + 4), r.read(TICKS + 8)) == (0, 0, 0)
     print("  ok the second, stopped by the first since its look: the flag read again under the lock,"
-          " set_active once, the tick list and the kit's drug_activity list left as the first stop left them")
+          " stopped once, the tick list and the kit's drug_activity list left as the first stop left them")
 
 
 if __name__ == "__main__":

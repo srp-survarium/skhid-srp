@@ -4,7 +4,8 @@
 //!   sure; [`trig::sine`], [`trig::cosine`] and [`trig::ln`] to within the last places of an `f64`, always; and
 //!   [`trig::angle`], for code of our own;
 //! - [`Vec3`]: a point or a direction;
-//! - [`GameTime`]: the match's clock.
+//! - [`GameTime`]: the match's clock;
+//! - [`floor`] and [`ceil`]: the whole number below a value and above it, as the engine takes them.
 
 #![no_std]
 #![cfg_attr(not(test), forbid(unsafe_code))]
@@ -16,6 +17,8 @@ extern crate std;
 mod time;
 pub mod trig;
 mod vec3;
+mod whole;
 
 pub use time::GameTime;
 pub use vec3::Vec3;
+pub use whole::{ceil, floor};

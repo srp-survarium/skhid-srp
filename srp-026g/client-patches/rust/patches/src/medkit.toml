@@ -1,0 +1,33 @@
+# Patch 500: medicines are Rust (medkit.rs over crates/game-core). Part 2 of docs/PLAN-RUST-ENGINE.md.
+name = "medkit"
+patch = 500
+
+[[hook]]
+site = "medkit.world"
+handler = "on_world"
+replaces = true
+
+[[hook]]
+site = "medkit.press"
+handler = "on_press"
+replaces = true
+
+[[hook]]
+site = "medkit.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "medkit.protect"
+handler = "on_protect"
+replaces = true
+
+[[hook]]
+site = "medkit.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "medkit.load"
+handler = "on_load"
+replaces = true

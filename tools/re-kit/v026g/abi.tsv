@@ -1386,8 +1386,8 @@ va	name	source	ret_cleanup	result
 0x002fe550	survarium::inventory::deserialize	manual	8	
 0x002ff600	survarium::portable_interactive_object_core::update_bones_matrices	manual	48	the user's matrices (entry ESP+8, count +0Ch) left in model space (bone-to-model, rows i j k c, v * M): compute_bones_local_matrices 0x39F7A0, the Weapon bone turned by pi (0x293AE0), IK, convert_to_object_matrices 0x39F7F0 (0x2FF906)
 0x002ffb80	survarium::inventory_item::inventory_item	manual	12	
-0x002ffdf0		auto	8	
-0x002fff10		auto	12	
+0x002ffdf0	survarium::inventory_item::serialize	manual	8	
+0x002fff10	survarium::inventory_item::deserialize	manual	12	
 0x00300710		auto	4	
 0x003009b0	survarium::victory_item_core::set_transform	manual	4	none; +204h and +244h := the matrix; if physical (+2C8h), the body follows
 0x00300a20	survarium::victory_item_core::get_transform	manual	4	EAX = the out matrix: carried, the user's +40Ch; in a container, its vt+44h; else translate(-[+284h]) x +204h
@@ -1427,11 +1427,13 @@ va	name	source	ret_cleanup	result
 0x00312250	survarium::artefact_lifebone_core::enable_active_effects	manual	4	
 0x00312470	survarium::artefact_lifebone_core::serialize	manual	8	
 0x003124b0	survarium::artefact_lifebone_core::deserialize	manual	12	
+0x00312520	survarium::artefact_lifebone_core::fill_ui_info	manual	4	artefact_base's, then out +2 = ceil(+494h / 1000), the active's seconds
 0x003127e0	survarium::artefact_onyx_core::tick_impl	manual	8	
 0x003128c0	survarium::artefact_onyx_core::enable_active_effects	manual	4	
 0x00312a50	survarium::artefact_onyx_core::active_effect_ended	manual	0	AL: 1 when the active is over (time left +F14h 0, or nothing left to absorb +F18h 0)
 0x00312a80	survarium::artefact_onyx_core::serialize	manual	8	
 0x00312af0	survarium::artefact_onyx_core::deserialize	manual	12	
+0x00312b80	survarium::artefact_onyx_core::fill_ui_info	manual	4	artefact_base's, then out +2 = ceil(+F14h / 1000), the active's seconds
 0x00312bf0	survarium::artefact_onyx_core::protect	manual	12	
 0x00313300	survarium::artefact_base::action	thiscall	8
 0x00313670	survarium::artefact_base::serialize	manual	8	
@@ -3837,6 +3839,7 @@ va	name	source	ret_cleanup	result
 0x000a2be0	LocalInfoAdder::addSingleResult	manual	8	ST0 the answer of the callback at +0Ch, which it asks with its own shape info {-1, the child's index +10h, 1} where there is none; then its +4 is that callback's
 0x00073520	btCollisionWorld::RayResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Eh) and its mask (+6) one of the callback's group (+0Ch)
 0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Ah) and its mask (+6) one of the callback's group (+8)
+0x00075af0	a folded `ret 4`	manual	4	none: one body for virtuals that do nothing (artefact_container_core's +48h)
 0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	manual	4	AL: 0 for the own object (+60h), else as the base class's 0x73D70, then what the dispatcher (+6Ch, its vtable +18h) says of the pair
 0x000a2bd0	LocalInfoAdder::needsCollision	manual	4	AL the user callback's needsCollision, a tail jump
 0x000a33a0	btCollisionWorld::rayTest	manual	12	none; every object of the broadphase whose box the ray goes through is handed to rayTestSingle 0xA02D0 while the callback's closest fraction is not 0 and its needsCollision (vtable +4) says so
@@ -3858,6 +3861,7 @@ va	name	source	ret_cleanup	result
 0x0008a300	btCompoundShape::`scalar deleting destructor'	manual	4	EAX: the compound; frees its tree +40h and its array of children +18h
 0x0008b2a0	btRigidBody::`scalar deleting destructor'	manual	4	EAX: the body; frees its array of constraints +204h
 0x000a6760	btPairCachingGhostObject::`scalar deleting destructor'	manual	4	EAX: the ghost; frees its cache of pairs +130h and its list +11Ch
+0x00295250	survarium::artefact_container::on_searched	manual	4	none; the player whose view it is reads the hint of the artefact it holds ([+4Ch]+2A4h) for 3 s; the client container's vtable +48h
 0x00019770	boost::function0::operator() [descriptive]	manual	0	calls the functor (its table [+0] with its kind bit off, slot +4, with the functor at +8); an empty one throws bad_function_call
 0x002d5b80	survarium::player_params_modifiers_container::apply_modifier_u32 [descriptive]	manual	8	EAX: apply_modifier 0x2D5AE0 of a whole number, its answer cut to one (0x1E800)
 0x002d5cd0	survarium::player_params_modifiers_container::has_modifier [descriptive]	manual	0	EAX = 1 when apply_modifier 0x2D5AE0 makes more than 0 of a base value of 0
@@ -3911,8 +3915,6 @@ va	name	source	ret_cleanup	result
 0x00295b80	survarium::portable_interactive_object::deserialize	manual	12	
 0x00298870	survarium::portable_interactive_object_with_finger_correction::serialize	manual	8	
 0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	manual	12	
-0x002ffdf0	survarium::inventory_item::serialize	manual	8	
-0x002fff10	survarium::inventory_item::deserialize	manual	12	
 0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	manual	4	EAX: the callback_return_type, 0
 0x00296b30	survarium::player_logic_preview_state::initialize	manual	0	
 0x00296bc0	survarium::player_logic_preview_state::finalize [descriptive]	manual	0	
@@ -3929,7 +3931,6 @@ va	name	source	ret_cleanup	result
 0x003fe260	boost::function2::operator() [descriptive]	manual	8	AL the functor's answer; an empty one throws bad_function_call
 0x00329d50	survarium::loose_ptr<survarium::game_effect>::operator= [descriptive]	manual	4	
 0x002dc0f0	std::vector<survarium::recent_hit>::push_back [descriptive]	manual	0	
-0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	manual	12	
 0x0033f440	survarium::armor::on_hit [descriptive]	manual	16	no result; for a part it covers takes degrade_per_use (+230h) x the damage off its condition (+260h), down to 0 (observed)
 0x000336f0	vostok::threading::mpmc_free_stack::push [descriptive]	manual	0	none; the entry on top, its +0 the old top (cmpxchg8b with the count at +4), and one more in +0Ch
 0x00323200	vostok::memory::single_size_buffer_allocator<140,vostok::threading::simple_lock>::allocate_impl	manual	0	EAX: room for one, 0 without any; +30h counts it. A full pool calls its out-of-memory function first (0x323211)
@@ -3942,3 +3943,17 @@ va	name	source	ret_cleanup	result
 0x0025b6b0	survarium::game_world::add_tracer	manual	4	none; the bullet's +8Ah gets the tracer's number
 0x0025b790	survarium::game_world::remove_tracer	manual	4	none
 0x00075af0	vostok::empty_function (ret 4) [descriptive]	manual	4	none: a ret, which many tables share
+0x002e5950	survarium::base_player::notify_drug_activity [descriptive]	manual	0	void: each listener that is not empty is called with the event
+0x0033d360	survarium::medkit::register_in_game_world	manual	4	
+0x003118c0	survarium::artefact_spring_core::enable_passive_effects	manual	0	none
+0x00311960	survarium::artefact_spring_core::disable_passive_effects	manual	0	none
+0x00311970	survarium::artefact_spring_core::disable_active_effects	manual	0	none
+0x00312170	survarium::artefact_lifebone_core::tick_impl	manual	8	none
+0x003121a0	survarium::artefact_lifebone_core::enable_passive_effects	manual	0	none
+0x00312370	survarium::artefact_lifebone_core::disable_passive_effects	manual	0	none
+0x00312460	survarium::artefact_lifebone_core::active_effect_ended	manual	0	AL: whether its active is over
+0x00312810	survarium::artefact_onyx_core::enable_passive_effects	manual	0	none
+0x00312950	survarium::artefact_onyx_core::disable_passive_effects	manual	0	none
+0x00312a30	survarium::artefact_onyx_core::disable_active_effects	manual	0	none
+0x002e5c90	survarium::game_effect_ptr_wrapper::serialize	manual	0	none
+0x002de6b0	survarium::game_effect_ptr_wrapper::assign	manual	4	EAX: the wrapper's cell

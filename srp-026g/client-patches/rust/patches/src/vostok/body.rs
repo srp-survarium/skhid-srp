@@ -74,9 +74,10 @@ impl<'t> Body<'t> {
         for part in self.parts() {
             // SAFETY: `of`'s contract; whoever protected it has let go of its node.
             unsafe {
-                part.raw.set_first_protector(None);
-                part.raw.set_last_protector(None);
-                part.raw.protector_count().write(0);
+                let protectors = part.raw.protectors();
+                protectors.set_first(None);
+                protectors.set_last(None);
+                protectors.count().write(0);
             }
         }
     }
@@ -336,8 +337,8 @@ impl<'t> Part<'t> {
 /// Nothing of an effect plays, and nothing of it is kept.
 ///
 /// # Safety
-/// `effect` is a live part's.
-unsafe fn forget_effect(effect: raw::GameEffectPtrWrapper) {
+/// `effect` is a live thing's.
+pub(super) unsafe fn forget_effect(effect: raw::GameEffectPtrWrapper) {
     // SAFETY: the caller's.
     unsafe {
         raw::engine_effect_ref_set(None, Some(effect));

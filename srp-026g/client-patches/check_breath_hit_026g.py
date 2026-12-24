@@ -36,7 +36,7 @@ import gun_user_026g as gun_user
 import patch_026g as base
 from a_hit_026g import FIRE, KINDS, RANGED, Victim
 
-SET_ACTIVE, APPLY_MODIFIER, MALLOC = 0x33D390, 0x2D5AE0, 0xE4F90
+APPLY_MODIFIER, MALLOC = 0x2D5AE0, 0xE4F90
 INITIALIZE_LOGIC = 0x31D450                          # EDI the calculator; ret
 WEAPON_VTABLE, WEAPON_CORE_VTABLE, MEDKIT_VTABLE = 0xA04174, 0xA11094, 0xA1C79C
 NORMAL, HOLDING, SHORT = 0xA16F64, 0xA16FAC, 0xA16F88
@@ -47,7 +47,7 @@ DATA = 0x30000000
 PLAYER, GUN, HEAP, INVENTORY, DRUG = (DATA + 0x2000 * i for i in range(5))
 CALC = GUN + 0x288
 USER = DATA + 0x20000       # the rest of who has the gun, for its tick
-STUBS = DATA + 0x30000
+WORLD, STUBS = DATA + 0x10000, DATA + 0x30000
 THREAD, RETURN = STUBS + 0x20, STUBS + 0x40
 STACK = 0x21000000
 GAME = {UC_X86_REG_EAX: 0x0A0A0A0A, UC_X86_REG_ECX: 0x0C0C0C0C, UC_X86_REG_EDX: 0x0D0D0D0D,
@@ -71,9 +71,9 @@ class Run:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         emu.mem_map(DATA, 0x40000, UC_PROT_ALL)
         emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
-        self.stops, self.calls = (), []
+        self.stops = ()
         emu.hook_add(UC_HOOK_CODE, self.stop)
-        for stub in (SET_ACTIVE, APPLY_MODIFIER, MALLOC):
+        for stub in (APPLY_MODIFIER, MALLOC):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
 
     def word(self, at, value):
@@ -98,10 +98,7 @@ class Run:
     def stub(self, emu, address, size, _):
         sp = emu.reg_read(UC_X86_REG_ESP)
         pops = 0
-        if address == SET_ACTIVE:
-            self.calls.append(("set_active", emu.reg_read(UC_X86_REG_EAX) & 0xFF, self.read(sp + 4)))
-            pops = 8
-        elif address == APPLY_MODIFIER:          # value, weight; ret 8: no modifier set
+        if address == APPLY_MODIFIER:          # value, weight; ret 8: no modifier set
             emu.reg_write(UC_X86_REG_XMM0, self.read(sp + 4))
             pops = 8
         else:                                    # malloc: EAX the size; the name; ret 4
@@ -122,7 +119,7 @@ class Run:
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls = stops, None, False, []
+        self.stops, self.stopped, self.started = stops, None, False
         self.emu.emu_start(start, 0, count=500000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 
@@ -227,14 +224,18 @@ def main():
     r.machine()
     r.word(PLAYER + 0x10C, INVENTORY)
     r.word(INVENTORY + 0x10C, DRUG)
+    r.word(INVENTORY + 0x174, PLAYER + 0x108)
     r.word(DRUG, MEDKIT_VTABLE)
+    r.word(DRUG + 0x248, WORLD)
+    r.word(DRUG + 0x250, INVENTORY)
+    r.word(DRUG + 0x284, DRUG + 0x420)
     r.emu.mem_write(DRUG + 0x2B0, b"\x01")
     r.emu.mem_write(DRUG + 0x288, b"\x01")
     r.word(DRUG + 0x280, DRUG + 0x400)
     r.emu.mem_write(DRUG + 0x400, b"body\0")
     r.float(DRUG + 0x410, 0.25)
-    r.hit(writes=[reserve])
-    assert r.calls == [("set_active", 0, DRUG)], r.calls
+    r.hit(writes=[reserve, DRUG + 0x2B0, DRUG + 0x27C])        # it is out of use, and of the ticks
+    assert r.read(DRUG + 0x2B0, 1) == b"\0"
     print("  ok patch 84 at the same hit: the drug stopped, then the breath")
 
     print("the breath after it (patched exe)")

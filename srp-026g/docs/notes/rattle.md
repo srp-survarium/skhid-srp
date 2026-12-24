@@ -75,7 +75,7 @@ The Rattle's code
   passive off, active off) 0x1AF330 `ret`; +80h enable_active 0x75AF0 `ret 4`; +8Ch
   active_effect_ended 0x372420 `mov al,1 / ret`. The object is 360h bytes (artefact_base 340h,
   the drawable at +340h; constructor 0x25FA10, the cook's size `mov eax,360h` at 0x25E7C9).
-- PROVEN, the active's timing: artefact_base::action 0x313300 (patch 54's hook at its entry)
+- PROVEN, the active's timing: artefact_base::action 0x313300 (patch 502's press)
   calls +80h with the time, writes +2A0h = the time, state 4. artefact_base::tick 0x313200 in
   state 4 calls +78h (dt, time), then +8Ch; true -> decrement_amount 0x313530: +88h, the
   cooldown +28Ch = floor(M38(+274h, `cooldown_sec` in ms)), state 3. With the stubs the active
@@ -320,7 +320,7 @@ Patch number
 - Why it did not wear (PROVEN in the code): patch 109 told a copy's kind by its vtable's
   enable_active (`artefact_skills::kind_of`: Spring's 0x3118D0, Lifebone's 0x312250, Onyx's
   0x3128C0), a second kind test beside `vostok::artefact::kind` with no arm for the Rattle, whose
-  enable_active is the arena's. So `wear_use` (0x31331C) spent nothing, the quick slot showed no
+  enable_active is the arena's. So `wear_use` spent nothing, the quick slot showed no
   power, the restoration skipped it and no worn glow was chosen.
 - Fixed: the kind is `vostok::artefact::kind`'s alone (the tree's three kinds are read from it,
   `Kind::of`); `artefact_skills::wears` says which kinds wear (all but the Sponge, whose key is

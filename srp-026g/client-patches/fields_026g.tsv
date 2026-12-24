@@ -769,7 +769,7 @@ survarium::medkit	item	0x0	obj<survarium::item>	Medical hook typed object bounda
 survarium::medkit	protection	0x294	ptr<survarium::medical_protection>	configured protection records
 survarium::medkit	protection_count	0x298	u8	number of protection records
 survarium::medkit	heals	0x280	ptr<survarium::medical_influence>	data/influences' records, the pools it heals, `influences` of them (medkit::tick 0x33D8F5, 14h apart: 0x33DA1B)
-survarium::medkit	drug_activity	0x2B4	obj<survarium::drug_activity_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
+survarium::medkit	drug_activity	0x2B4	obj<survarium::modifier_node>	its node in the kit's modifier list while its active time runs (+8 the modifier 3, +0Ch its value, the constructor 0x33CB6A..0x33CB87): the first active tick links it (0x33D892, 0x2D5A90), deserialize links it for a course past its start (0x33DDC1), set_active(0) unlinks it then (0x33D583)
 survarium::medical_influence	name	0x0	u8	the pool it heals, its name inline (16 bytes; medkit::tick looks it up, 0x2E58B9 comparing the record's own bytes)
 survarium::medical_influence	amount	0x10	f32	what it heals over the active time (0x33D92C; 0 for a pool the drug does not heal: the antitoxin keeps the medkit template's seven at 0)
 survarium::medical_influence	size	0x14	size	one data/influences record (medkit::tick's stride, 0x33DA1B; its amount at +10h, 0x33D92C)
@@ -791,7 +791,6 @@ survarium::medical_pool	delay	0xAC	u32	regeneration delay milliseconds
 survarium::medical_pool	previous_health	0xB4	f32	health at last hit
 survarium::medical_protect_frame	hit	0x4	ptr<survarium::hit_info>	hit_info argument at entry
 survarium::medical_protect_frame	damage	0x8	ptr<f32>	damage output argument at entry
-survarium::medical_heal_frame	elapsed	0x1C	f32	medkit::tick's active seconds of this tick (its ms x 0.001, fstp [esp+1Ch] at 0x33D8E3), which each influence's amount multiplies (0x33D937), by the site's ESP at medical.medicine_heal
 survarium::regeneration_frame	rate	0x10	f32	body_part::regenerate's rate after kit modifier 2 and the pool's own regeneration modifiers (the site's ESP+10h at 0x32A53F)
 survarium::regeneration_frame	limit	0x18	f32	its limit, the fraction of the maximum regeneration stops at (ESP+18h, read at 0x32A573)
 survarium::medical_artefact	removes	0x360	ptr<survarium::medical_remove>	configured removed-affect records begin
@@ -1209,11 +1208,11 @@ survarium::login_status_frame	end	0x20	ptr<u8>	the text's end, its buffer's last
 survarium::player	use_user	0x130	obj<survarium::usable_user>	its usable_object_user_data (0.10b collision_user +4): what a usable object's can_use and use get (detect_usable_object 0x2D85C6, apply_new_input 0x2D88B7)
 survarium::usable_user	player	0x0	ptr<survarium::player>	usable_object_user_data's owner: the player (0.10b +0; the can_use bodies read [ESP+4]'s +0)
 survarium::usable_user	object	0x4	u32	the usable object in use (a battery's +14h), 0 none: the player's +134h (base_player::update_use 0x2D86A4 runs only while it is set, 0x2DAB01); use_initialize sets it (0x300808), use_finalize clears it (0x2F85BC)
-survarium::usable_user	argument	0x8	u32	use_initialize's second argument (0x30080B), cleared by use_finalize
+survarium::usable_user	started	0x8	u32	when the use began, ms (use_execute 0x31C7C2): use_initialize's second argument (0x30080B), cleared by use_finalize
 survarium::usable_user	offset	0xC	f32	the use's start eye offset (x, y, z), carried with the feet: victory_item_core::update_use 0x30086A adds it to the user's transform (+118h vfn +28h, +30h..+38h)
 survarium::usable_user	point	0x18	f32	the use's point (x, y, z): update_use ends the use (no) when the offset carried with the feet is farther than 2 m (0xA710D8) from it
 survarium::usable_user	progress	0x24	f32	the use's progress, zeroed by use_finalize (0x2F8609)
-survarium::usable_user	next	0x28	u32	the next user of the same object (its users list: the object's +28h count, +30h head, +34h tail; use_initialize 0x3007E6, 0x2F8574)
+survarium::usable_user	next	0x28	ptr<survarium::usable_user>	the next user of the same object (its users list: the object's +28h count, +30h head, +34h tail; use_initialize 0x3007E6, 0x2F8574)
 survarium::detect_frame	player	0x4	ptr<survarium::player>	detect_usable_object's player at its start (0x2D84C0, by the site's ESP): entry ESP+4
 survarium::detect_frame	point	0x8	ptr<f32>	its point: a float3 written with the hit point of the object found, or 0 (entry ESP+8)
 vostok::physics::hit_object	user	0xC	ptr<vostok::collision::game_object>	base_physics_object's user data, the game's object (0.10b +8; detect_usable_object reads +0Ch at 0x2D8587)
@@ -1275,9 +1274,6 @@ survarium::player_params_modifiers_container	artefact_ranks	0xA0	f32	modifier 40
 survarium::player	stamina	0x6C0	obj<survarium::player_stamina>	the embedded stamina (ctor 0x2D6E5C, tick 0x2D8FBC lea eax,[edi+6C0h])
 survarium::player_stamina	maximum	0x0	f32	the most stamina: player_stamina::regenerate clamps current to it (0x329925 movss xmm1,[edi])
 survarium::player_stamina	current	0x6C	f32	the stamina now, 0..maximum (regenerate writes it at 0x329938 / 0x32994F)
-survarium::spring_reload_frame	spring	0x4	ptr<survarium::skill_spring>	artefact.spring_reload's argument (by the site ESP, the return address at +0): the Spring whose passive is linked
-survarium::artefact_fire_frame	artefact	0x4	ptr<survarium::artefact>	artefact.fire's first argument (by the site ESP, the return address at +0): a copy patch 54's press would fire (state 3, cooldown 0)
-survarium::artefact_fire_frame	fires	0x8	u32	its second: pushed 1; 0 written for a copy past the 4 of its kind that count for its holder (it does not fire and stays ready)
 survarium::rattle_gains_frame	player	0x4	ptr<survarium::player>	artefact.rattle_gains first argument, the player making the sound (ESP+0 holds the return address)
 survarium::rattle_gains_frame	gains	0x8	ptr<skhid::rattle_gains>	second argument, storage owned by rattle_026g.c for this call
 skhid::rattle_gains	steps	0x0	f32	step volume multiplier
@@ -3299,10 +3295,6 @@ survarium::tracer_update_frame	bullet	0x8	ptr<survarium::bullet>	update_tracer's
 survarium::tracer_update_frame	pos	0xC	ptr<f32>	update_tracer's second argument [ebp+0Ch]
 survarium::tracer_update_frame	dir	0x10	ptr<f32>	update_tracer's third argument [ebp+10h]
 survarium::tracer_update_frame	length	0x14	f32	update_tracer's fourth argument [ebp+14h]
-survarium::bullet_tick_frame	now	0x8	u32	bullet_manager::tick's time argument [ebp+8] (0x322740)
-survarium::fire_end_frame	out_flag	0x4	ptr<u8>	on_animation_end_impl's out bool pointer [esp+4] (0x30EA8E)
-survarium::instant_fire_frame	params	0xC	ptr<survarium::instant_fire_params>	[ebp+0Ch] instant_fire argument carrying time at +10h (0x2E24FB)
-survarium::instant_fire_params	time	0x10	u32	simulation timestamp passed into instant_fire (0x2E24FF)
 survarium::bullet_manager_engine	world_offset	-0xEC	obj<survarium::game_world>	game_world owns bullet_manager_engine inline at +0ECh (0x25B74A)
 vostok::physics::bt_gjk_pair_detector	separating_axis	0x10	f32	m_cachedSeparatingAxis, a float4 (getClosestPointsNonVirtual 0xD6CD0)
 vostok::physics::bt_gjk_pair_detector	penetration_solver	0x20	ptr<vostok::physics::bt_penetration_solver>	m_penetrationDepthSolver (0xD7621; 0: none)
@@ -3447,7 +3439,6 @@ survarium::weapon	hands	0x590	u32	what its clips give their hands' solver, by it
 survarium::weapon	initiator	0x594	ptr<survarium::bullet_owner>	who its shots are of: its user +110h (set_user 0x2E29A7)
 survarium::weapon	receiver	0x598	ptr<survarium::hit_receiver>	its user +118h, which its bullets keep (set_user 0x2E29BB)
 survarium::weapon	burden	0x610	obj<survarium::modifier_node>	what it adds to its user's kit, how much slower one walks with it (initialize 0x2E2C8F)
-survarium::item	wear_of_shot	0x230	f32	a shot takes so much of a gun's condition (instant_fire 0x2E258F)
 survarium::item	wear_of_death	0x234	f32	and its user's death so much (on_player_death 0x2E33A3)
 survarium::weapon_state	is_away	0x12C	u8	the gun is hidden: another can be taken up (0x2E2F06; set when a hide state's clip ends, 0x30DFE7)
 survarium::weapon_state	gun	0x120	ptr<survarium::weapon>	whose it is (its constructor's first argument)
@@ -3603,9 +3594,6 @@ survarium::medical_pool	affects_end	0x34	ptr<survarium::part_affect>	0x32A608
 survarium::medical_pool	regeneration_speed	0xA4	f32	a second (0x32A4EB)
 survarium::medical_pool	regeneration_limit	0xA8	f32	where its regeneration stops, a share of the maximum (0x32A511)
 survarium::medical_pool	hit_time	0xB0	u32	m_last_hit_time (0x32A547)
-survarium::medical_pool	protector_count	0xBC	u32	0x2E535C
-survarium::medical_pool	first_protector	0xC4	ptr<survarium::part_protector>	who changes the hits it takes and refuses its affects (0x2E5350)
-survarium::medical_pool	last_protector	0xC8	ptr<survarium::part_protector>	0x2E5356
 survarium::medical_pool	slowdown	0xCC	obj<survarium::modifier_node>	m_movement_speed_modifier: what its wounds change of its owner's speed, of the kind 4 (0x32A9C0)
 survarium::medical_pool	hits	0xDC	ptr<survarium::part_hit>	what each hit did to it since its last tick that heals, 64 at most (0x32A5E1)
 survarium::medical_pool	hits_end	0xE0	ptr<survarium::part_hit>	0x32A5E7
@@ -3675,10 +3663,9 @@ survarium::part_hit_kind	resource	0x14	ptr<survarium::medical_effect_resource>	t
 survarium::part_hit_kind	routes	0x24	obj<survarium::hit_route>	0x33FA8A
 survarium::part_threshold	affect_count	0xC	u32	0x32AB97
 survarium::part_threshold	affects	0x28	u32	the affects a part under it gets (0x32AB94)
-survarium::part_protector	on_hit	0x8	obj<boost::function0>	changes a hit's damage and piercing, 0 for nobody (0x32A030)
-survarium::part_protector	on_wound	0x28	obj<boost::function0>	changes the damage past the armour (0x32A0C0)
-survarium::part_protector	refuses	0x48	obj<boost::function0>	says whether an affect does not begin (0x32B9BB)
-survarium::part_protector	next	0x68	ptr<survarium::part_protector>	0x32A051
+survarium::damage_protector	on_hit	0x8	obj<boost::function0>	changes a hit's damage and piercing, 0 for nobody (0x32A030)
+survarium::damage_protector	on_wound	0x28	obj<boost::function0>	changes the damage past the armour (0x32A0C0)
+survarium::damage_protector	refuses	0x48	obj<boost::function0>	says whether an affect does not begin (0x32B9BB)
 survarium::hurt_listener	kind	0x0	u32	the kind of hit it hears of, 8 for all (0x2E5165)
 survarium::hurt_listener	hears	0x8	obj<boost::function0>	of the part's name, the damage, the time and who did it (0x2E5198)
 survarium::hurt_listener	next	0x28	ptr<survarium::hurt_listener>	0x2E51A0
@@ -3729,3 +3716,85 @@ survarium::armor_cover	against	0x24	f32	added to the part's armour, of each of t
 survarium::armor_cover	size	0x44	size	0x33F2F4
 survarium::armor_hit_arguments	part	0x4	ptr<u8>	by ESP at on_hit's start 0x33F440: the part's name (0x33F470)
 survarium::armor_hit_arguments	damage	0x8	f32	0x33F4B7
+survarium::medkit	tick_node	0x268	obj<survarium::tick_delegate>	its place in the world's list 6 while it is in use (the constructor gives it tick 0x33D790, 0x33CAF9)
+survarium::medkit	healed	0x284	ptr<f32>	m_applied_influence: what each of its influences healed so far (0x33D9EC)
+survarium::medkit	affects	0x28C	ptr<survarium::medkit_affect>	the affects it ends as its activity begins, `affect_count` of them (0x33DA6E)
+survarium::medkit	affect_count	0x290	u8	how many (0x33DA9E)
+survarium::medkit_affect	name	0x0	u8	the part of the body, its name inline (16 bytes; 0x33DA8F)
+survarium::medkit_affect	affect	0x10	u32	the affect remove_affect takes off it (0x33DA7B)
+survarium::medkit_affect	size	0x14	size	one (0x33DAA6)
+survarium::medical_protection	protector	0x0	obj<survarium::damage_protector>	what the part of the body keeps of it
+survarium::damage_protector	next	0x68	ptr<survarium::damage_protector>	the part's next (hit_by_type 0x32A051)
+survarium::medical_pool	protectors	0xBC	obj<survarium::protector_list>	who is asked about each hit on it (hit_by_type 0x32A020)
+survarium::protector_list	count	0x0	u32	how many
+survarium::protector_list	first	0x8	ptr<survarium::damage_protector>	the first (hit_by_type 0x32A026)
+survarium::protector_list	last	0xC	ptr<survarium::damage_protector>	the last
+survarium::medical_damage	drug_listeners	0x51C	ptr<survarium::drug_listener>	who hears of a drug's start and end (0x2E5957)
+survarium::drug_listener	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x2E5960)
+survarium::drug_listener	next	0x20	ptr<survarium::drug_listener>	the next (0x2E5962)
+survarium::tick_delegate	list	0x14	u8	which of the world's lists it is in, 0FFh none (erase 0x2D2DB0)
+survarium::tick_list	size	0x10	size	a list (erase 0x2D2DB9: shl eax,4)
+survarium::core_world	ticks	0x18840	obj<survarium::tick_list>	the first of its tick lists
+survarium::carried_world_arguments	world	0x4	ptr<survarium::core_world>	register_in_game_world's
+survarium::carried_action_arguments	pressed	0x4	u8	an item's action: whether the key went down
+survarium::carried_action_arguments	time	0x8	u32	and when
+survarium::carried_tick_arguments	elapsed	0x4	u32	a tick delegate's: its milliseconds
+survarium::carried_tick_arguments	time	0x8	u32	and the time at its end
+survarium::carried_save_arguments	writer	0x4	ptr<vostok::buffer_writer>	an item's serialize
+survarium::carried_save_arguments	effects	0x8	ptr<vostok::buffer_writer>	and what is written of its effect beside it, if anything
+survarium::carried_load_arguments	reader	0x4	ptr<vostok::buffer_reader>	an item's deserialize
+survarium::carried_load_arguments	effects	0x8	ptr<vostok::buffer_reader>	and what is read of its effect beside it, if anything
+survarium::carried_load_arguments	context	0xC	u32	and is given with it
+survarium::item	degrade_per_use	0x230	f32	how much of its condition a use costs (dictionary_item_params::load 0x2C86D2 `degrade_per_use`): a whole tank of air (0x33E62B), a hit on an armour (0x33F4AF), a shot of a gun (0x2E258F)
+survarium::oxygen_tank	capacity	0x270	u32	the most air it has, ms (the ctor 0x33E0BA)
+survarium::oxygen_tank	tick_node	0x274	obj<survarium::tick_delegate>	what the world ticks while it is on: 0x33E5D0
+survarium::oxygen_tank	protection	0x28C	ptr<survarium::medical_protection>	what it keeps off its holder: records as a medkit's
+survarium::oxygen_tank	protection_count	0x290	u8	how many
+survarium::carried_needs_arguments	needs	0xC	ptr<u8>	an item's vtable +44h: whether it has less than it could
+survarium::carried_needs_arguments	has_stock	0x10	ptr<u8>	and whether there is something to fill it with (0x2FFD8C of a stack)
+survarium::carried_shown_arguments	cell	0x4	ptr<survarium::quick_cell>	an item's get_item_props
+survarium::quick_cell	dict_id	0x0	u16	which item it is (update_quick_slot 0x23A200)
+survarium::quick_cell	timer	0x2	u16	the seconds it shows
+survarium::quick_cell	count	0x4	u16	how many there are
+survarium::artefact	cooldown	0x274	u32	its config's `cooldown_sec`, ms (the constructor 0x313110)
+survarium::artefact	spawn_time	0x278	u32	its config's `spawn_sec`, ms: how long it grows (0x313150)
+survarium::artefact	container_id	0x284	u8	the container that has it while it grows and is grown, 255 none (on_spawned 0x313506)
+survarium::artefact	spawn_left	0x288	u32	ms left to grow (tick 0x313238, serialize's `m_time_left_to_spawn`)
+survarium::artefact	effect	0x294	obj<survarium::game_effect_ptr_wrapper>	the effect its active plays (effect 0x31337A)
+survarium::artefact	medical	0x0	obj<survarium::medical_artefact>	itself as the medical skills read one: only what every kind has, and a Lifebone's after its vtable
+survarium::item	kind	0x24C	u32	the item's kind, its constructor's argument: 1 an artefact (0x312FDA)
+survarium::artefact_container_core	id	0x64	u8	its number among its world's containers (on_spawned 0x313503 keeps it)
+survarium::artefact_grow_arguments	container	0x4	ptr<survarium::artefact_container_core>	on_spawned's: the container it grows in
+survarium::artefact_effect_clock	artefact	0x8	ptr<survarium::artefact>	an artefact's active_effect_time_calculator (+268h): whose effect's time it gives (0x312FF4)
+survarium::quick_cell	cooled	0x6	u8	how cool it is, in hundredths; nothing is written of one that does not cool (0x3138F4)
+survarium::spring_unlink_arguments	spring	0x4	ptr<survarium::artefact>	remove_passive_modifiers' and remove_active_modifiers': whose nodes (0x311D11, 0x311DA1)
+survarium::enable_active_arguments	time	0x4	u32	an artefact's enable_active_effects': when (0x312287)
+survarium::skill_spring	active_time	0x390	u32	its config's `active/duration`, ms (the loader 0x33ACF0; enable_active 0x311904)
+survarium::skill_lifebone	active_time	0x48C	u32	its config's `active/duration`, ms (enable_active 0x3122D9)
+survarium::skill_lifebone	nodes	0x490	ptr<survarium::regeneration_node>	what its parts ask, one for each record of its config (enable_passive_effects 0x3121F9)
+survarium::skill_lifebone	affects	0x360	ptr<survarium::lifebone_affect>	the affects its active ends (enable_active 0x312269)
+survarium::skill_lifebone	affects_end	0x364	ptr<survarium::lifebone_affect>	their end
+survarium::lifebone_affect	name	0x0	ptr<u8>	the part of the body (0x312285)
+survarium::lifebone_affect	affect	0x1C	u32	the affect remove_affect takes off it (0x312282)
+survarium::lifebone_affect	size	0x20	size	one (0x3122A2)
+survarium::regeneration_node	size	0x28	size	one (Lifebone's enable_passive_effects 0x31222F)
+survarium::skill_onyx	active_time	0xF10	u32	its config's `active/duration`, ms (enable_active 0x3128F4)
+survarium::skill_onyx	absorb_total	0xF0C	f32	its config's `active/absorb_total`: the most its active takes off a hit (enable_active 0x31292B)
+survarium::skill_onyx	protectors	0x340	ptr<survarium::damage_protector>	what its parts ask, one for each part of its config (enable_passive_effects 0x31286F)
+survarium::skill_onyx	protectors_end	0x344	ptr<survarium::damage_protector>	their end (0x312829)
+survarium::damage_protector	size	0x70	size	one alone, as an Onyx keeps them (0x3128A8); in a medkit each is in its protection
+survarium::onyx_hit_args	hit	0x4	ptr<survarium::hit_info>	protect's argument 1: the hit (0x312BF6)
+survarium::artefact_container_core	users	0x30	ptr<survarium::usable_user>	its usable_object's: the first of who searches it, 0 nobody (use_initialize 0x2F8570; can_use 0x31C6B0)
+survarium::artefact_container_core	anomaly	0x50	ptr<survarium::generic_anomaly_core>	whose it is, 0 none (use_execute 0x31C828)
+survarium::artefact_container_core	search_time	0x58	u32	its config's search time, ms (load 0x31C4C8; use_execute 0x31C7DA)
+survarium::artefact_container_core	cooldown	0x5C	u32	its config's `artefacts_cooldown_time_sec`, ms, 0 without one (load 0x31C51B, 0x31C526)
+survarium::artefact_container_core	next_spawn	0x60	u32	`m_next_artefact_spawn_time_ms`: when it may have another (use_execute 0x31C825; serialize 0x31C592)
+survarium::artefact_container_saved	container	-0x40	obj<survarium::artefact_container_core>	the container whose part a world saves (serialize 0x31C540, deserialize 0x31C5BD)
+survarium::container_asked_arguments	user	0x4	ptr<survarium::usable_user>	can_use's and use_info's: who asks (0x31C6B4, 0x31C722)
+survarium::container_use_arguments	user	0x4	ptr<survarium::usable_user>	use_execute's: who searches it (0x31C78F)
+survarium::container_use_arguments	time	0x8	u32	and when (0x31C7BE)
+survarium::container_use_arguments	object	0xC	ptr<survarium::artefact_container_core>	and what they look at now (0x31C783)
+survarium::container_set_arguments	artefact	0x4	ptr<survarium::artefact>	set_artefact's: what it holds from now on, with a reference, 0 nothing (0x31C930)
+survarium::image	use_container_key	0xA16BCC	u32	"st_use_artefact_container", what use_info answers of an artefact that can be searched out (0x31C735)
+survarium::image	no_artefact_slots_key	0xA16BE8	u32	"st_artefact_no_free_slots", what it answers to who has no container for it (0x31C76C)
+survarium::image	empty_text	0x9DB708	u32	"", what it answers else (0x31C773)

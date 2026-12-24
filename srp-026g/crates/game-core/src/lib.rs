@@ -8,7 +8,11 @@
 //! - [`blast`]: whom it hurts, and how much;
 //! - [`bullet`]: its path through the air, and what is left of it on the way;
 //! - [`bullets`]: those in the air, and which of them are over;
+//! - [`artefact`]: how artefacts grow, work and cool down;
+//! - [`medicine`]: medkits, bandages, painkillers and antitoxins in use;
 //! - [`modifiers`]: what skills, worn items, artefacts and drugs change of a player;
+//! - [`oxygen`]: oxygen tanks: their air and their condition;
+//! - [`protection`]: what a thing in use keeps off a part of the body;
 //! - [`stamina`]: the bar that sprinting and jumping empty;
 //! - [`spread`]: how far from its sight a gun shoots, [`scatter`]: where in that each shot goes;
 //! - [`breath`]: how a gun at the eye sways, and holding one's breath;
@@ -21,16 +25,20 @@
 
 pub mod action;
 pub mod armour;
+pub mod artefact;
+pub mod blast;
 pub mod body;
 pub mod breath;
-pub mod gun;
-pub mod hit;
-pub mod blast;
 pub mod bullet;
 pub mod bullets;
+pub mod gun;
+pub mod hit;
+pub mod medicine;
 pub mod modifiers;
+pub mod oxygen;
 pub mod pace;
 pub mod posture;
+pub mod protection;
 pub mod scatter;
 pub mod spread;
 pub mod stamina;

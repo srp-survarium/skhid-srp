@@ -187,12 +187,12 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
   `data/damage_protection` and its active time as `data/srp_painkiller_sec`, copied from the
   painkiller's config by the content build (`add_value`'s `copy_of`): retuning the painkiller retunes
   it. A medkit with `srp_painkiller_sec` is one that relieves after its heal; its protection records,
-  linked from the press as every drug's (set_active 0x33D638), act only once its heal is over (exe
+  linked from the press as every drug's, act only once its heal is over (exe
   patch 94, `medical::protect`). The card: UI property 187 `st_inv_painkiller_after`, the seconds.
 - The state is the medkit's own native course, nothing new (`medical_skills::Relief`, `Course`): its
-  active time is its heal's plus the relief's (patch 94's duration hooks at set_active 0x33D41B,
-  medkit::tick 0x33D852 and deserialize 0x33DD65, as Potent Painkiller lengthens the painkiller's),
-  its heal taken off the tick's part past the heal (`medical.medicine_heal`, 0x33D948), the last
+  active time is its heal's plus the relief's (`medical::course`, which `vostok::medkit` asks at a
+  press, a tick and a load, as Potent Painkiller lengthens the painkiller's), its heal taken off
+  the tick's part past the heal (`medical::medicine_heal`), the last
   10 s the relief. A bullet that took health (patch 84) sets its course to the relief's length (its
   drug_activity node linked first when its active time had not begun, as the first active tick and
   deserialize do); a bullet in the relief does nothing. The world holds the course as before

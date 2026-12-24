@@ -2121,6 +2121,7 @@ va	status	ref_021d	name
 0x00312950	inferred-medium		survarium::artefact_onyx_core::disable_passive_effects
 0x00312a30	inferred-medium		survarium::artefact_onyx_core::disable_active_effects
 0x00312a50	inferred-medium	0x001f4951	survarium::artefact_onyx_core::active_effect_ended
+0x00312b80	inferred-medium		survarium::artefact_onyx_core::fill_ui_info
 0x00312bf0	inferred-medium		survarium::artefact_onyx_core::protect
 0x00312cc0	inferred-medium	0x001f4b55	vostok::buffer_vector<survarium::damage_protector>::resize
 0x00312fd0	inferred-medium	0x001f4d54	survarium::artefact_base::artefact_base
@@ -3577,6 +3578,7 @@ va	status	ref_021d	name
 0x0032ab90	inferred-high		survarium::body_part::apply_threshold_affects [descriptive]
 0x0032ab90	inferred-medium		survarium::body_part_threshold::apply_affects
 0x00312450	inferred-medium		survarium::artefact_lifebone_core::disable_active_effects
+0x00312520	inferred-medium		survarium::artefact_lifebone_core::fill_ui_info
 0x002e4100	inferred-high		survarium::weapon_core::melee_pred [descriptive]
 0x002e4100	inferred-high		survarium::weapon_core::melee_pred
 0x002e4140	inferred-medium		survarium::weapon_core::jump_blocks_reload
@@ -4196,5 +4198,8 @@ va	status	ref_021d	name
 0x002a7fe0	inferred-high		survarium::post_process_game_effect_presenter::blend_environment [descriptive]
 0x001c9c00	inferred-high		vostok::render::light::update_for_view [descriptive]
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
+0x00295250	inferred-medium		survarium::artefact_container::on_searched
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
 0x0033f440	inferred-high		survarium::armor::on_hit [descriptive]
+0x0033d360	inferred-high		survarium::medkit::register_in_game_world
+0x002de6b0	inferred-high		survarium::game_effect_ptr_wrapper::assign

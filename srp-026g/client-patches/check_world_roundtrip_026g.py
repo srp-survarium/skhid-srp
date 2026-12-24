@@ -110,9 +110,9 @@ RUN = {
 OWN_CHECKS = {
     (0x741A0, 0x70): "btConvexInternalShape::serialize, Bullet's writer of files of its own: nobody asked for it, and it is gone; "
                      "check_gone_026g.py",
-    (0x33DD65, 6): "medical.duration_restore: derives painkiller duration from config and kit ranks, "
-                   "does not read/write serialized bytes; check_medical_skills_026g.py executes start, tick "
-                   "and restore with identical config duration for ranks 0..5 and two client memory layouts",
+    (0x33DBD0, 6): "medkit.save (patch 500): the original's fields in its order; check_carried_026g.py compares the "
+                   "bytes both exes write",
+    (0x33DCA0, 5): "medkit.load: as medkit.save, every byte read and what it leaves in the game",
 
     (0x27C116, 5): "world_load.loaded: application receipt, exercised by check_packet_recovery_026g.py",
     (0x2D2D5D, 7): "keeper.world_loaded (patch 109): after the load, every kit's slots made to hold the registered "
@@ -163,14 +163,24 @@ OWN_CHECKS = {
                    "two tables back, the next world is the one loaded; a world without them is written back "
                    "without them)",
     (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
-    (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
-    (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",
-    (0x313735, 6): "carry.ground_save: a dropped artefact's 20 bytes in the objects section (no decoder locates "
-                   "them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch 109's "
-                   "4 bytes of an active one (state 4), the places Cascade's activation reached; "
+    (0x313670, 6): "artefact_base.save (patch 502): the original's fields in its order (check_artefact_base_026g.py); "
+                   "its uses in and before the state's byte (check_artefact_skills_026g.py check_wear round-trips "
+                   "compact and extended counts); a dropped artefact's 20 bytes in the objects section (no decoder "
+                   "locates them); check_artefact_carry_026g.py (state 6's 20 bytes saved, then loaded); and patch "
+                   "109's 4 bytes of an active one (state 4), the places Cascade's activation reached; "
                    "check_artefact_skills_026g.py `check_cascade_activation` (saved, loaded by a late joiner, saved "
                    "the same)",
-    (0x3137EC, 5): "carry.ground_load: as carry.ground_save",
+    (0x313760, 5): "artefact_base.load: as artefact_base.save",
+    (0x3119A0, 5): "spring.save (patch 503): the artefact's part (artefact_base.save), then how long its active works "
+                   "on, as the original; check_artefact_kinds_026g.py compares the bytes both exes write",
+    (0x3119E0, 5): "spring.load: as spring.save, every byte read and what it leaves in the game",
+    (0x312470, 5): "lifebone.save (patch 503): as spring.save",
+    (0x3124B0, 5): "lifebone.load: as spring.load",
+    (0x312A80, 6): "onyx.save (patch 503): as spring.save, with how much of a hit it takes",
+    (0x312AF0, 5): "onyx.load: as spring.load",
+    (0x31C530, 6): "container.save (patch 504): the original's fields in its order; check_artefact_container_026g.py "
+                   "compares the bytes both exes write",
+    (0x31C5B0, 6): "container.load: as container.save, every byte read and what it leaves in the game",
     (0x321B90, 176): "bullets.save (patches 495, 496): the bullets' records are Rust's, each quiet byte always written (the bullets "
                    "section, no decoder); check_bullet_flight_026g.py and check_bullet_manager_026g.py (their bytes, and the "
                    "bullets made of them); patch 75's lamp words after them: check_lamps_026g.py (a rollback's and a late "
@@ -191,10 +201,10 @@ OWN_CHECKS = {
                    "(serialize, then the load: the same cloud, the reader at its end)",
     (0x303E40, 7): "smoke.save_cloud: the cloud's 16 bytes after the thrown fields, as smoke.save_state",
     (0x30406C, 7): "smoke.load_cloud: as smoke.save_state (a world without the bit clears the grenade's cloud)",
-    (0x33E7E7, 5): "technical.tank_save (patch 180, Oxygen Rush): the boost's u32 and the use's u16 after the oxygen "
-                   "tank's m_amount_ms, always written (the players section; srp-validate's OxygenTank reads them); "
-                   "technical_skills::OxygenRush's and TankUse's tests and srp-validate's parse",
-    (0x33E82F, 7): "technical.tank_load: as technical.tank_save, checked against the stream's end",
+    (0x33E790, 6): "oxygen_tank.save (patch 501): the original's fields in its order (check_carried_026g.py), then "
+                   "patch 180's Oxygen Rush: the boost's u32 and the use's u16, always written (srp-validate's "
+                   "OxygenTank reads them); check_technical_skills_026g.py saves and loads them",
+    (0x33E7F0, 5): "oxygen_tank.load: as oxygen_tank.save, ours checked against the stream's end",
 }
 # Functions of the codec that are Rust now, whole: (start, end) -> the check that calls them in both exes and compares what
 # they write and read.
@@ -611,7 +621,11 @@ def codec_sites(original, patched):
                 starts.append((int(cols[0], 16), cols[3]))
     starts.sort()
     at = [va for va, _ in starts]
-    out = []
+    out, patched = [], bytearray(patched)
+    for low, high in base.gone_026g.listed():             # code without a caller is int3, but for our jumps in it
+        for n in range(base.file_offset(low), base.file_offset(high)):
+            if patched[n] == 0xCC:
+                patched[n] = original[n]
     for _, rva, vsize, raw, rsize, characteristics in base.Headers(original).sections(original):
         if not characteristics & 0x20000000:          # code
             continue

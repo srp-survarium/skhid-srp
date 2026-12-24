@@ -9,6 +9,7 @@ use artefact_carry::carry::QuickSlot;
 
 
 use super::hook::Thread;
+use super::oxygen_tank::Tank;
 use super::world::{read};
 use crate::raw;
 
@@ -19,6 +20,23 @@ pub enum ContainerSpace { Missing, Full, Available }
 /// lobby and the server name it by, scripts/content-edit/items.tsv).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DictId(pub u16);
+
+/// How many of it there are from now on: what its holder carries weighs otherwise.
+///
+/// # Safety
+/// `item` is a live item, on the thread that ticks its world.
+pub(super) unsafe fn set_count(item: raw::Item, count: u16) {
+    // SAFETY: the function's contract; an inventory lives as long as what it holds.
+    unsafe {
+        if read(item.count()) == count {
+            return;
+        }
+        item.count().write(count);
+        if let Some(inventory) = item.inventory() {
+            inventory.weight_dirty().write(1);
+        }
+    }
+}
 
 /// Whether a press of an item's quick key would use it now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +52,7 @@ pub enum Readiness {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemClass {
     /// Ready: passive (state 3) with no cooldown left, what artefact_base::action
-    /// (0x313300, patch 54's entry) fires, and one of the 4 of its kind that
+    /// (`artefact_base`) fires, and one of the 4 of its kind that
     /// count for its holder (patch 109: a copy past them never fires).
     Artefact(Readiness),
     /// Ready: not active (+2B0h) and, a stack, not empty: what medkit::action
@@ -153,10 +171,10 @@ impl<'t> Inventory<'t> {
         Some(unsafe { tank_readiness(tank) })
     }
 
-    pub fn press_tank(&self, time: u32) {
+    pub fn press_tank(&self) {
         if let Some(tank) = self.worn_tank() {
-            // SAFETY: the back slot owns this tank. Use its normal press at this input's game time.
-            unsafe { raw::engine_oxygen_tank_action(Some(tank), 1, time) };
+            // SAFETY: the back slot owns this tank.
+            unsafe { Tank::of(tank) }.press();
         }
     }
 

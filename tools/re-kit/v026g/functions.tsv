@@ -3324,7 +3324,6 @@ va	status	ref_021d	name
 0x000a1060	reviewed		LocalInfoAdder2::addSingleResult
 0x000a83e0	reviewed		btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback::processNode
 0x000a83e0	reviewed		btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback::processNode
-0x000a86a0	reviewed		btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback::processNode
 0x00073da0	reviewed	0x0005556f	btCollisionWorld::ClosestConvexResultCallback::addSingleResult
 0x00077320	reviewed	0x00057700	`vostok::physics::bullet_physics_world::object_query'::`2'::object_query_callback::addSingleResult
 0x00088380	reviewed		jump_vertical_test_callback::addSingleResult

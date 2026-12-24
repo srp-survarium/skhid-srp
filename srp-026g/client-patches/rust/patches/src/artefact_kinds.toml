@@ -1,0 +1,149 @@
+# Patch 503: a Spring, a Lifebone and an Onyx are Rust (spring.rs, lifebone.rs and onyx.rs over crates/game-core). Part 2 of
+# docs/PLAN-RUST-ENGINE.md.
+name = "artefact_kinds"
+patch = 503
+
+[[hook]]
+site = "spring.tick"
+handler = "on_spring_tick"
+replaces = true
+
+[[hook]]
+site = "spring.link"
+handler = "on_spring_link"
+replaces = true
+
+[[hook]]
+site = "spring.unlink"
+handler = "on_spring_unlink"
+replaces = true
+
+[[hook]]
+site = "spring.enable_active"
+handler = "on_spring_enable_active"
+replaces = true
+
+[[hook]]
+site = "spring.unlink_active"
+handler = "on_spring_unlink_active"
+replaces = true
+
+[[hook]]
+site = "spring.is_over"
+handler = "on_spring_is_over"
+replaces = true
+
+[[hook]]
+site = "spring.save"
+handler = "on_spring_save"
+replaces = true
+
+[[hook]]
+site = "spring.load"
+handler = "on_spring_load"
+replaces = true
+
+[[hook]]
+site = "spring.shown"
+handler = "on_spring_shown"
+replaces = true
+
+[[hook]]
+site = "lifebone.tick"
+handler = "on_lifebone_tick"
+replaces = true
+
+[[hook]]
+site = "lifebone.enable_passive"
+handler = "on_lifebone_enable_passive"
+replaces = true
+
+[[hook]]
+site = "lifebone.disable_passive"
+handler = "on_lifebone_disable_passive"
+replaces = true
+
+[[hook]]
+site = "lifebone.enable_active"
+handler = "on_lifebone_enable_active"
+replaces = true
+
+[[hook]]
+site = "lifebone.disable_active"
+handler = "on_lifebone_disable_active"
+replaces = true
+
+[[hook]]
+site = "lifebone.is_over"
+handler = "on_lifebone_is_over"
+replaces = true
+
+[[hook]]
+site = "lifebone.save"
+handler = "on_lifebone_save"
+replaces = true
+
+[[hook]]
+site = "lifebone.load"
+handler = "on_lifebone_load"
+replaces = true
+
+[[hook]]
+site = "lifebone.shown"
+handler = "on_lifebone_shown"
+replaces = true
+
+[[hook]]
+site = "lifebone.regenerate"
+handler = "on_lifebone_regenerate"
+replaces = true
+
+[[hook]]
+site = "onyx.tick"
+handler = "on_onyx_tick"
+replaces = true
+
+[[hook]]
+site = "onyx.enable_passive"
+handler = "on_onyx_enable_passive"
+replaces = true
+
+[[hook]]
+site = "onyx.disable_passive"
+handler = "on_onyx_disable_passive"
+replaces = true
+
+[[hook]]
+site = "onyx.enable_active"
+handler = "on_onyx_enable_active"
+replaces = true
+
+[[hook]]
+site = "onyx.disable_active"
+handler = "on_onyx_disable_active"
+replaces = true
+
+[[hook]]
+site = "onyx.is_over"
+handler = "on_onyx_is_over"
+replaces = true
+
+[[hook]]
+site = "onyx.save"
+handler = "on_onyx_save"
+replaces = true
+
+[[hook]]
+site = "onyx.load"
+handler = "on_onyx_load"
+replaces = true
+
+[[hook]]
+site = "onyx.shown"
+handler = "on_onyx_shown"
+replaces = true
+
+[[hook]]
+site = "onyx.protect"
+handler = "on_onyx_protect"
+replaces = true
