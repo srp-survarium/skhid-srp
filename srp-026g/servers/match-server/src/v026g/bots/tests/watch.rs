@@ -47,6 +47,8 @@ struct Match {
     game: Game,
     clock: u32,
     next_world: u32,
+    /// Who has come in, by place. No world shows a man before that, and his life begins with the first that does.
+    is_in: [bool; 4],
 }
 
 /// How a [`Match`] begins.
@@ -88,7 +90,7 @@ impl Setup {
         bots.keep_watch(&times).expect("times to go by");
         bots.map_ready(world.clone());
         let game = Game::seated(world, &seats, 5, None, None, None);
-        let mut begun = Match { bots, game, clock: 0, next_world: 1_000 };
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: [false; 4] };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
@@ -106,6 +108,7 @@ impl Match {
         let feet = at(stands);
         let node = self.game.world.grid.locate(feet, 1.0);
         (self.game.bodies[place].feet, self.game.bodies[place].node) = (feet, node);
+        self.is_in[place] = true;
         self.bots.entered(place, true, self.clock);
         self.bots.give_duty(place, Some(Duty::Post(Post { at: feet, looks: vec![at(LOOKS[place])] })));
     }
@@ -125,7 +128,8 @@ impl Match {
                     self.bots.hurt(place, hurt);
                     self.bots.hit_kind(place, world);
                 }
-                for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
+                let shown = fixes.into_iter().zip(health).enumerate().filter(|&(place, _)| self.is_in[place]);
+                for (place, (fix, health)) in shown {
                     self.bots.fixed(place, fix, Some(health));
                 }
                 self.bots.facts(facts);
