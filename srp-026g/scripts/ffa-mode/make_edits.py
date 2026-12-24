@@ -280,7 +280,7 @@ def write(edits, path):
         lines.append(',\n'.join(items))
         lines.append(' ]' + (',' if i < len(keys) - 1 else ''))
     lines.append('}')
-    path.write_text('\n'.join(lines) + '\n')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
 
 
 def main():

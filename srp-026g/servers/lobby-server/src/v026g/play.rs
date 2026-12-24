@@ -1140,7 +1140,7 @@ impl Core<'_> {
                 let bots = choice.size.places().saturating_sub(formed.seats.len());
                 server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots)
             }
-            (None, Some(RoomLaunch { kind: RoomKind::WithBots { start, .. }, .. })) => match start {
+            (None, Some(room)) => match room.kind.server_seats() {
                 BotSeats::Teams([first, second]) => std::iter::repeat_n(0, first)
                     .chain(std::iter::repeat_n(1, second))
                     .take(session::MAX_PLAYERS_PER_MATCH.saturating_sub(seat_teams.len()))
@@ -1148,7 +1148,7 @@ impl Core<'_> {
                 // Listed on the shorter side, as everyone alone is: only the lobby's seating.
                 BotSeats::Own(bots) => server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots),
             },
-            (None, _) => Vec::new(),
+            (None, None) => Vec::new(),
         };
         // Against bots, a room's with bots too: paid as against bots; a room
         // with a PIN, with bots or without, says so to its games (the
@@ -1159,6 +1159,8 @@ impl Core<'_> {
             (None, Some(RoomKind::WithBots { bots: RoomBots { from, fill }, .. })) => {
                 (MatchKind::WithBots(from), Some(fill))
             }
+            // Nobody comes into it, so nobody takes a body's place.
+            (None, Some(RoomKind::Mission { .. })) => (MatchKind::Mission, None),
             (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
             (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };

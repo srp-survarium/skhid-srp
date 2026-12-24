@@ -4,10 +4,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use mission_rule::Verdict;
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use srp_validate::world::Kind;
 use survarium::v026g::match_msgs::rules::state;
+use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::static_info::Start;
 
 use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
@@ -100,6 +102,61 @@ fn a_mission_needs_its_roster_and_a_map_of_its_mode() {
     }
     let elsewhere = MatchSetup { played: setup(1, MAP_BATTERIES).played, ..mission_setup(3) };
     assert!(matches!(made(elsewhere), Err(CreateError::StaticInfo(_))));
+}
+
+/// No death ends a mission, though the tickets are gone and a whole team is dead, which ends a match of Team Deathmatch;
+/// its rule's verdict does.
+#[test]
+fn a_mission_ends_by_its_verdict_alone() {
+    let everybody_dead = Tdm { tickets: [0, 0], alive_players_mask: 0b1, active_players_mask: 0b1 };
+    let ended = |bench: &mut Bench| bench.until(60_000, |bench| bench.registry.match_count() == 0);
+    let in_play = |mut bench: Bench, players: &[usize]| {
+        for &player in players {
+            bench.join(player);
+        }
+        assert!(bench.until(60_000, |bench| bench.game().rule_state() == state::IN_PROCESS));
+        let soon = bench.clock() / 50 * 50 + 100;
+        for &player in players {
+            bench.clients[player].sim.tdm_from = Some((soon, everybody_dead));
+        }
+        bench
+    };
+    let mut deathmatch = in_play(Bench::vs_bots(2, MAP_TDM, Settings::default(), &[1]), &[0]);
+    assert!(ended(&mut deathmatch));
+
+    let mut mission = in_play(mission_bench(1, Settings::default()), &[0]);
+    assert!(!ended(&mut mission));
+    mission.clients[0].sim.verdict_from = Some((mission.clock() / 50 * 50 + 100, Verdict::Won));
+    assert!(ended(&mut mission));
+    assert_eq!(mission.results.try_recv().expect("over").end, MatchEnd::ModeRule);
+}
+
+/// The match's own time ends no mission: past it the verdict still does. One that never has a verdict is stopped when its
+/// map's time is over once more.
+#[test]
+fn a_mission_plays_past_the_matchs_time() {
+    let match_ms = u64::from(setup(1, MAP_TDM).played.map().match_time) * 1_000;
+    let past_the_time = || {
+        let mut bench = mission_bench(1, Settings::default());
+        bench.join(0);
+        assert!(bench.until(3_000, playing));
+        bench.run_long(match_ms + 10_000);
+        assert_eq!(bench.registry.match_count(), 1, "the match's time ended it");
+        bench
+    };
+    let ended = |bench: &mut Bench| bench.until(30_000, |bench| bench.registry.match_count() == 0);
+    let end = |bench: &Bench| bench.results.try_recv().expect("over").end;
+
+    let mut won = past_the_time();
+    won.clients[0].sim.verdict_from = Some((won.clock() / 50 * 50 + 100, Verdict::Won));
+    assert!(ended(&mut won));
+    assert_eq!(end(&won), MatchEnd::ModeRule);
+
+    let mut without_a_verdict = past_the_time();
+    without_a_verdict.run_long(match_ms - 20_000);
+    assert_eq!(without_a_verdict.registry.match_count(), 1);
+    assert!(ended(&mut without_a_verdict));
+    assert_eq!(end(&without_a_verdict), MatchEnd::TimeLimit);
 }
 
 /// An empty folder of this test process for `name`'s recordings.

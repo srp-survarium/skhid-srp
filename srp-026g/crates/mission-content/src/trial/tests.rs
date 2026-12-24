@@ -1,6 +1,6 @@
 use mission::trial::{Act, Expect, Hint, Pick, Trial};
 use mission::words::TestResult;
-use mission::{Name, Place, Seconds, Spot};
+use mission::{Name, Seconds, Spot, Whereabouts};
 
 use crate::files::tests::{compiled, files, said};
 use crate::files::{Layer, Part, Texts};
@@ -53,7 +53,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
     let hints = vec![
         walk("bridge", Some(name("villagers"))),
         walk("tree_1", None),
-        Hint::Use(Place::At(Spot::Point(name("bridge")))),
+        Hint::Use(Whereabouts::At(Spot::Point(name("bridge")))),
         Hint::Clear(name("villagers")),
         Hint::Answer(Pick::Topic(name("who"))),
         Hint::Answer(Pick::Answer(name("stay"))),

@@ -4,13 +4,12 @@ use mission::words::{
     Alarm, Armour, Bark, Base, BodyPart, Bracket, Formation, Gun, OnDead, OnFight, OpensFire,
     PostKind, PropKind, Relation, Rest, Role, SkillFrom, TaskVerb, TestResult, ThingKind, Word,
 };
-use mission::{Degrees, Metres, Name, Seconds, Span};
+use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
 use crate::condition::Written;
 use crate::forms::Shape;
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
-use crate::shown_text::ShownText;
 
 /// A type that a value is read as.
 pub(crate) trait Read: Sized {
@@ -32,7 +31,7 @@ impl Read for Name {
 
 impl Read for String {
     fn reads(kind: &Kind) -> bool {
-        matches!(kind, Kind::Text { .. } | Kind::Quoted | Kind::Game(_))
+        matches!(kind, Kind::Quoted | Kind::Game(_))
     }
 
     fn read(value: &Value) -> Option<String> {
@@ -40,13 +39,13 @@ impl Read for String {
     }
 }
 
-impl Read for ShownText {
+impl Read for Text {
     fn reads(kind: &Kind) -> bool {
         matches!(kind, Kind::Text { .. })
     }
 
-    fn read(value: &Value) -> Option<ShownText> {
-        text(value).and_then(|text| ShownText::read(text).ok())
+    fn read(value: &Value) -> Option<Text> {
+        text(value).and_then(|text| Text::read(text).ok())
     }
 }
 

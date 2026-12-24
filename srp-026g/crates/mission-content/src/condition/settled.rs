@@ -117,15 +117,7 @@ impl Test {
                     Operand::Known(number) => *number,
                     Operand::Unknown(place) => values[*place],
                 };
-                let (left, right) = (value(left), value(right));
-                match is {
-                    Comparison::Equal => left == right,
-                    Comparison::Unequal => left != right,
-                    Comparison::Less => left < right,
-                    Comparison::AtMost => left <= right,
-                    Comparison::More => left > right,
-                    Comparison::AtLeast => left >= right,
-                }
+                is.holds(value(left).partial_cmp(&value(right)))
             }
         }
     }
