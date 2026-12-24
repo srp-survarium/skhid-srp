@@ -45,6 +45,14 @@ impl HuntShown {
     pub(crate) fn of(hud: &Hud, map: &HuntMap, time: u32) -> Self {
         Self { goal: hud.goal, bases: map.bases, round: RoundShown::of_hunt(hud, map.params, time) }
     }
+
+    /// The artefact, while the maps show it.
+    pub(crate) fn artefact(self) -> Option<ArtefactOnMap> {
+        match self.round {
+            RoundShown::Play { of: HuntArtefact::OnMap(artefact), .. } => Some(artefact),
+            RoundShown::Play { of: HuntArtefact::Awaited, .. } | RoundShown::NotBegun | RoundShown::Restart(_) | RoundShown::Over => None,
+        }
+    }
 }
 
 impl RoundShown<HuntArtefact> {

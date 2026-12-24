@@ -3,7 +3,7 @@
 
 use mapdata::Vec3;
 
-use super::{Place, Tracker};
+use super::{ArtefactOnMap, HuntShown, Place, Tracker};
 use super::moment::BatteryState;
 use super::super::body::Carried;
 use super::super::side::{Side, Team};
@@ -139,8 +139,14 @@ impl Tracker {
         self.carries.get(battery).and_then(|carry| carry.carrier)
     }
 
+    /// What `place` has taken up: the artefact, if everyone's maps name him, else the battery he is believed to carry.
+    pub(super) fn carried_by(&self, place: Place) -> Carried {
+        let carrier = self.hunt.and_then(HuntShown::artefact).and_then(ArtefactOnMap::carrier);
+        if carrier == Some(place) { Carried::Artefact } else { self.believed_carry(place).into() }
+    }
+
     /// The battery `place` is believed to carry, by its number.
-    pub(super) fn believed_carry(&self, place: Place) -> Option<usize> {
+    fn believed_carry(&self, place: Place) -> Option<usize> {
         self.carries.iter().position(|carry| carry.carrier == Some(place))
     }
 

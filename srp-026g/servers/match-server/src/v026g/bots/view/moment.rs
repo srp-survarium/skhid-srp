@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntArtefact, HuntShown, LoneShown, Place, RoundShown};
+use super::{ArtefactOnMap, HuntShown, LoneShown, Place};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -476,10 +476,7 @@ impl MatchView {
         match self.standing {
             Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
             Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
-            Standing::Teams { .. } => match self.hunt?.round {
-                RoundShown::Play { of: HuntArtefact::OnMap(artefact), .. } => Some(artefact),
-                RoundShown::Play { of: HuntArtefact::Awaited, .. } | RoundShown::NotBegun | RoundShown::Restart(_) | RoundShown::Over => None,
-            },
+            Standing::Teams { .. } => self.hunt.and_then(HuntShown::artefact),
         }
     }
 

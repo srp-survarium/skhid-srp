@@ -13,7 +13,8 @@
 //! - **Who** does the scoring act now, as the question each caller asks of a body of ours: [`ObjectiveMap::carries`],
 //!   [`ObjectiveMap::keeps_way`], [`ObjectiveMap::shaky_slot`], [`ObjectiveMap::busy_with_objective`],
 //!   [`ObjectiveMap::escorted`]
-//!   (each the battery carrier today; its hands and legs are its own business, `body::Carried`'s),
+//!   (each the carrier of the mode's item: a battery, or Artifact Hunt's artefact; its hands and legs are its own business,
+//!   `body::Carried`'s),
 //!   [`ObjectiveMap::free_for_a_job`] and [`ObjectiveMap::walk_is_objective`] (Arms Race's last rung too),
 //!   [`ObjectiveMap::wins_by_strike`] (of any body the bot sees: Arms Race's last rung),
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
@@ -593,8 +594,8 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether a body of ours does the mode's scoring act with its body now (rule 2): the carrier in the battery modes,
-    /// nobody in Team Deathmatch. Private: the callers ask what it means for them, each its own question below, so a mode
+    /// Whether a body of ours does the mode's scoring act with its body now (rule 2): the carrier in the battery modes, the artefact's in
+    /// Artifact Hunt, nobody in Team Deathmatch. Private: the callers ask what it means for them, each its own question below, so a mode
     /// whose scoring act is another answers each apart (a capture is the play's state, not the body's place: a bot
     /// crossing a unit is no carrier, and none of these is true for it; a mode whose act is a play's answers
     /// `busy_with_objective` from that play too). What its hands and legs cannot do (fire, use an item, sprint) is the
@@ -603,6 +604,7 @@ impl ObjectiveMap {
     fn carrier(self, body: &PlaceView) -> bool {
         match (self.mode, body.carried) {
             (Mode::Teams(mode), Carried::Battery(_)) => mode.shape().items.is_some(),
+            (Mode::Teams(_), Carried::Artefact) => true,
             (Mode::Teams(_), Carried::Nothing) | (Mode::Lone(_), _) => false,
         }
     }
@@ -1085,6 +1087,21 @@ mod tests {
                 assert_eq!(objective.escorted(body), was_actor, "{case}");
             }
         }
+    }
+
+    /// The artefact's carrier is the one who carries, though his hands are free and his gun is in them: he is escorted and sent on no job,
+    /// his walk is the objective's and he keeps his way.
+    #[test]
+    fn an_armed_carrier_is_a_carrier() {
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0)).carried = Carried::Artefact;
+        let (objective, body) = (s.view.objective(), &s.view.places[0]);
+        assert!(!body.carried.hands_full());
+        assert!(objective.carries(body) && objective.escorted(body) && objective.keeps_way(body) && objective.shaky_slot(body));
+        assert!(objective.walk_is_objective(body) && !objective.free_for_a_job(body));
+        assert!(!objective.wins_by_strike(body));
+        let busy = objective.busy_with_objective(&s.view, body, None::<&crate::v026g::bots::plays::Running>);
+        assert_eq!(busy, Some(ObjectiveBusy::Carrying));
     }
 
     /// Full hands are free for no job in any mode; the walk of a body is the objective's where what it has in its hands is the

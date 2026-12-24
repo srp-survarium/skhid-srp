@@ -517,6 +517,9 @@ pub struct MapMode {
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
     pub artefact_hunt: Option<&'static artefact_hunt_rule::Params>,
+    /// Artifact Hunt: what the artefact adds to its carrier's movement speed factor, a term beside his kit's own (-0.2), as the exe
+    /// patch reads it from the same config ([`artefact_carrier_movement`]). Some exactly when `artefact_hunt` is.
+    pub artefact_carrier_movement: Option<f32>,
     /// Catch the Battery: its rule's parameters, as its cook reads them from the same config
     /// ([`super::catch_battery::params_of_mode`]). Some exactly when `mode` is
     /// [`GameMode::CatchTheBattery`].
@@ -802,6 +805,14 @@ pub fn artefact_hunt_params(
         };
         ConfigError(format!("Artifact Hunt's rule refuses its `{key}`"))
     })
+}
+
+/// Artifact Hunt's `artefact_hunt.item.movement_speed_modifier` from its mode config (`mode`), a finite number as the exe patch asks
+/// (`artefact_hunt.md`, "The carrier").
+fn artefact_carrier_movement(mode: &ConfigValue) -> Result<f32, ConfigError> {
+    let term = mode.req("artefact_hunt")?.req("item")?.req("movement_speed_modifier")?.as_f32();
+    term.filter(|term| term.is_finite())
+        .ok_or_else(|| ConfigError("`artefact_hunt.item.movement_speed_modifier` is not a finite number".into()))
 }
 
 /// Research's rule parameters and units from its mode config (`mode`), as the game's rule reads them (exe patch 53,
@@ -1293,6 +1304,10 @@ impl MapMode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
         };
+        let artefact_carrier_movement = match rule_mode {
+            RuleMode::ArtefactHunt => Some(artefact_carrier_movement(mode)?),
+            _ => None,
+        };
         let research = match rule_mode {
             RuleMode::Research => Some(&*Box::leak(Box::new(research_params(mode)?))),
             _ => None,
@@ -1349,6 +1364,7 @@ impl MapMode {
             kills_to_win: int(p, "kills_to_win")?,
             open_play,
             artefact_hunt,
+            artefact_carrier_movement,
             research,
             catch_battery,
             shooting_range: objects.shooting_range,
@@ -2116,8 +2132,10 @@ mod tests {
         let params = map.artefact_hunt.expect("its rule's parameters");
         assert_eq!((params.goal(), params.match_time().get()), (5, 900_000));
         assert_eq!(params.spawner_count(), 2);
+        assert_eq!(map.artefact_carrier_movement, Some(-0.2));
         // Every other map has none.
-        assert!(table.iter().filter(|row| row.id != added.id).all(|row| row.artefact_hunt.is_none()));
+        let others = || table.iter().filter(|row| row.id != added.id);
+        assert!(others().all(|row| row.artefact_hunt.is_none() && row.artefact_carrier_movement.is_none()));
         assert_eq!(GameMode::of_config(13, None), Ok(Some(GameMode::ArtefactHunt)));
     }
 
@@ -2179,6 +2197,22 @@ mod tests {
         assert!(one.contains("`artefact_hunt.bases`"), "{one}");
         let lift = changed(&["artefact_hunt", "item", "drop_lift"], Some(ConfigValue::Integer(0)));
         assert!(lift.contains("drop_lift` is not a float"), "{lift}");
+    }
+
+    /// The carrier's speed is no number of the rule's: one that is missing or no number stops the data, as the exe patch refuses it.
+    #[test]
+    fn an_artefact_hunt_config_without_its_carriers_speed_stops_the_data() {
+        let mode = |movement: Option<ConfigValue>| {
+            let item = movement.map(|value| ("movement_speed_modifier".to_owned(), value));
+            let hunt = ConfigValue::Named(vec![("item".into(), ConfigValue::Named(item.into_iter().collect()))]);
+            ConfigValue::Named(vec![("artefact_hunt".into(), hunt)])
+        };
+        let read = |movement| artefact_carrier_movement(&mode(movement));
+        assert_eq!(read(Some(ConfigValue::Float(-0.2))).ok(), Some(-0.2));
+        for wrong in [None, Some(ConfigValue::Float(f32::NAN))] {
+            let error = read(wrong).unwrap_err().0;
+            assert!(error.contains("movement_speed_modifier"), "{error}");
+        }
     }
 
     #[test]

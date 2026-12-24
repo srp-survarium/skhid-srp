@@ -1,5 +1,4 @@
 use super::*;
-use crate::v026g::bots::body::Carried;
 use crate::v026g::bots::objective::{LoneMode, TeamMode};
 
 fn fix(time: u32, feet: Vec3) -> Fix {
@@ -1132,6 +1131,44 @@ fn the_standing_keeps_each_worlds_last_word() {
     assert_eq!(lone, start);
 }
 
+/// Artifact Hunt with its match at `round`.
+fn hunt_shown(round: RoundShown<HuntArtefact>) -> HuntShown {
+    let rule = TakeRule::Hunt(HuntShown::rule_for_test());
+    HuntShown { goal: 5, bases: [Team::First, Team::Second].map(|team| rule.put_by(team).unwrap()), round }
+}
+
+/// Artifact Hunt in a round that is played.
+fn hunt_played(of: HuntArtefact) -> HuntShown {
+    hunt_shown(RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of })
+}
+
+/// A body moves as the artefact's carrier from the world that says he has it, or, where a world does not say, while the maps name him; and
+/// at its kit's own speed from the world that says he has not.
+#[test]
+fn the_artefacts_carrier_is_slowed_by_the_worlds_word_or_the_maps() {
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::TeamDeathmatch), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.set_artefact_term(-0.2);
+    for place in [0, 1] {
+        tracker.entered(place, true);
+        tracker.set_speed_candidates(place, vec![1.02]);
+    }
+    let kin = Kinematics::default();
+    let level = |tracker: &mut Tracker, time: u32, place: Place, carried: Option<Carried>| {
+        tracker.fixed(place, Fix { carried, keys: key::FORWARD | key::SPRINT, ..fix(time, Vec3::ZERO) }, Some(1.0), &kin, None);
+        let body = tracker.body(place).expect("a body");
+        assert_eq!(body.estimate().expect("reckoned").keys & key::SPRINT == 0, body.level() < 1.0, "no sprint with it");
+        body.level()
+    };
+    let near = |level: f32, want: f32| assert!((level - want).abs() < 1e-5, "{level}, not {want}");
+    near(level(&mut tracker, 1_000, 0, Some(Carried::Artefact)), 0.82);
+    near(level(&mut tracker, 2_000, 0, Some(Carried::Nothing)), 1.02);
+    let hunt = Some(hunt_played(HuntArtefact::OnMap(ArtefactOnMap::Carried { by: 1 })));
+    tracker.facts(WorldFacts { time: 2_000, hunt, ..WorldFacts::default() });
+    near(level(&mut tracker, 3_000, 1, None), 0.82);
+    near(level(&mut tracker, 3_000, 0, None), 1.02);
+    near(level(&mut tracker, 4_000, 1, Some(Carried::Nothing)), 1.02);
+}
+
 /// A match of two teams with an artefact shows it as Catch the Artifact does, where it lies or who has it, while a round is played; and
 /// keeps the last picture where a world gives none.
 #[test]
@@ -1142,11 +1179,16 @@ fn the_hunts_artefact_is_read_as_catchs_is() {
         tracker.facts(WorldFacts { time, points: Some([2, 1]), hunt, ..WorldFacts::default() });
         let view = tracker.view(&clock, &Kinematics::default(), None);
         assert_eq!(view.standing.points(Side::FIRST), Some(TeamPoints { ours: 2, theirs: 1 }));
+        // The man the maps name is the one who has taken it up, and no other.
+        for place in [0, 1] {
+            let has_it = view.artefact_carrier() == Some(place);
+            assert_eq!(view.places[place].carried, if has_it { Carried::Artefact } else { Carried::Nothing }, "{place} at {time}");
+        }
         (view.artefact(), view.artefact_carrier())
     };
     let rule = HuntShown::rule_for_test();
-    let hunt = |round| Some(HuntShown { goal: 5, bases: [Team::First, Team::Second].map(|team| TakeRule::Hunt(rule).put_by(team).unwrap()), round });
-    let played = |of| hunt(RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of });
+    let hunt = |round| Some(hunt_shown(round));
+    let played = |of| Some(hunt_played(of));
     let lying = ArtefactOnMap::Lying { at: Vec3::new(1.0, 0.0, 0.0), until: 9_000, take: TakeRule::Hunt(rule) };
     let carried = ArtefactOnMap::Carried { by: 1 };
     let restart = RestartShown { step: RestartStep::Fade, until: 9_000, then: Then::Round };
