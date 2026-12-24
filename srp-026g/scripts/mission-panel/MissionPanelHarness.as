@@ -117,6 +117,9 @@ package
             case "chat":
                _hud.focus_chat(rest == "open");
                break;
+            case "type":
+               _hud.chat.text_inpput.text = rest;
+               break;
             case "turn":
                _hud.mission_talk_turn(int(rest));
                break;
@@ -224,6 +227,8 @@ package
             case "clock": return words("MissionClock",0);
             case "talk": return sheet();
             case "talk-ground": return talkGround();
+            case "chat-place": return place(_hud.chat);
+            case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
             case "prompt": return _hud.contextInfo.visible && _hud.contextInfo.alpha > 0 ? _hud.contextInfo.contextText.text : "";
