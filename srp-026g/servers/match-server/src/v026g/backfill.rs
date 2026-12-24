@@ -48,7 +48,7 @@ pub enum Dropped {
     VsBots,
     /// Not a match against the server's bots (`recorded_play`).
     NotVsBots,
-    /// A mission: no match of the mode its header names.
+    /// A mission, by its header's mode: no history has it.
     Mission,
     /// Its map is not in the game data any more.
     UnknownMap {
@@ -302,7 +302,7 @@ struct Notes {
     names: BTreeMap<u8, String>,
 }
 
-/// A recording's notes, of a match of its header's mode: a mission is none.
+/// A recording's notes; none of a mission.
 fn notes(path: &Path) -> Result<Notes, Dropped> {
     let mut header = serde_json::Value::Null;
     let mut result = None;
@@ -343,7 +343,7 @@ fn notes(path: &Path) -> Result<Notes, Dropped> {
             error: "no header".to_owned(),
         });
     }
-    if record::is_mission(&header) {
+    if header["mode"] == RuleMode::Mission.number() {
         return Err(Dropped::Mission);
     }
     let result: ResultNote = result.ok_or(Dropped::NoResult).and_then(|note| {

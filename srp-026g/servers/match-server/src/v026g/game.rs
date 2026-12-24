@@ -1490,8 +1490,6 @@ impl Game {
             "match_level": self.formed.match_level,
             "growing_roster": self.formed.growing_roster,
             "vs_bots": self.formed.kind.vs_bots(),
-            // Read by `record::is_mission`.
-            "mission": self.formed.kind == MatchKind::Mission,
             "initial_players": self.formed.initial_players,
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
