@@ -204,7 +204,6 @@ use crate::v026g::drive::key;
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;
-pub(super) use plays::sentry::Post;
 #[cfg(test)]
 use drive::JUMP_HOLD_MS;
 use drive::JumpWatch;
@@ -250,6 +249,7 @@ use plays::PlayKind;
 use plays::Running;
 use plays::Step;
 use plays::goals::goal_shut;
+pub(super) use plays::sentry::Post;
 use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;
