@@ -17,12 +17,13 @@ use mission_rule::{Command, Life, Place, Side, TrapRow, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
-use survarium::v026g::match_msgs::{ServerMessage, id};
+use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 
+use super::client::Client;
 use super::driven::{walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
@@ -921,6 +922,12 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     assert_eq!(result_within(&mut bench, 3_000), (MatchEnd::ModeRule, Some(0)));
 }
 
+/// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
+fn uses_what_he_looks_at(player: &mut Client) {
+    let time = WireTime::tick(player.clock());
+    player.send_input(PlayerInput { time, rotation: [0; 4], actions: key::USE });
+}
+
 /// The player stands before the weaver, the only man after the baker, and looks at him: within the key's reach, and not so near that the
 /// weaver steps aside for him.
 #[test]
@@ -939,7 +946,7 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     assert!(lines.iter().any(|line| line.starts_with("N ")), "his time: {lines:?}");
     assert_eq!(lines.last().map(String::as_str), Some("U talk -|"), "{lines:?}");
     assert_eq!(verdict(&bench), None);
-    bench.clients[0].input(0, key::USE);
+    uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
     bench.assert_no_faults();
 }
