@@ -574,7 +574,7 @@ impl MapMode {
 
     /// What a match on it is beyond its mode by the map alone: a shooting range on a range's map
     /// (its weapon desk), no more on any other.
-    pub fn world_kind(&self) -> Kind {
+    pub fn beyond_mode(&self) -> Kind {
         if self.is_range() { Kind::Range } else { Kind::Plain }
     }
 

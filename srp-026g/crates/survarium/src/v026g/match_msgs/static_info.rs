@@ -718,7 +718,7 @@ pub struct MatchOptions {
     /// [`SRPX_START_AT_ONCE`] (exe patch 310).
     pub start: Start,
     /// What the match is beyond its mode, which its worlds are read and checked with too. A shooting
-    /// range exactly on a range's map ([`maps::MapMode::world_kind`], the entry [`SRPX_RANGE`]); a
+    /// range exactly on a range's map ([`maps::MapMode::beyond_mode`], the entry [`SRPX_RANGE`]); a
     /// mission on any other map of Team Deathmatch (the entries of its tables).
     pub kind: Kind,
 }
@@ -1696,7 +1696,7 @@ impl SrpBlock {
         if factions.is_some_and(|factions| map.mode() != maps::GameMode::FactionWars || !war_factions(factions)) {
             return None;
         }
-        let by_map = map.map().world_kind();
+        let by_map = map.map().beyond_mode();
         if let Kind::Mission(tables) = kind {
             let fits = map.mode() == maps::GameMode::TeamDeathmatch && by_map == Kind::Plain;
             return fits.then(|| Self::Mission(tables.clone()));

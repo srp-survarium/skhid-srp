@@ -304,7 +304,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         ladder: equipment.ladder(),
         factions: equipment.factions(),
         start: static_info::Start::Countdown,
-        kind: map.map().world_kind(),
+        kind: map.map().beyond_mode(),
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
