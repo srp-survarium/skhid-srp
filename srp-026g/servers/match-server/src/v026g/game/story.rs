@@ -228,13 +228,13 @@ impl Game {
 
 fn does(people: &mut People, mission: &Mission, deed: &Deed, time: u32) {
     match deed {
-        // The panels have been told.
-        Deed::Hint(_) | Deed::Say { .. } => {}
+        // The panels have been told, and the talk is the story's own.
+        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
         Deed::Bring { who, at } => people.bring(&mission.cast.of(who), at.as_ref(), time),
         Deed::Wave { wave, group: _, from, after, entry_wait, order, count: _, per_player: _ } => {
             people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
         }
-        Deed::Talk(_) | Deed::Order { .. } | Deed::Release(_) => {
+        Deed::Order { .. } | Deed::Release(_) => {
             unreachable!("a mission with {deed:?} is refused as the server starts")
         }
     }

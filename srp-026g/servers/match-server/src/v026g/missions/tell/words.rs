@@ -16,7 +16,7 @@ const SHORTEST: usize = 2;
 const LONGEST: usize = 7;
 
 /// The line with its numbers as they are at this moment, in the form for one or for more by the first of them.
-pub(super) fn filled(text: &Text, moment: Moment) -> String {
+pub fn filled(text: &Text, moment: Moment) -> String {
     let is_one = text.numbers().next().map(|number| value(number, moment)) == Some(1);
     let mut forms = text.forms(|number| value(number, moment).to_string());
     match forms.len() {
@@ -49,7 +49,7 @@ fn now(counted: &Name, moment: Moment) -> i64 {
 }
 
 /// How many seconds these words stay.
-pub(super) fn reading_time(words: &str) -> u64 {
+pub fn reading_time(words: &str) -> u64 {
     let read = (words.split_whitespace().count() * READING_A_WORD).div_ceil(100);
     read.clamp(SHORTEST, LONGEST) as u64
 }

@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod line;
+pub mod talk;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -22,10 +23,10 @@ use mission::{Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, Use, World};
 use line::{Heard, Line, Pin, Prompt, Voice};
-use words::{filled, reading_time};
+pub(super) use words::{filled, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
-const HEARD_WITHIN: f64 = 20.0;
+pub(super) const HEARD_WITHIN: f64 = 20.0;
 
 /// Where the story's people are in the match.
 pub trait Around {
@@ -87,6 +88,11 @@ impl Teller {
         lines.map(|line| Told { to: from, line }).collect()
     }
 
+    /// Whether the player at this place has a panel that can be told something.
+    pub fn has_panel(&self, place: usize) -> bool {
+        self.panels.contains_key(&place)
+    }
+
     /// The player at this place has left the match. Whoever comes into it has a panel that must say its language first.
     pub fn leaves(&mut self, from: usize) {
         self.panels.remove(&from);
@@ -107,6 +113,7 @@ impl Teller {
                     self.speaks(speaker, line, moment);
                     told.extend(self.to_each(|to| self.caption_line(to, moment)));
                 }
+                // The talk itself shows what it has ([`super::scenes`]).
                 Deed::Talk(_)
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
@@ -169,7 +176,7 @@ impl Teller {
 }
 
 /// `L uk`: the panel is there and shows nothing yet, and its player reads Ukrainian.
-fn says_language(line: &str) -> bool {
+pub(super) fn says_language(line: &str) -> bool {
     let language = line.strip_prefix("L ");
     language.is_some_and(|word| word.len() == 2 && word.bytes().all(|b| b.is_ascii_lowercase()))
 }
@@ -228,13 +235,10 @@ fn voice(speaker: &Speaker, to: usize, moment: Moment) -> Voice {
     let Speaker::Character(name) = speaker else {
         return Voice::NoBody;
     };
-    let mission = moment.run.mission();
-    let shown = &mission.cast.character(name).person.shown_name;
-    let shown = &mission.shared.shown_names[shown];
-    let emblem = mission.shared.factions[&shown.faction].emblem.clone();
+    let (shown, emblem) = shown(name, moment);
     let distance = moment.around.distance(to, name);
     Voice::Of {
-        name: filled(&shown.shown, moment),
+        name: filled(&shown, moment),
         emblem,
         heard: if distance.is_some_and(|metres| metres <= HEARD_WITHIN) {
             Heard::Himself
@@ -242,6 +246,15 @@ fn voice(speaker: &Speaker, to: usize, moment: Moment) -> Voice {
             Heard::ByRadio
         },
     }
+}
+
+/// The name under which a character is seen, and the emblem of the faction that it is of.
+fn shown(character: &Name, moment: Moment) -> (Text, Option<String>) {
+    let mission = moment.run.mission();
+    let shown = &mission.cast.character(character).person.shown_name;
+    let shown = &mission.shared.shown_names[shown];
+    let emblem = mission.shared.factions[&shown.faction].emblem.clone();
+    (shown.shown.clone(), emblem)
 }
 
 /// Rounded up: a panel takes no parts of a second.

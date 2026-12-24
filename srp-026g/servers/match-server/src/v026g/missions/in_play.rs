@@ -11,11 +11,12 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use mission::Drawn;
-use mission::story::Deed;
+use mission::story::{Deed, Happening};
+use mission::{Drawn, Played};
 
-use super::run::{End, NoStage, Note, Round, Run, Use, World};
-use super::tell::{Around, Moment, Teller, Told};
+use super::run::{End, Happened, NoStage, Note, Round, Run, Use, World};
+use super::scenes::{Pick, Scenes};
+use super::tell::{Around, Moment, Teller, Told, says_language};
 use super::watch::{Sight, Watch, offered};
 
 /// The match around the mission at one moment.
@@ -43,6 +44,7 @@ pub struct InPlay {
     run: Run,
     watch: Watch,
     teller: Teller,
+    scenes: Scenes,
 }
 
 impl InPlay {
@@ -52,6 +54,7 @@ impl InPlay {
             run,
             watch: Watch::default(),
             teller: Teller::default(),
+            scenes: Scenes::default(),
         };
         let due = play.due(round, scene);
         Ok((play, due))
@@ -60,7 +63,11 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let happened = self.watch.look(&scene.sight, &self.run, scene.world);
+        let mut happened = self.watch.look(&scene.sight, &self.run, scene.world);
+        happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
+            at: scene.sight.at,
+            what: Happening::Done(Played::Talk(talk)),
+        }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let due = self.due(round, scene);
         Due {
@@ -71,10 +78,23 @@ impl InPlay {
 
     /// The panel of the player at this place in the match says a line.
     pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
+        if let Some(pick) = Pick::read(line) {
+            let had_ended = self.run.state().end.is_some();
+            self.scenes.hears(from, pick, &mut self.run, scene);
+            let due = self.due(Round::default(), scene);
+            return Due {
+                end: due.end.filter(|_| !had_ended),
+                ..due
+            };
+        }
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
+        let mut told = self.teller.hears(from, line, moment);
+        if says_language(line) {
+            told.extend(self.scenes.shown_to(from, &self.run, scene));
+        }
         Due {
-            told: self.teller.hears(from, line, moment),
+            told,
             ..Due::default()
         }
     }
@@ -84,10 +104,12 @@ impl InPlay {
         self.teller.leaves(from);
     }
 
-    fn due(&mut self, round: Round, scene: &Scene) -> Due {
+    fn due(&mut self, mut round: Round, scene: &Scene) -> Due {
+        let of_talk = self.scenes.round(&mut self.run, scene, &mut round);
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        let told = self.teller.round(&round.deeds, moment);
+        let mut told = self.teller.round(&round.deeds, moment);
+        told.extend(of_talk.into_iter().filter(|told| self.teller.has_panel(told.to)));
         Due {
             deeds: round.deeds,
             told,

@@ -24,6 +24,10 @@ pub struct State {
     pub(super) fired: BTreeMap<usize, Duration>,
     /// The rules of the stage whose awaited condition held when it was last looked at.
     pub(super) held: BTreeSet<usize>,
+    /// How often each question of a talk was asked.
+    pub(super) asked: BTreeMap<Name, u32>,
+    /// The talks that were held to their end.
+    pub(super) talked: BTreeSet<Name>,
 }
 
 /// How far the players are with an objective.
