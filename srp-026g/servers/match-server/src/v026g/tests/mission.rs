@@ -575,7 +575,7 @@ fn told(bench: &mut Bench, player: usize, lines: &[String]) {
 /// link loses every third datagram and a line takes more than one.
 #[test]
 fn a_panel_is_told_its_lines_in_order_over_a_link_that_loses() {
-    let mut bench = mission_bench(2, Settings::default());
+    let mut bench = mission_bench(2);
     bench.join(0);
     bench.join(1);
     let mut count = 0;
@@ -603,7 +603,7 @@ fn a_panel_is_told_its_lines_in_order_over_a_link_that_loses() {
 /// before or while it was away.
 #[test]
 fn a_game_that_comes_back_begins_with_an_empty_panel() {
-    let mut bench = mission_bench(2, Settings::default());
+    let mut bench = mission_bench(2);
     bench.join(0);
     bench.join(1);
     told(&mut bench, 0, &["G 1 - -|before".to_owned()]);
@@ -628,7 +628,7 @@ fn a_game_that_comes_back_begins_with_an_empty_panel() {
 /// air nor one the old game sends again.
 #[test]
 fn a_line_of_a_game_that_is_gone_is_not_taken_by_the_one_after_it() {
-    let mut bench = mission_bench(2, Settings::default());
+    let mut bench = mission_bench(2);
     bench.join(0);
     bench.join(1);
     bench.clients[0].say_on_panel(0, "L uk");
@@ -654,7 +654,7 @@ fn a_line_of_a_game_that_is_gone_is_not_taken_by_the_one_after_it() {
 /// messages again the mission hears its panel's answer anew and tells it all it should show.
 #[test]
 fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
-    let mut bench = mission_bench(2, Settings::default());
+    let mut bench = mission_bench(2);
     bench.join(0);
     bench.join(1);
     bench.clients[0].say_on_panel(0, "L uk");
@@ -679,7 +679,7 @@ fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
 /// A game may say what it likes on its panel, as often as it likes: ten lines a second are heard.
 #[test]
 fn a_flood_of_lines_is_cut() {
-    let mut bench = mission_bench(2, Settings::default());
+    let mut bench = mission_bench(2);
     bench.join(0);
     bench.join(1);
     for number in 0..200 {
