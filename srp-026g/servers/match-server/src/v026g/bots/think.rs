@@ -339,7 +339,8 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
         tuning,
     } = *due;
     let sounds = bot.sensing.heard.take(&view.sounds);
-    let enemies: Vec<Place> = view.enemies_of(bot.side).map(|p| p.place).collect();
+    let overlooked = alert::overlooked(bot, view);
+    let enemies: Vec<Place> = view.enemies_of(bot.side).map(|p| p.place).filter(|enemy| !overlooked.contains(enemy)).collect();
     let live: Vec<(Place, u32)> = bot.memory.live_sights().collect();
     // The sights it has are looked at again first, then the enemies it has
     // not looked at the longest (research B5).
@@ -354,7 +355,7 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
     let senses = sense::Senses::by(eyes.as_ref(), tuning);
     // What hides a man is asked once a think for each in a clear line, and never with the leaves off.
     let leaves_s = tuning.sense.leaves_s;
-    let (percepts, looks) = sense::sense_looks(
+    let (mut percepts, looks) = sense::sense_looks(
         &sense::LookFrom { me, view, sight: &tactics.world.sight, veil, tuning: &tuning.sense },
         &senses,
         sounds,
@@ -366,6 +367,7 @@ fn sense(due: &Due, bot: &mut Bot, state: &SideState, rays: &mut RayBudget) -> S
         rays,
         &mut bot.rng,
     );
+    percepts.retain(|percept| !overlooked.contains(&percept.who));
     bot.measured.heard.add(&std::mem::take(&mut rays.heard));
     // Fair audio/visual enemy vulnerability cues (`SoundKind::{Reload, Switch, PinPull, Use}`), 0 raycasts. The mates learn of them too, so
     // a man of a group who is not alarmed makes none.

@@ -8,6 +8,7 @@ mod fallen;
 use std::time::Duration;
 
 use mapdata::Vec3;
+use mission::words::Alert;
 
 use super::super::alert::{
     Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
@@ -23,7 +24,7 @@ use super::super::tuning::{AlertTuning, Metres};
 use super::super::alert::Known;
 #[cfg(test)]
 use super::super::tuning::LevelTimes;
-use super::super::view::{Heard, Place, PlaceView, SoundKind};
+use super::super::view::{Heard, MatchView, Place, PlaceView, SoundKind};
 use super::super::Bot;
 use super::Due;
 
@@ -59,7 +60,7 @@ enum GoesBy {
     Himself,
     /// What he makes of what he senses, and what his group calls out.
     Alarm(Man),
-    /// The players' fight, in which he has his gun so.
+    /// The players' fight, in which he has his gun so, if he is of a kind that holds its fire until then.
     Players(Gun),
 }
 
@@ -145,8 +146,9 @@ impl BotState {
         self.goes_by = GoesBy::Players(Gun::Down);
     }
 
-    pub(crate) fn is_with_the_players(&self) -> bool {
-        matches!(self.goes_by, GoesBy::Players(_))
+    /// He goes with the players and fires only in their fight.
+    pub(crate) fn fires_with_the_players(&self) -> bool {
+        matches!(self.goes_by, GoesBy::Players(_)) && self.kind.fires_with_players
     }
 
     /// The players fight, or do not, for a man who goes with them.
@@ -175,14 +177,14 @@ impl BotState {
     /// What he does with his gun now.
     pub(crate) fn gun(&self) -> Gun {
         match &self.goes_by {
-            GoesBy::Himself => Gun::Free,
             GoesBy::Alarm(man) => man.awareness().gun(),
-            GoesBy::Players(gun) => *gun,
+            GoesBy::Players(gun) if self.kind.fires_with_players => *gun,
+            GoesBy::Himself | GoesBy::Players(_) => Gun::Free,
         }
     }
 
     /// How worried he is. None for a bot that goes by no alarm.
-    pub(crate) fn level(&self) -> Option<mission::words::Alert> {
+    pub(crate) fn level(&self) -> Option<Alert> {
         self.man().map(Man::level)
     }
 
@@ -281,7 +283,7 @@ impl Watch {
     }
 
     /// [`Group::alert`] at `now` of the match's clock, with these men of it alive.
-    pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a BotState>, now: u32) -> mission::words::Alert {
+    pub(crate) fn alert<'a>(&self, men: impl IntoIterator<Item = &'a BotState>, now: u32) -> Alert {
         // Its own time runs only while one of its men thinks.
         let mut group = self.group.clone();
         group.step(Time::of_clock(now), GroupEvent::Quiet, &self.numbers);
@@ -335,6 +337,14 @@ pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option
     Eyes::of(man.level(), &bot.features.alert.kind, watch.numbers.notice, &tuning.eyes)
 }
 
+/// The enemies whom the bot neither sees nor hears now: they go unnoticed by whoever is not alarmed.
+pub(super) fn overlooked(bot: &Bot, view: &MatchView) -> Vec<Place> {
+    if bot.features.alert.level().is_none_or(|level| level >= Alert::Looking) {
+        return Vec::new();
+    }
+    view.enemies_of(bot.side).map(|enemy| enemy.place).filter(|&enemy| view.relations.treated(enemy).unnoticed).collect()
+}
+
 #[cfg(test)]
 impl Watch {
     /// Of a group with these men, by the times of the design's middle level.
@@ -348,6 +358,7 @@ impl Watch {
 pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &[Percept]) {
     let Due { now, view, me, tuning, .. } = *due;
     let eyes = eyes(bot, state, &tuning.alert);
+    let overlooked = overlooked(bot, view);
     let SideState { knowledge, features, .. } = state;
     let Some(watch) = features.alert.as_mut() else {
         return;
@@ -378,7 +389,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let heard: Vec<Sign> = heard.map(|percept| sign_of(due, percept)).collect();
     let bang = heard.iter().find(|sign| sign.kind == SignKind::NearBang).map(|sign| sign.at);
     events.extend(heard.into_iter().map(Event::Sign));
-    events.extend(bullets::signs(due, &mut bot.features.alert.bullets, percepts).into_iter().map(Event::Sign));
+    events.extend(bullets::signs(due, &mut bot.features.alert.bullets, percepts, &overlooked).into_iter().map(Event::Sign));
     let half_seen = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock));
     events.extend(half_seen.map(|enemy| Event::Sign(Sign { kind: SignKind::Glimpse, at: Where::At(enemy.feet), time })));
     events.extend(bot.features.alert.sent.take().map(|sent| Event::Sent(sent.sign)));

@@ -10,7 +10,7 @@ use super::objective::{Mode, TeamMode};
 use super::plays::duty::Duty;
 use super::plays::round::{Behind, Leg, Round, Stop};
 use super::plays::sentry::Post;
-use super::side::{Party, Scope};
+use super::side::{Party, Scope, Treated};
 use super::soak::party_points;
 use super::tactics::tests::field_with;
 use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
@@ -364,11 +364,56 @@ fn a_shot_from_far_away_draws_nobody_from_his_post() {
     }
 }
 
+const FIRES_WITH_PLAYERS: Kind = Kind { fires_with_players: true, ..Kind::ANY_MAN };
+
+/// A match in which a friend of the player, whom his enemies treat so, stands in the guard's sight, 12 m from him.
+fn with_a_friend_in_sight(player: [f32; 2], treated: Treated) -> Match {
+    let mut game = Setup { friend: Some(FAR), late: Some(FAR), ..Setup::with_player_at(player) }.begins();
+    game.bots.set_kind(FAR, FIRES_WITH_PLAYERS);
+    game.bots.treat(FAR, treated);
+    game.enters(FAR, [16.0, 13.0]);
+    game
+}
+
+/// Once the guard is after somebody he sees the friend as he sees anybody.
+#[test]
+fn a_friend_goes_unnoticed_by_a_man_who_is_not_alarmed() {
+    let unnoticed = Treated { unnoticed: true, ..Treated::default() };
+    let level_of = |treated, alarmed: bool| {
+        let mut game = with_a_friend_in_sight(HIDDEN, treated);
+        if alarmed {
+            game.senses(GUARD, SignKind::MateFell(MATE), IN_SIGHT);
+        }
+        game.until(8_000);
+        game.level(GUARD)
+    };
+    assert_eq!(level_of(Treated::default(), false), Alert::Fighting);
+    assert_eq!(level_of(unnoticed, false), Alert::Calm);
+    assert_eq!(level_of(unnoticed, true), Alert::Fighting);
+}
+
+/// The friend is nearer to the guard than the player.
+#[test]
+fn a_man_aims_at_the_player_before_a_friend_who_is_chosen_last() {
+    let aims_at = |player, chosen_last| {
+        let mut game = with_a_friend_in_sight(player, Treated { chosen_last, ..Treated::default() });
+        while game.level(GUARD) != Alert::Fighting {
+            game.step(GUARD);
+            assert!(game.clock < 8_000, "he sees nobody");
+        }
+        // Before he fires.
+        game.until(game.clock + STARTLE_MS - 100);
+        game.bots.bots[GUARD].as_ref().expect("a bot").reflex.target()
+    };
+    assert_eq!([(IN_SIGHT, false), (IN_SIGHT, true), (HIDDEN, true)].map(|(player, last)| aims_at(player, last)), [Some(FAR), Some(PLAYER), Some(FAR)]);
+}
+
 /// He has the guard before him, 9 m away, who looks the other way.
 #[test]
 fn a_friend_of_the_player_fires_in_his_fight_and_at_nobody_who_has_noticed_nothing() {
     let begins = || {
         let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at(HIDDEN) }.begins();
+        game.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
         game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
         game
     };

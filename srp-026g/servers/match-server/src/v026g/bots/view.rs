@@ -52,7 +52,7 @@ use super::kin::{Kinematics, SpeedBonuses};
 use super::objective::ModeRules;
 #[cfg(test)]
 use super::side::{Crew, column};
-use super::side::{Part, Relations, Scope, Side, Team};
+use super::side::{Part, Relations, Scope, Side, Team, Treated};
 use super::live_grenades::{
     LiveGrenade, Phase, Player, Pocketed, SAME_THROW_MS, THROW_KEYS, ThrowCounts, Throws, Whose, played_keys,
 };
@@ -1420,6 +1420,11 @@ impl Tracker {
     /// How the sides stand to each other from now on.
     pub(super) fn set_relations(&mut self, relations: Relations) {
         self.relations = relations;
+    }
+
+    /// How his enemies treat the man at `place` from now on.
+    pub(super) fn treat(&mut self, place: Place, treated: Treated) {
+        self.relations.treat(place, treated);
     }
 
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use mapdata::Vec3;
 use mission::shared::Profile;
-use mission::words::{Alert, Bracket};
+use mission::words::{Alert, Bracket, OpensFire};
 
 use super::super::signals::ManSkill;
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
@@ -24,6 +24,8 @@ pub(crate) struct Kind {
     pub(crate) leaves_post: Option<Metres>,
     /// He comes when his group is raised. Else he holds his post and faces the place.
     pub(crate) runs_to_alarm: bool,
+    /// He goes with the players and holds his fire until they fight. It says nothing of a man who goes by an alarm.
+    pub(crate) fires_with_players: bool,
     /// How well he fights; none: as the bots of his side.
     pub(crate) skill: Option<ManSkill>,
     /// How long a turn takes him while he is calm, seconds; none: as any man.
@@ -38,6 +40,7 @@ impl Kind {
         starts_wary: false,
         leaves_post: None,
         runs_to_alarm: true,
+        fires_with_players: false,
         skill: None,
         calm_turn_s: None,
     };
@@ -51,6 +54,7 @@ impl Kind {
             starts_wary: profile.starts_wary,
             leaves_post: metres(profile.fight.leave_post),
             runs_to_alarm: profile.fight.run_to_alarm,
+            fires_with_players: profile.fight.fire == Some(OpensFire::WithHumans),
             ..Self::ANY_MAN
         }
     }

@@ -6,14 +6,14 @@ use std::collections::BTreeMap;
 use mapdata::Vec3;
 use mission::cast::Cast;
 use mission::map::{Leg, Map, Post, PostPlace, Stop};
-use mission::shared::{Difficulty, Profile, Skill};
+use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::words::{Bracket, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span};
 
 use super::cast::{Walker, on_patrol, pairs, posts_held};
 use super::entries::APART;
 use crate::v026g::bots;
-use crate::v026g::bots::side::{Part, Relations, Scope, Side};
+use crate::v026g::bots::side::{Part, Relations, Scope, Side, Treated};
 use crate::v026g::bots::tuning::{AlertTuning, LevelTimes};
 
 /// Whose knowledge the bot at each place of the match shares: his group's, as its people have one alarm and one set of orders. The
@@ -59,6 +59,12 @@ pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
     bots::Kind::of(profile).fighting_in(bracket, dialled).turning_in(profile.calm.turn)
+}
+
+/// How his enemies treat this man from the start.
+pub(crate) fn treated(mission: &Mission, man: usize) -> Treated {
+    let Fight { unnoticed, chosen_last, .. } = profile(mission, man).fight;
+    Treated { unnoticed, chosen_last }
 }
 
 /// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
@@ -178,6 +184,7 @@ mod tests {
     use mission::cast::Routine;
     use mission::{Degrees, Metres};
     use mission::map::Round;
+    use mission::words::OpensFire;
     use mission_content::kept_mission;
 
     use super::*;
@@ -204,11 +211,13 @@ mod tests {
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary, his.calm.turn) = (Some(Metres(90.0)), Some(0.7), true, Some(1.5));
         (his.fight.leave_post, his.fight.run_to_alarm) = (Some(Metres(6.0)), false);
+        (his.fight.fire, his.fight.unnoticed, his.fight.chosen_last) = (Some(OpensFire::WithHumans), true, false);
         let level = mission.head.difficulties.first().expect("a level").clone();
         let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
+        assert_eq!(treated(&drawn, man), Treated { unnoticed: true, chosen_last: false });
         let his = kind(&drawn, man);
         assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
-        assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm), (Some(6.0), false));
+        assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm, his.fires_with_players), (Some(6.0), false, true));
         assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
     }
 

@@ -23,7 +23,7 @@ use super::super::objective::Mode;
 use super::super::objective::ModeRules;
 use super::super::plays::duty::Duty;
 use super::super::search::SearchMemory;
-use super::super::side::{BadSide, Part, Relations, Scope, Side};
+use super::super::side::{BadSide, Part, Relations, Scope, Side, Treated};
 use super::super::side_states::SideStates;
 use super::super::think::alert::Watch;
 use super::super::tuning::LevelTimes;
@@ -400,6 +400,11 @@ impl Bots {
                 bot.take_skill(self.sides.crew_of(slot).life_skill_of(kind.skill));
             }
         }
+    }
+
+    /// How his enemies treat the man at `place` from now on.
+    pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
+        self.tracker.treat(place, treated);
     }
 
     /// The duty that the bot at `place` has from now on; none takes it from him.

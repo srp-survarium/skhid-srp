@@ -318,6 +318,7 @@ impl Game {
             people.bodies.enters(man, enters);
             if let Some(walkers) = self.walkers.as_mut() {
                 walkers.bots.set_kind(place, bots::kind(&people.mission, man));
+                walkers.bots.treat(place, bots::treated(&people.mission, man));
             }
             self.has_a_duty(&mut people, man, &at);
             log::info!(

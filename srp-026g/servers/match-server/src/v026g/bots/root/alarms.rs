@@ -29,10 +29,10 @@ impl Bots {
         Some(self.sides.of(bot.scope()).features.alert.as_ref()?.was_alarmed())
     }
 
-    /// Whoever goes with the players uses his gun while they fight, and only at an enemy who searches or fights himself: he gives nobody
+    /// Whoever fires with the players uses his gun while they fight, and only at an enemy who searches or fights himself: he gives nobody
     /// away who has not been noticed. A step of every poll.
     pub(in super::super) fn friends_join_the_fight(&mut self, view: &MatchView) {
-        let is_friend = |bot: &&Bot| bot.features.alert.is_with_the_players();
+        let is_friend = |bot: &&Bot| bot.features.alert.fires_with_the_players();
         let Some((side, scope)) = self.bots.iter().flatten().find(is_friend).map(|bot| (bot.side, bot.scope())) else {
             return;
         };
@@ -51,7 +51,7 @@ impl Bots {
         self.features.squad_fight.step(Time::of_clock(view.clock), shots, hunted, lasts);
 
         let fight = self.features.squad_fight.goes_on();
-        for bot in self.bots.iter_mut().flatten().filter(|bot| bot.features.alert.is_with_the_players()) {
+        for bot in self.bots.iter_mut().flatten().filter(|bot| bot.features.alert.fires_with_the_players()) {
             bot.features.alert.players_fight(fight);
             bot.reflex.leaves_alone(unaware.clone());
         }

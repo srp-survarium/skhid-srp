@@ -195,6 +195,10 @@ impl Reflex {
         if seen.iter().filter(in_range).any(|t| !self.unhurtable(t.who(), now)) {
             seen.retain(|t| !self.unhurtable(t.who(), now));
         }
+        let is_chosen_last = |t: &SeenTrack| view.is_some_and(|view| view.relations.treated(t.who()).chosen_last);
+        if seen.iter().filter(in_range).any(|t| !is_chosen_last(t)) {
+            seen.retain(|t| !is_chosen_last(t));
+        }
         let d = |t: &SeenTrack| t.at().distance_xz(me.feet);
         // The present target, unless another seen enemy presses more
         // ([`Self::presses_more`]).
