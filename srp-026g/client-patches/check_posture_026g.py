@@ -13,7 +13,7 @@ import struct
 
 import calls_026g as calls
 from calls_026g import BYTE, COPY_AT, Check, Program
-from check_gun_026g import FALLING, HEARD, HEARD_SIZE, HELD, KEYS, NORMAL, NUMBERS, NUMBERS_SIZE, OWN, SETUP, SPEED, WEIGHT, \
+from check_gun_026g import DOES, FALLING, HEARD, HEARD_SIZE, HELD, IDLE, KEYS, NORMAL, NUMBERS, NUMBERS_SIZE, OWN, SETUP, SPEED, STRIKE, WEIGHT, \
     WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_life_026g import Life
 from check_gun_numbers_026g import ACTIONS, AIMED, ALIVE, BROKEN, CLIPS, KEPT, STAMINA, TIRED, WEAPON, floats, patched, word
@@ -107,8 +107,8 @@ class Moving(Whole):
                 self.pours(at, word(OF_A_CALL) + word(0) + word(name) + word(0))
         self.is_well()
         # they go aside too, and up a slope; how their speed is mixed of a walk's and of one who aims
-        for at in (FALLING - 4, FALLING + 4, NORMAL, NORMAL + 8):
-            program.write(self.controller + NUMBERS + at, struct.unpack("<I", floats(rng.uniform(-3, 3)))[0])
+        for at, most in ((FALLING - 4, 9), (FALLING + 4, 9), (NORMAL, 3), (NORMAL + 8, 3)):
+            program.write(self.controller + NUMBERS + at, struct.unpack("<I", floats(rng.uniform(-most, most)))[0])
         for _ in range(rng.choice((0, 3))):
             program.call(LINK, ecx=node(rng, program, 20), edx=self.kit)
         if rng.random() < 0.2:
@@ -140,6 +140,9 @@ class Moving(Whole):
         if self.goes & SPRINT and rng.random() < 0.2:                       # with both arms broken nobody aims
             program.write(self.wounds + BROKEN, rng.choice((0, 1, 2, 2)) << 8)
             self.holds(self.goes | KEYS["aim"])
+        elif self.goes & SPRINT and rng.random() < 0.2:                     # nobody stops in the middle of a strike, but with a battery
+            program.write(*rng.choice(((self.weapon + DOES, self.states[STRIKE]), (self.player + HELD, self.battery))))
+            self.holds(rng.choice((0, FORWARD)))
         elif what < 0.2:
             self.holds(forward | SPRINT)
         elif what < 0.36:                                                   # out of a sprint, or nearly
@@ -173,7 +176,8 @@ class Moving(Whole):
                 (self.player + STAGGER + 0xC, rng.choice((0xBE99999A, 0xB727C5AC, 0xB8D1B717))),
                 (self.controller + 0x200, rng.choice((0, 0, 1 << 16, 0x100, 0x1010000))), (self.inventory + WEIGHT, 0x42F00000),
                 (self.player + STAMINA + 0x6C, 0), (self.player + HELD, self.battery), (self.player + HELD, self.weapon),
-                (self.controller + NUMBERS + FALLING, 0xC0A00000), (self.weapon + AIMED, rng.choice((0, 1)) | self.double << 8)), rng.choice((1, 1, 2))):
+                (self.controller + NUMBERS + FALLING, rng.choice((0xC0A00000, 0x40A00000))), (self.weapon + DOES, self.states[IDLE]),
+                (self.weapon + AIMED, rng.choice((0, 1)) | self.double << 8)), rng.choice((1, 1, 2))):
             program.write(at, value)
 
     def clips_tell(self):
@@ -292,6 +296,8 @@ def of_a_pace(rng):
     player = one.player
     slowed = program.put(struct.pack("<2IIf", 0, 0, 4, rng.uniform(-0.6, 0.0)))
     program.call(LINK, ecx=slowed, edx=one.kit)
+    for _ in range(rng.choice((0, 3))):                                     # in no order, which their sum has a bit of
+        program.call(LINK, ecx=node(rng, program, rng.choice((4, 20, 20))), edx=one.kit)
     for kind in OURS:
         program.write(one.kit + kind * 4, 0)
         program.write(one.kit + LISTS + kind * LIST + 4, 0)
@@ -344,6 +350,7 @@ CHECK = Check(
         0x2FB9DD,                                                          # of a gun that is not at the eye: lowering it changes nothing
         0x2FBAB8,                                                          # a constant
         0x2FBCFB, 0x2FBD17,                                                # of one who would sprint on, so moves: they do not come to stand
+        0x337133,                                                          # by 1
         0x342C67, 0x342C94, 0x342C99, 0x342C9E, 0x342CA3, 0x342CCC,        # how a call for later is kept, copied and dropped: ours is none
     }),
     setup=SETUP + stands_in(LOOK, "looks") + stands_in(MAKE_LOOK, "makes_look")
