@@ -43,7 +43,7 @@ fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
             for character in (0..64).filter_map(CharacterRow::new) {
                 let life = Life { point, character };
                 let command = Command::Spawn { place: at, life };
-                assert_eq!(command.values().count(), 4);
+                assert_eq!(command.values().count() as u32, Command::SPAWN_TICKS);
                 let mut state = State::EMPTY;
                 assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
                 assert_eq!(state.life(at), Some(life));

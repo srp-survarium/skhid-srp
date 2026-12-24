@@ -2,12 +2,15 @@
 //! match of Team Deathmatch's mode that is none of its matches.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ::mission::cast::{People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name};
-use mission_rule::{Command, Life, Place, Value, Verdict};
+use mapdata::motion::keys;
+use mission_rule::{Command, Life, Place, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapMode};
@@ -19,9 +22,10 @@ use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, Kind};
 use survarium::v026g::twist::Played;
 
-use super::driven::walking_map;
+use super::driven::{walking_map, walled_map};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
+use crate::v026g::bots::maps::Maps;
 use crate::v026g::missions::Missions;
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
@@ -201,32 +205,38 @@ fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     });
 }
 
-/// The match of one player and a patrol that begins at the bridge: the baker, whom the story brings, is at place 1, then
-/// come its men. The server has the map's sight data.
-fn patrol_bench(setup: MatchSetup) -> Bench {
+/// The match of one player and a patrol of so many that begins at the bridge: the baker, whom the story brings, is at
+/// place 1, then come its men. The server has the sight data of this map.
+fn patrol_bench(setup: MatchSetup, men: i64, maps: Arc<Maps>) -> Bench {
     let mut mission = mission(Humans { least: 1, most: 3 }, 0);
     let kept = mission_content::kept_mission();
-    let [_, patrol, _] = &kept.cast.groups[&name("villagers")].people[..] else { panic!("{:?}", kept.cast) };
+    let [_, People::Unnamed { person, .. }, _] = &kept.cast.groups[&name("villagers")].people[..] else {
+        panic!("{:?}", kept.cast)
+    };
+    let patrol = People::Unnamed { count: men, person: person.clone() };
     let villagers = mission.cast.groups.get_mut(&name("villagers"));
-    villagers.expect("villagers").people.push(patrol.clone());
+    villagers.expect("villagers").people.push(patrol);
     let bodies: Vec<usize> = (1..MAX_PLAYERS).collect();
-    let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
+    let settings = Settings { maps: Some(maps), ..Settings::default() };
     let mut bench = Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true);
     bench.join(0);
     bench
+}
+
+/// The first man of the patrol, at place 2, is in, and has gone on from the bridge by its gap.
+fn let_the_first_go_on(bench: &mut Bench) {
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
+    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    show(bench, 2, Some([bridge.x as f32 - 4.5, bridge.y as f32, bridge.z as f32]));
 }
 
 /// The first man of a patrol has gone on from the bridge by its gap. The second does not come while the player sees the
 /// open ground there; he comes when the player is dead.
 #[test]
 fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
-    let mut bench = patrol_bench(mission_setup(1));
-    let (baker, first, second) = (1, 2, 3);
-    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&first) && plays(bench)));
-
-    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
-    let gone_on = [bridge.x as f32 - 4.5, bridge.y as f32, bridge.z as f32];
-    show(&mut bench, usize::from(first), Some(gone_on));
+    let mut bench = patrol_bench(mission_setup(1), 2, walking_map());
+    let (baker, second) = (1, 3);
+    let_the_first_go_on(&mut bench);
     show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
     bench.run(10_000);
     assert!(!bench.clients[0].entered().contains(&second));
@@ -235,6 +245,50 @@ fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
     run_with_lives(&mut bench, 1, 10_000);
     assert!(bench.clients[0].entered().contains(&second));
     assert!(!bench.clients[0].entered().contains(&baker));
+    bench.assert_no_faults();
+}
+
+/// The wall hides the bridge and the map's other entry from the player where he is. If he runs along it, he is past its
+/// end by the time at which somebody who comes in now stands there.
+#[test]
+fn a_man_does_not_come_in_where_a_running_player_will_see_him() {
+    for (keys, comes) in [(0, true), (keys::FORWARD | keys::SPRINT, false)] {
+        let mut bench = patrol_bench(mission_setup(1), 2, walled_map());
+        let_the_first_go_on(&mut bench);
+        show(&mut bench, 0, Some([-21.0, 0.0, -4.0]));
+        let player = bench.clients[0].sim.player_states[0].as_mut();
+        player.expect("the player's body").actions_mask = keys;
+        bench.run(5_000);
+        assert_eq!(bench.clients[0].entered().contains(&3), comes, "keys {keys:#x}");
+        bench.assert_no_faults();
+    }
+}
+
+/// From the datagram on that tells the only game to let this place in, its line carries nothing to it for so long.
+fn lose_the_entry(bench: &mut Bench, place: u8, silence_ms: u64) {
+    let is_silent = Arc::new(AtomicBool::new(false));
+    let line = is_silent.clone();
+    bench.clients[0].lose = Some(Box::new(move |datagram| {
+        let tells = datagram.windows(3).any(|bytes| bytes[0] == 0xE9 && bytes[2] == place);
+        line.fetch_or(tells, Ordering::Relaxed) || tells
+    }));
+    assert!(bench.until(10_000, |_| is_silent.load(Ordering::Relaxed)), "place {place} was never let in");
+    bench.run(silence_ms);
+    bench.clients[0].lose = None;
+}
+
+/// The second man's entry got lost, and whatever the world has at his place is not alive. The third waits for him.
+#[test]
+fn a_man_who_never_got_into_the_match_is_not_dead() {
+    let mut bench = patrol_bench(mission_setup(1), 3, walking_map());
+    let (second, third) = (3, 4);
+    let_the_first_go_on(&mut bench);
+    show(&mut bench, 0, None);
+    lose_the_entry(&mut bench, second, 1_500);
+    show(&mut bench, usize::from(second), None);
+    bench.run(10_000);
+    let entered = bench.clients[0].entered();
+    assert!(!entered.contains(&second) && !entered.contains(&third), "{entered:?}");
     bench.assert_no_faults();
 }
 
@@ -286,7 +340,7 @@ fn a_body_whose_life_is_refused_stays_out() {
 fn nobody_waits_for_a_man_whose_life_is_refused() {
     let mut setup = mission_setup(1);
     without_first_kit(&mut setup, 2);
-    let mut bench = patrol_bench(setup);
+    let mut bench = patrol_bench(setup, 2, walking_map());
     show(&mut bench, 0, None);
     run_with_lives(&mut bench, 1, 10_000);
     assert_eq!(bench.clients[0].entered(), [0, 3]);

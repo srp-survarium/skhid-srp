@@ -21,7 +21,7 @@ pub struct Bodies(Vec<Body>);
 enum Body {
     /// He has not been asked for since the mission began without him.
     Out(Out),
-    /// He comes at this point when the man before him has gone on from it by `gap` metres.
+    /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
     Behind {
         man: usize,
         stop: Name,
@@ -97,17 +97,17 @@ impl Bodies {
         let Body::Behind { man, stop, gap } = &self.0[man] else {
             return None;
         };
-        if !self.has_gone_on(*man, stop, *gap, field) {
+        if !self.has_gone_on(*man, *gap, field) {
             return None;
         }
         let entry = field.entry_for(stop, &|point| self.is_taken(point, field));
         entry.cloned()
     }
 
-    fn has_gone_on(&self, man: usize, point: &Name, gap: f64, field: &Field) -> bool {
-        match self.0[man] {
+    fn has_gone_on(&self, man: usize, gap: f64, field: &Field) -> bool {
+        match &self.0[man] {
             Body::Out(_) | Body::Behind { .. } => false,
-            Body::In { .. } => away(field, man, point).is_some_and(|gone| gone >= gap),
+            Body::In { at } => away(field, man, at).is_some_and(|gone| gone >= gap),
             Body::Gone => true,
         }
     }
@@ -231,6 +231,19 @@ mod tests {
         play.show(2, 4.5, "bridge");
         assert_eq!(play.round(), [at(3, "bridge")]);
         assert!(!play.bodies.is_anybody_waiting());
+    }
+
+    /// The second had to take the log, 35 m from the bridge where the patrol begins.
+    #[test]
+    fn a_man_who_came_in_elsewhere_has_to_go_on_from_there() {
+        let mut play = Play::begin();
+        play.show(1, 4.5, "bridge");
+        play.seen = vec!["bridge"];
+        assert_eq!(play.round(), [at(2, "log")]);
+        play.show(2, 4.4, "log");
+        assert_eq!(play.round(), NOBODY);
+        play.show(2, 4.5, "log");
+        assert_eq!(play.round(), [at(3, "log")]);
     }
 
     #[test]
