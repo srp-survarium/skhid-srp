@@ -1,0 +1,141 @@
+//! What the server commands, and the values a command is sent as.
+
+use core::iter::once;
+
+use weapon_pickup::Place;
+
+use crate::value::{Bits, Code, Payload, SPAWN_DATA_BITS, Value};
+
+/// A row of the match's table of entry points: where a life begins, and which way it faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Point(u16);
+
+impl Point {
+    const BITS: u32 = 10;
+
+    pub const fn new(row: u16) -> Option<Point> {
+        if row < 1 << Self::BITS {
+            Some(Point(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+}
+
+/// A row of the match's table of characters: with which kit, on which side and under which name a
+/// body lives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Character(u8);
+
+impl Character {
+    const BITS: u32 = 6;
+
+    pub const fn new(row: u8) -> Option<Character> {
+        if row < 1 << Self::BITS {
+            Some(Character(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// Where a body's life begins, and as whom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Arrival {
+    pub point: Point,
+    pub character: Character,
+}
+
+impl Arrival {
+    /// The point in the lowest bits, the character above it: a command's and the world's.
+    pub(crate) fn bits(self) -> u16 {
+        self.point.0 | u16::from(self.character.0) << Point::BITS
+    }
+
+    /// The arrival of [`bits`](Self::bits): every number is one.
+    pub(crate) fn of(bits: u16) -> Arrival {
+        Arrival {
+            point: Point(bits & ((1 << Point::BITS) - 1)),
+            character: Character((bits >> Point::BITS) as u8),
+        }
+    }
+}
+
+/// How the mission ended for its players.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Verdict {
+    Won,
+    Lost,
+}
+
+impl Verdict {
+    /// Its number in a command and in the world, never 0.
+    pub(crate) const fn number(self) -> u8 {
+        match self {
+            Verdict::Won => 1,
+            Verdict::Lost => 2,
+        }
+    }
+
+    pub(crate) const fn of(number: u8) -> Option<Verdict> {
+        match number {
+            1 => Some(Verdict::Won),
+            2 => Some(Verdict::Lost),
+            _ => None,
+        }
+    }
+}
+
+/// What the server commands. Each sets a state, so one that is sent again changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// The next life of the body at `place`.
+    Spawn { place: Place, arrival: Arrival },
+    /// The mission is over.
+    End(Verdict),
+}
+
+const PLACE_BITS: u32 = 5;
+
+impl Command {
+    /// Its values, in the order the server sends them, one a wire tick.
+    pub fn values(self) -> impl Iterator<Item = Value> {
+        let (code, payload) = self.pack();
+        once(Value::Code(code)).chain(payload.values(code.data()))
+    }
+
+    fn pack(self) -> (Code, Payload) {
+        match self {
+            Command::Spawn { place, arrival } => {
+                let bits = u32::from(place.get()) | u32::from(arrival.bits()) << PLACE_BITS;
+                (
+                    Code::Spawn(Bits::low(bits >> SPAWN_DATA_BITS)),
+                    Payload(bits),
+                )
+            }
+            Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
+        }
+    }
+
+    /// The command whose code and payload these are; none for a place the match has not or a number
+    /// that is no verdict's.
+    pub(crate) fn unpack(code: Code, Payload(bits): Payload) -> Option<Command> {
+        match code {
+            Code::Spawn(high) => {
+                let bits = bits | u32::from(high.get()) << SPAWN_DATA_BITS;
+                let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
+                let arrival = Arrival::of((bits >> PLACE_BITS) as u16);
+                Some(Command::Spawn { place, arrival })
+            }
+            Code::End => Verdict::of(bits as u8).map(Command::End),
+        }
+    }
+}

@@ -18,6 +18,7 @@ members = [
   "crates/sponge",
   "crates/weapon-pickup",
   "crates/range-desk",
+  "crates/mission-rule",
   "crates/second-sight",
   "crates/recoil",
   "crates/technical-skills",

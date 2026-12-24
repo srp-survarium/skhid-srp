@@ -576,6 +576,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mission-rule"
+version = "0.1.0"
+dependencies = [
+ "range-desk",
+ "technical-skills",
+ "weapon-pickup",
+]
+
+[[package]]
 name = "nix"
 version = "0.31.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,125 @@
+//! The state's bytes in the world's rules section: the one definition of them.
+//!
+//! | bytes | what | values |
+//! |---|---|---|
+//! | 1 | the version of this layout | 1 |
+//! | 1 | the verdict | 0 none, 1 won, 2 lost |
+//! | 20 x 3 | each place: what it is (1), its arrival (2, little-endian) | 0 no body and a zero arrival, 1 a body, 2 a body held dead; the point in the arrival's lowest 10 bits, the character above |
+//! | 20 x 5 | each lane: the commands done (1), the command coming (1), its data so far (3) | the values as they came on the wire, zero for those that have not; no data without a code |
+//!
+//! Every state has one writing: [`State::decode`] takes no bytes that [`State::encode`] does not
+//! write.
+
+use weapon_pickup::PLACES;
+
+use crate::command::{Arrival, Verdict};
+use crate::state::{Body, Coming, Lane, State};
+use crate::value::{MOST_DATA, Value};
+
+const VERSION: u8 = 1;
+const HEAD: usize = 2;
+const BODY: usize = 3;
+const LANE: usize = 2 + MOST_DATA;
+
+const NO_BODY: u8 = 0;
+const FREE: u8 = 1;
+const HELD: u8 = 2;
+
+impl State {
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE);
+
+    pub fn encode(&self) -> [u8; Self::BYTES] {
+        let mut out = [0; Self::BYTES];
+        let (head, rest) = out.split_at_mut(HEAD);
+        let (bodies, lanes) = rest.split_at_mut(PLACES as usize * BODY);
+        head.copy_from_slice(&[VERSION, self.verdict.map_or(0, Verdict::number)]);
+        for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
+            out.copy_from_slice(&encode_body(body));
+        }
+        for (out, lane) in lanes.chunks_exact_mut(LANE).zip(&self.lanes) {
+            out.copy_from_slice(&encode_lane(lane));
+        }
+        out
+    }
+
+    /// The state of the bytes [`encode`](Self::encode) writes; none for any other.
+    pub fn decode(bytes: &[u8; Self::BYTES]) -> Option<State> {
+        let (head, rest) = bytes.split_at(HEAD);
+        let (bodies, lanes) = rest.split_at(PLACES as usize * BODY);
+        let mut state = State::EMPTY;
+        state.verdict = match *head {
+            [VERSION, 0] => None,
+            [VERSION, number] => Some(Verdict::of(number)?),
+            _ => return None,
+        };
+        for (body, bytes) in state.bodies.iter_mut().zip(bodies.chunks_exact(BODY)) {
+            *body = match *bytes {
+                [NO_BODY, 0, 0] => None,
+                [tag @ (FREE | HELD), low, high] => {
+                    let arrival = Arrival::of(u16::from_le_bytes([low, high]));
+                    Some(Body {
+                        arrival,
+                        held: tag == HELD,
+                    })
+                }
+                _ => return None,
+            };
+        }
+        for (lane, bytes) in state.lanes.iter_mut().zip(lanes.chunks_exact(LANE)) {
+            *lane = decode_lane(bytes)?;
+        }
+        Some(state)
+    }
+}
+
+fn encode_body(body: &Option<Body>) -> [u8; BODY] {
+    let Some(Body { arrival, held }) = body else {
+        return [NO_BODY, 0, 0];
+    };
+    let [low, high] = arrival.bits().to_le_bytes();
+    [if *held { HELD } else { FREE }, low, high]
+}
+
+fn encode_lane(lane: &Lane) -> [u8; LANE] {
+    let mut out = [0; LANE];
+    out[0] = lane.done;
+    if let Some(Coming { code, got, payload }) = lane.coming {
+        out[1] = Value::Code(code).byte();
+        for (out, value) in out[2..].iter_mut().zip(payload.values(got)) {
+            *out = value.byte();
+        }
+    }
+    out
+}
+
+fn decode_lane(bytes: &[u8]) -> Option<Lane> {
+    let [done, code, data @ ..] = bytes else {
+        return None;
+    };
+    let got = data.iter().take_while(|&&byte| byte != 0).count();
+    let (came, missing) = data.split_at(got);
+    if missing.iter().any(|&byte| byte != 0) {
+        return None;
+    }
+    let coming = match (Value::parse(*code), code) {
+        (Some(Value::Code(code)), _) => {
+            let mut coming = Coming::begun(code);
+            for &byte in came {
+                let Some(Value::Data(bits)) = Value::parse(byte) else {
+                    return None;
+                };
+                coming = coming.with(bits);
+            }
+            if coming.is_whole() {
+                return None;
+            }
+            Some(coming)
+        }
+        (None, 0) if came.is_empty() => None,
+        _ => return None,
+    };
+    Some(Lane {
+        done: *done,
+        coming,
+    })
+}

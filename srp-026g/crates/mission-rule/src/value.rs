@@ -1,0 +1,98 @@
+//! The bytes a command travels in: the mission's values of a profile input.
+
+/// A number of `N` bits, eight at most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bits<const N: u32>(u8);
+
+impl<const N: u32> Bits<N> {
+    /// The lowest `N` bits of `number`.
+    pub(crate) const fn low(number: u32) -> Bits<N> {
+        Bits((number & ((1 << N) - 1)) as u8)
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// A profile input's value (0xDE, relayed as 0xF3) that is the mission's, which only the match
+/// server sends. The place's tick keeps the next kit for any value of 3 or more (0x321790), so one
+/// changes no kit in any game; from 0x80 on the values are Dead Man's Switch's and the shooting
+/// range's weapon desk's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value {
+    /// A command begins: [`Code::data`] values of [`Value::Data`] follow.
+    Code(Code),
+    /// Six bits of the command that has begun, the lowest first.
+    Data(Bits<DATA_BITS>),
+}
+
+/// Which command begins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Code {
+    /// [`Command::Spawn`](crate::Command::Spawn), with the highest three of its 21 bits: its data
+    /// then take three values and not four, so a wave of bodies comes a fifth sooner.
+    Spawn(Bits<3>),
+    /// [`Command::End`](crate::Command::End).
+    End,
+}
+
+const SPAWN: u8 = 0x08;
+const END: u8 = 0x10;
+const DATA: u8 = 0x40;
+const AFTER_DATA: u8 = 0x80;
+
+/// The bits a data value carries.
+pub(crate) const DATA_BITS: u32 = 6;
+const SPAWN_DATA: u8 = 3;
+const END_DATA: u8 = 1;
+/// The most data values a command has.
+pub(crate) const MOST_DATA: usize = SPAWN_DATA as usize;
+/// The bits of a spawn that its data carry; its code carries the three above them.
+pub(crate) const SPAWN_DATA_BITS: u32 = SPAWN_DATA as u32 * DATA_BITS;
+
+impl Code {
+    /// How many data values its command has.
+    pub const fn data(self) -> u8 {
+        match self {
+            Code::Spawn(_) => SPAWN_DATA,
+            Code::End => END_DATA,
+        }
+    }
+}
+
+impl Value {
+    /// The mission's value of a profile input's byte, if it is one.
+    pub fn parse(byte: u8) -> Option<Value> {
+        match byte {
+            SPAWN..END => Some(Value::Code(Code::Spawn(Bits::low(u32::from(byte - SPAWN))))),
+            END => Some(Value::Code(Code::End)),
+            DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
+            _ => None,
+        }
+    }
+
+    pub fn byte(self) -> u8 {
+        match self {
+            Value::Code(Code::Spawn(high)) => SPAWN + high.get(),
+            Value::Code(Code::End) => END,
+            Value::Data(bits) => DATA + bits.get(),
+        }
+    }
+}
+
+/// The bits a command's data values carry, or those of them that have come so far; zero past them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Payload(pub(crate) u32);
+
+impl Payload {
+    /// These bits with the data value after `before` others.
+    pub(crate) fn with(self, before: u8, bits: Bits<DATA_BITS>) -> Payload {
+        Payload(self.0 | u32::from(bits.0) << (u32::from(before) * DATA_BITS))
+    }
+
+    /// The first `count` data values of these bits.
+    pub(crate) fn values(self, count: u8) -> impl Iterator<Item = Value> {
+        (0..count).map(move |n| Value::Data(Bits::low(self.0 >> (u32::from(n) * DATA_BITS))))
+    }
+}
