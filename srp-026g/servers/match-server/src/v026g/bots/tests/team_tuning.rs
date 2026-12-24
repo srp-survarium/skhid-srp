@@ -46,7 +46,7 @@ fn after_one_poll(team0: Tuning, team1: Tuning) -> (Bots, u32) {
         bots.fixed(place, fix, Some(1.0));
     }
     let now = 1_100;
-    bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     (bots, now)
 }
 
@@ -73,7 +73,7 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
     // The drive (`drive_tick`, from `START_AFTER_MS` past the bot's entry on): every bot has its stamina gauge.
     let mut bots = bots;
     for clock in (now + 100..=2_900).step_by(100) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     }
     for place in 0..4 {
         assert!(bots.bots[place].as_ref().unwrap().motor.bar.gauge.is_some(), "bot {place} has stamina");
@@ -90,7 +90,7 @@ fn matching_cadence_commanders_stagger_team_1_by_half_period() {
     let (mut bots, now) = after_one_poll(team0, team1);
     assert_eq!(bots.sides.of(Side::FIRST).clock.next, now + 500);
     assert_eq!(bots.sides.of(Side::SECOND).clock.next, now + 250);
-    bots.poll(Clock { clock: now + 250, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: now + 250, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     assert_eq!(bots.sides.of(Side::FIRST).clock.next, now + 500, "team 0 unchanged at +250 ms");
     assert_eq!(bots.sides.of(Side::SECOND).clock.next, now + 750, "team 1 advances by full 500 ms");
 }
@@ -110,7 +110,7 @@ fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
     let wake = now + 200;
     bots.sides.of_mut(Side::FIRST).clock.next = wake;
     bots.sides.of_mut(Side::SECOND).clock.next = wake;
-    bots.poll(Clock { clock: wake, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: wake, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     assert_eq!(bots.sides.of(Side::FIRST).clock.last, Some(wake), "team 0 runs on the wake-up poll");
     assert_eq!(bots.sides.of(Side::FIRST).clock.next, wake + 500);
     assert_eq!(bots.sides.of(Side::SECOND).clock.last, Some(now), "team 1 must not collide with team 0 on the same poll");
@@ -121,7 +121,7 @@ fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
     );
 
     let next_tick = wake + survarium::v026g::match_msgs::TICK_MS;
-    bots.poll(Clock { clock: next_tick, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: next_tick, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     assert_eq!(bots.sides.of(Side::FIRST).clock.last, Some(wake), "team 0 does not re-run at +50 ms");
     assert_eq!(bots.sides.of(Side::SECOND).clock.last, Some(next_tick), "team 1 runs on the next tick");
     assert_eq!(
@@ -139,7 +139,7 @@ fn simultaneous_wakeup_defers_team_1_off_team_0_tick_and_restaggers() {
     let mwake = mnow + 200;
     mixed.sides.of_mut(Side::FIRST).clock.next = mwake;
     mixed.sides.of_mut(Side::SECOND).clock.next = mwake;
-    mixed.poll(Clock { clock: mwake, time_left_s: 600.0, total_s: 900.0, playing: true });
+    mixed.poll(Clock { clock: mwake, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     assert_eq!(mixed.sides.of(Side::FIRST).clock.last, Some(mwake));
     assert_eq!(mixed.sides.of(Side::SECOND).clock.last, Some(mwake), "mixed cadence is not deferred");
 }
@@ -169,10 +169,10 @@ fn the_teams_commanders_run_as_recorded() {
             for &(_, side) in wakes.iter().filter(|&&(at, _)| at == clock) {
                 bots.sides.of_mut(side).clock.wake(Wake::At(clock));
             }
-            let clock = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+            let clock = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
             let world = bots.tactics.as_ref().map(|t| t.world.clone());
             let view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
-            bots.commanders(&clock, &view, |bots, slot| {
+            bots.commanders(PlayNow::On, &view, |bots, slot| {
                 passes.push((clock.clock, bots.sides.side(slot).side));
                 bots.commander(slot, &view, &mut notes);
             });
@@ -254,7 +254,7 @@ fn the_bench_reads_every_bodys_pockets_from_its_profile() {
     // The bench's own poll tells each bot's grenade logic what its kit holds, as `Bots::poll` does (it did not:
     // the bench's bots rolled frags their kit did not hold).
     let mut times = crate::v026g::bots::tests::bench::Times::default();
-    crate::v026g::bots::tests::bench::timed_poll(&mut bots, Clock { clock: 1_100, time_left_s: 600.0, total_s: 900.0, playing: true }, &mut times);
+    crate::v026g::bots::tests::bench::timed_poll(&mut bots, Clock { clock: 1_100, time_left_s: 600.0, total_s: 900.0, match_runs: true }, &mut times);
     for place in 0..4 {
         let bot = bots.bots[place].as_ref().unwrap();
         assert_eq!(bot.reflex.frags_left(), bots.tracker.frags_left(place), "place {place}");
@@ -305,7 +305,7 @@ fn grenade_probe(throws: impl Fn() -> crate::v026g::bots::live_grenades::Throws)
     let mut placed = [false; 2];
     while now < 8_000 {
         now += 100;
-        bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         for (i, (thrower, mate)) in [(0usize, 1usize), (2, 3)].into_iter().enumerate() {
             let flying = bots.tracker.live_grenades().iter().find(|g| g.by == thrower).map(|g| g.phase);
             if let (false, Some(Phase::Flying { rest, .. })) = (placed[i], flying) {
@@ -355,7 +355,7 @@ fn the_frags_a_kit_holds_reach_the_reflex_of_each_bot() {
     let medkit = || Throws::Bot(Pockets::new([Some((Pocketed::Other, 1)), None, None, None, None, None]).into());
     let frags = || Throws::Bot(Pockets::new([None, Some((Pocketed::Frag, 2)), None, None, None, None]).into());
     bots.set_throws(vec![medkit(), frags(), medkit(), Throws::GrenadeKeyIsFrag]);
-    bots.poll(Clock { clock: now + 100, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: now + 100, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     let held: Vec<_> = (0..4).map(|place| bots.bots[place].as_ref().unwrap().reflex.frags_left()).collect();
     assert_eq!(held, [Some(0), Some(2), Some(0), None]);
 }
@@ -462,7 +462,7 @@ fn a_cloud_blocks_sight_between_teams() {
     let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0x5E0C);
     bots.tracker.add_cloud(across_middle(0));
     for clock in (1_100..=4_000).step_by(100) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     }
     let seen = |place: usize| {
         let bot = bots.bots[place].as_ref().unwrap();
@@ -482,14 +482,14 @@ fn the_smoke_counts_fire_when_a_cloud_comes_between_two_fighting_teams() {
     let before = tally::counts();
     let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0x5E0D);
     for clock in (1_100..=3_000).step_by(25) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     }
     // It hides from 3.1 s, the forming time of the defaults' rule before it.
     let shape = crate::v026g::bots::smoke::SmokeGrenade::RDG_M.cloud;
     let formed = crate::v026g::bots::smoke::Forming::of(&Tuning::default().smoke).ms(&shape);
     bots.tracker.add_cloud(across_middle(3_100 - formed));
     for clock in (3_025..=5_000).step_by(25) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     }
     let after = tally::counts();
     let got = |team: usize, e: Event| after[team][e as usize] - before[team][e as usize];
@@ -539,7 +539,7 @@ fn each_team_watches_only_the_other_teams_clouds_near_edge() {
     });
     let mut notes = Vec::new();
     for clock in (1_100..=6_000).step_by(100) {
-        let (_, polled) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        let (_, polled) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         notes.extend(polled);
     }
     let after = tally::counts();
@@ -668,7 +668,7 @@ fn the_team_jobs_open_by_their_teams_job_kills() {
         }
     }
     for clock in (now + 100..=now + 1_500).step_by(100) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     }
     assert!(bots.sides.of(Side::FIRST).features.threat.jobs.is_empty(), "team 0: two kills are no hold by its job_kills 3");
     assert_eq!(bots.sides.of(Side::SECOND).features.threat.jobs.len(), 1, "team 1: a hold by its job_kills 2");
@@ -760,7 +760,7 @@ fn a_bots_fight_hit_is_an_enemys_by_its_received_damage() {
 fn the_server_poll_and_the_bench_poll_set_the_same_walk_budget() {
     use crate::v026g::bots::path::PULL_WALK_TICKS_A_POLL;
     use mapdata::grid::controlled::{pull_walk_budget_left, set_pull_walk_budget};
-    let clock = Clock { clock: 1_100, time_left_s: 600.0, total_s: 900.0, playing: true };
+    let clock = Clock { clock: 1_100, time_left_s: 600.0, total_s: 900.0, match_runs: true };
     let mut bots = facing_bots(Tuning::default(), Tuning::default(), 0xB0D6);
     set_pull_walk_budget(0);
     bots.poll(clock.clone());
@@ -780,7 +780,7 @@ fn the_server_poll_and_the_bench_poll_set_the_same_walk_budget() {
 fn a_side_out_of_respawns_is_cautious_only_while_the_enemys_dead_come_back() {
     let aggression = |can_respawn: [bool; 2]| {
         let (mut bots, now) = after_one_poll(Tuning::default(), Tuning::default());
-        let clock = Clock { clock: now + 10_000, time_left_s: 590.0, total_s: 900.0, playing: true };
+        let clock = Clock { clock: now + 10_000, time_left_s: 590.0, total_s: 900.0, match_runs: true };
         let world = bots.tactics.as_ref().map(|t| t.world.clone());
         let mut view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
         view.standing.set_can_respawn(can_respawn);

@@ -280,8 +280,10 @@ use view::Clock;
 use view::MatchView;
 use view::Place;
 use view::PlaceView;
+use view::PlayNow;
 use view::Tracker;
 use view::WorldFacts;
+use view::play_now;
 
 /// From a bot's entry to its first move, ms.
 const START_AFTER_MS: u32 = 2_000;
@@ -841,7 +843,8 @@ impl Bots {
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
-        self.commanders(&clock, &view, |bots, slot| {
+        let play = play_now(clock.match_runs);
+        self.commanders(play, &view, |bots, slot| {
             bench!(bench_work::set(bench_work::Who::Side(bots.sides.side(slot).side)));
             bots.commander(slot, &view, &mut notes);
             bench!(bench_work::set(bench_work::Who::Shared));
@@ -849,12 +852,12 @@ impl Bots {
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
         self.each_bot(&view, |bots, index| {
-            // Before play begins: no plays, no routes, only rest.
-            if clock.playing {
+            // While play is off: no plays, no routes, only rest.
+            if bots.bots[index].as_ref().is_some_and(|bot| bot.may_act(play)) {
                 bots.think(index, &view, &mut rays, &mut notes);
             }
             bots.sync_route_claim(index, now);
-            bots.ticks(index, &clock, &view, &mut made);
+            bots.ticks(index, play, &view, &mut made);
             if let Some(bot) = bots.bots[index].as_mut()
                 && let Some(text) = bot.routing.dropped.take()
             {
@@ -862,19 +865,19 @@ impl Bots {
             }
             bots.zone_walk_note(index, now, &mut notes);
             bots.nav_notes(index, &mut notes);
-            bots.next_kit(index, &clock, &mut notes);
+            bots.next_kit(index, play, now, &mut notes);
         });
         bench!(bench_work::set(bench_work::Who::Idle));
         self.polls.record(now, &rays);
         #[cfg(any(test, feature = "client-test"))]
-        self.client_tests_tick(&clock, &view, &notes);
+        self.client_tests_tick(play, &view, &notes);
         (made, notes)
     }
 
     /// The poll's commander passes, each given to `each` (which runs it) in the order they run; none before the map is the bots'.
     /// Which sides, and in what order, is the commanders' clock's, by the match's shape (`commander/clock.rs`). The one loop of
     /// [`Self::poll`] and of the bench's timed copy of it.
-    fn commanders(&mut self, clock: &Clock, view: &MatchView, mut each: impl FnMut(&mut Bots, SideSlot)) {
+    fn commanders(&mut self, play: PlayNow, view: &MatchView, mut each: impl FnMut(&mut Bots, SideSlot)) {
         if self.tactics.is_none() {
             return;
         }
@@ -882,14 +885,14 @@ impl Bots {
             // In slot order, each asked right before its own pass: team 1's turn reads team 0's pass of this poll.
             Sides::Teams => {
                 for slot in self.sides.slots() {
-                    if self.team_due(slot, clock, view) {
+                    if self.team_due(slot, play, view) {
                         each(self, slot);
                     }
                 }
             }
             // Chosen before the first runs: a lone pass writes no other side's clock.
             Sides::Own => {
-                for slot in self.lone_due(clock, view) {
+                for slot in self.lone_due(play, view) {
                     each(self, slot);
                 }
             }

@@ -595,7 +595,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
             clock,
             time_left_s: (limit_ms - clock) as f32 / 1000.0,
             total_s: (limit_ms / 1000) as f32,
-            playing: true,
+            match_runs: true,
         });
         for made in made {
             let r = made.input.rotation;

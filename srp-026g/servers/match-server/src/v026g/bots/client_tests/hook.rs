@@ -7,7 +7,7 @@ use super::time::At;
 use super::Link;
 use crate::v026g::bots::control::Driver;
 use crate::v026g::bots::plays::{Go, Intent, Look, Pace};
-use crate::v026g::bots::view::{Clock, MatchView, PlaceView};
+use crate::v026g::bots::view::{MatchView, PlaceView, PlayNow};
 use crate::v026g::bots::{Bot, Bots, Note};
 use crate::v026g::drive::key;
 
@@ -30,7 +30,7 @@ fn body_of(p: &PlaceView) -> Body {
 
 impl Bots {
     /// The match as the runner sees it: the bodies of the view, each bot's reflex, the batteries, what was said.
-    fn client_test_frame(&self, clock: &Clock, view: &MatchView, notes: &[Note], pools: Option<crate::v026g::bots::pools::Pools>) -> Frame {
+    fn client_test_frame(&self, play: PlayNow, view: &MatchView, notes: &[Note], pools: Option<crate::v026g::bots::pools::Pools>) -> Frame {
         let sight = self.tactics.as_ref().map(|tactics| Sight(tactics.world.sight.clone()));
         let exits = self.tactics.as_ref().map(|tactics| [tactics.exits(0).to_vec(), tactics.exits(1).to_vec()]);
         let owner = view.places.iter().find(|p| p.present && !p.bot).map(|p| Owner { body: body_of(p), pools });
@@ -53,7 +53,7 @@ impl Bots {
             .collect();
         Frame {
             clock: At(view.clock),
-            playing: clock.playing,
+            playing: play == PlayNow::On,
             owner,
             bots,
             batteries: view.batteries.clone(),
@@ -73,11 +73,11 @@ impl Bots {
 
     /// The end of a poll: the runner sees the match as it stands and what the bots said in it, and the bots it scripts are the
     /// script's from the next tick on (never a think late: this is where [`Bot::control`] is set).
-    pub(crate) fn client_tests_tick(&mut self, clock: &Clock, view: &MatchView, notes: &[Note]) {
+    pub(crate) fn client_tests_tick(&mut self, play: PlayNow, view: &MatchView, notes: &[Note]) {
         let Some(mut link) = self.client_tests.take() else {
             return;
         };
-        let frame = self.client_test_frame(clock, view, notes, link.owner_pools());
+        let frame = self.client_test_frame(play, view, notes, link.owner_pools());
         link.tick(&frame);
         for bot in self.bots.iter_mut().flatten() {
             bot.control = match (bot.control, link.drive(bot.place)) {

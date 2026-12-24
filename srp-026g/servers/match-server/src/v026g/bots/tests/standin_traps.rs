@@ -986,7 +986,7 @@ mod tests {
                     bots.facts(facts);
                 }
             }
-            let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+            let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
             for made in made {
                 let r = made.input.rotation;
                 let turn = (

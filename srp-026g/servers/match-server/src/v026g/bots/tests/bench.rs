@@ -832,8 +832,9 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let work_viewed = super::bench_work::totals();
     super::path::slowest::part("commander");
     let mut commanders: Vec<(Side, f32, [u64; super::bench_work::KINDS])> = Vec::new();
-    super::route_twins::phase(clock.playing, now);
-    bots.commanders(&clock, &view, |bots, slot| {
+    let play = play_now(clock.match_runs);
+    super::route_twins::phase(play == PlayNow::On, now);
+    bots.commanders(play, &view, |bots, slot| {
         let side = bots.sides.side(slot).side;
         commander_teams |= 1 << column(side);
         let (a, before) = (Instant::now(), super::bench_work::totals());
@@ -861,8 +862,8 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     bots.each_bot(&view, |bots, index| {
         let a = Instant::now();
         let before = if spike.is_some() { Some(super::bench_work::totals()) } else { None };
-        // Before play begins: only rest.
-        if clock.playing {
+        // While play is off: only rest.
+        if bots.bots[index].as_ref().is_some_and(|bot| bot.may_act(play)) {
             bots.think(index, &view, &mut rays, &mut notes);
         }
         bots.sync_route_claim(index, now);
@@ -870,10 +871,10 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         think += thought.as_secs_f64();
         // The spike lines' own timing only with them on: the bench's poll times stay as without them.
         let between = before.map(|before| (before, Instant::now(), super::bench_work::totals()));
-        bots.ticks(index, &clock, &view, &mut made);
+        bots.ticks(index, play, &view, &mut made);
         bots.zone_walk_note(index, now, &mut notes);
         bots.nav_notes(index, &mut notes);
-        bots.next_kit(index, &clock, &mut notes);
+        bots.next_kit(index, play, now, &mut notes);
         let bot_us = a.elapsed().as_secs_f32() * 1e6;
         if top_bot.is_none_or(|(_, us)| bot_us > us) {
             top_bot = Some((index, bot_us));

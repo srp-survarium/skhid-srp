@@ -24,7 +24,7 @@ fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -
         bots.entered(place, true, 0);
         bots.fixed(place, body(place, 1_000, 100, true), Some(1.0));
     }
-    bots.poll(Clock { clock: 1_100, time_left_s: 890.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: 1_100, time_left_s: 890.0, total_s: 900.0, match_runs: true });
     bots
 }
 
@@ -44,13 +44,13 @@ fn looked(bots: &mut Bots, looks: std::ops::RangeInclusive<u32>, points: [u32; 2
     for look in looks {
         // Two polls a tick apart: team 1's pass is put off a tick where both are due at once.
         for clock in [look * 30_000, look * 30_000 + TICK_MS] {
-            let clock = Clock { clock, time_left_s: 450.0, total_s: 900.0, playing: true };
+            let clock = Clock { clock, time_left_s: 450.0, total_s: 900.0, match_runs: true };
             let world = bots.tactics.as_ref().map(|t| t.world.clone());
             let mut view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
             if let Mode::Teams(_) = view.mode {
                 view.standing.set_points(points);
             }
-            bots.commanders(&clock, &view, |bots, slot| bots.commander(slot, &view, &mut notes));
+            bots.commanders(PlayNow::On, &view, |bots, slot| bots.commander(slot, &view, &mut notes));
         }
     }
     notes.into_iter().map(|note| note.text).filter(|text| text.contains("skill by the score")).collect()

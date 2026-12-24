@@ -32,6 +32,7 @@ mod kill_feed;
 mod lone;
 mod moment;
 pub(super) mod research;
+mod rounds;
 mod throws;
 
 use std::collections::VecDeque;
@@ -62,6 +63,7 @@ pub(crate) use moment::{
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
+pub(crate) use rounds::{PlayNow, play_now};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -86,10 +88,8 @@ pub(crate) struct Clock {
     pub(crate) clock: u32,
     pub(crate) time_left_s: f32,
     pub(crate) total_s: f32,
-    /// Play has begun: the start countdown is over. Before it the game
-    /// holds the players where they stand, and the bots rest (the owner's
-    /// word, 2026-10-16: the bots ran off while he waited the countdown).
-    pub(crate) playing: bool,
+    /// The game's time rule runs: the start countdown is over and the match has not ended.
+    pub(crate) match_runs: bool,
 }
 
 /// What a trusted world says beyond the bodies (from the decoded

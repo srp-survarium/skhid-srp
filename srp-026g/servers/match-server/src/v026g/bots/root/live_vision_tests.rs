@@ -67,7 +67,7 @@ fn bots_stamina_propagates_low_stamina_to_human_tracker() {
             clock: 2_550,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         bots.tracker.view(&clock, &tuning.kin, None).place(1).unwrap().feet.z
     };

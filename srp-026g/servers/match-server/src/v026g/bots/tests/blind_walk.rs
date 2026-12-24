@@ -70,7 +70,7 @@ fn walk_with_no_worlds_after_3s(blind_stop_ms: Option<u32>, until: u32) -> (Vec3
                 bots.facts(facts);
             }
         }
-        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
+        let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(&world));
         bots.features.searching.new_poll(bots.match_wide_tuning().think.search_floors_per_poll as usize, &crate::v026g::bots::search::living(&bots.bots, &bots.sides, &view));
         bots.go_on_searching();
@@ -78,7 +78,7 @@ fn walk_with_no_worlds_after_3s(blind_stop_ms: Option<u32>, until: u32) -> (Vec3
             bot.playing.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, PlayNow::On, &view, &mut made);
         if clock % 2_000 == 0 {
             let b = &game.bodies[0];
             eprintln!(

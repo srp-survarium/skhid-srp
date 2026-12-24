@@ -51,7 +51,7 @@ fn poll(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool) -> Vec<Stri
         }
         bots.facts(facts);
     }
-    let (_, notes) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing });
+    let (_, notes) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: playing });
     notes.into_iter().map(|n| n.text).collect()
 }
 

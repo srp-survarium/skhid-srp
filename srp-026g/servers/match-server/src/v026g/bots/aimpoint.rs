@@ -1976,7 +1976,7 @@ mod tests {
                 clock,
                 time_left_s: 600.0,
                 total_s: 900.0,
-                playing: true,
+                match_runs: true,
             };
             let view = tracker.view(&clock, &kin, Some(&world));
             let body = view.place(1).unwrap();

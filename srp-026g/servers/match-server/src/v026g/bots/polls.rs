@@ -153,7 +153,7 @@ impl Bots {
             clock,
             time_left_s: 600.0,
             total_s: 900.0,
-            playing: true,
+            match_runs: true,
         };
         let world = self.tactics.as_ref().map(|t| t.world.clone());
         let view = self.tracker.view(&clock, &self.sides.match_wide().kin, world.as_deref());
