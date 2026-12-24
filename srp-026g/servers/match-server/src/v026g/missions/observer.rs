@@ -146,13 +146,13 @@ impl Observer {
             characters: characters.collect(),
             friends: friends.collect(),
             living,
-            lying,
             crowd: Crowd {
                 mission,
                 men,
                 players,
                 fallen: lying.len(),
             },
+            lying,
         }
     }
 }
