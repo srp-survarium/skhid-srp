@@ -163,6 +163,7 @@ mod standin_race;
 mod standin_research;
 mod standin_slide;
 mod standin_smoke;
+mod standin_sneak;
 mod standin_stagger;
 mod standin_stamina;
 mod standin_timed;
