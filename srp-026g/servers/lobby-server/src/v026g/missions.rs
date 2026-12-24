@@ -174,6 +174,8 @@ impl fmt::Display for NotInGame {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::collections::BTreeSet;
+
     use mission::Text;
     use mission::cast::{Character, Group, People, Person as Role};
     use mission::shared::{Faction, ShownName};
@@ -292,5 +294,39 @@ pub(super) mod tests {
             piece,
             "the mission 'first': its look 'lookout' asks for the piece of clothing 'ak_74u', which the game does not have"
         );
+    }
+
+    /// The looks of the mission's people that at some tier wear a piece which another look names as its own.
+    fn wear_the_piece_of_another(mission: &Mission) -> BTreeSet<Name> {
+        let roster = Roster::of(mission).expect("the game has its clothes");
+        let looks = &mission.shared.looks;
+        let mut found = BTreeSet::new();
+        for tier in BotTier::ALL {
+            let profiles = roster.profiles(tier, RusherKits::owners());
+            for (man, profile) in mission.cast.men().iter().zip(profiles) {
+                let own = &man.person.look;
+                let items = profile.items.iter();
+                let worn = items.filter_map(|item| Dictionary::shared().item(item.dict_id));
+                let worn: Vec<&String> = worn.map(|item| &item.name).collect();
+                let mut others = looks.iter().filter(|(look, _)| *look != own);
+                if others.any(|(_, look)| look.wears.iter().any(|piece| worn.contains(&piece))) {
+                    found.insert(own.clone());
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_piece_that_a_look_names_is_worn_by_nobody_else_at_any_tier() {
+        let mut mission = a_mission();
+        let mut lookout_wears = |piece: &str| {
+            let lookout = mission.shared.looks.get_mut(&name("lookout")).unwrap();
+            lookout.wears = vec![piece.to_owned()];
+            wear_the_piece_of_another(&mission)
+        };
+        assert_eq!(lookout_wears("ren_helmet_6"), [].into());
+        // The pack of their dress marks nobody: the guard has it too.
+        assert_eq!(lookout_wears("bm_back_1"), [name("guard")].into());
     }
 }
