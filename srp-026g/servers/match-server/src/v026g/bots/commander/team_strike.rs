@@ -12,10 +12,10 @@ impl CommanderPass<'_> {
     pub(super) fn stage_team_strike(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         if let Some(rule) = tuning.tdm.strike {
-            let strike_now = view.objective().strike_now(view, side, self.sides.side(slot).signals.time_left_s, &rule);
-            let is_idle = self.sides.side(slot).knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
+            let strike_now = view.objective().strike_now(view, side, self.sides.state(slot).signals.time_left_s, &rule);
+            let is_idle = self.sides.state(slot).knowledge.orders.tdm_strike == super::super::tdm_strike::TdmStrike::Idle;
             if !is_idle || strike_now == StrikeNow::MayBegin {
-                let team_state = self.sides.side(slot);
+                let team_state = self.sides.state(slot);
                 let strike_bots: Vec<super::super::tdm_strike::Member> = self
                     .bots
                     .iter()
@@ -135,7 +135,7 @@ impl CommanderPass<'_> {
                     losses: &losses,
                     enemies_dead_share: team_state.signals.enemies_dead,
                 };
-                let state = self.sides.side_mut(slot);
+                let state = self.sides.state_mut(slot);
                 let before = std::mem::take(&mut state.knowledge.orders.tdm_strike);
                 let (next, event) = before.clone().next(&picture, &rule);
                 if let Some(ev) = event {

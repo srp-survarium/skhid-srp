@@ -113,7 +113,7 @@ impl Bots {
                 let hold = ticks(&mut bot.rng, (0.8, 1.3));
                 bot.arm_step(keys, hop_turn, hold, start, kind);
                 bot.end_play(time, "stuck twice there", &mut ctx.notes);
-                self.sides.side_mut(slot).clock.wake(Wake::At(time));
+                self.sides.state_mut(slot).clock.wake(Wake::At(time));
             }
             // [NV1] The play was ended at the side step: the hop (or the escape) and the route planned again from where it
             // lands, as a back-off's.

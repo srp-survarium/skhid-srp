@@ -156,7 +156,7 @@ impl Bots {
             if let Some(team) = team
                 && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
             {
-                self.sides.side_mut(team).knowledge.combat.danger.push(DangerSpot {
+                self.sides.state_mut(team).knowledge.combat.danger.push(DangerSpot {
                     at: death.at,
                     time,
                     victim: a.place,
@@ -173,7 +173,7 @@ impl Bots {
                         (plays::PlayKind::Collect, plays::TargetRef::Spawner(i)) => Some(i),
                         _ => None,
                     });
-                self.sides.side_mut(team).knowledge.combat.losses.push(Loss {
+                self.sides.state_mut(team).knowledge.combat.losses.push(Loss {
                     at: death.at,
                     time,
                     spawner,
@@ -183,11 +183,11 @@ impl Bots {
             // kill feed gave one enemy, is where this death adds to a spot;
             // a dead shooter's spots keep half.
             for other in self.sides.enemies(side) {
-                self.sides.side_mut(other).features.threat.spots.shooter_died(a.place, time);
+                self.sides.state_mut(other).features.threat.spots.shooter_died(a.place, time);
                 // [threat.breach] The killing team's kill feed: the enemy it killed, and its killer when it names one.
                 let winners = self.sides.tuning(other);
                 if winners.threat.breach.is_some() {
-                    let kills = &mut self.sides.side_mut(other).features.threat.kills;
+                    let kills = &mut self.sides.state_mut(other).features.threat.kills;
                     kills.retain(|k| time.saturating_sub(k.time) <= threat::DEATH_KEPT_MS);
                     kills.push(super::breach::OurKill {
                         victim: a.place,
@@ -197,12 +197,12 @@ impl Bots {
                 }
                 // [threat.concede] His death opens his areas in the enemies' memory of their tries (design-p1c §3).
                 if let Some(concede) = self.sides.tuning(other).threat.concede {
-                    let enemy = self.sides.side(other).side;
-                    super::concede::shooter_died(&mut self.sides.side_mut(other).features.threat, enemy, a.place, time, &concede.rules());
+                    let enemy = self.sides.state(other).side;
+                    super::concede::shooter_died(&mut self.sides.state_mut(other).features.threat, enemy, a.place, time, &concede.rules());
                 }
             }
             if let Some(team) = team {
-                let deaths = &mut self.sides.side_mut(team).features.threat.deaths;
+                let deaths = &mut self.sides.state_mut(team).features.threat.deaths;
                 deaths.retain(|d| time.saturating_sub(d.time) <= threat::DEATH_KEPT_MS);
                 deaths.push(threat::Death {
                     victim: a.place,
@@ -221,22 +221,22 @@ impl Bots {
                         .veil(time, &self.sides.tuning(team).smoke)
                         .hides(view::still_eye(death.at, false), at + Vec3::new(0.0, view::CHEST, 0.0))
                     {
-                        self.sides.side_mut(team).features.threat.through_smoke.push((killer, time));
+                        self.sides.state_mut(team).features.threat.through_smoke.push((killer, time));
                         threat::count(threat::Count::ThroughSmokeKill);
                     }
                     // [threat.concede] Whether his spot here was a hold before this death (the K2 jobs' kills): only then
                     // is the death a failed try on his area (`camper-decision-map.md` §2).
                     let threat_tuning = &self.sides.tuning(team).threat;
                     let held = threat_tuning.concede.is_some()
-                        && self.sides.side(team).features.threat.spots.held_of(killer, time, threat_tuning.job_kills as usize).iter().any(|s| s.distance_xz(at) <= threat::AREA_M);
+                        && self.sides.state(team).features.threat.spots.held_of(killer, time, threat_tuning.job_kills as usize).iter().any(|s| s.distance_xz(at) <= threat::AREA_M);
                     let rules = threat::SpotRules::of(threat_tuning);
-                    self.sides.side_mut(team).features.threat.spots.died(death.at, killer, at, sensed, time, rules);
+                    self.sides.state_mut(team).features.threat.spots.died(death.at, killer, at, sensed, time, rules);
                     // [threat.concede] And a failed try on his area (design-p1c §3, item 11): what the bot was doing on him.
                     if let Some(concede) = self.sides.tuning(team).threat.concede {
                         if held {
-                            super::concede::died(&mut self.sides.side_mut(team).features.threat, side, a.place, death.at, killer, at, super::concede::TryKind::Peek, time, &concede.rules());
+                            super::concede::died(&mut self.sides.state_mut(team).features.threat, side, a.place, death.at, killer, at, super::concede::TryKind::Peek, time, &concede.rules());
                         } else {
-                            super::concede::found(&mut self.sides.side_mut(team).features.threat, side, death.at, killer, at, time, &concede.rules());
+                            super::concede::found(&mut self.sides.state_mut(team).features.threat, side, death.at, killer, at, time, &concede.rules());
                         }
                     }
                 }
@@ -246,7 +246,7 @@ impl Bots {
             // sensed him itself (never the thief cheat's place).
             for other in self.sides.enemies(side) {
                 if !self.sides.tuning(other).cheats.batteries {
-                    let enemy = self.sides.side(other).side;
+                    let enemy = self.sides.state(other).side;
                     self.lost_carrier(a.place, enemy, &killers, (&before, &after), time, &mut notes);
                 }
             }
@@ -274,7 +274,7 @@ impl Bots {
                 let booked = killed_by(true);
                 let mut crews = Vec::new();
                 for other in self.sides.enemies(side) {
-                    let (enemy, crew) = (self.sides.side(other).side, self.sides.side(other).crew);
+                    let (enemy, crew) = (self.sides.state(other).side, self.sides.state(other).crew);
                     let theirs = booked && killers.iter().any(|&(k, _)| after.place(k).is_some_and(|p| p.side == enemy));
                     if theirs && !crews.contains(&crew) {
                         crews.push(crew);
@@ -324,15 +324,15 @@ impl Bots {
         // not at its own tick. A player alone has no such jobs, and his turn comes as ever.
         if ArtefactOnMap::news(before.artefact(), after.artefact()) {
             for slot in self.sides.slots() {
-                if after.objective().jobs(&after, self.sides.side(slot).side, &self.sides.tuning(slot).hunt.jobs).is_some() {
-                    self.sides.side_mut(slot).decide_by(time);
+                if after.objective().jobs(&after, self.sides.state(slot).side, &self.sides.tuning(slot).hunt.jobs).is_some() {
+                    self.sides.state_mut(slot).decide_by(time);
                 }
             }
         }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
         for slot in self.sides.slots() {
-            let side = self.sides.side(slot).side;
+            let side = self.sides.state(slot).side;
             if self.sides.tuning(slot).cheats.batteries {
                 continue;
             }
@@ -349,7 +349,7 @@ impl Bots {
                         .is_some_and(|lowest| at.y >= lowest - rule.below_m.get())
                 }
             });
-            let knowledge = &mut self.sides.side_mut(slot).knowledge;
+            let knowledge = &mut self.sides.state_mut(slot).knowledge;
             knowledge.hud_update_on(side, &before, &after, time, on_floor.as_ref().map(|f| f as &dyn Fn(Vec3) -> bool));
             knowledge.settle_looks(side, &after);
             for text in knowledge.loose.battery_notes.drain(..) {
@@ -480,7 +480,7 @@ impl Bots {
         notes: &mut Vec<Note>,
     ) {
         let team = self.sides.slot_of(side);
-        let knowledge = &self.sides.side(team).knowledge;
+        let knowledge = &self.sides.state(team).knowledge;
         // His battery: carried by him, or (a world showed him dead first,
         // and the carrier went with it) one carried by nobody known that
         // he was known to carry, lying now or still carried.
@@ -507,7 +507,7 @@ impl Bots {
         if sensed + LOOK_SENSED_MS < time {
             return;
         }
-        self.sides.side_mut(team).knowledge.add_look(LookSpot {
+        self.sides.state_mut(team).knowledge.add_look(LookSpot {
             battery,
             at,
             time,
@@ -580,7 +580,7 @@ impl Bots {
         notes: &mut Vec<Note>,
     ) {
         let team = self.sides.slot_of(side);
-        if self.sides.tuning(team).cheats.batteries || self.sides.side(team).knowledge.battery(battery).is_some() {
+        if self.sides.tuning(team).cheats.batteries || self.sides.state(team).knowledge.battery(battery).is_some() {
             return;
         }
         let mut spots = Vec::new();
@@ -604,7 +604,7 @@ impl Bots {
         if spots.is_empty() {
             return;
         }
-        self.sides.side_mut(team).knowledge.add_theft_looks(
+        self.sides.state_mut(team).knowledge.add_theft_looks(
             battery,
             &spots,
             time,
@@ -758,7 +758,7 @@ mod tests {
         // When each commander's pass is due after the world of `time`, which shows `of`: at 100 s if that world wakes it not.
         let mut due_after = |time: u32, of: HuntArtefact| {
             for slot in bots.sides.slots() {
-                bots.sides.side_mut(slot).clock.next = 100_000;
+                bots.sides.state_mut(slot).clock.next = 100_000;
             }
             let RoundShown::Play { of: shown, .. } = &mut round else { panic!("a round is played") };
             *shown = of;

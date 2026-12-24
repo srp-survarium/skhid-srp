@@ -21,7 +21,7 @@ impl CommanderPass<'_> {
             threat_picture(self, held);
         }
         // [fix-team 2] A suspended play goes with its bot's life.
-        self.sides.side_mut(slot).suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
+        self.sides.state_mut(slot).suspended.retain(|s| view.place(s.place).is_some_and(|p| p.alive && p.spawned <= s.at));
     }
 }
 
@@ -44,7 +44,7 @@ pub(super) struct HeldNow {
 fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
     let CommanderPass { side, slot, now, view, tactics, tuning, .. } = *pass;
     let (bots, notes) = (&mut pass.bots, &mut *pass.notes);
-    let state = pass.sides.side_mut(slot);
+    let state = pass.sides.state_mut(slot);
     let weapons = &pass.features.weapons;
     let rules = threat::SpotRules::of(&tuning.threat);
     let kept = Kept::of(&tuning.threat);
@@ -193,7 +193,7 @@ fn threat_spots(pass: &mut CommanderPass<'_>) -> Option<HeldNow> {
 fn threat_picture(pass: &mut CommanderPass<'_>, found: HeldNow) {
     let CommanderPass { side, slot, now, view, tactics, tuning, .. } = *pass;
     let (bots, notes) = (&mut pass.bots, &mut *pass.notes);
-    let state = pass.sides.side_mut(slot);
+    let state = pass.sides.state_mut(slot);
     let kept = Kept::of(&tuning.threat);
     let threat = &mut state.features.threat;
     let HeldNow { held, battery_lines, concede, sees_through } = found;

@@ -13,7 +13,7 @@ impl CommanderPass<'_> {
         // [fix-team PvB traps] Whose lanes: a line at the side's first pass, and when an enemy human comes or the last one goes.
         let enemy_human = view.places.iter().any(|p| p.present && p.side != side && !p.bot);
         let source = LaneSource::of(side, enemy_human);
-        let state = self.sides.side_mut(slot);
+        let state = self.sides.state_mut(slot);
         if first_pass || state.trap_lanes != source {
             let why = match side {
                 Side::Team(_) if enemy_human => "an enemy human in the match",

@@ -204,21 +204,21 @@ impl SideStates {
         self.slots().filter(move |&slot| Some(slot) != own)
     }
 
-    pub(super) fn side(&self, slot: SideSlot) -> &SideState {
+    pub(super) fn state(&self, slot: SideSlot) -> &SideState {
         &self.sides[slot.0]
     }
 
-    pub(super) fn side_mut(&mut self, slot: SideSlot) -> &mut SideState {
+    pub(super) fn state_mut(&mut self, slot: SideSlot) -> &mut SideState {
         &mut self.sides[slot.0]
     }
 
     /// The state of a side that has one ([`Self::slot_of`]).
     pub(super) fn of(&self, side: Side) -> &SideState {
-        self.side(self.slot_of(side))
+        self.state(self.slot_of(side))
     }
 
     pub(super) fn of_mut(&mut self, side: Side) -> &mut SideState {
-        self.side_mut(self.slot_of(side))
+        self.state_mut(self.slot_of(side))
     }
 
     /// The state of `slot`'s crew.
@@ -270,7 +270,7 @@ impl SideStates {
         let mut sums: [S; Crew::MOST] = std::array::from_fn(|_| S::default());
         for (side, item) in items {
             if let Some(slot) = self.slot(side) {
-                add(&mut sums[self.side(slot).crew.index()], item);
+                add(&mut sums[self.state(slot).crew.index()], item);
             }
         }
         sums
@@ -307,8 +307,8 @@ impl SideStates {
     /// The traps the other sides of `slot`'s crew have standing: with its own side's, what the crew's limit counts
     /// (`TrapTuning::cap_crew`). None for a team, a crew of its own.
     pub(super) fn others_standing_traps(&self, slot: SideSlot) -> usize {
-        let crew = self.side(slot).crew;
-        let others = self.slots().filter(|&other| other != slot).map(|other| self.side(other)).filter(|state| state.crew == crew);
+        let crew = self.state(slot).crew;
+        let others = self.slots().filter(|&other| other != slot).map(|other| self.state(other)).filter(|state| state.crew == crew);
         others.map(|state| state.knowledge.trapping.traps.standing_count()).sum()
     }
 
@@ -347,7 +347,7 @@ mod tests {
             let sides: Vec<Side> = states.iter().map(|state| state.side).collect();
             assert_eq!(sides, [Side::FIRST, Side::SECOND], "{places:?}");
             assert_eq!(states.shape(), Sides::Teams);
-            assert_eq!(states.slots().map(|slot| states.side(slot).side).collect::<Vec<_>>(), sides);
+            assert_eq!(states.slots().map(|slot| states.state(slot).side).collect::<Vec<_>>(), sides);
             assert_eq!([Side::FIRST, Side::SECOND].map(|side| states.slot(side)), [Some(SideSlot(0)), Some(SideSlot(1))]);
             assert_eq!(states.iter().map(|state| state.crew.index()).collect::<Vec<_>>(), [0, 1], "a team is a crew");
             assert!(states.iter().all(|state| state.cheats.is_some() && state.clock.last.is_none()));
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(states.slot(Side::Lone(0)), None, "a human has no state");
         assert_eq!(states.slot_of(Side::Lone(4)), SideSlot(2));
         assert_eq!(states.crews().count(), 1);
-        assert!(states.iter().all(|state| state.crew == states.side(SideSlot(0)).crew && state.cheats.is_none()));
+        assert!(states.iter().all(|state| state.crew == states.state(SideSlot(0)).crew && state.cheats.is_none()));
         assert!(states.iter().all(|state| state.trap_lanes == LaneSource::Enemies), "their traps are for everyone");
     }
 
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn a_sides_enemies_are_every_other_sides_state() {
         let teams = SideStates::new(&[(Side::FIRST, true), (Side::SECOND, false)], tunings());
-        let enemies = |states: &SideStates, side| states.enemies(side).map(|slot| states.side(slot).side).collect::<Vec<_>>();
+        let enemies = |states: &SideStates, side| states.enemies(side).map(|slot| states.state(slot).side).collect::<Vec<_>>();
         assert_eq!(enemies(&teams, Side::FIRST), [Side::SECOND]);
         assert_eq!(enemies(&teams, Side::SECOND), [Side::FIRST]);
         let places = [(Side::Lone(0), false), (Side::Lone(1), true), (Side::Lone(2), true), (Side::Lone(3), true)];
@@ -464,7 +464,7 @@ mod tests {
         let (state, crew) = states.parts_mut(second);
         state.clock.next = 7;
         crew.ground.self_kills.push(9);
-        assert_eq!(states.side(second).clock.next, 7);
+        assert_eq!(states.state(second).clock.next, 7);
         assert_eq!(states.crew_of(second).ground.self_kills, [9]);
         assert!(states.crew_of(states.slot_of(Side::FIRST)).ground.self_kills.is_empty(), "the other crew's is its own");
     }

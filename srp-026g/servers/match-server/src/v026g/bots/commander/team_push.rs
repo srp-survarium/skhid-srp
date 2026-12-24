@@ -12,7 +12,7 @@ impl CommanderPass<'_> {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         // [fix-team push `mods.push`] The team's push: its picture this tick and its one transition (`push::Push::next`).
         if let Some(rule) = tuning.mods.push {
-            let (team_state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
+            let (team_state, crew) = (self.sides.state(slot), self.sides.crew_of(slot));
             let bots: Vec<super::super::push::Member> = self
                 .bots
                 .iter()
@@ -87,7 +87,7 @@ impl CommanderPass<'_> {
                         _ => None,
                     }
                 } else {
-                    self.sides.side(slot).knowledge.battery(i).map(|known| known.at)
+                    self.sides.state(slot).knowledge.battery(i).map(|known| known.at)
                 }
             };
             let mut targets = targets;
@@ -98,20 +98,20 @@ impl CommanderPass<'_> {
             }));
             let target_weak_sides: Vec<f32> = targets
                 .iter()
-                .map(|(t, _)| self.sides.side(slot).knowledge.weak_side_at(tactics, t.at()))
+                .map(|(t, _)| self.sides.state(slot).knowledge.weak_side_at(tactics, t.at()))
                 .collect();
-            let enemy_carrier = self.sides.side(slot)
+            let enemy_carrier = self.sides.state(slot)
                 .knowledge
                 .has_stolen_carrier(view, side);
             let home = side.team().and_then(|team| view.container_of(team)).map(|c| c.at);
             // [fix-team push, second taker] The escape from the target, only on a tick that may pick a second taker.
-            let wanted = self.sides.side(slot).knowledge.orders.push.second_wanted(&targets, &rule);
+            let wanted = self.sides.state(slot).knowledge.orders.push.second_wanted(&targets, &rule);
             let escape = wanted.zip(home).map(|(target, home)| {
                 let map_side = self.bots.map_side();
-                let held = &self.sides.side(slot).knowledge.orders.threat.held;
+                let held = &self.sides.state(slot).knowledge.orders.threat.held;
                 push_escape(tactics, self.memo, tuning, now, map_side, target.at(), home, &known, held)
             });
-            let state = self.sides.side_mut(slot);
+            let state = self.sides.state_mut(slot);
             // [fix-team logging] The enemies alive where the worlds put them: the push lines count them by the target.
             let alive_enemies: Vec<Vec3> = view.enemies_of(side).map(|p| p.feet).collect();
             let team_bots = self

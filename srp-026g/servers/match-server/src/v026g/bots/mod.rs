@@ -845,7 +845,7 @@ impl Bots {
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
         let play = view.play_now(clock.match_runs);
         self.commanders(play, &view, |bots, slot| {
-            bench!(bench_work::set(bench_work::Who::Side(bots.sides.side(slot).side)));
+            bench!(bench_work::set(bench_work::Who::Side(bots.sides.state(slot).side)));
             bots.commander(slot, &view, &mut notes);
             bench!(bench_work::set(bench_work::Who::Shared));
         });

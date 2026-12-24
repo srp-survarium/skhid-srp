@@ -66,7 +66,7 @@ impl CommanderPass<'_> {
             Sides::Teams => self.team_ran(),
             Sides::Own => {
                 let Self { slot, now, tuning, .. } = *self;
-                self.sides.side_mut(slot).clock.ran_alone(now, tuning.think.commander_ms);
+                self.sides.state_mut(slot).clock.ran_alone(now, tuning.think.commander_ms);
             }
         }
     }
@@ -77,7 +77,7 @@ impl CommanderPass<'_> {
         let tick_ms = survarium::v026g::match_msgs::TICK_MS;
         let same_cadence = self.sides.tuning_of(Side::Team(Team::First)).think.commander_ms == tuning.think.commander_ms;
         let team0_next = self.sides.of(Side::Team(Team::First)).clock.next;
-        let clock = &mut self.sides.side_mut(slot).clock;
+        let clock = &mut self.sides.state_mut(slot).clock;
         let was_deferred = clock.deferred > 0;
         clock.last = Some(now);
         clock.deferred = 0;
@@ -107,9 +107,9 @@ impl Bots {
     /// match's go, and to each round's, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) while the
     /// bots rest.
     pub(in super::super) fn team_due(&mut self, slot: SideSlot, play: PlayNow, view: &MatchView) -> bool {
-        let side = self.sides.side(slot).side;
+        let side = self.sides.state(slot).side;
         let now = view.clock;
-        if now < self.sides.side(slot).clock.next {
+        if now < self.sides.state(slot).clock.next {
             return false;
         }
         self.opening_pass = play.opens();
@@ -119,15 +119,15 @@ impl Bots {
             // keeping the match-start opening pass symmetric (team 1 has not run yet).
             let [team0, team1] = TEAMS.map(|team| self.sides.slot_of(Side::Team(team)));
             if side == Side::Team(Team::Second)
-                && self.sides.side(team0).clock.last == Some(now)
-                && self.sides.side(team1).clock.last.is_some()
-                && self.sides.side(team1).clock.deferred < 2
+                && self.sides.state(team0).clock.last == Some(now)
+                && self.sides.state(team1).clock.last.is_some()
+                && self.sides.state(team1).clock.deferred < 2
             {
                 let tick_ms = survarium::v026g::match_msgs::TICK_MS;
                 let [c0, c1] = [team0, team1].map(|slot| self.sides.tuning(slot).think.commander_ms);
                 if c0 == c1 && c0 > tick_ms {
                     let deferred_to = now.saturating_add(tick_ms);
-                    let team1_clock = &mut self.sides.side_mut(team1).clock;
+                    let team1_clock = &mut self.sides.state_mut(team1).clock;
                     team1_clock.next = deferred_to;
                     team1_clock.deferred += 1;
                     log::trace!(
@@ -142,8 +142,8 @@ impl Bots {
             return true;
         }
         // Once, when the team's bots are in the match (alive in the view), not before.
-        let opening = !self.sides.side(slot).clock.opened && in_match(&self.bots, side, view);
-        self.sides.side_mut(slot).clock.opened |= opening;
+        let opening = !self.sides.state(slot).clock.opened && in_match(&self.bots, side, view);
+        self.sides.state_mut(slot).clock.opened |= opening;
         opening
     }
 
@@ -178,7 +178,7 @@ fn lone_served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl F
     let floor = sides.iter().filter_map(|state| state.clock.last).max();
     let mut due: Vec<(u32, Option<u32>, SideSlot)> = Vec::new();
     for slot in sides.slots() {
-        let state = sides.side(slot);
+        let state = sides.state(slot);
         let CommanderClock { next, last, opened, .. } = state.clock;
         if now >= next && (!play.opens() || (!opened && in_match(state.side))) {
             due.push((floor.map_or(next, |floor| next.max(floor)), last, slot));
@@ -187,7 +187,7 @@ fn lone_served(sides: &mut SideStates, now: u32, play: PlayNow, in_match: impl F
     due.sort_unstable();
     due.truncate(LONE_PASSES_A_POLL);
     for &(.., slot) in &due {
-        sides.side_mut(slot).clock.opened |= play.opens();
+        sides.state_mut(slot).clock.opened |= play.opens();
     }
     due.into_iter().map(|(.., slot)| slot).collect()
 }
@@ -211,7 +211,7 @@ mod tests {
 
     /// The bot of `slot`, as [`lone_sides`] seats them.
     fn bot(sides: &SideStates, slot: SideSlot) -> usize {
-        match sides.side(slot).side {
+        match sides.state(slot).side {
             Side::Lone(place) => place - 1,
             Side::Team(team) => panic!("{} in a lone match", Side::Team(team)),
         }
@@ -223,7 +223,7 @@ mod tests {
         let served = lone_served(sides, now, play, in_match);
         for &slot in &served {
             let period = sides.tuning(slot).think.commander_ms;
-            sides.side_mut(slot).clock.ran_alone(now, period);
+            sides.state_mut(slot).clock.ran_alone(now, period);
         }
         served
     }
@@ -273,13 +273,13 @@ mod tests {
                         let slot = sides.slots().nth((rng.next_u64() % n as u64) as usize).expect("a slot");
                         let at = now.saturating_sub((rng.next_u64() % 700) as u32);
                         let wake = if rng.next_u64().is_multiple_of(2) { Wake::At(at) } else { Wake::By(at) };
-                        let before = sides.side(slot).clock.next;
-                        sides.side_mut(slot).clock.wake(wake);
-                        if sides.side(slot).clock.next > before {
+                        let before = sides.state(slot).clock.next;
+                        sides.state_mut(slot).clock.wake(wake);
+                        if sides.state(slot).clock.next > before {
                             waited[bot(&sides, slot)] = 0;
                         }
                     }
-                    let due: Vec<bool> = sides.slots().map(|slot| sides.side(slot).clock.next <= now).collect();
+                    let due: Vec<bool> = sides.slots().map(|slot| sides.state(slot).clock.next <= now).collect();
                     let served = poll(&mut sides, now, PlayNow::On, |_| true);
                     assert!(served.len() <= 2, "n {n} seed {seed} at {now}: {} passes", served.len());
                     for (b, slot) in sides.slots().enumerate() {
@@ -337,7 +337,7 @@ mod tests {
                 let (Wake::At(at) | Wake::By(at)) = wake;
                 if (last_poll + 1..=now).contains(&at) {
                     let slot = sides.slots().find(|&slot| bot(&sides, slot) == b).expect("the bot's slot");
-                    sides.side_mut(slot).clock.wake(wake);
+                    sides.state_mut(slot).clock.wake(wake);
                 }
             }
             last_poll = now;

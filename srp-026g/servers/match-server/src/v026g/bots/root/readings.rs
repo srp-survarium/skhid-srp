@@ -412,7 +412,7 @@ impl Bots {
         }
         for slot in self.sides.slots() {
             if let Some(&(_, _, by, share)) = best.iter().find(|(side, ..)| *side == slot) {
-                self.sides.side_mut(slot).knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
+                self.sides.state_mut(slot).knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
             }
         }
     }

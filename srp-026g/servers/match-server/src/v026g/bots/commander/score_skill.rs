@@ -35,7 +35,7 @@ impl CommanderPass<'_> {
         if before == after {
             return;
         }
-        let whose = self.sides.crew_name(self.sides.side(slot).crew);
+        let whose = self.sides.crew_name(self.sides.state(slot).crew);
         self.notes.push(Note::decision(
             usize::MAX,
             now,

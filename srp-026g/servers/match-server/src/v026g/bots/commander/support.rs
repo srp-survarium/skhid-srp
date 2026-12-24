@@ -52,7 +52,7 @@ impl CommanderPass<'_> {
                     .filter_map(|b| b.reflex.target().map(|enemy| (b.place, enemy)))
                     .collect(),
             };
-            group::fighting(&targets, &self.sides.side(slot).knowledge.fights.fighting, now)
+            group::fighting(&targets, &self.sides.state(slot).knowledge.fights.fighting, now)
         } else {
             Vec::new()
         };
@@ -60,7 +60,7 @@ impl CommanderPass<'_> {
         // not holding an angle: `Play::holds_angle`).
         // When trailing (`behind > 0.3`) under `threat.support`, quiet `Crossfire`/`HoldExit`/`Cut` holders (no enemy seen
         // for >= 8 s) may pivot within 18 m so losing TDM teams can refrag instead of watching mates die beside them.
-        let behind_share = self.sides.side(slot).signals.behind();
+        let behind_share = self.sides.state(slot).signals.behind();
         let mut idle_hold_candidates: Vec<Place> = Vec::new();
         let answers = match support.map(|g| g.answer_m.get()) {
             Some(answer_m) => {
@@ -131,7 +131,7 @@ impl CommanderPass<'_> {
                 "commander: {side} idle holder {bot_place} pivots to support mate {mate} at {now} ms (behind={behind_share:.2})"
             );
         }
-        let k = &mut self.sides.side_mut(slot).knowledge;
+        let k = &mut self.sides.state_mut(slot).knowledge;
         k.fights.fighting = fighting;
         k.fights.answers = answers;
         self.idle_hold_pivots = idle_hold_pivots;

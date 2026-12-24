@@ -21,7 +21,7 @@ impl Bots {
             bot.life.life_key = signals::life_key(self.static_seed, place, time);
             bench!(bot.bench.life_began(time));
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.
-            self.sides.side_mut(slot).clock.wake(Wake::By(time));
+            self.sides.state_mut(slot).clock.wake(Wake::By(time));
             // The bar's rates of the kit this life is in; the light kit's by default.
             bot.effort.stamina.set_rates(bot.gear.rates());
             // The sprint's gate and this life's bar reserve (`pace.rs`).

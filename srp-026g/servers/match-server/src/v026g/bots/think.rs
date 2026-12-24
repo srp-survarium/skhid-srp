@@ -92,7 +92,7 @@ impl Bots {
         ));
         // [dead tracks] No percept of a dead man is shared or remembered (`know::living`): its own senses', and the
         // callouts and sounds made before he died.
-        let mut sensed = sense(&due, bot, self.sides.side(slot), rays);
+        let mut sensed = sense(&due, bot, self.sides.state(slot), rays);
         sensed.percepts = know::living(std::mem::take(&mut sensed.percepts), view, bot.place);
         let others_standing = self.sides.others_standing_traps(slot);
         let (state, crew) = self.sides.parts_mut(slot);

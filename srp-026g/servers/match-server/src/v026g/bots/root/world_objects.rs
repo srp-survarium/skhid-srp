@@ -216,7 +216,7 @@ impl Bots {
                 if let Some((placer, side)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M)
                     && let Some(slot) = self.sides.slot(side)
                 {
-                    self.sides.side_mut(slot).knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
+                    self.sides.state_mut(slot).knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
                     attributed.push(slot);
                     log::debug!(
                         "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} ({side})",

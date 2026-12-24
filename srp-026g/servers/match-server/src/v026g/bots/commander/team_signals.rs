@@ -9,7 +9,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_team_signals(&mut self) {
         let Self { side, slot, now, view, tuning, rules, .. } = *self;
         let notes = &mut *self.notes;
-        let whose = self.sides.crew_name(self.sides.side(slot).crew);
+        let whose = self.sides.crew_name(self.sides.state(slot).crew);
         let (state, crew) = self.sides.parts_mut(slot);
         let since_theft = state
             .knowledge

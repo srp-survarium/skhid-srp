@@ -190,7 +190,7 @@ impl Bots {
             }
             None => view,
         };
-        let side = self.sides.side(slot).side;
+        let side = self.sides.state(slot).side;
         let tuning = self.sides.tuning(slot).clone();
         let now = view.clock;
         let enemy_human_lanes = self.bench_enemy_human_lanes(side);
@@ -204,7 +204,7 @@ impl Bots {
             level: self.level,
             rules: self.rules,
             opening_pass: self.opening_pass,
-            first_pass: self.sides.side(slot).clock.last.is_none(),
+            first_pass: self.sides.state(slot).clock.last.is_none(),
             enemy_human_lanes,
             research_units: self.research_units.as_ref(),
             #[cfg(test)]

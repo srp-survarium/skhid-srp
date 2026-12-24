@@ -12,7 +12,7 @@ impl CommanderPass<'_> {
             .bots
             .iter()
             .flat_map(|b| b.memory.tracks());
-        self.sides.side_mut(slot)
+        self.sides.state_mut(slot)
             .knowledge
             .learn_humans_as(side, view, tracks, now, self.enemy_human_lanes);
         // Compact per-region danger & live presence map (exponential ~20 s half-life decay, zero raycasts).
@@ -40,7 +40,7 @@ impl CommanderPass<'_> {
                     heavy_hits.push((p.feet, hit_ms));
                 }
             }
-            self.sides.side_mut(slot)
+            self.sides.state_mut(slot)
                 .knowledge
                 .update_region_field(tactics, now, &friendlies, &region_tracks, &heavy_hits);
         }
