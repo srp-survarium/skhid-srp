@@ -652,6 +652,8 @@ pub(crate) struct Game {
     pub(crate) research: Option<super::standin_research::ResearchRule>,
     /// Artifact Hunt: the game's rule ([`super::standin_hunt`]); its rounds won are [`Self::points`].
     pub(crate) hunt: Option<super::standin_hunt::HuntRule>,
+    /// A mission: the game's rule, and the server's commands on their way to it ([`super::standin_mission`]).
+    pub(crate) mission: Option<super::standin_mission::MissionRule>,
     /// A match of lone players: its points and what wins it ([`super::standin_ffa`]). None: two teams.
     pub(crate) lone: Option<super::standin_ffa::LoneRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
@@ -1150,6 +1152,7 @@ impl Game {
             timed,
             research: None,
             hunt: None,
+            mission: None,
             lone,
             inputs: vec![VecDeque::new(); seats.len()],
             kits: vec![None; seats.len()],
@@ -1335,7 +1338,7 @@ impl Game {
     }
 
     /// The floor a spawn at `at` stands on, and where it is there: one a walk gets to and back from, else the floor of `point`.
-    fn floor_of_spawn(&self, at: Vec3, point: Vec3) -> (Option<NodeId>, Vec3) {
+    pub(super) fn floor_of_spawn(&self, at: Vec3, point: Vec3) -> (Option<NodeId>, Vec3) {
         let grid = &self.world.grid;
         let node = grid
             .locate(at, 3.0)
@@ -1345,7 +1348,7 @@ impl Game {
     }
 
     /// `place` lives again, on the floor `(node, feet)`, looking along `yaw`, with everything of a new life.
-    fn revive(&mut self, place: Place, (node, feet): (Option<NodeId>, Vec3), yaw: f32) {
+    pub(super) fn revive(&mut self, place: Place, (node, feet): (Option<NodeId>, Vec3), yaw: f32) {
         let tick = self.tick;
         let tier = self.damage.tier;
         let body = &mut self.bodies[place];
@@ -1435,6 +1438,7 @@ impl Game {
         self.team_hit_shots.clear();
         self.catch_tick();
         self.hunt_tick();
+        self.mission_tick();
         self.race_kits();
         let n = self.bodies.len();
         let mut pressed = vec![0u32; n];
@@ -2132,6 +2136,7 @@ impl Game {
         self.use_and_drop(&pressed);
         self.catch_keys(&pressed);
         self.hunt_keys(&pressed);
+        self.mission_deaths();
         self.resupply(&pressed);
         if let Some((m, next)) = self.nudge
             && tick >= next
@@ -2886,9 +2891,10 @@ impl Game {
         scale
     }
 
-    /// Whether `place` comes back after a death: not when his team is out of tickets.
+    /// Whether `place` comes back after a death: not when his team is out of tickets, and never a mission's body.
     fn may_respawn(&self, place: Place) -> bool {
         self.tickets.is_none_or(|tickets| tickets[team_of(self.bodies[place].side)] > 0)
+            && self.mission.as_ref().is_none_or(|mission| mission.comes_back(place))
     }
 
     /// After a hit on `target`: a team hit's pain is noted, and a lethal one is a kill.

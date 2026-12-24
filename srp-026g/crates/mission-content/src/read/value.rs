@@ -7,7 +7,7 @@ use mission::words::{
 use mission::{Degrees, Metres, Name, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::Shape;
+use crate::forms::{HurtBy, Shape};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -117,6 +117,16 @@ impl Read for bool {
             Value::Bool(bool) => Some(*bool),
             _ => None,
         }
+    }
+}
+
+impl Read for HurtBy {
+    fn reads(kind: &Kind) -> bool {
+        *kind == Kind::Word("hurt-by")
+    }
+
+    fn read(value: &Value) -> Option<HurtBy> {
+        word(value).and_then(HurtBy::of)
     }
 }
 

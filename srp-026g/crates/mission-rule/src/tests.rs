@@ -4,22 +4,22 @@ fn place(n: u8) -> Place {
     Place::new(n).unwrap()
 }
 
-fn arrival(point: u16, character: u8) -> Arrival {
-    Arrival {
-        point: Point::new(point).unwrap(),
-        character: Character::new(character).unwrap(),
+fn life(point: u16, character: u8) -> Life {
+    Life {
+        point: PointRow::new(point).unwrap(),
+        character: CharacterRow::new(character).unwrap(),
     }
 }
 
 fn spawn(at: u8, point: u16, character: u8) -> Command {
     Command::Spawn {
         place: place(at),
-        arrival: arrival(point, character),
+        life: life(point, character),
     }
 }
 
 /// `command` sent whole on `lane`: what its last value did.
-fn send(state: &mut State, lane: u8, command: Command) -> Played {
+fn send(state: &mut State, lane: u8, command: Command) -> Stepped {
     command
         .values()
         .map(|value| state.step(place(lane), value))
@@ -39,14 +39,14 @@ fn places() -> impl Iterator<Item = Place> {
 #[test]
 fn every_spawn_comes_as_it_was_sent_and_takes_four_ticks() {
     for at in places() {
-        for point in (0..1024).filter_map(Point::new) {
-            for character in (0..64).filter_map(Character::new) {
-                let arrival = Arrival { point, character };
-                let command = Command::Spawn { place: at, arrival };
+        for point in (0..1024).filter_map(PointRow::new) {
+            for character in (0..64).filter_map(CharacterRow::new) {
+                let life = Life { point, character };
+                let command = Command::Spawn { place: at, life };
                 assert_eq!(command.values().count(), 4);
                 let mut state = State::EMPTY;
-                assert_eq!(send(&mut state, 0, command), Played::Done(command));
-                assert_eq!(state.arrival(at), Some(arrival));
+                assert_eq!(send(&mut state, 0, command), Stepped::Done(command));
+                assert_eq!(state.life(at), Some(life));
             }
         }
     }
@@ -57,10 +57,7 @@ fn a_spawn_names_one_place_and_the_lane_it_travels_on_stays_a_player() {
     let mut state = State::EMPTY;
     send(&mut state, 0, spawn(7, 37, 5));
     for at in places() {
-        assert_eq!(
-            state.arrival(at),
-            (at == place(7)).then_some(arrival(37, 5))
-        );
+        assert_eq!(state.life(at), (at == place(7)).then_some(life(37, 5)));
     }
 }
 
@@ -70,10 +67,10 @@ fn a_command_sent_again_changes_nothing_but_the_count() {
         let mut state = State::EMPTY;
         send(&mut state, 0, command);
         let once = state;
-        assert_eq!(send(&mut state, 1, command), Played::Done(command));
+        assert_eq!(send(&mut state, 1, command), Stepped::Done(command));
         assert_eq!(
-            (state.arrival(place(7)), state.verdict()),
-            (once.arrival(place(7)), once.verdict())
+            (state.life(place(7)), state.verdict()),
+            (once.life(place(7)), once.verdict())
         );
         assert_eq!(
             (state.commands_done(place(0)), state.commands_done(place(1))),
@@ -107,8 +104,8 @@ fn a_command_goes_on_after_a_load_at_any_of_its_values() {
             }
         }
     }
-    assert_eq!(stayed.arrival(place(19)), Some(arrival(1023, 63)));
-    assert_eq!(stayed.arrival(place(3)), Some(arrival(512, 1)));
+    assert_eq!(stayed.life(place(19)), Some(life(1023, 63)));
+    assert_eq!(stayed.life(place(3)), Some(life(512, 1)));
     assert_eq!(stayed.verdict(), Some(Verdict::Lost));
 }
 
@@ -122,13 +119,13 @@ fn a_new_code_drops_the_command_before_it_and_says_so() {
     let mut next = Command::End(Verdict::Won).values();
     assert_eq!(
         state.step(lane, next.next().unwrap()),
-        Played::Begun { dropped: true }
+        Stepped::Fault(Fault::Dropped)
     );
     assert_eq!(
         state.step(lane, next.next().unwrap()),
-        Played::Done(Command::End(Verdict::Won))
+        Stepped::Done(Command::End(Verdict::Won))
     );
-    assert_eq!(state.arrival(place(7)), None);
+    assert_eq!(state.life(place(7)), None);
     assert_eq!(state.commands_done(lane), 1);
 }
 
@@ -147,7 +144,7 @@ fn a_body_that_died_is_held_until_it_enters_again() {
     assert!(through_the_world(&state).held(body));
     state.entered(body);
     assert!(!state.held(body));
-    assert_eq!(state.arrival(body), Some(arrival(40, 6)));
+    assert_eq!(state.life(body), Some(life(40, 6)));
 }
 
 #[test]
@@ -166,7 +163,7 @@ fn the_first_verdict_stands() {
     let decided = state;
     assert_eq!(
         send(&mut state, 0, Command::End(Verdict::Lost)),
-        Played::Fault(Fault::Decided(Verdict::Won))
+        Stepped::Fault(Fault::Decided(Verdict::Won))
     );
     assert_eq!(state, decided);
 }
@@ -179,7 +176,7 @@ fn a_fault_leaves_the_state_as_it_was() {
     let played = state.step(place(0), data(0x40));
     assert_eq!(
         (played, state),
-        (Played::Fault(Fault::DataWithoutCode), State::EMPTY)
+        (Stepped::Fault(Fault::DataWithoutCode), State::EMPTY)
     );
     // a spawn of place 20, the first the match has not, and an end without a verdict
     for bytes in [&[0x08, 0x40 + 20, 0x40, 0x40][..], &[0x10, 0x40]] {
@@ -189,7 +186,7 @@ fn a_fault_leaves_the_state_as_it_was() {
             .last();
         assert_eq!(
             (played, state),
-            (Some(Played::Fault(Fault::NoCommand)), State::EMPTY)
+            (Some(Stepped::Fault(Fault::NoCommand)), State::EMPTY)
         );
     }
 }
@@ -272,8 +269,8 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
             0x40 + draw(64)
         } as u8;
         match state.step(lane, Value::parse(byte).unwrap()) {
-            Played::Done(Command::Spawn { place, .. }) => state.died(place),
-            Played::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
+            Stepped::Done(Command::Spawn { place, .. }) => state.died(place),
+            Stepped::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
             _ => continue,
         }
         done += 1;
