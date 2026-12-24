@@ -51,7 +51,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 - `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning, a difficulty dial and a column of the counts.
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
-- `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/kill_feed.rs` (who killed whom since the last world: `KillFeed`, read from the games' own table), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary), `view/lone.rs` (what the HUD shows of Catch the Artifact and Arms Race: `LoneShown`, made the same way; its tests `view/lone/tests.rs`), `view/rounds.rs` (whether the games take the players' input now: `PlayNow`, made once a poll); `view/tests.rs` holds the unit tests.
+- `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/kill_feed.rs` (who killed whom since the last world: `KillFeed`, read from the games' own table), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary), `view/lone.rs` (what the HUD shows of Catch the Artifact and Arms Race: `LoneShown`, made the same way; its tests `view/lone/tests.rs`), `view/artefact.rs` (a mode's one artefact on everyone's maps: `ArtefactOnMap`, and the mode's own rule that takes it: `TakeRule`), `view/rounds.rs` (whether the games take the players' input now: `PlayNow`, made once a poll); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
 - `body/`: parts split out of `body.rs`: `body/track.rs` (`BodyTrack`: reckoned from its inputs, put right by each world), `body/carried.rs` (what a body has taken up: `Carried`), `body/advance.rs` (one reckoned tick), `body/kept.rs` (the client's controller kept across the steps, the crouch selector, the flown jump), `body/slide.rs` (a step along the grid's floors), `body/stop.rs` (where the body stops if the keys are let go), `body/press.rs` (the forecast of a jump's press, and `is_up`), `body/counters.rs` (the counts); `body/tests.rs` holds the unit tests.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
@@ -499,9 +499,10 @@ another kit for their next life is `Bots::with_twist` (`root/setup.rs`).
    a new one with its numbers. A map without the number is refused there (`ModeError::NoRule`).
 2. What its HUD shows everyone besides the kills is a `view::LoneShown` (`view/lone.rs`), with the number that wins in it:
    `LoneShown::start` makes it empty, the world's word fills it at the boundary (`game/driven.rs`). Never more than a player sees:
-   each input gets its entry in `HUD-LEDGER.md`.
-3. The questions of `ObjectiveMap` that differ by lone mode go two ways. `may_respawn` and `wins_by_strike` name each `LoneMode`: the
-   compiler asks them. `busy_with_objective`, `progress` and `quarry` go by what the HUD shows (`LoneShown`): the compiler asks them of a
+   each input gets its entry in `HUD-LEDGER.md`. An artefact on everyone's maps is a `view::ArtefactOnMap`, whichever mode has it: the
+   layers above read it by `MatchView::artefact`.
+3. The questions of `ObjectiveMap` that differ by lone mode go two ways. `may_respawn`, `wins_by_strike` and `prize_is_held` name each
+   `LoneMode`: the compiler asks them. `busy_with_objective`, `progress` and `quarry` go by what the HUD shows (`LoneShown`): the compiler asks them of a
    new variant, but **not of a mode that shares an old one**; read their answers for it yourself. The others hold for every
    lone rule and have one arm: no items, homes, tickets, score gap or number by team mode, and enemies who are never spent.
 4. Which plays its bots are offered is the play table's `lone` column, the same for every lone mode. A play for this mode alone asks

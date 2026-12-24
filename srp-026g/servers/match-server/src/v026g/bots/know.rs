@@ -23,7 +23,7 @@ mod units;
 use mapdata::Vec3;
 
 use super::side::Side;
-use super::view::{BatteryState, MatchView, Place, Standing};
+use super::view::{ArtefactOnMap, BatteryState, MatchView, Place};
 
 pub(super) use lanes::{HumanLanes, LANE_CELL_M};
 pub(super) use marked::{Stay, Trail, one_floor};
@@ -1259,8 +1259,8 @@ impl TeamKnowledge {
         });
     }
 
-    /// The world of `now`, after one that showed the match as `before`, to this side (`own`): the man on every map.
-    pub(super) fn mark(&mut self, own: Side, before: &Standing, view: &MatchView, now: u32) {
+    /// The world of `now`, after one that showed the prize as `before`, to this side (`own`): the man on every map.
+    pub(super) fn mark(&mut self, own: Side, before: Option<ArtefactOnMap>, view: &MatchView, now: u32) {
         self.marked = Marked::world(self.marked.take(), own, before, view, now);
     }
 

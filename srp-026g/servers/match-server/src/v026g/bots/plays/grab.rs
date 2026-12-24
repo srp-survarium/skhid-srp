@@ -1,4 +1,4 @@
-//! Catch the Artifact: take the artefact while it lies (`docs/notes/catch-the-battery.md`).
+//! Take the mode's artefact while it lies: Catch the Artifact's (`docs/notes/catch-the-battery.md`).
 //!
 //! Everyone's map shows where it lies, so everyone may come.
 //!
@@ -21,7 +21,6 @@
 //! - **Why not** ([`Refusal`]): the test that kept the play from the bot, for the log's line about an artefact that nobody is offered
 //!   (`holds`).
 
-use catch_battery_rule::{Params, Position, REACH, View};
 use mapdata::WalkGrid;
 
 use super::collect::use_seen;
@@ -34,7 +33,7 @@ use crate::v026g::bots::objective::Progress;
 use crate::v026g::bots::path;
 use crate::v026g::bots::pitch::Pitch;
 use crate::v026g::bots::tactics::Tactics;
-use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing, still_eye};
+use crate::v026g::bots::view::{ArtefactOnMap, TakeRule, still_eye};
 
 super::num::numbers! { Grab {
     /// The play's switch, for the bench alone: 1 on, 0 off (nobody goes for the artefact but by chance).
@@ -80,19 +79,17 @@ pub(super) const PLAY: Play = Play {
 #[derive(Clone, Copy)]
 struct Lying {
     at: Vec3,
-    /// It appears elsewhere then, match ms.
-    returns_at: u32,
+    /// Left alone it is gone from there then, match ms.
+    until: u32,
     /// What takes it.
-    rule: &'static Params,
+    rule: TakeRule,
 }
 
-/// [`Lying`]; none in another mode, before play begins and while someone has it.
+/// [`Lying`]; none in a mode without an artefact, before it is in the world and while someone has it.
 fn lying(cx: &Ctx) -> Option<Lying> {
-    match cx.view.standing {
-        Standing::Lone(LoneShown::Catch { artefact: ArtefactShown::Lying { at, returns_at, rule }, .. }) => {
-            Some(Lying { at, returns_at, rule })
-        }
-        Standing::Lone(LoneShown::Catch { .. } | LoneShown::Kills { .. } | LoneShown::Race { .. }) | Standing::Teams { .. } => None,
+    match cx.view.artefact()? {
+        ArtefactOnMap::Lying { at, until, take } => Some(Lying { at, until, rule: take }),
+        ArtefactOnMap::Carried { .. } => None,
     }
 }
 
@@ -177,9 +174,9 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 }
 
 /// The play for this bot, or the test that keeps it from it.
-fn offer(cx: &Ctx, Lying { at, returns_at, rule }: Lying) -> Result<Candidate, Refusal> {
+fn offer(cx: &Ctx, Lying { at, until, rule }: Lying) -> Result<Candidate, Refusal> {
     // The walk to it takes longer than it lies there.
-    let (walk_ms, left_ms) = (cx.path_dist(at) / cx.tuning.kin.walk[0] * 1000.0, returns_at.saturating_sub(cx.now) as f32);
+    let (walk_ms, left_ms) = (cx.path_dist(at) / cx.tuning.kin.walk[0] * 1000.0, until.saturating_sub(cx.now) as f32);
     if walk_ms > left_ms {
         return Err(Refusal::TooFar { walk_s: walk_ms / 1000.0, left_s: left_ms / 1000.0 });
     }
@@ -247,7 +244,7 @@ impl Stand {
 /// another part than its middle only where no floor gives the middle, and through zones only where nothing else leads to it. Of those
 /// through zones one of each neighbourhood, for each is priced for each kit (`Ctx::bears_walk_through`). For every bot
 /// (`Memo::artefact_stands`).
-pub(in super::super) fn stands(tactics: &Tactics, rule: &Params, at: Vec3) -> Vec<Stand> {
+pub(in super::super) fn stands(tactics: &Tactics, rule: TakeRule, at: Vec3) -> Vec<Stand> {
     let mut build = StandsBuild::begin(tactics, at);
     build.look(tactics, rule, u64::MAX);
     build.done()
@@ -263,14 +260,14 @@ pub(in super::super) struct StandsBuild {
 
 impl StandsBuild {
     pub(in super::super) fn begin(tactics: &Tactics, at: Vec3) -> Self {
-        let (grid, r) = (&tactics.world.grid, REACH);
+        let (grid, r) = (&tactics.world.grid, TakeRule::REACH_M);
         let near = grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r]).filter(|&node| tactics.walkable(node));
         let floors: Vec<Vec3> = near.map(|node| grid.position(node)).filter(|&feet| path::off_lip(grid, feet).is_none()).collect();
         Self { at, floors: floors.into_iter(), all: Vec::new() }
     }
 
     /// Looks at `most` more floors; how many it did, fewer once there are no more.
-    pub(in super::super) fn look(&mut self, tactics: &Tactics, rule: &Params, most: u64) -> u64 {
+    pub(in super::super) fn look(&mut self, tactics: &Tactics, rule: TakeRule, most: u64) -> u64 {
         let mut looked = 0;
         while looked < most
             && let Some(feet) = self.floors.next()
@@ -307,7 +304,7 @@ fn best_of(mut all: Vec<Stand>, at: Vec3) -> Vec<Stand> {
 }
 
 /// The stand at `feet`, standing or crouched, if the rule takes the artefact lying at `at` from there: by the first of [`PARTS_M`] it does.
-pub(in super::super) fn stand(tactics: &Tactics, rule: &Params, feet: Vec3, crouch: bool, at: Vec3) -> Option<Stand> {
+pub(in super::super) fn stand(tactics: &Tactics, rule: TakeRule, feet: Vec3, crouch: bool, at: Vec3) -> Option<Stand> {
     let eye = still_eye(feet, crouch);
     let takes = |eye: Vec3, view: Vec3| view_takes(rule, &tactics.world.grid, eye, view, at);
     let (part, view) = parts(eye, at).map(|part| (part, view_on(eye, part))).find(|&(_, view)| takes(eye, view))?;
@@ -337,7 +334,7 @@ pub(in super::super) fn view_on(eye: Vec3, at: Vec3) -> Vec3 {
 }
 
 /// Those of [`stands`] this bot can go to now.
-fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item = Stand> + 'a {
+fn open_stands<'a>(cx: &'a Ctx, rule: TakeRule, at: Vec3) -> impl Iterator<Item = Stand> + 'a {
     let all = cx.memo.artefact_stands(cx.tactics, rule, at);
     (0..all.len()).map(move |k| all[k]).filter(move |stand| closed(cx, stand).is_none())
 }
@@ -401,7 +398,7 @@ pub(crate) struct Failed {
 
 /// The stand to try after those that `failed`: a sure one before the others, standing before crouched, then the nearest to the bot.
 /// With none left each has one more turn, for a press may be lost and somebody be in the way.
-fn next_stand(cx: &Ctx, rule: &Params, at: Vec3, failed: &mut Failed) -> Option<Stand> {
+fn next_stand(cx: &Ctx, rule: TakeRule, at: Vec3, failed: &mut Failed) -> Option<Stand> {
     let mut stands: Vec<Stand> = open_stands(cx, rule, at).collect();
     let from = |stand: &Stand| stand.feet.distance_xz(cx.me.feet);
     stands.sort_by(|a, b| b.sure.cmp(&a.sure).then(a.crouch.cmp(&b.crouch)).then(from(a).total_cmp(&from(b))));
@@ -418,17 +415,15 @@ fn next_stand(cx: &Ctx, rule: &Params, at: Vec3, failed: &mut Failed) -> Option<
 const STANDS_APART_M: f32 = 0.8;
 
 /// Whether a USE pressed with the view from `eye` along `forward` (unit) takes the artefact lying at `at`: the game's own test (exe patch
-/// `catch_battery`, `in_view`), the mode's rule ([`Params::takes`]) with the walkers' level the view meets
+/// `catch_battery`, `in_view`), the mode's rule ([`TakeRule::takes`]) with the walkers' level the view meets
 /// ([`WalkGrid::walkers_level_along`]). The ray is cast only for a view that enters the artefact.
-pub(in super::super) fn view_takes(rule: &Params, grid: &WalkGrid, eye: Vec3, forward: Vec3, at: Vec3) -> bool {
-    let view = View { eye: eye.to_array(), forward: forward.to_array() };
-    Position::from_metres(at.to_array())
-        .is_some_and(|at| rule.takes(&view, at, None) && rule.takes(&view, at, grid.walkers_level_along(eye, forward, REACH)))
+pub(in super::super) fn view_takes(rule: TakeRule, grid: &WalkGrid, eye: Vec3, forward: Vec3, at: Vec3) -> bool {
+    rule.takes(eye, forward, at, None) && rule.takes(eye, forward, at, grid.walkers_level_along(eye, forward, TakeRule::REACH_M))
 }
 
 /// [`view_takes`], from `margin_m` behind `eye` and from as far to each side of it too.
 pub(in super::super) fn view_takes_within(
-    rule: &Params,
+    rule: TakeRule,
     grid: &WalkGrid,
     eye: Vec3,
     forward: Vec3,
@@ -484,7 +479,7 @@ impl Headway {
 }
 
 impl State {
-    fn take(cx: &Ctx, rule: &Params, at: Vec3, mut failed: Failed) -> Self {
+    fn take(cx: &Ctx, rule: TakeRule, at: Vec3, mut failed: Failed) -> Self {
         let stand = next_stand(cx, rule, at, &mut failed);
         Self::Take { stand, failed, headway: Headway::new(cx.now) }
     }
@@ -550,7 +545,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     if !near && let Some(fight) = evade::fights(cx, cx.num(n::FIGHT_M)) {
         return Step::Continue(fight);
     }
-    let go = Intent::to(stand.feet, Pace::Run).within(AT_STAND_M).using_on_meet(UseOn::Artefact { at, rule, margin_m });
+    let go = Intent::to(stand.feet, Pace::Run).within(AT_STAND_M).using_on_meet(UseOn::Artefact { at, take: rule, margin_m });
     let go = if near { go.looking(Look::Use(stand.part)) } else { go };
     let go = if stand.through_zones { go.zone_ok() } else { go };
     Step::Continue(if near && stand.crouch { go.crouched() } else { go })

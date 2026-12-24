@@ -312,9 +312,9 @@ impl Bots {
                 }
             }
         }
-        // Catch the Artifact: the man on every map, to each side, its bot alive or dead.
+        // The man on every map with the mode's artefact, to each side, its bot alive or dead.
         for state in self.sides.iter_mut() {
-            state.knowledge.mark(state.side, &before.standing, &after, time);
+            state.knowledge.mark(state.side, before.artefact(), &after, time);
         }
         // With the battery cheat off, what each team's HUD shows of the
         // batteries.
@@ -780,7 +780,7 @@ mod tests {
     /// Every side knows how long the man with the artefact has stayed, its bot dead or alive through it, but his own.
     #[test]
     fn every_side_but_his_own_knows_where_the_artefacts_holder_stays() {
-        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        use crate::v026g::bots::view::{ArtefactOnMap, LoneShown, TakeRule};
         let mode = survarium::v026g::maps::RuleMode::CatchTheBattery;
         let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[true; 4], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
         let taken = Vec3::new(10.0, 2.0, 0.0);
@@ -789,8 +789,8 @@ mod tests {
                 bots.entered(place, true, 100);
                 bots.fixed(place, body(s * 1_000, 10.0 * place as f32, 0.0, place != 3 || s < 5), Some(1.0));
             }
-            let lies = ArtefactShown::Lying { at: taken, returns_at: 60_000, rule: LoneShown::rule_for_test() };
-            let artefact = if s < 2 { lies } else { ArtefactShown::Carried { by: 1 } };
+            let lies = Some(ArtefactOnMap::Lying { at: taken, until: 60_000, take: TakeRule::for_test() });
+            let artefact = if s < 2 { lies } else { Some(ArtefactOnMap::Carried { by: 1 }) };
             let lone = Some(LoneShown::catch_for_test(artefact, &[]));
             bots.facts(WorldFacts { time: s * 1_000, lone, ..WorldFacts::default() });
         }
@@ -824,7 +824,7 @@ mod tests {
     /// Catch the Artifact's dial has every second a player's held time grew by, a bot's and a human's told apart, and no kill.
     #[test]
     fn the_held_time_is_booked_where_the_match_is_won_by_it() {
-        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        use crate::v026g::bots::view::LoneShown;
         let dial_after = |mode| {
             let mut bots = Bots::new(0x7A1, mode, 0, &LONE, &[false, true, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
             for place in 0..4 {
@@ -834,7 +834,7 @@ mod tests {
                 for place in 0..4 {
                     bots.fixed(place, body(time, 10.0 * place as f32, 0.0, place != 0 || time != 60_000), Some(1.0));
                 }
-                let lone = LoneShown::catch_for_test(ArtefactShown::NotYet, &[(0, held[0]), (2, held[1])]);
+                let lone = LoneShown::catch_for_test(None, &[(0, held[0]), (2, held[1])]);
                 let kills = Some(table_of(4, if time < 60_000 { &[] } else { &[(0, Some(1))] }));
                 bots.facts(WorldFacts { kills, lone: Some(lone), ..stats(time, vec![(0, u32::from(time >= 60_000), 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)]) });
             }
@@ -852,7 +852,7 @@ mod tests {
     /// won by kills.
     #[test]
     fn a_person_leads_by_the_whole_matchs_held_time() {
-        use crate::v026g::bots::view::{ArtefactShown, LoneShown};
+        use crate::v026g::bots::view::LoneShown;
         let mut bots = Bots::new(0x7A1, survarium::v026g::maps::RuleMode::CatchTheBattery, 0, &LONE, &[false, false, true, true], &[None; 4], Arc::new(Tuning::default()), Trace::none(0));
         for place in 0..4 {
             bots.entered(place, true, 100);
@@ -862,7 +862,7 @@ mod tests {
                 bots.fixed(place, body(time, 10.0 * place as f32, 0.0, true), Some(1.0));
             }
             let held: Vec<_> = held.into_iter().enumerate().collect();
-            bots.facts(WorldFacts { lone: Some(LoneShown::catch_for_test(ArtefactShown::NotYet, &held)), ..stats(time, vec![(0, 0, 0); 4]) });
+            bots.facts(WorldFacts { lone: Some(LoneShown::catch_for_test(None, &held)), ..stats(time, vec![(0, 0, 0); 4]) });
             bots.sides.crew_of_mut(bots.sides.slot_of(LONE[2])).dial.person_leads
         };
         assert!(!leads(&mut bots, 1_000, [0, 0, 0, 0]), "nobody held it");

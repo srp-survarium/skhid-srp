@@ -1132,7 +1132,7 @@ fn a_take_presses_use_on_every_other_tick_its_view_ray_meets_the_box() {
 fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
     use crate::v026g::bots::kin::yaw_of;
     use crate::v026g::bots::objective::LoneMode;
-    use crate::v026g::bots::view::{LoneShown, Mode};
+    use crate::v026g::bots::view::{Mode, TakeRule};
     let tuning = crate::v026g::bots::tuning::Tuning::default();
     let mut s = crate::v026g::bots::plays::tests::Scenario::field(Mode::Lone(LoneMode::CatchTheBattery));
     let at = Vec3::new(25.0, 0.13, 12.0);
@@ -1146,7 +1146,7 @@ fn an_artefact_is_pressed_at_once_as_the_view_meets_it() {
         }
         me
     };
-    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Artefact { at, rule: LoneShown::rule_for_test(), margin_m: 0.0 });
+    let asks = Intent::stay().looking(Look::Use(at)).using_on_meet(plays::UseOn::Artefact { at, take: TakeRule::for_test(), margin_m: 0.0 });
     let presses = |bot: &mut Bot, me: &PlaceView, using: bool| -> Vec<bool> {
         (0..4)
             .map(|tick| {

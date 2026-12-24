@@ -1,6 +1,6 @@
 use super::*;
 use super::standin_ffa::LoneRule;
-use super::super::view::{ArtefactShown, LoneShown};
+use super::super::view::{ArtefactOnMap, LoneShown};
 use super::team_kit::CarrierDeaths;
 
 use survarium::v026g::lobby::rooms::RoomSize;
@@ -268,12 +268,12 @@ impl BenchEvents {
         // Catch the Artifact: where its artefact lies, or who has it, as everyone's map shows it in this world.
         if let Some(LoneShown::Catch { artefact, .. }) = game.lone.as_ref().and_then(LoneRule::shown) {
             let artefact = match artefact {
-                ArtefactShown::NotYet => serde_json::Value::Null,
-                ArtefactShown::Lying { at, .. } => {
+                None => serde_json::Value::Null,
+                Some(ArtefactOnMap::Lying { at, .. }) => {
                     let at = [at.x, at.y, at.z].map(|c| (f64::from(c) * 100.0).round() / 100.0);
                     serde_json::json!({"at": at})
                 }
-                ArtefactShown::Carried { by } => serde_json::json!({"by": by}),
+                Some(ArtefactOnMap::Carried { by }) => serde_json::json!({"by": by}),
             };
             self.line(serde_json::json!({"t": clock, "artefact": artefact}));
         }

@@ -350,11 +350,11 @@ mod tests {
     /// everyone who has it, his death lets it fall where he stands, and the held time of the goal ends the match.
     #[test]
     fn a_body_takes_it_with_its_key_and_its_death_drops_it() {
-        use super::super::super::view::ArtefactShown;
+        use super::super::super::view::ArtefactOnMap;
         use super::super::standin::Kill;
         let mut game = after_his_use(&field_with_level(&[], solo_points));
         assert_eq!(catch(&game).carrier(), Some(0));
-        assert!(matches!(game.lone.as_ref().and_then(LoneRule::shown), Some(LoneShown::Catch { artefact: ArtefactShown::Carried { by: 0 }, .. })));
+        assert!(matches!(game.lone.as_ref().and_then(LoneRule::shown), Some(LoneShown::Catch { artefact: Some(ArtefactOnMap::Carried { by: 0 }), .. })));
         assert_eq!(game.bodies[0].carrying, None, "it is no battery in his hands");
         game.step();
         assert_eq!(catch(&game).held_ms(0), TICK_MS);

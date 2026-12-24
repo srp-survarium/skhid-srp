@@ -27,6 +27,7 @@
 //!   latest use, and tried nine times to put in a battery the teammate
 //!   walked off with unaware.)
 
+mod artefact;
 mod carriers;
 mod kill_feed;
 mod lone;
@@ -55,9 +56,10 @@ use super::live_grenades::{
 use super::smoke::{Cloud, Clouds, Flown, MatchMs, SmokeCounts, SmokeGrenade, SmokeThrow};
 use crate::v026g::drive::key;
 
+pub(crate) use artefact::{ArtefactOnMap, TakeRule};
 use carriers::{Carry, UsePress};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
-pub(crate) use lone::{ArtefactShown, LoneShown};
+pub(crate) use lone::LoneShown;
 pub(crate) use moment::{
     BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,

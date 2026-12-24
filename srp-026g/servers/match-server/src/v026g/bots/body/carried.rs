@@ -4,7 +4,7 @@
 /// What a body has taken up, by the tracker's word: a world's on the body (`m_carried_item`), or the bots' belief on who carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Carried {
-    /// Nothing. Catch the Artifact's carrier too: he has his gun in the hands and moves as he did (`Standing::artefact_carrier`).
+    /// Nothing. Catch the Artifact's carrier too: he has his gun in the hands and moves as he did (`MatchView::artefact_carrier`).
     #[default]
     Nothing,
     /// A battery in its hands, by its number: in a team mode its place in `MatchView::batteries`; in Arms Race the place's own

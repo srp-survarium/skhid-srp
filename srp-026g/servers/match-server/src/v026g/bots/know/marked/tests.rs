@@ -1,5 +1,5 @@
 use super::super::TeamKnowledge;
-use super::super::super::view::{ArtefactShown, LoneShown};
+use super::super::super::view::{LoneShown, Standing, TakeRule};
 use super::*;
 
 /// The worlds of a walk along x, by second and metre, each with whether he stays after it.
@@ -100,7 +100,7 @@ const HE: Place = 1;
 const TAKEN: Vec3 = Vec3::new(20.0, 3.0, 30.0);
 
 /// A world of single players in which each stands at [`TAKEN`]'s place on the map, 4 m over its height.
-fn world(artefact: ArtefactShown) -> MatchView {
+fn world(artefact: Option<ArtefactOnMap>) -> MatchView {
     let body = |place| PlaceView::for_test(place, Side::Lone(place), TAKEN + Vec3::new(0.0, 4.0, 0.0));
     let standing = Standing::Lone(LoneShown::catch_for_test(artefact, &[]));
     MatchView { standing, ..MatchView::for_test(0, vec![body(0), body(HE), body(2)]) }
@@ -109,20 +109,20 @@ fn world(artefact: ArtefactShown) -> MatchView {
 /// Place 0's side after `worlds`, one a second, and where it says place `who` stays after the last.
 fn told(who: Place, worlds: impl IntoIterator<Item = MatchView>) -> Option<Vec3> {
     let mut side = TeamKnowledge::default();
-    let mut before = world(ArtefactShown::NotYet).standing;
+    let mut before = None;
     for (s, view) in (0..).zip(worlds) {
-        side.mark(Side::Lone(0), &before, &view, s * 1_000);
-        before = view.standing;
+        side.mark(Side::Lone(0), before, &view, s * 1_000);
+        before = view.artefact();
     }
     side.stays(who, 0, 0, 0.0)
 }
 
 fn lies() -> MatchView {
-    world(ArtefactShown::Lying { at: TAKEN, returns_at: 60_000, rule: LoneShown::rule_for_test() })
+    world(Some(ArtefactOnMap::Lying { at: TAKEN, until: 60_000, take: TakeRule::for_test() }))
 }
 
 fn has_it(by: Place) -> MatchView {
-    world(ArtefactShown::Carried { by })
+    world(Some(ArtefactOnMap::Carried { by }))
 }
 
 /// A side has the marked man at the height he took the artefact at: his own height is not on the map, and with none known he stays

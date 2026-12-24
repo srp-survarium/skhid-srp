@@ -20,7 +20,7 @@ use mapdata::Vec3;
 use super::death_log::Death;
 use super::know::Trail;
 use super::plays::grab::{Answer, Refusal};
-use super::view::{ArtefactShown, LoneShown, MatchView, Place, Standing};
+use super::view::{ArtefactOnMap, LoneShown, MatchView, Place, Standing};
 use super::{Bots, Note};
 
 /// The start of the log's line on an artefact offered to nobody ([`Lying::world`]): the bench's decision digest leaves it out
@@ -286,9 +286,10 @@ pub(super) struct Holds {
 }
 
 impl Holds {
-    /// The world of `now` shows `artefact` and `bodies`, after the deaths it shows ([`Self::death`]). A line for the log, if it has one.
+    /// The world of `now` shows `artefact` (none: on no map) and `bodies`, after the deaths it shows ([`Self::death`]). A line for the log,
+    /// if it has one.
     /// A world no later than the last says nothing new.
-    fn world(&mut self, now: u32, artefact: ArtefactShown, bodies: &[Body]) -> Option<String> {
+    fn world(&mut self, now: u32, artefact: Option<ArtefactOnMap>, bodies: &[Body]) -> Option<String> {
         if self.seen.is_some_and(|seen| now <= seen) {
             return None;
         }
@@ -296,9 +297,9 @@ impl Holds {
         self.people = bodies.iter().filter(|body| body.person).map(|body| body.place).collect();
         self.look(now, artefact, bodies);
         let goes_on = match (&self.now, artefact) {
-            (Now::Unknown, ArtefactShown::NotYet) => true,
-            (Now::Lies(lying), ArtefactShown::Lying { at, .. }) => lying.at == at,
-            (Now::Held(running), ArtefactShown::Carried { by }) => running.by == by,
+            (Now::Unknown, None) => true,
+            (Now::Lies(lying), Some(ArtefactOnMap::Lying { at, .. })) => lying.at == at,
+            (Now::Held(running), Some(ArtefactOnMap::Carried { by })) => running.by == by,
             (Now::Unknown | Now::Lies(_) | Now::Held(_), _) => false,
         };
         if !goes_on {
@@ -315,12 +316,12 @@ impl Holds {
     }
 
     /// What it did till now is over: the world of `now` shows it do something else.
-    fn turn(&mut self, now: u32, artefact: ArtefactShown, bodies: &[Body]) {
+    fn turn(&mut self, now: u32, artefact: Option<ArtefactOnMap>, bodies: &[Body]) {
         let left_by = if let Now::Held(running) = &self.now { Some(running.by) } else { None };
         let (next, taken_by) = match artefact {
-            ArtefactShown::NotYet => (Now::Unknown, None),
-            ArtefactShown::Lying { at, .. } => (Now::Lies(Lying::new(at, now, left_by)), None),
-            ArtefactShown::Carried { by } => (Now::Held(Running::new(by, now)), Some(by)),
+            None => (Now::Unknown, None),
+            Some(ArtefactOnMap::Lying { at, .. }) => (Now::Lies(Lying::new(at, now, left_by)), None),
+            Some(ArtefactOnMap::Carried { by }) => (Now::Held(Running::new(by, now)), Some(by)),
         };
         match std::mem::replace(&mut self.now, next) {
             Now::Unknown => {}
@@ -334,7 +335,7 @@ impl Holds {
     }
 
     /// The yardstick's look at the world of `now`, if it is time for one.
-    fn look(&mut self, now: u32, artefact: ArtefactShown, bodies: &[Body]) {
+    fn look(&mut self, now: u32, artefact: Option<ArtefactOnMap>, bodies: &[Body]) {
         let since_ms = self.looked.as_ref().map(|&(at, _)| now - at);
         if since_ms.is_some_and(|since_ms| since_ms < LOOK_MS) {
             return;
@@ -354,7 +355,7 @@ impl Holds {
                 }
             }
         }
-        let holder = if let ArtefactShown::Carried { by } = artefact { body(by) } else { None };
+        let holder = artefact.and_then(ArtefactOnMap::carrier).and_then(body);
         let scene = holder.map(|holder| Scene {
             by: holder.place,
             feet: holder.feet,
@@ -482,7 +483,7 @@ mod tests {
 
     use super::*;
     use crate::v026g::bots::death_log::{Party, Senses};
-    use crate::v026g::bots::view::Killers;
+    use crate::v026g::bots::view::{Killers, TakeRule};
 
     const HIS: Vec3 = Vec3::new(50.0, 0.0, 50.0);
     const HE: Place = 0;
@@ -499,16 +500,16 @@ mod tests {
         HIS + Vec3::new(metres, 0.0, 0.0)
     }
 
-    fn carried(by: Place) -> ArtefactShown {
-        ArtefactShown::Carried { by }
+    fn carried(by: Place) -> Option<ArtefactOnMap> {
+        Some(ArtefactOnMap::Carried { by })
     }
 
-    fn lies(at: Vec3) -> ArtefactShown {
-        ArtefactShown::Lying { at, returns_at: 1_000_000, rule: LoneShown::rule_for_test() }
+    fn lies(at: Vec3) -> Option<ArtefactOnMap> {
+        Some(ArtefactOnMap::Lying { at, until: 1_000_000, take: TakeRule::for_test() })
     }
 
     /// A world a second from `from_s` to `to_s`, both in it, of `bodies` by the second.
-    fn worlds(holds: &mut Holds, (from_s, to_s): (u32, u32), artefact: ArtefactShown, bodies: impl Fn(u32) -> Vec<Body>) -> Vec<String> {
+    fn worlds(holds: &mut Holds, (from_s, to_s): (u32, u32), artefact: Option<ArtefactOnMap>, bodies: impl Fn(u32) -> Vec<Body>) -> Vec<String> {
         (from_s..=to_s).filter_map(|s| holds.world(s * 1_000, artefact, &bodies(s))).collect()
     }
 
@@ -647,7 +648,7 @@ mod tests {
     fn no_artefact_no_line() {
         let mut holds = Holds::default();
         assert_eq!(holds.json(), None);
-        holds.world(1_000, ArtefactShown::NotYet, &[body(1, HIS)]);
+        holds.world(1_000, None, &[body(1, HIS)]);
         assert_eq!(holds.json(), None);
     }
 }

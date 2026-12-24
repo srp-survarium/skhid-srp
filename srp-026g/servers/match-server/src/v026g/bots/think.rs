@@ -1557,11 +1557,11 @@ mod phase_tests {
 
         /// Every map shows him `off_m` from where he is and `up_m` over it: Catch the Artifact's holder.
         fn on_every_map(&mut self, off_m: f32, up_m: f32) {
-            use crate::v026g::bots::view::{ArtefactShown, LoneShown, Standing};
+            use crate::v026g::bots::view::{ArtefactOnMap, LoneShown, Standing};
             let shown = PlaceView { feet: self.him.feet + Vec3::new(0.0, up_m, off_m), ..self.him.clone() };
-            let standing = Standing::Lone(LoneShown::catch_for_test(ArtefactShown::Carried { by: 1 }, &[]));
-            let view = MatchView { standing: standing.clone(), ..view_at(5_000, vec![self.me.clone(), shown]) };
-            self.state.knowledge.mark(self.me.side, &standing, &view, 5_000);
+            let standing = Standing::Lone(LoneShown::catch_for_test(Some(ArtefactOnMap::Carried { by: 1 }), &[]));
+            let view = MatchView { standing, ..view_at(5_000, vec![self.me.clone(), shown]) };
+            self.state.knowledge.mark(self.me.side, view.artefact(), &view, 5_000);
         }
     }
 

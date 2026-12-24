@@ -85,7 +85,7 @@ use super::signals::{MatchSignals, Mods, TacticsSkill};
 use super::stock::Pantry;
 use super::tactics::Tactics;
 use super::tuning::{Personality, PlayTuning, Tuning};
-use super::view::{ContainerView, MatchView, Place, PlaceView, SoundKind};
+use super::view::{ContainerView, MatchView, Place, PlaceView, SoundKind, TakeRule};
 
 /// The rank bands, highest first: a candidate of a higher band beats any
 /// of a lower one (research B1 point 3); the commander counts an
@@ -445,10 +445,10 @@ pub(super) struct Leash {
 pub(super) enum UseOn {
     /// A battery at this position: its box, by the use ray (`collect::view_ray_meets_at`).
     Battery(Vec3),
-    /// Catch the Artifact's artefact lying `at`: its sphere, by the mode's own rule, from `margin_m` beside the eye too
+    /// The mode's artefact lying `at`: its sphere, by the mode's own rule, from `margin_m` beside the eye too
     /// (`grab::view_takes_within`). One press is asked at a time: the press is the take, and one more could pick up a gun that lies
     /// there.
-    Artefact { at: Vec3, rule: &'static catch_battery_rule::Params, margin_m: f32 },
+    Artefact { at: Vec3, take: TakeRule, margin_m: f32 },
 }
 
 /// What a play wants of the body until its next step.
