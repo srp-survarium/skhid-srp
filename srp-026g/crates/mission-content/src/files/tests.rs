@@ -18,6 +18,7 @@ impl GameData for Game {
             ("model", "bottle"),
             ("clip", "sit_down"),
             ("project", "valley/day"),
+            ("take", "calm"),
         ];
         known.contains(&(kind, name))
     }
@@ -201,6 +202,59 @@ fn all_files_go_through_a_stop_before_any_goes_on() {
         said(&texts),
         ["shared/looks.kdl:3: look role=: 'farmer' is none of role: rusher support camper flanker"]
     );
+}
+
+#[test]
+fn a_table_goes_through_the_same_stops_as_a_file_of_lines() {
+    let said_of = |row: &str| {
+        let mut texts = files();
+        let head = "event\twho\tvoice\tline\tcaption\tcooldown\tgroup";
+        texts.insert("shared/barks.tsv".to_owned(), format!("{head}\n{row}\n"));
+        said(&texts)
+    };
+    for (row, slip) in [
+        ("chat\tloners\tcalm\t\tnone\t20\tx", None),
+        ("chat\tfriend\t\tGo on.\tnone\t0", None),
+        (
+            "chat\tloners",
+            Some("the cell 'caption' is empty, and every row has one"),
+        ),
+        (
+            "chat\tloners\t\tGo on, {n:one.\tnone\t20",
+            Some(
+                "row line=: a brace that is not closed, or something in braces that the language does not have: it has {n:group}, {now:name}, {left:task} and, at the end of the line, a mark {#word}",
+            ),
+        ),
+        (
+            "chat\tloners\tcalm\t\tshown\t20",
+            Some(
+                "row caption=: 'shown' is none of caption-kind: alarm grenade noticed searching calmed reloading none",
+            ),
+        ),
+        (
+            "chat\tloners\tcalm\t\tnone\t-1",
+            Some("row cooldown=: -1 is under 0, the least this may be"),
+        ),
+        (
+            "chat\tloners\tcalm\t\tnone\tlong",
+            Some("row cooldown=: 'long' is no number"),
+        ),
+        (
+            "chat\tloners\tcalm\t\tnone\t20\tyes",
+            Some("row group=: 'yes' is neither an x nor left empty"),
+        ),
+        (
+            "chat\tmillers\tcalm\t\tnone\t20",
+            Some("'millers' is no faction and not 'friend'"),
+        ),
+        (
+            "chat\tloners\tloud\t\tnone\t20",
+            Some("the game's data has no take named 'loud'"),
+        ),
+    ] {
+        let told = slip.map(|slip| format!("shared/barks.tsv:2: {slip}"));
+        assert_eq!(said_of(row), Vec::from_iter(told), "{row}");
+    }
 }
 
 #[test]

@@ -8,7 +8,7 @@
 #   event   | state | name | type of its value, "-" for none | named values | meaning | "lasting" or "moment"
 #   reading | state | name | types it asks of | type it gives | meaning
 #   enum    | state | name | words | meaning
-#   column  | state | table | name | type | meaning
+#   column  | state | table | name | type | meaning            a row of the table is a line, and its cells are named values
 #   include | built | block | other block | meaning               the first block takes every line of the other, too
 #   count   | blocks | how often | lines                          "once", "at-most-once", "at-least-once"
 #   family  | name | what will be built | where the work is | how much it is
@@ -24,7 +24,7 @@
 # "$event" before the named values: the line names one event besides, and takes that event's named values.
 #
 # Values and named values are "name:type". Behind the type of a value: "?" it may be left out, "*" one or more, only
-# for the last. Behind the type of a named value: "!" the line needs it.
+# for the last. Behind the type of a named value, and so of a column: "!" the line needs it.
 #
 # Types:
 #   def(kind)        a new name of that kind
@@ -533,16 +533,16 @@ enum | built | text-state     | new machine reviewed changed        | The state 
 # ---------------------------------------------------------------------------------------------------------
 # Tables
 # ---------------------------------------------------------------------------------------------------------
-column | built | text  | english  | text         | The line as it stands in the files, word for word
-column | built | text  | state    | @text-state  | new: not translated yet; machine; reviewed by a person; changed: the English was edited after this translation, and the tool carried the old one over from the nearest row that had lost its line, to be looked at again
+column | built | text  | english  | text!        | The line as it stands in the files, word for word
+column | built | text  | state    | @text-state! | new: not translated yet; machine; reviewed by a person; changed: the English was edited after this translation, and the tool carried the old one over from the nearest row that had lost its line, to be looked at again
 column | built | text  | text     | string       | The line in this language. A number is written {n:group} with the language's plural forms (one, few, many, other), with a bar between them
 column | built | text  | note     | string       | For the translator: who speaks, to whom, the mood
-column | built | barks | event    | @bark        | What happened
-column | built | barks | who      | speaker      | Whose line: a faction's, or "friend"
+column | built | barks | event    | @bark!       | What happened
+column | built | barks | who      | speaker!     | Whose line: a faction's, or "friend"
 column | built | barks | voice    | game(take)   | For a recorded voice: the kind of take
 column | built | barks | line     | text[..76]   | For a text line: the line
-column | built | barks | caption  | @caption-kind | Which caption the players read, or none
-column | built | barks | cooldown | int          | Seconds until this rule may speak again
+column | built | barks | caption  | @caption-kind! | Which caption the players read, or none
+column | built | barks | cooldown | seconds!     | Seconds until this rule may speak again
 column | built | barks | group    | flag         | "x": one of the group says it, not each
 
 # ---------------------------------------------------------------------------------------------------------

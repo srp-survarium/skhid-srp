@@ -7,8 +7,9 @@
 //! A file goes through the stops one after another, and a stop that has found a fault is the last one: a
 //! later stop would only repeat what that fault causes.
 //!
-//! 1. [`kdl::read`]: every line is of the kind the language allows, and every block closes.
-//! 2. `format`: the file begins with a format this reader knows.
+//! 1. [`kdl::read`]: every line is of the kind the language allows, and every block closes. [`tables::read`] reads
+//!    a table into such lines.
+//! 2. `format`: the file begins with a format this reader knows. A table has none.
 //! 3. [`check`]: every line, value and number is one of the closed lists ([`lists`]), and every line that
 //!    players read (`shown_text`) has room on the screen.
 //! 4. The head of the mission as typed values, with what the lists cannot say of it.
@@ -46,6 +47,7 @@ mod sample;
 mod shared;
 mod shown_text;
 mod story;
+mod tables;
 mod talk;
 mod trial;
 mod unfit;

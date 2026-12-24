@@ -7,6 +7,7 @@ use crate::format::NoFormat;
 use crate::kdl::Slip;
 use crate::names::Naming;
 use crate::rules::Breach;
+use crate::tables::TableSlip;
 use crate::unfit::Unfit;
 
 /// What is wrong in a file, and in which of its lines.
@@ -20,6 +21,7 @@ pub(crate) struct Fault {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum What {
     Slip(Slip),
+    TableSlip(TableSlip),
     NoFormat(NoFormat),
     Filing(Filing),
     Misuse(Misuse),
@@ -47,6 +49,7 @@ impl fmt::Display for What {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             What::Slip(slip) => slip.fmt(f),
+            What::TableSlip(slip) => slip.fmt(f),
             What::NoFormat(no_format) => no_format.fmt(f),
             What::Filing(filing) => filing.fmt(f),
             What::Misuse(misuse) => misuse.fmt(f),
@@ -61,6 +64,12 @@ impl fmt::Display for What {
 impl From<Slip> for What {
     fn from(slip: Slip) -> What {
         What::Slip(slip)
+    }
+}
+
+impl From<TableSlip> for What {
+    fn from(slip: TableSlip) -> What {
+        What::TableSlip(slip)
     }
 }
 
