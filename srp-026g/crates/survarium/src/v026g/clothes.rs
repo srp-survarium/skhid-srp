@@ -254,6 +254,16 @@ mod tests {
     }
 
     #[test]
+    fn who_is_to_show_his_face_wears_no_closed_helmet() {
+        let bare = Clothes {
+            mask: Some(false),
+            ..Clothes::default()
+        };
+        let [closed, vest] = [(0, "ren_helmet_6"), (VEST, "bm_torso_2")];
+        assert_eq!(bare.over(BotTier::High, &[closed, vest]), [vest]);
+    }
+
+    #[test]
     fn a_piece_of_his_own_goes_on_last_and_whatever_hides_it_comes_off() {
         let outfit = BotTier::Low.gear().of(BotRole::Support).armour;
         let with = |names: &[&str]| -> Vec<&str> {
