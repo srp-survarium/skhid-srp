@@ -67,9 +67,13 @@ fn without_traps() -> Mission {
     mission
 }
 
-/// The mission with these rules and no goal for its story.
+/// The mission with these rules as its whole story, and no goal: the kept mission's other stages go, and their waves' men
+/// with them.
 fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
-    let stage = mission.stages.get_mut(&name("crossing")).expect("its only stage");
+    let first = name("crossing");
+    mission.head.stages.retain(|stage| *stage == first);
+    mission.stages.retain(|stage, _| *stage == first);
+    let stage = mission.stages.get_mut(&first).expect("the stage it begins in");
     *stage = Stage { goal: None, rules };
     mission
 }
