@@ -170,7 +170,7 @@ class Life(Whole):
         program, weapon = self.program, self.weapon
         program.write(self.player + ALIVE, 1)
         program.write(weapon + AT_HAND, 6)
-        program.write(weapon + ROUNDS, self.capacity | self.rng.choice((1, 2, self.capacity)) << 8 | self.rng.randrange(self.queues) << 16 | self.queues << 24)
+        program.write(weapon + ROUNDS, self.capacity | self.rng.choice((1, min(2, self.capacity), self.capacity)) << 8 | self.rng.randrange(self.queues) << 16 | self.queues << 24)
 
     def hears(self, event, clip=None, of=None):
         self.pours(self.event + 0x10, word(self.now))

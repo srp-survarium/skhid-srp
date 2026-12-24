@@ -23,7 +23,7 @@ import patch_026g as patch
 
 #: the program that makes the calls, what a check adds to it, a row of calls, and the memory their exe takes
 DATA, EXTRA, FRAME, ROOM, ROOM_SIZE = 0x50000000, 0x50001000, 0x50003000, 0x50020000, 0x80000
-OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 224, 0x60, 0x5400, 0x7800, 0xCC00, 0x9000
+OPS, OP_SIZE, THINGS, THINGS_SIZE, LEFT, LEFT_SIZE = 256, 0x60, 0x6000, 0x7800, 0xD800, 0x9000
 FRAME_SIZE = LEFT + LEFT_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a

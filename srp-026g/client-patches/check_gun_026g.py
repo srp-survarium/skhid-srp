@@ -229,7 +229,6 @@ class Whole(Hands):
                 program.write(self.player + ACTIONS, KEYS["fire"])
                 if self.has_ammunition and rng.random() < 0.5:
                     program.write(self.weapon + ROUNDS, self.capacity | self.capacity - 1 << 8 | self.queues << 24)
-                    self.hears(CLIP_OVER, 0, self.weapon)
         elif what < 0.86:
             program.write(self.controller + 0x204, rng.choice((0, 1)))
         elif what < 0.89:
@@ -257,6 +256,15 @@ class Whole(Hands):
                           (ROUNDS, self.capacity | self.queues << 24)):
             program.write(self.weapon + at, value)
 
+    def shoots_once(self, step):
+        """It shoots, and then is not at hand for another while the trigger is held: it idles, and is not loaded."""
+        rounds = self.capacity | self.capacity - 1 << 8 | self.queues << 24
+        for at, value in ((self.weapon + DOES, self.states[IDLE]) if step == 0 else (self.weapon + AT_HAND, 2),
+                          (self.player + ACTIONS, KEYS["fire"]), (self.weapon + ROUNDS, rounds)):
+            self.program.write(at, value)
+        if step == 1:
+            self.hears(CLIP_OVER, 0, self.weapon)
+
     def is_kept(self):
         """All that may have changed since."""
         program = self.program
@@ -276,14 +284,18 @@ def of_a_gun(rng):
     hands.now = rng.choice((0, 50, rng.randrange(1 << 23)))
     hands.spreads()
     program.write(hands.player + STAMINA + 0x6C, struct.unpack("<I", floats(rng.uniform(0, 30)))[0])
-    for _ in range(9):
-        for _ in range(rng.choice((1, 2, 3))):
-            hands.changes()
-        if rng.random() < 0.05:
-            hands.runs_out()
-        # a clip is over once
-        for event in rng.choice(((), (), (CLIP_OVER,), (CLIP_OVER, STRIKE_OVER), (STRIKE_OVER, CLIP_OVER))):
-            hands.hears(event)
+    shoots = hands.has_ammunition and hands.capacity > 1 and rng.random() < 0.25
+    for step in range(9):
+        if shoots and step < 2:
+            hands.shoots_once(step)
+        else:
+            for _ in range(rng.choice((1, 2, 3))):
+                hands.changes()
+            if rng.random() < 0.05:
+                hands.runs_out()
+            # a clip is over once
+            for event in rng.choice(((), (), (CLIP_OVER,), (CLIP_OVER, STRIKE_OVER), (STRIKE_OVER, CLIP_OVER))):
+                hands.hears(event)
         hands.tick(rng.choice((50, 50, 50, 300, 1000)))
         program.call(UPDATE, ecx=weapon)
         what = rng.random()
