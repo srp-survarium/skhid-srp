@@ -218,7 +218,7 @@ pub(super) use traps::TrapTuning;
 pub(super) use unstick::DeadLinksTuning;
 #[cfg(test)]
 pub(super) use unstick::SUICIDE_AFTER_OWNER_MS;
-pub(super) use unstick::UnstickTuning;
+pub(super) use unstick::{DropShut, UnstickTuning};
 #[cfg(test)]
 pub(super) use worth::WorthTuning;
 

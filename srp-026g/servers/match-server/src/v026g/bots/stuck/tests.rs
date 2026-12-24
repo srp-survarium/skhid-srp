@@ -206,6 +206,22 @@ fn a_jump_a_world_showed_made_is_not_failed() {
     assert!(stuck.tell_made_links().is_empty());
 }
 
+/// A drop that caught the body is shut to its searches with those beside it, one way and for its time, and the floors they land on stay
+/// open. The match hears of the one it took. A no-way with them shut proves nothing: the search without them does.
+#[test]
+fn a_drop_that_caught_the_body_is_shut_and_its_landing_stays_open() {
+    let (top, ground) = (Vec3::new(5.0, 6.0, 5.0), Vec3::new(6.0, 2.0, 5.0));
+    let mut stuck = Stuck::default();
+    stuck.caught_on_drop(2_000, (top, ground), vec![(1, 7), (2, 8)], 45_000);
+    let shut = stuck.shut_walks(46_999).expect("for its time");
+    assert_eq!(shut.shut_walk_pairs(), [(1, 7), (2, 8)]);
+    assert_eq!(stuck.shut_landings(2_000).count(), 0);
+    assert!(!stuck.no_way_is_proof(46_999) && stuck.has_reopenable_walks(46_999));
+    assert!(stuck.shut_walks(47_000).is_none() && stuck.no_way_is_proof(47_000) && !stuck.has_reopenable_walks(47_000));
+    let told = stuck.tell_failed_links();
+    assert_eq!(told, [super::super::dead_links::FailedLink { kind: FailedKind::Drop, take_off: top, landing: ground }]);
+}
+
 /// [unstick.dead_links] A failed jump and a failed drop are told to the match once (the drop as its route's own link,
 /// not the drops beside it); the match's dead links shared to a body are shut to its searches for the match, with its
 /// own, make its no-way no proof until the search without them fails too, and are lifted with its drops for the last
