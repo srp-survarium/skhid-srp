@@ -2045,6 +2045,7 @@ survarium::core_place	kit_in_use	0xC	u8	the kit in use: its player is [place + k
 survarium::core_place	core	0x28	ptr<survarium::core_world>	its world core (apply_profile_input 0x321794: mov edx,[ecx+28h])
 survarium::core_place	place	0x2C	u8	its place (apply_profile_input 0x321790: movzx eax,byte [ecx+2Ch])
 survarium::core_world	kit_choices	0x89D8	ptr<survarium::kit_choice_list>	the places' profile-input (kit choice) lists, one of 480h a place (apply_profile_input 0x321797; change_input<profile_input>'s own entries 0x1FBE0A)
+survarium::core_world	kit_choices_end	0x89DC	ptr<survarium::kit_choice_list>	the lists' end: one list for each of the match's places, no more (the resize to the places' count 0x2D4050, called for both kinds of inputs at 0x2D3930)
 survarium::core_world	tick_ms	0x18FBC	u32	the tick's length, 50 (set at 0x2D00CD; pull_pin's grid 0x30A139)
 survarium::kit_choice_list	newest	0x8	ptr<survarium::kit_choice_node>	the newest node (apply_profile_input 0x3217A3 walks older from it)
 survarium::kit_choice_list	size	0x480	size	a place's list (lea eax,[eax+eax*8] / shl eax,7 at 0x32179D)

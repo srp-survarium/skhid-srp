@@ -20,7 +20,7 @@
 //!   and none seen or heard within `under_fire_s` ([`safe_again`]).
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect,
+    Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
@@ -77,7 +77,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: true,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };

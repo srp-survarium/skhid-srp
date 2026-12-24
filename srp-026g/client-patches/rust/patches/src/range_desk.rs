@@ -84,14 +84,6 @@ pub fn picked_primary(thread: &Thread, place: range_desk::Place) {
     DESK.set(thread, Desk::Range { state, registered });
 }
 
-/// The world check's view of the match (patch 87).
-pub fn context(thread: &Thread) -> srp_validate::world::Kind {
-    match DESK.get(thread) {
-        Desk::Off => srp_validate::world::Kind::Plain,
-        Desk::Range { .. } => srp_validate::world::Kind::Range,
-    }
-}
-
 /// What the listed build `index` is cooked with: its gun, its modules packed as patch 418 packs a
 /// sandbox build's, its parts by the gun's set, its round. None: no such build, or its modules or
 /// parts are none the records can hold (the server's fit rule passed them: logged).
