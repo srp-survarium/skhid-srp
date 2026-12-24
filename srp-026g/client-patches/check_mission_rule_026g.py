@@ -16,7 +16,8 @@ and its deserialize.
 3. A match is a mission by its options' tables alone, in a live match and in a replay. Any other
    saves, loads and ticks as the original does.
 4. The game's check of a world (patch 87) takes a mission's world with the rule, and refuses one
-   without it, with a rule that does not read, or with a rule in another match.
+   without it, with a rule that does not read, with a life whose rows are in no table of the match,
+   or with a rule in another match.
 """
 import struct
 import sys
@@ -270,14 +271,17 @@ def the_world_check(exe):
 
     rules = sorted(set(RULES.values()))
     mission, plain = WorldCheck(exe, *MISSION), WorldCheck(exe)
+    one_row = WorldCheck(exe, MARK, (15, bytes(7)), (16, bytes(1)))
+    assert one_row.takes(world(EMPTY))
     assert all(mission.takes(world(rule)) for rule in (EMPTY, *rules))
     assert plain.takes(world(b""))
     another_version = bytes([EMPTY[0] + 1]) + EMPTY[1:]
     for name, check, rule in (("a mission's without it", mission, b""), ("one of another version", mission, another_version),
-                              ("one that is cut", mission, EMPTY[:-1]), ("one in another match", plain, EMPTY)):
+                              ("one that is cut", mission, EMPTY[:-1]), ("one in another match", plain, EMPTY),
+                              ("one with a life of no row", one_row, RULES[max(RULES)])):
         assert not check.takes(world(rule)), name
     print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, of "
-          f"another version, cut, or in another match")
+          f"another version, cut, in another match, or with a life whose rows the match's tables do not have")
 
 
 def main():

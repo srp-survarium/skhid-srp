@@ -7129,7 +7129,8 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   (`mission_rule::tables`).
 - **In the world.** After the respawn rule's own bytes and before the mode's, where a shooting range has its desk, a
   free-for-all its spawns and Freeze Tag its round: no match has two of them. Patch 87 tells the world check which one
-  to ask for. A world without it is refused there, so a load that finds none is a fault of ours and stops the game.
+  to ask for, and gives it the tables: a life whose rows they do not have is refused. A world without the state is
+  refused there too, so a load that finds none is a fault of ours and stops the game.
 - **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
   server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
 - **Where they are read.** A place's own tick (0x321790) will not do: it is in the list of ticks only while the place is
