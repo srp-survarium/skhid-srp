@@ -160,6 +160,7 @@ fn a_mission_plays_past_the_matchs_time() {
     assert_eq!(without_a_verdict.registry.match_count(), 1);
     assert!(ended(&mut without_a_verdict));
     assert_eq!(end(&without_a_verdict), MatchEnd::TimeLimit);
+}
 
 /// A match of a mission with the lines its panels are told.
 fn told(bench: &mut Bench, player: usize, lines: &[String]) {
