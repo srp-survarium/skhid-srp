@@ -25,6 +25,7 @@ mod names;
 pub mod project;
 pub mod skeleton;
 pub mod space;
+pub mod stations;
 pub mod texture;
 
 pub use config::Text;

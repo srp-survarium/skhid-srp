@@ -9,13 +9,15 @@ use crate::fault::{Fault, ParseError, Parsed, Wrong};
 use crate::lamps::{Lamps, Placed};
 use crate::names::{Asked, SkinnedName, StillName};
 use crate::space::{Angles, Corners, Map, Milliseconds, Own, Placement, Point, Seconds};
+use crate::stations::{Station, Waiting};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Project<'bytes> {
     pub name: Text<'bytes>,
     /// By [`StillId`]. The baked shade and the breakable lamps name a placed model by the same number.
     pub stills: Vec<Still<'bytes>>,
-    /// Models that a mode of play puts up and takes away by their names.
+    /// By [`ModeStillId`]: models that a mode of play puts up and takes away by their names. Only a [`Station`] has any
+    /// ([`Shows`](crate::stations::Shows)), so one that no station names is never seen.
     pub mode_stills: Vec<ModeStill<'bytes>>,
     pub solids: Vec<Solid>,
     pub mode_solids: Vec<ModeSolid<'bytes>>,
@@ -31,6 +33,10 @@ pub struct Project<'bytes> {
 /// A place in [`Project::stills`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StillId(pub u32);
+
+/// A place in [`Project::mode_stills`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ModeStillId(pub u32);
 
 /// A place in [`Project::objects`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -73,7 +79,17 @@ pub struct Object<'bytes> {
     /// What other objects call it. Two may share one.
     pub name: Text<'bytes>,
     pub place: Placement<Map>,
+    pub stands: Stands,
     pub kind: Kind<'bytes>,
+}
+
+/// When an object is there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    Always,
+    /// `is_temporary`, which the game reads of lights, particles, sounds, wires and things that move: while a
+    /// [`Station`] that names it is in play. The map's own start leaves it out (0x285587).
+    WithItsStation,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,7 +105,10 @@ pub enum Kind<'bytes> {
     ArtefactContainer(ArtefactContainer<'bytes>),
     SpawnBox(SpawnBox<'bytes>),
 
-    AmbientLight,
+    /// One that is not `on` gives no light, and nothing switches it on (0x1B7210 leaves it out of every frame).
+    AmbientLight {
+        on: bool,
+    },
     Decal,
     Environment,
     EnvironmentProbe,
@@ -321,26 +340,8 @@ pub struct ItemSpawner<'bytes> {
     pub item: (Point<Map>, Angles),
 }
 
-/// `victory_item_spawn_points`: a charging station, one of which a round draws by weight.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Station<'bytes> {
-    pub place: Placement<Map>,
-    pub layer: Text<'bytes>,
-    pub weight: i32,
-    /// Names of its [`ItemSpawner`]s. The project can lack them.
-    pub spawners: Vec<Text<'bytes>>,
-}
-
 /// Keys of every object that say nothing about it: the editor's own, its library and its folder.
-const OF_THE_EDITOR: &[&str] = &[
-    "is_temporary",
-    "lib_guid",
-    "lib_name",
-    "name",
-    "pivot",
-    "tool_name",
-    "type",
-];
+const OF_THE_EDITOR: &[&str] = &["lib_guid", "lib_name", "name", "pivot", "tool_name", "type"];
 
 impl<'bytes> Project<'bytes> {
     pub fn parse(path: &Path, bytes: &'bytes [u8]) -> Result<Self, ParseError> {
@@ -353,17 +354,24 @@ impl<'bytes> Project<'bytes> {
             let lamps = fields
                 .table_if_there("srp_lamps", |fields| Lamps::parse(fields, &mut placed))?
                 .unwrap_or_default();
+            let mode_stills = fields.tables("temporary_render_visuals", |fields| {
+                Ok(ModeStill {
+                    name: fields.text("render_name")?,
+                    model: Asked::still(fields.text("lib_name")?)
+                        .map_err(|wrong| wrong.under("lib_name"))?,
+                    place: Placement::parse(fields)?,
+                })
+            })?;
+            let mut waiting = Waiting::new(&mode_stills, &objects);
+            let rules = fields
+                .table_if_there("server_objects", |fields| {
+                    Rules::parse(fields, &mut waiting)
+                })?
+                .unwrap_or_default();
             Ok(Self {
                 name: fields.text("project_name")?,
                 stills,
-                mode_stills: fields.tables("temporary_render_visuals", |fields| {
-                    Ok(ModeStill {
-                        name: fields.text("render_name")?,
-                        model: Asked::still(fields.text("lib_name")?)
-                            .map_err(|wrong| wrong.under("lib_name"))?,
-                        place: Placement::parse(fields)?,
-                    })
-                })?,
+                mode_stills,
                 solids: fields.tables("collision_objects", Solid::parse)?,
                 mode_solids: fields.tables("temporary_collision_objects", |fields| {
                     // 0x22C58F.
@@ -397,9 +405,7 @@ impl<'bytes> Project<'bytes> {
                         return Err(Wrong::from(Fault::Missing).under(key));
                     }
                 },
-                rules: fields
-                    .table_if_there("server_objects", Rules::parse)?
-                    .unwrap_or_default(),
+                rules,
             })
         })
     }
@@ -457,7 +463,7 @@ impl Solid {
 }
 
 /// The names in a list of tables that each hold only `name`.
-fn named<'bytes>(fields: &mut Fields<'bytes>, key: &str) -> Parsed<Vec<Text<'bytes>>> {
+pub(crate) fn named<'bytes>(fields: &mut Fields<'bytes>, key: &str) -> Parsed<Vec<Text<'bytes>>> {
     fields.tables(key, |fields| fields.text("name"))
 }
 
@@ -477,10 +483,25 @@ impl<'bytes> Object<'bytes> {
         let kind = fields.text("game_object_type")?;
         fields.unused(OF_THE_EDITOR);
         fields.unused(&["layer"]);
+        let kind = Kind::parse(&kind, fields)?;
+        let waits = match kind {
+            Kind::Light | Kind::Moving(_) | Kind::ObjectSound | Kind::Particle | Kind::WireSet => {
+                fields.flag_if_there("is_temporary")?.unwrap_or(false)
+            }
+            _ => {
+                fields.unused(&["is_temporary"]);
+                false
+            }
+        };
         Ok(Self {
             name: fields.text("full_name")?,
             place: Placement::parse(fields)?,
-            kind: Kind::parse(&kind, fields)?,
+            stands: if waits {
+                Stands::WithItsStation
+            } else {
+                Stands::Always
+            },
+            kind,
         })
     }
 }
@@ -523,10 +544,15 @@ impl<'bytes> Kind<'bytes> {
                     visual: name("visual_geometry")?,
                 }));
             }
-            "ambient_light" => Self::AmbientLight,
+            "ambient_light" => Self::AmbientLight {
+                on: fields.flag("enabled")?,
+            },
             "decal" => Self::Decal,
             "environment" => Self::Environment,
-            "environment_probe" => Self::EnvironmentProbe,
+            "environment_probe" => {
+                fields.always("enabled", |flag| matches!(flag, Value::Flag(true)))?;
+                Self::EnvironmentProbe
+            }
             "light" => Self::Light,
             "lpv_occluder" => Self::LpvOccluder,
             "object_sound" => Self::ObjectSound,
@@ -727,7 +753,7 @@ impl<'bytes> AnomalyState<'bytes> {
 }
 
 impl<'bytes> Rules<'bytes> {
-    fn parse(fields: &mut Fields<'bytes>) -> Parsed<Self> {
+    fn parse(fields: &mut Fields<'bytes>, waiting: &mut Waiting<'_, 'bytes>) -> Parsed<Self> {
         // The bots have their own ways.
         fields.unused(&["patrol_graphs"]);
         // Empty in every file: a key in one would be unknown.
@@ -784,23 +810,8 @@ impl<'bytes> Rules<'bytes> {
             })?,
             stations: fields.tables_if_there("victory_item_spawn_points", |fields| {
                 of_the_rules(fields);
-                // The lights, sounds and particles of a charged station.
-                fields.unused(&["full_name", "attached_c_objects"]);
-                Ok(Station {
-                    place: Placement::parse(fields)?,
-                    layer: fields.text("layer")?,
-                    weight: fields.whole("spawners_weight")?,
-                    spawners: fields.table("attached_objects", |fields| {
-                        fields.unused(&[
-                            "boxes",
-                            "collision_geometries",
-                            "composits",
-                            "spawn_boxes",
-                            "wire_sets",
-                        ]);
-                        named(fields, "spawners")
-                    })?,
-                })
+                fields.unused(&["full_name"]);
+                Station::parse(fields, waiting)
             })?,
         })
     }
@@ -808,7 +819,7 @@ impl<'bytes> Rules<'bytes> {
 
 fn of_the_rules(fields: &mut Fields<'_>) {
     fields.unused(OF_THE_EDITOR);
-    fields.unused(&["game_object_type"]);
+    fields.unused(&["game_object_type", "is_temporary"]);
 }
 
 #[cfg(test)]

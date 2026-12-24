@@ -46,8 +46,8 @@ macro_rules! ids {
 // Of all maps' the most are 2,271 placed models, 500 models, 2,054 meshes, 671 textures (scene.md, 2) and 180 lamps with
 // 378 pieces.
 ids! {
-    /// A placed model, by its place in the project's `render_visuals`. The baked shade and the breakable lamps name it
-    /// by the same number.
+    /// A placed model, by its place in the project's `render_visuals`: the baked shade and the breakable lamps name it by
+    /// the same number. After all of those come the models of the battery stations.
     StillId: "placed models";
     /// A model with one of its sets of materials.
     ModelId: "models";
@@ -61,10 +61,15 @@ ids! {
     LampId: "lamps";
     /// What flies off a broken lamp.
     PieceId: "pieces of lamps";
+    /// A battery station. The game's table of those that are in play has it at the same number.
+    StationId: "stations";
     LightId: "lights";
     AmbientLightId: "ambient lights";
+    /// A model that plays an animation where it stands.
+    MovingId: "moving things";
     ParticlesId: "particles";
     ProbeId: "probes";
+    WiresId: "sets of wires";
 }
 
 /// What is known of each thing of a table, by its id.

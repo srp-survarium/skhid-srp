@@ -13,7 +13,7 @@ use scene::geometry::Colours;
 use scene::ids::{Bits, Column, Id};
 use scene::material::{Amount, Casts, Reflectance, Sides};
 use scene::space::{Facing, Own, WorldFromOwn};
-use scene::{Built, Changing, Condition, Event, Map, MapError, Slot, Unseen, build};
+use scene::{Built, Changing, Condition, Event, Map, MapError, Slot, Station, Unseen, build};
 
 use plan::{Archive, Mesh, ObjectKind, Part, Plan, Stages, Still, solid};
 
@@ -142,10 +142,11 @@ fn vertices(plan: &Plan, still: &Still) -> Vec<[f32; 3]> {
         .collect()
 }
 
-/// A match as plain lists: which lamps are broken, and where a piece in the air is, by its still.
-#[derive(Clone, Default)]
+/// A match as plain lists: which lamps are broken, which stations are in play, and where a piece in the air is, by its
+/// still.
 struct Plain {
     broken: Vec<bool>,
+    in_play: Vec<bool>,
     flown: BTreeMap<usize, WorldFromOwn>,
 }
 
@@ -156,6 +157,7 @@ impl Plain {
             Part::Whole(lamp) => !self.broken[lamp],
             Part::Broken(lamp) => self.broken[lamp],
             Part::Loose(_) => false,
+            Part::Station(station) => self.in_play[station],
         }
     }
 
@@ -164,7 +166,7 @@ impl Plain {
         for (still, _) in map.stills().models.iter() {
             let part = plan.stills[still.row()].part;
             prop_assert_eq!(
-                changing.stills().has(still),
+                changing.there().stills.has(still),
                 self.there(part),
                 "{:?}",
                 still
@@ -183,23 +185,20 @@ impl Plain {
         fn has<I: Id, T>(bits: &Bits<I>, of: &Column<I, T>) -> Vec<bool> {
             of.iter().map(|(id, _)| bits.has(id)).collect()
         }
-        let of = map.objects();
-        prop_assert_eq!(
-            has(changing.lights(), &of.lights),
-            wanted(ObjectKind::Light)
-        );
-        prop_assert_eq!(
-            has(changing.ambient_lights(), &of.ambient_lights),
-            wanted(ObjectKind::AmbientLight)
-        );
-        prop_assert_eq!(
-            has(changing.particles(), &of.particles),
-            wanted(ObjectKind::Particle)
-        );
-        prop_assert_eq!(
-            has(changing.probes(), &of.probes),
-            wanted(ObjectKind::Probe)
-        );
+        let (there, of) = (changing.there(), map.objects());
+        for (kind, has) in [
+            (ObjectKind::Light, has(&there.lights, &of.lights)),
+            (
+                ObjectKind::AmbientLight,
+                has(&there.ambient_lights, &of.ambient_lights),
+            ),
+            (ObjectKind::Moving, has(&there.moving, &of.moving)),
+            (ObjectKind::Particle, has(&there.particles, &of.particles)),
+            (ObjectKind::Probe, has(&there.probes, &of.probes)),
+            (ObjectKind::Wires, has(&there.wires, &of.wires)),
+        ] {
+            prop_assert_eq!(has, wanted(kind), "{:?}", kind);
+        }
 
         let loose: BTreeMap<_, _> = (changing.loose(map))
             .map(|(piece, placed)| (map.lamps().pieces[piece].still, *placed))
@@ -224,8 +223,21 @@ impl Plain {
     }
 }
 
-/// A lamp and what becomes of it, or a piece and where it flies.
-type Happens = (bool, usize, bool, [f32; 3]);
+/// What happens, to which one, whether it breaks or comes into play, and where a piece flies.
+type Happens = (Happening, usize, bool, [f32; 3]);
+
+#[derive(Clone, Copy, Debug)]
+enum Happening {
+    Lamp,
+    Piece,
+    Station,
+}
+
+fn happens() -> impl Strategy<Value = Happens> {
+    use Happening::{Lamp, Piece, Station};
+    let what = prop::sample::select(vec![Lamp, Piece, Station]);
+    (what, any::<usize>(), any::<bool>(), any::<[f32; 3]>())
+}
 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 500, failure_persistence: None, ..ProptestConfig::default() })]
@@ -277,44 +289,56 @@ proptest! {
     }
 
     #[test]
-    fn an_event_changes_what_its_lamp_has_and_nothing_else(
+    fn an_event_changes_what_its_lamp_or_station_has_and_nothing_else(
         plan in plan::plans(),
-        events in prop::collection::vec(any::<Happens>(), 0..12),
+        events in prop::collection::vec(happens(), 0..12),
     ) {
         let map = built(&mut plan.archive()).expect("a whole project").map;
         let mut changing = Changing::at_first(&map);
-        let mut plain = Plain { broken: vec![false; plan.lamps], ..Plain::default() };
+        let mut plain = Plain {
+            broken: vec![false; plan.lamps],
+            in_play: vec![false; plan.stations],
+            flown: BTreeMap::new(),
+        };
         plain.is(&plan, &map, &changing)?;
         let pieces = map.lamps().pieces.rows().len();
-        for (flies, which, breaks, to) in events {
-            if flies && pieces > 0 {
-                let piece = map.lamps().pieces.id(which % pieces).expect("a piece");
-                let still = map.lamps().pieces[piece].still.row();
-                let Part::Loose(lamp) = plan.stills[still].part else { panic!("no piece") };
-                let [x, y, z] = to.map(|to| to % 1000.0);
-                let Some(world) = WorldFromOwn::new([[0.0, 0.0, 1.0, x], [0.0, 1.0, 0.0, y], [-1.0, 0.0, 0.0, z]]) else {
-                    continue;
-                };
-                let before = changing.clone();
-                let done = changing.apply(&map, Event::Piece(piece, world));
-                prop_assert_eq!(done.is_ok(), plain.broken[lamp]);
-                if done.is_ok() {
-                    plain.flown.insert(still, world);
-                } else {
-                    prop_assert_eq!(&before, &changing);
+        for (what, which, does, to) in events {
+            match what {
+                Happening::Lamp => {
+                    let Some(id) = map.lamps().lamps.id(which % plan.lamps.max(1)) else { continue };
+                    let condition = if does { Condition::Broken } else { Condition::Whole };
+                    changing.apply(&map, Event::Lamp(id, condition)).expect("a lamp turns either way");
+                    if !does {
+                        plain.flown.retain(|still, _| plan.stills[*still].part != Part::Loose(id.row()));
+                    }
+                    plain.broken[id.row()] = does;
                 }
-            } else if let Some(id) = map.lamps().lamps.id(which % plan.lamps.max(1)) {
-                let condition = if breaks { Condition::Broken } else { Condition::Whole };
-                changing.apply(&map, Event::Lamp(id, condition)).expect("a lamp turns either way");
-                let lamp = id.row();
-                if !breaks {
-                    plain.flown.retain(|still, _| plan.stills[*still].part != Part::Loose(lamp));
+                Happening::Piece => {
+                    let Some(piece) = map.lamps().pieces.id(which % pieces.max(1)) else { continue };
+                    let still = map.lamps().pieces[piece].still.row();
+                    let Part::Loose(lamp) = plan.stills[still].part else { panic!("no piece") };
+                    let [x, y, z] = to.map(|to| to % 1000.0);
+                    let turned = [[0.0, 0.0, 1.0, x], [0.0, 1.0, 0.0, y], [-1.0, 0.0, 0.0, z]];
+                    let Some(world) = WorldFromOwn::new(turned) else { continue };
+                    let before = changing.clone();
+                    let done = changing.apply(&map, Event::Piece(piece, world));
+                    prop_assert_eq!(done.is_ok(), plain.broken[lamp]);
+                    if done.is_ok() {
+                        plain.flown.insert(still, world);
+                    } else {
+                        prop_assert_eq!(&before, &changing);
+                    }
                 }
-                plain.broken[lamp] = breaks;
+                Happening::Station => {
+                    let Some(id) = map.stations().id(which % plan.stations.max(1)) else { continue };
+                    let station = if does { Station::InPlay } else { Station::Away };
+                    changing.apply(&map, Event::Station(id, station)).expect("a station comes and goes");
+                    plain.in_play[id.row()] = does;
+                }
             }
             plain.is(&plan, &map, &changing)?;
         }
-        if plain.broken.iter().all(|broken| !broken) {
+        if !plain.broken.iter().chain(&plain.in_play).any(|changed| *changed) {
             prop_assert_eq!(changing, Changing::at_first(&map));
         }
     }
@@ -352,6 +376,7 @@ fn single(rotation: [f32; 3]) -> Plan {
         }],
         objects: Vec::new(),
         lamps: 0,
+        stations: 0,
     }
 }
 

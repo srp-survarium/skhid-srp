@@ -315,6 +315,10 @@ impl<'bytes> Fields<'bytes> {
         self.need(key, flag)
     }
 
+    pub(crate) fn flag_if_there(&mut self, key: &str) -> Parsed<Option<bool>> {
+        self.find(key, flag)
+    }
+
     pub(crate) fn whole(&mut self, key: &str) -> Parsed<i32> {
         self.need(key, whole)
     }

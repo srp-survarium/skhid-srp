@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What is there as a match begins and after its lamps break, and whether [`Changing`] says the same as a plain
-//! reading of the project's table.
+//! What is there as a match begins, after its lamps break and with its battery stations in play, and whether [`Changing`]
+//! says the same as a plain reading of the project's tables.
 //!
-//! The plain way keeps no state: it goes over the whole table for a set of broken lamps and writes down what is there,
-//! by the project's own numbers. It is held to `Changing` as the match begins, after each lamp alone has broken, after it
-//! is whole again, after all have broken one by one, and after all are whole again.
+//! The plain way keeps no state: it goes over the whole tables for a set of broken lamps and of stations in play, and
+//! writes down what is there, by the project's own numbers. It is held to `Changing` as the map is loaded, after each lamp
+//! or station alone has changed, after it is back, after all have changed one by one, and after all are back.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use game_files::Project;
+use game_files::project::{Kind, ObjectId, Stands};
 use scene::draws::Level;
 use scene::ids::{Bits, Column, Id};
-use scene::{Changing, Condition, Event, Map};
+use scene::{Changing, Condition, Event, Map, Station};
 
 pub struct States {
-    /// Of the match's beginning, of the lamp that has the most, and of all.
+    /// Of the match's beginning, of the lamp that has the most, of all lamps, and of all stations.
     shown: Vec<Shown>,
     checked: usize,
     differences: Vec<String>,
@@ -25,7 +26,9 @@ pub struct States {
 #[derive(Clone, Debug, PartialEq)]
 struct There {
     stills: Vec<bool>,
-    /// Every kind of object; one that no lamp can have is always there.
+    /// By station, in its order.
+    of_stations: Vec<Vec<bool>>,
+    /// Of the kinds that an event can switch; another is never there.
     objects: Vec<bool>,
     /// The stills whose pieces are loose.
     loose: BTreeSet<usize>,
@@ -33,18 +36,59 @@ struct There {
 
 struct Shown {
     when: String,
-    /// Placed models, hidden ones, loose pieces, lights, ambient lights, particles, probes.
-    things: [usize; 7],
+    /// As [`THINGS`] says.
+    things: [usize; 9],
     /// Surfaces, draws and triangles at each level, the loose pieces with them.
     draws: [[usize; 3]; 3],
 }
 
-fn plainly(project: &Project<'_>, broken: impl Fn(usize) -> bool) -> There {
+const THINGS: [&str; 9] = [
+    "placed models that stand",
+    "placed models that are hidden",
+    "loose pieces",
+    "lights",
+    "ambient lights",
+    "moving things",
+    "particles",
+    "probes",
+    "sets of wires",
+];
+
+fn plainly(
+    project: &Project<'_>,
+    broken: impl Fn(usize) -> bool,
+    in_play: impl Fn(usize) -> bool,
+) -> There {
     let mut there = There {
         stills: vec![true; project.stills.len()],
-        objects: vec![true; project.objects.len()],
+        of_stations: Vec::new(),
+        objects: (project.objects.iter())
+            .map(|object| {
+                let switched = match object.kind {
+                    Kind::AmbientLight { on } => on,
+                    Kind::EnvironmentProbe
+                    | Kind::Light
+                    | Kind::Moving(_)
+                    | Kind::Particle
+                    | Kind::WireSet => true,
+                    _ => false,
+                };
+                switched && object.stands == Stands::Always
+            })
+            .collect(),
         loose: BTreeSet::new(),
     };
+    for (number, station) in project.rules.stations.iter().enumerate() {
+        let shows = station.shows.as_ref();
+        let stills = shows.map_or(0, |shows| shows.stills.len());
+        there.of_stations.push(vec![in_play(number); stills]);
+        for object in shows.into_iter().flat_map(|shows| &shows.objects) {
+            let object = object.0 as usize;
+            if !matches!(project.objects[object].kind, Kind::ObjectSound) {
+                there.objects[object] = in_play(number);
+            }
+        }
+    }
     for (number, lamp) in project.lamps.lamps.iter().enumerate() {
         let (whole, broken) = (&lamp.whole, broken(number));
         for still in &whole.stills {
@@ -78,24 +122,27 @@ fn plainly(project: &Project<'_>, broken: impl Fn(usize) -> bool) -> There {
 
 /// The same, as `changing` has it.
 fn said(project: &Project<'_>, map: &Map, changing: &Changing) -> There {
-    let mut objects = vec![true; project.objects.len()];
-    fn put<I: Id>(
-        objects: &mut [bool],
-        of: &Column<I, game_files::project::ObjectId>,
-        bits: &Bits<I>,
-    ) {
+    let mut objects = vec![false; project.objects.len()];
+    fn put<I: Id>(objects: &mut [bool], of: &Column<I, ObjectId>, bits: &Bits<I>) {
         for (id, object) in of.iter() {
             objects[object.0 as usize] = bits.has(id);
         }
     }
-    let of = map.objects();
-    put(&mut objects, &of.lights, changing.lights());
-    put(&mut objects, &of.ambient_lights, changing.ambient_lights());
-    put(&mut objects, &of.particles, changing.particles());
-    put(&mut objects, &of.probes, changing.probes());
+    let (there, of) = (changing.there(), map.objects());
+    put(&mut objects, &of.lights, &there.lights);
+    put(&mut objects, &of.ambient_lights, &there.ambient_lights);
+    put(&mut objects, &of.moving, &there.moving);
+    put(&mut objects, &of.particles, &there.particles);
+    put(&mut objects, &of.probes, &there.probes);
+    put(&mut objects, &of.wires, &there.wires);
+    let mut stills = (map.stills().models.iter()).map(|(still, _)| there.stills.has(still));
     There {
-        stills: (map.stills().models.iter())
-            .map(|(still, _)| changing.stills().has(still))
+        stills: stills.by_ref().take(project.stills.len()).collect(),
+        of_stations: (project.rules.stations.iter())
+            .map(|station| {
+                let shown = (station.shows.as_ref()).map_or(0, |shows| shows.stills.len());
+                stills.by_ref().take(shown).collect()
+            })
             .collect(),
         objects,
         loose: (changing.loose(map))
@@ -119,13 +166,13 @@ pub fn check(
     states.compare(
         "at first",
         &said(project, map, &first),
-        &plainly(project, |_| false),
+        &plainly(project, |_| false, |_| false),
     );
     states.show("at first", map, &first, triangles);
 
     let mut all = first.clone();
-    let most = (map.lamps().lamps.iter())
-        .max_by_key(|(_, lamp)| lamp.broken.pieces.len() + lamp.whole.stills.len());
+    let most =
+        (map.lamps().lamps.iter()).max_by_key(|(_, lamp)| lamp.pieces.len() + lamp.whole.len());
     for (id, _) in map.lamps().lamps.iter() {
         let name = &map.names().lamps[id];
         let mut one = first.clone();
@@ -134,7 +181,7 @@ pub fn check(
         states.compare(
             &when,
             &said(project, map, &one),
-            &plainly(project, |number| number == id.row()),
+            &plainly(project, |number| number == id.row(), |_| false),
         );
         if most.is_some_and(|(most, _)| most == id) {
             states.show(&when, map, &one, triangles);
@@ -147,13 +194,36 @@ pub fn check(
         states.compare(
             "all broken",
             &said(project, map, &all),
-            &plainly(project, |_| true),
+            &plainly(project, |_| true, |_| false),
         );
         states.show("all broken", map, &all, triangles);
         for (id, _) in map.lamps().lamps.iter() {
             all.apply(map, Event::Lamp(id, Condition::Whole))?;
         }
         states.same("all whole again", &all, &first);
+    }
+
+    for (id, _) in map.stations().iter() {
+        let mut one = first.clone();
+        one.apply(map, Event::Station(id, Station::InPlay))?;
+        let when = format!("station {} in play", id.row());
+        states.compare(
+            &when,
+            &said(project, map, &one),
+            &plainly(project, |_| false, |number| number == id.row()),
+        );
+        one.apply(map, Event::Station(id, Station::Away))?;
+        states.same(&format!("station {} away again", id.row()), &one, &first);
+        all.apply(map, Event::Station(id, Station::InPlay))?;
+    }
+    if map.stations().rows().iter().any(|shows| !shows.is_empty()) {
+        let when = "all stations";
+        states.compare(
+            when,
+            &said(project, map, &all),
+            &plainly(project, |_| false, |_| true),
+        );
+        states.show(when, map, &all, triangles);
     }
     Ok(states)
 }
@@ -168,8 +238,9 @@ impl States {
                     .map_or("none".to_owned(), |number| number.to_string())
             };
             self.differences.push(format!(
-                "{when}: first other still {}, first other object {}, loose {:?}, plainly {:?}",
+                "{when}: first other still {}, of stations {}, first other object {}, loose {:?}, plainly {:?}",
                 off(&said.stills, &plain.stills),
+                off(&said.of_stations.concat(), &plain.of_stations.concat()),
                 off(&said.objects, &plain.objects),
                 said.loose,
                 plain.loose,
@@ -195,7 +266,8 @@ impl States {
         let loose: BTreeSet<_> = (changing.loose(map))
             .map(|(piece, _)| map.lamps().pieces[piece].still)
             .collect();
-        let seen = |still| changing.stills().has(still) || loose.contains(&still);
+        let there = changing.there();
+        let seen = |still| there.stills.has(still) || loose.contains(&still);
         let mut draws = [[0; 3]; 3];
         for (level, draws) in Level::ALL.into_iter().zip(&mut draws) {
             for group in map.draws().groups() {
@@ -220,17 +292,19 @@ impl States {
                 }
             }
         }
-        let still = changing.stills().count();
+        let still = there.stills.count();
         self.shown.push(Shown {
             when: when.to_owned(),
             things: [
                 still,
                 map.stills().models.rows().len() - still,
                 loose.len(),
-                changing.lights().count(),
-                changing.ambient_lights().count(),
-                changing.particles().count(),
-                changing.probes().count(),
+                there.lights.count(),
+                there.ambient_lights.count(),
+                there.moving.count(),
+                there.particles.count(),
+                there.probes.count(),
+                there.wires.count(),
             ],
             draws,
         });
@@ -264,18 +338,7 @@ impl fmt::Display for States {
             }
             write!(f, " {what}")
         };
-        for (at, what) in [
-            "placed models that stand",
-            "placed models that are hidden",
-            "loose pieces",
-            "lights",
-            "ambient lights",
-            "particles",
-            "probes",
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (at, what) in THINGS.into_iter().enumerate() {
             row(what, &|shown| shown.things[at])?;
         }
         for level in Level::ALL {

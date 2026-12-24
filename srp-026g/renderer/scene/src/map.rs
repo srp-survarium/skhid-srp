@@ -4,11 +4,14 @@ use game_files::{Path, Variant};
 
 use crate::draws::Draws;
 use crate::geometry::Geometry;
-use crate::ids::{ClassId, Column, LampId, MaterialId, MeshId, ModelId, StillId, TextureId};
-use crate::lamps::{Lamps, Objects};
+use crate::ids::{
+    ClassId, Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId, TextureId,
+};
+use crate::lamps::Lamps;
 use crate::material::Material;
 use crate::space::{WorldBoxes, WorldFromOwn};
 use crate::texture::{Class, Texture};
+use crate::things::{Objects, Thing};
 
 /// The solid surfaces of the models that stand on a map.
 ///
@@ -18,6 +21,7 @@ pub struct Map {
     pub(crate) stills: Stills,
     pub(crate) rules: Column<ModelId, LevelRule>,
     pub(crate) lamps: Lamps,
+    pub(crate) stations: Column<StationId, Box<[Thing]>>,
     pub(crate) objects: Objects,
     pub(crate) draws: Draws,
     pub(crate) geometry: Geometry,
@@ -27,7 +31,8 @@ pub struct Map {
     pub(crate) names: Names,
 }
 
-/// The placed models: all of the project's `render_visuals`. All columns are of the same ones.
+/// The placed models: all of the project's `render_visuals`, and what its stations show. All columns are of the same
+/// ones.
 ///
 /// Not all are seen at one time: a lamp stands here whole, broken and in pieces. [`Changing`](crate::Changing) says which
 /// are.
@@ -69,6 +74,11 @@ impl Map {
 
     pub fn lamps(&self) -> &Lamps {
         &self.lamps
+    }
+
+    /// What is there only while the station is in play. It can be nothing; no thing is of two.
+    pub fn stations(&self) -> &Column<StationId, Box<[Thing]>> {
+        &self.stations
     }
 
     pub fn objects(&self) -> &Objects {

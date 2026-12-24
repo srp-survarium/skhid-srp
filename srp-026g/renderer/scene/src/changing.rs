@@ -5,10 +5,11 @@ use thiserror::Error;
 
 use crate::Map;
 use crate::ids::{
-    AmbientLightId, Bits, Column, Id, LampId, LightId, ParticlesId, PieceId, ProbeId, StillId,
+    AmbientLightId, Bits, Column, Id, LampId, LightId, MovingId, ParticlesId, PieceId, ProbeId,
+    StationId, StillId, WiresId,
 };
-use crate::lamps::Lamp;
 use crate::space::{WorldBox, WorldFromOwn};
+use crate::things::Thing;
 
 /// All that a frame has to know of what happened before it.
 ///
@@ -16,19 +17,34 @@ use crate::space::{WorldBox, WorldFromOwn};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Changing {
     broken: Bits<LampId>,
-    stills: Bits<StillId>,
-    lights: Bits<LightId>,
-    ambient_lights: Bits<AmbientLightId>,
-    particles: Bits<ParticlesId>,
-    probes: Bits<ProbeId>,
+    there: There,
     /// A piece of a whole lamp is where it flies off from.
     pieces: Column<PieceId, Placed>,
+}
+
+/// Which things are there: seen, or lit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct There {
+    /// Where the map has them. A lamp's pieces never are.
+    pub stills: Bits<StillId>,
+    pub lights: Bits<LightId>,
+    pub ambient_lights: Bits<AmbientLightId>,
+    pub moving: Bits<MovingId>,
+    pub particles: Bits<ParticlesId>,
+    pub probes: Bits<ProbeId>,
+    pub wires: Bits<WiresId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condition {
     Whole,
     Broken,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Station {
+    InPlay,
+    Away,
 }
 
 /// Something happened in the match.
@@ -39,6 +55,8 @@ pub enum Event {
     Lamp(LampId, Condition),
     /// A piece's flight took it there.
     Piece(PieceId, WorldFromOwn),
+    /// The match that begins has drawn the station, or the one that had it is over.
+    Station(StationId, Station),
 }
 
 /// Where a thing that does not stand still is.
@@ -58,25 +76,23 @@ pub struct StillWhole {
 }
 
 impl Changing {
-    /// As a match begins: every lamp is whole.
+    /// As a map is loaded: every lamp is whole, and no station is in play. Which ones are is the match's to say.
     pub fn at_first(map: &Map) -> Self {
-        let objects = map.objects();
-        let mut changing = Self {
-            broken: Bits::none(&map.lamps().lamps),
-            stills: Bits::all(&map.stills().models),
-            lights: Bits::all(&objects.lights),
-            ambient_lights: Bits::all(&objects.ambient_lights),
-            particles: Bits::all(&objects.particles),
-            probes: Bits::all(&objects.probes),
-            pieces: (map.lamps().pieces).map(|piece| Placed::at_first(map, piece.still)),
-        };
+        let mut there = There::all(map);
         for (_, lamp) in map.lamps().lamps.iter() {
-            changing.show(lamp, Condition::Whole);
+            there.put(&lamp.broken, false);
         }
         for piece in map.lamps().pieces.rows() {
-            changing.stills.put(piece.still, false);
+            there.stills.put(piece.still, false);
         }
-        changing
+        for (_, things) in map.stations().iter() {
+            there.put(things, false);
+        }
+        Self {
+            broken: Bits::none(&map.lamps().lamps),
+            there,
+            pieces: (map.lamps().pieces).map(|piece| Placed::at_first(map, piece.still)),
+        }
     }
 
     /// Takes in one event. `map` is the one that this was made for.
@@ -87,9 +103,11 @@ impl Changing {
             Event::Lamp(id, condition) => {
                 if self.condition(id) != condition {
                     let lamp = &map.lamps().lamps[id];
-                    self.broken.put(id, condition == Condition::Broken);
-                    self.show(lamp, condition);
-                    for piece in &lamp.broken.pieces {
+                    let broken = condition == Condition::Broken;
+                    self.broken.put(id, broken);
+                    self.there.put(&lamp.whole, !broken);
+                    self.there.put(&lamp.broken, broken);
+                    for piece in &lamp.pieces {
                         let still = map.lamps().pieces[*piece].still;
                         self.pieces.set(*piece, Placed::at_first(map, still));
                     }
@@ -110,35 +128,11 @@ impl Changing {
                     }
                 }
             }
-        }
-    }
-
-    fn show(&mut self, lamp: &Lamp, condition: Condition) {
-        let whole = condition == Condition::Whole;
-        let Lamp {
-            whole: before,
-            broken: after,
-        } = lamp;
-        for still in &before.stills {
-            self.stills.put(*still, whole);
-        }
-        for light in &before.lights {
-            self.lights.put(*light, whole);
-        }
-        for light in &before.ambient_lights {
-            self.ambient_lights.put(*light, whole);
-        }
-        for particles in &before.particles {
-            self.particles.put(*particles, whole);
-        }
-        for probe in &before.probes {
-            self.probes.put(*probe, whole);
-        }
-        for still in &after.stills {
-            self.stills.put(*still, !whole);
-        }
-        for probe in &after.probes {
-            self.probes.put(*probe, !whole);
+            Event::Station(id, station) => {
+                self.there
+                    .put(&map.stations()[id], station == Station::InPlay);
+                Ok(())
+            }
         }
     }
 
@@ -150,30 +144,42 @@ impl Changing {
         }
     }
 
-    /// The placed models that are seen where the map has them. A lamp's pieces never are.
-    pub fn stills(&self) -> &Bits<StillId> {
-        &self.stills
-    }
-
-    pub fn lights(&self) -> &Bits<LightId> {
-        &self.lights
-    }
-
-    pub fn ambient_lights(&self) -> &Bits<AmbientLightId> {
-        &self.ambient_lights
-    }
-
-    pub fn particles(&self) -> &Bits<ParticlesId> {
-        &self.particles
-    }
-
-    pub fn probes(&self) -> &Bits<ProbeId> {
-        &self.probes
+    pub fn there(&self) -> &There {
+        &self.there
     }
 
     /// The pieces of broken lamps, where they are now.
     pub fn loose(&self, map: &Map) -> impl Iterator<Item = (PieceId, &Placed)> {
         (self.pieces.iter()).filter(|(id, _)| self.broken.has(map.lamps().pieces[*id].lamp))
+    }
+}
+
+impl There {
+    fn all(map: &Map) -> Self {
+        let objects = map.objects();
+        Self {
+            stills: Bits::all(&map.stills().models),
+            lights: Bits::all(&objects.lights),
+            ambient_lights: Bits::all(&objects.ambient_lights),
+            moving: Bits::all(&objects.moving),
+            particles: Bits::all(&objects.particles),
+            probes: Bits::all(&objects.probes),
+            wires: Bits::all(&objects.wires),
+        }
+    }
+
+    fn put(&mut self, things: &[Thing], there: bool) {
+        for thing in things {
+            match *thing {
+                Thing::Still(id) => self.stills.put(id, there),
+                Thing::Light(id) => self.lights.put(id, there),
+                Thing::AmbientLight(id) => self.ambient_lights.put(id, there),
+                Thing::Moving(id) => self.moving.put(id, there),
+                Thing::Particles(id) => self.particles.put(id, there),
+                Thing::Probe(id) => self.probes.put(id, there),
+                Thing::Wires(id) => self.wires.put(id, there),
+            }
+        }
     }
 }
 

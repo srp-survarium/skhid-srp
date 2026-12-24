@@ -13,13 +13,15 @@ pub struct Plan {
     pub materials: Vec<Material>,
     pub meshes: Vec<Mesh>,
     pub models: Vec<Model>,
+    /// Those of the first station come after all that are of none, and so on.
     pub stills: Vec<Still>,
     pub objects: Vec<Object>,
     /// How many there are.
     pub lamps: usize,
+    pub stations: usize,
 }
 
-/// What a thing is to a lamp.
+/// What a thing is to a lamp or a station.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     /// It has nothing to do with one.
@@ -28,6 +30,7 @@ pub enum Part {
     Broken(usize),
     /// Of a still: it flies off.
     Loose(usize),
+    Station(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -40,8 +43,10 @@ pub struct Object {
 pub enum ObjectKind {
     Light,
     AmbientLight,
+    Moving,
     Particle,
     Probe,
+    Wires,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -97,31 +102,34 @@ fn part() -> impl Strategy<Value = Part> {
         1 => any::<usize>().prop_map(Part::Whole),
         1 => any::<usize>().prop_map(Part::Broken),
         1 => any::<usize>().prop_map(Part::Loose),
+        1 => any::<usize>().prop_map(Part::Station),
     ]
 }
 
 impl Part {
-    /// The part of one of `lamps`, by what is left after a division.
-    fn among(self, lamps: usize) -> Self {
+    /// The part of one of `lamps` or `stations`, by what is left after a division.
+    fn among(self, lamps: usize, stations: usize) -> Self {
         match self {
-            _ if lamps == 0 => Self::Always,
-            Self::Always => Self::Always,
-            Self::Whole(lamp) => Self::Whole(lamp % lamps),
-            Self::Broken(lamp) => Self::Broken(lamp % lamps),
-            Self::Loose(lamp) => Self::Loose(lamp % lamps),
+            Self::Station(station) if stations > 0 => Self::Station(station % stations),
+            Self::Whole(lamp) if lamps > 0 => Self::Whole(lamp % lamps),
+            Self::Broken(lamp) if lamps > 0 => Self::Broken(lamp % lamps),
+            Self::Loose(lamp) if lamps > 0 => Self::Loose(lamp % lamps),
+            _ => Self::Always,
         }
     }
 }
 
 fn object() -> impl Strategy<Value = Object> {
-    use ObjectKind::{AmbientLight, Light, Particle, Probe};
-    let kind = prop::sample::select(vec![Light, AmbientLight, Particle, Probe]);
-    (kind, part()).prop_map(|(kind, part)| {
-        let part = match part {
+    use ObjectKind::{AmbientLight, Light, Moving, Particle, Probe, Wires};
+    let kinds = vec![Light, AmbientLight, Moving, Particle, Probe, Wires];
+    (prop::sample::select(kinds), part()).prop_map(|(kind, part)| {
+        let part = match (kind, part) {
+            (AmbientLight | Probe, Part::Station(_)) => Part::Always,
+            (Moving | Wires, Part::Whole(_) | Part::Broken(_) | Part::Loose(_)) => Part::Always,
             // Only a probe has another in its place.
-            Part::Broken(lamp) if kind != Probe => Part::Whole(lamp),
-            Part::Loose(lamp) => Part::Whole(lamp),
-            part => part,
+            (Probe, Part::Broken(lamp)) => Part::Broken(lamp),
+            (_, Part::Broken(lamp) | Part::Loose(lamp)) => Part::Whole(lamp),
+            (_, part) => part,
         };
         Object { kind, part }
     })
@@ -198,10 +206,11 @@ pub fn plans() -> impl Strategy<Value = Plan> {
         prop::collection::vec(mesh(), 1..4),
         prop::collection::vec(model, 1..4),
         prop::collection::vec(still(), 0..9),
-        prop::collection::vec(object(), 0..9),
-        0..4_usize,
+        prop::collection::vec(object(), 0..12),
+        (0..4_usize, 0..3_usize),
     )
-        .prop_map(|(materials, meshes, models, stills, objects, lamps)| {
+        .prop_map(|(materials, meshes, models, stills, objects, of)| {
+            let (lamps, stations) = of;
             let mut plan = Plan {
                 materials,
                 meshes,
@@ -209,6 +218,7 @@ pub fn plans() -> impl Strategy<Value = Plan> {
                 stills,
                 objects,
                 lamps,
+                stations,
             };
             for surface in plan.models.iter_mut().flat_map(|model| &mut model.surfaces) {
                 surface.mesh %= plan.meshes.len();
@@ -216,10 +226,14 @@ pub fn plans() -> impl Strategy<Value = Plan> {
             }
             for still in &mut plan.stills {
                 still.model %= plan.models.len();
-                still.part = still.part.among(lamps);
+                still.part = still.part.among(lamps, stations);
             }
+            plan.stills.sort_by_key(|still| match still.part {
+                Part::Station(station) => Some(station),
+                _ => None,
+            });
             for object in &mut plan.objects {
-                object.part = object.part.among(lamps);
+                object.part = object.part.among(lamps, stations);
             }
             plan
         })
@@ -469,24 +483,46 @@ impl Plan {
                 meshes.push((format!("{folder}/converted_model"), mesh.file()));
             }
         }
-        let stills = self.stills.iter().map(|still| {
-            table(&[
-                ("lib_name", text("nothing")),
-                ("visual_name", text(still.name())),
-                ("position", Float3(still.position)),
-                ("rotation", Float3(still.rotation)),
-                ("scale", Float3(still.scale)),
-            ])
+        let stands = |still: &&Still| !matches!(still.part, Part::Station(_));
+        let stills = self.stills.iter().filter(stands).map(|still| {
+            let mut entries = still.place();
+            entries.push(("lib_name", text("nothing")));
+            entries.push(("visual_name", text(still.name())));
+            table(&entries)
         });
+        // The other way round than the stations name them, after one that none names and whose model no archive has.
+        let of_stations =
+            (self.stills.iter().enumerate().rev()).filter(|(_, still)| !stands(still));
+        let of_stations = of_stations.map(|(number, still)| {
+            let mut entries = still.place();
+            entries.push(("lib_name", text(still.name())));
+            entries.push(("render_name", text(format!("render_still {number}"))));
+            table(&entries)
+        });
+        let nobodys = table(&[
+            ("lib_name", text("nowhere")),
+            ("render_name", text("render_nobody's")),
+            ("position", Float3([0.0; 3])),
+            ("rotation", Float3([0.0; 3])),
+            ("scale", Float3([1.0; 3])),
+        ]);
+        let of_stations = std::iter::once(nobodys).chain(of_stations);
         let none = || ConfigValue::Indexed(Vec::new());
         let project = table(&[
             ("project_name", text("small")),
             ("render_visuals", ConfigValue::Indexed(stills.collect())),
-            ("temporary_render_visuals", none()),
+            (
+                "temporary_render_visuals",
+                ConfigValue::Indexed(of_stations.collect()),
+            ),
             ("collision_objects", none()),
             ("temporary_collision_objects", none()),
             ("client_objects", self.objects()),
             ("srp_lamps", self.table_of_lamps()),
+            (
+                "server_objects",
+                table(&[("victory_item_spawn_points", self.table_of_stations())]),
+            ),
         ]);
         write(Self::PROJECT.to_owned(), &project);
         files.extend(meshes);
@@ -503,22 +539,95 @@ impl Plan {
     }
 
     fn objects(&self) -> ConfigValue {
-        let objects = self.objects.iter().enumerate().map(|(number, object)| {
-            let kind = match object.kind {
-                ObjectKind::Light => "light",
-                ObjectKind::AmbientLight => "ambient_light",
-                ObjectKind::Particle => "particle",
-                ObjectKind::Probe => "environment_probe",
-            };
-            table(&[
+        let object = |kind: &str, name: String, x: f32, more: &[(&str, ConfigValue)]| {
+            let every = [
                 ("game_object_type", text(kind)),
-                ("full_name", text(format!("object {number}"))),
-                ("position", Float3([self.place_of(number), 0.0, 0.0])),
+                ("full_name", text(name)),
+                ("position", Float3([x, 0.0, 0.0])),
                 ("rotation", Float3([0.0; 3])),
                 ("scale", Float3([1.0; 3])),
+            ];
+            table(&[&every, more].concat())
+        };
+        let waits = |waits| ("is_temporary", Boolean(waits));
+        let on = |on| ("enabled", Boolean(on));
+        // No match has either.
+        let mut objects = vec![
+            object("light", "nobody's".into(), -1.0, &[waits(true)]),
+            object("ambient_light", "off".into(), -1.0, &[on(false)]),
+        ];
+        objects.extend(self.objects.iter().enumerate().map(|(number, it)| {
+            let waits = waits(matches!(it.part, Part::Station(_)));
+            let moving = [
+                ("animation", text("turns")),
+                ("animation_cyclic", Boolean(true)),
+                ("animation_target_id", Integer(0)),
+                ("animation_timescale", Integer(1)),
+                ("is_combined", Boolean(false)),
+                ("lib_name", text("mill")),
+                ("particle", text("")),
+                ("use_scale_anim_channel", Boolean(false)),
+                waits.clone(),
+            ];
+            let (kind, more) = match it.kind {
+                ObjectKind::Light => ("light", &[waits][..]),
+                ObjectKind::AmbientLight => ("ambient_light", &[on(true)][..]),
+                ObjectKind::Moving => ("skeleton_visual", &moving[..]),
+                ObjectKind::Particle => ("particle", &[waits][..]),
+                ObjectKind::Probe => ("environment_probe", &[on(true)][..]),
+                ObjectKind::Wires => ("wire_set", &[waits][..]),
+            };
+            let name = format!("object {number}");
+            object(kind, name, self.place_of(number), more)
+        }));
+        ConfigValue::Indexed(objects)
+    }
+
+    fn table_of_stations(&self) -> ConfigValue {
+        let station = |station: usize| {
+            let part = Part::Station(station);
+            let named = |names: Vec<String>| {
+                let entries = names.into_iter().map(|name| table(&[("name", text(name))]));
+                ConfigValue::Indexed(entries.collect())
+            };
+            let stills = (self.stills.iter().enumerate())
+                .filter(|(_, still)| still.part == part)
+                .map(|(number, _)| format!("still {number}"));
+            let objects = |kind| {
+                let of_kind = (self.objects.iter().enumerate())
+                    .filter(|(_, object)| object.part == part && object.kind == kind)
+                    .map(|(number, _)| format!("object {number}"));
+                named(of_kind.collect())
+            };
+            let none = || named(Vec::new());
+            table(&[
+                ("layer", text("mode_3")),
+                ("spawners_weight", Integer(1)),
+                ("position", Float3([0.0; 3])),
+                ("rotation", Float3([0.0; 3])),
+                ("scale", Float3([1.0; 3])),
+                (
+                    "attached_objects",
+                    table(&[
+                        ("boxes", named(stills.collect())),
+                        ("collision_geometries", none()),
+                        ("spawners", none()),
+                        ("wire_sets", objects(ObjectKind::Wires)),
+                    ]),
+                ),
+                (
+                    "attached_c_objects",
+                    table(&[
+                        ("collision_geometries", none()),
+                        ("lights", objects(ObjectKind::Light)),
+                        ("particles", objects(ObjectKind::Particle)),
+                        ("skeletons", objects(ObjectKind::Moving)),
+                        ("sounds", none()),
+                    ]),
+                ),
             ])
-        });
-        ConfigValue::Indexed(objects.collect())
+        };
+        ConfigValue::Indexed((0..self.stations).map(station).collect())
     }
 
     fn table_of_lamps(&self) -> ConfigValue {
@@ -589,6 +698,14 @@ impl Plan {
 }
 
 impl Still {
+    fn place(&self) -> Vec<(&'static str, ConfigValue)> {
+        vec![
+            ("position", Float3(self.position)),
+            ("rotation", Float3(self.rotation)),
+            ("scale", Float3(self.scale)),
+        ]
+    }
+
     fn name(&self) -> String {
         match self.variant {
             0 => format!("model{}", self.model),

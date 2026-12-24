@@ -4,8 +4,9 @@
 mod lamps;
 mod materials;
 mod models;
+mod things;
 
-use game_files::project::Kind;
+use game_files::project::{Kind, Stands};
 use game_files::{Files, Path, Project};
 
 use crate::draws;
@@ -27,25 +28,25 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
     let mut bytes = Vec::new();
     let parsed = Project::parse(project, files.read(project, &mut bytes)?)?;
     let mut undrawn = Undrawn::default();
-    for object in &parsed.objects {
-        if let Some(object) = seen(&object.kind) {
+    let (objects, things) = things::objects(&parsed)?;
+    for (object, thing) in parsed.objects.iter().zip(&things) {
+        let ever = object.stands == Stands::Always || thing.is_some();
+        if let Some(object) = seen(&object.kind).filter(|_| ever) {
             undrawn.add(Unseen::Object(object));
         }
-    }
-    for _ in &parsed.mode_stills {
-        undrawn.add(Unseen::Object(Object::ModeStill));
     }
 
     let mut models = Models::default();
     let mut stills = Stills::default();
     let mut rows = Vec::new();
-    for (index, still) in parsed.stills.iter().enumerate() {
-        let id = models.take(files, &still.model, &mut undrawn)?;
+    for placed in things::placed(&parsed) {
+        let id = models.take(files, placed.model, &mut undrawn)?;
         let model = models.get(id);
-        let world = WorldFromOwn::of(&still.place).ok_or_else(|| MapError::Flat {
+        let world = WorldFromOwn::of(placed.place).ok_or_else(|| MapError::Flat {
             project: project.clone(),
-            still: index,
-            model: still.model.model.path(),
+            list: placed.list,
+            number: placed.number,
+            model: placed.model.model.path(),
         })?;
         let still = stills.models.push(id)?;
         stills.world.push(world)?;
@@ -65,11 +66,11 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
             undrawn.add(*unseen);
         }
     }
-    let objects = lamps::objects(&parsed.objects)?;
     let extent = |still| models.get(stills.models[still]).extent;
-    let (lamps, names) = lamps::lamps(&parsed.lamps, &stills, &objects, extent)?;
+    let lamps = lamps::lamps(&parsed.lamps, &stills, &things, extent)?;
+    let stations = things::stations(&parsed, &stills, &things)?;
     Ok(Built {
-        map: models.finish(stills, rows, (lamps, names), objects)?,
+        map: models.finish(stills, rows, lamps, stations, objects)?,
         undrawn,
     })
 }
@@ -77,7 +78,7 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
 /// What one sees of an object.
 fn seen(kind: &Kind<'_>) -> Option<Object> {
     Some(match kind {
-        Kind::AmbientLight => Object::AmbientLight,
+        Kind::AmbientLight { on: true } => Object::AmbientLight,
         Kind::AmbientVolume => Object::AmbientVolume,
         Kind::Decal => Object::Decal,
         Kind::Environment => Object::Environment,
@@ -91,6 +92,7 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
         Kind::Vegetation => Object::Grass,
         Kind::VolumeFog => Object::Fog,
         Kind::WireSet => Object::Wires,
+        Kind::AmbientLight { on: false } => return None,
         // Rules, spaces, sounds and paths. What one sees of an anomaly or a resupply box is objects of its own.
         Kind::Anomaly(_)
         | Kind::ArtefactContainer(_)

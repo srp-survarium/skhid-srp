@@ -6,7 +6,8 @@
 //! one sorted list ([`draws`]). A map is written once and then only read. What stands in the project and is not in the
 //! map is in [`Undrawn`] beside it, by kind and number.
 //!
-//! What a match changes of it, such as a broken lamp, is in [`Changing`]: which things are shown and lit now.
+//! What a match changes of it is in [`Changing`]: which things are shown and lit now, after which lamps are broken and
+//! which battery stations are in play.
 
 mod build;
 mod changing;
@@ -19,10 +20,11 @@ mod map;
 pub mod material;
 pub mod space;
 pub mod texture;
+pub mod things;
 mod undrawn;
 
 pub use build::{Built, build};
-pub use changing::{Changing, Condition, Event, Placed, StillWhole};
+pub use changing::{Changing, Condition, Event, Placed, Station, StillWhole, There};
 pub use error::{MapError, Slot, TooMany};
 pub use map::{Map, ModelName, Names, Stills};
 pub use undrawn::{Effect, NoFile, Object, Part, Undrawn, Unseen};

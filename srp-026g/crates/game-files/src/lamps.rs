@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use crate::config::{Fields, Text, Value, within};
 use crate::fault::{Fault, Parsed, Wrong};
-use crate::project::{Kind, Object, ObjectId, StillId};
+use crate::project::{Kind, Object, ObjectId, Stands, StillId};
 use crate::space::{Corners, Direction, Map, Metres, Own, Point, Seconds};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -155,7 +155,7 @@ impl<'project, 'bytes> Placed<'project, 'bytes> {
         }
     }
 
-    /// The one object of a kind that stands where the table says, to the bit.
+    /// The one object of a kind that always stands where the table says, to the bit.
     fn object(
         &mut self,
         fields: &mut Fields<'_>,
@@ -168,7 +168,8 @@ impl<'project, 'bytes> Placed<'project, 'bytes> {
         let mut found = (0..)
             .map(ObjectId)
             .zip(self.objects)
-            .filter(|(_, object)| is(&object.kind) && object.place.position == place)
+            .filter(|(_, object)| is(&object.kind) && object.stands == Stands::Always)
+            .filter(|(_, object)| object.place.position == place)
             .map(|(id, _)| id);
         let object = found.next().ok_or_else(|| Fault::Unresolved(name()))?;
         if found.next().is_some() {
@@ -297,7 +298,7 @@ fn halves(fields: &mut Fields<'_>, placed: &mut Placed<'_, '_>) -> Parsed<(Whole
         stills: whole,
         lights: objects("lights", "light", |kind| matches!(kind, Kind::Light))?,
         ambient_lights: objects("ambient_lights", "ambient_light", |kind| {
-            matches!(kind, Kind::AmbientLight)
+            matches!(kind, Kind::AmbientLight { on: true })
         })?,
         particles: objects("particles", "particle", |kind| {
             matches!(kind, Kind::Particle)
@@ -367,7 +368,7 @@ fn three(fields: &mut Fields<'_>, [x, y, z]: [&str; 3]) -> Parsed<[f32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::{Breaks, Flies, LampId, Lamps, Leaves};
-    use crate::build::{ConfigValue, F, I, bytes, path, t, table, with};
+    use crate::build::{B, ConfigValue, F, I, bytes, path, t, table, with};
     use crate::project::tests::{placed, project};
     use crate::project::{ObjectId, StillId};
     use crate::{Fault, Project};
@@ -443,7 +444,10 @@ mod tests {
         ]);
         let map = project(
             &[still.clone(), still.clone(), still],
-            &[object("environment_probe"), object("light")],
+            &[
+                with(&object("environment_probe"), &["enabled"], Some(B(true))),
+                object("light"),
+            ],
         );
         with(&map, &["srp_lamps"], Some(lamps))
     }

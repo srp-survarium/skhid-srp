@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Builds the still map of a project, prints what it has, and holds its draw list to a plain walk over the project; then
-//! prints what of it is there as a match begins and after lamps break, and holds that to a plain reading too.
+//! prints what of it is there as a match begins, after lamps break and with battery stations in play, and holds that to a
+//! plain reading too.
 //!
 //! `cargo run --release -p map-table -- <folder with resources.db> <level>/<variant> [folder of files laid over it]`
 //!
