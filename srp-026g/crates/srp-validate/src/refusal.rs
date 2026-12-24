@@ -1086,7 +1086,7 @@ impl fmt::Display for Reason {
             Reason::OptionsTeam { place, team } => {
                 write!(
                     f,
-                    "place {place} has team {team}, not 0 or 1 nor, with the roster's others, its own side"
+                    "place {place} has team {team}, not 0 or 1 nor, with the roster's others, its own side or a mission's"
                 )
             }
             Reason::OptionsNoKit { place } => {

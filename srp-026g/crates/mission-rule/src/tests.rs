@@ -363,3 +363,18 @@ fn no_value_is_anothers_too() {
         );
     }
 }
+
+/// The numbers that the options' check, the lobby and the bots agree on.
+#[test]
+fn a_side_is_a_team_of_its_own_and_none_that_the_game_keeps() {
+    let teams: Vec<u8> = (0..Side::COUNT)
+        .filter_map(Side::new)
+        .map(Side::team)
+        .collect();
+    assert_eq!(teams, [0, 1, 4, 5, 6, 7, 8, 9]);
+    for team in 0..=u8::MAX {
+        let side = teams.iter().position(|&of_a_side| of_a_side == team);
+        let read = Side::of_team(team).map(|side| usize::from(side.get()));
+        assert_eq!(read, side, "team {team}");
+    }
+}

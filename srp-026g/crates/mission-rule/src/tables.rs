@@ -94,6 +94,7 @@ fn nearest(number: f32) -> Option<i32> {
 pub struct Character {
     /// Which of the kits that his place brought into the match he wears.
     pub kit: Kit,
+    /// Whose man he is. His place is in this side's team ([`Side::team`]).
     pub side: Side,
 }
 
