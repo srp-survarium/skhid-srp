@@ -692,6 +692,14 @@ pub(super) fn zone_flushed_in(zones: &[(Vec3, u32, u32); 4], at: Vec3, now: u32,
 }
 
 impl TeamKnowledge {
+    /// Everyone was put at a spawn point for a new round ([`super::side_states::SideState::round_began`]): all the team knew goes, but the
+    /// ways of the enemies' people, which are the players' own, and its traps, which stand in the world.
+    pub(super) fn round_began(&mut self) {
+        let Self { enemies: EnemyRecord { humans, .. }, trapping: TrapSites { traps, .. }, .. } = std::mem::take(self);
+        self.enemies.humans = humans;
+        self.trapping.traps = traps;
+    }
+
     /// A bot of the team sensed something: its teammates know it after
     /// `delay_ms`. Only first-hand senses are called out.
     pub(super) fn call_out(&mut self, by: Place, percept: &Percept, delay_ms: u32) {

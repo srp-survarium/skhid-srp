@@ -23,7 +23,8 @@ pub(in super::super) struct CommanderClock {
     pub(in super::super) last: Option<u32>,
     /// Consecutive polls team 1 deferred to avoid colliding with team 0 on the same tick. Two teams only: a lone side's stays 0.
     pub(in super::super) deferred: u8,
-    /// Whether its opening pass of the start countdown was made (`roam.fresh_claims`).
+    /// Whether its opening pass of the countdown was made (`roam.fresh_claims`): the match's, or since then a round's
+    /// ([`Self::open_again`]).
     pub(in super::super) opened: bool,
 }
 
@@ -43,6 +44,12 @@ impl CommanderClock {
             Wake::At(at) => at,
             Wake::By(at) => self.next.min(at),
         };
+    }
+
+    /// Its bots stand at their spawn points for a round that has not begun: it opens again, as at the match's start, from `now` on.
+    pub(in super::super) fn open_again(&mut self, now: u32) {
+        self.opened = false;
+        self.wake(Wake::By(now));
     }
 
     /// Every player alone: its pass ran at `now`, and the next is due a period on. No stagger: [`lone_served`] spreads the sides.
@@ -191,7 +198,6 @@ mod tests {
 
     use super::super::super::rng::Rng;
     use super::super::super::tuning::{CrewTunings, Tuning};
-    use super::super::super::view::play_now;
     use super::*;
 
     const TICK: u32 = survarium::v026g::match_msgs::TICK_MS;
@@ -302,7 +308,7 @@ mod tests {
             let mut passes: Vec<Vec<u32>> = vec![Vec::new(); n];
             for now in (0..6_000).step_by(TICK as usize) {
                 let playing = now >= 1_000;
-                let served = poll(&mut sides, now, play_now(playing), |_| true);
+                let served = poll(&mut sides, now, if playing { PlayNow::On } else { PlayNow::Off }, |_| true);
                 assert!(served.len() <= 2);
                 for slot in served.into_iter().filter(|_| playing) {
                     passes[bot(&sides, slot)].push(now);
@@ -336,7 +342,7 @@ mod tests {
             }
             last_poll = now;
             let playing = now >= start;
-            let these: Vec<usize> = poll(&mut sides, now, play_now(playing), |_| true).into_iter().map(|slot| bot(&sides, slot)).collect();
+            let these: Vec<usize> = poll(&mut sides, now, if playing { PlayNow::On } else { PlayNow::Off }, |_| true).into_iter().map(|slot| bot(&sides, slot)).collect();
             if playing && !these.is_empty() {
                 served.push((now - start, these));
             }

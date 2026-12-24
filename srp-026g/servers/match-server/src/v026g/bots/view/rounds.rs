@@ -15,6 +15,28 @@ pub(crate) enum RoundShown<P> {
     Over,
 }
 
+impl<P> RoundShown<P> {
+    /// Whether everyone, alive or dead, was put at a spawn point between this picture and `next`, a later world's: the fade ended between
+    /// the two, whichever of its steps no world showed.
+    pub(crate) fn placed_anew_by(&self, next: &Self) -> bool {
+        use RestartStep::{Countdown, Decided, Fade};
+        let countdown = matches!(next, Self::Restart(RestartShown { step: Countdown, .. }));
+        match self {
+            Self::Play { .. } => countdown,
+            Self::Restart(RestartShown { step: Decided | Fade, .. }) => countdown || matches!(next, Self::Play { .. }),
+            Self::Restart(RestartShown { step: Countdown, .. }) | Self::NotBegun | Self::Over => false,
+        }
+    }
+
+    /// The time left on the round's own clock at `now`, ms, which the screen shows in place of the match's: sudden death's.
+    pub(crate) fn own_time_left_ms(&self, now: u32) -> Option<u32> {
+        match self {
+            Self::Play { clock: RoundClock::SuddenDeath { until, .. }, .. } => Some(until.saturating_sub(now)),
+            Self::Play { clock: RoundClock::Regular { .. }, .. } | Self::NotBegun | Self::Restart(_) | Self::Over => None,
+        }
+    }
+}
+
 /// A played round's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RoundClock {
@@ -49,6 +71,18 @@ pub(crate) struct RestartShown {
     pub(crate) then: Then,
 }
 
+impl RestartShown {
+    /// Whether the players are held at `now`, match ms, by this picture alone. It never opens play before a countdown's shown end: past the
+    /// end of a step before it they stay held until a world shows more.
+    fn held(self, now: u32) -> bool {
+        match self.step {
+            RestartStep::Decided => now >= self.until,
+            RestartStep::Fade => true,
+            RestartStep::Countdown => now < self.until,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RestartStep {
     /// Decided: play goes on, and nobody comes back.
@@ -74,6 +108,9 @@ pub(crate) enum PlayNow {
     /// Before the match's go, when the game holds the players where they stand, and after its end. The bots rest and choose no
     /// kit. Before the go each side's commander opens once.
     Off,
+    /// A round's fade and countdown: a player's own game makes no input, and the match would take a bot's. The bots rest and choose no
+    /// kit. Once everyone stands at a spawn point each side's commander opens the round once.
+    Held,
     /// The players play, and the bots with them.
     On,
 }
@@ -82,15 +119,20 @@ impl PlayNow {
     /// Whether a commander's pass now is an opening one: the plays are chosen while the bots rest.
     pub(crate) fn opens(self) -> bool {
         match self {
-            Self::Off => true,
+            Self::Off | Self::Held => true,
             Self::On => false,
         }
     }
 }
 
-/// `match_runs`: the game's time rule runs ([`super::Clock::match_runs`]).
-pub(crate) fn play_now(match_runs: bool) -> PlayNow {
-    if match_runs { PlayNow::On } else { PlayNow::Off }
+/// `match_runs`: the game's time rule runs ([`super::Clock::match_runs`]), which a round's restart does not stop. `round`: where the match
+/// stands by the newest world, in a mode of rounds. Until a world shows the first round the match's go is the round's.
+pub(super) fn play_now<P>(match_runs: bool, round: Option<&RoundShown<P>>, now: u32) -> PlayNow {
+    match (match_runs, round) {
+        (false, _) | (true, Some(RoundShown::Over)) => PlayNow::Off,
+        (true, Some(RoundShown::Restart(restart))) if restart.held(now) => PlayNow::Held,
+        (true, None | Some(RoundShown::NotBegun | RoundShown::Play { .. } | RoundShown::Restart(_))) => PlayNow::On,
+    }
 }
 
 #[cfg(test)]
@@ -111,7 +153,66 @@ mod tests {
 
     #[test]
     fn the_bots_play_while_the_match_runs_and_the_commanders_open_while_it_does_not() {
-        assert_eq!([false, true].map(play_now), [PlayNow::Off, PlayNow::On]);
-        assert_eq!([PlayNow::Off, PlayNow::On].map(PlayNow::opens), [true, false]);
+        assert_eq!([false, true].map(|runs| play_now::<()>(runs, None, 5_000)), [PlayNow::Off, PlayNow::On]);
+        assert_eq!([PlayNow::Off, PlayNow::Held, PlayNow::On].map(PlayNow::opens), [true, true, false]);
+    }
+
+    const REGULAR: RoundShown<()> = RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of: () };
+    const SUDDEN: RoundShown<()> = RoundShown::Play { clock: RoundClock::SuddenDeath { until: 90_000, alive: [2, 2] }, of: () };
+
+    fn restart(step: RestartStep, until: u32) -> RoundShown<()> {
+        RoundShown::Restart(RestartShown { step, until, then: Then::Round })
+    }
+
+    /// A round's restart, by a picture that may be old: the players play on for the first three seconds, are held through the fade and the
+    /// countdown, and go at the end the countdown told. No picture opens play sooner; a match that does not run holds nobody.
+    #[test]
+    fn the_players_are_held_from_the_fade_to_the_countdowns_shown_end() {
+        use PlayNow::{Held, Off, On};
+        use RestartStep::{Countdown, Decided, Fade};
+        for (round, now, play) in [
+            (RoundShown::NotBegun, 5_000, On),
+            (REGULAR, 25_000, On),
+            (SUDDEN, 95_000, On),
+            (restart(Decided, 10_000), 9_999, On),
+            (restart(Decided, 10_000), 10_000, Held),
+            (restart(Decided, 10_000), 17_000, Held),
+            (restart(Fade, 11_000), 10_500, Held),
+            (restart(Fade, 11_000), 17_000, Held),
+            (restart(Countdown, 16_000), 15_999, Held),
+            (restart(Countdown, 16_000), 16_000, On),
+            (RoundShown::Over, 20_000, Off),
+        ] {
+            assert_eq!(play_now(true, Some(&round), now), play, "{round:?} at {now}");
+            assert_eq!(play_now(false, Some(&round), now), Off, "{round:?} at {now}, the match does not run");
+        }
+    }
+
+    /// Everyone stands at a spawn point from the fade's end on: told once a restart, also where the worlds skip a step.
+    #[test]
+    fn a_restart_places_everyone_anew_once() {
+        use RestartStep::{Countdown, Decided, Fade};
+        let (decided, fade, countdown) = (restart(Decided, 10_000), restart(Fade, 11_000), restart(Countdown, 16_000));
+        let times = |worlds: &[RoundShown<()>]| worlds.windows(2).filter(|two| two[0].placed_anew_by(&two[1])).count();
+        for worlds in [
+            &[REGULAR, decided, fade, countdown, countdown, REGULAR][..],
+            &[REGULAR, decided, countdown, REGULAR],
+            &[REGULAR, fade, SUDDEN],
+            &[REGULAR, countdown, REGULAR],
+            &[decided, REGULAR, REGULAR],
+        ] {
+            assert_eq!(times(worlds), 1, "{worlds:?}");
+        }
+        for worlds in [&[RoundShown::NotBegun, REGULAR, REGULAR][..], &[REGULAR, decided, decided, fade, fade], &[decided, RoundShown::Over]] {
+            assert_eq!(times(worlds), 0, "{worlds:?}");
+        }
+    }
+
+    #[test]
+    fn sudden_death_alone_has_a_clock_of_its_own() {
+        assert_eq!([30_000, 95_000].map(|now| SUDDEN.own_time_left_ms(now)), [Some(60_000), Some(0)]);
+        for round in [RoundShown::NotBegun, REGULAR, restart(RestartStep::Decided, 10_000), RoundShown::Over] {
+            assert_eq!(round.own_time_left_ms(5_000), None, "{round:?}");
+        }
     }
 }

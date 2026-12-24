@@ -68,6 +68,31 @@ impl SideState {
             suspended: Vec::new(),
         }
     }
+
+    /// Everyone was put at a spawn point for a new round: what the side knew of where the others were and what they held is about bodies that
+    /// are no longer there, and its joint moves are over. Its traps stand in the world, and what it goes by of the players themselves stays:
+    /// so do its crew's skill and what it learned of the map's ground (`CrewState`).
+    pub(super) fn round_began(&mut self) {
+        let Self {
+            side: _,
+            crew: _,
+            knowledge,
+            // Made anew at every pass of its commander.
+            mods: _,
+            signals: _,
+            // When each last spoke: a cheat has no memory of a place.
+            cheats: _,
+            trap_lanes: _,
+            // The caller's: whether the side opens again is the match's to say.
+            clock: _,
+            features: SideFeatures { lanes, threat, traps: _ },
+            suspended,
+        } = self;
+        knowledge.round_began();
+        threat.round_began();
+        *lanes = Default::default();
+        suspended.clear();
+    }
 }
 
 /// A side made alone, for the tests of what a think does with it.

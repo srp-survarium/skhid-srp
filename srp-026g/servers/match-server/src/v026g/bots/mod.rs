@@ -284,7 +284,6 @@ use view::PlaceView;
 use view::PlayNow;
 use view::Tracker;
 use view::WorldFacts;
-use view::play_now;
 
 /// From a bot's entry to its first move, ms.
 const START_AFTER_MS: u32 = 2_000;
@@ -844,7 +843,7 @@ impl Bots {
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
-        let play = play_now(clock.match_runs);
+        let play = view.play_now(clock.match_runs);
         self.commanders(play, &view, |bots, slot| {
             bench!(bench_work::set(bench_work::Who::Side(bots.sides.side(slot).side)));
             bots.commander(slot, &view, &mut notes);
@@ -853,7 +852,7 @@ impl Bots {
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);
         self.each_bot(&view, |bots, index| {
-            // While play is off: no plays, no routes, only rest.
+            // While play is off or held: no plays, no routes, only rest.
             if bots.bots[index].as_ref().is_some_and(|bot| bot.may_act(play)) {
                 bots.think(index, &view, &mut rays, &mut notes);
             }

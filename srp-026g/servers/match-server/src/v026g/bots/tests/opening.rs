@@ -6,16 +6,22 @@ use super::*;
 
 use crate::v026g::bots::plays::{PlayKind, Rank, Running, default_tuning};
 use crate::v026g::bots::routes::HumanRoute;
+use crate::v026g::bots::view::{HuntArtefact, HuntShown, RestartShown, RestartStep, RoundClock, RoundShown, Then};
 
 /// Six bots of team 0 (three pairs: the leaders draw routes, the followers follow) and one of team 1 on the field with two routes for side 0.
 fn bots_on(seed: u32) -> (Bots, Game, Arc<World>) {
+    bots_in(survarium::v026g::maps::RuleMode::TeamDeathmatch, seed)
+}
+
+/// [`bots_on`] in a match of `mode`.
+fn bots_in(mode: survarium::v026g::maps::RuleMode, seed: u32) -> (Bots, Game, Arc<World>) {
     let world = soak_world();
     let mut tuning = Tuning::all_off();
     // The field's exits make the hold plays the best picks: Roam is put first so the picks are route draws.
     let roam = tuning.plays.entry(PlayKind::Roam).or_insert_with(|| default_tuning(PlayKind::Roam));
     roam.rank = Rank::Alarm;
     let teams = [0u8, 0, 0, 0, 0, 0, 1];
-    let mut bots = Bots::new(0xA111 + seed, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &Side::of_bytes(&teams), &[true; 7], &[None; 7], Arc::new(tuning), Trace::none(0));
+    let mut bots = Bots::new(0xA111 + seed, mode, 0, &Side::of_bytes(&teams), &[true; 7], &[None; 7], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let route = |reward: f32, points: &[(f32, f32)]| HumanRoute {
         team: 0,
@@ -39,20 +45,26 @@ fn bots_on(seed: u32) -> (Bots, Game, Arc<World>) {
 
 /// One poll at `clock`; the worlds are fed every second.
 fn poll(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool) -> Vec<String> {
+    poll_shown(bots, game, clock, playing, |_| None).1
+}
+
+/// [`poll`] whose worlds show Artifact Hunt as `shown` has it at their time; the inputs made too.
+fn poll_shown(bots: &mut Bots, game: &mut Game, clock: u32, playing: bool, shown: impl Fn(u32) -> Option<HuntShown>) -> (Vec<Made>, Vec<String>) {
     while game.tick + TICK_MS <= clock {
         game.step();
     }
     if clock.is_multiple_of(1_000)
         && clock > 0
-        && let Some((_, fixes, health, facts)) = game.world_at(clock / TICK_MS * TICK_MS - 300)
+        && let Some((_, fixes, health, mut facts)) = game.world_at(clock / TICK_MS * TICK_MS - 300)
     {
         for (place, (fix, health)) in fixes.into_iter().zip(health).enumerate() {
             bots.fixed(place, fix, Some(health));
         }
+        facts.hunt = shown(facts.time);
         bots.facts(facts);
     }
-    let (_, notes) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: playing });
-    notes.into_iter().map(|n| n.text).collect()
+    let (made, notes) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: playing });
+    (made, notes.into_iter().map(|n| n.text).collect())
 }
 
 /// The side-0 routes the team-0 bots run along, by bot (a follower runs none).
@@ -136,4 +148,56 @@ fn without_a_countdown_the_same_rule_runs_at_the_commanders_pass_in_play() {
     assert!(leaders >= 3, "{leaders}");
     assert_eq!(claimed(&bots, 1_500), leaders);
     assert!(notes.iter().any(|n| n.contains("(fresh claim in play)")), "{notes:?}");
+}
+
+/// Artifact Hunt over one restart, by match time: a round, its end told at 6 s, the fade at 9 s, the countdown from 10 s to 15 s, a round.
+fn over_a_restart(time: u32) -> Option<HuntShown> {
+    let awaited = HuntShown::awaited_for_test(time, [Vec3::new(16.0, 0.0, 30.0), Vec3::new(64.0, 0.0, 30.0)]);
+    let restart = |step, until| RoundShown::Restart(RestartShown { step, until, then: Then::Round });
+    let round = match time {
+        0..6_000 | 15_000.. => RoundShown::Play { clock: RoundClock::Regular { next_wave: 20_000, every_ms: 20_000 }, of: HuntArtefact::Awaited },
+        6_000..9_000 => restart(RestartStep::Decided, 9_000),
+        9_000..10_000 => restart(RestartStep::Fade, 10_000),
+        10_000..15_000 => restart(RestartStep::Countdown, 15_000),
+    };
+    Some(HuntShown { round, ..awaited })
+}
+
+/// A round restarts: the bots play on for its first seconds and rest from the fade to the end the countdown told, though the match's clock
+/// runs on. The sides forget the round before when a world shows everyone at a spawn point, each opens the next round once, in the
+/// countdown, and each bot starts a new life there, also where the game did not say so.
+#[test]
+fn a_new_round_is_opened_once_in_its_countdown_while_the_bots_rest() {
+    let (mut bots, mut game, _) = bots_in(survarium::v026g::maps::RuleMode::ArtefactHunt, 4);
+    for clock in (0..=3_000).step_by(25) {
+        poll_shown(&mut bots, &mut game, clock, false, over_a_restart);
+    }
+    let passes = |bots: &Bots| [Side::FIRST, Side::SECOND].map(|side| bots.sides.of(side).clock.last);
+    let (mut held, mut moved) = (Vec::new(), [false; 2]);
+    let (mut opened_at, mut lives_at) = (Vec::new(), Vec::new());
+    for clock in (3_025..=17_000).step_by(25) {
+        if clock == 10_000 {
+            let knowledge = &mut bots.sides.of_mut(Side::FIRST).knowledge;
+            knowledge.combat.danger.push(crate::v026g::bots::know::DangerSpot { at: Vec3::ZERO, time: clock, victim: 0 });
+            knowledge.trapping.traps.promise(0, Vec3::new(20.0, 0.0, 30.0), clock);
+        }
+        let before = passes(&bots);
+        let (made, notes) = poll_shown(&mut bots, &mut game, clock, true, over_a_restart);
+        let pressed = made.iter().any(|made| made.input.actions & !(1 << 31) != 0);
+        if (9_000..15_000).contains(&clock) {
+            assert!(!pressed, "at {clock} a bot presses in the hold");
+            held.extend((0..2).filter(|&team| passes(&bots)[team] != before[team]).map(|team| (clock, team)));
+        } else {
+            moved[usize::from(clock >= 15_000)] |= pressed;
+        }
+        opened_at.extend(notes.iter().filter(|note| note.contains("(opening pass in the countdown)")).map(|_| clock));
+        lives_at.extend(notes.iter().filter(|note| note.contains("a new round:")).map(|_| clock));
+    }
+    assert_eq!(moved, [true; 2], "the bots play in the restart's first seconds and once the countdown is over");
+    // The first world of the countdown is the one of 10.7 s, which comes at 11 s.
+    assert_eq!(held, [(11_000, 0), (11_000, 1)], "one pass a side, from the spawn points");
+    assert!(opened_at.len() >= 3 && opened_at.iter().all(|&at| at == 11_000), "the leaders draw their routes there: {opened_at:?}");
+    let knowledge = &bots.sides.of(Side::FIRST).knowledge;
+    assert!(knowledge.combat.danger.iter().all(|spot| spot.time > 11_000), "the last round's danger is gone");
+    assert_eq!(knowledge.trapping.traps.all().len(), 1, "the trap stands");
 }

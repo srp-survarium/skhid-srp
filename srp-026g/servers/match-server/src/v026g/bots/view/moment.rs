@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, Place, RoundClock, RoundShown};
+use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, RoundClock, RoundShown};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -478,6 +478,12 @@ impl MatchView {
             Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
             Standing::Teams { .. } => self.hunt.and_then(HuntShown::artefact),
         }
+    }
+
+    /// Whether the games take the players' input at this moment ([`PlayNow`]). `match_runs`: the game's time rule runs
+    /// ([`super::Clock::match_runs`]).
+    pub(crate) fn play_now(&self, match_runs: bool) -> PlayNow {
+        super::rounds::play_now(match_runs, self.hunt.as_ref().map(|hunt| &hunt.round), self.clock)
     }
 
     /// The clock of the round that is played; none before the first, between two and after the last, and in a mode without rounds.
