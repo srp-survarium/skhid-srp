@@ -1929,7 +1929,7 @@ mod tests {
             rules: &[],
             effects: &[],
         };
-        let checked = world_validation::Checked { places: Vec::new(), fire_pools: Vec::new() };
+        let checked = world_validation::Checked::default();
         let place = |place| srp_validate::Place::new(place).expect("a place of the match");
         let mut table = srp_validate::world::death_block::Table::NONE;
         table.count(place(1), srp_validate::world::Death { killer: Some(place(0)), ..Default::default() });

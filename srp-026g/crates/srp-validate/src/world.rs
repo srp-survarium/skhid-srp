@@ -48,6 +48,7 @@ pub use weapon::{
 mod rules;
 mod statistics;
 mod deaths;
+mod departed;
 mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
@@ -62,6 +63,7 @@ pub use statistics::{
     Winner, statistics,
 };
 pub use deaths::{Death, DeathCounts, Deaths, PlaceDeaths};
+pub use departed::{BadNote, Departed, Kept, Notes, Stored};
 pub use weapons::{Decimetres, DictId, Killing, PlaceWeapons, TICK_MS, Totals, WEAPONS, WeaponCounts, Weapons};
 /// The weapons block alone: what a game writes ([`weapons::encode`]) and
 /// loads after the statistics' tail.
@@ -72,6 +74,12 @@ pub mod weapon_block {
 /// writes ([`deaths::encode`]) after the weapons block.
 pub mod death_block {
     pub use super::deaths::{MAX_BLOCK, Record, Table, VERSION, encode};
+}
+/// The block of the places that are out alone: what a game keeps its notes
+/// in ([`departed::Table`]) and writes ([`departed::encode`]) after the
+/// deaths block.
+pub mod departed_block {
+    pub use super::departed::{MAX_BLOCK, MAX_ITEMS, Table, VERSION, encode};
 }
 
 /// Native weapon and ammo slot ordering.
@@ -293,6 +301,35 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// What is wrong with the notes of the places that are out (exe patch 425),
+/// the first found; `None`: nothing, or no notes. Beside a block that does
+/// not read: a place with a note has no state in the world (a game notes it
+/// where it takes the place out and forgets it where it puts the place in),
+/// and the note's kit and items are the place's profile's, where the context
+/// has it.
+///
+/// It is no check of a world: none is refused for a note
+/// (`departed.rs` says why), and neither [`validate_frame`]
+/// nor [`validate_kept`] asks it. The match server logs it.
+pub fn bad_note(frame: &Frame<'_>, context: &Context<'_>) -> Option<BadNote> {
+    let read = statistics::Statistics::read(&frame.statistics(), context.places, battery_records(context)).ok()?;
+    let departed = match read.departed() {
+        Notes::None => return None,
+        Notes::Unread(fault) => return Some(BadNote::Unread(fault)),
+        Notes::Read(departed) => departed,
+    };
+    departed.places().find_map(|(place, kept)| {
+        if frame.has_block(place.get()) {
+            return Some(BadNote::InTheWorld(place));
+        }
+        let profile = context.profiles?.get(place.index())?;
+        if !profile.usable(kept.kit().get()) {
+            return Some(BadNote::Kit(place));
+        }
+        (profile.items != kept.stored().items().len()).then_some(BadNote::Items(place))
+    })
 }
 
 /// Mode 13: the statistics' standing is the rule's

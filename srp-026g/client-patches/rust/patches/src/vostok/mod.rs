@@ -261,6 +261,7 @@ mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
 pub mod weapon_stats;
+pub mod departed;
 pub mod second_sight;
 pub mod recoil;
 pub mod wall_pierce;

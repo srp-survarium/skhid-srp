@@ -621,6 +621,7 @@ mod tests {
             tail: snapshot::StatisticsTail::default(),
             weapons: None,
             deaths: None,
+            departed: None,
         }
     }
 

@@ -376,6 +376,7 @@ impl Sim {
             },
             weapons,
             deaths,
+            departed: None,
         }
         .encode();
         // Modes 2 and 3: each team's points are batteries in its container
