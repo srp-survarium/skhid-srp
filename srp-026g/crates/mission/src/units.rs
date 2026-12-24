@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,13 @@ pub const MOST_DIGITS: usize = 15;
 /// A time, as the files give it.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Seconds(pub f64);
+
+impl Seconds {
+    /// The files hold no time below zero, and one that is too long to be reckoned never comes.
+    pub fn duration(self) -> Duration {
+        Duration::try_from_secs_f64(self.0).unwrap_or(Duration::MAX)
+    }
+}
 
 impl Ord for Seconds {
     fn cmp(&self, other: &Seconds) -> Ordering {

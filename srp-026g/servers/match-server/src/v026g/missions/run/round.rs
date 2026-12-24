@@ -144,7 +144,7 @@ impl<'a> Playing<'a> {
 
     /// The moment since the last round at which the story had not moved for so long, or for twice, three times so long.
     fn stands_still(&self, apart: Seconds, now: Duration) -> Option<Duration> {
-        let apart = duration(apart);
+        let apart = apart.duration();
         let stood = self.state.time.saturating_sub(self.state.moved);
         let times = stood.as_nanos().checked_div(apart.as_nanos())? + 1;
         let stands = apart.saturating_mul(u32::try_from(times).ok()?);
@@ -153,7 +153,7 @@ impl<'a> Playing<'a> {
     }
 
     fn keep_the_time_limit(&mut self, now: Duration) {
-        if self.state.end.is_none() && now >= duration(self.mission.head.time_limit) {
+        if self.state.end.is_none() && now >= self.mission.head.time_limit.duration() {
             self.end(End::Lost(Loss::TimeLimit), now);
         }
     }
@@ -186,7 +186,7 @@ impl<'a> Playing<'a> {
         let ready = match (self.state.fired.get(&place), rule.fires) {
             (None, _) => true,
             (Some(_), Fires::Once | Fires::OnceFromNow) => false,
-            (Some(last), Fires::Again(apart)) => at >= last.saturating_add(duration(apart)),
+            (Some(last), Fires::Again(apart)) => at >= last.saturating_add(apart.duration()),
         };
         let condition = rule.only_if.as_ref();
         ready && condition.is_none_or(|condition| self.holds(condition))
@@ -204,7 +204,7 @@ impl<'a> Playing<'a> {
             Step::Timer { clock, runs } => {
                 self.state
                     .clocks
-                    .insert(clock.clone(), at.saturating_add(duration(*runs)));
+                    .insert(clock.clone(), at.saturating_add(runs.duration()));
             }
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);
@@ -348,9 +348,4 @@ impl<'a> Playing<'a> {
         };
         asked.holds(condition)
     }
-}
-
-/// The files hold no time below zero, and one that is too long to be reckoned never comes.
-fn duration(seconds: Seconds) -> Duration {
-    Duration::try_from_secs_f64(seconds.0).unwrap_or(Duration::MAX)
 }

@@ -182,8 +182,8 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
 
 fn time_line(moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
-    let left = mission.head.time_limit.0 - state.time.as_secs_f64();
-    let left = Duration::try_from_secs_f64(left).unwrap_or(Duration::ZERO);
+    let limit = mission.head.time_limit.duration();
+    let left = limit.saturating_sub(state.time);
     Line::Time(whole_seconds(left)).to_string()
 }
 
