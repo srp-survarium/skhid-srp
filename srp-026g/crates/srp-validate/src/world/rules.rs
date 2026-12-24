@@ -22,7 +22,7 @@
 //!   core` 0x3149B0), [`Tdm`] (`tdm_rule_core` 0x316340), [`Research`]
 //!   (exe patch 53); a free-for-all has none, but exe patch 142's
 //!   [`SpawnHistory`] (40 bytes) in its place, and a mission its own rule's
-//!   state (`mission_rule::State`, 162 bytes); a shooting range's tdm rule
+//!   state (`mission_rule::State`, 165 bytes); a shooting range's tdm rule
 //!   has the weapon desk's state before it ([`Range`]: `range_desk::State`,
 //!   926 bytes, `shooting-range-desk.md`).
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
@@ -1006,6 +1006,11 @@ fn mission_rule_back(middle: &[u8], tables: &mission_rule::Tables) -> Result<(us
             return Err(Reason::MissionLife { place: usize::from(place.get()) });
         }
     }
+    for trap in (0..mission_rule::TRAPS).filter_map(mission_rule::TrapRow::new) {
+        if rule.laid(trap) && tables.trap(trap).is_none() {
+            return Err(Reason::MissionTrap { trap: trap.get() });
+        }
+    }
     Ok((middle.len().saturating_sub(mission_rule::State::BYTES), rule))
 }
 
@@ -1872,8 +1877,8 @@ mod tests {
     /// A mission's rule as the exe writes it after the respawn rule (`State::encode`), in the middle
     /// of a command and with a body held dead, reads back whole as the mode's rule and is written
     /// again as it was; a mission's world without it, with another version of it, with Team
-    /// Deathmatch's rule after it or with a life that is in no table is refused, and so are its bytes in
-    /// any other match.
+    /// Deathmatch's rule after it or with a life or a laid trap that is in no table is refused, and so
+    /// are its bytes in any other match.
     #[test]
     fn a_mission_world_has_its_rule_as_the_modes() {
         let place = |n| mission_rule::Place::new(n).unwrap();
@@ -1884,13 +1889,21 @@ mod tests {
                 character: mission_rule::CharacterRow::new(9).unwrap(),
             },
         };
-        let tables = |points: usize, characters: usize| {
+        let tables = |points: usize, characters: usize, traps: usize| {
             let (all_points, all_characters) = ([Default::default(); 301], [Default::default(); 10]);
-            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters]).unwrap()
+            let all_traps = [Default::default(); 6];
+            mission_rule::Tables::of(&all_points[..points], &all_characters[..characters], &all_traps[..traps]).unwrap()
         };
-        let (whole_tables, short_tables) = (tables(301, 10), [tables(300, 10), tables(301, 9)]);
+        let a_body = Reason::MissionLife { place: 7 };
+        let short_tables = [
+            (tables(300, 10, 6), a_body),
+            (tables(301, 9, 6), a_body),
+            (tables(301, 10, 5), Reason::MissionTrap { trap: 5 }),
+        ];
+        let whole_tables = tables(301, 10, 6);
         let mut rule = mission_rule::State::EMPTY;
-        for value in spawn(7).values().chain(spawn(8).values().take(2)) {
+        let trap = mission_rule::Command::LayTrap(mission_rule::TrapRow::new(5).unwrap());
+        for value in spawn(7).values().chain(trap.values()).chain(spawn(8).values().take(2)) {
             rule.step(place(0), value);
         }
         rule.died(place(7));
@@ -1902,9 +1915,9 @@ mod tests {
         assert_eq!(read.mode_rule(), &ModeRule::Mission(rule));
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
         assert_eq!(rules(&section, &mission), Ok(()));
-        for short in &short_tables {
+        for (short, why) in &short_tables {
             let refused = reason(rules(&section, &of(mode::MISSION, Kind::Mission(short))));
-            assert_eq!(refused, Some(Reason::MissionLife { place: 7 }));
+            assert_eq!(refused, Some(*why));
         }
         // The world of these rules, with nobody in it, is asked for no range's desk.
         let length = u16::try_from(whole.len()).unwrap().to_le_bytes();

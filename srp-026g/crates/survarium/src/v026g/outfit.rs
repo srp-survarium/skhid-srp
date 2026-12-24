@@ -6,7 +6,7 @@ use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
 use super::loadouts::{
     self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
-    BotPocketKit, BotRole, BotTier, Loadout, RusherKits,
+    BotPocketKit, BotRole, BotTier, Loadout, RusherKit, RusherKits,
 };
 use super::match_msgs::static_info::MatchProfile;
 use super::skills::MODIFIERS;
@@ -14,11 +14,28 @@ use super::skills::MODIFIERS;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outfit {
     pub role: BotRole,
-    /// So many tiers above the match's.
-    pub tiers_up: i64,
+    pub tier: GearTier,
     pub clothes: Clothes,
     /// Whether he carries hand grenades, as many as his pocket holds. None: as the bots of his role do.
     pub grenades: Option<bool>,
+}
+
+/// The tier of a man's gear in a match that has a tier of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GearTier {
+    /// So many above the match's, and the last one if there are not so many.
+    Above(i64),
+    /// This one in every match.
+    Always(BotTier),
+}
+
+impl GearTier {
+    fn in_match_of(self, tier: BotTier) -> BotTier {
+        match self {
+            GearTier::Above(tiers) => tier.up(tiers),
+            GearTier::Always(own) => own,
+        }
+    }
 }
 
 impl Outfit {
@@ -31,8 +48,12 @@ impl Outfit {
         tier: BotTier,
         rushers: RusherKits,
     ) -> MatchProfile {
-        let tier = tier.up(self.tiers_up);
-        let equipment = BotEquipment::of(tier, rushers);
+        let tier = self.tier.in_match_of(tier);
+        let mut equipment = BotEquipment::of(tier, rushers);
+        // A calm man of a mission has no pose for a pistol yet, so he takes the rusher's old gun instead.
+        if equipment.rusher == RusherKit::Pistol {
+            equipment.rusher = RusherKit::Control;
+        }
         let skills = BotSkillTier::for_gear_level(*tier.levels().end()).modifiers();
         // Whoever would be too heavy to run wears a lighter vest.
         let mut lighter = [Vest::Medium, Vest::Light].into_iter();
@@ -104,7 +125,7 @@ mod tests {
         let own = own.iter().map(|name| OwnPiece::named(name).unwrap());
         Outfit {
             role,
-            tiers_up: 0,
+            tier: GearTier::Above(0),
             clothes: Clothes {
                 own: own.collect(),
                 ..Clothes::default()
@@ -152,9 +173,9 @@ mod tests {
 
     #[test]
     fn a_man_a_tier_above_has_its_gun_and_nobody_is_above_the_last_tier() {
-        let gun = |tiers_up, tier| {
+        let gun = |tiers, tier| {
             let outfit = Outfit {
-                tiers_up,
+                tier: GearTier::Above(tiers),
                 ..with_own(BotRole::Support, &[])
             };
             held(&outfit.worn_by_scar(tier), GUN)
@@ -164,6 +185,32 @@ mod tests {
         assert_eq!(gun(1, BotTier::High), gun(0, BotTier::High));
         assert_eq!(gun(i64::MAX, BotTier::Low), gun(0, BotTier::High));
         assert_eq!(gun(i64::MIN, BotTier::High), gun(0, BotTier::Low));
+    }
+
+    #[test]
+    fn a_man_with_one_tier_has_the_same_outfit_in_every_match() {
+        let of_the_match = with_own(BotRole::Support, &[]);
+        let one_tier = Outfit {
+            tier: GearTier::Always(BotTier::Mid),
+            ..of_the_match.clone()
+        };
+        let mid = of_the_match.worn_by_scar(BotTier::Mid);
+        for tier in BotTier::ALL {
+            assert_eq!(one_tier.worn_by_scar(tier), mid, "{tier}");
+        }
+    }
+
+    #[test]
+    fn nobody_has_a_pistol_for_a_gun_whatever_the_rusher_of_the_bots_wears() {
+        let pistol = RusherKits::both(RusherKit::Pistol);
+        for tier in [BotTier::Mid, BotTier::High] {
+            assert_eq!(BotEquipment::of(tier, pistol).rusher, RusherKit::Pistol, "{tier}");
+        }
+        for (role, tier) in roles_and_tiers() {
+            let man = |rushers| with_own(role, &[]).profile("Scar", 1, tier, rushers);
+            let old = man(RusherKits::both(RusherKit::Control));
+            assert_eq!(held(&man(pistol), GUN), held(&old, GUN), "{role} {tier}");
+        }
     }
 
     #[test]

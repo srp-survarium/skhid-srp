@@ -283,7 +283,7 @@ def the_kept_run(exe, plain):
     print(f"ok: {sum(map(len, LANES.values()))} values on lanes {sorted(LANES)}, all but place 0 out of the match: after "
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
-              "lane 0: another verdict than the one that stands"]
+              "lane 0: another verdict than the one that stands", "lane 0: a code with data that are no command"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
 
