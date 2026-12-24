@@ -20,7 +20,9 @@ use crate::value::{MOST_DATA, Value};
 const VERSION: u8 = 2;
 const HEAD: usize = 2;
 const BODY: usize = 3;
+/// One bit a trap.
 const LAID: usize = TRAPS as usize / 8;
+const _: () = assert!(LAID * 8 == TRAPS as usize);
 const LANE: usize = 2 + MOST_DATA;
 
 const NO_BODY: u8 = 0;

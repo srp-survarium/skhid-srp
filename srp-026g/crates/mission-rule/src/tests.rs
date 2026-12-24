@@ -82,7 +82,7 @@ fn a_trap_is_laid_until_it_is_taken_away() {
     }
 }
 
-/// Two sides of the mission stand in one team of the match, and a trap still tells them apart.
+/// A trap goes by the side of whoever lives at a place, and by nothing else about him.
 #[test]
 fn a_trap_lets_pass_whom_the_mission_says() {
     use crate::tables::{Character, Point, Trap};
