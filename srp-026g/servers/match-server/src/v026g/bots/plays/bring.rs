@@ -7,6 +7,9 @@
 //!   takes him, neither to fight nor to heal. No failure of his way sets it aside.
 //! - **Where**: a stand at his base from which USE puts it in, as `grab` finds those to take it from ([`PressFor::Put`], [`Approach`]). While
 //!   every one of them is shut to him, towards the ground there ([`Ctx::home_of`]).
+//! - **Out of zones** that are on all match, where he may have taken it, the drive walks him, towards home where the zone is mild
+//!   (`Tactics::escape_way`), and across those on his way (`crossing.rs`). Whether he bears that was asked before he took it
+//!   ([`Ctx::bears_carry_home`]).
 //! - **The press** is the drive's, on the tick the view does it by the mode's own rule: it is the delivery, and no time passes. He stays at it
 //!   and the drive presses again until a world shows him without it, for a press may be lost; after a while from another stand.
 //! - **In his last metres** nothing takes him from it but his own life ([`finishing`]).

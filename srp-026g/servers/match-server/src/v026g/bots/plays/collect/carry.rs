@@ -11,15 +11,35 @@ use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
 use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry};
 use crate::v026g::bots::view;
 
+/// [`forecast_of_carry`] of a battery.
+pub(super) fn carry_forecast(
+    cx: &Ctx,
+    stand: Vec3,
+    search: bool,
+    walk_in: &mut WalkIn,
+) -> Option<(crate::v026g::bots::carrier_home::Forecast, bool)> {
+    forecast_of_carry(cx, stand, CROSS_TAKE_S, search, walk_in)
+}
+
+impl Ctx<'_> {
+    /// Whether this bot, having taken the mode's artefact at `stand` in zones that are on all match, bears the way home with it: priced as a
+    /// battery's carry is ([`forecast_of_carry`]), with no stay at the stand, for the take is one press. True where nothing is brought
+    /// home; not yet while the way is still to come from the queue. `walk_in`: as [`WalkIn`] has it, for the bot on its way there.
+    pub(in super::super) fn bears_carry_home(&self, stand: Vec3, walk_in: &mut WalkIn) -> bool {
+        self.home_of(self.me.side).is_none()
+            || forecast_of_carry(self, stand, 0.0, true, walk_in).is_some_and(|(forecast, _)| !forecast.refused())
+    }
+}
+
 /// [bot traps] The forecast of a carry from `stand` home (`Tactics::carrier_forecast`), the battery taken at the soonest the bot
 /// gets there (`hazards::arrival`), at the body's forward walk (a carrier walks, `Kinematics::walk`), its waits within the
-/// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no container of ours, or
+/// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no home of ours, or
 /// no way searched and `search` false, or [carrier ahead] the search left to the queue ([`way_home_due`]).
 ///
 /// [pit carry] From a stand inside zones that never switch off (its way walks out of them, `Tactics::carrier_pit`), the carry
 /// is priced for this bot as a crossing is, under its armour by the client's hit rule
 /// ([`crate::v026g::bots::zone_cost::WalkPrice`], the zones' hits from the game data), the zones that never switch off only:
-/// the take's time at the stand ([`CROSS_TAKE_S`]) and every floor of those zones along the whole way the forecast went over
+/// `stay_s` at the stand (a battery's take: [`CROSS_TAKE_S`]) and every floor of those zones along the whole way the forecast went over
 /// (at the crossing's walk, [`CROSS_MPS`], in [`CROSS_STEP_M`] steps), wherever the way crosses them. At the fetch
 /// (`search`) before the walk in, the walk in is priced too (the same floors at the zone take's sprint, `ZoneTake::in_mps`, as
 /// a crossing's leg in) and the walk is begun only with each pool it takes from at [`START_HEALTH`] or more (the crossings'
@@ -30,9 +50,10 @@ use crate::v026g::bots::view;
 /// [`Ctx::zone_give_up_left`] in every pool it takes from. Also whether only the rest was priced (for the forecast's line). A carry it does not bear is refused at the stand for this bot
 /// alone (`RefuseWhy::Pools`, [`Forecast::personal`](crate::v026g::bots::carrier_home::Forecast::personal)), with the zone line
 /// saying why.
-pub(super) fn carry_forecast(
+fn forecast_of_carry(
     cx: &Ctx,
     stand: Vec3,
+    stay_s: f32,
     search: bool,
     walk_in: &mut WalkIn,
 ) -> Option<(crate::v026g::bots::carrier_home::Forecast, bool)> {
@@ -40,7 +61,7 @@ pub(super) fn carry_forecast(
     if search && way_home_due(cx, stand) {
         return None;
     }
-    let home = cx.own_container()?.at;
+    let home = cx.home_of(cx.me.side)?;
     let taken = crate::v026g::bots::hazards::arrival(cx.now, (stand - cx.me.feet).length());
     let max_hold_ms = cx.tuning.unstick.home_gate_max_ms.unwrap_or(0);
     let (forecast, way) = cx.tactics.carrier_forecast_way(
@@ -71,7 +92,7 @@ pub(super) fn carry_forecast(
         }
     };
     let mut at_stand = crate::v026g::bots::zone_cost::WalkPrice::default();
-    hazards.walk_step(&mut at_stand, key.stand, armour, CROSS_TAKE_S, fixed(key.stand));
+    hazards.walk_step(&mut at_stand, key.stand, armour, stay_s, fixed(key.stand));
     // The whole way: a way that leaves those zones and enters them again (a dry gap between two of their floors) pays both.
     // Each leg's floors at the crossing's walk, in its steps.
     let price = |walk: &mut crate::v026g::bots::zone_cost::WalkPrice, a: Vec3, b: Vec3| {
@@ -161,8 +182,7 @@ pub(super) fn carry_forecast(
 /// [carrier ahead] Whether the way home from `stand` for this bot's carrier is still to come from the queue
 /// ([`Memo::carrier_way_due`](super::super::memo::Memo::carrier_way_due)).
 fn way_home_due(cx: &Ctx, stand: Vec3) -> bool {
-    cx.own_container()
-        .is_some_and(|home| cx.memo.carrier_way_due(cx.tactics, stand, home.at, cx.bot.map_side))
+    cx.home_of(cx.me.side).is_some_and(|home| cx.memo.carrier_way_due(cx.tactics, stand, home, cx.bot.map_side))
 }
 
 /// Whether a take of the battery at `at` from `stand` may begin before this bot's next think: it is within the use's reach across of
@@ -191,7 +211,7 @@ pub(super) fn not_taken_yet(cx: &Ctx, at: Vec3, stand: Vec3, pressed: bool) -> O
 /// [pit carry] A fetch's walk in to a pit stand (`State::Fetch`): the stand's floor whose pit this play's fetch stood on with its
 /// price passed (the start gate passed before, [`carry_forecast`]). While it holds, the fetch prices only the rest of the way,
 /// with no start gate.
-pub(super) type WalkIn = Option<mapdata::NodeId>;
+pub(in super::super) type WalkIn = Option<mapdata::NodeId>;
 
 /// [bot traps] The line of a forecast for the battery at `at` taken from `stand`, asked `when` (the fetch, the take): one a
 /// battery, verdict and 10 s.

@@ -7,6 +7,7 @@ use crate::v026g::bots::tactics::tests::field_with_level;
 use crate::v026g::bots::tuning::Tuning;
 use mapdata::{RayTree, World};
 use std::sync::Arc;
+use survarium::v026g::maps::MapMode;
 
 /// Where the bases stand on the test field (80 by 40 m, side 0 spawning at x 5, side 1 at x 75, a wall across x 40 from z 0 to 25): each in its
 /// own side's spawn area.
@@ -126,9 +127,36 @@ fn closed_ground_nobody_sees_is_in_the_report() {
     assert!(ground.men > ground.unseen.len() && ground.line(Team::First).contains(&said), "{}", ground.line(Team::First));
 }
 
-/// The check over built maps, nothing built: every Artifact Hunt map of the game data whose map file is in `SRP_MAPDATA_DIR`, or those named
-/// in `SRP_HUNT_CHECK` (`,`-joined projects), from the first folder of `SRP_MAPDATA_BUILT` (`:`-joined) that holds its built files. Prints
-/// each map's report; fails for a map that is no map for the bots.
+/// Shows `look` every Artifact Hunt map of the game data whose map file is in `SRP_MAPDATA_DIR`, or those named in `SRP_HUNT_CHECK`
+/// (`,`-joined projects), one at a time, built: from the first folder of `SRP_MAPDATA_BUILT` (`:`-joined) that holds its built files. Nothing is
+/// built here.
+pub(crate) fn each_built_map(mut look: impl FnMut(&'static MapMode, TakeRule, Result<Tactics, String>)) {
+    let maps = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
+    let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
+    let named = std::env::var("SRP_HUNT_CHECK").ok();
+    let asked = |project: &str| match &named {
+        Some(named) => named.split(',').any(|name| name == project),
+        None => maps.join(mapdata::format::file_name(project)).exists(),
+    };
+    let mut looked = 0;
+    for map in survarium::v026g::maps::all().iter().filter(|map| asked(map.project)) {
+        let Some(params) = map.artefact_hunt else { continue };
+        looked += 1;
+        let mut answer = Err("no folder of SRP_MAPDATA_BUILT".to_owned());
+        for folder in built.split(':').filter(|folder| !folder.is_empty()) {
+            // A store of its own a map, so one map is held at a time.
+            let store = crate::v026g::bot_maps(maps.clone(), 1, 1, Some(folder.into()), &Tuning::default(), AtLoad::Refuse);
+            answer = built_tactics(&store, map.project);
+            if !answer.as_ref().is_err_and(|why| why.starts_with(super::super::unit_spots::NOT_PREBUILT)) {
+                break;
+            }
+        }
+        look(map, TakeRule::Hunt(params), answer);
+    }
+    assert!(looked > 0, "no map of the mode");
+}
+
+/// The check over the built maps ([`each_built_map`]): prints each map's report, and fails for a map that is no map for the bots.
 ///
 /// ```text
 /// SRP_GAME_DATA=<server game data> SRP_MAPDATA_DIR=<maps> SRP_MAPDATA_BUILT=<built>[:<built>...] [SRP_HUNT_CHECK=<project>,...] \
@@ -137,27 +165,10 @@ fn closed_ground_nobody_sees_is_in_the_report() {
 #[test]
 #[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_hunt_maps() {
-    let maps = crate::v026g::bots::tests::real_maps::dir().expect("SRP_MAPDATA_DIR");
-    let built = std::env::var("SRP_MAPDATA_BUILT").expect("SRP_MAPDATA_BUILT");
-    let named = std::env::var("SRP_HUNT_CHECK").ok();
-    let asked = |project: &str| match &named {
-        Some(named) => named.split(',').any(|name| name == project),
-        None => maps.join(mapdata::format::file_name(project)).exists(),
-    };
-    let (mut looked, mut wrong) = (0, Vec::new());
-    for map in survarium::v026g::maps::all().iter().filter(|map| asked(map.project)) {
-        let Some(params) = map.artefact_hunt else { continue };
-        looked += 1;
+    let mut wrong = Vec::new();
+    each_built_map(|map, rule, tactics| {
         let began = std::time::Instant::now();
-        let mut answer = Err("no folder of SRP_MAPDATA_BUILT".to_owned());
-        for folder in built.split(':').filter(|folder| !folder.is_empty()) {
-            // A store of its own a map, so one map is held at a time.
-            let store = crate::v026g::bot_maps(maps.clone(), 1, 1, Some(folder.into()), &Tuning::default(), AtLoad::Refuse);
-            answer = check_built(&store, map.project, params);
-            if !answer.as_ref().is_err_and(|why| why.starts_with(super::super::unit_spots::NOT_PREBUILT)) {
-                break;
-            }
-        }
+        let answer = tactics.and_then(|tactics| check(&tactics, rule));
         println!("{} (map {}), in {:.1} s:", map.project, map.id, began.elapsed().as_secs_f32());
         match answer {
             Ok(report) => report.iter().for_each(|line| println!("  {line}")),
@@ -166,6 +177,6 @@ fn real_hunt_maps() {
                 wrong.push(map.project);
             }
         }
-    }
-    assert!(looked > 0 && wrong.is_empty(), "{looked} maps looked at, no map for the bots: {wrong:?}");
+    });
+    assert!(wrong.is_empty(), "no map for the bots: {wrong:?}");
 }

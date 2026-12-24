@@ -38,7 +38,8 @@ use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UsePose, UseStand};
 
-use carry::{NO_WAY_HOME_FROM_IT, Strand, WalkIn};
+pub(super) use carry::WalkIn;
+use carry::{NO_WAY_HOME_FROM_IT, Strand};
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;
 pub(super) use crossing::stop_short;

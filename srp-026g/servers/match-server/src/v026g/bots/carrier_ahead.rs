@@ -21,6 +21,9 @@
 //! in the very poll it comes to lie: on level_06 (batteries, seed 8, 104.0 s) the fetch's own search was 27.6 ms of a 44.5 ms
 //! poll, its bot 42.8 m off, and the queue had the same way 7 polls later.
 //!
+//! In Artifact Hunt the queue lists nothing by itself: it makes the ways home from the places in zones that are on all match, as they are
+//! asked for (`plays::Ctx::bears_carry_home`).
+//!
 //! The batteries' places read here are the match's (the tracker's), not what a bot knows: they choose only what is worked out
 //! ahead, never an answer.
 
