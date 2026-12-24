@@ -576,6 +576,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mission-content"
+version = "0.1.0"
+
+[[package]]
 name = "mission-rule"
 version = "0.1.0"
 dependencies = [
