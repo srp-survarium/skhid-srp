@@ -18,10 +18,11 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::alert::ManSkill;
 use super::curve::Input;
 use super::objective::{DialReads, GapFull};
 use super::side::Scope;
-use super::tuning::{BotTier, ModTuning, SkillBracket, SkillTuning};
+use super::tuning::{BotTier, ModTuning, SkillTuning};
 use super::view::{MatchView, Mode, Place, PlaceView};
 
 /// What a side's commander reads of the match.
@@ -241,14 +242,6 @@ impl TacticsSkill {
     pub(crate) fn get(self) -> f32 {
         self.0
     }
-}
-
-/// The skill of a man whom a mission's author gave one of his own: the bracket he fights in, and whether the match's dial moves him
-/// inside it. A man of it starts at its start, and the dial moves him by as much as it has moved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ManSkill {
-    pub(crate) bracket: SkillBracket,
-    pub(crate) dialled: bool,
 }
 
 impl ManSkill {
