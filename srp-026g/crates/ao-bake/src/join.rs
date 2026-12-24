@@ -7,7 +7,9 @@
 //! A probe's picture already has all of the map's lights in it, at a level its authors chose, so the traced light is never
 //! added to it. What a probe gives in all stays, and is split: the traced light is a part of it, as and where the rays bring
 //! it, and what is missing to the authors' level comes from nowhere, over all the probe lights, with the shade the bake has
-//! there without the map's own light. The ambient lights that tint change the probes' light alone, and go with it.
+//! there without the map's own light. Where the rays bring more than the authors gave in all, each place first has the
+//! smaller of the two, and what is over that is cut: a room gets no less for the sun in another room of its probe.
+//! The ambient lights that tint change the probes' light alone, and go with it.
 
 use std::collections::HashMap;
 
@@ -114,37 +116,83 @@ pub struct Means(HashMap<Part, [Given; 6]>);
 struct Given {
     /// The probe's light, with the shade.
     authored: Vec3,
-    /// The traced light, by the probe's shares.
-    traced: Vec3,
+    /// The traced light, by the probe's shares, up to that at each place ([`Own`]), and what is over it.
+    within: Vec3,
+    over: Vec3,
 }
 
 /// What a probe's light is made of.
 #[derive(Clone, Copy, Debug, Default)]
 struct Split {
-    /// How much of the traced light is taken.
-    traced: f32,
+    /// How much is taken of the traced light within the probe's own, and of what is over it.
+    within: f32,
+    over: f32,
     /// How much of the probe's own light is left, from nowhere.
     nowhere: Vec3,
 }
 
+/// One factor for the traced light, the most at which it brings no colour over the `light`; at most 1. A colour's own
+/// measure would take the hue out of a coloured lamp's light.
+fn within(light: Vec3, traced: Vec3) -> f32 {
+    let (light, traced) = (light.array(), traced.array());
+    let most = |i: usize| {
+        if traced[i] > 0.0 {
+            (light[i] / traced[i]).max(0.0)
+        } else {
+            1.0
+        }
+    };
+    (0..3).map(most).fold(1.0, f32::min)
+}
+
 impl Given {
-    /// The traced light as it is, or as much of it as brings no colour over what the authors gave in all: a colour's own
-    /// measure would take the hue out of a coloured lamp's light. Each colour is then filled up. Of a probe nothing was
-    /// counted of, all stays as it is.
+    /// The traced light as it is; where that is more than the authors gave in all, what is over their light at each place is
+    /// cut. Each colour is then filled up to what they gave.
     fn split(&self) -> Split {
-        let (authored, by_rays) = (self.authored.array(), self.traced.array());
-        let most = |i: usize| authored[i] / by_rays[i].max(f32::MIN_POSITIVE);
-        let traced = (0..3).map(most).fold(1.0, f32::min);
+        if self.authored == Vec3::default() {
+            // Nothing of the probe was counted: it stays as it is.
+            return Split {
+                within: 0.0,
+                over: 0.0,
+                nowhere: Vec3::new(1.0, 1.0, 1.0),
+            };
+        }
+        let over = within(self.authored - self.within, self.over);
+        let taken = (self.within + self.over * over).array();
+        let authored = self.authored.array();
         let left = |i: usize| {
             if authored[i] > 0.0 {
-                (1.0 - traced * by_rays[i] / authored[i]).max(0.0)
+                (1.0 - taken[i] / authored[i]).max(0.0)
             } else {
                 1.0
             }
         };
         Split {
-            traced,
+            within: 1.0,
+            over,
             nowhere: Vec3::from_array(std::array::from_fn(left)),
+        }
+    }
+}
+
+/// What a probe gives one place, over the received share there.
+struct Own {
+    /// Its light, with the tint.
+    light: Vec3,
+    /// The traced light by its share: what is within its own, and what is over that.
+    within: Vec3,
+    over: Vec3,
+}
+
+impl Own {
+    fn of(own: &PartAt, comes: &Comes) -> Self {
+        let light = Vec3::from_array(own.light).times(comes.tint);
+        let traced = comes.traced * own.share;
+        let factor = within(light, traced);
+        Self {
+            light,
+            within: traced * factor,
+            over: traced * (1.0 - factor),
         }
     }
 }
@@ -164,30 +212,32 @@ impl Means {
 
     /// Counts what comes to a point of a surface.
     fn add(&mut self, parts: &[PartAt], normal: Vec3, received: f32, comes: &Comes) {
-        for own in parts {
-            let given = self.0.entry(own.part).or_default();
-            let light = Vec3::from_array(own.light).times(comes.tint) * received;
-            let traced = comes.traced * (own.share * received);
+        for part in parts {
+            let own = Own::of(part, comes);
+            let given = self.0.entry(part.part).or_default();
             for (way, share) in ways(normal) {
-                given[way].authored = given[way].authored + light * share;
-                given[way].traced = given[way].traced + traced * share;
+                let (given, much) = (&mut given[way], share * received);
+                given.authored = given.authored + own.light * much;
+                given.within = given.within + own.within * much;
+                given.over = given.over + own.over * much;
             }
         }
     }
 
     /// The light in place of the probes', over the received share.
     fn split(&self, parts: &[PartAt], normal: Vec3, comes: &Comes) -> Vec3 {
-        parts.iter().fold(Vec3::default(), |sum, own| {
-            let given = self.0.get(&own.part).copied().unwrap_or_default();
-            let split = ways(normal).map(|(way, share)| (given[way].split(), share));
-            let split = split
-                .iter()
-                .fold(Split::default(), |sum, (one, share)| Split {
-                    traced: sum.traced + one.traced * share,
-                    nowhere: sum.nowhere + one.nowhere * *share,
-                });
-            let nowhere = Vec3::from_array(own.light).times(split.nowhere);
-            sum + comes.traced * (own.share * split.traced) + nowhere.times(comes.tint)
+        parts.iter().fold(Vec3::default(), |sum, part| {
+            let given = self.0.get(&part.part).copied().unwrap_or_default();
+            let mut split = Split::default();
+            for (way, share) in ways(normal) {
+                let one = given[way].split();
+                split.within += one.within * share;
+                split.over += one.over * share;
+                split.nowhere = split.nowhere + one.nowhere * share;
+            }
+            let own = Own::of(part, comes);
+            let traced = own.within * split.within + own.over * split.over;
+            sum + traced + own.light.times(split.nowhere)
         })
     }
 }
@@ -270,8 +320,8 @@ mod tests {
         for (along, parts) in floor() {
             means.add(&parts, UP, 1.0, &at(along));
         }
-        assert!(means.0[&DIM][2].split().traced < 0.5);
-        assert_eq!(means.0[&BRIGHT][2].split().traced, 1.0);
+        assert!(means.0[&DIM][2].split().over < 0.5);
+        assert_eq!(means.0[&BRIGHT][2].split().over, 1.0);
         let (mut before, mut after) = (Vec3::default(), Vec3::default());
         let mut last: Option<Vec3> = None;
         for (along, parts) in floor() {
@@ -286,16 +336,53 @@ mod tests {
         near(after, before.array(), 1e-3);
     }
 
-    #[test]
-    fn a_strong_lamp_keeps_its_hue_and_the_probe_its_own() {
-        let (dark, lit) = (comes(WHITE, [0.0; 3]), comes(WHITE, [8.0, 4.0, 2.0]));
+    /// Counts and splits a probe of white light over places that these traced lights come to.
+    fn split_over(traced: &[Rgb]) -> Vec<Vec3> {
         let probe = [own(DIM, 1.0, WHITE)];
         let mut means = Means::default();
-        means.add(&probe, UP, 1.0, &dark);
-        means.add(&probe, UP, 1.0, &lit);
-        // Of the lamp comes a quarter, that red gives as much as the authors did; green and blue are filled up.
-        near(means.split(&probe, UP, &dark), [0.0, 0.5, 0.75], 1e-5);
-        near(means.split(&probe, UP, &lit), [2.0, 1.5, 1.25], 1e-5);
+        for &traced in traced {
+            means.add(&probe, UP, 1.0, &comes(WHITE, traced));
+        }
+        let split = |&traced: &Rgb| means.split(&probe, UP, &comes(WHITE, traced));
+        traced.iter().map(split).collect()
+    }
+
+    #[test]
+    fn a_room_gets_no_less_for_the_sun_in_another_of_its_probe() {
+        // A room by a window, one that light comes to from there, and a dark one.
+        let light = split_over(&[[9.0; 3], [1.2; 3], [0.4; 3]]);
+        // Within the authors' light come 1, 1 and 0.4; of the 8.2 over it 0.6 are left to their sum.
+        near(light[0], [1.0 + 8.0 * 0.6 / 8.2; 3], 1e-5);
+        near(light[1], [1.0 + 0.2 * 0.6 / 8.2; 3], 1e-5);
+        near(light[2], [0.4; 3], 1e-5);
+    }
+
+    #[test]
+    fn at_the_authors_sum_and_under_it_the_traced_light_is_whole() {
+        // Their sum is 2 for the two places: the traced light's is that, then a half of it.
+        let at = split_over(&[[1.7, 1.8, 1.6], [0.3, 0.2, 0.4]]);
+        near(at[0], [1.7, 1.8, 1.6], 1e-5);
+        near(at[1], [0.3, 0.2, 0.4], 1e-5);
+        let under = split_over(&[[0.9; 3], [0.1; 3]]);
+        near(under[0], [0.9 + 0.5; 3], 1e-5);
+        near(under[1], [0.1 + 0.5; 3], 1e-5);
+        // A little over it is a little less.
+        let over = split_over(&[[1.7; 3], [0.301; 3]]);
+        near(over[0], [1.7; 3], 2e-3);
+    }
+
+    #[test]
+    fn a_coloured_lamp_keeps_its_hue_and_the_probe_its_own() {
+        const LAMP: Rgb = [8.0, 4.0, 2.0];
+        let light = split_over(&[LAMP, [0.0; 3]]);
+        // The lamp's light is cut as one: at the authors' red its green is a half and its blue a quarter, and what is over
+        // that brings red to the sum of both places. Green and blue are filled up over both.
+        near(light[0], [2.0, 1.0 + 0.5, 0.5 + 0.75], 1e-5);
+        near(light[1], [0.0, 0.5, 0.75], 1e-5);
+        // As strong everywhere, it brings its red alone, and the probe's light is as before.
+        for light in split_over(&[LAMP, LAMP]) {
+            near(light, WHITE, 1e-5);
+        }
     }
 
     #[test]
