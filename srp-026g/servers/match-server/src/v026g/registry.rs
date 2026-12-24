@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use mission::cast::Man;
-use mission::{Drawn, ForMatch, Humans, Mission};
+use mission::{Drawn, ForMatch, Humans, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
 use udp_transport::relay::{Peer, Route};
@@ -541,6 +541,13 @@ impl Draws {
     pub(crate) fn below(&mut self, n: usize) -> usize {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((self.0 >> 33) as usize) % n.max(1)
+    }
+
+    /// A time within the span of seconds, drawn to a millisecond.
+    pub(crate) fn within(&mut self, span: Span) -> Duration {
+        let millis = |seconds: f64| (seconds * 1000.0) as usize;
+        let drawn = millis(span.low) + self.below(millis(span.high).saturating_sub(millis(span.low)) + 1);
+        Duration::from_millis(drawn as u64)
     }
 }
 

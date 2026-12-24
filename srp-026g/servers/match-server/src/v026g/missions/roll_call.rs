@@ -5,9 +5,9 @@ use std::collections::{BTreeSet, VecDeque};
 
 use mission::cast::{RollCall, Routine};
 use mission::map::{Leg, PostPlace, Route, Site};
-use mission::{Mission, Name, Span};
+use mission::{Mission, Name};
 
-use crate::v026g::bots::Rng;
+use crate::v026g::registry::Draws;
 
 /// So long after he has asked a group it answers, or he knows that it does not, and asks the next one. Milliseconds.
 const ANSWERS_AFTER: u32 = 3_000;
@@ -62,7 +62,7 @@ struct State {
     /// Those who set out for the radio and did not come in time, though nothing kept them. Others are asked to.
     late: BTreeSet<usize>,
     /// Draws the time from one call to the next. Each roll call has its own, so that a new one changes no other.
-    chance: Rng,
+    chance: Draws,
 }
 
 #[derive(Debug)]
@@ -76,10 +76,11 @@ enum Now {
 
 impl RollCalls {
     /// The first call of each comes as long after `now`, in milliseconds, as any other after the one before it.
-    pub fn begin(mission: &Mission, now: u32, seed: u32) -> Self {
+    pub fn begin(mission: &Mission, now: u32, match_id: u32) -> Self {
         let begins = |call: &RollCall| {
-            let mut chance = Rng::new(stream(seed, call));
-            State { now: Now::Rests { until: next_call(call, now, &mut chance) }, silent: BTreeSet::new(), late: BTreeSet::new(), chance }
+            let mut chance = Draws::named(match_id, &["roll call", call.caller.as_str(), call.at.as_str()]);
+            let now = Now::Rests { until: next_call(call, now, &mut chance) };
+            State { now, silent: BTreeSet::new(), late: BTreeSet::new(), chance }
         };
         Self(mission.cast.roll_calls.iter().map(begins).collect())
     }
@@ -91,15 +92,8 @@ impl RollCalls {
     }
 }
 
-/// The numbers of this roll call in a match with this `seed`: by its group and its radio, whatever other calls there are.
-fn stream(seed: u32, call: &RollCall) -> u64 {
-    let names = call.caller.as_str().bytes().chain([b' ']).chain(call.at.as_str().bytes());
-    names.fold(u64::from(seed) ^ 0xCBF2_9CE4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3))
-}
-
-fn next_call(call: &RollCall, now: u32, chance: &mut Rng) -> u32 {
-    let Span { low, high } = call.every;
-    now.saturating_add((chance.range(low as f32, high as f32) * 1000.0) as u32)
+fn next_call(call: &RollCall, now: u32, chance: &mut Draws) -> u32 {
+    now.saturating_add(chance.within(call.every).as_millis() as u32)
 }
 
 impl State {
@@ -222,8 +216,8 @@ fn places_of<'a>(mission: &'a Mission, site: &'a Site) -> BTreeSet<&'a Name> {
 
 #[cfg(test)]
 mod tests {
-    use mission::kept_mission;
     use mission::map::{Point, Position};
+    use mission::{Span, kept_mission};
 
     use super::*;
 

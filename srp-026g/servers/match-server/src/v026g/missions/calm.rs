@@ -127,7 +127,7 @@ impl Gathering {
         }
         match &mut self.state {
             &mut State::Troubled { last } => {
-                let not_before = at + within(&mut self.draws, PAUSE_S);
+                let not_before = at + self.draws.within(PAUSE_S);
                 self.state = State::Idle { not_before, last };
             }
             &mut State::Idle { not_before, last } => {
@@ -149,7 +149,7 @@ impl Gathering {
                     if let Some(&man) = speaker.filter(|&&man| (look.is_alive)(man)) {
                         happens.push(Happens::Says { man, line });
                     }
-                    *next_line = Some(due.max(at) + within(&mut self.draws, talk.every));
+                    *next_line = Some(due.max(at) + self.draws.within(talk.every));
                     *said += 1;
                 }
             }
@@ -168,9 +168,9 @@ impl Gathering {
         }
         let pastime = fitting[self.draws.below(fitting.len())];
         let (name, kind) = &self.pastimes[pastime];
-        let until = at + within(&mut self.draws, kind.lasts);
+        let until = at + self.draws.within(kind.lasts);
         let talk = kind.line.and(kind.talk.as_ref());
-        let next_line = talk.map(|talk| at + within(&mut self.draws, talk.every));
+        let next_line = talk.map(|talk| at + self.draws.within(talk.every));
         let men: Vec<usize> = men.iter().take(kind.men.high as usize).copied().collect();
         happens.push(Happens::Begins { gathering: self.name.clone(), pastime: name.clone(), men: men.clone() });
         self.state = State::Doing { pastime, men, until, next_line, said: 0 };
@@ -179,13 +179,6 @@ impl Gathering {
     fn ends(&self, pastime: usize) -> Happens {
         Happens::Ends { gathering: self.name.clone(), pastime: self.pastimes[pastime].0.clone() }
     }
-}
-
-/// A time within the span, drawn to a millisecond.
-fn within(draws: &mut Draws, span: Span) -> Duration {
-    let millis = |seconds: f64| (seconds * 1000.0) as usize;
-    let drawn = millis(span.low) + draws.below(millis(span.high).saturating_sub(millis(span.low)) + 1);
-    Duration::from_millis(drawn as u64)
 }
 
 #[cfg(test)]
