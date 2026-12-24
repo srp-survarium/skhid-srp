@@ -89,6 +89,7 @@ impl Observer {
             .collect();
         let is_player = |place: &usize| !self.places.contains(place);
         let (mut players, mut living, mut lying) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
+        let mut dead = BTreeSet::new();
         for place in (0..reckoned.len()).filter(is_player) {
             let now = match there(place) {
                 Reckoned::Empty => {
@@ -109,6 +110,9 @@ impl Observer {
                 self.presses.remove(&place);
                 lying.insert(place, feet);
                 continue;
+            }
+            if let Reckoned::Dead = now {
+                dead.insert(place);
             }
             let presence = match now {
                 Reckoned::Dead => Presence::Dead,
@@ -164,6 +168,7 @@ impl Observer {
                 fallen: lying.len(),
             },
             lying,
+            dead,
         }
     }
 }
@@ -193,6 +198,8 @@ pub struct Look<'m> {
     living: BTreeMap<usize, Player>,
     /// Where the players lie who have fallen, by their places.
     lying: BTreeMap<usize, Position>,
+    /// The places of the players who are dead.
+    dead: BTreeSet<usize>,
     characters: BTreeMap<Name, Character>,
 }
 
@@ -205,6 +212,8 @@ impl Look<'_> {
             sight: Sight {
                 at: self.at,
                 players: self.living.clone(),
+                down: self.lying.keys().copied().collect(),
+                dead: self.dead.clone(),
                 characters: characters.collect(),
                 is_clear,
             },

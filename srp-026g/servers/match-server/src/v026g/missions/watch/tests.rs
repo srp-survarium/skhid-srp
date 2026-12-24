@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::map::Position;
 use mission::story::Happening;
+use mission::words::Word;
 use mission::{Name, Seconds, Spot};
 
 use super::super::meadow::{Bell, Play, name};
@@ -39,6 +40,9 @@ struct Watched {
     baker: Position,
     /// A wall stands across the way so far to the east. The floor is at the height of the points.
     wall: Option<f64>,
+    /// The places of the players who lie, and of those who are dead.
+    down: BTreeSet<usize>,
+    dead: BTreeSet<usize>,
 }
 
 impl Watched {
@@ -74,6 +78,8 @@ impl Watched {
             watch: Watch::default(),
             baker: BAKER,
             wall: None,
+            down: BTreeSet::new(),
+            dead: BTreeSet::new(),
         }
     }
 
@@ -87,6 +93,8 @@ impl Watched {
         let sight = Sight {
             at: Duration::from_millis(millis),
             players: players.iter().cloned().collect(),
+            down: self.down.clone(),
+            dead: self.dead.clone(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
@@ -107,6 +115,7 @@ impl Watched {
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
                 }
+                Happening::Human(what) => what.written().to_owned(),
                 other => panic!("{other:?}"),
             };
             format!("{} {what}", happened.at.as_millis())
@@ -382,4 +391,30 @@ fn what_would_do_nothing_is_not_offered_and_cannot_be_used() {
     assert_eq!(told, NOTHING, "the rope hangs");
     let told = watched.uses(1400, &at_the_bridge, &since(1400));
     assert_eq!(told, ["1400 uses bridge"]);
+}
+
+/// What the watch tells of the player at place 0 at each of these looks: `stands`, `lies`, `dead` or `gone`.
+fn fates(looks: &[&str]) -> Vec<String> {
+    let mut watched = Watched::new();
+    let mut told = Vec::new();
+    for (now, look) in (0..).step_by(100).zip(looks) {
+        let places = |is: &str| (*look == is).then_some(0).into_iter().collect();
+        (watched.down, watched.dead) = (places("lies"), places("dead"));
+        let standing = [(0, player(20.0, TREE))];
+        told.extend(watched.look(now, if *look == "stands" { &standing } else { &[] }));
+    }
+    told
+}
+
+#[test]
+fn a_player_who_falls_and_is_helped_up_is_told_of_once_each() {
+    assert_eq!(fates(&["stands", "lies", "lies", "stands", "stands"]), ["100 down", "300 helped"]);
+}
+
+#[test]
+fn a_player_who_dies_is_told_of_once_however_he_came_to_it() {
+    assert_eq!(fates(&["stands", "lies", "dead", "dead", "stands"]), ["100 down", "200 died"]);
+    assert_eq!(fates(&["stands", "dead", "dead"]), ["100 died"], "nobody could help him");
+    assert_eq!(fates(&["stands", "lies", "gone", "gone"]), ["100 down", "200 died"], "he left as he lay");
+    assert_eq!(fates(&["stands", "gone"]), NOTHING, "he left on his feet");
 }

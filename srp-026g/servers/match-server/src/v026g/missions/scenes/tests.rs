@@ -149,6 +149,8 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
                 .into_iter()
                 .filter(|_| !is_dead)
                 .collect(),
+            down: Default::default(),
+            dead: Default::default(),
             characters: BTreeMap::new(),
             is_clear: &|_, _| true,
         },

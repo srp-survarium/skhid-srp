@@ -215,3 +215,15 @@ fn whoever_is_dead_keeps_no_press_that_has_ended() {
     a_match.places[0] = alive(6.0);
     assert_eq!(a_match.presses(400), []);
 }
+
+#[test]
+fn the_sight_tells_which_player_lies_and_which_is_dead() {
+    let mut a_match = Match::new();
+    a_match.places[0] = Reckoned::Fallen { feet: at(6.0) };
+    a_match.places[1] = Reckoned::Dead;
+    a_match.look(0, |look| {
+        let sight = look.scene(&|_, _| true).sight;
+        assert!(sight.players.is_empty());
+        assert_eq!((sight.down, sight.dead), ([0].into(), [1].into()));
+    });
+}
