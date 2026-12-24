@@ -74,7 +74,7 @@ mod tests {
 
     /// Of a match of these people and two players.
     fn sides(cast: &Cast) -> Vec<Side> {
-        let people = cast.men().into_iter().map(|man| u8::from(!man.with_players));
+        let people = cast.men().into_iter().map(|man| mission_rule::Side::new(man.side).expect("a side").team());
         let teams = [0, 0].into_iter().chain(people);
         teams.map(|team| Side::of(MatchShape::Parties, 0, team).expect("a side")).collect()
     }
@@ -88,7 +88,7 @@ mod tests {
         let scopes = scopes(&cast, &sides(&cast));
         assert_eq!(scopes[..2], [Scope::whole(Side::party(0)); 2], "the players are one whole");
         let men = cast.men();
-        assert_eq!(men.iter().filter(|man| !man.with_players).count(), 4);
+        assert_eq!(men.iter().filter(|man| man.side != 0).count(), 4);
         for (one, his) in men.iter().zip(&scopes[2..]) {
             assert_ne!(*his, scopes[0], "nobody is told what the players know");
             for (other, theirs) in men.iter().zip(&scopes[2..]) {

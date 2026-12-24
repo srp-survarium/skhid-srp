@@ -51,11 +51,11 @@ pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoLife {
     /// The map's tables have no such point.
-    NoPoint(Name),
+    UnknownPoint(Name),
     /// The place has no first kit, so the games have made no body for it.
     NoKit,
     /// The place's team is that of no side.
-    NoSide(u8),
+    UnknownSide(u8),
 }
 
 /// A life in the first kit that begins at this point of the map, for the place with this profile. He is of the side
@@ -63,12 +63,12 @@ pub enum NoLife {
 pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
     let row = map.points.keys().position(|name| name == point);
     let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
-    let point = row.ok_or_else(|| NoLife::NoPoint(point.clone()))?;
+    let point = row.ok_or_else(|| NoLife::UnknownPoint(point.clone()))?;
     let kit = profile.loaded_kit(usize::from(FIRST.get()));
     kit.ok_or(NoLife::NoKit)?;
     let side = Side::of_team(profile.team);
     let character = side.and_then(|side| row_of(Character { kit: FIRST, side }));
-    let character = character.ok_or(NoLife::NoSide(profile.team))?;
+    let character = character.ok_or(NoLife::UnknownSide(profile.team))?;
     Ok(Life { point, character })
 }
 
@@ -99,9 +99,9 @@ impl fmt::Display for Unfit {
 impl fmt::Display for NoLife {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            NoLife::NoPoint(name) => write!(f, "the map's tables have no point '{name}'"),
+            NoLife::UnknownPoint(name) => write!(f, "the map's tables have no point '{name}'"),
             NoLife::NoKit => f.write_str("its place has no first kit"),
-            NoLife::NoSide(team) => write!(f, "its place is in team {team}, which is no side's"),
+            NoLife::UnknownSide(team) => write!(f, "its place is in team {team}, which is no side's"),
         }
     }
 }
@@ -202,7 +202,7 @@ mod tests {
         ]);
         let life_at = |point, kits| life_at(&map, &name(point), &profile(1, kits));
         assert!(life_at("mill", &[KIT_USABLE]).is_ok());
-        let no_point = NoLife::NoPoint(name("well"));
+        let no_point = NoLife::UnknownPoint(name("well"));
         assert_eq!(life_at("well", &[KIT_USABLE]), Err(no_point));
         let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
         assert_eq!(life_at("mill", &second_kit_alone), Err(NoLife::NoKit));
@@ -225,7 +225,7 @@ mod tests {
         for team in [0, 1, 4, 9] {
             assert_eq!(lives_as(team), Ok((2.0, team, FIRST)));
         }
-        assert_eq!(lives_as(2), Err(NoLife::NoSide(2)));
+        assert_eq!(lives_as(2), Err(NoLife::UnknownSide(2)));
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.
