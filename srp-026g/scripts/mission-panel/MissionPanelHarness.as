@@ -38,7 +38,9 @@ package
          st_srp_hud_down_helping:"%1$s is helping you",st_srp_hud_mate_down:"is down!",
          st_srp_hud_mates_down:"%1$s and %2$s are down!",
          st_srp_hud_use_help:"Help %1$s (E)",st_srp_hud_use_help_own:"Help %1$s (E), your medkit",
-         st_srp_hud_use_nokit:"No medkit",st_srp_hud_use_open:"Open (E)"};
+         st_srp_hud_use_nokit:"No medkit",st_srp_hud_use_open:"Open (E)",
+         st_srp_hud_friend_waits:"%1$s waits.",st_srp_hud_friend_coming:"%1$s is coming.",
+         st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -186,6 +188,9 @@ package
             case "mode":
                begin(_case,int(rest));
                break;
+            case "map":
+               _hud.set_minimap_position(int(rest));
+               break;
             case "players":
                _hud.update_players(players(rest));
                break;
@@ -295,6 +300,8 @@ package
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
+            case "row": return friendRow();
+            case "row-at": return part("MissionWaits").visible ? Math.round(part("MissionWaits").x) + " " + Math.round(part("MissionWaits").y) : "";
             case "enemy": return enemyLine();
             case "dart": return dart() != null ? String(Math.round(dart().rotation)) : "none";
             case "fall-over-talk": return overTalk();
@@ -388,6 +395,19 @@ package
       {
          var text:TextField = field(name,index);
          return text.parent.visible && text.parent.alpha > 0 && text.visible && text.alpha > 0 ? text.text : "";
+      }
+
+      // The row of the friend who waits or comes: its texts from the left, a name in the squad's green with a "*".
+      private function friendRow() : String
+      {
+         var row:DisplayObjectContainer = part("MissionWaits");
+         var texts:Array = [];
+         for(var i:int = 0; row.visible && i < row.numChildren; i++)
+         {
+            var text:TextField = row.getChildAt(i) as TextField;
+            if(text != null) texts.push(text.text + (uint(text.defaultTextFormat.color) == 0x8FDC4A ? "*" : ""));
+         }
+         return texts.join(" ");
       }
 
       // The texts of the line about an enemy or a fall, from the left.

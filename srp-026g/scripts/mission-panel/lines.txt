@@ -557,3 +557,30 @@ mode 4
 = prompt
 = clock
 = pins
+
+[a friend who waits by a player's word stands under the minimap, the one who told him in the squad's green]
+< M|
+list Ann ally, Rook ally, Marta ally
+< W waits 3 2 call|Hawk
+= row Hawk waits. Told by Marta*
+= row-at 76 56
+map 0
+= row-at 76 248
+map 2
+= row-at 76 56
+map 1
+< W comes 3 you -|Hawk
+= row Hawk is coming. Called by you
+< W - - - -|
+= row
+
+[a friend's row with a teller the list does not name says who waits, a new panel drops it]
+< M|
+< W waits 3 7 -|Hawk
+= row Hawk waits.
+< M|
+= row
+refused W waits 3 2 -|
+refused W sits 3 2 -|Hawk
+refused W waits x 2 -|Hawk
+refused W waits 3 2 ring|Hawk

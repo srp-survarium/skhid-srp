@@ -4465,8 +4465,13 @@ st_srp_hud_freeze_standing	У баі: ваша каманда %1$s — супе�
 st_srp_hud_freeze_start	Замарозка\nСмяротнае трапленне замарожвае. Замарозьце ўсю каманду супернікаў, каб выйграць раунд.\nСтаньце побач з замарожаным саюзнікам, каб размарозіць яго.
 st_srp_hud_freeze_thawing	Размарожванне саюзніка…
 st_srp_hud_freeze_win	Перамога
+st_srp_hud_friend_called_by	Выклік:
+st_srp_hud_friend_coming	%1$s ідзе.
 st_srp_hud_friend_not_sent	Заяўка ў сябры не адпраўлена
 st_srp_hud_friend_sent	Заяўка ў сябры адпраўлена
+st_srp_hud_friend_told_by	Загад:
+st_srp_hud_friend_waits	%1$s чакае.
+st_srp_hud_friend_you	ваш
 st_srp_hud_language	be
 st_srp_hud_mate_down	не можа ўстаць!
 st_srp_hud_mates_down	%1$s і %2$s не могуць устаць!

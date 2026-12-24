@@ -30,6 +30,8 @@ package survarium.mission
                return tellEnemy(fields,text,panel);
             case "U":
                return tellPrompt(fields,text,panel);
+            case "W":
+               return tellFriend(fields,text,panel);
             case "N":
                return tellTime(fields,panel);
             case "S":
@@ -106,6 +108,26 @@ package survarium.mission
             return false;
          }
          panel.setPrompt(new MissionPrompt(fields[1],text,seconds * 1000));
+         return true;
+      }
+
+      // W <waits | comes> <friend's place> <who told him: a place, or you> <call | ->|<his name>; W - - - -| for none.
+      // Whether the player can call him, the call's key does not yet take.
+      private static function tellFriend(fields:Array, name:String, panel:MissionPanel) : Boolean
+      {
+         if(fields[1] == "-")
+         {
+            panel.noFriend();
+            return true;
+         }
+         var comes:Boolean = fields[1] == "comes";
+         var by:Number = fields[3] == "you" ? -1 : whole(fields[3]);
+         if(fields.length != 5 || !comes && fields[1] != "waits" || isNaN(whole(fields[2])) || isNaN(by)
+            || fields[4] != "call" && fields[4] != "-" || name.length == 0)
+         {
+            return false;
+         }
+         panel.friend(comes,name,by);
          return true;
       }
 

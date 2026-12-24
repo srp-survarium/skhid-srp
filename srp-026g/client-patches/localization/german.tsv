@@ -4465,8 +4465,13 @@ st_srp_hud_freeze_standing	Im Kampf: dein Team %1$s — Gegner %2$s
 st_srp_hud_freeze_start	Fang den Frost\nEin tödlicher Treffer friert ein. Friere das ganze gegnerische Team ein, um die Runde zu gewinnen.\nStell dich neben ein eingefrorenes Teammitglied, um es aufzutauen.
 st_srp_hud_freeze_thawing	Teammitglied wird aufgetaut…
 st_srp_hud_freeze_win	Sieg
+st_srp_hud_friend_called_by	Gerufen von
+st_srp_hud_friend_coming	%1$s kommt.
 st_srp_hud_friend_not_sent	Freundschaftsanfrage nicht gesendet
 st_srp_hud_friend_sent	Freundschaftsanfrage gesendet
+st_srp_hud_friend_told_by	Befohlen von
+st_srp_hud_friend_waits	%1$s wartet.
+st_srp_hud_friend_you	dir
 st_srp_hud_language	de
 st_srp_hud_mate_down	kann nicht aufstehen!
 st_srp_hud_mates_down	%1$s und %2$s können nicht aufstehen!

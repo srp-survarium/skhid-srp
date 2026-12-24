@@ -1095,6 +1095,7 @@ package
             }
          }
          this.minimap.visible = this.minimap.hasMap && this._minimapPosition != MinimapPosition.HIDDEN;
+         this.mission.mapOnTop = this.minimap.visible && this._minimapPosition == MinimapPosition.TOP;
          this.minimap.held = this._minimapPosition == MinimapPosition.HIDDEN;
          this.tabMinimap.visible = this.tabMinimap.hasMap;
       }
