@@ -656,6 +656,8 @@ fn a_friend_goes_unnoticed_by_a_man_who_is_not_alarmed() {
     // The most he ever is: the two of them may kill each other.
     let level_of = |treated, alarmed: bool| {
         let mut game = with_a_friend_in_sight(HIDDEN, treated);
+        // Their lives begin with the first world.
+        game.until(1_500);
         if alarmed {
             game.senses(GUARD, SignKind::MateFell(MATE), IN_SIGHT);
         }
@@ -860,7 +862,7 @@ fn a_man_who_comes_back_to_a_dead_mates_round_misses_him() {
 }
 
 /// The guard fights, and a mate dies quietly behind the wall. A minute after all that a man of the group comes in there, in hearing of both:
-/// his group is on its guard for good, and he goes after nobody. The player is where neither of them sees him.
+/// his group is on its guard for good, and he goes after nobody. He looks at the wall, and the player is behind him.
 #[test]
 fn a_man_who_comes_in_after_a_fight_goes_after_nobody() {
     let mut game = Setup { late: Some(FAR), ..Setup::with_player_at(IN_SIGHT) }.begins();
@@ -869,11 +871,13 @@ fn a_man_who_comes_in_after_a_fight_goes_after_nobody() {
         game.game.bodies[PLAYER].health = 1.0;
         assert!(game.clock < 12_000, "he does not fight");
     }
-    let hidden = at([78.0, 38.0]);
+    let hidden = at(HIDDEN);
     (game.game.bodies[PLAYER].feet, game.game.bodies[PLAYER].node) = (hidden, game.game.world.grid.locate(hidden, 1.0));
     game.kills(MATE, [37.0, 14.0], Shot::Quiet);
     game.until(75_000);
     game.enters(FAR, [43.0, 14.0]);
+    // As he comes in. Turning round he would look at the player.
+    game.bots.give_duty(FAR, Some(Duty::Post(Post { at: at([43.0, 14.0]), looks: vec![at([41.0, 14.0])] })));
     while game.clock < 80_000 {
         game.step(FAR);
         assert!(game.level(FAR) <= Alert::Wary, "{:?} at {} ms", game.level(FAR), game.clock);
