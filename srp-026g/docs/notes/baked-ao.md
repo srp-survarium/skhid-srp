@@ -541,7 +541,7 @@ stays the game's. It lies over the finished bake of the same models and distance
     though the places of the probe that they see do not explain it: Radar 34 %, Vector 22 %; with one sum 30 % and 23 %; with two 7 % and 6 %.
   - **The next step, if the owner wants the real light** (decided 2026-12-24: not before, and then before any further bake). Two things:
     1. *Sums for each room.* Between two rooms of one probe a lamp in one still takes from the other, up to the probe's T / M inside. Without the
-       step the Radar's consoles (-23 8 -27) and the wall with its two windows (-27 8 -33) lose 9 to 14 % for no reason: the views have 0.87 and 0.89 of b1, by
+       step the Radar's consoles (-23 8 -27) and the wall with its two windows (-27 8 -33) lose 8 to 10 % for no reason: the views have 0.87 and 0.89 of b1, by
        their own rooms alone those places would keep 0.97 and 0.96, and no lamp is in either. So the Radar's bake is not shown. Vector's lockers (-12 18 -31) keep 0.88, by
        their own room 0.94. Of all places without sky 7 % on the Radar and 6 % on Vector are under 0.8 with nothing in their own room to explain it.
        *The rule:* M and T for each place over the places of the probe that it sees, in place of all of them; the rest as now. On paper, with up to
@@ -549,8 +549,9 @@ stays the game's. It lies over the finished bake of the same models and distance
        *Its cost:* at most 500 rays for each counted point, 150 million on the Radar, against some 256 and more for each of its 24 million coarse texels; and a
        texel has to take the sums of the points it sees, blended, or the light jumps where the seen ones change (not worked out: doors are where it will
        show). Then b3 of both maps anew (687 and 866 s). Nothing in the game changes. b4 and the bakes without `--light` stay.
-    2. *Dark bands at the foot of walls.* A wall goes on under its floor, and the coarse texel there sees no light. Read between it and the
-       one above, the wall's lowest centimetres are too dark. Against the light traced at the pixel, wall pixels up to 6 cm over a floor in the 18 views:
+    2. *Dark bands at the foot of walls.* Many walls go on under their floor, and a coarse texel there sees no light. Read between it and the
+       one above, the wall's lowest centimetres are too dark. That is most of the bands on the Radar, where 76 % of their pixels are on such a wall (33 % of the
+       other foot pixels), and at most half of Vector's (50 % and 29 %); the rest was not looked into. Against the light traced at the pixel, wall pixels up to 6 cm over a floor in the 18 views:
 
        | | under 0.8 of the right light | under 0.6 | strips of 10 cm of wall with a band | its height, 50 and 90 % | its darkest, middle |
        |---|---|---|---|---|---|
@@ -564,7 +565,8 @@ stays the game's. It lies over the finished bake of the same models and distance
        *Ways to end it:*
        - *The texel asks which side it is on.* One that no eye sees, and that a face cuts off from a neighbour an eye does see, takes that neighbour's light
          (`fill` does this already for texels inside a solid). Eight rays of 20 to 28 cm for each coarse texel, 3 % more than its 256 first rays, so under half a
-         minute of the Radar's 866 s (calculated, not measured); nothing in the game, the file or the video memory. b3 and b4 anew. This is the one to build.
+         minute of the Radar's 866 s (calculated, not measured); nothing in the game, the file or the video memory. b3 and b4 anew. This is the one to build;
+         it ends the bands of walls that go on under the floor, not the others.
        - *Finer texels.* Of 10 cm for the light alone they take 101 MB more on the Radar, 333 of the 268 the bound allows, and the band is half as high, not
          gone. At walls alone they need rectangles of their own: another file format and another program in the game.
   - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
