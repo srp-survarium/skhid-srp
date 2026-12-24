@@ -77,15 +77,10 @@ impl ShownText {
         self.forms.iter().map(|form| form.shown.as_str())
     }
 
-    /// The form with the most letters.
-    pub fn longest(&self) -> &str {
-        let longest = self.forms().max_by_key(|form| form.chars().count());
-        longest.unwrap_or_default()
-    }
-
-    /// How many letters its longest form has.
+    /// How many letters the form with the most of them has.
     pub fn letters(&self) -> usize {
-        self.longest().chars().count()
+        let letters = self.forms().map(|form| form.chars().count());
+        letters.max().unwrap_or(0)
     }
 
     pub fn numbers(&self) -> impl Iterator<Item = &Number> {

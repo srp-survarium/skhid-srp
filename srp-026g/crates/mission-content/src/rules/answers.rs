@@ -100,7 +100,7 @@ impl fmt::Display for AnswerSlip {
         match self {
             AnswerSlip::ToQuestion(answers) => write!(
                 f,
-                "a question has two to {ANSWERS} answers, and this one has {answers}"
+                "a question has 2 to {ANSWERS} answers, and this one has {answers}"
             ),
             AnswerSlip::InTalk(picks) => write!(
                 f,
