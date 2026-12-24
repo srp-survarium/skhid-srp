@@ -5,11 +5,12 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
+use shaders::bind::Reads;
 use shaders::target::Target;
 use thiserror::Error;
 
 use crate::camera::Size;
-use crate::pass::{Pass, PassId, Read, Write, own};
+use crate::pass::{Pass, PassId, Read, Write, by_program};
 
 /// A frame's passes in an order in which every read finds what it asks for.
 ///
@@ -80,6 +81,8 @@ pub enum PlanError {
         over: PassId,
         target: Target,
     },
+    #[error("{pass:?} reads `{}` as it was before, and does not write over it", target.name())]
+    NothingBefore { pass: PassId, target: Target },
     #[error("there are two passes {0:?}")]
     Twice(PassId),
     /// Each needs what another of them writes.
@@ -88,9 +91,17 @@ pub enum PlanError {
 }
 
 impl Step {
-    /// The targets that its program reads, in the order of their bindings.
-    pub fn own(&self) -> Vec<Target> {
-        own(&self.reads)
+    /// What its program reads, in the order of the bindings.
+    pub fn by_program(&self) -> Vec<Reads> {
+        by_program(&self.reads)
+    }
+
+    /// What has to be copied before it draws. Its program reads the copies.
+    pub fn before(&self) -> impl Iterator<Item = Target> {
+        self.reads.iter().filter_map(|read| match read {
+            Read::Before(target) => Some(*target),
+            Read::Own(_) | Read::Whole(_) | Read::SameDepth => None,
+        })
     }
 }
 
@@ -151,10 +162,21 @@ impl Plan {
         &self.lives
     }
 
-    /// Of all targets, without what a card adds to a row or a texture.
+    /// The targets that some step reads as they were [`before`](Step::before) it, each once. One copy is enough for all
+    /// of its steps, as each writes the next one's original.
+    pub fn copies(&self) -> Vec<Target> {
+        let mut copies: Vec<_> = self.steps.iter().flat_map(Step::before).collect();
+        copies.sort();
+        copies.dedup();
+        copies
+    }
+
+    /// Of all targets and copies, without what a card adds to a row or a texture.
     pub fn bytes(&self, size: Size) -> u64 {
-        let of = |life: &Life| life.target.format().bytes() as u64 * size.pixels();
-        self.lives.iter().map(of).sum()
+        let targets = self.lives.iter().map(|life| life.target);
+        let all = targets.chain(self.copies());
+        all.map(|target| target.format().bytes() as u64 * size.pixels())
+            .sum()
     }
 }
 
@@ -232,7 +254,18 @@ fn order<'passes>(
     for pass in passes {
         let mut after = Vec::new();
         for read in &pass.reads {
-            after.push(last_writer(writers, read.target(), Reader::Pass(pass.id))?);
+            let (target, reader) = (read.target(), Reader::Pass(pass.id));
+            let last = last_writer(writers, target, reader)?;
+            if let Read::Before(_) = read {
+                let over = (pass.writes.iter())
+                    .any(|write| matches!(write, Write::Over(of, _) if *of == target));
+                if !over {
+                    let pass = pass.id;
+                    return Err(PlanError::NothingBefore { pass, target });
+                }
+            } else {
+                after.push(last);
+            }
         }
         after.extend(pass.writes.iter().filter_map(|write| match write {
             Write::New(_) => None,
@@ -294,6 +327,7 @@ mod tests {
         let all = [
             PassId::Thin,
             PassId::Materials,
+            PassId::Decals,
             PassId::Show,
             PassId::Lacking,
         ];
@@ -328,12 +362,22 @@ mod tests {
             let life = plan.lives().iter().find(|life| life.target == of);
             life.expect("it is read").steps.clone()
         };
-        assert_eq!(life(Target::Depth), 0..=3);
-        assert_eq!(life(Target::Albedo), 1..=2);
-        assert_eq!(life(Target::Picture), 2..=3);
+        assert_eq!(life(Target::Depth), 0..=4);
+        assert_eq!(life(Target::Albedo), 1..=3);
+        assert_eq!(life(Target::Picture), 3..=4);
         let begins = plan.steps().iter().flat_map(|step| &step.writes);
-        let kept: Vec<_> = begins.filter(|w| w.begins == Begins::Kept).collect();
-        assert_eq!(kept.len(), 1, "the stripes over the picture");
+        let kept: Vec<_> = (begins.filter(|w| w.begins == Begins::Kept))
+            .map(|w| w.target)
+            .collect();
+        // The decals' three, and the stripes over the picture.
+        let [albedo, normal, params, picture] = [
+            Target::Albedo,
+            Target::Normal,
+            Target::ParamsA,
+            Target::Picture,
+        ];
+        assert_eq!(kept, [albedo, normal, params, picture]);
+        assert_eq!(plan.copies(), [normal]);
     }
 
     fn pass(id: PassId, reads: &[Target], writes: &[Write]) -> Pass {
@@ -406,6 +450,20 @@ mod tests {
                     pass(Show, &[], &[Write::New(Picture)]),
                 ],
                 PlanError::Circle(vec![Thin, Materials]),
+            ),
+            (
+                vec![
+                    pass(Thin, &[], &[Write::New(Light)]),
+                    Pass {
+                        id: Show,
+                        reads: vec![Read::Before(Light)],
+                        writes: vec![Write::New(Picture)],
+                    },
+                ],
+                PlanError::NothingBefore {
+                    pass: Show,
+                    target: Light,
+                },
             ),
             (vec![none(Show), none(Show)], PlanError::Twice(Show)),
         ] {

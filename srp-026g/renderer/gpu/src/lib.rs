@@ -8,6 +8,7 @@
 
 mod budget;
 mod card;
+mod decals;
 mod layout;
 mod limits;
 mod pipelines;

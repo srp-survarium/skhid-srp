@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The map on the card. Nothing of it changes after loading.
 
-use game_files::{Files, Texture};
+use game_files::{Files, Path, Texture};
 use scene::Map;
-use scene::ids::{Column, Id, MaterialId, TextureId};
+use scene::ids::{Column, Id, TextureId};
 use shaders::bind::{Filter, Stream};
-use shaders::shared::words;
-use shaders::surface::{Neutral, SurfaceRow};
+use shaders::shared::{Shared, words};
+use shaders::slots::Neutral;
 use wgpu::{BufferUsages, TextureFormat, TextureUsages};
 
 use crate::PrepareError;
@@ -141,49 +141,55 @@ fn write_mip(maker: &Maker<'_, '_>, texture: &wgpu::Texture, mip_level: u32, tex
     );
 }
 
-/// The bind group of each material, for `layout`.
-pub(crate) fn materials(
-    map: &Map,
-    textures: &Column<TextureId, wgpu::TextureView>,
-    layout: &wgpu::BindGroupLayout,
-    maker: &mut Maker<'_, '_>,
-) -> Column<MaterialId, wgpu::BindGroup> {
-    let mut rows = Vec::new();
-    for row in map.materials().numbers.rows() {
-        rows.extend_from_slice(bytemuck::cast_slice(&words(row)));
-        rows.resize(rows.len().next_multiple_of(MATERIAL_STEP as usize), 0);
-    }
-    let rows = maker.filled(Kind::Tables, "materials", BufferUsages::UNIFORM, &[&rows]);
-    let neutral = Neutral::ALL.map(|neutral| one_texel(maker, neutral));
-    let device = &maker.card.device;
-    let samplers =
-        [Filter::Anisotropic, Filter::Linear].map(|filter| layout::sampler(device, filter));
+/// The map's textures, and one of each value for the slots without one.
+pub(crate) struct Textures {
+    pub of_map: Column<TextureId, wgpu::TextureView>,
+    neutral: [wgpu::TextureView; Neutral::ALL.len()],
+}
 
-    map.materials().textures.map(|id, slots| {
-        let row = wgpu::BufferBinding {
-            buffer: &rows,
-            offset: id.row() as u64 * MATERIAL_STEP,
-            size: wgpu::BufferSize::new(size_of::<SurfaceRow>() as u64),
-        };
-        // In the order of `surface::groups`.
-        let mut resources = vec![wgpu::BindingResource::Buffer(row)];
-        resources.extend(samplers.iter().map(wgpu::BindingResource::Sampler));
-        resources.extend(slots.iter().map(|(slot, texture)| {
-            wgpu::BindingResource::TextureView(match texture {
-                Some(texture) => &textures[*texture],
-                None => &neutral[slot.neutral() as usize],
-            })
-        }));
-        let entries: Vec<_> = (0..)
-            .zip(resources)
-            .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
-            .collect();
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(map.names().materials[id].as_str()),
-            layout,
-            entries: &entries,
+impl Textures {
+    pub fn new(of_map: Column<TextureId, wgpu::TextureView>, maker: &mut Maker<'_, '_>) -> Self {
+        Self {
+            of_map,
+            neutral: Neutral::ALL.map(|neutral| one_texel(maker, neutral)),
+        }
+    }
+
+    /// The bind group of each material of a table, for `layout`: its row of `numbers`, the `filters`, and what is in its
+    /// `slots`.
+    pub fn groups<I: Id, R: Shared, S: Iterator<Item = (Neutral, Option<TextureId>)>>(
+        &self,
+        names: &Column<I, Path>,
+        numbers: &Column<I, R>,
+        filters: [Filter; 2],
+        slots: impl Fn(I) -> S,
+        layout: &wgpu::BindGroupLayout,
+        maker: &mut Maker<'_, '_>,
+    ) -> Column<I, wgpu::BindGroup> {
+        let mut rows = Vec::new();
+        for row in numbers.rows() {
+            rows.extend_from_slice(bytemuck::cast_slice(&words(row)));
+            rows.resize(rows.len().next_multiple_of(MATERIAL_STEP as usize), 0);
+        }
+        let rows = maker.filled(Kind::Tables, I::TABLE, BufferUsages::UNIFORM, &[&rows]);
+        let samplers = filters.map(|filter| layout::sampler(&maker.card.device, filter));
+        names.map(|id, name| {
+            let row = wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: &rows,
+                offset: id.row() as u64 * MATERIAL_STEP,
+                size: wgpu::BufferSize::new(size_of::<R>() as u64),
+            });
+            let samplers = samplers.iter().map(wgpu::BindingResource::Sampler);
+            let textures = slots(id).map(|(neutral, texture)| {
+                wgpu::BindingResource::TextureView(match texture {
+                    Some(texture) => &self.of_map[texture],
+                    None => &self.neutral[neutral as usize],
+                })
+            });
+            let all = [row].into_iter().chain(samplers).chain(textures);
+            layout::fill(maker.card, name.as_str(), layout, all)
         })
-    })
+    }
 }
 
 fn one_texel(maker: &mut Maker<'_, '_>, neutral: Neutral) -> wgpu::TextureView {

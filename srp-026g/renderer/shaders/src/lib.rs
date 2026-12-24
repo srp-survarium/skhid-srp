@@ -11,10 +11,12 @@
 #![forbid(unsafe_code)]
 
 pub mod bind;
+pub mod decal;
 pub mod present;
 pub mod seen;
 pub mod shared;
 pub mod show;
+pub mod slots;
 pub mod surface;
 pub mod target;
 pub mod texels;
@@ -33,4 +35,9 @@ fn library() -> String {
         include_str!("../wgsl/lib/seen.wgsl"),
         "\n",
     )
+}
+
+/// The way from a pixel back into the map, for a module that has a [`view::View`] by the name `view`.
+fn library_of_places() -> &'static str {
+    concat!(include_str!("../wgsl/lib/place.wgsl"), "\n")
 }

@@ -70,6 +70,10 @@ ids! {
     ParticlesId: "particles";
     ProbeId: "probes";
     WiresId: "sets of wires";
+    /// By the order in which they are painted.
+    DecalId: "decals";
+    /// What a decal paints with.
+    LookId: "materials of decals";
 }
 
 /// What is known of each thing of a table, by its id.

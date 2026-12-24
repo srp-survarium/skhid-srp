@@ -2,9 +2,11 @@
 //! What `shaders` declares, in wgpu's words. Nothing here is decided twice.
 
 use game_files::texture::{Encoding, Format};
-use shaders::bind::{Bound, Filter, Group, Stages, Steps, Stream, VertexFormat};
+use shaders::bind::{Bound, Filter, Group, Reads, Stages, Steps, Stream, VertexFormat};
 use shaders::target::{Target, TargetFormat};
 use wgpu::{BindingType, BufferBindingType, ShaderStages, TextureFormat, TextureSampleType};
+
+use crate::Card;
 
 pub(crate) fn group(device: &wgpu::Device, label: &str, group: &Group) -> wgpu::BindGroupLayout {
     let entries: Vec<_> = (group.bindings.iter().enumerate())
@@ -13,6 +15,7 @@ pub(crate) fn group(device: &wgpu::Device, label: &str, group: &Group) -> wgpu::
             visibility: match binding.seen_by {
                 Stages::Vertex => ShaderStages::VERTEX,
                 Stages::Pixel => ShaderStages::FRAGMENT,
+                Stages::Both => ShaderStages::VERTEX_FRAGMENT,
             },
             ty: bound(binding.bound),
             count: None,
@@ -20,6 +23,24 @@ pub(crate) fn group(device: &wgpu::Device, label: &str, group: &Group) -> wgpu::
         .collect();
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
+        entries: &entries,
+    })
+}
+
+/// A bind group of `all`, which are in the layout's order.
+pub(crate) fn fill<'all>(
+    card: &Card,
+    label: &str,
+    layout: &wgpu::BindGroupLayout,
+    all: impl IntoIterator<Item = wgpu::BindingResource<'all>>,
+) -> wgpu::BindGroup {
+    let entries: Vec<_> = (0..)
+        .zip(all)
+        .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
+        .collect();
+    card.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout,
         entries: &entries,
     })
 }
@@ -39,32 +60,37 @@ fn bound(bound: Bound) -> BindingType {
         Bound::Value(of) => buffer(BufferBindingType::Uniform, of.size),
         Bound::Rows { size, .. } => buffer(BufferBindingType::Storage { read_only: true }, size),
         Bound::Texture => texture(TextureSampleType::Float { filterable: true }),
-        Bound::Own(target) => texture(match target.format() {
-            TargetFormat::Depth32Float => TextureSampleType::Depth,
-            TargetFormat::R32Uint => TextureSampleType::Uint,
-            TargetFormat::R32Float
-            | TargetFormat::Rg8Unorm
-            | TargetFormat::Rg16Float
-            | TargetFormat::Rgba8Unorm
-            | TargetFormat::Rgba16Float => TextureSampleType::Float { filterable: false },
-        }),
+        Bound::Written(Reads::Own(target) | Reads::Whole(target)) => {
+            texture(match target.format() {
+                TargetFormat::Depth32Float => TextureSampleType::Depth,
+                TargetFormat::R32Uint => TextureSampleType::Uint,
+                TargetFormat::R32Float
+                | TargetFormat::Rg8Unorm
+                | TargetFormat::Rg16Float
+                | TargetFormat::Rgba8Unorm
+                | TargetFormat::Rgba16Float => TextureSampleType::Float { filterable: false },
+            })
+        }
         Bound::Sampler(_) => BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
     }
 }
 
 pub(crate) fn sampler(device: &wgpu::Device, filter: Filter) -> wgpu::Sampler {
+    let (beyond, anisotropy_clamp) = match filter {
+        Filter::Anisotropic => (wgpu::AddressMode::Repeat, 8),
+        Filter::Linear => (wgpu::AddressMode::Repeat, 1),
+        Filter::AnisotropicToEdge => (wgpu::AddressMode::ClampToEdge, 8),
+        Filter::LinearToEdge => (wgpu::AddressMode::ClampToEdge, 1),
+    };
     device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some(filter.name()),
-        address_mode_u: wgpu::AddressMode::Repeat,
-        address_mode_v: wgpu::AddressMode::Repeat,
-        address_mode_w: wgpu::AddressMode::Repeat,
+        address_mode_u: beyond,
+        address_mode_v: beyond,
+        address_mode_w: beyond,
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
         mipmap_filter: wgpu::MipmapFilterMode::Linear,
-        anisotropy_clamp: match filter {
-            Filter::Anisotropic => 8,
-            Filter::Linear => 1,
-        },
+        anisotropy_clamp,
         ..Default::default()
     })
 }

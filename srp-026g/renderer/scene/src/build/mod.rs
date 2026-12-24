@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! From the game's files to a [`Map`].
 
+mod decals;
 mod lamps;
 mod materials;
 mod models;
@@ -69,8 +70,10 @@ pub fn build(files: &mut impl Files, project: &Path) -> Result<Built, MapError> 
     let extent = |still| models.get(stills.models[still]).extent;
     let lamps = lamps::lamps(&parsed.lamps, &stills, &things, extent)?;
     let stations = things::stations(&parsed, &stills, &things)?;
+    let textures = &mut models.materials.textures;
+    let decals = decals::decals(files, project, &parsed.objects, textures, &mut undrawn)?;
     Ok(Built {
-        map: models.finish(stills, rows, lamps, stations, objects)?,
+        map: models.finish(stills, rows, lamps, stations, objects, decals)?,
         undrawn,
     })
 }
@@ -80,7 +83,6 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
     Some(match kind {
         Kind::AmbientLight { on: true } => Object::AmbientLight,
         Kind::AmbientVolume => Object::AmbientVolume,
-        Kind::Decal(_) => Object::Decal,
         Kind::Environment => Object::Environment,
         Kind::EnvironmentProbe => Object::Probe,
         Kind::HumanNpc => Object::Person,
@@ -92,7 +94,8 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
         Kind::Vegetation => Object::Grass,
         Kind::VolumeFog => Object::Fog,
         Kind::WireSet => Object::Wires,
-        Kind::AmbientLight { on: false } => return None,
+        // `decals` says which of them are not in the map.
+        Kind::Decal(_) | Kind::AmbientLight { on: false } => return None,
         // Rules, spaces, sounds and paths. What one sees of an anomaly or a resupply box is objects of its own.
         Kind::Anomaly(_)
         | Kind::ArtefactContainer(_)

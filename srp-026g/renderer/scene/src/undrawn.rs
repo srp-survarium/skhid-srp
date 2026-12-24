@@ -28,7 +28,12 @@ pub enum Unseen {
 pub enum Object {
     AmbientLight,
     AmbientVolume,
-    Decal,
+    /// Its box ends where the game's begins, or before that. The game divides by 0 and paints all that is behind it.
+    DecalWithoutBox,
+    /// Meant for things that move or for terrain alone.
+    DecalNotForStills,
+    /// Its material has no stage `decals`. The game draws nothing then (0x14DECC).
+    DecalWithoutPaint,
     /// Sky, sun, fog and weather.
     Environment,
     Fog,

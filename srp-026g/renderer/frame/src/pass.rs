@@ -2,8 +2,9 @@
 //! The passes, as data. A pass says what it reads and what it writes, and nothing else of the frame knows about it:
 //! [`Plan`](crate::Plan) works out the rest, and the pass's WGSL has a binding for what it reads and for no more.
 
-use shaders::surface;
+use shaders::bind::Reads;
 use shaders::target::Target;
+use shaders::{decal, surface};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PassId {
@@ -11,6 +12,8 @@ pub enum PassId {
     Thin,
     /// Their materials, where the thin pass found them.
     Materials,
+    /// What the map paints over those.
+    Decals,
     /// One of the targets as a picture.
     Show,
     /// Stripes over what the picture lacks.
@@ -24,11 +27,16 @@ pub struct Pass {
     pub writes: Vec<Write>,
 }
 
-/// Of what the last pass that writes the target has left in it.
+/// Of what the last pass that writes the target has left in it, but for [`Self::Before`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Read {
     /// By the pass's program, at the pixel's own place and nowhere else.
     Own(Target),
+    /// By the pass's program, at any place.
+    Whole(Target),
+    /// At the pixel's own place, in a copy: what the pass that this one writes over has left there. No program can read a
+    /// target while it is drawn into.
+    Before(Target),
     /// By the depth test: a pixel is drawn where its depth is that of [`Target::Depth`].
     SameDepth,
 }
@@ -44,8 +52,17 @@ pub enum Write {
 impl Read {
     pub fn target(self) -> Target {
         match self {
-            Self::Own(target) => target,
+            Self::Own(target) | Self::Whole(target) | Self::Before(target) => target,
             Self::SameDepth => Target::Depth,
+        }
+    }
+
+    /// How the pass's program has it. `None`: it does not.
+    fn by_program(self) -> Option<Reads> {
+        match self {
+            Self::Own(target) | Self::Before(target) => Some(Reads::Own(target)),
+            Self::Whole(target) => Some(Reads::Whole(target)),
+            Self::SameDepth => None,
         }
     }
 }
@@ -58,12 +75,8 @@ impl Write {
     }
 }
 
-pub(crate) fn own(reads: &[Read]) -> Vec<Target> {
-    let own = reads.iter().filter_map(|read| match read {
-        Read::Own(target) => Some(*target),
-        Read::SameDepth => None,
-    });
-    own.collect()
+pub(crate) fn by_program(reads: &[Read]) -> Vec<Reads> {
+    reads.iter().filter_map(|read| read.by_program()).collect()
 }
 
 /// All passes that there are so far, in no order that matters.
@@ -81,6 +94,17 @@ pub fn passes() -> Vec<Pass> {
             id: PassId::Materials,
             reads: vec![Read::SameDepth],
             writes: new(surface::Pass::Materials).collect(),
+        },
+        Pass {
+            id: PassId::Decals,
+            reads: vec![
+                Read::Whole(Target::Depth),
+                Read::Own(Target::Surface),
+                Read::Before(Target::Normal),
+            ],
+            writes: (decal::TARGETS.iter())
+                .map(|target| Write::Over(*target, PassId::Materials))
+                .collect(),
         },
         Pass {
             id: PassId::Show,
@@ -111,28 +135,38 @@ pub fn passes() -> Vec<Pass> {
 mod tests {
     use naga::front::wgsl;
     use naga::valid::{Capabilities, ValidationFlags, Validator};
-    use shaders::show;
+    use shaders::bind::Reads;
+    use shaders::{decal, show};
 
-    use super::{PassId, own, passes};
+    use super::{PassId, by_program, passes};
 
     #[test]
     fn a_program_has_what_its_pass_reads_and_no_more() {
-        let show = (passes().into_iter()).find(|pass| pass.id == PassId::Show);
-        let reads = own(&show.expect("there is one").reads);
-        let source = show::source(&reads);
-        let module =
-            wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
-        Validator::new(ValidationFlags::all(), Capabilities::empty())
-            .validate(&module)
-            .expect("WebGPU takes it");
+        let programs: [(PassId, fn(&[Reads]) -> String); 2] = [
+            (PassId::Decals, decal::source),
+            (PassId::Show, show::source),
+        ];
+        for (pass, source) in programs {
+            let pass = (passes().into_iter()).find(|of| of.id == pass);
+            let reads = by_program(&pass.expect("there is one").reads);
+            let whole = source(&reads);
+            let module =
+                wgsl::parse_str(&whole).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&whole)));
+            Validator::new(ValidationFlags::all(), Capabilities::empty())
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&whole)));
 
-        for left_out in &reads {
-            let others: Vec<_> = (reads.iter().copied())
-                .filter(|read| read != left_out)
-                .collect();
-            let why = wgsl::parse_str(&show::source(&others)).expect_err("a program reads it");
-            let named = format!("own_{}", left_out.name());
-            assert!(why.message().contains(&named), "{}", why.message());
+            for left_out in &reads {
+                let others: Vec<_> = (reads.iter().copied())
+                    .filter(|read| read != left_out)
+                    .collect();
+                let why = wgsl::parse_str(&source(&others)).expect_err("a program reads it");
+                let named = match left_out {
+                    Reads::Own(target) => format!("own_{}", target.name()),
+                    Reads::Whole(target) => format!("whole_{}", target.name()),
+                };
+                assert!(why.message().contains(&named), "{}", why.message());
+            }
         }
     }
 }

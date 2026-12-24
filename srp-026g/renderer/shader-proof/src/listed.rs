@@ -13,7 +13,7 @@ use crate::pixels::{SLOTS, degrees_between, packed, unpacked};
 use crate::shipped;
 
 /// The most that one rounding moves a number, as a share of it.
-const ROUNDING: f64 = 1.0 / (1 << 24) as f64;
+pub const ROUNDING: f64 = 1.0 / (1 << 24) as f64;
 
 /// Where a uv lies on a tiled mask.
 ///

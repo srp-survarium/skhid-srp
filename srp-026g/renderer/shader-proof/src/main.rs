@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 mod card;
+mod decals;
 mod game;
 mod harness;
 mod limits;
@@ -30,11 +31,11 @@ use scene::Part;
 use scene::material::{key, undrawn};
 
 use card::Card;
-use game::Solid;
+use game::{Paint, Solid};
 use harness::Change;
 use limits::{PLACE, Tallies};
 use pixels::{AwayNormals, Found, FromExact, Inputs, Ours, Set};
-use shipped::{DEPTH, EMISSION, Library, MATERIALS, VERTICES, Vertices, switches};
+use shipped::{DECALS, DEPTH, EMISSION, Library, MATERIALS, VERTICES, Vertices, switches};
 use vertices::{NORMALS_AS_SHIPPED, Scales};
 
 /// Faults that the proof has to find: what each is, and where it is put into the source.
@@ -92,15 +93,17 @@ fn main() -> Result<ExitCode> {
         folder("game folder")?,
     );
     let card = Card::open()?;
-    let library = Library::open(programs.as_ref(), &[MATERIALS, EMISSION, DEPTH, VERTICES])?;
-    let solids = game::surfaces(game.as_ref())?;
+    let families = [MATERIALS, EMISSION, DEPTH, VERTICES, DECALS];
+    let library = Library::open(programs.as_ref(), &families)?;
+    let (solids, paints) = game::materials(game.as_ref())?;
     let sets = sets(&library, &solids)?;
 
     let mut fine = true;
     fine &= prove_vertices(&card, &library)?;
     fine &= prove_pixels(&card, &library, &sets)?;
     fine &= prove_neutral(&library, &sets)?;
-    fine &= find_planted(&card, &library, &sets)?;
+    fine &= prove_decals(&card, &library, &paints)?;
+    fine &= find_planted(&card, &library, &sets, &paints)?;
     println!(
         "\n{}",
         if fine {
@@ -255,8 +258,31 @@ fn prove_neutral(library: &Library, sets: &[Set<'_>]) -> Result<bool> {
         .all(|claim| claim.pairs > 0 && claim.apart == 0))
 }
 
+fn prove_decals(card: &Card, library: &Library, paints: &[Paint]) -> Result<bool> {
+    let mut found = decals::Found::default();
+    decals::prove(card, library, paints, &[], &mut found)?;
+    println!(
+        "\ndecals: {} programs, {} materials, {} pixels, {} of them painted\n{}",
+        found.programs, found.materials, found.pixels, found.painted, found.tallies
+    );
+    println!(
+        "  at a side of the box or at the angle where it is cut, nearer than both round: {}",
+        found.at_the_edge
+    );
+    println!(
+        "  degrees from our normal to what the shipped target gives back: {}",
+        spread(&mut found.tilted)
+    );
+    Ok(found.tallies.beyond() == 0)
+}
+
 /// A fault is found where some kind of number lies beyond its limit more often than without the fault.
-fn find_planted(card: &Card, library: &Library, sets: &[Set<'_>]) -> Result<bool> {
+fn find_planted(
+    card: &Card,
+    library: &Library,
+    sets: &[Set<'_>],
+    paints: &[Paint],
+) -> Result<bool> {
     let beyond = |changes: &[Change]| -> Result<BTreeMap<&'static str, u64>> {
         let ours = Ours::new(card, changes)?;
         let mut found = Found::default();
@@ -268,12 +294,25 @@ fn find_planted(card: &Card, library: &Library, sets: &[Set<'_>]) -> Result<bool
         let tallies = found.tallies.0.into_iter();
         Ok(tallies.map(|(kind, tally)| (kind, tally.beyond)).collect())
     };
+    let of_decals = |changes: &[Change]| -> Result<BTreeMap<&'static str, u64>> {
+        let mut found = decals::Found::default();
+        decals::prove(card, library, paints, changes, &mut found)?;
+        let tallies = found.tallies.0.into_iter();
+        Ok(tallies.map(|(kind, tally)| (kind, tally.beyond)).collect())
+    };
     println!("\nplanted faults: numbers beyond their limits, and how many are without the fault");
+    let fine = plant(&PLANTED, &beyond)?;
+    Ok(plant(&decals::PLANTED, &of_decals)? && fine)
+}
+
+type Beyond<'a> = &'a dyn Fn(&[Change]) -> Result<BTreeMap<&'static str, u64>>;
+
+fn plant(faults: &[(&str, Change)], beyond: Beyond<'_>) -> Result<bool> {
     let sound = beyond(&[])?;
     let mut fine = true;
-    for (what, change) in PLANTED {
-        let by: Vec<String> = (beyond(&[change])?.into_iter())
-            .map(|(kind, count)| (kind, count, sound[kind]))
+    for (what, change) in faults {
+        let by: Vec<String> = (beyond(&[*change])?.into_iter())
+            .map(|(kind, count)| (kind, count, sound.get(kind).copied().unwrap_or(0)))
             .filter(|(_, count, sound)| count > sound)
             .map(|(kind, count, sound)| format!("{kind} {count} and {sound}"))
             .collect();
@@ -304,13 +343,17 @@ fn spread(degrees: &mut [f32]) -> String {
 mod tests {
     use naga::front::wgsl;
 
-    use super::{PLANTED, pixels, vertices};
+    use crate::harness::Change;
+
+    use super::{PLANTED, decals, pixels, vertices};
 
     /// The proof itself needs the shipped programs. What it does to our sources has to fit them all the same.
     #[test]
     fn naga_reads_our_programs_as_the_proof_runs_them() {
-        for source in [pixels::source, vertices::source] {
-            for (_, change) in PLANTED {
+        let of_surfaces = [pixels::source, vertices::source].map(|source| (source, &PLANTED[..]));
+        let of_decals: (fn(&[Change]) -> _, _) = (decals::source, &decals::PLANTED[..]);
+        for (source, planted) in of_surfaces.into_iter().chain([of_decals]) {
+            for &(_, change) in planted {
                 for changes in [&[][..], &[change]] {
                     let source = source(changes).expect("the sources have what is changed");
                     wgsl::parse_str(&source)

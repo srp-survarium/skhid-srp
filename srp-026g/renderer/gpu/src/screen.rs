@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What has the picture's size: made anew when that changes, and only then.
 
+use frame::plan::Step;
 use frame::{Plan, Size};
 use shaders::target::Target;
 use wgpu::{BufferUsages, TextureUsages};
@@ -14,6 +15,7 @@ pub(crate) struct Screen {
     pub size: Size,
     /// Those of the plan, in its order.
     targets: Vec<Made>,
+    copies: Vec<Copied>,
 }
 
 struct Made {
@@ -22,6 +24,13 @@ struct Made {
     view: wgpu::TextureView,
     /// Where it goes on its way back, if the host asked for it.
     back: Option<wgpu::Buffer>,
+}
+
+/// What a target held before a step that both reads it and draws into it.
+struct Copied {
+    target: Target,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
 }
 
 /// A target as it was read back.
@@ -49,20 +58,33 @@ impl Screen {
         maker: &mut Maker<'_, '_>,
     ) -> Result<Self, PrepareError> {
         check_size(size)?;
+        let make = |maker: &mut Maker<'_, '_>, target: Target, usage| {
+            let texture = maker.texture(
+                Kind::Targets,
+                target.name(),
+                layout::target(target),
+                [size.width.get(), size.height.get()],
+                1,
+                usage | TextureUsages::TEXTURE_BINDING,
+            );
+            let view = texture.create_view(&Default::default());
+            (texture, view)
+        };
+        let copies = (plan.copies().into_iter())
+            .map(|target| {
+                let (texture, view) = make(maker, target, TextureUsages::COPY_DST);
+                Copied {
+                    target,
+                    texture,
+                    view,
+                }
+            })
+            .collect();
         let targets = (plan.lives().iter())
             .map(|life| {
                 let target = life.target;
-                let texture = maker.texture(
-                    Kind::Targets,
-                    target.name(),
-                    layout::target(target),
-                    [size.width.get(), size.height.get()],
-                    1,
-                    TextureUsages::RENDER_ATTACHMENT
-                        | TextureUsages::TEXTURE_BINDING
-                        | TextureUsages::COPY_SRC,
-                );
-                let view = texture.create_view(&Default::default());
+                let usage = TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC;
+                let (texture, view) = make(maker, target, usage);
                 let back = back.contains(&target).then(|| {
                     let usage = BufferUsages::COPY_DST | BufferUsages::MAP_READ;
                     let bytes = row(target, size) * u64::from(size.height.get());
@@ -76,7 +98,11 @@ impl Screen {
                 }
             })
             .collect();
-        Ok(Self { size, targets })
+        Ok(Self {
+            size,
+            targets,
+            copies,
+        })
     }
 
     fn of(&self, target: Target) -> &Made {
@@ -86,6 +112,34 @@ impl Screen {
 
     pub fn view(&self, target: Target) -> &wgpu::TextureView {
         &self.of(target).view
+    }
+
+    fn copy(&self, target: Target) -> &Copied {
+        (self.copies.iter().find(|copied| copied.target == target))
+            .expect("the plan has a copy of every target that a step reads as it was before")
+    }
+
+    /// Records the copies that `step` reads.
+    pub fn copy_before(&self, step: &Step, commands: &mut wgpu::CommandEncoder) {
+        for target in step.before() {
+            let now = &self.of(target).texture;
+            let copy = &self.copy(target).texture;
+            commands.copy_texture_to_texture(now.as_image_copy(), copy.as_image_copy(), now.size());
+        }
+    }
+
+    /// What the program of `step` reads, in the order of its bindings.
+    pub fn read_by<'here>(
+        &'here self,
+        step: &'here Step,
+    ) -> impl Iterator<Item = wgpu::BindingResource<'here>> {
+        (step.reads.iter())
+            .filter_map(|read| match *read {
+                frame::Read::Own(target) | frame::Read::Whole(target) => Some(self.view(target)),
+                frame::Read::Before(target) => Some(&self.copy(target).view),
+                frame::Read::SameDepth => None,
+            })
+            .map(wgpu::BindingResource::TextureView)
     }
 
     /// Records the copy of a target into its buffer for the way back.

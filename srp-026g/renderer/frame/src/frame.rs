@@ -3,7 +3,8 @@ use std::ops::Range;
 
 use scene::Map;
 use scene::draws::{Group, Level};
-use scene::ids::{Bits, Id, StillId};
+use scene::ids::{Bits, Id, LookId, StillId};
+use scene::space::WorldBoxes;
 use shaders::show::Show;
 use shaders::view::{Moment, Seconds, View};
 
@@ -40,6 +41,7 @@ pub struct Frame {
     seen: Box<[Option<Level>]>,
     instances: Vec<u32>,
     draws: Vec<Draw>,
+    paints: Vec<Paint>,
     colours: Box<[u32]>,
 }
 
@@ -52,6 +54,14 @@ struct Draw {
     instances: Range<u32>,
 }
 
+/// Decals of one look that are painted one after another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Paint {
+    pub look: LookId,
+    /// Their rows in the map. Not empty.
+    pub decals: Range<u32>,
+}
+
 impl Frame {
     /// The first picture. Nothing in it has moved.
     pub fn new(map: &Map, there: &Bits<StillId>, shot: Shot) -> Self {
@@ -62,6 +72,7 @@ impl Frame {
             seen: vec![None; stills].into(),
             instances: Vec::with_capacity(map.draws().rows().len()),
             draws: Vec::with_capacity(map.draws().groups().len()),
+            paints: Vec::with_capacity(map.decals().rows.rows().len()),
             colours: vec![0; stills].into(),
         };
         frame.next(map, there, shot);
@@ -74,25 +85,21 @@ impl Frame {
         self.shot = shot;
         self.see(map, there);
         self.list(map);
+        self.paint(map);
         self.colour(map);
     }
 
     fn see(&mut self, map: &Map, there: &Bits<StillId>) {
         let Shot { camera, detail, .. } = self.shot;
         let (stills, rules) = (map.stills(), map.rules());
-        let boxes = &stills.boxes;
         self.seen.fill(None);
-        camera.frustum().touch(
-            boxes.middle.each_ref().map(|column| column.rows()),
-            boxes.half.each_ref().map(|column| column.rows()),
-            |number| {
-                let still = stills.models.id(number).expect("every model has a box");
-                if there.has(still) {
-                    let rule = &rules[stills.models[still]];
-                    self.seen[number] = Some(level(rule, &boxes.of(still), &camera, detail));
-                }
-            },
-        );
+        touch(&camera, &stills.boxes, |still| {
+            if there.has(still) {
+                let rule = &rules[stills.models[still]];
+                let level = level(rule, &stills.boxes.of(still), &camera, detail);
+                self.seen[still.row()] = Some(level);
+            }
+        });
     }
 
     fn list(&mut self, map: &Map) {
@@ -110,6 +117,23 @@ impl Frame {
                 self.draws.push(Draw { group, instances });
             }
         }
+    }
+
+    /// In the map's order, which is the one that they are painted in.
+    fn paint(&mut self, map: &Map) {
+        let decals = map.decals();
+        self.paints.clear();
+        touch(&self.shot.camera, &decals.boxes, |decal| {
+            // A map has no more than `u32::MAX` of anything.
+            let (row, look) = (decal.row() as u32, decals.looks[decal]);
+            match self.paints.last_mut() {
+                Some(last) if last.look == look && last.decals.end == row => last.decals.end += 1,
+                _ => self.paints.push(Paint {
+                    look,
+                    decals: row..row + 1,
+                }),
+            }
+        });
     }
 
     fn colour(&mut self, map: &Map) {
@@ -156,8 +180,22 @@ impl Frame {
         (self.draws.iter()).map(|draw| (draw.group, &groups[draw.group], draw.instances.clone()))
     }
 
+    /// The decals that may be in the picture, in the order in which they are painted.
+    pub fn paints(&self) -> &[Paint] {
+        &self.paints
+    }
+
     /// Of each placed model. Only the views that colour by it read them.
     pub fn colours(&self) -> &[u32] {
         &self.colours
     }
+}
+
+/// Calls `seen` with each of `boxes` that may be in the picture, in their order.
+fn touch<I: Id>(camera: &Camera, boxes: &WorldBoxes<I>, mut seen: impl FnMut(I)) {
+    camera.frustum().touch(
+        boxes.middle.each_ref().map(|column| column.rows()),
+        boxes.half.each_ref().map(|column| column.rows()),
+        |number| seen(boxes.middle[0].id(number).expect("its box has the number")),
+    );
 }

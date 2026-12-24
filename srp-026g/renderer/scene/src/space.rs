@@ -4,7 +4,7 @@
 use game_files::space::{self as file, Corners, Map, Placement};
 
 use crate::TooMany;
-use crate::ids::{Column, StillId};
+use crate::ids::{Column, Id};
 
 /// A place in the map's frame, in metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +37,16 @@ impl WorldFromOwn {
     /// Scaled, turned about x, then y, then z, and moved (`create_rotation` 0x725E0, 0x2F8770), rounded once from
     /// `f64`. `None` for a scale of 0.
     pub fn of(place: &Placement<Map>) -> Option<Self> {
+        let world = Self::scaled(place, place.scale.0);
+        (world.determinant() != 0.0).then_some(world)
+    }
+
+    /// The same without the scale. Its three axes have the length 1 and are square to one another.
+    pub(crate) fn turned(place: &Placement<Map>) -> Self {
+        Self::scaled(place, [1.0; 3])
+    }
+
+    fn scaled(place: &Placement<Map>, scale: [f32; 3]) -> Self {
         let [(xs, xc), (ys, yc), (zs, zc)] =
             place.rotation.0.map(|angle| f64::from(angle).sin_cos());
         // Where the model's own axes point.
@@ -46,11 +56,10 @@ impl WorldFromOwn {
             [xs * zs - xc * ys * zc, xc * ys * zs + xs * zc, xc * yc],
         ];
         let rows = std::array::from_fn(|row| {
-            let of = |axis: usize| (axes[axis][row] * f64::from(place.scale.0[axis])) as f32;
+            let of = |axis: usize| (axes[axis][row] * f64::from(scale[axis])) as f32;
             [of(0), of(1), of(2), place.position.xyz[row]]
         });
-        let world = Self { rows };
-        (world.determinant() != 0.0).then_some(world)
+        Self { rows }
     }
 
     /// The place whose numbers something else has worked out, as a flying piece's. `None` where it flattens the model or
@@ -140,14 +149,23 @@ pub struct WorldBox {
     pub half: [f32; 3],
 }
 
-/// The box of each placed model, a list a number, so that several are tested in one step.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct WorldBoxes {
-    pub middle: [Column<StillId, f32>; 3],
-    pub half: [Column<StillId, f32>; 3],
+/// The box of each thing of a table, a list a number, so that several are tested in one step.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorldBoxes<I> {
+    pub middle: [Column<I, f32>; 3],
+    pub half: [Column<I, f32>; 3],
 }
 
-impl WorldBoxes {
+impl<I> Default for WorldBoxes<I> {
+    fn default() -> Self {
+        Self {
+            middle: Default::default(),
+            half: Default::default(),
+        }
+    }
+}
+
+impl<I: Id> WorldBoxes<I> {
     pub(crate) fn push(&mut self, world: &WorldBox) -> Result<(), TooMany> {
         for axis in 0..3 {
             self.middle[axis].push(world.middle[axis])?;
@@ -156,10 +174,10 @@ impl WorldBoxes {
         Ok(())
     }
 
-    pub fn of(&self, still: StillId) -> WorldBox {
+    pub fn of(&self, thing: I) -> WorldBox {
         WorldBox {
-            middle: std::array::from_fn(|axis| self.middle[axis][still]),
-            half: std::array::from_fn(|axis| self.half[axis][still]),
+            middle: std::array::from_fn(|axis| self.middle[axis][thing]),
+            half: std::array::from_fn(|axis| self.half[axis][thing]),
         }
     }
 }

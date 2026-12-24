@@ -25,6 +25,7 @@ pub struct Binding {
 pub enum Stages {
     Vertex,
     Pixel,
+    Both,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,19 +39,47 @@ pub enum Bound {
     },
     /// Flat, of floats, read through a filter.
     Texture,
-    /// What another pass has written, read at the pixel's own place and nowhere else: by `own_<name>(pixel)`.
-    Own(Target),
+    Written(Reads),
     Sampler(Filter),
 }
 
-/// The game's samplers (`register_samplers`, 0x157730). Both repeat the texture, blend between its mips and add nothing
-/// to the mip that the card chooses.
+/// What another pass has written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Reads {
+    /// At the pixel's own place and nowhere else, by `own_<name>(pixel)`.
+    Own(Target),
+    /// At any place, by `whole_<name>(pixel)`. It is 0 past the picture's edges.
+    Whole(Target),
+}
+
+impl Reads {
+    pub fn target(self) -> Target {
+        match self {
+            Self::Own(target) | Self::Whole(target) => target,
+        }
+    }
+
+    /// Seen by the pixel program, by the target's name.
+    pub(crate) fn binding(self) -> Binding {
+        Binding {
+            name: self.target().name(),
+            seen_by: Stages::Pixel,
+            bound: Bound::Written(self),
+        }
+    }
+}
+
+/// All blend between a texture's mips and add nothing to the mip that the card chooses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Filter {
-    /// `s_anisotropic`: up to 8 reads along the longer side of a pixel's place in the texture.
+    /// The game's `s_anisotropic` (`register_samplers`, 0x157730): up to 8 reads along the longer side of a pixel's place
+    /// in the texture, which repeats.
     Anisotropic,
-    /// `s_base` and `s_linear`.
+    /// `s_base` and `s_linear`. The texture repeats.
     Linear,
+    /// For a texture that is one whole picture: past its edges there is more of the edge.
+    AnisotropicToEdge,
+    LinearToEdge,
 }
 
 impl Filter {
@@ -59,6 +88,8 @@ impl Filter {
         match self {
             Self::Anisotropic => "anisotropic",
             Self::Linear => "linear",
+            Self::AnisotropicToEdge => "anisotropic_to_edge",
+            Self::LinearToEdge => "linear_to_edge",
         }
     }
 }
@@ -74,7 +105,8 @@ impl Group {
                 }
                 Bound::Texture => writeln!(into, "var {name}: texture_2d<f32>;"),
                 Bound::Sampler(_) => writeln!(into, "var {name}: sampler;"),
-                Bound::Own(target) => target.declare_own(name, into),
+                Bound::Written(Reads::Own(target)) => target.declare_own(name, into),
+                Bound::Written(Reads::Whole(target)) => target.declare_whole(name, into),
             };
         }
         into.push('\n');
@@ -177,6 +209,12 @@ pub(crate) fn declare_vertex(name: &str, streams: &[Stream], into: &mut String) 
 
 pub(crate) fn declare_targets(name: &str, targets: &[Target], into: &mut String) {
     let members = targets.iter().map(|t| (t.name(), t.format().wgsl()));
+    declare_places(name, members, into);
+}
+
+/// Of a program whose colours are blended over what is there, by their fourth numbers.
+pub(crate) fn declare_blended_targets(name: &str, targets: &[Target], into: &mut String) {
+    let members = targets.iter().map(|t| (t.name(), "vec4f"));
     declare_places(name, members, into);
 }
 

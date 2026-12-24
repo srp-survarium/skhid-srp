@@ -17,7 +17,7 @@ use crate::view::{Moment, View};
 use crate::{choice, library};
 
 pub use row::{FromRange, LinearRgb, Mask, Radians, SurfaceRow, Turned};
-pub use textures::{BySlot, Neutral, Slot};
+pub use textures::{BySlot, Slot};
 
 /// What of a surface needs a pipeline of its own. Every other thing it has is a number or a texture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

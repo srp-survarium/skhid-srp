@@ -5,9 +5,11 @@
 use naga::front::wgsl;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
 use naga::{AddressSpace, Module, ShaderStage, TypeInner};
-use shaders::bind::{Bound, Stages};
+use shaders::bind::{Bound, Reads, Stages};
+use shaders::decal::{self, DecalRow, LookRow};
 use shaders::shared::{SharedStruct, Struct};
 use shaders::surface::{self, Form, Pass, Program, SurfaceRow};
+use shaders::target::Target;
 use shaders::view::{Moment, View};
 use shaders::{present, texels};
 
@@ -22,8 +24,23 @@ fn read(source: &str) -> Module {
 
 #[test]
 fn a_struct_lies_in_wgsl_as_in_rust() {
-    let module = read(&surface::source());
-    for Struct { name, size, fields } in [Moment::STRUCT, View::STRUCT, SurfaceRow::STRUCT] {
+    let of_decals = [
+        Reads::Whole(Target::Depth),
+        Reads::Own(Target::Surface),
+        Reads::Own(Target::Normal),
+    ];
+    lie_alike(
+        &read(&surface::source()),
+        &[Moment::STRUCT, View::STRUCT, SurfaceRow::STRUCT],
+    );
+    lie_alike(
+        &read(&decal::source(&of_decals)),
+        &[View::STRUCT, DecalRow::STRUCT, LookRow::STRUCT],
+    );
+}
+
+fn lie_alike(module: &Module, all: &[Struct]) {
+    for &Struct { name, size, fields } in all {
         let (_, found) = (module.types.iter())
             .find(|(_, ty)| ty.name.as_deref() == Some(name))
             .expect("the source declares it");

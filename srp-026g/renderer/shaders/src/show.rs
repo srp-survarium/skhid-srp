@@ -3,9 +3,8 @@
 
 use std::fmt::Write;
 
-use crate::bind::{Binding, Bound, Group, Stages};
+use crate::bind::{Binding, Bound, Group, Reads, Stages};
 use crate::shared::Shared;
-use crate::target::Target;
 use crate::{choice, library};
 
 choice! {
@@ -52,28 +51,25 @@ pub const VERTEX: &str = "whole";
 pub const PIXEL: &str = "show";
 
 /// `reads` is what the pass declares to read.
-pub fn group(reads: &[Target]) -> Group {
-    let pixel = |name, bound| Binding {
-        name,
-        seen_by: Stages::Pixel,
-        bound,
-    };
-    let own = reads
-        .iter()
-        .map(|&read| pixel(read.name(), Bound::Own(read)));
+pub fn group(reads: &[Reads]) -> Group {
+    let written = reads.iter().map(|read| read.binding());
     // Of each still model, for those views that colour by it. Red is the lowest byte.
-    let colours = Bound::Rows {
-        wgsl: u32::WGSL,
-        size: size_of::<u32>(),
+    let colours = Binding {
+        name: "colours",
+        seen_by: Stages::Pixel,
+        bound: Bound::Rows {
+            wgsl: u32::WGSL,
+            size: size_of::<u32>(),
+        },
     };
     Group {
         index: 0,
-        bindings: own.chain([pixel("colours", colours)]).collect(),
+        bindings: written.chain([colours]).collect(),
     }
 }
 
 /// The module. It is no WGSL where `reads` lacks a target that a program reads.
-pub fn source(reads: &[Target]) -> String {
+pub fn source(reads: &[Reads]) -> String {
     let mut text = String::new();
     Show::CHOICE.declare(&mut text);
     _ = writeln!(text, "override {}: u32;", Show::CHOICE.list);

@@ -11,6 +11,7 @@
 
 mod build;
 mod changing;
+pub mod decals;
 pub mod draws;
 mod error;
 pub mod geometry;

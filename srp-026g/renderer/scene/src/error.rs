@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use game_files::{ParseError, Path, PathError, ReadError, Variant};
-use shaders::surface::Slot;
 use thiserror::Error;
 
 use crate::material::NoLight;
@@ -29,10 +28,10 @@ pub enum MapError {
     Skinned { mesh: Path },
     #[error("{mesh}: vertex {vertex} is at no finite place")]
     NoPlace { mesh: Path, vertex: usize },
-    #[error("{material}: {texture} for {slot:?} is no flat picture")]
+    #[error("{material}: {texture} for {slot} is no flat picture")]
     NotFlat {
         material: Path,
-        slot: Slot,
+        slot: &'static str,
         texture: Path,
     },
     #[error("{material}: {colour}")]

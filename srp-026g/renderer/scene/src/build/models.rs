@@ -7,9 +7,10 @@ use game_files::{Asked, Files, Path, ReadError, Stamp, StillName, Text};
 use shaders::surface::SurfaceKey;
 
 use super::materials::Materials;
+use crate::decals::{Decals, Looks};
 use crate::draws::{Draws, Kind, Level, Levels};
 use crate::geometry::{Meshes, Taken};
-use crate::ids::{Column, LampId, MaterialId, MeshId, ModelId, StationId, StillId};
+use crate::ids::{Column, LampId, LookId, MaterialId, MeshId, ModelId, StationId, StillId};
 use crate::lamps::Lamps;
 use crate::space::OwnBox;
 use crate::things::{Objects, Thing};
@@ -24,7 +25,7 @@ pub struct Models {
     by_bytes: HashMap<(Stamp, Layout), Taken>,
     meshes: Meshes,
     mesh_names: Column<MeshId, Path>,
-    materials: Materials,
+    pub materials: Materials,
     /// Holds a mesh file while it is taken in.
     file: Vec<u8>,
 }
@@ -159,6 +160,7 @@ impl Models {
         (lamps, names_of_lamps): (Lamps, Column<LampId, String>),
         stations: Column<StationId, Box<[Thing]>>,
         objects: Objects,
+        (decals, looks, names_of_looks): (Decals, Looks, Column<LookId, Path>),
     ) -> Result<Map, TooMany> {
         let geometry = self.meshes.finish()?;
         let materials = self.materials;
@@ -173,6 +175,8 @@ impl Models {
             stations,
             objects,
             draws,
+            decals,
+            looks,
             geometry,
             materials: materials.columns,
             textures: materials.textures.rows,
@@ -181,6 +185,7 @@ impl Models {
                 models: self.names,
                 meshes: self.mesh_names,
                 materials: materials.names,
+                looks: names_of_looks,
                 textures: materials.textures.names,
                 lamps: names_of_lamps,
             },

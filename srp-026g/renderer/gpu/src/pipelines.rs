@@ -13,7 +13,10 @@ use shaders::target::Target;
 use wgpu::{CompareFunction, Face, FrontFace};
 
 use crate::Card;
+use crate::budget::Maker;
+use crate::decals::Decals;
 use crate::layout;
+use crate::still::Textures;
 
 /// What the still models are drawn with in one of the passes.
 pub(crate) struct Stills {
@@ -182,11 +185,11 @@ pub(crate) struct Views {
 }
 
 impl Views {
-    /// `reads` are the pass's own.
-    pub fn new(card: &Card, reads: &[Target], step: &Step) -> Self {
+    pub fn new(card: &Card, step: &Step) -> Self {
         let device = &card.device;
-        let layout = layout::group(device, "show", &show::group(reads));
-        let module = module(device, "show", show::source(reads));
+        let reads = step.by_program();
+        let layout = layout::group(device, "show", &show::group(&reads));
+        let module = module(device, "show", show::source(&reads));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("show"),
             bind_group_layouts: &[Some(&layout)],
@@ -237,19 +240,23 @@ pub(crate) fn module(device: &wgpu::Device, name: &str, source: String) -> wgpu:
 /// The pipelines of all steps of a plan.
 pub(crate) enum StepPipelines {
     Stills(Pass, Stills),
+    Decals(Decals),
     Show(Views),
 }
 
 impl StepPipelines {
     /// In the plan's order. `lacking`: those materials that have something no program draws.
     pub fn of(
-        card: &Card,
         layouts: &Layouts,
         map: &Map,
         lacking: &Column<MaterialId, bool>,
         plan: &Plan,
+        textures: &Textures,
+        view: &wgpu::Buffer,
+        maker: &mut Maker<'_, '_>,
     ) -> Vec<Self> {
-        let of = |step: &Step| {
+        let card = maker.card;
+        let mut of = |step: &Step| {
             let stills = |pass, draws: &dyn Fn(&Group) -> bool| {
                 Self::Stills(pass, layouts.stills(card, map, pass, step, draws))
             };
@@ -257,9 +264,10 @@ impl StepPipelines {
                 PassId::Thin => stills(Pass::Thin, &|_| true),
                 PassId::Materials => stills(Pass::Materials, &|_| true),
                 PassId::Lacking => stills(Pass::Lacking, &|group| lacking[group.material]),
-                PassId::Show => Self::Show(Views::new(card, &step.own(), step)),
+                PassId::Decals => Self::Decals(Decals::new(map, step, textures, view, maker)),
+                PassId::Show => Self::Show(Views::new(card, step)),
             }
         };
-        plan.steps().iter().map(of).collect()
+        plan.steps().iter().map(&mut of).collect()
     }
 }

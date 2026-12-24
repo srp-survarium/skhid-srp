@@ -7,6 +7,7 @@ use scene::Map;
 use scene::ids::{Column, TextureId};
 use scene::texture::Class;
 use shaders::bind::Stream;
+use shaders::decal::{DecalRow, LookRow};
 use shaders::shared::Rows3;
 use shaders::surface::SurfaceRow;
 use thiserror::Error;
@@ -44,6 +45,8 @@ struct Counts {
     stills: usize,
     placed_surfaces: usize,
     materials: usize,
+    decals: usize,
+    looks: usize,
 }
 
 /// A material's place in the buffer of all their numbers.
@@ -57,6 +60,8 @@ pub(crate) fn check(map: &Map) -> Result<Column<TextureId, TextureFormat>, OverL
         stills: map.stills().world.rows().len(),
         placed_surfaces: map.draws().rows().len(),
         materials: map.materials().keys.rows().len(),
+        decals: map.decals().rows.rows().len(),
+        looks: map.looks().numbers.rows().len(),
     })?;
     map.textures().try_map(|id, texture| {
         let name = || map.names().textures[id].to_string();
@@ -100,6 +105,18 @@ fn check_counts(counts: Counts) -> Result<(), OverLimit> {
             MATERIAL_STEP,
             PROMISED.max_buffer_size,
         ),
+        (
+            "bytes of decals",
+            counts.decals,
+            size_of::<DecalRow>() as u64,
+            most_bound,
+        ),
+        (
+            "bytes of looks",
+            counts.looks,
+            MATERIAL_STEP,
+            PROMISED.max_buffer_size,
+        ),
     ] {
         at_most(|| what.to_owned(), count as u64 * size, most)?;
     }
@@ -107,6 +124,7 @@ fn check_counts(counts: Counts) -> Result<(), OverLimit> {
 }
 
 const _: () = assert!(size_of::<SurfaceRow>() as u64 <= MATERIAL_STEP);
+const _: () = assert!(size_of::<LookRow>() as u64 <= MATERIAL_STEP);
 
 fn check_texture(
     class: &Class,
@@ -161,6 +179,8 @@ mod tests {
             stills: (128 << 20) / 48,
             placed_surfaces: 1 << 26,
             materials: 1 << 20,
+            decals: 1 << 21,
+            looks: 1 << 20,
         };
         assert_eq!(check_counts(full), Ok(()));
         for (number, of) in [
@@ -169,6 +189,8 @@ mod tests {
             "placements",
             "placed surfaces",
             "materials",
+            "decals",
+            "looks",
         ]
         .into_iter()
         .enumerate()
@@ -180,6 +202,8 @@ mod tests {
                 &mut counts.stills,
                 &mut counts.placed_surfaces,
                 &mut counts.materials,
+                &mut counts.decals,
+                &mut counts.looks,
             ];
             *each[number] += 1;
             let why = check_counts(counts).expect_err("one more than fits");

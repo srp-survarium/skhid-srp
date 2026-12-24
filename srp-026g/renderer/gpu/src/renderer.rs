@@ -4,21 +4,21 @@ use frame::{Frame, Plan, Size, Stripes};
 use game_files::{Files, ParseError, Path, ReadError};
 use scene::Map;
 use scene::ids::{Column, MaterialId};
-use shaders::bind::Stream;
-use shaders::present;
+use shaders::bind::{Filter, Stream};
 use shaders::surface::{Form, Pass, Program};
 use shaders::target::Target;
 use shaders::view::Depth;
+use shaders::{decal, present};
 use thiserror::Error;
 use wgpu::{ErrorFilter, LoadOp, MapMode, PollType, StoreOp};
 
 use crate::budget::{Budget, Kind, Maker};
 use crate::card::Card;
-use crate::layout;
+use crate::layout::{self, fill};
 use crate::limits::{self, OverLimit};
 use crate::pipelines::{Layouts, StepPipelines, Stills, Views};
 use crate::screen::{Read, Screen};
-use crate::still::{self, Geometry};
+use crate::still::{self, Geometry, Textures};
 use crate::uploads::Uploads;
 
 /// A map on a card, ready to be drawn.
@@ -87,14 +87,35 @@ impl<'here> Renderer<'here> {
         let geometry = Geometry::new(map, &mut maker);
         let placements = still::placements(map, &mut maker);
         let textures = still::textures(map, &formats, files, &mut maker)?;
+        let textures = Textures::new(textures, &mut maker);
         let [frame_layout, pass_layout, material_layout] = &layouts.groups;
-        let materials = still::materials(map, &textures, material_layout, &mut maker);
+        let slots = &map.materials().textures;
+        let materials = textures.groups(
+            &map.names().materials,
+            &map.materials().numbers,
+            [Filter::Anisotropic, Filter::Linear],
+            |material| {
+                slots[material]
+                    .iter()
+                    .map(|(slot, of)| (slot.neutral(), *of))
+            },
+            material_layout,
+            &mut maker,
+        );
         let uploads = Uploads::new(map, &mut maker);
         let whole = wgpu::Buffer::as_entire_binding;
         let of_frame = [&uploads.moment, &placements].map(whole);
-        let of_frame = group(card, "frame", frame_layout, of_frame);
-        let of_pass = group(card, "pass", pass_layout, [whole(&uploads.view)]);
-        let pipelines = StepPipelines::of(card, &layouts, map, lacking, &plan);
+        let of_frame = fill(card, "frame", frame_layout, of_frame);
+        let of_pass = fill(card, "pass", pass_layout, [whole(&uploads.view)]);
+        let pipelines = StepPipelines::of(
+            &layouts,
+            map,
+            lacking,
+            &plan,
+            &textures,
+            &uploads.view,
+            &mut maker,
+        );
         let screen = Screen::new(&plan, back, size, &mut maker)?;
         let screen_groups = ScreenGroups::new(card, &plan, &pipelines, &screen, &uploads);
 
@@ -159,6 +180,7 @@ impl<'here> Renderer<'here> {
     pub fn pipelines(&self) -> usize {
         let of = |step: &StepPipelines| match step {
             StepPipelines::Stills(_, stills) => stills.count(),
+            StepPipelines::Decals(_) => 1,
             StepPipelines::Show(_) => shaders::show::Show::ALL.len(),
         };
         self.pipelines.iter().map(of).sum()
@@ -168,7 +190,8 @@ impl<'here> Renderer<'here> {
     pub fn draw(&self, frame: &Frame) {
         let mut commands = self.card.device.create_command_encoder(&Default::default());
         let written = self.uploads.write(self.card, frame, &mut commands);
-        for (step, pipelines) in self.plan.steps().iter().zip(&self.pipelines) {
+        let steps = self.plan.steps().iter().zip(&self.pipelines);
+        for ((step, pipelines), reads) in steps.zip(&self.screen_groups.of_steps) {
             match pipelines {
                 StepPipelines::Stills(Pass::Lacking, _) if frame.shot().stripes == Stripes::Off => {
                 }
@@ -178,10 +201,16 @@ impl<'here> Renderer<'here> {
                     let mut drawn = self.begin(&mut commands, step, targets);
                     self.draw_stills(&mut drawn, *pass, stills, frame);
                 }
+                StepPipelines::Decals(_) if frame.paints().is_empty() => {}
+                StepPipelines::Decals(decals) => {
+                    self.screen.copy_before(step, &mut commands);
+                    let mut drawn = self.begin(&mut commands, step, &decal::TARGETS);
+                    decals.draw(&mut drawn, reads, frame);
+                }
                 StepPipelines::Show(views) => {
                     let mut drawn = self.begin(&mut commands, step, &[Target::Picture]);
                     drawn.set_pipeline(views.of(frame.shot().show));
-                    drawn.set_bind_group(0, &self.screen_groups.shown, &[]);
+                    drawn.set_bind_group(0, reads, &[]);
                     drawn.draw(0..3, 0..1);
                 }
             }
@@ -297,28 +326,10 @@ fn operations<V>(written: &Written, nothing: V) -> wgpu::Operations<V> {
     }
 }
 
-/// `all` are in the order of the layout.
-fn group<'all>(
-    card: &Card,
-    label: &str,
-    layout: &wgpu::BindGroupLayout,
-    all: impl IntoIterator<Item = wgpu::BindingResource<'all>>,
-) -> wgpu::BindGroup {
-    let entries: Vec<_> = (0..)
-        .zip(all)
-        .map(|(binding, resource)| wgpu::BindGroupEntry { binding, resource })
-        .collect();
-    card.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout,
-        entries: &entries,
-    })
-}
-
 /// The bind groups that name the screen's targets. `None`: the plan has no such step.
 struct ScreenGroups {
-    /// What [`Views`] reads.
-    shown: Option<wgpu::BindGroup>,
+    /// What the program of each step reads. `None`: nothing of the screen.
+    of_steps: Vec<Option<wgpu::BindGroup>>,
     /// What a window reads.
     picture: Option<wgpu::BindGroup>,
 }
@@ -331,22 +342,23 @@ impl ScreenGroups {
         screen: &Screen,
         uploads: &Uploads,
     ) -> Self {
-        let view = |target| wgpu::BindingResource::TextureView(screen.view(target));
         let of = |(step, pipelines): (&Step, &StepPipelines)| match pipelines {
+            StepPipelines::Stills(..) => None,
+            StepPipelines::Decals(decals) => Some(decals.of_pass(card, step, screen)),
             StepPipelines::Show(Views { layout, .. }) => {
                 // In the order of `show::group`.
-                let views = step.own().into_iter().map(view);
-                let all = views.chain([uploads.colours.as_entire_binding()]);
-                Some(group(card, "show", layout, all))
+                let colours = uploads.colours.as_entire_binding();
+                let all = screen.read_by(step).chain([colours]);
+                Some(fill(card, "show", layout, all))
             }
-            StepPipelines::Stills(..) => None,
         };
         let has_picture = (plan.lives().iter()).any(|life| life.target == Target::Picture);
         Self {
-            shown: plan.steps().iter().zip(pipelines).find_map(of),
+            of_steps: plan.steps().iter().zip(pipelines).map(of).collect(),
             picture: has_picture.then(|| {
                 let layout = layout::group(&card.device, "present", &present::group());
-                group(card, "present", &layout, [view(Target::Picture)])
+                let picture = wgpu::BindingResource::TextureView(screen.view(Target::Picture));
+                fill(card, "present", &layout, [picture])
             }),
         }
     }

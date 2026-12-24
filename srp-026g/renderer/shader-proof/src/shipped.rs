@@ -38,6 +38,7 @@ pub const MATERIALS: &str = "gbuffer_pass.ps";
 pub const EMISSION: &str = "gbuffer_emissive_pass.ps";
 pub const DEPTH: &str = "z_only.ps";
 pub const VERTICES: &str = "vertex_base.vs";
+pub const DECALS: &str = "decal_base.ps";
 
 /// The two kinds of still vertices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,6 +94,18 @@ impl Library {
             }
         }
         Ok(key)
+    }
+
+    /// The keys of all files of a family.
+    pub fn keys(&self, family: &str) -> Result<Vec<String>> {
+        let mut keys = Vec::new();
+        for file in fs::read_dir(&self.folder)? {
+            let name = file?.file_name().to_string_lossy().into_owned();
+            let key = name.strip_prefix(&format!("{PREFIX}{family}__"));
+            keys.extend(key.map(str::to_owned));
+        }
+        keys.sort();
+        Ok(keys)
     }
 
     /// The key of the pixel program that draws a surface, where the game has one.
@@ -200,6 +213,12 @@ pub fn switches(surface: &Surface<'_>, vertices: Vertices, name: &str) -> Option
         "USE_SUBUV" | "LOD_INDEX" | "USE_INSTANCING" => Some(0),
         _ => None,
     }
+}
+
+/// The value of a macro in `key`. One that comes after the kind of vertices is not found in every key.
+pub fn value_in(key: &str, name: &str) -> Option<u32> {
+    let slot = MACROS.split_ascii_whitespace().position(|of| of == name)?;
+    key.chars().nth(slot)?.to_digit(10)
 }
 
 /// Sets a constant where the program has it, filled up with zeros.

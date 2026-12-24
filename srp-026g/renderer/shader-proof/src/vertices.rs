@@ -76,7 +76,7 @@ pub struct Angles {
 
 pub fn source(changes: &[Change]) -> Result<String> {
     let main = include_str!("../wgsl/vertices.wgsl");
-    harness::compute(changes, GivenVertex::STRUCT, main)
+    harness::surface(changes, GivenVertex::STRUCT, main)
 }
 
 pub fn prove(

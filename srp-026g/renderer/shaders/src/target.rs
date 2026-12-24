@@ -74,19 +74,28 @@ impl Target {
 
     /// The texture `name` and the function that reads it at a pixel.
     pub(crate) fn declare_own(self, name: &str, into: &mut String) -> std::fmt::Result {
-        let format = self.format();
-        let (texture, parts) = match format {
-            TargetFormat::Depth32Float => ("texture_depth_2d", ""),
-            TargetFormat::R32Uint => ("texture_2d<u32>", ".r"),
-            TargetFormat::R32Float => ("texture_2d<f32>", ".r"),
-            TargetFormat::Rg8Unorm | TargetFormat::Rg16Float => ("texture_2d<f32>", ".rg"),
-            TargetFormat::Rgba8Unorm | TargetFormat::Rgba16Float => ("texture_2d<f32>", ""),
-        };
+        let (texture, parts) = self.format().texture();
         writeln!(into, "var {name}: {texture};")?;
         writeln!(
             into,
             "fn own_{name}(pixel: vec2u) -> {} {{ return textureLoad({name}, pixel, 0){parts}; }}",
-            format.wgsl()
+            self.format().wgsl()
+        )
+    }
+
+    /// The same at any pixel, with 0 where there is none.
+    pub(crate) fn declare_whole(self, name: &str, into: &mut String) -> std::fmt::Result {
+        let (texture, parts) = self.format().texture();
+        let wgsl = self.format().wgsl();
+        writeln!(into, "var {name}: {texture};")?;
+        writeln!(
+            into,
+            "fn whole_{name}(pixel: vec2i) -> {wgsl} {{\n\
+             \x20   if any(pixel < vec2i(0)) || any(pixel >= vec2i(textureDimensions({name}))) {{\n\
+             \x20       return {wgsl}();\n\
+             \x20   }}\n\
+             \x20   return textureLoad({name}, pixel, 0){parts};\n\
+             }}"
         )
     }
 }
@@ -102,6 +111,17 @@ impl TargetFormat {
             | Self::Rg16Float
             | Self::Rgba8Unorm => 4,
             Self::Rgba16Float => 8,
+        }
+    }
+
+    /// In WGSL: the texture's type, and which of the numbers that it gives are the target's.
+    fn texture(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Depth32Float => ("texture_depth_2d", ""),
+            Self::R32Uint => ("texture_2d<u32>", ".r"),
+            Self::R32Float => ("texture_2d<f32>", ".r"),
+            Self::Rg8Unorm | Self::Rg16Float => ("texture_2d<f32>", ".rg"),
+            Self::Rgba8Unorm | Self::Rgba16Float => ("texture_2d<f32>", ""),
         }
     }
 
