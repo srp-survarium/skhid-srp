@@ -629,6 +629,39 @@ fn a_stage_has_its_place_in_the_order_and_a_way_out() {
 }
 
 #[test]
+fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
+    const TO_BARN: &str = "on enter=bridge_end {\ngoto barn\n}";
+    let cast = format!(
+        "{CAST}group gang side=guards template=#true {{\n    mix look=villager profile=man name=villager share=1\n}}\n"
+    );
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let told = |rules: &str, exit: &str, track: &str| {
+        let barn = barn(&format!(
+            "on entered {{\nwave gang count=1 from=\"bridge\" timing=now\n}}\non enter=bridge_end {{\n{exit}\n}}"
+        ));
+        let track = format!("format 1\ntrack side {{\n{track}\n}}\n");
+        let mut files = vec![
+            ("first/mission.kdl", &*head),
+            ("first/cast.kdl", &*cast),
+            ("first/stages/barn.kdl", &*barn),
+        ];
+        if rules.contains("track side on") {
+            files.push(("first/tracks/side.kdl", &*track));
+        }
+        broken_with("", rules, &files)
+    };
+    let again = "first/stages/barn.kdl:4: a wave in the stage 'barn', to which a goto leads back: its men are in the mission once, so the second time nobody would come";
+    assert_eq!(told(TO_BARN, "win", ""), [""; 0]);
+    assert_eq!(told(TO_BARN, "goto crossing", ""), [again]);
+    // What runs beside every stage leads back too.
+    let back = "on shot=bridge_end {\ngoto barn\n}";
+    let start = format!("{TO_BARN}\non entered {{\ntrack side on\n}}");
+    assert_eq!(told(&start, "win", back), [""; 0]);
+    let start = "on entered {\ntrack side on\n}";
+    assert_eq!(told(start, "goto crossing", back), [again]);
+}
+
+#[test]
 fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
     const SHOW: &str = "on entered {\nobjective show light\n}";
     const DONE: &str = "on enter=bridge_end {\nobjective done light\n}";
@@ -727,6 +760,11 @@ fn rules_do_not_come_in_each_others_way() {
         ),
         (
             ("enter=bridge_end", "win"),
+            ("enter=bridge_end", "goto crossing"),
+            vec![both()],
+        ),
+        (
+            ("enter=bridge_end", "fail \"Too late.\""),
             ("enter=bridge_end", "goto crossing"),
             vec![both()],
         ),

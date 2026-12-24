@@ -179,7 +179,8 @@ impl Rule<'_> {
     }
 
     fn leaves(&self) -> bool {
-        self.holds(StepKind::Goto) || self.holds(StepKind::Win)
+        let mut ends = [StepKind::Goto, StepKind::Win, StepKind::Fail].into_iter();
+        ends.any(|step| self.holds(step))
     }
 
     fn speaks(&self) -> bool {

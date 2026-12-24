@@ -1,5 +1,6 @@
 //! The stages of a mission: each has its place in the order and a way out.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
@@ -7,7 +8,7 @@ use mission::Name;
 use super::Breach;
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::StepKind;
-use crate::read::Given;
+use crate::read::{Given, Mention};
 
 /// A stage that the story cannot go through.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +16,7 @@ pub enum StageSlip {
     TwiceInOrder(Name),
     NotInOrder(Name),
     NoWayOut(Name),
+    WaveAgain(Name),
 }
 
 /// A stage, or what the stages of a chapter share.
@@ -71,7 +73,77 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             tell(StageSlip::NoWayOut(name));
         }
     }
+    faults.extend(waves_again(sources, &parts));
     faults
+}
+
+/// A stage that is entered begins with all its rules anew, but the men of a wave are written into the cast once: the
+/// second time it would send nobody.
+fn waves_again(sources: &Sources, parts: &[StageFile]) -> Vec<FileFault> {
+    let ways = ways_on(sources, parts);
+    let mut faults = Vec::new();
+    for stage in parts.iter().filter(|part| part.line.word() == "stage") {
+        let name: Name = stage.line.one("id");
+        if !leads_to(&ways, name.as_str(), name.as_str()) {
+            continue;
+        }
+        let steps = stage.line.block().deep().into_iter();
+        let waves = steps.filter(|line| line.step() == Some(StepKind::Wave));
+        faults.extend(waves.map(|wave| {
+            let slip = Breach::Stage(StageSlip::WaveAgain(name.clone()));
+            stage.file.fault(wave.node.line, slip)
+        }));
+    }
+    faults
+}
+
+/// The stages to which each stage has a way. What runs beside any stage leads from every other one.
+fn ways_on(sources: &Sources, parts: &[StageFile]) -> BTreeMap<String, BTreeSet<String>> {
+    let stages = parts.iter().filter(|part| part.line.word() == "stage");
+    let stages: Vec<(String, &File)> = stages
+        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
+        .collect();
+    let mut ways: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for file in sources.own_files() {
+        let lines = file.checked.lines().deep();
+        let targets = lines.into_iter().filter_map(|line| {
+            if line.step() == Some(StepKind::Goto) {
+                Some(line.one::<Name>("to").to_string())
+            } else if line.word() == "on-dead" {
+                line.at_most_one::<Mention>("goto").map(|to| to.0)
+            } else {
+                None
+            }
+        });
+        let beside = stages
+            .iter()
+            .filter(|(_, stage)| stage.layer.lasts_beside(&file.layer));
+        let beside: Vec<&String> = beside.map(|(name, _)| name).collect();
+        let by_all = matches!(file.layer, Layer::Mission(Part::Head(_) | Part::Other));
+        for to in targets {
+            for from in beside.iter().filter(|from| !by_all || ***from != to) {
+                let from = ways.entry((*from).clone()).or_default();
+                from.insert(to.clone());
+            }
+        }
+    }
+    ways
+}
+
+fn leads_to(ways: &BTreeMap<String, BTreeSet<String>>, from: &str, to: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut ahead = vec![from];
+    while let Some(stage) = ahead.pop() {
+        for next in ways.get(stage).into_iter().flatten() {
+            if next == to {
+                return true;
+            }
+            if seen.insert(next) {
+                ahead.push(next);
+            }
+        }
+    }
+    false
 }
 
 fn twice_in_order(sources: &Sources) -> Vec<FileFault> {
@@ -100,6 +172,11 @@ impl fmt::Display for StageSlip {
             StageSlip::NotInOrder(stage) => write!(
                 f,
                 "the stage '{stage}' is missing in the order of the stages, in the head of the mission"
+            ),
+            StageSlip::WaveAgain(stage) => write!(
+                f,
+                "a wave in the stage '{stage}', to which a goto leads back: its men are in the mission once, so the \
+                 second time nobody would come"
             ),
             StageSlip::NoWayOut(stage) => {
                 write!(f, "the stage '{stage}' has no way out: no goto and no win")

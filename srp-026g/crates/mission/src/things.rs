@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::Name;
 use crate::names::{Asks, NameKind, all};
 
+/// So many the game's own set of traps holds, and a mission has one set.
+pub const TRAP_PLACES: usize = 24;
+
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trap {
