@@ -523,8 +523,9 @@ package
          player_list = new SrvPlayerList();
          addChild(this.player_list);
          mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
-            [this.minimap,this.player_list.minimap],this.stepAsideForTalk);
+            this.minimap,this.player_list,this.stepAsideForTalk);
          addChild(this.mission);
+         addChildAt(this.mission.tab,getChildIndex(this.player_list));
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
          gameInfo = new GameInfo();
@@ -1723,7 +1724,7 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
-         this.mission.tabHeld = bool;
+         this.mission.tab.held = bool;
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -2060,6 +2061,17 @@ package
          this.minimap.setRotable(rotable);
       }
       
+      // The Tab list is part of a mission's page (MissionTab), or a match's own.
+      private function giveTabList(toMission:Boolean) : void
+      {
+         if(toMission != this.mission.tab.hasList)
+         {
+            this.mission.tab.hasList = toMission;
+            this.layout.reflow();
+            this.mission.place(this.stageWidth,this.stageHeight);
+         }
+      }
+
       public function set_game_type(type:uint) : void
       {
          if((this.topRow() != null || this._gameType == this.GAME_MODE_ARMS_RACE) && this.progress_indicator.layoutData)
@@ -2108,6 +2120,7 @@ package
          var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY
             || type == this.GAME_MODE_ARMS_RACE;
          this.player_list.players.ranked = solo;
+         this.giveTabList(type == this.GAME_MODE_MISSION);
          // a free for all has no team: its chat has no team tab (GameChat.teamChannel)
          this.chat.teamChannel = !solo;
          this._ffaProgress.hide();
