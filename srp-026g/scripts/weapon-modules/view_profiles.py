@@ -2,7 +2,8 @@
 """The guns' first-person projection: ../content-edit/weapon-view-069.json.
 
 usage: python3 -I view_profiles.py                      check the edit list against view_factors_069.tsv
-                                                        and iron-sights-1.json
+                                                        and iron-sights-1.json, and every row of every edit list
+                                                        as the game takes one
        python3 -I view_profiles.py --write              make the edit list from them
        python3 -I view_profiles.py --retail <leaves>    make view_factors_069.tsv from 0.69d0's game.options
 
@@ -27,6 +28,7 @@ gun from where 0.26g holds it at the hip to where 0.69d0 does; patch 161 gives i
 bone in the first person, whole at the hip and none fully aimed.
 """
 import json
+import math
 import re
 import struct
 import sys
@@ -43,6 +45,51 @@ ABOUT = ("The 0.69d0 first-person weapon projection (patch 161): under each gun'
 KEYS = ('weapon_fov_factor', 'aimed_weapon_fov_factor')
 IRON = SCRIPTS / 'content-edit/iron-sights-1.json'
 PLACES = HERE / 'hip_places_069.tsv'
+
+
+def row_problems(rows):
+    """Why the game leaves out rows of srp_weapon_views ({name: {key: value}}), a gun's whole view with it: the rules
+    of its reader (client-patches/rust/patches/src/vostok/weapon_view.rs, `row`)."""
+    def floats(value, count):
+        return isinstance(value, list) and len(value) == count and all(
+            isinstance(v, (int, float)) and math.isfinite(v) for v in value)
+
+    problems, guns = [], {}
+    for name, row in rows.items():
+        def bad(why):
+            problems.append(f'{name}: {why}')
+        gun = row.get('gun')
+        if type(gun) is not int or not 0 < gun < 1 << 16:
+            bad(f'gun {gun} is no dict id')
+        elif guns.setdefault(gun, name) != name:
+            bad(f'gun {gun} is {guns[gun]}\'s already')
+        if not floats(row.get('fov'), 2) or not all(0 < factor <= 1 for factor in row['fov']):
+            bad(f'fov {row.get("fov")} is no two factors in (0, 1]')
+        offset = row.get('aim_offset_026g', 0.0)
+        if type(offset) not in (int, float) or not abs(offset) <= 1:
+            bad(f'aim_offset_026g {offset} is no number of a metre or less')
+        move, turn = row.get('hip_move'), row.get('hip_turn')
+        if (move is None) != (turn is None):
+            bad('hip_move and hip_turn go together, and it has one of them')
+        elif move is not None:
+            if not floats(move, 3) or math.hypot(*move) > 1:
+                bad(f'hip_move {move} is no move of a metre or less')
+            if not floats(turn, 4) or abs(sum(v * v for v in turn) - 1) >= 1e-3:
+                bad(f'hip_turn {turn} is no unit turn')
+    return problems
+
+
+def listed_rows():
+    """{name: row} of srp_weapon_views as the edit lists add them."""
+    rows = {}
+    for path in sorted(EDIT.parent.glob('*.json')):
+        text = path.read_text(encoding='utf-8')
+        for add in json.loads(text).get('add_value', []) if 'srp_weapon_views' in text else []:
+            if (add['table'], add['key']) == ('', 'srp_weapon_views'):
+                rows.update(add['value'])
+            elif add['table'] == 'srp_weapon_views':
+                rows[add['key']] = add['value']
+    return rows
 
 
 def items():
@@ -116,17 +163,14 @@ def main():
     if json.loads(EDIT.read_text()) != want:
         sys.exit(f'{EDIT.name} is not view_factors_069.tsv\'s (python3 -I view_profiles.py --write)')
     rows = want['add_value'][0]['value']
-    if len({row['gun'] for row in rows.values()}) != len(rows) or not all(0 < f <= 1 for row in rows.values() for f in row['fov']):
-        sys.exit('a gun twice, or a factor outside (0, 1]')
-    if not all(abs(row.get('aim_offset_026g', 0.0)) <= 1.0 for row in rows.values()):
-        sys.exit('an aim_offset_026g beyond 1 m')
-    if not all(abs(sum(v * v for v in row['hip_turn']) - 1) < 1e-5 and sum(v * v for v in row['hip_move']) <= 1.0
-               for row in rows.values() if 'hip_turn' in row):
-        sys.exit('a hip_turn that is no unit quaternion, or a hip_move beyond 1 m')
+    listed = listed_rows()
+    if problems := row_problems(listed):
+        sys.exit('\n'.join(problems))
     irons = sum('aim_offset_026g' in row for row in rows.values())
     hips = sum('hip_move' in row for row in rows.values())
     print(f'{EDIT.name}: the {len(rows)} guns at their 0.69d0 items\' factors, {irons} with their iron sights\' '
-          f'revision 73 aim_offset, {hips} pistols at 0.69d0\'s place at the hip')
+          f'revision 73 aim_offset, {hips} pistols at 0.69d0\'s place at the hip; '
+          f'the game takes each of the {len(listed)} rows of all the edit lists')
 
 
 if __name__ == '__main__':

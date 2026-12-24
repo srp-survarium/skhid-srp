@@ -2051,6 +2051,45 @@ def item_card_check(base, world, cache):
     print(f'item cards: of {len(configs)} item config(s), each with a ui_desc has {", ".join(CARD_KEYS)}')
 
 
+def weapon_view_problems(dictionary):
+    """The rows of the items dictionary's srp_weapon_views that the game leaves out with a line in its log, so that the
+    gun loses its whole first-person view (scripts/weapon-modules/view_profiles.py row_problems)."""
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'weapon-modules' / 'view_profiles.py'
+    spec = importlib.util.spec_from_file_location('view_profiles', str(path))
+    views = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(views)
+    ce = own_content_edit()
+
+    def table(off):
+        return {ce.name_at(dictionary, ce.rec(dictionary, at)[1]).decode(): at for at in ce.children(dictionary, off)}
+
+    def value(at):
+        return None if ce.rec(dictionary, at)[3] in (ce.T_NAMED, ce.T_INDEXED) else ce.value_of(dictionary, at)
+
+    try:
+        rows = table(ce.find(dictionary, 'srp_weapon_views'))
+    except KeyError:
+        return []
+    return views.row_problems({name: {key: value(at) for key, at in table(row).items()} for name, row in rows.items()})
+
+
+def weapon_view_check(base, world):
+    """The game takes every row of srp_weapon_views as players will have the dictionary, made in this build or not."""
+    ce = own_content_edit()
+    if ce.DICTIONARY not in world and ce.DICTIONARY not in base.of:
+        return  # the release scripts' small fixtures have no dictionary
+    dictionary = bytearray(world.data(ce.DICTIONARY) if ce.DICTIONARY in world
+                           else base.game.get(base.archives, [ce.DICTIONARY])[ce.DICTIONARY])
+    if problems := weapon_view_problems(dictionary):
+        print()
+        for problem in problems:
+            print(f'WEAPON VIEW: {problem}')
+        raise Problem(f'{len(problems)} fault(s) in srp_weapon_views, whose guns the game would hold without their '
+                      'first-person view: no patch made')
+    print('weapon views: the game takes every row')
+
+
 def walker_twin_problems(path, buf):
     """A project's temporary collision objects with same_walker_collision whose `walker_<name>` the
     project does not have: 0.26g's battery rule (0x3153B0) looks the twin up for each one a battery
@@ -2501,6 +2540,8 @@ def main():
                 project_name_check(base_layers, world, cache)
             with timed('the item cards'):
                 item_card_check(base_layers, world, cache)
+            with timed('the weapon views'):
+                weapon_view_check(base_layers, world)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 
