@@ -28,6 +28,17 @@ impl Default for ShotRanges {
     }
 }
 
+/// What of a man has to show for a bot to see him.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Parts {
+    /// Any part of his body: a shin beside a crate gives him away.
+    #[default]
+    All,
+    /// His chest or his head: he can judge for himself whether his cover hides them.
+    ChestAndHead,
+}
+
 /// The most [`SenseTuning::leaves_s`] may be, seconds.
 pub(super) const LEAVES_S_MOST: f32 = 4.0;
 
@@ -46,6 +57,10 @@ pub(crate) struct SenseTuning {
     pub(crate) touch_m: f32,
     /// Farther than this nothing is seen, metres.
     pub(crate) sight_m: f32,
+    /// The same at the edge of the view; the range falls evenly from straight ahead to there. Equal to `sight_m`: as far to the sides
+    /// as ahead.
+    pub(crate) edge_m: f32,
+    pub(crate) parts: Parts,
     /// The noticing delay, ms: near and far (it grows with distance up to
     /// `notice_far_m`), and the share of it left for an enemy who moves or
     /// fires.
@@ -59,8 +74,10 @@ pub(crate) struct SenseTuning {
     /// open fire within a second at 0.32, 0.17 and 0.15 of the rate at one in the open (50 to 70, 70 to 85, over 85 % hidden), people
     /// at 0.37, 0.20 and 0.09.
     pub(crate) leaves_s: f32,
-    /// Hearing ranges, metres.
+    /// A shot heard from farther than this is a far one in the bench's counts, metres. No bot hears by it: a shot carries as far as
+    /// its weapon does (`shots`).
     pub(crate) shot_m: f32,
+    /// Hearing ranges, metres.
     pub(crate) sprint_m: f32,
     pub(crate) reload_m: f32,
     pub(crate) use_m: f32,
@@ -83,8 +100,7 @@ pub(crate) struct SenseTuning {
     /// by `base_player::detect_usable_object` 0x2D84C0). The bench's stand-in
     /// client uses the same value.
     pub(crate) use_ray_m: f32,
-    /// Shots heard at the flat range or by the weapon
-    /// ([`ShotRanges`], H1c, the default).
+    /// How far a shot is heard whose weapon is not known.
     pub(crate) shots: ShotRanges,
     /// The sprint sound follows the body (H1a): only when the body moves at least this fast (m/s),
     /// so a body kept out of sprint by the client is heard as walking steps.
@@ -129,10 +145,13 @@ pub(crate) struct SenseTuning {
 
 impl Default for SenseTuning {
     fn default() -> Self {
+        let sight_m = 150.0;
         Self {
             view_deg: 90.0,
             touch_m: 2.0,
-            sight_m: 150.0,
+            sight_m,
+            edge_m: sight_m,
+            parts: Parts::default(),
             notice_near_ms: 200,
             notice_far_ms: 500,
             notice_far_m: 60.0,
@@ -221,6 +240,10 @@ impl Check for SenseTuning {
         check(
             self.view_deg > 0.0 && self.view_deg <= 360.0,
             "sense.view_deg",
+        )?;
+        check(
+            self.edge_m > 0.0 && self.edge_m <= self.sight_m,
+            "sense.edge_m (at most sense.sight_m)",
         )?;
         check(
             self.notice_near_ms <= self.notice_far_ms,

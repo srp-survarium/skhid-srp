@@ -2,7 +2,7 @@ use std::fmt;
 
 /// A row of `schema.txt` that does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BadRow {
+pub(crate) struct BadRow {
     /// Counted from 1.
     pub line: u32,
     pub why: String,

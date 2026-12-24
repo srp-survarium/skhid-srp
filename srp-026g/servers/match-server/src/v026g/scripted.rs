@@ -11,7 +11,8 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
+use mission_rule::{Command, Verdict};
+use srp_validate::world::{Death, Held, Item, Kind, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
 use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
@@ -114,6 +115,20 @@ pub struct Sim {
     /// world that is a Team Deathmatch in play until its next world
     /// (match.md section 21; `Decoded::first_load_loses_the_standing`).
     stale_tickets_from: Option<u32>,
+    /// What the match is beyond its mode.
+    kind: Kind,
+    /// From a tick on: how the mission ended, in a mission's match.
+    pub verdict_from: Option<(u32, Verdict)>,
+}
+
+/// A mission's own state that has played nothing but, once it has one, its `verdict`.
+fn mission_state(verdict: Option<Verdict>) -> mission_rule::State {
+    let mut state = mission_rule::State::EMPTY;
+    let lane = mission_rule::Place::new(0).expect("the first place");
+    for value in verdict.into_iter().flat_map(|verdict| Command::End(verdict).values()) {
+        state.step(lane, value);
+    }
+    state
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -202,6 +217,8 @@ impl Sim {
             player_tails: vec![None; players],
             first_world: true,
             stale_tickets_from: None,
+            kind: Kind::Plain,
+            verdict_from: None,
         }
     }
 
@@ -467,6 +484,9 @@ impl Sim {
             }),
             gather,
             tdm,
+            mission: (self.kind == Kind::Mission).then(|| {
+                mission_state(self.verdict_from.filter(|(from, _)| since(*from)).map(|(_, verdict)| verdict))
+            }),
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
@@ -1382,6 +1402,7 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
+            self.sim.kind = options.kind;
             self.sim.profile_items = options
                 .players
                 .iter()

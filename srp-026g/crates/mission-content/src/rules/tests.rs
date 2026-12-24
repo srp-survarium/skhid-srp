@@ -62,7 +62,7 @@ fn broken(facts: &str, rules: &str) -> Vec<String> {
 pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
-    let way_out = "    on use=tree_1 {\n        win\n    }";
+    let way_out = "    on use=tree_1 prompt=\"Climb\" {\n        win\n    }";
     let stage = format!("format 1\nstage crossing {{\n{rules}\n{way_out}\n}}\n");
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
@@ -230,7 +230,7 @@ fn a_fact_is_set_in_its_range_and_asked() {
         (set.to_owned(), head("nothing ever asks the fact 'lamp'")),
         (
             // The first place that asks is told.
-            format!("{ask}\n    on use=bridge if=\"lamp == 1\" {{\n        win\n    }}"),
+            format!("{ask}\n    on use=porter if=\"lamp == 1\" {{\n        win\n    }}"),
             head(
                 "no step ever sets the fact 'lamp', which is asked at first/stages/crossing.kdl:3: it stays 0",
             ),
@@ -360,6 +360,14 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
             ],
         ),
         (
+            "enter=bridge_end again=5 from-now=#true",
+            "hint \"Ring the bell.\"",
+            vec![
+                "3: from-now= beside again=: a rule that fires again never counts what was before"
+                    .to_owned(),
+            ],
+        ),
+        (
             "enter=bridge_end",
             "wait 5\nwin",
             vec![format!("4: 'wait' {WAITS}")],
@@ -485,6 +493,30 @@ fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
 }
 
 #[test]
+fn only_a_clock_that_can_stand_says_what_it_does_then() {
+    let slip = |key| format!("{key}= without while=: a clock with no condition runs all the time");
+    for (values, told) in [
+        ("", vec![]),
+        ("while=\"humans-in(bridge_end) >= 1\" paused=back", vec![]),
+        (
+            "while=\"humans-in(bridge_end) >= 1\" why=\"The oven is cold\"",
+            vec![],
+        ),
+        ("paused=back", vec![slip("paused")]),
+        (
+            "why=\"The oven is cold\" paused=back",
+            vec![slip("paused"), slip("why")],
+        ),
+    ] {
+        let rule = format!("on entered {{\ntimer brew 5 {values}\n}}\non timer=brew {{\nwin\n}}");
+        let told = told
+            .iter()
+            .map(|slip| format!("first/stages/crossing.kdl:4: {slip}"));
+        assert_eq!(broken("", &rule), told.collect::<Vec<_>>(), "{values}");
+    }
+}
+
+#[test]
 fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
@@ -545,8 +577,8 @@ fn a_stage_has_its_place_in_the_order_and_a_way_out() {
         ];
         broken_with("", TO_BARN, &files)
     };
-    assert_eq!(in_a_chapter("on use=bridge {\nwin\n}"), [""; 0]);
-    let hint = "on use=bridge {\nhint \"Ring the bell.\"\n}";
+    assert_eq!(in_a_chapter("on use=porter {\nwin\n}"), [""; 0]);
+    let hint = "on use=porter {\nhint \"Ring the bell.\"\n}";
     assert_eq!(
         in_a_chapter(hint),
         [format!("first/stages/mill/barn.kdl:{NO_WAY}")]
@@ -650,6 +682,11 @@ fn rules_do_not_come_in_each_others_way() {
             vec![both()],
         ),
         (
+            ("use=bridge prompt=\"Go in\"", "win"),
+            ("use=bridge prompt=\"Go on\"", "goto crossing"),
+            vec![both()],
+        ),
+        (
             ("enter=bridge_end", "win"),
             ("enter=bridge_end", hint),
             vec![],
@@ -661,7 +698,7 @@ fn rules_do_not_come_in_each_others_way() {
         ),
         (
             ("enter=bridge_end", "win"),
-            ("use=bridge", "goto crossing"),
+            ("use=porter", "goto crossing"),
             vec![],
         ),
         (
@@ -746,11 +783,59 @@ fn a_rule_of_a_chapter_meets_those_of_its_stages() {
             ),
             ("first/stages/mill/chapter.kdl", &chapter),
         ];
-        broken_with("", "on use=bridge {\ngoto barn\n}", &files)
+        broken_with("", "on use=porter {\ngoto barn\n}", &files)
     };
     let told = "first/stages/mill/chapter.kdl:3: this rule and the one at first/stages/mill/barn.kdl:3 come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'";
     assert_eq!(chapter(win), [told]);
-    assert_eq!(chapter("on use=tree_1 {\nwin\n}"), [""; 0]);
+    assert_eq!(chapter("on use=porter {\nwin\n}"), [""; 0]);
+}
+
+/// By the option that is drawn 'near' is the bridge's end or the glade, and 'far' the other one.
+#[test]
+fn two_names_for_one_place_are_one_event() {
+    let head = "    variant way {
+        option left {
+            let near bridge_end
+            let far glade
+        }
+        option right {
+            let near glade
+            let far bridge_end
+        }
+    }
+";
+    let areas = "format 1
+map \"meadow\"
+area bridge_end circle at=bridge r=5
+area glade circle at=tree_1 r=5
+";
+    let told = |one: &str, other: &str| {
+        let hint = |area: &str| format!("on enter={area} {{\nhint \"There.\"\n}}");
+        let rules = format!(
+            "on enter={one} {{\nwin\n}}\non enter={other} {{\ngoto crossing\n}}\n{}\n{}",
+            hint("near"),
+            hint("far"),
+        );
+        broken_with(head, &rules, &[("maps/meadow/areas.kdl", areas)])
+    };
+    let both = "first/stages/crossing.kdl:6: this rule and the one at first/stages/crossing.kdl:3 come on one event, and both leave the stage: the last one wins. A fork is one rule with 'if' and 'else'";
+    assert_eq!(told("near", "bridge_end"), [both]);
+    assert_eq!(told("near", "far"), [""; 0]);
+}
+
+#[test]
+fn one_side_of_the_cast_is_the_players_own() {
+    let told = |sides: &str| {
+        let cast = format!("format 1\n{sides}\n");
+        broken_with("", "", &[("first/cast.kdl", &cast)])
+    };
+    assert_eq!(told("side hamlet with-players=#true\nside guards"), [""; 0]);
+    let none = "first/mission.kdl:2: no side of the cast is the players' own: one of them needs with-players=#true";
+    assert_eq!(told("side hamlet\nside guards"), [none]);
+    let two =
+        "first/cast.kdl:3: the players have a side already, at line 2: only one can be their own";
+    let sides = "side hamlet with-players=#true\nside guards with-players=#true";
+    assert_eq!(told(sides), [two]);
 }
 
 #[test]
@@ -761,7 +846,7 @@ fn a_clock_of_another_stage_is_another_clock() {
         ("first/mission.kdl", &*head),
         ("first/stages/barn.kdl", &barn(own)),
     ];
-    let again = "on use=bridge again=5 {\ntimer brew 5\n}\non enter=bridge_end {\ngoto barn\n}";
+    let again = "on use=porter again=5 {\ntimer brew 5\n}\non enter=bridge_end {\ngoto barn\n}";
     assert_eq!(broken_with("", again, &files), [""; 0]);
 }
 
