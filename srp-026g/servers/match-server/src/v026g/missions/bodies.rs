@@ -6,7 +6,7 @@
 use mission::{Drawn, Name};
 
 use super::cast::{Begins, Out, begins};
-use super::entries::{APART, Field, distance};
+use super::entries::{APART, Field, Ways, distance};
 
 /// A man comes into the match at this point.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,9 +31,10 @@ enum Body {
     In {
         at: Name,
     },
-    /// He was let in at this point and did not get into the match: he comes again.
+    /// He was let in at this point and did not get into the match: he comes again, there or by one of these ways.
     Again {
         at: Name,
+        ways: Ways,
     },
     /// He died, or he cannot come in at all.
     Gone,
@@ -82,7 +83,16 @@ impl Bodies {
     /// He was let in, and the match does not have him.
     pub fn lost(&mut self, man: usize) {
         if let Body::In { at } = &self.0[man] {
-            self.0[man] = Body::Again { at: at.clone() };
+            let at = at.clone();
+            let ways = Ways::Entries;
+            self.0[man] = Body::Again { at, ways };
+        }
+    }
+
+    /// He may come again at any point of the map: he has found no entry for too long.
+    pub fn open_every_way(&mut self, man: usize) {
+        if let Body::Again { ways, .. } = &mut self.0[man] {
+            *ways = Ways::AnyPoint;
         }
     }
 
@@ -105,12 +115,14 @@ impl Bodies {
     }
 
     fn comes_in(&self, man: usize, field: &Field) -> Option<Name> {
-        let wanted_at = match &self.0[man] {
-            Body::Behind { man, stop, gap } if self.has_gone_on(*man, stop, *gap, field) => stop,
-            Body::Again { at } => at,
+        let (wanted_at, ways) = match &self.0[man] {
+            Body::Behind { man, stop, gap } if self.has_gone_on(*man, stop, *gap, field) => {
+                (stop, Ways::Entries)
+            }
+            Body::Again { at, ways } => (at, *ways),
             Body::Out(_) | Body::Behind { .. } | Body::In { .. } | Body::Gone => return None,
         };
-        let entry = field.entry_for(wanted_at, &|point| self.is_taken(point, field));
+        let entry = field.entry_for(wanted_at, ways, &|point| self.is_taken(point, field));
         entry.cloned()
     }
 

@@ -41,13 +41,14 @@ enum Came {
     Told(u32),
     /// He came in at this time.
     In(u32),
-    /// What his games were sent for his entry got lost. He comes again where no player sees it, if he can until this
-    /// time.
+    /// What his games were sent for his entry got lost. He comes again by an entry that no player sees, and looks for
+    /// one until this time.
     Lost { until: u32 },
 }
 
-/// In milliseconds. A man who got lost on the way to his games and finds no way in unseen for so long does not come.
-const LOST_FOR_GOOD: u32 = 60_000;
+/// In milliseconds. A man who got lost on the way to his games and finds no entry unseen for so long does not come; one
+/// whom the story needs takes any point of the map that no player sees, however long that lasts.
+const LOOKS_FOR_AN_ENTRY: u32 = 60_000;
 
 /// Whether no game can change any more what it played at the time `at`, in a world of the time `now`.
 fn is_settled(at: u32, now: u32) -> bool {
@@ -173,18 +174,25 @@ impl People {
 
     /// Whoever was asked in and is not there at a time that no game can change any more, comes again.
     fn see_who_came(&mut self, time: u32, in_match: u32) {
+        let men = self.mission.cast.men();
+        let is_needed = |man: usize| men[man].character.is_some_and(|character| character.needed.is_some());
         for (man, came) in self.came.iter_mut().enumerate() {
             match *came {
                 Came::Told(at) if in_match >> self.places[man] & 1 == 1 => *came = Came::In(at),
                 Came::Told(at) if is_settled(at, time) => {
                     log::warn!("The mission's man {man} was to enter at {at} ms and did not: he comes again");
-                    *came = Came::Lost { until: time + LOST_FOR_GOOD };
+                    *came = Came::Lost { until: time + LOOKS_FOR_AN_ENTRY };
                     self.bodies.lost(man);
                 }
                 Came::Lost { until } if time > until => {
-                    log::error!("The mission's man {man} found no way in that no player sees: he does not come");
                     *came = Came::No;
-                    self.bodies.gone(man);
+                    if is_needed(man) {
+                        log::error!("The mission's man {man} finds no entry unseen: he comes at any point that is");
+                        self.bodies.open_every_way(man);
+                    } else {
+                        log::error!("The mission's man {man} found no entry unseen: he does not come");
+                        self.bodies.gone(man);
+                    }
                 }
                 Came::No | Came::Told(_) | Came::In(_) | Came::Lost { .. } => {}
             }

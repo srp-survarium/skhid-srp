@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use ::mission::cast::{People, Start};
+use ::mission::cast::{Character, People, Start};
 use ::mission::map::Position;
 use ::mission::{Humans, Mission, Name};
 use mission_rule::{Command, Life, Place, Value, Verdict};
@@ -203,14 +203,18 @@ fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     });
 }
 
-/// The match of one player and a patrol that begins at the bridge: the baker, whom the story brings, is at place 1, then
-/// come its men. The server has the map's sight data.
-fn patrol_bench(setup: MatchSetup) -> Bench {
+/// The match of one player and a patrol of two that begins at the bridge, whose men the story needs or not. The baker,
+/// whom the story brings, is at place 1, then come the two. The server has the map's sight data.
+fn patrol_bench(setup: MatchSetup, are_needed: bool) -> Bench {
     let mut mission = mission(Humans { least: 1, most: 3 }, 0);
     let kept = mission_content::kept_mission();
-    let [_, patrol, _] = &kept.cast.groups[&name("villagers")].people[..] else { panic!("{:?}", kept.cast) };
+    let [People::Character(baker), two, _] = &kept.cast.groups[&name("villagers")].people[..] else {
+        panic!("{:?}", kept.cast)
+    };
+    let needed = People::Character(Character { starts: None, ..baker.clone() });
+    let patrol = if are_needed { vec![needed; 2] } else { vec![two.clone()] };
     let villagers = mission.cast.groups.get_mut(&name("villagers"));
-    villagers.expect("villagers").people.push(patrol.clone());
+    villagers.expect("villagers").people.extend(patrol);
     let bodies: Vec<usize> = (1..MAX_PLAYERS).collect();
     let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
     let mut bench = Bench::with_registry(registry(mission), setup, settings, &[], &bodies, true);
@@ -222,7 +226,7 @@ fn patrol_bench(setup: MatchSetup) -> Bench {
 /// open ground there; he comes when the player is dead.
 #[test]
 fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
-    let mut bench = patrol_bench(mission_setup(1));
+    let mut bench = patrol_bench(mission_setup(1), false);
     let (baker, first, second) = (1, 2, 3);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&first) && plays(bench)));
 
@@ -255,8 +259,8 @@ fn lose_the_entry(bench: &mut Bench, place: u8, silence_ms: u64) {
 
 /// The bench of a patrol whose second man, at the place given with it, got lost on the way to the only game. The first is
 /// dead, and so is the player.
-fn with_a_lost_man() -> (Bench, u8) {
-    let mut bench = patrol_bench(mission_setup(1));
+fn with_a_lost_man(is_needed: bool) -> (Bench, u8) {
+    let mut bench = patrol_bench(mission_setup(1), is_needed);
     let (first, second) = (2, 3);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&first) && plays(bench)));
     show(&mut bench, usize::from(first), None);
@@ -269,21 +273,33 @@ fn with_a_lost_man() -> (Bench, u8) {
 /// No other game is there to put the only one right. The match's world shows that the man is not in it.
 #[test]
 fn a_man_who_got_lost_on_the_way_to_the_only_game_comes_again() {
-    let (mut bench, lost) = with_a_lost_man();
+    let (mut bench, lost) = with_a_lost_man(false);
     run_with_lives(&mut bench, 1, 5_000);
     assert!(bench.clients[0].entered().contains(&lost));
     bench.assert_no_faults();
 }
 
-/// The player stands in sight of every way in for longer than a lost man tries.
+/// The player stands in sight of every entry for longer than a lost man looks for one.
 #[test]
 fn a_lost_man_whom_a_player_would_always_see_come_does_not_come() {
-    let (mut bench, lost) = with_a_lost_man();
+    let (mut bench, lost) = with_a_lost_man(false);
     show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
     bench.run_long(65_000);
     show(&mut bench, 0, None);
     bench.run(5_000);
     assert!(!bench.clients[0].entered().contains(&lost));
+    bench.assert_no_faults();
+}
+
+/// From where the player stands he sees every entry, but not the tree, which is lower than the floor and is no entry.
+#[test]
+fn a_lost_man_whom_the_story_needs_takes_any_point_in_the_end() {
+    let (mut bench, lost) = with_a_lost_man(true);
+    show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
+    bench.run_long(55_000);
+    assert!(!bench.clients[0].entered().contains(&lost));
+    bench.run_long(10_000);
+    assert!(bench.clients[0].entered().contains(&lost));
     bench.assert_no_faults();
 }
 
@@ -337,7 +353,7 @@ fn a_body_whose_life_is_refused_stays_out() {
 fn nobody_waits_for_a_man_whose_life_is_refused() {
     let mut setup = mission_setup(1);
     without_first_kit(&mut setup, 2);
-    let mut bench = patrol_bench(setup);
+    let mut bench = patrol_bench(setup, false);
     show(&mut bench, 0, None);
     run_with_lives(&mut bench, 1, 10_000);
     assert_eq!(bench.clients[0].entered(), [0, 3]);

@@ -24,19 +24,28 @@ pub struct Field<'a> {
     pub men: Vec<Option<Position>>,
 }
 
+/// Where somebody may come in besides the point where he is wanted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ways {
+    Entries,
+    AnyPoint,
+}
+
 impl Field<'_> {
-    /// Where a man whom the story wants at the point `to` may come in now: there, or else at the nearest of the map's
-    /// entries. None: nowhere. A point that is taken is no place for him.
+    /// Where a man whom the story wants at the point `to` may come in now: there, or else at the nearest of these ways.
+    /// None: nowhere. A point that is taken is no place for him.
     pub fn entry_for<'a>(
         &'a self,
         to: &'a Name,
+        ways: Ways,
         is_taken: &dyn Fn(&Name) -> bool,
     ) -> Option<&'a Name> {
         let points = &self.map.points;
         let wanted = &points[to];
         let away = |point: &Point| distance(point.position, wanted.position);
+        let is_way = |point: &Point| ways == Ways::AnyPoint || point.entry.is_some();
         let entries = points.iter();
-        let entries = entries.filter(|(name, point)| point.entry.is_some() && *name != to);
+        let entries = entries.filter(|(name, point)| is_way(point) && *name != to);
         let mut entries: Vec<(&Name, &Point)> = entries.collect();
         entries.sort_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
         let mut places = std::iter::once((to, wanted)).chain(entries);
@@ -112,8 +121,24 @@ mod tests {
             men: Vec::new(),
         };
         let gate = name("gate");
-        let entry = field.entry_for(&gate, &|_| false);
+        let entry = field.entry_for(&gate, Ways::Entries, &|_| false);
         entry.map(Name::to_string)
+    }
+
+    #[test]
+    fn whoever_may_take_any_point_does_not_have_to_go_to_an_entry() {
+        let mut map = road();
+        map.points.get_mut(&name("barn")).expect("a barn").entry = None;
+        let field = Field {
+            map: &map,
+            players: vec![at(-60.0)],
+            sees: &|_, man| man.x == 0.0,
+            men: Vec::new(),
+        };
+        let gate = name("gate");
+        let entry = |ways| field.entry_for(&gate, ways, &|_| false).map(Name::as_str);
+        assert_eq!(entry(Ways::Entries), Some("mill"));
+        assert_eq!(entry(Ways::AnyPoint), Some("barn"));
     }
 
     #[test]
