@@ -61,7 +61,7 @@ pub(super) fn cheat_percepts(
                 BatteryState::Carried(Some(carrier)) => Some((battery, *carrier)),
                 _ => None,
             })
-            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| p.side != side))
+            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| view.is_foe(side, p)))
             .filter_map(|(battery, carrier)| {
                 if thefts.iter().any(|t| t.battery == battery) {
                     Some(carrier)
@@ -121,6 +121,7 @@ mod tests {
         let body = |place: Place, team: u8, feet: Vec3| PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: place == 0,
             present: true,
             alive: true,

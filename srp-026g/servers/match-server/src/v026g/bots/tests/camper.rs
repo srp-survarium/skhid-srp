@@ -595,12 +595,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock {
-            clock,
-            time_left_s: (limit_ms - clock) as f32 / 1000.0,
-            total_s: (limit_ms / 1000) as f32,
-            match_runs: true,
-        });
+        let (made, _) = bots.poll(Clock::running(clock, (limit_ms - clock) as f32 / 1000.0, (limit_ms / 1000) as f32));
         for made in made {
             let r = made.input.rotation;
             let turn = (

@@ -49,7 +49,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### The match as the bots get it: view, body, map
 
-- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `Crew`, the bots that share a tuning, a difficulty dial and a column of the counts.
+- `side.rs`: whom a place plays for: a `Side`, read once from the roster's team byte by `game/driven.rs`; a `MatchShape`, into what sides a match is split; a `Crew`, the bots that share a tuning, a difficulty dial and a column of the counts.
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `view/`: parts split out of `view.rs`: `view/moment.rs` (the `MatchView` and what is in it), `view/carriers.rs` (who carries a battery), `view/kill_feed.rs` (who killed whom since the last world: `KillFeed`, read from the games' own table), `view/throws.rs` (the grenades and the smoke), `view/research.rs` (Research's units as the HUD shows them: `UnitsShown`, made from the world's rule at the boundary), `view/lone.rs` (what the HUD shows of Catch the Artifact and Arms Race: `LoneShown`, made the same way; its tests `view/lone/tests.rs`), `view/artefact.rs` (a mode's one artefact on everyone's maps: `ArtefactOnMap`, and the mode's own rules that take it and put it into a base: `TakeRule`, `PutRule`), `view/rounds.rs` (a match of rounds as the screen shows it: `RoundShown`; whether the games take the players' input now: `PlayNow`, made once a poll), `view/hunt.rs` (Artifact Hunt as the screen shows it, its rounds and its artefact: `HuntShown`, made from the rule's own HUD at the boundary); `view/tests.rs` holds the unit tests.
 - `body.rs`: where a bot's body is between two worlds: a world's word on it (`Fix`) and the reckoning's own (`Estimate`).
@@ -78,7 +78,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `path/`: parts split out of `path.rs`: `path/planning.rs` (the searches), `path/pull.rs` (the grid's A* path pulled straight), `path/edit.rs`, `path/follow.rs`, `path/links.rs` and `path/unverified_legs.rs` (`Route`'s methods: made and changed, followed, its links, its legs not tested yet), `path/presses.rs` (how links are pressed), `path/floors.rs` (the floors a walk starts and ends on: `goal_floor`), `path/wall_clear.rs` (a route's corners kept where the capsule fits), `path/counts.rs` (the bench's counts); `path/tests.rs` holds the unit tests.
 - `route_filter.rs`: what a route search keeps out besides the tactics' own tests, one owned value per search.
 - `trap_clear.rs`: the clearance a way keeps from a bear trap's disc (the route check's one rule) and the off-mesh links a team's trap discs shut to the searches by it (`TrapLinks`).
-- `match_spawns.rs`: the spawn points a match plays with (`MatchSpawns`), by its shape: every point by its team, or the solo points alone. The one reader of the map's list, but for the build of a map's base (`tactics/base.rs`) and the real client's jump test (`jump_test.rs`), which have no match.
+- `match_spawns.rs`: the spawn points a match plays with (`MatchSpawns`), by its shape: every point by its team, the solo points alone, or none (parties). The one reader of the map's list, but for the build of a map's base (`tactics/base.rs`) and the real client's jump test (`jump_test.rs`), which have no match.
 - `tactics.rs`: the `tactics` layer: where to stand and how to get there. Plays ask it; they never walk the grid.
 - `tactics/`: parts split out of `tactics.rs`: `tactics/base.rs` (a map's base: made, written, read), `tactics/route_search.rs` (the route searches), `tactics/no_way.rs` (what rules a search out before it runs), `tactics/spots.rs` (where to stand), `tactics/way_out.rs` (out of a zone), `tactics/carrier.rs` (a carrier's static way home), `tactics/lines.rs` (the straight lines walked without a route), `tactics/walk_up.rs` (the floors a walk up from a point gets to), `tactics/progress.rs` (how far forward a place is between the spawns); `tactics/tests.rs` holds the unit tests. All but the tests are in the built maps' guard (`tools/checks/bot_map_keys.sh`).
 - `crossing.rs`: crossing zones that are on all match, where they are the only way.
@@ -102,6 +102,8 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `cheats.rs`: the small cheats, all here; they give only `Source::Cheat` percepts, which the motor cannot aim at.
 - `know.rs`: what a team knows (`TeamKnowledge`), and the names other files use of `know/`. Every enemy fact carries the sense it came by.
 - `know/`: parts split out of `know.rs`: `know/memory.rs` (what one bot knows of each enemy: `Source`, `Memory`), `know/noticing.rs` (how long it takes to notice a man whom leaves hide, and when it loses him: `Noticing`), `know/lanes.rs` (each enemy human's lanes: `HumanLanes`), `know/region_field.rs` (the danger of the map's regions), `know/units.rs` (the team's belief of Research's units: `UnitBeliefs`, an attack on one of ours), `know/minimap.rs` (the dot of Catch the Artifact's carrier, a percept for every player), `know/marked.rs` (that carrier as a side knows him, read at every world: `Marked`; the one rule of when a man stays where he is: `Trail`; its tests `know/marked/tests.rs`); `know/tests.rs` holds the unit tests.
+- `alert.rs`: how alarmed a man of a mission's group is, from calm to fighting (`Awareness`, `Man`), how alarmed his group is (`Group`), and the types their parts share. Pure: signs, calls and times in, new states and what a man calls out.
+- `alert/`: parts split out of `alert.rs`: `alert/signs.rs` (what he can sense of an enemy or of a mate's trouble, and how much each sign can do: `SignKind::strength`), `alert/awareness.rs` (the levels and the one function that moves them: `Awareness::step`), `alert/man.rs` (a man among his mates: his awareness, and whom of them he waits for: `Man`), `alert/calls.rs` (what he calls out to his mates), `alert/times.rs` (moments of the match, how long he stays wary, and the numbers he goes by), `alert/group.rs` (what a group has been told and what it knows of its men: `Group`; `alert/group/tests.rs`).
 - `fairness.rs`: the bench's fairness count: decisions that read an enemy position the team had not sensed in 15 s.
 - `threat.rs`: threat spots: where a shooter killed the team's bots from, so routes keep out of his line.
 - `threat/`: parts split out of `threat.rs`: `threat/spots.rs` (the spots and what a held one covers), `threat/jobs.rs` (the team's jobs on held spots), `threat/exposure.rs` (a route through covered ground), `threat/counts.rs` (the bench's counts and a job's offers); `threat/tests.rs` holds the unit tests of `threat.rs`.
@@ -236,19 +238,32 @@ Others, of the 92 `KNOWN` lists (2026-12-14): `know.rs` names `reflex::WeaponKin
 `SideStates` (`side_states.rs`) is the one owner of what a side's bots share and what a crew's share. A side's state is found by
 its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The route searches are shared by crew.
 
+- **The match's shape** (`MatchShape`, `side.rs`): two teams, parties, or every player alone. A side has one (`Side::shape`), which is how
+  `SideStates` knows its match's. A mode of the game has one too (`Mode::shape`), two teams or every player alone, and whoever sets a match
+  up may make parties of its sides instead. A party (`Side::Party`) has mates and no base, and a match as many of them as it names. The rules
+  by which two teams' bots differ from the others' hang on the shape.
 - **Whose knowledge: the scope** (`Scope`, `side.rs`). What one bot of a scope senses all its bots know, and one commander gives them
-  their plays: one `SideState` a scope. In every mode a scope is a whole side. Who is a foe goes by the side, never by the scope. So
-  there are two questions about friends, and each has its own name:
+  their plays: one `SideState` a scope. A scope is a whole side, but for a party that the match divides in groups (`side::Part`): the guards
+  of a camp and the pair on the road are two scopes of one side, and what the one goes through the other does not know
+  (`tests/groups.rs`). Who is a foe goes by the side, never by the scope. So
+  there are three questions about the others, and each has its own name:
   - who shares what he knows: `Bot::scope` and `PlaceView::scope`, `MatchView::mates_of(scope)`, and for the bots `ScopeBots` (all that a
     commander's pass reaches) and `Bots::bots_of`. A play that counts on a mate, a mate's place on the HUD, what the bots sensed together;
-  - whose body it is: `MatchView::bodies_of(side)`. Whom a shot, a grenade or a trap must miss, who stands in the way.
+  - who is a foe: `MatchView::is_foe` and `enemies_of`. Whom the bots of a side sense as an enemy, aim at and trap. How two sides stand to each
+    other is the match's to say (`Relations`, `side.rs`): teams and players alone are all foes, and so are parties, but for those that
+    the match has leave each other alone;
+  - who is none: `MatchView::spared_by(side)`, the side's own and whoever leaves it alone. Whom a shot, a grenade or a trap must miss, who
+    stands in the way.
 
-  What bots know is never gathered by `bot.side == side`.
-- **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Every player alone: a slot a bot, in
-  place order, and none for a human (his side has nobody to share with).
+  What bots know is never gathered by `bot.side == side`, and `a.side != b.side` says only that two bodies block each other, as they do in the
+  game, foes or not.
+- **Slots.** Two teams: a slot a team, by its index, both made also for a team with no bot. Else a slot for each side with a
+  bot, in the order of their first bots' places (every player alone: a slot a bot), and none for a side of people alone: nobody there
+  asks it.
 - **Crews.** The bots that play by one tuning and share the difficulty dial and the memory of bad ground (`CrewGround`: the
-  stuck spots, the goals proven to have no way, the self-kills of the last minute). Two teams: a team's bots. Every player
-  alone: all the bots. Ground flaws are the map's, not a secret of a side. The dial goes by what the mode has it read
+  stuck spots, the goals proven to have no way, the self-kills of the last minute). Two teams: a team's bots. Parties, and
+  every player alone: all the bots, so they share the route searches by turns. Ground flaws are the map's, not a secret of a side. The
+  dial goes by what the mode has it read
   (`ObjectiveMap::dial_reads`), each reading with a dead band of its own (`SkillTuning::dial_band`): the K/D against humans, by which
   a team is to be about even with them and the bots of a lone room to lose more duels than they win; in Catch the Artifact the best
   bot's held time over the best human's, and no kill. There it never steps down while a person leads by the whole match's held time.
@@ -259,12 +274,12 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   second throw go by; its type (`TacticsSkill`) keeps the aim's from being read there. Both parts are 0 in every bench run whose
   patch does not name them (`Tuning::bench`).
 - **A side** (`SideState`): what it knows (`TeamKnowledge`), its modifiers and signals, its features (`SideFeatures`), its cheat
-  clock (none for a lone side: no cheat percept), whose lanes its trap habit reads (`LaneSource::of`: a team the enemy humans'
-  while one is in the match, a lone side always every enemy's), its commander's clock (`CommanderClock`, `commander/clock.rs`; a
+  clock (none for a side without a base: no cheat percept), whose lanes its trap habit reads (`LaneSource::of`: a team the enemy humans'
+  while one is in the match, any other side always every enemy's), its commander's clock (`CommanderClock`, `commander/clock.rs`; a
   wake-up goes through `CommanderClock::wake`), the plays an interrupter suspended.
-- **When a side's commander runs** has two rules, by the match's shape (`SideStates::shape`, `maps::Sides`), asked where the poll
+- **When a side's commander runs** has two rules, by the match's shape (`SideStates::shape`), asked where the poll
   picks the passes (`Bots::commanders`) and in the pass's `clock` stage (`commander/clock.rs`). Two teams: the rule they always had
-  (team 1 put off a tick, or pulled half a period early, so the two passes seldom share a poll). Every player alone: at most two
+  (team 1 put off a tick, or pulled half a period early, so the two passes seldom share a poll). Any other match: at most two
   passes a poll, the side due longest first, its due time counted from no earlier than the match's latest pass, so a wake-up to an
   old time (a world's new life) does not put a side ahead of those waiting longer; each side due runs by the `ceil(n / 2)`-th poll.
 - **A new round** (a mode of rounds, `view/rounds.rs`). While the screen fades and counts down the bots are held (`PlayNow::Held`, made
@@ -275,19 +290,23 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   still in the countdown (`CommanderClock::open_again`). A new field of the knowledge or of the threat state goes with the round unless
   its `round_began` keeps it.
 - **Each enemy side.** What a death tells the dead's enemies (`facts.rs`: the dead shooter's spots, the breach's kill list, the
-  concede memory, the lost carrier) goes to each enemy side's state, `SideStates::enemies`: two teams, the other team's. Who
+  concede memory, the lost carrier) goes to the states of his foes, `SideStates::that_learn_of_a_death`: two teams, the other
+  team's; of a party in groups, those of the groups whose men killed him. Who
   killed him is the kill feed's word (`view/kill_feed.rs`); a teammate's kill names no killer to any of them. A human
   killed by bots books the duel once for each crew of his killers (the dial is a crew's). The score the view shows is
   `view::Standing`: two teams' points and respawn rights by `Team`, read by a side as its own (`Standing::points`, none for a
-  lone side; the score gap is an `Option`), or the lone rule's own picture (`Standing::Lone`, `LoneShown`), read through
+  lone side and a party; the score gap is an `Option`), or the lone rule's own picture (`Standing::Lone`, `LoneShown`), read through
   `ObjectiveMap::progress`.
 - **Counts and logs** are kept where they happen (a bot's in the bot, a place's smokes in its place) and summed in a column a crew
   when they are printed: `SideStates::by_crew`, `crew_lines`. A crew has one name in every line (`Crew::name`): "team 0" and
-  "team 1", "the room", or "crew 0" and "crew 1" where a bench has two arms in a room. A lone human is of no crew, so of no
+  "team 1", "the match" of parties, "the room", or "crew 0" and "crew 1" where a bench has two arms in a room. A lone human is of
+  no crew, so of no
   column. The tests' and the bench's counts are their thread's, not a match's: they take the column of `side::column` and its
   name of `side::column_names`, which know the crews of the match the thread made last.
 - **What a side has** is one ladder, `Has` (`side.rs`): the bot itself, mates, a base; each rung has all below it. A side says its own
   (`Side::has`), and a play, a stage and a rule ask it (`Side::has_mates`, `Side::has_base`). It is never concluded from the mode.
+- **Rules that two teams' bots do not have yet** (`MatchShape::by_newer_rules`): how a gun is judged by its sights, and the way out for a body
+  that stands in a zone. They came with the matches without teams, and two teams' bots keep to the older ones until their own bench of them.
 - **What only a team has** takes a `Team`, asked with `Side::team`: a container and the other team's, the HUD's battery marks, a
   Research unit's owner, ring and roster (`view/research.rs`), the spawn points' protection. No line of `bots/` finds the other
   side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,

@@ -15,12 +15,13 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use session::v026g::match_kind::MatchKind;
 use session::{LockExt, SessionStore};
 use survarium::v026g::arms_race;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::client_model::Decoded;
 use survarium::v026g::maps;
-use survarium::v026g::match_msgs::static_info::{MatchOptions, SCORE_WEIGHTS, StaticInfo};
+use survarium::v026g::match_msgs::static_info::{Kind, MatchOptions, SCORE_WEIGHTS, StaticInfo};
 
 use super::{MatchHost, MatchSetup, MatchTicket};
 
@@ -82,7 +83,14 @@ impl MatchHost for TestHost {
             ladder: setup.played.race_tier().and_then(|tier| arms_race::draw(tier, &mut |_| 0)),
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-            kind: setup.played.map().beyond_mode(),
+            // As the registry says it: a mission by the match, a shooting range by the map.
+            kind: match setup.kind {
+                MatchKind::Mission => {
+                    let tables = mission_rule::Tables::of(&[Default::default()], &[Default::default()]);
+                    Kind::Mission(tables.expect("tables of one row").into())
+                }
+                _ => setup.played.map().beyond_mode(),
+            },
         };
         StaticInfo::new(&options, Dictionary::shared()).map_err(|error| error.to_string())?;
         self.open.locked().insert(match_id);
@@ -242,6 +250,16 @@ fn the_maps_played_are_playable_ones_of_the_modes_asked_for() {
     let mut every = [all, blackout, wars, free_for_all].concat();
     every.sort_unstable();
     assert_eq!(settings.maps, every);
+}
+
+/// A mission's map is in no pool, whatever modes and maps are asked for, and so on no card of a vote; nor is it one of
+/// the bots' maps.
+#[test]
+fn no_pool_has_a_missions_map() {
+    let mission = maps::missions().next().expect("the test data has one").id;
+    assert_eq!(super::map_pool(&maps::GameMode::ALL, &[mission]), []);
+    assert!(!super::map_pool(&maps::GameMode::ALL, &[]).contains(&mission));
+    assert!(!super::pvb::MAPS.contains(&mission));
 }
 
 /// The settings of a lobby whose rooms play matches of two teams: the

@@ -1981,7 +1981,8 @@ impl<'a> Judged<'a> {
                 | GameMode::FreezeTag
                 | GameMode::Blackout
                 | GameMode::FactionWars
-                | GameMode::ArtefactHunt => {
+                | GameMode::ArtefactHunt
+                | GameMode::Mission => {
                     Winners::Team(result.winner.filter(|&winner| trusted && winner <= DRAW))
                 }
             },

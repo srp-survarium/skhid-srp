@@ -1237,12 +1237,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
                 }
             }
         }
-        let (made, notes) = bots.poll(Clock {
-            clock,
-            time_left_s: (limit_ms.saturating_sub(clock)) as f32 / 1000.0,
-            total_s: limit_ms as f32 / 1000.0,
-            match_runs: true,
-        });
+        let (made, notes) = bots.poll(Clock::running(clock, (limit_ms.saturating_sub(clock)) as f32 / 1000.0, limit_ms as f32 / 1000.0));
         for note in notes {
             if note.place == 0 {
                 out.note(&note.text, clock, leg, at_of(&bots, &game, &seen, clock));

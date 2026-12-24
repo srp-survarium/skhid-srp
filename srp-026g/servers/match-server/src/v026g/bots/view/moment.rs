@@ -4,11 +4,11 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundClock, RoundShown};
+use super::{ArtefactOnMap, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, RoundClock, RoundShown};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
-use super::super::side::{Scope, Side, Team};
+use super::super::side::{Part, Relations, Scope, Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -113,6 +113,8 @@ pub(crate) enum BatteryState {
 pub(crate) struct PlaceView {
     pub(crate) place: Place,
     pub(crate) side: Side,
+    /// The part of its side that it stands in.
+    pub(crate) part: Part,
     pub(crate) bot: bool,
     /// Entered and not left.
     pub(crate) present: bool,
@@ -204,7 +206,7 @@ pub(crate) fn close_fix_contact(
 impl PlaceView {
     /// Whom the one here shares what it knows with.
     pub(crate) fn scope(&self) -> Scope {
-        Scope::Side(self.side)
+        Scope::of(self.side, self.part)
     }
 
     pub(crate) fn crouched(&self) -> bool {
@@ -368,22 +370,23 @@ impl Standing {
         }
     }
 
-    /// `side`'s points and its one enemy's; none for a lone side, which has no one enemy to be ahead of or behind.
+    /// `side`'s points and its one enemy's; none for a party and a lone side, which have no one enemy to be ahead of or behind.
     pub(crate) fn points(&self, side: Side) -> Option<TeamPoints> {
         match (self, side) {
             (Self::Teams { points, .. }, Side::Team(team)) => {
                 Some(TeamPoints { ours: points[team.index()], theirs: points[team.other().index()] })
             }
-            (Self::Lone(_), Side::Lone(_)) => None,
+            (_, Side::Party(_)) | (Self::Lone(_), Side::Lone(_)) => None,
             (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
         }
     }
 
     /// Whether `side`'s dead may still respawn, as the score shows it: a team's until Team Deathmatch's tickets are out; a lone
-    /// side's always (no lone rule ends a life for good).
+    /// side's always (no lone rule ends a life for good); not a party's, whose return no score shows.
     pub(crate) fn may_respawn(&self, side: Side) -> bool {
         match (self, side) {
             (Self::Teams { can_respawn, .. }, Side::Team(team)) => can_respawn[team.index()],
+            (_, Side::Party(_)) => false,
             (Self::Lone(_), Side::Lone(_)) => true,
             (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
         }
@@ -430,11 +433,12 @@ impl Standing {
 pub(crate) struct MatchView {
     pub(crate) clock: u32,
     pub(crate) mode: Mode,
-    /// Seconds left in play; the whole play time.
-    pub(crate) time_left_s: f32,
-    pub(crate) total_s: f32,
+    /// By the clock on the screen: sudden death's own once it is on.
+    pub(crate) time: MatchTime,
     /// What the score display shows.
     pub(crate) standing: Standing,
+    /// Who fights whom.
+    pub(crate) relations: Relations,
     pub(crate) places: Vec<PlaceView>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
@@ -525,27 +529,32 @@ impl MatchView {
         self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
-    /// The living bodies of `side`: whom its bots' shots and grenades must miss, and who stands in their way. Not whom a play counts on:
-    /// [`Self::mates_of`].
-    pub(crate) fn bodies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+    /// Whether `him` is a foe of `side`: whom its bots sense as an enemy, aim at, and lay a trap for.
+    pub(crate) fn is_foe(&self, side: Side, him: &PlaceView) -> bool {
+        self.relations.foes(side, him.side)
+    }
+
+    /// The living who are no foes of `side`, its own and whoever leaves it alone: whom its bots' shots, grenades and traps must miss,
+    /// and who stands in their way. Not whom a play counts on: [`Self::mates_of`].
+    pub(crate) fn spared_by(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.side == side)
+            .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
     }
 
     /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must
-    /// miss: [`Self::bodies_of`].
+    /// miss: [`Self::spared_by`].
     pub(crate) fn mates_of(&self, scope: Scope) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
             .filter(move |p| p.present && p.alive && p.scope() == scope)
     }
 
-    /// The living enemies of `side`.
+    /// The living foes of `side`.
     pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.side != side)
+            .filter(move |p| p.present && p.alive && self.is_foe(side, p))
     }
 
     pub(crate) fn container_of(&self, team: Team) -> Option<&ContainerView> {

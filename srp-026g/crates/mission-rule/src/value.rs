@@ -52,7 +52,7 @@ const AFTER_DATA: u8 = 0x80;
 /// The bits a data value carries.
 pub(crate) const DATA_BITS: u32 = 6;
 const SPAWN_CODE_BITS: u32 = 3;
-const SPAWN_DATA: u8 = 3;
+pub(crate) const SPAWN_DATA: u8 = 3;
 const END_DATA: u8 = 1;
 const TRAP_DATA: u8 = 1;
 /// The most data values a command has.

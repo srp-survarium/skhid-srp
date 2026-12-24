@@ -160,7 +160,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             BatteryState::Free(_) if running => true,
             BatteryState::Carried(carrier) if running => carrier
                 .and_then(|p| cx.view.place(p))
-                .is_none_or(|p| p.side != cx.me.side),
+                .is_none_or(|p| cx.view.is_foe(cx.me.side, p)),
             _ if !running => cx
                 .battery_lying(battery)
                 .is_some_and(|at| cx.can_take(at) && cx.ambush_worth(at)),

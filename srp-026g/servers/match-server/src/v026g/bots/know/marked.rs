@@ -214,7 +214,7 @@ pub(in super::super) struct Stay {
 /// The man whose dot marks him to `side`: he has the prize, and is none of its own.
 pub(super) fn marked_man(view: &MatchView, side: Side) -> Option<&PlaceView> {
     let man = view.place(view.artefact_carrier()?)?;
-    (man.present && man.alive && man.side != side).then_some(man)
+    (man.present && man.alive && view.is_foe(side, man)).then_some(man)
 }
 
 #[cfg(test)]

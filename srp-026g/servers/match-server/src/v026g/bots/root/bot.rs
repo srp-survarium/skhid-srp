@@ -63,7 +63,7 @@ impl Bots {
 impl Bot {
     /// Whom it shares what it knows with.
     pub(in super::super) fn scope(&self) -> Scope {
-        Scope::Side(self.side)
+        Scope::of(self.side, self.part)
     }
 
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in
@@ -72,7 +72,8 @@ impl Bot {
         play == PlayNow::On
     }
 
-    pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<BotRole>, tuning: &Tuning) -> Self {
+    pub(crate) fn new(match_id: u32, place: Place, scope: impl Into<Scope>, role: Option<BotRole>, tuning: &Tuning) -> Self {
+        let scope = scope.into();
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);
         // The personality of its role (play 14: the lobby gave it that
@@ -105,7 +106,8 @@ impl Bot {
         let skill = LifeSkill::even(tuning.skill.of_tier(BotTier::default()).start);
         Self {
             place,
-            side,
+            side: scope.side(),
+            part: scope.part(),
             rng,
             encoder: Encoder::default(),
             motor,
@@ -381,7 +383,7 @@ impl Bot {
         by_data: bool,
     ) -> Option<reflex::WeaponKind> {
         let held = if by_data {
-            let by_sights = self.side.team().is_none() || tuning.aim.combat.band_by_sights;
+            let by_sights = self.side.shape().by_newer_rules() || tuning.aim.combat.band_by_sights;
             self.reflex.arms().map(|_| reflex::WeaponKind::of_gun(self.reflex.held_gun()).read(by_sights))
         } else {
             None

@@ -18,6 +18,7 @@ fn body(place: Place, team: u8, feet: Vec3) -> PlaceView {
     PlaceView {
         place,
         side: Side::of_byte(team),
+        part: crate::v026g::bots::side::Part::Whole,
         bot: place == 0,
         present: true,
         alive: true,

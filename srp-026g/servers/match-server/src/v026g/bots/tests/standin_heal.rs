@@ -1133,12 +1133,7 @@ mod tests {
                 }
             }
             each(&mut bots, &mut game, clock, None);
-            let (made, _) = bots.poll(Clock {
-                clock,
-                time_left_s: 600.0,
-                total_s: 600.0,
-                match_runs: true,
-            });
+            let (made, _) = bots.poll(Clock::running(clock, 600.0, 600.0));
             each(&mut bots, &mut game, clock, Some(&made));
             for made in made {
                 let r = made.input.rotation;

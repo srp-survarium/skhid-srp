@@ -114,6 +114,7 @@ fn battery_view(batteries: Vec<BatteryState>) -> MatchView {
     let place = |place: Place, team: u8| PlaceView {
         place,
         side: Side::of_byte(team),
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,

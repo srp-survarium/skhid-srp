@@ -107,6 +107,7 @@ mod faces;
 mod gear;
 mod item_names;
 mod items;
+pub mod missions;
 mod patch_check;
 mod play;
 mod presets;
