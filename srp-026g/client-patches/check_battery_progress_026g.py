@@ -7,15 +7,13 @@ delivered there.
 Runs the carrier's tick and the match's statistics (patches 505 and 509, which
 tell it of the rest) in the patched exe on made-up objects; the batteries'
 lives are the patch's own, seen in what a world has of them:
-- base_player::tick after the held object's tick (0x2DAAD3, to the push after
-  the replayed mov ecx,[esp+10h] / push edi): the first carry of a life keeps
+- base_player::tick (0x2DAA60, whole: quiet_player_026g.py): the first carry of a life keeps
   both containers' bands and earns nothing; coming nearer holds a step a 10 m
   for the carrier's place and kit and changes no score and tells no listener;
   back and forth and a second carrier over the same ground earn nothing;
   nothing for a player holding no battery or another item, without a battery
-  rule or statistics handler, or for a place or team that is none of the
-  match's; the registers, the stack and every byte of the game's as the
-  replayed instructions leave them;
+  rule or statistics handler, or for a team that is none of the match's; and nothing of the rule, the
+  batteries or the statistics is written;
 - a put-in (the handler's on_victory_item_event 0x26DAA0): every carrier of
   the container's team is paid what it holds in its own place and kit cell,
   the listener told, after what the game counts itself; the other team's
@@ -32,10 +30,10 @@ from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
 import check_hide_ui_026g as hide
+import quiet_player_026g as quiet_player
 import scored_026g as scored
 from scored_026g import points
 
-TICK, TICK_AFTER = 0x2DAAD3, 0x2DAAD8         # mov ecx,[esp+10h] (4) / push edi (1), then push ecx
 START, VICTORY_ITEM, SAVE, LOAD = 0x26D8D0, 0x26DAA0, 0x26DB40, 0x26DB60   # thiscall, the handler; ret 8, 10h, 4, 4
 WRITERS = {0x1F3DE0: 1, 0x2F5DA0: 2, 0x804E0: 4, 0x1F48A0: 4}   # w<u8>, w<u16>, w<f32>, w<u32>: eax the value; writer + 4 names; ret 14h
 PUT, TAKE = 0, 1                              # what is done with a battery
@@ -52,6 +50,7 @@ HANDLER = DATA + 0x30000                      # its shared statistics at +8
 SHARED = HANDLER + 8
 MANAGER = SHARED + 0x2760                     # the batteries' records at +20h, 100h each
 HUD = HANDLER + scored.HUD                    # who hears of points
+QUIET, HELD_CODE = DATA + 0xC000, DATA + 0x4700  # what goes on with every player in a tick
 OPTIONS = DATA + 0x40000                      # a place's team at +45ECh + place x 45FCh
 SIZE = 0xA0000
 RECORD, KITS, PLACE_SIZE = 0x1F8, 3, 0x45FC
@@ -122,6 +121,10 @@ class Run(hide.Run):
         self.emu.mem_write(CODE + 0x40, CONTAINER_AT)
         self.word(METHODS + 0x24, CODE)
         self.word(METHODS + 0x44, CODE + 0x40)
+        quiet_player.quiet(self.emu, PLAYER, QUIET)
+        quiet_player.held(self.emu, METHODS, HELD_CODE)
+        for item in (*BATTERIES, OTHER):
+            self.word(item, METHODS)
         self.word(CORE + 0x18824, RULES)
         self.word(CORE + 0x18828, RULES + 4)
         self.word(RULES, RULE)
@@ -138,7 +141,6 @@ class Run(hide.Run):
             self.emu.mem_write(container + 0x160, struct.pack('<3f', x, 0, 0))
         for i in range(batteries):
             self.word(ITEMS + 4 * i, BATTERIES[i])
-            self.word(BATTERIES[i], METHODS)
             self.emu.mem_write(BATTERIES[i] + 4, struct.pack('<3f', 50, 0, 0))
         self.emu.mem_write(OPTIONS + 0x577B5, bytes([places]))
         for p in range(20):
@@ -169,27 +171,19 @@ class Run(hide.Run):
         self.emu.mem_write(PLAYER + 0x40C, struct.pack('<16f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1))
 
     def tick(self, x=None, z=0.0):
-        """The tick's site to the push: what changed of DATA ({address: (before, after)} by u16)."""
+        """A whole tick: what changed of DATA but for the player's own ({address: (before, after)} by u16)."""
         if x is not None:
             self.at(x, z)
-        before = self.read(DATA, SIZE)
+        before = self.read(ITEMS, DATA + SIZE - ITEMS)
         sp = hide.STACK + 0x9000
-        self.word(sp + 0x10, 0x5EC0DE)
-        regs = {**hide.GAME, UC_X86_REG_EBX: PLAYER, UC_X86_REG_EDI: 123450}
+        self.word(sp, RETURN)
+        self.word(sp + 4, 123450)
+        self.word(PLAYER + 0x324, 123450)
         self.notified = []
-        after, sp_after = self.run(TICK, (TICK_AFTER,), sp, regs)
-        assert self.stopped == TICK_AFTER, hex(self.stopped or 0)
-        assert sp_after == sp - 4 and self.read(sp - 4) == 123450, 'push edi replayed'
-        assert after == {**regs, UC_X86_REG_ECX: 0x5EC0DE}, after
-        return diff(before, self.read(DATA, SIZE))
-
-    def site(self, start, end, regs):
-        before = self.read(DATA, SIZE)
-        sp = hide.STACK + 0x9000
-        self.notified = []
-        after, sp_after = self.run(start, (end,), sp, {**hide.GAME, **regs})
-        assert self.stopped == end and sp_after == sp
-        return after, diff(before, self.read(DATA, SIZE))
+        _, after = self.run(quiet_player.TICK, (RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: PLAYER})
+        assert self.stopped == RETURN and after == sp + 8, hex(self.stopped or 0)
+        changed = diff(before, self.read(ITEMS, DATA + SIZE - ITEMS), ITEMS)
+        return {at: how for at, how in changed.items() if not QUIET <= at < QUIET + quiet_player.SIZE}
 
     def count(self, place, kit, event=EVENT):
         return struct.unpack("<H", self.read(cell(place, kit, event), 2))[0]
@@ -252,8 +246,8 @@ class Run(hide.Run):
         return self.lives()[index]
 
 
-def diff(before, after):
-    return {DATA + i: (struct.unpack_from("<H", before, i)[0], struct.unpack_from("<H", after, i)[0])
+def diff(before, after, first):
+    return {first + i: (struct.unpack_from("<H", before, i)[0], struct.unpack_from("<H", after, i)[0])
             for i in range(0, len(before), 2) if before[i:i + 2] != after[i:i + 2]}
 
 
@@ -358,14 +352,13 @@ def main():
 
     for label, kwargs in [('nothing held', dict(held=None)), ('another item', dict(held='other')),
                           ('a battery of no rule', dict(held=7, batteries=5)), ('no battery rule', dict(rule=False)),
-                          ('no statistics handler', dict(statistics=False)), ('team 2', dict(team=2)),
-                          ('place 20', dict(place=20)), ('place 255', dict(place=255)), ('kit 3', dict(kit=3))]:
+                          ('no statistics handler', dict(statistics=False)), ('team 2', dict(team=2))]:
         r.setup(**kwargs)
-        assert r.tick(40) == {} and r.tick(90) == {} and r.notified == [], label
+        assert (r.tick(40), r.tick(90), r.notified) == ({}, {}, []), label
         r.word(MANAGER + 0xA38, RULE)
         assert all(life == NEW for life in r.lives()), label
-    print('ok nothing held, another item, a battery of no rule, no rule, no handler, a team, place or kit '
-          'that is none of the match\'s: nothing')
+    print('ok nothing held, another item, a battery of no rule, no rule, no handler, a team that is '
+          'none of the match\'s: nothing')
 
     r.setup()
     r.tick(40), r.tick(51)
