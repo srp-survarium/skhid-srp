@@ -25,10 +25,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
                 .in_order(&["topic", "job"])
                 .map(|line| question(reader, line))
                 .collect(),
-            leave: block.at_most_once("leave").map(|line| Answer {
-                label: line.one("label"),
-                steps: steps(reader, line.block()),
-            }),
+            leave: answer(reader, block.once("leave")),
             on_fight: block.at_most_once("on-fight").map(|line| Fight {
                 does: line.one("mode"),
                 resume: line.at_most_one("resume"),
@@ -71,17 +68,19 @@ fn question(reader: &mut Reader, line: Given) -> Question {
 fn job(reader: &mut Reader, line: Given) -> Job {
     reader.not_yet_values(line, &["if", "closed"]);
     let block = line.block();
-    let start = block.once("start");
-    let brief = block.at_most_once("brief");
     Job {
         name: line.one("id"),
         ask: line.one("ask"),
-        brief: brief.map_or_else(Vec::new, |line| brief_lines(reader, line.block())),
-        start: Answer {
-            label: start.one("label"),
-            steps: steps(reader, start.block()),
-        },
-        back: block.at_most_once("back").map(|line| line.one("label")),
+        brief: brief_lines(reader, block.once("brief").block()),
+        start: answer(reader, block.once("start")),
+        back: block.once("back").one("label"),
+    }
+}
+
+fn answer(reader: &mut Reader, line: Given) -> Answer {
+    Answer {
+        label: line.one("label"),
+        steps: steps(reader, line.block()),
     }
 }
 

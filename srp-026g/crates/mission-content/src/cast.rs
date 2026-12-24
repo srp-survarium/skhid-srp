@@ -3,19 +3,20 @@
 #[cfg(test)]
 mod tests;
 
-use mission::Cast;
+use std::collections::BTreeMap;
+
 use mission::cast::{Character, Group, Life, Patrol, People, Person, Side, Standing, Start};
+use mission::{Cast, Name};
 
 use crate::definitions::Definitions;
-use crate::read::Given;
+use crate::read::{Given, Lines};
 use crate::reader::Reader;
 use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> Cast {
     let relations = definitions.files("cast", |reader, lines| {
         reader.not_yet_lines(lines, &["roll-call"]);
-        let relations = lines.all("relation").map(|line| standing(reader, line));
-        relations.collect::<Vec<_>>()
+        relations(reader, lines)
     });
     Cast {
         sides: definitions.all("cast", "side", |line| Side {
@@ -26,12 +27,29 @@ pub(crate) fn read(definitions: &mut Definitions) -> Cast {
     }
 }
 
-fn standing(reader: &mut Reader, line: Given) -> Standing {
-    reader.not_yet_values(line, &["goodwill"]);
-    Standing {
-        sides: [line.one("a"), line.one("b")],
-        relation: line.one("kind"),
+fn relations(reader: &mut Reader, lines: Lines) -> Vec<Standing> {
+    // Two sides, in the order of their names, and the line that tells of them.
+    let mut told: BTreeMap<[Name; 2], u32> = BTreeMap::new();
+    let mut relations = Vec::new();
+    for line in lines.all("relation") {
+        reader.not_yet_values(line, &["goodwill"]);
+        let sides: [Name; 2] = [line.one("a"), line.one("b")];
+        let mut pair = sides.clone();
+        pair.sort();
+        let number = line.node.line;
+        if pair[0] == pair[1] {
+            reader.fault(Fault::new(number, Unfit::RelationToItself));
+        } else if let Some(first) = told.get(&pair) {
+            reader.fault(Fault::new(number, Unfit::RelationTwice { first: *first }));
+        } else {
+            told.insert(pair, number);
+        }
+        relations.push(Standing {
+            sides,
+            relation: line.one("kind"),
+        });
     }
+    relations
 }
 
 fn group(reader: &mut Reader, line: Given) -> Group {

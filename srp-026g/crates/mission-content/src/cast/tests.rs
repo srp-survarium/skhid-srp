@@ -142,9 +142,13 @@ fn a_death_can_end_a_mission_or_lead_to_a_stage() {
 }
 
 #[test]
-fn what_a_cast_cannot_be_yet_is_told_with_its_line() {
+fn what_a_cast_cannot_be_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     let life = || "people live at one site or walk one patrol".to_owned();
+    let twice = || {
+        let told = "these two sides have a relation already (line 4): one line says how the two stand to each other";
+        told.to_owned()
+    };
     for (old, new, line, message) in [
         (
             "side=locals {",
@@ -189,6 +193,24 @@ fn what_a_cast_cannot_be_yet_is_told_with_its_line() {
             not_yet("roll-call"),
         ),
         ("        site meadow_herd\n", "", 19, life()),
+        (
+            "relation millers locals hostile\n",
+            "relation millers locals hostile\nrelation millers locals hostile\n",
+            5,
+            twice(),
+        ),
+        (
+            "relation millers locals hostile\n",
+            "relation millers locals hostile\nrelation locals millers neutral\n",
+            5,
+            twice(),
+        ),
+        (
+            "relation millers locals",
+            "relation millers millers",
+            4,
+            "a side has no relation to itself".to_owned(),
+        ),
         (
             "        site meadow_herd\n",
             "        site meadow_herd\n        patrol route=brook\n",

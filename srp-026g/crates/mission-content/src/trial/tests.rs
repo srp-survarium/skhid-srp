@@ -2,7 +2,7 @@ use mission::trial::{Act, Expect, Hint, Pick, Trial};
 use mission::words::TestResult;
 use mission::{Name, Place, Seconds, Spot};
 
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::files::{Layer, Part, Texts};
 use crate::names::Seen;
 use crate::read::asked;
@@ -25,16 +25,17 @@ test run humans=2 from=crossing {
         back
     }
     expect result=won within=600
-    expect
+    expect result=won
 }
 test idle humans=1 {
+    expect within=60
 }
 ";
 
 fn texts(trials: &str) -> Texts {
     let mut texts = files();
     texts.insert("first/tests/run.kdl".to_owned(), trials.to_owned());
-    let talk = "format 1\ntalk buy with=baker {\n    topic who \"What?\" {\n    }\n}\n";
+    let talk = "format 1\ntalk buy with=baker {\n    topic who \"What?\" {\n    }\n    leave \"Goodbye.\"\n}\n";
     texts.insert("first/talks/buy.kdl".to_owned(), talk.to_owned());
     texts
 }
@@ -70,7 +71,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
                 within: Some(Seconds(600.0)),
             },
             Expect {
-                result: None,
+                result: Some(TestResult::Won),
                 within: None,
             },
         ],
@@ -80,7 +81,10 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         from: None,
         acts: vec![],
         stages: vec![],
-        expect: vec![],
+        expect: vec![Expect {
+            result: None,
+            within: Some(Seconds(60.0)),
+        }],
     };
     assert_eq!(
         compiled(&texts(TRIALS), super::read),
@@ -92,6 +96,17 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         |missed: &&String| missed.starts_with("hints:") || missed.starts_with("test-acts:");
     let missed: Vec<_> = missed.iter().filter(|missed| !by_kind(missed)).collect();
     assert_eq!(missed, ["test-file: format"]);
+}
+
+#[test]
+fn a_trial_expects_something() {
+    let said = |new: &str| said(&texts(&TRIALS.replace("    expect within=60\n", new)));
+    let lacks = "first/tests/run.kdl:19: the block 'test' needs a line 'expect'";
+    assert_eq!(said(""), [lacks]);
+    let trials = TRIALS.replace("expect within=60", "expect");
+    let nothing = "first/tests/run.kdl:20: nothing is expected here: say how the mission ends, or what else must come out";
+    let read = compiled(&texts(&trials), super::read);
+    assert_eq!(read, Err(vec![nothing.to_owned()]));
 }
 
 #[test]

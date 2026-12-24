@@ -12,6 +12,7 @@ use crate::definitions::Definitions;
 use crate::forms::{HintKind, TestActKind};
 use crate::read::Given;
 use crate::reader::Reader;
+use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Trial> {
     definitions.told("test-file", "test", |reader, line| {
@@ -81,6 +82,9 @@ fn hint(reader: &mut Reader, line: Given) -> Option<Hint> {
 }
 
 fn expect(reader: &mut Reader, line: Given) -> Expect {
+    if line.node.named.is_empty() {
+        reader.fault(Fault::new(line.node.line, Unfit::ExpectsNothing));
+    }
     reader.not_yet_values(line, &["stage", "restarts-used", "never", "holds"]);
     Expect {
         result: line.at_most_one("result"),

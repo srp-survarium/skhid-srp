@@ -47,6 +47,13 @@ pub enum Unfit {
     Orders(usize),
     /// A daily life that is neither one site nor one patrol.
     Life,
+    /// The two sides of this relation have one already, at the line `first`.
+    RelationTwice {
+        first: u32,
+    },
+    RelationToItself,
+    /// A test that says `expect` and not what.
+    ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
     DistanceOfNoEntry,
 }
@@ -124,6 +131,14 @@ impl fmt::Display for Unfit {
             }
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
+            Unfit::RelationTwice { first } => write!(
+                f,
+                "these two sides have a relation already (line {first}): one line says how the two stand to each other"
+            ),
+            Unfit::RelationToItself => f.write_str("a side has no relation to itself"),
+            Unfit::ExpectsNothing => {
+                f.write_str("nothing is expected here: say how the mission ends, or what else must come out")
+            }
             Unfit::DistanceOfNoEntry => {
                 f.write_str("min-distance= is for a point where a body may appear: entry=#true")
             }

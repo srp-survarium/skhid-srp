@@ -5,7 +5,7 @@ use mission::words::{OnDead, OnFight};
 use mission::{Metres, Name, Seconds, Speaker};
 
 use crate::files::Texts;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::read::asked;
 
 const PATH: &str = "first/talks/buy.kdl";
@@ -103,7 +103,7 @@ fn a_talk_is_questions_and_what_ends_it() {
             BriefLine::Row(text("One bun")),
         ],
         start: answer("Start", vec![set]),
-        back: Some(text("Back")),
+        back: text("Back"),
     };
     let meet = Talk {
         with: name("baker"),
@@ -113,7 +113,7 @@ fn a_talk_is_questions_and_what_ends_it() {
             Question::Job(take),
             Question::Topic(what),
         ],
-        leave: Some(answer("Goodbye.", hint("Tomorrow."))),
+        leave: answer("Goodbye.", hint("Tomorrow.")),
         on_fight: Some(Fight {
             does: OnFight::Pause,
             resume: Some(text("So.")),
@@ -140,19 +140,46 @@ fn a_talk_is_questions_and_what_ends_it() {
 }
 
 #[test]
-fn a_talk_may_be_nothing_but_its_speaker() {
-    let talk = compiled(&texts("format 1\ntalk buy with=baker {\n}\n"), super::read).unwrap();
+fn a_talk_may_be_nothing_but_its_speaker_and_the_way_out() {
+    let talk = compiled(
+        &texts("format 1\ntalk buy with=baker {\n    leave \"Goodbye.\"\n}\n"),
+        super::read,
+    )
+    .unwrap();
     let nothing = Talk {
         with: name("baker"),
         greet: vec![],
         questions: vec![],
-        leave: None,
+        leave: Answer {
+            label: "Goodbye.".to_owned(),
+            steps: vec![],
+        },
         on_fight: None,
         on_away: None,
         on_dead: None,
         cleanup: vec![],
     };
     assert_eq!(talk, [(name("buy"), nothing)].into());
+}
+
+#[test]
+fn a_player_can_always_leave_a_talk_and_go_back_from_a_brief() {
+    for (line, block, told) in [
+        (
+            "    leave \"Goodbye.\" {\n        hint \"Tomorrow.\"\n    }\n",
+            "talk",
+            "2: the block 'talk' needs a line 'leave'",
+        ),
+        (
+            "        back \"Back\"\n",
+            "job",
+            "15: the block 'job' needs a line 'back'",
+        ),
+    ] {
+        assert_eq!(TALK.matches(line).count(), 1, "{block}");
+        let told = format!("{PATH}:{told}");
+        assert_eq!(said(&texts(&TALK.replace(line, ""))), [told]);
+    }
 }
 
 #[test]

@@ -12,8 +12,8 @@ pub struct Talk {
     pub greet: Vec<Step>,
     /// As the players see them.
     pub questions: Vec<Question>,
-    /// The answer that closes the talk; it can be opened again.
-    pub leave: Option<Answer>,
+    /// The answer that closes the talk, always there; it can be opened again.
+    pub leave: Answer,
     pub on_fight: Option<Fight>,
     pub on_away: Option<Away>,
     pub on_dead: Option<OnDead>,
@@ -52,7 +52,7 @@ pub struct Job {
     pub brief: Vec<BriefLine>,
     pub start: Answer,
     /// The answer that goes back to the questions.
-    pub back: Option<String>,
+    pub back: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -35,7 +35,6 @@ stage crossing {
         talk buy
         set bell_rung 1
         say baker \"Hot!\"
-        say radio \"The bell rings at noon.\"
         order villagers {
             follow humans
         }
@@ -51,19 +50,25 @@ stage crossing {
         goto crossing
     }
     on seen=villagers {
+        say radio \"The bell rings at noon.\"
     }
     on timer=brew {
+        hint \"Take it out.\"
     }
     on when=\"bell_rung == 1\" {
+        hint \"Noon.\"
     }
     on done=buy {
+        objective done find
     }
     on no-progress=120 {
+        hint \"The oven is behind the mill.\"
     }
 }
 ";
 const TALK: &str = "format 1
 talk buy with=baker {
+    leave \"Goodbye.\"
 }
 ";
 
@@ -144,10 +149,6 @@ fn a_stage_has_a_goal_and_rules() {
             speaker: Speaker::Character(name("baker")),
             line: text("Hot!"),
         },
-        Step::Say {
-            speaker: Speaker::Radio,
-            line: text("The bell rings at noon."),
-        },
         Step::Order {
             who: villagers(),
             order: Order::Follow(Who::Humans),
@@ -162,10 +163,19 @@ fn a_stage_has_a_goal_and_rules() {
         spot: Spot::Character(name("baker")),
         hold: Some(Seconds(2.0)),
     };
-    let use_gate = Event::Use {
+    let use_bridge = Event::Use {
         spot: Spot::Point(name("bridge")),
         hold: None,
     };
+    let noon = Step::Say {
+        speaker: Speaker::Radio,
+        line: text("The bell rings at noon."),
+    };
+    let found = Step::Objective {
+        objective: name("find"),
+        verb: TaskVerb::Done,
+    };
+    let hint = |line| vec![Step::Hint(text(line))];
     let crossing = Stage {
         goal: Some(Goal {
             objective: name("find"),
@@ -180,12 +190,15 @@ fn a_stage_has_a_goal_and_rules() {
                 steps: enter,
             },
             rule(use_baker, vec![Step::Win]),
-            rule(use_gate, vec![Step::Goto(name("crossing"))]),
-            rule(Event::Seen(name("villagers")), vec![]),
-            rule(Event::Timer(name("brew")), vec![]),
-            rule(Event::When(bell_rung()), vec![]),
-            rule(Event::Done(Played::Talk(name("buy"))), vec![]),
-            rule(Event::NoProgress(Seconds(120.0)), vec![]),
+            rule(use_bridge, vec![Step::Goto(name("crossing"))]),
+            rule(Event::Seen(name("villagers")), vec![noon]),
+            rule(Event::Timer(name("brew")), hint("Take it out.")),
+            rule(Event::When(bell_rung()), hint("Noon.")),
+            rule(Event::Done(Played::Talk(name("buy"))), vec![found]),
+            rule(
+                Event::NoProgress(Seconds(120.0)),
+                hint("The oven is behind the mill."),
+            ),
         ],
     };
     assert_eq!(
@@ -246,27 +259,27 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
         (
             "        win\n",
             "        add bell_rung 1\n",
-            vec![(25, "add")],
+            vec![(24, "add")],
         ),
         (
             "    on seen=villagers {",
             "    on killed=villagers {",
-            vec![(30, "killed")],
+            vec![(29, "killed")],
         ),
         (
             "follow humans",
             "attack target=humans",
-            vec![(17, "attack")],
+            vec![(16, "attack")],
         ),
         (
             "hold=2",
             "calm=#true hold=2 motion=mend",
-            vec![(24, "on calm="), (24, "use motion=")],
+            vec![(23, "on calm="), (23, "use motion=")],
         ),
         (
             "follow humans",
             "follow humans listens=#true",
-            vec![(17, "follow listens=")],
+            vec![(16, "follow listens=")],
         ),
         (
             "brew 25.5",
@@ -311,7 +324,7 @@ fn an_order_is_one_line() {
         let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
         *stage = stage.replace("            follow humans\n", order);
         let message =
-            format!("first/stages/crossing.kdl:16: an order is one line, this one has {count}");
+            format!("first/stages/crossing.kdl:15: an order is one line, this one has {count}");
         assert_eq!(compiled(&texts, super::stages), Err(vec![message]));
     }
 }

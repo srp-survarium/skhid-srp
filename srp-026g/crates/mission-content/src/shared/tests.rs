@@ -355,12 +355,13 @@ fn a_mark_lies_inside_its_motion() {
         assert_eq!(motions.matches(old).count(), 1, "{old}");
         *motions = motions.replace(old, new);
         let told = "the mark lies inside the motion: it needs length=, and is not after it";
-        assert_eq!(said(&texts), [format!("shared/motions.kdl:{line}: {told}")]);
+        let told = vec![format!("shared/motions.kdl:{line}: {told}")];
+        assert_eq!(compiled(&texts, super::read), Err(told));
     }
     let mut texts = texts();
     let motions = texts.get_mut("shared/motions.kdl").unwrap();
     *motions = motions.replace("length=3.5 mark=2", "length=3.5 mark=3.5");
-    assert_eq!(said(&texts), [""; 0]);
+    assert!(compiled(&texts, super::read).is_ok());
 }
 
 #[test]
