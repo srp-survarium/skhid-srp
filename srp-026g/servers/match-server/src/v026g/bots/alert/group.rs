@@ -232,6 +232,11 @@ impl Group {
         self.alarm = GroupAlarm::Raised { contact };
     }
 
+    /// It stays on guard to the end of the run: a man of it was posted so.
+    pub(crate) fn stands_guard(&mut self) {
+        self.at_least(Guard::WARY_FOR_GOOD);
+    }
+
     fn at_least(&mut self, least: Guard) {
         match self.alarm {
             GroupAlarm::OnGuard(guard) => self.alarm = GroupAlarm::OnGuard(guard.max(least)),

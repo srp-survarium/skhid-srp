@@ -248,6 +248,7 @@ use plays::Pace;
 use plays::PlayKind;
 use plays::Running;
 use plays::Step;
+pub(super) use alert::Kind;
 pub(super) use plays::duty::Duty;
 use plays::goals::goal_shut;
 pub(super) use plays::round::{Behind, Leg, Round, Stop};
