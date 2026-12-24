@@ -163,7 +163,7 @@ impl Recording {
             profiles: &options.players,
             initial_players: self.initial_players.unwrap_or(options.players.len()),
             ladder: options.ladder,
-            kind: options.kind,
+            kind: options.kind.world(),
             // No recording of a range match exists (its local host records nothing).
             desk: &[],
         })

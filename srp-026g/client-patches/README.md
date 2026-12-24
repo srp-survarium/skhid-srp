@@ -11073,8 +11073,8 @@ original and the build). See
 ## A mission's rule (patch 600, unreleased)
 
 A mission is a mode of its own (number 200) with none of the engine's mode rules:
-its options carry an entry of their own (`mission_rule::TAG`, 14), by which the
-game knows it. The match server tells its story and commands the
+its options carry its tables of points and characters (`mission_rule::Tables`, from the
+tag 14 on), by which the game knows it. The match server tells its story and commands the
 games: where and as whom a body's next life begins, how the mission ended. The
 games keep what they were told in the crate `mission-rule`'s state, which is part
 of the mission's world, so a rollback, a resync and a late joiner have it.
@@ -11086,8 +11086,12 @@ inputs, in the list of any place, in the match or out of it. What a command does
 is the crate's step. The game's check of a world (patch 87) asks for the state in
 a mission's world and refuses it in any other.
 
-So far the state is only kept: no spawn, no death and no end of a match reads it.
-No other match is touched, and `simulation_changes.tsv` has no row. Checked:
-`tools/check mission-rule` (Unicorn: the options' read, the respawn rule's whole
-tick, save and load and both loads of a world, in the original and the build). See
+Each life of a body begins where its place's last command said: at a point of the
+match's own, looking the point's way, in the kit of its character. The players'
+spawns are the game's own.
+
+No death and no end of a match reads the state. No other match is touched, and
+`simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(Unicorn: the options' read, the respawn rule's whole tick, spawn, save and load
+and both loads of a world, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).

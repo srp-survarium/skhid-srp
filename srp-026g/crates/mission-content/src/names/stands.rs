@@ -1,7 +1,7 @@
 //! Whom and what a word can stand for, as types.
 
 use mission::trial::Pick;
-use mission::{Arrival, Company, DeadEnd, Name, Place, Played, Speaker, Spot, Who};
+use mission::{Arrival, Company, DeadEnd, Name, Played, Speaker, Spot, Whereabouts, Who};
 
 use super::Found;
 use crate::lists::{Kind, Thing};
@@ -68,15 +68,15 @@ impl Stands for Who {
     }
 }
 
-impl Stands for Place {
+impl Stands for Whereabouts {
     fn reads(kind: &Kind) -> bool {
         *kind == Kind::Place
     }
 
-    fn of(found: Found) -> Option<Place> {
+    fn of(found: Found) -> Option<Whereabouts> {
         match found {
-            Found::Word("nearest-human") => Some(Place::NearestHuman),
-            found => Spot::of(found).map(Place::At),
+            Found::Word("nearest-human") => Some(Whereabouts::NearestHuman),
+            found => Spot::of(found).map(Whereabouts::At),
         }
     }
 }

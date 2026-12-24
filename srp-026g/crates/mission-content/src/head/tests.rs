@@ -1,4 +1,4 @@
-use mission::{Alias, Choice, Distances, Fact, Head, Humans, Metres, Name, Seconds, Variant};
+use mission::{Alias, Choice, Distances, Fact, Head, Humans, Metres, Name, Seconds, Text, Variant};
 
 use crate::check::check;
 use crate::read::asked;
@@ -67,8 +67,8 @@ fn a_head_reads_into_its_values() {
     let expected = Head {
         name: name("errand"),
         version: 2,
-        title: "The Errand".to_owned(),
-        about: "The baker has lost it. Bring it to the mill.".to_owned(),
+        title: Text::read("The Errand").unwrap(),
+        about: Text::read("The baker has lost it. Bring it to the mill.").unwrap(),
         map: "valley".to_owned(),
         humans: Humans { least: 1, most: 3 },
         time_limit: Seconds(1020.0),
@@ -196,7 +196,7 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
             "near=60",
             "nearest=60",
             "12: distances has no nearest= (it is written: \
-             distances [near=<metres, 0 and up>] [far=<metres, 0 and up>] [floor=<whole number>])",
+             distances [near=<metres, 0 and up>] [far=<metres, 0 and up>] [floor=<whole number, 0 and up>])",
         ),
         (
             "tracks jars",
@@ -223,7 +223,7 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
         [3, 20]
     );
     let empty = read("format 1\nmission errand version=1\n").unwrap_err();
-    let message = "a.kdl:2: mission needs a block (it is written: mission NAME version=<whole number> { ... })";
+    let message = "a.kdl:2: mission needs a block (it is written: mission NAME version=<whole number, 1 and up> { ... })";
     assert_eq!(
         empty
             .iter()

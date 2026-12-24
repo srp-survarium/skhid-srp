@@ -104,7 +104,7 @@ node | built | profiles | profile | id:def(profile) | base:profile | profile | A
 node | built | profile | skill | bracket:@bracket | from:@skill-from | - | How well he fights. "from=dial" (enemies): the mission's one dial moves it inside the bracket. "from=profile" (friends): it stays
 node | built | profile | senses |  | sight:metres | - | How far he sees straight ahead while he is not fighting: 70 an ordinary man, 90 a lookout, 50 a civilian. At the edge of his view he sees a fifth of it, 25 m at most. What a man hears is the same for every kind and is not written
 node | built | profile | alertness |  | notice:number starts:@alarm | - | A factor on every time he needs to be sure of somebody: 1.0 an ordinary man, 0.7 a veteran, 1.5 a drunk at the fire. "starts=wary": his group is on guard from the beginning; a group cannot start raised
-node | built | profile | fight |  | leave-post:metres run-to-alarm:bool fire:@fire keep-behind:bool chosen-last:bool spots:bool unnoticed:bool grenade-first:bool | - | How far he leaves his post; whether he runs to an alarm; "grenade-first": a grenade thrower: at a foe behind cover within a throw he throws before he fires, while he has grenades (other men throw as the bots do today); "fire=with-humans" holds fire until the players fight; "chosen-last": enemies pick him last among their targets while he carries nothing and no order names him; "spots": presses the spot key (friends only). "unnoticed": enemies who are calm, suspicious or wary neither see nor hear him; only a friend of the players may have it
+node | built | profile | fight |  | leave-post:metres run-to-alarm:bool fire:@fire keep-behind:bool chosen-last:bool spots:bool unnoticed:bool grenade-first:bool | - | How far he leaves his post; whether he runs to an alarm. "unnoticed" and "chosen-last" are how he starts: the step "treat" changes them. "grenade-first": a grenade thrower: at a foe behind cover within a throw he throws before he fires, while he has grenades (other men throw as the bots do today); "fire=with-humans" holds fire until the players fight; "chosen-last": enemies pick him last among their targets while he carries nothing and no order names him; "spots": presses the spot key (friends only). "unnoticed": enemies who are calm, suspicious or wary neither see nor hear him; only a friend of the players may have it
 node | built | profile | follow | | near:metres far:metres wait-beyond:metres ahead:metres | - | A follower keeps between near and far behind; a guide waits when the players are further back than wait-beyond, and is never further ahead of the nearest player than "ahead"
 node | built | profile | calm | | pace:number stop:span turn:number | - | The calm walk in m/s (1.5), how long he stays at a stop that names no time, and the seconds a turn takes
 
@@ -170,7 +170,7 @@ node | built | site | when-wary | | keep:names(post)! man:names(post) pairs:bool
 # ---------------------------------------------------------------------------------------------------------
 # <mission>/mission.kdl
 # ---------------------------------------------------------------------------------------------------------
-node | built | mission-file | mission | id:def(mission) | version:int! | mission | The mission
+node | built | mission-file | mission | id:def(mission) | version:int[1..]! | mission | The mission
 node | built | mission | title | t:text[..28] | | - | Its name on the card and on the results screen
 node | built | mission | about | t:text[..100] | | - | Two lines of story on the card
 node | built | mission | map | id:string | | - | The map
@@ -179,14 +179,14 @@ node | built | mission | time-limit | s:seconds[1..] | | - | Then the mission is
 node | built | mission | restarts | n:int[0..] | | - | Times the squad may start again from a checkpoint
 node | built | mission | start | | at:respawn-group! | - | Where the players begin
 node | built | mission | difficulties | d:difficulty* | | - | The levels offered
-node | built | mission | distances | | near:metres far:metres floor:int | - | Who gets a body: the near and the far distance, and the bodies owed to each player's surroundings
+node | built | mission | distances | | near:metres far:metres floor:int[0..] | - | Who gets a body: the near and the far distance, and the bodies owed to each player's surroundings
 node | built | mission | fact | id:def(fact) start:int | min:int! max:int! | - | The mission's memory: a named whole number
 node | built | mission | variant | id:def(variant) | | variant | One of several is drawn when the match starts and kept for the whole run, restarts included. The names of options are unique in a mission
 node | built | variant | option | id:def(option) | weight:int[1..] | option? | One variant. It may give other names to things
 node | built | option | let | alias:def(alias) is:one(point/area/route/site/group/scene/camera) | | - | From here on the alias names this thing. Every option of a variant must give the same aliases
 node | built | mission | stages | s:stage* | | - | The stages of the main line, the first one first
 node | built | mission | tracks | t:track* | | - | The side tracks that run from the start
-node | built | mission | pay | | bonus:int! | - | Silver on top of what a match against bots pays
+node | built | mission | pay | | bonus:int[0..999999]! | - | Silver on top of what a match against bots pays
 
 # ---------------------------------------------------------------------------------------------------------
 # <mission>/cast.kdl
@@ -210,7 +210,7 @@ node | built | character | needed | | if-dead:dead-end! through:one(stage/chapte
 # ---------------------------------------------------------------------------------------------------------
 node | built | things | thing | id:def(thing) kind:@thing-kind | at:names(point)! model:prop title:text[..28] shown:@shown-how within:metres task:objective seconds:seconds carriers:names(who) hands:@hands strike:bool deliver:point copies:int[2..9] together:seconds[1..] | thing? | A thing at a place. "carried": it is carried by whom "carriers" names: in both hands, with the gun put away, unless it says "hands=free"; "strike=#true": whoever carries it with both hands may strike with it, as with the game's battery (left out: he may not), and lies where its carrier fell for anybody who may carry it. "document": it is read; "key": it is taken and opens a next step; found by one player, they belong to the whole squad. "stash": hidden, found by searching, opened on the results screen. With several places one is drawn at the start and kept for the run. "shown": exact: a pin from afar and a glow from near; area: a circle on the map, not centred on it, and the glow only from a few metres; hidden: nothing, and the text of its task holds the hint. With "task" it is shown only while that task is open. "seconds": how long taking it up, putting it down, reading or searching takes (3 if left out). "deliver": where a player who carries it puts it down for good. What a key opens is a condition, "found(key) == 1": a door's "key=" asks the same, and a code is never typed
 node | built | thing | page | t:text[..300] | | - | A page of a document
-node | built | things | trap | id:def(trap) | at:names(point)! of:side! told:names(character) ~armed:bool | - | Bear traps the mission lays at these places. They are the game's own: seen by everybody who looks, shot, disarmed by holding the use key, or walked round. No sign is ever shown over them. They are a side's: its men are spared by them and walk as if they were not there. "told": characters of other sides who know them and walk round. With "armed=#false" they are laid only when a step arms them
+node | built | things | trap | id:def(trap) | at:names(point)! of:side spares:names(side) told:names(character) ~armed:bool | - | Bear traps the mission lays at these places. They are the game's own: seen by everybody who looks, shot, disarmed by holding the use key, or walked round. No sign is ever shown over them. They belong to nobody, and the line says whom they spare: men of the sides "spares" walk as if they were not there. Left out: the side "of", which laid them by the story. With neither they catch everybody. The game holds 24 such places in a match. "told": characters of other sides who know them and walk round. With "armed=#false" they are laid only when a step arms them
 node | built | things | door | id:def(door) | at:point! title:text[..24] starts:@door-state locked:bool key:thing for:names(side) keeps:@door-state | - | A door in a doorway of the map. Shut, it stops bodies, looks, blasts, and bullets by its material. Anybody opens and shuts it with the use key, or only the men of the sides "for" names. It stands shut unless "starts=open". "locked": it says so until a step unlocks it, or, with "key", until a player has found that key. "keeps=shut": a calm man shuts it behind him
 node | built | things | effect | id:def(effect) kind:@effect-kind | at:point! on:bool | - | Something that is seen and that a step switches: a lamp of the mission's map project, a fire, a smoke. A fire is a picture and a sound and hurts nobody. A smoke repeats until it is ended and hides from everybody, the bots too. It stays as it was switched, also for a game that comes back
 node | built | things | target | id:def(target) | at:names(point)! title:text[..20]! lives:int[1..9]! hurt-by:@hurt-by ~life:int[50..5000] mend:seconds[1..] work:work of:side ~model:prop ~wrecked:game(model) task:objective | - | A thing with lives that can be wrecked. "hurt-by=work" (left out: the same): a man under the order "wreck" who finishes his work at it takes a life; bullets and grenades do not hurt it. "hurt-by=fire": bullets and grenades hurt it, whoever fires them; without "life" each life is a piece of its own at its own place that one hit breaks (one bullet breaks every piece on its line, one blast every piece in its reach); with "life" each life takes so many points of damage (a man has 100). "mend": a player who holds the use key at it for so long gives one life back; he cannot shoot meanwhile, and letting go or a hit on him loses the progress. "of": whose it is: the bots of that side and of its allies hold their fire and their throws for it. With no life left it is destroyed, for good, and nobody mends it. "work": the motion of a man who works at it, to wreck or to mend (left out: the usual one of the table). Its look: hurt, it stands as before, and its count in Tab says what is missing; destroyed, it shows its second state: left unsaid, the same model lying on its side and dark; "wrecked" names another model of the game's data. A thin wisp of smoke goes with it, a picture only: it hides nobody
@@ -243,7 +243,7 @@ node | built | stage | on | | $event if:cond again:seconds[0..] calm:bool from-n
 node | built | steps | goto | to:stage | | - | The present stage of this line becomes that one: when the event's rules are done, or, in a sequence, when the sequence comes to it
 node | built | steps | set | f:fact value:int | | - | A fact gets a value
 node | built | steps | add | f:fact n:int | | - | A fact goes up or down
-node | built | steps | timer | id:def(timer) s:seconds[0.1..] | while:cond paused:@paused | - | Start a clock. It belongs to the stage, chapter or track that started it and ends with it. Starting a clock that runs starts it anew. With "while" it runs only while the condition holds, and a goal that names it shows it as the plain match clock, white while it runs and grey while it does not, with one small line that says why; "paused" says what it does meanwhile
+node | built | steps | timer | id:def(timer) s:seconds[0.1..] | while:cond paused:@paused why:text[..40] | - | Start a clock. It belongs to the stage, chapter or track that started it and ends with it. Starting a clock that runs starts it anew. With "while" it runs only while the condition holds, and a goal that names it shows it as the plain match clock, white while it runs and grey while it does not, with one small line under it that says why; "paused" says what it does meanwhile, "why" is that line ("The lamp is out"). Without "why" the line is "Nobody near", so a clock whose condition asks anything else says its own
 node | built | steps | cancel | id:timer | | - | Stop a clock before it runs out
 node | built | steps | checkpoint | id:def(checkpoint) | at:respawn-group! | - | Players come back here from now on; the run's state is kept; the dead and the fallen stand up at once. It is the first step of a stage's or a chapter's "on entered" and stands nowhere else
 node | built | steps | win | | | - | The mission is won
@@ -280,6 +280,7 @@ node | built | steps | pastime-free | g:gathering | | - | The gathering draws it
 node | built | steps | encounter | id:encounter | | - | The group's task list from now on
 node | proposed | steps | alarm | s:site | | - | Raise the site
 node | built | steps | relation | a:side b:side kind:@relation | | - | Two sides become enemies, make a truce (neutral) or become allies. A truce makes each forget the other as an enemy
+node | built | steps | treat | c:character | unnoticed:bool chosen-last:bool | - | How enemies treat a friend of the players from now on: whether calm ones notice him, and whether they pick him last among their targets. His profile gives the start. What is not said here stays as it is. While he carries a thing of the mission he has neither, and what was set holds again once he has laid it down
 # -- scenes, talks
 node | built | steps | play | s:scene | | - | Start a scene in the world
 node | built | steps | talk | t:talk | | - | Open a talk for the players near its speaker
@@ -376,7 +377,7 @@ node | built | ambush | tell | | ~trap:trap remark:remark ~round:area | - | What
 # ---------------------------------------------------------------------------------------------------------
 # tests
 # ---------------------------------------------------------------------------------------------------------
-node | built | test-file | test | id:def(test) | humans:int! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
+node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
 node | built | test | draw | v:variant o:option | | - | This run draws that option
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
 node | built | test | at | s:stage | | hints | What the test players do in that stage
@@ -393,14 +394,14 @@ node | built | hints | search | s:thing | | - | Go to the stash and search it
 node | built | hints | keep-near | c:character | within:metres! | - | Stay near him
 node | built | hints | defend | a:area | | - | Stay inside and fight
 node | built | hints | idle | s:seconds | | - | Do nothing
-node | built | hints | fall | | player:int! | - | That player lets himself be shot down
-node | built | hints | help | | player:int! | - | Help that fallen player up
+node | built | hints | fall | | player:int[1..3]! | - | That player lets himself be shot down
+node | built | hints | help | | player:int[1..3]! | - | Help that fallen player up
 node | built | hints | tell | c:character w:@word | | - | Tell him "Wait here" or "Follow me": with the use key at him, or, for "Follow me", with the call key from any distance
 node | built | hints | skip | | | - | Vote to skip the short scene
 node | built | test-acts | kill | c:character | | - | He dies
 node | built | test-acts | kill-humans | | | - | Every player dies
 node | built | test-acts | hurt | c:character | to:percent! | - | His health is set
-node | built | test-acts | disconnect | | player:int! for:seconds! | - | That player's game goes away and comes back
+node | built | test-acts | disconnect | | player:int[1..3]! for:seconds! | - | That player's game goes away and comes back
 
 # ---------------------------------------------------------------------------------------------------------
 # Events: what a rule's "on" can wait for. A rule names exactly one.
@@ -409,13 +410,13 @@ node | built | test-acts | disconnect | | player:int! for:seconds! | - | That pl
 # ---------------------------------------------------------------------------------------------------------
 event | built | enter       | area                | who:one(character/group/side) ~by:@by | A player comes into an area; with "who", that character or a member of that group or side | lasting
 event | built | leave       | area                | who:one(character/group/side) ~by:@by | A player goes out of an area; with "who", that character or a member of that group or side | moment
-event | built | stay        | area                | for:seconds! who:one(character/group/side) | Somebody has been inside an area for so long without leaving it | moment
+event | built | stay        | area                | for:seconds[1..]! who:one(character/group/side) | Somebody has been inside an area for so long without leaving it | moment
 event | built | shot        | area                |                        | A player fires a gun that can be heard, inside the area | moment
 event | built | grenade     | area                |                        | A player's grenade goes off inside the area | moment
 event | built | look        | one(point/character/crate) | within:metres hold:seconds | A player looks at it with a clear line, from within so far (40 m if left out), for so long (1 s) | moment
 event | built | seen | group |  | A member of the group has seen a player and told it: his first shot or his shout, two seconds after he was sure. A man who is stopped inside those two seconds has told nobody, and this does not fire | moment
-event | built | no-progress | seconds             |                        | So long since the main line last changed its stage or ticked a task. It is what "stuck" means in a test and in the timeline, with 120 s | moment
-event | built | use | one(point/character/crate/thing) | hold:seconds motion:work | A player holds the use key within reach, looking at it. The game's own prompt and bar show. A use is heard at 5 m by a man who is not fighting | moment
+event | built | no-progress | seconds[1..]        |                        | So long since the main line last changed its stage or ticked a task. It is what "stuck" means in a test and in the timeline, with 120 s | moment
+event | built | use | one(point/character/crate/thing) | hold:seconds motion:work prompt:text[..36] needs:thing | A player holds the use key within reach, looking at it. The game's own prompt and bar show. "prompt": the words beside the crosshair; the panel adds the key that the player has bound. A point has none of its own, so a rule on its use says them. Left out at a man: "Talk", or the word of his motion; at a thing: its kind's word; at a crate: the game's own. "needs": a key or a document with a title. Until the squad has found it, the prompt says "Needs:" and the title, and the use does not happen. A use is heard at 5 m by a man who is not fighting | moment
 event | built | killed      | who                 |                        | A character, or any member of a group, dies | lasting
 event | built | missing | group |  | A group has missed one of its own: the other man of a pair, a man sent to look who did not report, a relief or a meeting stop that found nobody, or the roll call | moment
 event | built | body-found | group |  | A member of a group has found a dead mate who lay cold. The group is wary for the rest of the run; it is not raised | moment

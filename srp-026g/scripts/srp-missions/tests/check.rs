@@ -45,6 +45,10 @@ const FILES: &[(&str, &str)] = &[
         "format 1\nmap \"meadow\"\narea bridge_end circle at=tree_1 r=5\n",
     ),
     (
+        "missions/first/cast.kdl",
+        "format 1\nside locals with-players=#true\n",
+    ),
+    (
         "missions/first/mission.kdl",
         "format 1
 mission first version=1 {
@@ -114,7 +118,7 @@ fn a_mission_with_nothing_wrong_is_written_as_it_loads() {
     let root = missions("right", None);
     let said = check(&root, "first").unwrap();
     let mission = Mission::load(&fs::read_to_string(root.join("first.json")).unwrap()).unwrap();
-    assert_eq!(mission.head.title, "First");
+    assert_eq!(mission.head.title.written(), "First");
     let hash = &mission.sources;
     let told = format!("first version 1: nothing is wrong. The hash of its files is {hash}\n");
     assert_eq!(said, told);
@@ -218,10 +222,10 @@ fn a_folder_that_is_not_there_is_told_with_its_path() {
 }
 
 #[test]
-fn a_mission_that_would_load_as_another_one_is_not_written() {
+fn a_number_with_more_digits_than_a_mission_keeps_is_told_with_its_line() {
     let points = "missions/maps/meadow/points.kdl";
     let root = missions("digits", Some([points, "x=0", "x=22.407781715034765"]));
-    let told = "the mission would not load as it was compiled: a number in it has more digits than are kept, so write fewer\n";
+    let told = "maps/meadow/points.kdl:3: '22.407781715034765': a number has 15 digits at the most, those behind the point among them\n";
     assert_eq!(check(&root, "first"), Err(told.to_owned()));
     assert!(!root.join("first.json").exists());
 }

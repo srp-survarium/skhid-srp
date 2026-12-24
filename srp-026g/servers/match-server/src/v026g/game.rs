@@ -339,9 +339,8 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
-/// A mission without a verdict is stopped after so many times its map's match time. Once that time holds every restart with
-/// the mission's own clock and scenes; the other is for the talks, in which that clock stands and which have no end of
-/// their own.
+/// A mission without a verdict is stopped after so many times its map's match time. The mission's own clock, which ends it
+/// before, goes back with a restart and stands in a short scene, so the mission may outlast that time.
 const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
@@ -2570,7 +2569,7 @@ impl Game {
             self.snapshot_players(),
             self.game_mode(),
             self.batteries(),
-            self.formed.world_kind(),
+            self.formed.beyond.world(),
             BatteryRecords::Patch92,
         )
     }
