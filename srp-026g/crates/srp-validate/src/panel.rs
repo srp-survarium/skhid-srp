@@ -138,8 +138,8 @@ mod tests {
     #[test]
     fn a_message_brings_its_lines_in_their_order() {
         assert_eq!(lines(b"\x02M|\0"), Ok(["M|"].to_vec()));
-        let told = "\u{2}G 3 90 -|Знайдіть табір\0H 5|Тихо\0".as_bytes();
-        assert_eq!(lines(told), Ok(["G 3 90 -|Знайдіть табір", "H 5|Тихо"].to_vec()));
+        let told = "\u{2}G 3 90 -|Перше завдання\0H 5|Тихо\0".as_bytes();
+        assert_eq!(lines(told), Ok(["G 3 90 -|Перше завдання", "H 5|Тихо"].to_vec()));
     }
 
     #[test]
