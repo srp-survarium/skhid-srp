@@ -48,6 +48,12 @@ fn row(line: &'static str) -> (&'static str, Reach) {
     (name, Reach { own_m, device_m: metres(Some(own_m)) })
 }
 
+/// Every reach that a weapon of the table has, with its own muzzle and with a device on it.
+#[cfg(test)]
+pub(crate) fn every_reach() -> impl Iterator<Item = (&'static str, f32)> {
+    table().iter().flat_map(|&(name, Reach { own_m, device_m })| [(name, own_m), (name, device_m)])
+}
+
 /// The reach of the weapon whose config is `cfg_name` (a path or a stem) with this on its muzzle, if the table has it.
 pub(crate) fn reach_of(cfg_name: &str, muzzle: Muzzle) -> Option<f32> {
     let stem = cfg_name.rsplit('/').next().unwrap_or(cfg_name);
@@ -148,16 +154,6 @@ mod tests {
             assert_eq!(heard("sr3m", fitted), Some(metres), "slots {fitted:?}");
         }
         assert_eq!([heard("ak_74u", &[]), heard("ak_74u", &[MUZZLE_SLOT])], [Some(240.0); 2]);
-    }
-
-    #[test]
-    fn a_shot_is_quiet_when_its_gun_is_known_to_have_no_distant_sound() {
-        use crate::v026g::bots::view::{Sound, SoundKind};
-        let quiet = |reach_m| Sound { from: 0, kind: SoundKind::Shot, at: mapdata::Vec3::ZERO, time: 0, reach_m }.is_quiet_shot();
-        for &(name, Reach { own_m, device_m }) in table() {
-            assert_eq!([own_m, device_m].map(|reach_m| quiet(Some(reach_m))), [own_m, device_m].map(|reach_m| reach_m != 240.0), "{name}");
-        }
-        assert!(!quiet(reach_of("wpn_nothing", Muzzle::Own)));
     }
 
     /// Every weapon any kit of any tier and role can carry has a row: a weapon added to a kit
