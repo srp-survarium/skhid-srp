@@ -348,13 +348,18 @@ fn bridge() -> [f32; 3] {
     [at.x, at.y, at.z].map(|metres| metres as f32)
 }
 
-/// With the map the server's bots play a mission's people: a man stands where he came in, and walks back when his body is
-/// found somewhere else.
+/// With the map the server's bots play a mission's people: a man whose own line has him at a point stands there, and walks back
+/// when his body is found somewhere else. The player is dead, so that he has nobody to look for.
 #[test]
 fn a_man_of_a_mission_keeps_to_his_place() {
-    let mut bench = patrol_bench(with_a_patrol(1), open_floor());
+    let kept = mission_content::kept_mission();
+    let People::Character(baker) = &kept.cast.groups[&name("villagers")].people[0] else { panic!("{:?}", kept.cast) };
+    let starts = Some(Start { at: name("bridge"), has_body: true });
+    let guard = People::Character(Character { name: name("guard"), starts, needed: None, ..baker.clone() });
+    let mut bench = patrol_bench(with_a_patrol_of(vec![guard]), open_floor());
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&2) && plays(bench)));
-    let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
+    show(&mut bench, 0, None);
+    let bridge = kept.map.points[&name("bridge")].position;
     let away = |metres: f64| Position { x: bridge.x - metres, ..bridge };
     assert!(!walks_when_shown_at(&mut bench, 2, away(0.0)));
     assert!(walks_when_shown_at(&mut bench, 2, away(8.0)));
@@ -390,6 +395,8 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     assert!(!bench.clients[0].entered().contains(&baker));
     show(&mut bench, 0, Some([-21.0, 0.0, -20.0]));
     assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&baker)));
+    // The game hears of his entry before the ticks at which his life and he himself begin.
+    assert!(bench.until(1_000, |bench| life(bench, 0, baker).is_some()));
     let came_in_at = life(&bench, 0, baker).expect("his life").point;
     assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
     assert!(walks_when_shown_at(&mut bench, baker, room));
@@ -404,7 +411,8 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     (rule.calm(place), rule.commands_done(place))
 }
 
-/// A man goes calmly until he notices a player, and the games are told each once.
+/// A man goes calmly until he notices a player, and the games are told each once. At first the player is dead: he would stand
+/// before the man's eyes.
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
@@ -412,6 +420,7 @@ fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
     let bridge = mission_content::kept_mission().map.points[&name("bridge")].position;
     let stands = |x: f32, z: f32| Some([bridge.x as f32 + x, bridge.y as f32, bridge.z as f32 + z]);
+    show(&mut bench, 0, None);
     show(&mut bench, usize::from(man), stands(0.0, 0.0));
     bench.run(5_000);
     assert_eq!(calm_and_commands(&bench, man), (true, 2), "his life and his calm were commanded");
