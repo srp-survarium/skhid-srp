@@ -20,7 +20,7 @@ use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::{APART, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Guards, News, OnGuard, Posts, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -39,6 +39,8 @@ pub(super) struct People {
     orders: Vec<Option<Order>>,
     /// Where each man has his post. None: he has had none yet, goes a round or goes with somebody.
     posts: Vec<Option<Vec3>>,
+    /// Who has which post of the mission's sites.
+    holders: Posts,
     /// Where the men belong whose groups stay on guard.
     guards: Guards,
     commanded: Commanded,
@@ -93,7 +95,8 @@ impl People {
     /// None: the match is no mission's.
     pub(super) fn of(formed: &Formed, settings: &Settings) -> Option<People> {
         let mission = formed.mission.clone()?;
-        let bodies = Bodies::begin(&mission);
+        let holders = posts_at_start(&mission);
+        let bodies = Bodies::begin(&mission, &holders);
         for (man, why) in bodies.out() {
             log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
         }
@@ -108,6 +111,7 @@ impl People {
             bodies,
             orders: vec![None; men],
             posts: vec![None; men],
+            holders,
             guards: Guards::default(),
             places: places.map(|(index, _)| index).collect(),
             news: None,
@@ -127,7 +131,7 @@ impl People {
 
     /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
     pub(super) fn live_calm(&mut self, at: Duration, view: &MatchView, bots: &Bots, now: u32) -> Vec<CalmHappens> {
-        let Self { mission, bodies, calm, places, posts, orders, guards, .. } = self;
+        let Self { mission, bodies, calm, places, posts, holders, orders, guards, .. } = self;
         let is_alive = |man: usize| bodies.presence(man) == Presence::Alive;
         let is_at_ease = |man: usize| places.get(man).and_then(|&place| bots.is_at_ease(place, now)).unwrap_or(true);
         let is_at_his_post = |man: usize| {
@@ -146,7 +150,7 @@ impl People {
             }
         };
         let is_sent_away = |man: usize| orders[man].is_some();
-        calm.look(&CalmLook { at, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+        calm.look(&CalmLook { at, posts: holders, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
@@ -254,7 +258,7 @@ impl People {
     /// Whose duty can change with an order to these men: theirs, and that of every free man who does not live by himself. In a patrol the
     /// man behind one who was ordered away walks behind the next.
     fn whom_it_concerns(&self, ordered: &[usize]) -> BTreeSet<usize> {
-        let paired = pairs(&self.mission, |_| true).into_iter().flatten().filter(|&mate| self.is_free(mate));
+        let paired = pairs(&self.mission, &self.holders, |_| true).into_iter().flatten().filter(|&mate| self.is_free(mate));
         paired.chain(ordered.iter().copied()).collect()
     }
 
@@ -271,7 +275,7 @@ impl People {
             Some(Order::Stay(point)) => Some(point),
             None => self.bodies.goes_to(man),
         };
-        let by_life = || bots::duty(&self.mission, &self.places, |mate| self.is_free(mate), man);
+        let by_life = || bots::duty(&self.mission, &self.holders, &self.places, |mate| self.is_free(mate), man);
         let his = if sent_to.is_none() { self.duty_on_guard(man, world.as_deref()).or_else(by_life) } else { None };
         let duty = his.unwrap_or_else(|| {
             let men = self.mission.cast.men();
@@ -455,7 +459,7 @@ impl Game {
     fn is_with_his_mates(&mut self, people: &People, man: usize) {
         let mates = match people.guards.mates(&people.mission, man) {
             Some(mates) if people.is_free(man) => mates.into_iter().map(|mate| people.places[mate]).collect(),
-            _ => bots::beside(&people.mission, &people.places, |mate| people.is_free(mate), man),
+            _ => bots::beside(&people.mission, &people.holders, &people.places, |mate| people.is_free(mate), man),
         };
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.put_beside(people.places[man], mates);

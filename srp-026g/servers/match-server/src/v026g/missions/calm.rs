@@ -7,12 +7,11 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use mission::cast::Routine;
 use mission::shared::Pastime;
 use mission::words::Bark;
 use mission::{Mission, Name, Span};
 
-use super::cast::posts_held;
+use super::posts::Posts;
 use crate::v026g::registry::Draws;
 
 /// How long after trouble has passed the men wait before they take something up again, in seconds.
@@ -26,10 +25,11 @@ pub struct Calm {
 
 #[derive(Clone)]
 struct Gathering {
+    site: Name,
     name: Name,
-    /// The men who hold its posts, by their numbers in the mission's list, in the order of its posts.
-    seats: Vec<usize>,
-    /// Those of them who sat there at the last look at which each lived.
+    /// The posts at which its men sit.
+    posts: Vec<Name>,
+    /// Those of its men who sat there at the last look at which each lived.
     sat: BTreeSet<usize>,
     /// The pastimes that it draws from, each by its name.
     pastimes: Vec<(Name, Pastime)>,
@@ -52,6 +52,8 @@ enum State {
 /// The match as the gatherings see it at a look. A man is named by his number in the mission's list.
 pub struct Look<'a> {
     pub at: Duration,
+    /// Who holds which post now.
+    pub posts: &'a Posts,
     /// Whether he knows of no trouble: he is calm, and his group does not stand on guard. What others know is nothing to him.
     pub is_at_ease: &'a dyn Fn(usize) -> bool,
     /// Whether the story has ordered him elsewhere: neither he nor what he knows is at his post then.
@@ -73,19 +75,15 @@ pub enum Happens {
 
 impl Calm {
     pub(crate) fn of(mission: &Mission, match_id: u32) -> Calm {
-        let (men, posts) = (mission.cast.men(), posts_held(mission));
         let sites = mission.map.sites.iter();
         let gatherings = sites.flat_map(|(site, at)| {
-            let lives_here = |man: &usize| matches!(&mission.cast.groups[men[*man].group].life, Some(Routine::Site(home)) if home == site);
-            let residents: Vec<usize> = (0..men.len()).filter(lives_here).collect();
-            let posts = &posts;
             at.gatherings.iter().map(move |(name, gathering)| {
-                let holder = |post: &Name| residents.iter().copied().find(|&man| posts[man].is_some_and(|his| his.name == *post));
                 let pastimes = gathering.pastimes.iter();
                 let pastimes = pastimes.map(|kind| (kind.clone(), mission.shared.pastimes[kind].clone()));
                 Gathering {
+                    site: site.clone(),
                     name: name.clone(),
-                    seats: gathering.posts.iter().filter_map(holder).collect(),
+                    posts: gathering.posts.clone(),
                     sat: BTreeSet::new(),
                     pastimes: pastimes.collect(),
                     draws: Draws::named(match_id, &[site.as_str(), name.as_str()]),
@@ -108,7 +106,9 @@ impl Calm {
 impl Gathering {
     fn look(&mut self, look: &Look, happens: &mut Vec<Happens>) {
         let at = look.at;
-        let here: Vec<usize> = self.seats.iter().copied().filter(|&man| !(look.is_sent_away)(man)).collect();
+        let table = look.posts.get(&self.site);
+        let holders = self.posts.iter().filter_map(|post| table?.holder(post));
+        let here: Vec<usize> = holders.filter(|&man| !(look.is_sent_away)(man)).collect();
         // One who was killed is counted only where he was seen to sit: whoever fell on his way leaves an empty seat.
         self.sat.retain(|&man| !(look.is_alive)(man));
         self.sat.extend(here.iter().copied().filter(|&man| (look.is_alive)(man) && (look.is_at_his_post)(man)));

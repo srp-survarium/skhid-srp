@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use mission::shared::Chat;
 
 use super::*;
+use crate::v026g::missions::posts::{PostTable, Stand};
 
 fn name(word: &str) -> Name {
     Name::new(word).expect("a name")
@@ -29,8 +30,9 @@ fn pastime(word: &str, at_least: f64) -> (Name, Pastime) {
 fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
     Calm {
         gatherings: vec![Gathering {
+            site: name("camp"),
             name: name("fire"),
-            seats: vec![3, 5, 8],
+            posts: ["east", "north", "west"].map(name).to_vec(),
             sat: BTreeSet::new(),
             pastimes,
             draws: Draws::named(7, &["camp", "fire"]),
@@ -39,10 +41,30 @@ fn fire(pastimes: Vec<(Name, Pastime)>) -> Calm {
     }
 }
 
+/// The fire's seats, held by these three.
+fn seats() -> Posts {
+    let held = [("east", 3), ("north", 5), ("west", 8)].map(|(post, man)| (name(post), Some(man)));
+    [(name("camp"), PostTable::filled(held))].into()
+}
+
 /// What comes of a look at `s` seconds, with these men at their posts.
 fn look(calm: &mut Calm, s: u64, men: &[usize], at_ease: bool) -> Vec<Happens> {
     let troubled: &[usize] = if at_ease { &[] } else { &[3, 5, 8] };
     look_with(calm, s, men, troubled, &[])
+}
+
+/// `troubled`: who knows of some trouble. `sent`: whom the story has ordered away.
+fn look_with(calm: &mut Calm, s: u64, men: &[usize], troubled: &[usize], sent: &[usize]) -> Vec<Happens> {
+    look_at(calm, &seats(), s, men, troubled, sent)
+}
+
+fn look_at(calm: &mut Calm, posts: &Posts, s: u64, men: &[usize], troubled: &[usize], sent: &[usize]) -> Vec<Happens> {
+    let is_at_his_post = |man: usize| men.contains(&man);
+    let is_at_ease = |man: usize| !troubled.contains(&man);
+    let is_sent_away = |man: usize| sent.contains(&man);
+    let is_alive = |man: usize| man != DEAD || s == 0;
+    let at = Duration::from_secs(s);
+    calm.look(&Look { at, posts, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
 }
 
 /// `troubled`: who knows of some trouble. `sent`: whom the story has ordered away.
@@ -153,4 +175,15 @@ fn what_a_man_knows_whom_the_story_sent_away_ends_nothing() {
 fn matches_next_to_each_other_draw_their_own_calm_life() {
     let first = |match_id| Draws::named(match_id, &["camp", "fire"]).below(1 << 20);
     assert_ne!(first(6), first(7));
+}
+
+/// The man at the east seat has gone, and another has taken it.
+#[test]
+fn a_gathering_is_of_those_who_hold_its_posts_now() {
+    let mut calm = fire(vec![pastime("talk", 2.0)]);
+    let mut posts = seats();
+    let camp = posts.get_mut(&name("camp")).expect("the camp");
+    camp.take(&[(7, Stand::At(name("east")))]);
+    camp.leave(3);
+    assert_eq!(look_at(&mut calm, &posts, 0, &[3, 5, 7], &[], &[]), [begins("talk", &[7, 5])]);
 }
