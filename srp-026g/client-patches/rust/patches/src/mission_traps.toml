@@ -1,7 +1,7 @@
-# Patch 602: a mission's own traps, which belong to nobody (docs/notes/bear_traps.md, "A mission's own
+# Patch 605: a mission's own traps, which belong to nobody (docs/notes/bear_traps.md, "A mission's own
 # traps"). The logic is mission_traps.rs; the rule that lays them is patch 600's.
 name = "mission_traps"
-patch = 602
+patch = 605
 
 # the set, made and put into the world between the places' things and the map's
 [[hook]]

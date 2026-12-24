@@ -11095,7 +11095,7 @@ No death and no end of a match reads the state. No other match is touched, and
 and both loads of a world, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
 
-## A bear trap that belongs to nobody (patch 602, unreleased)
+## A bear trap that belongs to nobody (patch 605, unreleased)
 
 A mission lays bear traps that nobody brought. The game has none like that: a trap is a pocket's, and the game asks its
 owner for the side, the damage, the statistics and the mark over it without a look whether there is one.
@@ -11105,7 +11105,7 @@ The kill list shows a death by such a trap as the trap and the victim (`kill_fee
 of before has such a trap, so recorded matches play as they did, and `simulation_changes.tsv` has no row.
 
 Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the kill list's Ruffle harness. See
-[the note](../docs/notes/bear_traps.md#nobodys-traps-exe-patch-602).
+[the note](../docs/notes/bear_traps.md#nobodys-traps-exe-patch-605).
 
 ### A mission's own traps
 
@@ -11115,4 +11115,4 @@ makes the set.
 
 A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
 (`srp_validate::world::Kind::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
-[the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-602).
+[the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).

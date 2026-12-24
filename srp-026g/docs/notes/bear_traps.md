@@ -38,7 +38,7 @@ traps of 402 live matches of 12+ humans. The full record with scripts is outside
 64-byte transform, a u32, the placing time in ms); `survarium::v026g::match_msgs::traps::find` reads them. The server simulates none
 of this; the clients do.
 
-## Nobody's traps (exe patch 602)
+## Nobody's traps (exe patch 605)
 
 A trap is a pocket's in the game, and its owner the pocket's holder. A mission lays traps that nobody brought (the next
 section).
@@ -64,7 +64,7 @@ nothing goes into a pocket. Sapper and Strong Bones are the other's: as at any t
 kill by nobody's trap is marked in its event, and its row is the trap's picture and the victim's name
 (`kill-feed-icons.md`).
 
-## A mission's own traps (exe patch 602)
+## A mission's own traps (exe patch 605)
 
 A mission's world has 24 bear traps that no player brought (`mission_rule::TRAPS`), laid or not. The match server lays
 them and takes them away by the rule's commands (patch 600), and the rule says which side one lets pass, if any. In any

@@ -59,7 +59,7 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
 - **Release:** the exe patch (the default build) and the hud movie together; an older exe with
   the new movie shows rows without the three icons.
 
-## A trap that belongs to nobody (exe patch 602)
+## A trap that belongs to nobody (exe patch 605)
 
 Such a trap (`bear_traps.md`, "Nobody's traps") kills without a killer. The game tells such a death as a
 suicide, with the victim's name in the killer's place. The kill's event is marked (+5, 8), the row gets

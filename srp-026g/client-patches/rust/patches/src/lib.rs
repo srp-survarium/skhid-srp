@@ -143,9 +143,9 @@ pub mod weapon_pickup;
 pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
-// patch 602: a mission's own traps, which its rule lays
+// patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
-// patch 602: a bear trap that belongs to nobody
+// patch 605: a bear trap that belongs to nobody
 pub mod nobodys_trap;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;

@@ -1,4 +1,4 @@
-//! Patch 602: a bear trap that belongs to nobody (docs/notes/bear_traps.md, "Nobody's traps"). The
+//! Patch 605: a bear trap that belongs to nobody (docs/notes/bear_traps.md, "Nobody's traps"). The
 //! game has none like that: a trap is a pocket's, and the game asks its owner for many things without
 //! a look whether there is one. Here is what it hears for a trap that has none: the hit has no cause
 //! and its plain damage, it lets those pass whom the mission says, the catch counts for no one, a trap

@@ -19,7 +19,7 @@ arena with them; the patch's three sites run from the game's own code:
   a reflection (0.69d0's ricochet_icon), else 1 when it has segments (its
   penetration_icon); 2 when the pain pool is empty and body and head are
   not; 8 when the kill's source ([esp+50h]) is a trap whose set's inventory has no holder
-  (patch 602); edx (the world), eax, ebx, esi, edi, ebp and esp
+  (patch 605); edx (the world), eax, ebx, esi, edi, ebp and esp
   as the original's; the victim, its pools and the bullet unchanged. Cases:
   a bullet death, a pain death, both pools empty, the head empty, pain all
   but empty, a bullet through a wall, a ricochet, pierces and a reflection,
@@ -229,7 +229,7 @@ def main():
         ("no damage model", {"pain": empty}, 1, 0, 0, {"model": False}, WALL),
         ("pain first in the list", {"pain": empty}, 0, 0, 0, {"order": ("pain", "head", "body")}, PAIN),
         ("no head pool", {"pain": empty}, 0, 0, 0, {"order": ("pain", "body")}, 0),
-        ("a trap of nobody's (patch 602)", {"body": empty}, 0, 0, 3, {"bullet": False, "trap_of": 0}, NOBODYS_TRAP),
+        ("a trap of nobody's (patch 605)", {"body": empty}, 0, 0, 3, {"bullet": False, "trap_of": 0}, NOBODYS_TRAP),
         ("a trap of nobody's, by pain", {"pain": empty}, 0, 0, 3, {"bullet": False, "trap_of": 0}, NOBODYS_TRAP | PAIN),
         ("a player's trap", {"body": empty}, 0, 0, 0, {"bullet": False, "trap_of": HOLDER_OF}, 0),
         ("a player's own trap killed him", {"body": empty}, 0, 0, 3, {"bullet": False, "trap_of": HOLDER_OF}, 0),

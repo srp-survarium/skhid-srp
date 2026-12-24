@@ -1,4 +1,4 @@
-//! Patch 602: a mission's own traps (docs/notes/bear_traps.md, "A mission's own traps"). Every game of
+//! Patch 605: a mission's own traps (docs/notes/bear_traps.md, "A mission's own traps"). Every game of
 //! a mission has 24 of the game's bear traps in its world, in a set that is in nobody's pocket. The
 //! rule's commands lay them and take them away (patch 600), and the rule says whom one lets pass. What
 //! the game hears of a trap that has no owner is nobodys_trap.rs's.

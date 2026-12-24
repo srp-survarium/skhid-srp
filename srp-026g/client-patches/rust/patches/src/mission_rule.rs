@@ -5,7 +5,7 @@
 //! bytes, loaded with them, and changed by nothing but the match server's commands, which every game
 //! plays at their tick. What a command does is the crate's (`mission_rule::State::step`). Each life of
 //! a body begins at the point and as the character that the rule names for its place, and the
-//! mission's own traps lie where it says (patch 602). In any other match this patch does nothing.
+//! mission's own traps lie where it says (patch 605). In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Command, Fault, Laid, PLACES, Place, Side, State, Stepped, Tables, Trap};
