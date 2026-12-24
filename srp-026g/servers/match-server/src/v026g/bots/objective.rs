@@ -47,7 +47,7 @@ use super::body::Carried;
 use super::know::TeamKnowledge;
 use super::side::Side;
 use super::tuning::{Jobs, JobsTable, TdmStrikeTuning};
-use super::view::{LoneShown, MatchView, Place, PlaceView, RoundClock, Standing, TakeRule};
+use super::view::{LoneShown, MatchView, Place, PlaceView, Standing};
 
 /// The modes the bots play, by the match's shape.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -485,6 +485,14 @@ impl ModeRules {
         }
     }
 
+    /// The rounds that win the match; none where it is not scored by rounds.
+    pub(super) fn rounds_to_win(self) -> Option<u8> {
+        match self {
+            Self::Teams { score: Score::Rounds { to_win }, .. } => Some(to_win),
+            Self::Teams { score: Score::Items { .. } | Score::Tickets { .. } | Score::Points { .. }, .. } | Self::Lone { .. } => None,
+        }
+    }
+
     /// A team mode's static part.
     #[cfg(test)]
     fn shape(self) -> Option<TeamShape> {
@@ -604,15 +612,14 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether `side`'s dead come back now: always, while its side has tickets, or in the waves of a round on its regular clock. Every lone
-    /// rule respawns always.
+    /// Whether `side`'s dead come back: always, while its side has tickets, or in waves but for sudden death, from the countdown to it on (who
+    /// falls after a round is decided stands with everyone when the next begins). Every lone rule respawns always.
     pub(super) fn may_respawn(self, view: &MatchView, side: Side) -> bool {
         match self.mode {
             Mode::Teams(mode) => match mode.shape().respawn {
                 RespawnKind::Always => true,
                 RespawnKind::WhileTickets => view.standing.may_respawn(side),
-                // Not the world's flag, which says no in sudden death alone and yes between two rounds.
-                RespawnKind::Waves => matches!(view.round_clock(), Some(RoundClock::Regular { .. })),
+                RespawnKind::Waves => !view.sudden_death(),
             },
             Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery | LoneMode::ArmsRace) => true,
         }
@@ -823,29 +830,25 @@ impl ObjectiveMap {
 
     /// Our points minus theirs, for `side`, read so that [`super::signals::BEHIND_FULL`] of them are fully behind: a battery is one, a
     /// tenth of Research's whole points is one (30 behind, of a 100-point race, is fully behind), and tickets and rounds are as many as
-    /// `full` says. None for a lone side.
+    /// `full` says. None for a lone side, and for rounds where `full` says nothing of them.
     pub(super) fn score_gap_full_at(self, view: &MatchView, side: Side, full: GapFull) -> Option<f32> {
         let gap = view.standing.points(side)?.gap();
         Some(match self.score()? {
             ScoreKind::Tickets => full.tickets.map_or(gap / 10.0, |tickets| gap * super::signals::BEHIND_FULL / tickets),
             ScoreKind::Items => gap,
             ScoreKind::Points => gap / 10.0,
-            ScoreKind::Rounds => {
-                let goal = f32::from(view.hunt?.map.goal());
-                full.goal_share.map_or(0.0, |share| gap * super::signals::BEHIND_FULL / (share * goal))
-            }
+            ScoreKind::Rounds => gap * super::signals::BEHIND_FULL / full.rounds?,
         })
     }
 
     /// Whether the enemies of `side` who fall now stay down for good (in Team Deathmatch: their tickets are out; in Artifact Hunt: sudden
-    /// death, and then for both sides), so what is left is the bodies still standing. Not between two rounds: everyone comes back when the
-    /// next begins.
+    /// death from the countdown to it on, and then for both sides), so what is left is the bodies still standing.
     pub(super) fn last_stand(self, view: &MatchView, side: Side) -> bool {
         match (self.mode, side) {
             (Mode::Teams(mode), Side::Team(team)) => match mode.shape().respawn {
                 RespawnKind::Always => false,
                 RespawnKind::WhileTickets => !view.standing.may_respawn(Side::Team(team.other())),
-                RespawnKind::Waves => matches!(view.round_clock(), Some(RoundClock::SuddenDeath { .. })),
+                RespawnKind::Waves => view.sudden_death(),
             },
             // Its enemies are many, and each respawns by the lone rule.
             (Mode::Lone(_), Side::Lone(_)) => false,
@@ -911,15 +914,15 @@ impl ObjectiveMap {
     }
 }
 
-/// How far behind is fully behind ([`super::signals::BEHIND_FULL`]), where the tuning says it ([`ObjectiveMap::score_gap_full_at`],
+/// How far behind is fully behind ([`super::signals::BEHIND_FULL`]), in the modes whose tuning says it ([`ObjectiveMap::score_gap_full_at`],
 /// `Tuning::gap_full`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct GapFull {
     /// This many tickets (`tdm.gap_full_tickets`). `None`: a tenth each, so "fully behind" took 30, which a Team Deathmatch match seldom
     /// reaches (the 16 local matches at 9694ea576 ended 3, 4, 3 and 13 tickets apart, the loser's gap read 0.4-1.8 of the 3).
     pub(super) tickets: Option<f32>,
-    /// This share of the goal, in rounds (`hunt.gap_full_share`). `None`: a gap in rounds moves nobody.
-    pub(super) goal_share: Option<f32>,
+    /// This many rounds (`hunt.gap_full_share` of those that win); none in a match that is not scored by rounds.
+    pub(super) rounds: Option<f32>,
 }
 
 /// What the difficulty dial goes by ([`ObjectiveMap::dial_reads`]).
@@ -1060,10 +1063,11 @@ mod tests {
     use super::*;
     use crate::v026g::bots::know::Theft;
     use crate::v026g::bots::plays::tests::Scenario;
-    use crate::v026g::bots::view::{HuntArtefact, HuntShown, RestartShown, RestartStep, RoundShown, Then};
+    use crate::v026g::bots::side::TEAMS;
+    use crate::v026g::bots::view::{HuntArtefact, HuntShown, NextRound, RestartShown, RestartStep, RoundClock, RoundShown};
 
     /// Fully behind at 5 tickets, and nothing said of rounds.
-    const TICKETS_5: GapFull = GapFull { tickets: Some(5.0), goal_share: None };
+    const TICKETS_5: GapFull = GapFull { tickets: Some(5.0), rounds: None };
 
     #[test]
     fn the_modes_the_bots_play_parse() {
@@ -1389,11 +1393,11 @@ mod tests {
         }
     }
 
-    /// Artifact Hunt's answers by where the match stands: its dead come back while a round is played on its regular clock, with the wave;
-    /// in sudden death who falls is out, on both sides alike, so that neither is held back as the last of a side that cannot come back
-    /// against one that can. Between two rounds nobody comes back and nobody is out for good. Before a world told, nothing is known.
+    /// Artifact Hunt's answers by where the match stands: its dead come back, with the wave while a round is played on its regular clock and
+    /// with everyone when the next begins; in sudden death who falls is out, on both sides alike, so that neither is held back as the last of
+    /// a side that cannot come back against one that can. The countdown to sudden death, in which each side opens it, answers as sudden death.
     #[test]
-    fn a_hunts_dead_come_back_with_the_wave_while_a_round_is_on_its_regular_clock() {
+    fn a_hunts_dead_come_back_but_in_sudden_death() {
         let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
         let objective = s.view.objective();
         assert_eq!((objective.score(), objective.has_items(), objective.refills_on_a_clock()), (Some(ScoreKind::Rounds), false, false));
@@ -1401,15 +1405,18 @@ mod tests {
         assert_eq!(objective.dial_reads(), DialReads::Duels(Sides::Teams));
         assert!(objective.home_spots(&s.tactics.world.map).is_empty());
         let played = |clock| RoundShown::Play { clock, of: HuntArtefact::Awaited };
-        let restart = RoundShown::Restart(RestartShown { step: RestartStep::Decided, until: 303_000, then: Then::Round });
+        let restart = |step| RoundShown::Restart(RestartShown { step, until: 303_000 });
         let regular = played(RoundClock::Regular { next_wave: 310_000, every_ms: 20_000 });
-        // (the round, the dead come back, those who fall now are out, a death at 295 s is back at)
-        for (round, comes_back, out, back_at) in [
-            (RoundShown::NotBegun, false, false, None),
-            (regular, true, false, Some(310_000)),
-            (played(RoundClock::SuddenDeath { until: 400_000, alive: [2, 1] }), false, true, None),
-            (restart, false, false, None),
-            (RoundShown::Over, false, false, None),
+        // (the round, the dead come back and nobody is out, an enemy's death at 295 s is back at)
+        for (round, comes_back, back_at) in [
+            (RoundShown::NotBegun, true, None),
+            (regular, true, Some(310_000)),
+            (restart(RestartStep::Decided), true, None),
+            (restart(RestartStep::Fade), true, None),
+            (restart(RestartStep::Countdown { next: NextRound::Regular }), true, None),
+            (restart(RestartStep::Countdown { next: NextRound::SuddenDeath { left_ms: 180_000 } }), false, None),
+            (played(RoundClock::SuddenDeath { until: 400_000 }), false, None),
+            (RoundShown::Over, true, None),
         ] {
             s.view.hunt.as_mut().expect("the hunt's field has its picture").round = round;
             // The world's flag is "not in sudden death", whichever way: it is not asked.
@@ -1418,25 +1425,23 @@ mod tests {
                 for (side, enemy) in [(Side::FIRST, Side::SECOND), (Side::SECOND, Side::FIRST)] {
                     let case = format!("{round:?}, {side:?}, the world's flag {flag}");
                     assert_eq!(objective.may_respawn(&s.view, side), comes_back, "{case}");
-                    assert_eq!(objective.last_stand(&s.view, side), out, "{case}");
+                    assert_eq!(objective.last_stand(&s.view, side), !comes_back, "{case}");
                     assert_eq!(objective.enemy_back_at(&s.view, enemy, 295_000, 20_000), back_at, "{case}");
                 }
             }
         }
     }
 
-    /// Three tenths of the rounds that win behind is fully behind: one round of five two thirds of it. With no such number a gap in rounds
-    /// moves nobody.
+    /// Three tenths of the rounds that win behind is fully behind: one round of five two thirds of it.
     #[test]
     fn a_round_behind_is_two_thirds_of_fully_behind() {
         let mut s = Scenario::field(Mode::Teams(TeamMode::ArtefactHunt));
         s.view.standing.set_points([1, 2]);
         let objective = s.view.objective();
-        let gaps = |full| [Side::FIRST, Side::SECOND].map(|side| objective.score_gap_full_at(&s.view, side, full));
-        let shipped = crate::v026g::bots::tuning::Tuning::default().gap_full();
-        let [behind, ahead] = gaps(shipped).map(|gap| gap.expect("a gap") / crate::v026g::bots::signals::BEHIND_FULL);
+        let full = crate::v026g::bots::tuning::Tuning::default().gap_full(s.view.mode.into());
+        let gap = |side| objective.score_gap_full_at(&s.view, side, full).expect("a gap") / crate::v026g::bots::signals::BEHIND_FULL;
+        let (behind, ahead) = (gap(Side::FIRST), gap(Side::SECOND));
         assert!((behind + 2.0 / 3.0).abs() < 1e-4 && (ahead - 2.0 / 3.0).abs() < 1e-4, "{behind} {ahead}");
-        assert_eq!(gaps(crate::v026g::bots::tuning::Tuning::all_off().gap_full()).map(|gap| gap.map(f32::abs)), [Some(0.0); 2]);
         assert_eq!(objective.tickets(&s.view, Side::FIRST), None);
     }
 
@@ -1504,7 +1509,7 @@ mod tests {
             let brings = hauls || mode == Mode::Teams(TeamMode::ArtefactHunt);
             for (n, home) in homes.into_iter().enumerate() {
                 // Beside the base's box, from where the press reaches it.
-                let from_base = |at: Vec3| at.distance_xz(s.view.put_by(crate::v026g::bots::side::TEAMS[n]).expect("the hunt's map").base());
+                let from_base = |at: Vec3| at.distance_xz(s.view.put_by(TEAMS[n]).expect("the hunt's map").base());
                 let right = match objective.home() {
                     Some(Home::Container) => home == s.view.containers.get(n).map(|c| c.at),
                     Some(Home::Base) => home.is_some_and(|at| from_base(at) <= TakeRule::REACH_M),

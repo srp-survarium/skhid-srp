@@ -82,6 +82,7 @@ impl SideState {
             signals: _,
             // When each last spoke: a cheat has no memory of a place.
             cheats: _,
+            // Whose ways its trap habit goes by: the same people play the next round.
             trap_lanes: _,
             // The caller's: whether the side opens again is the match's to say.
             clock: _,

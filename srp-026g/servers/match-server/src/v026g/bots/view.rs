@@ -67,7 +67,7 @@ pub(crate) use moment::{
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
-pub(crate) use rounds::{PlayNow, RestartShown, RestartStep, RoundClock, RoundShown, Then};
+pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -1383,6 +1383,11 @@ impl Tracker {
         self.hunt = Some(HuntShown::before(map));
     }
 
+    /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
+    pub(super) fn round_began(&mut self) {
+        self.deaths.clear();
+    }
+
     /// [Gap 13] The mode's plain respawn delay, ms (no radio).
     pub(super) fn set_plain_respawn_ms(&mut self, ms: u32) {
         self.plain_respawn_ms = Some(ms);
@@ -1553,8 +1558,8 @@ impl Tracker {
                 batteries: self.container_counts.get(id).copied().unwrap_or(0),
             })
             .collect();
-        // The clock on the screen is the round's own in sudden death.
-        let own_time_left_ms = self.hunt.and_then(|hunt| hunt.round.own_time_left_ms(clock.clock));
+        // The clock on the screen is sudden death's own from the countdown to it on.
+        let own_time_left_ms = self.hunt.and_then(|hunt| hunt.round.sudden_death_left_ms(clock.clock));
         MatchView {
             clock: clock.clock,
             mode: self.mode,

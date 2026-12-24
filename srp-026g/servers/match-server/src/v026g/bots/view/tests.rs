@@ -310,6 +310,9 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
     let view = tracker.view(&clock, &kin, None);
     assert_eq!(view.deaths, vec![death]);
     assert!(!view.place(0).unwrap().alive);
+    // A new round tells no more of it.
+    tracker.round_began();
+    assert_eq!(tracker.view(&clock, &kin, None).deaths, []);
     // A second death in a life no world showed: no spot (the last one
     // is the life before's).
     tracker.fixed(0, dead(3_000), None, &kin, None);
@@ -1192,7 +1195,7 @@ fn the_hunts_artefact_is_read_as_catchs_is() {
     let played = |of| Some(hunt_played(of));
     let lying = ArtefactOnMap::Lying { at: Vec3::new(1.0, 0.0, 0.0), until: 9_000, take: TakeRule::Hunt(rule) };
     let carried = ArtefactOnMap::Carried { by: 1 };
-    let restart = RestartShown { step: RestartStep::Fade, until: 9_000, then: Then::Round };
+    let restart = RestartShown { step: RestartStep::Fade, until: 9_000 };
     assert_eq!(read(500, None), (None, None), "no world said");
     assert_eq!(read(1_000, Some(RoundShown::NotBegun)), (None, None));
     assert_eq!(read(1_500, played(HuntArtefact::Awaited)), (None, None));
@@ -1201,6 +1204,25 @@ fn the_hunts_artefact_is_read_as_catchs_is() {
     assert_eq!(read(3_000, None), (Some(carried), Some(1)), "kept");
     assert_eq!(read(3_500, Some(RoundShown::Restart(restart))), (None, None));
     assert_eq!(read(4_000, Some(RoundShown::Over)), (None, None));
+}
+
+/// The time left is the clock on the screen: the match's, but sudden death's own from the countdown in which the sides open it.
+#[test]
+fn the_time_left_is_sudden_deaths_own_from_its_countdown_on() {
+    let mut tracker = hunt_tracker();
+    let clock = Clock { clock: 830_000, time_left_s: 70.0, total_s: 900.0, match_runs: true };
+    let countdown = |next| RoundShown::Restart(RestartShown { step: RestartStep::Countdown { next }, until: 832_000 });
+    let sudden_death = RoundShown::Play { clock: RoundClock::SuddenDeath { until: 1_010_000 }, of: HuntArtefact::Awaited };
+    for (round, left_s, out) in [
+        (hunt_played(HuntArtefact::Awaited), 70.0, false),
+        (countdown(NextRound::Regular), 70.0, false),
+        (countdown(NextRound::SuddenDeath { left_ms: 180_000 }), 180.0, true),
+        (sudden_death, 180.0, true),
+    ] {
+        tracker.facts(WorldFacts { time: 829_900, hunt: Some(round), ..WorldFacts::default() });
+        let view = tracker.view(&clock, &Kinematics::default(), None);
+        assert_eq!((view.time_left_s, view.sudden_death()), (left_s, out), "{round:?}");
+    }
 }
 
 /// A team reads its points against the other team's and its own right to respawn; a lone side has no one enemy and always

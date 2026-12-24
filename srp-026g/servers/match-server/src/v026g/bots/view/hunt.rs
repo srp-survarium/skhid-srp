@@ -2,12 +2,12 @@
 //! HUD (`artefact_hunt_rule::Rule::hud`; `docs/notes/artefact_hunt.md`). The rule's state never comes here: it holds two things that are
 //! on no screen, when the artefact appears and what the next points are drawn from.
 
-use artefact_hunt_rule::{After, ArtefactView, Hud, Params, Phase, SuddenShown};
+use artefact_hunt_rule::{ArtefactView, Hud, Params, Phase, SuddenShown};
 use mapdata::Vec3;
 use survarium::v026g::maps::MapMode;
 
 use super::super::side::{TEAMS, Team};
-use super::{ArtefactOnMap, PutRule, RestartShown, RestartStep, RoundClock, RoundShown, TakeRule, Then};
+use super::{ArtefactOnMap, NextRound, PutRule, RestartShown, RestartStep, RoundClock, RoundShown, TakeRule};
 
 /// Artifact Hunt as every player sees it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,11 +44,6 @@ impl HuntMap {
         Self { params, bases: TEAMS.map(|team| PutRule::of(params, team)), carrier_term }
     }
 
-    /// The rounds that win.
-    pub(crate) fn goal(&self) -> u8 {
-        self.params.goal()
-    }
-
     /// The places where the artefact appears.
     pub(crate) fn places(&self) -> Vec<Vec3> {
         TakeRule::Hunt(self.params).places()
@@ -76,9 +71,7 @@ impl RoundShown<HuntArtefact> {
     /// what is left of it.
     pub(crate) fn of_hunt(hud: &Hud, params: &'static Params, time: u32) -> Self {
         let until = time.wrapping_add(hud.phase_ms);
-        // What the round after the fade or the countdown is, which the clock shows by then.
-        let then = if hud.sudden_death == SuddenShown::On { Then::SuddenDeath } else { Then::Round };
-        let restart = |step, then| Self::Restart(RestartShown { step, until, then });
+        let restart = |step| Self::Restart(RestartShown { step, until });
         match hud.phase {
             Phase::Pregame => Self::NotBegun,
             Phase::Waiting | Phase::Spawned | Phase::Dropped | Phase::Carried => {
@@ -93,16 +86,14 @@ impl RoundShown<HuntArtefact> {
                 };
                 Self::Play { clock: clock(hud, time), of }
             }
-            Phase::Brought => {
-                let then = match hud.after {
-                    Some(After::End) => Then::End,
-                    Some(After::SuddenDeath { .. }) => Then::SuddenDeath,
-                    Some(After::NewRound) | None => Then::Round,
-                };
-                restart(RestartStep::Decided, then)
-            }
-            Phase::Fade => restart(RestartStep::Fade, then),
-            Phase::Countdown => restart(RestartStep::Countdown, then),
+            Phase::Brought => restart(RestartStep::Decided),
+            Phase::Fade => restart(RestartStep::Fade),
+            Phase::Countdown => restart(RestartStep::Countdown {
+                next: match hud.sudden_death {
+                    SuddenShown::On => NextRound::SuddenDeath { left_ms: hud.clock_ms },
+                    SuddenShown::Off | SuddenShown::Armed => NextRound::Regular,
+                },
+            }),
             Phase::Finished => Self::Over,
         }
     }
@@ -120,7 +111,7 @@ impl RoundShown<HuntArtefact> {
 fn clock(hud: &Hud, time: u32) -> RoundClock {
     match hud.wave {
         Some(wave) => RoundClock::Regular { next_wave: time.wrapping_add(wave.left_ms), every_ms: wave.total_ms },
-        None => RoundClock::SuddenDeath { until: time.wrapping_add(hud.clock_ms), alive: hud.alive },
+        None => RoundClock::SuddenDeath { until: time.wrapping_add(hud.clock_ms) },
     }
 }
 
@@ -246,6 +237,10 @@ mod tests {
         move |shown| matches!(shown, Round::Restart(restart) if restart.step == step)
     }
 
+    fn counts_down(shown: &Round) -> bool {
+        matches!(shown, Round::Restart(RestartShown { step: RestartStep::Countdown { .. }, .. }))
+    }
+
     /// A round from the wait to the next one, a phase at a time. A moment told stays the same while its phase lasts.
     #[test]
     fn the_picture_follows_a_round_through_every_phase() {
@@ -280,26 +275,26 @@ mod tests {
 
         game.take(0);
         game.deliver(0);
-        let restart = |step, until, then| Round::Restart(RestartShown { step, until, then });
+        let restart = |step, until| Round::Restart(RestartShown { step, until });
         let decided = game.now + 3_000;
-        assert_eq!(game.shown(), restart(RestartStep::Decided, decided, Then::Round));
+        assert_eq!(game.shown(), restart(RestartStep::Decided, decided));
         game.run_to(decided - START - 1_000);
-        assert_eq!(game.shown(), restart(RestartStep::Decided, decided, Then::Round));
-        assert_eq!(game.until(step_is(RestartStep::Fade)), restart(RestartStep::Fade, decided + 1_000, Then::Round));
-        assert_eq!(game.until(step_is(RestartStep::Countdown)), restart(RestartStep::Countdown, decided + 6_000, Then::Round));
+        assert_eq!(game.shown(), restart(RestartStep::Decided, decided));
+        assert_eq!(game.until(step_is(RestartStep::Fade)), restart(RestartStep::Fade, decided + 1_000));
+        assert_eq!(game.until(counts_down), restart(RestartStep::Countdown { next: NextRound::Regular }, decided + 6_000));
         let next = game.until(|shown| matches!(shown, Round::Play { .. }));
         assert!(matches!(next, Round::Play { clock: RoundClock::Regular { .. }, of: HuntArtefact::Awaited }), "{next:?}");
         assert_eq!(game.now, decided + 6_000, "the round begins as the countdown told");
     }
 
-    /// Late in the match a delivery tells what comes after its restart: the end, or sudden death where it made the scores level. Sudden
-    /// death has its own clock, no wave, and the living by team.
+    /// After a late delivery comes the end, or sudden death where it made the scores level: its countdown shows its clock already. Sudden death
+    /// has that clock, and no wave.
     #[test]
-    fn a_late_delivery_tells_the_end_or_sudden_death() {
+    fn after_a_late_delivery_comes_the_end_or_sudden_death() {
         let mut game = Match::started(1);
         game.run_to(815_000);
         game.brings(0);
-        assert!(matches!(game.shown(), Round::Restart(RestartShown { step: RestartStep::Decided, then: Then::End, .. })), "{:?}", game.shown());
+        assert!(step_is(RestartStep::Decided)(&game.shown()), "{:?}", game.shown());
         assert_eq!(game.until(|shown| !step_is(RestartStep::Decided)(shown)), Round::Over);
 
         let mut game = Match::started(1);
@@ -308,18 +303,12 @@ mod tests {
         game.brings(2);
         // Its clock runs from the delivery, less the fade's second.
         let from = game.now + 8_000;
-        for step in [RestartStep::Decided, RestartStep::Fade, RestartStep::Countdown] {
-            if step != RestartStep::Decided {
-                game.until(step_is(step));
-            }
-            assert!(matches!(game.shown(), Round::Restart(restart) if (restart.step, restart.then) == (step, Then::SuddenDeath)), "{:?}", game.shown());
-        }
-        let Round::Play { clock: RoundClock::SuddenDeath { until, alive }, of: HuntArtefact::Awaited } =
-            game.until(|shown| matches!(shown, Round::Play { .. }))
-        else {
-            panic!("{:?}", game.shown())
-        };
-        assert_eq!((until, alive), (from + 180_000, [2, 2]));
+        let counted = game.until(counts_down);
+        let next = NextRound::SuddenDeath { left_ms: 180_000 };
+        assert_eq!(counted, Round::Restart(RestartShown { step: RestartStep::Countdown { next }, until: from + 1_000 }));
+        let clock = RoundClock::SuddenDeath { until: from + 180_000 };
+        assert_eq!(game.until(|shown| matches!(shown, Round::Play { .. })), Round::Play { clock, of: HuntArtefact::Awaited });
+        assert_eq!(game.now, from + 1_000);
     }
 
     /// Two rules that differ only in what no screen shows, when the artefact appears and what the points are drawn from, give the same
@@ -348,14 +337,14 @@ mod tests {
         assert!(matches!(Round::of_hunt(&hud, params, game.now), Round::Play { of: HuntArtefact::Awaited, .. }));
     }
 
-    /// The rounds that win, the artefact's places, each team's base and the carrier's slowness are the map's; a map of another mode has none.
+    /// The artefact's places, each team's base and the carrier's slowness are the map's; a map of another mode has none.
     #[test]
     fn a_maps_numbers_are_told_once() {
         let of_teams = survarium::v026g::maps::playable_in(GameMode::TeamDeathmatch).next().expect("a Team Deathmatch in the test data");
         assert_eq!(HuntMap::of_map(of_teams), None);
         let row = MapMode { artefact_hunt: Some(HuntShown::rule_for_test()), artefact_carrier_movement: Some(-0.3), ..*of_teams };
         let map = HuntMap::of_map(&row).expect("the mode's numbers");
-        assert_eq!((map.goal(), map.places(), map.carrier_term()), (5, vec![Vec3::ZERO], -0.3));
+        assert_eq!((map.places(), map.carrier_term()), (vec![Vec3::ZERO], -0.3));
         assert_eq!(TEAMS.map(|team| map.put_by(team).team()), TEAMS);
         assert_eq!(TEAMS.map(|team| map.put_by(team).base()), [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
     }

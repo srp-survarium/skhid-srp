@@ -167,7 +167,7 @@ artefact lies it takes with its height (a player who knows the map's places read
   gets where, and of the bot's own way home.
 - Artifact Hunt: `MatchView::hunt`'s carrier → `PlaceView::carried` (`Carried::Artefact`, `view/carriers.rs` `carried_by`) → every
   question of his hands, his legs and his part in the objective (`body::Carried`, `ObjectiveMap::carries` and beside it), and the
-  reckoned body's speed (`BodyTrack::set_carried`; the term is the map's, `MapMode::artefact_carrier_movement`).
+  reckoned body's speed (`BodyTrack::set_carried`; the term is the map's, `HuntMap::carrier_term`).
 - `TeamKnowledge::carrier_dot` (`know/minimap.rs`): at each think the dot, on that floor, as a percept of `Source::Hud`, for every other
   side → the bot's own memory: routes and looks, never an aim (`Memory::seen` takes a sight alone).
 - `ObjectiveMap::quarry` → `worth.rs` (`Known`, `Why::Actor`): between enemies it sees, the carrier counts nearer.
@@ -181,16 +181,17 @@ artefact lies it takes with its height (a player who knows the map's places read
 ## `HuntRounds`
 
 Artifact Hunt, for both teams alike: whether a round is played, the time to the next respawn wave beside the match time, "Round restarts
-in", the fade and the countdown with what comes after them, sudden death with its own clock and the living by team in the score bar.
+in", the fade, the countdown and whether it counts to sudden death, and sudden death's own clock.
 Never when the artefact will appear, nor where: that is on no screen. A lone mode has no rounds.
 
 - `RoundShown::of_hunt` → `MatchView::hunt` (`view/rounds.rs`, `RoundShown`): the rule's state stops at the boundary.
-- `MatchView::play_now` → `PlayNow::Held` through the fade and the countdown: the bots rest while a player's own game takes no input.
+- `MatchView::play_now` → `PlayNow::Held` through the fade and the countdown: the bots rest while a player's own game takes no input;
+  `MatchView::held_at` → the same for the step an input is made for.
 - `RoundShown::placed_anew_by` → `Bots::round_began`: everyone stands at a spawn point, which each player sees as the picture comes back.
-- `RoundShown::own_time_left_ms` → `MatchView::time_left_s`: sudden death's clock, which the screen shows in place of the match's.
-- `MatchView::round_clock` → `ObjectiveMap::may_respawn` and `ObjectiveMap::last_stand` (sudden death or not), `ObjectiveMap::enemy_back_at`
-  (the wave the clock counted to when an enemy died).
-- The goal beside the score → `ObjectiveMap::score_gap_full_at`; the bases, which the maps show → `ObjectiveMap::home`, `plays::Ctx::home_of`,
+- `RoundShown::sudden_death_left_ms` → `MatchView::time_left_s`: sudden death's clock, which the screen shows in place of the match's from
+  the countdown to it on; and `MatchView::sudden_death` → `ObjectiveMap::may_respawn` and `ObjectiveMap::last_stand`.
+- `MatchView::round_clock` → `ObjectiveMap::enemy_back_at` (the wave the clock counted to when an enemy died).
+- The goal beside the score → `ModeRules::rounds_to_win` → `ObjectiveMap::score_gap_full_at`; the bases, which the maps show → `plays::Ctx::home_of`,
   and `MatchView::put_by` → `plays::bring` (where the bot's own carrier puts the artefact in, by the mode's own rule).
 - The rounds won by team → `WorldFacts::points` → `MatchView::standing` (`Standing::Teams`), as the other modes' points.
 

@@ -7,7 +7,7 @@ use super::CommanderPass;
 impl CommanderPass<'_> {
     /// The match's signals, the modifiers and the skill balance they move.
     pub(super) fn stage_team_signals(&mut self) {
-        let Self { side, slot, now, view, tuning, .. } = *self;
+        let Self { side, slot, now, view, tuning, rules, .. } = *self;
         let notes = &mut *self.notes;
         let whose = self.sides.crew_name(self.sides.side(slot).crew);
         let (state, crew) = self.sides.parts_mut(slot);
@@ -20,12 +20,13 @@ impl CommanderPass<'_> {
         // [Gap 13] A dead place whose respawn time the worlds gave has come is back.
         let tracker = self.tracker;
         let back = |p: &PlaceView| tracker.back(view, side, p, false);
-        state.signals = MatchSignals::read_full_at(view, side, since_theft, back, tuning.gap_full());
+        state.signals = MatchSignals::read_full_at(view, side, since_theft, back, tuning.gap_full(rules));
         state.mods.update(&state.signals, &tuning.mods);
         // A team that can no longer respawn (Team Deathmatch, its tickets
         // out) plays it safe while the enemy's dead still come back. When
         // neither side's do, caution on both only buys a draw.
-        if !view.standing.may_respawn(side) && !view.objective().last_stand(view, side) {
+        let objective = view.objective();
+        if !objective.may_respawn(view, side) && !objective.last_stand(view, side) {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
         let (reading, event) = match crew.dial.reads {

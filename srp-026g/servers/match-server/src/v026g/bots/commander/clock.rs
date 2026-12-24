@@ -103,9 +103,9 @@ impl CommanderPass<'_> {
 }
 
 impl Bots {
-    /// Two teams: whether `slot`'s commander runs in this poll: when its time has come and play is on; and, with
-    /// `roam.fresh_claims` on, once in the start countdown, so the opening plays are chosen (and their routes drawn, each seeing the
-    /// picks before it) before go, while the bots rest (no think runs before play begins).
+    /// Two teams: whether `slot`'s commander runs in this poll: when its time has come and play is on; and once in the countdown to the
+    /// match's go, and to each round's, so the opening plays are chosen (and their routes drawn, each seeing the picks before it) while the
+    /// bots rest.
     pub(in super::super) fn team_due(&mut self, slot: SideSlot, play: PlayNow, view: &MatchView) -> bool {
         let side = self.sides.side(slot).side;
         let now = view.clock;
@@ -148,7 +148,7 @@ impl Bots {
     }
 
     /// Every player alone: the sides whose commander passes run in this poll, in the order they run ([`lone_served`]). The passes'
-    /// notes say whether they are the start countdown's.
+    /// notes say whether they are a countdown's.
     pub(in super::super) fn lone_due(&mut self, play: PlayNow, view: &MatchView) -> Vec<SideSlot> {
         self.opening_pass = play.opens();
         let bots = &self.bots;

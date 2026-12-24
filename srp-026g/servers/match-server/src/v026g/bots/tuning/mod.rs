@@ -35,6 +35,7 @@ use super::curve::Consideration;
 use super::kin::Kinematics;
 use super::motor::Feel;
 use super::objective::GapFull;
+use super::objective::ModeRules;
 use super::plays;
 use super::plays::PlayKind;
 use super::plays::Rank;
@@ -385,9 +386,12 @@ impl Tuning {
         None
     }
 
-    /// How far behind is fully behind, in the modes whose tuning says it.
-    pub(super) fn gap_full(&self) -> GapFull {
-        GapFull { tickets: self.tdm.gap_full_tickets.map(Positive::get), goal_share: self.hunt.gap_full_share.map(Positive::get) }
+    /// How far behind is fully behind in a match of `rules`, in the modes whose tuning says it.
+    pub(super) fn gap_full(&self, rules: ModeRules) -> GapFull {
+        GapFull {
+            tickets: self.tdm.gap_full_tickets.map(Positive::get),
+            rounds: rules.rounds_to_win().map(|to_win| self.hunt.gap_full_share.get() * f32::from(to_win)),
+        }
     }
 
     /// The hash of the tuning as it runs (its JSON), for the traces.
@@ -500,7 +504,6 @@ const ALL_OFF: &[(&str, &str)] = &[
     ("cheats", include_str!("all_off/cheats.json")),
     ("feel", include_str!("all_off/feel.json")),
     ("grid", include_str!("all_off/grid.json")),
-    ("hunt", include_str!("all_off/hunt.json")),
     ("kit", include_str!("all_off/kit.json")),
     ("mods", include_str!("all_off/mods.json")),
     ("pace", include_str!("all_off/pace.json")),

@@ -258,9 +258,10 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   passes a poll, the side due longest first, its due time counted from no earlier than the match's latest pass, so a wake-up to an
   old time (a world's new life) does not put a side ahead of those waiting longer; each side due runs by the `ceil(n / 2)`-th poll.
 - **A new round** (a mode of rounds, `view/rounds.rs`). While the screen fades and counts down the bots are held (`PlayNow::Held`, made
-  once a poll by `MatchView::play_now`): they rest, as before the match's go. The world that first shows everyone at a spawn point
-  (`RoundShown::placed_anew_by`) ends the round before for the sides (`Bots::round_began` in `facts.rs`, `SideState::round_began`): what
-  a side knows and plans goes, but its traps and the ways of the enemies' people. Then each side's commander opens the round once,
+  once a poll by `MatchView::play_now`; an input is held by its own step, `MatchView::held_at`): they rest, as before the match's go. The
+  world that first shows everyone at a spawn point (`RoundShown::placed_anew_by`) ends the round before for the sides
+  (`Bots::round_began` in `facts.rs`, `SideState::round_began`): what a side knows and plans goes, and the match's deaths, but not its traps
+  and the ways of the enemies' people. Then each side's commander opens the round once,
   still in the countdown (`CommanderClock::open_again`). A new field of the knowledge or of the threat state goes with the round unless
   its `round_began` keeps it.
 - **Each enemy side.** What a death tells the dead's enemies (`facts.rs`: the dead shooter's spots, the breach's kill list, the
@@ -484,7 +485,7 @@ says its shape: two teams (`TeamMode`, here) or every player alone (`LoneMode`, 
    `may_respawn(view, side)` (always, while tickets last, or in the waves of a round) each answer one thing, from the mode's
    `TeamShape`. A mode with items but no tickets, or with neither, gets each right by its row; check the callers of each
    (`git grep -n "has_items()\|home()\|score()\|may_respawn"`) for what the new mode means by it. A mode of rounds shows them as a
-   `RoundShown` (`view/rounds.rs`), which `MatchView::round_clock` reads.
+   `RoundShown` (`view/rounds.rs`), which `MatchView::round_clock` and `MatchView::sudden_death` read.
 4. Offer it only once it is benched: the mode gets its row in `session::v026g::pvb::BOT_PLAYS` (`What::team`, or
    `What::Lone` for a version of the free-for-all, and the places it is offered from) and its projects
    (their own lines, or a variant of a benched project) join `crates/session/src/v026g/bot-projects.tsv`; together they

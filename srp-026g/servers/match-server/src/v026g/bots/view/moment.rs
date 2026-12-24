@@ -496,6 +496,17 @@ impl MatchView {
         super::rounds::play_now(match_runs, self.hunt.as_ref().map(|hunt| &hunt.round), self.clock)
     }
 
+    /// Whether the players are held at `step`, match ms ([`RoundShown::held_at`]). A bot's input is asked about for the step it is made for,
+    /// which lies ahead of the view's moment: one made just before a fade is for a step inside it.
+    pub(crate) fn held_at(&self, step: u32) -> bool {
+        self.hunt.is_some_and(|hunt| hunt.round.held_at(step))
+    }
+
+    /// Whether who falls now, or in the round this countdown counts to, is out for good: sudden death's rule, in a mode of rounds.
+    pub(crate) fn sudden_death(&self) -> bool {
+        self.hunt.is_some_and(|hunt| hunt.round.sudden_death_left_ms(self.clock).is_some())
+    }
+
     /// The clock of the round that is played; none before the first, between two and after the last, and in a mode without rounds.
     pub(crate) fn round_clock(&self) -> Option<RoundClock> {
         match self.hunt?.round {

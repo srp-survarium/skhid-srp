@@ -705,7 +705,7 @@ fn tdm_behind_late_does_not_zero_holds_or_penalize_holding_when_behind_holds_is_
         Side::FIRST,
         1e6,
         |_| false,
-        s.tuning.gap_full(),
+        s.tuning.gap_full(s.view.mode.into()),
     );
     assert!(s.sig.behind_late() >= 0.8, "behind_late={}", s.sig.behind_late());
     s.mods.aggression = 0.95;
