@@ -33,6 +33,7 @@ fn what_a_group_is_told_moves_its_alarm() {
         (called(1, News::Enemy), Alarm::Fighting, Alarm::Wary),
         (GroupEvent::EnemyAbout, Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Bang(place(9.0)), Alarm::Fighting, Alarm::Wary),
+        (GroupEvent::Bell(place(9.0)), Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Fell { man: 2, to: Shot::Loud }, Alarm::Fighting, Alarm::Wary),
         (GroupEvent::Fell { man: 2, to: Shot::Quiet }, Alarm::Calm, Alarm::Calm),
         (GroupEvent::Radio, Alarm::Wary, Alarm::Wary),
@@ -96,6 +97,21 @@ fn the_story_does_not_hear_of_a_man_inside_his_two_seconds() {
 /// These men, the first of them the nearest.
 fn hands(men: std::ops::Range<Place>) -> Vec<Hand> {
     men.map(|man| Hand { man, is_out: false, way_m: Some(10.0 + man as f32), runs_to_alarm: true }).collect()
+}
+
+/// Two of them go to a mate who fell; to an enemy all go.
+#[test]
+fn the_nearest_runs_to_the_bell_who_does_not_go_to_a_trouble_with_one_other() {
+    for (news, out, runs) in [(None, vec![], Some(0)), (Some(News::ManDown(4)), vec![0, 1], Some(2)), (Some(News::Enemy), vec![0, 1, 2, 3], Some(0))] {
+        let mut group = group();
+        for news in news {
+            group.step(seconds(0.0), called(3, news), &numbers());
+        }
+        let hands: Vec<Hand> = hands(0..4).into_iter().map(|hand| Hand { is_out: out.contains(&hand.man), ..hand }).collect();
+        assert_eq!(group.sends_to_ring(&hands), runs, "{news:?}");
+        let all_out: Vec<Hand> = hands.into_iter().filter(|hand| hand.is_out).collect();
+        assert_eq!(group.sends_to_ring(&all_out), runs.filter(|&man| out.contains(&man)), "{news:?}, nobody else");
+    }
 }
 
 /// Five men within a shout of each other, and their group.

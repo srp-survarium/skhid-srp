@@ -3,9 +3,10 @@
 
 use std::time::Duration;
 
+use mapdata::Vec3;
 use mission::words::{Alarm, Alert};
 
-use super::super::alert::Time;
+use super::super::alert::{Bell, Time, Where};
 use super::super::side::Part;
 use super::super::think::alert::{BotState, Did, Watch};
 use super::super::view::{MatchView, Place, SoundKind};
@@ -57,6 +58,32 @@ impl Bots {
     #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         Some(self.watch_of(place)?.1.was_alarmed())
+    }
+
+    /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.
+    pub(crate) fn hang_the_bell(&mut self, place: Place, at: Vec3) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.has_bell(Bell::at(at));
+        }
+    }
+
+    /// A bell that a man of one group has rung is heard by all the groups of its site. A step of every poll.
+    pub(in super::super) fn the_bells_are_heard(&mut self) {
+        let bells = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref()?.bell());
+        let rung: Vec<(Vec3, Where)> = bells.filter_map(|bell| Some((bell.hangs_at(), bell.has_rung()?))).collect();
+        for slot in self.sides.slots() {
+            let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() else {
+                continue;
+            };
+            let its = watch.bell().filter(|bell| bell.has_rung().is_none());
+            if let Some((_, enemy)) = its.and_then(|bell| rung.iter().find(|(at, _)| *at == bell.hangs_at())) {
+                watch.bell_rings(*enemy);
+            }
+        }
     }
 
     /// Whoever fires with the players uses his gun while they fight, and only at an enemy who searches or fights himself: he gives nobody

@@ -9,14 +9,14 @@ mod fallen;
 use std::time::Duration;
 
 use mapdata::Vec3;
-use mission::words::Alert;
+use mission::words::{Alarm, Alert};
 
 use super::super::alert::{
-    Awareness, Bearing, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Time, Where,
+    Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers, Sign, SignKind, Tell, Time, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
-use super::super::know::{Percept, Source, Word};
+use super::super::know::{Percept, Source, Word, one_floor};
 use super::super::plays::duty::Duty;
 use super::super::plays::look_into::THERE_M;
 use super::super::side_states::SideState;
@@ -56,6 +56,16 @@ pub(crate) struct BotState {
     post: Option<Vec3>,
     /// While he believes in an enemy: his group has him go there. Else he stays at his post and faces the place.
     out: bool,
+    /// He is the one who runs to the bell.
+    bell: Option<BellRun>,
+}
+
+/// A man's run to the bell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct BellRun {
+    at: Vec3,
+    /// Since when he has been there.
+    there_since: Option<Time>,
 }
 
 /// What tells a bot when to use his gun.
@@ -106,6 +116,8 @@ pub(crate) struct Watch {
     fallen: Vec<Fallen>,
     /// The last sign that a man of it has turned to, until it is settled who goes.
     faced: Option<Faced>,
+    /// The bell of its site.
+    bell: Option<Bell>,
 }
 
 /// A man has turned to a sign.
@@ -118,11 +130,12 @@ pub(crate) struct Faced {
     pub(crate) caused_by: Option<Place>,
 }
 
-/// How much of a group's match a man has had news of: so many of its calls and of its dead.
+/// How much of a group's match a man has had news of: so many of its calls and of its dead, and its bell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct CaughtUp {
     calls: usize,
     fallen: usize,
+    bell: bool,
 }
 
 /// A call, and where the man stood who made it.
@@ -138,11 +151,11 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, goes_by, knows, bullets: _, record: _, felt: _, sent, mates_sent, stood: _, post, out } = self;
+        let Self { kind: _, goes_by, knows, bullets: _, record: _, felt: _, sent, mates_sent, stood: _, post, out, bell } = self;
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
-        (*knows, *sent, *post, *out) = (None, None, None, false);
+        (*knows, *sent, *post, *out, *bell) = (None, None, None, false, None);
         mates_sent.clear();
     }
 }
@@ -225,6 +238,32 @@ impl BotState {
         self.out = goes;
     }
 
+    /// He is the one of his group who runs to the bell there, or not any more.
+    pub(crate) fn runs_to_the_bell(&mut self, at: Option<Vec3>) {
+        if self.bell.map(|run| run.at) != at {
+            self.bell = at.map(|at| BellRun { at, there_since: None });
+        }
+    }
+
+    /// For whom he rings the bell now, once he has been at it for as long as that takes.
+    fn rings(&mut self, me: &PlaceView, now: Time, numbers: &Numbers) -> Option<Where> {
+        let is_at = |bell: Vec3| me.feet.distance_xz(bell) <= THERE_M && one_floor(me.feet.y, bell.y);
+        let is_there = matches!(self.errand(), Some(Errand::Rings(bell)) if is_at(bell));
+        let round = match self.man()?.awareness() {
+            Awareness::Searching { round, .. } => Some(*round),
+            Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } | Awareness::Fighting { .. } => None,
+        };
+        let run = self.bell.as_mut()?;
+        if !is_there {
+            run.there_since = None;
+            return None;
+        }
+        let since = *run.there_since.get_or_insert(now);
+        // The way that a thing came from says nothing to those who stand elsewhere.
+        let enemy = round.filter(|round| matches!(round, Where::At(_))).unwrap_or(Where::At(run.at));
+        (since.after(numbers.ring) <= now).then_some(enemy)
+    }
+
     /// He has thrown a grenade. A bot that goes by no alarm tells nobody.
     pub(crate) fn has_thrown(&mut self, by: Place) {
         if self.man().is_some() {
@@ -240,6 +279,9 @@ impl BotState {
     /// What he has stopped his duty for.
     pub(crate) fn errand(&self) -> Option<Errand> {
         let awareness = self.man()?.awareness();
+        if let (Some(run), Awareness::Searching { tell: Tell::Told, .. }) = (self.bell, awareness) {
+            return Some(Errand::Rings(run.at));
+        }
         let errand = awareness.errand();
         match errand {
             Some(errand) if !self.out => Some(errand.at_his_post()),
@@ -279,7 +321,7 @@ impl BotState {
 
     /// He has news of all that has happened to his group by now. What he had news of before.
     fn catches_up(&mut self, watch: &Watch) -> CaughtUp {
-        let all = CaughtUp { calls: watch.calls.len(), fallen: watch.fallen.len() };
+        let all = CaughtUp { calls: watch.calls.len(), fallen: watch.fallen.len(), bell: watch.heard_the_bell().is_some() };
         self.knows.replace(all).unwrap_or(all)
     }
 
@@ -339,7 +381,7 @@ impl Watch {
     }
 
     /// [`Group::was_alarmed`].
-    pub(crate) fn was_alarmed(&self) -> mission::words::Alarm {
+    pub(crate) fn was_alarmed(&self) -> Alarm {
         self.group.was_alarmed()
     }
 
@@ -350,7 +392,7 @@ impl Watch {
 
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers) -> Self {
-        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None }
+        Self { group: Group::new(men, Guard::Calm), numbers, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None }
     }
 
     pub(crate) fn group(&mut self) -> &mut Group {
@@ -381,6 +423,31 @@ impl Watch {
     /// Whether nothing worries this man of it, nor his group: he takes over its guard at his next think.
     pub(crate) fn leaves_calm(&self, man: &BotState) -> bool {
         man.level() == Some(Alert::Calm) && self.group.guard() == Guard::Calm
+    }
+
+    pub(crate) fn bell(&self) -> Option<Bell> {
+        self.bell
+    }
+
+    pub(crate) fn has_bell(&mut self, bell: Bell) {
+        self.bell = Some(bell);
+    }
+
+    /// For whom its bell has rung.
+    fn heard_the_bell(&self) -> Option<Where> {
+        self.bell.and_then(Bell::has_rung)
+    }
+
+    /// Its bell rings for an enemy at `at`: every man of it hears that at his next think, wherever he is.
+    pub(crate) fn bell_rings(&mut self, at: Where) {
+        if let Some(bell) = &mut self.bell {
+            bell.rings(at);
+        }
+    }
+
+    /// It is raised, or was in this run.
+    pub(crate) fn has_been_raised(&self) -> bool {
+        self.group.was_alarmed() == Alarm::Fighting
     }
 
     /// The last sign that a man of it has turned to since it was last asked.
@@ -429,6 +496,8 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let calls = watch.called_since(had.calls, bot.place).filter(|said| knowledge.reach(Word::Call, said.from).reaches(me.feet));
     let calls: Vec<Said> = calls.copied().collect();
     events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
+    let rung = watch.heard_the_bell().filter(|_| !had.bell);
+    events.extend(rung.map(Event::Bell));
     events.push(Event::Group(watch.group.guard()));
     let round = bot.features.alert.keeps(bot.playing.duty.as_ref()).and_then(Duty::round);
     let with = fallen::Company { beside: &bot.playing.beside, follows: round.and_then(|round| round.behind).map(|behind| behind.first) };
@@ -466,6 +535,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     bot.features.alert.goes_through(events, time, me, watch);
     bot.features.alert.stood = Some(me.feet);
+    if let Some(enemy) = bot.features.alert.rings(me, time, &watch.numbers) {
+        watch.bell_rings(enemy);
+    }
     if matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. })) {
         let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
         let has_been_there = |post: &Vec3| bot.features.alert.post == Some(*post) || me.feet.distance_xz(*post) <= THERE_M;
@@ -478,6 +550,10 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let is_known = sees_an_enemy && bot.features.alert.gun() == Gun::Free;
     if let Some(at) = bang {
         watch.group.step(time, GroupEvent::Bang(at), &watch.numbers);
+    }
+    // As the first of them believes in it: a group of which nobody does sends nobody.
+    if let Some(at) = rung {
+        watch.group.step(time, GroupEvent::Bell(at), &watch.numbers);
     }
     let of_the_group = if is_known { GroupEvent::EnemyAbout } else { GroupEvent::Quiet };
     watch.group.step(time, of_the_group, &watch.numbers);
@@ -605,6 +681,24 @@ mod tests {
     }
 
     /// He listens, and then a mate calls out and dies. To the man in his next life both are over, and what comes after them is news.
+    /// Not from under the floor on which it hangs, and not a man who has stopped to fight.
+    #[test]
+    fn who_runs_to_the_bell_rings_it_when_he_has_been_there_for_a_second() {
+        let enemy = Where::At(Vec3::new(50.0, 0.0, 0.0));
+        for (up_m, sees_him, rings) in [(0.0, false, Some(enemy)), (3.0, false, None), (0.0, true, None)] {
+            let mut pair = Pair::on_guard();
+            let bell = pair.men[0].1.feet + Vec3::new(0.0, up_m, 0.0);
+            pair.gets(0, 1.0, vec![Event::Bell(enemy)]);
+            pair.men[0].0.runs_to_the_bell(Some(bell));
+            if sees_him {
+                pair.gets(0, 1.0, vec![Event::Enemy(enemy)]);
+            }
+            let Pair { men: [(man, stands), _], watch } = &mut pair;
+            let mut rung_at = |ms: u32| man.rings(stands, Time::of_clock(ms), &watch.numbers);
+            assert_eq!([1_000, 1_900, 2_000].map(&mut rung_at), [None, None, rings], "{up_m} m over him, sees the enemy: {sees_him}");
+        }
+    }
+
     #[test]
     fn a_man_who_comes_in_has_no_news_of_what_was_before() {
         let mut pair = Pair::on_guard();
@@ -613,10 +707,10 @@ mod tests {
         pair.gets(0, 4.0, vec![]);
         pair.watch.falls(Fallen { man: 0, at: Vec3::ZERO, by: None }, 5_000, Shot::Quiet);
         pair.men[1].0.new_life(&Life { kit: 0 });
-        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1 });
+        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1, bell: false });
         pair.watch.falls(Fallen { man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
-        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1 });
-        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 2 });
+        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1, bell: false });
+        assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 2, bell: false });
     }
 
     #[test]

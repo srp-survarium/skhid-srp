@@ -69,6 +69,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         Errand::LooksRound(at) => looks_round(place_of(at, cx), cx),
         Errand::Searches(of) => state.searches(of, cx),
         Errand::StandsTo(at) => stands_to(at, cx),
+        Errand::Rings(bell) => rings(bell, cx),
     })
 }
 
@@ -85,6 +86,12 @@ fn place_of(at: Where, cx: &Ctx) -> Vec3 {
 fn goes(at: Vec3, cx: &Ctx) -> Intent {
     let look = if cx.me.feet.distance_xz(at) <= cx.num(n::WATCHES_M) { Look::Watch(at) } else { Look::Path };
     Intent::to(at, Pace::Walk).within(THERE_M).looking(look)
+}
+
+/// He sprints to it, and has his eyes on it there.
+fn rings(bell: Vec3, cx: &Ctx) -> Intent {
+    let look = if cx.me.feet.distance_xz(bell) <= THERE_M { Look::At(bell) } else { Look::Path };
+    Intent::to(bell, Pace::Run).within(THERE_M).looking(look)
 }
 
 /// He goes back to his post if he is off it.
@@ -172,6 +179,16 @@ mod tests {
         assert!(s.view.places[0].feet.distance_xz(THING) <= THERE_M);
         let ways: Vec<Look> = looks.chunk_by(|a, b| a == b).map(|same| same[0]).collect();
         assert_eq!(ways, [Look::Path, Look::Watch(THING)]);
+    }
+
+    #[test]
+    fn he_runs_to_the_bell_and_stays_there() {
+        let mut s = field(Errand::Rings(THING));
+        let first = does(&mut s, 1);
+        assert!(matches!(first[..], [Intent { pace: Pace::Run, look: Look::Path, .. }]), "{first:?}");
+        does(&mut s, 100);
+        assert!(s.view.places[0].feet.distance_xz(THING) <= THERE_M);
+        assert!(does(&mut s, 20).iter().all(|intent| intent.look == Look::At(THING)));
     }
 
     #[test]

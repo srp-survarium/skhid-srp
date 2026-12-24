@@ -8,6 +8,7 @@
 //! and his gun comes up ([`Tell::Startled`]); a man who is stopped in it has told nobody.
 
 mod awareness;
+mod bell;
 mod calls;
 mod errand;
 mod eyes;
@@ -24,6 +25,7 @@ use mapdata::Vec3;
 
 use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
+pub(crate) use bell::Bell;
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};

@@ -21,7 +21,7 @@ impl Mate {
         !self.looks() && !matches!(self.awareness, Awareness::Searching { .. } | Awareness::Fighting { .. })
     }
 
-    fn hand(&self, way_m: Option<f32>) -> Hand {
+    pub(super) fn hand(&self, way_m: Option<f32>) -> Hand {
         Hand { man: self.man, is_out: self.is_out, way_m, runs_to_alarm: self.kind.runs_to_alarm }
     }
 }

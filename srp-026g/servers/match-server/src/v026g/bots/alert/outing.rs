@@ -13,6 +13,8 @@ enum Cause {
     Body,
     /// A shot from far away: whoever goes out walks into the next.
     ShotAt,
+    /// The bell of their site.
+    Bell,
     /// A gun with no silencer or a blast near them, and nobody seen.
     Bang,
     ManDown,
@@ -53,7 +55,7 @@ impl Cause {
     fn raises(self) -> bool {
         match self {
             Self::MateMissed | Self::Body | Self::ShotAt => false,
-            Self::Bang | Self::ManDown | Self::Enemy => true,
+            Self::Bell | Self::Bang | Self::ManDown | Self::Enemy => true,
         }
     }
 }
@@ -67,16 +69,25 @@ impl Outing {
         Self { cause: Cause::Bang, to }
     }
 
+    pub(super) fn to_the_enemy_of_a_bell(to: Where) -> Self {
+        Self { cause: Cause::Bell, to }
+    }
+
     /// The outing of a group that has this one and learns of `newer`.
     pub(super) fn then(self, newer: Self) -> Self {
         if self.cause > newer.cause { self } else { newer }
+    }
+
+    /// Whether everybody goes who can. Else those who do not are free for something else.
+    pub(super) fn takes_everybody(self) -> bool {
+        self.cause == Cause::Enemy
     }
 
     /// Whom of `hands` it takes.
     pub(super) fn takes(self, hands: &[Hand]) -> Vec<Place> {
         let count = match self.cause {
             Cause::ShotAt => 0,
-            Cause::MateMissed | Cause::Body | Cause::Bang | Cause::ManDown => 2,
+            Cause::MateMissed | Cause::Body | Cause::Bell | Cause::Bang | Cause::ManDown => 2,
             Cause::Enemy => hands.len(),
         };
         let come: Vec<Hand> = hands.iter().filter(|hand| hand.runs_to_alarm || !self.cause.raises()).copied().collect();
@@ -127,6 +138,7 @@ mod tests {
             (of(News::Body(2)), vec![3, 1]),
             (of(News::ShotAt), vec![]),
             (Outing::to_a_bang(place(0.0)), vec![3, 1]),
+            (Outing::to_the_enemy_of_a_bell(place(0.0)), vec![3, 1]),
             (of(News::ManDown(2)), vec![3, 1]),
             (of(News::Enemy), vec![3, 1, 4, 0]),
         ] {

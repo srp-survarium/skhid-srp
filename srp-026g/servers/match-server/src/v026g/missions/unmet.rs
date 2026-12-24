@@ -227,7 +227,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let homes = || homes_of(mission);
     let said = [
         (homes().any(|site| site.radio.is_some()), "the sites' `radio`"),
-        (homes().any(|site| site.alarm.is_some()), "the sites' `alarm`"),
         (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
@@ -413,7 +412,7 @@ mod tests {
         };
         assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `radio`", "the sites' `alarm`", "the sites' `relief`", "the sites' `boss-inside`"];
+        let all = ["the sites' `radio`", "the sites' `relief`", "the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
     }
 

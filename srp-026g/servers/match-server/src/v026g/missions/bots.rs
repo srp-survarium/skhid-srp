@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use mapdata::Vec3;
-use mission::cast::Cast;
+use mission::cast::{Cast, Group, Routine};
 use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::words::{Bracket, Relation, SkillFrom};
@@ -28,6 +28,22 @@ pub(crate) fn scopes(cast: &Cast, sides: &[Side]) -> Vec<Scope> {
         None => Part::Whole,
     };
     sides.iter().enumerate().map(|(place, &side)| Scope::of(side, part(place))).collect()
+}
+
+/// The sites' bells, each once for every group that lives there: a place of the group in a match of so many `places`, the last of which are
+/// the people's, and where the bell hangs.
+pub(crate) fn bells(mission: &Mission, places: usize) -> Vec<(usize, Vec3)> {
+    let men = mission.cast.men();
+    let players = places - men.len();
+    let hangs = |(name, group): (&Name, &Group)| {
+        let Some(Routine::Site(site)) = &group.life else {
+            return None;
+        };
+        let bell = mission.map.sites[site].alarm.as_ref()?;
+        let first = men.iter().position(|man| man.group == name)?;
+        Some((players + first, at(&mission.map, bell)))
+    };
+    mission.cast.groups.iter().filter_map(hangs).collect()
 }
 
 /// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
@@ -214,7 +230,6 @@ fn looks(post: &Post) -> impl Iterator<Item = &Name> {
 
 #[cfg(test)]
 mod tests {
-    use mission::cast::Routine;
     use mission::{Degrees, Metres};
     use mission::map::Round;
     use mission::words::OpensFire;
@@ -298,6 +313,16 @@ mod tests {
         let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks }));
         let south = ahead(&mission.map, &name("log")).expect("the log's yaw");
         assert_eq!(posts, [of("bridge", vec![at("room"), at("log")]), of("log", vec![south]), None, None]);
+    }
+
+    /// The herd lives at the lodge, whose bell hangs at the tree. The villagers walk and have none.
+    #[test]
+    fn a_group_has_the_bell_of_its_site() {
+        let mission = with_a_herd(2);
+        let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herd");
+        let bell = mission.map.sites[&name("lodge")].alarm.clone().expect("a bell");
+        assert_eq!(bells(&mission, 3 + mission.cast.men().len()), [(3 + first, at(&mission.map, &bell))]);
+        assert_eq!(bells(&kept_mission(), 10), []);
     }
 
     /// The second of the lodge has a post with nothing to look at.

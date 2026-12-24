@@ -421,10 +421,13 @@ impl Walkers {
         })
         .map(|mut walkers| {
             walkers.bots.set_relations(relations);
-            if let Some(mission) = &formed.mission
-                && let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times))
-            {
-                log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+            if let Some(mission) = &formed.mission {
+                if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
+                    log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+                }
+                for (place, at) in missions::bots::bells(mission, formed.places.len()) {
+                    walkers.bots.hang_the_bell(place, at);
+                }
             }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
