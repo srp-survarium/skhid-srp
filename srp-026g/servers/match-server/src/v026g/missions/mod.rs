@@ -24,5 +24,5 @@ pub mod watch;
 
 pub use bodies::{Bodies, Entry};
 pub use entries::Field;
-pub use folder::{Missions, OnMap, Refused};
-pub use tables::life_at;
+pub use folder::{Missions, Refused};
+pub use tables::{Unfit, laid_at_the_start, life_at, tables_of};

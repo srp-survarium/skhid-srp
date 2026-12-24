@@ -39,7 +39,7 @@ use survarium::v026g::match_msgs::static_info::{
     self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
-use super::missions::{Missions, OnMap};
+use super::missions::{Missions, Unfit, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -198,6 +198,8 @@ pub enum CreateError {
     NoMission(maps::MapId),
     /// A mission that offers no level to play it at.
     NoLevel,
+    /// A mission whose tables, as it was drawn for the match, its games cannot have.
+    Unfit(Unfit),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -227,6 +229,7 @@ impl std::fmt::Display for CreateError {
             ),
             Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
             Self::NoLevel => f.write_str("the mission offers no level"),
+            Self::Unfit(why) => write!(f, "the mission cannot be played: {why}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -892,20 +895,20 @@ impl MatchRegistry {
         let map = played.map();
         // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
         // A mission: one the server has for the map.
-        let (range, mission, beyond) = match setup.kind {
+        let (range, mission) = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None, map.beyond_mode())
+                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None)
             }
             MatchKind::Mission => {
-                let OnMap { mission, tables } = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
+                let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
                 let mission = for_match(mission, &setup.players)?;
                 mission_roster(&setup.players, &mission)?;
-                (None, Some(mission), static_info::Kind::Mission(tables.clone()))
+                (None, Some(mission))
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None, map.beyond_mode()),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None),
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -979,6 +982,11 @@ impl MatchRegistry {
                 match_id
             }
         };
+        let mission = mission.map(|mission| Arc::new(drawn_for(match_id, mission)));
+        let beyond = match &mission {
+            Some(mission) => static_info::Kind::Mission(Arc::new(tables_of(mission).map_err(CreateError::Unfit)?)),
+            None => map.beyond_mode(),
+        };
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
@@ -1048,7 +1056,7 @@ impl MatchRegistry {
                 equipment,
                 range,
                 beyond,
-                mission: mission.map(|mission| Arc::new(drawn_for(match_id, mission))),
+                mission,
             }),
         );
         let count = |which: fn(&Place) -> bool| {

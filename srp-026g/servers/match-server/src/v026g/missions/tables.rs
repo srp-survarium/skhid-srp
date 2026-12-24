@@ -2,16 +2,16 @@
 //!
 //! The rows are a contract between the server, which commands lives by them, and whoever reads a recording:
 //! - a point of the mission's map is the row of its place among the map's points in the order of their names;
-//! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on.
-//!
-//! A mission's own traps are in none of them yet: the server commands none.
+//! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on;
+//! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
+//!   has them.
 
 use std::fmt;
 
-use mission::Name;
 use mission::map::{Map, Point as MapPoint};
-use mission_rule::tables::{Character, Kit, Point};
-use mission_rule::{CharacterRow, Life, PointRow, Side, Tables};
+use mission::{Drawn, Mission, Name};
+use mission_rule::tables::{Character, Kit, Point, Trap};
+use mission_rule::{CharacterRow, Life, PointRow, Side, Sides, TRAPS, Tables, TrapRow};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 /// The kit that a man of a mission brings.
@@ -28,23 +28,60 @@ fn row_of(character: Character) -> Option<CharacterRow> {
     CharacterRow::new(u8::try_from(row).ok()?)
 }
 
-/// Why a map's points make no table.
+/// Why a mission's match cannot have its tables.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unfit {
     /// It lies farther from the map's middle than a game can be told.
     TooFar(Name),
     /// None at all, or more than a life can name.
     Points(usize),
+    /// It lies at a point that the map has not, or spares a side that no match has.
+    Trap(Name),
+    /// More places for traps than a match has traps.
+    Traps(usize),
 }
 
-pub fn tables_of(map: &Map) -> Result<Tables, Unfit> {
-    let points = map
+/// The tables of a match that plays the mission so. A trap can lie at a point that is drawn for the match.
+pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
+    let points = mission
+        .map
         .points
         .iter()
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
     let characters: Vec<Character> = characters().collect();
-    Tables::of(&points, &characters, &[]).ok_or(Unfit::Points(points.len()))
+    let traps = traps_of(mission)?;
+    Tables::of(&points, &characters, &traps).ok_or(Unfit::Points(points.len()))
+}
+
+/// The rows of the mission's traps, in their order.
+fn traps_of(mission: &Drawn) -> Result<Vec<Trap>, Unfit> {
+    let mut traps = Vec::new();
+    for (name, trap) in &mission.traps {
+        let spares = trap.spares.iter().map(|side| Side::new(mission.cast.side_number(side)));
+        let spares: Option<Sides> = spares.collect();
+        for point in &trap.at {
+            let row = row_at(&mission.map, point).zip(spares);
+            let (point, spares) = row.ok_or_else(|| Unfit::Trap(name.clone()))?;
+            traps.push(Trap { point, spares });
+        }
+    }
+    if traps.len() > usize::from(TRAPS) {
+        return Err(Unfit::Traps(traps.len()));
+    }
+    Ok(traps)
+}
+
+/// The traps that lie in a mission's match from its start: all of them.
+pub fn laid_at_the_start(mission: &Mission) -> impl Iterator<Item = TrapRow> {
+    let places: usize = mission.traps.values().map(|trap| trap.at.len()).sum();
+    (0..TRAPS).filter_map(TrapRow::new).take(places)
+}
+
+/// The row of this point of the map.
+fn row_at(map: &Map, point: &Name) -> Option<PointRow> {
+    let row = map.points.keys().position(|name| name == point)?;
+    PointRow::new(u16::try_from(row).ok()?)
 }
 
 /// Why a match has no such life: its games could not begin it.
@@ -61,9 +98,7 @@ pub enum NoLife {
 /// A life in the first kit that begins at this point of the map, for the place with this profile. He is of the side
 /// whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
 pub fn life_at(map: &Map, point: &Name, profile: &MatchProfile) -> Result<Life, NoLife> {
-    let row = map.points.keys().position(|name| name == point);
-    let row = row.and_then(|row| PointRow::new(u16::try_from(row).ok()?));
-    let point = row.ok_or_else(|| NoLife::NoPoint(point.clone()))?;
+    let point = row_at(map, point).ok_or_else(|| NoLife::NoPoint(point.clone()))?;
     let kit = profile.loaded_kit(usize::from(FIRST.get()));
     kit.ok_or(NoLife::NoKit)?;
     let side = Side::of_team(profile.team);
@@ -92,6 +127,13 @@ impl fmt::Display for Unfit {
                 f,
                 "its map has {count} points, and a match can have 1 to 1024"
             ),
+            Unfit::Trap(name) => write!(
+                f,
+                "the trap '{name}' lies at a point that its map has not, or spares a side that no match has"
+            ),
+            Unfit::Traps(count) => {
+                write!(f, "its traps have {count} places, and a match has {TRAPS} traps")
+            }
         }
     }
 }
@@ -112,6 +154,7 @@ mod tests {
 
     use mission::Degrees;
     use mission::map::Position;
+    use mission::things::Trap as MissionsTrap;
     use survarium::v026g::faces::Face;
     use survarium::v026g::match_msgs::static_info::{
         KIT_NOT_LOADED, KIT_USABLE, MatchKit, NO_PROTECTION, Notice,
@@ -136,6 +179,20 @@ mod tests {
         }
     }
 
+    /// A mission without traps on the map with these points.
+    fn on(points: impl IntoIterator<Item = (Name, MapPoint)>) -> Mission {
+        let mut mission = mission_content::kept_mission();
+        mission.map = map(points);
+        mission.traps.clear();
+        mission
+    }
+
+    /// `mission` with its men of one player and the first options drawn, as a match has it.
+    fn drawn(mission: Mission) -> Drawn {
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        mission.for_match(&level, 1).expect("the level").draw(&mut |_| 0)
+    }
+
     fn map(points: impl IntoIterator<Item = (Name, MapPoint)>) -> Map {
         Map {
             project: "valley/day".to_owned(),
@@ -152,12 +209,12 @@ mod tests {
     /// What the rows mean is written in the recordings of matches: another order would read them wrongly.
     #[test]
     fn the_points_are_in_the_order_of_their_names_and_the_characters_are_each_sides_kits() {
-        let map = map([
+        let mission = on([
             (name("well"), point(3.0, None)),
             (name("barn"), point(1.0, Some(90.0))),
             (name("mill"), point(2.0, None)),
         ]);
-        let tables = tables_of(&map).expect("tables");
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
         let rows = |point: u16, character: u8| {
             let (point, character) = (
                 PointRow::new(point).expect("a row"),
@@ -212,13 +269,13 @@ mod tests {
     /// A trap that spares the players' side would let a foe pass whose life named a character of theirs.
     #[test]
     fn a_man_is_of_the_side_whose_team_his_place_is_in() {
-        let map = map([
+        let mission = on([
             (name("barn"), point(1.0, None)),
             (name("mill"), point(2.0, None)),
         ]);
-        let tables = tables_of(&map).expect("tables");
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
         let lives_as = |team| -> Result<(f32, u8, Kit), NoLife> {
-            let life = life_at(&map, &name("mill"), &profile(team, &[KIT_USABLE]))?;
+            let life = life_at(&mission.map, &name("mill"), &profile(team, &[KIT_USABLE]))?;
             let (point, character) = tables.rows(life).expect("the rows of a life");
             Ok((point.position()[0], character.side.team(), character.kit))
         };
@@ -246,18 +303,70 @@ mod tests {
         }
     }
 
+    /// A trap spares the players' side, a side of the mission or nobody, and each of its places is a row.
+    #[test]
+    fn a_trap_is_a_row_for_each_of_its_places() {
+        let mut mission = on([
+            (name("barn"), point(1.0, None)),
+            (name("mill"), point(2.0, None)),
+            (name("well"), point(3.0, None)),
+        ]);
+        let players = mission.cast.players.clone();
+        let foes = mission.cast.sides.iter().find(|side| **side != players);
+        let foes = foes.expect("another side").clone();
+        mission.traps = [
+            (name("yard"), trap(["well", "barn"], [&players])),
+            (name("gate"), trap(["mill"], [&players, &foes])),
+        ]
+        .into();
+        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let rows: Vec<TrapRow> = laid_at_the_start(&mission).collect();
+        let rows = rows.into_iter().map(|row| {
+            let (point, spares) = tables.trap(row).expect("a row of the table");
+            let spared = (0..Side::COUNT).filter_map(Side::new);
+            let spared = spared.filter(|&side| spares.contains(side)).map(Side::get);
+            (point.position()[0], spared.collect::<Vec<u8>>())
+        });
+        let foes = mission.cast.side_number(&foes);
+        assert_eq!(
+            rows.collect::<Vec<_>>(),
+            [(2.0, vec![0, foes]), (3.0, vec![0]), (1.0, vec![0])]
+        );
+        assert_eq!(tables.trap(TrapRow::new(3).expect("a row")), None);
+    }
+
+    fn trap<const PLACES: usize, const SIDES: usize>(at: [&str; PLACES], spares: [&Name; SIDES]) -> MissionsTrap {
+        MissionsTrap {
+            at: at.map(name).into(),
+            spares: spares.map(Name::clone).into(),
+        }
+    }
+
+    #[test]
+    fn traps_that_a_match_cannot_have_are_refused() {
+        let with = |at: Vec<Name>| {
+            let mut mission = on([(name("barn"), point(1.0, None))]);
+            mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default() })].into();
+            tables_of(&drawn(mission.clone()))
+        };
+        let most = usize::from(TRAPS);
+        assert!(with(vec![name("barn"); most]).is_ok());
+        assert_eq!(with(vec![name("barn"); most + 1]), Err(Unfit::Traps(most + 1)));
+        assert_eq!(with(vec![name("well")]), Err(Unfit::Trap(name("yard"))));
+    }
+
     #[test]
     fn a_map_whose_points_cannot_be_told_is_refused() {
-        let far = map([
+        let far = on([
             (name("barn"), point(1.0, None)),
             (name("island"), point(700.0, None)),
         ]);
-        assert_eq!(tables_of(&far), Err(Unfit::TooFar(name("island"))));
+        assert_eq!(tables_of(&drawn(far)), Err(Unfit::TooFar(name("island"))));
         let numbered =
-            |count: usize| map((0..count).map(|n| (name(&format!("p{n}")), point(1.0, None))));
+            |count: usize| on((0..count).map(|n| (name(&format!("p{n}")), point(1.0, None))));
         for count in [0, 1025] {
-            assert_eq!(tables_of(&numbered(count)), Err(Unfit::Points(count)));
+            assert_eq!(tables_of(&drawn(numbered(count))), Err(Unfit::Points(count)));
         }
-        assert!(tables_of(&numbered(1024)).is_ok());
+        assert!(tables_of(&drawn(numbered(1024))).is_ok());
     }
 }

@@ -8,7 +8,6 @@ use std::sync::Arc;
 use std::{fmt, fs, io};
 
 use mission::{Mission, Name, Unloadable};
-use mission_rule::Tables;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::maps::{self, MapId, MapMode};
 
@@ -17,15 +16,7 @@ use super::tables::{self, Unfit};
 /// The missions that can be played, by their maps. The default: none.
 #[derive(Clone, Debug, Default)]
 pub struct Missions {
-    by_map: BTreeMap<MapId, OnMap>,
-}
-
-/// The mission of a map.
-#[derive(Clone, Debug)]
-pub struct OnMap {
-    pub mission: Arc<Mission>,
-    /// Of each of its matches.
-    pub tables: Arc<Tables>,
+    by_map: BTreeMap<MapId, Arc<Mission>>,
 }
 
 /// Why a server does not start with a folder of missions.
@@ -106,7 +97,7 @@ impl Missions {
         maps: impl Iterator<Item = &'static MapMode>,
     ) -> Result<Missions, Refused> {
         let maps: BTreeMap<&str, MapId> = maps.map(|map| (map.project, map.id)).collect();
-        let mut by_map: BTreeMap<MapId, OnMap> = BTreeMap::new();
+        let mut by_map: BTreeMap<MapId, Arc<Mission>> = BTreeMap::new();
         for mission in missions {
             let name = mission.head.name.clone();
             let Some(&map) = maps.get(mission.map.project.as_str()) else {
@@ -115,9 +106,9 @@ impl Missions {
                     project: mission.map.project,
                 });
             };
-            let on_map = OnMap::of(mission)?;
-            if let Some(before) = by_map.insert(map, on_map) {
-                let missions = [before.mission.head.name.clone(), name];
+            check(&mission)?;
+            if let Some(before) = by_map.insert(map, Arc::new(mission)) {
+                let missions = [before.head.name.clone(), name];
                 return Err(Refused::OneMap { map, missions });
             }
         }
@@ -127,45 +118,44 @@ impl Missions {
     /// This mission alone, on this map, which its project need not be: for the tests of what a match does with it.
     #[cfg(test)]
     pub(crate) fn one(map: MapId, mission: Mission) -> Missions {
-        let on_map = OnMap::of(mission).expect("a mission that a server takes");
+        check(&mission).expect("a mission that a server takes");
         Missions {
-            by_map: [(map, on_map)].into(),
+            by_map: [(map, Arc::new(mission))].into(),
         }
     }
 
     /// Each mission with its map.
     pub fn by_map(&self) -> impl Iterator<Item = (MapId, &Arc<Mission>)> {
-        let by_map = self.by_map.iter();
-        by_map.map(|(&map, on_map)| (map, &on_map.mission))
+        self.by_map.iter().map(|(&map, mission)| (map, mission))
     }
 
-    pub fn on_map(&self, map: MapId) -> Option<&OnMap> {
+    pub fn on_map(&self, map: MapId) -> Option<&Arc<Mission>> {
         self.by_map.get(&map)
     }
 }
 
-impl OnMap {
-    fn of(mission: Mission) -> Result<OnMap, Refused> {
-        let name = || mission.head.name.clone();
-        let people = mission.cast.men().len();
-        let players = usize::try_from(mission.head.humans.most).unwrap_or(MAX_PLAYERS);
-        let bodies = MAX_PLAYERS.saturating_sub(players);
-        if people > bodies {
-            return Err(Refused::Crowded {
-                mission: name(),
-                people,
-                bodies,
-            });
-        }
-        let tables = tables::tables_of(&mission.map).map_err(|why| Refused::Unfit {
+/// Whether a match can have this mission: bodies for its people, and its tables.
+fn check(mission: &Mission) -> Result<(), Refused> {
+    let name = || mission.head.name.clone();
+    let people = mission.cast.men().len();
+    let players = usize::try_from(mission.head.humans.most).unwrap_or(MAX_PLAYERS);
+    let bodies = MAX_PLAYERS.saturating_sub(players);
+    if people > bodies {
+        return Err(Refused::Crowded {
             mission: name(),
-            why,
-        })?;
-        Ok(OnMap {
-            tables: Arc::new(tables),
-            mission: Arc::new(mission),
-        })
+            people,
+            bodies,
+        });
     }
+    // Its traps and their points are those of every level, so the first options of its first level show whether a match
+    // of it can have its tables. One without a level makes no match.
+    let Some(level) = mission.head.difficulties.first() else {
+        return Ok(());
+    };
+    let players = u8::try_from(mission.head.humans.least).unwrap_or(1);
+    let at_first = mission.clone().for_match(level, players).expect("a level that the mission offers");
+    let tables = tables::tables_of(&at_first.draw(&mut |_| 0));
+    tables.map(|_| ()).map_err(|why| Refused::Unfit { mission: name(), why })
 }
 
 impl std::error::Error for Refused {}

@@ -7,14 +7,14 @@ use std::time::Instant;
 use ::mission::map::Position;
 use ::mission::{Drawn, Name};
 use mapdata::{Vec3, World, motion};
-use mission_rule::{Command, Life, Place, State, Value};
+use mission_rule::{Command, Life, Place, State, TrapRow, Value};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use super::{Game, RELAY_TAKEN_MS, Settings, TICK_MS};
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::view::still_eye;
-use crate::v026g::missions::{Bodies, Entry, Field, life_at};
+use crate::v026g::missions::{Bodies, Entry, Field, laid_at_the_start, life_at};
 use crate::v026g::range_targets::{Body, Shown};
 use crate::v026g::registry::Formed;
 
@@ -24,6 +24,8 @@ pub(super) struct People {
     bodies: Bodies,
     /// They come in with the match's first round.
     at_once: Vec<Entry>,
+    /// They are laid with it.
+    traps: Vec<TrapRow>,
     /// The match's places that are bodies: the first is the first man's.
     places: Vec<usize>,
     came: Vec<Came>,
@@ -128,6 +130,7 @@ impl People {
         Some(People {
             came: vec![Came::No; mission.cast.men().len()],
             commanded: Commanded::default(),
+            traps: laid_at_the_start(&mission).collect(),
             mission,
             bodies,
             at_once,
@@ -365,6 +368,9 @@ impl Game {
         for command in again {
             log::warn!("Match {:#x}: the games did not get {command:?}: it is sent again", self.id);
             self.command(&mut people, command, now);
+        }
+        for trap in std::mem::take(&mut people.traps) {
+            self.command(&mut people, Command::LayTrap(trap), now);
         }
         for Entry { man, at } in entries {
             let place = people.places[man];
