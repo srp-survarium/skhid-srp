@@ -11086,11 +11086,13 @@ is the crate's step. The game's check of a world (patch 87) asks for the state i
 a mission's world and refuses it in any other.
 
 Each life of a body begins where its place's last command said: at a point of the
-match's own, looking the point's way, in the kit of its character. The players'
-spawns are the game's own.
+match's own, looking the point's way, in the kit of its character. A body that
+died stays dead until the server lets its place enter the match again; the rule
+hears of the kill and of the entry where the respawn rule does (`respawn.event`,
+0x316AA0; `respawn.entered`, 0x316BC0). The players' lives are the game's own.
 
-No death and no end of a match reads the state. No other match is touched, and
+No end of a match reads the state. No other match is touched, and
 `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
-(Unicorn: the options' read, the respawn rule's whole tick, spawn, save and load
-and both loads of a world, in the original and the build). See
+(Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,
+save and load and both loads of a world, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).

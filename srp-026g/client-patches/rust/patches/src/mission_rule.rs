@@ -3,12 +3,13 @@
 //! A mission is a Team Deathmatch whose options carry its tables of points and characters
 //! (`mission_rule::Tables`). The rule's state is part of its world: saved after the respawn rule's
 //! bytes, loaded with them, and changed by nothing but the match server's commands, which every game
-//! plays at their tick. What a command does is the crate's (`mission_rule::State::step`). Each life of
-//! a body begins at the point and as the character that the rule names for its place. In any other
-//! match this patch does nothing.
+//! plays at their tick, and by who dies and who enters. What any of it does is the crate's
+//! (`mission_rule::State`). Each life of a body begins at the point and as the character that the
+//! rule names for its place, and a body that died stays dead until its place enters again. In any
+//! other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Fault, Place, State, Stepped, Tables};
+use mission_rule::{Fault, PLACES, Place, State, Stepped, Tables};
 
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
@@ -78,8 +79,31 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The respawn rule's tick, before the tick's spawns: the commands of the tick, then the lives that
-/// begin at it where the rule says. The players' are the game's own.
+/// An event of the respawn rule's: a kill, in the step of its hit.
+pub fn on_event(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    happened(ctx.thread(), respawn::killed(ctx), State::died);
+    Flow::Continue
+}
+
+/// A place enters the match, in the tick of its entry and before that tick's spawns.
+pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    happened(ctx.thread(), respawn::entered(ctx), State::entered);
+    Flow::Continue
+}
+
+/// The rule of a mission hears what happened to a place.
+fn happened(thread: &Thread, place: Option<srp_validate::Place>, what: fn(&mut State, Place)) {
+    let Some(place) = place.and_then(|place| Place::new(place.get())) else { return };
+    MISSION.with(thread, |mission| {
+        if let Some(Mission { rule, .. }) = mission {
+            what(rule, place);
+        }
+    });
+}
+
+/// The respawn rule's tick, before the tick's spawns: the commands of the tick; the held dead lose
+/// the time that the game gave them; the lives that begin at the tick do so where the rule says. The
+/// players' lives are the game's own.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     MISSION.with(thread, |mission| {
@@ -90,7 +114,10 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
     });
-    if running(thread) && let Some(tick) = RespawnTick::at(ctx) {
+    let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
+    if let Some((rule, tick)) = rule.zip(RespawnTick::at(ctx)) {
+        let places = (0..PLACES).filter_map(Place::new);
+        places.filter(|place| rule.held(*place)).for_each(|place| tick.void(place.get()));
         tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
     }
     Flow::Continue

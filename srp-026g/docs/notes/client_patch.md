@@ -7153,3 +7153,9 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   left it. A game that loaded a world since has it as made, -1. So "none" is given as -1 less now, which the spawn
   adds up to -1 (`RespawnTick::respawn`, which patch 31's switch in a round's countdown shares).
 - **A life that cannot be,** of a row or a kit that the match has not, begins as the game would have it; the log says so.
+- **The dead who are held.** A hit that kills tells every rule in its own step (hit_impl 0x2D9EF7 -> 0x2D1EA0 -> the
+  rules' slot +1Ch); the respawn rule's handler 0x316AA0 then gives the victim a time, unless his team may not respawn.
+  The patch notes the death at that handler's entry, whatever the team may do. At the next tick, before any place's
+  time is read, each held place's time goes back to -1 (`RespawnTick::void`), so the game never brings a body back. An
+  entry of the place (0x316BC0, the tick's, before its spawns) ends the hold and is due at once. The body's corpse lies
+  in the world until the server takes the place out of the match, which removes it (0x316BE0).

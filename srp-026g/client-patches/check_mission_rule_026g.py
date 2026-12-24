@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Patch 600 (mission_rule): a mission's rule is part of its world, the match server's commands change
-it in every game alike, and each life of a body begins where it says (docs/notes/client_patch.md).
+it in every game alike, and it says where each life of a body begins and who stays dead
+(docs/notes/client_patch.md).
 
     python check_mission_rule_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. The game's own functions run whole over a made-up core of 20 places with
 their lists of profile inputs: the options' read, the respawn rule's tick (0x316820) and spawn
-(0x316DA0), its serialize and its deserialize. Of a player's own functions the initialize, the insert
-and the remove are played for the game.
+(0x316DA0), what it hears of an entry (0x316BC0) and of a kill (0x316AA0), its serialize and its
+deserialize. Played for the game are a player's initialize, insert and remove, and what the kill's
+handler asks: whether his team may respawn, and the time his gear makes of the map's.
 
 1. The crate's kept run of commands (crates/mission-rule/runs/commands.txt), its values in the lists
    from the start: after each tick the world holds the rule the crate says. So it does in a game that
@@ -18,9 +20,11 @@ and the remove are played for the game.
    tables, whole. Any other saves, loads and ticks as the original does.
 4. The game's check of a world (patch 87) takes a mission's world with the rule, and refuses one
    without it, with a rule that does not read, or with a rule in another match.
-5. The crate's kept run of lives (crates/mission-rule/runs/lives.txt): each begins at the point and in
-   the kit of the rows its command named, with no protection, in a game that stayed and in one that
-   has just come in, whatever kit the place chose. So does one from the last rows of full tables.
+5. The crate's kept run of lives (crates/mission-rule/runs/lives.txt), in a game that stayed and in one
+   that has just come in: after each tick the world holds the rule the crate says. Each life begins at
+   the point and in the kit of the rows its command named, with no protection, whatever kit the place
+   chose; so does one from the last rows of full tables. A body that died has no time to live again
+   until its place enters, a player has the one the game gave him.
 6. The game's own rule has the players' lives, those that name a row or a kit which is not there, and
    all in another match.
 """
@@ -31,7 +35,8 @@ from pathlib import Path
 
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
+                               UC_X86_REG_XMM0)
 
 import check_free_for_all_026g as respawn
 import check_hide_ui_026g as hide
@@ -60,6 +65,10 @@ KERNEL_CODE = {0x870048: (KERNEL, "b844000000c21c00"),         # CreateFileA: a 
 # A player for each kit of a place, and the functions the respawn asks of him.
 PLAYERS, PLAYER_SIZE, KITS = 0x36200000, 0x1000, 3
 SELECT, SPAWN, REMOVE = 0x3171D0, 0x316DA0, 0x1F2870
+ON_EVENT, KILL = 0x316AA0, 1             # thiscall (event, its data, time), ret 0Ch; a kill's data: killer, victim
+MAY_RESPAWN, TIME_WITH_GEAR = 0x317700, 0x2D5AE0
+KILLED = respawn.DATA + 0x57000
+RESPAWN_MS = 5000                        # the map's time to respawn
 STUBS = PLAYERS + PLACES * KITS * PLAYER_SIZE
 RULE_TABLE, PLAYER_TABLE, MODEL_TABLE = STUBS + 0x100, STUBS + 0x200, STUBS + 0x300
 INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT = (STUBS + 0x10 * at for at in range(4))
@@ -131,6 +140,10 @@ class Game(respawn.Run):
             self.word(slot, function)
         for at in (INITIALIZE, INSERT, DAMAGE_MODEL, SHOW_KIT, REMOVE):
             self.emu.hook_add(UC_HOOK_CODE, self._player_calls, begin=at, end=at)
+        for at in (MAY_RESPAWN, TIME_WITH_GEAR):
+            self.emu.hook_add(UC_HOOK_CODE, self._asked_of_a_kill, begin=at, end=at)
+        self.word(respawn.RULE + 0x114, RESPAWN_MS)
+        self.emu.mem_write(respawn.RULE + 0x118, struct.pack("<f", 1.0))
         for place in range(PLACES):
             self.word(respawn.profile(place) + 0x45EC, 0)            # all of one team
             for kit in range(KITS):
@@ -169,15 +182,28 @@ class Game(respawn.Run):
             self.lives.append(("out", place, kit))
         return self.leave(emu, 4)
 
+    def _asked_of_a_kill(self, emu, address, *_):
+        first = self.read(emu.reg_read(UC_X86_REG_ESP) + 4)
+        if address == MAY_RESPAWN:                       # (where the answer goes)
+            emu.mem_write(first, b"\x01")
+            return self.leave(emu, 4)
+        emu.reg_write(UC_X86_REG_XMM0, first)            # (the map's time, a factor): his gear changes nothing
+        return self.leave(emu, 8)
+
     def enters(self, place, time):
         self.word(IN_THE_MATCH, self.read(IN_THE_MATCH) | 1 << place)
         self.enter(place, time)
 
-    def dies(self, place, back):
-        """`back`: when the game lets him live again."""
+    def dies(self, place, time):
+        """The player at place 0 kills him, or himself."""
         kit, = self.emu.mem_read(PLACES_FIRST + place * PLACE_SIZE + 0xC, 1)
         self.emu.mem_write(self.player(place, kit) + 0x33C, b"\x00")
-        self.word(TIMES + 4 * place, back)
+        self.emu.mem_write(KILLED, bytes([0, place]))
+        sp = hide.STACK + 0x9000 - 16
+        self.emu.mem_write(sp, struct.pack("<4I", respawn.RETURN, KILL, KILLED, time))
+        after, sp_after = self.run(ON_EVENT, (respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: respawn.RULE})
+        assert self.stopped == respawn.RETURN and sp_after == sp + 16, hex(self.stopped or 0)
+        assert all(after[register] == hide.GAME[register] for register in KEPT_REGISTERS)
 
     def protection(self, place, kit):
         return struct.unpack("<2I", self.emu.mem_read(self.player(place, kit) + 0x900 + 0x32C, 8))
@@ -401,17 +427,20 @@ def life(place, time, row, character):
     return "in", place, kit_of(character), time, tuple(near(0.02 * step) for step in steps), near(heading * math.tau / 256)
 
 
-def each_life_begins_as_commanded(exe):
+def each_life_begins_as_commanded(exe, plain):
     run = read_run("lives.txt")
+    rules, start = rules_of(run), mission(3, 3)
     # By the tick, for each place that enters in it: the rows that the last command for the place named.
     begins = {500: {1: (0, 0), 2: (1, 1)}, 1100: {2: (2, 2)}, 1300: {1: (1, 0)}, 1900: {1: (0, 1)}}
-    stays, comes_in = games = [Game(exe, *mission(3, 3)) for _ in range(2)]
+    stays, comes_in = games = [Game(exe, *start) for _ in range(2)]
     for game in games:
         game.lanes({**lanes_of(run), 1: [(450, 2)]})     # place 1 chooses a kit, which is not its character's
-    worn = {}
+    worn, back = {}, dict.fromkeys(range(PLACES), NEVER)
     for time in range(TICK_MS, max(run) + TICK_MS, TICK_MS):
-        comes_in.begin(*mission(3, 3))           # it knows nothing but the world it loads
+        comes_in.begin(*start)                           # it knows nothing but the world it loads
         comes_in.load(stays.serialize())
+        happens = {what: [int(place) for event, place, *_ in run.get(time, ()) if event == what] for what in ("enters", "dies")}
+        assert happens["enters"] == list(begins.get(time, ()))
         expected = []
         for place, (row, character) in begins.get(time, {}).items():
             if place in worn:                            # it lay dead in the world till now
@@ -419,21 +448,23 @@ def each_life_begins_as_commanded(exe):
             expected.append(life(place, time, row, character))
             worn[place] = kit_of(character)
         for game in games:
-            entered = []
-            for what, *rest in run.get(time, ()):
-                if what == "enters":
-                    game.enters(int(rest[0]), time)
-                    entered.append(int(rest[0]))
-                elif what == "dies":
-                    place = int(rest[0])
-                    game.dies(place, next((later for later in begins if later > time and place in begins[later]), NEVER))
+            for place in happens["enters"]:
+                game.enters(place, time)
             game.tick(time)
-            assert entered == list(begins.get(time, ())) and game.lives == expected, (time, game.lives)
+            assert game.lives == expected, (time, game.lives)
             game.lives.clear()
-            for place in entered:
-                assert game.next_life(place) == NEVER and game.protection(place, worn[place]) == UNPROTECTED
+            assert all(game.protection(place, worn[place]) == UNPROTECTED for place in happens["enters"])
+            assert all(game.next_life(place) == back[place] for place in range(PLACES)), f"at {time} ms"
+            for place in happens["dies"]:
+                game.dies(place, time)
+                assert game.next_life(place) == time + RESPAWN_MS
+                if place == 0:
+                    back[place] = game.next_life(place)
+            assert game.serialize()[len(plain):] == rules[time], f"at {time} ms"
+    assert back[0] != NEVER and len(set(rules.values())) > 20
     print(f"ok: {sum(map(len, begins.values()))} lives of two places begin at their points, in their characters' kits, "
-          f"unprotected, in a game that stayed and in one that has just come in")
+          f"unprotected; a body that died stays dead until it enters, a player has his time; after each tick the world "
+          f"holds the crate's rule, in a game that stayed and in one that has just come in")
 
 
 # What the run of commands leaves: the rows that the last command for each place named.
@@ -506,7 +537,7 @@ def main():
     what_else_a_list_holds(exe, plain)
     which_match_is_a_mission(exe, original, plain)
     the_world_check(exe)
-    each_life_begins_as_commanded(exe)
+    each_life_begins_as_commanded(exe, plain)
     whose_lives_the_rule_has(exe, original)
 
 
