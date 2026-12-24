@@ -2,6 +2,7 @@
 
 use super::Ctx;
 use super::follow::Follow;
+use super::lead::Lead;
 use super::round::Round;
 use super::sentry::Post;
 
@@ -13,6 +14,8 @@ pub(crate) enum Duty {
     Round(Round),
     /// He goes with the players (`Follow`).
     Follow(Follow),
+    /// He goes before the players (`Lead`).
+    Lead(Lead),
 }
 
 impl Duty {
@@ -24,21 +27,28 @@ impl Duty {
     pub(in super::super) fn post(&self) -> Option<&Post> {
         match self {
             Self::Post(post) => Some(post),
-            Self::Round(_) | Self::Follow(_) => None,
+            Self::Round(_) | Self::Follow(_) | Self::Lead(_) => None,
         }
     }
 
     pub(in super::super) fn round(&self) -> Option<&Round> {
         match self {
             Self::Round(round) => Some(round),
-            Self::Post(_) | Self::Follow(_) => None,
+            Self::Post(_) | Self::Follow(_) | Self::Lead(_) => None,
         }
     }
 
     pub(super) fn follow(&self) -> Option<Follow> {
         match self {
             Self::Follow(follow) => Some(*follow),
-            Self::Post(_) | Self::Round(_) => None,
+            Self::Post(_) | Self::Round(_) | Self::Lead(_) => None,
+        }
+    }
+
+    pub(super) fn lead(&self) -> Option<&Lead> {
+        match self {
+            Self::Lead(lead) => Some(lead),
+            Self::Post(_) | Self::Round(_) | Self::Follow(_) => None,
         }
     }
 }

@@ -76,11 +76,14 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
 fn place_of(at: Where, cx: &Ctx) -> Vec3 {
     match at {
         Where::At(place) => place,
-        Where::Towards(Bearing(yaw)) => {
-            let [x, z] = forward(yaw);
-            cx.me.feet + Vec3::new(x, 0.0, z) * FAR_M
-        }
+        Where::Towards(side) => far_towards(side, cx),
     }
+}
+
+/// A place far off on that side of him.
+pub(super) fn far_towards(Bearing(yaw): Bearing, cx: &Ctx) -> Vec3 {
+    let [x, z] = forward(yaw);
+    cx.me.feet + Vec3::new(x, 0.0, z) * FAR_M
 }
 
 fn goes(at: Vec3, cx: &Ctx) -> Intent {

@@ -8,6 +8,7 @@ use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::Duty;
+use super::plays::lead::{How, Keeps, Lead};
 use super::plays::round::{Behind, Leg, Round, Stop};
 use super::plays::sentry::Post;
 use super::side::{Party, Scope, Treated};
@@ -900,4 +901,26 @@ fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {
         let moved = sides.crew_of(sides.slot_of(group())).dial.moved();
         assert_eq!(moved > 0.0, moves, "in a fight: {in_a_fight}, moved {moved}");
     }
+}
+
+/// The friend and the player are behind the wall. Their way to the next cover leads round its end, 23 m from the guard.
+#[test]
+fn the_guide_says_now_when_the_guard_looks_away_and_never_while_he_looks_at_the_way() {
+    let said = |guard_looks_at: [f32; 2]| {
+        let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([46.0, 16.0]) }.begins();
+        game.bots.give_duty(GUARD, Some(Duty::Post(Post { at: at(STANDS[GUARD]), looks: vec![at(guard_looks_at)] })));
+        let [starts, next] = [[44.0, 18.0], [22.0, 34.0]].map(at);
+        (game.game.bodies[MATE].feet, game.game.bodies[MATE].node) = (starts, game.game.world.grid.locate(starts, 1.0));
+        let way = [starts, next].map(|at| Leg::Stop(Stop { at, wait: None, looks: Vec::new() }));
+        game.bots.give_duty(MATE, Some(Duty::Lead(Lead { way: way.into(), how: How::Quiet, keeps: Keeps::default() })));
+        let mut said = Vec::new();
+        while game.clock < 20_000 {
+            game.step(MATE);
+            said.extend(game.bots.take_done().into_iter().filter(|did| did.by == MATE).map(|did| did.what));
+        }
+        assert_eq!(game.level(GUARD), Alert::Calm);
+        said
+    };
+    assert_eq!(said([38.0, 33.0]), [Bark::GuideWait]);
+    assert_eq!(said(LOOKS[GUARD]).last(), Some(&Bark::GuideNow));
 }

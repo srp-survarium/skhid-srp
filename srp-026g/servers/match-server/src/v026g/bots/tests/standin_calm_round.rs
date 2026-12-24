@@ -33,6 +33,11 @@ fn walked() -> [Vec<Seen>; 2] {
 
 /// The two of these kinds.
 fn walked_as(kinds: [Kind; 2]) -> [Vec<Seen>; 2] {
+    watched(kinds, |_, _| {})
+}
+
+/// The same, with a look at the bots at each time of the match before they go on.
+fn watched(kinds: [Kind; 2], mut look: impl FnMut(&Bots, u32)) -> [Vec<Seen>; 2] {
     let looks = vec![Vec3::new(20.0, 0.0, 22.0), Vec3::new(2.0, 0.0, 36.0)];
     let way = STOPS.map(|at| Leg::Stop(Stop { at, wait: Some(WAIT), looks: looks.clone() }));
     let round = |behind| Round { way: way.to_vec(), order: Order::OneWay, behind };
@@ -71,6 +76,7 @@ fn walked_as(kinds: [Kind; 2]) -> [Vec<Seen>; 2] {
                 bots.facts(facts);
             }
         }
+        look(&bots, clock);
         let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in &made {
             game.take_input(&bots, made);
@@ -121,6 +127,37 @@ fn two_calm_men_walk_slowly_turn_slowly_and_never_stop_or_set_off_together() {
         let together = other[1..].iter().any(|&(stops, goes)| [stops, goes].iter().any(|at| at.abs_diff(tick) < 2 && tick + 2 < seen[0].len()));
         assert!(!together, "both {what} at the tick {tick}");
     }
+}
+
+/// Every 5 s it is reckoned where the two will be and look in the next 20 s. Whoever asks allows for a second sooner or later.
+#[test]
+fn what_is_reckoned_of_two_men_ahead_is_what_they_then_do() {
+    use foresight::men::{STEP_MS, Stand};
+
+    const AHEAD_MS: u32 = 20_000;
+    let mut reckoned: Vec<(u32, Place, Vec<Stand>)> = Vec::new();
+    let seen = watched([Kind::ANY_MAN; 2], |bots, clock| {
+        if clock % 5_000 == 0 && (10_000..MATCH_MS - AHEAD_MS).contains(&clock) {
+            let view = bots.view(&Clock::running(clock, 600.0, 900.0));
+            let ahead = bots.on_duty_ahead(&view, Scope::whole(Side::FIRST), (AHEAD_MS / STEP_MS) as usize);
+            assert_eq!(ahead.len(), 2, "at {clock}");
+            reckoned.extend(ahead.into_iter().map(|(man, stands)| (clock, man, stands)));
+        }
+    });
+    let is_like = |did: Seen, stand: &Stand| {
+        did.feet.distance_xz(stand.feet) < 1.0 && kin::wrap(did.yaw - stand.yaw).abs() < 20.0_f32.to_radians()
+    };
+    let (mut asked, mut off) = (0, 0);
+    for (from, man, stands) in &reckoned {
+        let slack = (1_000 / STEP_MS) as usize;
+        for step in 0..stands.len() {
+            let tick = (from + step as u32 * STEP_MS) / TICK_MS;
+            let about = &stands[step.saturating_sub(slack)..(step + slack + 1).min(stands.len())];
+            asked += 1;
+            off += usize::from(!about.iter().any(|stand| is_like(seen[*man][tick as usize - 1], stand)));
+        }
+    }
+    assert!(asked > 3_000 && off * 20 < asked, "{off} of {asked} moments were otherwise");
 }
 
 /// The first turns three times as slowly as any man, the second three times as fast.

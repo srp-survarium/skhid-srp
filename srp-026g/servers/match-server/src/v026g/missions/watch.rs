@@ -1,4 +1,5 @@
-//! What the players do, as the story hears of it: somebody comes into an area, somebody uses a thing of the story's.
+//! What the players do, as the story hears of it: somebody comes into an area, somebody uses a thing of the story's. And a character of
+//! the story comes to a point.
 //!
 //! **A use** is the game's own: it begins only as the key goes down, on what the player looks at within the key's reach. It
 //! lasts while he holds the key and looks at the same. Whoever lets go or looks away has to press the key anew. A key that
@@ -50,14 +51,17 @@ pub struct Press {
 }
 
 /// What the watch remembers from one look to the next.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Watch {
     /// When it last looked.
     looked: Duration,
     players: BTreeMap<usize, Seen>,
+    /// The points that each character was at.
+    characters: BTreeMap<Name, BTreeSet<Name>>,
 }
 
 /// A player as he was last seen.
+#[derive(Clone, Debug, PartialEq)]
 struct Seen {
     /// The areas that he was in.
     inside: BTreeSet<Name>,
@@ -68,12 +72,20 @@ struct Seen {
 }
 
 /// The key is held at the spot, and has been counted for so long.
+#[derive(Clone, Debug, PartialEq)]
 struct Hold {
     spot: Spot,
     counted: Duration,
 }
 
 impl Watch {
+    /// The same, but that nobody holds a key at anything.
+    pub fn with_free_hands(&self) -> Watch {
+        let mut watch = self.clone();
+        watch.players.values_mut().for_each(|seen| seen.hold = None);
+        watch
+    }
+
     /// What has happened since the last look. A player who comes into the match, or lives again, comes into the areas
     /// where he stands.
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Vec<Happened> {
@@ -104,6 +116,18 @@ impl Watch {
             };
             players.insert(*place, seen);
         }
+        for (who, &feet) in &sight.characters {
+            let is_at = points_at(map, feet);
+            let was_at = self.characters.insert(who.clone(), is_at.clone()).unwrap_or_default();
+            happened.extend(is_at.difference(&was_at).map(|at| Happened {
+                at: sight.at,
+                what: Happening::Arrived {
+                    who: who.clone(),
+                    at: at.clone(),
+                },
+            }));
+        }
+        self.characters.retain(|who, _| sight.characters.contains_key(who));
         self.looked = sight.at;
         self.players = players;
         happened
@@ -171,6 +195,18 @@ pub fn offered<'a>(sight: &Sight, run: &'a Run, world: &dyn World) -> BTreeMap<u
     let players = sight.players.iter();
     let offered = players.filter_map(|(place, player)| Some((*place, before(player)?)));
     offered.collect()
+}
+
+/// Whoever has his feet at this place has come to that point.
+pub(super) fn is_at(map: &Map, point: &Name, feet: Position) -> bool {
+    /// Whoever goes to a point stands up to a metre beside it, and another when somebody stands there.
+    const NEAR: f64 = 2.0;
+    map.points[point].position.distance(feet) <= NEAR
+}
+
+fn points_at(map: &Map, feet: Position) -> BTreeSet<Name> {
+    let points = map.points.keys();
+    points.filter(|point| is_at(map, point, feet)).cloned().collect()
 }
 
 fn areas_at(map: &Map, feet: Position) -> BTreeSet<Name> {

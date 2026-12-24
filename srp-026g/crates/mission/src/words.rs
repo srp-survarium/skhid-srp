@@ -174,6 +174,11 @@ words! {
         Pause = "pause", Stop = "stop", Ignore = "ignore",
     }
 
+    /// How a man who knows the way walks it with the players; none of these: plainly, at their pace.
+    How in "how" {
+        Cover = "cover", Quiet = "quiet",
+    }
+
     /// What the death of an actor does.
     OnDead in "on-dead" {
         Stop = "stop",

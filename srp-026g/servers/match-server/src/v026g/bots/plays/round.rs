@@ -6,7 +6,8 @@
 //! where its mates mean to be (`TeamKnowledge::claims_of_others`). A man whose group has lost the man before him goes on by himself
 //! ([`Round::follows_only`]); until then he waits for him.
 //!
-//! Every time and every choice is drawn from the man's own numbers, so no two men stop, turn or set off together.
+//! Every time and every choice is drawn from numbers of the round's own, so no two men stop, turn or set off together, and a copy of a
+//! man's state that is run ahead does what he will do.
 
 use std::collections::VecDeque;
 
@@ -35,6 +36,16 @@ pub(crate) enum Leg {
     Stop(Stop),
     /// One of these is drawn each time that he comes by, never the same twice in a row.
     Fork(Vec<Vec<Stop>>),
+}
+
+impl Leg {
+    /// Its stops, of every way of a fork.
+    pub(super) fn stops(&self) -> Vec<&Stop> {
+        match self {
+            Self::Stop(stop) => vec![stop],
+            Self::Fork(ways) => ways.iter().flatten().collect(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -107,10 +118,7 @@ impl Round {
 
     /// Every stop, of all its forks.
     fn stops(&self) -> impl Iterator<Item = &Stop> {
-        self.way.iter().flat_map(|leg| match leg {
-            Leg::Stop(stop) => vec![stop],
-            Leg::Fork(ways) => ways.iter().flatten().collect(),
-        })
+        self.way.iter().flat_map(Leg::stops)
     }
 
     /// He goes by himself from now on if the group does not count on the man before him.
@@ -219,6 +227,7 @@ impl Pass {
 pub(crate) struct State {
     /// What he was given as he began.
     round: Round,
+    numbers: Rng,
     pass: Pass,
     /// The stop that he goes to, or stands at.
     stop: Stop,
@@ -227,7 +236,7 @@ pub(crate) struct State {
     does: Does,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Does {
     Walks,
     Stands { leaves: Leaves, gaze: Gaze },
@@ -247,12 +256,13 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let nowhere = Stop { at: cx.me.feet, wait: None, looks: Vec::new() };
     let stop = first(&round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
     let stop = stop.cloned().unwrap_or(nowhere);
-    let pass = Pass::begins(&round, &stop, rng);
-    State { round, pass, spot: stop.at, stop, does: Does::Walks }
+    let mut numbers = rng.fork();
+    let pass = Pass::begins(&round, &stop, &mut numbers);
+    State { round, numbers, pass, spot: stop.at, stop, does: Does::Walks }
 }
 
 /// Another round can begin at the same stop, and be about the same target.
-pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let Some(round) = given(cx).filter(|round| round.is_the_way_of(&state.round)) else {
         return Step::Done("the round is his no more");
     };
@@ -261,19 +271,19 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
         let next = match &first {
             _ if state.stays_here() => None,
             Some(first) => first.stop.filter(|stop| **stop != state.stop).cloned(),
-            None => state.pass.next(round, cx, rng),
+            None => state.pass.next(round, cx, &mut state.numbers),
         };
         match next {
             Some(stop) => {
                 state.sets_off(stop, first.is_some(), cx);
                 if state.is_there(cx) {
-                    state.stands(first.as_ref(), cx, rng);
+                    state.stands(first.as_ref(), cx);
                 }
             }
-            None => state.stands(first.as_ref(), cx, rng),
+            None => state.stands(first.as_ref(), cx),
         }
     }
-    Step::Continue(state.intent(cx, rng))
+    Step::Continue(state.intent(cx))
 }
 
 impl State {
@@ -314,7 +324,8 @@ impl State {
         (self.stop, self.does) = (stop, Does::Walks);
     }
 
-    fn stands(&mut self, first: Option<&First>, cx: &Ctx, rng: &mut Rng) {
+    fn stands(&mut self, first: Option<&First>, cx: &Ctx) {
+        let rng = &mut self.numbers;
         let ms = |seconds: f32| (seconds * 1000.0) as u32;
         let mut drawn = |span: Span| rng.range(span.low as f32, span.high as f32);
         let leaves = match (first, self.stop.wait) {
@@ -329,12 +340,17 @@ impl State {
         self.does = Does::Stands { leaves, gaze: Gaze::begins(&self.stop.looks, cx, rng) };
     }
 
-    fn intent(&mut self, cx: &Ctx, rng: &mut Rng) -> Intent {
+    /// He goes the plain way there, the same each time: the man behind him goes it too.
+    fn goes(&self, then: Then, within_m: f32) -> Intent {
+        Intent::to(self.spot, Pace::Calm(then)).within(within_m).way_drawn()
+    }
+
+    fn intent(&mut self, cx: &Ctx) -> Intent {
         match &mut self.does {
-            Does::Walks if self.stop.wait.is_some() => Intent::to(self.spot, Pace::Calm(Then::Stands)).within(HALTS_WITHIN_M),
-            Does::Walks => Intent::to(self.spot, Pace::Calm(Then::GoesOn)).within(PASSES_WITHIN_M),
+            Does::Walks if self.stop.wait.is_some() => self.goes(Then::Stands, HALTS_WITHIN_M),
+            Does::Walks => self.goes(Then::GoesOn, PASSES_WITHIN_M),
             Does::Stands { gaze, .. } => {
-                let look = gaze.rests_on(&self.stop.looks, cx, rng);
+                let look = gaze.rests_on(&self.stop.looks, cx);
                 Intent { pace: Pace::Calm(Then::Stands), ..Intent::stay() }.looking(look)
             }
         }
@@ -392,12 +408,40 @@ mod tests {
         state: State,
         rng: Rng,
         stays: Vec<Stay>,
+        /// What he did, and since when.
+        did: Vec<(u32, Did)>,
+    }
+
+    /// Where he goes or stands, and where he looks.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Did {
+        place: Vec3,
+        look: Look,
+    }
+
+    impl Did {
+        /// But for the step that two men who do the same stand apart.
+        fn is_like(self, other: Self) -> bool {
+            const STEP_M: f32 = 1.5;
+            let looks_alike = match (self.look, other.look) {
+                (Look::At(one), Look::At(other)) => one.distance_xz(other) < STEP_M,
+                (one, other) => one == other,
+            };
+            looks_alike && self.place.distance_xz(other.place) < STEP_M
+        }
+    }
+
+    impl Man {
+        fn did_at(&self, time: u32) -> Did {
+            self.did.iter().rev().find(|(from, _)| *from <= time).expect("he has begun").1
+        }
     }
 
     /// Men who walk their rounds, in a straight line to wherever they go.
     struct Yard {
         s: Scenario,
         men: Vec<Man>,
+        think_ms: u32,
     }
 
     impl Yard {
@@ -411,25 +455,25 @@ mod tests {
                 let mut rng = Rng::new(seed + place as u64);
                 s.duty = Some(Duty::Round(round.clone()));
                 let state = start(round.target().expect("a stop"), &s.cx(place), &mut rng);
-                Man { round, state, rng, stays: Vec::new() }
+                Man { round, state, rng, stays: Vec::new(), did: Vec::new() }
             });
             let men = men.collect();
-            Self { s, men }
+            Self { s, men, think_ms: THINK_MS }
         }
 
         fn runs(&mut self, seconds: u32) {
-            for _ in 0..seconds * 1000 / THINK_MS {
+            for _ in 0..seconds * 1000 / self.think_ms {
                 for place in 0..self.men.len() {
                     if self.s.view.places[place].alive {
                         self.thinks(place);
                     }
                 }
-                self.s.view.clock += THINK_MS;
+                self.s.view.clock += self.think_ms;
             }
         }
 
         fn thinks(&mut self, place: Place) {
-            let Man { round, state, rng, stays } = &mut self.men[place];
+            let Man { round, state, rng, stays, did } = &mut self.men[place];
             self.s.duty = Some(Duty::Round(round.clone()));
             let target = round.target().expect("a stop");
             let Step::Continue(intent) = step(state, target, &self.s.cx(place), rng) else {
@@ -443,19 +487,23 @@ mod tests {
                 _ => Vec3::ZERO,
             };
             me.velocity = [goes.x * PACE_MPS, goes.z * PACE_MPS];
-            me.feet = me.feet + goes * (PACE_MPS * THINK_MS as f32 / 1000.0);
+            me.feet = me.feet + goes * (PACE_MPS * self.think_ms as f32 / 1000.0);
             let claim = match intent.go {
-                Go::To { at, .. } => at,
+                Go::To { at, .. } => {
+                    assert!(intent.way_drawn, "no lane is drawn for him");
+                    at
+                }
                 Go::Stay => {
                     let corner = CORNERS.iter().position(|&corner| corner == state.stop.at).expect("a corner");
                     let looks = usize::from(matches!(intent.look, Look::At(_)));
                     match stays.last_mut().filter(|stay| stay.until == now) {
-                        Some(stay) => (stay.until, stay.looked_at) = (now + THINK_MS, stay.looked_at + looks),
-                        None => stays.push(Stay { corner, from: now, until: now + THINK_MS, looked_at: looks, at: me.feet }),
+                        Some(stay) => (stay.until, stay.looked_at) = (now + self.think_ms, stay.looked_at + looks),
+                        None => stays.push(Stay { corner, from: now, until: now + self.think_ms, looked_at: looks, at: me.feet }),
                     }
                     me.feet
                 }
             };
+            did.push((now, Did { place: claim, look: intent.look }));
             self.s.team.claim(place, claim, now);
         }
 
@@ -583,6 +631,39 @@ mod tests {
         yard.runs(200);
         let corners = yard.corners(0).split_off(before - 1);
         assert!(corners.len() > 3 && corners.iter().enumerate().all(|(n, &corner)| corner == [2, 0][n % 2]), "{corners:?}");
+    }
+
+    /// Two men with the same state, whose bots draw other numbers meanwhile and think at other times: what one does, the other does.
+    #[test]
+    fn a_copy_of_him_run_ahead_does_what_he_then_does() {
+        const AHEAD_S: u32 = 20;
+        let nothing_to_see = |round: &mut Round| {
+            for leg in &mut round.way {
+                let Leg::Stop(stop) = leg else { panic!("no stop") };
+                stop.looks.clear();
+            }
+        };
+        for seed in 0..100 {
+            let men = || {
+                let mut yard = pair(seed * 10);
+                yard.men.iter_mut().for_each(|man| if seed % 2 == 0 { nothing_to_see(&mut man.round) });
+                yard.runs(30 + seed as u32 % 60);
+                yard
+            };
+            let (mut man, mut copy) = (men(), men());
+            let from = man.s.view.clock;
+            for (place, his) in copy.men.iter_mut().enumerate() {
+                his.rng = Rng::new(1_000 + place as u64);
+            }
+            copy.think_ms = 150;
+            man.runs(AHEAD_S);
+            copy.runs(AHEAD_S);
+            for (his, copys) in man.men.iter().zip(&copy.men) {
+                let times = (from..from + AHEAD_S * 1000).step_by(50);
+                let differ_ms = times.filter(|&time| !his.did_at(time).is_like(copys.did_at(time))).count() * 50;
+                assert!(differ_ms <= 2_000, "{differ_ms} ms of {AHEAD_S} s, seed {seed}");
+            }
+        }
     }
 
     #[test]

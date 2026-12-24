@@ -140,6 +140,12 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     let is_so =
         |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&enters));
     assert!(is_so(&mut a_match));
+    let comes = Happening::Arrived { who: name("weaver"), at: name("bridge") };
+    let has_come =
+        |a_match: &mut Match| a_match.look(0, |look| look.scene(&|_, _| true).world.is_so(&comes));
+    assert!(!has_come(&mut a_match));
+    a_match.places[5] = alive(6.0);
+    assert!(has_come(&mut a_match));
     a_match.places[0] = Reckoned::Unseen;
     assert_eq!(a_match.number(Reading::Humans), 2.0, "he has just come in");
     assert_eq!(a_match.number(inside()), 0.0);

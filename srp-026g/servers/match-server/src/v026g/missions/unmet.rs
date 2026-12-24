@@ -12,7 +12,7 @@ use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
-use mission::story::{Deed, Event, Happening, Order, Rule, Step};
+use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
@@ -134,7 +134,7 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } => None,
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } => None,
         Happening::Seen(_) => Some("seen"),
         Happening::Done(_) => Some("done"),
     }
@@ -204,11 +204,14 @@ fn in_step(step: &Step) -> Option<&'static str> {
     }
 }
 
-/// A man goes with the players, and with nobody else yet.
+/// A man goes with the players or before them, and with nobody else yet.
 fn in_order(order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Follow(Who::Humans) => None,
-        Order::Follow(Who::Character(_) | Who::Company(_)) => Some("follow <who is no player>"),
+        Order::Stay(_) | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
+        Order::Walk { led: None, .. } => Some("walk <with nobody>"),
+        Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
+        Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
     }
 }
 
@@ -261,7 +264,7 @@ impl fmt::Display for Unmet {
 #[cfg(test)]
 mod tests {
     use mission::shared::Skill;
-    use mission::words::{Bracket, OpensFire, SkillFrom};
+    use mission::words::{Bracket, How, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
     use mission::kept_mission;
@@ -351,9 +354,21 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
-        assert_eq!(wave(Some(Order::Follow(Who::Humans))), None);
+        let follow = |who| Order::Follow { who, listens: true };
+        assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
-        assert_eq!(wave(Some(Order::Follow(baker))), Some("follow <who is no player>"));
+        assert_eq!(wave(Some(follow(baker.clone()))), Some("follow <who is no player>"));
+        let led = |who, how| Some(Led { who, wait_beyond: None, how, listens: true });
+        let walk = |led| Some(Order::Walk { route: name("loop"), led });
+        for (led, word) in [
+            (led(Who::Humans, None), None),
+            (led(Who::Humans, Some(How::Cover)), None),
+            (led(Who::Humans, Some(How::Quiet)), None),
+            (led(baker, None), Some("walk with=<who is no player>")),
+            (None, Some("walk <with nobody>")),
+        ] {
+            assert_eq!(wave(walk(led)), word);
+        }
     }
 
     #[test]

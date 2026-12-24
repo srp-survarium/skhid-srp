@@ -420,6 +420,11 @@ impl Estimate {
         self.calm.is_told()
     }
 
+    /// His calm walk, if he goes by it now.
+    pub(super) fn calm_gait(&self) -> Option<calm_walk::Gait> {
+        self.calm.gait()
+    }
+
     /// Whether a man who goes calmly has to let the forward key go now, for a point so many metres
     /// straight ahead: he comes to stand up to a step beside it, if it is as far as he needs to stop
     /// ([`calm_walk::Gait::lets_go`]). None for one who does not go calmly.

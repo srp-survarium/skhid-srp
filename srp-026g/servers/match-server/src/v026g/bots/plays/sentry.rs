@@ -2,7 +2,9 @@
 //! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do.
 
 use super::duty::Duty;
+use super::look_into::far_towards;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use crate::v026g::bots::alert::Bearing;
 
 /// A place to stand, and what there is to see from it.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +20,8 @@ super::num::numbers! { Sentry {
     /// He looks at one thing for a time between these two, seconds.
     LOOK_MIN_S = 3.0,
     LOOK_MAX_S = 8.0,
+    /// Who has nothing to see turns to a side at most this far from the one before, radians.
+    TURNS_BY = 1.1,
 }}
 
 fn tuning() -> PlayTuning {
@@ -48,31 +52,58 @@ fn given<'a>(cx: &Ctx<'a>) -> Option<&'a Post> {
     Duty::now(cx).and_then(Duty::post)
 }
 
-/// Which of the things that a calm man has to see he looks at now, and until when.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a calm man looks at now, and until when. All of it comes from the time and from numbers of its own: a copy of it, asked about a
+/// later time, says where he will look then.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Gaze {
-    thing: usize,
+    numbers: Rng,
+    at: Sight,
     until: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sight {
+    /// This one of the things that he has to see.
+    Thing(usize),
+    /// He has nothing to see, and looks about.
+    Side(Bearing),
 }
 
 impl Gaze {
     pub(super) fn begins(things: &[Vec3], cx: &Ctx, rng: &mut Rng) -> Self {
-        Self::at(rng.below(things.len()), cx, rng)
+        let mut numbers = rng.fork();
+        let at = if things.is_empty() { Sight::Side(Bearing(cx.me.yaw)) } else { Sight::Thing(numbers.below(things.len())) };
+        let until = cx.now + lasts_ms(cx, &mut numbers);
+        Self { numbers, at, until }
     }
 
-    /// The times are drawn for each man, so that no two at one fire turn their heads together.
-    fn at(thing: usize, cx: &Ctx, rng: &mut Rng) -> Self {
-        let seconds = rng.range(cx.num(n::LOOK_MIN_S), cx.num(n::LOOK_MAX_S));
-        Self { thing, until: cx.now + (seconds * 1000.0) as u32 }
-    }
-
-    /// Where he looks now: from one thing to the next. Who has nothing to see looks about.
-    pub(super) fn rests_on(&mut self, things: &[Vec3], cx: &Ctx, rng: &mut Rng) -> Look {
-        if cx.now >= self.until {
-            *self = Self::at((self.thing + 1) % things.len().max(1), cx, rng);
+    /// Where he looks now: from one thing to the next, or from one side to another.
+    pub(super) fn rests_on(&mut self, things: &[Vec3], cx: &Ctx) -> Look {
+        if things.is_empty() != matches!(self.at, Sight::Side(_)) {
+            *self = Self::begins(things, cx, &mut self.numbers);
         }
-        things.get(self.thing).map_or(Look::Around, |&thing| Look::At(thing))
+        // Each look begins when the one before was over, not when he thinks next: so he and his copy keep the same times.
+        while cx.now >= self.until {
+            self.at = match self.at {
+                Sight::Thing(thing) => Sight::Thing(thing + 1),
+                Sight::Side(Bearing(yaw)) => {
+                    let by = cx.num(n::TURNS_BY);
+                    Sight::Side(Bearing(yaw + self.numbers.range(-by, by)))
+                }
+            };
+            self.until += lasts_ms(cx, &mut self.numbers);
+        }
+        Look::At(match self.at {
+            Sight::Thing(thing) => things[thing % things.len()],
+            Sight::Side(side) => far_towards(side, cx),
+        })
     }
+}
+
+/// How long he looks at one thing: drawn for each man, so that no two at one fire turn their heads together.
+fn lasts_ms(cx: &Ctx, numbers: &mut Rng) -> u32 {
+    let seconds = numbers.range(cx.num(n::LOOK_MIN_S), cx.num(n::LOOK_MAX_S));
+    ((seconds * 1000.0) as u32).max(1)
 }
 
 pub(crate) type State = Gaze;
@@ -81,14 +112,14 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     Gaze::begins(given(cx).map_or(&[], |post| &post.looks), cx, rng)
 }
 
-pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
+pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let Some(post) = given(cx).filter(|post| target == TargetRef::Point(post.at)) else {
         return Step::Done("the post is his no more");
     };
     if cx.me.feet.distance_xz(post.at) > cx.num(n::AT_M) {
         return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
     }
-    Step::Continue(Intent::stay().looking(state.rests_on(&post.looks, cx, rng)))
+    Step::Continue(Intent::stay().looking(state.rests_on(&post.looks, cx)))
 }
 
 #[cfg(test)]
@@ -142,12 +173,35 @@ mod tests {
     }
 
     #[test]
-    fn a_post_with_one_thing_to_see_or_none_is_held_too() {
-        for (looks, want) in [(&[GATE][..], Look::At(GATE)), (&[], Look::Around)] {
+    fn with_one_thing_to_see_he_keeps_his_eyes_on_it_and_with_none_he_looks_from_side_to_side() {
+        let sides = |looks| {
             let mut s = field(looks);
             s.view.places[0].feet = POST;
-            let target = TargetRef::Point(POST);
-            assert!(looks_of(&s.run(0, PlayKind::Sentry, target, 200, 100, 1.5)).iter().all(|&look| look == want));
+            let mut looks = looks_of(&s.run(0, PlayKind::Sentry, TargetRef::Point(POST), 600, 100, 1.5));
+            looks.dedup();
+            looks
+        };
+        assert_eq!(sides(&[GATE]), [Look::At(GATE)]);
+        let about = sides(&[]);
+        assert!((7..=20).contains(&about.len()) && about.iter().all(|look| matches!(look, Look::At(_))), "a minute: {about:?}");
+    }
+
+    /// The times at which he thinks change nothing of it.
+    #[test]
+    fn a_copy_of_his_gaze_asked_about_a_later_time_looks_where_he_then_looks() {
+        for things in [&[GATE, ROAD, FIRE][..], &[]] {
+            let mut s = field(things);
+            let mut his = Gaze::begins(things, &s.cx(0), &mut Rng::new(5));
+            let mut copy = his.clone();
+            let (now, then) = (s.view.clock, s.view.clock + 20_000);
+            s.view.clock = then;
+            let ahead = copy.rests_on(things, &s.cx(0));
+            for think in (now..then).step_by(310) {
+                s.view.clock = think;
+                his.rests_on(things, &s.cx(0));
+            }
+            s.view.clock = then;
+            assert_eq!(his.rests_on(things, &s.cx(0)), ahead);
         }
     }
 
