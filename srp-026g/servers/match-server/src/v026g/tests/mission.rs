@@ -162,7 +162,7 @@ fn recorded(setup: MatchSetup, dir: &Path) -> PathBuf {
         ..Settings::default()
     };
     let driven: Vec<usize> = (1..setup.players.len()).collect();
-    let mut bench = Bench::with_registry(registry(), setup, settings, &[], &driven, true);
+    let mut bench = Bench::with_registry(registry(1, 3), setup, settings, &[], &driven, true);
     bench.join(0);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().len() == driven.len() + 1));
     bench.run(1_000);
