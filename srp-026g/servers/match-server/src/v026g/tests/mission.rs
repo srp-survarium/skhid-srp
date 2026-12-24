@@ -252,6 +252,21 @@ fn a_players_game_cannot_command() {
     assert!(from_him.is_empty(), "{from_him:?}");
 }
 
+/// It is over with its last player, though most of its bodies have never come.
+#[test]
+fn a_mission_is_over_as_soon_as_its_players_have_left() {
+    let mut bench = mission_bench(2);
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(3_000, two_play));
+    bench.clients[1].leave();
+    bench.run(5_000);
+    assert_eq!(bench.registry.match_count(), 1, "one still plays");
+    bench.clients[0].leave();
+    assert!(bench.until(1_000, |bench| bench.registry.match_count() == 0));
+    assert_eq!(bench.results.try_recv().expect("over").end, MatchEnd::Deserted);
+}
+
 /// A mission is its squad's: nobody joins it, though its roster could grow and has free seats once a player left.
 #[test]
 fn nobody_joins_a_mission() {
