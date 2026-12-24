@@ -1,4 +1,4 @@
-//! Where each of a mission's people is when it begins.
+//! Where each of a mission's people is when it begins, and where he belongs.
 
 use std::fmt;
 use std::slice;
@@ -82,6 +82,17 @@ pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>
         }
         (None, None, None) => &[],
     }
+}
+
+/// Where a man of the mission is whom no game shows: at his own start, in the middle of his site, or where his patrol
+/// begins. None: he belongs nowhere.
+pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
+    let map = &mission.map;
+    let own = own_start(man).map(|start| &start.at);
+    own.or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
+        Routine::Site(site) => Some(&map.sites[site].center),
+        Routine::Patrol(patrol) => Some(first_stop(map, &patrol.route)),
+    })
 }
 
 /// Where the site's people may get a body. One that names no entry has its centre.

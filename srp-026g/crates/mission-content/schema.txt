@@ -448,7 +448,7 @@ event | built | human       | @human-event        |                        | A p
 # highest); a relation, an option, a difficulty or an answer with its own word, and only with == and !=.
 # A reading is asked at the moment the rule or step runs; to remember an answer, set a fact.
 # ---------------------------------------------------------------------------------------------------------
-reading | built | alive           | one(group/side) | int[0..] | Members alive
+reading | built | alive           | one(group/side) | int[0..] | Members alive. Whoever belongs to the mission from its start is alive from the first second, with or without a body; whom a step brings is alive once he has come in
 reading | built | left            | one(group/side)  | int[0..] | The living, and those of waves and pressures that are ordered and have not come yet
 reading | built | killed          | who              | int[0..] | Members dead; for one character 0 or 1
 reading | built | humans          |                  | int[1..3] | Players in the match
