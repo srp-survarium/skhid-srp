@@ -50,7 +50,7 @@ pub struct Press {
 }
 
 /// What the watch remembers from one look to the next.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Watch {
     /// When it last looked.
     looked: Duration,
@@ -58,6 +58,7 @@ pub struct Watch {
 }
 
 /// A player as he was last seen.
+#[derive(Clone, Debug, PartialEq)]
 struct Seen {
     /// The areas that he was in.
     inside: BTreeSet<Name>,
@@ -68,6 +69,7 @@ struct Seen {
 }
 
 /// The key is held at the spot, and has been counted for so long.
+#[derive(Clone, Debug, PartialEq)]
 struct Hold {
     spot: Spot,
     counted: Duration,

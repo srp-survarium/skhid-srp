@@ -94,7 +94,7 @@ impl<'a> News<'a> {
 }
 
 /// When a reader may read the same of the same men again, by the story's time.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Pauses(BTreeMap<(usize, Bark, Speaker), Duration>);
 
 impl Pauses {

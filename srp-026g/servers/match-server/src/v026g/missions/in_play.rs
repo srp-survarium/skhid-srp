@@ -14,8 +14,8 @@ use std::sync::Arc;
 use mission::Drawn;
 use mission::story::Deed;
 
-use super::run::{End, NoStage, Note, Round, Run, Use, World};
-use super::tell::{Around, Does, Moment, Teller, Told};
+use super::run::{End, NoStage, Note, Round, Run, State, Use, World};
+use super::tell::{Around, Does, Given, Moment, Teller, Told};
 use super::watch::{Sight, Watch, offered};
 
 /// The match around the mission at one moment.
@@ -47,6 +47,14 @@ pub struct InPlay {
     teller: Teller,
 }
 
+/// All that a mission remembers, as of one moment. What the panels show is no memory of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    story: State,
+    watch: Watch,
+    given: Given,
+}
+
 impl InPlay {
     pub fn begin(mission: Arc<Drawn>, scene: &Scene) -> Result<(InPlay, Due), NoStage> {
         let (run, round) = Run::begin(mission, scene.world)?;
@@ -70,6 +78,26 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    pub fn keep(&self) -> Kept {
+        Kept {
+            story: self.run.state().clone(),
+            watch: self.watch.clone(),
+            given: self.teller.given().clone(),
+        }
+    }
+
+    /// Takes the mission back to the moment of `kept`, its clock too: the times of the scenes go on from there.
+    pub fn put_back(&mut self, kept: Kept) {
+        let Kept {
+            story,
+            watch,
+            given,
+        } = kept;
+        self.run.put_back(story);
+        self.watch = watch;
+        self.teller.put_back(given);
     }
 
     /// The panel of the player at this place in the match says a line.

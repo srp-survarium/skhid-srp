@@ -101,18 +101,81 @@ fn lines(due: &Due) -> Vec<&str> {
 
 #[test]
 fn what_an_enemy_does_is_read_in_the_round_in_which_it_is_seen() {
-    let foe = drawn(with_a_foe(bells()));
-    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(foe, scene));
-    let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-    with_scene(Duration::ZERO, 20.0, &[], |scene| play.panel_says(PLAYER, "L en", scene));
-    let raises = Does {
+    let mut play = begun_with_a_foe();
+    opens_a_panel(&mut play, MOMENTS[0]);
+    let due = plays(&mut play, (1, 20.0, None, true));
+    assert_eq!(lines(&due), ["E alarm 500,0,-125|Villager"]);
+}
+
+/// One round of a mission: its second, how far to the east the player stands, since when he holds his key, and whether the villager
+/// raises the alarm.
+type Moment = (u64, f64, Option<u64>, bool);
+
+/// The player goes to the bank and rings the bell. A foe has seen him meanwhile, and nobody reads it twice in so short a time.
+const MOMENTS: [Moment; 6] = [
+    (1, 20.0, None, false),
+    (2, 4.5, None, true),
+    (3, 4.5, Some(3), true),
+    (4, 4.5, Some(3), false),
+    (5, 4.5, Some(3), true),
+    (6, 4.5, Some(3), false),
+];
+
+fn plays(play: &mut InPlay, (second, east, held_since, raises): Moment) -> Due {
+    let held = held_since.map(|down| Press { down: Duration::from_secs(down), up: None });
+    let raises = raises.then(|| Does {
         man: 0,
         what: Bark::SawYou,
         at: Position { x: 5.0, y: 0.0, z: -1.25 },
         caused_by: Some(PLAYER),
-    };
-    let due = with_done(Duration::from_secs(1), 20.0, &[], &[raises], |scene| play.round(scene));
-    assert_eq!(lines(&due), ["E alarm 500,0,-125|Villager"]);
+    });
+    let at = Duration::from_secs(second);
+    with_done(at, east, held.as_slice(), raises.as_slice(), |scene| play.round(scene))
+}
+
+/// His panel is empty and says its language, at the last of these moments.
+fn opens_a_panel(play: &mut InPlay, (second, east, ..): Moment) -> Due {
+    play.panel_leaves(PLAYER);
+    with_scene(Duration::from_secs(second), east, &[], |scene| play.panel_says(PLAYER, "L en", scene))
+}
+
+fn begun_with_a_foe() -> InPlay {
+    let foe = drawn(with_a_foe(bells()));
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(foe, scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+/// Kept at every moment in turn, also while he holds the key, and played to the end from there each time.
+#[test]
+fn what_follows_a_moment_that_is_put_back_is_what_followed_it() {
+    for kept_at in 0..MOMENTS.len() {
+        let mut play = begun_with_a_foe();
+        let (before, after) = MOMENTS.split_at(kept_at + 1);
+        for &moment in before {
+            plays(&mut play, moment);
+        }
+        let kept = play.keep();
+        let goes_on = |play: &mut InPlay| -> Vec<Due> {
+            let shown = opens_a_panel(play, MOMENTS[kept_at]);
+            let rounds = after.iter().map(|&moment| plays(play, moment));
+            [shown].into_iter().chain(rounds).collect()
+        };
+        let followed = goes_on(&mut play);
+        play.put_back(kept.clone());
+        assert_eq!(play.keep(), kept, "at moment {kept_at}");
+        assert_eq!(goes_on(&mut play), followed, "after moment {kept_at}");
+    }
+}
+
+#[test]
+fn a_panel_that_stays_is_told_the_goal_that_is_put_back() {
+    let mut play = begun();
+    opens_a_panel(&mut play, MOMENTS[0]);
+    plays(&mut play, MOMENTS[0]);
+    let kept = play.keep();
+    assert!(lines(&plays(&mut play, MOMENTS[1])).contains(&"G 0 - -|"));
+    play.put_back(kept);
+    assert_eq!(lines(&plays(&mut play, MOMENTS[0])), ["G 0 - 500,0,0|Find the bridge.", "U - -|"]);
 }
 
 /// What the player does reaches the story, and what comes of it reaches his panel, in the same round.
