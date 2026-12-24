@@ -52,6 +52,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         ladder: None,
         factions: None,
         start: info::Start::Countdown,
+        kind: info::Kind::Plain,
     }
 }
 
@@ -497,4 +498,24 @@ fn a_private_rooms_entry_passes_in_every_mode() {
             assert!(info::parse_options(&bad, data.0).is_err(), "{bad:?}");
         }
     }
+}
+
+/// A mission's match (tag 14): the server's options pass the games' check; of another value, twice, or
+/// where each place is a side of its own: refused, by the check and by the server's reader alike.
+#[test]
+fn a_missions_entry_passes_in_team_deathmatch_alone() {
+    let data = Data(Dictionary::shared());
+    let map_of = |mode| maps::playable_in(mode).next().and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode");
+    let mission = info::MatchOptions { kind: info::Kind::Mission, ..options_on(map_of(maps::GameMode::TeamDeathmatch)) };
+    let bytes = info::options_bytes(&mission, data.0).unwrap();
+    assert!(bytes.ends_with(b"SRPX\x0e\x01\x01"));
+    assert_eq!(messages::options(&bytes, &data), Ok(1));
+    assert_eq!(info::parse_options(&bytes, data.0).unwrap(), mission);
+    let refused = |bytes: &[u8]| messages::options(bytes, &data).is_err() && info::parse_options(bytes, data.0).is_err();
+    for bad in [&b"\x0e\x01\x00"[..], b"\x0e\x01\x01\x0e\x01\x01", b"\x0e\x02\x01\x01"] {
+        assert!(refused(&[&bytes[..bytes.len() - 3], bad].concat()), "{bad:?}");
+    }
+    let own_sides = info::options_bytes(&options_on(map_of(maps::GameMode::FreeForAll)), data.0).unwrap();
+    let its_entry = own_sides.windows(4).rposition(|magic| magic == b"SRPX").expect("the kills that win") + 4;
+    assert!(refused(&[&own_sides[..its_entry], b"\x0e\x01\x01"].concat()));
 }

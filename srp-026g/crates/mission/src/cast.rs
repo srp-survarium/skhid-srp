@@ -254,8 +254,8 @@ mod tests {
             life: None,
         };
         let cast = Cast {
-            sides: [name("millers"), name("squad")].into(),
-            players: name("squad"),
+            sides: [name("millers"), name("guests")].into(),
+            players: name("guests"),
             relations: Vec::new(),
             groups: [
                 (
@@ -263,7 +263,7 @@ mod tests {
                     group("millers", vec![unnamed(2, "worker"), character("miller")]),
                 ),
                 (name("barn"), group("millers", vec![unnamed(1, "herder")])),
-                (name("scouts"), group("squad", vec![character("smith")])),
+                (name("weavers"), group("guests", vec![character("weaver")])),
             ]
             .into(),
         };
@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(
             told,
             [
-                ("scouts", Some("smith"), "own", true),
+                ("weavers", Some("weaver"), "own", true),
                 ("barn", None, "herder", false),
                 ("mill", None, "worker", false),
                 ("mill", None, "worker", false),
