@@ -31,7 +31,8 @@ with their arguments; and where a hooked
 function goes on into the game past the site (query_base_resources 0x1EC176,
 the event manager's on_event 0x334AC0, update_minimap_players' compare
 0x23950B, on_deactivate 0x1F9525, update_player_icons 0x23AA16,
-apply_new_input 0x2D86E6). The gather cook's batteries are made-up objects
+the first of the game's functions an input
+calls, 0x2FE7F0). The gather cook's batteries are made-up objects
 whose vtable's insert (+9Ch), remove (+A0h), serialize (+58h) and
 deserialize (+5Ch) are answered here: the patch must never call them (its
 artefacts are its rule's own). What each case checks is printed.
@@ -48,6 +49,7 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
+import quiet_player_026g as quiet_player
 import scored_026g as scored
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -62,7 +64,7 @@ COOKS, EVENTS_AT = research.COOKS, research.EVENTS_AT
 TIME, TIME_STATE = 0x18FC0, 0x18FE4
 # where a hooked function goes on into the game after our site's replay
 QUERY_ON, MINIMAP_ON, MINIMAP_SHOWN, DEACTIVATE_ON, ICONS_ON = 0x1EC176, 0x23950B, 0x23951B, 0x1F9525, 0x23AA16
-INPUT_ON = 0x2D86E6
+INPUT_ON = quiet_player.INPUT_GOES_ON
 AFTER_MOVE_ON = 0x1F7C41                         # game_world::tick after the move, past our site
 # the game's functions the presentation calls: answered here, each call kept
 QUERY_ONE, ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL = 0xE5B60, 0x21CD0, 0x21F40, 0x22280
@@ -559,12 +561,17 @@ def main():
         run.emu.mem_write(player + 0x44C, struct.pack("<16f", *matrix))
         run.emu.mem_write(player + 0x43C, struct.pack("<3f", eye[0], eye[1] - 1.5, eye[2]))
 
+    pressed = set()
+
     def press(player, actions, time):
         packet = run.allocate(8)
         run.word(packet, 0)
         run.word(packet + 4, actions)
         run.stopped = None
-        run.call(0x2D86E0, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
+        if player not in pressed:
+            pressed.add(player)
+            quiet_player.quiet(run.emu, player, run.allocate(quiet_player.SIZE))
+        run.call(quiet_player.INPUT, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
         return run.stopped
 
     carrier = players[3]
@@ -621,7 +628,7 @@ def main():
     run.queries = []
     frame()
     for number in range(3):
-        asked = [q for q in run.queries if q[0][1] == 15]      # the item's sets (not the death sound's)
+        asked = [q for q in run.queries if len(q) > 1]         # the item's sets (not the other patches' one by one)
         count = 4 if number == 0 else 3
         check(f"the assets' set {number + 1} asked (the model, the idle particle and the glow"
               + (", the first-person glow too), at the first frame" if number == 0 else "), as the last one came"),

@@ -15,7 +15,7 @@ callers of every slot (the translate's calls, the core's loops over its
 rules, the tick list's runner, rules_on_event). Intercepted: the allocator
 (0xE4F90), GetCurrentThreadId, a buffer's resize (0x7AB30), the statistics'
 listener (0x2F5D40, 0x4D370), and where a hooked function goes on into the game past
-the site (query_base_resources 0x1EC176, apply_new_input 0x2D86E6,
+the site (query_base_resources 0x1EC176, the first of the game's functions an input calls, 0x2FE7F0,
 can_sprint 0x2DBF4B, render_name's and update_minimap_players' spotted tests
 0x1F2B57 / 0x23950B, and the presentation's sites). The presentation's calls
 into the game are answered here and kept: the query (0xE5B60, its callback
@@ -39,8 +39,8 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
+import quiet_player_026g as quiet_player
 import scored_026g as scored
-from check_ragdoll_026g import DEATH_QUERIES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -52,7 +52,7 @@ CLASS = 481
 STOP, STACK, CORE, CONFIG = research.STOP, research.STACK, research.CORE, research.CONFIG
 COOKS = research.COOKS
 # where a hooked function goes on into the game after our site's replay
-QUERY_ON, INPUT_ON = 0x1EC176, 0x2D86E6
+QUERY_ON, INPUT_ON = 0x1EC176, quiet_player.INPUT_GOES_ON
 AFTER_MOVE_ON, DEACTIVATE_ON, ICONS_ON, MARK_ON = 0x1F7C41, 0x1F9525, 0x23AA16, 0x1F2D92
 # render_name's and update_minimap_players' spotted tests of an enemy: the game's own compare's
 # jump (each site's replay goes on there), and the minimap's listing (its shown exit)
@@ -408,7 +408,7 @@ def main():
     # 7. The use key through apply_new_input's entry (patch 78's player_input::on_input):
     # place 10 looks at it from 1.5 m; the take is the hunt's.
     taker = players[10]
-    run.word(taker + 0x10C, 0)                              # no inventory
+    run.word(taker + 0x10C, 0)                              # an inventory of nothing (press)
     run.word(taker + 0x350, 0)                              # no physics world: no level ray
     hit_model, body_model = 0x0BAD0498, 0x0BADF290          # the bones his glow is played on
     run.word(taker + 0x498, hit_model)
@@ -419,11 +419,16 @@ def main():
         run.emu.mem_write(player + 0x44C, struct.pack("<16f", *matrix))
         run.emu.mem_write(player + 0x43C, struct.pack("<3f", eye[0], eye[1] - 1.5, eye[2]))
 
+    pressed = set()
+
     def press(player, actions, time):
         packet = run.allocate(8)
         run.word(packet, 0)
         run.word(packet + 4, actions)
-        run.call(0x2D86E0, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
+        if player not in pressed:
+            pressed.add(player)
+            quiet_player.quiet(run.emu, player, run.allocate(quiet_player.SIZE))
+        run.call(quiet_player.INPUT, args=(time, packet), regs={UC_X86_REG_ECX: player}, until=STOP)
         return run.stopped, run.emu.reg_read(UC_X86_REG_ESP)
 
     look(taker, (at[0] - 1.5, 1.5, 0.0), (1.0, -1.37 / 1.5, 0.0))
@@ -587,6 +592,7 @@ def main():
     check("after the 5 s the next round waits for its artefact; one round start counted (the fade's end)",
           got.get("round") == 2 and now - fade_end == 5000 and got.get("round_starts") == 1,
           str(got))
+    press(players[0], 0, now)
     stopped, _ = press(players[0], 1, now)
     check("then an input goes on into the game; the core's time state is 3 again and the camera test the time "
           "rule's own", stopped == ("past", INPUT_ON) and run.read(CORE + TIME_STATE) == 3
@@ -702,7 +708,8 @@ def main():
     frame()
     item = [("item/artefacts/artefact_shining_forest", 15), ("a", 61), ("b", 61), ("c", 61), ("g", 61), ("gf", 61)]
     check("the first frame of a hunt asks the item's model, its idle, spawn and destroy particles and the carrier's "
-          "glow (for the others, and its first-person twin for him) in one query", run.queries == [*DEATH_QUERIES, item], str(run.queries))
+          "glow (for the others, and its first-person twin for him) in one query", [q for q in run.queries if len(q) > 1] == [item],
+          str([q for q in run.queries if len(q) > 1]))
     # the query's callback (the game's: cdecl (queries_result, its word)) with
     # the six results 2E0h apart at +12Ch: a model and five particle systems
     answer = run.allocate(0x12C + 6 * 0x2E0)
