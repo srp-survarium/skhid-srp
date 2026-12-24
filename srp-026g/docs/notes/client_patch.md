@@ -7266,6 +7266,22 @@ PROVEN in the code, run under Unicorn (`check_mission_harm_026g.py`). Not run in
 - **Who was hit dead before the end** is not saved by it. A player of the squad falls or dies as the rule says (3.165), a
   body dies.
 
+### 3.168 A sound at a place of a mission (patch 614)
+
+PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not heard in a game.
+
+- **What it is.** The rule's state keeps for each of a mission's sounds since when it plays (patch 600's part of the
+  world, set by the match server's command). Its point and its kind are in the match's options. Every frame each game asks
+  the crate which stroke is due at the newest time it has simulated (core +18FC4h, which a rollback does not take back),
+  and plays one that is later than the last it has played.
+- **How it is played.** By `game_world::play_sound` 0x25B940, what a bullet's hit comes to: a point sound of the world's
+  scene. The game can start such a sound only at its beginning, so a game that comes in while a stroke rings hears the
+  next one, and a long sound has to come in pieces.
+- **The bell.** Eight strokes, one each 750 ms. The takes are single sounds (class 256), asked for in the first frame of a
+  mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
+  200 m; a loud shot's far layer ends at 240 m.
+- **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.

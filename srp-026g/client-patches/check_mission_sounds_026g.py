@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Patch 614 (mission_sounds): a mission's bell is heard from its place (docs/notes/client_patch.md).
+
+    python check_mission_sounds_026g.py <original survarium.exe>
+
+Requires Python `unicorn`. The match of check_mission_squad_view_026g.py with bells at two points. The rule's tick and the
+end of the simulation's move (0x1F7C3C) run as the game's own code; a take that is asked for (0xE5B60) is there at once, and what the game's play_sound (0x25B940) is given is written down.
+
+1. A bell that the match server begins is heard eight times, 750 ms apart, from its own point: the seven strikes and
+   the stroke that rings out. The other bell is silent until it is begun.
+2. A game that comes in hears the strokes from the next one on, and nobody hears one twice.
+3. A bell that is ended falls silent, and one begun anew rings from its first stroke.
+4. A mission without a sound asks for no take, and another match for none and plays none.
+"""
+import math
+import struct
+import sys
+from pathlib import Path
+
+from unicorn import UC_HOOK_CODE
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_ESP
+
+import check_free_for_all_026g as respawn
+import check_mission_rule_026g as rule
+import check_mission_squad_026g as squad
+import check_mission_squad_view_026g as view
+import patch_026g as base
+
+INVOKER, PLAY_SOUND = 0x3AAA20, 0x25B940
+SINGLE_SOUND, TAKES = 256, "props/alarm_bell_srp/"
+ORDER = ("strike_0", "strike_1", "strike_2", "strike_3", "strike_0", "strike_1", "strike_2", "ring_out")
+STROKES, EVERY = len(ORDER), 750
+BEGIN, END, NUMBER = 0x16, 0x17, 0x40   # a sound's commands and its number (mission_rule::Value)
+LANE = 5
+SOUNDS, RESULTS, FUNCTION = squad.SCRATCH + 0x2000, squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
+# Two bells, each at a point of its own (check_mission_rule_026g.py's point).
+POINT = [tuple(rule.near(0.02 * step) for step in struct.unpack("<3hb", rule.point(row))[:3]) for row in range(2)]
+MISSION = squad.MISSION[0], *rule.mission(len(POINT), 1)[1:], (18, b"".join(struct.pack("<HB", row, rule.BELL) for row in range(len(POINT))))
+
+
+class Ears(view.Screen):
+    """A game that hears."""
+
+    def __init__(self, exe, *entries):
+        super().__init__(exe, squad.MATE, *entries)
+        self.asked, self.heard, self.takes = [], [], {}
+        self.emu.hook_add(UC_HOOK_CODE, self._play, begin=PLAY_SOUND, end=PLAY_SOUND)
+
+    def _query(self, emu, *_):
+        request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
+        path = self.text(self.read(request)).decode()
+        if path.startswith(TAKES):
+            assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (SINGLE_SOUND, 1)
+            self.asked.append((path.removeprefix(TAKES), self.read(self.read(sp + 4), 0x20)))
+        self.leave(emu, 0)
+
+    def _play(self, emu, *_):
+        assert emu.reg_read(UC_X86_REG_ECX) == respawn.UI_WORLD
+        sound, at = struct.unpack("<2I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP) + 4, 8))
+        point = struct.unpack("<3f", emu.mem_read(at, 12))
+        self.heard.append((self.takes[self.read(sound)], tuple(map(rule.near, point))))
+        self.leave(emu, 8)
+
+    def frame(self, time):
+        """A frame at the world's newest `time`; a take that it asks for is there at once. What is heard in it."""
+        self.word(view.NEWEST, time)
+        self.asked, self.heard = [], []
+        self.goes_past(view.MOVED, {UC_X86_REG_EBX: respawn.UI_WORLD})
+        for take, function in self.asked:
+            self.arrives(take, function)
+        return [(time, *what) for what in self.heard]
+
+    def arrives(self, take, function):
+        """The query's callback, by the game's own invoker of it."""
+        sound = SOUNDS + 0x100 * (len(self.takes) + 1)
+        self.takes[sound] = take
+        self.word(sound + 0xD0, 1)
+        for at, value in ((0x38, 1), (0x12C, sound)):
+            self.word(RESULTS + at, value)
+        self.emu.mem_write(FUNCTION, function)
+        sp = squad.hide.STACK + 0x8000
+        self.emu.mem_write(sp, struct.pack("<3I", respawn.RETURN, FUNCTION + 8, RESULTS))
+        self.run(INVOKER, (respawn.RETURN,), sp, squad.hide.GAME)
+        assert self.stopped == respawn.RETURN, hex(self.stopped or 0)
+
+
+class Match:
+    """The match in the games that are in it."""
+
+    def __init__(self, exe, *entries, games=1):
+        self.exe, self.entries, self.time = exe, entries, 100_000
+        self.games = [Ears(exe, *entries) for _ in range(games)]
+        self.values = []
+        self.plays(100)
+
+    def says(self, command, sound):
+        """A command of the match server's: its last value comes with the next step but one."""
+        self.values += [(self.time + 50, command), (self.time + 100, NUMBER + sound)]
+        for game in self.games:
+            game.lanes({LANE: self.values})
+        return self.time + 100
+
+    def plays(self, ms):
+        """Step by step, two frames each: what each game hears."""
+        heard = [[] for _ in self.games]
+        for _ in range(ms // rule.TICK_MS):
+            self.time += rule.TICK_MS
+            for game, of_it in zip(self.games, heard):
+                game.tick(self.time)
+                of_it += game.frame(self.time) + game.frame(self.time)
+        return heard
+
+    def comes_in(self):
+        """Another game, from the world of the first."""
+        game = Ears(self.exe, *self.entries)
+        game.lanes({LANE: self.values})
+        game.load(self.games[0].serialize())
+        self.games.append(game)
+
+
+def strokes(begun, sound, first=0, end=STROKES):
+    return [(math.ceil((begun + EVERY * number) / rule.TICK_MS) * rule.TICK_MS, ORDER[number], POINT[sound])
+            for number in range(first, end)]
+
+
+def a_bell(exe):
+    match = Match(exe, *MISSION)
+    assert match.plays(2_000) == [[]], "silent until it is begun"
+    begun = match.says(BEGIN, 1)
+    (heard,) = match.plays(10_000)
+    assert heard == strokes(begun, 1), heard
+    begun = match.says(BEGIN, 0)
+    (heard,) = match.plays(10_000)
+    assert heard == strokes(begun, 0), heard
+    print(f"ok: a bell is heard {STROKES} times, {EVERY} ms apart, from its own point, and rings out with the last stroke; so again as it is begun anew")
+
+
+def who_comes_in(exe):
+    match = Match(exe, *MISSION)
+    begun = match.says(BEGIN, 0)
+    first, = match.plays(1_200)
+    match.comes_in()
+    stayed, came = match.plays(9_000)
+    assert first + stayed == strokes(begun, 0), (first, stayed)
+    assert came == strokes(begun, 0, first=2) == stayed, (came, stayed)
+    print("ok: a game that comes in while a stroke rings hears the next one, at the step in which the others do")
+
+
+def the_end(exe):
+    match = Match(exe, *MISSION)
+    begun = match.says(BEGIN, 0)
+    heard, = match.plays(2_000)
+    match.says(END, 0)
+    rest, = match.plays(5_000)
+    assert heard + rest == strokes(begun, 0, end=3), (heard, rest)
+    print("ok: a bell that is ended falls silent")
+
+
+def who_hears_none(exe):
+    for entries in (squad.MISSION, ()):
+        match = Match(exe, *entries)
+        match.says(BEGIN, 0)
+        assert match.plays(3_000) == [[]] and not match.games[0].takes, entries
+    print("ok: a mission without a sound, and another match, ask for no take and play none")
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    original = Path(sys.argv[1]).read_bytes()
+    built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(), None,
+                          Path(base.late_join_bin()).read_bytes())
+    exe = bytes(built)
+    a_bell(exe)
+    who_comes_in(exe)
+    the_end(exe)
+    who_hears_none(exe)
+
+
+if __name__ == "__main__":
+    main()

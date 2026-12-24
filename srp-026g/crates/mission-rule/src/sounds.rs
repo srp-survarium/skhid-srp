@@ -45,8 +45,8 @@ pub struct Sound {
 }
 
 /// A stroke of a sound: the sound's beginning and the number of the stroke name it for good, so that a game
-/// plays none twice, whatever it has rolled back.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// plays none twice, whatever it has rolled back. A later one is greater.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Stroke {
     pub begun: u32,
     pub number: u32,
