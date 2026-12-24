@@ -1,0 +1,309 @@
+//! Artifact Hunt as both teams' screens show it ([`HuntShown`]): made once a world, at the boundary, from the rule's own picture of its
+//! HUD (`artefact_hunt_rule::Rule::hud`; `docs/notes/artefact_hunt.md`). The rule's state never comes here: it holds two things that are
+//! on no screen, when the artefact appears and what the next points are drawn from.
+
+use artefact_hunt_rule::{After, ArtefactView, Hud, Params, Phase, SuddenShown};
+use mapdata::Vec3;
+
+use super::super::side::Team;
+use super::{ArtefactOnMap, PutRule, RestartShown, RestartStep, RoundClock, RoundShown, TakeRule, Then};
+
+/// Artifact Hunt as every player sees it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct HuntShown {
+    /// The rounds that win the match, beside the score.
+    pub(crate) goal: u8,
+    /// By [`Team::index`]: its base, which the maps show, and what puts the artefact into it.
+    pub(crate) bases: [PutRule; 2],
+    pub(crate) round: RoundShown<HuntArtefact>,
+}
+
+/// The artefact while a round is played.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum HuntArtefact {
+    /// On no map: it has not appeared yet, or nobody took it and it is gone. When it comes is not shown.
+    Awaited,
+    OnMap(ArtefactOnMap),
+}
+
+/// What a match has of its map's Artifact Hunt, which every player knows: made once, at the match's start.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HuntMap {
+    /// The rule's numbers.
+    pub(crate) params: &'static Params,
+    bases: [PutRule; 2],
+}
+
+impl HuntMap {
+    pub(crate) fn of(params: &'static Params) -> Self {
+        Self { params, bases: [Team::First, Team::Second].map(|team| PutRule::of(params, team)) }
+    }
+}
+
+impl HuntShown {
+    /// The picture of the world of `time` (match ms) on `map`, whose rule shows `hud`. The HUD tells every time as what is left of it.
+    pub(crate) fn of(hud: &Hud, map: &HuntMap, time: u32) -> Self {
+        Self { goal: hud.goal, bases: map.bases, round: RoundShown::of_hunt(hud, map.params, time) }
+    }
+}
+
+impl RoundShown<HuntArtefact> {
+    /// Where the match stands ([`HuntShown::of`]).
+    fn of_hunt(hud: &Hud, params: &'static Params, time: u32) -> Self {
+        let until = time.wrapping_add(hud.phase_ms);
+        // What the round after the fade or the countdown is, which the clock shows by then.
+        let then = if hud.sudden_death == SuddenShown::On { Then::SuddenDeath } else { Then::Round };
+        let restart = |step, then| Self::Restart(RestartShown { step, until, then });
+        match hud.phase {
+            Phase::Pregame => Self::NotBegun,
+            Phase::Waiting | Phase::Spawned | Phase::Dropped | Phase::Carried => {
+                let of = match hud.artefact {
+                    ArtefactView::Lying { at, .. } => {
+                        let at = Vec3::from_array(at.metres());
+                        HuntArtefact::OnMap(ArtefactOnMap::Lying { at, until, take: TakeRule::Hunt(params) })
+                    }
+                    ArtefactView::Carried { by, .. } => HuntArtefact::OnMap(ArtefactOnMap::Carried { by: by.index() }),
+                    // Waited for; or its carrier has no team, and no map shows him.
+                    ArtefactView::Nowhere => HuntArtefact::Awaited,
+                };
+                Self::Play { clock: clock(hud, time), of }
+            }
+            Phase::Brought => {
+                let then = match hud.after {
+                    Some(After::End) => Then::End,
+                    Some(After::SuddenDeath { .. }) => Then::SuddenDeath,
+                    Some(After::NewRound) | None => Then::Round,
+                };
+                restart(RestartStep::Decided, then)
+            }
+            Phase::Fade => restart(RestartStep::Fade, then),
+            Phase::Countdown => restart(RestartStep::Countdown, then),
+            Phase::Finished => Self::Over,
+        }
+    }
+}
+
+/// A played round's clock: the HUD shows the next wave in regular play alone.
+fn clock(hud: &Hud, time: u32) -> RoundClock {
+    match hud.wave {
+        Some(wave) => RoundClock::Regular { next_wave: time.wrapping_add(wave.left_ms), every_ms: wave.total_ms },
+        None => RoundClock::SuddenDeath { until: time.wrapping_add(hud.clock_ms), alive: hud.alive },
+    }
+}
+
+#[cfg(test)]
+impl HuntShown {
+    /// A map's numbers of the mode as the eight maps have them (`docs/notes/artefact_hunt.md`, "Data"): one point at the origin, team 0's
+    /// base 30 m to the west and team 1's 30 m to the east.
+    pub(crate) fn rule_for_test() -> &'static Params {
+        static RULE: std::sync::LazyLock<&'static Params> = std::sync::LazyLock::new(|| {
+            let bases = [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)];
+            let TakeRule::Hunt(rule) = TakeRule::hunt_for_test(0.3, &[Vec3::ZERO], bases) else { panic!("it is the hunt's") };
+            rule
+        });
+        *RULE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use artefact_hunt_rule::{Event, Place, Position, Rule, Team, Time};
+
+    use super::*;
+
+    type Round = RoundShown<HuntArtefact>;
+
+    /// The match's start, not 0, so that no moment is taken for a length.
+    const START: u32 = 20_000;
+    const TICK: u32 = 50;
+
+    /// The rule run as a game runs it: two players a team, a step every [`TICK`].
+    struct Match {
+        rule: Rule,
+        now: u32,
+    }
+
+    impl Match {
+        fn before(seed: u32) -> Self {
+            let mut game = Self { rule: Rule::new(seed), now: START };
+            for (place, team) in [(0, Team::Zero), (1, Team::Zero), (2, Team::One), (3, Team::One)] {
+                game.send(Event::Entered { place: Self::place(place), team, now: Time::from_ms(0) });
+            }
+            game
+        }
+
+        fn started(seed: u32) -> Self {
+            let mut game = Self::before(seed);
+            game.send(Event::Start { now: Time::from_ms(START) });
+            game
+        }
+
+        fn place(place: u8) -> Place {
+            Place::new(place).expect("a place")
+        }
+
+        fn send(&mut self, event: Event) {
+            self.rule = self.rule.step(HuntShown::rule_for_test(), event).0;
+        }
+
+        fn shown(&self) -> Round {
+            let map = HuntMap::of(HuntShown::rule_for_test());
+            HuntShown::of(&self.rule.hud(map.params, Time::from_ms(self.now)), &map, self.now).round
+        }
+
+        /// Steps until the picture is as `asked`, a minute and a half at most; that picture.
+        fn until(&mut self, asked: impl Fn(&Round) -> bool) -> Round {
+            for _ in 0..90_000 / TICK {
+                self.now += TICK;
+                self.send(Event::Tick { now: Time::from_ms(self.now) });
+                if asked(&self.shown()) {
+                    return self.shown();
+                }
+            }
+            panic!("never: {:?}", self.shown())
+        }
+
+        fn run_to(&mut self, ms: u32) {
+            while self.now < START + ms {
+                self.now += TICK;
+                self.send(Event::Tick { now: Time::from_ms(self.now) });
+            }
+        }
+
+        fn take(&mut self, place: u8) {
+            self.send(Event::Take { place: Self::place(place), now: Time::from_ms(self.now) });
+        }
+
+        fn deliver(&mut self, place: u8) {
+            let (place, now) = (Self::place(place), Time::from_ms(self.now));
+            self.send(Event::Deliver { place, now, ground: Position::from_metres([0.0; 3]).expect("on the map") });
+        }
+
+        /// From the wait to `place`'s delivery, at the first moment the artefact lies.
+        fn brings(&mut self, place: u8) {
+            self.until(lies);
+            self.take(place);
+            self.deliver(place);
+        }
+    }
+
+    fn lies(shown: &Round) -> bool {
+        matches!(shown, Round::Play { of: HuntArtefact::OnMap(ArtefactOnMap::Lying { .. }), .. })
+    }
+
+    fn step_is(step: RestartStep) -> impl Fn(&Round) -> bool {
+        move |shown| matches!(shown, Round::Restart(restart) if restart.step == step)
+    }
+
+    /// A round from the wait to the next one, a phase at a time. A moment told stays the same while its phase lasts.
+    #[test]
+    fn the_picture_follows_a_round_through_every_phase() {
+        assert_eq!(Match::before(1).shown(), Round::NotBegun);
+        let mut game = Match::started(1);
+        let clock = |next_wave: u32| RoundClock::Regular { next_wave: START + next_wave, every_ms: 20_000 };
+        assert_eq!(game.shown(), Round::Play { clock: clock(20_000), of: HuntArtefact::Awaited });
+        game.run_to(20_000);
+        assert_eq!(game.shown(), Round::Play { clock: clock(40_000), of: HuntArtefact::Awaited }, "the wave of this step has come");
+
+        let take = TakeRule::Hunt(HuntShown::rule_for_test());
+        let lying = game.until(lies);
+        let (appeared, next_wave) = (game.now, (game.now - START) / 20_000 * 20_000 + 20_000);
+        let of = HuntArtefact::OnMap(ArtefactOnMap::Lying { at: Vec3::ZERO, until: appeared + 120_000, take });
+        assert_eq!(lying, Round::Play { clock: clock(next_wave), of });
+        game.run_to(appeared - START + 150);
+        assert!(matches!(game.shown(), Round::Play { of: now, .. } if now == of), "{:?}", game.shown());
+
+        game.take(1);
+        let carried = HuntArtefact::OnMap(ArtefactOnMap::Carried { by: 1 });
+        assert!(matches!(game.shown(), Round::Play { of, .. } if of == carried), "{:?}", game.shown());
+        game.send(Event::Drop {
+            place: Match::place(1),
+            now: Time::from_ms(game.now),
+            ground: Position::from_metres([-10.0, 0.0, 0.0]).expect("on the map"),
+        });
+        let Round::Play { of: HuntArtefact::OnMap(ArtefactOnMap::Lying { at, until, .. }), .. } = game.shown() else {
+            panic!("{:?}", game.shown())
+        };
+        assert!((at - Vec3::new(-10.0, 0.13, 0.0)).length() < 0.01, "{at:?}");
+        assert_eq!(until, game.now + 60_000);
+
+        game.take(0);
+        game.deliver(0);
+        let restart = |step, until, then| Round::Restart(RestartShown { step, until, then });
+        let decided = game.now + 3_000;
+        assert_eq!(game.shown(), restart(RestartStep::Decided, decided, Then::Round));
+        game.run_to(decided - START - 1_000);
+        assert_eq!(game.shown(), restart(RestartStep::Decided, decided, Then::Round));
+        assert_eq!(game.until(step_is(RestartStep::Fade)), restart(RestartStep::Fade, decided + 1_000, Then::Round));
+        assert_eq!(game.until(step_is(RestartStep::Countdown)), restart(RestartStep::Countdown, decided + 6_000, Then::Round));
+        let next = game.until(|shown| matches!(shown, Round::Play { .. }));
+        assert!(matches!(next, Round::Play { clock: RoundClock::Regular { .. }, of: HuntArtefact::Awaited }), "{next:?}");
+        assert_eq!(game.now, decided + 6_000, "the round begins as the countdown told");
+    }
+
+    /// Late in the match a delivery tells what comes after its restart: the end, or sudden death where it made the scores level. Sudden
+    /// death has its own clock, no wave, and the living by team.
+    #[test]
+    fn a_late_delivery_tells_the_end_or_sudden_death() {
+        let mut game = Match::started(1);
+        game.run_to(815_000);
+        game.brings(0);
+        assert!(matches!(game.shown(), Round::Restart(RestartShown { step: RestartStep::Decided, then: Then::End, .. })), "{:?}", game.shown());
+        assert_eq!(game.until(|shown| !step_is(RestartStep::Decided)(shown)), Round::Over);
+
+        let mut game = Match::started(1);
+        game.brings(0);
+        game.run_to(815_000);
+        game.brings(2);
+        // Its clock runs from the delivery, less the fade's second.
+        let from = game.now + 8_000;
+        for step in [RestartStep::Decided, RestartStep::Fade, RestartStep::Countdown] {
+            if step != RestartStep::Decided {
+                game.until(step_is(step));
+            }
+            assert!(matches!(game.shown(), Round::Restart(restart) if (restart.step, restart.then) == (step, Then::SuddenDeath)), "{:?}", game.shown());
+        }
+        let Round::Play { clock: RoundClock::SuddenDeath { until, alive }, of: HuntArtefact::Awaited } =
+            game.until(|shown| matches!(shown, Round::Play { .. }))
+        else {
+            panic!("{:?}", game.shown())
+        };
+        assert_eq!((until, alive), (from + 180_000, [2, 2]));
+    }
+
+    /// Two rules that differ only in what no screen shows, when the artefact appears and what the points are drawn from, give the same
+    /// picture until it does.
+    #[test]
+    fn the_wait_tells_nothing_of_its_end() {
+        let mut games: Vec<Match> = (1..=8).map(Match::started).collect();
+        assert!(games.windows(2).any(|two| two[0].rule != two[1].rule), "the rules do differ");
+        // The wait is 50 to 70 s.
+        for ms in (0..50_000).step_by(1_000) {
+            games.iter_mut().for_each(|game| game.run_to(ms));
+            let first = games[0].shown();
+            assert!(games.iter().all(|game| game.shown() == first), "at {ms}: {first:?}");
+        }
+    }
+
+    /// The rule can say "carried" while no map shows a carrier (he has no team): nothing to go for.
+    #[test]
+    fn a_carrier_on_no_map_is_no_carrier() {
+        let mut game = Match::started(1);
+        game.until(lies);
+        game.take(1);
+        let params = HuntShown::rule_for_test();
+        let hud = Hud { artefact: ArtefactView::Nowhere, ..game.rule.hud(params, Time::from_ms(game.now)) };
+        assert_eq!(hud.phase, Phase::Carried);
+        assert!(matches!(HuntShown::of(&hud, &HuntMap::of(params), game.now).round, Round::Play { of: HuntArtefact::Awaited, .. }));
+    }
+
+    /// The goal beside the score and each team's base are the map's.
+    #[test]
+    fn the_goal_and_the_bases_are_the_maps() {
+        let map = HuntMap::of(HuntShown::rule_for_test());
+        let shown = HuntShown::of(&Match::before(1).rule.hud(map.params, Time::from_ms(START)), &map, START);
+        assert_eq!(shown.goal, 5);
+        assert_eq!(shown.bases.map(PutRule::team), [super::Team::First, super::Team::Second]);
+        assert_eq!(shown.bases.map(PutRule::base), [Vec3::new(-30.0, 0.0, 0.0), Vec3::new(30.0, 0.0, 0.0)]);
+    }
+}

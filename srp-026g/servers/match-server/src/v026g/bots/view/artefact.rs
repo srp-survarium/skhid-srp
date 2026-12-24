@@ -9,7 +9,7 @@ use super::Place;
 use super::super::side::Team;
 
 /// A mode's one artefact while everyone's maps show it (`HUD-LEDGER.md`, `ArtefactOnMap`): Catch the Artifact's
-/// (`docs/notes/catch-the-battery.md`).
+/// (`docs/notes/catch-the-battery.md`) and Artifact Hunt's (`docs/notes/artefact_hunt.md`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ArtefactOnMap {
     /// It lies at `at` until `until`, match ms: the countdown the players see. Left alone it is gone from there then.

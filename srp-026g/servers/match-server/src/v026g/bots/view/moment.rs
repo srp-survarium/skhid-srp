@@ -4,7 +4,7 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, LoneShown, Place};
+use super::{ArtefactOnMap, HuntArtefact, HuntShown, LoneShown, Place, RoundShown};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
@@ -447,6 +447,8 @@ pub(crate) struct MatchView {
     /// Research: what the HUD shows of the units, the same for both teams but for each team's own roster
     /// ([`super::UnitsShown`]); `None` outside Research or before a world said.
     pub(crate) research: Option<super::UnitsShown>,
+    /// Artifact Hunt: its rounds and its artefact as both teams' screens show them; `None` in another mode or before a world said.
+    pub(crate) hunt: Option<HuntShown>,
     /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
     /// than version 9), so every station may be.
     pub(crate) stations_in_play: Option<StationsInPlay>,
@@ -468,11 +470,16 @@ impl MatchView {
         self.mode.objective()
     }
 
-    /// The mode's artefact while everyone's maps show it: Catch the Artifact's. None in a mode without one, and while it is not in the world.
+    /// The mode's artefact while everyone's maps show it: Catch the Artifact's or Artifact Hunt's. None in a mode without one, and while
+    /// it is on no map.
     pub(crate) fn artefact(&self) -> Option<ArtefactOnMap> {
         match self.standing {
             Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
-            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) | Standing::Teams { .. } => None,
+            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
+            Standing::Teams { .. } => match self.hunt?.round {
+                RoundShown::Play { of: HuntArtefact::OnMap(artefact), .. } => Some(artefact),
+                RoundShown::Play { of: HuntArtefact::Awaited, .. } | RoundShown::NotBegun | RoundShown::Restart(_) | RoundShown::Over => None,
+            },
         }
     }
 
