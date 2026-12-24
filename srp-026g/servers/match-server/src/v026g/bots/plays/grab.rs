@@ -233,9 +233,11 @@ pub(in super::super) enum PressFor {
 /// Half the height of a base's box, metres: 1.15 m, and 1.2 m wide (`scripts/artefact-hunt/make_pack.py`, `BOX_HEIGHT`). The rule tells where a
 /// base stands and not how large it is.
 const BASE_MIDDLE_M: f32 = 0.575;
-/// A floor from which USE reaches a base is within this of its place across, metres: the key's reach and half the box's width, and a metre for
-/// a box that stands beside its place. A base for which that is too near has no stand, and the map's build says so (`hunt_spots`).
-const BASE_WITHIN_M: f32 = TakeRule::REACH_M + 1.6;
+/// No floor farther from the middle of what USE is pressed for than this across is a stand, metres. A lying artefact the key reaches from no
+/// farther. A base it does, by the side of its box: but the drive turns the view to a use only within 2.5 m of the eye
+/// (`drive::USE_LOOK_M`), which stands 1 m over a base's middle, and a walk may end [`AT_STAND_M`] short. A base for which that is too near
+/// has no stand, and the map's build says so (`hunt_spots`).
+const STANDS_WITHIN_M: f32 = TakeRule::REACH_M;
 
 impl PressFor {
     /// What a map of `rule` has a press for wherever a match goes: the artefact at each place where it appears, and the teams' bases.
@@ -250,14 +252,6 @@ impl PressFor {
         match self {
             Self::Take { at, .. } => at,
             Self::Put(rule) => rule.base() + Vec3::new(0.0, BASE_MIDDLE_M, 0.0),
-        }
-    }
-
-    /// No floor farther from its middle than this across is a stand, metres.
-    fn within_m(self) -> f32 {
-        match self {
-            Self::Take { .. } => TakeRule::REACH_M,
-            Self::Put(_) => BASE_WITHIN_M,
         }
     }
 
@@ -325,7 +319,7 @@ pub(in super::super) struct StandsBuild {
 
 impl StandsBuild {
     pub(in super::super) fn begin(tactics: &Tactics, press: PressFor) -> Self {
-        let (grid, at, r) = (&tactics.world.grid, press.middle(), press.within_m());
+        let (grid, at, r) = (&tactics.world.grid, press.middle(), STANDS_WITHIN_M);
         let near = grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r]).filter(|&node| tactics.walkable(node));
         let floors: Vec<Vec3> = near.map(|node| grid.position(node)).filter(|&feet| path::off_lip(grid, feet).is_none()).collect();
         Self { press, floors: floors.into_iter(), all: Vec::new() }
