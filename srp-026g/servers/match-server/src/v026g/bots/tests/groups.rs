@@ -1,20 +1,20 @@
 //! What one group of a party goes through is its own ([`Scope`]).
 
+use super::body::tests::wall_x;
 use super::objective::{Mode, TeamMode};
 use super::side::{Party, Relations, Scope};
-use super::soak::party_field;
+use super::soak::party_points;
+use super::tactics::tests::field_with_level;
 use super::tuning::CrewTunings;
 use super::*;
 
 const CAMP: [Place; 3] = [0, 1, 2];
-const PAIR: [Place; 2] = [3, 4];
-/// Where each stands at the start, by place: the camp behind the field's wall, the pair and the three players on the other side of it.
+/// Where each stands at the start, by place: the camp behind the wall, the pair and the three players on the other side of it.
 const STARTS: [[f32; 2]; 8] = [[75.0, 5.0], [76.0, 12.0], [74.0, 20.0], [30.0, 8.0], [30.0, 12.0], [10.0, 6.0], [10.0, 10.0], [10.0, 14.0]];
-/// Nobody of the others comes nearer to the camp than from here, metres along the field. Farther off than anything it can hear.
-const NEAREST_X: f32 = 40.0;
 
 /// Twenty seconds in which the pair meets the players, whose parties stand to each other by `relations`: how many fell, and all that the
-/// camp and the pair know then. The men of the camp keep their posts.
+/// camp and the pair know then. The men of the camp keep their posts. The field's wall is closed to its end, so nobody comes nearer to
+/// them than 34 m, which is farther than anything they can hear.
 fn meeting(relations: Relations) -> (u32, [String; 2]) {
     let [camp, pair] = [1, 2].map(|group| Scope::of_group(Party::numbered(1), group));
     let players = Scope::whole(Side::party(0));
@@ -23,7 +23,7 @@ fn meeting(relations: Relations) -> (u32, [String; 2]) {
     tuning.sense.shots.unknown_m = 25.0;
     let tunings = CrewTunings::new(Arc::new(tuning));
     let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
-    let world = party_field(&[(0, 5.0, 5.0), (1, 34.0, 5.0)]);
+    let world = field_with_level(&wall_x(40.0, 25.0, 40.0), |map| map.spawns = party_points(&[(0, 5.0, 5.0), (1, 34.0, 5.0)]));
     let mode = Mode::Teams(TeamMode::TeamDeathmatch);
     let mut bots = Bots::new_with(0x6E0, mode, 0, &scopes, &[true; 8], &[None; 8], tunings, Trace::none(0));
     bots.set_relations(relations);
@@ -52,8 +52,6 @@ fn meeting(relations: Relations) -> (u32, [String; 2]) {
         for made in made.iter().filter(|made| !CAMP.contains(&made.place)) {
             game.take_input(&bots, made);
         }
-        let nearest = game.bodies[PAIR[0]..].iter().map(|body| body.feet.x).fold(0.0, f32::max);
-        assert!(nearest < NEAREST_X, "somebody comes to x {nearest} at {clock} ms");
     }
     let knows = |scope| format!("{:#?}", bots.sides.of(scope));
     (game.stats.iter().map(|stats| stats.1).sum(), [knows(camp), knows(pair)])

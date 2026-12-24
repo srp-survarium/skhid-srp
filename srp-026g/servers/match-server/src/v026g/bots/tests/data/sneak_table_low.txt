@@ -20,9 +20,22 @@ crouch-walks across his view at 20 m                      | -          | -      
 sprints out from behind a wall, 10 m ahead                | -          | -          | 16: 12.6 m, 2.5 s  | -
 walks out from behind a wall, 10 m ahead                  | -          | -          | 16: 12.8 m, 3.6 s  | -
 crouch-walks out from behind a wall, 10 m ahead           | -          | -          | 16: 13.2 m, 4.7 s  | -
+sprints out for a second and back, 10 m ahead             | -          | -          | 16: 12.7 m, 0.9 s  | -
+walks out for a second and back, 10 m ahead               | -          | -          | 16: 12.8 m, 1.4 s  | -
+sprints out for a second and back, 20 m ahead             | -          | -          | 16: 20.7 m, 1.0 s  | -
+walks out for a second and back, 20 m ahead               | -          | -          | 16: 21.0 m, 1.4 s  | -
 sprints at his back from 30 m                             | 16: 9.7 m  | 15: 5.6 m  | 13: 4.7 m, 4.7 s   | 3
 walks at his back from 30 m                               | 16: 9.3 m  | 16: 7.1 m  | 16: 6.3 m, 6.1 s   | -
 crouch-walks at his back from 30 m                        | 16: 5.0 m  | 16: 3.7 m  | 16: 3.0 m, 9.4 s   | -
+sprints up beside him, 2 m off                            | 16: 9.0 m  | 16: 6.0 m  | 16: 5.0 m, 2.1 s   | -
+walks up beside him, 2 m off                              | 16: 9.3 m  | 16: 7.4 m  | 16: 6.5 m, 2.3 s   | -
+crouch-walks up beside him, 2 m off                       | 16: 5.1 m  | 16: 4.1 m  | 16: 3.4 m, 4.4 s   | -
+sprints up beside him, 5 m off                            | 16: 9.3 m  | 16: 7.1 m  | 16: 6.3 m, 1.9 s   | -
+walks up beside him, 5 m off                              | 16: 9.4 m  | 16: 7.8 m  | 16: 7.2 m, 2.1 s   | -
+crouch-walks up beside him, 5 m off                       | 16: 5.4 m  | 16: 5.2 m  | 16: 5.0 m, 5.2 s   | -
+sprints up beside him, 12 m off                           | 16: 12.9 m |  7: 12.0 m |  7: 12.0 m, 3.8 s  | -
+walks up beside him, 12 m off                             | -          | -          | -                  | -
+crouch-walks up beside him, 12 m off                      | -          | -          | -                  | -
 stands 10 m ahead                                         | -          | -          | 16: 10.0 m, 0.3 s  | -
 crouches 10 m ahead                                       | -          | -          | 16: 10.0 m, 0.3 s  | -
 stands 20 m ahead                                         | -          | -          | 16: 20.0 m, 0.3 s  | -
