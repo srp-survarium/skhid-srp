@@ -53,6 +53,15 @@ area orchard circle at=tree r=5
 ",
     ),
     (
+        "maps/meadow/sites.kdl",
+        "map \"meadow\"
+site mill center=bridge {
+    post door guard prio=40 at=bridge
+    radio at=tree
+}
+",
+    ),
+    (
         "bell/cast.kdl",
         "side locals with-players=#true
 group villagers side=locals {

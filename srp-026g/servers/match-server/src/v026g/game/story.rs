@@ -85,6 +85,16 @@ impl Story {
         }
     }
 
+    /// Whether the radio at this point of the map works: it is no site's, or that of a site whose radio the story has not cut.
+    pub(super) fn has_radio_at(&self, point: &Name) -> bool {
+        let sites = self.mission.map.sites.iter();
+        let mut there = sites.filter(|(_, site)| site.radio.as_ref() == Some(point));
+        there.all(|(site, _)| match &self.course {
+            Course::Runs { play, .. } => play.has_radio(site),
+            Course::Waits | Course::Ended(_) => true,
+        })
+    }
+
     fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -197,7 +207,12 @@ impl Game {
         if let Some(man) = people.never_comes() {
             return Err(Unplayable::NeverComes(man));
         }
-        let reckoned = reckoned(&walkers.bots.view(&clock));
+        let view = walkers.bots.view(&clock);
+        for happens in people.live_calm(story.reached(time), &view, &walkers.bots, time) {
+            // Poses, gestures and lines are not shown yet: the men stand at their posts.
+            log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
+        }
+        let reckoned = reckoned(&view);
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let dues = story.look(time, &reckoned, |man| people.presence(man), |man| people.friend(man, time), &done, &is_clear);

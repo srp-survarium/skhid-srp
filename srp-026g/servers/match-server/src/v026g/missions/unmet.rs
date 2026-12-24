@@ -15,7 +15,7 @@ use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
-use super::cast::posts_held;
+use super::cast::{post_of, posts_at_start};
 use super::folder::matches_of;
 
 /// Something that a mission asks for.
@@ -80,10 +80,10 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
 fn in_posts(mission: &Mission) -> Option<Unmet> {
     let mut drawn = matches_of(mission).flat_map(|(_, _, of_match)| with_each_option(of_match));
     drawn.find_map(|mission| {
-        let men = mission.cast.men().into_iter();
-        let mut held = men.zip(posts_held(&mission));
-        held.find_map(|(man, post)| {
-            let post = post.filter(|post| post.place == PostPlace::Inside)?;
+        let posts = posts_at_start(&mission);
+        let mut men = mission.cast.men().into_iter().enumerate();
+        men.find_map(|(number, man)| {
+            let (post, _) = post_of(&mission, &posts, number).filter(|(post, _)| post.place == PostPlace::Inside)?;
             let (group, post) = (man.group.clone(), post.name.clone());
             Some(Unmet {
                 asks: Asks::Post { group, post },
@@ -174,6 +174,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::HumansIn(_)
         | Reading::FoesIn(_)
         | Reading::Health(_)
+        | Reading::Radio(_)
         | Reading::Near(..)
         | Reading::Waiting(_) => None,
         Reading::HumansStanding => Some("humans-standing"),
@@ -185,7 +186,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
         Reading::Asked(_) => Some("asked"),
-        Reading::Radio(_) => Some("radio"),
         Reading::Lives(_) => Some("lives"),
         Reading::Thrown(_) => Some("thrown"),
     }
@@ -228,21 +228,14 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let homes = || homes_of(mission);
-    let mut patrols = mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Patrol(patrol)) => Some(&mission.map.routes[&patrol.route]),
-        Some(Routine::Site(_)) | None => None,
-    });
     let said = [
-        (homes().any(|site| site.radio.is_some()), "the sites' `radio`"),
-        (homes().any(|site| site.alarm.is_some()), "the sites' `alarm`"),
         (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
-        (patrols.any(|route| route.when_wary.is_some()), "the routes' `when-wary`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (mission.head.distances.is_some(), "`distances`"),
-        (!shared.pastimes.is_empty(), "the pastimes"),
+        (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
@@ -402,7 +395,6 @@ mod tests {
         mission.shared.barks.clear();
         mission.traps.clear();
         mission.head.distances = None;
-        mission.map.routes.values_mut().for_each(|route| route.when_wary = None);
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
             his.sight = Some(mission::Metres(90.0));
@@ -424,15 +416,15 @@ mod tests {
     }
 
     #[test]
-    fn what_a_site_or_a_route_says_to_no_effect_is_named() {
+    fn what_a_site_says_to_no_effect_is_named() {
         let mut mission = kept_mission();
         let of_the_map = |mission: &Mission| {
             let said = without_effect(mission).into_iter();
-            said.filter(|what| what.contains("sites'") || what.contains("routes'")).collect::<Vec<_>>()
+            said.filter(|what| what.contains("sites'")).collect::<Vec<_>>()
         };
-        assert_eq!(of_the_map(&mission), ["the routes' `when-wary`"], "nobody lives at the lodge");
+        assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `radio`", "the sites' `alarm`", "the sites' `relief`", "the sites' `boss-inside`", "the routes' `when-wary`"];
+        let all = ["the sites' `relief`", "the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
     }
 

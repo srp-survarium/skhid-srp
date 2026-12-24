@@ -198,6 +198,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             who: reader.one(line, "w"),
             order: order(reader, line)?,
         }),
+        StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         StepKind::Checkpoint
@@ -215,7 +216,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Dismiss
         | StepKind::Kill
         | StepKind::Spring
-        | StepKind::CutRadio
         | StepKind::Pastime
         | StepKind::PastimeFree
         | StepKind::Encounter

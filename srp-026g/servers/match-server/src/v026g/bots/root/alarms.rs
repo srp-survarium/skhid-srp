@@ -6,10 +6,10 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::Time;
-use super::super::side::Part;
-use super::super::think::alert::{BotState, Did, Watch};
-use super::super::view::{MatchView, Place, SoundKind};
+use super::super::alert::{Bell, Time, Where};
+use super::super::side::{Part, Scope};
+use super::super::think::alert::{BotState, Did, Strike, Watch};
+use super::super::view::{Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 impl Bots {
@@ -18,11 +18,9 @@ impl Bots {
         self.bots.iter_mut().flatten().flat_map(|bot| bot.features.alert.take_done()).collect()
     }
 
-    /// The bot at `place`, a man who goes with the players, says this to them.
-    pub(crate) fn says(&mut self, place: Place, what: Bark) {
-        if let Some(bot) = self.bots.get_mut(place).and_then(Option::as_mut) {
-            bot.features.alert.says(place, what, None);
-        }
+    /// The bells that men have struck since the last call.
+    pub(crate) fn take_strikes(&mut self) -> Vec<Strike> {
+        self.bots.iter_mut().flatten().filter_map(|bot| bot.features.alert.take_strike()).collect()
     }
 
     /// Whether the group of the bot at `place` stays on guard for the rest of the run and has settled to it at `now` of the match's clock:
@@ -32,6 +30,27 @@ impl Bots {
             let men = self.bots.iter().flatten().filter(|mate| mate.scope() == bot.scope());
             watch.has_settled_on_guard(men, now)
         })
+    }
+
+    /// Whether the man of a group at `place` knows of no trouble: he is calm if he lives, and his group does not stand on guard.
+    /// None: he is no man of a group on watch.
+    pub(crate) fn is_at_ease(&self, place: Place, now: u32) -> Option<bool> {
+        let (bot, watch) = self.watch_of(place)?;
+        let is_calm = !self.tracker.is_alive(place) || bot.features.alert.level().is_none_or(|level| level == Alert::Calm);
+        Some(is_calm && !watch.is_on_guard(now))
+    }
+
+    /// A man of `scope` is dead at the hands of `killers`: his mates may hear or see it, and the other groups that stand with him may find him.
+    pub(in super::super) fn lies_dead(&mut self, death: &Death, scope: Scope, killers: &[Place], view: &MatchView) {
+        for slot in self.sides.slots() {
+            let state = self.sides.state_mut(slot);
+            let (his, others) = (state.scope == scope, view.relations.are_allies(state.side(), scope.side()));
+            match state.features.alert.as_mut() {
+                Some(watch) if his => watch.learns_of(death, killers, view),
+                Some(watch) if others => watch.has_an_ally_dead(death, killers),
+                Some(_) | None => {}
+            }
+        }
     }
 
     /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other.
@@ -65,6 +84,70 @@ impl Bots {
     #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         Some(self.watch_of(place)?.1.was_alarmed())
+    }
+
+    /// The group of the bot at `place` lives at a site with a bell, which hangs at `at`.
+    pub(crate) fn hang_the_bell(&mut self, place: Place, at: Vec3) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.has_bell(Bell::at(at));
+        }
+    }
+
+    /// Where the bot at `place` stands and how worried it is. None: it is dead, or no man of a group on watch.
+    pub(crate) fn on_watch(&self, place: Place) -> Option<(Vec3, Alert)> {
+        let bot = self.bots.get(place)?.as_ref().filter(|_| self.tracker.is_alive(place))?;
+        bot.features.alert.on_watch()
+    }
+
+    /// The bot at `place` says this kind of thing now.
+    pub(crate) fn says(&mut self, place: Place, what: Bark) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.says(place, what, None);
+        }
+    }
+
+    /// The bot at `place` goes to the radio there and stays at it, or goes back to its duty.
+    pub(crate) fn speaks_at(&mut self, place: Place, radio: Option<Vec3>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.speaks_at(radio);
+        }
+    }
+
+    /// Whether the bot at `place` is at the radio at which it is to speak. None: it is dead, or something keeps it from that.
+    pub(crate) fn is_at_the_radio(&self, place: Place) -> Option<bool> {
+        let bot = self.bots.get(place)?.as_ref().filter(|_| self.tracker.is_alive(place))?;
+        bot.features.alert.is_at_the_radio()
+    }
+
+    /// The bot at `place` gets no answer over the radio from a group, at `now` of the match's clock. One of its mates goes to look for it at
+    /// `places`, one after the other.
+    pub(crate) fn hears_no_answer(&mut self, place: Place, places: Vec<Vec3>, now: u32) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.hears_no_answer(place, places, Time::of_clock(now));
+        }
+    }
+
+    /// A bell that a man of one group has rung is heard by all the groups of its site. A step of every poll.
+    pub(in super::super) fn the_bells_are_heard(&mut self) {
+        let bells = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref()?.bell());
+        let rung: Vec<(Vec3, Where)> = bells.filter_map(|bell| Some((bell.hangs_at(), bell.has_rung()?))).collect();
+        for slot in self.sides.slots() {
+            let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() else {
+                continue;
+            };
+            let its = watch.bell().filter(|bell| bell.has_rung().is_none());
+            if let Some((_, enemy)) = its.and_then(|bell| rung.iter().find(|(at, _)| *at == bell.hangs_at())) {
+                watch.bell_rings(*enemy);
+            }
+        }
     }
 
     /// Whoever goes with the players knows where their enemies are who search or fight. Whoever fires with them uses his gun while they

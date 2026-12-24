@@ -438,6 +438,23 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
 }
 
 #[test]
+fn a_radio_is_cut_by_the_name_of_its_site() {
+    let mut texts = texts();
+    let site =
+        "site mill center=bridge {\n    post door guard prio=40 at=bridge\n    radio at=bridge\n}";
+    texts.insert(
+        "maps/meadow/sites.kdl".to_owned(),
+        format!("format 1\nmap \"meadow\"\n{site}\n"),
+    );
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        cut-radio mill\n");
+    let stages = compiled(&texts, super::stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let cut = rules.filter(|rule| rule.steps == [Step::CutRadio(name("mill"))]);
+    assert_eq!(cut.count(), 1);
+}
+
+#[test]
 fn an_order_is_one_line() {
     for (order, count) in [
         ("", 0),

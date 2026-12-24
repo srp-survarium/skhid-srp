@@ -36,12 +36,12 @@ impl Record {
     }
 
     pub(super) fn does(&mut self, by: Place, what: Bark) {
-        self.done.push(Did { by, what, caused_by: self.stirred_by, within_m: None });
+        self.says(by, what, None);
     }
 
-    /// He says this to the players with whom he goes.
+    /// The same, told to the players within so many metres of him alone.
     pub(super) fn says(&mut self, by: Place, what: Bark, within_m: Option<f32>) {
-        self.done.push(Did { by, what, caused_by: None, within_m });
+        self.done.push(Did { by, what, caused_by: self.stirred_by, within_m });
     }
 
     /// He has gone from `was` to `is`, and called this out as he did.
@@ -60,10 +60,10 @@ impl Record {
 fn shown_of(was: &Awareness, is: &Awareness, calls: &[Call]) -> &'static [Bark] {
     let news = calls.iter().filter_map(|call| match call {
         Call::Trouble(Trouble { news, .. }) => Some(*news),
-        Call::Look(_) | Call::Nothing(_) | Call::BreaksOff => None,
+        Call::Look(_) | Call::Goes { .. } | Call::Nothing(_) | Call::BreaksOff => None,
     });
     let fights = |man: &Awareness| matches!(man, Awareness::Fighting { tell: Tell::Told, .. });
-    let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going, .. });
+    let goes = |man: &Awareness| matches!(man, Awareness::Looking { phase: LookPhase::Going { .. }, .. });
     match (was, is, news.max()) {
         (_, _, Some(News::Enemy)) if !fights(was) => &[Bark::SawYou],
         (_, Awareness::Searching { .. }, Some(News::ManDown(_))) => &[Bark::ManDown, Bark::LostSight],

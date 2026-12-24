@@ -14,7 +14,7 @@ mod tests;
 
 /// The match around the story, as it is at this moment.
 pub trait World {
-    /// What the reading says. Where it asks whether something is so: 1 or 0.
+    /// What the reading says, but for [`Reading::Radio`], which the story knows. Where it asks whether something is so: 1 or 0.
     fn number(&self, reading: &Reading) -> f64;
 
     /// How sure of somebody the group is.
@@ -82,6 +82,7 @@ impl Asked<'_> {
             Quantity::Failed(task) => self.whether(task, Task::Failed),
             // No step of a compiled mission keeps a checkpoint, and without one nothing restarts.
             Quantity::RestartsUsed => 0.0,
+            Quantity::Reading(Reading::Radio(site)) => f64::from(u8::from(has_radio(self.mission, self.state, site))),
             Quantity::Reading(reading) => self.world.number(reading),
         }
     }
@@ -89,6 +90,10 @@ impl Asked<'_> {
     fn whether(&self, task: &Name, is: Task) -> f64 {
         f64::from(u8::from(self.state.tasks[task] == is))
     }
+}
+
+pub(super) fn has_radio(mission: &Drawn, state: &State, site: &Name) -> bool {
+    mission.map.sites[site].radio.is_some() && !state.cut_radios.contains(site)
 }
 
 fn of<T: Copy>(level: &Level<T>, group: impl Fn(&Name) -> T) -> T {

@@ -34,6 +34,7 @@ pub enum Noted {
         objective: Name,
         task: Task,
     },
+    RadioCut(Name),
     End(End),
 }
 
@@ -78,6 +79,7 @@ impl fmt::Display for Noted {
                 };
                 write!(f, "    {objective} {task}")
             }
+            Noted::RadioCut(site) => write!(f, "    the radio of {site} is dead"),
             Noted::End(End::Won) => f.write_str("won"),
             Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
             Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),

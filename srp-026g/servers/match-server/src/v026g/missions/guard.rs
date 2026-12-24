@@ -1,14 +1,33 @@
-//! Where the men of a site belong once their group stays on guard for the rest of the run: after a fight, a found body or a
-//! missed man the site is not what it was ([`WhenWary`]).
+//! What changes for the men of a group once it stays on guard for the rest of the run, after a fight, a found body or a missed
+//! man: a site has other posts ([`WhenWary`]), and a patrol walks another route ([`Route::when_wary`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mission::cast::{Patrol, Routine};
-use mission::map::{Map, Post, PostPlace, Site, WhenWary};
+use mission::map::{Map, Post, PostPlace, Route, Site, WhenWary};
 use mission::words::PostKind;
 use mission::{Mission, Name};
 
-use super::cast::posts_held;
+use super::cast::{on_patrol, post_of, posts_at_start};
+use super::posts::{Posts, Stand};
+
+/// How a group lives while nothing has happened, and once it stays on guard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Footing {
+    Calm,
+    OnGuard,
+}
+
+impl Footing {
+    /// The way that a group goes which was given this route.
+    pub fn walks<'a>(self, map: &'a Map, route: &Name) -> &'a Route {
+        let own = &map.routes[route];
+        match (self, &own.when_wary) {
+            (Footing::OnGuard, Some(other)) => &map.routes[other],
+            (Footing::Calm, _) | (Footing::OnGuard, None) => own,
+        }
+    }
+}
 
 /// The place of a man on guard.
 #[derive(Clone, Copy, Debug)]
@@ -18,115 +37,130 @@ pub enum OnGuard<'a> {
     Beside { post: &'a Post, first: usize },
 }
 
-/// The same by the post's name.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Stand {
-    At(Name),
-    Beside(Name),
-}
-
-impl Stand {
-    fn post(&self) -> &Name {
-        match self {
-            Stand::At(post) | Stand::Beside(post) => post,
-        }
-    }
-}
-
-/// The places of the men whose groups stay on guard, by their numbers in the mission's list.
+/// The groups that stay on guard. Which place each of their men has says the table of their site.
 #[derive(Debug, Default)]
 pub struct Guards {
-    stands: BTreeMap<usize, Stand>,
-    /// The men who shared the posts of each group's site when they were given out.
-    shared_by: BTreeMap<Name, Vec<usize>>,
+    /// The men of each when its places were given out, by their numbers in the mission's list.
+    men_of: BTreeMap<Name, Vec<usize>>,
 }
 
 /// A man whose place is to be found.
 struct Man<'a> {
     prefers: Option<&'a Name>,
-    /// Where he belongs until now.
-    now: Stand,
+    /// Where he belongs until now. None: his post is given to nobody any more.
+    now: Option<Stand>,
 }
 
 impl Guards {
-    /// This group stays on guard, and these men of it share the posts of its site. Gives those whose place is another one
-    /// from now on, whoever holds a post before those who are with him. None: nothing has changed, or the site has the same
-    /// posts on guard as ever.
-    pub fn take_places(&mut self, mission: &Mission, group: &Name, men: Vec<usize>) -> Option<Vec<usize>> {
-        let site = home(mission, group)?;
-        let wary = site.when_wary.as_ref()?;
-        if self.shared_by.get(group) == Some(&men) {
+    /// This group stays on guard, and these are its men. Gives those who have another place or walk another way from now on,
+    /// whoever holds a post before those who are with him. None: nothing has changed since it was asked last.
+    pub fn take_places(&mut self, mission: &Mission, posts: &mut Posts, group: &Name, men: Vec<usize>) -> Option<Vec<usize>> {
+        if self.men_of.get(group) == Some(&men) {
             return None;
         }
-        let (all, held) = (mission.cast.men(), posts_held(mission));
-        // Whoever has no body holds no post either: he sleeps inside, or no post was left for him.
-        let with_a_body = men.iter().filter_map(|&number| {
-            let calm = held[number].filter(|post| post.place != PostPlace::Inside)?;
-            let now = self.stands.get(&number).cloned();
-            let man = Man {
-                prefers: all[number].character.and_then(|own| own.prefers.as_ref()),
-                now: now.unwrap_or_else(|| Stand::At(calm.name.clone())),
-            };
-            Some((number, man))
-        });
-        let (numbers, sharing): (Vec<usize>, Vec<Man>) = with_a_body.unzip();
-        let stands = share(site, wary, &|one, other| are_near(&mission.map, one, other), &sharing);
-        let moved = numbers.iter().zip(&sharing).zip(&stands);
-        let moved = moved.filter(|((_, man), stand)| man.now != **stand);
-        let mut moved: Vec<usize> = moved.map(|((number, _), _)| *number).collect();
-
-        self.stands.retain(|number, _| all[*number].group != group);
-        self.stands.extend(numbers.into_iter().zip(stands));
-        self.shared_by.insert(group.clone(), men);
-        moved.sort_by_key(|man| matches!(self.stands[man], Stand::Beside(_)));
+        let mut moved = share_posts(mission, posts, group, &men).unwrap_or_default();
+        if self.men_of.insert(group.clone(), men.clone()).is_none() {
+            let mut walk = who_walk_another_way(mission, posts, &men);
+            walk.retain(|man| !moved.contains(man));
+            moved.extend(walk);
+        }
+        moved.sort_by_key(|&man| matches!(post_of(mission, posts, man), Some((_, Stand::Beside(_)))));
         Some(moved)
     }
 
-    /// None: his group does not stay on guard, or its site has no place for him.
-    pub fn of<'a>(&self, mission: &'a Mission, man: usize) -> Option<OnGuard<'a>> {
-        let group = mission.cast.men()[man].group;
-        let stand = self.stands.get(&man)?;
-        let post = post(home(mission, group)?, stand.post())?;
+    /// How the group of this man lives.
+    pub fn footing(&self, mission: &Mission, man: usize) -> Footing {
+        if self.men_of.contains_key(mission.cast.men()[man].group) { Footing::OnGuard } else { Footing::Calm }
+    }
+
+    /// None: his group does not stay on guard, or its site has the same posts then, or no place for him.
+    pub fn of<'a>(&self, mission: &'a Mission, posts: &Posts, man: usize) -> Option<OnGuard<'a>> {
+        let (post, stand) = self.place(mission, posts, man)?;
         match stand {
             Stand::At(_) => Some(OnGuard::At(post)),
             Stand::Beside(name) => {
-                let men = mission.cast.men();
-                let is_first = |&(&other, his): &(&usize, &Stand)| men[other].group == group && *his == Stand::At(name.clone());
-                let (&first, _) = self.stands.iter().find(is_first)?;
-                Some(OnGuard::Beside { post, first })
+                let (site, _) = home(mission, mission.cast.men()[man].group)?;
+                Some(OnGuard::Beside { post, first: posts.get(site)?.holder(&name)? })
             }
         }
     }
 
-    /// The men with whom he stands or walks: those of his post, and the holder of another so near that the two are a pair.
+    /// The men of his group with whom he stands or walks: those of his post, and the holder of another so near that the two are a pair.
     /// None: as for [`Self::of`].
-    pub fn mates(&self, mission: &Mission, man: usize) -> Option<Vec<usize>> {
-        let men = mission.cast.men();
-        let group = men[man].group;
-        let (site, his) = (home(mission, group)?, self.stands.get(&man)?);
-        let is_mate = |other: &Stand| match (his, other) {
-            _ if his.post() == other.post() => true,
-            (Stand::At(one), Stand::At(other)) => {
-                let posts = post(site, one).zip(post(site, other));
-                posts.is_some_and(|(one, other)| are_near(&mission.map, one, other))
-            }
+    pub fn mates(&self, mission: &Mission, posts: &Posts, man: usize) -> Option<Vec<usize>> {
+        let his = self.place(mission, posts, man)?;
+        let is_mate = |other: (&Post, Stand)| match (&his, &other) {
+            ((one, _), (other, _)) if one.name == other.name => true,
+            ((one, Stand::At(_)), (other, Stand::At(_))) => are_near(&mission.map, one, other),
             _ => false,
         };
-        let others = self.stands.iter().filter(|&(&other, _)| other != man && men[other].group == group);
-        Some(others.filter(|(_, stand)| is_mate(stand)).map(|(&other, _)| other).collect())
+        let men = mission.cast.men();
+        let others = (0..men.len()).filter(|&other| other != man && men[other].group == men[man].group);
+        Some(others.filter(|&other| self.place(mission, posts, other).is_some_and(is_mate)).collect())
+    }
+
+    /// The place on guard of a man with a body: whoever has a post inside sleeps there.
+    fn place<'a>(&self, mission: &'a Mission, posts: &Posts, man: usize) -> Option<(&'a Post, Stand)> {
+        let group = mission.cast.men()[man].group;
+        let (_, site) = home(mission, group)?;
+        if !self.men_of.contains_key(group) || site.when_wary.is_none() {
+            return None;
+        }
+        post_of(mission, posts, man).filter(|(post, _)| post.place != PostPlace::Inside)
     }
 }
 
-/// The site where the group lives.
-fn home<'a>(mission: &'a Mission, group: &Name) -> Option<&'a Site> {
+/// Whose place is another one now that these men share the posts of their site, also of another group there. Whoever else of the group had
+/// one has it no more. None: the site has the same posts as ever, or they live at none.
+fn share_posts(mission: &Mission, posts: &mut Posts, group: &Name, men: &[usize]) -> Option<Vec<usize>> {
+    let (name, site) = home(mission, group)?;
+    let wary = site.when_wary.as_ref()?;
+    let (all, at_the_start) = (mission.cast.men(), posts_at_start(mission));
+    let place = |posts: &Posts, man: usize| {
+        let (post, stand) = post_of(mission, posts, man)?;
+        (post.place != PostPlace::Inside).then_some(stand)
+    };
+    // Whoever has no body stands nowhere: he sleeps inside, or no post was left for him. Who comes back from where the story sent him
+    // belongs where he was at the start, if that is not to be left.
+    let with_a_body = men.iter().filter_map(|&man| {
+        let prefers = all[man].character.and_then(|own| own.prefers.as_ref());
+        let started = || place(&at_the_start, man).map(|stand| Some(stand).filter(|stand| !wary.leave.contains(stand.post())));
+        Some((man, Man { prefers, now: place(posts, man).map(Some).or_else(started)? }))
+    });
+    let (numbers, sharing): (Vec<usize>, Vec<Man>) = with_a_body.unzip();
+    let stands = share(site, wary, &|one, other| are_near(&mission.map, one, other), &sharing);
+
+    let is_gone = |man: &usize| all[*man].group == group && !men.contains(man) && place(posts, *man).is_some();
+    let gone: Vec<usize> = (0..all.len()).filter(is_gone).collect();
+    let table = posts.get_mut(name)?;
+    let mut moved: BTreeSet<usize> = gone.iter().flat_map(|&man| table.leave(man)).collect();
+    wary.man.iter().for_each(|post| table.open(post));
+    wary.leave.iter().for_each(|post| table.close(post));
+    let places: Vec<(usize, Stand)> = numbers.into_iter().zip(stands).filter_map(|(man, stand)| Some((man, stand?))).collect();
+    moved.extend(table.take(&places));
+    Some(moved.into_iter().filter(|man| !gone.contains(man)).collect())
+}
+
+/// Those of these men who walk a route that is another one on guard: with their patrol, or as their post's round.
+fn who_walk_another_way(mission: &Mission, posts: &Posts, men: &[usize]) -> Vec<usize> {
+    let patrols = on_patrol(mission, |man| men.contains(&man));
+    let route = |man: usize| {
+        let round = post_of(mission, posts, man).and_then(|(post, _)| match &post.place {
+            PostPlace::Route(route) => Some(route),
+            PostPlace::Point(_) | PostPlace::Inside => None,
+        });
+        patrols[man].map(|walker| &walker.patrol.route).or(round)
+    };
+    let has_another = |route: &Name| mission.map.routes[route].when_wary.is_some();
+    men.iter().copied().filter(|&man| route(man).is_some_and(has_another)).collect()
+}
+
+/// The site where the group lives, by its name.
+fn home<'a>(mission: &'a Mission, group: &Name) -> Option<(&'a Name, &'a Site)> {
     match mission.cast.groups[group].life.as_ref()? {
-        Routine::Site(site) => Some(&mission.map.sites[site]),
+        Routine::Site(site) => mission.map.sites.get_key_value(site),
         Routine::Patrol(_) => None,
     }
-}
-
-fn post<'a>(site: &'a Site, name: &Name) -> Option<&'a Post> {
-    site.posts.iter().find(|post| post.name == *name)
 }
 
 /// Whether the holders of these two posts are a pair without a second man at either.
@@ -146,12 +180,14 @@ fn are_near(map: &Map, one: &Post, other: &Post) -> bool {
 /// 2. The posts that are manned on guard are given to the others, the most important ones if they are too few: to him who
 ///    has one already, then to him who prefers it, then to him who was beside it.
 /// 3. If the guards stand in pairs, a post gets a second man, but not one with a look-out or one that is near another.
-/// 4. Whoever is left over keeps his old post if the site says nothing of it, and else is one more at a manned one.
-fn share(site: &Site, wary: &WhenWary, are_near: &dyn Fn(&Post, &Post) -> bool, men: &[Man]) -> Vec<Stand> {
+/// 4. Whoever is left over keeps his old post if the site says nothing of it, and else is one more at a manned one. If none is manned he
+///    stays where he is, and one who has no post any more goes to the first who has. None: nobody has.
+fn share(site: &Site, wary: &WhenWary, are_near: &dyn Fn(&Post, &Post) -> bool, men: &[Man]) -> Vec<Option<Stand>> {
     let is_manned = |post: &Name| wary.keep.contains(post) || wary.man.contains(post);
-    let is_unnamed = |stand: &Stand| matches!(stand, Stand::At(post) if !is_manned(post) && !wary.leave.contains(post));
-    let stays = |man: &Man| is_unnamed(&man.now) && man.prefers == Some(man.now.post());
-    let mut stands: Vec<Option<Stand>> = men.iter().map(|man| stays(man).then(|| man.now.clone())).collect();
+    let is_unnamed = |stand: &&Stand| matches!(stand, Stand::At(post) if !is_manned(post) && !wary.leave.contains(post));
+    let of_no_word = |man: &Man| man.now.as_ref().filter(is_unnamed).cloned();
+    let stays = |man: &Man| of_no_word(man).filter(|stand| man.prefers == Some(stand.post()));
+    let mut stands: Vec<Option<Stand>> = men.iter().map(stays).collect();
 
     let posts = site.posts.iter().filter(|post| is_manned(&post.name) && post.place != PostPlace::Inside);
     let mut manned: Vec<&Post> = posts.collect();
@@ -159,9 +195,9 @@ fn share(site: &Site, wary: &WhenWary, are_near: &dyn Fn(&Post, &Post) -> bool, 
     manned.truncate(stands.iter().filter(|stand| stand.is_none()).count());
     let names = |posts: &[&Post]| posts.iter().map(|post| post.name.clone()).collect::<Vec<Name>>();
 
-    let has = |man: &Man, post: &Name| man.now == Stand::At(post.clone());
+    let has = |man: &Man, post: &Name| man.now == Some(Stand::At(post.clone()));
     let prefers = |man: &Man, post: &Name| man.prefers == Some(post);
-    let is_beside = |man: &Man, post: &Name| man.now == Stand::Beside(post.clone());
+    let is_beside = |man: &Man, post: &Name| man.now == Some(Stand::Beside(post.clone()));
     let any = |_: &Man, _: &Name| true;
     give(men, &mut stands, names(&manned), &[&has, &prefers, &is_beside, &any], Stand::At);
 
@@ -174,13 +210,15 @@ fn share(site: &Site, wary: &WhenWary, are_near: &dyn Fn(&Post, &Post) -> bool, 
         give(men, &mut stands, names(&alone), &[&is_beside, &any], Stand::Beside);
     }
     for (man, his) in men.iter().zip(&mut stands).filter(|(_, his)| his.is_none()) {
-        *his = is_unnamed(&man.now).then(|| man.now.clone());
+        *his = of_no_word(man);
     }
     let any_post = if alone.is_empty() { &manned } else { &alone };
     while !any_post.is_empty() && stands.contains(&None) {
         give(men, &mut stands, names(any_post), &[&is_beside, &any], Stand::Beside);
     }
-    stands.into_iter().zip(men).map(|(stand, man)| stand.unwrap_or_else(|| man.now.clone())).collect()
+    let stands: Vec<Option<Stand>> = stands.into_iter().zip(men).map(|(stand, man)| stand.or_else(|| man.now.clone())).collect();
+    let company = stands.iter().flatten().next().map(|stand| Stand::Beside(stand.post().clone()));
+    stands.into_iter().map(|stand| stand.or_else(|| company.clone())).collect()
 }
 
 /// Whether a man comes before others for a post.
@@ -199,6 +237,8 @@ fn give(men: &[Man], stands: &mut [Option<Stand>], mut free: Vec<Name>, claims: 
 
 #[cfg(test)]
 mod tests {
+    use mission::kept_mission;
+
     use super::super::cast::tests::with_a_herd;
     use super::super::posts::tests::mill;
     use super::*;
@@ -217,21 +257,23 @@ mod tests {
         mill
     }
 
-    /// Where men go who have these places and prefer these posts: `door`, `+door` for one who is with its holder. `near`: two posts
-    /// near each other.
+    /// Where men go who have these places and prefer these posts: `door`, `+door` for one who is with its holder, `-` for none. `near`: two
+    /// posts near each other.
     fn go(site: &Site, near: [&str; 2], men: &[(&str, Option<&str>)]) -> Vec<String> {
         let prefers: Vec<Option<Name>> = men.iter().map(|(_, prefers)| prefers.map(name)).collect();
         let now = |now: &str| match now.strip_prefix('+') {
-            Some(post) => Stand::Beside(name(post)),
-            None => Stand::At(name(now)),
+            _ if now == "-" => None,
+            Some(post) => Some(Stand::Beside(name(post))),
+            None => Some(Stand::At(name(now))),
         };
         let men = men.iter().zip(&prefers).map(|((at, _), prefers)| Man { prefers: prefers.as_ref(), now: now(at) });
         let men: Vec<Man> = men.collect();
         let are_near = |one: &Post, other: &Post| [one, other].iter().all(|post| near.contains(&post.name.as_str()));
         let stands = share(site, site.when_wary.as_ref().expect("what changes on guard"), &are_near, &men);
-        let told = |stand: Stand| match stand {
-            Stand::At(post) => post.to_string(),
-            Stand::Beside(post) => format!("+{post}"),
+        let told = |stand: Option<Stand>| match stand {
+            Some(Stand::At(post)) => post.to_string(),
+            Some(Stand::Beside(post)) => format!("+{post}"),
+            None => "-".to_owned(),
         };
         stands.into_iter().map(told).collect()
     }
@@ -282,6 +324,31 @@ mod tests {
         assert_eq!(go(&on_guard(true), FAR, &men), ["door", "roof", "+door", "weir"]);
     }
 
+    /// The site has only a post to leave. The man at the yard stays there, and who has none any more comes to him.
+    #[test]
+    fn at_a_site_without_a_post_on_guard_nobody_is_left_without_a_place() {
+        let mut site = on_guard(true);
+        let wary = site.when_wary.as_mut().expect("what changes on guard");
+        (wary.keep, wary.man) = (Vec::new(), Vec::new());
+        assert_eq!(go(&site, FAR, &of_any(["-", "yard", "loft"])), ["+yard", "yard", "loft"]);
+        assert_eq!(go(&site, FAR, &of_any(["-"])), ["-"]);
+    }
+
+    /// On guard both are at the door. Its holder is gone, and who stood beside him holds it.
+    #[test]
+    fn who_stood_beside_a_man_is_told_of_his_post_when_that_one_is_gone() {
+        let mut mission = with_a_herd(2);
+        let wary = mission.map.sites.get_mut(&name("lodge")).expect("a lodge").when_wary.as_mut().expect("what changes on guard");
+        (wary.keep, wary.man, wary.pairs) = (vec![name("door")], Vec::new(), true);
+        let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
+        let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
+        let herd = name("herd");
+        assert_eq!(guards.take_places(&mission, &mut posts, &herd, vec![first, first + 1]), Some(vec![first + 1]));
+        assert!(matches!(guards.of(&mission, &posts, first + 1), Some(OnGuard::Beside { .. })));
+        assert_eq!(guards.take_places(&mission, &mut posts, &herd, vec![first + 1]), Some(vec![first + 1]));
+        assert!(matches!(guards.of(&mission, &posts, first + 1), Some(OnGuard::At(post)) if post.name == name("door")));
+    }
+
     /// The herd lives at the lodge: one at the door, one at the fire, which is left. A round is walked there only on guard. The third man
     /// has his bed inside, and no body.
     #[test]
@@ -290,17 +357,42 @@ mod tests {
         let herd = name("herd");
         let first = mission.cast.men().iter().position(|man| *man.group == herd).expect("a herdsman");
         let men: Vec<usize> = (first..first + 3).collect();
-        let mut guards = Guards::default();
-        let at = |guards: &Guards, man: usize| match guards.of(&mission, man)? {
+        let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
+        let at = |guards: &Guards, posts: &Posts, man: usize| match guards.of(&mission, posts, man)? {
             OnGuard::At(post) => Some(post.name.to_string()),
             OnGuard::Beside { .. } => None,
         };
-        assert_eq!(guards.take_places(&mission, &herd, men.clone()), Some(vec![men[1]]));
-        assert_eq!([0, 1, 2].map(|man| at(&guards, men[man])), [Some("door".to_owned()), Some("round".to_owned()), None]);
-        assert_eq!(guards.take_places(&mission, &herd, men.clone()), None);
-        assert_eq!(guards.take_places(&mission, &herd, vec![men[1]]), Some(vec![men[1]]), "the door is more important");
-        assert!(guards.of(&mission, men[0]).is_none());
-        assert_eq!(guards.take_places(&mission, &name("villagers"), vec![1, 2]), None, "they live at no site");
+        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, men[man])), [None, None, None], "nobody is on guard yet");
+        assert_eq!(guards.take_places(&mission, &mut posts, &herd, men.clone()), Some(vec![men[1]]));
+        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, men[man])), [Some("door".to_owned()), Some("round".to_owned()), None]);
+        assert_eq!(guards.take_places(&mission, &mut posts, &herd, men.clone()), None);
+        assert_eq!(guards.take_places(&mission, &mut posts, &herd, vec![men[1]]), Some(vec![men[1]]), "the door is more important");
+        assert!(guards.of(&mission, &posts, men[0]).is_none());
+        assert_eq!(guards.take_places(&mission, &mut posts, &herd, men.clone()), Some(vec![men[0], men[1]]), "he comes back to his door");
+        assert_eq!([0, 1, 2].map(|man| at(&guards, &posts, men[man])), [Some("door".to_owned()), Some("round".to_owned()), None]);
+    }
+
+    /// The villagers walk along the brook, and on guard round the loop. The baker, who waits for the story, walks with nobody.
+    #[test]
+    fn a_patrol_changes_its_way_once() {
+        let mission = kept_mission();
+        let villagers = name("villagers");
+        let first = mission.cast.men().iter().position(|man| *man.group == villagers).expect("a villager");
+        let (mut guards, mut posts) = (Guards::default(), posts_at_start(&mission));
+        assert_eq!(guards.footing(&mission, first), Footing::Calm);
+        let walkers = vec![first + 1, first + 2];
+        assert_eq!(guards.take_places(&mission, &mut posts, &villagers, (first..first + 3).collect()), Some(walkers));
+        assert_eq!(guards.footing(&mission, first), Footing::OnGuard);
+        assert_eq!(guards.take_places(&mission, &mut posts, &villagers, vec![first, first + 2]), Some(vec![]), "the other one is gone");
+    }
+
+    #[test]
+    fn a_group_walks_another_way_only_on_guard_and_if_its_own_names_one() {
+        let map = kept_mission().map;
+        let [calm, on_guard] = [Footing::Calm, Footing::OnGuard];
+        for (footing, route, walks) in [(calm, "brook", "brook"), (on_guard, "brook", "loop"), (on_guard, "loop", "loop")] {
+            assert_eq!(footing.walks(&map, &name(route)), &map.routes[&name(walks)], "{footing:?}, {route}");
+        }
     }
 
     /// The bridge and the log are 1.4 m from each other.
@@ -309,12 +401,16 @@ mod tests {
         let mission = with_a_herd(4);
         let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
         let stands = [Stand::At(name("door")), Stand::Beside(name("door")), Stand::At(name("round")), Stand::At(name("fire"))];
-        let guards = Guards { stands: (first..).zip(stands).collect(), shared_by: BTreeMap::new() };
+        let mut posts = posts_at_start(&mission);
+        let lodge = posts.get_mut(&name("lodge")).expect("the posts of the lodge");
+        lodge.open(&name("round"));
+        assert_eq!(lodge.take(&(first..).zip(stands).collect::<Vec<_>>()).len(), 4);
+        let guards = Guards { men_of: [(name("herd"), (first..first + 4).collect())].into() };
         let mates: [Vec<usize>; 4] = [0, 1, 2, 3].map(|man| {
-            let mates = guards.mates(&mission, first + man).expect("a place");
+            let mates = guards.mates(&mission, &posts, first + man).expect("a place");
             mates.into_iter().map(|mate| mate - first).collect()
         });
         assert_eq!(mates, [vec![1, 3], vec![0], vec![], vec![0]]);
-        assert!(matches!(guards.of(&mission, first + 1), Some(OnGuard::Beside { first: holder, .. }) if holder == first));
+        assert!(matches!(guards.of(&mission, &posts, first + 1), Some(OnGuard::Beside { first: holder, .. }) if holder == first));
     }
 }

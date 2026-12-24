@@ -1,8 +1,8 @@
 {
-  "form": 18,
-  "hash": "ccb717fed375981853c1d2fcd7bf68245f91089842778eb1bc42a54ee7a85991",
+  "form": 23,
+  "hash": "ed843d9a39b9cf37e8bd6668bebdb5a2c379f8906b0dc2900786e9b0c2e6b0e7",
   "mission": {
-    "sources": "51befd177f822c213543bb70ee98449ea4951cae6e782c33af34c6d26b6615f6",
+    "sources": "2e601a6793462a7d7b5ccd623765631b90afa97c5d3893e106c1f2b0efb6b1d9",
     "head": {
       "name": "first",
       "version": 1,
@@ -1016,7 +1016,21 @@
             }
           }
         }
-      }
+      },
+      "roll_calls": [
+        {
+          "caller": "herd",
+          "at": "bridge",
+          "asks": [
+            "villagers",
+            "idle"
+          ],
+          "every": {
+            "low": 60.0,
+            "high": 90.0
+          }
+        }
+      ]
     },
     "traps": {
       "ditch": {

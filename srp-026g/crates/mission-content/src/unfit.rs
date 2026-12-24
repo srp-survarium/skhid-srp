@@ -57,6 +57,8 @@ pub(crate) enum Unfit {
         first: u32,
     },
     RelationToItself,
+    /// A group is asked by a man of its own.
+    AsksItself,
     /// A test that says `expect` and not what.
     ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
@@ -162,6 +164,9 @@ impl fmt::Display for Unfit {
                 "these two sides have a relation already (line {first}): one line says how the two stand to each other"
             ),
             Unfit::RelationToItself => f.write_str("a side has no relation to itself"),
+            Unfit::AsksItself => {
+                f.write_str("a roll call asks other groups than the caller's own: he sees his own men")
+            }
             Unfit::ExpectsNothing => {
                 f.write_str("nothing is expected here: say how the mission ends, or what else must come out")
             }

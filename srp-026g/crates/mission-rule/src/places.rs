@@ -1,6 +1,6 @@
 //! Some of the match's places.
 
-use weapon_pickup::{PLACES, Place};
+use match_place::{PLACES, Place};
 
 /// A set of places, which may be empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -8,6 +8,11 @@ pub struct Places(u32);
 
 impl Places {
     pub(crate) const BYTES: usize = (PLACES as usize).div_ceil(8);
+    pub(crate) const NONE: Places = Places(0);
+
+    pub(crate) fn put(&mut self, place: Place) {
+        self.0 |= 1 << place.get();
+    }
 
     pub const fn contains(self, place: Place) -> bool {
         self.0 >> place.get() & 1 == 1
