@@ -400,6 +400,8 @@ fn a_man_whom_a_player_would_see_come_comes_in_elsewhere_and_walks_to_his_place(
     let came_in_at = life(&bench, 0, baker).expect("his life").point;
     assert_ne!(Some(usize::from(came_in_at.get())), row_of_the_log);
     assert!(walks_when_shown_at(&mut bench, baker, room));
+    // From the log he would see the living player and go to look.
+    show(&mut bench, 0, None);
     assert!(!walks_when_shown_at(&mut bench, baker, log));
     bench.assert_no_faults();
 }
@@ -411,16 +413,16 @@ fn calm_and_commands(bench: &Bench, body: u8) -> (bool, u8) {
     (rule.calm(place), rule.commands_done(place))
 }
 
-/// A man goes calmly until he notices a player, and the games are told each once. At first the player is dead: he would stand
-/// before the man's eyes.
+/// A man goes calmly until he notices a player, and the games are told each once. The player is dead before the man comes in: he
+/// would stand before his eyes, and the server hears only by the next world that he is dead.
 #[test]
 fn the_games_are_told_who_goes_calmly_and_who_no_more() {
     let man = 2;
     let mut bench = patrol_bench(with_a_patrol(1), open_floor());
+    show(&mut bench, 0, None);
     assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&man) && plays(bench)));
     let bridge = ::mission::kept_mission().map.points[&name("bridge")].position;
     let stands = |x: f32, z: f32| Some([bridge.x as f32 + x, bridge.y as f32, bridge.z as f32 + z]);
-    show(&mut bench, 0, None);
     show(&mut bench, usize::from(man), stands(0.0, 0.0));
     bench.run(5_000);
     assert_eq!(calm_and_commands(&bench, man), (true, 2), "his life and his calm were commanded");
