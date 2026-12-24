@@ -365,6 +365,7 @@ pub fn hit(game: &mut impl Match, by: Option<Cell>, of: Place, counted: bool, me
 }
 
 /// An enemy, or nobody, took health.
+#[expect(clippy::assign_op_pattern, reason = "of two NaNs the original keeps the one that is added")]
 pub fn hurt(game: &mut impl Match, by: Option<Cell>, of: Place, amount: f32) {
     if let Some(by) = by
         && game.team(by.place) != game.team(of)

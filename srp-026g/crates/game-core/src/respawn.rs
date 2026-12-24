@@ -55,6 +55,7 @@ pub struct Point {
 
 impl Point {
     /// Whether nobody is too near for one of the team.
+    #[expect(clippy::neg_cmp_op_on_partial_ord, reason = "a body that is nowhere (NaN) is near nobody")]
     pub fn is_free(&self, team: Team, mut bodies: impl Iterator<Item = Body>) -> bool {
         bodies.all(|body| {
             let (x, y, z) = (body.at.x - self.at.x, body.at.y - self.at.y, body.at.z - self.at.z);

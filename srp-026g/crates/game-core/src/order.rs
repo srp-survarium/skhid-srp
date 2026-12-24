@@ -9,7 +9,7 @@ impl Random {
     /// The next number, of those below `count`.
     pub fn below(&mut self, count: u32) -> u32 {
         self.0 = self.0.wrapping_mul(0x0808_8405).wrapping_add(1);
-        (u64::from(self.0) * u64::from(count) >> 32) as u32
+        ((u64::from(self.0) * u64::from(count)) >> 32) as u32
     }
 }
 

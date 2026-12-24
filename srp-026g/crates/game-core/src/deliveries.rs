@@ -188,6 +188,7 @@ impl Battery {
 
     /// Shares a delivery out, in hundredths, between those of the team who brought it. One that is brought back home is
     /// worth no more than the way the others had carried it off.
+    #[expect(clippy::assign_op_pattern, reason = "of two NaNs the original keeps the one that is added")]
     fn share(&self, event: Event, team: Team, teams: &Teams, count: &mut impl FnMut(Cell, Event, u16)) {
         let (mut ours, mut theirs) = (0.0, 0.0);
         for place in teams.there() {
