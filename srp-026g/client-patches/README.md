@@ -11073,9 +11073,10 @@ original and the build). See
 ## A mission's rule (patch 600, unreleased)
 
 A mission is a mode of its own (number 200) with none of the engine's mode rules:
-its options carry its tables of points and characters (`mission_rule::Tables`, from the
-tag 14 on), by which the game knows it. The match server tells its story and commands the
-games: where and as whom a body's next life begins, how the mission ended. The
+its options carry its tables, by which the game knows it: which places are bodies, its
+points and its characters (`mission_rule::Tables`, from the tag 14 on). The match server
+tells its story and commands the games: where and as whom a body's next life begins, how
+the mission ended. The
 games keep what they were told in the crate `mission-rule`'s state, which is part
 of the mission's world, so a rollback, a resync and a late joiner have it.
 
@@ -11092,10 +11093,18 @@ died stays dead until the server lets its place enter the match again; the rule
 hears of the kill and of the entry where the respawn rule does (`respawn.event`,
 0x316AA0; `respawn.entered`, 0x316BC0). The players' lives are the game's own.
 
+No body comes into the match without a whole life. Where the game plays an entry
+(`world_core.place_enters`, 0x2D1EF0) or a leave (`world_core.place_leaves`,
+0x2D2040), the patch asks the rule first, and a place whose command lost a value
+stays out. The event stays in the game's list, so a value that still comes takes
+the game back to before the entry, and the body comes in at its tick as in every
+other game.
+
 No end of a match reads the state. No other match is touched, and
 `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,
-save and load and both loads of a world, in the original and the build). See
+save and load and both loads of a world, and the core's whole way of a match with
+late and lost messages, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
 
 ## The mission panel's link (patch 601, unreleased)

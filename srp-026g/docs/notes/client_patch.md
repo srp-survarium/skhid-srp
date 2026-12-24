@@ -7114,7 +7114,8 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 
 ### 3.160 A mission's rule in the game (patch 600)
 
-PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`) and in a game: a Team Deathmatch's replay with the
+PROVEN in the code, run under Unicorn (`check_mission_rule_026g.py`, `check_mission_entry_026g.py`) and, but for the
+entries, in a game: a Team Deathmatch's replay with the
 options' entry and the commands put in, 61 worlds of which hold the rule of their tick. Not run with a match server.
 
 - **What it is.** The match server decides what happens in a mission and commands the games. What a game needs of it to
@@ -7122,8 +7123,8 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   `crates/mission-rule/src/wire.rs` alone, and this patch carries them whole, whatever they come to hold. The crate's
   step is played here and by the stand-in game of the bots' tests; the match server sends the values, and the world
   check reads the state.
-- **Which match.** A mission's options carry its tables of points and characters in srp's block, one run of entries
-  that begins with `{14, 1, 1}` (`mission_rule::Tables`). They are read at the match's start and at a replay's
+- **Which match.** A mission's options carry its tables in srp's block, which of its places are bodies, its points and
+  its characters, one run of entries that begins with the tag 14 (`mission_rule::Tables`). They are read at the match's start and at a replay's
   (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
   or with one that does not read, there is none, and every hook goes on as if it were not there.
 - **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
@@ -7148,12 +7149,34 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   (0x267B45..0x267B5C). So a mission plays on until the server ends it, as Artifact Hunt does past its 900 s.
 - **Who walks calmly** is a mark of a body's life: the server sets it and takes it back, a death ends it. This patch
   keeps it and answers for it (`mission_rule::calm`); what a calm man plays is `calm_walk.md`'s.
-- **What the server never sends** (data with no command, a command broken off, calm for a place that is no body,
-  another verdict) is the crate's to
-  refuse, alike in every game; this patch puts a line into the log, at most one a second.
-- **A body's life** begins in the same hook, after the tick's commands and before the tick reads any place's time. A
+- **What the server never sends** (data with no command, a command broken off, calm for a place that has had no life,
+  another verdict) is the crate's to refuse, alike in every game; this patch puts a line into the log, at most one a
+  second.
+- **Who comes into the match.** A place enters by a flag of an event in the core's list (`insert_impl` 0x2D1100), and
+  0x2D1EF0 plays it: the one caller is `process_events` (0x2D21A7), the one before that `tick_events`. Nothing else acts
+  on the server's message, and all that an entry does comes after that function's start: the kept masks of who was in
+  when (core+12280h), the core's mask (+18FD8h), the place's node in the tick lists (0x321740), the rules' slot +20h,
+  this patch's and others' hooks. So the patch asks there, and a body whose life has not come whole, or names a row or a
+  kit that is not there, does not come (`mission_rule::State::entry`). In the match with nobody there it would end each
+  game that loads the world: the player's load (0x2DB490) goes on to an animation tree that no spawn has made
+  (0x395690, 0x395C39, 0x39F360). A life is good for one entry, or a lost value would bring the last one in once more.
+- **When what was missing comes late.** An event stays in the list when it is played. A late value sets the time to go
+  back to (+18FC8h); `move` 0x2D2E40 loads the newest state before it and gives `tick_events` every event after that
+  state (0x27E870), the entry among them, which now finds the life whole. That goes as far back as the game keeps
+  states, 950 ms (patches 353, 354). A value later than that is played at a tick of the game's own: the place stays out,
+  and the server sets the world right, as after any relay that came too late.
+- **What the game's own code does not ask there.** `enter_match` 0x2D1470 drops an entry for a place that is in by the
+  kept masks, which know only what has been played. So two entries of one place can both be played: both came early, or
+  the first came true late. The second would link the place's node into the tick list again. And a place can be gone
+  from the world gone back to while its leave is in the list; 0x2D2040 would unlink a node that is in no list (its
+  number FFh). The patch passes over both, and takes a place that stays out from the kept masks of that time and later,
+  which a load of a state believes (0x2D277D..0x2D28F0).
+- **The server's side of it.** The last value of a life at a tick before the entry's: a tick's events are played before
+  its values. No leave before the entry can no longer change: a game in which the place has stayed out drops it
+  (0x2D1B9D), and a value that came after it would bring the body in for good.
+- **A body's life** begins in the respawn rule's tick, before the tick's commands and before it reads any place's time. A
   place is due when its time (+138h) is the tick's: from an entry (0x316BC0) or from the game's own death handler. For
-  a due place whose life the rule names, the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
+  a due body the patch does what the tick does at 0x31697F..0x3169B9: the player out of the
   world if he is in it, then the spawn 0x316DA0, which sets the place's time to -1, so the tick that follows passes it.
   Of the point the spawn reads +8 (the feet), +14h (the yaw) and +20h (ms of protection) and nothing else, so it is
   given a point made from the match's table; the map's points and their clear tests have no say.
@@ -7162,7 +7185,6 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **No protection.** With 0 at +20h the spawn leaves the damage model's end of protection (+32Ch) as the kit's last life
   left it. A game that loaded a world since has it as made, -1. So "none" is given as -1 less now, which the spawn
   adds up to -1 (`RespawnTick::respawn`, which patch 31's switch in a round's countdown shares).
-- **A life that cannot be,** of a row or a kit that the match has not, begins as the game would have it; the log says so.
 - **The dead who are held.** A hit that kills tells every rule in its own step (hit_impl 0x2D9EF7 -> 0x2D1EA0 -> the
   rules' slot +1Ch); the respawn rule's handler 0x316AA0 then gives the victim a time, unless his team may not respawn.
   The patch notes the death at that handler's entry, whatever the team may do. At the next tick, before any place's

@@ -9,11 +9,14 @@
 //! died stays dead until its place enters again. In any other match this patch does nothing.
 #![forbid(unsafe_code)]
 
-use mission_rule::{Fault, PLACES, Place, State, Stepped, Tables};
+use mission_rule::{Entry, Fault, PLACES, Place, State, Stepped, Tables};
 
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
-use crate::vostok::{Context, Flow, Lock, NoExit, OptionsRead, Thread, mission_rule as native, respawn};
+use crate::vostok::{
+    Context, Flow, Lock, MissionRuleOnPlaceEntersExit, MissionRuleOnPlaceLeavesExit, NoExit, OptionsRead, Thread,
+    mission_rule as native, respawn,
+};
 
 /// A match that is a mission.
 struct Mission {
@@ -95,6 +98,40 @@ pub fn on_event(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// A place that is to enter the match, before anything of it is done. A body without a whole life
+/// stays out, in every game that has not got it: in the match with nobody there it would stop each
+/// game that loads the world. When what is missing comes, the world goes back and plays the entry again.
+/// So it can be that a place is let in anew and then its first entry comes true: whoever is in stays
+/// as he is.
+pub fn on_place_enters(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceEntersExit> {
+    let thread = ctx.thread();
+    let Some(turn) = native::Turn::enters(ctx) else { return Flow::Continue };
+    let entry = MISSION.with(thread, |mission| {
+        let Mission { rule, tables } = mission.as_ref()?;
+        Some(rule.entry(turn.place(), tables))
+    });
+    let comes = match entry {
+        None => return Flow::Continue,
+        Some(_) if turn.is_in() => return Flow::Exit(MissionRuleOnPlaceEntersExit::StaysAsItIs),
+        Some(Entry::Player) => true,
+        Some(Entry::Body { character, .. }) => turn.has_kit(character.kit),
+        Some(Entry::Nobody) => false,
+    };
+    if comes {
+        return Flow::Continue;
+    }
+    turn.stays_out();
+    tell(thread, "place", turn.place(), "let in without a whole life, so it stays out");
+    Flow::Exit(MissionRuleOnPlaceEntersExit::StaysAsItIs)
+}
+
+/// A place that is to leave the match, before anything of it is done. One that has stayed out has
+/// nothing to leave, and the game's own code asks no one.
+pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesExit> {
+    let is_out = native::Turn::leaves(ctx).is_some_and(|turn| !turn.is_in());
+    if running(ctx.thread()) && is_out { Flow::Exit(MissionRuleOnPlaceLeavesExit::StaysAsItIs) } else { Flow::Continue }
+}
+
 /// A place enters the match, in the tick of its entry and before that tick's spawns.
 pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     happened(ctx.thread(), respawn::entered(ctx), State::entered);
@@ -111,11 +148,18 @@ fn happened(thread: &Thread, place: Option<srp_validate::Place>, what: fn(&mut S
     });
 }
 
-/// The respawn rule's tick, before the tick's spawns: the commands of the tick; the held dead lose
-/// the time that the game gave them; the lives that begin at the tick do so where the rule says. The
-/// players' lives are the game's own.
+/// The respawn rule's tick, before the tick's spawns: the held dead lose the time that the game gave
+/// them; the lives that begin at the tick do so where the rule says; then the commands of the tick, so
+/// that none of them changes the life of a body that has just entered. The players' lives are the
+/// game's own.
 pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
+    if let Some((rule, tick)) = rule.zip(RespawnTick::at(ctx)) {
+        let places = (0..PLACES).filter_map(Place::new);
+        places.filter(|place| rule.held(*place)).for_each(|place| tick.void(place.get()));
+        tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
+    }
     MISSION.with(thread, |mission| {
         let Some(Mission { rule, .. }) = mission else { return };
         for (lane, value) in native::values(ctx) {
@@ -124,28 +168,22 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
     });
-    let rule = MISSION.with(thread, |mission| Some(mission.as_ref()?.rule));
-    if let Some((rule, tick)) = rule.zip(RespawnTick::at(ctx)) {
-        let places = (0..PLACES).filter_map(Place::new);
-        places.filter(|place| rule.held(*place)).for_each(|place| tick.void(place.get()));
-        tick.due().filter_map(Place::new).for_each(|place| begin_life(&tick, place));
-    }
     Flow::Continue
 }
 
-/// The next life of `place` begins where and as whom the rule says, if the server gives out its
-/// lives. One that names what the match has not begins as the game would have it.
+/// The life of a body that has just entered begins where and as whom the rule says. Its entry has seen
+/// to it that there is one, so a body without it is a fault of ours: the game stops.
 fn begin_life(tick: &RespawnTick<'_>, place: Place) {
-    let named = MISSION.with(tick.thread(), |mission| {
+    let life = MISSION.with(tick.thread(), |mission| {
         let Mission { rule, tables } = mission.as_ref()?;
-        Some(tables.rows(rule.life(place)?))
+        tables.bodies().contains(place).then(|| tables.rows(rule.life(place)?))
     });
-    let Some(rows) = named else { return };
-    let begun = rows.is_some_and(|(point, character)| {
+    let Some(life) = life else { return };
+    let begun = life.is_some_and(|(point, character)| {
         tick.begin_life(place.get(), character.kit.get(), point.position(), point.yaw())
     });
     if !begun {
-        tell(tick.thread(), "place", place, "a life of a point, a character or a kit that the match has not");
+        panic!("mission rule: a body in the match without a life")
     }
 }
 
@@ -154,7 +192,7 @@ fn meaning(fault: Fault) -> &'static str {
         Fault::Dropped => "a command began before the one coming was whole",
         Fault::DataWithoutCode => "data with no command coming",
         Fault::NoCommand => "a code with data that are no command",
-        Fault::NoBody => "calm for a place that is no body",
+        Fault::NoLife => "calm for a place that has had no life",
         Fault::Decided(_) => "another verdict than the one that stands",
     }
 }
