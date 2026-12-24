@@ -147,7 +147,7 @@ class Game:
         self.word(DM, DM + 0x100)              # the owner: its pools at +108h
         self.word(PLAYER + 0x2E0, DM + 0x100)
         self.next = MEMORY + 0xA0000
-        self.pressed, self.quiet = [], {}
+        self.pressed, self.quiet = [], set()
         emu.hook_add(UC_HOOK_CODE, self.on_code, begin=STUB, end=STUB + 0x100)
 
     def word(self, at, value):
@@ -182,13 +182,11 @@ class Game:
 
     def player_tick(self, now, player=PLAYER, passed=50):
         """A whole tick of a player, with whom nothing goes on but what the check gave them."""
-        hands = self.read(player + quiet_player.HANDS)
         if player not in self.quiet:
-            self.quiet[player] = quiet_player.quiet(self.emu, player, self.block(quiet_player.SIZE))
-        self.word(player + quiet_player.HANDS, hands or self.quiet[player])
+            self.quiet.add(player)
+            quiet_player.quiet(self.emu, player, self.block(quiet_player.SIZE))
         self.word(player + 0x324, now - passed)
         self.call(quiet_player.TICK, (now,), ecx=player)
-        self.word(player + quiet_player.HANDS, hands)
 
     @contextmanager
     def without(self, *functions):

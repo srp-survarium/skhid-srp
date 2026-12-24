@@ -4,23 +4,23 @@
 
     python check_sync_log_026g.py <original survarium.exe>
 
-Requires Python `unicorn`. Its six sites run from their entry to the end of
-their span (the hook, then the game's own displaced instructions), on a
+Requires Python `unicorn`. Its four sites run from their entry to the end of
+their span (the hook, then the game's own displaced instructions), and a
+player's input and tick, which are Rust, whole (quiet_player_026g.py), on a
 made-up player (place 2), world core and history item, with kernel32's
 GetEnvironmentVariableA, CreateFileA, WriteFile and CloseHandle stubs that
 record the switch's reads and the lines, plus a fixed clock for the frame
 and a fixed thread id. Every other import is a failure.
 
-- `player_input::on_input` (apply_new_input's entry 0x2D86E0, called by player::set_input),
-  `player_tick::animate` (base_player::tick_animations' entry 0x2D8EE0) and
-  `sync.world_load` (game_world_core::deserialize's entry 0x2D2770): after
-  each, the registers and every byte of the made-up memory are the
-  original's, the log on or off (it only reads);
+- `sync.world_load` (game_world_core::deserialize's entry 0x2D2770) and the
+  minimap's: after each, the registers and every byte of the made-up memory are
+  the original's, the log on or off (it only reads); after an input that asks
+  for nothing (0x2D86E0, called by player::set_input) the memory is;
 - SKHID_SYNC_LOG unset: the switch is read once, and nothing is written;
 - SKHID_SYNC_LOG=on: an input applied at 334697 ms is a line (its place, time,
   the player's last tick, set_input's caller, live or replay); one at 334700
-  is not; tick_animations from apply_new_input at 334697 is a line, at 334700
-  not; from base_player::tick to 334697 (a frame's part) not, from 334697 to
+  is not; the clips that go on with an input that asks for something at 334698
+  are a line, at 334700 not; with a tick (0x2DAA60) to 334697 (a frame's part) not, from 334697 to
   334700 (a step that went on from a part) a line, naming the rollback load
   of 334600 before it; the server's world (0x2D0FB9's call) is a line with
   its time; the minimap's test of an enemy (0x239505) and its listing (0x23951B)
@@ -36,18 +36,23 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 
 import hooks_026g
 import patch_026g as base
+import quiet_player_026g as quiet_player
 
 ENVIRONMENT, CREATE_FILE, WRITE_FILE, CLOSE_HANDLE, THREAD_SLOT = 0x8701B4, 0x870048, 0x870108, 0x870040, 0x870118
 ENGINE_TSV = "engine_026g.tsv"
-INPUT, ANIMATIONS, LOAD = (0x2D86E0, 6), (0x2D8EE0, 6), (0x2D2770, 8)
+LOAD = (0x2D2770, 8)
 FRAME = (0x1F7C3C, 5)
 MINIMAP_TEST, MINIMAP_LISTED = (0x239505, 6), (0x23951B, 6)
 SET_INPUT_CALLED, SET_INPUT_CALLER = 0x1F3731, 0x2D1F2A
-APPLY_CALLED, TICK_CALLED = 0x2D8A06, 0x2DAAE0
 ROLLBACK, SERVER = 0x2D2FF5, 0x2D0FBE
 DATA, CORE, ITEM, STACK, STUBS = 0x30000000, 0x32000000, 0x34000000, 0x21000000, 0x31000000
 PLAYER, PACKET = DATA, DATA + 0x8000
+QUIET = CORE + 0x1A000        # what goes on with every player
+RETURNED = STUBS + 0x60
+CLIPS = 0xE850                # a player's tree of clips
 IMPORT, FORBIDDEN, THREAD = STUBS, STUBS + 0x40, STUBS + 0x50
+KEY = 1                       # a key held: they walk
+WHOLE = {3, 4, 5, 6}          # the calls below that have a player's clips go on
 SP = STACK + 0xF0000  # space for the ragdoll handler sharing game_world.after_move
 REGS = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP, UC_X86_REG_ESP)
@@ -83,6 +88,9 @@ class Run:
         self.word(CORE + 0x18FBC, 50)                            # the tick
         self.word(PLAYER + 0x348, 0)                             # not spotted
         self.word(PLAYER + 0x10C, DATA + 0x2000)                 # an inventory (the listing reads its +178h)
+        quiet_player.quiet(emu, PLAYER, QUIET)
+        self.word(PLAYER + CLIPS, PLAYER + CLIPS)                # some clips
+        self.word(ENVIRONMENT, IMPORT)
 
     def watch(self):
         """Count real entry saves, gate tests and reads of the loaded world's time."""
@@ -97,7 +105,7 @@ class Run:
         def load(*_):
             self.loads += 1
 
-        for at, _ in (INPUT, ANIMATIONS, LOAD, MINIMAP_TEST, MINIMAP_LISTED, FRAME):
+        for at, _ in (LOAD, MINIMAP_TEST, MINIMAP_LISTED, FRAME):
             entry = (at + 5 + self.read(at + 1)) & 0xFFFFFFFF
             saving = entry + hooks_026g.save_call(bytes(self.emu.mem_read(entry, 96)))
             self.emu.hook_add(UC_HOOK_CODE, save, begin=saving, end=saving)
@@ -163,18 +171,41 @@ class Run:
         assert not self.forbidden, f"an import called: {self.forbidden}"
         assert emu.reg_read(UC_X86_REG_EIP) == begin + span, hex(emu.reg_read(UC_X86_REG_EIP))
         after = {reg: emu.reg_read(reg) for reg in (*REGS, UC_X86_REG_EFLAGS)}
-        memory = b"".join(bytes(emu.mem_read(at, size)) for at, size in MEMORY)
-        return after, memory, [line.rstrip("\r\n") for line in self.lines]
+        return after, self.memory(), [line.rstrip("\r\n") for line in self.lines]
 
-    def input(self, time, previous, newest):
+    def memory(self):
+        return b"".join(bytes(self.emu.mem_read(at, size)) for at, size in MEMORY)
+
+    def is_as(self, memory):
+        for at, size in MEMORY:
+            self.emu.mem_write(at, memory[:size])
+            memory = memory[size:]
+
+    def whole(self, function, stack, returns):
+        """One of the player's functions, from its start to its return."""
+        emu = self.emu
+        self.lines = []
+        emu.mem_write(SP, b"".join(struct.pack("<I", word) for word in stack))
+        emu.reg_write(UC_X86_REG_ECX, PLAYER)
+        emu.reg_write(UC_X86_REG_ESP, SP)
+        emu.emu_start(function, returns, count=2_000_000)
+        assert not self.forbidden, f"an import called: {self.forbidden}"
+        assert emu.reg_read(UC_X86_REG_EIP) == returns, hex(emu.reg_read(UC_X86_REG_EIP))
+        return {UC_X86_REG_ESP: emu.reg_read(UC_X86_REG_ESP)}, self.memory(), \
+            [line.rstrip("\r\n") for line in self.lines if "sync" in line]    # a tick has other patches' lines too
+
+    def input(self, time, previous, newest, keys=0):
+        """One that asks for nothing, or for the keys that are new."""
+        self.word(PLAYER + 0x324, previous)
+        self.word(PLAYER + 0x330, 0)
+        self.word(PACKET + 4, keys)
+        self.word(CORE + 0x18FC4, newest)
+        return self.whole(quiet_player.INPUT, [SET_INPUT_CALLED, time, PACKET, 0x0E5E5E5E, SET_INPUT_CALLER], SET_INPUT_CALLED)
+
+    def tick(self, previous, now, newest):
         self.word(PLAYER + 0x324, previous)
         self.word(CORE + 0x18FC4, newest)
-        return self.site(INPUT, [SET_INPUT_CALLED, time, PACKET, 0x0E5E5E5E, SET_INPUT_CALLER],
-                         {UC_X86_REG_ECX: PLAYER})
-
-    def tick(self, caller, previous, now, newest):
-        self.word(CORE + 0x18FC4, newest)
-        return self.site(ANIMATIONS, [caller, previous, now], {UC_X86_REG_EAX: PLAYER})
+        return self.whole(quiet_player.TICK, [RETURNED, now], RETURNED)
 
     def load(self, caller, time):
         self.word(ITEM + 0xC0BB0, time)
@@ -192,14 +223,15 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f"\n      {detail}" if not ok and detail else ""))
 
-    # Every call, the same in the original, the build with the log off and with it on.
+    # Every call, the same in the original, the build with the log off and with it on: but for what a player's clips do, which
+    # is another check's (check_player_tick_026g.py).
     calls = [("an input at 334697", lambda r: r.input(334697, 334650, 334650)),
              ("an input at 334700", lambda r: r.input(334700, 334650, 334650)),
              ("a rollback's load of 334600", lambda r: r.load(ROLLBACK, 334600)),
-             ("an input's tick at 334697", lambda r: r.tick(APPLY_CALLED, 334650, 334697, 334650)),
-             ("an input's tick at 334700", lambda r: r.tick(APPLY_CALLED, 334650, 334700, 334650)),
-             ("a step to a frame's part, 334697", lambda r: r.tick(TICK_CALLED, 334650, 334697, 334650)),
-             ("a step from 334697 to 334700, replayed", lambda r: r.tick(TICK_CALLED, 334697, 334700, 334750)),
+             ("a key at 334698", lambda r: r.input(334698, 334650, 334650, KEY)),
+             ("a key at 334700", lambda r: r.input(334700, 334650, 334650, KEY)),
+             ("a step to a frame's part, 334697", lambda r: r.tick(334650, 334697, 334650)),
+             ("a step from 334697 to 334700, replayed", lambda r: r.tick(334697, 334700, 334750)),
              ("the server's world of 92250", lambda r: r.load(SERVER, 92250)),
              ("the minimap's test of an enemy", lambda r: r.site(MINIMAP_TEST, [], {UC_X86_REG_EAX: PLAYER, UC_X86_REG_ESI: 0})),
              ("the minimap's listing", lambda r: r.site(MINIMAP_LISTED, [], {UC_X86_REG_EAX: PLAYER})),
@@ -208,17 +240,21 @@ def main():
     off.watch()
     on.watch()
     written = []
-    for what, call in calls:
-        (want, want_memory, _), (got_off, off_memory, off_lines), (got_on, on_memory, on_lines) = \
-            call(stock), call(off), call(on)
+    for i, (what, call) in enumerate(calls):
+        before = [run.memory() for run in (off, on)]
+        (got_off, off_memory, off_lines), (got_on, on_memory, on_lines) = call(off), call(on)
+        want, want_memory, _ = (got_off, off_memory, None) if i in WHOLE else call(stock)
+        if i in WHOLE:
+            off.is_as(before[0])
+            on.is_as(before[1])
         case(f"{what}: registers and memory as the original's, off and on",
              want == got_off == got_on and want_memory == off_memory == on_memory)
         case(f"{what}: off, nothing written", not off_lines, off_lines)
         written.append(on_lines)
     # All four shared sites must still run their neighbours when the log is off.
     # In particular side_state always reads the load time, sync_log only when on.
-    case("one gate test per call", off.tests == on.tests == len(calls), (off.tests, on.tests))
-    case("only shared entries save while off", off.saves == 6 and on.saves == len(calls), (off.saves, on.saves))
+    case("one gate test per call of a site", off.tests == on.tests == 5, (off.tests, on.tests))
+    case("only shared entries save while off", off.saves == 4 and on.saves == 5, (off.saves, on.saves))
     case("both loads reach side_state", off.loads == 2 and on.loads == 4, (off.loads, on.loads))
     case("off: the switch read once", off.environment == 1, off.environment)
     case("on: the switch read once", on.environment == 1, on.environment)
@@ -231,7 +267,8 @@ def main():
          "sync: input p2 t334697 prev 334650 via set_input from 0x002d1f2a live"],
         [],
         [],
-        ["sync: tick p2 t334697 prev 334650 by input live"],
+        ["sync: input p2 t334698 prev 334650 via set_input from 0x002d1f2a live",
+         "sync: tick p2 t334698 prev 334650 by input live"],
         [],
         [],
         ["sync: tick p2 t334700 prev 334697 by step replay (newest 334750) after a load of 334600 by rollback"],
@@ -243,21 +280,21 @@ def main():
     for (what, _), want, i in zip(calls, expect, range(len(calls))):
         case(f"on: {what}: {len(want)} line(s)", lines(i) == want, (written[i], want))
 
-    # Either dedicated entry can be the first event. A closed gate must
+    # The entry of its own can be the first event. A closed gate must
     # never prevent the initial environment read or lose that event.
-    for index in (3, 9):
+    for index in (9,):
         what, call = calls[index]
         for value in (None, b"1"):
             fresh = Run(bytes(built), value)
             fresh.watch()
             first = call(fresh)[2]
             # A different time so the logger cannot fold this into a repeat.
-            second = fresh.tick(APPLY_CALLED, 334650, 334698, 334650)[2]
+            second = fresh.input(334698, 334650, 334650)[2]
             case(f"{what} first, switch {value!r}: resolve once and gate the next save",
-                 fresh.environment == 1 and fresh.tests == 2 and fresh.saves == (2 if value else 1))
+                 fresh.environment == 1 and fresh.tests == 1 and fresh.saves == 1, (fresh.environment, fresh.tests, fresh.saves))
             logged = [text.split("srp: ", 1)[-1] for text in first + second]
-            next_tick = "sync: tick p2 t334698 prev 334650 by input live"
-            want = ["sync log: on (SKHID_SYNC_LOG)", *expect[index], next_tick] if value else []
+            following = "sync: input p2 t334698 prev 334650 via set_input from 0x002d1f2a live"
+            want = ["sync log: on (SKHID_SYNC_LOG)", *expect[index], following] if value else []
             case(f"{what} first: switch and event lines", logged == want, (logged, want))
 
     # The budget: 25 inputs in second 400 write 20; the next second's first says what was held.

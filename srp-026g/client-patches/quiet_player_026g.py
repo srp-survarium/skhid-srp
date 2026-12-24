@@ -11,10 +11,11 @@ INPUT, WALKS = 0x2D86E0, struct.pack("<2I", 0, 1)
 #: the first of the game's own functions that each calls, when none of our patches keeps it from the player
 TICK_GOES_ON, INPUT_GOES_ON = 0x2FC6E0, 0x2FE7F0
 #: the game's own functions that every tick calls, and what they are here: the clips' next event is never, and nothing of
-#: them changed; which clips is chosen again (SELECTS); the inventory weighs what it did; the effects on the screen go on by
-#: themselves
-SELECTS = 0x2D9690
-ANSWERS = {0x392300: "83c8ffc3", 0x3917D0: "31c0c20400", SELECTS: "c20400", 0x2FC6E0: "31c0c3", 0x2DD8A0: "c20800", 0x2DDA40: "c3"}
+#: them changed; which clips is chosen again (SELECTS); the clips have the body at no place, and put it at none; the inventory
+#: weighs what it did; the effects on the screen go on by themselves; a resource asked for (QUERY) never comes
+SELECTS, TREE_PLACE, TREE_SET_PLACE, QUERY = 0x2D9690, 0x39F360, 0x39F690, 0xE5B60
+ANSWERS = {0x392300: "83c8ffc3", 0x3917D0: "31c0c20400", SELECTS: "c20400", TREE_PLACE: "8b442408c20c00", TREE_SET_PLACE: "c20800",
+           0x2FC6E0: "31c0c3", 0x2DD8A0: "c20800", 0x2DDA40: "c3", QUERY: "c3"}
 #: the import GetEnvironmentVariableA, which says that no switch of our patches is set
 ENVIRONMENT, NOT_SET = 0x8701B4, "31c0c20c00"
 #: a player's own: the inventory, what is in the hands, the wounds and the body in the physics world, each there unless the
@@ -26,17 +27,18 @@ STAMINA_MOST, STAMINA_KIT, STAMINA_LEFT, FULL = 0x6C0, 0x708, 0x72C, 0x42C80000
 WOUNDS_SIZE, OWNER, CONTROLLER_SIZE, INVENTORY_SIZE = 0x600, 0x3B0, 0x210, 0x200
 #: a player's method that has them die (when), which returns here: where it is in the check's memory
 DIES, DIES_AT, DEATH = 0x4C, 0x18, "c20400"
-#: a thing with its methods, and what those do
-THING_SIZE, METHODS_SIZE, CODE_SIZE = 0x300, 0x60, 0x70
+#: what is in empty hands: a battery of the match's own class (victory_item_core), which no player of a game has, with its
+#: methods replaced; and how much a table of methods and what they do take
+THING_SIZE, METHODS_SIZE, CODE_SIZE, NOBODYS = 0x300, 0x60, 0x80, 0xA13DBC
 #: how much of the check's memory it takes
-SIZE = 0x20 + WOUNDS_SIZE + CONTROLLER_SIZE + INVENTORY_SIZE + THING_SIZE + METHODS_SIZE + CODE_SIZE + METHODS_SIZE
-#: what is asked of what is held: whether they may take it and keep it (who), its tick (when) and what it does then, whether
+SIZE = 0x20 + WOUNDS_SIZE + CONTROLLER_SIZE + INVENTORY_SIZE + THING_SIZE + METHODS_SIZE + CODE_SIZE
+#: what is asked of what is held: whether they may take it and keep it (who), to look up or down (how far), its tick (when) and what it does then, whether
 #: it can be put away, whether they sprint with it, whether they crouch
-HELD = {0: "b001c20400", 4: "b001c20400", 0x28: "c20400", 0x2C: "c3", 0x30: "31c0c3", 0x50: "31c0c3", 0x54: "31c0c3"}
+HELD = {0: "b001c20400", 4: "b001c20400", 0xC: "c20400", 0x28: "c20400", 0x2C: "c3", 0x30: "31c0c3", 0x50: "31c0c3", 0x54: "31c0c3"}
 
 
 def quiet(emu, player, room):
-    """`room`: SIZE bytes of the check's, which nothing else uses. The thing made for their hands."""
+    """`room`: SIZE bytes of the check's, which nothing else uses."""
     word = lambda at: struct.unpack("<I", emu.mem_read(at, 4))[0]
     for at, code in ANSWERS.items():
         emu.mem_write(at, bytes.fromhex(code))
@@ -50,9 +52,10 @@ def quiet(emu, player, room):
     inventory = controller + CONTROLLER_SIZE
     thing = inventory + INVENTORY_SIZE
     methods = thing + THING_SIZE
-    emu.mem_write(thing, struct.pack("<I", methods))
-    held(emu, methods, methods + METHODS_SIZE)
-    own = word(player) or methods + METHODS_SIZE + CODE_SIZE
+    emu.mem_write(thing, struct.pack("<I", NOBODYS))
+    emu.mem_write(NOBODYS, bytes(METHODS_SIZE))
+    held(emu, NOBODYS, methods + METHODS_SIZE)
+    own = word(player) or methods
     emu.mem_write(room + DIES_AT, bytes.fromhex(DEATH))
     if not word(own + DIES):
         emu.mem_write(own + DIES, struct.pack("<I", room + DIES_AT))
@@ -61,7 +64,6 @@ def quiet(emu, player, room):
                       (STAMINA_MOST, FULL), (STAMINA_LEFT, FULL)):
         if not word(player + at):
             emu.mem_write(player + at, struct.pack("<I", its))
-    return thing
 
 
 def held(emu, methods, code):

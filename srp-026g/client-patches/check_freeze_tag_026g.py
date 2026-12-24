@@ -247,7 +247,6 @@ class Run(ffa.Run):
         self.emu.mem_write(sp, struct.pack("<3I", ffa.RETURN, time, packet))
         quiet_player.quiet(self.emu, ffa.player(place), QUIET)
         self.word(ffa.player(place) + 0x330, 0)
-        self.word(ffa.player(place) + quiet_player.HANDS, 0)
         _, after = self.run(quiet_player.INPUT, (quiet_player.INPUT_GOES_ON, ffa.RETURN), sp,
                             {**hide.GAME, UC_X86_REG_ECX: ffa.player(place)})
         assert self.stopped is not None
