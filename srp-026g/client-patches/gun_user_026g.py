@@ -34,8 +34,8 @@ BODY, BODY_SIZE = 0x5E000000, 0x2D000
 # in it
 CLIPS, POSTURE, CONTROLLER, WOUNDS, LUNGS, SPREADS, METHODS, CODE, STATES, KITS = \
     0, 0x80, 0x100, 0x400, 0x800, 0xA00, 0xB00, 0xC00, 0x1000, 0x2000
-AMMUNITION, OF_THIS_GUN, FIRES, OF_CLIPS, OF_A_SHOOTER, EVENT, WRITER, PACKET, READER, WORLD = \
-    0x3800, 0x3B00, 0x3BB0, 0x3BC0, 0x3BE0, 0x3C00, 0x3C40, 0x3C60, 0x3C80, 0x3D00
+AMMUNITION, FIRES, OF_CLIPS, OF_A_SHOOTER, EVENT, WRITER, PACKET, READER, WORLD = \
+    0x3800, 0x3BB0, 0x3BC0, 0x3BE0, 0x3C00, 0x3C40, 0x3C60, 0x3C80, 0x3D00
 # and of what goes with a world
 BESIDE_WRITER, BESIDE_PACKET, BESIDE_READER, BESIDE = 0x3C90, 0x3CB0, 0x3CC0, 0x3CD0
 STATE = whole.STATE
@@ -222,10 +222,8 @@ class User:
         self.words(self.room + OF_CLIPS, *map(self.nothing, (1, 1, 1, 1, 0, 2, 3)))
         self.words(self.room + CLIPS, self.room + OF_CLIPS)
         if self.word(self.weapon) == OF_A_GUN:
-            self.emu.mem_write(self.room + OF_THIS_GUN, bytes(self.emu.mem_read(OF_A_GUN, 0xB0)))
             for at in (0x94, 0xA4, 0xA8, 0xAC):
-                self.words(self.room + OF_THIS_GUN + at, self.nothing(1))
-            self.words(self.weapon, self.room + OF_THIS_GUN)
+                self.words(OF_A_GUN + at, self.nothing(1))
         self.words(self.room + OF_A_SHOOTER, self.nothing(0), self.nothing(1))
         self.words(self.player + 0x110, self.room + OF_A_SHOOTER)
         self.words(self.weapon + 0x594, self.player + 0x110)

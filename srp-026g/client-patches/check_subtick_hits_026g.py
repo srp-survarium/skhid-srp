@@ -56,6 +56,7 @@ from unicorn.x86_const import (UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EIP, U
 import laid_bullet_026g as laid_bullet
 import laid_world_026g as laid
 import patch_026g as base
+import quiet_player_026g as quiet_player
 from native_run_026g import FPCW, MXCSR
 
 SITE = laid_bullet.TICK
@@ -346,8 +347,9 @@ def check_step_start(data):
         w.u32(esp + 4, end)
         w.emu.reg_write(UC_X86_REG_ECX, player)
         w.emu.reg_write(UC_X86_REG_ESP, esp)
-        w.emu.emu_start(0x2DAA60, 0x2DAA65, count=200000)
-        assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2DAA65
+        quiet_player.quiet(w.emu, player, HEAP + 0x94000)
+        w.emu.emu_start(quiet_player.TICK, quiet_player.TICK_GOES_ON, count=200000)
+        assert w.emu.reg_read(UC_X86_REG_EIP) == quiet_player.TICK_GOES_ON
         check(w.u32(player + 0x344) == expected,
               f"step to {end}: pose cache {w.u32(player + 0x344):#x}, expected {expected:#x}, nobody posed")
 

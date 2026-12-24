@@ -60,6 +60,7 @@ import check_blackout_026g as blackout
 import check_catch_battery_026g as ctb
 import check_free_for_all_026g as ffa
 import patch_026g as base
+import quiet_player_026g as quiet_player
 
 GUNS = 15
 
@@ -156,7 +157,7 @@ def main():
 BATTERIES = 20
 FIRST_BATTERY = 120
 OPTIONS_READ, OPTIONS_READ_PAST = 0x27B92D, 0x27B932
-PLAYER_TICK, PLAYER_TICK_PAST = 0x2DAA60, 0x2DAA65
+PLAYER_TICK, PLAYER_TICK_PAST = quiet_player.TICK, quiet_player.TICK_GOES_ON    # what comes first in it
 TICK_ACTIVE = 0x2D7650
 DROPPED, DROPPED_PAST = 0x301098, 0x30109E
 MARK, MARK_PAST = 0x1F2D8B, 0x1F2D98
@@ -360,9 +361,12 @@ def battery_case(original, built, check):
         run.word(player + PENDING, guns[place])
         run.word(player + 0x10C, run.allocate(0x200))      # an inventory (nothing carried)
 
+    for player in (holder, other):
+        quiet_player.quiet(run.emu, player, run.allocate(quiet_player.SIZE))
+
     def tick(player):
         run.emu.mem_write(player + SELECT, b"\0")
-        eip, _ = run.span(PLAYER_TICK, PLAYER_TICK_PAST, {ctb.UC_X86_REG_ECX: player})
+        eip, _ = run.span(PLAYER_TICK, PLAYER_TICK_PAST, {ctb.UC_X86_REG_ECX: player}, [0, run.read(player + 0x324)])
         return eip
     eip = tick(holder)
     tick(other)
@@ -507,7 +511,7 @@ class Guns(Hands):
         self.word(self.clips + 0xE044, self.clip_ids)
         self.word(self.clips + 0xE048, self.clip_ids + 4)
         self.word(self.clips + 0xE04C, self.clip_ids + 64)
-        self.registered_clips = {}
+        self.registered_clips, self.quiet = {}, set()
         self.ready = True
         self.item_vtable, self.bare_ret = self.allocate(0x40), self.allocate(0x10)
         emu.mem_write(self.bare_ret, b"\xC3")
@@ -756,8 +760,11 @@ class Guns(Hands):
         self.lohook(KILLED, KILLED_PAST, {ctb.UC_X86_REG_ESI: victim, ctb.UC_X86_REG_EBP: bullet}, frame)
 
     def tick(self, player):
+        if player not in self.quiet:
+            self.quiet.add(player)
+            quiet_player.quiet(self.emu, player, self.allocate(quiet_player.SIZE))
         self.emu.mem_write(player + SELECT, b"\0")
-        self.lohook(PLAYER_TICK, PLAYER_TICK_PAST, {ctb.UC_X86_REG_ECX: player})
+        self.lohook(PLAYER_TICK, PLAYER_TICK_PAST, {ctb.UC_X86_REG_ECX: player}, [0, self.read(player + 0x324)])
 
     def active(self, player, ready):
         """The game's tick_active_object of `player` (run whole), the gun in hands ready to be put away

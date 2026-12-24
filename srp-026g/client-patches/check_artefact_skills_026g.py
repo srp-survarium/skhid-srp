@@ -41,6 +41,7 @@ from a_hit_026g import Victim
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_PROT_ALL
 from check_artefacts_026g import PLAYER, STACK, STOP, HOLDER_VT, DM, ENABLE_ACTIVE, KITS, SPRING, ONYX, Game, \
     PASSIVE_LINK, PASSIVE_UNLINK, ACTIVE_UNLINK, GETTER, ONYX_HIT, config_bytes
+import quiet_player_026g as quiet_player
 from check_medical_skills_026g import BODY_TICK, MedicalGame, bits, close
 
 RANKS = 40             # artefact_power: the packed ranks
@@ -435,8 +436,6 @@ def check_resonance_springs(data):
     return outcomes
 
 
-TICK_SITE = 0x2DAAD3        # base_player::tick after the held object's tick (player_tick::on_tick), EBX the player
-TICK_ANIMATIONS = 0x2DAADB  # its `call tick_animations` (0x2D8EE0): select_animations runs there only with +33Eh
 
 
 QUERY = 0xE5B60             # query_resources (cdecl), which Forest Protection's glow (patch 111) calls at its first tick
@@ -458,10 +457,8 @@ def world_loaded(m):
 
 
 def tick(m, player, time, elapsed=None):
-    """The player's tick at the site, its time (+324h) `time` ms, up to its tick_animations call;
-    whether the animations are to be selected again (+33Eh) then, cleared for the next. The other
-    hooks of the site run too (the battery's; the glow's, its resource query answered nothing).
-    With `elapsed`, the tick's own registers: EDI its time, EBP its ms (else EDI 0)."""
+    """The player's whole tick to `time` ms, `elapsed` ms of it: whether the animations are selected again (+33Eh).
+    The glow's resource query is answered nothing."""
     g = m.g
     if not getattr(m, 'query_stubbed', False):
         def no_query(emu, address, size, _):
@@ -469,17 +466,14 @@ def tick(m, player, time, elapsed=None):
             emu.reg_write(UC_X86_REG_EIP, g.read(esp))
             emu.reg_write(UC_X86_REG_ESP, esp + 4)
         g.emu.hook_add(UC_HOOK_CODE, no_query, begin=QUERY, end=QUERY)
+        g.emu.hook_add(UC_HOOK_CODE, lambda emu, *_: m.selected.append(emu.reg_read(UC_X86_REG_ESI)),
+                       begin=quiet_player.SELECTS, end=quiet_player.SELECTS)
         m.query_stubbed = True
-    g.word(player + 0x324, time)
+    m.selected = []
     g.emu.mem_write(player + 0x33E, b'\0')
-    g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
-    g.emu.reg_write(UC_X86_REG_EBX, player)
-    g.emu.reg_write(UC_X86_REG_EDI, 0 if elapsed is None else time)
-    if elapsed is not None:
-        g.emu.reg_write(UC_X86_REG_EBP, elapsed)
-    g.emu.emu_start(TICK_SITE, TICK_ANIMATIONS, count=2_000_000)
-    assert g.emu.reg_read(UC_X86_REG_EIP) == TICK_ANIMATIONS
-    return g.emu.mem_read(player + 0x33E, 1)[0] == 1
+    g.player_tick(time, player, 50 if elapsed is None else elapsed)
+    assert m.selected in ([], [player]), m.selected
+    return bool(m.selected)
 
 
 def check_resonance_movement(data):
@@ -816,7 +810,7 @@ def check_resonance_lifebone(data):
             alone = nobodys_lifebone(g)
             for _ in range(shared):
                 g.call(LIFEBONE_CALLBACK, (frame, entry), ecx=alone)
-            want = heals(alone, part, [g.read(frame + 4 * n) for n in range(3)])
+            want = heals(Match(data), part, [g.read(frame + 4 * n) for n in range(3)])
             for one, other in zip(have, want):
                 close(one, other)
             outcomes.append((what, rate, have))
@@ -948,7 +942,7 @@ def check_own_cap(data):
         alone = nobodys_lifebone(g)
         for _ in range(counted):
             g.call(LIFEBONE_CALLBACK, (native, entry), ecx=alone)
-        want = heals(alone, 'body', [g.read(native + 4 * n) for n in range(3)])
+        want = heals(Match(data), 'body', [g.read(native + 4 * n) for n in range(3)])
         for one, other in zip(have, want):
             close(one, other)
         outcomes.append((what, have))

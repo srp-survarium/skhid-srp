@@ -1,6 +1,8 @@
 //! A booby trap from its laying to its end: how long it is what it is, whom it spares, how far its disarming has come, which
 //! one of a set is laid next, where it may stand and how.
 
+use core::f32::math::sqrt;
+
 use engine_math::{GameTime, Vec3};
 
 use crate::modifiers::{Modifier, Modifiers};
@@ -136,10 +138,12 @@ const TURNS: f32 = 0.001;
 /// How a trap stands on the ground with this normal: its three axes, turned with the view of who lays it, which has its own
 /// to the side and ahead.
 pub fn stands(normal: Vec3, side: Vec3, ahead: Vec3) -> [Vec3; 3] {
-    let unit = |along: Vec3| along * (1.0 / along.length());
+    // the last bit of a length hangs on the order in which its squares are added up: the game's
+    let unit = |of: Vec3| of * (1.0 / sqrt(of.z * of.z + of.y * of.y + of.x * of.x));
     let turned = normal.cross(ahead);
-    if turned.length() > TURNS {
-        let right = unit(turned);
+    let length = sqrt(turned.z * turned.z + turned.x * turned.x + turned.y * turned.y);
+    if length > TURNS {
+        let right = turned * (1.0 / length);
         [right, normal, unit(right.cross(normal))]
     } else {
         let front = unit(side.cross(normal));

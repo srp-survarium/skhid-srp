@@ -23,6 +23,7 @@ from calls_026g import COPY, Check, Program
 from check_gun_026g import DOES, HELD, NUMBERS, OF_A_GUN, WANTED, WEIGHT, WEIGHT_DIRTY, stands_in
 from check_gun_numbers_026g import ACTIONS, ALIVE, INVENTORY, MODEL, WEAPON, floats, patched, word
 from check_player_hit_026g import WORLD
+from check_player_numbers_026g import LIST, LISTS
 from check_posture_026g import NOW, OF_A_BATTERY, OF_A_CALL, PLAYING, STATES, Moving
 
 STEPS, TICKS, STANDS, APPLIES, HANDS, LANDS = 0x2DA9A0, 0x2DAA60, 0x2D93A0, 0x2D86E0, 0x2D7650, 0x2D8220
@@ -94,6 +95,7 @@ INSTEAD = {
     0x3919E0: "clips_forget", 0x2D9690: "clips_are_chosen", 0x2DA4B0: "has_a_head", 0x2DD8A0: "effects_go_on", 0x2DDA40: "effects_are",
     0x2FC6E0: "weighs", 0x2FCAA0: "is_pressed", 0x2FE7F0: "at_hand", 0x2FE8B0: "grenades", 0x2DC390: "whose_geometry", 0xEB5B0: "frees",
     0x2D1EA0: "rules", 0x2DA170: "killed", 0x32A7A0: "plays",
+    0xE5B60: "nothing",                       # the glows of a patch ask for their effects at the first tick
 }
 
 
@@ -227,10 +229,11 @@ looks_along:                            ; ecx: a world; (from, along, how far, a
     mov eax, [ebx + 4]
     log 6, [eax], [eax + 4], [eax + 8]
     mov eax, [ebx + 8]
-    log [eax], [eax + 4], [eax + 8], [ebx + 12], [ebx + 20], [ebx + 24]
+    log [eax], [eax + 4], [eax + 8], [ebx + 20], [ebx + 24]
     mov esi, [{RAYS}]
     cmp dword [ebx + 24], {TO_USE}
-    je .meets
+    je .meets                               ; patch 23's reaches further, for what is under the feet: check_use_scan_026g
+    log [ebx + 12]
     mov esi, [{RAYS} + 4]
 .meets: lodsd
     imul eax, {HIT_SIZE}
@@ -305,7 +308,7 @@ asked: mov eax, [{MAY} + eax * 4]
     ret
 """ + "".join((
     says("is_to_apply", 13, 0, "[eax]", "[eax + 4]", takes=8).replace("    log", "    mov eax, [edx + 8]\n    log"),
-    says("counted", 14, *range(7), takes=28), says("rules", 15, 0, takes=8), says("killed", 16, "esi", 0, 1, 3, 4, takes=20),
+    says("counted", 14, *range(6), "eax", takes=28).replace("    log", "    movzx eax, byte [edx + 28]\n    log"), says("rules", 15, 0, takes=8), says("killed", 16, "esi", 0, 1, 3, 4, takes=20),
     says("plays", 17, 0, 1, takes=8), says("is_spotted", 18, "ecx", 0, takes=4), says("puts_down", 19, "ecx", 0, takes=4),
     says("clips_forget", 20, "edx").replace("    mov edx, esp\n", ""), says("has_a_head", 21, "eax"),
     says("effects_go_on", 22, 0, 1, takes=8), says("effects_are", 23, "edi"),
@@ -397,6 +400,9 @@ class Living(Moving):
     def __init__(self, rng, program):
         super().__init__(rng, program)
         player, put = self.player, program.put
+        for kind in body.OURS:                                              # a wound's healing asks for two more of them
+            program.write(self.kit + kind * 4, 0)
+            program.write(self.kit + LISTS + kind * LIST + 4, 0)
         self.place = rng.randrange(3)
         self.now = rng.randrange(1000, 1 << 23)
         self.keys = 0
@@ -407,9 +413,10 @@ class Living(Moving):
         self.world = put(word(OF["a world"]))
         self.spots, self.uses = self.things_to_spot(), self.things_to_use()
         self.carried = put(word(OF["who carries"]) + bytes(12))
+        self.sees = self.near(turned(rng))
         self.is_at(player, (0, word(OF["a player"])), (PLACE, bytes((self.place,))), (RECEIVER, word(OF["who is hit"])), (CORE, word(WORLD)),
                    (0x324, word(self.now)), (JUMP, word(rng.randrange(13))), (PHYSICS, word(self.world)), (WHERE, rows(self.near(turned(rng)))),
-                   (EYE, rows(self.near(turned(rng)))), (YAW, floats(rng.uniform(-9, 9))), (AIR, floats(rng.uniform(0, 3))),
+                   (EYE, rows(self.sees)), (YAW, floats(rng.uniform(-9, 9))), (AIR, floats(rng.uniform(0, 3))),
                    (HIT_MODEL, word(put(bytes(0x12C) + word(self.hit_body)))))
         dims = rng.uniform(0.2, 0.5), rng.uniform(0.2, 0.6)
         self.is_at(self.controller, (STANDS_AT, rows(self.near(turned(rng)))), (CAPSULE, floats(dims[0], dims[1], dims[0])), (UPRIGHT, word(1)))
@@ -437,9 +444,9 @@ class Living(Moving):
                   bits(), bits(), bits(), self.met(self.uses), self.met(self.spots), *slots, rng.choice((13, 15, NO_SLOT)), self.player)
 
     def met(self, things):
-        """What a ray meets of these, the nearest first."""
+        """What a ray meets of these, the nearest first, all within reach of the eye."""
         rng = self.rng
-        met = [patched(bytes(HIT_SIZE), (0, floats(*(rng.uniform(-9, 9) for _ in range(3)))), (MET, word(rng.choice(things))))
+        met = [patched(bytes(HIT_SIZE), (0, floats(*(of + rng.uniform(-1.1, 1.1) for of in self.sees[3]))), (MET, word(rng.choice(things))))
                for _ in range(rng.choice((0, 1, 2, 4)))]
         return self.program.put(word(len(met)) + b"".join(met))
 
@@ -620,7 +627,7 @@ def of_asked(rng):
 
 CHECK = Check(
     kinds=((of_steps, 0.4), (of_inputs, 0.3), (of_hands, 0.15), (of_landings, 0.08), (of_asked, 0.07)),
-    own=posture.CHECK.own,
+    own={**posture.CHECK.own, "wounds": [body.PROTECTOR + at + 4 * n for at in (0x28, 0x108) for n in range(4)], "stands": (0x3C,), "controller": (STANDS_AT + 0x3C,)},      # a place's fourth float, that nobody reads
     ported=((HANDS, 0x2D77BC), (0x2D7990, 0x2D7B68), (LANDS, 0x2D84B1), (0x2D86A0, 0x2D86DB), (APPLIES, 0x2D8AC8), (0x2D8AD0, 0x2D8BAC), (0x2D8BB0, 0x2D8ED7),
             (0x2D8EE0, 0x2D9058), (0x2D9060, 0x2D939F), (STANDS, 0x2D956D), (0x2D95B0, 0x2D9687), (STEPS, 0x2DAA54), (TICKS, 0x2DAB6C),
             (0x2DC4B0, 0x2DC550)),

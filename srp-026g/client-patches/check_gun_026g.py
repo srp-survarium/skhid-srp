@@ -21,6 +21,8 @@ BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, EMPTY = \
     0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E18E0
 # the game's own, which the case has stand-ins for: its memory, and a type's name
 MALLOC, TYPE_NAME = 0xE4F90, 0x420789
+#: a tick of how who holds it moves
+MOVES = 0x2FB980
 #: how steep the ground may be that one can jump off, which the game computes when it starts
 WALKABLE = 0x21E51D8
 #: a player's body's: its last numbers, of them what it stands on, how fast it falls and whether it is in a jump. They are not in
@@ -124,14 +126,16 @@ class Whole(Hands):
         for at, value in ((INVENTORY, self.inventory), (HELD, self.weapon), (WANTED, self.weapon),
                           (CONTROLLER, program.put(word(self.controller)))):
             program.write(self.player + at, value)
-        self.postures = [program.put(patched(bytes(0x30), (0, word(OF_A_POSTURE)))) for _ in range(4)]
+        # they come after the seven that one moves in, as the lobby's does: a gun alone moves nobody (check_posture_026g)
+        states = [program.put(patched(bytes(0x30), (0, word(OF_A_POSTURE)))) for _ in range(7 + 4)]
+        for one, after in zip(states, states[1:]):
+            program.fill(one + 4, word(after))
+        self.postures = states[7:]
         for one in self.postures:
             kind, motion = stands(rng)
-            offset = one - calls.FRAME - calls.THINGS
-            program.things = patched(program.things, (offset + 0x20, word(kind) + word(motion)),
-                                     (offset + 0x2B, bytes((rng.choice((0, 1, 1, 1)), rng.choice((0, 0, 1))))))
-        offset = self.clips - calls.FRAME - calls.THINGS
-        program.things = patched(program.things, (offset + 0x10, word(1) + word(0) + word(self.postures[0]) * 3))
+            program.fill(one + 0x20, word(kind) + word(motion))
+            program.fill(one + 0x2B, bytes((rng.choice((0, 1, 1, 1)), rng.choice((0, 0, 1)))))
+        program.fill(self.clips + 0x10, word(len(states)) + word(0) + word(states[0]) + word(states[-1]) + word(self.postures[0]))
 
     def item(self, table, count, stacks, more=()):
         program = self.program
@@ -349,8 +353,6 @@ def of_a_gun(rng):
     for item in hands.items:
         program.dump("item", "its ammunition", 4, esi=item + COUNT)
         program.dump("item", "how often its ammunition is kept", 4, esi=item + KEPT)
-    for posture in hands.postures:
-        program.dump("posture", "how often they moved", 4, esi=posture + 0x1C)
     program.dump("inventory", "what its user has", 0x190, esi=hands.inventory)
     return program
 
@@ -485,11 +487,10 @@ WORLD_OF_A_GUN = EXTRA + """
 times 0x50 - ($ - $$ - {extra}) db 0
     jmp rests
 times {posture} - ($ - $$ - {extra}) db 0
-    dd nothing, nothing, stands_on, nothing, nothing, nothing, yes, nothing
+    times 6 dd nothing
+    dd yes, nothing
     dd nothing, nothing, nothing, nothing, arms, nothing, throws, nothing
 yes: mov al, 1
-    ret
-stands_on: inc dword [ecx + 0x1C]       ; how often their user's movement was asked
     ret
 """.format(extra=calls.EXTRA - calls.DATA, posture=OF_A_POSTURE - calls.EXTRA) + LISTENING + """
 clip:                                   ; (gun, event, its letters, which of its clips, whose it is)
@@ -605,6 +606,8 @@ SETUP = "".join(stands_in(at, label) for at, label in (
     mov word [{SAYS_THEY_ARE_DEAD:#x}], 0xE990
     mov dword [{WALKABLE:#x}], 0x3F350481
 """
+#: how its user moves is another check's (check_posture_026g), what the gun is asked for that too
+STANDS_STILL = f"    mov byte [{MOVES:#x}], 0xC3\n"
 
 CHECK = Check(
     kinds=((of_a_gun, 1.0),),
@@ -620,7 +623,7 @@ CHECK = Check(
         0x2DF7D5,                                                          # it is put together once: it had no idle state before
         0x2E3D78,                                                          # of a gun shown or fired: an empty one is loaded anyway
     )),
-    setup=SETUP,
+    setup=SETUP + STANDS_STILL,
     extra=WORLD_OF_A_GUN,
 )
 

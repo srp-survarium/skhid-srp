@@ -16,7 +16,7 @@ import struct
 import calls_026g as calls
 from calls_026g import BYTE, COPY, Check, Program
 from check_gun_026g import AMMO_SLOTS, AT_HAND, CLIP, CLIP_OVER, COUNT, HEARD, HEARD_SIZE, KEYS, KINDS, OF_A_GUN, OWN, RESTS, ROUNDS, \
-    SETUP, SHOOT, SPEED, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
+    SETUP, SHOOT, SPEED, STANDS_STILL, STRIKE_OVER, STUNNED, UPDATE, WEIGHT, WORLD_OF_A_GUN, Whole, stands_in
 from check_gun_numbers_026g import ACTIONS, ALIVE, BREATH, BROKEN, CLIPS, DISPERSION, HOLDS, KEPT, KIT_BYTE, MOTION, NEVER, PLAYER, POSTURE, PROGRESS, \
     RANDOM, RECOIL, SPREAD, STAMINA, TIRED, WEAPON, floats, patched, word
 from check_player_numbers_026g import APPLY
@@ -36,7 +36,7 @@ JUMPS, FALLS = 0x2C70C, 0x2C770
 # what is written down: how much of it there is room for, and where
 LOG, LOGGED = HEARD + HEARD_SIZE, 0x700
 #: the methods of what stands in for the clips, the gun, and who shoots
-OF_CLIPS, OF_THIS_GUN, OF_A_SHOOTER = (calls.EXTRA + at for at in (0x600, 0x640, 0x700))
+OF_CLIPS, OF_A_SHOOTER = (calls.EXTRA + at for at in (0x600, 0x700))
 #: what makes a saved run nothing
 UNRUN = calls.EXTRA + 0x720
 #: a world of a gun
@@ -80,7 +80,7 @@ class Life(Whole):
                    (INFLUENCE, floats(*(rng.choice((0.0, 1.0, rng.random())) for _ in range(13)))), (JUMP, word(rng.randrange(9))), (EYES, self.sees()))
         self.is_at(self.clips, (0, word(OF_CLIPS)), (0x48, word(kinds)))
         self.base = struct.unpack("<f", floats(rng.choice((0.0, rng.uniform(0.01, 3)))))[0]
-        self.is_at(weapon, (0, word(OF_THIS_GUN)), (ENTRY, word(self.entries + rng.choice((0, 4, 4, 4)))),
+        self.is_at(weapon, (0, word(OF_A_GUN)), (ENTRY, word(self.entries + rng.choice((0, 4, 4, 4)))),
                    (WEAR, floats(rng.choice((0.0, 0.001, 0.3)), rng.choice((0.0, 0.1, 0.6)))), (CONDITION, floats(rng.choice((0.0, 0.2, 1.0, rng.random())))),
                    (BULLETS, word(0x1234)), (LOADS, bytes((rng.choice((0, 1)), rng.choice((0, 1))))), (DISPERSION, floats(self.base)),
                    (KICK, floats(*KICKS)), (BURDEN, struct.pack("<3If", 0, 0, rng.choice((4, 0x3E)), rng.choice((0.0, -0.1, 0.1)))))
@@ -156,7 +156,8 @@ class Life(Whole):
             program.write(weapon + PROGRESS, 0x3F800000)
         if rng.random() < 0.1:
             program.write(self.player + ALIVE, 0)
-        for _ in range(rng.choice((1, 1, 2, 3))):
+        # each finds a round
+        for _ in range(min(rng.choice((1, 1, 2, 3)), self.loaded)):
             self.hears(SHOOT)
         if rng.random() < 0.5:
             self.hears(CLIP_OVER, 0, weapon)
@@ -170,7 +171,8 @@ class Life(Whole):
         program, weapon = self.program, self.weapon
         program.write(self.player + ALIVE, 1)
         program.write(weapon + AT_HAND, 6)
-        program.write(weapon + ROUNDS, self.capacity | self.rng.choice((1, min(2, self.capacity), self.capacity)) << 8 | self.rng.randrange(self.queues) << 16 | self.queues << 24)
+        self.loaded = self.rng.choice((1, min(2, self.capacity), self.capacity))
+        program.write(weapon + ROUNDS, self.capacity | self.loaded << 8 | self.rng.randrange(self.queues) << 16 | self.queues << 24)
 
     def hears(self, event, clip=None, of=None):
         self.pours(self.event + 0x10, word(self.now))
@@ -339,8 +341,6 @@ TOLD = WORLD_OF_A_GUN + """
 %endmacro
 times {extra} + 0x600 - ($ - $$) db 0
     dd clips_of, clips_start, clips_listen, clips_end, nothing, clips_save, clips_load
-times {extra} + 0x640 - ($ - $$) db 0
-of_this_gun: times 0x2C dd 0
 times {extra} + 0x700 - ($ - $$) db 0
     dd nothing, has_fired
 times {extra} + 0x720 - ($ - $$) db 0
@@ -445,9 +445,8 @@ CHECK = Check(
         0x2E2079,                                                          # a shot straight along the map's third axis: by 1 or -1
         0x31DBE2, 0x31DBEC,                                                # a word of the three states that nobody reads
     )),
-    setup=SETUP + stands_in(BULLET, "bullet") + stands_in(ITEM_SAVE, "item_saves") + stands_in(ITEM_LOAD, "item_loads") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
-    + f"    mov esi, {OF_A_GUN:#x}\n    mov edi, of_this_gun\n    mov ecx, 0x2C\n    rep movsd\n"
-    + told_of(OF_THIS_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
+    setup=SETUP + STANDS_STILL + stands_in(BULLET, "bullet") + stands_in(ITEM_SAVE, "item_saves") + stands_in(ITEM_LOAD, "item_loads") + stands_in(0x3320AB, "save_run") + stands_in(0x332138, "load_run")
+    + told_of(OF_A_GUN, (0x94, "lies"), (0xA4, "flash"), (0xA8, "shows"), (0xAC, "hides")),
     extra=TOLD,
 )
 

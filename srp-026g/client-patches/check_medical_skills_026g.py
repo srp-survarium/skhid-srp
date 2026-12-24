@@ -323,8 +323,10 @@ def run(data,padding=0,kit=0):
         g.call(0x2e5290,(0,),edi=g.read(PLAYER+0x2e0))
         close(g.float(limb+0xa0),.75);close(g.float(limb+0x9c),.75)
     body=g.pools[PLAYER]['body']
+    g.emu.mem_write(PLAYER+0x15c,struct.pack('<13f',*DESIRED))
+    whole=clips_speed(g,(6,0,1,0))
     for health,expected in [(1,4),(.3,4),(.29,4.6),(.19,4.6),(0,4)]:
-        g.word(body+0xa0,bits(health));close(g.step(0x2dbc91,5,xmm=4,ebx=PLAYER,ebp=STACK+0x40),expected)
+        g.word(body+0xa0,bits(health));close(4*clips_speed(g,(6,0,1,0))/whole,expected)
     g.emu.mem_write(PLAYER+0x33e,b'\0');g.word(body+0xa0,bits(.1))
     g.call(PART_HEAL,(1234,bits(.3)),esi=body);close(g.float(body+0xa0),.4)
     assert g.emu.mem_read(PLAYER+0x33e,1)==b'\1'
@@ -614,6 +616,16 @@ MINIMAL = [ratio / 4 for ratio in DESIRED]          # +190h
 GAITS = [(6,0,1,0,0),(6,0,1,1,3),(18,0,1,0,1),(24,0,1,0,2),(6,1,1,0,6),(6,0,3,0,12)]
 WALK, SPRINT = (3.5, .875), (5.0, 1.25)             # max_speed's walk_fwd and sprint_fwd (+1E8h..+1F4h)
 
+def clips_speed(g,gait):
+    """How fast the clips of (direction, posture, mode, aimed) go: base_player::movement_speed."""
+    direction,*rest=gait
+    esp=STACK-0x100
+    for i,v in enumerate((STOP,PLAYER,*rest)):g.word(esp+4*i,v)
+    g.emu.reg_write(UC_X86_REG_ESP,esp);g.emu.reg_write(UC_X86_REG_EAX,direction)
+    g.emu.emu_start(MOVEMENT_SPEED,MOVEMENT_END,count=2_000_000)
+    assert g.emu.reg_read(UC_X86_REG_EIP)==MOVEMENT_END
+    return struct.unpack('<f',(g.emu.reg_read(UC_X86_REG_XMM0)&0xffffffff).to_bytes(4,'little'))[0]
+
 def f32(value): return struct.unpack('<f',struct.pack('<f',value))[0]
 
 def check_fleet_foot(data,kit=0):
@@ -639,13 +651,8 @@ def check_fleet_foot(data,kit=0):
                 g.ranks(s4,4)
                 factor=max(0,1+s4)
                 bonus=SPEED_BONUS[rank] if antitoxin and factor>0 else 0
-                for direction,posture,mode,aimed,state in GAITS:
-                    esp=STACK-0x100
-                    for i,v in enumerate((STOP,PLAYER,posture,mode,aimed)):g.word(esp+4*i,v)
-                    g.emu.reg_write(UC_X86_REG_ESP,esp);g.emu.reg_write(UC_X86_REG_EAX,direction)
-                    g.emu.emu_start(MOVEMENT_SPEED,MOVEMENT_END,count=2_000_000)
-                    assert g.emu.reg_read(UC_X86_REG_EIP)==MOVEMENT_END
-                    clip=struct.unpack('<f',(g.emu.reg_read(UC_X86_REG_XMM0)&0xffffffff).to_bytes(4,'little'))[0]
+                for *gait,state in GAITS:
+                    clip=clips_speed(g,gait)
                     v,m=f32(DESIRED[state]),f32(MINIMAL[state])
                     close(clip,max(m,v*(factor+bonus)))
                     outcome.append((rank,antitoxin,s4,state,clip))
@@ -708,7 +715,6 @@ def check_regeneration(data,kit=0):
     print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
 PLAYER_HIT = 0x2D9AE0          # base_player::hit, thiscall (time, attacker, part, kind, damage, piercing, initiator, item)
-CARRIER_TICK = 0x2DAAD3        # player_tick::on_tick: EBX the player, EDI now, EBP the tick's ms
 TANK_REDUCE, DRUG_REDUCE = 0x33E6F0, 0x33DB30  # oxygen_tank::reduce_damage, medkit::reduce_damage
 BIND = 0x33E960                # the protectors' delegate bind (the tank's ctor 0x33E1AD): EAX the delegate; (fn, 0, this, 0)
 PROTECTOR_VT = 0xA11274
@@ -769,7 +775,7 @@ def check_overdose_unreduced(data):
         g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
         close(victim.hit('face',TOXIC,.01,piercing=1000),before)
         victim.told.clear();had=g.float(face+0xa0)
-        g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
+        g.player_tick(42000)
         close(victim.told['face'],.01);close(had-g.float(face+0xa0),.01)
         print(f'Overdose with {case}: a toxic hit of 0.01 leaves {before}, the dose 0.01 whole: PASS')
 
@@ -815,13 +821,13 @@ def check_overdose_view(data):
         g.step(ABERRATION_CONSTANT,9,esp=frame)
         return chosen,round(g.float(frame+0xd8),4),round(g.float(frame+0xdc),4),g.float(frame+0xe4)
     # no overlap: the pass as the game chose it, w its 0
-    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
+    g.player_tick(42000)
     hud(1000)
     assert last_pass(0)==(0,.3,.2,0.0),last_pass(0)
     assert last_pass(1)==(1,.3,.2,0.0)
     # the overlap: a beat at once, its level 6 s in (past the full 5 s: 1)
     overdosing(g)
-    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42050,ebp=50)
+    g.player_tick(42050)
     hud(2000)
     chosen,x,y,w=last_pass(0)
     assert (chosen,x,y)==(1,0.0,0.0),(chosen,x,y)
@@ -836,7 +842,7 @@ def check_overdose_view(data):
     # the overlap over (the medkit's relief ended): the pass as the game chose it
     for item in g.read(PLAYER+0x10c)+0x10c+6*4,:
         g.word(g.read(item)+0x2a8,0)
-    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42100,ebp=50)
+    g.player_tick(42100)
     hud(2500)
     assert last_pass(0)==(0,.3,.2,0.0),last_pass(0)
     print('Overdose picture: none without the overlap, none the frame it ends: PASS')

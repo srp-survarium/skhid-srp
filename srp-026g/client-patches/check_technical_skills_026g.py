@@ -13,18 +13,17 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
   the tank's use (+292h, u16) counts the air; a tick that ends 20 s of use without a break, or runs
   the tank out, fills its holder's stamina and saves the boost's end (+294h, the stamina clock +
   20 s); a start while a boost runs moves its end to now + 20 s (x1.1 once, never stacked); the
-  movement speed's end (0x2DBC91) x1.1 while it lasts (its end is the crate's OxygenRush test); a
+  clips' speed (movement_speed 0x2DBB50, whole) x1.1 while it lasts (its end is the crate's OxygenRush test); a
   tick short of 20 s, or no skill: no boost. The tank's key (0x33E3A0): switched on, the use
   counts from 0; switched off, it is left (the tick no longer runs). A tank saved (0x33E790) and
   loaded into another (0x33E7F0): the same boost and use.
 - Dexterous Hands: the take expression's stored scale (0x338B61) x1.1/1.2/1.3 for the taker; the ms
   passed at an ammo crate (update_use, 0x2F8147) x (10 + rank) / 10 for its user.
-- Sapper: use_execute's defuse ms (0x304F92) x 20 / (20 + 3 x rank).
-- Rearm: a bullet's hit on a plain trap of a skilled owner (0x305552 to its ret 0x305571): disarmed
-  by the game's switch_to_state, no state timer, the action time = the bullet's ms + 30 s (rank 2: 20 s); an
-  explosive trap or an owner without the skill: the game's path. The tick at the action time
-  (0x304DCF): armed again (switch_to_state(1), insert_collision called) and never the native
-  delayed action for a plain trap.
+- Sapper: a trap's use_execute (0x304F30), whole: its defuse ms x 20 / (20 + 3 x rank).
+- Rearm: a bullet's hit on a plain trap of a skilled owner (0x305540): disarmed, no state timer,
+  the action time = the bullet's ms + 30 s (rank 2: 20 s); an explosive trap or an owner without the
+  skill: as without it. A tick (0x304DB0) at the action time: armed again and in the physics world,
+  and never the delayed action for a plain trap.
 - Blast Drill, in whole hits (a_hit_026g.py): a grenade's blast (a grenade set's vtable, kind 3)
   from the victim itself x0.75/0.5; a trap's set, a bullet, another kind: as it was.
 - Bear Trap, in whole hits: the new health of a leg hit by a trap set of a skilled owner is 0;
@@ -48,11 +47,12 @@ import struct
 import sys
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0, UC_X86_REG_XMM1
+import check_traps_026g as trapper
 import gun_user_026g as gun_user
 import patch_026g as base
 from a_hit_026g import SLASH, Victim
 from check_artefacts_026g import PLAYER, STACK, KITS
-from check_medical_skills_026g import MedicalGame, bits, close
+from check_medical_skills_026g import DESIRED, MedicalGame, bits, clips_speed, close
 
 RANKS = 47                    # spot_enemy_traps: the packed technical ranks
 TANK_VTABLE = 0xA1C874        # oxygen_tank's
@@ -60,6 +60,7 @@ HOLDER_TABLE = 0xA10B04       # a player's, as an inventory's holder
 GRENADE_SET_VTABLE = 0xA0B56C
 INFLICTOR_VTABLE = 0xA13FB8   # a grenade as what hits: no bullet
 TRAP_SET_VTABLE = 0xA044D4
+WALK = (6, 0, 1, 0)           # a walk ahead, for clips_speed
 
 
 # Modifier 47 is a mixed-radix number, a digit per skill (technical_skills::FIELDS: id, ranks).
@@ -171,6 +172,12 @@ def check_steady_breath(data, kit):
 
 def check_oxygen_rush(data, kit):
     skill = rank(442, 1)
+
+    def walks(g):
+        g.emu.mem_write(PLAYER + 0x15C, struct.pack('<13f', *DESIRED))
+        return clips_speed(g, WALK)
+
+    plain = walks(fixture(data, kit, 0, True)[0])
     # (ranks, use before, left, spent, the boost's word before, the word after, use after): the
     # stamina clock is 50 000.
     for ranks, used, left, spent, before, after, used_after in [
@@ -198,10 +205,9 @@ def check_oxygen_rush(data, kit):
         started = after != before
         close(g.float(stamina + 0x6C), 100.0 if started else 12.0)
         assert g.emu.mem_read(PLAYER + 0x33E, 1)[0] == int(started)
-        # The speed while it lasts, x1.1 once whatever started it again. (Its end at the tick,
-        # `player_tick::on_tick` after four other patches' handlers, is technical_skills::OxygenRush's test.)
-        speed = g.step(0x2DBC91, 5, xmm=4.0, ebx=PLAYER, ebp=STACK + 0x40)
-        close(speed, 4.4 if after else 4.0)
+        # The speed while it lasts, x1.1 once whatever started it again. (Its end at the tick is
+        # technical_skills::OxygenRush's test.)
+        assert abs(walks(g) / plain - (1.1 if after else 1)) < 1e-5
     # Its key: on counts from 0, off leaves the use.
     for active, want in [(1, 0), (0, 12_345)]:
         g, tank = fixture(data, kit, skill, not active)
@@ -251,22 +257,27 @@ def check_dexterous_hands(data, kit):
 def check_sapper(data, kit):
     for ranks, want in [(0, 5000), (rank(411, 1), 4347), (rank(411, 2), 3846), (rank(411, 3), 3448)]:
         g, _ = fixture(data, kit, ranks)
-        user = g.block(0x40)
-        g.word(user, PLAYER)
-        g.step(0x304F92, 5, stack=[0] * 4, eax=5000, ebx=user)
-        assert g.emu.reg_read(UC_X86_REG_EAX) == want, (ranks, g.emu.reg_read(UC_X86_REG_EAX))
+        core = trap(g, False, 1)
+        user = PLAYER + trapper.USER
+        for at, value in ((0, PLAYER), (4, core + trapper.USABLE), (8, 1000)):
+            g.word(user + at, value)
+        g.word(PLAYER + trapper.ACTIONS, trapper.PRESSES_USE)
+        g.call(trapper.USE, (user, 2000, core + trapper.USABLE), ecx=core + trapper.USABLE)
+        assert g.emu.reg_read(UC_X86_REG_EAX) & 0xFF == 1
+        close(g.float(user + 0x24), 1000 / want)
     print(f'Sapper kit {kit}: the 5 s disarm 4347/3846/3448 ms for a skilled disarmer: PASS')
 
 
 def trap(g, explosive, state):
     """A trap of the fixture player's set: its set's inventory is the player's, the set's
-    disarmed life 8 s and defuse_by_hit `ranged` (0)."""
+    disarmed life 8 s, defuse_by_hit `ranged` (0) and disarmed by hand in 5 s."""
     inventory = g.read(PLAYER + 0x10C)
     trap_set = g.block(0x300)
     g.word(trap_set, TRAP_SET_VTABLE)
     g.word(trap_set + 0x250, inventory)
     g.word(trap_set + 0x288, 0)
     g.word(trap_set + 0x290, 8000)
+    g.word(trap_set + 0x294, 5000)
     g.word(trap_set + 0x298, 0)
     core = g.block(0x300)
     vtable, explode = g.block(0x80), g.block(8)
@@ -277,18 +288,9 @@ def trap(g, explosive, state):
     g.emu.mem_write(core + 0x198, bytes([state]))
     g.emu.mem_write(core + 0x220, bytes([int(explosive)]))
     g.word(core + 0x260, 0xFFFFFFFF)
+    g.word(core + 4, g.block(0x40))             # its body, and the physics world it lies in
+    g.word(core + 0x23C, g.block(0x40))
     return core
-
-
-def run_until(g, start, stop, stack=(), **regs):
-    from check_medical_skills_026g import REGISTER
-    g.emu.reg_write(UC_X86_REG_ESP, STACK - 0x100)
-    for i, v in enumerate(stack):
-        g.word(STACK - 0x100 + 4 * i, v)
-    for name, value in regs.items():
-        g.emu.reg_write(REGISTER[name], value)
-    g.emu.emu_start(start, stop, count=2_000_000)
-    return g.emu.reg_read(UC_X86_REG_EIP)
 
 
 def check_rearm(data, kit):
@@ -297,9 +299,8 @@ def check_rearm(data, kit):
                                    (rank(433, 2), True, None)]:
         g, _ = fixture(data, kit, ranks)
         core = trap(g, explosive, 0)
-        eip = run_until(g, 0x305552, 0x305567 if explosive else 0x305571, stack=[0, 120_000], ecx=core)
+        g.call(trapper.HIT, (120_000, *[0] * 9), ecx=core)
         if kept:
-            assert eip == 0x305571
             assert g.emu.mem_read(core + 0x198, 1)[0] == 3
             assert (g.read(core + 0x268), g.read(core + 0x260)) == (0, kept)
         else:
@@ -307,12 +308,15 @@ def check_rearm(data, kit):
     # The reopening: a disarmed plain trap at its action time is armed again, collisions inserted.
     inserted = []
     g, _ = fixture(data, kit, rank(433, 2))
-    g.emu.hook_add(UC_HOOK_CODE, lambda emu, a, s, _: inserted.append(emu.reg_read(UC_X86_REG_ESI)), begin=0x304E20, end=0x304E20)
-    g.emu.mem_write(0x304E20, b'\xC3')  # insert_collision: a ret (the physics world is not built)
+    # the physics world is not built: a sensor, what is used and a body come into it, and the sensor asks who is there
+    for at, takes in ((0x3080B0, 8), (0x2F8300, 8), (0x0758B0, 12), (0x3078D0, 8)):
+        g.emu.mem_write(at, struct.pack('<BH', 0xC2, takes))
+        g.emu.hook_add(UC_HOOK_CODE, lambda emu, a, s, _: inserted.append((a, g.read(emu.reg_read(UC_X86_REG_ESP) + 4))), begin=at, end=at)
     core = trap(g, False, 3)
     g.word(core + 0x260, 140_000)
-    eip = run_until(g, 0x304DCF, 0x304DDC, stack=[0] * 8, esi=core, ebx=140_000, eax=core + 0x240)
-    assert eip == 0x304DDC and g.emu.mem_read(core + 0x198, 1)[0] == 1 and g.read(core + 0x260) == 0xFFFFFFFF and inserted == [core]
+    g.call(trapper.TICK, (50, 140_000, 1), ecx=core)
+    assert g.emu.mem_read(core + 0x198, 1)[0] == 1 and g.read(core + 0x260) == 0xFFFFFFFF
+    assert inserted == [(0x3080B0, core + trapper.SENSOR), (0x2F8300, core + trapper.USABLE), (0x0758B0, g.read(core + 4)), (0x3078D0, 50)], inserted
     print(f'Rearm kit {kit}: a shot plain trap of a skilled owner stays disarmed (no timer) until the bullet\'s ms + 30 s (rank 1) or 20 s (rank 2), '
           'then is armed again with its collisions; explosive or no skill: the game\'s path: PASS')
 
@@ -324,6 +328,7 @@ def check_blast_drill(data, kit):
         g, _ = fixture(data, kit, ranks)
         item = g.block(0x300)
         g.word(item, item_vtable)
+        g.word(item + 0x250, g.read(PLAYER + 0x10C))
         victim = Victim(g.emu, PLAYER, STACK - 0x100, g.pools[PLAYER])
         inflictor = g.block(0x20)
         g.word(inflictor, INFLICTOR_VTABLE)

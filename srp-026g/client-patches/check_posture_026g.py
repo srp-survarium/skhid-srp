@@ -353,6 +353,7 @@ CHECK = Check(
         0x337133,                                                          # by 1
         0x342C67, 0x342C94, 0x342C99, 0x342C9E, 0x342CA3, 0x342CCC,        # how a call for later is kept, copied and dropped: ours is none
     }),
+    patched=((0x2DBC4A, b"\x76\x38", b"\x90" * 2),),                         # what helps one who aims to go counts (README.md)
     setup=SETUP + stands_in(LOOK, "looks") + stands_in(MAKE_LOOK, "makes_look")
     + "".join(f"    mov byte [{at:#x}], 0xC3\n" for at in (ELSE_LOADED, ELSE_PUT_AWAY)),
     extra=WORLD_OF_A_GUN.replace("yes: mov al, 1\n    ret\n", """times 0xC0 - ($ - $$ - {extra}) db 0

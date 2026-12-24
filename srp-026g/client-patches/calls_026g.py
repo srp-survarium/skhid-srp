@@ -31,8 +31,9 @@ THINGS = LEFT + LEFT_SIZE
 FRAME_SIZE = THINGS + THINGS_SIZE
 BEYOND = ROOM + ROOM_SIZE
 ARGS, RESULT, RESULT_FLOAT = 11, 0x50, 0x54
-#: the import slot of GetCurrentThreadId
-THREAD_ID = 0x870118
+#: the import slots of GetCurrentThreadId, CreateFileA and GetEnvironmentVariableA: a patch's line for the log finds no
+#: file to go to, and no switch is set
+THREAD_ID, CREATE_FILE, ENVIRONMENT = 0x870118, 0x870048, 0x8701B4
 #: what an op does: calls; calls what answers with a float on the x87's stack; copies words; copies them from where a
 #: pointer leads, or a pointer in what it leads to; takes memory; writes a word
 CALL, ASK, COPY, COPY_AT, COPY_AT_AT, TAKE, WRITE = 1, 2, 3, 4, 5, 6, 7
@@ -53,6 +54,8 @@ frame equ {FRAME}
     push edi
     mov dword [top], {ROOM}
     mov dword [{THREAD_ID:#x}], thread
+    mov dword [{CREATE_FILE:#x}], no_file
+    mov dword [{ENVIRONMENT:#x}], not_set
 {setup}
     mov ebp, frame
 .op:
@@ -147,6 +150,12 @@ full: ud2
 thread:                                 ; which thread this is: our locks ask
     mov eax, 1
     ret
+no_file:
+    or eax, -1
+    ret 28
+not_set:
+    xor eax, eax
+    ret 12
 give:                                   ; what is freed is written over: nobody reads it any more
     mov eax, [esp + 4]
     test eax, eax

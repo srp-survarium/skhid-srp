@@ -6,7 +6,7 @@
 Requires Python `unicorn`. The game's own code runs on made-up objects:
 generic_anomaly_core::register_artefacts (0x31B8E0, with patch 109's hook at its entry) registers
 a map anomaly's pool and the hidden Keeper anomaly's (no container) into a core world's artefact
-vector; each player's tick from 0x2DAAD3 (base_player::tick before tick_animations: the hooks of
+vector; each player's tick (0x2DAA60, whole: quiet_player_026g.py: the patches of
 the site in their order, patch 109's Keeper last) gives a due Keeper its place's artefact through
 the game's own take_artefact (0x2FC850), set_item and on_taken. Stubs: each kind's client register
 (vfn +70h: it writes the world and links a client list), passive link and unlink (vfn +7Ch,
@@ -65,7 +65,6 @@ CREATE_FILE, WRITE_FILE, CLOSE_HANDLE, THREAD = 0x870048, 0x870108, 0x870040, 0x
 IMPORTS = STOP + 0x800        # their stubs
 KEEPER = 8                    # its bit 3
 LATE = 1 << 13                # a late joiner's kits (srp's mark)
-TICK, TICK_END = 0x2DAAD3, 0x2DAADB   # base_player::tick: the carrier-tick hooks, up to tick_animations
 QUERY = 0xE5B60               # query_resources (cdecl), which the glow calls at its first tick
 
 
@@ -190,12 +189,7 @@ class Keeper(Game):
         self.emu.mem_write(shared + place * 0x1F8 + 2 * (3 * event + kit), struct.pack('<H', count))
 
     def tick(self, player):
-        """The player's tick at the carrier-tick site, up to tick_animations."""
-        from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDI
-        self.emu.reg_write(UC_X86_REG_ESP, 0x21007000)
-        self.emu.reg_write(UC_X86_REG_EBX, player)
-        self.emu.reg_write(UC_X86_REG_EDI, 0)
-        self.emu.emu_start(TICK, TICK_END, count=2_000_000)
+        self.player_tick(self.read(player + 0x324) + 50, player)
 
     def started(self, on=True):
         self.word(self.world + 0x18FE4, 3 if on else 2)
