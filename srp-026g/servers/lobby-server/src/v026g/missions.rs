@@ -4,6 +4,7 @@
 //!
 //! A look names clothes by the game's own names. They are looked up once, when the server starts.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -27,26 +28,31 @@ struct Person {
     outfit: Outfit,
 }
 
-/// Who a room's match of a mission is made with.
+/// Who the matches of a mission are made with: it has other people with two players than with one.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Roster {
+pub struct Rosters {
     humans: Humans,
-    /// In the order of the match's bodies.
-    people: Arc<[Person]>,
+    by_players: BTreeMap<u8, Roster>,
 }
 
-impl Roster {
-    pub fn of(mission: &Mission) -> Result<Roster, NotInGame> {
-        let men = mission.cast.men().into_iter();
-        let people = men.map(|man| Person::of(mission, man));
-        Ok(Roster {
-            humans: mission.head.humans,
-            people: people.collect::<Result<_, _>>()?,
+/// Who a room's match of a mission is made with, in the order of the match's bodies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Roster(Arc<[Person]>);
+
+impl Rosters {
+    pub fn of(mission: &Mission) -> Result<Rosters, NotInGame> {
+        let humans = mission.head.humans;
+        let players = (humans.least..=humans.most).filter_map(|players| u8::try_from(players).ok());
+        let matches = players.filter_map(|players| Some((players, mission.for_players(players)?)));
+        let by_players = matches.map(|(players, mission)| Ok((players, Roster::of(&mission)?)));
+        Ok(Rosters {
+            humans,
+            by_players: by_players.collect::<Result<_, _>>()?,
         })
     }
 
-    /// Whether so many players may play it; if not, what their room is told.
-    pub(super) fn takes(&self, ready: u32) -> Result<(), RoomCode> {
+    /// The roster of a match of so many players; if they may not play it, what their room is told.
+    pub(super) fn with(&self, ready: u32) -> Result<&Roster, RoomCode> {
         let Humans { least, most } = self.humans;
         let told = |players: i64| u32::try_from(players).unwrap_or(u32::MAX);
         if i64::from(ready) < least {
@@ -60,20 +66,30 @@ impl Roster {
                 most: told(most),
             })
         } else {
-            Ok(())
+            let players = u8::try_from(ready).ok();
+            let roster = players.and_then(|players| self.by_players.get(&players));
+            roster.ok_or(RoomCode::NotMade)
         }
+    }
+}
+
+impl Roster {
+    fn of(mission: &Mission) -> Result<Roster, NotInGame> {
+        let men = mission.cast.men().into_iter();
+        let people = men.map(|man| Person::of(mission, man));
+        Ok(Roster(people.collect::<Result<_, _>>()?))
     }
 
     /// How many of its people are with the players, and how many are of all the other sides together.
     pub(super) fn beside_and_against(&self) -> [usize; 2] {
-        let people = self.people.iter();
+        let people = self.0.iter();
         let beside = people.filter(|person| person.side == Side::PLAYERS).count();
-        [beside, self.people.len() - beside]
+        [beside, self.0.len() - beside]
     }
 
     /// Each of its people's profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier, rushers: RusherKits) -> Vec<MatchProfile> {
-        let people = self.people.iter();
+        let people = self.0.iter();
         let profiles = people
             .map(|Person { name, side, outfit }| outfit.profile(name, side.team(), tier, rushers));
         profiles.collect()
@@ -274,7 +290,7 @@ pub(super) mod tests {
     fn refused(change: impl FnOnce(&mut Mission)) -> String {
         let mut mission = a_mission();
         change(&mut mission);
-        Roster::of(&mission)
+        Rosters::of(&mission)
             .expect_err("a look the game cannot dress")
             .to_string()
     }

@@ -470,12 +470,11 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
-/// The mission with the men of a match of this roster, at the first level that it offers: a room has no word for one.
+/// The mission with the men of a match of this roster.
 fn for_match(mission: &Mission, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
     let players = roster.iter().filter(|player| !player.driven).count();
     let players = u8::try_from(players).expect("a match has fewer places than a byte can tell");
-    let level = mission.head.difficulties.first().ok_or(CreateError::NoLevel)?;
-    Ok(mission.clone().for_match(level, players).expect("a level that the mission offers"))
+    mission.for_players(players).ok_or(CreateError::NoLevel)
 }
 
 /// Refuses a roster that is not the mission's: as many players as it is for, on team 0, and behind them a body of the
