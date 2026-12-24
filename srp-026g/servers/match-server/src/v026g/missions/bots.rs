@@ -55,9 +55,12 @@ pub(crate) fn relations(cast: &Cast, sides: &[Side]) -> Relations {
     let players = players.iter().map(|&side| (&cast.players, side));
     let people = men.iter().zip(people).map(|(man, &side)| (&cast.groups[man.group].side, side));
     let named: BTreeMap<&Name, Side> = players.chain(people).collect();
-    let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
-    let at_peace = pairs.filter(|[(one, _), (other, _)]| one < other && cast.relation(one, other) != Relation::Hostile);
-    Relations::with_peace_between(at_peace.map(|pair| pair.map(|(_, &side)| side)))
+    let those = |relation: Relation| {
+        let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
+        let are_so = pairs.filter(move |[(one, _), (other, _)]| one < other && cast.relation(one, other) == relation);
+        are_so.map(|pair| pair.map(|(_, &side)| side))
+    };
+    Relations::with_peace_between(those(Relation::Neutral)).with_allies(those(Relation::Allied))
 }
 
 /// The times that the people of this match go by, at its level.
@@ -355,9 +358,10 @@ mod tests {
         let mut cast = with_a_herd(1).cast;
         let [locals, millers] = [0, 1].map(Side::party);
         let are_foes = |cast: &Cast| relations(cast, &sides(cast)).foes(locals, millers);
-        for (relation, foes) in [(Relation::Hostile, true), (Relation::Neutral, false), (Relation::Allied, false)] {
+        for (relation, foes, allies) in [(Relation::Hostile, true, false), (Relation::Neutral, false, false), (Relation::Allied, false, true)] {
             cast.relations[0].relation = relation;
             assert_eq!(are_foes(&cast), foes, "{relation:?}");
+            assert_eq!(relations(&cast, &sides(&cast)).are_allies(locals, millers), allies, "{relation:?}");
         }
         cast.relations.clear();
         assert!(are_foes(&cast), "two of whom it says nothing");

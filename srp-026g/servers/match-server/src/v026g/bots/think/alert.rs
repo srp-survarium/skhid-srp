@@ -14,7 +14,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{
     Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
-    Sign, SignKind, Tell, Time, Where,
+    Sign, SignKind, Tell, Time, Trouble, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -510,17 +510,14 @@ impl BotState {
             for call in calls {
                 let by_radio = self.road.is_some();
                 let call = if by_radio { Road::says(call, now, &watch.numbers) } else { call };
-                watch.calls.push(Said { by: me.place, from: me.feet, call, by_radio, caused_by: self.record.stirred_by() });
                 // Whom he sees before he has left his camp is the camp's enemy.
                 let goes_to_help = match self.out {
                     Some(Goes::ToHimWhoCalled { reach_m }) if self.post.is_some_and(is_far_from) => Some(reach_m),
                     Some(_) | None => None,
                 };
-                let told = match self.road.as_ref().map(|road| road.reach_m).or(goes_to_help) {
-                    Some(reach_m) => GroupEvent::CalledFromAfar { by: me.place, reach_m, call },
-                    None => GroupEvent::Called { by: me.place, call },
-                };
-                watch.group.step(now, told, &watch.numbers);
+                let from_afar = self.road.as_ref().map(|road| road.reach_m).or(goes_to_help);
+                let said = Said { by: me.place, from: me.feet, call, by_radio, caused_by: self.record.stirred_by() };
+                watch.is_told(said, from_afar, now);
                 if let Some(road) = &mut self.road {
                     match call {
                         Call::Nothing(Sign { kind: SignKind::NoAnswer, .. }) => {
@@ -582,6 +579,22 @@ impl Watch {
     /// [`Group::was_alarmed`].
     pub(crate) fn was_alarmed(&self) -> Alarm {
         self.group.was_alarmed()
+    }
+
+    /// One of its men says this. `from_afar`: the metres of [`GroupEvent::CalledFromAfar`].
+    fn is_told(&mut self, said: Said, from_afar: Option<f32>, now: Time) {
+        let Said { by, call, .. } = said;
+        let event = match from_afar {
+            Some(reach_m) => GroupEvent::CalledFromAfar { by, reach_m, call },
+            None => GroupEvent::Called { by, call },
+        };
+        self.group.step(now, event, &self.numbers);
+        if let Call::Trouble(Trouble { news, .. }) = call
+            && let Some(man) = news.mate()
+        {
+            self.has_found(man);
+        }
+        self.calls.push(said);
     }
 
     /// What the mates of this man have called out since he had news of so many calls.
@@ -837,6 +850,7 @@ mod tests {
     use super::super::super::side::Side;
     use super::super::super::tuning::Tuning;
     use super::super::super::view::Sound;
+    use super::fallen::Whose;
     use super::*;
 
     /// The two men of a group, and what stands with it.
@@ -963,10 +977,10 @@ mod tests {
         assert!(pair.hears(1).is_empty());
         pair.gets(0, 2.0, vec![ENEMY]);
         pair.gets(0, 4.0, vec![]);
-        pair.watch.falls(Fallen { man: 0, at: Vec3::ZERO, by: None }, 5_000, Shot::Quiet);
+        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None }, 5_000, Shot::Quiet);
         pair.men[1].0.new_life(&Life { kit: 0 });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1, bell: false });
-        pair.watch.falls(Fallen { man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
+        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1, bell: false });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 2, bell: false });
     }

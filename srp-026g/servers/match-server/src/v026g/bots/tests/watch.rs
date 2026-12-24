@@ -1016,6 +1016,19 @@ fn a_bell_raises_every_group_of_its_site() {
     }
 }
 
+/// The far man is of another group, and dies unseen 8 m before the guard's eyes or where nobody comes. Whoever finds him tells his own group.
+#[test]
+fn a_dead_man_of_another_group_of_the_side_is_a_body_like_any_other() {
+    for (dies_at, is_found) in [([20.0, 10.0], true), ([75.0, 10.0], false)] {
+        let mut game = Setup { apart: Some(FAR), ..Setup::with_player_at(HIDDEN) }.begins();
+        game.until(1_000);
+        game.kills(FAR, dies_at, Shot::Quiet);
+        game.until(game.clock + 8_000);
+        let guard = if is_found { Alert::Searching } else { Alert::Calm };
+        assert_eq!([GUARD, MATE].map(|man| game.level(man)), [guard; 2], "he dies at {dies_at:?}");
+    }
+}
+
 /// A mission's dial goes by the fights of the players with its men: kills of men who saw nobody leave it where it was.
 #[test]
 fn a_missions_dial_counts_the_men_killed_in_a_fight_alone() {

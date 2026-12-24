@@ -7,9 +7,9 @@ use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Bell, Time, Where};
-use super::super::side::Part;
+use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
-use super::super::view::{MatchView, Place, SoundKind};
+use super::super::view::{Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 impl Bots {
@@ -38,6 +38,19 @@ impl Bots {
         let (bot, watch) = self.watch_of(place)?;
         let is_calm = !self.tracker.is_alive(place) || bot.features.alert.level().is_none_or(|level| level == Alert::Calm);
         Some(is_calm && !watch.is_on_guard(now))
+    }
+
+    /// A man of `scope` is dead at the hands of `killers`: his mates may hear or see it, and the other groups that stand with him may find him.
+    pub(in super::super) fn lies_dead(&mut self, death: &Death, scope: Scope, killers: &[Place], view: &MatchView) {
+        for slot in self.sides.slots() {
+            let state = self.sides.state_mut(slot);
+            let (his, others) = (state.scope == scope, view.relations.are_allies(state.side(), scope.side()));
+            match state.features.alert.as_mut() {
+                Some(watch) if his => watch.learns_of(death, killers, view),
+                Some(watch) if others => watch.has_an_ally_dead(death, killers),
+                Some(_) | None => {}
+            }
+        }
     }
 
     /// Whether his group counts on the bot at `place`: on one who died and whom nobody has found or missed as on any other.
