@@ -999,9 +999,9 @@ fn the_storys_end_ends_the_match_with_its_verdict() {
         bench.clients[0].sim.kills_from = Some((bench.clock() / 50 * 50 + 100, 900));
         assert!(bench.until(5_000, |bench| verdict(bench) == Some(told)), "{told:?}");
         let shown_at = bench.ms;
-        assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::ModeRule, Some(winner)));
+        assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(winner)));
         let shown_for = bench.ms - shown_at;
-        assert!((2_900..3_300).contains(&shown_for), "{shown_for} ms");
+        assert!((6_900..7_300).contains(&shown_for), "{shown_for} ms");
     }
 }
 
@@ -1013,7 +1013,7 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     lose_from(&mut bench, id::PROFILE_INPUT_RELAY, first_body, 1_000);
     assert_eq!(verdict(&bench), None);
     assert!(bench.until(2_500, |bench| verdict(bench) == Some(Verdict::Won)));
-    assert_eq!(result_within(&mut bench, 3_000), (MatchEnd::ModeRule, Some(0)));
+    assert_eq!(result_within(&mut bench, 7_000), (MatchEnd::ModeRule, Some(0)));
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
@@ -1153,7 +1153,7 @@ fn a_mission_whose_time_is_up_is_lost() {
     let mut bench = timed(20);
     bench.run(20_000);
     assert!(bench.results.try_recv().is_err(), "the games show it for a while");
-    assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::ModeRule, Some(1)));
+    assert_eq!(result_within(&mut bench, 8_000), (MatchEnd::ModeRule, Some(1)));
 }
 
 /// Nobody killed him: he has no kit that a life could begin in, and his mission cannot do without him.

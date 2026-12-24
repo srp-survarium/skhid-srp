@@ -219,7 +219,7 @@ fn a_mission_goes_from_its_first_goal_to_its_end() {
     let begins = with_scene(secs(3), 4.5, &held, |scene| play.round(scene));
     assert_eq!((lines(&begins), &begins.end), (vec![], &None));
     let rung = with_scene(secs(5), 4.5, &held, |scene| play.round(scene));
-    assert_eq!(lines(&rung), ["U - -|", "S 2 - v||Well rung."]);
+    assert_eq!(lines(&rung), ["U - -|", "S 2 - v||Well rung.", "N 595 s|", "H 7|Victory"]);
     assert_eq!(rung.end, Some(End::Won));
 
     let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));
