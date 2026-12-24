@@ -16,6 +16,7 @@ package
    {
       // The hud draws a change in its next frame at the latest.
       private static const FRAMES_BEFORE_A_LOOK:int = 2;
+      private static const MISSION:int = 200;
       // Texts whose middles are nearer than this stand on one line of a talk.
       private static const LINE_APART:Number = 12;
       private static const TEXTS:Object = {st_srp_hud_language:"en",st_srp_hud_border_faction:"Settlers",
@@ -93,7 +94,7 @@ package
          if(step.length == 0 || word == ";") return;
          if(step.charAt(0) == "[")
          {
-            begin(step);
+            begin(step,MISSION);
             return;
          }
          switch(word)
@@ -116,6 +117,9 @@ package
             case "take":
                _hud.mission_talk_take();
                break;
+            case "mode":
+               begin(_case,int(rest));
+               break;
             case "players":
                _hud.update_players(players(rest));
                break;
@@ -135,13 +139,16 @@ package
       }
 
       // A match's start, as the game tells it.
-      private function begin(name:String) : void
+      private function begin(name:String, mode:int) : void
       {
          _case = name;
          _sent = [];
          _hud.set_localization_data(TEXTS);
          _hud.reset();
-         _hud.set_game_type(4);
+         _hud.set_game_type(mode);
+         _hud.show_game_info(true);
+         _hud.set_match_time("12:10");
+         _hud.set_game_progress(3,1);
          _hud.set_minimap_props({map:"level_01"});
          _hud.update_local_player(0,0,0,0);
          _hud.update_players([]);
@@ -192,6 +199,7 @@ package
             case "marked": return marked();
             case "gun": return _hud.crosshair.alpha + _hud.playerInfo.alpha + _hud.quick_slots.alpha == 0 ? "away" : "there";
             case "words-foot": return String(foot(field("MissionCaption",1)));
+            case "match-clock": return _hud.progress_indicator.visible ? _hud.progress_indicator.match_time_2_tdm.text : "";
             case "sent": return _sent.join(", ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);

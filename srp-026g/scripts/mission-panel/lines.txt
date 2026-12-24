@@ -1,5 +1,6 @@
 ; The mission panel's test (MissionPanelHarness.as), a step a line:
-;   [name]                       a new match
+;   [name]                       a new match of a mission
+;   mode <n>                     a new match of another mode
 ;   < <line>                     a line of the match server
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
 ;   tab held | let go            the Tab list
@@ -11,10 +12,17 @@
 
 = goal-ground gone
 
-[a match that is no mission]
+[a match that is no mission has its clock and no panel]
+mode 4
+= match-clock 12:10
 = goal
 = goal-ground gone
 = sent
+
+[a mission has no match clock, the match after it has]
+= match-clock
+mode 4
+= match-clock 12:10
 
 [the server speaks first and is told the language]
 < M|
@@ -316,6 +324,7 @@ shot talk-brief
 < T 4 border|Miller
 < S - border 1 1|Miller|Good morning. The water is high today.
 [no mission after a mission]
+mode 4
 = goal
 = words
 = talk

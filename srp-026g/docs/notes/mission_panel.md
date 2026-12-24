@@ -57,7 +57,8 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The keys of a talk** are the game's calls `root.mission_talk_turn(rows)` (the wheel),
   `mission_talk_pick(row)` (1 to 6) and `mission_talk_take()` (the use key). Nothing calls them yet.
 
-A new match (`HUD.reset`) empties the panel.
+The top of the screen is the panel's alone: in a mission's mode (`HUD.GAME_MODE_MISSION`) the match's
+progress does not show, neither a score nor the match's clock. A new match (`HUD.reset`) empties the panel.
 
 ## The test
 
