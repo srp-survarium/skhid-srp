@@ -46,7 +46,6 @@ impl Bots {
 
     /// How sure of somebody the group of the bot at `place` is at `now` of the match's clock: its alarm or its most aware man who lives,
     /// whichever is higher. A man whose gun still comes up only looks. None: he is no man of a group on watch.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a mission that asks it is not played yet"))]
     pub(crate) fn alert_of(&self, place: Place, now: u32) -> Option<Alert> {
         let (bot, watch) = self.watch_of(place)?;
         Some(watch.alert(self.living_mates(bot), now))

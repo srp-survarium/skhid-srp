@@ -19,6 +19,7 @@
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
 mod bodies;
+mod calm;
 pub(super) mod bots;
 mod cast;
 mod crowd;
@@ -38,6 +39,7 @@ mod unmet;
 pub(super) mod unseen;
 pub mod watch;
 
+pub use calm::{Calm, Happens as CalmHappens, Look as CalmLook};
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
 pub use cast::{comes_to, goes_to, pairs, starts_at};
 pub use crowd::{Crowd, Somebody};

@@ -4,10 +4,11 @@ mod commands;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
 use ::mission::story::Order;
+use ::mission::words::Alert;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
@@ -17,9 +18,12 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 use commands::{Commanded, named, settled};
 
 use super::{Game, Settings, TICK_MS, TooLate};
+/// So near to the spot of his post a man stands at it.
+const AT_POST_M: f32 = 1.5;
 use crate::v026g::bots::{Bots, Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
+use crate::v026g::bots::view::MatchView;
+use crate::v026g::missions::{APART, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Guards, News, OnGuard, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -38,6 +42,8 @@ pub(super) struct People {
     /// Where the men belong whose groups stay on guard.
     guards: Guards,
     commanded: Commanded,
+    /// The pastimes at the sites' gatherings.
+    calm: Calm,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
     sight: Sight,
@@ -103,6 +109,7 @@ impl People {
             posts: vec![None; men],
             guards: Guards::default(),
             places: places.map(|(index, _)| index).collect(),
+            calm: Calm::of(&mission, formed.match_id),
             news: None,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         })
@@ -116,6 +123,22 @@ impl People {
             in_match: rules.timelimit.players_mask,
             rule: rules.mission,
         });
+    }
+
+    /// What comes of the sites' gatherings at the story's time `at`. `now`: the match's clock, by which alarms run.
+    pub(super) fn live_calm(&mut self, at: Duration, view: &MatchView, bots: &Bots, now: u32) -> Vec<CalmHappens> {
+        let Self { mission, bodies, calm, places, posts, orders, guards, .. } = self;
+        let is_at_ease = |man: usize| {
+            let alert = places.get(man).and_then(|&place| bots.alert_of(place, now));
+            alert.is_none_or(|alert| alert == Alert::Calm)
+        };
+        let is_at_his_post = |man: usize| {
+            let is_his_own = bodies.has_body(man) && orders[man].is_none() && guards.of(mission, man).is_none();
+            let shown = places.get(man).and_then(|&place| view.places.get(place));
+            let there = shown.zip(posts[man]).filter(|(shown, _)| shown.alive);
+            is_his_own && there.is_some_and(|(shown, post)| shown.feet.distance_xz(post) <= AT_POST_M)
+        };
+        calm.look(&CalmLook { at, is_at_ease: &is_at_ease, is_at_his_post: &is_at_his_post })
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot

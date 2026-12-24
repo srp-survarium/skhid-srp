@@ -520,10 +520,27 @@ fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
 
 /// Numbers from `seed`, one after the other: each from 0 up to the one it is asked with, which is left out.
 fn draws(seed: u32) -> impl FnMut(usize) -> usize {
-    let mut state = u64::from(seed) | 1;
-    move |n| {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        ((state >> 33) as usize) % n.max(1)
+    let mut draws = Draws(u64::from(seed) | 1);
+    move |n| draws.below(n)
+}
+
+/// A stream of draws: the same seed gives the same ones.
+#[derive(Clone)]
+pub(crate) struct Draws(u64);
+
+impl Draws {
+    /// The stream of its own that what these words name has in the match with this id.
+    pub(crate) fn named(match_id: u32, words: &[&str]) -> Draws {
+        // FNV-1a over the words, each ended by a byte that no word has.
+        let bytes = words.iter().flat_map(|word| word.bytes().chain([0]));
+        let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3));
+        Draws((hash ^ u64::from(match_id)) | 1)
+    }
+
+    /// A number below `n`; 0 for none.
+    pub(crate) fn below(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % n.max(1)
     }
 }
 
