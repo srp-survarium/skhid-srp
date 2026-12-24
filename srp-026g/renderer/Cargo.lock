@@ -1708,6 +1708,7 @@ dependencies = [
  "anyhow",
  "game-files",
  "host",
+ "naga",
  "pollster",
  "programs",
  "scene",

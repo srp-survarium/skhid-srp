@@ -74,6 +74,11 @@ pub struct Angles {
     pub to_true: f64,
 }
 
+pub fn source(changes: &[Change]) -> Result<String> {
+    let main = include_str!("../wgsl/vertices.wgsl");
+    harness::compute(changes, GivenVertex::STRUCT, main)
+}
+
 pub fn prove(
     card: &Card,
     library: &Library,
@@ -81,8 +86,7 @@ pub fn prove(
     changes: &[Change],
     tallies: &mut Tallies,
 ) -> Result<Angles> {
-    let main = include_str!("../wgsl/vertices.wgsl");
-    let source = harness::compute(changes, GivenVertex::STRUCT, main)?;
+    let source = source(changes)?;
     let program = card.program(&source, &Program::of(Pass::Thin, Form::Whole).overrides);
 
     let mut angles = Angles::default();

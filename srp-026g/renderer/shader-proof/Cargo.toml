@@ -16,3 +16,6 @@ programs = { path = "../programs" }
 scene = { path = "../scene" }
 shaders = { path = "../shaders" }
 wgpu.workspace = true
+
+[dev-dependencies]
+naga.workspace = true

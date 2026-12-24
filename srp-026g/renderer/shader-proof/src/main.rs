@@ -299,3 +299,24 @@ fn spread(degrees: &mut [f32]) -> String {
         _ => "none".to_owned(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use naga::front::wgsl;
+
+    use super::{PLANTED, pixels, vertices};
+
+    /// The proof itself needs the shipped programs. What it does to our sources has to fit them all the same.
+    #[test]
+    fn naga_reads_our_programs_as_the_proof_runs_them() {
+        for source in [pixels::source, vertices::source] {
+            for (_, change) in PLANTED {
+                for changes in [&[][..], &[change]] {
+                    let source = source(changes).expect("the sources have what is changed");
+                    wgsl::parse_str(&source)
+                        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+                }
+            }
+        }
+    }
+}
