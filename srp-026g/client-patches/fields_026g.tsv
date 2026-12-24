@@ -4125,12 +4125,13 @@ survarium::generic_anomaly_core	by_walk	0x160	u32	and each second that a player 
 survarium::generic_anomaly_core	by_run	0x164	u32	runs
 survarium::generic_anomaly_core	by_sprint	0x168	u32	sprints
 survarium::generic_anomaly_core	by_jump	0x16C	u32	a jump
+survarium::generic_anomaly_core	by_shooting	0x170	u32	a shot fired in a zone of it, which is told with an amount of 0 (0x2D782D): it only counts as one (by_shot)
 survarium::generic_anomaly_core	by_hit	0x174	u32	and each damage that they get
 survarium::generic_anomaly_core	states	0x180	ptr<survarium::anomaly_state_slot>	its states (0x31BAC7)
 survarium::generic_anomaly_core	states_end	0x184	ptr<survarium::anomaly_state_slot>	the end of them
 survarium::generic_anomaly_core	current	0x18C	ptr<survarium::anomaly_state>	the one it is in, 0 out of the world
 survarium::generic_anomaly_core	by_zone	0x190	u8	whether a zone of it hurt somebody (0x31BFD9)
-survarium::generic_anomaly_core	by_shot	0x191	u8	whether somebody shot, of which nobody tells it
+survarium::generic_anomaly_core	by_shot	0x191	u8	whether somebody in a zone of it shot (0x33BC30)
 survarium::generic_anomaly_core	physics	0x1AC	ptr<vostok::physics::bullet_physics_world>	the world it is in (0x31B4BA)
 survarium::generic_anomaly_core	pool	0x1B0	ptr<survarium::inventory_slot>	its artefacts, wherever they are (0x31B905)
 survarium::generic_anomaly_core	random	0x1B8	u32	the seed of its random numbers (0x31BF0C)

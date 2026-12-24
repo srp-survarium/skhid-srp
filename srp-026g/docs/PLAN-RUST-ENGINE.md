@@ -578,8 +578,9 @@ In this order, because each uses the ones before:
   so next), `reach` (how deep somebody is in a shape), `curve` (the curves of a config), `anomaly` (which state comes next,
   which zones of it are on, when an artefact grows and in which container) and `ammo_crate` (whom one serves, how long it takes).
 - What everybody can use has one list of who uses it and one way to be saved: batteries, containers, crates and traps.
-- An anomaly is told of a player who walks, runs, sprints, jumps or is hit in one of its zones. A shot or a kill there it is
-  never told of: no code of the game does so, though its configs have numbers for both.
+- An anomaly is told of a player who walks, runs, sprints, jumps, shoots or is hit in one of its zones. A shot gives it no
+  energy, as the game tells it with an amount of 0, but a state may wait for one. A kill it is never told of, though its configs
+  have a number for it.
 - What hangs on the tick's length (rule 7): a zone that hurts all the time hurts by the ms that passed, one with an interval at
   the first tick after it. Who is in it is asked once a tick.
 - Proof: `check_zones_026g.py` (anomalies, zones and bases with players who walk through a real physics world that each exe
