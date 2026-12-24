@@ -698,6 +698,11 @@ impl Dictionary {
         self.items.iter().find(|item| item.name == name)
     }
 
+    /// The faction of this word ([`Faction::word`]).
+    pub fn faction_named(&self, word: &str) -> Option<&Faction> {
+        self.factions.iter().find(|faction| faction.word() == word)
+    }
+
     /// How the wire writes an item of `dict_id`: as a stack (a count) or not
     /// (a condition and the repair and reroll times). An unknown id reads as
     /// a stack, as the client's reader takes it (`lobby.md` §2.6); the
