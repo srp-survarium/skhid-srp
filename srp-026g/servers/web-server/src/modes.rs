@@ -166,6 +166,7 @@ fn anchor(mode: LobbyMode) -> &'static str {
         LobbyMode::Plain(GameMode::ArtefactHunt) => "artifact-hunt",
         LobbyMode::Plain(GameMode::CatchTheBattery) => "catch-the-battery",
         LobbyMode::Plain(GameMode::ArmsRace) => "arms-race",
+        LobbyMode::Plain(GameMode::Mission) => "mission",
         LobbyMode::Racket => "racket",
         LobbyMode::Cowboy(Variation::Colt) => "saloon",
         LobbyMode::Cowboy(Variation::WinchesterAndColt) => "saloon-winchester",
@@ -343,6 +344,8 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
             lang.tf("Time limit {0}: the highest on the ladder wins.", &[("0", &time)]),
             respawn_line,
         ],
+        // On no page: it is none of [`MODES`].
+        GameMode::Mission => Vec::new(),
         GameMode::FreezeTag => vec![
             lang.t("A lethal hit freezes you in place."),
             lang.tf(
@@ -726,6 +729,15 @@ mod tests {
             1 + usize::from(Dictionary::shared().item_named(racket::SIGHT).is_some()),
             "the sight's line where the data has it"
         );
+    }
+
+    /// The page is of the modes a room can be made of: a mission has no section on it and no link to one.
+    #[test]
+    fn a_mission_is_not_on_the_page() {
+        assert!(maps::missions().next().is_some(), "the test data has a mission's map");
+        let page = body(Lang::En, &Pools::every_playable());
+        let of = |mode| format!("#{}\"", anchor(LobbyMode::Plain(mode)));
+        assert!(page.contains(&of(GameMode::TeamDeathmatch)) && !page.contains(&of(GameMode::Mission)));
     }
 
     /// Every version of the free-for-all is a plaque alike (the owner, 2026-11-27: the plain FFA

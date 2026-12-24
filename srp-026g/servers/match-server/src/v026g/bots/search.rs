@@ -1154,7 +1154,7 @@ mod queue_tests {
             for roster in rosters {
                 let places: Vec<(Side, bool)> = roster.iter().map(|&side| (side, true)).collect();
                 let states = SideStates::new(&places, CrewTunings::new(Arc::new(Tuning::default())));
-                let crews: Vec<Crew> = roster.iter().map(|&side| states.of(Scope::Side(side)).crew).collect();
+                let crews: Vec<Crew> = roster.iter().map(|&side| states.of(Scope::whole(side)).crew).collect();
                 let mut living = vec![0; states.crews().count()];
                 crews.iter().for_each(|crew| living[crew.index()] += 1);
                 for kind in 0..3u64 {

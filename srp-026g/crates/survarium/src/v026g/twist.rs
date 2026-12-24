@@ -476,7 +476,7 @@ pub enum LobbyMode {
 
 impl LobbyMode {
     /// Every one.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Plain(GameMode::Batteries),
         Self::Plain(GameMode::TimedBatteries),
         Self::Plain(GameMode::TeamDeathmatch),
@@ -488,6 +488,7 @@ impl LobbyMode {
         Self::Plain(GameMode::ArtefactHunt),
         Self::Plain(GameMode::CatchTheBattery),
         Self::Plain(GameMode::ArmsRace),
+        Self::Plain(GameMode::Mission),
         Self::Racket,
         Self::Cowboy(Variation::Colt),
         Self::Cowboy(Variation::WinchesterAndColt),
@@ -557,7 +558,8 @@ impl LobbyMode {
                 | GameMode::Blackout
                 | GameMode::FactionWars
                 | GameMode::FreezeTag
-                | GameMode::ArtefactHunt,
+                | GameMode::ArtefactHunt
+                | GameMode::Mission,
             ) => None,
             Self::Racket => Some(Pick::Racket),
             Self::Cowboy(variation) => Some(Pick::Cowboy(variation)),
@@ -587,6 +589,7 @@ impl LobbyMode {
             Self::Plain(GameMode::ArtefactHunt) => "st_srp_mode_artefact_hunt",
             Self::Plain(GameMode::CatchTheBattery) => "st_srp_mode_catch_the_battery",
             Self::Plain(GameMode::ArmsRace) => "st_srp_mode_arms_race",
+            Self::Plain(GameMode::Mission) => "st_srp_mode_mission",
             Self::Racket => "st_srp_mode_racket",
             Self::Cowboy(Variation::Colt) => "st_srp_mode_cowboy",
             Self::Cowboy(Variation::WinchesterAndColt) => "st_srp_mode_cowboy_winchester",

@@ -89,7 +89,7 @@ pub(super) struct BreachCounts {
 }
 
 /// A team's threat state, by feature ([`super::features`]).
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct TeamThreat {
     /// Where a shooter killed its bots from ([`ThreatSpots`]).
     pub(super) spots: ThreatSpots,

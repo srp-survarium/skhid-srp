@@ -73,7 +73,7 @@ All handlers run only in state 2, except 0xE3 (state 0) and 0xE4 (state 1). Hand
 
 The template ids in the FUNCSIGs agree: `client_update<player_input,220,235,221,236>` = 0xDC/0xEB/0xDD/0xEC and `client_update<profile_input,222,243,222,243>` = 0xDE/0xF3 (strings 0x9FBAB0, 0xA091B8, 0xA092A0 and the `change_input` FUNCSIG refs 0x1FACC4..). PROVEN.
 
-The srp-021d option-B patch borrowed the ignored 0x59 as its "upload request"; in 0.26g the ignored id is 0xF6. LIKELY usable the same way.
+The srp-021d option-B patch borrowed the ignored 0x59 as its "upload request"; in 0.26g the ignored id is 0xF6. srp uses it so (`client_patch.md` 3.4), and for the lines of the mission panel (`mission_panel_link.md`).
 
 ### 1.3 Time on the wire: 1-byte ticks
 

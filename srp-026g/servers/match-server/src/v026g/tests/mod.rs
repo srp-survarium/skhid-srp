@@ -250,6 +250,7 @@ impl Bench {
     ) -> Self {
         log_to_stderr();
         let (players, map_id) = (setup.players.len(), setup.played.map().id);
+        let waits_for = setup.played.map().wait_player_percent;
         let start = Instant::now();
         let registry = Arc::new(registry);
         for place in bots {
@@ -275,7 +276,7 @@ impl Bench {
             settings,
             start,
         );
-        Self {
+        let mut bench = Self {
             server,
             registry,
             results,
@@ -300,7 +301,11 @@ impl Bench {
             one_way: Vec::new(),
             in_air: Vec::new(),
             server_busy: Duration::ZERO,
+        };
+        for client in &mut bench.clients {
+            client.sim.wait_for(waits_for);
         }
+        bench
     }
 
     pub fn now(&self) -> Instant {
@@ -311,12 +316,13 @@ impl Bench {
     /// from another port.
     pub fn restart(&mut self, place: usize) {
         let old = &self.clients[place];
-        let (players, map_id) = (old.sim.players, old.sim.map_id);
+        let (players, map_id, waits_for) = (old.sim.players, old.sim.map_id, old.sim.waits_for());
         self.clients[place] = if old.model.growing_roster {
             Client::growing(old.session, players, map_id)
         } else {
             Client::new(old.session, true, players, map_id)
         };
+        self.clients[place].sim.wait_for(waits_for);
         let port = self
             .addrs
             .iter()

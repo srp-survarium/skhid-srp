@@ -224,7 +224,7 @@ pub(super) fn holders(m: &mut MatchBench, t: &mut Tick) {
                 if game.containers.get(usize::from(id))
                     .is_some_and(|c| team_of(c.0) == team))
         });
-        if !held && home && bots.sides.of(Scope::Side(Side::of_byte(team as u8))).knowledge.stolen.thefts_match > 0 {
+        if !held && home && bots.sides.of(Scope::whole(Side::of_byte(team as u8))).knowledge.stolen.thefts_match > 0 {
             unheld_ticks[team] += 1;
         }
     }
