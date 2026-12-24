@@ -43,7 +43,7 @@ pub enum Slip {
     NoKey,
     /// `start at=yard at=road`
     NamedTwice(String),
-    /// `title"The Courier"`
+    /// `title"The Errand"`
     NoSpaceAfter(String),
     /// `(u8)5`
     TypeNote,

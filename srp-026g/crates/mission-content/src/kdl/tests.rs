@@ -20,11 +20,11 @@ fn a_line_reads_to_its_word_its_values_and_its_named_values() {
         // Some editors begin a file with this mark.
         "\u{FEFF}// What the squad finds.\n",
         "\n",
-        "stash box 3 -2 0.5 lies=\"road_a \\\"north\\\" \\\\\" at = thing:case open=#true shut=#false// here\r\n",
-        "\tvariant surprise {\n",
+        "stash box 3 -2 0.5 lies=\"ford_a \\\"uphill\\\" \\\\\" at = thing:sack open=#true shut=#false// here\r\n",
+        "\tvariant weather {\n",
         "    option ambush// the first\n",
-        "    option straggler weight=2 {\n",
-        "        let who scar\n",
+        "    option fog weight=2 {\n",
+        "        let who tinker\n",
         "    }\n",
         "}\n",
     ));
@@ -39,8 +39,8 @@ fn a_line_reads_to_its_word_its_values_and_its_named_values() {
         block,
     };
     let named = vec![
-        ("lies", Value::Text("road_a \"north\" \\".to_owned())),
-        ("at", word("thing:case")),
+        ("lies", Value::Text("ford_a \"uphill\" \\".to_owned())),
+        ("at", word("thing:sack")),
         ("open", Value::Bool(true)),
         ("shut", Value::Bool(false)),
     ];
@@ -50,20 +50,20 @@ fn a_line_reads_to_its_word_its_values_and_its_named_values() {
         whole(-2),
         Value::Number(Number::Decimal(0.5)),
     ];
-    let alias = line(7, "let", vec![word("who"), word("scar")], vec![], None);
+    let alias = line(7, "let", vec![word("who"), word("tinker")], vec![], None);
     let options = vec![
         line(5, "option", vec![word("ambush")], vec![], None),
         line(
             6,
             "option",
-            vec![word("straggler")],
+            vec![word("fog")],
             vec![("weight", whole(2))],
             Some(vec![alias]),
         ),
     ];
     let expected = vec![
         line(3, "stash", values, named, None),
-        line(4, "variant", vec![word("surprise")], vec![], Some(options)),
+        line(4, "variant", vec![word("weather")], vec![], Some(options)),
     ];
     assert_eq!(nodes, Ok(expected));
 }
@@ -93,7 +93,7 @@ fn every_slip_has_a_message_of_its_own() {
             "'speed:' with a colon: a line is a word and its values, 'restarts 2'; a named value is 'key=value'",
         ),
         (
-            "start at: yard",
+            "start at: meadow",
             "'at:' with a colon: a line is a word and its values, 'restarts 2'; a named value is 'key=value'",
         ),
         (
@@ -105,7 +105,7 @@ fn every_slip_has_a_message_of_its_own() {
             "values are parted by spaces, not by commas, and a number has a point: 0.5",
         ),
         (
-            "say hawk \"One\", 2",
+            "say baker \"One\", 2",
             "values are parted by spaces, not by commas, and a number has a point: 0.5",
         ),
         (
@@ -113,19 +113,19 @@ fn every_slip_has_a_message_of_its_own() {
             "values are parted by spaces, not by commas, and a number has a point: 0.5",
         ),
         (
-            "title 'The Courier'",
+            "title 'The Errand'",
             "a text stands in plain double quotes: \"...\"; this line has '",
         ),
         (
-            "title “The Courier”",
+            "title “The Errand”",
             "a text stands in plain double quotes: \"...\"; this line has “",
         ),
         (
-            "title \"The Courier",
+            "title \"The Errand",
             "a text's quote is not closed: a text stands on one line",
         ),
         (
-            "title \"The Courier\\",
+            "title \"The Errand\\",
             "a text's quote is not closed: a text stands on one line",
         ),
         (
@@ -133,7 +133,7 @@ fn every_slip_has_a_message_of_its_own() {
             "a text over several lines is no part of the language: \"...\" on one line",
         ),
         (
-            "title #\"The Courier\"#",
+            "title #\"The Errand\"#",
             "a raw text is no part of the language: \"...\", with \\\" and \\\\ inside",
         ),
         (
@@ -144,7 +144,7 @@ fn every_slip_has_a_message_of_its_own() {
             "hint \"He said \"no\" twice\"",
             "the text \"He said \" ends here and more follows: a quote inside a text is written \\\"",
         ),
-        ("title\"The Courier\"", "a space is missing after 'title'"),
+        ("title\"The Errand\"", "a space is missing after 'title'"),
         ("armed#true", "a space is missing after 'armed'"),
         ("open #true#false", "a space is missing after '#true'"),
         (
@@ -152,12 +152,12 @@ fn every_slip_has_a_message_of_its_own() {
             "a block's '{' stands at the end of its node's line, not on a line of its own",
         ),
         (
-            "on enter=yard { goto camp }",
+            "on enter=meadow { goto herd }",
             "one node a line: a block's '{' ends its node's line, and what it holds begins on the next",
         ),
         ("} else {", "a block closes with a '}' on a line of its own"),
         (
-            "goto camp }",
+            "goto herd }",
             "a block closes with a '}' on a line of its own",
         ),
         (
@@ -229,26 +229,26 @@ fn every_slip_has_a_message_of_its_own() {
             "restarts\u{A0}2",
             "outside a text only plain Latin letters and spaces stand: this line has the character U+00A0",
         ),
-        ("goto camp?", "'?' has no meaning outside a text"),
+        ("goto herd?", "'?' has no meaning outside a text"),
         ("goto )", "')' has no meaning outside a text"),
         (
             "if alert(camp) == calm {",
             "a condition stands in double quotes: if \"alert(camp) == calm\"",
         ),
         (
-            "if job_taken == 1 {",
+            "if bell_rung == 1 {",
             "a condition stands in double quotes: if \"alert(camp) == calm\"",
         ),
         (
-            "if job_taken >= 1 {",
+            "if bell_rung >= 1 {",
             "a condition stands in double quotes: if \"alert(camp) == calm\"",
         ),
         ("start at=", "'at=' has no value"),
         (
-            "start \"at\"=yard",
+            "start \"at\"=meadow",
             "a '=' stands between a key and its value: key=value",
         ),
-        ("start at=yard at=road", "'at=' stands twice"),
+        ("start at=meadow at=ford", "'at=' stands twice"),
         ("25 restarts", "a line begins with its word"),
         (
             "/-",

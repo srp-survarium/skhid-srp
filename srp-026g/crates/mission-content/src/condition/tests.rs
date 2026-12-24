@@ -8,20 +8,20 @@ use crate::lists::{Kind, State, THING, Thing, Unit, lists};
 use crate::names::{Names, Seen};
 
 const NAMES: &[(&str, &str, Option<&str>)] = &[
-    ("fact", "job_taken", None),
-    ("group", "camp", None),
-    ("group", "post", None),
-    ("side", "bandits", None),
-    ("side", "friends", None),
-    ("character", "hawk", None),
-    ("thing", "case", None),
-    ("point", "gate", None),
-    ("variant", "surprise", None),
-    ("option", "ambush", Some("surprise")),
-    ("option", "shelter", Some("hawk_place")),
-    ("question", "medicine", None),
-    ("answer", "use", Some("medicine")),
-    ("answer", "keep", Some("ledger")),
+    ("fact", "bell_rung", None),
+    ("group", "herd", None),
+    ("group", "flock", None),
+    ("side", "millers", None),
+    ("side", "locals", None),
+    ("character", "baker", None),
+    ("thing", "sack", None),
+    ("point", "bridge", None),
+    ("variant", "weather", None),
+    ("option", "rain", Some("weather")),
+    ("option", "market", Some("stall_place")),
+    ("question", "toll", None),
+    ("answer", "pay", Some("toll")),
+    ("answer", "wait", Some("price")),
     ("difficulty", "hard", None),
 ];
 
@@ -38,10 +38,10 @@ fn name(word: &str) -> Name {
     Name::new(word).unwrap()
 }
 
-/// `job_taken == <number>`
+/// `bell_rung == <number>`
 fn job(number: f64) -> Condition {
     Condition::Numbers {
-        left: Quantity::Fact(name("job_taken")),
+        left: Quantity::Fact(name("bell_rung")),
         is: Comparison::Equal,
         right: Quantity::Number(number),
     }
@@ -54,22 +54,22 @@ fn not(condition: Condition) -> Condition {
 #[test]
 fn comparisons_are_joined_with_and_or_not_and_brackets() {
     let read = |text| read(text).unwrap();
-    assert_eq!(read("job_taken == 1"), job(1.0));
-    assert_eq!(read(" ( job_taken==1 ) "), job(1.0));
-    assert_eq!(read("job_taken==-1"), job(-1.0));
+    assert_eq!(read("bell_rung == 1"), job(1.0));
+    assert_eq!(read(" ( bell_rung==1 ) "), job(1.0));
+    assert_eq!(read("bell_rung==-1"), job(-1.0));
     assert_eq!(
-        read("job_taken == 1 and job_taken == 2 and job_taken == 3"),
+        read("bell_rung == 1 and bell_rung == 2 and bell_rung == 3"),
         Condition::All(vec![job(1.0), job(2.0), job(3.0)])
     );
     assert_eq!(
-        read("job_taken == 1 or (job_taken == 2 and not job_taken == 3)"),
+        read("bell_rung == 1 or (bell_rung == 2 and not bell_rung == 3)"),
         Condition::Any(vec![
             job(1.0),
             Condition::All(vec![job(2.0), not(job(3.0))])
         ])
     );
     assert_eq!(
-        read("not (job_taken == 1 or job_taken == 2)"),
+        read("not (bell_rung == 1 or bell_rung == 2)"),
         not(Condition::Any(vec![job(1.0), job(2.0)]))
     );
 }
@@ -82,19 +82,19 @@ fn a_slip_of_a_hand_is_told_for_what_it_is() {
         "'and' and 'or' stand side by side: put brackets round the part that belongs together";
     let cases = [
         ("", "a value is missing at the end".to_owned()),
-        ("alive(camp) >=", "a value is missing at the end".to_owned()),
+        ("alive(herd) >=", "a value is missing at the end".to_owned()),
         (
-            "job_taken == 1 and",
+            "bell_rung == 1 and",
             "a value is missing at the end".to_owned(),
         ),
         ("== 1", value("==")),
-        ("job_taken == and", value("and")),
-        ("job_taken == not", value("not")),
-        ("job_taken == 1 and or job_taken == 2", value("or")),
+        ("bell_rung == and", value("and")),
+        ("bell_rung == not", value("not")),
+        ("bell_rung == 1 and or bell_rung == 2", value("or")),
         ("()", value(")")),
-        ("found(case)", comparison.to_owned()),
-        ("job_taken => 1", comparison.to_owned()),
-        ("job_taken and job_taken == 1", comparison.to_owned()),
+        ("found(sack)", comparison.to_owned()),
+        ("bell_rung => 1", comparison.to_owned()),
+        ("bell_rung and bell_rung == 1", comparison.to_owned()),
         (
             "humans-down() = 2",
             "two values are compared with '==', not with '='".to_owned(),
@@ -104,37 +104,37 @@ fn a_slip_of_a_hand_is_told_for_what_it_is() {
             "a comparison has two sides: join two comparisons with 'and'".to_owned(),
         ),
         (
-            "job_taken == 1 or job_taken == 2 and job_taken == 3",
+            "bell_rung == 1 or bell_rung == 2 and bell_rung == 3",
             mixed.to_owned(),
         ),
-        ("(health(hawk) < 50", "a bracket is not closed".to_owned()),
-        ("health(hawk < 50", "'<' may not stand here".to_owned()),
+        ("(health(baker) < 50", "a bracket is not closed".to_owned()),
+        ("health(baker < 50", "'<' may not stand here".to_owned()),
         ("health(", "a bracket is not closed".to_owned()),
-        ("health(hawk", "a bracket is not closed".to_owned()),
+        ("health(baker", "a bracket is not closed".to_owned()),
         (
-            "(job_taken == 1 job_taken == 2)",
-            "'job_taken' may not stand here".to_owned(),
+            "(bell_rung == 1 bell_rung == 2)",
+            "'bell_rung' may not stand here".to_owned(),
         ),
-        ("job_taken == 1)", "')' may not stand here".to_owned()),
+        ("bell_rung == 1)", "')' may not stand here".to_owned()),
         (
-            "job_taken == 1 && job_taken == 2",
+            "bell_rung == 1 && bell_rung == 2",
             "'&&' may not stand here".to_owned(),
         ),
-        ("job_taken == 007", "'007' may not stand here".to_owned()),
-        ("wealth(hawk) < 50", "no reading named 'wealth'".to_owned()),
-        ("humans(camp) == 1", "humans() takes no name".to_owned()),
+        ("bell_rung == 007", "'007' may not stand here".to_owned()),
+        ("wealth(baker) < 50", "no reading named 'wealth'".to_owned()),
+        ("humans(herd) == 1", "humans() takes no name".to_owned()),
         ("health() < 50", "health() takes one name".to_owned()),
         (
-            "near(hawk) < 50",
+            "near(baker) < 50",
             "near() takes 2 names, with a comma between them".to_owned(),
         ),
         (
-            "near(hawk gate) < 50",
-            "'gate' may not stand here".to_owned(),
+            "near(baker bridge) < 50",
+            "'bridge' may not stand here".to_owned(),
         ),
         (
-            "near(hawk, Gate) < 50",
-            "'Gate' cannot be a name".to_owned(),
+            "near(baker, Bridge) < 50",
+            "'Bridge' cannot be a name".to_owned(),
         ),
         (
             "health(nearest-human) < 50",
@@ -150,14 +150,14 @@ fn a_slip_of_a_hand_is_told_for_what_it_is() {
 fn a_condition_goes_only_so_deep() {
     let too_deep =
         "more than 8 brackets and 'not' stand inside each other: say it more simply".to_owned();
-    let brackets = |depth| format!("{}job_taken == 1{}", "(".repeat(depth), ")".repeat(depth));
+    let brackets = |depth| format!("{}bell_rung == 1{}", "(".repeat(depth), ")".repeat(depth));
     assert_eq!(read(&brackets(8)), Ok(job(1.0)));
     assert_eq!(read(&brackets(9)), Err(too_deep.clone()));
-    assert!(read(&format!("{}job_taken == 1", "not ".repeat(8))).is_ok());
-    let nots = format!("{}job_taken == 1", "not ".repeat(100_000));
+    assert!(read(&format!("{}bell_rung == 1", "not ".repeat(8))).is_ok());
+    let nots = format!("{}bell_rung == 1", "not ".repeat(100_000));
     assert_eq!(read(&nots), Err(too_deep));
     // One behind the other is not one inside the other.
-    let row = ["(job_taken == 1)"; 20].join(" and ");
+    let row = ["(bell_rung == 1)"; 20].join(" and ");
     assert_eq!(read(&row), Ok(Condition::All(vec![job(1.0); 20])));
 }
 
@@ -166,41 +166,41 @@ fn both_sides_are_of_one_kind() {
     let kinds = "these two cannot be compared: a number stands beside a number, anything else beside its own word";
     let order = "only numbers and levels of alertness have an order: use == or !=";
     let cases = [
-        ("health(hawk) < fifty", "'fifty' is no fact and no number"),
-        ("killed(hawk) == calm", "'calm' is no fact and no number"),
+        ("health(baker) < fifty", "'fifty' is no fact and no number"),
+        ("killed(baker) == calm", "'calm' is no fact and no number"),
         ("jobtaken == one", "'jobtaken' is no fact and no reading"),
         (
-            "alert(camp) >= angry",
+            "alert(herd) >= angry",
             "'angry' is none of alert: calm wary suspicious looking searching fighting",
         ),
         (
-            "was-alarmed(camp) < searching",
+            "was-alarmed(herd) < searching",
             "'searching' is none of alarm: calm wary fighting",
         ),
         (
-            "relation(bandits, friends) == friend",
+            "relation(millers, locals) == friend",
             "'friend' is none of relation: hostile neutral allied",
         ),
         (
-            "variant(surprise) == shelter",
-            "'shelter' is no option of the variant 'surprise'",
+            "variant(weather) == market",
+            "'market' is no option of the variant 'weather'",
         ),
         (
-            "answer(medicine) == keep",
-            "'keep' is no answer of the question 'medicine'",
+            "answer(toll) == wait",
+            "'wait' is no answer of the question 'toll'",
         ),
         ("difficulty() == harder", "'harder' is no difficulty"),
-        ("alert(camp) >= 3", kinds),
-        ("alert(camp) >= was-alarmed(camp)", kinds),
-        ("was-alarmed(camp) == job_taken", kinds),
+        ("alert(herd) >= 3", kinds),
+        ("alert(herd) >= was-alarmed(herd)", kinds),
+        ("was-alarmed(herd) == bell_rung", kinds),
         ("difficulty() == 2", kinds),
-        ("answer(medicine) == answer(medicine)", kinds),
-        ("relation(bandits, friends) >= neutral", order),
-        ("variant(surprise) < ambush", order),
-        ("answer(medicine) > none", order),
+        ("answer(toll) == answer(toll)", kinds),
+        ("relation(millers, locals) >= neutral", order),
+        ("variant(weather) < rain", order),
+        ("answer(toll) > none", order),
         ("difficulty() >= hard", order),
-        ("health(scar) < 50", "no character named 'scar'"),
-        ("alive(hawk) == 1", "'hawk' is no group, no side"),
+        ("health(tinker) < 50", "no character named 'tinker'"),
+        ("alive(baker) == 1", "'baker' is no group, no side"),
     ];
     for (text, message) in cases {
         assert_eq!(read(text), Err(message.to_owned()), "{text}");
@@ -210,9 +210,9 @@ fn both_sides_are_of_one_kind() {
 #[test]
 fn a_word_is_read_as_the_reading_beside_it_gives_it() {
     let read = |text| read(text).unwrap();
-    let group = name("camp");
+    let group = name("herd");
     assert_eq!(
-        read("alert(camp) >= suspicious"),
+        read("alert(herd) >= suspicious"),
         Condition::Alert {
             group: group.clone(),
             is: Comparison::AtLeast,
@@ -220,15 +220,15 @@ fn a_word_is_read_as_the_reading_beside_it_gives_it() {
         }
     );
     assert_eq!(
-        read("alert(camp) > alert(post)"),
+        read("alert(herd) > alert(flock)"),
         Condition::Alert {
             group: group.clone(),
             is: Comparison::More,
-            level: Level::Of(name("post"))
+            level: Level::Of(name("flock"))
         }
     );
     assert_eq!(
-        read("was-alarmed(camp) < fighting"),
+        read("was-alarmed(herd) < fighting"),
         Condition::Alarm {
             group,
             is: Comparison::Less,
@@ -236,25 +236,25 @@ fn a_word_is_read_as_the_reading_beside_it_gives_it() {
         }
     );
     assert_eq!(
-        read("relation(bandits, friends) == hostile"),
+        read("relation(millers, locals) == hostile"),
         Condition::Relation {
-            sides: [name("bandits"), name("friends")],
+            sides: [name("millers"), name("locals")],
             is: Relation::Hostile
         }
     );
     assert_eq!(
-        read("variant(surprise) == ambush"),
+        read("variant(weather) == rain"),
         Condition::Drawn {
-            variant: name("surprise"),
-            option: name("ambush")
+            variant: name("weather"),
+            option: name("rain")
         }
     );
     let answered = |answer| Condition::Answered {
-        question: name("medicine"),
+        question: name("toll"),
         answer,
     };
-    assert_eq!(read("answer(medicine) == use"), answered(Some(name("use"))));
-    assert_eq!(read("answer(medicine) != none"), not(answered(None)));
+    assert_eq!(read("answer(toll) == pay"), answered(Some(name("pay"))));
+    assert_eq!(read("answer(toll) != none"), not(answered(None)));
     assert_eq!(
         read("difficulty() == hard"),
         Condition::Difficulty(name("hard"))
@@ -264,11 +264,11 @@ fn a_word_is_read_as_the_reading_beside_it_gives_it() {
 #[test]
 fn the_sides_may_stand_either_way_round() {
     for (one, other) in [
-        ("fighting <= alert(camp)", "alert(camp) >= fighting"),
-        ("fighting > alert(camp)", "alert(camp) < fighting"),
-        ("fighting < alert(camp)", "alert(camp) > fighting"),
-        ("fighting >= alert(camp)", "alert(camp) <= fighting"),
-        ("ambush != variant(surprise)", "variant(surprise) != ambush"),
+        ("fighting <= alert(herd)", "alert(herd) >= fighting"),
+        ("fighting > alert(herd)", "alert(herd) < fighting"),
+        ("fighting < alert(herd)", "alert(herd) > fighting"),
+        ("fighting >= alert(herd)", "alert(herd) <= fighting"),
+        ("rain != variant(weather)", "variant(weather) != rain"),
     ] {
         assert_eq!(read(one).unwrap(), read(other).unwrap());
     }
@@ -280,34 +280,37 @@ fn a_reading_is_asked_about_a_man_a_group_a_side_or_a_place() {
         Ok(Condition::Numbers { left, .. }) => left,
         other => panic!("{text}: {other:?}"),
     };
-    let company = || Company::Group(name("camp"));
+    let company = || Company::Group(name("herd"));
     assert_eq!(
-        left("killed(hawk)"),
-        Quantity::Killed(Who::Character(name("hawk")))
+        left("killed(baker)"),
+        Quantity::Killed(Who::Character(name("baker")))
     );
     assert_eq!(
-        left("killed(camp)"),
+        left("killed(herd)"),
         Quantity::Killed(Who::Company(company()))
     );
-    assert_eq!(left("alive(camp)"), Quantity::Alive(company()));
+    assert_eq!(left("alive(herd)"), Quantity::Alive(company()));
     assert_eq!(
-        left("left(bandits)"),
-        Quantity::Left(Company::Side(name("bandits")))
+        left("left(millers)"),
+        Quantity::Left(Company::Side(name("millers")))
     );
     assert_eq!(
-        left("held-by(case, humans)"),
+        left("held-by(sack, humans)"),
         Quantity::HeldBy {
-            thing: name("case"),
+            thing: name("sack"),
             who: Who::Humans
         }
     );
     assert_eq!(
-        left("near(thing:case, nearest-human)"),
-        Quantity::Near(Place::Thing(name("case")), Place::NearestHuman)
+        left("near(thing:sack, nearest-human)"),
+        Quantity::Near(Place::Thing(name("sack")), Place::NearestHuman)
     );
     assert_eq!(
-        left("near(gate, hawk)"),
-        Quantity::Near(Place::Point(name("gate")), Place::Character(name("hawk")))
+        left("near(bridge, baker)"),
+        Quantity::Near(
+            Place::Point(name("bridge")),
+            Place::Character(name("baker"))
+        )
     );
 }
 
@@ -315,7 +318,7 @@ fn a_reading_is_asked_about_a_man_a_group_a_side_or_a_place() {
 #[should_panic(expected = "is read as something else")]
 fn a_bare_name_does_not_say_which_of_several_things_it_is_the_name_of() {
     let names = Names::made_of(NAMES);
-    let _: Result<Name, _> = Seen::new(&names, &ASKER).read(&Kind::Who, "camp");
+    let _: Result<Name, _> = Seen::new(&names, &ASKER).read(&Kind::Who, "herd");
 }
 
 /// Everything a slot of this kind takes, with the things to be named for it.
@@ -389,16 +392,16 @@ fn one_reading_is_counted_and_nothing_else() {
             .map(drop)
             .map_err(|why| why.to_string())
     };
-    assert_eq!(said("killed(camp)"), Ok(()));
+    assert_eq!(said("killed(herd)"), Ok(()));
     let nothing_else =
         "in quotes stands one reading that gives a whole number or a per cent, and nothing else";
     for (text, message) in [
-        ("job_taken", nothing_else),
+        ("bell_rung", nothing_else),
         ("5", nothing_else),
-        ("alert(camp)", nothing_else),
-        ("near(hawk, gate)", nothing_else),
-        ("killed(camp) == 1", "'==' may not stand here"),
-        ("killed(camp", "a bracket is not closed"),
+        ("alert(herd)", nothing_else),
+        ("near(baker, bridge)", nothing_else),
+        ("killed(herd) == 1", "'==' may not stand here"),
+        ("killed(herd", "a bracket is not closed"),
     ] {
         assert_eq!(said(text), Err(message.to_owned()), "{text}");
     }

@@ -5,32 +5,32 @@ use crate::read::asked;
 use crate::{Fault, format, kdl};
 
 const HEAD: &str = r#"format 1
-// The medicine is stolen. Somebody has to bring it back.
-mission medicine version=2 {
-    title "The Medicine"
-    about "A scout has found it. Bring it to the church."
-    map "rudnya"
+// A sack of flour is gone. Somebody has to find it.
+mission errand version=2 {
+    title "The Errand"
+    about "The baker has lost it. Bring it to the mill."
+    map "valley"
     humans 1 3
     time-limit 1020
     restarts 2
-    start at=yard_start
+    start at=meadow_start
     difficulties easy normal
     distances near=60 floor=3
     pay bonus=40000
 
-    fact job_taken 0 min=0 max=1
+    fact bell_rung 0 min=0 max=1
 
-    variant hawk_place {
-        option shelter {
-            let hawk_spot bus_shelter
+    variant stall_place {
+        option market {
+            let stall market_stall
         }
-        option hut weight=2 {
-            let hawk_spot hut
+        option barn weight=2 {
+            let stall barn
         }
     }
 
-    stages approach camp
-    tracks papers
+    stages crossing herd
+    tracks jars
 }
 "#;
 
@@ -60,20 +60,20 @@ fn a_head_reads_into_its_values() {
         name: name(word),
         weight,
         aliases: vec![Alias {
-            name: name("hawk_spot"),
+            name: name("stall"),
             names: name(names),
         }],
     };
     let expected = Head {
-        name: name("medicine"),
+        name: name("errand"),
         version: 2,
-        title: "The Medicine".to_owned(),
-        about: "A scout has found it. Bring it to the church.".to_owned(),
-        map: "rudnya".to_owned(),
+        title: "The Errand".to_owned(),
+        about: "The baker has lost it. Bring it to the mill.".to_owned(),
+        map: "valley".to_owned(),
         humans: Humans { least: 1, most: 3 },
         time_limit: Seconds(1020.0),
         restarts: 2,
-        start: name("yard_start"),
+        start: name("meadow_start"),
         difficulties: vec![name("easy"), name("normal")],
         distances: Some(Distances {
             near: Some(Metres(60.0)),
@@ -81,20 +81,20 @@ fn a_head_reads_into_its_values() {
             floor: Some(3),
         }),
         facts: vec![Fact {
-            name: name("job_taken"),
+            name: name("bell_rung"),
             start: 0,
             min: 0,
             max: 1,
         }],
         variants: vec![Variant {
-            name: name("hawk_place"),
+            name: name("stall_place"),
             options: vec![
-                choice("shelter", None, "bus_shelter"),
-                choice("hut", Some(2), "hut"),
+                choice("market", None, "market_stall"),
+                choice("barn", Some(2), "barn"),
             ],
         }],
-        stages: vec![name("approach"), name("camp")],
-        tracks: vec![name("papers")],
+        stages: vec![name("crossing"), name("herd")],
+        tracks: vec![name("jars")],
         bonus: Some(40000),
     };
     assert_eq!(read(HEAD), Ok(expected));
@@ -111,8 +111,8 @@ fn a_head_asks_for_everything_the_lists_have_for_it() {
 fn what_a_head_may_leave_out_it_may_leave_out() {
     let short = HEAD
         .replace("    distances near=60 floor=3\n    pay bonus=40000\n", "")
-        .replace("    tracks papers\n", "")
-        .replace("    fact job_taken 0 min=0 max=1\n", "");
+        .replace("    tracks jars\n", "")
+        .replace("    fact bell_rung 0 min=0 max=1\n", "");
     let mission = read(&short).unwrap();
     assert_eq!((mission.distances, mission.bonus), (None, None));
     assert_eq!((mission.tracks, mission.facts), (vec![], vec![]));
@@ -163,8 +163,8 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
             "9: 'restart' may not stand in a block 'mission'",
         ),
         (
-            "        option shelter {",
-            "        fact shelter {",
+            "        option market {",
+            "        fact market {",
             "18: 'fact' may not stand in a block 'variant'",
         ),
         (
@@ -183,12 +183,12 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
             "7: humans needs more values (it is written: humans <whole number> <whole number>)",
         ),
         (
-            "start at=yard_start",
-            "start yard_start",
+            "start at=meadow_start",
+            "start meadow_start",
             "10: start has a value too many (it is written: start at=<respawn-group>)",
         ),
         (
-            "start at=yard_start",
+            "start at=meadow_start",
             "start",
             "10: start needs at= (it is written: start at=<respawn-group>)",
         ),
@@ -199,12 +199,12 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
              distances [near=<metres, 0 and up>] [far=<metres, 0 and up>] [floor=<whole number>])",
         ),
         (
-            "tracks papers",
-            "tracks papers {\n    }",
+            "tracks jars",
+            "tracks jars {\n    }",
             "27: tracks has no block (it is written: tracks <track> ...)",
         ),
         (
-            "tracks papers",
+            "tracks jars",
             "tracks",
             "27: tracks needs more values (it is written: tracks <track> ...)",
         ),
@@ -222,7 +222,7 @@ fn a_line_that_is_not_of_the_lists_is_refused_with_its_place() {
         two.iter().map(|fault| fault.line).collect::<Vec<_>>(),
         [3, 20]
     );
-    let empty = read("format 1\nmission medicine version=1\n").unwrap_err();
+    let empty = read("format 1\nmission errand version=1\n").unwrap_err();
     let message = "a.kdl:2: mission needs a block (it is written: mission NAME version=<whole number> { ... })";
     assert_eq!(
         empty
@@ -240,9 +240,9 @@ fn a_value_that_is_not_of_its_kind_is_refused() {
         "cannot be a name: a name is made of small letters, digits and _, and begins with a letter";
     for (old, new, message) in [
         (
-            "at=yard_start",
-            "at=\"yard_start\"",
-            format!("10: start at=: \"yard_start\" {in_quotes}").as_str(),
+            "at=meadow_start",
+            "at=\"meadow_start\"",
+            format!("10: start at=: \"meadow_start\" {in_quotes}").as_str(),
         ),
         (
             "restarts 2",
@@ -250,24 +250,24 @@ fn a_value_that_is_not_of_its_kind_is_refused() {
             format!("9: restarts: \"2\" {in_quotes}").as_str(),
         ),
         (
-            "at=yard_start",
+            "at=meadow_start",
             "at=yard-start",
             format!("10: start at=: 'yard-start' {no_name}").as_str(),
         ),
         (
-            "mission medicine",
+            "mission errand",
             "mission 5",
             format!("3: mission: '5' {no_name}").as_str(),
         ),
         (
-            "map \"rudnya\"",
-            "map rudnya",
-            "6: map: 'rudnya' stands without quotes: it is written in quotes",
+            "map \"valley\"",
+            "map valley",
+            "6: map: 'valley' stands without quotes: it is written in quotes",
         ),
         (
-            "title \"The Medicine\"",
-            "title medicine",
-            "4: title: 'medicine' stands without quotes: it is written in quotes",
+            "title \"The Errand\"",
+            "title errand",
+            "4: title: 'errand' stands without quotes: it is written in quotes",
         ),
         (
             "restarts 2",
@@ -314,11 +314,11 @@ fn a_mission_has_one_to_three_players_and_facts_inside_their_ranges() {
             [message]
         );
     }
-    let two = "fact job_taken 5 min=0 max=1\n    fact called 0 min=1 max=0";
+    let two = "fact bell_rung 5 min=0 max=1\n    fact called 0 min=1 max=0";
     assert_eq!(
-        said("fact job_taken 0 min=0 max=1", two),
+        said("fact bell_rung 0 min=0 max=1", two),
         [
-            "mission.kdl:15: the fact 'job_taken' starts at 5, outside its range 0 to 1",
+            "mission.kdl:15: the fact 'bell_rung' starts at 5, outside its range 0 to 1",
             "mission.kdl:16: the fact 'called': its least (1) is above its most (0)",
         ]
     );
@@ -328,25 +328,22 @@ fn a_mission_has_one_to_three_players_and_facts_inside_their_ranges() {
 fn an_alias_stands_for_one_thing_whatever_is_drawn() {
     let twice = |line, first| {
         format!(
-            "mission.kdl:{line}: the alias 'hawk_spot' is given twice (first at line {first}): once in each option of one variant"
+            "mission.kdl:{line}: the alias 'stall' is given twice (first at line {first}): once in each option of one variant"
         )
     };
-    let hut = "let hawk_spot hut";
+    let barn = "let stall barn";
     assert_eq!(
-        said(&format!("            {hut}\n"), ""),
+        said(&format!("            {barn}\n"), ""),
         [
-            "mission.kdl:21: the option 'hut' does not give the alias 'hawk_spot', and another option of its variant does"
+            "mission.kdl:21: the option 'barn' does not give the alias 'stall', and another option of its variant does"
         ]
     );
     assert_eq!(
-        said(
-            hut,
-            &format!("{hut}\n            let hawk_spot bus_shelter")
-        ),
+        said(barn, &format!("{barn}\n            let stall market_stall")),
         [twice(23, 22)]
     );
     let variant = format!(
-        "variant weather {{\n        option rain {{\n            {hut}\n        }}\n    }}\n    stages approach camp"
+        "variant weather {{\n        option rain {{\n            {barn}\n        }}\n    }}\n    stages crossing herd"
     );
-    assert_eq!(said("stages approach camp", &variant), [twice(28, 19)]);
+    assert_eq!(said("stages crossing herd", &variant), [twice(28, 19)]);
 }

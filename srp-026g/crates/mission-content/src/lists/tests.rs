@@ -5,15 +5,15 @@ const SMALL: &str = "\
 # A comment, and an empty row.
 
 family | later | What comes later | the server | small
-member | later | node camp flee
-member | later | prop camp flee to
-member | later | prop camp wait how
+member | later | node herd flee
+member | later | prop herd flee to
+member | later | prop herd wait how
 member | later | enum pace run
-file | built | */camp.kdl | camp | A camp
+file | built | */herd.kdl | herd | A herd
 file | built | */text/*.tsv | table:text | Its lines
-node | built | camp | point | id:def(point) x:number[-5..] | | - | A place
-node | built | camp,tent | wait | s:seconds o:point? | for:int[1..9]! ~how:@pace | tent? | Waiting
-node | proposed | camp | flee | p:point* | to:point | list(point) | Running away
+node | built | herd | point | id:def(point) x:number[-5..] | | - | A place
+node | built | herd,tent | wait | s:seconds o:point? | for:int[1..9]! ~how:@pace | tent? | Waiting
+node | proposed | herd | flee | p:point* | to:point | list(point) | Running away
 node | built | rules | on | | $event if:cond | tent | A rule
 node | built | tent | rules | | | rules | Rules
 event | built | enter | point | who:who! | Somebody comes | lasting
@@ -21,8 +21,8 @@ event | built | left | - | | It is over | moment
 reading | built | near | point point | metres | How far
 enum | built | pace | calm ~run | How fast
 column | built | text | english | text | The line
-count | camp | once | point
-count | camp,tent | at-most-once | wait
+count | herd | once | point
+count | herd,tent | at-most-once | wait
 ";
 
 /// The rows of `SMALL` with `old` replaced by `new` that do not read.
@@ -50,13 +50,13 @@ fn a_row_reads_into_its_form() {
         later: "What comes later",
     };
     let point = || Kind::NameOf(vec![Thing("point")]);
-    let camp = lists.block("camp");
+    let herd = lists.block("herd");
     assert_eq!(
-        camp.iter().map(|line| line.word).collect::<Vec<_>>(),
+        herd.iter().map(|line| line.word).collect::<Vec<_>>(),
         ["point", "wait", "flee"]
     );
 
-    let wait = &camp[1];
+    let wait = &herd[1];
     assert_eq!(
         (wait.state, wait.times, wait.on_event),
         (State::Built, Times::AtMostOnce, false)
@@ -93,7 +93,7 @@ fn a_row_reads_into_its_form() {
     assert_eq!(slots, [("for", one_to_nine, Need::One, State::Built), how]);
     assert_eq!(lists.block("tent")[0], *wait);
 
-    assert_eq!((camp[2].state, camp[2].values[0].need), (later, Need::Many));
+    assert_eq!((herd[2].state, herd[2].values[0].need), (later, Need::Many));
     assert!(lists.block("rules")[0].on_event);
     let (name, enter) = lists.event("enter").unwrap();
     assert_eq!(
@@ -130,7 +130,7 @@ fn the_lists_know_the_kind_of_every_value() {
         "<whole number, 1 to 9>",
         "<pace>",
     ];
-    let camp = [
+    let herd = [
         ["NAME", "<number, -5 and up>"].as_slice(),
         &wait,
         &["<point>"; 3],
@@ -139,7 +139,7 @@ fn the_lists_know_the_kind_of_every_value() {
     let on_enter = ["<point>", "<who>"];
     let near = ["<point>"; 2];
     let expected = [
-        &camp,
+        &herd,
         ["\"condition\""].as_slice(),
         &wait,
         &on_enter,
@@ -153,27 +153,27 @@ fn the_lists_know_the_kind_of_every_value() {
 fn a_file_is_known_by_its_path() {
     let holds = |path| lists().file(path).map(|file| file.holds);
     assert_eq!(
-        holds("courier/mission.kdl"),
+        holds("errand/mission.kdl"),
         Some(Holds::Lines("mission-file"))
     );
     assert_eq!(
-        holds("maps/rudnya/points.kdl"),
+        holds("maps/valley/points.kdl"),
         Some(Holds::Lines("points"))
     );
     assert_eq!(
-        holds("courier/stages/hold/chapter.kdl"),
+        holds("errand/stages/market/chapter.kdl"),
         Some(Holds::Lines("chapter-file"))
     );
     assert_eq!(
-        holds("courier/stages/hold/alone.kdl"),
+        holds("errand/stages/market/asleep.kdl"),
         Some(Holds::Lines("stage-file"))
     );
     assert_eq!(holds("shared/text/uk.tsv"), Some(Holds::Table("text")));
     for path in [
         "mission.kdl",
-        "courier/missions.kdl",
-        "courier/stages/.kdl",
-        "courier/stages/a/b/c.kdl",
+        "errand/missions.kdl",
+        "errand/stages/.kdl",
+        "errand/stages/a/b/c.kdl",
     ] {
         assert_eq!(holds(path), None, "{path}");
     }
@@ -200,13 +200,13 @@ fn a_line_is_printed_as_its_form() {
 fn a_row_that_does_not_fit_is_told_with_its_line() {
     for (old, new, message) in [
         (
-            "file | built | */camp",
-            "files | built | */camp",
+            "file | built | */herd",
+            "files | built | */herd",
             "8: no kind of row is called 'files'",
         ),
         (
-            "| camp | A camp",
-            "| camp",
+            "| herd | A herd",
+            "| herd",
             "8: a 'file' has 4 fields after its kind, this one 3",
         ),
         (
@@ -260,12 +260,12 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
         (
             "~how:@pace",
             "how:@pace",
-            "11: 'prop camp wait how' is built and still in a family of what is built later",
+            "11: 'prop herd wait how' is built and still in a family of what is built later",
         ),
         (
             "for:int",
             "~for:int",
-            "11: 'prop camp wait for' is proposed and in no family",
+            "11: 'prop herd wait for' is proposed and in no family",
         ),
         (
             "| rules | Rules",
@@ -273,7 +273,7 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
             "14: there is no block 'rule'",
         ),
         (
-            "node | built | camp | point",
+            "node | built | herd | point",
             "node | built | tent | rules",
             "14: the block 'tent' has a line 'rules' already",
         ),
@@ -284,23 +284,23 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
         ),
         ("calm ~run", "calm calm ~run", "18: 'calm' stands twice"),
         (
-            "count | camp | once | point",
-            "count | camp | twice | point",
+            "count | herd | once | point",
+            "count | herd | twice | point",
             "20: no count is called 'twice'",
         ),
         (
-            "count | camp | once | point",
-            "count | camp | once | pint",
-            "20: the block 'camp' has no line 'pint'",
+            "count | herd | once | point",
+            "count | herd | once | pint",
+            "20: the block 'herd' has no line 'pint'",
         ),
         (
-            "count | camp | once | point",
+            "count | herd | once | point",
             "count | tent | once | wait",
             "21: 'wait' is counted twice in the block 'tent'",
         ),
         (
-            "member | later | node camp flee\n",
-            "member | sooner | node camp flee\n",
+            "member | later | node herd flee\n",
+            "member | sooner | node herd flee\n",
             "4: there is no family 'sooner'",
         ),
     ] {
@@ -311,8 +311,8 @@ fn a_row_that_does_not_fit_is_told_with_its_line() {
         );
     }
     // The rows are read in several steps and told in the order of the file.
-    let twice = "count | camp | never | point\nfamily | later | Again | the server | small";
-    let lines = bad("count | camp | once | point", twice);
+    let twice = "count | herd | never | point\nfamily | later | Again | the server | small";
+    let lines = bad("count | herd | once | point", twice);
     assert_eq!(
         lines.iter().map(|row| &row[..13]).collect::<Vec<_>>(),
         ["schema.txt:20", "schema.txt:21"]

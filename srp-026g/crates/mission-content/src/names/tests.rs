@@ -5,7 +5,7 @@ use crate::lists::{Block, Holds, Kind, Thing, lists};
 
 const HEAD: &str = "first/mission.kdl";
 const CAST: &str = "first/cast.kdl";
-const STAGE: &str = "first/stages/approach.kdl";
+const STAGE: &str = "first/stages/crossing.kdl";
 const THINGS: &str = "first/things.kdl";
 
 /// Each case: a file, what stands in it, what stands there instead, and what is said.
@@ -20,27 +20,27 @@ fn a_name_that_nothing_gives_is_told_where_it_is_asked_for() {
     tell(&[
         (
             STAGE,
-            "enter=gate_front",
-            "enter=gate_back",
-            "first/stages/approach.kdl:3: no area named 'gate_back'",
+            "enter=bridge_end",
+            "enter=bridge_back",
+            "first/stages/crossing.kdl:3: no area named 'bridge_back'",
         ),
         (
             HEAD,
-            "stages approach",
-            "stages approach camp",
-            "first/mission.kdl:20: no stage named 'camp'",
+            "stages crossing",
+            "stages crossing herd",
+            "first/mission.kdl:20: no stage named 'herd'",
         ),
         (
             STAGE,
-            "        timer slow 30\n",
-            "        cancel slaw\n",
-            "first/stages/approach.kdl:5: no timer named 'slaw'",
+            "        timer brew 30\n",
+            "        cancel brow\n",
+            "first/stages/crossing.kdl:5: no timer named 'brow'",
         ),
         (
             CAST,
-            "look=scout",
-            "look=scouts",
-            "first/cast.kdl:4: no look named 'scouts'",
+            "look=villager",
+            "look=villagers",
+            "first/cast.kdl:4: no look named 'villagers'",
         ),
         (
             "shared/profiles.kdl",
@@ -49,40 +49,40 @@ fn a_name_that_nothing_gives_is_told_where_it_is_asked_for() {
             "shared/profiles.kdl:4: no profile named 'woman'",
         ),
         (
-            "maps/yard/points.kdl",
-            "    start_1\n",
-            "    start_2\n",
-            "maps/yard/points.kdl:6: no point named 'start_2'",
+            "maps/meadow/points.kdl",
+            "    tree_1\n",
+            "    tree_2\n",
+            "maps/meadow/points.kdl:6: no point named 'tree_2'",
         ),
         (
             THINGS,
-            "gate start_1",
-            "gate start_2",
-            "first/things.kdl:2: no point named 'start_2'",
+            "bridge tree_1",
+            "bridge tree_2",
+            "first/things.kdl:2: no point named 'tree_2'",
         ),
         (
             STAGE,
-            "order scouts",
-            "order scout",
-            "first/stages/approach.kdl:10: 'scout' is no character, no group, no side and not 'humans'",
+            "order villagers",
+            "order villager",
+            "first/stages/crossing.kdl:10: 'villager' is no character, no group, no side and not 'humans'",
         ),
         (
             STAGE,
             "say radio",
             "say raven",
-            "first/stages/approach.kdl:6: 'raven' is no character and not 'radio'",
+            "first/stages/crossing.kdl:6: 'raven' is no character and not 'radio'",
         ),
         (
             STAGE,
             "at=nearest-human",
             "at=nowhere",
-            "first/stages/approach.kdl:7: 'nowhere' is no point, no character, no crate and not 'nearest-human'",
+            "first/stages/crossing.kdl:7: 'nowhere' is no point, no character, no crate and not 'nearest-human'",
         ),
         (
             STAGE,
-            "at=thing:case",
-            "at=thing:cases",
-            "first/stages/approach.kdl:8: no thing named 'cases'",
+            "at=thing:sack",
+            "at=thing:sacks",
+            "first/stages/crossing.kdl:8: no thing named 'sacks'",
         ),
         (
             CAST,
@@ -92,7 +92,7 @@ fn a_name_that_nothing_gives_is_told_where_it_is_asked_for() {
         ),
         (
             HEAD,
-            "let meeting gate",
+            "let meeting bridge",
             "let meeting gates",
             "first/mission.kdl:14: 'gates' is no point, no area, no route, no site, no group, no scene, no camera",
         ),
@@ -101,14 +101,14 @@ fn a_name_that_nothing_gives_is_told_where_it_is_asked_for() {
 
 #[test]
 fn faults_are_told_in_the_order_of_the_lines() {
-    let mut texts = with(STAGE, "enter=gate_front", "enter=gate_back");
+    let mut texts = with(STAGE, "enter=bridge_end", "enter=bridge_back");
     let stage = texts.get_mut(STAGE).unwrap();
     *stage = stage.replace("say radio", "say raven");
     assert_eq!(
         said(&texts),
         [
-            "first/stages/approach.kdl:3: no area named 'gate_back'",
-            "first/stages/approach.kdl:6: 'raven' is no character and not 'radio'",
+            "first/stages/crossing.kdl:3: no area named 'bridge_back'",
+            "first/stages/crossing.kdl:6: 'raven' is no character and not 'radio'",
         ]
     );
 }
@@ -116,12 +116,12 @@ fn faults_are_told_in_the_order_of_the_lines() {
 #[test]
 fn a_condition_asks_for_names_too() {
     let rule = |condition: &str| {
-        let on = format!("who=hawk if=\"{condition}\" {{");
-        said(&with(STAGE, "who=hawk {", &on))
+        let on = format!("who=baker if=\"{condition}\" {{");
+        said(&with(STAGE, "who=baker {", &on))
     };
     for good in [
-        "killed(hawk) == 0 and job_taken == 1",
-        "near(meeting, hawk) > 5",
+        "killed(baker) == 0 and bell_rung == 1",
+        "near(meeting, baker) > 5",
         "variant(way) == left",
         "answer(way_on) == stay",
         "answer(way_on) == none",
@@ -146,13 +146,13 @@ fn a_condition_asks_for_names_too() {
             "'left' is no answer of the question 'way_on'",
         ),
         (
-            "job_taken = 1",
+            "bell_rung = 1",
             "on if=: two values are compared with '==', not with '='",
         ),
     ] {
         assert_eq!(
             rule(condition),
-            [format!("first/stages/approach.kdl:3: {message}")]
+            [format!("first/stages/crossing.kdl:3: {message}")]
         );
     }
 }
@@ -168,15 +168,15 @@ fn a_task_counts_a_fact_or_a_reading() {
         said(&texts)
     };
     for (counts, message) in [
-        ("job_taken", None),
-        ("\"killed(scouts)\"", None),
+        ("bell_rung", None),
+        ("\"killed(villagers)\"", None),
         ("job_done", Some("no fact named 'job_done'")),
         (
-            "\"killed(scout)\"",
-            Some("'scout' is no character, no group, no side and not 'humans'"),
+            "\"killed(villager)\"",
+            Some("'villager' is no character, no group, no side and not 'humans'"),
         ),
         (
-            "\"job_taken\"",
+            "\"bell_rung\"",
             Some(
                 "objective counts=: in quotes stands one reading that gives a whole number or a per cent, and nothing else",
             ),
@@ -192,9 +192,9 @@ fn a_name_is_given_once_for_its_kind() {
     tell(&[
         (
             THINGS,
-            "thing case carried at=\"gate start_1\"",
-            "thing case document at=\"gate\"\nthing case carried at=\"gate start_1\"",
-            "first/things.kdl:3: the thing 'case' is named twice (first at first/things.kdl:2)",
+            "thing sack carried at=\"bridge tree_1\"",
+            "thing sack document at=\"bridge\"\nthing sack carried at=\"bridge tree_1\"",
+            "first/things.kdl:3: the thing 'sack' is named twice (first at first/things.kdl:2)",
         ),
         (
             HEAD,
@@ -203,16 +203,16 @@ fn a_name_is_given_once_for_its_kind() {
             "first/mission.kdl:16: the option 'left' is named twice (first at first/mission.kdl:13)",
         ),
         (
-            "maps/yard/points.kdl",
-            "point gate",
-            "point start_1",
-            "maps/yard/points.kdl:4: the point 'start_1' is named twice (first at maps/yard/points.kdl:3)",
+            "maps/meadow/points.kdl",
+            "point bridge",
+            "point tree_1",
+            "maps/meadow/points.kdl:4: the point 'tree_1' is named twice (first at maps/meadow/points.kdl:3)",
         ),
     ]);
     // Two kinds that no value takes both of may share a name: a pose is called 'sit', too.
     assert_eq!(
-        said(&with(THINGS, "thing case", "thing sit")),
-        ["first/stages/approach.kdl:8: no thing named 'case'"]
+        said(&with(THINGS, "thing sack", "thing sit")),
+        ["first/stages/crossing.kdl:8: no thing named 'sack'"]
     );
 }
 
@@ -226,19 +226,19 @@ fn a_name_is_not_a_word_with_a_meaning_of_its_own() {
     tell(&[
         (
             CAST,
-            "character hawk",
+            "character baker",
             "character radio",
             &reserved("first/cast.kdl:4", "radio", "character"),
         ),
         (
             CAST,
-            "group scouts",
+            "group villagers",
             "group humans",
             &reserved("first/cast.kdl:3", "humans", "group"),
         ),
         (
             CAST,
-            "side friends",
+            "side locals",
             "side humans",
             &reserved("first/cast.kdl:2", "humans", "side"),
         ),
@@ -246,7 +246,7 @@ fn a_name_is_not_a_word_with_a_meaning_of_its_own() {
             STAGE,
             "answer stay",
             "answer none",
-            &reserved("first/stages/approach.kdl:14", "none", "answer"),
+            &reserved("first/stages/crossing.kdl:14", "none", "answer"),
         ),
         (
             "shared/factions.kdl",
@@ -275,12 +275,12 @@ fn a_name_that_could_mean_two_things_is_refused() {
     };
     let either = "a file could mean either";
     for name in ["calm", "hostile", "killed", "none"] {
-        tell(&[(HEAD, "fact job_taken", &format!("fact {name}"), &word(name))]);
+        tell(&[(HEAD, "fact bell_rung", &format!("fact {name}"), &word(name))]);
     }
     tell(&[
         (
             HEAD,
-            "fact job_taken",
+            "fact bell_rung",
             "fact left_way 0 min=0 max=1\n    fact right",
             &format!(
                 "first/mission.kdl:12: the fact 'right' is named like the option at first/mission.kdl:17: {either}"
@@ -288,42 +288,42 @@ fn a_name_that_could_mean_two_things_is_refused() {
         ),
         (
             HEAD,
-            "fact job_taken",
+            "fact bell_rung",
             "fact stay",
             &format!(
-                "first/mission.kdl:11: the fact 'stay' is named like the answer at first/stages/approach.kdl:14: {either}"
+                "first/mission.kdl:11: the fact 'stay' is named like the answer at first/stages/crossing.kdl:14: {either}"
             ),
         ),
         (
             CAST,
-            "side friends with-players=#true",
-            "side scouts with-players=#true",
+            "side locals with-players=#true",
+            "side villagers with-players=#true",
             &format!(
-                "first/cast.kdl:3: the group 'scouts' is named like the side at first/cast.kdl:2: {either}"
+                "first/cast.kdl:3: the group 'villagers' is named like the side at first/cast.kdl:2: {either}"
             ),
         ),
         (
             CAST,
-            "character hawk",
-            "character scouts",
+            "character baker",
+            "character villagers",
             &format!(
-                "first/cast.kdl:4: the character 'scouts' is named like the group at first/cast.kdl:3: {either}"
+                "first/cast.kdl:4: the character 'villagers' is named like the group at first/cast.kdl:3: {either}"
             ),
         ),
         (
             CAST,
-            "character hawk",
-            "character start_1",
+            "character baker",
+            "character tree_1",
             &format!(
-                "first/cast.kdl:4: the character 'start_1' is named like the point at maps/yard/points.kdl:3: {either}"
+                "first/cast.kdl:4: the character 'tree_1' is named like the point at maps/meadow/points.kdl:3: {either}"
             ),
         ),
         (
-            "maps/yard/areas.kdl",
-            "area gate_front",
-            "area gate",
+            "maps/meadow/areas.kdl",
+            "area bridge_end",
+            "area bridge",
             &format!(
-                "maps/yard/points.kdl:4: the point 'gate' is named like the area at maps/yard/areas.kdl:3: {either}"
+                "maps/meadow/points.kdl:4: the point 'bridge' is named like the area at maps/meadow/areas.kdl:3: {either}"
             ),
         ),
     ]);
@@ -386,32 +386,32 @@ fn a_kind_is_named_in_one_place_and_not_asked_for_in_a_wider_one() {
 
 #[test]
 fn an_alias_is_not_called_like_a_thing() {
-    let mut texts = with(HEAD, "let meeting gate", "let hawk gate");
+    let mut texts = with(HEAD, "let meeting bridge", "let baker bridge");
     let head = texts.get_mut(HEAD).unwrap();
-    *head = head.replace("let meeting", "let hawk");
-    let message = "the alias 'hawk' is named like the character at first/cast.kdl:4: a file could mean either";
+    *head = head.replace("let meeting", "let baker");
+    let message = "the alias 'baker' is named like the character at first/cast.kdl:4: a file could mean either";
     assert_eq!(said(&texts), [format!("first/mission.kdl:14: {message}")]);
 }
 
 #[test]
 fn only_a_mission_sees_its_aliases() {
     let area = (
-        "maps/yard/areas.kdl",
-        "at=gate",
+        "maps/meadow/areas.kdl",
+        "at=bridge",
         "at=meeting",
-        "maps/yard/areas.kdl:3: no point named 'meeting'",
+        "maps/meadow/areas.kdl:3: no point named 'meeting'",
     );
     tell(&[area]);
 }
 
 #[test]
 fn an_alias_stands_for_a_thing_of_the_kind_that_is_asked_for() {
-    let mut texts = with(HEAD, "let meeting gate", "let meeting gate_front");
+    let mut texts = with(HEAD, "let meeting bridge", "let meeting bridge_end");
     let head = texts.get_mut(HEAD).unwrap();
-    *head = head.replace("let meeting start_1", "let meeting gate_front");
+    *head = head.replace("let meeting tree_1", "let meeting bridge_end");
     assert_eq!(
         said(&texts),
-        ["first/cast.kdl:5: 'meeting' stands for the area 'gate_front', and that is no point"]
+        ["first/cast.kdl:5: 'meeting' stands for the area 'bridge_end', and that is no point"]
     );
 }
 
@@ -419,9 +419,9 @@ fn an_alias_stands_for_a_thing_of_the_kind_that_is_asked_for() {
 fn an_alias_is_of_one_kind_in_all_options() {
     tell(&[(
         HEAD,
-        "let meeting start_1",
-        "let meeting gate_front",
-        "first/mission.kdl:17: 'meeting' stands for the area 'gate_front' here and for the point 'gate' in another option: an alias is of one kind, whatever is drawn",
+        "let meeting tree_1",
+        "let meeting bridge_end",
+        "first/mission.kdl:17: 'meeting' stands for the area 'bridge_end' here and for the point 'bridge' in another option: an alias is of one kind, whatever is drawn",
     )]);
 }
 
@@ -432,7 +432,7 @@ fn a_name_of_the_games_data_is_one_it_has() {
             STAGE,
             "sound \"crow\"",
             "sound \"raven\"",
-            "first/stages/approach.kdl:9: the game's data has no sound named 'raven'",
+            "first/stages/crossing.kdl:9: the game's data has no sound named 'raven'",
         ),
         (
             "shared/looks.kdl",
@@ -452,13 +452,13 @@ fn a_name_of_the_games_data_is_one_it_has() {
 /// The mission with a chapter of two stages and a track besides its one stage; `line` stands in `asker` and
 /// speaks of the clock 'late', which `starters` start.
 fn clock(starters: &[&str], asker: &str, line: &str) -> Vec<String> {
-    let mut texts = with(HEAD, "stages approach", "stages approach early dawn");
+    let mut texts = with(HEAD, "stages crossing", "stages crossing early dawn");
     for (path, opening) in [
         ("stages/rest", "stage rest"),
         ("stages/night/chapter", "chapter night"),
         ("stages/night/early", "stage early"),
         ("stages/night/dawn", "stage dawn"),
-        ("tracks/papers", "track papers"),
+        ("tracks/jars", "track jars"),
     ] {
         let starts = starters
             .contains(&path)
@@ -489,8 +489,8 @@ fn a_clock_ends_with_the_stage_or_the_chapter_that_starts_it() {
         (&["stages/rest", "stages/night/dawn"], "stages/night/dawn"),
         (&["stages/night/chapter"], "stages/night/dawn"),
         (&["stages/night/dawn"], "stages/night/chapter"),
-        (&["stages/rest"], "tracks/papers"),
-        (&["tracks/papers"], "stages/rest"),
+        (&["stages/rest"], "tracks/jars"),
+        (&["tracks/jars"], "stages/rest"),
     ] {
         for line in [rule, cancel, goal] {
             assert_eq!(
@@ -521,13 +521,13 @@ fn a_clock_ends_with_the_stage_or_the_chapter_that_starts_it() {
 fn an_alias_does_not_stand_for_an_alias() {
     let mut texts = with(
         HEAD,
-        "let meeting gate",
-        "let meeting gate\n            let post meeting",
+        "let meeting bridge",
+        "let meeting bridge\n            let post meeting",
     );
     let head = texts.get_mut(HEAD).unwrap();
     *head = head.replace(
-        "let meeting start_1",
-        "let meeting start_1\n            let post gate",
+        "let meeting tree_1",
+        "let meeting tree_1\n            let post bridge",
     );
     let message =
         "'meeting' is no point, no area, no route, no site, no group, no scene, no camera";
