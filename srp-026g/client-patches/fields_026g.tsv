@@ -1648,6 +1648,7 @@ survarium::weapon	user	0x8	ptr<survarium::player>	its user (weapon_core::set_use
 survarium::reload_state	weapon	0x120	ptr<survarium::weapon>	a reload state's weapon: the four reload states' get_weapon_lexeme read modifier 13 on its user's kit, [[+120h]+8] (0x30E23D, 0x30F600, 0x30FEEA, 0x3110B8)
 survarium::weapon	user_animations	0x278	ptr<survarium::user_animations>	its clip set (weapon_core 0x30AAE1); +20h its posture now, 0 while the gun is deactivated; read by the shot's stance (vtable +7Ch, 0x2E43B0)
 survarium::user_animations	posture	0x20	ptr<survarium::posture_state>	the posture state now of its machine (+10h the list's count, +18h its head): 0x2E43B6, 0x301450; 0 for a deactivated gun's
+survarium::user_animations	clips	0x48	ptr<survarium::locomotion_clips>	a gun's clip set ([weapon+278h]+48h, animation-ids.md): the states' selector is this object's +8h, whose +40h is it
 survarium::posture_state	kind	0x20	u32	what posture it is (0x2E43B9 tests 1, 0x301450 tests 1)
 survarium::weapon	item	0x10	obj<survarium::item>	its inventory item (the one its inventory slot holds, a bullet's +0Ch: 0x32BB12)
 survarium::item	battery	0	obj<survarium::victory_item_core>	itself as a battery: only after checking its vtable is victory_item's (0xA042AC) or victory_item_core's (0xA13DBC)
@@ -2560,8 +2561,19 @@ survarium::step_item	player	0x1F8	ptr<survarium::player>	Equipment sound subscri
 survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effect>	Member callback receiver bound at 0x295627.
 vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
 survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
+survarium::player_logic_state	player	0x1C	ptr<survarium::player>	the player whose state it is (0x335B69 and 0x336060 make it the animated object of his clips, 0x335F56 hands it to movement_speed)
 survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
 survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
+survarium::locomotion_clips	stand	0x108	obj<survarium::movement_clip>	the first view's clips of a man who stands and walks with his sights down, 54 entries (movement_clip_pair 0x3359EA); a player's own tree plays these on every game (animation-ids.md)
+survarium::movement_clip	clip	0x0	ptr<vostok::resources::managed_resource>	a clip of a set, one managed pointer (0x335A07)
+survarium::movement_clip	size	0x4	size	an entry (0x3359EA scales the slot by 4)
+survarium::clip_pair	first	0x0	ptr<vostok::resources::managed_resource>	the first view's clip of a pair (animations_pair 0x296F60, from EAX's handle), with a reference of its own
+survarium::clip_pair	second	0x4	ptr<vostok::resources::managed_resource>	the body's clip of the pair (0x296F60, from the stack's handle), with a reference of its own
+survarium::movement_request	kind	0x4	u32	what the weapon does, of a movement request: 5 while it fires (0x335A65 and 0x335F27 take the slot after for it)
+survarium::movement_request	aimed	0xC	u8	the sights are up: the aimed clips are taken (0x335A5F, 0x335F35)
+survarium::stand_lexeme_frame	clips	0x10	obj<survarium::clip_pair>	movement_lexemes of the stand states (0x335A50) by ESP after its pick: the picked pair (0x335A7A, two arguments still pushed)
+survarium::stand_lexeme_frame	state	0x1AC	ptr<survarium::player_logic_state>	its first argument, the state (0x335A70, 0x335B62)
+survarium::run_lexeme_frame	clips	0x18	obj<survarium::clip_pair>	movement_lexeme of the stand run state (0x335F10) by ESP after its pick: the picked pair (0x335F41, two arguments still pushed)
 survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
 skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
 skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
@@ -2723,7 +2735,10 @@ survarium::preview_clip_entry	size	0x4	size	one pointer
 vostok::animation::animation_state	interval	0x5C	u32	the interval its node plays (the node's intervals indexed by it at 0x39EE24..0x39EE36)
 vostok::animation::animation_state	seconds	0x64	f32	the time into that interval (saved at 0x396439)
 vostok::animation::animation_state	weight	0x68	f32	its blend weight (saved at 0x396468)
+vostok::animation::animation_state	weight_event	0x94	u16	the kind of its next weight event: 100h a weight transition ends, with 2 the animation ends then at weight 0 (read back at 0x3A8BA0, saved_mixing_tree.md)
 vostok::animation::animation_node	intervals	0x18	ptr<vostok::animation::animation_interval>	its intervals (0x39EE2D; resolve_links walks +48h of them, 14h apart, 0x3958D0)
+vostok::animation::animation_node	time_group	0x40	u32	the group its time runs in: 0 the gait, FFFFFFFFh none (saved_mixing_tree.md)
+vostok::animation::animation_node	interval_count	0x48	u32	its intervals' count (0x3B4AFE)
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
@@ -2731,6 +2746,8 @@ vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::anima
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
 vostok::animation::lexeme_parameters	start_seconds	0x40	f32	the time into it it starts at (0x394CCF)
+vostok::animation::lexeme_parameters	time_group	0x4C	u32	the group the clip's time runs in (0 at 0x336093 for the gait, FFFFFFFFh at 0x335B21 where a man stands): a clip that joins a group takes over its interval and how far it has got (walk_blend.md)
+vostok::animation::lexeme_parameters	moves_object	0x60	u8	the clip's root moves the object: 1 for a walk (0x3360A9), 0 where a man stands (0x335B56); the node's +64h, without which get_object_transform (0x3B2D82) passes the clip over
 survarium::player_variant	vtable	0x0	u32	its vtable, 0xA09F90 (lobby_character::setup_profile's player request's user data, made by 0x2850E0 at 0x284C45)
 survarium::player_variant	profile	0x8	ptr<survarium::player_profile>	the profile the player is made of (setup_profile: the character's copy after the shown one, 0x284C23; the player's creation data +9Ch)
 survarium::player_variant	menu	0x10	ptr<survarium::lobby_menu>	the character's menu, its +D2BCh (0x284BDF)

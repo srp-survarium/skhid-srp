@@ -11157,3 +11157,22 @@ its clips, says so in its log and stops. No other match is touched.
 Checked: `tools/check calm-clips` (Unicorn: the cook's requests and what it does with
 the answer, in the original and the build). See
 [the note](../docs/notes/client_patch.md#3162-the-clips-of-a-calm-man-patch-607).
+
+## How a calm man stands and walks (patch 606, unreleased)
+
+A man of a mission whom the match server's rule calls calm (patch 600) stands and walks with
+the clips of the calm list (patch 607), at about 1.5 m/s with his own weapon lowered: he stands,
+sets off, walks and stops. With his sights up, firing, crouched, sprinting or going another way
+than straight ahead he moves as any man.
+
+`rust/patches/src/calm_walk.toml` binds the two places where the game has picked a man's movement
+clips (0x335A87, 0x335F4B), the two where their request is filled in (0x335B80, 0x3360A9), and the
+player's tick, which asks for a new pick when a clip of a moment is nearly over or the rule's word
+has changed. Which clip it is, is the crate `calm-walk`'s, which the match server's model of a body
+asks too. The patch keeps no state: what a man plays is read from his tree of clips, which every
+world has.
+
+In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
+`tools/check calm-walk-pick` (Unicorn: the game's own makers of both requests and the player's tick,
+in the original and the build). See
+[the note](../docs/notes/client_patch.md#3163-how-a-calm-man-stands-and-walks-patch-606).

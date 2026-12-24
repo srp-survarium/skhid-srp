@@ -149,6 +149,8 @@ pub mod mission_traps;
 pub mod nobodys_trap;
 // patch 607: the clips of a calm man, loaded with a mission's world
 pub mod calm_clips;
+// patch 606: how a calm man of a mission stands and walks
+pub mod calm_walk;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;
 
