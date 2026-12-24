@@ -89,10 +89,18 @@ laid is one zero byte, one that lies 77. The game's client puts a pocket's set i
 (0x2479D0), for the preview of a trap about to be laid (0x247AB0), which asks for the holder in every frame. Nobody
 lays these by hand, so only the traps are put there.
 
+**Whom a trap lets pass.** He is left out of the sensor's contacts (`artefact.trap_contact` 0x307A02, `ignore`), before
+`on_enter` takes the nearest of the new ones. What a sensor remembers is not in the world, so a man who was only spared
+later, in `on_enter`, could shield a foe in one game and not in one that had just loaded the world. Ordinary matches have
+no such fault, for no trap spares anybody there: the game spares the owner's side only with modifier 44, `friendly_trap`
+(0x304D06..0x304D58), and nothing gives it. Should a skill or an item ever give it, the fault comes with it, and the
+`ignore` at 0x307A02 has to cover owned traps too.
+
 **Laying.** As `insert` 0x304E80 does for a player: into the core's tick list 6, state 1, the collision in, the lie,
 the time; not the two words that name the player ([trap+190h] is read by an explosive trap's splash alone, 0x30560C). The
 ground is a ray straight down through the point, with a placing's filter (0x3064B1), and 0x306030 makes the lie from its
-normal and the point's heading. Taking away is 0x3055B0, what the game does to a pocket that is cleared.
+normal and the point's heading. Taking away is 0x3055B0, what the game does to a pocket that is cleared. A trap's sensor is in the ray's way too: a place
+on one is refused, as the game refuses it (0x306591..0x3065A0), and the trap lies nowhere with a line in the log.
 
 **The end.** `game_world::unload` (0x1F8B40) is the one way out of a match. The traps leave the world with every
 pocket's (`match_core.unload`), and the set is freed once the world is destroyed (`input_list.core_destroyed`, after
