@@ -645,3 +645,8 @@ vtable	slot	va	class	base	basis
 0x009fb3cc	0x04	0x002d7800	survarium::player	survarium::hit_initiator	observed: RTTI (the locator at -4 names it); on_fire (weapon_core::instant_fire 0x2E258D)
 0x00a10b18	0x04	0x002d7800	survarium::base_player	survarium::hit_initiator	observed: RTTI (the locator at -4 names it); on_fire (weapon_core::instant_fire 0x2E258D)
 0x00a10b90	0x04	0x00075af0	survarium::hit_initiator	survarium::hit_initiator	observed: RTTI (the locator at -4 names it); on_fire (weapon_core::instant_fire 0x2E258D)
+0x00a11094	0x98	0x002e1b50	survarium::weapon_core	survarium::weapon_core	observed: RTTI (the locator at -4 names it); instant_aim_start (called at 0x2FB9D9)
+0x00a04174	0x98	0x00243980	survarium::weapon	survarium::weapon_core	observed: RTTI (the locator at -4 names it); instant_aim_start (called at 0x2FB9D9)
+0x00a0b8f8	0x0	0x00319e00	survarium::damage_zone	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
+0x00a16620	0x0	0x00319e00	survarium::damage_zone_core	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)
+0x00a16a18	0x0	0x0033bb50	survarium::generic_anomaly_core	survarium::player_actions_subscriber	observed: RTTI (the locator at -4 names it); on_player_action (called by notify_actions_subscribers 0x2D95B0)

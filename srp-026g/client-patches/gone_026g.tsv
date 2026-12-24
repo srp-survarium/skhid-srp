@@ -21,9 +21,7 @@ from	to	functions	what
 0x7a950	0x7ab10	3	vostok::physics::capsule_bottom_to_center_position; vostok::physics::capsule_center_to_bottom_position; vostok::physics::normalized_safe
 0x7ac50	0x7b5f4	2	vostok::physics::get_wall_slide_vector; vostok::physics::get_slope_slide_vector
 0x7b661	0x7b713	0	-
-0x7b730	0x7f044	22	vostok::physics::round_up; vostok::physics::bullet_character_controller::get_corrected_walk_vector; vostok::physics::bullet_character_controller::get_slide_acceleration; 19 more named
-0x7f050	0x7f0f0	0	-
-0x7f100	0x7f497	2	vostok::physics::bullet_character_controller::setup_shape_dim; vostok::physics::bullet_character_controller::setup_crouch_state
+0x7b730	0x7f497	26	vostok::physics::round_up; vostok::physics::bullet_character_controller::get_corrected_walk_vector; vostok::physics::bullet_character_controller::get_slide_acceleration; 23 more named
 0x7f4a0	0x7f51a	0	-
 0x7f520	0x7f5b1	0	-
 0x7f5c0	0x7f6cc	0	-
@@ -87,11 +85,14 @@ from	to	functions	what
 0x2547f0	0x254a70	4	survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_show_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_reload_state>::subscribe_sound_events_channel; survarium::weapon_sound_events_channel_subscriber<survarium::weapon_core_shotgun_reload_start_substate>::subscribe_sound_events_channel
 0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
-0x2d5b70	0x2d5cc5	2	survarium::player_params_modifiers_container::apply_modifier_u32
-0x2d5cd0	0x2d5cf4	0	-
-0x2d5d00	0x2d5d4c	0	-
+0x2d5b70	0x2d5d4c	4	survarium::player_params_modifiers_container::apply_modifier_u32; survarium::player_params_modifiers_container::apply_modifiers; survarium::player_params_modifiers_container::has_modifier
 0x2d5d50	0x2d61f0	10	-
-0x2d6420	0x2d6467	0	-
+0x2d6420	0x2d6470	1	survarium::player_stamina::can_afford_jump
+0x2d7920	0x2d7990	1	survarium::base_player::jump
+0x2dbb50	0x2dbc9a	0	-
+0x2dbcd0	0x2dbe42	0	-
+0x2dbf40	0x2dc0ae	1	survarium::base_player::can_sprint
+0x2dc560	0x2dc5e0	1	-
 0x2df780	0x2e09d1	0	-
 0x2e09e0	0x2e0b91	0	-
 0x2e0ba0	0x2e0c91	0	-
@@ -121,6 +122,21 @@ from	to	functions	what
 0x2e4850	0x2e48f0	1	boost::random::normal_distribution<float>::operator()<boost::random::linear_congruential_engine<unsigned int,48271,0,2147483647> >
 0x2e49f0	0x2e4aa0	2	boost::random::uniform_real_distribution<float>::operator()<boost::random::minstd_rand>
 0x2e4b40	0x2e4ba0	1	-
+0x2f0980	0x2f0a70	2	survarium::player_params::movement_speed_multiplier
+0x2f1220	0x2f1250	1	-
+0x2fb980	0x2fb9f1	0	-
+0x2fba00	0x2fba30	1	-
+0x2fba50	0x2fbb0e	0	-
+0x2fbb30	0x2fbbab	0	-
+0x2fbbb0	0x2fbc11	0	-
+0x2fbc20	0x2fbf90	12	survarium::weapon_user_animations_selector::move_predicate; survarium::weapon_user_animations_selector::not_move_predicate; survarium::weapon_user_animations_selector::sprint_predicate; 9 more named
+0x2fc000	0x2fc020	1	survarium::weapon_user_animations_selector::on_interval_ended
+0x2fc1f0	0x2fc2f0	3	survarium::weapon_user_animations_selector::is_trying_to_sprint; survarium::weapon_user_animations_selector::is_trying_to_jump; survarium::weapon_user_animations_selector::is_going_to_aim
+0x2fc350	0x2fc3b0	1	-
+0x2fc3e0	0x2fc410	1	-
+0x2fc460	0x2fc4b0	1	-
+0x2ff57a	0x2ff5af	0	-
+0x2ff990	0x2ff9c3	0	-
 0x2ffda0	0x2ffdd0	1	survarium::inventory_item::set_count
 0x30824c	0x3082a4	0	-
 0x30d940	0x30d9c0	2	survarium::weapon_core_show_state::initialize; survarium::weapon_core_show_state::finalize
@@ -146,19 +162,34 @@ from	to	functions	what
 0x329310	0x3293fd	0	-
 0x329400	0x329597	0	-
 0x3295a0	0x3296bf	0	-
-0x3296c0	0x32978c	2	survarium::player_stamina::subtract_clamped
-0x329790	0x3298bc	0	-
+0x3296c0	0x3298bc	3	survarium::player_stamina::subtract_clamped; survarium::player_stamina::spend_jump
 0x3298c0	0x329a64	2	survarium::player_stamina::regenerate; survarium::player_stamina::boost
 0x329a70	0x329c52	1	survarium::player_stamina::sprint
-0x329c60	0x329cbe	0	-
+0x329c60	0x329cd0	1	survarium::player_stamina::is_overburdened
 0x32fe40	0x32fff0	3	survarium::transition_helper::tick; survarium::transition_helper::serialize; survarium::transition_helper::deserialize
 0x331050	0x3312eb	2	survarium::dispersion_calculator::initialize; survarium::dispersion_calculator::fire
 0x3312f0	0x331840	9	survarium::dispersion_calculator::serialize; survarium::dispersion_calculator::calculate_character_dispersion; survarium::dispersion_calculator::get_character_skill_influence; 2 more named
 0x331a50	0x332330	7	survarium::recoil_calculator::tick; survarium::recoil_calculator::fire; survarium::recoil_calculator::serialize; 3 more named
+0x336a10	0x336ac0	3	survarium::player_logic_stand_sprint_state::initialize; survarium::player_logic_stand_sprint_state::finalize; survarium::player_logic_stand_sprint_state::is_ready_for_transition
+0x337040	0x3373e0	5	survarium::player_logic_stand_jump_state::initialize; survarium::player_logic_stand_jump_state::initialize_weight_for_on_site_animation; survarium::player_logic_stand_jump_state::execute; 2 more named
+0x337480	0x337630	3	survarium::player_logic_stand_jump_state::serialize; survarium::player_logic_stand_jump_state::deserialize; survarium::player_logic_stand_jump_state::prepare_time_scale
+0x337810	0x337850	2	survarium::player_logic_crouch_state::request_effective_crouch; survarium::player_logic_crouch_state::release_effective_crouch_if_clear
+0x338330	0x338540	4	survarium::player_logic_dead_state::activate; survarium::player_logic_dead_state::serialize; survarium::player_logic_dead_state::deserialize; 1 more named
+0x3387c0	0x3388a0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::player_logic_dead_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::player_logic_dead_state *>,boost::arg<1> > > >::manager
 0x339c90	0x339d70	5	survarium::weapon_core_shotgun_reload_state::initialize; survarium::weapon_core_throw_grenade_state::execute; survarium::weapon_core_shotgun_reload_state::finalize; 2 more named
 0x33a450	0x33a6a0	6	survarium::weapon_core_throw_grenade_state::initialize; survarium::weapon_core_throw_grenade_state::finalize; survarium::weapon_core_throw_grenade_state::serialize; 2 more named
 0x33a770	0x33a880	2	survarium::weapon_core_throw_grenade_state::release_grenade; survarium::weapon_core_throw_grenade_state::attach_grenade
 0x33a990	0x33acf0	7	survarium::weapon_core_melee_state_base::initialize; survarium::weapon_core_fire_state_base::finalize; survarium::weapon_core_melee_state_base::deserialize; 1 more named
+0x341610	0x341950	5	survarium::short_jump_start_state::initialize; survarium::short_jump_start_state::finalize; survarium::short_jump_start_state::on_animation_end; 2 more named
+0x341bf0	0x341cd0	3	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::short_jump_start_state,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::short_jump_start_state *>,boost::arg<1> > > >::manager
+0x3421d0	0x3424d0	8	survarium::short_jump_landing_state::initialize; survarium::short_jump_landing_state::finalize; survarium::short_jump_landing_state::on_jump_event; 3 more named
+0x342540	0x342620	2	survarium::jump_logic_state_prepare::initialize; survarium::jump_logic_state_prepare::finalize
+0x342a50	0x342cf0	7	survarium::jump_logic_state_prepare::on_interval_end; survarium::jump_logic_state_prepare::serialize; survarium::jump_logic_state_prepare::deserialize; 2 more named
+0x3432e0	0x343720	6	survarium::jump_logic_state_start::initialize; survarium::jump_logic_state_start::finalize; survarium::jump_logic_state_start::on_interval_end; 3 more named
+0x343810	0x3438a0	2	-
+0x3438c0	0x343910	1	boost::detail::function::functor_manager<boost::_bi::bind_t<enum vostok::animation::callback_return_type_enum,boost::_mfi::mf1<enum vostok::animation::callback_return_type_enum,survarium::jump_logic_state_start,vostok::animation::animation_callback_params &>,boost::_bi::list2<boost::_bi::value<survarium::jump_logic_state_start *>,boost::arg<1> > > >::manager
+0x3440e0	0x344440	8	survarium::jump_logic_state_landing::initialize; survarium::jump_logic_state_landing::finalize; survarium::jump_logic_state_landing::on_interval_end; 3 more named
+0x3446b0	0x344730	2	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize
 0x357159	0x357176	0	-
 0x357c4e	0x357c72	0	-
 0x868610	0x86861b	1	-

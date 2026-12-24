@@ -8,16 +8,6 @@ handler = "on_apply"
 replaces = true
 
 [[hook]]
-site = "modifiers.apply_together"
-handler = "on_apply_together"
-replaces = true
-
-[[hook]]
-site = "modifiers.has"
-handler = "on_has"
-replaces = true
-
-[[hook]]
 site = "modifiers.link"
 handler = "on_link"
 replaces = true

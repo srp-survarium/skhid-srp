@@ -3296,14 +3296,6 @@ vostok::physics::bt_broadphase_proxy	size	0x8	size	ours: its object, its group a
 survarium::player_params_modifiers_container	values	0x0	f32	the first of its 68 own floats, a kind's at +kind x 4 (apply_modifier 0x2D5AE1): what the skills give
 survarium::apply_modifier_arguments	base	0x4	f32	by ESP at apply_modifier's start 0x2D5AE0: the base value (0x2D5B66)
 survarium::apply_modifier_arguments	weight	0x8	f32	the part of the change that counts (0x2D5B50)
-survarium::apply_modifiers_arguments	modifiers	0x4	ptr<survarium::player_params_modifiers_container>	by ESP at apply_modifiers' start 0x2D5BC0 (0x2D5BC4)
-survarium::apply_modifiers_arguments	parts	0x8	ptr<survarium::modifier_parts>	the kinds (0x2D5BCA)
-survarium::apply_modifiers_arguments	base	0xC	f32	the base value (0x2D5C90)
-survarium::modifier_parts	begin	0x0	ptr<survarium::modifier_part>	0x2D5BCE
-survarium::modifier_parts	end	0x4	ptr<survarium::modifier_part>	0x2D5BED
-survarium::modifier_part	kind	0x0	u32	0x2D5C10
-survarium::modifier_part	weight	0x4	f32	0x2D5C6D
-survarium::modifier_part	size	0x8	size	0x2D5BF5
 survarium::make_stamina_arguments	modifiers	0x4	ptr<survarium::player_params_modifiers_container>	by ESP at player_stamina's constructor 0x329290: the kit's modifiers (0x329294)
 survarium::stamina_amount_arguments	amount	0x4	f32	by ESP at spend's start 0x329A20
 survarium::stamina_weight_arguments	weight	0x4	f32	by ESP at update_weight_modifiers' start 0x329B20 and is_overburdened's 0x329C60: kg
@@ -3460,6 +3452,8 @@ survarium::weapon_user_animations_selector	right_leg	0x50	u8	m_right_leg_is_supp
 survarium::posture_state	next	0x4	ptr<survarium::posture_state>	the next of its machine's (0x38CD14)
 survarium::posture_state	sprint_begins	0x30	obj<boost::function0>	a sprint's alone: who hears that one begins (0x336A16)
 survarium::posture_state	sprint_ends	0x50	obj<boost::function0>	and that it is over (0x336A56)
+survarium::posture_state	moves	0x18	ptr<survarium::weapon_user_animations_selector>	whose it is (0x338354)
+survarium::user_animations	deaths	0x590	ptr<u32>	its deaths, each the clip itself (0x3382C4)
 survarium::posture_state	death	0x30	u8	a dead one's alone: m_animation_index, which way they die (0x3383A5)
 survarium::posture_state	jump	0x0	obj<survarium::jump_state>	itself as a jump: only for the fourth of a machine's
 survarium::jump_state	moves	0x18	ptr<survarium::weapon_user_animations_selector>	whose machine it is of (0x3434AF)

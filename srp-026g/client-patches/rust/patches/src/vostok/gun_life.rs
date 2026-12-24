@@ -14,6 +14,7 @@ use game_core::spread::{Eased, Movement, Spread};
 use super::artefact_hunt::RuleReader;
 use super::context::{Context, Reg};
 use super::gun::{InHand, NO_SPRINT, broken_arms, load as load_gun, make, rounds, stack, states, take};
+use super::hearing::{self, Hearer};
 use super::modifiers::KitModifiers;
 use super::parse::Reader;
 use super::saving::Saving;

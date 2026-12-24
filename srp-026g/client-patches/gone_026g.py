@@ -53,13 +53,20 @@ SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)
 PARTLY_CALLED = {
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18, 0x24) for table in SOUNDING},
     **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA0D300, 0xA14B9C, 0xA15038, 0xA151AC, 0xA1C0B8, 0xA1C1B0)},
+    # how a player stands and moves, and the parts of a jump: all but their clips and how one is destroyed (posture.rs)
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A03C, 0xA1A068, 0xA1A094, 0xA1A16C, 0xA1A1BC, 0xA1A1E8, 0xA1A2A0)},
+    **{table: (4, 8, 0xC, 0x10, 0x14, 0x18) for table in (0xA1A198, 0xA1CE78, 0xA1CEE4, 0xA1CF8C, 0xA1D094, 0xA1D12C)},
 }
 CALLED = {
     0x74280: "btSphereShape::getMargin", 0x74190: "btConvexInternalShape::getMargin",
     0x72E90: "btCollisionObject::setCollisionShape, of a sensor that is made (0x357B0B)",
 }
 #: what engine_026g.tsv names for its convention alone: ours are called as it was, and nothing calls it
-CONVENTIONS = {0x30DB60: "engine_state_hears"}
+CONVENTIONS = {0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears", 0x341780: "engine_jump_hears"}
+
+#: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick alone
+MAKERS = ((0x2FAB70, 0x2FB8A0),        # how a player stands and moves
+          (0x336E60, 0x337040))        # the parts of a jump
 
 
 class Image:
@@ -182,6 +189,8 @@ class Reach:
     def _is_reached(self, function):
         for at in self.references[function]:
             if self.image.in_text(at):
+                if at in self.relocated and any(low <= at < high for low, high in MAKERS):
+                    continue
                 if not (in_regions(at) and self.owner(at) == function) and self.runs(at):
                     return True
                 continue

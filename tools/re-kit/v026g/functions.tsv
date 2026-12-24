@@ -3379,3 +3379,5 @@ va	status	ref_021d	name
 0x002957a0	observed		survarium::portable_interactive_object::activate
 0x00295b30	observed		survarium::portable_interactive_object::serialize
 0x00298870	observed		survarium::portable_interactive_object_with_finger_correction::serialize
+0x00296bc0	observed		survarium::player_logic_preview_state::finalize [descriptive]
+0x00319e00	observed		survarium::damage_zone_core::on_player_action [descriptive]

@@ -251,7 +251,7 @@ pub enum Leap {
 
 impl Leap {
     /// `sprints`: they go as fast as a sprint, and would sprint on. Asked only of who jumps forward.
-    pub fn of(way: Way, sprints: impl FnOnce() -> bool) -> Leap {
+    pub fn of(way: Way, sprints: impl Fn() -> bool) -> Leap {
         match way {
             Way::Nowhere => Leap::Up,
             Way::Forward if sprints() => Leap::Long,

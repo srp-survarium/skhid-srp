@@ -37,12 +37,29 @@ pub fn keep_death_animation_in_set(ctx: &Context<'_>) {
     unsafe {
         let Some(frame) = raw::site::deserialize_death_animation::frame(ctx) else { return };
         let Some(set) = frame.set() else { return };
-        let count = read(set.death_count()).min(read(set.death_hud_count()));
         let index = frame.index();
-        if let Some(kept) = kept_death_animation(read(index), count) {
+        if let Some(kept) = kept_death_animation(read(index), deaths(set)) {
             index.write_volatile(kept);
         }
     }
+}
+
+/// How many deaths both of `set`'s lists have.
+///
+/// # Safety
+/// `set` is a live set on the game's thread.
+unsafe fn deaths(set: raw::UserAnimations) -> u32 {
+    // SAFETY: the caller's.
+    unsafe { read(set.death_count()).min(read(set.death_hud_count())) }
+}
+
+/// Which of `set`'s deaths `index` is, as a world names it.
+///
+/// # Safety
+/// As `deaths`.
+pub(super) unsafe fn death_animation(set: raw::UserAnimations, index: u32) -> u32 {
+    // SAFETY: the caller's.
+    kept_death_animation(index, unsafe { deaths(set) }).unwrap_or(index)
 }
 
 /// The index to read the death lists with instead of `index`: `None` keeps

@@ -223,11 +223,14 @@ TYPES["FingerCorrector"] = {
     "pass": "&mut {n}", "null": "{a}",
 }
 # A gun's state which its user's clips tell something (vostok::gun_states), and an animation's event.
-TYPES["HearingState"] = {
-    "raw": "Option<WeaponState>",
-    "binding": "let {n} = unsafe {{ HearingState::from_raw(&thread, {a}) }};",
-    "orig_type": "&HearingState", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
-}
+# And of how a player stands and moves (vostok::posture): the moves, a death, and a part of a jump.
+for _view, _kind in (("HearingState", "WeaponState"), ("HearingMoves", "WeaponUserAnimationsSelector"),
+                     ("HearingPosture", "PostureState"), ("HearingPart", "JumpPart")):
+    TYPES[_view] = {
+        "raw": f"Option<{_kind}>",
+        "binding": f"let {{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
+        "orig_type": f"&{_view}", "orig_raw": "-", "pass": "&{n}", "null": "{a}",
+    }
 TYPES["MovementEffect"] = {
     "raw": "Option<PlayerEquipmentSoundEffect>",
     "binding": "let {n} = unsafe {{ MovementEffect::from_raw(&thread, {a}) }};",

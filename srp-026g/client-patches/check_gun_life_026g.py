@@ -94,10 +94,6 @@ class Life(Whole):
     def begins(self, program):
         assert program.put(word(LOG + 4), LOGGED) == LOG
 
-    def pours(self, to, made):
-        """Memory is this now."""
-        self.program.op(COPY, ecx=len(made) // 4, edi=to, esi=self.program.put(made))
-
     def sees(self):
         """Along an axis too: a pellet takes another way to find a side then."""
         rng = self.rng

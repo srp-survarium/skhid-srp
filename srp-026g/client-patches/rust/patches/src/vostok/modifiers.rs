@@ -184,40 +184,6 @@ pub fn apply(ctx: &mut Context<'_>) {
     ctx.set_xmm_f32(0, changed);
 }
 
-/// The most kinds one value asks together: how fast one moves with a weapon at the eye asks two.
-const TOGETHER: usize = 8;
-
-/// The same with several kinds, each with its part.
-pub fn apply_together(ctx: &mut Context<'_>) {
-    // SAFETY: at apply_modifiers' start a live kit's modifiers, the kinds and the base value are on the stack.
-    let changed = unsafe {
-        let told = site::modifiers_apply_together::arguments(ctx).expect("modifiers: apply_modifiers' arguments");
-        let kit = KitModifiers::of(told.modifiers().expect("modifiers: whose"), ctx.thread());
-        let given = told.parts().expect("modifiers: the kinds");
-        let first = given.begin().expect("modifiers: the first kind");
-        let count = given.end().and_then(|end| end.index_from(first)).expect("modifiers: how many kinds");
-        let mut parts = [(Modifier::Dispersion, 0.0); TOGETHER];
-        let parts = parts.get_mut(..count).expect("modifiers: more kinds together than any value asks");
-        for (at, part) in parts.iter_mut().enumerate() {
-            let given = first.at(at);
-            *part = (Modifier::at(read(given.kind())).expect("modifiers: a kind"), read(given.weight()));
-        }
-        kit.applied_together(parts, read(told.base()))
-    };
-    ctx.set_xmm_f32(0, changed);
-}
-
-/// Whether a kind that only says yes or no says yes.
-pub fn has(ctx: &mut Context<'_>) {
-    use site::modifiers_has as at;
-    // SAFETY: as `apply`; the answer goes back in EAX.
-    let answer = unsafe {
-        KitModifiers::of(at::modifiers(ctx).expect("modifiers: whose"), ctx.thread())
-            .has(Modifier::at(at::kind(ctx)).expect("modifiers: a kind"))
-    };
-    ctx.set_reg(Reg::Eax, u32::from(answer));
-}
-
 /// A source's number joins a kit's.
 pub fn link(ctx: &mut Context<'_>) {
     use site::modifiers_link as at;

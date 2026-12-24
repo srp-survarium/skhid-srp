@@ -695,11 +695,13 @@ engine_item_save	0x2ffdf0	ECX:item ESP+4:writer ESP+8:context	void engine_item_s
 engine_item_load	0x2fff10	ECX:item ESP+4:reader ESP+8:second ESP+12:context	void engine_item_load(struct item *item, struct buffer_reader *reader, const void *second, const void *context)	thunk	
 engine_moves_hear	0x2fc000	ECX:moves ESP+4:parameters	unsigned int engine_moves_hear(struct weapon_user_animations_selector *moves, struct animation_callback_params *params)	thiscall	moves: HearingMoves, params: AnimationEvent -> u32
 engine_posture_hears	0x3384e0	ECX:state ESP+4:parameters	unsigned int engine_posture_hears(struct posture_state *state, struct animation_callback_params *params)	thiscall	state: HearingPosture, params: AnimationEvent -> u32
-engine_jump_hears	0x341780	ECX:part ESP+4:parameters	unsigned int engine_jump_hears(struct jump_part *part, struct animation_callback_params *params)	thiscall	part: HearingPart, params: AnimationEvent -> u32
-engine_jump_clips	0x336ac0	ECX:pair EAX:clip ESP+4:set	void engine_jump_clips(struct animations_pair *pair, unsigned int clip, struct user_animations *set)	thunk	
-engine_sprint_clips	0x2defa0	ECX:pair EAX:clip ESP+4:set	void engine_sprint_clips(struct animations_pair *pair, unsigned int clip, struct user_animations *set)	thunk	
-engine_assign_clips	0x341440	EDI:destination ESI:source	void engine_assign_clips(struct animations_pair *destination, struct animations_pair *source)	thunk	
+engine_jump_hears	0x341780	ECX:state ESP+4:parameters	unsigned int engine_jump_hears(struct jump_part *part, struct animation_callback_params *params)	thiscall	part: HearingPart, params: AnimationEvent -> u32
+engine_jump_clips	0x336ac0	ECX:pair EAX:index ESP+4:set	void engine_jump_clips(struct animations_pair *pair, unsigned int clip, struct user_animations *set)	thunk	
+engine_sprint_clips	0x2defa0	ECX:pair EAX:index ESP+4:set	void engine_sprint_clips(struct animations_pair *pair, unsigned int clip, struct user_animations *set)	thunk	
+engine_assign_clips	0x341440	EDI:written ESI:copied	void engine_assign_clips(struct animations_pair *destination, struct animations_pair *source)	thunk	
 engine_dump_clips	0x2d78b0	EAX:player ESP+4:dumper	void engine_dump_clips(struct player *player, void *dumper)	thunk	
-engine_make_interval_dumper	0x344440	ESP+4:dumper ESP+8:set ESP+12:player	void engine_make_interval_dumper(struct interval_dumper *dumper, struct user_animations *set, struct player *player)	thunk	
+engine_make_interval_dumper	0x344440	ESP+4:calculator ESP+8:set ESP+12:player	void engine_make_interval_dumper(struct interval_dumper *dumper, struct user_animations *set, struct player *player)	thunk	
 engine_action_heard	survarium::player_actions_subscriber+0x0	ECX:subscriber ESP+4:player ESP+8:action ESP+12:amount	void engine_action_heard(struct zone_subscriber *subscriber, struct hit_receiver *player, unsigned int action, float amount)	virtual	
 engine_gun_raise	survarium::weapon_core+0x98	ECX:weapon	void engine_gun_raise(struct weapon *weapon)	virtual	
+engine_preview_begin	0x296b30	ECX:state	void engine_preview_begin(struct posture_state *state)	thiscall	
+engine_preview_end	0x296bc0	ECX:state	void engine_preview_end(struct posture_state *state)	thiscall	

@@ -1567,7 +1567,7 @@ va	name	source	ret_cleanup	result
 0x00337040	survarium::player_logic_stand_jump_state::initialize	manual	0	none; the jump's type (+190h) from base_player::get_move_direction 0x2D6510: forward and the front diagonals are a sprint jump when the body's last horizontal move (player+334h, m/s) is at least max_speed 0x2DC010 times long_jump_speed_factor [0xA710D4] and the sprint keys are held (0x2F1220) and base_player::can_sprint 0x2DBF40; else a short jump. Then the on-site clip's weight (0x337280) and which leg supports (+198h, from the selector's m_right_leg_is_supporting)
 0x003383e0	survarium::player_logic_dead_state::serialize	manual	8	
 0x00338430	survarium::player_logic_dead_state::deserialize	manual	12	
-0x003384e0	survarium::player_logic_dead_state::on_animation_end	manual	4	
+0x003384e0	survarium::player_logic_dead_state::on_animation_end	manual	4	EAX: the callback_return_type, 0 (0x33852F)
 0x00339cc0	survarium::weapon_core_throw_grenade_state::execute	manual	0	
 0x00339d70	survarium::weapon_core_throw_grenade_state::register_animations	manual	4	
 0x0033a300	survarium::weapon_core_throw_grenade_state::`scalar deleting destructor'	manual	4	
@@ -1615,7 +1615,7 @@ va	name	source	ret_cleanup	result
 0x00341030	survarium::short_jump_start_state::selected_animations	manual	20	
 0x00341610	survarium::short_jump_start_state::initialize	manual	0	
 0x00341730	survarium::short_jump_start_state::finalize	manual	0	
-0x00341780	survarium::short_jump_start_state::on_animation_end	manual	4	
+0x00341780	survarium::short_jump_start_state::on_animation_end	manual	4	EAX: the callback_return_type, 0
 0x003417a0	survarium::short_jump_start_state::serialize	manual	8	
 0x003417e0	survarium::short_jump_start_state::deserialize	manual	12	
 0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	manual	4	sets this+2Ch (m_prepare_interval_ended) and params+24h = 1, so call_callbacks 0x3A0FE0 returns true and tick_animations 0x2D8EE0 reselects at the event's time
@@ -3904,3 +3904,9 @@ va	name	source	ret_cleanup	result
 0x002988a0	survarium::portable_interactive_object_with_finger_correction::deserialize	manual	12	
 0x002ffdf0	survarium::inventory_item::serialize	manual	8	
 0x002fff10	survarium::inventory_item::deserialize	manual	12	
+0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	manual	4	EAX: the callback_return_type, 0
+0x00296b30	survarium::player_logic_preview_state::initialize	manual	0	
+0x00296bc0	survarium::player_logic_preview_state::finalize [descriptive]	manual	0	
+0x002defa0	survarium::user_animations::sprint_clip_pair	manual	4	EAX: the pair at ECX, made by animations_pair 0x296F60
+0x002d78b0	survarium::base_player::dump_animation_states [descriptive]	manual	4	
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	manual	12	

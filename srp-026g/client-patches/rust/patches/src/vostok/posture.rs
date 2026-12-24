@@ -8,7 +8,7 @@ use core::iter::successors;
 use game_core::gun::Doing;
 use game_core::modifiers::{Modifier, Modifiers};
 use game_core::posture::{
-    self, Body, ClipSpeed, Jump, Keys, Leap, Legs, Part, Posture, hurry, tries_to_sprint, way_to_die,
+    Body, ClipSpeed, Jump, Keys, Leap, Legs, Part, Posture, hurry, tries_to_sprint, way_to_die,
 };
 
 use super::artefact_hunt::RuleReader;
@@ -249,7 +249,7 @@ impl<'t> Moves<'t> {
     }
 
     fn begin(&self) {
-        let (state, player) = (self.state(), self.mover.player);
+        let state = self.state();
         // SAFETY: `of`'s contract; a state has what its posture says.
         unsafe {
             match Now::at(self.index()) {
@@ -319,8 +319,7 @@ impl<'t> Moves<'t> {
         unsafe {
             let (state, clips) = (self.state(), self.clips());
             let index = super::deserialize::death_animation(clips, read(state.death()).into());
-            let clip = read(clips.deaths().add(index as usize));
-            if read(event.clip()) == read(clip as usize as *const u32) {
+            if read(event.clip()) == read(clips.deaths().add(index as usize)) {
                 state.puts_away().write(1);
                 event.stop().write(1);
             }

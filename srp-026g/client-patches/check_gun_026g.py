@@ -19,8 +19,13 @@ from check_gun_numbers_026g import ALIVE, ACTIONS, AIMED, BREATH, BROKEN, CLIPS,
 
 BUILD, GUN_TICK, UPDATE, CAN_SPRINT, CAN_JUMP, CAN_AIM, AIM, LOWER, EMPTY = \
     0x2DF780, 0x2E09E0, 0x2E0BA0, 0x2E3A10, 0x2E3A70, 0x2E3AA0, 0x2E1B50, 0x2E1BF0, 0x2E18E0
-# the game's own, which the case has stand-ins for: its memory, a type's name, and whether a body is on the ground
-MALLOC, TYPE_NAME, ON_GROUND = 0xE4F90, 0x420789, 0x7EF90
+# the game's own, which the case has stand-ins for: its memory, and a type's name
+MALLOC, TYPE_NAME = 0xE4F90, 0x420789
+#: how steep the ground may be that one can jump off, which the game computes when it starts
+WALKABLE = 0x21E51D8
+#: a player's body's: its last numbers, of them what it stands on, how fast it falls and whether it is in a jump. They are not in
+#: its case but in the memory an exe hands out, far behind what any case takes
+NUMBERS, NORMAL, FALLING, NUMBERS_SIZE = 0x2C700, 0x10, 0x74, 0x88
 #: a gun's methods, and a set of grenades'
 OF_A_GUN, OF_GRENADES = 0xA11094, 0xA14824
 # a player's
@@ -91,11 +96,19 @@ class Whole(Hands):
     def is_at(self, thing, *places):
         self.wrote(self.program, thing, *places)
 
+    def pours(self, to, made):
+        """Memory is this now."""
+        self.program.op(calls.COPY, ecx=len(made) // 4, edi=to, esi=self.program.put(made))
+
+    def falls(self, does):
+        self.program.write(self.controller + NUMBERS + FALLING, 0xC0A00000 if does else 0)
+
     def body(self):
         """What the game's movement asks of a player."""
         rng, program = self.rng, self.program
         #: in the air, on the ground
-        self.controller = program.put(patched(bytes(0x210), (0x202, bytes((rng.choice((0, 1, 1, 1)),))), (0x204, b"\1")))
+        self.controller = program.put(patched(bytes(0x210), (0x202, bytes((rng.choice((0, 1, 1, 1)),)))))
+        self.pours(self.controller + NUMBERS, patched(bytes(NUMBERS_SIZE), (4, floats(0.05, 16.5)), (NORMAL, floats(0.0, 1.0, 0.0))))
         self.inventory = program.put(patched(bytes(0x190), (GRENADE_SLOT, word(HOLDS_NOTHING)), (WEIGHT, floats(rng.uniform(0, 60)))))
         for at, value in ((INVENTORY, self.inventory), (HELD, self.weapon), (WANTED, self.weapon),
                           (CONTROLLER, program.put(word(self.controller)))):
@@ -143,10 +156,11 @@ class Whole(Hands):
         # what is loaded is of some ammunition
         rounds, chambered = (rng.choice((0, capacity, capacity - 1, capacity - 1)), rng.choice((0, 1))) if self.has_ammunition else (0, 0)
         places = program.put(struct.pack("<3I", 2, 3, 4))
+        fires = program.put(bytes(rng.sample((1, 1, 2, 3, 255), 3) + [0]))
         program.things = patched(
             program.things,
             (offset, word(OF_A_GUN)), (offset + 0x10 + ITEM_OF, word(self.inventory)), (offset + kept - weapon, word(kept + 12) * 2 + word(kept + 44)),
-            (offset + AMMO_SLOTS, word(places)), (offset + FIRES, word(program.put(bytes(rng.sample((1, 1, 2, 3, 255), 3) + [0])))),
+            (offset + AMMO_SLOTS, word(places)), (offset + FIRES, word(fires)),
             (offset + KINDS, bytes((self.kinds, now, now))),
             (offset + 0x538, word(items[now] if self.has_ammunition else 0)),
             (offset + ROUNDS, bytes((capacity, rounds, 0, self.queues, 0, self.double, rng.choice((0, 1, 1, 1))))),
@@ -224,7 +238,7 @@ class Whole(Hands):
             if at_hand != 6 and rng.random() < 0.7:
                 program.write(self.player + ACTIONS, KEYS["fire"])           # not at hand it does not shoot, and loads only when empty
         elif what < 0.86:
-            program.write(self.controller + 0x204, rng.choice((0, 1)))
+            self.falls(rng.choice((True, False)))
         elif what < 0.89:
             program.write(self.player + ALIVE, rng.choice((0, 1)))
         elif what < 0.91:
@@ -311,8 +325,6 @@ malloc: push eax                        ; eax bytes; its caller's word is taken 
     call take
     add esp, 8
     ret 4
-on_ground: mov al, [eax + 0x204]
-    ret
 letters:                                ; eax: an event's name, to its first four letters
     cmp byte [eax + 1], 0
     je .one
@@ -338,11 +350,16 @@ subscribes:                             ; (its name, a functor, a key, a resourc
     mov eax, [esp + 44]
     stosd
     mov esi, [esp + 40]
+    mov ecx, [esi + 12]                 ; how far into its object a method's is, then the object: or that at once
     mov eax, [esi + 16]
-    stosd
+    cmp ecx, 0x10000
+    jb .within
+    mov eax, ecx
+    xor ecx, ecx
+.within: stosd
     mov edx, [esi + 8]
     mov eax, [esi]
-    cmp edx, 0x30D000                   ; all before that are the game's in both
+    cmp edx, 0x2FC000                   ; all before that are the game's in both
     jb .named
     xor eax, eax
     stosd
@@ -354,7 +371,7 @@ subscribes:                             ; (its name, a functor, a key, a resourc
     stosd
     mov eax, edx
     stosd
-    mov eax, [esi + 12]
+    mov eax, ecx
     stosd
     mov eax, [esp + 48]
     cmp dword [eax], 0
@@ -526,13 +543,14 @@ def stands_in(at, label):
 OWN = {"gun": frozenset(range(CALLBACK, CALLBACK + 0x20, 4)), "state": frozenset((8, 0x10, 0x14)),
        "heard": frozenset(at + n for at in range(0, LISTENS, HEARER) for n in (0x18, 0x1C))}
 SETUP = "    mov dword [0x870118], thread\n" + "".join(stands_in(at, label) for at, label in (
-    (MALLOC, "malloc"), (TYPE_NAME, "yes"), (ON_GROUND, "on_ground"), (SUBSCRIBE, "subscribes"), (UNSUBSCRIBE, "unsubscribes"),
+    (MALLOC, "malloc"), (TYPE_NAME, "yes"), (SUBSCRIBE, "subscribes"), (UNSUBSCRIBE, "unsubscribes"),
     (HAND, "hand"), (PULL_PIN, "pulls"), (LAUNCH, "launches"))) + f"""\
     mov byte [{STOP_SOUNDS:#x}], 0xC3
     mov byte [{COUNT_RESOURCE:#x}], 0xC3
     mov dword [{MAKE_RESOURCE:#x}], 0x0008C2
     mov word [{SAYS_IT_IS_EMPTY:#x}], 0xE990
     mov word [{SAYS_THEY_ARE_DEAD:#x}], 0xE990
+    mov dword [{WALKABLE:#x}], 0x3F350481
 """
 
 CHECK = Check(

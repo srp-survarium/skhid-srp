@@ -9192,3 +9192,20 @@ va	name	location	role	basis
 0x002fff10	survarium::inventory_item::deserialize	entry ESP+4	the reader	observed
 0x002fff10	survarium::inventory_item::deserialize	entry ESP+8	the second reader	observed
 0x002fff10	survarium::inventory_item::deserialize	entry ESP+12	the context	observed
+0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	ECX	the moves of what a player holds	observed
+0x002fc000	survarium::weapon_user_animations_selector::on_interval_ended	entry ESP+4	the callback parameters	observed
+0x003384e0	survarium::player_logic_dead_state::on_animation_end	ECX	the state	observed
+0x003384e0	survarium::player_logic_dead_state::on_animation_end	entry ESP+4	the callback parameters	observed
+0x00296b30	survarium::player_logic_preview_state::initialize	ECX	the state	observed
+0x00296bc0	survarium::player_logic_preview_state::finalize [descriptive]	ECX	the state: its clips stop telling it of their ends	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	ECX	the pair to make	observed
+0x002d78b0	survarium::base_player::dump_animation_states [descriptive]	EAX	the player	observed
+0x002d78b0	survarium::base_player::dump_animation_states [descriptive]	entry ESP+4	the dumper, whose methods are told of each clip that plays	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	ECX	the subscriber, a player_actions_subscriber at the zone's +12Ch: the anomaly in the zone is told the same (0x319E26)	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+4	the player	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+8	the action	observed
+0x00319e00	survarium::damage_zone_core::on_player_action [descriptive]	entry ESP+12	the amount (f32)	observed
+0x0033bb50	survarium::generic_anomaly_core::on_player_action	ECX	the subscriber	observed
+0x0033bb50	survarium::generic_anomaly_core::on_player_action	entry ESP+4	the player, not read	observed
+0x0033bb50	survarium::generic_anomaly_core::on_player_action	entry ESP+12	the amount	observed
+0x00243980	survarium::weapon::instant_aim_start	ECX	the weapon	observed

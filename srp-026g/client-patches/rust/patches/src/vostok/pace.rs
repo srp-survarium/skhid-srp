@@ -2,16 +2,14 @@
 //! gun make of them, and what the last hits do. The rule is game-core's.
 
 use engine_math::GameTime;
-use game_core::modifiers::Modifiers;
 use game_core::pace::{Blow, Boost, Forward, Gait, Rolls, Shares, Speeds, Staggering, of_steps};
 
 use super::context::{Context, Reg};
-use super::hook::Thread;
 use super::modifiers::KitModifiers;
 use super::posture::Mover;
 use super::world::{floats, read};
 use super::{mechanism, medical, srp_modifiers, technical};
-use crate::raw::{self, site};
+use crate::raw::site;
 use crate::srp_modifiers::SrpModifier;
 
 /// How fast the clips of going somewhere play.

@@ -183,6 +183,7 @@ pub mod scaleform_staging;
 pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
+pub mod posture;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

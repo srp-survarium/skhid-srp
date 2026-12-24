@@ -43,9 +43,10 @@ class Doing(Life):
         program, weapon, posture = self.program, self.weapon, self.postures[0]
         self.holds()
         for at, value in ((posture + MOTION - 4, 1), (posture + MOTION, 0), (posture + MOTION + 4, 0), (self.clips + POSTURE, posture),
-                          (self.wounds + BROKEN, 0), (self.player + WANTED, weapon), (self.player + ALIVE, 1), (self.controller + 0x204, 1),
+                          (self.wounds + BROKEN, 0), (self.player + WANTED, weapon), (self.player + ALIVE, 1),
                           (self.inventory + GRENADE_SLOT, HOLDS_NOTHING), (weapon + AT_HAND, 6)):
             program.write(at, value)
+        self.falls(False)
         program.call(RESTS, weapon, self.event)
         program.dump("does", "what it does", 4, esi=weapon + DOES)
 

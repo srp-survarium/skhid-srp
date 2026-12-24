@@ -158,7 +158,6 @@ pub mod shaders;
 pub mod shadow_cache;
 pub mod shadow_casters;
 pub mod sun_shadow_mask;
-pub mod movement;
 pub mod srp_modifiers;
 pub mod sponge;
 pub mod coil;
@@ -241,6 +240,8 @@ mod generated {
     #[allow(unused_imports)]
     use super::gun_states::HearingState;
     #[allow(unused_imports)]
+    use super::posture::{HearingMoves, HearingPart, HearingPosture};
+    #[allow(unused_imports)]
     use super::reload::AnimationEvent;
     #[allow(unused_imports)]
     use super::footstep::MovementEffect;
@@ -288,6 +289,9 @@ pub mod breath;
 pub mod gun;
 pub mod gun_life;
 pub mod gun_states;
+mod hearing;
+pub mod pace;
+pub mod posture;
 pub mod protection;
 pub mod duplet;
 mod artefact;

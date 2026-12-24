@@ -10,14 +10,6 @@ pub fn on_apply(ctx: &mut Context<'_>) {
     modifiers::apply(ctx);
 }
 
-pub fn on_apply_together(ctx: &mut Context<'_>) {
-    modifiers::apply_together(ctx);
-}
-
-pub fn on_has(ctx: &mut Context<'_>) {
-    modifiers::has(ctx);
-}
-
 pub fn on_link(ctx: &mut Context<'_>) {
     modifiers::link(ctx);
 }
