@@ -1,9 +1,11 @@
 //! Conditions: what must hold before a rule, a step, a clock or a task goes on.
 
+use serde::{Deserialize, Serialize};
+
 use crate::words::{Alarm, Alert, Relation};
 use crate::{Company, Name, Place, Who};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Condition {
     All(Vec<Condition>),
     Any(Vec<Condition>),
@@ -45,7 +47,7 @@ pub enum Condition {
 }
 
 /// How the left side stands to the right one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Comparison {
     Equal,
     Unequal,
@@ -56,7 +58,7 @@ pub enum Comparison {
 }
 
 /// What a level is compared with.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Level<T> {
     Is(T),
     /// The level of another group.
@@ -64,7 +66,7 @@ pub enum Level<T> {
 }
 
 /// What gives a number. Where the language asks whether something is so, the number is 1 or 0.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Quantity {
     Number(f64),
     Fact(Name),

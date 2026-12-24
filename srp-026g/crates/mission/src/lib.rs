@@ -10,6 +10,7 @@ mod head;
 pub mod map;
 pub mod motions;
 mod name;
+mod saved;
 pub mod shared;
 pub mod story;
 mod subject;
@@ -23,13 +24,16 @@ pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
+pub use saved::Unloadable;
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Place, Played, Speaker, Spot, Who};
 pub use units::{Degrees, Metres, Seconds, Span};
 
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mission {
     pub head: Head,
     pub shared: Shared,

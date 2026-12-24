@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::words::{Armour, Bark, Bracket, Gun, OpensFire, PropKind, Role, SkillFrom};
 use crate::{Metres, Motions, Name, Seconds, Span};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Shared {
     pub factions: BTreeMap<Name, Faction>,
     pub shown_names: BTreeMap<Name, ShownName>,
@@ -18,7 +20,7 @@ pub struct Shared {
 }
 
 /// Names of the game's own data.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Faction {
     /// Beside a speaker's name.
     pub emblem: Option<String>,
@@ -29,14 +31,14 @@ pub struct Faction {
 }
 
 /// A name over a head and in the kill list.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShownName {
     pub shown: String,
     pub faction: Name,
 }
 
 /// The outfit that bots of this role have at the tier of the players' gear, in the faction's clothes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
     pub faction: Name,
     pub role: Role,
@@ -51,7 +53,7 @@ pub struct Look {
 }
 
 /// A kind of person. What is None is as it is for every man.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     pub skill: Option<Skill>,
     /// How far he sees straight ahead while he is not fighting.
@@ -65,13 +67,13 @@ pub struct Profile {
     pub calm: Calm,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Skill {
     pub bracket: Bracket,
     pub from: Option<SkillFrom>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Fight {
     /// How far he leaves his post.
     pub leave_post: Option<Metres>,
@@ -90,7 +92,7 @@ pub struct Fight {
 }
 
 /// How far a man keeps from those he goes with.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Follow {
     pub near: Option<Metres>,
     pub far: Option<Metres>,
@@ -101,7 +103,7 @@ pub struct Follow {
 }
 
 /// How a man walks while nothing is wrong.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Calm {
     pub metres_per_second: Option<f64>,
     /// Seconds at a stop that names no time.
@@ -111,7 +113,7 @@ pub struct Calm {
 }
 
 /// One level.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Difficulty {
     pub skill: Bracket,
     /// A factor on every time an enemy needs to be sure.
@@ -123,7 +125,7 @@ pub struct Difficulty {
 }
 
 /// Something that calm men do together, until the first sign of trouble.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pastime {
     pub men: Span,
     /// In seconds.
@@ -136,7 +138,7 @@ pub struct Pastime {
 }
 
 /// How a man holds himself, where his gun is and what he has in his hand.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bearing {
     pub pose: Name,
     pub gun: Option<Gun>,
@@ -144,7 +146,7 @@ pub struct Bearing {
 }
 
 /// One man after another says a line.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Chat {
     /// In seconds.
     pub every: Span,
@@ -152,14 +154,14 @@ pub struct Chat {
 }
 
 /// Now and then one of them does this.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SmallAct {
     pub act: Name,
     /// In seconds.
     pub every: Span,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prop {
     pub kind: PropKind,
     /// By the game's own name.

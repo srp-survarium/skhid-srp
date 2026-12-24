@@ -1,7 +1,7 @@
 //! The objectives and the stages of a mission, and the steps that rules and talks take.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 

@@ -1,8 +1,10 @@
 //! What a mission is beside its story: its card, its players, its facts and what is drawn at its start.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{Metres, Name, Seconds};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Head {
     pub name: Name,
     pub version: i64,
@@ -32,14 +34,14 @@ pub struct Head {
 }
 
 /// How many may play it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Humans {
     pub least: i64,
     pub most: i64,
 }
 
 /// Who gets a body.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Distances {
     pub near: Option<Metres>,
     pub far: Option<Metres>,
@@ -48,7 +50,7 @@ pub struct Distances {
 }
 
 /// A whole number the mission keeps; `min <= start <= max`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fact {
     pub name: Name,
     pub start: i64,
@@ -57,14 +59,14 @@ pub struct Fact {
 }
 
 /// One of its options is drawn when the match starts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Variant {
     pub name: Name,
     pub options: Vec<Choice>,
 }
 
 /// An option of a variant.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub name: Name,
     /// None: as often as the others.
@@ -73,7 +75,7 @@ pub struct Choice {
 }
 
 /// Another name for a thing, while its option is the one drawn.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alias {
     pub name: Name,
     pub names: Name,

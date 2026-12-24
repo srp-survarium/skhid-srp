@@ -2,8 +2,10 @@
 //!
 //! The lists themselves are the reader's; its tests hold the two against each other.
 
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+
 /// A word of one list.
-pub trait Word: Copy + 'static {
+pub trait Word: Copy + PartialEq + 'static {
     /// What the language calls the list.
     const LIST: &'static str;
     /// Every word of it, as the language writes it.
@@ -13,6 +15,13 @@ pub trait Word: Copy + 'static {
         let mut all = Self::ALL.iter();
         all.find(|(word, _)| *word == written)
             .map(|(_, word)| *word)
+    }
+
+    /// As the language writes it.
+    fn written(self) -> &'static str {
+        let own = Self::ALL.iter().find(|(_, word)| *word == self);
+        let (written, _) = own.unwrap_or_else(|| panic!("'{}' lacks a word", Self::LIST));
+        written
     }
 }
 
@@ -26,6 +35,20 @@ macro_rules! words {
             impl Word for $name {
                 const LIST: &'static str = $list;
                 const ALL: &'static [(&'static str, $name)] = &[$(($word, $name::$variant)),*];
+            }
+
+            impl Serialize for $name {
+                fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+                    to.serialize_str(self.written())
+                }
+            }
+
+            impl<'a> Deserialize<'a> for $name {
+                fn deserialize<D: Deserializer<'a>>(from: D) -> Result<$name, D::Error> {
+                    let written = String::deserialize(from)?;
+                    let none = || de::Error::custom(format!("'{written}' is none of {}", $list));
+                    $name::of(&written).ok_or_else(none)
+                }
             }
         )*
 

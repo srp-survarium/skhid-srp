@@ -1,7 +1,7 @@
 //! `cast.kdl`: the sides, the groups and the people of a mission.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 

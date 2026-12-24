@@ -2,10 +2,12 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::words::{Formation, Relation};
 use crate::{DeadEnd, Name, Span};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cast {
     pub sides: BTreeMap<Name, Side>,
     /// How two sides stand to each other at the start. Two that are not here are hostile.
@@ -13,20 +15,20 @@ pub struct Cast {
     pub groups: BTreeMap<Name, Group>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Side {
     /// The players' own side.
     pub with_players: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Standing {
     pub sides: [Name; 2],
     pub relation: Relation,
 }
 
 /// People who belong together: one alarm, one set of orders.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub side: Name,
     /// As the file orders them.
@@ -35,7 +37,7 @@ pub struct Group {
     pub life: Option<Life>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum People {
     Character(Character),
     /// So many without a name of their own.
@@ -45,14 +47,14 @@ pub enum People {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Person {
     pub shown_name: Name,
     pub look: Name,
     pub profile: Name,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Character {
     pub name: Name,
     pub person: Person,
@@ -64,14 +66,14 @@ pub struct Character {
 }
 
 /// Where a character is at the start.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Start {
     pub at: Name,
     /// False: he has no body until the story brings him.
     pub has_body: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Life {
     /// They hold the posts of this site.
     Site(Name),
@@ -79,7 +81,7 @@ pub enum Life {
 }
 
 /// They walk this route together.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Patrol {
     pub route: Name,
     /// None: in no order.

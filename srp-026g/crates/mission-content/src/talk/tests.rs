@@ -9,7 +9,7 @@ use crate::files::tests::{compiled, files, said};
 use crate::read::asked;
 
 const PATH: &str = "first/talks/buy.kdl";
-const TALK: &str = "format 1
+pub(crate) const TALK: &str = "format 1
 talk buy with=baker {
     on-fight pause resume=\"So.\"
     on-away distance=18 stop-after=15 call=\"Your change!\"

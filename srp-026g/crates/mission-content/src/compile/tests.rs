@@ -1,6 +1,8 @@
+use mission::{Mission, Unloadable};
+
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
-use crate::{FileFault, compile};
+use crate::{FileFault, cast, compile, map, shared, story, talk, trial};
 
 /// The small mission without what cannot be compiled yet.
 fn texts() -> Texts {
@@ -13,7 +15,7 @@ fn texts() -> Texts {
     texts
 }
 
-fn compiled(texts: &Texts) -> Result<mission::Mission, Vec<String>> {
+fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
     let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     let told = |faults: Vec<FileFault>| faults.iter().map(ToString::to_string).collect();
     compile(&sources).map_err(told)
@@ -80,5 +82,88 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
             })
             .collect();
         assert_eq!(faults, expected, "{path}");
+    }
+}
+
+/// A mission with everything that can be compiled, out of the files that the readers' own tests read.
+fn full_texts() -> Texts {
+    let mut texts = files();
+    texts.remove("first/things.kdl");
+    // A site and a group do not share a name, and an answer needs a question that nobody can ask yet.
+    let cast = cast::tests::CAST.replace("meadow_herd", "barn");
+    let sites = map::tests::SITES.replace("site herd", "site lodge");
+    let trials = trial::tests::TRIALS.replace("        answer stay\n", "");
+    for (path, text) in [
+        ("shared/factions.kdl", shared::tests::FACTIONS),
+        ("shared/props.kdl", shared::tests::PROPS),
+        ("shared/looks.kdl", shared::tests::LOOKS),
+        ("shared/profiles.kdl", shared::tests::PROFILES),
+        ("shared/difficulty.kdl", shared::tests::DIFFICULTIES),
+        ("shared/pastimes.kdl", shared::tests::PASTIMES),
+        ("shared/motions.kdl", shared::tests::MOTIONS),
+        ("maps/meadow/points.kdl", map::tests::POINTS),
+        ("maps/meadow/cameras.kdl", map::tests::CAMERAS),
+        ("maps/meadow/seats.kdl", map::tests::SEATS),
+        ("maps/meadow/areas.kdl", map::tests::AREAS),
+        ("maps/meadow/routes.kdl", map::tests::ROUTES),
+        ("maps/meadow/sites.kdl", &sites),
+        ("first/cast.kdl", &cast),
+        ("first/objectives.kdl", story::tests::OBJECTIVES),
+        ("first/stages/crossing.kdl", story::tests::STAGE),
+        ("first/talks/buy.kdl", talk::tests::TALK),
+        ("first/tests/run.kdl", &trials),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    texts
+}
+
+/// The kept file changes with what a mission is compiled into. `SRP_WRITE_GOLDEN=<that file>` writes it anew.
+#[test]
+fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
+    let mission = compiled(&full_texts()).unwrap();
+    let saved = mission.save();
+    if let Some(path) = std::env::var_os("SRP_WRITE_GOLDEN") {
+        std::fs::write(path, &saved).unwrap();
+    }
+    assert_eq!(saved, include_str!("first.json"));
+    assert_eq!(Mission::load(&saved), Ok(mission));
+}
+
+#[test]
+fn a_text_that_is_no_mission_of_this_form_is_refused() {
+    let saved = compiled(&full_texts()).unwrap().save();
+    let said = |old: &str, new: &str| {
+        assert!(saved.contains(old), "{old}");
+        let loaded = Mission::load(&saved.replacen(old, new, 1));
+        loaded.map_err(|why| why.to_string()).unwrap_err()
+    };
+    assert_eq!(
+        said("\"form\": 1", "\"form\": 2"),
+        "the mission was compiled in form 2, and this build loads form 1: compile it again"
+    );
+    for (old, new, why) in [
+        ("\"form\": 1", "\"from\": 1", "missing field `form`"),
+        ("\"camper\"", "\"farmer\"", "'farmer' is none of role"),
+        ("\"meadow_start\"", "\"Meadow\"", "'Meadow' is no name"),
+        (
+            "\"version\": 1",
+            "\"version\": 1.5",
+            "invalid type: floating point `1.5`, expected i64",
+        ),
+    ] {
+        let told = said(old, new);
+        let start = format!("this is no compiled mission: {why}");
+        assert!(told.starts_with(&start), "{told}");
+    }
+}
+
+#[test]
+fn a_mission_that_is_cut_off_is_refused_wherever_it_ends() {
+    let saved = compiled(&full_texts()).unwrap().save();
+    let whole = saved.trim_end();
+    for end in (0..whole.len()).step_by(101) {
+        let loaded = Mission::load(&whole[..end]);
+        assert!(matches!(loaded, Err(Unloadable::Unread(_))), "{end}");
     }
 }

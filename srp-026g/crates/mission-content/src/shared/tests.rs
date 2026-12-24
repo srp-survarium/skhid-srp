@@ -12,20 +12,20 @@ use crate::files::Texts;
 use crate::files::tests::{compiled, files};
 use crate::read::asked;
 
-const FACTIONS: &str = "format 1
+pub(crate) const FACTIONS: &str = "format 1
 faction loners emblem=\"loner\" dress=\"loner\" voice=\"loner\"
 faction none
 ";
-const PROPS: &str = "format 1
+pub(crate) const PROPS: &str = "format 1
 prop bottle hand model=\"bottle\" lies=\"bottle\"
 prop jars find model=\"bottle\"
 ";
-const LOOKS: &str = "format 1
+pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
 look villager faction=loners role=camper tier-up=1 armour=heavy mask=#false wears=\"Pack-01 Pack-01\" grenades=3
 look plain faction=loners role=rusher
 ";
-const PROFILES: &str = "format 1
+pub(crate) const PROFILES: &str = "format 1
 profile man {
     skill mid from=dial
     senses sight=70
@@ -44,13 +44,13 @@ profile lookout base=guide {
 profile nobody {
 }
 ";
-const DIFFICULTIES: &str = "format 1
+pub(crate) const DIFFICULTIES: &str = "format 1
 difficulty normal {
     enemies skill=mid notice=1.0 count=1.5
     humans respawn=10
 }
 ";
-const PASTIMES: &str = "format 1
+pub(crate) const PASTIMES: &str = "format 1
 pastime talk men=\"2 4\" lasts=\"40 120\" {
     each pose=sit gun=down holding=bottle
     talk every=\"6 14\" gesture=wave
@@ -61,7 +61,7 @@ pastime talk men=\"2 4\" lasts=\"40 120\" {
 pastime rest men=\"2 2\" lasts=\"5 5.5\" {
 }
 ";
-const MOTIONS: &str = "format 1
+pub(crate) const MOTIONS: &str = "format 1
 pose stand
 pose sit clip=\"sit_idle\" base=crouch for=stand on=seat gun=hidden height=\"0.38 0.56\" room=0.75 in=sit_down out=look alarm=look
 gesture wave clip=\"sit_idle\" length=6 body=whole

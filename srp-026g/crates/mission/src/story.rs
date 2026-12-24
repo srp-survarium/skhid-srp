@@ -1,11 +1,13 @@
 //! What happens in a mission: its stages, their rules, and the steps that a rule or a talk takes.
 
+use serde::{Deserialize, Serialize};
+
 use crate::condition::Condition;
 use crate::words::TaskVerb;
 use crate::{Arrival, Name, Place, Played, Seconds, Speaker, Spot, Who};
 
 /// Something that is asked of the players.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Objective {
     /// Its place in the list of all, the lowest first.
     pub order: i64,
@@ -14,14 +16,14 @@ pub struct Objective {
 }
 
 /// A part of the story. Its rules are live while it is the present stage.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stage {
     pub goal: Option<Goal>,
     /// From top to bottom, as they are asked.
     pub rules: Vec<Rule>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
     pub objective: Name,
     /// Where its pin stands.
@@ -29,7 +31,7 @@ pub struct Goal {
 }
 
 /// On this event, if this holds, these steps.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rule {
     pub on: Event,
     pub only_if: Option<Condition>,
@@ -38,7 +40,7 @@ pub struct Rule {
     pub steps: Vec<Step>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Event {
     /// The stage has begun.
     Entered,
@@ -58,7 +60,7 @@ pub enum Event {
     NoProgress(Seconds),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Step {
     Goto(Name),
     Win,
@@ -95,7 +97,7 @@ pub enum Step {
     Release(Who),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
     /// Go to this point and stay.
     Stay(Name),

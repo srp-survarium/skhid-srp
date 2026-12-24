@@ -13,7 +13,7 @@ use crate::sample;
 
 const ASKER: Layer = Layer::Mission(Part::Other);
 
-const OBJECTIVES: &str = "format 1
+pub(crate) const OBJECTIVES: &str = "format 1
 objective find order=2 {
     goal \"Find the oven.\"
 }
@@ -21,7 +21,7 @@ objective wait order=1 {
     goal \"Let it rise.\"
 }
 ";
-const STAGE: &str = "format 1
+pub(crate) const STAGE: &str = "format 1
 stage crossing {
     goal find marker=bridge
     on entered {

@@ -6,7 +6,7 @@ use crate::files::Texts;
 use crate::files::tests::{compiled, files};
 use crate::read::asked;
 
-const CAST: &str = "format 1
+pub(crate) const CAST: &str = "format 1
 side locals with-players=#true
 side millers
 relation millers locals hostile
