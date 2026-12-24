@@ -355,19 +355,8 @@ def of_a_gun(rng):
     return program
 
 
-#: what stands in for what is around a gun: who listens to its user's clips, and those clips telling it; how one stands; its sounds,
-#: and a grenade that leaves the hand
-WORLD_OF_A_GUN = EXTRA + """
-    jmp clip
-times 0x50 - ($ - $$ - {extra}) db 0
-    jmp rests
-times {posture} - ($ - $$ - {extra}) db 0
-    dd nothing, nothing, stands_on, nothing, nothing, nothing, yes, nothing
-    dd nothing, nothing, nothing, nothing, arms, nothing, throws, nothing
-yes: mov al, 1
-    ret
-stands_on: inc dword [ecx + 0x1C]       ; how often their user's movement was asked
-    ret
+#: memory that is handed out, and who listens to a user's clips: what a check needs whose case has them first (HEARD)
+LISTENING = """
 malloc: push eax                        ; eax bytes; its caller's word is taken off
     push eax
     call take
@@ -487,6 +476,22 @@ tells:                                  ; (an event's letters, what it says): al
     pop esi
     pop ebx
     ret 8
+""".format(count=HEARD + LISTENS, hearers=HEARERS, heard=HEARD, function=0xA0B3B1)
+
+#: what stands in for what is around a gun: who listens to its user's clips, and those clips telling it; how one stands; its sounds,
+#: and a grenade that leaves the hand
+WORLD_OF_A_GUN = EXTRA + """
+    jmp clip
+times 0x50 - ($ - $$ - {extra}) db 0
+    jmp rests
+times {posture} - ($ - $$ - {extra}) db 0
+    dd nothing, nothing, stands_on, nothing, nothing, nothing, yes, nothing
+    dd nothing, nothing, nothing, nothing, arms, nothing, throws, nothing
+yes: mov al, 1
+    ret
+stands_on: inc dword [ecx + 0x1C]       ; how often their user's movement was asked
+    ret
+""".format(extra=calls.EXTRA - calls.DATA, posture=OF_A_POSTURE - calls.EXTRA) + LISTENING + """
 clip:                                   ; (gun, event, its letters, which of its clips, whose it is)
     push ebp
     mov ebp, esp
@@ -575,8 +580,7 @@ bone:                                   ; edi: a player, (to, which): one that i
     pop edi
     ret 8
 .is: dd 0.0, 2.0, 0.0, 0.0, -1.2, 0.0, 1.6, 0.0, 1.6, 0.0, 1.2, 0.0, 3.0, 4.0, 5.0, 1.0
-""".format(extra=calls.EXTRA - calls.DATA, posture=OF_A_POSTURE - calls.EXTRA, count=HEARD + LISTENS, hearers=HEARERS, heard=HEARD, does=DOES,
-           function=0xA0B3B1, by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE, armed=ARMED, thrown=THROWN)
+""".format(does=DOES, by_round=0xA1C0B8, throws=0xA1C1B0, awaited=AWAITED, clips=HAS_CLIPS, update=UPDATE, armed=ARMED, thrown=THROWN)
 
 
 #: where the game's builder asks what a gun is for the ways between its states: the rest of it there puts functions away
