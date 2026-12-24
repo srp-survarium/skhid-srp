@@ -2,7 +2,7 @@ use std::fmt;
 
 /// What stands in a slot.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Kind {
+pub(crate) enum Kind {
     /// A name given here to a new thing.
     New(Thing),
     /// The name of a thing of one of these kinds.
@@ -41,14 +41,14 @@ pub enum Kind {
 }
 
 /// Before the name of a thing that stands for the place where it is.
-pub const THING: &str = "thing:";
+pub(crate) const THING: &str = "thing:";
 
 /// What a name can be the name of, as the lists call it: `point`, `stage`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Thing(pub &'static str);
+pub(crate) struct Thing(pub &'static str);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unit {
+pub(crate) enum Unit {
     /// A whole number.
     Whole,
     Plain,
@@ -60,7 +60,7 @@ pub enum Unit {
 
 /// The bounds of a number, both of them allowed values.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Range {
+pub(crate) struct Range {
     pub least: Option<f64>,
     pub most: Option<f64>,
 }
