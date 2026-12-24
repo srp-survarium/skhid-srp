@@ -116,11 +116,12 @@ impl Bots {
         {
             let landings = stuck::drops_off(&tactics.world.grid, feet, shut.near_m.get());
             if !landings.is_empty() {
-                // The drop its route went down: its take-off and landing waypoints, for the match's dead links.
+                // The leg its route went down, for the match's dead links, where it is one of those drops: a body that stands over its
+                // route, or has passed the drop, is on a walked leg.
                 let taken = bot.routing.route.as_ref().and_then(|(route, _)| {
                     let points = route.points();
                     let k = route.segment();
-                    Some((points.get(k)?.at, points.get(k + 1)?.at))
+                    Some((points.get(k)?.at, points.get(k + 1)?.at)).filter(|(_, landing)| landings.contains(landing))
                 });
                 bot.stuck.failed_drop(time, feet, &landings, shut.kept_ms, taken);
                 bot.note(

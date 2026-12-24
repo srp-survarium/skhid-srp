@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! u8  version            1
-//! u16 length             the bytes after it: to the section's end
+//! u16 length             the bytes after it
 //! per roster place, the victim:
 //!     u8 n               at most 20
 //!     n x  u8  killer         rising: another place, or 0xFF (last) for
@@ -21,7 +21,7 @@
 //!
 //! The domains:
 //!
-//! - the version is 1, the length the rest of the section;
+//! - the version is 1, the length that of the places' entries;
 //! - a victim has at most 20 entries, their killers rising (none twice): a
 //!   place of the match other than the victim, or 0xFF;
 //! - an entry has a death, and its headshots, its melee and its grenade
@@ -288,10 +288,10 @@ pub struct Deaths<'a> {
 }
 
 impl<'a> Deaths<'a> {
-    /// The block in `bytes`, what follows the per-weapon counts to the
-    /// section's end, of a match of `places` places. `Ok(None)`: no bytes,
-    /// the world of a game that keeps no such table.
-    pub fn read(bytes: &'a [u8], places: usize) -> Result<Option<Self>, Fault> {
+    /// The block at the start of `bytes`, what follows the per-weapon
+    /// counts, of a match of `places` places, and the bytes after it.
+    /// `Ok(None)`: no bytes, the world of a game that keeps no such table.
+    pub fn read(bytes: &'a [u8], places: usize) -> Result<Option<(Self, &'a [u8])>, Fault> {
         if bytes.is_empty() {
             return Ok(None);
         }
@@ -301,17 +301,18 @@ impl<'a> Deaths<'a> {
             return Err(Fault::Version(version));
         }
         let length = usize::from(reader.u16()?);
-        let entries = reader.rest();
-        if length != entries.len() || places > MAX_PLAYERS {
+        let entries = reader.take(length)?;
+        if places > MAX_PLAYERS {
             return Err(Fault::Unread);
         }
+        let mut walk = Reader::new(entries, 0);
         for victim in 0..places {
-            PlaceDeaths::read(&mut reader, victim, places)?;
+            PlaceDeaths::read(&mut walk, victim, places)?;
         }
-        if !reader.is_done() {
+        if !walk.is_done() {
             return Err(Fault::Unread);
         }
-        Ok(Some(Self { places, entries }))
+        Ok(Some((Self { places, entries }, reader.rest())))
     }
 
     /// The places' deaths, by victim.
@@ -418,7 +419,7 @@ mod tests {
         assert_eq!(&bytes[..3], &[1, 47, 0]);
         // Place 0's entry: nobody's, one death.
         assert_eq!(&bytes[3..13], &[1, 0xFF, 1, 0, 0, 0, 0, 0, 0, 0]);
-        let read = Deaths::read(&bytes, MAX_PLAYERS).unwrap().unwrap();
+        let (read, _) = Deaths::read(&bytes, MAX_PLAYERS).unwrap().unwrap();
         assert_eq!(Table::of(&read), table);
         // An empty table is a block too; no bytes are no block.
         assert_eq!(block(&Table::NONE).len(), 3 + 20);
@@ -427,7 +428,9 @@ mod tests {
         for len in 1..bytes.len() {
             assert!(Deaths::read(&bytes[..len], MAX_PLAYERS).is_err(), "{len}");
         }
-        assert_eq!(Deaths::read(&[&bytes[..], &[0]].concat(), MAX_PLAYERS), Err(Fault::Unread));
+        // What follows it is the next block's.
+        let longer = [&bytes[..], &[7]].concat();
+        assert_eq!(Deaths::read(&longer, MAX_PLAYERS).unwrap().unwrap(), (read, &[7][..]));
         assert_eq!(Deaths::read(&bytes, 19), Err(Fault::Unread));
         let mut other = bytes.clone();
         other[0] = 2;
@@ -442,7 +445,7 @@ mod tests {
         }
         let bytes = block(&full);
         assert_eq!(bytes.len(), MAX_BLOCK);
-        let read = Deaths::read(&bytes, MAX_PLAYERS).unwrap().unwrap();
+        let (read, _) = Deaths::read(&bytes, MAX_PLAYERS).unwrap().unwrap();
         assert_eq!(read.places().next().unwrap().by(None).deaths(), 2);
     }
 
@@ -482,7 +485,7 @@ mod tests {
         table.count(place(2), by(1));
         table.count(place(1), by(1));
         let bytes = block(&table);
-        let read = Deaths::read(&bytes, MAX_PLAYERS).unwrap().unwrap();
+        let (read, _) = Deaths::read(&bytes, MAX_PLAYERS).unwrap().unwrap();
         let mut records = [Record::default(); MAX_PLAYERS];
         records[0].kills = 44;
         records[1] = Record { deaths: 45, kills: 1 };

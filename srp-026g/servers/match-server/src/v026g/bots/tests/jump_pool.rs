@@ -157,7 +157,7 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
                 bots.facts(facts);
             }
         }
-        let (made, notes) = bots.poll(Clock { clock, time_left_s: (limit_ms - clock) as f32 / 1000.0, total_s: limit_s as f32, playing: true });
+        let (made, notes) = bots.poll(Clock { clock, time_left_s: (limit_ms - clock) as f32 / 1000.0, total_s: limit_s as f32, match_runs: true });
         if let Some(places) = std::env::var("SRP_DRY_NOTES").ok().map(|v| v.split(',').filter_map(|p| p.parse::<i64>().ok()).collect::<Vec<_>>()) {
             for note in notes.iter().filter(|n| places.contains(&(n.place as i64))) {
                 eprintln!("{:>7} ms  bot {:>2}: {}", note.time, note.place as i64, note.text);

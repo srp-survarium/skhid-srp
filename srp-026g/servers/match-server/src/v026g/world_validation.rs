@@ -140,6 +140,9 @@ pub struct Checked {
     pub places: Vec<Option<PlaceWorld>>,
     /// Active `FLM1` napalm fire pools read from the validated bullets section (patch 421).
     pub fire_pools: Vec<FirePoolWire>,
+    /// What is wrong with its notes of the places that are out of the match ([`world::bad_note`]): it refuses nothing,
+    /// and is logged.
+    pub bad_note: Option<world::BadNote>,
 }
 
 /// One place's state in a checked world: what the bots read ([`Self::motion`], [`Self::supplies`], [`Self::stamina`]),
@@ -313,9 +316,16 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
                             .map(|flame| flame.pools().collect())
                             .unwrap_or_default(),
                     };
+                    let bad_note = match keep {
+                        Keep::Nothing => None,
+                        Keep::Places => world::frame(body, context.places)
+                            .ok()
+                            .and_then(|frame| world::bad_note(&frame, context)),
+                    };
                     return Ok(Checked {
                         places: kept,
                         fire_pools,
+                        bad_note,
                     });
                 }
                 // Another count of installed places changes the game objects (and registers fewer clip pairs: a

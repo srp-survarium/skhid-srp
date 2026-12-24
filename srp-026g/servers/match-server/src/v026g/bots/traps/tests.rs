@@ -12,7 +12,7 @@ use super::look::OverHeard;
 use super::own_route::{CUT_SHORT_M, CUT_STEP_M, goal_in_disc, keeps_clear, route_points, step_out};
 use super::plan::{Pass, on_the_pass, passed_points, sensed_lately};
 use super::spot::{
-    SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
+    KeepOut, SPAWNER_KEEP_OUT_M, Search, Wish, choose_counted, forward_share, good_floor, on_carrier_way, presence, shuts_placer_in,
 };
 use crate::v026g::bots::know::{HumanLanes, Track};
 use crate::v026g::bots::match_spawns::MatchSpawns;
@@ -252,8 +252,7 @@ fn search<'a>(
         lanes,
         own: &[],
         promised: &[],
-        containers: &[],
-        spawners: &[],
+        keep_outs: &[],
         carrier_ways: None,
         in_spawn,
         wish: None,
@@ -1319,7 +1318,7 @@ fn a_player_alone_lays_no_trap_beside_a_place_it_stays_at() {
         state.knowledge.enemies.humans = lanes.clone();
         state.features.traps.lanes = lanes;
         let due = Due { now: 100_000, view: &s.view, me: &me, tactics: &s.tactics, tuning: &tuning };
-        think(&mut bot, &due, state, 0, &mut Vec::new());
+        think(&mut bot, &due, &Default::default(), state, 0, &mut Vec::new());
         matches!(bot.features.traps.habit.state(), State::Looking { .. })
     };
     let (team, lone) = (Mode::Teams(TeamMode::TeamDeathmatch), Mode::Lone(LoneMode::FreeForAll));
@@ -1914,20 +1913,32 @@ fn trap_spots_near_containers_and_spawners_are_excluded_and_cut_short_uses_fallb
     // A container within 3.0 m on the same floor refuses all spots within CONTAINER_KEEP_OUT_M.
     let mut refused = [0; tally::Candidate::ALL.len()];
     let near_container = choose_counted(
-        &Search { containers: &[feet], ..base },
+        &Search { keep_outs: &[KeepOut::container(feet)], ..base },
         &mut refused,
     );
     assert!(near_container.is_none(), "spots within 3 m of a container must be refused");
     assert!(refused[tally::Candidate::Objective.index()] > 0);
 
     // A container on another floor (|dy| >= 2.0 m) does not exclude the spot.
-    assert!(choose(&Search { containers: &[feet + Vec3::new(0.0, 2.5, 0.0)], ..base }).is_some());
+    assert!(choose(&Search { keep_outs: &[KeepOut::container(feet + Vec3::new(0.0, 2.5, 0.0))], ..base }).is_some());
 
     // A spawner right at the chosen spot (< 2.0 m) refuses that spot (picking another clear one or none).
     let mut sp_refused = [0; tally::Candidate::ALL.len()];
-    let sp_pick = choose_counted(&Search { spawners: &[chosen.spot], ..base }, &mut sp_refused);
+    let sp_pick = choose_counted(&Search { keep_outs: &[KeepOut::spawner(chosen.spot)], ..base }, &mut sp_refused);
     assert!(sp_refused[tally::Candidate::Objective.index()] > 0);
     assert!(sp_pick.is_none_or(|c| c.spot.distance_xz(chosen.spot) >= SPAWNER_KEEP_OUT_M));
+
+    // A base and a place of the artefact shut the ground round them on every storey, each as far as its own distance.
+    let up = Vec3::new(0.0, 4.0, 0.0);
+    for (keep_out, off_m, shut) in [
+        (KeepOut::base as fn(Vec3) -> KeepOut, 17.0, true),
+        (KeepOut::base, 23.0, false),
+        (KeepOut::artefact, 2.0, true),
+        (KeepOut::artefact, 8.0, false),
+    ] {
+        let at = [keep_out(feet + up + Vec3::new(off_m, 0.0, 0.0))];
+        assert_eq!(choose(&Search { keep_outs: &at, ..base }).is_none(), shut, "{at:?}");
+    }
 
     // cut_short fallback clearance: when a route to a trapped goal passes 1.1 m from a second own trap
     // (< OWN_TRAP_CLEAR_M = 1.47 m, >= FALLBACK_REACH_M = 0.90 m), cut_short keeps it at contact reach.

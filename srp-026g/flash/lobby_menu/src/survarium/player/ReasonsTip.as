@@ -1,6 +1,7 @@
 package survarium.player
 {
    import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.geom.Point;
@@ -25,14 +26,17 @@ package survarium.player
    //   between the groups (a row and its list), ROW_PAD round them on every
    //   side (the owner's of 2026-11-06).
    // - anchor: the tip just above it, their left edges together, where the
-   //   pointer is aside; null: at the pointer, as the game's tips.
+   //   pointer is aside; null: at the pointer, as the game's tips. toRight: at its right
+   //   instead, their middles level (`beside`).
    public class ReasonsTip extends ToolTip
    {
 
       public var anchor:DisplayObject;
 
+      private var toRight:Boolean = false;
+
       // the rows' padding on every side, the gap between the columns and
-      // between the rows, and the tip's gap above the anchor
+      // between the rows, and the tip's gap from the anchor
       private static const ROW_PAD:int = 8;
 
       private static const COLUMN_GAP:int = 16;
@@ -50,6 +54,36 @@ package survarium.player
       public function ReasonsTip()
       {
          super();
+      }
+
+      // The tip `text` of the place x, y, w, h of `parent`, nested a Sprite deeper (a control
+      // straight in a content Sprite may lose its mouse events to it). A click on it goes on to
+      // `parent`; the caller removes it with the Sprite returned.
+      public static function over(parent:DisplayObjectContainer, x:Number, y:Number, w:Number, h:Number, text:String) : Sprite
+      {
+         var holder:Sprite = new Sprite();
+         holder.x = x;
+         holder.y = y;
+         var tip:ReasonsTip = new ReasonsTip();
+         tip.graphics.beginFill(0,0.01);
+         tip.graphics.drawRect(0,0,w,h);
+         tip.graphics.endFill();
+         holder.addChild(tip);
+         parent.addChild(holder);
+         tip.validateNow();
+         tip.tooltipRendererName = "SrvProfileTipRendererStyled";
+         tip.tipData = {"name":text};
+         return holder;
+      }
+
+      // The tip `text` of `control`, a w x h one, at its right: it covers nothing of it.
+      public static function beside(control:DisplayObjectContainer, w:Number, h:Number, text:String) : Sprite
+      {
+         var holder:Sprite = over(control,0,0,w,h,text);
+         var tip:ReasonsTip = holder.getChildAt(0) as ReasonsTip;
+         tip.anchor = tip;
+         tip.toRight = true;
+         return holder;
       }
 
       // Shown and taken away by its owner, for a control under it that keeps the mouse
@@ -83,8 +117,8 @@ package survarium.player
             if(this.anchor != null && _tip_content != null && _tip_content.parent != null)
             {
                var at:Rectangle = this.anchor.getBounds(_tip_content.parent);
-               _tip_content.x = Math.round(at.left);
-               _tip_content.y = Math.max(4,Math.round(at.top - _tip_content.height - ANCHOR_GAP));
+               _tip_content.x = Math.round(this.toRight ? at.right + ANCHOR_GAP : at.left);
+               _tip_content.y = Math.max(4,Math.round(this.toRight ? (at.top + at.bottom - _tip_content.height) / 2 : at.top - _tip_content.height - ANCHOR_GAP));
             }
          }
          catch(err:Error)

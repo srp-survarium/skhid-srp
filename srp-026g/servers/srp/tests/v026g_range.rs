@@ -23,7 +23,6 @@ fn ended(kind: MatchKind) -> MatchResult {
         end: MatchEnd::Deserted,
         winner: None,
         team_points: [0, 0],
-        round_starts: 0,
         duration_ms: 60_000,
         played_ms: Some(60_000),
         trusted_snapshot_ms: None,

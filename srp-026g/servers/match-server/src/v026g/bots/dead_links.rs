@@ -9,6 +9,10 @@
 //! client, not about one body: here it is shut to every search of every bot (of a team with the switch on) for the rest of
 //! the match, and written to the log as the map's dead-link list for the grid builder's owner.
 //!
+//! A jump counts only against the link when the body that gave it up could go as any other: one that could not sprint or was slowed
+//! (a battery in its hands, a hurt leg, a hit, a spent bar, its sights up) keeps the failure to itself
+//! ([`super::stuck::Stuck::failed_jump_slowed`]). A drop and a walk count whatever the pace: a body is held at them by the ground.
+//!
 //! Its safety: a search that finds no way with the dead links shut searches once more without them
 //! (`unstick.drop_shut_last_resort`, [`super::stuck::Stuck::last_resort`]): where a dead link is the only way, the bot takes it
 //! again, as it did before.
@@ -952,14 +956,16 @@ pub(super) mod tally {
     pub(super) const CAP_EVICTIONS: usize = 7;
     /// [held link] A failure dropped at the full list.
     pub(super) const CAP_DROPS: usize = 8;
+    /// A jump a slowed body gave up, not told to the match (`Stuck::failed_jump_slowed`).
+    pub(crate) const SLOWED: usize = 9;
 
-    static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
+    static COUNTS: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
 
     pub(crate) fn count(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn counts() -> [u64; 9] {
+    pub(crate) fn counts() -> [u64; 10] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }

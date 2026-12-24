@@ -62,7 +62,7 @@ pub(crate) fn back_to_back_at_arms_length_each_takes_the_other_as_target() {
                 clock,
                 time_left_s: 600.0,
                 total_s: 900.0,
-                playing: true,
+                match_runs: true,
             });
             for made in made {
                 let r = made.input.rotation;

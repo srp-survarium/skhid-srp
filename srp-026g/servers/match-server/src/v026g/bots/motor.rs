@@ -510,6 +510,8 @@ impl Motor {
                 release: None,
                 walk_off: super::walk_off::WalkOff::Idle,
                 walk_off_line: None,
+                caught: None,
+                failed_drop: None,
                 drop_aim_run: 0,
             },
             landing: LandingState {
@@ -580,6 +582,8 @@ impl Motor {
         self.drops.release = None;
         self.drops.walk_off = super::walk_off::WalkOff::Idle;
         self.drops.walk_off_line = None;
+        self.drops.caught = None;
+        self.drops.failed_drop = None;
         self.landing.held_line = None;
         self.hops.hop_line = None;
         self.steering.over_end = None;

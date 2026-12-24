@@ -25,6 +25,8 @@
 //!   its `show_time` later (`Gun::show_ms`); a carrier cannot sprint;
 //! - a match of lone players ([`standin_ffa`]): each spawns where the free-for-all patch's own rule puts him, and the first to the
 //!   map's kills wins; nobody has a mate;
+//! - Artifact Hunt ([`standin_hunt`]): the game's own rule; the dead of both teams come back in waves, everybody at a round's start, and
+//!   nobody in sudden death;
 //! - Team Deathmatch: each death costs the team a ticket; a team out of
 //!   tickets no longer respawns, and loses when its last body dies;
 //! - a world of every body, the statistics and the batteries comes every
@@ -148,6 +150,8 @@ pub(crate) mod standin_fields;
 mod standin_grenade;
 mod standin_heal;
 mod standin_hitbox;
+mod standin_holder;
+mod standin_hunt;
 mod standin_hunter;
 mod standin_jump;
 mod standin_level;
@@ -183,18 +187,20 @@ mod weapon_data;
 mod work_by_team;
 mod world_facts;
 mod zone_runs;
+mod zone_ways;
 
 use tallies::*;
 use tallies::{fight_tally, owner};
 use bench::*;
 pub(crate) use camper::*;
 mod camper_move;
-pub(crate) use camper_move::{Arrival, BenchCamper, CamperAt, CamperStart, LiveLeave, MoveOptions};
+pub(crate) use camper_move::{Arrival, BenchCamper, CamperAt, CamperStart, CamperState, LiveLeave, MoveOptions};
 pub(crate) use standin_aim::human_tuning;
 pub(crate) use bench::bench_tuning;
 pub(crate) use standin_hunter::{HumanPlay, Hunt, camper_tuning, hunter_tuning};
 pub(crate) use team_kit::scope as team_kit_scope;
-pub(crate) use standin_watch::{AT_REST_MPS, Watch, lane_look};
+pub(crate) use standin_watch::{AT_REST_MPS, Watch, lane_look, lane_look_among};
+use standin_holder::{Holder, Keeps};
 mod view_error;
 pub(crate) use view_error::{FixOf, ViewError};
 use seats::*;
@@ -211,7 +217,7 @@ use standin_jump::*;
 
 /// A body at `x` on the line z = 0, alive or not, in a world at `time`.
 fn standing(time: u32, x: f32, alive: bool) -> Fix {
-    Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+    Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive,
         inserted: 100,

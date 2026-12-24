@@ -315,7 +315,7 @@ impl Bots {
             clock: time,
             time_left_s: 0.0,
             total_s: 0.0,
-            playing: true,
+            match_runs: true,
         };
         let view = self
             .tracker

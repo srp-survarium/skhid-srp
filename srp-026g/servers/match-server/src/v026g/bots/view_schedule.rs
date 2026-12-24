@@ -13,7 +13,8 @@
 //! seen, no shot of its own, no aim held: the reflex's [`super::reflex::Override`]) takes a look that is not its course as a
 //! [`View::Glance`] of at most [`GLANCE_MOST_MS`] (the humans' P90); after a glance the view stays on the course for
 //! [`COURSE_LEAST_MS`] (the humans' mean start-to-start gap 60 s / 14.1 = 4.26 s, less their P50 glance 0.6 s). A threat, a use
-//! (`Look::Use`) or a body not walking anywhere takes its look at once, as before.
+//! (`Look::Use`), a place where it expects a man (`Look::Watch`) or a body not walking anywhere takes its look at once, as before:
+//! the humans counted here ran with nobody about.
 
 /// The longest glance off the course while walking, ms: the live humans' P90 glance length (human-steering 2.3, 88,794 glances).
 const GLANCE_MOST_MS: u32 = 1_600;
@@ -28,7 +29,7 @@ pub(super) enum View {
     Course { ready_at: u32 },
     /// Off it at a look of its own until `until` (ms).
     Glance { until: u32 },
-    /// The look is free: a threat, a use, or a body not walking anywhere.
+    /// The look is free: a threat, a use, a place watched, or a body not walking anywhere.
     #[default]
     Free,
 }
@@ -38,7 +39,7 @@ pub(super) enum View {
 pub(super) struct Ask {
     /// The reflex or the play gives a look this tick.
     pub(super) look: bool,
-    /// A threat (a target seen, its own shot, the aim key held) or a use takes the look at once.
+    /// A threat (a target seen, its own shot, the aim key held), a use or a place watched takes the look at once.
     pub(super) urgent: bool,
     /// The body walks to a goal (a route ahead).
     pub(super) walking: bool,

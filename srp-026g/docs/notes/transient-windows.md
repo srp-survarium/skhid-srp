@@ -11,8 +11,8 @@ A **transient window** is a pop-up that lives only until the player turns to som
 - **History** (the bottom bar's button: match history and replays);
 - **the match settings under Play** (the arrow beside "PvP": PvP, clan, bot matches);
 - **the character panel's presets list** (its title: the five presets);
-- **a dropdown's open list** (every CLIK `DropdownMenu` of the lobby: the bot-match size, mode and
-  map, the premium boxes').
+- **a dropdown's open list** (every CLIK `DropdownMenu` of the lobby: the premium boxes'; until
+  2026-12-24 the match settings had three for a bot match).
 
 They behave like an OS's or a browser's menus:
 
@@ -56,8 +56,7 @@ stay until closed, and Esc closes them one at a time (`esc.md`).
 - A press Scaleform gives the holder itself (a control straight in a sprite gives the sprite the
   press: `scaleform-movie-pitfalls`) goes on to the transient as a press at the same point, so its
   own press handling finds what is there (the presets list, its row).
-- A transient's code does not look at its parent while open: the match settings are told the top
-  bar's Play box, History the lobby.
+- A transient's code does not look at its parent while open: History is told the lobby.
 - Gone with it: History's own raise on open, the top bar's stage click that closed the match
   settings, their bot-match dropdowns' press guard (`pvbPopupDown`), the CLIK dropdown's own stage
   press and Esc handlers, `has_active_window`'s dropdown case, and the presets list's stage press,

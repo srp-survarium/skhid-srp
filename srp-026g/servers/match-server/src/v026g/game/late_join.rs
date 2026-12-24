@@ -4,7 +4,6 @@
 
 use super::*;
 use session::matchmaking_policy::{self as policy, Closed};
-use session::v026g::match_kind::MatchKind;
 use srp_validate::Team;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Proposal, Status};
 use survarium::v026g::match_msgs::{MAX_PLAYERS, id};
@@ -264,10 +263,9 @@ impl Game {
         }
     }
 
-    /// Whether its bots leave for newcomers (`match_kind::BotsFrom::makes_room`).
+    /// Whether bots of it leave for newcomers ([`crate::v026g::registry::MatchSetup::bot_fill`]).
     pub(super) fn replaces_bots(&self) -> bool {
-        matches!(self.formed.kind, MatchKind::WithBots(from) if from.makes_room(self.game_mode().sides()))
-            && self.drives.iter().any(Option::is_some)
+        self.formed.bot_fill.is_some() && self.drives.iter().any(Option::is_some)
     }
 
     /// Registry updates only append immutable descriptors. Take the new Arc
@@ -282,6 +280,7 @@ impl Game {
             self.peers.push(None);
             self.best_streaks.push(0);
             self.kit_changes.push(0);
+            self.round_lives.push_place();
             self.load_waits.push(LoadWait::First);
             self.install_waits.push(InstallWait::Grace);
             self.push_driven_place(formed.places[place].team);
@@ -1302,7 +1301,7 @@ mod artefact_hunt_tests {
     use super::artefact_hunt_play_ends;
     use artefact_hunt_rule::{BaseDef, Event, Params, RawParams, RawShape, Rule, Spawner, Time};
 
-    fn params() -> Params {
+    pub(super) fn params() -> Params {
         let raw = RawParams {
             match_time: 900,
             time_needed_to_continue_match: 90,

@@ -1,0 +1,36 @@
+# Patch 425: what a place had left when its player went is noted in every game,
+# carried in the world while he is away and given back at his return, before the
+# tick's spawn (docs/notes/client_patch.md). The sites are sites_026g.tsv's; the
+# logic is departed.rs.
+name = "departed"
+patch = 425
+
+[[hook]]
+site = "world_core.place_left"
+handler = "on_left"
+
+[[hook]]
+site = "world_core.place_entered"
+handler = "on_entered"
+
+[[hook]]
+site = "weapon_stats.made"
+handler = "on_made"
+order = 1
+
+[[hook]]
+site = "weapon_stats.reset"
+handler = "on_reset"
+order = 1
+
+# after patch 165's tables, whose blocks come first
+[[hook]]
+site = "weapon_stats.save"
+handler = "on_save"
+order = 1
+
+# before patch 165, which takes the reader's bytes
+[[hook]]
+site = "weapon_stats.load"
+handler = "on_load"
+order = 0

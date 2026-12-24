@@ -18,7 +18,7 @@ fn bytes(hex: &str) -> Vec<u8> {
 }
 
 /// What a recorded world's Catch the Artifact shows: the artefact, and each place's seconds held that has any.
-fn caught(hex: &str) -> (ArtefactShown, Vec<(Place, u32)>) {
+fn caught(hex: &str) -> (Option<ArtefactOnMap>, Vec<(Place, u32)>) {
     let rule = LoneShown::rule_for_test();
     let read = catch_battery_rule::Rule::read_back(rule.limits(), &bytes(hex)).expect("the game's own bytes");
     match LoneShown::of_catch(&read.rule, rule) {
@@ -34,14 +34,14 @@ fn caught(hex: &str) -> (ArtefactShown, Vec<(Place, u32)>) {
 /// minute after it came to lie there; who has it; and the Tab list's seconds, rounded down.
 #[test]
 fn a_recorded_catch_shows_the_artefact_and_the_seconds_held() {
-    let rule = LoneShown::rule_for_test();
-    assert_eq!(caught(CATCH_BEFORE), (ArtefactShown::NotYet, vec![]));
+    let take = TakeRule::for_test();
+    assert_eq!(caught(CATCH_BEFORE), (None, vec![]));
     let at = Vec3::new(-5.766, 9.121, 2.787);
-    assert_eq!(caught(CATCH_LYING), (ArtefactShown::Lying { at, returns_at: 83_800, rule }, vec![]));
+    assert_eq!(caught(CATCH_LYING), (Some(ArtefactOnMap::Lying { at, until: 83_800, take }), vec![]));
     // Place 2 let it go after 1.23 s; place 9 has it for 3.1 s.
-    assert_eq!(caught(CATCH_CARRIED), (ArtefactShown::Carried { by: 9 }, vec![(2, 1), (9, 3)]));
+    assert_eq!(caught(CATCH_CARRIED), (Some(ArtefactOnMap::Carried { by: 9 }), vec![(2, 1), (9, 3)]));
     let at = Vec3::new(19.2, 4.295, -14.972);
-    assert_eq!(caught(CATCH_DROPPED), (ArtefactShown::Lying { at, returns_at: 107_250, rule }, vec![(2, 1), (9, 15)]));
+    assert_eq!(caught(CATCH_DROPPED), (Some(ArtefactOnMap::Lying { at, until: 107_250, take }), vec![(2, 1), (9, 15)]));
 }
 
 /// The ladder as the Tab list shows it in worlds the game wrote, and the battery in the hands of the one who made every gun's kills;
@@ -125,15 +125,15 @@ fn the_recorded_worlds_agree_with_what_is_shown() {
                 LoneShown::Kills { .. } => panic!("a rule of its own shows as Free for All"),
                 LoneShown::Catch { artefact, held_ms, .. } => {
                     match *artefact {
-                        ArtefactShown::NotYet => *counts.entry("artefact not yet").or_default() += 1,
-                        ArtefactShown::Lying { returns_at, .. } => {
-                            assert!((time..=time + 60_000).contains(&returns_at), "at {time} ms it returns at {returns_at}");
+                        None => *counts.entry("artefact not yet").or_default() += 1,
+                        Some(ArtefactOnMap::Lying { until, .. }) => {
+                            assert!((time..=time + 60_000).contains(&until), "at {time} ms it lies there until {until}");
                             *counts.entry("artefact lying").or_default() += 1;
                         }
-                        ArtefactShown::Carried { by } => {
+                        Some(ArtefactOnMap::Carried { by }) => {
                             *counts.entry("artefact carried").or_default() += 1;
                             *counts.entry(if hands.get(&by).is_some_and(|h| h.alive) { "its carrier alive" } else { "its carrier not alive" }).or_default() += 1;
-                            if let Some((before, LoneShown::Catch { artefact: ArtefactShown::Carried { by: was }, held_ms: held_before, .. })) = &last
+                            if let Some((before, LoneShown::Catch { artefact: Some(ArtefactOnMap::Carried { by: was }), held_ms: held_before, .. })) = &last
                                 && *was == by
                             {
                                 // The whole seconds of the time between, give or take the second each end rounds away.

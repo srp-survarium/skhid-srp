@@ -19,6 +19,7 @@ const TICK: &[Stage] = &[
     step,
     trap_catches,
     camper_start,
+    holder_spot,
     fields,
     anomaly_energy,
     zones,
@@ -106,6 +107,17 @@ fn camper_start(m: &mut MatchBench, _: &mut Tick) {
             start.at = chosen.unwrap_or(start.at);
             start.walk_ms = walk_ms;
         }
+    }
+}
+
+/// The spot of a hold the stand-in camper has just begun in Catch the Artifact, looked for here and not in his think: the search for it
+/// is the bench's, not the cost of a bot's poll.
+fn holder_spot(m: &mut MatchBench, _: &mut Tick) {
+    let MatchBench { ref mut bots, clock, .. } = *m;
+    if let Some(camper) = bots.bench_camper.as_mut()
+        && let Some(tactics) = bots.tactics.as_ref()
+    {
+        camper.find_spot(tactics, clock);
     }
 }
 

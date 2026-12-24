@@ -10,8 +10,9 @@
 #   <release folder>  release-rev<n>-<stamp>[-<label>] in the target's folder
 #                     (no argument: the release folders there, newest last,
 #                     with their state)
-#   --keep-db         srp.db as it is now (only when the release changed no
-#                     schema and no player got an item of its new patch)
+#   --keep-db         srp.db as it is now (only when no player got an item of
+#                     the release's new patch, and the release changed no schema
+#                     or its step was taken back first: db-back-to-<step>.py)
 #
 # When srp refuses the files from before (players own items they lack), the
 # script stops srp26 and says how to put the release back: roll forward then.

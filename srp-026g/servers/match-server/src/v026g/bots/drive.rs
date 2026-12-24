@@ -43,6 +43,7 @@ mod zone_run;
 use std::ops::ControlFlow;
 
 use super::pitch::Pitch;
+use super::plays::USE_LOOK_M;
 use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
 use super::unreachable::HoldWhy;
@@ -127,19 +128,13 @@ fn known_enemies(bot: &Bot, time: u32, ms: u32) -> Vec<Vec3> {
         .collect()
 }
 
-/// A play's use look (`Look::Use`) this near the eye wins over the
-/// reflex's aim (`decide`): the client's use reaches 2 m from the eye
-/// (`base_player::detect_usable_object`, PROVEN), and the half metre more
-/// turns the view while the bot walks in.
-const USE_LOOK_M: f32 = 2.5;
-
 /// One drive tick: the bot's stamina reckoning follows the keys of its last decision ([`stamina`]); with
 /// `think.stamina` the motor is told the bar and a jump the bar cannot pay is not pressed.
 pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, shared: &mut DriveShared<'_>, threat: &threat::Picture) -> Decision {
     let DriveTick { me, tactics, tuning, time } = tick;
     // [A364 P10] The bar is spent only in the sprint state: its own reload refuses it (`can_sprint`).
     let reloading = bot.reflex.reload_state().is_some_and(|(at, until)| at <= time && time < until);
-    bot.effort.stamina.tick(time, bot.keying.sent_keys, me.carrying.is_some(), reloading);
+    bot.effort.stamina.tick(time, bot.keying.sent_keys, !me.carried.sprints(), reloading);
     bot.motor.bar.gauge = Some(bot.effort.stamina.gauge());
     // [2d] In a carried route jump no other jump is pressed (`jump_carry`).
     bot.motor.route_jump.carrying = bot.jumping.carry.holds(time);
@@ -278,6 +273,10 @@ fn drive_tick_inner(
     ctx.decision
 }
 
+/// USE for a mode's artefact is pressed again this long after a press while the play still asks, ms: the bots' view runs ahead of the game's,
+/// so a press may be lost, most often as the body comes to a stand, and it stands by then.
+const PRESS_AGAIN_MS: u32 = 500;
+
 /// [take.on_the_move, phase 2 #11, take.press_on_meet] USE pressed on every tick the view ray meets the box of the battery the
 /// play names ([`Intent::use_on_meet`]), the key let go on the tick after each press: the client starts a use only on the key's
 /// down edge with the ray on the object and no use running (`apply_new_input` 0x2D86E0, the edge 0x2D88B1..0x2D88DF;
@@ -298,13 +297,13 @@ fn drive_tick_inner(
 /// tick whose eye had the box within the use ray and whose view passed it by, and a meeting ray while the view is held for a
 /// throw ([`Gates::using`]: no press) are counted (`take_counts`).
 ///
-/// Catch the Artifact's artefact ([`plays::UseOn::Artefact`]) is taken by the same press from the same eye, with the mode's own
-/// test (`plays::grab::view_takes_within`, exe patch `catch_battery`); one press at a time (`Bot::use_pressed`). The ray's counts
-/// are the batteries' alone.
+/// A mode's artefact ([`plays::UseOn::Press`]) is taken by the same press from the same eye, with the mode's own test
+/// ([`plays::press::PressFor::done_within`]), and put into a base so; pressed again after [`PRESS_AGAIN_MS`] while the play still asks. The
+/// ray's counts are the batteries' alone.
 fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, using: bool, tactics: &Tactics, time: u32) -> Option<plays::UseOn> {
     use plays::collect::{RayMeets, take_counts};
-    // A carrier takes no battery (`can_use` 0x300710 refuses it): no test.
-    if me.carrying.is_some() {
+    // Full hands take nothing more (`can_use` 0x300710 refuses a battery to a carrier of one): no test.
+    if me.carried.hands_full() {
         return None;
     }
     let key_down = bot.keying.sent_keys & key::USE != 0;
@@ -336,13 +335,11 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
                 RayMeets::Out => None,
             }
         }
-        plays::UseOn::Artefact { at, rule, margin_m } => {
-            let pressed = bot.playing.use_pressed.is_some_and(|presses| presses.were_at(at));
-            let takes = !key_down
-                && !pressed
-                && using
-                && plays::grab::view_takes_within(rule, &tactics.world.sight, eye, super::geom::view_dir(me.yaw, me.pitch), at, margin_m);
-            takes.then(|| {
+        plays::UseOn::Press { press, margin_m } => {
+            let pressed = bot.playing.use_pressed.is_some_and(|p| p.were_at(press.place()) && time < p.last + PRESS_AGAIN_MS);
+            let view = super::geom::view_dir(me.yaw, me.pitch);
+            let meets = !key_down && !pressed && using && press.done_within(&tactics.world.grid, eye, view, margin_m);
+            meets.then(|| {
                 bot.keying.press |= key::USE;
                 on
             })
@@ -359,7 +356,7 @@ fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, on: Option<plays::Us
             take_counts::count(take_counts::Count::PressOnTheMove);
             (at, "battery")
         }
-        Some(plays::UseOn::Artefact { at, .. }) => (at, "artefact"),
+        Some(plays::UseOn::Press { press, .. }) => (press.place(), press.word()),
         None => return,
     };
     bot.playing.use_pressed = Some(UsePresses::pressed(bot.playing.use_pressed, at, time));
@@ -376,7 +373,8 @@ fn keep_use_press(bot: &mut Bot, me: &PlaceView, eye: Vec3, on: Option<plays::Us
 }
 
 /// Whether a tick's look is urgent and bypasses [`view_schedule::View`] (`ViewRule::Schedule`): a use, a shot,
-/// aimed sights, a seen target, or an active/pinned frag or smoke throw (so the schedule never wipes throw aim).
+/// aimed sights, a seen target, an active/pinned frag or smoke throw (so the schedule never wipes throw aim), or a place where it
+/// expects a man.
 fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_held: bool, look: Look) -> bool {
     using
         || over.fire
@@ -384,7 +382,7 @@ fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_h
         || has_target
         || view_held
         || over.legs.is_some_and(|l| matches!(l.why, LegsWhy::Throwing | LegsWhy::ThrowStep | LegsWhy::ThrowingSmoke))
-        || matches!(look, Look::Use(_))
+        || matches!(look, Look::Use(_) | Look::Watch(_))
 }
 
 /// What the flags of a play's [`Intent`] allow this tick, each as one rule in one place: `drive_tick` reads
@@ -393,10 +391,10 @@ fn is_look_urgent(using: bool, over: &reflex::Override, has_target: bool, view_h
 struct Gates;
 
 impl Gates {
-    /// Whether the reflex may fire. A carrier never does (a new fire press drops the battery), unless the
+    /// Whether the reflex may fire. Full hands never do (a new fire press drops the battery), unless the
     /// play let go of it (`Intent::let_go`): the view shows it carried up to 2 s late.
-    fn may_fire(intent: &Intent, carrying: bool) -> bool {
-        intent.fire && (!carrying || intent.let_go)
+    fn may_fire(intent: &Intent, hands_full: bool) -> bool {
+        intent.fire && (!hands_full || intent.let_go)
     }
 
     /// Whether a bot with `goal` (None: nothing to walk to) looks for the way out of a zone it stands in:
@@ -446,15 +444,15 @@ impl Gates {
     /// `goals::keep_apart` counts it (a use look, a straight step to a take's stand, a press, the way into their base), and the
     /// whole walk of a play that goes to pick something up (`play`: a take, a raid of their pile, a resupply), whose walk in
     /// looks along its path until the last step, and of an intercept, whose walk cuts a carrier or a thief off (standing, the
-    /// interceptor fought from where it was and the battery he dropped lay farther than another). The bot still aims and fires
-    /// on its way.
+    /// interceptor fought from where it was and the battery he dropped lay farther than another), and of a carrier's way home with free
+    /// hands. The bot still aims and fires on its way.
     fn stand_yields(legs: &Legs, intent: &Intent, play: Option<PlayKind>) -> bool {
         matches!(legs.why, LegsWhy::Stand)
             && (intent.objective
                 || intent.straight
                 || intent.press != 0
                 || matches!(intent.look, Look::Use(_))
-                || matches!(play, Some(PlayKind::Collect | PlayKind::Raid | PlayKind::Resupply | PlayKind::Intercept)))
+                || matches!(play, Some(PlayKind::Collect | PlayKind::Raid | PlayKind::Resupply | PlayKind::Intercept | PlayKind::Bring)))
     }
 
     /// Whether the route stays while the legs stand with no goal: standing to throw a smoke, with

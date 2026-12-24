@@ -154,6 +154,12 @@ OWN_CHECKS = {
     (0x2E3504, 6): "deserialize.fire_queue (patch 115): m_fire_queue_type stored as read when under the fire-queue "
                    "array's count (+5E7h), any more as 0; a world a game wrote holds one of its own queue's types; "
                    "check_deserialize_guards_026g.py",
+    (0x2E3209, 7): "mech.serialize (patch 420): a mechanism's pressure, spin and heat, three bytes after "
+                   "m_current_ammo_id, by a weapon whose config has a mechanism_kind and by no other; in the game's "
+                   "own weapon codec, which is not run here, and no gun of the recorded match has one; "
+                   "check_metro_hard_026g.py (the three bytes each kind writes, a load of them and the next save; a "
+                   "stock weapon writes none)",
+    (0x2E3594, 7): "mech.deserialize: as mech.serialize; the reader ends three bytes on",
     (0x33A5AB, 6): "sponge.load (patch 59): the throw state restores the held item from its slot or clears it "
                    "for 17h. check_sponge_026g.py exercises the actual inventory and throw state together.",
     (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes "
@@ -181,7 +187,8 @@ OWN_CHECKS = {
                    "tail (the recorded match's worlds have neither, and a game that loaded such a world writes "
                    "none); check_weapon_stats_026g.py (the game's own serialize and deserialize: a load gives the "
                    "two tables back, the next world is the one loaded; a world without them is written back "
-                   "without them)",
+                   "without them); patch 425's notes of the places that are out after those, none either from a game "
+                   "that loaded a world without: check_departed_026g.py",
     (0x2F5C83, 7): "weapon_stats.load: as weapon_stats.save",
     (0x3136A3, 5): "artefact.wear_save: check_artefact_skills_026g.py check_wear round-trips compact and extended wear counts",
     (0x3137A0, 6): "artefact.wear_load: as artefact.wear_save",

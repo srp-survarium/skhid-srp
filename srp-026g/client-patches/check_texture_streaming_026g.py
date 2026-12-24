@@ -574,10 +574,11 @@ def cut_dispatch(patched):
         struct.pack_into("<6I", block, 0x14, layers, fmt, w, w, r, r)
         return bytes(block)
 
-    def run(x, rows=(), swaps=(), key=vector):
+    def run(x, rows=(), swaps=(), key=vector, the_scene=at):
         table = b"".join(rows)
         m.mem_write(key, struct.pack("<II", first, first + len(table)))
         m.mem_write(first - 4, b"left" + table + b"tail")
+        m.mem_write(STACK + 0x108, struct.pack("<I", the_scene))     # process_streaming's argument, by which a cut is a scene's
         m.mem_write(STACK + 0x110, struct.pack("<fff", x, 12.5, 1.0))
         m.mem_write(at + 0x2AE1B8, b"\x01")
         registers = {UC_X86_REG_EDI: at, UC_X86_REG_ESI: key, UC_X86_REG_EBP: STACK + 0x100,
@@ -605,7 +606,7 @@ def cut_dispatch(patched):
     run(14)
     run(14, batch)                          # an empty answer also consumes the cut
     run(2)
-    run(2, batch, key=vector + 16)          # another scene
+    run(2, batch, key=vector + 16, the_scene=at + 16)   # another scene
     run(14)
     run(2)
     machine.clear(at, memory.alloc(4))

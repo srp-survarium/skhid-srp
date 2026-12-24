@@ -67,7 +67,8 @@ pub(crate) struct UnstickTuning {
     /// lip's height or more below) shuts the drops off where it stands to its own searches, as a jump it gave up
     /// (`stuck::Stuck::failed_drop`), and tells its team the top as a fall's spot; a search that then finds no way proves
     /// nothing for the team (`Stuck::no_way_is_proof`). None: the searches hand it the same drop again (A199, Chemical
-    /// Plant's spawn ledge: 9 live bots held 1-9 minutes). On by default: the by-side bench of the 16 offered maps (192
+    /// Plant's spawn ledge: 9 live bots held 1-9 minutes). A drop that caught the body on the way down (`walk_off::Caught`)
+    /// is shut so with the drops beside it, their landings left open (`stuck::Stuck::caught_on_drop`). On by default: the by-side bench of the 16 offered maps (192
     /// pairs) had 16.6 stuck notes a bot-hour against 19.6 (z -4.8), no self-kill either side, no cost to score or deliveries.
     pub(crate) drop_shut: Option<DropShut>,
     /// [owner-14 row 3] A jump or drop the bodies of this match failed [`DeadLinksTuning::after`] times, whichever bots (a

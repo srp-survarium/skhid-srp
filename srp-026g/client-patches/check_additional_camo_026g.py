@@ -291,7 +291,11 @@ def cases(data):
                 False, {"base_model": "ported/duty_026/duty_03_legs_s1", "part_name": "legs_s",
                            "camo_available": True}]}, PAINTED, True, 1)):
         game.logged = b""
-        out[name] = game.slot(entry, item, made, before) + (game.logged,)
+        slot = game.slot(entry, item, made, before)
+        # patch 217's lines alone: patch 349 (skin_models) works at the same site, and this made-up cook has no
+        # skin's name for it to add to
+        out[name] = slot + (b"".join(line for line in game.logged.splitlines(True)
+                                     if line.startswith(b"srp: additional_camo:")),)
     return out
 
 

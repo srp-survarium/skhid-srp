@@ -45,12 +45,13 @@ impl CommanderPass<'_> {
                                         memo: self.memo,
                                         lines: Default::default(),
                                         offers: Default::default(),
+                                        grab: Default::default(),
                                     };
-                                    r.finishing_take(a.target, &cx)
+                                    r.finishing(a.target, a.slot, &cx)
                                 })
                         });
                     let free = !in_fight && !zone_walk && !in_breach && !finishing;
-                    if !free && p.carrying.is_none() {
+                    if !free && !view.objective().carries(p) {
                         log::trace!(
                             "commander: {side} bot {} excluded from push recruitment at {now} ms (in_fight={in_fight} zone_walk={zone_walk} breach={in_breach} finish={finishing})",
                             b.place
@@ -60,7 +61,7 @@ impl CommanderPass<'_> {
                         place: p.place,
                         at: p.feet,
                         health: p.health,
-                        carrying: p.carrying.is_some(),
+                        carrying: view.objective().carries(p),
                         free,
                         role: bot_archetype(b, tuning),
                         has_frag: b.reflex.frags_left().is_some_and(|n| n > 0),

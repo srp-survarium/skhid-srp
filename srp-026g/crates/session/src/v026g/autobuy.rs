@@ -25,8 +25,8 @@
 //!   (`respawns + 1` times the most a kit's slots hold of the item: a
 //!   life takes at most its slots' counts out of the store, 0x2FCC4A;
 //!   a respawn is a death or a kit change before play began, which the
-//!   games of patch 31 make a respawn in place, and in Artifact Hunt a
-//!   round start, which respawns everyone);
+//!   games of patch 31 make a respawn in place, and in Artifact Hunt and
+//!   Freeze Tag a round start after it came in, which respawns everyone);
 //! - a player alive whose slots were not found says nothing; nor does a
 //!   match with no block.
 //!
@@ -89,7 +89,7 @@ fn a_life_takes(account: &Account, dict_id: u16) -> u32 {
 /// What the match is known to have used of the account's stacks: `(dict
 /// id, units)`. `supplies` is the player's block of the last trusted
 /// snapshot, `respawns` how often it began a new life: its deaths and its kit
-/// changes before play began (and an Artifact Hunt's round starts), `twist` the twist the match
+/// changes before play began (and the round starts since it came in), `twist` the twist the match
 /// armed its kits with: Roulette's and Pistols' held nothing of the account's
 /// (`survarium::v026g::roulette`, `pistols`). Call it before the match's pay or
 /// drop changes a stack. See the module.

@@ -489,6 +489,7 @@ pub fn range_match(setup: &RangeSetup, account_id: u32) -> Result<MatchSetup, St
         match_level: 1,
         players: std::iter::once(player).chain(targets).collect(),
         kind: MatchKind::ShootingRange,
+        bot_fill: None,
         room_minimum: None,
     })
 }

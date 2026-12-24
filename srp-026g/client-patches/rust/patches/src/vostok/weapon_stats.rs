@@ -24,7 +24,7 @@
 
 use core::marker::PhantomData;
 
-use srp_validate::Place;
+use srp_validate::{Place, Places};
 use srp_validate::world::{Decimetres, DictId, Killing};
 
 use super::context::Context;
@@ -44,7 +44,7 @@ const KITS: u8 = 3;
 pub struct Statistics(u32);
 
 impl Statistics {
-    fn of(shared: raw::SharedStatistics) -> Self {
+    pub(super) fn of(shared: raw::SharedStatistics) -> Self {
         Self(shared.address())
     }
 
@@ -374,6 +374,16 @@ impl<'t> Loading<'t> {
     /// section's to its end (world apply 0x2D2AEE gives deserialize a reader
     /// of the section alone).
     pub fn at(ctx: &'t Context<'_>) -> Option<Loading<'t>> {
+        Self::read(ctx, true)
+    }
+
+    /// The same bytes for a hook before the one that takes them ([`Loading::at`]): the reader
+    /// stays where it is.
+    pub fn before_taken(ctx: &'t Context<'_>) -> Option<Loading<'t>> {
+        Self::read(ctx, false)
+    }
+
+    fn read(ctx: &'t Context<'_>, take: bool) -> Option<Loading<'t>> {
         use raw::site::weapon_stats_load as site;
         // SAFETY: deserialize's statistics and live reader {begin, cursor,
         // size}; the bytes from its cursor to its end are the world's, not
@@ -383,7 +393,9 @@ impl<'t> Loading<'t> {
             let (begin, cursor) = (reader.begin() as usize, reader.cursor() as usize);
             let end = begin.checked_add(read(reader.size()) as usize)?;
             let rest = if cursor >= begin && cursor <= end {
-                reader.set_cursor(end as *mut u8);
+                if take {
+                    reader.set_cursor(end as *mut u8);
+                }
                 core::slice::from_raw_parts(cursor as *const u8, end - cursor)
             } else {
                 &[]
@@ -394,6 +406,15 @@ impl<'t> Loading<'t> {
 
     pub fn of(&self) -> Statistics {
         Statistics::of(self.shared)
+    }
+
+    /// The places in the world being loaded: the core has its mask before it
+    /// reads the statistics (0x2D2862, 0x2D28F0, then 0x2D2AEE).
+    pub fn places_in_world(&self) -> Places {
+        // SAFETY: the statistics are inline in their live handler, whose core
+        // is 0 outside a match.
+        let mask = unsafe { self.shared.handler().core().map(|core| read(core.active_places())) };
+        mask.and_then(Places::new).unwrap_or(Places::EMPTY)
     }
 
     /// What followed the tail.

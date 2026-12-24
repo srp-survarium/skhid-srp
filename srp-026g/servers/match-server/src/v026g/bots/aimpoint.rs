@@ -637,8 +637,8 @@ impl Sight {
         let sight = &world.sight;
         let eye = me.eye();
         self.eye = eye;
-        if let Some((who, _, _)) = self.last_seen
-            && view.place(who).is_none_or(|p| !p.alive)
+        if let Some((who, _, seen)) = self.last_seen
+            && view.place(who).is_none_or(|p| !p.alive || p.spawned > seen)
         {
             self.last_seen = None;
         }
@@ -945,6 +945,7 @@ mod tests {
     }
 
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::know::{Memory, Percept, Source};
     use crate::v026g::bots::reflex::Reflex;
     use crate::v026g::bots::tuning::CombatTuning;
@@ -970,7 +971,7 @@ mod tests {
             kills: 0,
             deaths: 0,
             streak: 0,
-            carrying: None,
+            carried: Carried::Nothing,
             seen_at: 0,
             late_ms: 0,
             known_at: 0,
@@ -1940,7 +1941,7 @@ mod tests {
         let kin = Kinematics::default();
         let mut tracker = Tracker::new(crate::v026g::bots::objective::Mode::Teams(crate::v026g::bots::objective::TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
         tracker.entered(1, true);
-        let start = Fix { fall: None, controller: None, gates: None, jump: None, carrying: None,
+        let start = Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
             time: 1_000,
             alive: true,
             inserted: 10,
@@ -1975,7 +1976,7 @@ mod tests {
                 clock,
                 time_left_s: 600.0,
                 total_s: 900.0,
-                playing: true,
+                match_runs: true,
             };
             let view = tracker.view(&clock, &kin, Some(&world));
             let body = view.place(1).unwrap();

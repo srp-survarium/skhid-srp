@@ -30,14 +30,14 @@ fn room() -> (Bots, u32) {
     for (place, at) in [(KILLED, Vec3::new(24.0, 0.0, 14.0)), (1, Vec3::new(70.0, 0.0, 30.0)), (KILLER, HELD)] {
         bots.entered(place, true, 0);
         let fix = Fix {
-            fall: None, controller: None, gates: None, jump: None, carrying: None, time: 1_000, alive: true, inserted: 100,
+            fall: None, controller: None, gates: None, jump: None, carried: None, time: 1_000, alive: true, inserted: 100,
             feet: Some(at), yaw: 0.0, pitch: 0.0, keys: 0, speed: Some(0.0),
         };
         bots.fixed(place, fix, Some(1.0));
         bots.bots[place].as_mut().unwrap().features.traps.habit = Habit::carry(TrapKit { count: 1, key: 1 });
     }
     let now = 1_100;
-    bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, playing: true });
+    bots.poll(Clock { clock: now, time_left_s: 600.0, total_s: 900.0, match_runs: true });
     (bots, now)
 }
 
@@ -54,7 +54,7 @@ fn killed(bots: &mut Bots, deaths: usize, now: u32) {
 fn polled(bots: &mut Bots, from: u32, ms: u32) -> (bool, bool) {
     let (mut sent, mut going) = (false, false);
     for clock in (from + 100..=from + ms).step_by(100) {
-        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
+        bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
         let points = &bots.sides.of(Side::Lone(KILLED)).knowledge.trapping.camper_traps;
         sent |= points.iter().any(|c| c.shooter == KILLER && matches!(c.state, CamperTrapState::Sent { placer: KILLED, .. }));
         going |= bots.bots[KILLED].as_ref().unwrap().playing.assignment.as_ref().is_some_and(|a| a.kind == PlayKind::TrapSpot);

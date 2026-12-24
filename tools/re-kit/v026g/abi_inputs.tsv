@@ -958,9 +958,9 @@ va	name	location	role	basis
 0x0011e510	vostok::render::system_renderer::draw_ui_vertices	entry ESP+16	primitive selector	observed
 0x0011e510	vostok::render::system_renderer::draw_ui_vertices	entry ESP+20	point selector	observed
 0x0011e820	vostok::render::system_renderer::draw_render_models_selection	entry ESP+4	owner	observed
-0x0011e820	vostok::render::system_renderer::draw_render_models_selection	entry ESP+8	model pointer vector	observed
+0x0011e820	vostok::render::system_renderer::draw_render_models_selection	entry ESP+8	model pointer vector: the scene's +9734F4h (begin) / +9734F8h (end), room for 1000h models, at 0x13DC2E; each drawn as draw_aabb 0x11DD60 lines. By direct offset only made (0x14F776), cleared (0x153FFF), erased from (remove_model 0x1501B9) and read: nothing that adds to it was found	observed
 0x0011f010	vostok::render::system_renderer::draw_particle_system_instance_selections	EAX	owner	observed
-0x0011f010	vostok::render::system_renderer::draw_particle_system_instance_selections	entry ESP+4	particle system resource vector	observed
+0x0011f010	vostok::render::system_renderer::draw_particle_system_instance_selections	entry ESP+4	particle system resource vector: the scene's +97B50Ch, at 0x13DC40	observed
 0x0011f280	vostok::render::gpu_dxt_compressor::block_mip_count	EAX	blocks wide (width / 4)	observed
 0x0011f280	vostok::render::gpu_dxt_compressor::block_mip_count	ECX	blocks high (height / 4)	observed
 0x0011f2f0	vostok::render::gpu_dxt_compressor::data_size	ECX	the block levels	observed
@@ -8847,3 +8847,15 @@ va	name	location	role	basis
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+8	signed mouse dx (0x201836)	observed
 0x002017a0	survarium::game_options::on_mouse_move	entry ESP+12	signed mouse dy (0x201828)	observed
 0x00283d30	survarium::lobby_camera::on_mouse_move	at 0x283D3C..0x283DE8	ECX+0x88/+0xB4 lobby menu: vtable+24h hit test, +9Ch game for window, +100h cursor helper. Saves drag and cursor at ECX+D4h, D8h, DCh (0x283D8C..0x283DE8)	observed
+0x00305ea0	survarium::booby_trap_set_core::try_to_place_trap	entry ESP+4	the trap set: the trap placed is an unplaced one (0x305F50), else a disarmed one (0x305FC0), else the oldest (0x3068E0, by +26Ch), at get_visible_place_transform's place (0x3063E0)	observed
+0x00304e80	survarium::booby_trap_core::insert	EAX	the trap: into the game world's (+19Ch) list, state 1, its collision in, its transform set	observed
+0x00304e80	survarium::booby_trap_core::insert	EDI	the owner's player: its +110h to the trap's +190h, its +324h (the time) to the trap's +26Ch	observed
+0x00304e80	survarium::booby_trap_core::insert	entry ESP+4	the transform (float4x4*), copied to the trap's +1A0h	observed
+0x00248130	survarium::booby_trap::insert	ECX	the client's trap: +2BCh (its explosion shown) cleared, then the core's insert 0x304E80	observed
+0x00248130	survarium::booby_trap::insert	entry ESP+4	the transform (float4x4*)	observed
+0x00248130	survarium::booby_trap::insert	entry ESP+8	u16*: kept at +2B8h, one of the two materials whose pair explode 0x248160 plays (0x2481A1)	observed
+0x00248130	survarium::booby_trap::insert	entry ESP+0Ch	the owner's player (EDI of 0x304E80)	observed
+0x00304bd0	survarium::booby_trap_core::on_enter	[[[trap+194h]+250h]+174h] vtable+0Ch, at 0x304CE1	the player holding the trap set: its +6B8h is read without a test at 0x304CE3 when the victim has a player, so an armed trap needs a holder	observed
+0x003046f0	survarium::booby_trap_core::load	the config at 0x304849..0x3049AB	is_explosive (+220h); only when it is true: splash_radius +208h, splash_max_damage +210h, splash_min_damage +20Ch, splash_pierce +214h, splash_damage_type +204h, splash_affected_bodies +1E4h, delay_explosion +270h (ms: added to the step's time at 0x304D7E)	observed
+0x003056d0	survarium::booby_trap_core::explode	ECX	the trap: out of the world, state 0, action time -1, then bullet_manager::explode 0x339630 at its +1D0h with 0x3055F0's parameters	observed
+0x003056d0	survarium::booby_trap_core::explode	entry ESP+4	the time, passed on to 0x339630	observed

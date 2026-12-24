@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
-use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block};
+use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block, departed_block};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -765,6 +765,11 @@ pub struct Statistics {
     /// deaths by the place that killed it. It follows the weapons: `None`
     /// without them, and from a game of before the table.
     pub deaths: Option<Vec<PlaceDeaths>>,
+    /// What the places that are out of the match left behind (exe patch
+    /// 425). It follows the deaths: `None` without them, from a game that
+    /// notes nothing of such places, and for notes that do not read (they
+    /// refuse no world).
+    pub departed: Option<Box<departed_block::Table>>,
 }
 
 impl Statistics {
@@ -809,6 +814,9 @@ impl Statistics {
             deaths: counted
                 .and_then(|counted| counted.deaths())
                 .map(|deaths| deaths.places().collect()),
+            departed: counted
+                .and_then(|counted| counted.departed().departed())
+                .map(|departed| Box::new(departed_block::Table::of(&departed))),
         })
     }
 
@@ -836,6 +844,9 @@ impl Statistics {
             out.extend(places);
             if let Some(deaths) = &self.deaths {
                 out.extend(death_block::encode(deaths, &mut [0; death_block::MAX_BLOCK]));
+                if let Some(departed) = &self.departed {
+                    out.extend(departed_block::encode(departed, &mut [0; departed_block::MAX_BLOCK]));
+                }
             }
         }
         out
@@ -2153,6 +2164,7 @@ mod tests {
             tail: tail(),
             weapons: None,
             deaths: None,
+            departed: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 3, 0), Some(statistics));
@@ -2412,6 +2424,7 @@ mod tests {
                 ],
             ]),
             deaths: None,
+            departed: None,
         };
         let bytes = statistics.encode();
         assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&statistics));
@@ -2443,6 +2456,21 @@ mod tests {
         assert_eq!(check(&bytes), Ok(()));
         let died = killed.deaths.as_ref().unwrap()[1].by(Place::new(0));
         assert_eq!((died.deaths(), died.headshots()), (3, 1));
+        // What the places that are out left behind follows the deaths; a
+        // game that notes it writes the block with nobody out too.
+        use srp_validate::world::{Kept, Stored};
+        let mut departed = departed_block::Table::NONE;
+        let nobody_out = Statistics { departed: Some(Box::new(departed.clone())), ..killed.clone() };
+        assert_eq!(nobody_out.encode(), [&bytes[..], &[1, 0, 0]].concat());
+        let (kit, record) = (weapon_pickup::Kit::new(2).unwrap(), weapon_pickup::Record::EMPTY);
+        departed.note(Place::new(1).unwrap(), Kept::new(kit, record, Stored::of([100_000, 7]).unwrap()));
+        for noted in [nobody_out, Statistics { departed: Some(Box::new(departed)), ..killed.clone() }] {
+            let bytes = noted.encode();
+            assert_eq!(Statistics::decode(&bytes, 2, 0).as_ref(), Some(&noted));
+            assert_eq!(check(&bytes), Ok(()));
+            // Notes cut short: the statistics are read, without a note.
+            assert_eq!(Statistics::decode(&bytes[..bytes.len() - 1], 2, 0).as_ref(), Some(&killed));
+        }
         // A death the records do not count: refused.
         table.count(Place::new(1).unwrap(), shot);
         let wrong = Statistics { deaths: Some(table.places()[..2].to_vec()), ..statistics.clone() };

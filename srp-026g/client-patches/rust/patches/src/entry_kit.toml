@@ -1,0 +1,12 @@
+# Patch 424: a place that comes back into the match spawns in the kit it chose
+# last, in every game (docs/notes/client_patch.md). The site is
+# sites_026g.tsv's; the logic is entry_kit.rs.
+name = "entry_kit"
+patch = 424
+
+# the respawn rule's on_player_entered_match, a tick's entry of the place;
+# shared with patch 142, which reads none of it
+[[hook]]
+site = "respawn.entered"
+handler = "on_entered"
+order = 1

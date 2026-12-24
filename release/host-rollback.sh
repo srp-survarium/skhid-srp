@@ -22,8 +22,10 @@
 # new srp made none, it never opened srp.db: it is kept as it is.
 #   (default)   every change to srp.db since the release (sign-ups, match
 #               results, purchases) is LOST
-#   --keep-db   srp.db as it is now: only when the release changed no
-#               database schema and no player got an item of its new patch
+#   --keep-db   srp.db as it is now: only when no player got an item of the
+#               release's new patch, and the release changed no database
+#               schema or its step was taken back first, with srp26 stopped
+#               (release/db-back-to-<step>.py)
 # When srp refuses the files from before (players were given items they
 # lack), it stops srp26 (it would only refuse again) and says how to put the
 # release back from the folder: roll forward then, with a fixed patch.
@@ -156,9 +158,15 @@ echo "srp26 did not come up on the files from before $(basename "$dir"): $state;
 $COMPOSE logs --no-log-prefix --tail=30 srp26 2>&1 | sed 's/^/  | /' >&2
 $COMPOSE stop srp26 >/dev/null 2>&1 || true
 echo rollback-refused >"$dir/state"
+# "the database is version 40, newer than this srp knows (39)": the two steps.
+steps=$($COMPOSE logs --no-log-prefix --tail=300 srp26 2>&1 | sed -n 's/.*the database is version \([0-9]*\), newer than this srp knows (\([0-9]*\)).*/\1 \2/p' | tail -n 1)
 if $COMPOSE logs --no-log-prefix --tail=300 srp26 2>&1 | grep -q 'lacks'; then
     echo "srp refuses the files from before: srp.db names what they lack (players were given items of this release)." >&2
     echo "Do NOT roll back: roll forward with a fixed patch (the next revision)." >&2
+elif test -n "$steps"; then
+    echo "srp refuses today's srp.db: its tables are at step ${steps% *}, and the srp from before knows ${steps#* }. Take the step back, then run this same rollback again:" >&2
+    echo "  python3 db-back-to-${steps#* }.py $VOLUME_DIR/srp.db    (here, with srp26 stopped as it is now; the script is release/db-back-to-${steps#* }.py of the repository)" >&2
+    if test "$keep_db" = 1; then echo "Without --keep-db no step has to go back, but every change to srp.db since the release is lost." >&2; fi
 else
     echo "srp refuses the files from before: see its log above." >&2
 fi

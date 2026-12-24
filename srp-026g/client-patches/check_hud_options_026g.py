@@ -735,8 +735,11 @@ def key_bindings(stock, ours, expect):
     # the three voice keys side by side by their reach: Talk nearby (37h), Talk on team radio (47h), Talk to all (5Bh)
     actions = [int(row.split("\t")[1]) for row in rows]
     voice = actions.index(0x37) if 0x37 in actions else -1
+    # after the sight switch (5Ah) the six reticle keys, the previous one (61h) beside the next; after Reload (27h)
+    # patch 420's pump and wind key (62h)
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 69 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 6] == list(range(0x5C, 0x61))
+           and len(rows) == 70 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 7] == [0x5C, 0x61, *range(0x5D, 0x61)]
+           and actions[actions.index(0x27) + 1] == 0x62
            and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
            f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
@@ -791,7 +794,8 @@ def main():
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
            and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
-                         "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
+                         "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel", "srp_mouse_scope", "srp_mouse_aim",
+                         "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
                          "srp_occlusion", "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
@@ -806,7 +810,9 @@ def main():
     _, _, again = ours.start()
     again_nodes = [node for node in registered(ours, again, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     expect(again_nodes == nodes, "configs.start again: each registered once")
-    expect(ours.calls_made == [], f"configs.start opens no file ({ours.calls_made})")
+    # patch 389's handler at the same site looks for the offline launcher's mark, once a start
+    expect(ours.calls_made == [("GetEnvironmentVariableA", "SKHID_OFFLINE")] * 2,
+           f"configs.start opens no file; the offline launcher's mark is read, at each start ({ours.calls_made})")
 
     value = {name: variables[name][3] for name in SETTINGS}
     for name, node in zip(names, nodes):

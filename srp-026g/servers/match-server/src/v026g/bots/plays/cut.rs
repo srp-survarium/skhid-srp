@@ -79,6 +79,8 @@ super::num::numbers! { Cut {
     WEIGHT_TIMED = 0.5,
     /// Research: Team Deathmatch's until a bench says otherwise (a fight for the map around the units).
     WEIGHT_RESEARCH = 1.0,
+    /// Artifact Hunt: Team Deathmatch's until a bench says otherwise.
+    WEIGHT_HUNT = 1.0,
     KILLS_MIN = 1.0,
     KILLS_MAX = 2.0,
     GIVE_UP_S = 60.0,
@@ -96,15 +98,21 @@ super::num::numbers! { Cut {
 }}
 
 /// Its weight in each mode.
-pub(crate) const WEIGHT: ByMode<Num> =
-    ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED, research: n::WEIGHT_RESEARCH };
+pub(crate) const WEIGHT: ByMode<Num> = ByMode {
+    tdm: n::WEIGHT_TDM,
+    batteries: n::WEIGHT_BATTERIES,
+    timed: n::WEIGHT_TIMED,
+    research: n::WEIGHT_RESEARCH,
+    hunt: n::WEIGHT_HUNT,
+};
 /// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries', Research
-/// Team Deathmatch's.
+/// and Artifact Hunt Team Deathmatch's.
 pub(crate) const HOLD_S: ByMode<(Num, Num)> = ByMode {
     tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
     batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
     research: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    hunt: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
 };
 
 fn tuning() -> PlayTuning {
@@ -305,7 +313,7 @@ fn cuts_cached(cx: &Ctx) -> std::sync::Arc<Vec<(usize, Vec3, Vec3, f32)>> {
 }
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.me.carrying.is_some() || !cx.bot_can_offer(PlayKind::Cut) {
+    if !cx.view.objective().free_for_a_job(cx.me) || !cx.bot_can_offer(PlayKind::Cut) {
         return;
     }
     let Some(weight) = cx.view.objective().by_mode(WEIGHT).map(|weight| cx.num(weight)) else {
@@ -422,8 +430,7 @@ fn fine_spots(cx: &Ctx, at: Vec3, from: Vec3) -> Vec<Vec3> {
 
 /// Whether a spot of the ring round `at` is one this bot may take now ([`fine_spots`]' test).
 fn fine(cx: &Ctx, spot: Vec3, at: Vec3) -> bool {
-    cx.tactics.fine_goal(spot, cx.now, cx.bot.map_side)
-        && !cx.spot_taken(spot, super::goals::APART_M)
+    cx.fine_post(spot)
         && cx.can_go(spot)
         && !cx.exposed_climb(spot, at)
 }
@@ -525,6 +532,7 @@ mod tests {
     use super::super::super::routes::HumanRoute;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
     /// The enemy side (1, spawns at x 75) has a busy, well paid way along
@@ -579,7 +587,7 @@ mod tests {
         let b = cut_candidates(&field(Mode::Teams(TeamMode::Batteries)));
         assert!(b.iter().map(|c| c.score.get()).fold(0.0, f32::max) < busy.score.get());
         let mut s = field(Mode::Teams(TeamMode::TeamDeathmatch));
-        s.view.places[0].carrying = Some(0);
+        s.view.places[0].carried = Carried::Battery(0);
         assert!(cut_candidates(&s).is_empty());
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(20.0, 0.0, 20.0));

@@ -343,6 +343,8 @@ pub(super) struct ReflexGrenade {
     pub(super) spot_shooters: Vec<(Vec3, Place, u32)>,
     /// When the last grenade was let go.
     pub(super) last_throw: Option<u32>,
+    /// The place of the grenade let go since the last think, for the match's counts ([`Reflex::take_let_go`]).
+    pub(super) let_go_at: Option<Vec3>,
     /// [play 20] Throws made and given up since the last think, for the
     /// bot's notes ([`Reflex::take_throw_notes`]).
     pub(super) throw_notes: Vec<String>,
@@ -511,6 +513,6 @@ pub(super) struct ReflexMoment {
     /// time).
     pub(super) last_tick: Option<u32>,
     pub(super) tick_ms: u32,
-    /// Whether the bot was carrying an objective on the latest tick (gates [`Reflex::empty_reload_sent`]).
-    pub(super) carrying: bool,
+    /// Whether what the bot carries filled its hands on the latest tick (gates [`Reflex::empty_reload_sent`]).
+    pub(super) hands_full: bool,
 }

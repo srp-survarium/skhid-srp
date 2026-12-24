@@ -86,9 +86,10 @@ package
 
       private static const VEST_ID:int = 14;
 
-      private static const AMMO:int = 9205;
+      // a stack of a kind the list still shows (a round is in no list: docs/notes/ammo.md)
+      private static const MEDKIT:int = 9205;
 
-      private static const AMMO_ID:int = 15;
+      private static const MEDKIT_ID:int = 15;
 
       private static const LOADOUTS:int = 2094000002;
 
@@ -152,7 +153,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("item-names-check");
-            descriptor.setItemsDictionary([item(PKP,Category.MACHINE_GUNS,"PKP Pecheneg"),item(AK,Category.ASSAULT_RIFLES,"AK-74M"),item(MOSIN,Category.SNIPER_RIFLES,"Винтовка Мосина"),item(VEST,Category.BODY_ARMOR,"Vest"),item(AMMO,Category.ASSAULT_RIFLE_AMMO,"5.45x39",true)]);
+            descriptor.setItemsDictionary([item(PKP,Category.MACHINE_GUNS,"PKP Pecheneg"),item(AK,Category.ASSAULT_RIFLES,"AK-74M"),item(MOSIN,Category.SNIPER_RIFLES,"Винтовка Мосина"),item(VEST,Category.BODY_ARMOR,"Vest"),item(MEDKIT,Category.MEDKITS,"Medkit",true)]);
             at = "the lobby";
             lobby = new MovieClip();
             addChild(lobby);
@@ -216,7 +217,7 @@ package
                   inventory.optionControl.checkbox_all_traders.selected = true;
                   inventory.setupShopItems([]);
                   inventory.setupBundleData([]);
-                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST),owned(AMMO_ID,AMMO)]);
+                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST),owned(MEDKIT_ID,MEDKIT)]);
                   profile.fillProfileItems({profileId:1,items:[{itemId:PKP_ID,slotId:7,condition_or_stack:1},{itemId:VEST_ID,slotId:2,condition_or_stack:1}]});
                   // the sign-in's names: none yet
                   require(own(0,[]),"the sign-in's page is taken");
@@ -289,7 +290,7 @@ package
                   require(slotName(7) == "feather","the kit slot shows the name (\"" + slotName(7) + "\")");
                   type2("");
                   Names.reset();
-                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST),owned(AMMO_ID,AMMO)]);
+                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST),owned(MEDKIT_ID,MEDKIT)]);
                   own(0,[[PKP_ID,"feather"],[MOSIN_ID,"feather"],[AK_ID,"Перо"]]);
                   names("after a relog",{"11":"feather","12":"Перо","13":"feather"});
                   // an empty name: the stock name again (the window's Accept lit for it once named)
@@ -398,7 +399,7 @@ package
                   calls.length = 0;
                   box.btnAccept.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
                   require(callsOf("srp_rename_item") == "[" + VEST_ID + ",Lucky vest]","Accept sends srp_rename_item for the armour: " + callsOf("srp_rename_item"));
-                  names("armour at the click",{"14":"Lucky vest","15":"5.45x39"});
+                  names("armour at the click",{"14":"Lucky vest","15":"Medkit"});
                   require(cardTitle(VEST_ID) == "Lucky vest","the armour's card: the own name alone (\"" + cardTitle(VEST_ID) + "\")");
                   own(1,[[PKP_ID,"feather"],[MOSIN_ID,"quill"],[VEST_ID,"Lucky vest"]]);
                   names("armour answered",{"14":"Lucky vest"});
@@ -571,12 +572,17 @@ package
       // stack's.
       private function icons() : void
       {
-         for each(var id:int in [PKP_ID,AK_ID,MOSIN_ID,VEST_ID,AMMO_ID])
+         for each(var id:int in [PKP_ID,AK_ID,MOSIN_ID,VEST_ID,MEDKIT_ID])
          {
             var tile:* = tileOf(id);
-            var icon:* = tile == null ? null : tile.itemRenderer.renameIcon;
+            require(tile != null,"item " + id + " has a tile");
+            if(tile == null)
+            {
+               continue;
+            }
+            var icon:* = tile.itemRenderer.renameIcon;
             var shownIcon:Boolean = icon != null && icon.visible;
-            require(shownIcon == (id != AMMO_ID),"tile " + id + ": the rename icon " + (shownIcon ? "shown" : "not shown"));
+            require(shownIcon == (id != MEDKIT_ID),"tile " + id + ": the rename icon " + (shownIcon ? "shown" : "not shown"));
             if(!shownIcon)
             {
                continue;
