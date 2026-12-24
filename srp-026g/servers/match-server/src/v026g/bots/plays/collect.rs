@@ -31,7 +31,7 @@ pub(super) mod ways;
 mod zone_wait;
 
 use super::{
-    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
+    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng,
     SEEN_NOW_MS, Score, SlotKey, Step, TakeThreat, TargetRef, ThreatBy, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -479,7 +479,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };
