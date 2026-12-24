@@ -708,7 +708,7 @@ def check_regeneration(data,kit=0):
     print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
 PLAYER_HIT = 0x2D9AE0          # base_player::hit, thiscall (time, attacker, part, kind, damage, piercing, initiator, item)
-CARRIER_TICK = 0x2DAAD3        # battery.carrier_tick: EBX the player, EDI now, EBP the tick's ms
+CARRIER_TICK = 0x2DAAD3        # player_tick::on_tick: EBX the player, EDI now, EBP the tick's ms
 TANK_REDUCE, DRUG_REDUCE = 0x33E6F0, 0x33DB30  # oxygen_tank::reduce_damage, medkit::reduce_damage
 BIND = 0x33E960                # the protectors' delegate bind (the tank's ctor 0x33E1AD): EAX the delegate; (fn, 0, this, 0)
 PROTECTOR_VT = 0xA11274
@@ -729,7 +729,7 @@ def overdosing(g):
     return drug(5,{'srp_overdose':{'toxic_per_sec':.2}},5000,10000),drug(6,{'srp_painkiller_sec':10.},4000,13000)
 
 def check_overdose_unreduced(data):
-    # The overdose (patch 94's battery.carrier_tick, the painkiller's relief and
+    # The overdose (patch 94's player_tick::on_tick, the painkiller's relief and
     # the Black Market Medkit's at once) through the real overdose_tick and the
     # whole hit it deals (a_hit_026g.py): the face, toxic. The protectors are the
     # game's: a worn oxygen tank's (threshold over the dose: it blocks all of it),

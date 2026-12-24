@@ -405,7 +405,7 @@ def main():
           run.read(CORE + BLACKBOARD + 8, 1) == 1 and run.read(CORE + BLACKBOARD + 0x38, 1) == 1)
     at = SPAWNERS[got.get("spawner", 0)]
 
-    # 7. The use key through apply_new_input's entry (patch 78's carry.input):
+    # 7. The use key through apply_new_input's entry (patch 78's player_input::on_input):
     # place 10 looks at it from 1.5 m; the take is the hunt's.
     taker = players[10]
     run.word(taker + 0x10C, 0)                              # no inventory

@@ -4,7 +4,7 @@
 //! running on. The command (`technical_skills::throw_back`) is played in every game at set_input,
 //! from the grenades' saved state alone; the kill stays the original thrower's.
 //!
-//! - every game (`technical.throw_back`): a command from a player with the skill takes the nearest
+//! - every game (`player_input::on_input`): a command from a player with the skill takes the nearest
 //!   live enemy grenade in reach and in sight and throws it;
 //! - this game: the prompt ([`aim`], composed from artefact_carry's on_hud, before patch 78's and
 //!   85's own targets) and Use's press sent as the command ([`on_input_end`], composed from

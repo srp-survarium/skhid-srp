@@ -421,7 +421,7 @@ section) and the place's pickup record (the player state's head, read before the
   holds only the ladder gun's item in slot 7 and its ammunition's in slot 8 (every profile holds
   the ladder's items alike, gun `n` item `n`): the copies of one gun are interchangeable, so a gun
   let go is the next place's.
-- **The switch** (`weapon_pickup::ladder_arm`, from the rule's tick at `freeze.player_tick`): each
+- **The switch** (`weapon_pickup::ladder_arm`, from the rule's tick at `player_tick::on_tick`): each
   tick a living player in the world whose slot 7 is not his rung's gun (as his record says: its
   pick, its pending pickup), with his hands settled on slot 7's gun, has the switch started as a
   pickup's command starts it (no drop is taken): a made copy registered under his pending id and
@@ -508,7 +508,7 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   mode's config makes 20: `victory_items_count`; `set_game_world_core` 0x313F50 registers them
   after the places' weapons). It never lies in the world. Ours is told by its rule (+2ACh, the
   class-482 rule of the race) and its vtable (a battery's).
-- **Given** (`arms_race::on_player_tick`, at `freeze.player_tick`: base_player::tick's entry, each
+- **Given** (`arms_race::on_player_tick`, at `player_tick::on_tick`: base_player::tick's entry, each
   tick of each player): a living player in the world on the battery rung whose battery is neither
   held nor pending gets it pending, and m_need_to_select_animations (+33Eh) set as set_input sets
   it for a changed input, so this tick's tick_animations runs tick_active_object and the gun in
@@ -518,14 +518,14 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   The battery's own ask (`can_be_activated` 0x300D40) says yes only through a use: no user (+8)
   and the player's use node (`usable_user` at +130h) on its usable (+14h) or its container
   (+1A8h); a no puts the held object back as pending (0x2D7673, 0x2D76C2). Two lohooks at those
-  asks (`arms_race.may_take` 0x2D7668, `arms_race.may_switch` 0x2D76B7) say yes for a living
+  asks (`player_tick::on_hands`) say yes for a living
   battery-rung player's own battery and go on past them; any other object is asked as before. So
   the gun holsters as for a weapon key (a gun firing or drawing is not ready: the switch waits),
   and the game's own switch (0x2D76D0) puts it away (`deactivate(1)`, `forget_active_object`)
   and takes the battery (held = pending, `set_user`, `initialize`: its take state, the
   inventory's `m_carried_item` +178h, then `activate(1)`). No use is made: the use's node, its
   point and `update_use`'s distance test (0x300830, 2 m) never come into it.
-- **Kept** (the same reconcile at `freeze.player_tick` and at `pickup.tick_active`,
+- **Kept** (the same reconcile at `player_tick::on_tick` and at `player_tick::on_hands`,
   tick_active_object's entry, before the held battery's update looks at the pending object):
   while he holds it, anything else made pending (a weapon key, a quick slot, the Drop key or a
   fire press while carrying, `process_quick_slots` 0x2D8E73; a broken hand's fallback, 0x2D7744)

@@ -199,7 +199,7 @@ def check_oxygen_rush(data, kit):
         close(g.float(stamina + 0x6C), 100.0 if started else 12.0)
         assert g.emu.mem_read(PLAYER + 0x33E, 1)[0] == int(started)
         # The speed while it lasts, x1.1 once whatever started it again. (Its end at the tick,
-        # `battery.carrier_tick` after four other patches' handlers, is technical_skills::OxygenRush's test.)
+        # `player_tick::on_tick` after four other patches' handlers, is technical_skills::OxygenRush's test.)
         speed = g.step(0x2DBC91, 5, xmm=4.0, ebx=PLAYER, ebp=STACK + 0x40)
         close(speed, 4.4 if after else 4.0)
     # Its key: on counts from 0, off leaves the use.

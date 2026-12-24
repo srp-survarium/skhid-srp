@@ -267,14 +267,14 @@ charges the kits' reloads.
 
 The three native hooks are declared in `sites_026g.tsv`:
 
-- `2DAA60` (`freeze.player_tick`), `base_player::tick`: a frozen player's
+- `2DAA60` (`player_tick::on_tick`), `base_player::tick`: a frozen player's
   clock advances, the gun in hand's too (its `m_last_tick_time` +5A4h: its
   first tick after a thaw stepped the whole freeze at once, and the recoil's
   spring, 0x331A50, pinned the kick of a shot fired before the freeze at -1
   for seconds: the view moved by itself after a thaw, the owner 2026-11-22), but the deferred death callback and tick are skipped
   through the native `ret 4` at `2DAB69`. Lethal hits already set
   `pending_death` (+33Dh), which also prevents further damage in `hit_impl`.
-- `2D86E0` (`carry.input`, patch 78's site, order 0 before its handler at 1):
+- `2D86E0` (`player_input::on_input`, before patch 78's):
   `set_input`'s entry. A held body's input leaves through the function's own
   `ret 8` at `2D8A0C` (exit `held`): nothing of the player changes, the
   native "nothing new". Patch 78's take and use never see it.
@@ -560,7 +560,7 @@ options' tag 6, Artifact Hunt's from its rule of the world):
 
 - the respawn rule's tick (0x316820, Rust: patch 506), which asks Freeze Tag
   first, then Artifact Hunt.
-- `carry.input` (0x2D86E0) with its exit `held@0x2D8A0C`: Freeze Tag's
+- `player_input::on_input` (0x2D86E0) with its exit `held@0x2D8A0C`: Freeze Tag's
   handler order 0, patch 78's order 1 (which asks Artifact Hunt first).
 
 Taken from Artifact Hunt, and why:

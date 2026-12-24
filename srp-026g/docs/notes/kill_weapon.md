@@ -190,7 +190,7 @@ is `snapshot_rules.md` 3.5.
 | `statistics.load` (patch 505) | 0x26DB60 | whole | Held: after the tail, before the points are counted anew. The reader is the statistics section alone (0x2D2AEE..0x2D2B09), so what follows the tail is the block. |
 | `statistics.clear` (patch 505) | 0x26D880 | whole | Held; the reset also zeroes the options (+31C8h) until the next start_match, and runs only when the client's option 0xAA2FF0 says so (0x27B4C9, 0x218CE8). |
 | `statistics.make` (patch 505) | 0x2F4B40 | whole | New: the statistics' constructor, the other place their records are zero. Without it a game's first match would be uncounted. |
-| `battery.carrier_tick` | 0x2DAAD3 | 5 | The existing site (order 5), for the time held. |
+| `player_tick.ticks` (`player_tick::on_tick`) | 0x2DAA60 | 5 | A player's tick, Rust since patch 489, for the time held. |
 
 - **The callers** (PROVEN: each of the 35 loads of core+18FA8h read): the handler's slot +0 is
   called at 0x2DA46C alone, +4 at 0x2DA164, +8 at 0x2D78A5, +18h at 0x2DA10A, +30h (serialize) at

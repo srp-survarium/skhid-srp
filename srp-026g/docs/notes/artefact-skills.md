@@ -680,7 +680,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   holds. Late join, resync and replay load it as any found artefact.
 - The gift (exe patch 109, `artefact_keeper.rs`): a hook at register_artefacts' entry keeps the
   id range of the anomaly with no container (a load's first registration forgets the last
-  map's). Each player's tick (base_player::tick before tick_animations, `battery.carrier_tick`
+  map's). Each player's tick (base_player::tick before tick_animations, `player_tick::on_tick`
   0x2DAAD3, after the carrier's, Resonance's and the glow's: every tick in every game and every
   replay of it) decides, for a kit with the Keeper bit only (no other player's tick reads the
   match):
@@ -1080,7 +1080,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   select_animations (0x2D9690) calls, which tick_animations (0x2D8EE0) runs only while the
   player's +33Eh (m_need_to_select_animations, serialized) is set: a player holding one input
   would keep its old speed. So at each player's tick before tick_animations
-  (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
+  (`player_tick::on_tick`) its shared movement is summed
   as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
   for Adrenalin.
   Each completed 50 ms tick records the shared movement sum for this place's current

@@ -328,7 +328,7 @@ def check_roster(data):
 
 
 def check_step_start(data):
-    """observer_turn's step start (`freeze.player_tick`, base_player::tick 0x2DAA60) before a whole
+    """observer_turn's step start (`player_tick::on_tick`, base_player::tick 0x2DAA60) before a whole
     step: the native pose cache (+344h) is reset to the player's time - 1 so the step's bullets pose
     him at the step's end, and nobody is posed there (recompute_damage_collision_bones 0x2DA5B0
     must not run). A step that does not end on the grid leaves the cache alone."""

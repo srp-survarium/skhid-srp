@@ -237,7 +237,7 @@ from the copy's records as it does a dressed ladder gun (`arms-race.md`, "The gu
 Arms Race's path, with `Recipe::Desk(k)` where it has `Recipe::Ladder(n)`, the place's `chosen` where
 it has the rung:
 
-- **The switch** (`desk_arm`, at `freeze.player_tick` beside `ladder_arm`): a living player whose
+- **The switch** (`desk_arm`, at `player_tick::on_tick` beside `ladder_arm`): a living player whose
   slot 7 does not hold its chosen build (its record's pick and pending pickup) and whose hands are
   settled on slot 7's gun starts the switch as `ladder_arm` does: the copy registered under the
   place's pending id, the record's pending pickup `Desk(k)`, the switch looked at now; the game's own

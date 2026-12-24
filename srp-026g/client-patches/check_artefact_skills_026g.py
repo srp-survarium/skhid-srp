@@ -25,7 +25,7 @@ or Lifebones fires four (getters and Onyx times exactly four's), the fifth ready
 recipient takes up to 4 with its own first; a carrier shares only its copies that count. A
 constructed player, not a played match. The Pilgrim container's restoration (check_restore): an
 armour piece made from a config at armor::armor's entry and linked by the game's add_modifiers gives
-the kit srp's restore modifier; the player's tick (battery.carrier_tick to tick_animations, EDI now,
+the kit srp's restore modifier; the player's tick (player_tick::on_tick to tick_animations, EDI now,
 EBP the tick's ms) brings each worn copy in its passive back at the kit's share of full power per
 second of game time, a use at a time, whatever the ticks' lengths, never an active copy's, a dead
 holder's or a kit's without it; the getters follow the restored power, at the Artifact-master's rate
@@ -435,7 +435,7 @@ def check_resonance_springs(data):
     return outcomes
 
 
-TICK_SITE = 0x2DAAD3        # base_player::tick after the held object's tick (battery.carrier_tick), EBX the player
+TICK_SITE = 0x2DAAD3        # base_player::tick after the held object's tick (player_tick::on_tick), EBX the player
 TICK_ANIMATIONS = 0x2DAADB  # its `call tick_animations` (0x2D8EE0): select_animations runs there only with +33Eh
 
 

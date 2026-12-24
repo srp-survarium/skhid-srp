@@ -280,7 +280,7 @@ from the 0.26g exe and measured in a game (`client_patch.md` section 3.93 has th
   end, so a part inside a tick reads more than the tick it is in: a jump begun in a cut tick flew
   faster than one begun in a whole tick (the original's own, through any cut; measured: 3.455 m/s in
   the air against 3.139-3.157 uncut, a jump begun at the end of a run-up's ramp).
-- **The rule (patch 168, the Rust patch `tick_parts`, two hooks):** a part is asked, at the least walk's
+- **The rule (patch 168; the least walk in patch 473, the speed in patch 489 now):** a part is asked, at the least walk's
   test, what its tick would be asked at its pace (the walk squared over (dt / 0.05) squared): every
   part of a walking body is made, and a body creeping under 63 mm/s is at rest in a part as in a tick.
   And only the step that ends a tick writes the measured speed (the world tells every tick delegate
@@ -288,7 +288,7 @@ from the 0.26g exe and measured in a game (`client_patch.md` section 3.93 has th
   50 ms, the world's base time being 50): a jump begun in a cut tick reads the speed of the tick
   before, as one begun in a whole tick does. Whole ticks are the original's bit for bit. A simulation
   change.
-- **Checked then (Unicorn; the speed store now by `check_measured_speed_026g.py`, the game's own updateAction, player_step and
+- **Checked then (Unicorn; the speed store now by `check_player_tick_026g.py`, the game's own updateAction, player_step and
   can_skeep_player_step on open ground, 5 s each):** whole ticks bit for bit the original's; a body
   from rest under one cut a tick, a burst's cuts and denser cuts still is where whole ticks put it to
   under 0.4 mm in 5 s, walking, sprinting, slow and strafing, the slow walk under a burst's cuts

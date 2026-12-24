@@ -8,7 +8,7 @@ the built exe.
 Requires Python `unicorn`. On the medical checks' player fixture (players
 with profiles and kits, their world core; for the quarters the artefact
 checks' match around it, with containers and Resonance carriers), the
-player's simulation tick (`battery.carrier_tick` 0x2DAAD3, the whole chain)
+player's simulation tick (`player_tick::on_tick` 0x2DAAD3, the whole chain)
 and the default clock (0x2E5D80, Medic's handler, then the glow's) are run as
 the game runs them, with the game's own query_resources stubbed (recorded)
 and its game effect player's add 0x2DE090 stubbed (recorded); the rest
@@ -61,7 +61,7 @@ import patch_026g as base
 from check_artefacts_026g import PLAYER
 from check_medical_skills_026g import MedicalGame, bits
 
-TICK = 0x2DAAD3              # battery.carrier_tick: EBX the player, a 5-byte span
+TICK = 0x2DAAD3              # player_tick::on_tick: EBX the player, a 5-byte span
 QUERY = 0xE5B60              # query_resources (cdecl: eax requests, ecx count; function, allocator, user, parent, flag)
 INVOKER = 0x3AAA20           # the bound cdecl function's invoker (vtable 0x9DB9E0 slot 1)
 FUNCTION_VTABLE = 0x9DB9E0

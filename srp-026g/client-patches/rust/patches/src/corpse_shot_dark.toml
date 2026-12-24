@@ -2,7 +2,7 @@
 # decisions, which sites and the handlers. The sites are sites_026g.tsv's; the
 # logic is corpse_shot_dark.rs. The shot and the step are patch 76's
 # (ragdoll.rs), the notice's input and its apply point artefact_carry's
-# input_builder.end and carry.filter, the cut patch 144's game.tick.
+# input_builder.end and player_input::on_input, the cut patch 144's game.tick.
 name = "corpse_shot_dark"
 patch = 196
 

@@ -11,7 +11,7 @@
 //!   toxic cloud on the grenade when its thrower has Toxic Smoke, and clears it otherwise; the cloud
 //!   stays until that grenade object goes off again (as the stock particle, which a new blast of
 //!   the same object replays). Saved after the thrown fields (`smoke.save_*`, `smoke.load_cloud`):
-//!   bit 3 of current_state, then [`Cloud::BYTES`]. Each player's tick (`battery.carrier_tick`)
+//!   bit 3 of current_state, then [`Cloud::BYTES`]. Each player's tick (`player_tick::on_tick`)
 //!   hits a living player whose eyes are in an enemy's toxic cloud, as a gas zone hits: the face,
 //!   hit type 4, the dose of the tick's milliseconds in the cloud's time.
 //! - The presentation: the cook asks a fourth resource of a smoke grenade, the green copy of its

@@ -223,7 +223,7 @@ make damage (though it cannot be reduced)".
   cut, `medical_skills::Running`; the overlap from the later start to the earlier end), the player
   loses 20 of the infection pool's 100 a second of the overlap. Both protections still apply (above).
 - How (exe patch 94, `medical_skills::Overdose`, `vostok::medical::overdose_tick`): at each player's
-  simulation tick (`battery.carrier_tick`, order 8), the rate x the overlap's time in the tick (the
+  simulation tick (`player_tick::on_tick`), the rate x the overlap's time in the tick (the
   tick's ms, EBP = now - player +324h, or the overlap's elapsed ms at its first tick) is one hit
   through `base_player::hit` 0x2D9AE0, as a continuous damage zone's (`damage_zone_core::hit_objects`
   0x319AF0: a zone's rate x the tick, each tick, through the same call): kind toxic (4), on the face
@@ -298,7 +298,7 @@ otherwise", "I don't want it to just close half the screen w/black".
   at the top of `srp-026g/shaders/sm_4_0/aberration.ps`, 1 as made; a change is the pack's next
   version (`overdose_pack.py`). The beat's pace: `OverdoseLook`'s `FIRST_PERIOD_MS`,
   `LAST_PERIOD_MS`, `FULL_MS` (the exe).
-- How. The game's thread (exe patch 94): each player's tick (`battery.carrier_tick`) keeps its place's
+- How. The game's thread (exe patch 94): each player's tick (`player_tick::on_tick`) keeps its place's
   overlap; every frame (`player_icons.update_start`, order 11) the viewed place's goes through
   `OverdoseLook::frame`: a beat feeds the picture (the machine's clock at the beat and how far the
   overlap has gone) and plays the heartbeat, the end clears the feed; leaving the match

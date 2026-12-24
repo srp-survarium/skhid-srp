@@ -37,6 +37,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2h | The match: bullets and blasts | **built**, not played (patches 495 to 497), the original's bits over 20,000 bullets, matches of them and blasts |
 | 2i | The match: what a player carries: medicines, oxygen tanks, artefacts and their containers | **built**, not played (patches 500 to 504), the original's bits over 20,000 cases of each |
 | 2j | The match: its rules: statistics and scores, respawns, time, tickets, batteries | **built**, not played (patches 505 to 509), the original's bits over 20,000 cases of each |
+| 2k | The match: a player's tick, what an input makes them do, what a fall does | **written**, not run (patches 487 to 489) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -533,6 +534,23 @@ In this order, because each uses the ones before:
   sums, products and branches of the original's are noticed, and 276 with the batteries' part of the statistics, but for those
   named there with their reason.
 
+**2k, a player's tick: how** (2026-12-24).
+
+- Two files say in which order everything comes: `player_tick.rs` and `player_input.rs` of the client patches. Every line is
+  a step of the game's or a patch of ours. What was sixteen hooks in the middle of these functions, one of them with ten
+  patches behind one another, is a call in its place.
+- The rules are in `game-core`: `walk` (where a body goes along with its clips, and in the air as the keys steer it), `hands`
+  (which gun the keys ask for, which key went down or up) and `landing` (what a fall does to the legs).
+- A step of the world has two halves. Before the bodies go, the inputs that came for it are applied, each at its own time,
+  and then the tick; after, the player stands where the body came to.
+- What only this called is Rust with it: whom one looks at to spot them, what one uses, what the hands hold next, who hears
+  of a walk. The clips, the effects, the interface and the death are the game's still.
+- What hangs on the tick's length (rule 7): a body goes as far as its clips went in that time. What the hands do next, what is
+  seen and what is used is asked once a tick. How fast a player is said to be is a whole tick's.
+- Proof: `check_player_tick_026g.py`. Players with two guns and a battery are taken through steps of the world, with inputs
+  on time, late and too early; they press every key, change hands, spot, use, land at every speed, kill themselves and die.
+  All 197 changed sums, products and branches of the original's are noticed, but for those named there with their reason.
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -741,3 +759,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2j | A place from 20 on, a kit from 3, a team from 2, more than 512 points or spawners, 10 batteries on the hud or 5 areas | The game stops with a report. The original writes past its lists | A world is checked before it is loaded; no map has as many | patches 505 to 509 |
 | 2j | Who found or took a battery is no place of the match | It is nobody. The original counts for memory past the list | Only a broken world says so | patch 509 |
 | 2j | A choice between points where none is left to choose | The game stops with a report. The original looks for ever | No map has none | patch 506 |
+| 2k | A gun in neither of the two slots, when the key of the next or the previous gun is pressed | It counts as the second. The original reads past its table for one of the two keys | A gun in hand is in one of the two | patch 488 |
+| 2k | Somebody with nothing in their hands moves, or an empty answer of what a ray's shape belongs to | They walk; it belongs to nobody. The original stops with a fault | Whoever plays holds something, and every shape of the game's says whose it is | patches 488, 489 |
+| 2k | How a turned player faces | A sine or a cosine in a million differs by its last bit | Our own functions, the same on every player's machine | patch 489 |

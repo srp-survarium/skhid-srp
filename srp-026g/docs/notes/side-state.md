@@ -145,7 +145,7 @@ says the fix to make.
 - The game's `Carry::restore` refuses non-canonical bytes, and artefact_carry.rs:215 then reads
   "nothing carried", silently.
 - A world that differs there passes the server and patch 87. The games that load it then differ from
-  the others, and `carry.filter` rewrites that player's actions: a desync in the loading games.
+  the others, and `player_input::on_input` rewrites that player's actions: a desync in the loading games.
 - This breaks the world rule in AGENTS.md. **Fix:** srp-validate parses the snapshot with
   `Carry::restore`, and the load refuses instead of defaulting. The details are in the private note.
 

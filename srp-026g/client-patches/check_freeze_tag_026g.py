@@ -236,7 +236,7 @@ class Run(ffa.Run):
         return self.stopped == ffa.RETURN
 
     def input(self, place, time=0):
-        # set_input's entry (patch 78's carry.input): held is its own ret 8
+        # set_input's entry (patch 78's player_input::on_input): held is its own ret 8
         # back to the caller; otherwise the chain goes on to patch 78 and
         # the game's bytes, past the site.
         sp = hide.STACK + 0x8000

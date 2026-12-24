@@ -552,7 +552,7 @@ nothing in hands.
   A registration refuses when the game's own ids reach 195 or the entry holds
   another object. The own gun keeps its id and entry throughout (stage 2a
   gave the picked gun the own gun's id).
-- **The command** (carry.filter): the rule, the gun, then every check the
+- **The command** (player_input::on_input): the rule, the gun, then every check the
   install makes (`can_install`: both reserved ids, the own gun held in its
   slot, the cooked binding, a replaced pick restorable); then the drop is
   taken, the gun registered under the pending id and made the pending
@@ -564,7 +564,7 @@ nothing in hands.
   its hide on the command's tick. (83Lb41 lacked the flag: the command is
   filtered out of the actions, which so did not change, and the switch was
   looked at only at the next animation event or a shot, about a second.)
-- **While holstering** (`pickup.tick_active` 0x2D7650, each tick): a pending
+- **While holstering** (`player_tick::on_hands` 0x2D7650, each tick): a pending
   object other than the gun (a weapon key: inventory::action 0x2FCAA0 ->
   set_target 0x2D8210, +170h the selected slot) is put back, with +170h, and
   logged. The swap is always the game's own, when the gun in hands is ready
@@ -574,7 +574,7 @@ nothing in hands.
   so the switch waits for it. E interrupts the firing (the owner,
   2026-11-01): from the command to the swap the fire (0x20) and reload
   (0x40) bits are cleared from the actions as they are applied
-  (`hold_fire`, at carry.filter after patch 78's filter, which writes the
+  (`hold_fire`, at player_input::on_input after patch 78's filter, which writes the
   whole mask; keyed on the synced record's pending pickup, so every client
   and replay alike): as if the trigger were let go, the gun ends its current
   shot (fire -> hide waits only for the shot's animation), starts no other
@@ -631,7 +631,7 @@ nothing in hands.
   health -4.06e31, affects 67 at state byte 0x31B. A load now makes no
   weapon call for any gun: the reader set_users the held one, as for a
   stock gun never in hands, and binds every gun's retained stack (0x2E3513).
-- **The switch** (`pickup.switch` 0x2D76D0, reached once the held gun is
+- **The switch** (`player_tick::on_hands` 0x2D76D0, reached once the held gun is
   ready to be deactivated): every check first, the gun in hands put away
   (above), then the install (the stage 2a moves; the gun under
   the slot's reserved id, the pending id emptied; the switch's calls:
@@ -700,7 +700,7 @@ cooked gun).
   server reads the native fields from `FIELDS_AT = 2 + Record::BYTES`; for
   a player holding a pick it reads the kit's stacks it does not find (set
   aside) as the kit gives them, so autobuy charges nothing for them.
-- **The pickup**, at `carry.filter` (0x2D876F; artefact_carry's handler
+- **The pickup**, at `player_input::on_input` (0x2D876F; artefact_carry's handler
   calls `weapon_pickup::on_filter` before patch 78 filters the actions):
   the command (`weapon_pickup::command` of +330h); the rule
   (`weapon_pickup::decide`: alive, a gun of its two slots held and pending
@@ -1032,7 +1032,7 @@ read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `ar
   the record (`PlayerState::head_len`, `read`, `state_bytes`, `motion.rs`).
 - **The switch.** No native call switches at once: `tick_active_object`
   0x2D7650 does it over ticks once the hide animation ends. Replay its steps
-  through the objects' vtables at `carry.filter` (0x2D876F): old +1Ch(1)
+  through the objects' vtables at `player_input::on_input` (0x2D876F): old +1Ch(1)
   deactivate, `forget_active_object` 0x3919E0, held = pending = new, new
   +10h(player) set_user, +14h initialize, +18h(1) activate.
 - **What a cooked gun lacks**: active+4 and +258h (the core), the

@@ -859,8 +859,8 @@ class Pick(Run):
             self.tick(player=p)
 
     def set_input(self, p, now, actions):
-        """base_player::set_input as the game runs it: its entry (patch 78's carry.input reads the
-        packet), its copy of the actions to +330h, the apply point (carry.filter: patch 85's command,
+        """base_player::set_input as the game runs it: its entry (patch 78's player_input::on_input reads the
+        packet), its copy of the actions to +330h, the apply point (player_input::on_input: patch 85's command,
         patch 78's filter, patch 85's held fire). The actions the tick then reads."""
         packet = self.blk(0x40)
         self.word(packet + 4, actions)
@@ -2367,7 +2367,7 @@ def stage2(patched, original):
     # The own kit set aside, the same in every game: the own gun empty, the own 5.45 as the kit gives it (108).
     assert r.read(r.own_gun + 0x5E5, 1) == b"\0" and r.read(r.own_ammo + 0x260, 2) == struct.pack("<H", 108)
     assert r.save(PLAYER) == record(("taken", 1, A_GUN))
-    print("ok the pickup at set_input's apply point (carry.filter): the slots swapped by the game's set_item, the "
+    print("ok the pickup at set_input's apply point (player_input::on_input): the slots swapped by the game's set_item, the "
           "ammunition into the own gun's slot (8, the own stack parked in the cooked inventory) and rebound, the gun bound (core, registry id and entry, bullet "
           "manager, autoload off), the switch replayed (deactivate, forget, held = pending, set_user, initialize, "
           "activate), the donor's magazine and chamber with one magazine in reserve; picker borrows, drop taken; "
@@ -2747,7 +2747,7 @@ def stage2b(patched):
     assert not r.draw() and r.removed == [r.instance], "the taken gun is still drawn"
     assert r.hud() == [("",)] and r.hud() == [], "hidden: nothing left to aim at"
     assert r.build(USE) == USE
-    print("ok the command played (carry.filter): taken; its gun out of the scene on the ragdoll (native draw "
+    print("ok the command played (player_input::on_input): taken; its gun out of the scene on the ragdoll (native draw "
           "skipped, as patch 78 hides a carrier's); \"Already taken\" only while it is still seen there, then "
           "nothing at the empty spot; Use the game's again")
 

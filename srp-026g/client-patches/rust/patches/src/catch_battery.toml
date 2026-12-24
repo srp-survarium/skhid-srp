@@ -2,7 +2,7 @@
 # docs/notes/catch-the-battery.md, "The exe"). The sites are sites_026g.tsv's; the
 # logic is catch_battery.rs over crates/catch-battery-rule. Its sides, spawns and
 # voice are patch 142's (the options' entry {10, 1, 1}); its input is patch 78's
-# carry.input (artefact_carry's on_input asks catch_battery::input after
+# player_input::on_input (artefact_carry's on_input asks catch_battery::input after
 # Artifact Hunt's).
 name = "catch_battery"
 patch = 270

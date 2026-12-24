@@ -15,7 +15,7 @@ victim (made-up memory, the game's own code around the sites):
 - the saved state: grenade_core::serialize (0x303DA0) writes bit 3 and the cloud's 16 bytes after
   the thrown fields; the load (0x30406C to 0x30419D) reads them back to the same cloud and the
   reader's end; without bit 3 a load clears a cloud the grenade held (a rollback's);
-- the hits (battery.carrier_tick, 0x2DAAD3): a player whose eyes are in the cloud gets
+- the hits (player_tick::on_tick, 0x2DAAD3): a player whose eyes are in the cloud gets
   base_player::hit (stubbed) with the face, kind 4, the tick's dose, the thrower's place and no source
   item for either team. Outside, dead or before the cloud is full, there is no hit.
 - the presentation: the play (0x248908) gives the green instance in EAX for Toxic Smoke and the

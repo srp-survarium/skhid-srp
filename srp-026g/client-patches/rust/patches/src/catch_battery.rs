@@ -13,7 +13,7 @@
 //! - **The tick** (the world's second list, after the time rule's): the carriers' held time and
 //!   its score events (event 20, one a 10 s), a fallen carrier's artefact on the ground under him,
 //!   the returns and the artefacts that come into play, at the config's places.
-//! - **The input** (patch 78's `carry.input`, after Artifact Hunt's): Use with the view on a lying
+//! - **The input** (patch 78's `player_input::on_input`, after Artifact Hunt's): Use with the view on a lying
 //!   artefact takes it, as Artifact Hunt's take; the Drop key lets it go over the ground.
 //! - **The carrier** keeps his weapons, his speed and his sprint; he wears Artifact Hunt's glow
 //!   (drawn by each game for itself), and his dot is on everyone's minimap.
@@ -338,7 +338,7 @@ pub fn on_tick(rule: &CtbTickRule<'_>, dt: u32, time: u32, _step: u32) {
 
 // ---- the input ---------------------------------------------------------------
 
-/// What an input is to the rule (asked by patch 78's `carry.input`, after Artifact Hunt).
+/// What an input is to the rule (asked by patch 78's `player_input::on_input`, after Artifact Hunt).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     /// A take: the use key's press is the rule's.

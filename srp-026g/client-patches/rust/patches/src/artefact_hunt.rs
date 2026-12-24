@@ -10,7 +10,7 @@
 //!   hud state's points and seconds (17), completed (18);
 //! - the respawn rule: a death's delay (the waves), and at its tick the
 //!   places due held in a round's restart, everyone at its start;
-//! - the input (patch 78's `carry.input`, asked first): the frozen
+//! - the input (patch 78's `player_input::on_input`, asked first): the frozen
 //!   countdown, the use key's take and delivery, the Drop key;
 //! - the carrier: his two modifiers (patch 109's getter sites), no sprint;
 //!   his dot on the minimaps for both teams; the artefact's mark on his
@@ -596,7 +596,7 @@ fn respawn_step(tick: &RespawnTick<'_>) {
 
 // ---- the input -------------------------------------------------------------
 
-/// What an input is to the hunt (asked by patch 78's `carry.input` first).
+/// What an input is to the hunt (asked by patch 78's `player_input::on_input` first).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     /// A take or a delivery: the use key's press is the hunt's.

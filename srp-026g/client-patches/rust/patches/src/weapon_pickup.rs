@@ -18,7 +18,7 @@
 //!   recipe) at its state's offset 2 (`pickup.save`, `pickup.load`); kept by
 //!   place of the match ([`RECORDS`]); a record that does not decode is
 //!   logged and read as empty;
-//! - the pickup, at the input's apply point (artefact_carry's `carry.filter`
+//! - the pickup, at the input's apply point (artefact_carry's `player_input::on_input`
 //!   calls [`on_filter`] with the raw actions first): the command, the rule
 //!   (`weapon_pickup::decide`: the weapon slot in hands), the drop's gun
 //!   (made, or waited for), registered under the picker's own pending id
@@ -1205,7 +1205,7 @@ fn body_drop(thread: &Thread, place: Place, recipe: Recipe) -> Option<(CookId, D
     }))
 }
 
-/// The input's apply point (composed from artefact_carry's `carry.filter`,
+/// The input's apply point (composed from artefact_carry's `player_input::on_input`,
 /// before patch 78 filters the actions): a pickup command is played.
 pub fn on_filter(player: &Player<'_>, thread: &Thread) {
     nudge(player, thread);
@@ -1225,7 +1225,7 @@ const FIRE_AND_RELOAD: u32 = 0x20 | 0x40;
 /// 0.10b weapon_core.cpp 193/210), starts no other and no reload (reload ->
 /// hide does not wait, line 185), is ready to be put away, and the game's
 /// switch holsters it and draws the picked one. After the swap the actions
-/// are the player's again. Composed from artefact_carry's `carry.filter`
+/// are the player's again. Composed from artefact_carry's `player_input::on_input`
 /// after patch 78's filter, which writes the whole mask.
 pub fn hold_fire(player: &Player<'_>, thread: &Thread) {
     let Some((world, place)) = located(player) else { return };
@@ -1314,7 +1314,7 @@ fn take(player: &Player<'_>, thread: &Thread, target: Place) -> Result<(Pending,
 /// swap at this deadline).
 const SWITCH_DEADLINE_MS: u32 = 3_000;
 
-/// `pickup.tick_active` (tick_active_object's entry, each player each
+/// `player_tick::on_hands` (tick_active_object's entry, each player each
 /// tick): a pickup waiting for its switch keeps the picked gun the pending
 /// object (a weapon key, or anything else that set another, is ignored until
 /// the swap: the pending object and the inventory's selected slot +170h are

@@ -107,7 +107,7 @@ game.
 | site | VA | what |
 |---|---|---|
 | `input_builder.end` (order -1, first of the chain) | 0x2421B0 | scope_next (5Ah) down or a same-kit respawn request sets bit 30 of the handler's mask (+33Ch), in that input only |
-| `sights.press` | 0x2D877C | apply_new_input after process_quick_slots: bit 30 set in +330h and clear in the actions before ([esp+24h]), at the input's time ([ebp+8]): a press of the weapon held (+128h) when slot 7 or 10 holds it. Every game applies every player's input here |
+| `player_input.applies` (`player_input::on_input`) | 0x2D86E0 | after the hands are asked for what the keys want: bit 30 set in +330h and clear in the actions before ([esp+24h]), at the input's time ([ebp+8]): a press of the weapon held (+128h) when slot 7 or 10 holds it. Every game applies every player's input here |
 | (none) | 0x2E09E0 | a gun's tick, Rust since patch 483 (`vostok::gun`), calls `second_sights::tick`: the end. Only the active item ticks |
 | (none) | 0x2E2DB0 | putting a gun away, Rust since patch 484 (`vostok::gun_life`), calls `second_sights::put_away` first: the undo |
 | `sights.made` | 0x2DF0D0 | weapon_core::weapon_core's entry: its config's root (the cook's, the one patch 161 reads) has `data/srp_second_sight` nonzero and `srp_second_side` 0 or 1: two sights |

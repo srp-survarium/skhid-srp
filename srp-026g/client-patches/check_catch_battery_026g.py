@@ -17,7 +17,7 @@ at 0x2F29FB, the two lohooks at its reads of the project), its containers'
 callback (slot 10 at 0x2F308B), the core's loops over its rules (slot 11
 0x2D3B44, slot 13 0x2D5934, slot 15 0x2D2661, slot 16 0x2D2B42), the tick
 list's runner (0x2D1D20) and apply_new_input's entry 0x2D86E0 (patch 78's
-carry.input: the take and the Drop key). Each slot's entry keeps the return
+player_input::on_input: the take and the Drop key). Each slot's entry keeps the return
 address it was called with, so a case proves the call site.
 
 Intercepted: the allocator (0xE4F90), GetCurrentThreadId, a buffer's resize
@@ -552,7 +552,7 @@ def main():
     placed = {n: spots.index(a[1]) for n, a in enumerate(lying)}
 
     # 9. Place 3 takes artefact 0 with the use key through apply_new_input's
-    # entry (patch 78's carry.input), looking at it from 1.5 m; then 10 s
+    # entry (patch 78's player_input::on_input), looking at it from 1.5 m; then 10 s
     # held, one score event 20 counted and told.
     def look(player, eye, forward):
         matrix = [1.0, 0, 0, 0, 0, 1.0, 0, 0, *forward, 0, *eye, 1.0]

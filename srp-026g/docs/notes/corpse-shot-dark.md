@@ -29,7 +29,7 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
   85's pickups, 63 patch 180's throw-back). The server relays it as any input and refuses a victim
   that is no place of the match (`weapon_pickup::sane`, as for a pickup).
 - **Which death:** the one the victim is dead of at that input's tick, read where every game applies
-  it (`carry.filter`). A victim alive there (the death undone) gets nothing. A repeat, or the same
+  it (`player_input::on_input`). A victim alive there (the death undone) gets nothing. A repeat, or the same
   input applied again by a rollback, does nothing: one sound a game a death.
 
 ## The effect

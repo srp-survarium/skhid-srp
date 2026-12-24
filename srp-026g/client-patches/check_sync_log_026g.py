@@ -11,8 +11,8 @@ GetEnvironmentVariableA, CreateFileA, WriteFile and CloseHandle stubs that
 record the switch's reads and the lines, plus a fixed clock for the frame
 and a fixed thread id. Every other import is a failure.
 
-- `carry.input` (apply_new_input's entry 0x2D86E0, called by player::set_input),
-  `sync.animations` (base_player::tick_animations' entry 0x2D8EE0) and
+- `player_input::on_input` (apply_new_input's entry 0x2D86E0, called by player::set_input),
+  `player_tick::animate` (base_player::tick_animations' entry 0x2D8EE0) and
   `sync.world_load` (game_world_core::deserialize's entry 0x2D2770): after
   each, the registers and every byte of the made-up memory are the
   original's, the log on or off (it only reads);

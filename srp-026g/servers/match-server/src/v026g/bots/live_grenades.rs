@@ -55,7 +55,7 @@ pub(super) const THROW_KEYS: u32 = key::GRENADE
 /// (bits 4 and 5, `artefact_carry::carry::DROP_COMMAND`), patch 85's
 /// pickup and patch 196's corpse shot (a pattern of two or more bits, `weapon_pickup::encode`,
 /// `weapon_pickup::encode_corpse_shot`) and patch 180's throw-back (all six, `technical_skills::throw_back::encode`).
-/// Patch 78's filter (`carry.filter`, base_player::set_input 0x2D876F, before process_quick_slots; every player of
+/// Patch 78's filter (`player_input::on_input`, base_player::set_input 0x2D876F, before process_quick_slots; every player of
 /// every game, `artefact_carry::on_filter`) passes the actions without the marker and, when it is set, without the
 /// quick bits (`artefact_carry::carry::Carry::step`), so such an input presses and holds no quick-use key. Every other
 /// bit (fire, Use, the throw key) is played as sent.

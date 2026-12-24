@@ -919,7 +919,7 @@ def check_corpse_voices(built):
             game.voices.clear()
             for _ in range(2):  # reapply the same corpse-shot input, as in a rollback
                 game.u32(shooter + 0x330, (1 << 29) | (26 << 14))  # pattern 20 names victim 0
-                # carry.filter replays push eax before the next instruction.
+                # player_input::on_input replays push eax before the next instruction.
                 game.run(0x2D876F, 0x2D8774, {UC_X86_REG_EDI: shooter, UC_X86_REG_EAX: shooter + 0x32C}, pushed=4)
                 game.step()
             assert len(game.voices) == 1, (listener, spawned, game.voices, game.written)

@@ -227,7 +227,7 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
 - At a start the stamina is set to its maximum (as Larkspur II does) and the boost starts, or a
   running one's end moves to 20 s from now: `OxygenRush::On { until }` on the stamina clock (+70h,
   saved). At a use mark the previous boost ends on the same tick the new one starts (20 s apart);
-  the end is checked at `battery.carrier_tick`, so whichever of the two runs first in that tick,
+  the end is checked at `player_tick::on_tick`, so whichever of the two runs first in that tick,
   the boost is on at the tick's end. Full tanks kept on from full (20, 30, 50, 80, 120, 140 s)
   start it 1, 2, 3, 4, 6, 7 times and are boosted from the 20th second to 20 s after they run out.
   The boost lives in the tank's tail padding (+294h, no native access: the object is 298h bytes,
@@ -235,7 +235,7 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   `technical::tank_load`, checked against the stream's end), cleared by the ctor
   (`technical.tank_construct`) and by both refills. The speed: x1.1 of the clips' rate, after
   Adrenalin (`vostok/pace.rs`, patch 486); movement is cached, so the start and the end set the player's
-  refresh_selection (+33Eh); the end is checked each tick at `battery.carrier_tick` (order 6).
+  refresh_selection (+33Eh); the end is checked each tick at `player_tick::on_tick`.
 - The HUD (the owner, 2026-11-23): while the local player's boost runs, the tank's quick-slot
   countdown is blue ("since both are for speed"; a light blue, 0x9CD8EE, in a glow of the hud's
   blue since 2026-11-26, Spring's 0x0066FF before): patch 77's
@@ -402,10 +402,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
 - The input is patch 85's (Use's press). While a grenade is offered, the press is sent as the
   command: marker bit 29 with all six quick bits (`technical_skills::throw_back`). Neither patch 85's
   pickups (patterns 3..25) nor patch 78's carry commands (one bit) use it. Use and the quick bits are
-  consumed; patch 78's filter (carry.filter) takes the marker and the quick bits out before the game
+  consumed; patch 78's filter (player_input::on_input) takes the marker and the quick bits out before the game
   reads them. The match server relays it only from a player one of whose kits has the skill
   (`throw_back::sane`); the client sends it only from a current kit with the skill (its twin).
-- Every game, at `technical.throw_back` (base_player::set_input 0x2D8747, past its early-outs,
+- Every game, at `player_input::on_input` (base_player::set_input 0x2D8747, past its early-outs,
   before the new input is copied), for a player whose current kit has the skill, the grenade is the
   nearest one, in the order places, inventory slots, stack objects (a tie keeps the first). It must
   be of a stack (vtable 0xA0B56C or 0xA14824) whose holder's team is not the player's; thrown
@@ -482,7 +482,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     it) and 16 bytes (`smoke.save_state` 0x303DF8, `save_cloud` 0x303E40, `load_cloud` 0x30406C);
     srp-validate's `GrenadeCore::cloud()` parses it. Every kit's grenade objects are always in the
     objects section, so a kit switch at a respawn cannot drop a cloud.
-  - At each player's tick (`battery.carrier_tick`, order 6) a living player whose eyes (feet + 1.6 m)
+  - At each player's tick (`player_tick::on_tick`) a living player whose eyes (feet + 1.6 m)
     are within 8 m horizontally and -1.3..+5 m vertically of the centre takes `base_player::hit`
     0x2D9AE0: the face, kind 4, piercing 0, rate x the tick's ms inside [1.9 s, 26 s + Dense
     Smoke's extra], the thrower's place for credit, no initiator and no source item.

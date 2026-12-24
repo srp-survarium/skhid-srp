@@ -433,7 +433,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   input with the stored mask (+330h) and no turn (both its halves 0.0) or of a dead
   player leaves at once (0x2D86F5, 0x2D8741 to the common epilogue 0x2D8A06) and nothing of the
   player changes; so an input not applied is the native "nothing new". The site is patch 78's
-  `carry.input` (0x2D86E0, the entry, before its early returns), whose handler already asks this
+  `player_input::on_input` (0x2D86E0, the entry, before its early returns), whose handler already asks this
   patch first (below, the use key): it gains the exit `held@0x2D8A0C`, the function's own `ret 8`
   (0x2D8A09 `mov esp,ebp / pop ebp` gives back the entry's stack, so the entry's stack is what that
   `ret 8` expects). Freeze Tag holds a frozen body's input at the same entry with the same exit
@@ -479,7 +479,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   (200000h), Drop action 36h, bit 22 (400000h; the input builder 0x2420F1..0x242118: the game's own
   `drop` key, default V, `st_drop_action` in the controls list, rebindable, the same bit as
   0.46c2's). Each player's node calls `apply_new_input` 0x2D86E0 at his input's time. Patch 78
-  takes the press there before the game (`carry.input`, the function's entry: `artefact_carry::
+  takes the press there before the game (`player_input::on_input`, the function's entry: `artefact_carry::
   on_input` sees the raw new mask against the applied one, +330h) and `consume_use` keeps the
   native scan from seeing it; patch 85 rides the same handler. Artifact Hunt is asked first there,
   through one `pub fn` (`artefact_hunt::input(player, now, mask) -> Held | Used | Game`):
@@ -575,7 +575,7 @@ late join need nothing, and a world gains no byte.
   `artefact_wood_shine` (a class-109 resource asked once) played on the player's effects
   (`game_effect_player::add` 0x2DE090) in mode 2, the client stream: kept in the local history, so a
   rollback restores it, and not uploaded (`serializable_effects_count` does not count it). In the
-  player's tick (`battery.carrier_tick` 0x2DAAD3, a chain): a living carrier who plays none gets
+  player's tick (`player_tick::on_tick` 0x2DAAD3, a chain): a living carrier who plays none gets
   one; `medical.effect_clock` ends it when he carries no more. First and third person are the
   effect's own (a composite with a `view` 0 twin, the pack's).
 - **His dot on the minimaps for both teams, nothing else for the other team** (PROVEN sites,
@@ -692,7 +692,7 @@ does otherwise, each open to the owner's word:
 - A one-shot hud sound from patch code and stopping it; the single-sound cook on the pack's paths.
 - That a re-selection ends a running sprint in the same step.
 - A Number (type 5) `Invoke` other than Research's shipped sender.
-- That the lohook framework takes an exit at a function's entry (`carry.input`'s `held`) with the
+- That the lohook framework takes an exit at a function's entry (`player_input::on_input`'s `held`) with the
   entry's stack: the exits so far are mid-function; the bytes say `ret 8` there is right.
 - 0.46c2: its use key's reach and flow, its Drop key's default and edge, what its `set_last_players`
   totals count, its text keys beyond the two the note names, when it refills its sudden death's
@@ -824,7 +824,7 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
   - a taken class 481 logs nothing (the log is not up yet in the constructor); the mode's maps then
     fail to load their rule.
 - **LIKELY items met:**
-  - an exit at a function's entry (`carry.input`'s `held`): PROVEN under Unicorn (apply_new_input
+  - an exit at a function's entry (`player_input::on_input`'s `held`): PROVEN under Unicorn (apply_new_input
     returns at once, both arguments popped);
   - the class-61 particle of a patch's query: PROVEN in the code (the artefacts' cooks ask class 3Dh
     through the same query and play `results[1]`, their callback 0x260270 storing +40Ch); under
