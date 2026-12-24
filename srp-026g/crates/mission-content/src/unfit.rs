@@ -1,5 +1,6 @@
 use std::fmt;
 
+use mission::shared::SaidBy;
 use mission::words::PostKind;
 use mission::{Fact, Humans, Name};
 
@@ -60,6 +61,8 @@ pub(crate) enum Unfit {
     DistanceOfNoEntry,
     /// A rule for a short line that has a take and a text, or neither.
     TakeOrText,
+    /// A rule with a take for people who have no voice.
+    TakeWithoutVoice(SaidBy),
     /// The rule at the line `first` is for the same event and the same men, and one of the two is a take.
     BarkTwice {
         first: u32,
@@ -156,6 +159,13 @@ impl fmt::Display for Unfit {
             }
             Unfit::TakeOrText => f.write_str(
                 "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",
+            ),
+            Unfit::TakeWithoutVoice(SaidBy::Faction(faction)) => write!(
+                f,
+                "the faction '{faction}' has no voice= for a recorded take: its short lines are texts, in the cell 'line'"
+            ),
+            Unfit::TakeWithoutVoice(SaidBy::Friend) => f.write_str(
+                "a friend of the players may be of a faction without a voice: his short lines are texts, in the cell 'line'",
             ),
             Unfit::BarkTwice { first } => write!(
                 f,
