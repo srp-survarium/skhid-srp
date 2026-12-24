@@ -5,12 +5,13 @@
 use core::ffi::CStr;
 use core::iter::successors;
 
-use engine_math::GameTime;
+use engine_math::{GameTime, Vec3};
 use game_core::action::{Burst, Hurry, Loading, ShotClips, Throwing, Trigger};
 
 use super::artefact_hunt::RuleReader;
 use super::ActionMask;
 use super::deserialize::throwable;
+use super::grenades::{Set, grenade, palm};
 use super::gun::{InHand, load as load_gun, make, rounds, set_rounds, stack};
 use super::hearing::{CLIP_OVER, Hearer};
 use super::hook::Thread;
@@ -638,10 +639,8 @@ impl Grenade {
                     0
                 }
                 Held::Grenades(set) => {
-                    let of = stack(set.item());
-                    // the game takes the last of a stack, and the second of what does not stack
-                    let next = if of.stacks { of.count.wrapping_sub(1) as u8 } else { 1 };
-                    grenade(set, next).map_or(NONE, |_| raw::engine_pull_pin(Some(set), read(hands.user.time())))
+                    let pulled = Set::of(Some(set), hands.thread).pull_pin(GameTime(read(hands.user.time())));
+                    pulled.map_or(NONE, |(index, _)| index)
                 }
             };
             self.0.grenade_index().write(index);
@@ -652,19 +651,19 @@ impl Grenade {
     fn launch(self, hands: InHand<'_>) {
         // SAFETY: `InHand::of`'s contract, of a throw: what it holds is in its user's inventory.
         unsafe {
-            let Some(item) = self.0.grenade() else { return };
+            if self.0.grenade().is_none() {
+                return;
+            }
             let index = read(self.0.grenade_index());
-            let mut hand = [0.0f32; 16];
-            raw::engine_hand_transform(item.address() as usize as *mut _, hand.as_mut_ptr().cast());
+            let mut hand = palm(hands.user);
             raw::engine_set_scale(hand.as_mut_ptr(), [1.0; 3].as_ptr());
             match held(hands.thread, self.0) {
                 Held::Nothing => {}
                 Held::Sponge(sponge) if index == 0 => sponge.throw(&hand, &floats(hands.user.eye())),
                 Held::Sponge(_) => {}
                 Held::Grenades(set) => {
-                    if grenade(set, index).is_some() {
-                        raw::engine_launch_grenade(index.into(), Some(set), hand.as_ptr(), hands.user.eye());
-                    }
+                    let [.., x, y, z, _] = floats::<12>(hands.user.eye());
+                    Set::of(Some(set), hands.thread).launch(index, &hand, Vec3::new(x, y, z));
                 }
             }
         }
@@ -697,19 +696,6 @@ impl Grenade {
             self.take(hands, slot.into());
             self.0.grenade_index().write(index);
         }
-    }
-}
-
-/// One of a set's grenades, if it has it.
-///
-/// # Safety
-/// `set` is live.
-pub(super) unsafe fn grenade(set: raw::GrenadeSet, index: u8) -> Option<raw::GrenadeCore> {
-    // SAFETY: the caller's: a set's grenades are made with it.
-    unsafe {
-        let (first, index) = (set.grenades()?, usize::from(index));
-        let count = set.grenades_end()?.index_from(first)?;
-        (index < count).then(|| first.at(index).grenade()).flatten()
     }
 }
 

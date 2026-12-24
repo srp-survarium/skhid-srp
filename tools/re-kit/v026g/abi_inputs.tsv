@@ -6131,8 +6131,8 @@ va	name	location	role	basis
 0x00303b90	survarium::grenade_core::start_fuse	ECX	the grenade core (this)	observed
 0x00303b90	survarium::grenade_core::start_fuse	stack+4	the explosion time, ms	observed
 0x00303b90	survarium::grenade_core::start_fuse	stack+8	the id	observed
-0x00303b90	survarium::grenade_core::start_fuse	stack+12	the owner node	observed
-0x00303b90	survarium::grenade_core::start_fuse	stack+16	the flag (thrown)	observed
+0x00303b90	survarium::grenade_core::start_fuse	stack+12	the initiator, whose node it is	observed
+0x00303b90	survarium::grenade_core::start_fuse	stack+16	bool: from the deserializer (0x304048), not a throw	observed
 0x00303c10	survarium::grenade_core::throw_grenade	ECX	the grenade_core	observed
 0x00303c10	survarium::grenade_core::throw_grenade	entry ESP+4	the transform (to the body, vtable +18h)	observed
 0x00303c10	survarium::grenade_core::throw_grenade	entry ESP+8	the velocity (float3*, given to 0x3576C0)	observed
@@ -9534,3 +9534,15 @@ va	name	location	role	basis
 0x002fcaa0	survarium::inventory::action	entry ESP+12	time: ms	observed
 0x002fe8b0	survarium::inventory::first_grenade_set_slot	entry ESP+4	inventory: a player's	observed
 0x00011140	boost::function_base::clear	ESI	event: a boost function	observed
+0x00303b60	survarium::grenade_core::explode	ECX	the grenade	observed
+0x00303b60	survarium::grenade_core::explode	stack+4	elapsed: the tick's ms	observed
+0x00303b20	survarium::grenade_core::active_tick	ECX	the grenade	observed
+0x00303b20	survarium::grenade_core::active_tick	stack+4	elapsed: the tick's ms	observed
+0x00303b20	survarium::grenade_core::active_tick	stack+8	the time	observed
+0x00303d10	survarium::grenade_core::reset_pin	ECX	the grenade	observed
+0x002484a0	survarium::grenade<survarium::grenade_core>::reset_pin	ECX	the grenade	observed
+0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	ECX	the grenade	observed
+0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	stack+4	elapsed: the tick's ms	observed
+0x00248650	survarium::grenade<survarium::grenade_core>::active_tick	stack+8	the time	observed
+0x00248720	survarium::grenade<survarium::grenade_core>::explode	ECX	the grenade	observed
+0x00248720	survarium::grenade<survarium::grenade_core>::explode	stack+4	elapsed: the tick's ms	observed

@@ -33,6 +33,30 @@ pub fn to_game(place: &Transform) -> GameMatrix {
     m
 }
 
+/// A thing's place that is `first` in something that is at `second` itself (multiply_affine 0xEE700).
+pub fn then(first: &GameMatrix, second: &GameMatrix) -> GameMatrix {
+    let mut out = [0.0; 16];
+    for row in 0..4 {
+        for of in 0..3 {
+            let [x, y, z] = [0, 1, 2].map(|part| first[4 * row + part] * second[4 * part + of]);
+            let turned = x + y + z;
+            out[4 * row + of] = if row == 3 { turned + second[12 + of] } else { turned };
+        }
+    }
+    out[15] = 1.0;
+    out
+}
+
+/// Turned about x, by an angle of this sine and cosine (0x1BE3A0).
+pub fn turned_about_x([sine, cosine]: [f32; 2]) -> GameMatrix {
+    [1.0, 0.0, 0.0, 0.0, 0.0, cosine, -sine, 0.0, 0.0, sine, cosine, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+/// And about y (0x15AE50).
+pub fn turned_about_y([sine, cosine]: [f32; 2]) -> GameMatrix {
+    [cosine, 0.0, sine, 0.0, 0.0, 1.0, 0.0, 0.0, -sine, 0.0, cosine, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
 /// A point of a thing that stands at `place`, both in the game's space, as the game's matrices are multiplied (0xEE700).
 pub fn placed(place: &GameMatrix, [x, y, z]: Vec3) -> Vec3 {
     core::array::from_fn(|of| x * place[of] + y * place[4 + of] + z * place[8 + of] + place[12 + of])

@@ -11,7 +11,9 @@ pub(super) enum TickList {
     Players = 0,
     /// The rules of a match's time and score.
     Rules = 1,
-    /// The medicines and oxygen tanks in use.
+    /// The grenades that touched something and go off by it.
+    Touched = 4,
+    /// The medicines and oxygen tanks in use, and the grenades whose pin is out.
     ItemsInUse = 6,
 }
 

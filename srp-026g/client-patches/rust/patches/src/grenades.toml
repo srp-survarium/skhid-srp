@@ -1,0 +1,73 @@
+# Patch 498: grenades are Rust (grenades.rs over crates/game-core). Part 2l of docs/PLAN-RUST-ENGINE.md.
+name = "grenades"
+patch = 498
+
+[[hook]]
+site = "grenades.ticks"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "grenades.touch_over"
+handler = "on_touch_over"
+replaces = true
+
+[[hook]]
+site = "grenades.touches"
+handler = "on_touch"
+replaces = true
+
+[[hook]]
+site = "grenades.arms"
+handler = "on_arm"
+replaces = true
+
+[[hook]]
+site = "grenades.flies"
+handler = "on_fly"
+replaces = true
+
+[[hook]]
+site = "grenades.lands"
+handler = "on_land"
+replaces = true
+
+[[hook]]
+site = "grenades.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "grenades.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "grenades.press"
+handler = "on_press"
+replaces = true
+
+[[hook]]
+site = "grenades.holder_died"
+handler = "on_holder_died"
+replaces = true
+
+[[hook]]
+site = "grenades.clear"
+handler = "on_clear"
+replaces = true
+
+[[hook]]
+site = "grenades.world"
+handler = "on_world"
+replaces = true
+
+[[hook]]
+site = "grenades.held"
+handler = "on_held"
+replaces = true
+
+[[hook]]
+site = "grenades.blast"
+handler = "on_blast"
+replaces = true

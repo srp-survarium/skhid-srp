@@ -31,19 +31,6 @@ handler = "on_cook_ready"
 site = "smoke.explode"
 handler = "on_explode"
 
-# The cloud saved with its grenade.
-[[hook]]
-site = "smoke.save_state"
-handler = "on_save_state"
-
-[[hook]]
-site = "smoke.save_cloud"
-handler = "on_save_cloud"
-
-[[hook]]
-site = "smoke.load_cloud"
-handler = "on_load_cloud"
-
 # The presentation: the green particle, Dense Smoke's hold.
 [[hook]]
 site = "smoke.play"

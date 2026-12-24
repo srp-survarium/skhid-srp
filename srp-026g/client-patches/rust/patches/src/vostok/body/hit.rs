@@ -449,8 +449,7 @@ impl Victim<'_> {
         unsafe {
             let Some(item) = hit.item() else { return };
             if let Some(grenades) = technical::grenade_set(item) {
-                let mut splash = raw::SplashParametersStorage::zeroed();
-                raw::engine_splash_parameters(Some(grenades), Some(splash.handle()), hit.initiator());
+                let mut splash = Set::of(Some(grenades), self.thread).blast(hit.initiator());
                 self.slow(hit.now, read(splash.handle().stopping()));
                 self.tire(read(splash.handle().stamina()));
             }

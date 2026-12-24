@@ -2080,7 +2080,6 @@ survarium::grenade_set	grenades	0x268	ptr<survarium::grenade_slot>	its grenade o
 survarium::grenade_set	grenades_end	0x26C	ptr<survarium::grenade_slot>	the vector's end
 survarium::grenade_slot	grenade	0x0	ptr<survarium::grenade_core>	one grenade object
 survarium::grenade_slot	size	0x4	size	a pointer
-survarium::grenade_core	physics	0x148	u32	the physics world while it flies, 0 otherwise (throw 0x303C45, remove 0x303D88)
 survarium::grenade_core	explode_time	0x14C	u32	m_explode_time_ms, absolute; -1 not armed (arm 0x303B94, disarm 0x303D3B; saved)
 survarium::hit_info	item	0x40	ptr<survarium::item>	the item the hit came from (hit_info ctor's tenth argument): a grenade's stack, a trap's set
 survarium::killed_event_frame	time	0x44	u32	generate_killed_event's first argument by ESP at 0x2DA3DF: the hit's time (0x2DA3AD reads it there)
@@ -2126,8 +2125,6 @@ survarium::grenade_core	cloud_blast	0x25C	u32	patch 180's toxic cloud's blast, t
 survarium::grenade_core	cloud_centre	0x260	f32	patch 180's toxic cloud's centre, a float3 (centre +1C0h at the blast)
 survarium::grenade_core	toxic_particle	0x26C	ptr<vostok::particle::particle_system_instance>	patch 180's green particle_explosion instance of a smoke grenade (fx/explosions/smoke_grenade_toxic, the cook's fourth result, one reference owned until the dtor)
 survarium::grenade_serializable	grenade	-0x10	obj<survarium::grenade_core>	grenade_core's serializable subobject (its +10h, vtable 0xA046D0; serialize 0x303DA0 and deserialize 0x303F80 get it in ECX, [ecx-0Ch] m_id): the grenade 10h before it
-survarium::grenade_save_frame	state	0x23	u8	grenade_core::serialize's current_state byte by ESP at 0x303DF8 (stored at 0x303DF4, w<u8> 0x1F3DE0 writes it next): bits 0 in physics, 1 thrown, 2 spent; patch 180's bit 3 a toxic cloud
-survarium::grenade_load_frame	state	0x13	u8	grenade_core::deserialize's current_state byte by ESP at 0x30406C (stored at 0x303FB8, overwritten with bit 0 at 0x304099): patch 180's bit 3 a toxic cloud
 survarium::grenade_query_frame	requests	0x44	obj<survarium::resource_request>	grenade_cook::query_resources' three requests by ESP at 0x25E154 (model class 0Fh, particle_explosion class 3Dh, sound_explosion; filled 0x25E068..0x25E0A7)
 survarium::grenade_query_frame	callback	0x0	ptr<u8>	query_resources' first stack argument at this pre-call site: the cook's callback (0x25E1C0's boost function)
 survarium::grenade_query_frame	allocator	0x4	ptr<u8>	its second: the allocator
@@ -3962,3 +3959,33 @@ survarium::player_input_list	size	0x480	size	a place's list (lea eax,[eax+eax*8]
 survarium::player_input_list	oldest	0x4	ptr<survarium::player_input_node>	its oldest input, 0 for none (0x2DC4C3)
 survarium::player_input_node	rotation	0x8	u32	the turn of the input, two half floats (0x2DC541)
 survarium::player_input_node	actions	0xC	u32	its keys (0x2DC541)
+survarium::grenade_core	flies_in	0x148	ptr<vostok::physics::bullet_physics_world>	the physics world while it flies, 0 otherwise (throw 0x303C45, remove 0x303D88)
+survarium::grenade_core	inflictor	0x0	obj<survarium::hit_inflictor>	itself as what a hit is by: its id and its thrower (start_fuse 0x303B9E)
+survarium::grenade_core	serializable	0x10	obj<survarium::serializable>	itself as what a world saves (register_in_game_world 0x303858)
+survarium::grenade_core	what_is_hit	0x1C	obj<vostok::collision::game_object>	itself as what a hit is of: its body names it (throw_grenade 0x303C5C)
+survarium::grenade_core	told_of_touches	0x128	obj<vostok::boost_function>	told of each contact of its body while it flies (throw_grenade 0x303CD9)
+survarium::grenade_core	touch_within	0x150	u32	how long before its fuse ends the first contact has to come to set it off, ms (on_contact 0x3041E7)
+survarium::grenade_core	touch_sets_off	0x155	u8	its config's: whether a contact can set it off at all (0x3041D2)
+survarium::grenade_core	may_go_off_early	0x156	u8	1 from its pin to a contact that came too early (0x303BB4, 0x304213)
+survarium::grenade_core	fuse_node	0x158	obj<survarium::tick_delegate>	what the world ticks while its pin is out: 0x303A60 (the constructor 0x3036EF)
+survarium::grenade_core	touch_node	0x170	obj<survarium::tick_delegate>	what the world ticks once a contact set it off: 0x303A30 (the constructor 0x30371E)
+survarium::grenade_core	world	0x188	ptr<survarium::core_world>	the world it is in (register_in_game_world 0x303820)
+survarium::grenade_core	body	0x18C	ptr<vostok::physics::bt_dynamic_rigid_body>	its body, made with it, in the physics world while it flies (load 0x303890)
+survarium::grenade_core	transform	0x190	f32	where it is, 16 f32: its body's place, or the hand's (tick 0x303A8B, 0x303AC5)
+survarium::grenade_core	shown_at	0x1D0	f32	the same, which its model is drawn at (0x303AE0; the game's 0x2486E4)
+vostok::physics::bt_dynamic_rigid_body	owner	0xC	u32	base_physics_object's user data: what the game has it for (throw_grenade 0x303C5F)
+survarium::serializable	previous	0x4	ptr<survarium::serializable>	the one before it of what its world saves (0x303873)
+survarium::serializable	next	0x8	ptr<survarium::serializable>	the one after it (0x30386C)
+survarium::core_world	saved	0x18910	obj<survarium::saved_list>	what it saves, in the order it came (0x303867)
+survarium::saved_list	head	0x4	ptr<survarium::serializable>	its first (0x303876)
+survarium::saved_list	tail	0x8	ptr<survarium::serializable>	its last (0x303883)
+survarium::grenade_set	splash	0x278	obj<survarium::splash_parameters>	its config's blast (splash_parameters 0x30A35D copies it)
+survarium::grenade_arm_arguments	ends	0x4	u32	by ESP at start_fuse 0x303B90: when it goes off, ms
+survarium::grenade_arm_arguments	id	0x8	u32	the id of its hits
+survarium::grenade_arm_arguments	thrower	0xC	ptr<survarium::hit_instigator>	whose hits they are
+survarium::grenade_throw_arguments	place	0x4	ptr<f32>	by ESP at throw_grenade 0x303C10: where from, a 4x4
+survarium::grenade_throw_arguments	speed	0x8	ptr<f32>	and how fast, 3 f32
+survarium::grenade_held_arguments	out	0x4	ptr<f32>	by ESP at hand_transform 0x309F00: a 4x4 to write, which it returns
+survarium::grenade_blast_arguments	inflictor	0x4	ptr<survarium::hit_inflictor>	by ESP at splash_damage 0x30A4A0: the grenade
+survarium::grenade_blast_arguments	place	0x8	ptr<f32>	where it is, a 4x4
+survarium::image	grenade_touches	0x2DD730	u32	jmp [vtable+20h]: how the contact of a body reaches the class of the grenade it is of (0x303CB1)

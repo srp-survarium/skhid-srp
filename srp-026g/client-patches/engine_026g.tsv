@@ -365,7 +365,6 @@ engine_world_play_sound	0x25b940	ECX:world ESP+4:slot ESP+8:position	void engine
 engine_grenade_remove	survarium::grenade_core+0x1c	ECX:grenade_core	void engine_grenade_remove(struct grenade_core *grenade)	virtual	
 engine_grenade_throw	survarium::grenade_core+0x18	ECX:grenade_core ESP+4:transform ESP+8:velocity	void engine_grenade_throw(struct grenade_core *grenade, const float *transform, const float *velocity)	virtual	
 engine_select_profile	0x1f8070	EDI:world ESP+4:value	void engine_select_profile(struct game_world *world, unsigned int value)	thunk	
-engine_pull_pin	0x30a120	ESP+4:set ESP+8:now	unsigned char engine_pull_pin(struct grenade_set *set, unsigned int now)	stdcall	
 engine_player_hit	0x2d9ae0	ECX:receiver ESP+4:time ESP+8:attacker ESP+12:bodypart ESP+16:kind ESP+20:damage ESP+24:piercing ESP+28:initiator ESP+32:item	void engine_player_hit(struct hit_receiver *receiver, unsigned int time, const struct bullet_owner *attacker, const struct hit_part *bodypart, unsigned int kind, float damage, float piercing, const void *initiator, struct item *item)	thiscall	
 engine_release_particle	0x0e0210	ECX:instance EAX:count	void engine_release_particle(struct particle_system_instance *instance, unsigned int *count)	thunk	
 engine_fingers_set_weapon_model	0x390620	ESP+4:corrector ESP+8:instance ESP+12:view	void engine_fingers_set_weapon_model(struct fingers_corrector *corrector, unsigned int instance, unsigned int first_view)	stdcall	corrector: FingerCorrector, instance: u32, first_view: u32 ->
@@ -566,7 +565,6 @@ engine_texture_made_on_this_thread	Scaleform::Render::TextureManager+0x1c	ECX:ma
 engine_malloc_geometry	0x0e4f90	ESI:allocator EAX:size ESP+4:description	struct collision_geometry *engine_malloc_geometry(void *allocator, unsigned int size, const void *where)	thunk	
 engine_release_zone	0x0e0210	ECX:instance EAX:count	void engine_release_zone(struct damage_zone *object, unsigned int *count)	thunk
 engine_release_config	0x0e0210	ECX:instance EAX:count	void engine_release_config(struct config_resource *object, unsigned int *count)	thunk
-engine_hand_transform	0x309f00	EAX:item ESP+4:out	void engine_hand_transform(void *item, void *out)	thunk	
 engine_matrix_multiply	0x0ee700	ECX:second EDX:first ESP+4:out	void *engine_matrix_multiply(const void *second, const void *first, void *out)	thunk	
 engine_matrix_translation	0x0573c0	EAX:out ECX:float3	void *engine_matrix_translation(void *out, const float *position)	thunk	
 engine_matrix_rotation	0x0725e0	EDI:angles ESI:out	void engine_matrix_rotation(const float *angles, void *out)	thunk	
@@ -694,7 +692,6 @@ engine_call_event_bool	0x0205e0	EAX:function ESP+4:argument	void engine_call_eve
 engine_weapon_state_assign	0x256c10	ESI:destination EDI:source	void engine_weapon_state_assign(struct weapon_state_handle *destination, struct weapon_state_handle *source)	thunk	
 engine_weapon_state_push	0x24b960	EDI:handle ESP+4:vector	void engine_weapon_state_push(struct weapon_state_handle *handle, struct weapon_states *states)	thunk	
 engine_item_assign	0x2e44f0	ESI:destination ECX:source	void engine_item_assign(struct inventory_slot *destination, struct inventory_slot *source)	thunk	
-engine_launch_grenade	0x30a250	AL:index ESP+4:set ESP+8:hand ESP+12:aim	void engine_launch_grenade(unsigned int index, struct grenade_set *grenades, const float *hand, const float *aim)	thunk	
 engine_set_scale	0x0727b0	ECX:matrix ESP+4:scale	void engine_set_scale(float *matrix, const float *scale)	thunk	
 engine_stop_sounds	0x297bc0	ESI:effect	void engine_stop_sounds(struct weapon_sound_effect *effect)	thunk	
 engine_gun_put_at	survarium::weapon_core+0x94	ECX:weapon ESP+4:matrix	void engine_gun_put_at(struct weapon *weapon, const float *matrix)	virtual	
@@ -737,7 +734,6 @@ engine_tell_wounded	0x04d370	EAX:event ESP+4:part ESP+8:damage	void engine_tell_
 engine_refuse_affect	0x3fe260	EAX:event ESP+4:part ESP+8:affect	unsigned char engine_refuse_affect(struct function0 *event, const char *part, unsigned int affect)	thunk	
 engine_tell_hurt	0x2e5620	EAX:event ESP+4:part ESP+8:damage ESP+12:time ESP+16:initiator	void engine_tell_hurt(struct function0 *event, const char *part, float damage, unsigned int time, struct hit_inflictor *initiator)	thunk	
 engine_remember_effect	0x329d50	EAX:effect ESP+4:kind	void engine_remember_effect(struct game_effect *effect, struct part_hit_kind *kind)	thunk	
-engine_splash_parameters	0x30a350	EAX:set ESP+4:out ESP+8:inflictor	void engine_splash_parameters(struct grenade_set *set, struct splash_parameters *out, struct hit_inflictor *inflictor)	thunk	
 engine_remember_hit	0x2dc0f0	ECX:hits EAX:entry	void engine_remember_hit(struct recent_hits *hits, const struct recent_hit *entry)	thunk	
 engine_tell_killed	0x2da170	ESI:victim ESP+4:time ESP+8:killer ESP+12:name ESP+16:source ESP+20:bullet	void engine_tell_killed(struct player *victim, unsigned int time, unsigned int killer, const char *name, struct item *source, struct bullet *bullet)	thunk	
 engine_tell_zone	survarium::player_actions_subscriber+0x0	ECX:subscriber ESP+4:player ESP+8:action ESP+12:amount	void engine_tell_zone(struct zone_subscriber *subscriber, struct player_game_object *player, unsigned int action, float amount)	virtual	
@@ -811,3 +807,8 @@ engine_inventory_grenades	0x2fe8b0	ESP+4:inventory	unsigned int engine_inventory
 engine_effects_tick	0x2dd8a0	ESP+4:effects ESP+8:time	void engine_effects_tick(struct game_effect_player *effects, unsigned int time)	stdcall	
 engine_effects_update	0x2dda40	EDI:effects	void engine_effects_update(struct game_effect_player *effects)	thunk	
 engine_event_clear	0x011140	ESI:event	void engine_event_clear(struct function0 *event)	thunk	
+engine_grenade_arms	survarium::grenade_core+0x10	ECX:grenade ESP+4:time ESP+8:id ESP+12:initiator ESP+16:deserializer	void engine_grenade_arms(struct grenade_core *grenade, unsigned int ends, unsigned int id, struct hit_instigator *thrower, unsigned int loaded)	virtual	
+engine_grenade_disarms	survarium::grenade_core+0x14	ECX:grenade	void engine_grenade_disarms(struct grenade_core *grenade)	virtual	
+engine_grenade_goes_on	survarium::grenade_core+0x24	ECX:grenade ESP+4:elapsed ESP+8:time	void engine_grenade_goes_on(struct grenade_core *grenade, unsigned int elapsed, unsigned int time)	virtual	
+engine_grenade_goes_off	survarium::grenade_core+0x28	ECX:grenade ESP+4:elapsed	void engine_grenade_goes_off(struct grenade_core *grenade, unsigned int elapsed)	virtual	
+engine_player_bone	0x2da540	EDI:player ESP+4:matrix ESP+8:name	float *engine_player_bone(struct player *player, float *out, const char *name)	thunk	

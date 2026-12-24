@@ -47,6 +47,8 @@ NOT_CALLED = {
     0xA14F58: "load one round", 0xA14FEC: "end loading", 0xA15088: "reload two barrels", 0xA15160: "fire two barrels",
     0xA151FC: "reload a pistol", 0xA152A0: "fire a pistol", 0xA15324: "a part of a throw", 0xA153E0: "strike",
     0xA1542C: "a part of loading", 0xA170E8: "anything",
+    # a grenade and its set without looks: the only cooks of theirs that the game registers make its own classes (0x1F6DB4)
+    0xA13FB8: "grenade_core", 0xA14824: "grenade_set_core", 0xA11644: "grenade_core_cook",
 }
 #: and the tables of what a gun does, of which Rust does all but the clips and how one is destroyed (gun_states.rs)
 SOUNDING = range(0xA04CF4, 0xA05439, 0x7C)
@@ -62,7 +64,8 @@ CALLED = {
     0x72E90: "btCollisionObject::setCollisionShape, of a sensor that is made (0x357B0B)",
 }
 #: what engine_026g.tsv names for its convention alone: ours are called as it was, and nothing calls it
-CONVENTIONS = {0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears", 0x341780: "engine_jump_hears"}
+CONVENTIONS = {0x30DB60: "engine_state_hears", 0x2FC000: "engine_moves_hear", 0x3384E0: "engine_posture_hears", 0x341780: "engine_jump_hears",
+               0x3041B0: "engine_grenade_contact"}
 
 #: parts of a tick that has them in Rust, where the game's own gets to them no more: a check still calls each for itself
 PROVED_ALONE = {

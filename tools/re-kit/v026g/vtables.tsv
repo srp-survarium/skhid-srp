@@ -806,3 +806,11 @@ vtable	slot	va	class	base	basis
 0x00a13ee0	0x4	0x00301ca0	survarium::victory_item_core	survarium::spottable	observed: can_be_spotted_by: apply_new_input's 0x2D8872 and 0x2D8A58
 0x009fb35c	0x44	0x001f36d0	survarium::player	survarium::base_player	observed: apply_new_input: update_to's 0x2DAA1E
 0x009e2ebc	0x3c	0x00075aa0	vostok::physics::bullet_physics_world	vostok::physics::world	observed: move: assign_physics_transform's 0x2D94A9 (a hit model's body)
+0x00a13fb8	0x10	0x00303b90	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +10h start_fuse
+0x00a13fb8	0x14	0x00303d10	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +14h stop_fuse
+0x00a13fb8	0x24	0x00303b20	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +24h active_tick
+0x00a13fb8	0x28	0x00303b60	survarium::grenade_core	survarium::grenade_core	observed: grenade_core's ctor 0x303640 sets it (0x3036AE); +28h explode
+0x00a046a0	0x10	0x00248460	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +10h start_fuse
+0x00a046a0	0x14	0x002484a0	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +14h stop_fuse
+0x00a046a0	0x24	0x00248650	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +24h active_tick
+0x00a046a0	0x28	0x00248720	survarium::grenade	survarium::grenade_core	observed: the game's grenade, ctor 0x248310 sets it (0x24832C); +28h explode

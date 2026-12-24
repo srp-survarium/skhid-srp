@@ -49,7 +49,7 @@ unsafe fn team(player: raw::Player) -> Option<u32> {
 /// `grenade` is a live grenade of a live stack.
 unsafe fn parse(grenade: raw::GrenadeCore) -> Option<Grenade> {
     // SAFETY: the grenade's own fields.
-    unsafe { Grenade::parse(read(grenade.physics()) != 0, read(grenade.explode_time()), read(grenade.spent()) != 0) }
+    unsafe { Grenade::parse(grenade.flies_in().is_some(), read(grenade.explode_time()), read(grenade.spent()) != 0) }
 }
 
 /// Whether nothing of the level is between `eye` and `at` (the prompt's ray, every game's too).

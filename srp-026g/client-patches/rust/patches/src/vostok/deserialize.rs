@@ -97,7 +97,7 @@ pub(super) unsafe fn can_throw(thread: &Thread, inventory: raw::Inventory) -> bo
             None => {
                 let (set, of) = (item.grenade_set(), super::gun::stack(item));
                 let last = of.left().checked_sub(1).and_then(|last| u8::try_from(last).ok());
-                last.and_then(|last| super::gun_states::grenade(set, last)).is_some_and(|grenade| read(grenade.explode_time()) == NOT_THROWN)
+                last.and_then(|last| super::grenades::grenade(set, last)).is_some_and(|grenade| read(grenade.explode_time()) == NOT_THROWN)
             }
         }
     }

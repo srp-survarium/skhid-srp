@@ -674,7 +674,7 @@ pub fn scavenger(ctx: &Context<'_>) {
         }
         let Some(next) = first.at(usize::from(count)).grenade() else { return };
         let explode_time = read(next.explode_time());
-        let free = (read(next.physics()) == 0 && explode_time == u32::MAX) || explode_time == read(frame.time());
+        let free = (next.flies_in().is_none() && explode_time == u32::MAX) || explode_time == read(frame.time());
         if free {
             *set.amount() = count + 1;
             *inventory.weight_dirty() = 1;

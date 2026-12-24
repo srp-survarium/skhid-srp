@@ -51,20 +51,6 @@ pub fn on_tick(tick: &crate::vostok::player_tick::Ticked<'_>) {
     technical_smoke::toxic_tick(tick);
 }
 
-/// The cloud saved with its grenade: the state's bit, the bytes, and their load.
-pub fn on_save_state(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::save_state(ctx);
-    Flow::Continue
-}
-pub fn on_save_cloud(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::save_cloud(ctx);
-    Flow::Continue
-}
-pub fn on_load_cloud(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    technical_smoke::load_cloud(ctx);
-    Flow::Continue
-}
-
 /// The blast's particle: green for Toxic Smoke, held for Dense Smoke.
 pub fn on_play(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match technical_smoke::play(ctx) {

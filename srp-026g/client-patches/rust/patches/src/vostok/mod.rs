@@ -124,6 +124,7 @@ pub mod body;
 pub mod bullet_flight;
 pub mod bullet_manager;
 pub mod medkit;
+pub mod grenades;
 pub mod oxygen_tank;
 pub mod artefact_base;
 pub mod artefact_container;

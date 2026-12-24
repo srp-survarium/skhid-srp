@@ -9,6 +9,24 @@ use engine_math::GameTime;
 use super::hook::Thread;
 use crate::raw;
 
+/// A thing is saved with its world from now on, after those that came before it.
+///
+/// # Safety
+/// `thing` lives as long as `world`, which it comes into on the thread that changes it, and is in no other's list.
+pub(super) unsafe fn keep(world: raw::CoreWorld, thing: raw::Serializable) {
+    // SAFETY: the caller's; the list's links lead to live things.
+    unsafe {
+        let list = world.saved();
+        thing.set_next(None);
+        thing.set_previous(list.tail());
+        match list.head() {
+            Some(_) => list.tail().expect("saving: a list's last").set_next(Some(thing)),
+            None => list.set_head(Some(thing)),
+        }
+        list.set_tail(Some(thing));
+    }
+}
+
 /// A world being written.
 pub struct Saving<'t> {
     writer: raw::BufferWriter,

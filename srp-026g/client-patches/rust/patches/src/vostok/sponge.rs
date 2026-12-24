@@ -643,10 +643,8 @@ impl Sponge<'_> {
     }
 
     fn hand_transform(&self) -> Matrix {
-        let mut out = IDENTITY;
-        // SAFETY: the holder's RightMiddle1 bone (0x309F00), the item held.
-        unsafe { raw::engine_hand_transform(at!(self.artefact()), out.as_mut_ptr().cast()) };
-        out
+        // SAFETY: the live player who holds it.
+        self.holder().map_or(IDENTITY, |holder| unsafe { super::grenades::palm(holder) })
     }
 
     /// 0.28's vt+80h: the hand while held, the body in the air.

@@ -4,7 +4,7 @@
 //! keeps per place in time order ([core +89D8h] + place x 480h) and its place's tick reads
 //! (apply_profile_input 0x321790, which keeps the next kit for a value of 3 or more). So the switch
 //! is a profile input of [`INPUT`]; each game's place tick plays it at the tick that takes it:
-//! pull_pin 0x30A120 on one of the player's smokes, then the grenade's own throw (vtable +18h)
+//! the pin goes out of one of the player's smokes (`grenades`), then the grenade's own throw (vtable +18h)
 //! from the body's feet with no speed. From then on it is an ordinary thrown grenade (saved,
 //! exploding at its tick, in a late join and a rollback as any).
 use technical_skills::dead_mans_switch::{DROP_HEIGHT, INPUT, ProfileInput, Tick, on_grid, wire_tick};
@@ -79,7 +79,7 @@ unsafe fn is_smoke(set: raw::GrenadeSet) -> bool {
 /// `grenade` is a live grenade of a live stack.
 unsafe fn live(grenade: raw::GrenadeCore) -> bool {
     // SAFETY: the grenade's own fields.
-    unsafe { read(grenade.explode_time()) != NOT_ARMED || read(grenade.physics()) != 0 }
+    unsafe { read(grenade.explode_time()) != NOT_ARMED || grenade.flies_in().is_some() }
 }
 
 /// `player`'s smoke to drop: none while one of its smokes is armed or flying, else the first stack
@@ -143,20 +143,14 @@ struct Matrix([f32; 16]);
 
 /// The drop: pull_pin arms the stack's next grenade (its fuse from now, the stack one unit less,
 /// the thrower the holder), then its throw puts it in the physics world at the body's feet, a few
-/// centimetres up, with no speed. The calls grenade_set_core::pull_pin and throw_grenade make, in
-/// one tick.
+/// centimetres up, with no speed: what a throw by hand does, in one tick.
 ///
 /// # Safety
 /// `player` is the live dead player whose `smoke` [`ready`] found at `now`.
-unsafe fn drop_smoke(player: raw::Player, smoke: Smoke, now: u32) -> bool {
+unsafe fn drop_smoke(thread: &Thread, player: raw::Player, smoke: Smoke, now: u32) -> bool {
     // SAFETY: the stack and its objects are live; both calls are the game's own on them.
     unsafe {
-        let index = raw::engine_pull_pin(Some(smoke.set), now);
-        let (Some(objects), Some(end)) = (smoke.set.grenades(), smoke.set.grenades_end()) else { return false };
-        if usize::from(index) >= end.index_from(objects).unwrap_or(0) {
-            return false;
-        }
-        let Some(grenade) = objects.at(usize::from(index)).grenade() else { return false };
+        let Some((_, grenade)) = Set::of(Some(smoke.set), thread).pull_pin(GameTime(now)) else { return false };
         let mut body = Matrix(floats(player.transform()));
         body.0[13] += DROP_HEIGHT;
         let still = [0.0f32; 3];

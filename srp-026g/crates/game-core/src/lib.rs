@@ -23,6 +23,7 @@
 //! - [`kills`]: whose kill a death is;
 //! - [`respawn`]: when and where a player comes back;
 //! - [`tickets`]: Team Deathmatch;
+//! - [`grenade`]: a grenade from its pin to its blast;
 //! - [`batteries`]: the batteries two teams carry to their containers;
 //! - [`deliveries`]: who brought a battery to its container;
 //! - [`time_limit`]: when a match begins and ends;
@@ -42,6 +43,7 @@ pub mod breath;
 pub mod bullet;
 pub mod bullets;
 pub mod deliveries;
+pub mod grenade;
 pub mod gun;
 pub mod hands;
 pub mod hit;
