@@ -25,7 +25,7 @@ use super::approach::{Approach, Failed, ShutStands, near};
 use super::collect::{UsePresses, use_seen};
 use super::press::PressFor;
 use super::{
-    Candidate, Ctx, Family, Intent, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, bring, considerations, evade,
+    Candidate, Ctx, Family, Has, Intent, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, bring, considerations, evade,
 };
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
@@ -66,7 +66,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };

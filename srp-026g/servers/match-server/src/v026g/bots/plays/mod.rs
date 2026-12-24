@@ -84,7 +84,7 @@ use super::know::{Memory, Source, TeamKnowledge, Track};
 use super::reflex::WeaponKind;
 use super::rng::Rng;
 use super::pools::Pools;
-use super::side::Side;
+use super::side::{Has, Side};
 use super::signals::{MatchSignals, Mods, TacticsSkill};
 use super::stock::Pantry;
 use super::tactics::Tactics;
@@ -141,11 +141,10 @@ macro_rules! plays {
             }
         }
 
-        /// Each play's own candidates, in the list's order. A bot that is alone is asked only the plays a side of one may run
-        /// ([`Play::lone`]).
+        /// Each play's own candidates, in the list's order: of the plays whose needs the bot's side has ([`Play::needs`]).
         fn own_candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-            let alone = cx.me.side.team().is_none();
-            $(if !alone || $module::PLAY.lone {
+            let has = cx.me.side.has();
+            $(if $module::PLAY.needs <= has {
                 $module::candidates(cx, out);
             })+
         }
@@ -279,9 +278,8 @@ struct Play {
     /// An attack on the enemy's container: what a team behind on points
     /// needs to win points back (the batteries home are taken only so).
     attacks_container: bool,
-    /// Whether a side of one may run it, in a match where every player is alone: it needs no mate, no map side, no base and no
-    /// team job. A play that is not is never offered there ([`own_candidates`]).
-    lone: bool,
+    /// What a side must have for its bots to be offered it ([`own_candidates`]).
+    needs: Has,
     /// Its default tuning: the rank band and the considerations.
     tuning: fn() -> PlayTuning,
     /// Its numbers and their defaults.
@@ -1858,10 +1856,10 @@ impl Ctx<'_> {
     /// Whether `kind` on `target` is set aside for this bot now: by its own failures (`BotFacts::set_aside`), and with
     /// [take.team_memory] a battery its team set aside (`collect::TeamTakes`).
     ///
-    /// Never a player alone's roam: it draws its goal anew each time, none that no way led to lately, and with no round left the
-    /// bot has no other play (it stood for up to 20 s with none).
+    /// Never the roam of a bot whose side has no base: it draws its goal anew each time, none that no way led to lately, and with no round
+    /// left the bot has no other play, as those that a team's falls back on need a base (it stood for up to 20 s with none).
     fn set_aside(&self, kind: PlayKind, target: TargetRef) -> bool {
-        if kind == PlayKind::Roam && matches!(self.me.side, Side::Lone(_)) {
+        if kind == PlayKind::Roam && !self.me.side.has_base() {
             return false;
         }
         self.bot.set_aside.iter().any(|&(k, t, until)| k == kind && t == target && self.now < until)

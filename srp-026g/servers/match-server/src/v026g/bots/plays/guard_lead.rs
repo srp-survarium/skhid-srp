@@ -34,7 +34,7 @@
 //! the commander's role budget, CG-13, decides it).
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Num, Pace, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use mapdata::UseStand;
@@ -170,7 +170,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };

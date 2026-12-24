@@ -40,7 +40,7 @@ use super::cover_spot::{self, Post};
 use super::memo::{Memo, RoutedRule};
 use super::objective_way::{Via, objective_way};
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
     considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -114,7 +114,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };

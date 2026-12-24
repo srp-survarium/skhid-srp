@@ -25,7 +25,7 @@ use super::{
     Assignment, Bot, BotFacts, Bots, MatchView, Mode, ModeRules, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
     breach, objective, plays, reflex, tactics, team, threat, view, walks_crossing,
 };
-use super::side::Side;
+use super::side::{Has, Side};
 use super::side_states::{ScopeBots, SideSlot, SideStates};
 use super::signals::TacticsSkill;
 
@@ -94,19 +94,17 @@ struct KillFeed {
 /// In whose passes a stage runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Runs {
-    EverySide,
-    /// Two teams only: it hands work or word to mates, or is about a thing only a team has. A side of one never runs it, so what it
-    /// writes of the side's knowledge stays empty there.
-    TeamsOnly,
-    /// Every player alone only: a side of one does for itself what a team's stage gives its mates to do.
-    LoneOnly,
+    /// Of a side that has this. Another never runs it, so what it writes of the side's knowledge stays empty there.
+    With(Has),
+    /// Of a bot without mates, who does for himself what another stage gives mates to do.
+    WithoutMates,
 }
 
 impl Runs {
     fn in_pass_of(self, side: Side) -> bool {
-        match (self, side) {
-            (Self::EverySide, _) | (Self::TeamsOnly, Side::Team(_)) | (Self::LoneOnly, Side::Lone(_)) => true,
-            (Self::TeamsOnly, Side::Lone(_)) | (Self::LoneOnly, Side::Team(_)) => false,
+        match self {
+            Self::With(needs) => needs <= side.has(),
+            Self::WithoutMates => !side.has_mates(),
         }
     }
 }
@@ -117,29 +115,34 @@ type Stage = fn(&mut CommanderPass<'_>);
 /// The pass's stages, in the order they run, each with whose passes it runs in. The order is behaviour: each reads what the ones
 /// before it wrote.
 const COMMANDER_STAGES: &[(Runs, Stage)] = &[
-    (Runs::EverySide, |pass| pass.stage_clock()),
-    (Runs::EverySide, |pass| pass.stage_team_memory()),
-    (Runs::EverySide, |pass| pass.stage_team_signals()),
-    (Runs::TeamsOnly, |pass| pass.stage_score_skill()),
-    (Runs::TeamsOnly, |pass| pass.stage_partners()),
-    (Runs::TeamsOnly, |pass| pass.stage_running_plays()),
-    (Runs::TeamsOnly, |pass| pass.stage_support()),
-    (Runs::EverySide, |pass| pass.stage_sightings()),
-    (Runs::EverySide, |pass| pass.stage_trap_lanes()),
-    (Runs::EverySide, |pass| pass.stage_threat_spots()),
-    (Runs::TeamsOnly, |pass| pass.stage_threat_jobs()),
-    (Runs::LoneOnly, |pass| pass.stage_lone_traps()),
-    (Runs::EverySide, |pass| pass.stage_threat_picture()),
-    (Runs::TeamsOnly, |pass| pass.stage_team_push()),
-    (Runs::TeamsOnly, |pass| pass.stage_team_strike()),
-    (Runs::TeamsOnly, |pass| pass.stage_swing()),
-    (Runs::TeamsOnly, |pass| pass.stage_research_plan()),
-    (Runs::TeamsOnly, |pass| pass.stage_unit_answers()),
-    (Runs::EverySide, |pass| pass.stage_candidates()),
-    (Runs::TeamsOnly, |pass| pass.stage_comeback()),
-    (Runs::TeamsOnly, |pass| pass.stage_preempt()),
-    (Runs::EverySide, |pass| pass.stage_assign()),
-    (Runs::TeamsOnly, |pass| pass.stage_battery_blocks()),
+    (Runs::With(Has::Itself), |pass| pass.stage_clock()),
+    (Runs::With(Has::Itself), |pass| pass.stage_team_memory()),
+    (Runs::With(Has::Itself), |pass| pass.stage_team_signals()),
+    (Runs::With(Has::Base), |pass| pass.stage_score_skill()),
+    // The bots two by two.
+    (Runs::With(Has::Mates), |pass| pass.stage_partners()),
+    // Who runs what, told to the mates.
+    (Runs::With(Has::Mates), |pass| pass.stage_running_plays()),
+    // Who answers a mate's fight.
+    (Runs::With(Has::Mates), |pass| pass.stage_support()),
+    (Runs::With(Has::Itself), |pass| pass.stage_sightings()),
+    (Runs::With(Has::Itself), |pass| pass.stage_trap_lanes()),
+    (Runs::With(Has::Itself), |pass| pass.stage_threat_spots()),
+    // Jobs on the held spots, a mate each.
+    (Runs::With(Has::Mates), |pass| pass.stage_threat_jobs()),
+    (Runs::WithoutMates, |pass| pass.stage_lone_traps()),
+    (Runs::With(Has::Itself), |pass| pass.stage_threat_picture()),
+    (Runs::With(Has::Base), |pass| pass.stage_team_push()),
+    (Runs::With(Has::Base), |pass| pass.stage_team_strike()),
+    (Runs::With(Has::Base), |pass| pass.stage_swing()),
+    (Runs::With(Has::Base), |pass| pass.stage_research_plan()),
+    (Runs::With(Has::Base), |pass| pass.stage_unit_answers()),
+    (Runs::With(Has::Itself), |pass| pass.stage_candidates()),
+    (Runs::With(Has::Base), |pass| pass.stage_comeback()),
+    // Who leaves a quiet post for a mate's fight.
+    (Runs::With(Has::Mates), |pass| pass.stage_preempt()),
+    (Runs::With(Has::Itself), |pass| pass.stage_assign()),
+    (Runs::With(Has::Base), |pass| pass.stage_battery_blocks()),
 ];
 
 impl CommanderPass<'_> {
@@ -1630,6 +1633,19 @@ mod tests {
             ord_1.0.distance_xz(ord_2.0) >= tuning.aim.combat.grenade_claim_m,
             "two throwers must target distinct spots: {ord_1:?} vs {ord_2:?}"
         );
+    }
+
+    /// A stage runs in the pass of a side that has what it needs: all but the lone traps in a team's, and in a lone player's the nine
+    /// that need nobody else, with his traps.
+    #[test]
+    fn a_stage_runs_where_the_side_has_what_it_needs() {
+        let of = |side: Side| COMMANDER_STAGES.iter().map(|(runs, _)| runs.in_pass_of(side)).collect::<Vec<_>>();
+        let lone_traps = COMMANDER_STAGES.iter().position(|(runs, _)| *runs == Runs::WithoutMates).expect("the lone traps' stage");
+        for (at, runs) in of(Side::FIRST).into_iter().enumerate() {
+            assert_eq!(runs, at != lone_traps, "stage {at}");
+        }
+        let alone: Vec<usize> = of(Side::Lone(3)).into_iter().enumerate().filter(|&(_, runs)| runs).map(|(at, _)| at).collect();
+        assert_eq!(alone, [0, 1, 2, 7, 8, 9, 11, 12, 18, 21]);
     }
 
     /// [TR2] The trace's `ended` tells each way a play is left: the commander's (an interrupter, a resume, the margin, no

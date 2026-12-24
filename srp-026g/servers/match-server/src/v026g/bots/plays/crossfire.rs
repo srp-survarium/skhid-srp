@@ -16,7 +16,7 @@
 //! for a drawn while.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
@@ -135,7 +135,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // A mate has the other angle.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };

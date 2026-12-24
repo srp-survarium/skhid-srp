@@ -9,7 +9,6 @@ use super::client_tests;
 #[cfg(test)]
 use super::{Assignment, Pace};
 use super::commander::Wake;
-use super::side::Side;
 use super::side_states::SideState;
 use know::noticing::{self, GivenAway, Look};
 use know::{LookOutcome, Miss, TeamKnowledge};
@@ -103,16 +102,15 @@ impl Bots {
         if let Some(at_stay) = bot.playing.running.as_ref().and_then(plays::Running::at_stay) {
             bot.features.memory.at_stay = Some(Box::new(at_stay.clone()));
         }
-        // What a player alone keeps for its Prowl; a team's bot has its commander's plays.
-        let body = match bot.side {
-            Side::Lone(_) => {
-                let body = body_seen(&self.tracker, bot.place);
-                let (prowls, seen_at) = (prowls(bot), body.map_or((me.feet, now), |body| (body.feet, body.world_ms)));
-                let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls, seen_at };
-                bot.features.memory.prowling.think(&watch, &mut bot.rng);
-                body
-            }
-            Side::Team(_) => None,
+        // What a player alone keeps for its Prowl; a bot with mates has its commander's plays.
+        let body = if bot.side.has_mates() {
+            None
+        } else {
+            let body = body_seen(&self.tracker, bot.place);
+            let (prowls, seen_at) = (prowls(bot), body.map_or((me.feet, now), |body| (body.feet, body.world_ms)));
+            let watch = plays::prowl::Watch { now, view, me, tactics, memo: &self.memo, tuning: &tuning, memory: &bot.memory, shots: &bot.sensing.shots_known, prowls, seen_at };
+            bot.features.memory.prowling.think(&watch, &mut bot.rng);
+            body
         };
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).

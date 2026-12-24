@@ -286,6 +286,8 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   "team 1", "the room", or "crew 0" and "crew 1" where a bench has two arms in a room. A lone human is of no crew, so of no
   column. The tests' and the bench's counts are their thread's, not a match's: they take the column of `side::column` and its
   name of `side::column_names`, which know the crews of the match the thread made last.
+- **What a side has** is one ladder, `Has` (`side.rs`): the bot itself, mates, a base; each rung has all below it. A side says its own
+  (`Side::has`), and a play, a stage and a rule ask it (`Side::has_mates`, `Side::has_base`). It is never concluded from the mode.
 - **What only a team has** takes a `Team`, asked with `Side::team`: a container and the other team's, the HUD's battery marks, a
   Research unit's owner, ring and roster (`view/research.rs`), the spawn points' protection. No line of `bots/` finds the other
   side, or a side's thing, by a team's number (`1 - team`, `team & 1`, `points[team]`): `tests/two_team_lines.rs`; `tactics/`,
@@ -295,7 +297,7 @@ its `SideSlot`, a crew's by the side's `Crew`; `SideStates::new` makes both. The
   `SideStates::others_standing_traps`): four a team, four a room. No trap within `TrapTuning::lone_clear_m` of a point players
   spawn at, planned or pressed (`traps::spot::may_lie_at_a_solo_point`), and none beside a place its placer stays at: a lone
   bot's trap is on a way others use, it guards no stay. The camper trap's point is where most of the ways from the nearest solo
-  points pass (`traps/ways_in.rs`); its jobs are a stage of their own (`commander/lone_traps.rs`, `Runs::LoneOnly`), since a side
+  points pass (`traps/ways_in.rs`); its jobs are a stage of their own (`commander/lone_traps.rs`, `Runs::WithoutMates`), since a side
   of one opens no jobs on its held spots. It goes only while it may lay the trap, and stays
   at the point a few seconds at most.
 
@@ -306,10 +308,10 @@ write (the callouts others hear, `fights`, the push, the strike, the Breaches, t
   Deathmatch, `units` only in Research. A cut by shape would leave that as it is.
 - There is no clean seam by shape: `orders` holds the push and the strike (teams) beside the held-spot picture (every side);
   `calls` holds the callouts (teams) beside the shots a side heard itself (every side).
-- What keeps those parts empty for a lone side: only the commander's team stages (`Runs::TeamsOnly` in `COMMANDER_STAGES`) and
-  the battery and Research readings of `facts.rs` write them, and the plays that read them are for teams (`Play::lone`). The lone
-  soak checks some of them at the match's end (`lone_players_race_to_the_kills_that_win`): the Breaches, the push, the strike, the
-  jobs on held spots, the fights and who runs what.
+- What keeps those parts empty for a lone side: only the commander's stages that need mates or a base (`Runs::With` in
+  `COMMANDER_STAGES`) and the battery and Research readings of `facts.rs` write them, and the plays that read them need the same
+  (`Play::needs`). The lone soak checks some of them at the match's end (`lone_players_race_to_the_kills_that_win`): the Breaches,
+  the push, the strike, the jobs on held spots, the fights and who runs what.
 
 A full split of `TeamKnowledge` by mode would be a refactor of the know layer of its own.
 
@@ -450,9 +452,10 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
    `step(state, target, cx, rng) -> Step`. A play reads the match only through `Ctx`, hands the body an `Intent`, and
    never sets the bot's play itself.
    After `tuning()` comes its row of the table, `pub const PLAY: Play`: the facts that depend on the kind alone (`family`,
-   `seeks_fight`, `holds_angle`, `takes_post`, `keeps_alive`, `attacks_container`, `lone`; each field's doc in `plays/mod.rs`
-   says what it means). No field has a default: each is a question about the new play. `lone` is whether a side of one may run
-   it (no mate, no map side, no base, no team job): a bot that is alone is asked no other play.
+   `seeks_fight`, `holds_angle`, `takes_post`, `keeps_alive`, `attacks_container`, `needs`; each field's doc in `plays/mod.rs`
+   says what it means). No field has a default: each is a question about the new play. `needs` is what a side must have for its
+   bots to be offered it (`Has`: the bot itself, mates, a base). A play that needs mates says in one line what for: a base stands in
+   every match with mates today, so a play that needs one and says mates passes every test.
 2. In `plays/mod.rs`:
    - `pub mod <name>;` in the sorted `mod` list;
    - a row `<Name>(<name>),` with the kind's doc **at the end** of `plays! { .. }` (the order decides the scoring order and,
@@ -461,7 +464,7 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
 3. Its numbers (`plays/num.rs`): `super::num::numbers! { <Kind> { /// What it is. FRESH_S = 60.0, .. } }` makes `n::FRESH_S`, read with
    `cx.num(n::FRESH_S)` (a misspelt one does not compile), and the list `NUMBERS`; `fresh_s` is its name in the tuning's JSON.
    A weight per team mode is a `ByMode` with one of each: `cx.num(cx.view.objective().by_mode(WEIGHT)?)` (`plays/crossfire.rs`);
-   it is none in a lone mode, so such a play is a team's (`lone: false`).
+   it is none in a lone mode, so such a play needs mates or a base.
 4. The tuning needs no new code: `PlaysTuning::default()` holds every `PlayKind::ALL` entry, and the JSON key is the
    play's snake_case name under `plays`.
 5. The compiler asks for the play in each `match` over the kinds (`team.rs`, `pincer.rs`, `lane_draw.rs`, `traps/habit.rs`,
@@ -528,7 +531,7 @@ another kit for their next life is `Bots::with_twist` (`root/setup.rs`).
    `LoneMode`: the compiler asks them. `busy_with_objective`, `progress` and `quarry` go by what the HUD shows (`LoneShown`): the compiler asks them of a
    new variant, but **not of a mode that shares an old one**; read their answers for it yourself. The others hold for every
    lone rule and have one arm: no items, homes, tickets, score gap or number by team mode, and enemies who are never spent.
-4. Which plays its bots are offered is the play table's `lone` column, the same for every lone mode. A play for this mode alone asks
+4. Which plays its bots are offered is the play table's `needs` column, the same for every lone mode. A play for this mode alone asks
    the objective in its own `candidates`.
 5. Tests: `a_lone_mode_answers_every_question`, `a_lone_modes_holder_is_busy_with_the_objective` and `a_places_progress_is_the_tab_lists`
    (`objective/tests.rs`), `every_mode_starts_its_matchs_standing` (`view/tests.rs`). `Scenario::field(Mode::Lone(..))` (`plays/tests.rs`) is a
@@ -568,8 +571,8 @@ Six passes are ordered lists of stages. The place in the list is behaviour: choo
 
 1. One file for the stage, with a doc line that says what it decides; its `mod` line in the sorted list (`tests/sorted.rs`).
 2. Its line in the list of stages.
-   A commander stage's line also says in whose passes it runs (`Runs`): every side's, a lone side's alone, or a team's alone (it gives mates work or
-   word, or is about a thing only a team has). A side of one skips it.
+   A commander stage's line also says in whose passes it runs (`Runs`): of a side that has what it needs (`Runs::With`, with the ladder the
+   plays go by), or of a bot without mates (`Runs::WithoutMates`). One that needs mates says what for, as a play does.
 3. What it hands on is a field of the pass's context, with a doc that names the stage that writes it. Before that stage the
    field holds a neutral value, so a stage that reads it must stand after the one that sets it. Nothing checks this: look up
    who sets each field you read.

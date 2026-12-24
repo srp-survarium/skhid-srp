@@ -39,7 +39,7 @@ pub(super) struct SideState {
     pub(super) knowledge: TeamKnowledge,
     pub(super) mods: Mods,
     pub(super) signals: MatchSignals,
-    /// When each cheat last spoke. None: the side gets no cheat percept (a lone side's).
+    /// When each cheat last spoke. None: the side gets no cheat percept (one without a base).
     pub(super) cheats: Option<CheatClock>,
     /// Whose lanes its trap habit reads: the humans' for a team until its commander sees no enemy human in the match
     /// (`commander/trap_lanes.rs`), every enemy's for a lone side.
@@ -57,17 +57,13 @@ impl SideState {
     /// A scope's at the match's start.
     fn new(scope: Scope, crew: Crew) -> Self {
         let side = scope.side();
-        let cheats = match side {
-            Side::Team(_) => Some(CheatClock::default()),
-            Side::Lone(_) => None,
-        };
         Self {
             scope,
             crew,
             knowledge: TeamKnowledge::default(),
             mods: Mods::default(),
             signals: MatchSignals::default(),
-            cheats,
+            cheats: side.has_base().then(CheatClock::default),
             trap_lanes: LaneSource::of(side, true),
             clock: CommanderClock::default(),
             features: SideFeatures::default(),

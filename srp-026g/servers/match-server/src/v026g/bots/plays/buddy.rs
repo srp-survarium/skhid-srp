@@ -35,7 +35,7 @@
 //! plays (A->B->A flips +8 %, beyond the noise).
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::geom::step_along;
@@ -102,7 +102,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // It keeps with its partner.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };

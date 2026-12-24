@@ -806,5 +806,6 @@ fn the_table_answers_for_every_play() {
     assert_eq!(of(PlayKind::takes_post), [Crossfire, HoldExit, Cut]);
     assert_eq!(of(PlayKind::keeps_alive), [Retreat, Heal, Evade]);
     assert_eq!(of(PlayKind::attacks_container), [Sneak, LateDenial, Raid]);
-    assert_eq!(of(|k| k.play().lone), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl]);
+    assert_eq!(of(|k| k.play().needs == Has::Itself), [Roam, Heal, TrapSpot, Grab, Evade, Strike, Prowl]);
+    assert_eq!(of(|k| k.play().needs == Has::Mates), [Flank, Crossfire, CoverHuman, PairUp, Trade, Buddy, Breach]);
 }

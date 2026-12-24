@@ -36,7 +36,7 @@
 //! [`ObjectiveMap::jobs`]: crate::v026g::bots::objective::ObjectiveMap::jobs
 
 use super::{
-    Candidate, Ctx, Family, Input, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step,
+    Candidate, Ctx, Family, Has, Input, Intent, Look, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step,
     Tactics, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::body::Carried;
@@ -105,7 +105,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };

@@ -16,7 +16,7 @@
 //! players on purpose is not built.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
+    Candidate, Ctx, Family, Has, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
     Step, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -85,7 +85,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // A mate to join.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };
