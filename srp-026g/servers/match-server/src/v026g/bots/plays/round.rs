@@ -528,11 +528,13 @@ mod tests {
         for seed in 0..5 {
             let mut yard = pair(seed * 10);
             yard.runs(400);
+            let ends = yard.s.view.clock;
             let [first, second] = [0, 1].map(|place| &yard.men[place].stays);
             assert!(second.len() > 10 && first.len() - second.len() <= 1, "{} and {} stays", first.len(), second.len());
             for (n, (first, second)) in first.iter().zip(second).enumerate() {
                 assert_eq!(first.corner, second.corner);
-                assert!(second.until >= first.until + 1_000, "he goes too soon: {first:?} {second:?}");
+                // At the end of the test he may still stand there.
+                assert!(second.until == ends || second.until >= first.until + 1_000, "he goes too soon: {first:?} {second:?}");
                 // They begin the match at one place.
                 if n > 0 {
                     assert!(second.from > first.from, "he stops too soon: {first:?} {second:?}");
