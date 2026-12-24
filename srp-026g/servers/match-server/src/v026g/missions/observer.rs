@@ -12,7 +12,6 @@ use mission::{Mission, Name};
 
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
-use super::entries::distance;
 use super::in_play::Scene;
 use super::run::World;
 use super::tell::Around;
@@ -234,6 +233,6 @@ impl Around for Look<'_> {
 
     fn distance(&self, player: usize, character: &Name) -> Option<f64> {
         let player = self.living.get(&player)?;
-        Some(distance(player.feet, self.characters.get(character)?.feet))
+        Some(player.feet.distance(self.characters.get(character)?.feet))
     }
 }

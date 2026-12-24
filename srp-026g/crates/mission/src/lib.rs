@@ -34,9 +34,9 @@ pub use drawn::{Drawn, NotDrawn};
 pub use for_match::{ForMatch, NotOffered};
 pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
-pub use language::Language;
 #[cfg(any(test, feature = "test-support"))]
 pub use kept::{KEPT_MISSION, kept_mission};
+pub use language::Language;
 pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;

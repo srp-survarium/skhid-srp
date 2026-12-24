@@ -206,7 +206,10 @@ fn a_compiled_mission_is_saved_as_the_kept_file_and_loads_as_it_was() {
     if let Some(path) = std::env::var_os("SRP_WRITE_GOLDEN") {
         std::fs::write(path, &saved).unwrap();
     }
-    assert_eq!(saved, KEPT_MISSION, "write the kept file anew if this is meant");
+    assert_eq!(
+        saved, KEPT_MISSION,
+        "write the kept file anew if this is meant"
+    );
     assert_eq!(Mission::load(&saved), Ok(mission));
 }
 

@@ -1,6 +1,6 @@
 use mission::map::Position;
 
-use super::{Floors, distance, need, players_start, unreached};
+use super::{Floors, need, players_start, unreached};
 use crate::files::tests::{Game, files, with};
 use crate::files::{Sources, Texts, read};
 use crate::lists::{Thing, lists};
@@ -31,9 +31,8 @@ impl Floors for Map {
 
 fn nearest(floors: &[[f64; 3]], place: Position) -> Position {
     let floors = floors.iter().map(|&[x, y, z]| Position { x, y, z });
-    let nearer = |one: &Position, other: &Position| {
-        distance(*one, place).total_cmp(&distance(*other, place))
-    };
+    let nearer =
+        |one: &Position, other: &Position| one.distance(place).total_cmp(&other.distance(place));
     floors.min_by(nearer).unwrap()
 }
 

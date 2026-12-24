@@ -9,7 +9,7 @@ use mission::map::Position;
 use mission::{Drawn, Name};
 
 use super::cast::{Begins, Out, begins};
-use super::entries::{APART, Field, Ways, distance};
+use super::entries::{APART, Field, Ways};
 
 /// A man comes into the match at this point.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -400,7 +400,7 @@ impl Search {
 
 /// How far from this point the man stands, in metres. None: no game has shown him yet.
 fn away(field: &Field, man: usize, point: &Name) -> Option<f64> {
-    field.men[man].map(|stands| distance(stands, field.map.points[point].position))
+    field.men[man].map(|stands| stands.distance(field.map.points[point].position))
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::*;
-use crate::kept_mission;
 use crate::Seconds;
+use crate::kept_mission;
 use crate::story::{Deed, Step};
 
 fn name(word: &str) -> Name {

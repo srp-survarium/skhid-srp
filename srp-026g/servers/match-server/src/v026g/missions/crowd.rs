@@ -8,7 +8,6 @@ use mission::{Company, Mission, Name, Spot, Whereabouts, Who};
 
 use super::bodies::Presence;
 use super::cast::belongs_at;
-use super::entries::distance;
 
 /// Everybody of a mission's match, as its games have shown them last.
 pub struct Crowd<'a> {
@@ -114,7 +113,7 @@ impl Crowd<'_> {
     fn apart(&self, one: &Whereabouts, other: &Whereabouts) -> f64 {
         let others = self.places(other);
         let ways = self.places(one).into_iter();
-        let ways = ways.flat_map(|from| others.iter().map(move |&to| distance(from, to)));
+        let ways = ways.flat_map(|from| others.iter().map(move |&to| from.distance(to)));
         ways.fold(f64::INFINITY, f64::min)
     }
 

@@ -28,7 +28,7 @@ use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_v
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::Maps;
 use crate::v026g::drive::key;
-use crate::v026g::missions::{Missions, distance};
+use crate::v026g::missions::Missions;
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
 
@@ -826,7 +826,7 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     for place in 2..=5 {
         assert!(bench.until(5_000, |bench| bench.clients[0].entered().contains(&place)), "place {place}");
         let spot = bench.game().post_of(usize::from(place) - 1).expect("his post");
-        assert!(stand.iter().all(|&other| distance(spot, other) > 2.0), "{spot:?} of {stand:?}");
+        assert!(stand.iter().all(|&other| spot.distance(other) > 2.0), "{spot:?} of {stand:?}");
         show(&mut bench, place.into(), Some([spot.x, spot.y, spot.z].map(|metres| metres as f32)));
         stand.push(spot);
     }

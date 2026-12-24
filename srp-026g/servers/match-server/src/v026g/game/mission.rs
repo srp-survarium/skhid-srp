@@ -18,7 +18,7 @@ use commands::{Commanded, lane_of, named, settled};
 use super::{Game, Settings, TICK_MS};
 use crate::v026g::bots::{Duty, Post};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
-use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, distance, goes_to, laid_at_the_start, life_at, spots, starts_at};
+use crate::v026g::missions::{APART, Bodies, Entry, Field, News, Presence, Stands, Wave, bots, comes_to, goes_to, laid_at_the_start, life_at, spots, starts_at};
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
 
@@ -227,7 +227,7 @@ impl People {
             let mut spots = point.into_iter().chain(round.into_iter().flatten());
             let others = self.posts.iter().enumerate().filter(|&(other, _)| other != man && self.bodies.has_body(other));
             let taken: Vec<Vec3> = others.filter_map(|(_, post)| *post).collect();
-            let is_free = |spot: &Vec3| taken.iter().all(|other| distance(position(*spot), position(*other)) >= APART);
+            let is_free = |spot: &Vec3| taken.iter().all(|other| position(*spot).distance(position(*other)) >= APART);
             let at = spots.find(is_free).unwrap_or(near);
             let looks = his_point.and_then(|point| bots::ahead(map, point));
             Duty::Post(Post { at, looks: looks.into_iter().collect() })
