@@ -53,13 +53,15 @@ pub(super) struct ReflexWorth {
     pub(super) worth_notes: Vec<String>,
 }
 
-/// [Gap 8] The enemies that cannot be hurt now. Part of [`Reflex`].
+/// The enemies it does not shoot at: [Gap 8] those who cannot be hurt now, and those it is not to wake. Part of [`Reflex`].
 #[derive(Clone, Debug, Default)]
 pub(super) struct ReflexProtection {
     /// [Gap 8] Enemies that cannot be hurt and until when (exclusive), as the last world gave them.
     pub(super) protected: Vec<(Place, u32)>,
     /// [Gap 8] [measure] Ticks a shot was held off a protected target.
     pub(super) protected_held: u32,
+    /// Enemies whom it must not wake: they have noticed nobody.
+    pub(super) unaware: Vec<Place>,
     /// [patch 179] [measure] Its protected enemies that truly fired in their life (the bench's count only).
     #[cfg(test)]
     pub(super) shooters: Vec<Place>,

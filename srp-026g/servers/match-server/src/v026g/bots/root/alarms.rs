@@ -1,8 +1,12 @@
-//! How alarmed a mission's groups are, for the story, which asks it (`missions::run::World`).
+//! How alarmed a mission's groups are, for the story, which asks it (`missions::run::World`), and for the men who go with the players.
+
+use std::time::Duration;
 
 use mission::words::{Alarm, Alert};
 
-use super::super::view::Place;
+use super::super::alert::Time;
+use super::super::side::Part;
+use super::super::view::{MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
 impl Bots {
@@ -23,5 +27,33 @@ impl Bots {
     pub(crate) fn was_alarmed(&self, place: Place) -> Option<Alarm> {
         let bot = self.bots.get(place)?.as_ref()?;
         Some(self.sides.of(bot.scope()).features.alert.as_ref()?.was_alarmed())
+    }
+
+    /// Whoever goes with the players uses his gun while they fight, and only at an enemy who searches or fights himself: he gives nobody
+    /// away who has not been noticed. A step of every poll.
+    pub(in super::super) fn friends_join_the_fight(&mut self, view: &MatchView) {
+        let is_friend = |bot: &&Bot| bot.features.alert.is_with_the_players();
+        let Some((side, scope)) = self.bots.iter().flatten().find(is_friend).map(|bot| (bot.side, bot.scope())) else {
+            return;
+        };
+        let level_of = |place: Place| self.bots.get(place)?.as_ref()?.features.alert.level();
+        let foes: Vec<(Place, Alert)> = view.enemies_of(side).filter_map(|foe| Some((foe.place, level_of(foe.place)?))).collect();
+        let hunted = foes.iter().any(|&(_, level)| level >= Alert::Searching);
+        let unaware: Vec<Place> = foes.into_iter().filter(|&(_, level)| level < Alert::Searching).map(|(foe, _)| foe).collect();
+
+        let is_player = |place: Place| view.place(place).is_some_and(|one| one.side == side && one.part == Part::Whole);
+        let fired = view.sounds.iter().filter(|sound| sound.kind == SoundKind::Shot && is_player(sound.from)).map(|sound| sound.time);
+        let thrown = view.grenades.iter().filter(|grenade| is_player(grenade.by)).map(|grenade| grenade.press);
+        let squad = view.places.iter().filter(|one| one.side == side);
+        let hit = squad.filter_map(|one| self.life_hits.get(one.place)?.1.last().copied());
+        let lasts = Duration::from_secs_f32(self.sides.tuning_of(scope).alert.squad_fights_s.get());
+        let shots = fired.chain(thrown).chain(hit).map(Time::of_clock);
+        self.features.squad_fight.step(Time::of_clock(view.clock), shots, hunted, lasts);
+
+        let fight = self.features.squad_fight.goes_on();
+        for bot in self.bots.iter_mut().flatten().filter(|bot| bot.features.alert.is_with_the_players()) {
+            bot.features.alert.players_fight(fight);
+            bot.reflex.leaves_alone(unaware.clone());
+        }
     }
 }

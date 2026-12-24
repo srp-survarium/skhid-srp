@@ -485,7 +485,7 @@ pub(super) struct Reflex {
     engage: ReflexEngage,
     /// What the enemies it knows of are worth shooting first.
     worth: ReflexWorth,
-    /// [Gap 8] The enemies that cannot be hurt now.
+    /// The enemies it does not shoot at: who cannot be hurt now, and whom it is not to wake.
     protection: ReflexProtection,
     /// The aim at the target: its error and wander, the sights, the parts of him that show.
     aim: ReflexAim,

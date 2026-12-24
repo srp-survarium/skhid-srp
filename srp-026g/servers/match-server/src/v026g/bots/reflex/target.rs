@@ -187,6 +187,7 @@ impl Reflex {
         {
             seen.push(track);
         }
+        seen.retain(|t| !self.protection.unaware.contains(&t.who()));
         let ceiling_m = self.target_ceiling_m(aim);
         let shoot_range_m = self.shoot_range_m(now, aim);
         let in_range = |t: &&SeenTrack| t.at().distance_xz(me.feet) <= ceiling_m;

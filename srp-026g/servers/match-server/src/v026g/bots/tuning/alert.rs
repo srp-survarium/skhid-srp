@@ -184,6 +184,8 @@ pub(crate) struct AlertTuning {
     pub(crate) vain_look_s: Positive,
     /// ...and so many of them leave it wary for the rest of the run.
     pub(crate) vain_looks: u8,
+    /// The players fight on for this long after the last shot, for the men who go with them.
+    pub(crate) squad_fights_s: Positive,
 }
 
 impl Default for AlertTuning {
@@ -205,6 +207,7 @@ impl Default for AlertTuning {
             contact_s: Positive::of(8.0),
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
+            squad_fights_s: Positive::of(10.0),
         }
     }
 }

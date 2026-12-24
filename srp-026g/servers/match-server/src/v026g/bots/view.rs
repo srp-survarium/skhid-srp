@@ -802,6 +802,11 @@ impl Tracker {
         all
     }
 
+    /// The scope of every place, by place.
+    pub(super) fn scopes(&self) -> impl Iterator<Item = Scope> {
+        self.places.iter().map(|state| Scope::of(state.side, state.part))
+    }
+
     /// The side of every place, by place.
     pub(super) fn sides(&self) -> impl Iterator<Item = Side> {
         self.places.iter().map(|state| state.side)

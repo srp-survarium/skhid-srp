@@ -32,8 +32,7 @@ use super::Due;
 pub(crate) struct BotState {
     /// What a mission's author says of his kind.
     kind: Kind,
-    /// None for a bot that goes by no alarm: he aims and fires whenever he can.
-    man: Option<Man>,
+    goes_by: GoesBy,
     /// What he has had news of. None: he has not thought in this life yet, and what was before it is no news to him.
     knows: Option<CaughtUp>,
     /// How many of the match's silenced shots he has made something of.
@@ -50,6 +49,18 @@ pub(crate) struct BotState {
     post: Option<Vec3>,
     /// While he believes in an enemy: his group has him go there. Else he stays at his post and faces the place.
     out: bool,
+}
+
+/// What tells a bot when to use his gun.
+#[derive(Clone, Debug, Default)]
+enum GoesBy {
+    /// Nothing: he aims and fires whenever he can.
+    #[default]
+    Himself,
+    /// What he makes of what he senses, and what his group calls out.
+    Alarm(Man),
+    /// The players' fight, in which he has his gun so.
+    Players(Gun),
 }
 
 /// A word to a man to go and look, and when his group no longer waits for him to set out.
@@ -114,17 +125,43 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, man, knows, bullets: _, felt: _, sent, mates_sent, stood: _, post, out } = self;
-        *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
+        let Self { kind: _, goes_by, knows, bullets: _, felt: _, sent, mates_sent, stood: _, post, out } = self;
+        if let GoesBy::Alarm(man) = goes_by {
+            *man = Man::at_post(Guard::Calm);
+        }
         (*knows, *sent, *post, *out) = (None, None, None, false);
         mates_sent.clear();
     }
 }
 
 impl BotState {
-    /// A man of a group, calm.
-    pub(crate) fn on_guard() -> Self {
-        Self { man: Some(Man::at_post(Guard::Calm)), ..Self::default() }
+    /// He is a man of a group from now on, calm.
+    pub(crate) fn stands_guard(&mut self) {
+        self.goes_by = GoesBy::Alarm(Man::at_post(Guard::Calm));
+    }
+
+    /// He is a friend of the players from now on, who do not fight.
+    pub(crate) fn goes_with_the_players(&mut self) {
+        self.goes_by = GoesBy::Players(Gun::Down);
+    }
+
+    pub(crate) fn is_with_the_players(&self) -> bool {
+        matches!(self.goes_by, GoesBy::Players(_))
+    }
+
+    /// The players fight, or do not, for a man who goes with them.
+    pub(crate) fn players_fight(&mut self, fight: bool) {
+        if let GoesBy::Players(gun) = &mut self.goes_by {
+            *gun = if fight { Gun::Free } else { Gun::Down };
+        }
+    }
+
+    /// None for a bot that goes by no alarm.
+    fn man(&self) -> Option<&Man> {
+        match &self.goes_by {
+            GoesBy::Alarm(man) => Some(man),
+            GoesBy::Himself | GoesBy::Players(_) => None,
+        }
     }
 
     pub(crate) fn kind(&self) -> Kind {
@@ -137,12 +174,16 @@ impl BotState {
 
     /// What he does with his gun now.
     pub(crate) fn gun(&self) -> Gun {
-        self.man.as_ref().map_or(Gun::Free, |man| man.awareness().gun())
+        match &self.goes_by {
+            GoesBy::Himself => Gun::Free,
+            GoesBy::Alarm(man) => man.awareness().gun(),
+            GoesBy::Players(gun) => *gun,
+        }
     }
 
     /// How worried he is. None for a bot that goes by no alarm.
     pub(crate) fn level(&self) -> Option<mission::words::Alert> {
-        self.man.as_ref().map(Man::level)
+        self.man().map(Man::level)
     }
 
     /// Whether his mates know what he knows. In a side of today every bot's do.
@@ -167,7 +208,7 @@ impl BotState {
 
     /// What he has stopped his duty for.
     pub(crate) fn errand(&self) -> Option<Errand> {
-        let awareness = self.man.as_ref()?.awareness();
+        let awareness = self.man()?.awareness();
         let errand = awareness.errand();
         match errand {
             Some(errand) if !self.out => Some(errand.at_his_post()),
@@ -189,9 +230,10 @@ impl BotState {
         })
     }
 
-    /// `duty`, if he keeps it now: he leaves it for a fight, and for an errand but the one that keeps him at his post.
+    /// `duty`, if he keeps it now: a man of a group leaves it for a fight, and for an errand but the one that keeps him at his post. Whoever
+    /// goes with the players fights as he goes.
     pub(crate) fn keeps<'a>(&self, duty: Option<&'a Duty>) -> Option<&'a Duty> {
-        let keeps_it = self.man.is_none()
+        let keeps_it = self.man().is_none()
             || match self.errand() {
                 None => self.gun() == Gun::Down,
                 Some(errand) => matches!(errand, Errand::StandsTo(_)),
@@ -217,18 +259,17 @@ impl BotState {
 
     /// He goes through `events`, which have happened to him since his last think. What he calls out, his group knows.
     fn goes_through(&mut self, events: Vec<Event>, now: Time, me: &PlaceView, watch: &mut Watch) {
-        let Some(mut man) = self.man.take() else {
+        let GoesBy::Alarm(man) = &mut self.goes_by else {
             return;
         };
         for event in events.into_iter().chain([Event::Quiet]) {
             let calls;
-            (man, calls) = man.step(now, event, &watch.numbers);
+            (*man, calls) = man.clone().step(now, event, &watch.numbers);
             for call in calls {
                 watch.calls.push(Said { by: me.place, from: me.feet, call });
                 watch.group.step(now, GroupEvent::Called { by: me.place, call }, &watch.numbers);
             }
         }
-        self.man = Some(man);
     }
 }
 
@@ -244,7 +285,7 @@ impl Watch {
         // Its own time runs only while one of its men thinks.
         let mut group = self.group.clone();
         group.step(Time::of_clock(now), GroupEvent::Quiet, &self.numbers);
-        group.alert(men.into_iter().filter_map(|state| state.man.as_ref()))
+        group.alert(men.into_iter().filter_map(BotState::man))
     }
 
     /// [`Group::was_alarmed`].
@@ -269,8 +310,8 @@ impl Watch {
     /// `bot` as his mates have him at `now`; none if they do not count on him. This is the one answer to who is left of a group: it asks
     /// what the group knows, and never who is alive.
     pub(crate) fn mate(&self, bot: &Bot, now: Time) -> Option<Mate> {
-        let BotState { man, sent, stood, post, kind, out, .. } = &bot.features.alert;
-        let man = man.as_ref().filter(|_| self.group.counts_on(bot.place))?;
+        let BotState { sent, stood, post, kind, out, .. } = &bot.features.alert;
+        let man = bot.features.alert.man().filter(|_| self.group.counts_on(bot.place))?;
         Some(Mate {
             man: bot.place,
             stands: (*stood)?,
@@ -290,7 +331,7 @@ impl Watch {
 
 /// How the bot sees while it neither searches nor fights; none if it does, or is no man of a group: then it senses as every bot does.
 pub(super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning) -> Option<Eyes> {
-    let (man, watch) = bot.features.alert.man.as_ref().zip(state.features.alert.as_ref())?;
+    let (man, watch) = bot.features.alert.man().zip(state.features.alert.as_ref())?;
     Eyes::of(man.level(), &bot.features.alert.kind, watch.numbers.notice, &tuning.eyes)
 }
 
@@ -346,11 +387,11 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     bot.features.alert.goes_through(events, time, me, watch);
     bot.features.alert.stood = Some(me.feet);
-    if matches!(bot.features.alert.man.as_ref().map(Man::awareness), Some(Awareness::AtPost { .. })) {
+    if matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. })) {
         let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
         bot.features.alert.post = Some(given.unwrap_or(me.feet));
     }
-    if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man.as_ref().map(Man::awareness) {
+    if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man().map(Man::awareness) {
         watch.faced = Some(Faced { by: bot.place, stands: me.feet, sign: *into });
     }
     let is_known = sees_an_enemy && bot.features.alert.gun() == Gun::Free;
@@ -429,7 +470,11 @@ mod tests {
 
     impl Pair {
         fn on_guard() -> Self {
-            let man = |place: Place| (BotState::on_guard(), PlaceView::for_test(place, Side::party(1), Vec3::ZERO));
+            let man = |place: Place| {
+                let mut state = BotState::default();
+                state.stands_guard();
+                (state, PlaceView::for_test(place, Side::party(1), Vec3::ZERO))
+            };
             Self { men: [0, 1].map(man), watch: Watch::for_test([0, 1]) }
         }
 

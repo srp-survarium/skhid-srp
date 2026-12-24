@@ -216,6 +216,11 @@ impl Reflex {
         self.protection.shooters = shooters;
     }
 
+    /// It fires at none of `unaware`, whatever it sees of them.
+    pub(crate) fn leaves_alone(&mut self, unaware: Vec<Place>) {
+        self.protection.unaware = unaware;
+    }
+
     /// [Gap 8] Whether `who` cannot be hurt at `now`.
     pub(in crate::v026g::bots) fn unhurtable(&self, who: Place, now: u32) -> bool {
         self.protection.protected.iter().any(|&(place, until)| place == who && now < until)

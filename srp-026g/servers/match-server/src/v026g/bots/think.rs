@@ -1527,7 +1527,7 @@ mod phase_tests {
 
         /// The bot is the one man of a mission's group, calm.
         fn on_guard(mut self) -> Self {
-            self.bot.features.alert = alert::BotState::on_guard();
+            self.bot.features.alert.stands_guard();
             self.state.features.alert = Some(alert::Watch::for_test([0]));
             self
         }

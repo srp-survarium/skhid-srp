@@ -56,16 +56,21 @@ struct Setup {
     tuning: Tuning,
     /// He comes in later ([`Match::enters`]).
     late: Option<Place>,
+    /// He goes with the player.
+    friend: Option<Place>,
 }
 
 impl Setup {
     fn with_player_at(player: [f32; 2]) -> Self {
-        Self { player, scope: group(), tuning: Tuning::bench(), late: None }
+        Self { player, scope: group(), tuning: Tuning::bench(), late: None, friend: None }
     }
 
     fn begins(self) -> Match {
-        let Self { player, scope, tuning, late } = self;
-        let scopes = [Scope::whole(Side::party(0)), scope, scope, scope];
+        let Self { player, scope, tuning, late, friend } = self;
+        let mut scopes = [Scope::whole(Side::party(0)), scope, scope, scope];
+        if let Some(friend) = friend {
+            scopes[friend] = Scope::of_group(Party::numbered(0), 2);
+        }
         let tunings = CrewTunings::new(Arc::new(tuning));
         let seats: Vec<Seat> = scopes.iter().map(|scope| Seat { side: scope.side(), crew: tunings.crew_of(scope.side()) }).collect();
         let world = field_with(|map| map.spawns = party_points(&[(0, 8.0, 10.0), (1, 34.0, 5.0)]));
@@ -132,11 +137,16 @@ impl Match {
         self.bots.give_duty(man, Some(Duty::Post(Post { at: at(stands), looks: vec![at(LOOKS[man])] })));
         self.until(self.clock + 1_500);
         if to == Shot::Loud {
-            self.bots.set_shot_reach_of(PLAYER, Some(240.0));
-            let fires = PlayerInput { time: WireTime::tick(self.game.tick), rotation: [0; 4], actions: key::FIRE };
-            self.bots.input(PLAYER, self.game.tick, 0, &fires);
+            self.player_fires(240.0);
         }
         self.game.kill(man, PLAYER, standin::Kill::Enemy, self.game.tick);
+    }
+
+    /// Once, with a gun that is heard this far.
+    fn player_fires(&mut self, reach_m: f32) {
+        self.bots.set_shot_reach_of(PLAYER, Some(reach_m));
+        let fires = PlayerInput { time: WireTime::tick(self.game.tick), rotation: [0; 4], actions: key::FIRE };
+        self.bots.input(PLAYER, self.game.tick, 0, &fires);
     }
 
     fn known(&self, man: Place) -> Option<Known> {
@@ -352,6 +362,32 @@ fn a_shot_from_far_away_draws_nobody_from_his_post() {
         let went = game.goes_m([GUARD, MATE], 8_000);
         assert!(went.iter().all(|&far| if go { far > 4.0 } else { far < 1.5 }), "{kind:?}: {went:?}");
     }
+}
+
+/// He has the guard before him, 9 m away, who looks the other way.
+#[test]
+fn a_friend_of_the_player_fires_in_his_fight_and_at_nobody_who_has_noticed_nothing() {
+    let begins = || {
+        let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at(HIDDEN) }.begins();
+        game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
+        game
+    };
+    let fires_within = |game: &mut Match, ms: u32| {
+        let until = game.clock + ms;
+        std::iter::from_fn(|| (game.clock < until).then(|| game.step(MATE))).any(|keys| keys & key::FIRE != 0)
+    };
+    let mut game = begins();
+    assert!(!fires_within(&mut game, 4_000), "nobody fights");
+    game.senses(GUARD, SignKind::MateFell(FAR), [28.0, 6.0]);
+    assert_eq!(game.level(GUARD), Alert::Searching);
+    assert!(!fires_within(&mut game, STARTLE_MS - 100), "the guard is after somebody, and the player does not fight");
+
+    let mut game = begins();
+    game.until(4_000);
+    game.player_fires(5.0);
+    assert!(!fires_within(&mut game, 3_000), "the guard is calm");
+    game.senses(GUARD, SignKind::MateFell(FAR), [28.0, 6.0]);
+    assert!(fires_within(&mut game, 5_000), "the guard searches in a fight");
 }
 
 /// The noise is nearer to the mate, 11 m from his post.
