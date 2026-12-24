@@ -22,6 +22,9 @@ Files (tab-separated, one header line; va is a preferred-image VA)
                    rets pop is base's implementations' (vtables.tsv) there.
   identity.json    Exact executable/PDB hashes, image bases and PE sections.
   lookup.py        Search by name or address; prints RVA, file offset and ABI.
+  read.py          Reads the exe with all this: a function's code with the names and
+                   conventions of what it calls, its constants, texts and our hooks;
+                   who calls a function; the functions of a class with their sizes.
 
 status
   reviewed, verified  Checked by hand against the v0.21d body or matching vendor source.
