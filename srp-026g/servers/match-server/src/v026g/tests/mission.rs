@@ -45,7 +45,7 @@ fn name(word: &str) -> Name {
 /// A mission for so many players: first a man who has no body yet, then so many who stand at its `meeting`, which is the
 /// bridge or a tree, as it is drawn for the match. In its story nothing happens, and it can do without anybody.
 fn mission(humans: Humans, standing: usize) -> Mission {
-    let mut mission = ::mission::kept_mission();
+    let mut mission = without_traps();
     mission.head.humans = humans;
     mission.head.time_limit = Seconds(600.0);
     mission = with_rules(mission, Vec::new());
@@ -56,6 +56,13 @@ fn mission(humans: Humans, standing: usize) -> Mission {
     let baker = Character { needed: None, ..baker.clone() };
     let weaver = Character { starts, needed: None, ..weaver.clone() };
     *people = [vec![People::Character(baker)], vec![People::Character(weaver); standing]].concat();
+    mission
+}
+
+/// The kept mission has a trap on the bridge, where most of these tests have somebody come in.
+fn without_traps() -> Mission {
+    let mut mission = ::mission::kept_mission();
+    mission.traps.clear();
     mission
 }
 
@@ -829,7 +836,7 @@ fn the_wave(from: &[Name]) -> Step {
 #[test]
 fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
     let wave = the_wave(&[name("bridge"), name("tree_1")]);
-    let mission = with_rules(::mission::kept_mission(), vec![at_the_bridge(vec![wave])]);
+    let mission = with_rules(without_traps(), vec![at_the_bridge(vec![wave])]);
     let of_match = mission.clone().for_match(&name("normal"), 1).expect("the level");
     let men = of_match.cast.men().into_iter().zip(1..);
     let of_the_wave: Vec<u8> = men.filter(|(man, _)| man.wave.is_some()).map(|(_, place)| place).collect();
@@ -852,7 +859,7 @@ fn a_waves_men_have_places_and_come_once_the_story_sends_them() {
 #[test]
 fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     let comes = Rule { on: Event::Entered, ..at_the_bridge(vec![the_wave(&[name("bridge")])]) };
-    let mut mission = with_rules(::mission::kept_mission(), vec![comes]);
+    let mut mission = with_rules(without_traps(), vec![comes]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let entry = mission.map.points[&name("bridge")].position;
     let setup = roster(&mission.for_players(1).expect("its level"), 1);

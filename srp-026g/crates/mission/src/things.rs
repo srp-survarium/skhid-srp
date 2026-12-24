@@ -5,7 +5,14 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::Name;
+use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
+
+/// A body whose feet are this near a trap's point, over the ground, sets it off.
+pub const TRAP_REACH_M: f64 = 0.6;
+
+/// Further apart in height than this, two points are on floors of their own.
+pub const TRAP_FLOOR_M: f64 = 1.0;
 
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,6 +21,18 @@ pub struct Trap {
     pub at: Vec<Name>,
     /// The sides whose men it does not catch.
     pub spares: BTreeSet<Name>,
+}
+
+impl Trap {
+    /// Whether a man of this side whose feet are here is caught by one of them.
+    pub fn catches(&self, side: &Name, feet: Position, map: &Map) -> bool {
+        let is_at = |point: &Name| {
+            let trap = map.points[point].position;
+            let flat = (feet.x - trap.x).hypot(feet.z - trap.z);
+            flat <= TRAP_REACH_M && (feet.y - trap.y).abs() <= TRAP_FLOOR_M
+        };
+        !self.spares.contains(side) && self.at.iter().any(is_at)
+    }
 }
 
 impl Asks for Trap {
@@ -25,5 +44,36 @@ impl Asks for Trap {
             each(NameKind::Side, &mut side);
             side
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The gate's trap lies on the bridge and spares nobody, the ditch's spare the millers.
+    #[test]
+    fn a_trap_catches_who_steps_near_it_on_its_own_floor() {
+        let mission = crate::kept_mission();
+        let [gate, ditch] = ["gate", "ditch"].map(|name| &mission.traps[&Name::new(name).unwrap()]);
+        let [millers, locals] = ["millers", "locals"].map(|side| Name::new(side).unwrap());
+        let map = &mission.map;
+        let bridge = map.points[&Name::new("bridge").unwrap()].position;
+        let off = |x: f64, y: f64| Position {
+            x: bridge.x - x,
+            y: bridge.y + y,
+            ..bridge
+        };
+        for (feet, is_caught) in [
+            (off(0.0, 0.0), true),
+            (off(0.59, 0.0), true),
+            (off(0.61, 0.0), false),
+            (off(0.0, 0.9), true),
+            (off(0.0, 1.1), false),
+        ] {
+            assert_eq!(gate.catches(&millers, feet, map), is_caught, "{feet:?}");
+        }
+        let room = map.points[&Name::new("room").unwrap()].position;
+        assert!(!ditch.catches(&millers, room, map) && ditch.catches(&locals, room, map));
     }
 }
