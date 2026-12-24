@@ -941,7 +941,8 @@ const fn older_menus_know(mode: GameMode) -> bool {
         | GameMode::CatchTheBattery
         | GameMode::ArmsRace
         | GameMode::FreezeTag
-        | GameMode::ArtefactHunt => false,
+        | GameMode::ArtefactHunt
+        | GameMode::Mission => false,
     }
 }
 

@@ -3154,6 +3154,8 @@ st_mode_19_description	Every soldier fights for himself. The time you carry an a
 st_mode_19_name	FFA: Catch the Artifact
 st_mode_20_description	Every soldier fights for himself. Everyone climbs the same ladder of 15 guns, from the strongest to the weakest: two kills with each gun give the next one. After the last gun comes the battery in your hands; one kill with its strike wins.
 st_mode_20_name	FFA: Arms Race
+st_mode_22_description	A story for your squad alone. Do the tasks it gives you: they decide how it ends.
+st_mode_22_name	Mission
 st_modification_screen_edit_decal_hint	To change the size and position of a decal, click on its slot
 st_modification_screen_hint	Drag camouflage or decal from your inventory into the item modification slot
 st_modified	Modified
@@ -4624,6 +4626,7 @@ st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
 st_srp_mode_faction_wars	Protective Device: Faction Wars
 st_srp_mode_free_for_all	Free for all
 st_srp_mode_freeze_tag	Freeze Tag
+st_srp_mode_mission	Mission
 st_srp_mode_pistols	FFA: Pistols
 st_srp_mode_protective_device	Protective Device
 st_srp_mode_racket	FFA: Racket

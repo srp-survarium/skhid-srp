@@ -22,6 +22,7 @@ MODES	5	st_srp_mode_research	6E9A3C	teams
 MODES	12	st_srp_mode_freeze_tag		teams
 MODES	8	st_srp_mode_free_for_all	FFD23F	own
 MODES	13	st_srp_mode_artefact_hunt	3CB4A8	teams
+MODES	22	st_srp_mode_mission		teams
 MODES	19	st_srp_mode_catch_the_battery	FFD23F	own
 MODES	20	st_srp_mode_arms_race	FFD23F	own
 MODES	9	st_srp_mode_racket	FFD23F	own

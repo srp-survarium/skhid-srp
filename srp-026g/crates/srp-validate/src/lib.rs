@@ -81,6 +81,8 @@ pub mod mode {
     /// the gather cook's, in the registry, one a place, carried only by its own place on the
     /// battery rung.
     pub const ARMS_RACE: u8 = 20;
+    /// A mission (`mission_maps.md`): its rule read through [`mission_rule`].
+    pub const MISSION: u8 = 22;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
     /// The modes whose batteries are in the registry of active objects (in

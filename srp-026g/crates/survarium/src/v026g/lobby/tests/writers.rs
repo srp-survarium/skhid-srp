@@ -919,7 +919,7 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
 }
 
 /// A choice names the mode it is of: every lobby mode's number is read back, on the widest map id and size, under the
-/// rooms' starts. A number that is no mode's (7, 17, 22) is no choice, not the plain mode.
+/// rooms' starts. A number that is no mode's (7, 17, 23) is no choice, not the plain mode.
 #[test]
 fn a_player_vs_bots_choice_carries_its_modes_number() {
     const { assert!(PVB_CHOOSE_LAST < rooms::ROOMS_FIRST) };
@@ -930,7 +930,7 @@ fn a_player_vs_bots_choice_carries_its_modes_number() {
         assert_eq!(PvbChoice::of_start(start), Some(choice));
         assert!(rooms::room_request(start, 1).is_none());
     }
-    for number in [1, 7, 17, 22, 89] {
+    for number in [1, 7, 17, 23, 89] {
         assert_eq!(PvbChoice::of_start(PVB_CHOOSE_BASE + number * 100_000 + 8_061), None, "{number}");
     }
 }

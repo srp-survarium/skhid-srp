@@ -1567,8 +1567,9 @@ impl Rules {
                     active_players_mask: reader.u32()?,
                 })
             });
-        // Where srp's own state starts, before the tdm rule.
-        let state_at = middle.len().checked_sub(Tdm::LEN + kind.state_bytes());
+        // Where srp's own state starts: before the tdm rule, where the mode has it.
+        let tdm_bytes = if game_mode == RuleMode::TeamDeathmatch { Tdm::LEN } else { 0 };
+        let state_at = middle.len().checked_sub(tdm_bytes + kind.state_bytes());
         let mission = (kind == Kind::Mission)
             .then(|| middle.get(state_at?..)?.first_chunk())
             .flatten()
@@ -1619,7 +1620,7 @@ impl Rules {
             let points = |bytes: &[u8]| -> Vec<[u8; 2]> { bytes.as_chunks::<2>().0.to_vec() };
             // Where a mode rule of a size known from the end starts.
             let fixed_at = match game_mode {
-                RuleMode::TeamDeathmatch => Some(state_at),
+                RuleMode::TeamDeathmatch | RuleMode::Mission => Some(state_at),
                 RuleMode::FreezeTag => Some(freeze_tag_at),
                 RuleMode::Research => Some(research_at),
                 // No mode rule: the respawn rule ends where the spawn

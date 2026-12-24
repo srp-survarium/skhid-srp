@@ -30,11 +30,13 @@ class Rudnya(unittest.TestCase):
         self.assertEqual(changed, {m.PROJECT, m.CONFIG, m.DICTIONARY})
         self.assertEqual([e['values']['id'] for e in self.edits('add_entry', 'maps_dict')], [m.MAP_ID])
 
-    def test_the_config_is_marked_and_outlasts_a_mission(self):
-        self.assertEqual({e['path'].rpartition('/')[2]: e['to'] for e in self.list['set']},
-                         {'tickets_count': m.TICKETS, 'match_time': m.MATCH_TIME})
-        self.assertEqual(self.list['add_value'],
-                         [{'files': [m.CONFIG], 'table': 'mode', 'key': 'srp_mission', 'value': True}])
+    def test_the_config_is_a_missions_without_the_tickets_rule(self):
+        self.assertEqual({e['path']: e['to'] for e in self.list['set']},
+                         {'mode/mode': 22, 'mode/parameters/match_time': m.MATCH_TIME})
+        self.assertEqual(self.list['remove_item'], [{'file': m.CONFIG, 'path': 'mode/rules', 'value': 90}])
+        named = {e['from']: e['to'] for e in self.list['replace_string']}
+        self.assertEqual(named['st_mode_04_name'], 'st_mode_22_name')
+        self.assertEqual(named['st_mode_04_description'], 'st_mode_22_description')
 
     def test_both_stairs_have_three_boxes_that_stop_bodies_and_bullets(self):
         boxes = {section: [e['where'] for e in self.edits('copy_entries', section)]

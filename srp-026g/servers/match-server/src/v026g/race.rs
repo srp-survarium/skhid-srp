@@ -65,7 +65,8 @@ impl Race {
             | RuleMode::TeamDeathmatch
             | RuleMode::Research
             | RuleMode::FreezeTag
-            | RuleMode::ArtefactHunt => None,
+            | RuleMode::ArtefactHunt
+            | RuleMode::Mission => None,
         }
     }
 

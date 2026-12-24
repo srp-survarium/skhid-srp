@@ -6,13 +6,15 @@ first is Rudnya by day.
 | | |
 |---|---|
 | Map | 800 in `maps_dict`; the missions' ids start there, past every mode's |
-| Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's (mode 4) with `mode/srp_mission` = true, 9999 tickets and 3600 s |
+| Config | `gameplay/game_modes/mission/level_01_day.options`: Team Deathmatch's with `mode/mode` 22 and its names, `mode/rules` 93, 91, 94 and 3600 s |
 | Project | `level_01/day_mission`, a copy of Batteries' day (`level_01/day_2`) |
 | Edit list | `content-edit/mission-rudnya-1.json`, made by `scripts/mission-maps/make_rudnya.py` |
 | Bots' files | the project's own row in `bot-projects.tsv`, its files in `release/bot-data.tsv` |
 
-`srp_mission` tells the servers that only missions are played on the map. The tickets and the time are there
-because the mode's own rule stays underneath: a mission ends by its verdict, never by running out of either.
+A mission is a mode of its own, number 22 (`RuleMode::Mission`). Its map can be played and is offered nowhere: no
+pool, vote, list of the bots' maps, board or wiki page has it (`MapMode::is_offered`). Of the engine's rules it
+has the time, the respawn and the kills (93, 91, 94) and not Team Deathmatch's 90: there are no tickets, and it
+ends by the verdict of its own rule (`crates/mission-rule`), never by its time running out.
 
 ## What differs from Batteries
 

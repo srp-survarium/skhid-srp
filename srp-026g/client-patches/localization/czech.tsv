@@ -3154,6 +3154,8 @@ st_mode_19_description	Každý bojuje sám za sebe. Čas, kdy neseš artefakt, s
 st_mode_19_name	FFA: Chyť artefakt
 st_mode_20_description	Každý bojuje sám za sebe. Všichni stoupají po stejném žebříku 15 zbraní, od nejsilnější po nejslabší: dvě zabití každou zbraní dají další. Po poslední držíš baterii; jedno zabití jejím úderem vyhrává.
 st_mode_20_name	FFA: Závody ve zbrojení
+st_mode_22_description	Příběh jen pro tvou četu. Plň jeho úkoly: na nich záleží, jak skončí.
+st_mode_22_name	Mise
 st_modification_screen_edit_decal_hint	Velikost a umístění nášivky změníš kliknutím na její slot
 st_modification_screen_hint	Přetáhni kamufláž nebo nášivku z inventáře do slotu úprav předmětu
 st_modified	Upraveno
@@ -4624,6 +4626,7 @@ st_srp_mode_cowboy_winchester	FFA: Saloon (Winchester)
 st_srp_mode_faction_wars	Ochranné zařízení: Války frakcí
 st_srp_mode_free_for_all	Každý proti každému
 st_srp_mode_freeze_tag	Zmrazování
+st_srp_mode_mission	Mise
 st_srp_mode_pistols	FFA: Pistole
 st_srp_mode_protective_device	Ochranné zařízení
 st_srp_mode_racket	FFA: Rambajz

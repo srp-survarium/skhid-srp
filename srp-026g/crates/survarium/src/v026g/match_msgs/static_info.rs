@@ -1669,7 +1669,7 @@ impl SrpBlock {
         }
         let by_map = map.map().world_kind();
         if kind == Kind::Mission {
-            let fits = map.mode() == maps::GameMode::TeamDeathmatch && by_map == Kind::Plain;
+            let fits = matches!(map.mode(), maps::GameMode::TeamDeathmatch | maps::GameMode::Mission) && by_map == Kind::Plain;
             return fits.then_some(Self::Mission);
         }
         if kind != by_map {
@@ -1684,6 +1684,8 @@ impl SrpBlock {
             },
             maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
             maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
+            // A mission's match says itself that it is one.
+            maps::GameMode::Mission => return None,
             maps::GameMode::TeamDeathmatch if kind == Kind::Range => Self::Range,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries

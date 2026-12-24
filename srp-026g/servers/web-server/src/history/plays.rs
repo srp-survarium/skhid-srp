@@ -163,11 +163,11 @@ impl<'a> Atlas<'a> {
             .map(|index| &self.all[index])
     }
 
-    /// Whether the server offers a map of `mode` ([`MapMode::is_playable`];
-    /// a twist's are its mode's): a mode srp no longer knows has none.
+    /// Whether the server offers a map of `mode` ([`MapMode::is_offered`];
+    /// a twist's are its mode's): a mode srp no longer knows has none, nor has a mission.
     fn offers(&self, mode: KeptMode) -> bool {
         matches!(mode, KeptMode::Known(lobby)
-            if self.all.iter().any(|map| map.is_playable() && map.mode == lobby.mode()))
+            if self.all.iter().any(|map| map.is_offered() && map.mode == lobby.mode()))
     }
 
     /// The matches the boards count: those of a mode the server offers a map
@@ -340,9 +340,9 @@ fn version_of(mode: KeptMode) -> KeptMode {
 /// The modes in the order the rooms' create window lists them
 /// (the lobby's table `Modes.tsv`; a test holds the two together): the
 /// protective device's three kinds together, then Team Deathmatch, Research,
-/// Freeze Tag, the free-for-all, Artifact Hunt, Catch the Artifact and Arms Race (the owner, 2026-11-26:
+/// Freeze Tag, the free-for-all, Artifact Hunt, a mission, Catch the Artifact and Arms Race (the owner, 2026-11-26:
 /// "Blackout next to the other Protective Device").
-const MODE_ORDER: [GameMode; 11] = [
+const MODE_ORDER: [GameMode; 12] = [
     GameMode::Batteries,
     GameMode::TimedBatteries,
     GameMode::Blackout,
@@ -352,6 +352,7 @@ const MODE_ORDER: [GameMode; 11] = [
     GameMode::FreezeTag,
     GameMode::FreeForAll,
     GameMode::ArtefactHunt,
+    GameMode::Mission,
     GameMode::CatchTheBattery,
     GameMode::ArmsRace,
 ];
@@ -820,8 +821,9 @@ mod tests {
     /// 450, until revision 76) and a retired one, its config kept and its
     /// project gone (Cologne at night, 107). A mode's matches on the Modes
     /// board are still all of its matches. A mode it offers no map of (Freeze
-    /// Tag in the test data, one srp no longer knows) has no row on either
-    /// board, and its matches are in no total, share or trend.
+    /// Tag in the test data, a mission, whose map is played but not offered, one
+    /// srp no longer knows) has no row on either board, and its matches are in
+    /// no total, share or trend.
     #[test]
     fn the_boards_show_what_the_server_offers() {
         let atlas = Atlas::shared();
@@ -833,6 +835,8 @@ mod tests {
         assert!(maps::playable_in(retired.mode).next().is_some() && maps::playable_in(GameMode::FreezeTag).next().is_none());
         let tdm = LobbyMode::Plain(GameMode::TeamDeathmatch);
         let freeze = LobbyMode::Plain(GameMode::FreezeTag);
+        let mission = LobbyMode::Plain(GameMode::Mission);
+        let missions_map = maps::missions().next().expect("the test data has one").id;
         let (first, _, _) = two_weathers(GameMode::TeamDeathmatch);
         let plays = Plays {
             played: vec![
@@ -840,11 +844,13 @@ mod tests {
                 played(freeze_gone, freeze, Winner::SecondTeam, 4),
                 played(retired.id, of_retired, Winner::FirstTeam, 2),
                 played(first, tdm, Winner::FirstTeam, 1),
+                played(missions_map, mission, Winner::FirstTeam, 7),
                 Played { mode: KeptMode::Unknown(200), ..played(first, tdm, Winner::FirstTeam, 3) },
             ],
             steps: vec![
                 ModeStep { mode: KeptMode::Known(tdm), step: 0, matches: 6 },
                 ModeStep { mode: KeptMode::Known(freeze), step: 0, matches: 4 },
+                ModeStep { mode: KeptMode::Known(mission), step: 0, matches: 7 },
                 ModeStep { mode: KeptMode::Unknown(200), step: 0, matches: 3 },
             ],
         };
@@ -1052,6 +1058,7 @@ mod tests {
                 "Freeze Tag",
                 "Free for all",
                 "Artifact Hunt",
+                "Mission",
                 "Mode 200",
             ],
             "every free-for-all one"

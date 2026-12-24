@@ -35,6 +35,9 @@ package survarium.constants
       // Arms Race: everyone for themselves up a ladder of 15 guns, two kills each, then one kill
       // with the battery wins (docs/notes/arms-race.md)
       public static const ARMS_RACE:int = 20;
+
+      // A mission: a squad and the server's bodies, on maps of its own (docs/notes/mission_maps.md)
+      public static const MISSION:int = 22;
       
       public function GameMode()
       {
