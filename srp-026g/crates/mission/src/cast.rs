@@ -78,6 +78,11 @@ impl Cast {
         place.unwrap_or_else(|| panic!("the cast has no character '{character}'"))
     }
 
+    pub fn character(&self, name: &Name) -> &Character {
+        let man = self.men().swap_remove(self.man(name));
+        man.character.expect("the place is a character's")
+    }
+
     /// The places among [`Cast::men`] of all of them. The players have none.
     pub fn of(&self, who: &Who) -> Vec<usize> {
         let is_meant = |man: &Man| match who {
@@ -314,6 +319,7 @@ mod tests {
         assert_eq!(cast.of(&Who::Company(group)), [2, 3, 4]);
         assert_eq!(cast.of(&Who::Character(name("miller"))), [4]);
         assert_eq!(cast.man(&name("miller")), 4);
+        assert_eq!(cast.character(&name("miller")).name, name("miller"));
         assert!(cast.of(&Who::Humans).is_empty());
     }
 
