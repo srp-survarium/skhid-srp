@@ -155,7 +155,7 @@ class RunAb(unittest.TestCase):
         self.assertEqual([first["CAMPER_SPOT_AT"], second["CAMPER_SPOT_AT"]], ["13.5,11.6,-25.6", "-7.3,20.9,37.3"])
         self.assertEqual({cells[f"A-catch10end-m8-s{seed}"]["CAMPER_SPOT_AT"] for seed in (1, 2, 3, 4)}, {"30.9,32.9,15.3"})
         holder = {"CAMPER": "0", "CAMPER_SPOT": "nook", "CAMPER_CROUCH": "1", "CAMPER_WATCH": "known", "SECONDS": "match", "HUMAN": "0"}
-        holder |= {"CAMPER_AIM": "hunter", "TIER": "13-15", "HIT_MODEL": "on"}
+        holder |= {"CAMPER_AIM": "hunter", "TIER": "13-15", "HIT_MODEL": "on", "HUMAN_DIAL": "on"}
         self.assertEqual(first | holder, first)
         self.assertNotIn("HUMAN", cells["B-catch10end-m7-s1"])
         _, _, out = self.run_ab(BIN_B=str(self.binary), CELLS="cells-catch-holder.env", END_MAPS="23", END_SEEDS="1", EVENTS="0")
