@@ -14,7 +14,8 @@ package
 
    // Whether what stands side by side in the rooms window stands on one row, by what is seen of it: a text's
    // capital letters as drawn, not the field round them. The boxes of a row share their middle; its texts stand on
-   // one foot; a text in a box, or the biggest beside one, has the middle of its letters on the box's.
+   // one foot; a text in a box, or the biggest beside one, has the middle of its letters on the box's. And no text
+   // runs off the panel it begins on, or onto another.
    public class RowMeasure
    {
       // How far off its row a thing may be, in the window's units (pixels at 1280x720).
@@ -30,6 +31,8 @@ package
       // A shape at least this wide and high is a panel: what is on it is no row with what is beside it.
       private static const PANEL_W:Number = 100;
       private static const PANEL_H:Number = 60;
+      // From a field's side to its text.
+      private static const GUTTER:Number = 2;
       // The letters are measured this many times their size.
       private static const ZOOM:int = 16;
 
@@ -55,7 +58,17 @@ package
          _texts = [];
          _boxes = [];
          gather(window, 0, 0, null, null);
-         return offBoxes().concat(offFeet(), offMiddles());
+         return offBoxes().concat(offFeet(), offMiddles(), offPanels());
+      }
+
+      // The texts that end on another panel than they begin on.
+      private function offPanels() : Array
+      {
+         var said:Array = [];
+         for each(var text:Object in _texts)
+            if(panelAt(text.right, text.middle) != text.panel)
+               said.push(text.what + " runs off its panel");
+         return said;
       }
 
       // The boxes beside each other.
@@ -164,27 +177,37 @@ package
             box = keep(_boxes, "the input", x, y + field.height / 2, shown);
          if(field.multiline || field.text == "" && !typed)
             return;
-         var letters:Object = lettersOf(field.text != "" ? field.getTextFormat() : field.defaultTextFormat);
-         var text:Object = keep(_texts, typed ? "the typed digits" : "\"" + field.text + "\"", x, y + (letters.top + letters.foot) / 2, shown);
+         var format:TextFormat = field.text != "" ? field.getTextFormat() : field.defaultTextFormat;
+         var letters:Object = lettersOf(format);
+         var spare:Number = field.width - field.textWidth;
+         var left:Number = x + (format.align == "right" ? spare - GUTTER : format.align == "center" ? spare / 2 : GUTTER);
+         var text:Object = keep(_texts, typed ? "the typed digits" : "\"" + field.text + "\"", left, y + (letters.top + letters.foot) / 2, shown);
          if(text == null)
             return;
+         text.right = left + field.textWidth;
          text.foot = y + letters.foot;
          text.size = letters.size;
          text.box = box;
       }
 
-      // Kept with its middle and the smallest panel it is on; null for one a mask hides.
-      private function keep(list:Array, what:String, x:Number, middle:Number, shown:Rectangle) : Object
+      // Kept with its middle and the panel its left end is on; null for one a mask hides.
+      private function keep(list:Array, what:String, left:Number, middle:Number, shown:Rectangle) : Object
       {
          if(shown != null && !shown.contains(shown.x, middle))
             return null;
-         var on:Rectangle = null;
-         for each(var panel:Rectangle in _panels)
-            if(panel.contains(x + 1, middle) && (on == null || panel.width * panel.height < on.width * on.height))
-               on = panel;
-         var kept:Object = {"what": what, "middle": middle, "panel": on};
+         var kept:Object = {"what": what, "middle": middle, "panel": panelAt(left + 1, middle)};
          list.push(kept);
          return kept;
+      }
+
+      // The smallest panel there.
+      private function panelAt(x:Number, y:Number) : Rectangle
+      {
+         var on:Rectangle = null;
+         for each(var panel:Rectangle in _panels)
+            if(panel.contains(x, y) && (on == null || panel.width * panel.height < on.width * on.height))
+               on = panel;
+         return on;
       }
 
       private static function moved(bounds:Rectangle, x:Number, y:Number) : Rectangle

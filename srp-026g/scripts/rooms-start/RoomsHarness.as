@@ -569,7 +569,17 @@ package
             selectRow("1001");
             tell(["S1;N;0;1001;1"]);
             misses = misses.concat(overlaps(language + ", list, queued"));
+            if(createText(say.st_srp_rooms_in_queue + ": 1 · Bob") == null)
+               failures.push(language + ": the list does not say our place in a room's queue");
             tell(["S1;N;0;0;0"]);
+            // Whatever the server refuses is said over the table (RoomCode, 2 to 22), in place of the queue
+            // and for a time after: last of the list, and forgotten at the offers' Play.
+            for(var code:int = 2; code <= 22; code++)
+            {
+               var numbers:Array = REASONS.filter(function(reason:Array, ... rest):Boolean { return reason[0] == code && reason[1] != null; });
+               tell(["S1;N;" + code + ";0;0"].concat(numbers.length != 0 ? [numbers[0][1]] : []));
+               misses = misses.concat(overlaps(language + ", list, refused " + code));
+            }
             // The preset offer's three first buttons beside Switch and enter: Queue (Play that would
             // queue), Enter anyway, Exit (a full room's Queue, gear over its max).
             var offers:Array = [["st_srp_rooms_queue", "S1;O;1002;2;2;10;15;10;1", null],
