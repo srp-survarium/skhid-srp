@@ -132,7 +132,7 @@ fn allowances_use_original_activity_independently_of_roster_order() {
 #[test]
 fn unknown_teams_are_not_evidence_of_enemy_kills() {
     let mut played = statistics(&TEAMS, &[killed(0, 2, 20)]);
-    for teams in [&[0, 0, 255, 1][..], &[255, 0, 1, 1], &[0, 0], &[0, 0, 2, 1]] {
+    for teams in [&[0, 0, 255, 1][..], &[255, 0, 1, 1], &[0, 0], &[0, 0, own_side(3), 1]] {
         assert!(capped(&mut played, teams).is_empty(), "{teams:?}");
     }
 }

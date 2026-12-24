@@ -378,13 +378,14 @@ def what_else_a_list_holds(exe, plain):
 
 def which_match_is_a_mission(exe, original, plain):
     stock = Game(original)
-    bodies, points, characters = MISSION
+    bodies, points, characters, traps = MISSION
     past = (bodies[0], (1 << PLACES).to_bytes(3, "little"))
     others = {"no entry": (), "a private room's": ((8, b"\x01"),), "a body at place 20": (past, points, characters),
               "bodies cut short": ((bodies[0], bodies[1][:-1]), points, characters), "no tables": (bodies,),
               "no points": (bodies, characters), "no characters": (bodies, points), "no bodies": (points, characters),
               "a point cut short": (bodies, (points[0], points[1][:-1]), characters),
-              "a kit that nobody has": (bodies, points, (characters[0], bytes([KITS])))}
+              "a kit that nobody has": (bodies, points, (characters[0], bytes([KITS]))),
+              "a trap at no point": (bodies, points, characters, (traps[0], struct.pack("<HB", 1, 0)))}
     for start in (Game.begin, Game.begin_replay):
         game = Game(exe)
         start(game, (4, b"\x2c\x01"), *MISSION)

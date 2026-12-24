@@ -508,16 +508,16 @@ fn a_private_rooms_entry_passes_in_every_mode() {
 #[test]
 fn a_missions_roster_has_a_team_for_each_side() {
     let data = Data(Dictionary::shared());
-    let map = maps::playable_in(maps::GameMode::TeamDeathmatch).next().and_then(|map| maps::MatchMap::of(map.id));
-    let one = options_on(map.expect("a map of the mode"));
-    let of_teams = |kind: info::Kind, teams: &[u8]| {
+    let on = |map: Option<&maps::MapMode>| options_on(map.and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode"));
+    let (on_missions, on_teams) = (on(maps::missions().next()), on(maps::playable_in(maps::GameMode::TeamDeathmatch).next()));
+    let of_teams = |one: &info::MatchOptions, kind: info::Kind, teams: &[u8]| {
         let players = teams.iter().map(|&team| info::MatchProfile { team, ..one.players[0].clone() }).collect();
         info::MatchOptions { kind, players, ..one.clone() }
     };
     let sides: Vec<u8> = (0..mission_rule::Side::COUNT).filter_map(mission_rule::Side::new).map(|side| side.team()).collect();
     let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
     let a_mission = || info::Kind::Mission(tables.clone().into());
-    let mission = of_teams(a_mission(), &sides);
+    let mission = of_teams(&on_missions, a_mission(), &sides);
     let bytes = info::options_bytes(&mission, data.0).unwrap();
     assert_eq!(messages::options(&bytes, &data), Ok(mission_rule::Side::COUNT));
     assert_eq!(info::parse_options(&bytes, data.0).unwrap(), mission);
@@ -530,8 +530,9 @@ fn a_missions_roster_has_a_team_for_each_side() {
         assert_eq!(messages::options(&bytes, &data).map_err(|refusal| refusal.reason), refused, "{suffix:?}");
         assert!(info::parse_options(&bytes, data.0).is_err(), "{suffix:?}");
     }
-    for (kind, team) in [(a_mission(), 2), (a_mission(), 3), (a_mission(), 10), (info::Kind::Plain, 4)] {
-        let options = of_teams(kind, &[0, team]);
+    let of_a_mission = [2, 3, 10].map(|team| (&on_missions, a_mission(), team));
+    for (one, kind, team) in of_a_mission.into_iter().chain([(&on_teams, info::Kind::Plain, 4)]) {
+        let options = of_teams(one, kind, &[0, team]);
         assert_eq!(info::options_bytes(&options, data.0), Err(info::StaticInfoError::Team { player: 1, team }));
     }
 }
