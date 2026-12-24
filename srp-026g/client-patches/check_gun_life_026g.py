@@ -144,7 +144,7 @@ class Life(Whole):
                    + floats(*(rng.uniform(-3, 3) if fired is not None else 0 for _ in range(15))))
 
     def shoots(self):
-        """One who is alive, with ammunition; sometimes with no spread at all."""
+        """One with ammunition, who is alive most of the time; sometimes with no spread at all."""
         rng, program, weapon = self.rng, self.program, self.weapon
         program.write(self.player + ACTIONS, 0)
         self.is_ready_to_shoot()
@@ -158,6 +158,8 @@ class Life(Whole):
             program.write(weapon + PROGRESS, 0)
         elif rng.random() < 0.3:
             program.write(weapon + PROGRESS, 0x3F800000)
+        if rng.random() < 0.1:
+            program.write(self.player + ALIVE, 0)
         for _ in range(rng.choice((1, 1, 2, 3))):
             self.hears(SHOOT)
         if rng.random() < 0.5:
@@ -434,7 +436,7 @@ CHECK = Check(
     untold=frozenset((
         # who listens to a channel is a small object of the game's own, which it puts away again
         0x2E0D82, 0x2E0D86, 0x2E0D8F, 0x2E2CDF, 0x2E2D38, 0x2E2D3C, 0x2E2D45, 0x2E36FE, 0x2E3702, 0x2E370B,
-        0x2E23B6, 0x2E23D0, 0x2E23E1, 0x2E2426, 0x2E242D,                  # what it says of the dead who shoot
+        0x2E23B6, 0x2E23D0, 0x2E23E1, 0x2E2426, 0x2E242D,                  # what it writes to its log of the dead who shoot
         0x2E2B45,                                                          # who keeps the ammunition is counted, never nobody
         0x2E48E0, 0x2E49FD, 0x2E4A4B,                                      # about 0, from 0
         0x2E4A41,                                                          # a whole number over 2^31
