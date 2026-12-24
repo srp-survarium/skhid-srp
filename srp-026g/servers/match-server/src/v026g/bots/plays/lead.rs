@@ -74,6 +74,8 @@ super::num::numbers! { Lead {
     LOOKS_S = 1.0,
     /// The quiet guide goes with the players who are this near to him, metres: "now" is said to them, and reckoned for them.
     TOLD_M = 8.0,
+    /// He holds his "now" for another who comes up to him from no further than this, metres.
+    COMES_UP_M = 16.0,
     /// Between his "wait" and his "now" lies this much at the least, seconds: he does not change his mind at every glance.
     MIND_S = 2.0,
     /// After so long without a gap he says that there is none, seconds.
@@ -267,6 +269,17 @@ impl<'a> Squad<'a> {
     fn is_within(&self, metres: f32) -> bool {
         self.nearest.is_some_and(|(_, away)| away <= metres)
     }
+
+    /// Somebody is about to be near enough for the quiet guide's word.
+    fn comes_up(&self, cx: &Ctx) -> bool {
+        /// Who comes nearer by less than this only turns about, metres a second.
+        const COMES_MPS: f32 = 0.5;
+        self.stand.iter().any(|player| {
+            let (away, to_him) = (distance(player.feet, cx.me.feet), cx.me.feet - player.feet);
+            let nearer_mps = (player.velocity[0] * to_him.x + player.velocity[1] * to_him.z) / away.max(f32::EPSILON);
+            away > cx.num(n::TOLD_M) && away <= cx.num(n::COMES_UP_M) && nearer_mps >= COMES_MPS
+        })
+    }
 }
 
 impl State {
@@ -400,7 +413,7 @@ impl State {
         if waits.as_ref().is_none_or(|waits| has_waited(waits, n::MIND_S)) {
             let away = |stop: &Stop| distance(stop.at, cx.me.feet);
             let nearest = |gap| next.iter().filter(|stop| gap_to(stop, cx) == gap).min_by(|one, other| away(one).total_cmp(&away(other)));
-            if let Some(free) = nearest(Gap::Free) {
+            if let Some(free) = nearest(Gap::Free).filter(|_| !squad.comes_up(cx)) {
                 self.says = Some(Bark::GuideNow);
                 return Some(free.clone());
             }
@@ -755,6 +768,23 @@ mod tests {
         assert_eq!(said(&squad.thinks(1)), []);
         assert!(matches!(squad.think().go, Go::To { .. }));
         assert_eq!(squad.state.wants_a_gap_to(&lead), []);
+    }
+
+    #[test]
+    fn the_quiet_guide_holds_his_now_for_whoever_is_coming_up_to_him() {
+        let with_another = |velocity| {
+            let mut squad = Squad::of(leads(How::Quiet));
+            squad.s.gaps = vec![(COVERS[1], Gap::Free)];
+            squad.s.human(OTHER, 0, at_x(-7.0)).velocity = velocity;
+            squad
+        };
+        for stays_or_leaves in [[0.0, 0.0], [-2.0, 0.0]] {
+            assert_eq!(said(&with_another(stays_or_leaves).thinks(4)), [Bark::GuideNow]);
+        }
+        let mut squad = with_another([2.0, 0.0]);
+        assert_eq!(said(&squad.thinks(4)), [Bark::GuideWait]);
+        squad.s.human(OTHER, 0, at_x(-1.0));
+        assert_eq!(said(&squad.thinks(3)), [Bark::GuideNow]);
     }
 
     /// Those who are further off are not told, and nothing is reckoned for them.
