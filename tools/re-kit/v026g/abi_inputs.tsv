@@ -7030,6 +7030,11 @@ va	name	location	role	basis
 0x00390ac0	vostok::animation::fingers_to_weapon_corrector::on_event	entry ESP+4	the corrector	observed
 0x00390ac0	vostok::animation::fingers_to_weapon_corrector::on_event	entry ESP+8	hand index	observed
 0x00390ac0	vostok::animation::fingers_to_weapon_corrector::on_event	entry ESP+0xC	the event's time, ms	observed
+0x00390b50	vostok::animation::fingers_to_weapon_corrector::set_target	EAX	hand index (0 left, 1 right): x 130Ch at 0x390B6F	observed
+0x00390b50	vostok::animation::fingers_to_weapon_corrector::set_target	EDI	now, ms (0x390B97)	observed
+0x00390b50	vostok::animation::fingers_to_weapon_corrector::set_target	entry ESP+4	the corrector (0x390B75, two pushes later)	observed
+0x00390b50	vostok::animation::fingers_to_weapon_corrector::set_target	entry ESP+8	byte: nonzero the short blend (0x390B53)	observed
+0x00390b50	vostok::animation::fingers_to_weapon_corrector::set_target	entry ESP+0xC	target 0..4 (0x390B60)	observed
 0x00298630	survarium::portable_interactive_object_with_finger_correction::correct_fingers	ECX	the object (+8D0h the corrector)	observed
 0x00298630	survarium::portable_interactive_object_with_finger_correction::correct_fingers	entry ESP+4	now, ms	observed
 0x00298630	survarium::portable_interactive_object_with_finger_correction::correct_fingers	entry ESP+8	the user's bone matrices (local)	observed
