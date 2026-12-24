@@ -82,13 +82,7 @@ impl SignKind {
         match self {
             Self::Glimpse | Self::Heard(Noise::CrouchedStep | Noise::Use) => Strength::Weak,
             Self::Heard(
-                Noise::Step
-                | Noise::Handling
-                | Noise::StockBlow
-                | Noise::Run
-                | Noise::TrapSnap
-                | Noise::QuietShot
-                | Noise::BulletStrike,
+                Noise::Step | Noise::Handling | Noise::StockBlow | Noise::Run | Noise::TrapSnap | Noise::QuietShot | Noise::BulletStrike,
             ) => Strength::Strong,
             Self::Heard(Noise::Cry(mate)) | Self::MateFell(mate) => Strength::Grave(News::ManDown(mate)),
             Self::ShotAt => Strength::Grave(News::ShotAt),

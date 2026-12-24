@@ -5,7 +5,7 @@ use mission::words::{Alarm, Alert};
 use super::super::super::tuning::{AlertTuning, Difficulty};
 use super::super::super::view::Place;
 use super::super::tests::{Man, place, seconds, sign, trouble};
-use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Numbers, Shot, SignKind, Noise, Until};
+use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Noise, Numbers, Shot, SignKind, Until};
 
 fn numbers() -> Numbers {
     Numbers::of(&AlertTuning::default(), Difficulty::Normal)
