@@ -107,6 +107,10 @@ on one is refused, as the game refuses it (0x306591..0x3065A0), and the trap lie
 command a trusted world shows to have got lost. A mission with more places, or a trap at no point of its map, is refused
 at the server's start.
 
+**Why by commands.** A command is played by every game in the same tick and is sent again when a world shows that it got
+lost, and a trap can later be taken away and laid again. Traps that lay from the first tick by the match's options alone
+would need none of that at the start, and would be built if a game showed a trap appearing as the match begins.
+
 **The end.** `game_world::unload` (0x1F8B40) is the one way out of a match. The traps leave the world with every
 pocket's (`match_core.unload`), and the set is freed once the world is destroyed (`input_list.core_destroyed`, after
 0x2D02A0), when nothing that named its traps is left.
