@@ -246,14 +246,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
 const ENTRY_WAIT: f64 = 20.0;
 
 /// Every man of a wave has a body of his own in the match, so the director has nothing to choose and no wait for a free
-/// body arises: `wait-at-most=` is read and kept by nothing.
+/// body arises: `wait-at-most=` would be kept by nothing.
 fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
     if line.at_most_one::<WaveTiming>("timing") != Some(WaveTiming::Now) {
         let form = Unfit::NotYet("wave timing=paced".to_owned());
         reader.fault(Fault::new(line.node.line, form));
     }
-    reader.not_yet_values(line, &["times", "every"]);
-    let _: Option<Seconds> = line.at_most_one("wait-at-most");
+    reader.not_yet_values(line, &["times", "every", "wait-at-most"]);
     let order = match line.block().at_most_once("order") {
         Some(own) => Some(order(reader, own)?),
         None => None,

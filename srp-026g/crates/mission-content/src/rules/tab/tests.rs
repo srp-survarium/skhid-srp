@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use mission::{Name, Text};
 
 use super::{Row, TEXT, Task, page, rows};
@@ -86,11 +88,14 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         task("bell", 2, false),
         task("gate", 1, false),
     ];
-    let shown = |present: usize, stashes: usize| {
-        let rows = rows(&tasks, &tasks[present], stashes).into_iter();
+    let listed = |present: usize, shown_too: &[&str], stashes: usize| {
+        let shown_too = shown_too.iter().map(|id| Name::new(id).unwrap());
+        let shown_too: BTreeSet<Name> = shown_too.collect();
+        let rows = rows(&tasks, &tasks[present], &shown_too, stashes).into_iter();
         rows.map(|row| (row.name, row.side.unwrap_or_default(), row.done))
             .collect::<Vec<_>>()
     };
+    let shown = |present: usize, stashes: usize| listed(present, &[], stashes);
     let row = |name: &str, side: &str, done: bool| (text(name), side.to_owned(), done);
     let mut expected = vec![
         row("gate", "", true),
@@ -106,6 +111,15 @@ fn tasks_before_the_present_one_are_done_and_optional_ones_open() {
         row("light", "", true),
     ];
     assert_eq!(shown(1, 0), before_an_optional_one);
+    // A later task that a step shows beside the stage is open, below what is done.
+    let with_a_later_one = [
+        row("gate", "", true),
+        row("bell", "", true),
+        row("oil", "optional", false),
+    ];
+    let later = row("later", "", false);
+    let expected = [&with_a_later_one[..], &[later]].concat();
+    assert_eq!(listed(2, &["later"], 0), expected);
 }
 
 /// What is told of the small mission with these tasks and things. Its stage has the goal `light`, and shows
