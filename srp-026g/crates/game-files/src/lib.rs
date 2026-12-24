@@ -15,6 +15,7 @@
 mod build;
 pub mod chunk;
 mod config;
+pub mod decals;
 mod fault;
 mod files;
 pub mod lamps;

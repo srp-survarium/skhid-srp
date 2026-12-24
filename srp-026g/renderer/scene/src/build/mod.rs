@@ -80,7 +80,7 @@ fn seen(kind: &Kind<'_>) -> Option<Object> {
     Some(match kind {
         Kind::AmbientLight { on: true } => Object::AmbientLight,
         Kind::AmbientVolume => Object::AmbientVolume,
-        Kind::Decal => Object::Decal,
+        Kind::Decal(_) => Object::Decal,
         Kind::Environment => Object::Environment,
         Kind::EnvironmentProbe => Object::Probe,
         Kind::HumanNpc => Object::Person,

@@ -5,6 +5,7 @@
 
 use crate::Path;
 use crate::config::{Fields, Text, Value, parse, within};
+use crate::decals::Decal;
 use crate::fault::{Fault, ParseError, Parsed, Wrong};
 use crate::lamps::{Lamps, Placed};
 use crate::names::{Asked, SkinnedName, StillName};
@@ -109,7 +110,7 @@ pub enum Kind<'bytes> {
     AmbientLight {
         on: bool,
     },
-    Decal,
+    Decal(Decal<'bytes>),
     Environment,
     EnvironmentProbe,
     Light,
@@ -537,6 +538,7 @@ impl<'bytes> Kind<'bytes> {
                     cooldown: Seconds(fields.number("artefacts_cooldown_time_sec")?),
                 }));
             }
+            "decal" => return Decal::parse(fields).map(Self::Decal),
             "victory_items_spawn_box" => {
                 let mut name = |key| fields.table(key, |fields| fields.text("name"));
                 return Ok(Self::SpawnBox(SpawnBox {
@@ -547,7 +549,6 @@ impl<'bytes> Kind<'bytes> {
             "ambient_light" => Self::AmbientLight {
                 on: fields.flag("enabled")?,
             },
-            "decal" => Self::Decal,
             "environment" => Self::Environment,
             "environment_probe" => {
                 fields.always("enabled", |flag| matches!(flag, Value::Flag(true)))?;
