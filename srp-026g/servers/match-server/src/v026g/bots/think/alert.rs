@@ -43,6 +43,8 @@ pub(crate) struct BotState {
     mates_sent: Vec<(Place, Vec3)>,
     /// Where he stood at his last think. There his mates have him, whatever has become of him since.
     stood: Option<Vec3>,
+    /// The post that he left last, or where he left his round. None: he has not been on duty in this life yet.
+    post: Option<Vec3>,
     /// While he believes in an enemy: his group has him go there. Else he stays at his post and faces the place.
     out: bool,
 }
@@ -61,6 +63,8 @@ const SETS_OUT_WITHIN: Duration = Duration::from_secs(1);
 pub(crate) struct Mate {
     pub(crate) man: Place,
     pub(crate) stands: Vec3,
+    pub(crate) post: Vec3,
+    pub(crate) kind: Kind,
     pub(crate) awareness: Awareness,
     /// He goes to the trouble that he believes in.
     pub(crate) is_out: bool,
@@ -107,9 +111,9 @@ struct Said {
 impl Feature for BotState {
     /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
-        let Self { kind: _, man, knows, felt: _, sent, mates_sent, stood: _, out } = self;
+        let Self { kind: _, man, knows, felt: _, sent, mates_sent, stood: _, post, out } = self;
         *man = man.as_ref().map(|_| Man::at_post(Guard::Calm));
-        (*knows, *sent, *out) = (None, None, false);
+        (*knows, *sent, *post, *out) = (None, None, None, false);
         mates_sent.clear();
     }
 }
@@ -160,8 +164,26 @@ impl BotState {
 
     /// What he has stopped his duty for.
     pub(crate) fn errand(&self) -> Option<Errand> {
-        let errand = self.man.as_ref()?.awareness().errand()?;
-        Some(if self.out { errand } else { errand.at_his_post() })
+        let awareness = self.man.as_ref()?.awareness();
+        let errand = awareness.errand();
+        match errand {
+            Some(errand) if !self.out => Some(errand.at_his_post()),
+            None | Some(Errand::Searches(_)) => self.halts_before(awareness).or(errand),
+            Some(_) => errand,
+        }
+    }
+
+    /// What a man does who would go on, after an enemy or to a trouble, and is as far from his post as he goes. None: he goes on.
+    fn halts_before(&self, awareness: &Awareness) -> Option<Errand> {
+        let (Awareness::Fighting { enemy: trouble, .. } | Awareness::Searching { round: trouble, .. }) = *awareness else {
+            return None;
+        };
+        let (stands, post) = self.stood.zip(self.post)?;
+        let halts = self.kind.is_at_his_limit(stands, post) && !self.kind.goes_as_far_as(trouble, post);
+        halts.then_some(match trouble {
+            Where::At(place) if !self.kind.may_leave() => Errand::StandsTo(place),
+            Where::At(_) | Where::Towards(_) => Errand::Faces(trouble),
+        })
     }
 
     /// `duty`, if he keeps it now: he leaves it for a fight, and for an errand but the one that keeps him at his post.
@@ -231,11 +253,13 @@ impl Watch {
     /// `bot` as his mates have him at `now`; none if they do not count on him. This is the one answer to who is left of a group: it asks
     /// what the group knows, and never who is alive.
     pub(crate) fn mate(&self, bot: &Bot, now: Time) -> Option<Mate> {
-        let BotState { man, sent, stood, out, .. } = &bot.features.alert;
+        let BotState { man, sent, stood, post, kind, out, .. } = &bot.features.alert;
         let man = man.as_ref().filter(|_| self.group.counts_on(bot.place))?;
         Some(Mate {
             man: bot.place,
             stands: (*stood)?,
+            post: post.or(*stood)?,
+            kind: *kind,
             awareness: man.by_now(now, &self.numbers),
             is_out: *out,
             is_sent: sent.is_some_and(|sent| now < sent.lapses),
@@ -305,6 +329,10 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     bot.features.alert.goes_through(events, time, me, watch);
     bot.features.alert.stood = Some(me.feet);
+    if matches!(bot.features.alert.man.as_ref().map(Man::awareness), Some(Awareness::AtPost { .. })) {
+        let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
+        bot.features.alert.post = Some(given.unwrap_or(me.feet));
+    }
     if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man.as_ref().map(Man::awareness) {
         watch.faced = Some(Faced { by: bot.place, stands: me.feet, sign: *into });
     }

@@ -3,12 +3,15 @@
 
 use std::time::Duration;
 
+use mapdata::Vec3;
+use mission::shared::Profile;
 use mission::words::{Alert, Bracket};
 
 use super::super::signals::ManSkill;
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
+use super::Where;
 
-/// What an author may say of a kind of man: how he senses, and whether his group stands on guard.
+/// What an author may say of a kind of man: how he senses, whether his group stands on guard, and how he holds his post.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Kind {
     /// How far he sees straight ahead; none: as far as any man.
@@ -17,6 +20,10 @@ pub(crate) struct Kind {
     pub(crate) notice: Positive,
     /// His group is on guard from the beginning.
     pub(crate) starts_wary: bool,
+    /// How far he goes from his post for anything that calls him away; none: as far as it takes.
+    pub(crate) leaves_post: Option<Metres>,
+    /// He comes when his group is raised. Else he holds his post and faces the place.
+    pub(crate) runs_to_alarm: bool,
     /// How well he fights; none: as the bots of his side.
     pub(crate) skill: Option<ManSkill>,
     /// How long a turn takes him while he is calm, seconds; none: as any man.
@@ -25,15 +32,25 @@ pub(crate) struct Kind {
 
 impl Kind {
     /// One of whom nothing is said.
-    pub(crate) const ANY_MAN: Self =
-        Self { ahead_m: None, notice: Positive::of(1.0), starts_wary: false, skill: None, calm_turn_s: None };
+    pub(crate) const ANY_MAN: Self = Self {
+        ahead_m: None,
+        notice: Positive::of(1.0),
+        starts_wary: false,
+        leaves_post: None,
+        runs_to_alarm: true,
+        skill: None,
+        calm_turn_s: None,
+    };
 
-    /// As a mission's author says it, within the bounds that its checker holds. None: as for any man.
-    pub(crate) fn said(sight_m: Option<f64>, notice: Option<f64>, starts_wary: bool) -> Self {
+    /// As a mission's author says it, within the bounds that its checker holds.
+    pub(crate) fn of(profile: &Profile) -> Self {
+        let metres = |said: Option<mission::Metres>| said.map(|said| Metres::of(said.0 as f32));
         Self {
-            ahead_m: sight_m.map(|metres| Metres::of(metres as f32)),
-            notice: notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
-            starts_wary,
+            ahead_m: metres(profile.sight),
+            notice: profile.notice.map_or(Self::ANY_MAN.notice, |factor| Positive::of(factor as f32)),
+            starts_wary: profile.starts_wary,
+            leaves_post: metres(profile.fight.leave_post),
+            runs_to_alarm: profile.fight.run_to_alarm,
             ..Self::ANY_MAN
         }
     }
@@ -53,6 +70,24 @@ impl Kind {
     pub(crate) fn turning_in(mut self, seconds: Option<f64>) -> Self {
         self.calm_turn_s = seconds.map(|seconds| Positive::of(seconds as f32));
         self
+    }
+
+    /// Whether he goes to a place, or the way that a thing came from, when his post is at `post`.
+    pub(crate) fn goes_as_far_as(&self, to: Where, post: Vec3) -> bool {
+        self.leaves_post.is_none_or(|limit| match to {
+            Where::At(place) => place.distance_xz(post) <= limit.get(),
+            Where::Towards(_) => limit.get() > 0.0,
+        })
+    }
+
+    /// Whether he ever goes away from his post.
+    pub(crate) fn may_leave(&self) -> bool {
+        self.leaves_post.is_none_or(|limit| limit.get() > 0.0)
+    }
+
+    /// Whether he is as far from his post, at `stands`, as he goes.
+    pub(crate) fn is_at_his_limit(&self, stands: Vec3, post: Vec3) -> bool {
+        self.leaves_post.is_some_and(|limit| stands.distance_xz(post) >= limit.get())
     }
 }
 

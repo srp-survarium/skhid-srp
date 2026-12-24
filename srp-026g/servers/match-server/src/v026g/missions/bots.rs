@@ -52,15 +52,13 @@ pub(super) fn can_go_by(level: &Difficulty) -> Result<(), String> {
 }
 
 /// What the mission's author says of this man's kind: how far he sees, how soon he is sure, whether his group stands on guard, how
-/// well he fights at this match's level and how he turns while calm.
+/// he holds his post, how well he fights at this match's level and how he turns while calm.
 pub(crate) fn kind(mission: &Drawn, man: usize) -> bots::Kind {
     let level = mission.shared.difficulties[mission.level()].skill;
     let friend = mission.cast.groups[mission.cast.men()[man].group].side == mission.cast.players;
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
-    bots::Kind::said(profile.sight.map(|sight| sight.0), profile.notice, profile.starts_wary)
-        .fighting_in(bracket, dialled)
-        .turning_in(profile.calm.turn)
+    bots::Kind::of(profile).fighting_in(bracket, dialled).turning_in(profile.calm.turn)
 }
 
 /// The bracket a man fights in, and whether the mission's dial moves him inside it (`DESIGN.md`, "Which bracket a man fights in"): a
@@ -175,6 +173,7 @@ mod tests {
 
     use super::*;
     use crate::v026g::bots::side::MatchShape;
+    use crate::v026g::bots::tuning::{self, Positive};
     use crate::v026g::missions::cast::tests::with_a_herd;
 
     fn name(word: &str) -> Name {
@@ -196,7 +195,10 @@ mod tests {
         let profile = men[man].person.profile.clone();
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
         (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
-        assert_eq!(kind(&mission, man), bots::Kind::said(Some(90.0), Some(0.7), true));
+        (his.fight.leave_post, his.fight.run_to_alarm) = (Some(Metres(6.0)), false);
+        let kind = kind(&mission, man);
+        assert_eq!((kind.ahead_m, kind.notice, kind.starts_wary), (Some(tuning::Metres::of(90.0)), Positive::of(0.7), true));
+        assert_eq!((kind.leaves_post, kind.runs_to_alarm), (Some(tuning::Metres::of(6.0)), false));
     }
 
     /// The herd and the idle are of one side and still two groups.

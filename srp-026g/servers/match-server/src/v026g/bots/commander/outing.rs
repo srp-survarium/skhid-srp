@@ -22,7 +22,7 @@ impl Mate {
     }
 
     fn hand(&self, way_m: Option<f32>) -> Hand {
-        Hand { man: self.man, is_out: self.is_out, way_m }
+        Hand { man: self.man, is_out: self.is_out, way_m, runs_to_alarm: self.kind.runs_to_alarm }
     }
 }
 
@@ -45,10 +45,11 @@ impl CommanderPass<'_> {
         let now = Time::of_clock(now);
         let mates: Vec<Mate> = self.bots.iter().filter_map(|bot| watch.mate(bot, now)).collect();
 
-        // Those who believe in an enemy, and whose mates know it.
+        // Those who believe in an enemy, and whose mates know it. Whoever may go only a part of the way goes that far.
         let to = watch.group().outing_to();
         let believers = mates.iter().filter(|mate| mate.awareness.gun() == Gun::Free);
-        let hands: Vec<Hand> = believers.map(|mate| mate.hand(to.map_or(Some(0.0), |to| way_m(tactics, mate.stands, to)))).collect();
+        let way = |mate: &Mate| to.map_or(Some(0.0), |to| way_m(tactics, mate.stands, to)).filter(|_| mate.kind.may_leave());
+        let hands: Vec<Hand> = believers.map(|mate| mate.hand(way(mate))).collect();
         let out = watch.group().sends(&hands);
         for bot in self.bots.iter_mut() {
             let goes = out.contains(&bot.place);
@@ -61,6 +62,7 @@ impl CommanderPass<'_> {
         };
         let in_hearing = state.knowledge.reach(Word::Call, stands);
         let can_go = mates.iter().filter(|mate| mate.can_look() && in_hearing.reaches(mate.stands));
+        let can_go = can_go.filter(|mate| mate.kind.goes_as_far_as(sign.at, mate.post));
         let hands: Vec<Hand> = can_go.map(|mate| mate.hand(way_m(tactics, mate.stands, sign.at))).collect();
         let looking = mates.iter().filter(|mate| mate.looks()).count();
         let sent: Vec<Place> = watch.group().sends_to_look(looking, &hands);

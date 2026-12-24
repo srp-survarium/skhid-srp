@@ -18,7 +18,7 @@ impl Duty {
         cx.bot.duty.filter(|_| cx.bot.errand.is_none())
     }
 
-    pub(super) fn post(&self) -> Option<&Post> {
+    pub(in super::super) fn post(&self) -> Option<&Post> {
         match self {
             Self::Post(post) => Some(post),
             Self::Round(_) => None,

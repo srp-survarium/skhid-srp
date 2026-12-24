@@ -297,6 +297,39 @@ fn a_shot_from_far_away_draws_nobody_from_his_post() {
     }
 }
 
+/// The noise is nearer to the mate, 11 m from his post.
+#[test]
+fn a_man_goes_to_look_no_further_from_his_post_than_his_kind_does() {
+    for (leaves_m, [guard_goes, mate_goes]) in [(None, [false, true]), (Some(12.0), [false, true]), (Some(8.0), [true, false]), (Some(0.0), [true, false])] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.bots.set_kind(MATE, Kind { leaves_post: leaves_m.map(Metres::of), ..Kind::ANY_MAN });
+        game.goes_m([GUARD, MATE], 2_000);
+        for man in [GUARD, MATE] {
+            game.senses(man, SignKind::Heard(Noise::QuietShot), [34.0, 25.0]);
+        }
+        let went = game.goes_m([GUARD, MATE], 6_000);
+        assert_eq!(went.map(|far| far > 4.0), [guard_goes, mate_goes], "{leaves_m:?}: {went:?}");
+    }
+}
+
+/// A mate falls out of sight, 33 m from the guard and 25 m from the other. The guard goes as far as he may and stands there.
+#[test]
+fn a_man_who_comes_to_an_alarm_halts_at_the_limit_of_his_kind_or_holds_his_post() {
+    for (kind, from_m, to_m) in [
+        (Kind { leaves_post: Some(Metres::of(6.0)), ..Kind::ANY_MAN }, 5.5, 8.0),
+        (Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN }, 0.0, 1.5),
+        (Kind { runs_to_alarm: false, ..Kind::ANY_MAN }, 0.0, 1.5),
+    ] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.bots.set_kind(GUARD, kind);
+        game.goes_m([GUARD, MATE], 2_000);
+        game.senses(GUARD, SignKind::MateFell(FAR), [10.0, 36.0]);
+        game.goes_m([GUARD, MATE], STARTLE_MS + 500);
+        let [guard_m, mate_m] = game.goes_m([GUARD, MATE], 10_000);
+        assert!((from_m..=to_m).contains(&guard_m) && mate_m > 9.0, "{kind:?}: {guard_m} m, the other {mate_m} m");
+    }
+}
+
 /// He has told, and has the player before him: he fires once the games show him calm no more.
 #[test]
 fn nobody_fires_whom_the_games_still_show_calm() {

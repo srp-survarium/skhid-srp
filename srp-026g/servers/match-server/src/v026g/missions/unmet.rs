@@ -212,8 +212,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let shared = &mission.shared;
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let said = [
-        (of_a_profile(|his| his.fight.leave_post.is_some()), "the profiles' `leave-post`"),
-        (of_a_profile(|his| his.fight.run_to_alarm), "the profiles' `run-to-alarm`"),
         (of_a_profile(|his| his.fight.fire == Some(OpensFire::WithHumans)), "the profiles' `fire=with-humans`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.fight.chosen_last), "the profiles' `chosen-last`"),
@@ -360,7 +358,8 @@ mod tests {
         assert_eq!(word(DeadEnd::Stage(name("ring"))), Some("if-dead=<stage>"));
     }
 
-    /// The sight of a man, his quickness, his guard and his stop at a calm stop are gone by; what nobody goes by is named.
+    /// The sight of a man, his quickness, his guard, his stay at a calm stop and how he holds his post are gone by; what nobody goes by is
+    /// named.
     #[test]
     fn what_a_profile_says_to_no_effect_is_named_word_by_word() {
         let mut mission = kept_mission();
@@ -375,6 +374,8 @@ mod tests {
             his.notice = Some(0.7);
             his.starts_wary = true;
             his.calm.stop = Some(mission::Span { low: 1.0, high: 2.0 });
+            his.fight.leave_post = Some(mission::Metres(0.0));
+            his.fight.run_to_alarm = true;
         }
         assert_eq!(without_effect(&mission), Vec::<&str>::new());
         let his = mission.shared.profiles.values_mut().next().expect("a profile");

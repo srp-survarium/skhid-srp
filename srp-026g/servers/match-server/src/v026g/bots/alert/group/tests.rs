@@ -96,7 +96,7 @@ fn the_story_does_not_hear_of_a_man_inside_his_two_seconds() {
 
 /// These men, the first of them the nearest.
 fn hands(men: std::ops::Range<Place>) -> Vec<Hand> {
-    men.map(|man| Hand { man, is_out: false, way_m: Some(10.0 + man as f32) }).collect()
+    men.map(|man| Hand { man, is_out: false, way_m: Some(10.0 + man as f32), runs_to_alarm: true }).collect()
 }
 
 /// Five men within a shout of each other, and their group.
