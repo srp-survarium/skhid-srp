@@ -1574,7 +1574,7 @@ fn a_load_in_polls_makes_the_entries_the_load_made_at_once() {
         hurt: crate::v026g::bots::hazards::HurtTest::of(&crate::v026g::bots::tuning::Tuning::default().hazard, 0.38),
     };
     let asks = [(None, rule), (Some(std::sync::Arc::new(ZoneArmour::of_items([1u16]))), rule)];
-    let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 50, straight_checks: 1 };
+    let budget = LoadBudget { way_pops: 7, stand_floors: 3, unit_floors: 3, entry_pops: 50, straight_checks: 1, artefact_floors: 3 };
     let counts = Memo::assert_load_is_the_prewarm(&mut tactics, &asks, budget, |_, _| {});
     assert_eq!(counts.entries.stands, 1, "{counts:?}");
     assert!(counts.entries.searches > 0, "{counts:?}");

@@ -168,6 +168,16 @@ fn quiet<R>(ask: impl FnOnce() -> R) -> R {
 /// the zones' floors answers where no straight walk does (`HazardTuning::route_crossing`, `total_crossing`).
 type CrossingKey = (u32, u32, u32, Option<i32>, u32, u64, RoutedRule);
 
+/// The armour is part of the question: crossings are worked out once a match for each kit's.
+fn crossing_key(to: Vec3, side: Option<i32>, stop_m: f32, armour: Option<&ZoneArmour>, routed: RoutedRule) -> CrossingKey {
+    (to.x.to_bits(), to.y.to_bits(), to.z.to_bits(), side, stop_m.to_bits(), armour.map_or(0, ZoneArmour::key), routed)
+}
+
+/// Where the artefact lies, as the key of its stands.
+fn artefact_key(at: Vec3) -> (u32, u32, u32) {
+    (at.x.to_bits(), at.y.to_bits(), at.z.to_bits())
+}
+
 /// An escort's post off the line: the carrier's floor, the wanted post in whole metres, the side, a time bucket.
 type PostKey = (Option<mapdata::NodeId>, i32, i32, Option<i32>, u32);
 
@@ -329,6 +339,8 @@ pub(super) enum EntryAsk {
 struct EntrySlices {
     /// What is left of this poll's pops; `None` before the first poll (the map's load, a test): a search then runs to its end.
     budget: Option<u64>,
+    /// What is left of this poll's straight walks of [`Memo::crossing_in_turn`]; `None` as [`Self::budget`].
+    walks: Option<u64>,
     /// Polls made ([`Memo::new_poll`]).
     poll: u64,
     /// The zones' stamp the searches under way were begun for: another drops them.
@@ -622,6 +634,7 @@ impl Memo {
         let mut slices = self.slices.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         slices.poll += 1;
         slices.budget = Some(pops);
+        slices.walks = Some(STRAIGHTS_A_POLL);
         let Some(tactics) = tactics else {
             return;
         };
@@ -944,6 +957,31 @@ impl Memo {
         self.crossing_ask(tactics, to, side, stop_m, armour, routed).answer()
     }
 
+    /// [`Self::crossing_ask`] for a play that asks for many stands at once, or not yet: of those not known, [`STRAIGHTS_A_POLL`] are
+    /// walked to a poll, for all bots together. At a match's start each prices the same stands for its own kit: 18 stands and ten bots
+    /// were 40 to 110 ms of two polls.
+    pub(super) fn crossing_in_turn(
+        &self,
+        tactics: &Tactics,
+        to: Vec3,
+        side: Option<i32>,
+        stop_m: f32,
+        armour: Option<&ZoneArmour>,
+        routed: RoutedRule,
+    ) -> CrossingAsk {
+        let (key, stamp) = (crossing_key(to, side, stop_m, armour, routed), zones_stamp(&tactics.hazards));
+        let walked = self.crossings.peek(stamp.clone(), &key).is_some() || self.straights.peek(stamp, &key).is_some();
+        if walked || self.takes_a_walk() { self.crossing_ask(tactics, to, side, stop_m, armour, routed) } else { CrossingAsk::Pending }
+    }
+
+    /// Whether this poll has a straight walk left, taken off it.
+    fn takes_a_walk(&self) -> bool {
+        let mut slices = self.slices.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let left = slices.walks.is_none_or(|left| left > 0);
+        slices.walks = slices.walks.map(|walks| walks.saturating_sub(1));
+        left
+    }
+
     /// [entry slices] [`Self::crossing`], or not yet: its routed crossing's entry search is under way ([`Self::entry_ask`]).
     /// No answer is kept while it is.
     pub(super) fn crossing_ask(
@@ -955,16 +993,7 @@ impl Memo {
         armour: Option<&ZoneArmour>,
         routed: RoutedRule,
     ) -> CrossingAsk {
-        // The armour is part of the question: crossings are worked out once a match for each kit's.
-        let key = (
-            to.x.to_bits(),
-            to.y.to_bits(),
-            to.z.to_bits(),
-            side,
-            stop_m.to_bits(),
-            armour.map_or(0, ZoneArmour::key),
-            routed,
-        );
+        let key = crossing_key(to, side, stop_m, armour, routed);
         let stamp = zones_stamp(&tactics.hazards);
         if let Some(found) = self.crossings.peek(stamp.clone(), &key) {
             return CrossingAsk::Known(found);
@@ -1360,6 +1389,10 @@ const UNIT_FLOORS_A_POLL: u64 = USE_FLOORS_A_POLL;
 /// stand, side and (armour, rule) before a search is asked): batt-m1's 32 took 24.5 ms here at once, about 3 ms a poll.
 const STRAIGHTS_A_POLL: u64 = 4;
 
+/// [sliced load] Floors the artefact's stands' part may look at a poll (`grab::StandsBuild::look`). On a zone's margin each floor is a
+/// search for a way in: level_01's place in the swamp took 27 to 36 ms at once, and these take 5 ms there at most.
+const ARTEFACT_FLOORS_A_POLL: u64 = 20;
+
 /// [sliced load] What the load may do in one poll, of each kind: floors its way-in searches pop, floors the use stands' build
 /// looks at, floors its entry searches pop, straight walks its entries' and its priced stands' parts check.
 #[derive(Clone, Copy, Debug)]
@@ -1369,17 +1402,19 @@ pub(crate) struct LoadBudget {
     pub(crate) unit_floors: u64,
     pub(crate) entry_pops: u64,
     pub(crate) straight_checks: u64,
+    pub(crate) artefact_floors: u64,
 }
 
 impl LoadBudget {
-    /// A server poll's: the in-play searches' budgets ([`WAY_POPS_A_POLL`], [`ENTRY_POPS_A_POLL`]), [`USE_FLOORS_A_POLL`] and
-    /// [`STRAIGHTS_A_POLL`].
+    /// A server poll's: the in-play searches' budgets ([`WAY_POPS_A_POLL`], [`ENTRY_POPS_A_POLL`]), [`USE_FLOORS_A_POLL`],
+    /// [`STRAIGHTS_A_POLL`] and [`ARTEFACT_FLOORS_A_POLL`].
     pub(crate) const POLL: Self = Self {
         way_pops: WAY_POPS_A_POLL,
         stand_floors: USE_FLOORS_A_POLL,
         unit_floors: UNIT_FLOORS_A_POLL,
         entry_pops: ENTRY_POPS_A_POLL,
         straight_checks: STRAIGHTS_A_POLL,
+        artefact_floors: ARTEFACT_FLOORS_A_POLL,
     };
 }
 
@@ -1441,6 +1476,12 @@ enum LoadPart {
         left: std::collections::VecDeque<LoadEntry>,
         running: Option<(LoadEntry, crate::v026g::bots::zone_search::EntrySearch)>,
     },
+    /// The stands at the places where Catch the Artifact's artefact appears ([`Memo::artefact_stands`]'s): the places left, and the
+    /// one looked at. Only in that mode.
+    ArtefactStands {
+        left: std::collections::VecDeque<Vec3>,
+        running: Option<(Vec3, super::grab::StandsBuild)>,
+    },
     Done,
 }
 
@@ -1453,6 +1494,7 @@ impl LoadPart {
             Self::UnitSpots(_) => "the unit spots",
             Self::PricedStands(_) => "the priced stands",
             Self::Entries { .. } => "the crossing entries",
+            Self::ArtefactStands { .. } => "the artefact's stands",
             Self::Done => "none",
         }
     }
@@ -1509,6 +1551,10 @@ pub(crate) struct LoadCounts {
     priced_ms: f32,
     /// The routed crossings' entries.
     pub(super) entries: EntryPrewarm,
+    /// The artefact's stands: places, floors looked at, and their time.
+    pub(crate) artefact_places: usize,
+    artefact_floors: u64,
+    artefact_ms: f32,
 }
 
 /// [sliced load] What the routed crossings' entries are searched for: each of the map's sides with each (armour, rule).
@@ -1529,6 +1575,8 @@ pub(crate) struct MapLoad {
     stands: (([f32; 2], [f32; 2]), f32),
     /// Research's units (`MapMode::research`), whose spots the load makes; none on another map.
     units: Option<LoadUnits>,
+    /// Catch the Artifact's numbers of the map (`MapMode::catch_battery`), whose places' stands the load makes; none in another mode.
+    artefact: Option<&'static catch_battery_rule::Params>,
     part: LoadPart,
     counts: LoadCounts,
 }
@@ -1566,9 +1614,15 @@ impl MapLoad {
             asked: EntryAsks { sides, asks },
             stands: (eyes, ray_m),
             units,
+            artefact: None,
             part: LoadPart::CoreWays { left, running: None },
             counts,
         }
+    }
+
+    /// With the stands at the places of `artefact`, the last part.
+    pub(crate) fn with_artefact(self, artefact: Option<&'static catch_battery_rule::Params>) -> Self {
+        Self { artefact, ..self }
     }
 
     /// What it made and took so far.
@@ -1613,7 +1667,7 @@ impl MapLoad {
         let pops = |n: fn(&LoadBudget) -> u64| budget.as_ref().map_or(PopBudget::Unbounded, |b| PopBudget::Left(n(b)));
         loop {
             let started = std::time::Instant::now();
-            let Self { hazards: _, asked, stands, units, part, counts } = self;
+            let Self { hazards: _, asked, stands, units, artefact, part, counts } = self;
             let ended = match part {
                 LoadPart::CoreWays { left, running } => {
                     let ended = Self::run_ways(memo, tactics, left, running, &mut pops(|b| b.way_pops), counts);
@@ -1660,6 +1714,12 @@ impl MapLoad {
                     counts.entries.ms += started.elapsed().as_secs_f32() * 1000.0;
                     ended
                 }
+                LoadPart::ArtefactStands { left, running } => {
+                    let floors = budget.map_or(u64::MAX, |b| b.artefact_floors);
+                    let ended = artefact.is_none_or(|rule| Self::run_artefact_stands(memo, tactics, rule, (left, running), floors, counts));
+                    counts.artefact_ms += started.elapsed().as_secs_f32() * 1000.0;
+                    ended
+                }
                 LoadPart::Done => return true,
             };
             if !ended {
@@ -1681,7 +1741,14 @@ impl MapLoad {
                     left => LoadPart::PricedStands(left),
                 },
                 LoadPart::PricedStands(_) => LoadPart::entries(tactics),
-                LoadPart::Entries { .. } | LoadPart::Done => LoadPart::Done,
+                LoadPart::Entries { .. } => match artefact {
+                    Some(rule) => LoadPart::ArtefactStands {
+                        left: rule.spawners().iter().map(|place| Vec3::from_array(place.metres())).collect(),
+                        running: None,
+                    },
+                    None => LoadPart::Done,
+                },
+                LoadPart::ArtefactStands { .. } | LoadPart::Done => LoadPart::Done,
             };
             if matches!(part, LoadPart::Done) {
                 return true;
@@ -1737,6 +1804,31 @@ impl MapLoad {
         });
         counts.priced_searches += searches;
         ended
+    }
+
+    /// The artefact's stands at the places left, `floors` of them looked at: whether they are all made.
+    fn run_artefact_stands(
+        memo: &Memo,
+        tactics: &Tactics,
+        rule: &catch_battery_rule::Params,
+        (left, running): (&mut std::collections::VecDeque<Vec3>, &mut Option<(Vec3, super::grab::StandsBuild)>),
+        mut floors: u64,
+        counts: &mut LoadCounts,
+    ) -> bool {
+        loop {
+            let Some((at, mut build)) = running.take().or_else(|| left.pop_front().map(|at| (at, super::grab::StandsBuild::begin(tactics, at)))) else {
+                return true;
+            };
+            let looked = build.look(tactics, rule, floors);
+            floors -= looked;
+            counts.artefact_floors += looked;
+            if floors == 0 {
+                *running = Some((at, build));
+                return false;
+            }
+            counts.artefact_places += 1;
+            memo.artefact_stands.insert(std::iter::empty(), artefact_key(at), build.done().into());
+        }
     }
 
     /// The ways in left, one search at a time with `pops`: whether they are all made. A way kept already (two spawners on one
@@ -1912,6 +2004,12 @@ impl MapLoad {
                 e.searches, e.found, e.stands, e.sides, e.asks, e.ms
             );
         }
+        if c.artefact_places > 0 {
+            line += &format!(
+                "; the artefact's stands made at load: {} places ({} floors looked at) in {:.1} ms",
+                c.artefact_places, c.artefact_floors, c.artefact_ms
+            );
+        }
         line
     }
 
@@ -1982,11 +2080,11 @@ impl Memo {
         self.look_spots.get_or_init(|| super::ground::LookSpots::of(tactics))
     }
 
-    /// The map's floors that the artefact lying at `at` is taken from, made at the first ask: every bot asks for the same ones at each
-    /// think. The rule is the match's own, one for all of it.
+    /// The map's floors that the artefact lying at `at` is taken from, made by the map's load for the places where it appears and at the
+    /// first ask for one where it was dropped: every bot asks for the same ones at each think. The rule is the match's own, one for all
+    /// of it.
     pub(super) fn artefact_stands(&self, tactics: &Tactics, rule: &catch_battery_rule::Params, at: Vec3) -> std::sync::Arc<[super::grab::Stand]> {
-        let key = (at.x.to_bits(), at.y.to_bits(), at.z.to_bits());
-        self.artefact_stands.get(std::iter::empty(), key, || super::grab::stands(tactics, rule, at).into())
+        self.artefact_stands.get(std::iter::empty(), artefact_key(at), || super::grab::stands(tactics, rule, at).into())
     }
 
     /// [sliced load] The test of a load in parts: today's load (made at once: [`Self::prewarm_zone_ways`], [`Self::use_stands`],
@@ -2321,6 +2419,53 @@ mod tests {
             }
         }
         assert_eq!(memo.crossings_kept(), crossings, "none worked out in play");
+    }
+
+    /// A play that asks for many stands for many kits at once has a few of them walked to a poll, whoever asks; those that wait are asked
+    /// again, and each answer is the one worked out at once.
+    #[test]
+    fn many_crossings_asked_at_once_are_worked_out_a_few_a_poll() {
+        let tactics = hurting(0.01);
+        let bare = ZoneArmour::of_items(std::iter::empty::<u16>());
+        let rule = RoutedRule { hurt: HurtTest::MARGIN };
+        let stands = [-1.0, -0.5, 0.0, 0.5, 1.0].map(|x| IN_ZONE + Vec3::new(x, 0.0, 0.0));
+        let asks: Vec<(Vec3, Option<&ZoneArmour>)> = stands.iter().flat_map(|&at| [(at, None), (at, Some(&bare))]).collect();
+        let memo = Memo::default();
+        let ask = |&(at, armour): &(Vec3, Option<&ZoneArmour>)| memo.crossing_in_turn(&tactics, at, None, 0.0, armour, rule);
+        for known in [4, 8, 10] {
+            memo.new_poll(Some(&tactics), ENTRY_POPS_A_POLL);
+            for _bot in 0..3 {
+                assert_eq!(asks.iter().filter(|&it| matches!(ask(it), CrossingAsk::Known(_))).count(), known);
+            }
+            assert_eq!(memo.crossings_kept(), known);
+        }
+        for it in &asks {
+            let at_once = crossing_to(&tactics, it.0, None, 0.0, it.1, HurtTest::MARGIN);
+            assert!(at_once.is_some() && ask(it) == CrossingAsk::Known(at_once), "{it:?}");
+        }
+    }
+
+    /// The map's load makes the stands at the places where the artefact appears, a few floors a poll, and they are those a play's own ask
+    /// makes: none is left to make in play.
+    #[test]
+    fn the_load_makes_the_stands_at_the_artefacts_places() {
+        use crate::v026g::bots::view::LoneShown;
+        let (rule, mut tactics) = (LoneShown::rule_for_test(), hurting(0.01));
+        let memo = Memo::default();
+        let mut load = MapLoad::begin(&tactics, Vec::new(), stand_eyes(), 1.0, None).with_artefact(Some(rule));
+        let mut polls = 0;
+        while !load.run(&memo, &mut tactics, Some(LoadBudget::POLL), 0) {
+            polls += u64::from(matches!(load.part, LoadPart::ArtefactStands { .. }));
+        }
+        let (counts, places) = (load.counts(), rule.spawners());
+        assert_eq!((counts.artefact_places, memo.artefact_stands.kept()), (places.len(), places.len()));
+        assert!(polls > 1 && polls >= counts.artefact_floors / ARTEFACT_FLOORS_A_POLL, "{polls} polls, {counts:?}");
+        for place in places {
+            let at = Vec3::from_array(place.metres());
+            let made = memo.artefact_stands(&tactics, rule, at);
+            assert_eq!(made[..], super::super::grab::stands(&tactics, rule, at)[..], "{at:?}");
+        }
+        assert_eq!(memo.artefact_stands.kept(), places.len(), "none made in play");
     }
 
     /// Kept answers are the question's own, for each stand, side and stop

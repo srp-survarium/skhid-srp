@@ -571,8 +571,12 @@ impl Ctx<'_> {
 
     /// Whether this bot walks through the zones on all match to `stand`, which needs a crossing, and out again, with no stay there: a
     /// take that is one press. In there already it goes on for as long as the way out leaves it [`Self::zone_give_up_left`].
+    /// Not yet while its price waits for a later poll ([`Memo::crossing_in_turn`]).
     pub(in super::super) fn bears_walk_through(&self, stand: Vec3) -> bool {
-        self.crossing_kept(stand, 0.0).answer().is_some_and(|crossing| {
+        let crossing = counted_for(self.me.side, || {
+            self.memo.crossing_in_turn(self.tactics, stand, self.bot.map_side, 0.0, self.zone_armour(), self.rules())
+        });
+        crossing.answer().is_some_and(|crossing| {
             let budget = self.budget();
             if self.in_fixed_zone() {
                 budget.reserve.leaves(crossing.leg_out, self.zone_give_up_left())

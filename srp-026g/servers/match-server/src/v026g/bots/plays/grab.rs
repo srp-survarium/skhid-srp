@@ -248,15 +248,47 @@ impl Stand {
 /// through zones one of each neighbourhood, for each is priced for each kit (`Ctx::bears_walk_through`). For every bot
 /// (`Memo::artefact_stands`).
 pub(in super::super) fn stands(tactics: &Tactics, rule: &Params, at: Vec3) -> Vec<Stand> {
-    let (grid, r) = (&tactics.world.grid, REACH);
-    let mut all: Vec<Stand> = grid
-        .floors_in([at.x - r, at.z - r, at.x + r, at.z + r])
-        .filter(|&node| tactics.walkable(node))
-        .map(|node| grid.position(node))
-        .filter(|&feet| path::off_lip(grid, feet).is_none())
-        .flat_map(|feet| [false, true].map(|crouch| stand(tactics, rule, feet, crouch, at)))
-        .flatten()
-        .collect();
+    let mut build = StandsBuild::begin(tactics, at);
+    build.look(tactics, rule, u64::MAX);
+    build.done()
+}
+
+/// [`stands`] under way: the map's load makes those of the mode's own places a few floors a poll (`memo::MapLoad`).
+pub(in super::super) struct StandsBuild {
+    at: Vec3,
+    /// The floors in reach still to look at.
+    floors: std::vec::IntoIter<Vec3>,
+    all: Vec<Stand>,
+}
+
+impl StandsBuild {
+    pub(in super::super) fn begin(tactics: &Tactics, at: Vec3) -> Self {
+        let (grid, r) = (&tactics.world.grid, REACH);
+        let near = grid.floors_in([at.x - r, at.z - r, at.x + r, at.z + r]).filter(|&node| tactics.walkable(node));
+        let floors: Vec<Vec3> = near.map(|node| grid.position(node)).filter(|&feet| path::off_lip(grid, feet).is_none()).collect();
+        Self { at, floors: floors.into_iter(), all: Vec::new() }
+    }
+
+    /// Looks at `most` more floors; how many it did, fewer once there are no more.
+    pub(in super::super) fn look(&mut self, tactics: &Tactics, rule: &Params, most: u64) -> u64 {
+        let mut looked = 0;
+        while looked < most
+            && let Some(feet) = self.floors.next()
+        {
+            self.all.extend([false, true].into_iter().filter_map(|crouch| stand(tactics, rule, feet, crouch, self.at)));
+            looked += 1;
+        }
+        looked
+    }
+
+    /// The stands of the floors it looked at.
+    pub(in super::super) fn done(self) -> Vec<Stand> {
+        best_of(self.all, self.at)
+    }
+}
+
+/// Those of `all` the stands at the artefact at `at` that [`stands`] keeps.
+fn best_of(mut all: Vec<Stand>, at: Vec3) -> Vec<Stand> {
     if all.iter().any(|stand| stand.part == at) {
         all.retain(|stand| stand.part == at);
     }
@@ -313,7 +345,8 @@ fn open_stands<'a>(cx: &'a Ctx, rule: &Params, at: Vec3) -> impl Iterator<Item =
 /// What keeps a bot from a stand now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Closed {
-    /// A zone is on there as it comes, or its floor is no floor for it.
+    /// A zone is on there as it comes, or its floor is no floor for it. Or only a walk through a zone leads there and it is more than
+    /// the bot bears, or not priced yet ([`Ctx::bears_walk_through`]).
     Zone,
     /// The floors have no way there for it, whatever a search found ([`Ctx::reachable`]).
     NoWayEver,

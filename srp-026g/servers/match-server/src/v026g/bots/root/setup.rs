@@ -97,6 +97,7 @@ impl Bots {
             rules,
             container_teams: None,
             research_units: None,
+            artefact: None,
             static_seed: crate::v026g::registry::static_id(match_id),
             tracker: Tracker::new(rules, sides, driven, Vec::new())
                 .with_use_ray_m(states.match_wide().sense.use_ray_m),
@@ -295,6 +296,12 @@ impl Bots {
     /// (`unit_spots.rs`). Before the map is ready.
     pub(crate) fn set_research_units(&mut self, units: Option<&research_rule::Params>) {
         self.research_units = units.copied();
+    }
+
+    /// Catch the Artifact's numbers of the match's map (`MapMode::catch_battery`): the map's load makes the stands at its places
+    /// (`plays/grab.rs`). Before the map is ready.
+    pub(crate) fn set_artefact(&mut self, artefact: Option<&'static catch_battery_rule::Params>) {
+        self.artefact = artefact;
     }
 
     /// [Gap 13] The mode's plain respawn delay, ms (no radio): an enemy's return as a player can know it.
