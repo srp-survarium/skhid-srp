@@ -2357,7 +2357,7 @@ fn a_reload_heard_in_a_duel_sends_the_legs_at_him() {
         at: far,
         time: 9_000,
         reach_m: None,
-    }];
+    }].into();
     reflex.think_with(
         &me,
         &Situation::of(&view),
@@ -5100,7 +5100,7 @@ fn hit_it_turns_to_the_nearest_shooter_it_heard_even_with_a_target() {
     assert_eq!(reflex.target(), Some(1));
     // Both fire; the human's shot is heard (with its error), and it is
     // hit.
-    view.sounds = vec![shot(2, human_at, 1_500), shot(1, target_at, 1_550)];
+    view.sounds = vec![shot(2, human_at, 1_500), shot(1, target_at, 1_550)].into();
     let heard = Percept {
         error_m: 2.0,
         ..percept(2, human_at + Vec3::new(1.0, 0.0, 0.5), 1_500, Source::Heard)
@@ -5170,7 +5170,7 @@ fn hit_it_turns_to_the_nearest_shooter_it_heard_even_with_a_target() {
             &mut rng,
         );
     }
-    view.sounds = vec![shot(2, far_at, 1_500), shot(1, target_at, 1_550)];
+    view.sounds = vec![shot(2, far_at, 1_500), shot(1, target_at, 1_550)].into();
     sense(
         &mut memory,
         &[
@@ -5234,7 +5234,7 @@ fn a_near_shot_heard_from_outside_the_view_turns_it_for_a_moment() {
                 &mut rng,
             );
         }
-        view.sounds = vec![shot(2, shooter_at, 1_500)];
+        view.sounds = vec![shot(2, shooter_at, 1_500)].into();
         sense(
             &mut memory,
             &[
@@ -5303,7 +5303,7 @@ fn a_shot_heard_is_looked_at_before_the_partners_death_spot() {
         ]);
         let mut memory = Memory::default();
         if heard {
-            view.sounds = vec![shot(1, shooter_at, 1_100)];
+            view.sounds = vec![shot(1, shooter_at, 1_100)].into();
             sense(
                 &mut memory,
                 &[percept(1, shooter_at, 1_100, Source::Heard)],
@@ -5352,7 +5352,7 @@ fn play_6_looks_at_a_shot_a_moment_at_a_time() {
         at,
         time: 1_000,
         reach_m: None,
-    }];
+    }].into();
     let mut memory = Memory::default();
     let mut reflex = Reflex::default();
     let mut rng = Rng::new(36);
@@ -5372,7 +5372,7 @@ fn play_6_looks_at_a_shot_a_moment_at_a_time() {
     let mut looked = Vec::new();
     let mut now = 2_000;
     while now < 6_000 {
-        view.sounds = vec![shot(1, at, now)];
+        view.sounds = vec![shot(1, at, now)].into();
         sense(&mut memory, &[percept(1, at, now, Source::Heard)], now);
         reflex.think_with(
             &me,
@@ -5939,7 +5939,7 @@ fn hit_from_afar(
             pools = after;
             me.health = after.body;
             view.places[0] = me.clone();
-            view.sounds = vec![shot(1, enemy_at, now - 50)];
+            view.sounds = vec![shot(1, enemy_at, now - 50)].into();
             hit_ms = Some(now - 10);
         }
         // Seen at the first hit, else while it is not hiding; with more hits to come he stays in its sight until the
@@ -7085,6 +7085,28 @@ fn grenade_roll_and_throwing_respect_carrier_smoke_reload_and_broken_hands() {
     r.grenades.throw = Some(throw);
     assert!(r.throwing(throw, TickView { me: &me, view: &view, memory: &memory, now: 1_000 }, &aim.combat, 0.5, 0.5).is_none());
     assert!(r.grenades.throw.is_none(), "broken hands before press cancels throw");
+}
+
+/// A reload is weighed once, when it comes: after a later sound too, for a man's input brings his sound as late as his ping.
+#[test]
+fn a_reload_that_comes_after_a_later_sound_is_punished_once() {
+    let me = body(0, 0, Vec3::ZERO, 0.0);
+    let c = CombatTuning { punish_chance: 1.0, ..CombatTuning::default() };
+    let at = Vec3::new(0.0, 0.0, 6.0);
+    let mut view = view_of(vec![me.clone(), body(1, 1, at, 0.0), body(2, 0, at, 0.0)]);
+    let mut memory = Memory::default();
+    sense(&mut memory, &[percept(1, at, 1_400, Source::Heard)], 1_400);
+    let mut reflex = Reflex::default();
+    reflex.maneuver.duel_until = 3_000;
+    let mut pushes = |view: &MatchView, now: u32| {
+        reflex.maneuver.push = None;
+        reflex.punish(ThinkView { me: &me, sit: &Situation::of(view), memory: &memory, now }, &c, &mut Rng::new(1));
+        reflex.maneuver.push.is_some()
+    };
+    view.sounds.push(Sound { from: 2, kind: SoundKind::Switch, at, time: 1_450, reach_m: None });
+    assert!(!pushes(&view, 1_450), "a mate's");
+    view.sounds.push(Sound { from: 1, kind: SoundKind::Reload, at, time: 1_400, reach_m: None });
+    assert_eq!([1_500, 1_550].map(|now| pushes(&view, now)), [true, false]);
 }
 
 #[test]
