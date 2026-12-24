@@ -1,5 +1,6 @@
 //! What the lists allow in every single line, and is a slip in the mission as a whole.
 
+mod calm;
 mod facts;
 mod rule;
 mod stages;
@@ -9,6 +10,7 @@ mod tests;
 mod together;
 mod unused;
 
+pub use calm::CalmSlip;
 pub use facts::FactMisuse;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
@@ -23,7 +25,7 @@ use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 
 /// What breaks a rule.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Breach {
     Settled(Settled),
     Fact(FactMisuse),
@@ -31,6 +33,7 @@ pub enum Breach {
     Stage(StageSlip),
     Task(TaskSlip),
     Clash(Clash),
+    Calm(CalmSlip),
     /// Something that is only there to be named, and that nothing names.
     Unused {
         thing: Thing,
@@ -38,13 +41,14 @@ pub enum Breach {
     },
 }
 
-/// Every breach in the mission's own files, in the order of the files and their lines.
+/// Every breach in the mission and on its map, in the order of the files and their lines.
 pub(crate) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
     faults.extend(rule::faults(sources));
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));
+    faults.extend(calm::faults(sources));
     faults.extend(unused::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
@@ -76,6 +80,7 @@ impl fmt::Display for Breach {
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
+            Breach::Calm(slip) => slip.fmt(f),
             Breach::Unused {
                 thing: Thing(thing),
                 name,

@@ -44,6 +44,12 @@ impl Sources {
         &self.head
     }
 
+    /// The files of the mission's map.
+    pub(crate) fn map_files(&self) -> impl Iterator<Item = &File> {
+        let of_a_map = |file: &&File| matches!(file.layer, Layer::Map(_));
+        self.files.iter().filter(of_a_map)
+    }
+
     /// The mission's own files.
     pub(crate) fn own_files(&self) -> impl Iterator<Item = &File> {
         let own = |file: &&File| matches!(file.layer, Layer::Mission(_));

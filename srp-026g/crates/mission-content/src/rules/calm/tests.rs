@@ -1,0 +1,147 @@
+use crate::rules::tests::broken_with;
+
+/// What is told with this `cast` of the small mission and these `rules` in its stage.
+fn of_the_cast(cast: &str, rules: &str) -> Vec<String> {
+    let cast = format!("format 1\nside hamlet with-players=#true\nside guards\n{cast}\n");
+    broken_with("", rules, &[("first/cast.kdl", &cast)])
+}
+
+#[test]
+fn only_a_friend_of_the_players_goes_unnoticed() {
+    let profiles = "format 1
+profile man {
+}
+profile shadow {
+    fight unnoticed=#true
+}
+profile pupil base=shadow {
+    fight keep-behind=#true
+}
+profile guide base=shadow {
+}
+";
+    let told = |side: &str, person: &str| {
+        let cast = format!(
+            "format 1
+side hamlet with-players=#true
+side guards
+group watch side={side} {{
+    {person} look=villager name=villager
+    life {{
+        patrol route=round
+    }}
+}}
+"
+        );
+        let files = [("shared/profiles.kdl", profiles), ("first/cast.kdl", &cast)];
+        broken_with("", "", &files)
+    };
+    let unnoticed = |profile: &str| {
+        let told = "only a friend of the players may be one";
+        vec![format!(
+            "first/cast.kdl:5: calm enemies do not notice a '{profile}': {told}"
+        )]
+    };
+    assert_eq!(told("guards", "characters 2 profile=man"), [""; 0]);
+    assert_eq!(
+        told("guards", "characters 2 profile=shadow"),
+        unnoticed("shadow")
+    );
+    assert_eq!(
+        told("guards", "character porter profile=shadow"),
+        unnoticed("shadow")
+    );
+    assert_eq!(told("hamlet", "characters 2 profile=shadow"), [""; 0]);
+    // A base's line counts, unless the profile writes it itself.
+    assert_eq!(
+        told("guards", "characters 2 profile=guide"),
+        unnoticed("guide")
+    );
+    assert_eq!(told("guards", "characters 2 profile=pupil"), [""; 0]);
+}
+
+#[test]
+fn a_pair_stays_together() {
+    let told = |walks: &str| {
+        let cast = format!(
+            "group watch side=guards {{
+    characters 2 look=villager profile=man name=villager
+    life {{
+        patrol route=round {walks}
+    }}
+}}"
+        );
+        of_the_cast(&cast, "")
+    };
+    let apart = |metres: &str| {
+        vec![format!(
+            "first/cast.kdl:7: the two of a pair can be {metres} m apart: beyond 10 m the one never misses the other"
+        )]
+    };
+    assert_eq!(told("formation=pair-lead gap=\"3 10\""), [""; 0]);
+    assert_eq!(told("formation=pair-lead gap=\"3 10.5\""), apart("10.5"));
+    assert_eq!(told("formation=pair-side gap=\"3 12\""), apart("12"));
+    assert_eq!(told("formation=single gap=\"3 12\""), [""; 0]);
+    assert_eq!(told("formation=pair-lead"), [""; 0]);
+}
+
+#[test]
+fn a_man_who_turns_round_has_a_reason() {
+    let told = |settings: &str, first: &str, last: &str| {
+        let routes = format!(
+            "format 1
+map \"meadow\"
+route round{settings} {{
+    stop at=bridge{first}
+    stop at=tree_1
+    stop at=bridge{last}
+}}
+"
+        );
+        broken_with("", "", &[("maps/meadow/routes.kdl", &routes)])
+    };
+    let there_and_back = " loop=#false";
+    let looks = " wait=\"5 12\" look=\"tree_1\"";
+    let turns = |lines: &[u32]| {
+        let told = "a route that goes there and back turns here: it needs wait=, and something to do or to look at";
+        let told = lines
+            .iter()
+            .map(|line| format!("maps/meadow/routes.kdl:{line}: {told}"));
+        told.collect::<Vec<_>>()
+    };
+    assert_eq!(told("", "", ""), [""; 0]);
+    assert_eq!(told(" loop=#true", "", ""), [""; 0]);
+    assert_eq!(told(there_and_back, "", ""), turns(&[4, 6]));
+    assert_eq!(told(there_and_back, looks, ""), turns(&[6]));
+    assert_eq!(told(there_and_back, looks, " wait=\"5 12\""), turns(&[6]));
+    assert_eq!(told(there_and_back, looks, " look=\"tree_1\""), turns(&[6]));
+    for deed in ["look=\"tree_1\"", "gun=up", "pose=sit"] {
+        let does = format!(" wait=\"5 12\" {deed}");
+        assert_eq!(told(there_and_back, looks, &does), [""; 0], "{deed}");
+    }
+}
+
+#[test]
+fn everybody_is_somewhere() {
+    let men = "    characters 2 look=villager profile=man name=villager\n";
+    let porter = "    character porter look=villager profile=man name=villager {\n        starts at=bridge\n    }\n";
+    let life = "    life {\n        patrol route=round\n    }\n";
+    let told = |settings: &str, people: &str, rules: &str| {
+        of_the_cast(
+            &format!("group watch side=guards{settings} {{\n{people}}}"),
+            rules,
+        )
+    };
+    let nowhere = "first/cast.kdl:4: nothing says where the men of the group 'watch' are: they have no life and no order";
+    let order = |who: &str| format!("on entered {{\norder {who} {{\nstay at=bridge\n}}\n}}");
+    assert_eq!(told("", men, ""), [nowhere]);
+    assert_eq!(told("", &format!("{men}{life}"), ""), [""; 0]);
+    assert_eq!(told("", men, &order("watch")), [""; 0]);
+    assert_eq!(
+        told("", &format!("{porter}{men}"), &order("porter")),
+        [nowhere]
+    );
+    assert_eq!(told("", porter, ""), [""; 0]);
+    // Its people come with a wave.
+    assert_eq!(told(" template=#true", men, ""), [""; 0]);
+}

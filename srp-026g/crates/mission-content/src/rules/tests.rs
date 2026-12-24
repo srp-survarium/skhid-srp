@@ -19,6 +19,17 @@ side guards
 group watch side=guards {
     character porter name=villager look=villager profile=man
     characters 2 look=villager profile=man name=villager
+    life {
+        patrol route=round
+    }
+}
+";
+
+const ROUTES: &str = "format 1
+map \"meadow\"
+route round {
+    stop at=bridge
+    stop at=tree_1
 }
 ";
 
@@ -48,13 +59,14 @@ fn broken(facts: &str, rules: &str) -> Vec<String> {
 }
 
 /// The same with these files besides, or in place of others.
-fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let way_out = "    on use=tree_1 {\n        win\n    }";
     let stage = format!("format 1\nstage crossing {{\n{rules}\n{way_out}\n}}\n");
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
         ("first/mission.kdl", &head(facts)),
         ("first/cast.kdl", CAST),
         ("first/stages/crossing.kdl", &stage),

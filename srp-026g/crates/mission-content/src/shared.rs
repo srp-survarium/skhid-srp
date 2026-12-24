@@ -5,6 +5,8 @@ mod profiles;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub(crate) use profiles::read as profiles;
+
 use mission::Shared;
 use mission::shared::{
     Bearing, Chat, Difficulty, Faction, Look, Pastime, Prop, ShownName, SmallAct,
@@ -18,7 +20,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Shared {
         factions: definitions.all("factions", "faction", faction),
         shown_names: definitions.all("looks", "name", shown_name),
         looks: definitions.all("looks", "look", look),
-        profiles: profiles::read(definitions),
+        profiles: profiles(definitions),
         difficulties: definitions.all("difficulties", "difficulty", difficulty),
         pastimes: definitions.all("pastimes", "pastime", pastime),
         props: definitions.all("props", "prop", prop),
