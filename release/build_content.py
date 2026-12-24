@@ -1475,6 +1475,8 @@ def edit_paths(edits, known):
                 continue
             if 'file' in entry:
                 paths.add(entry['file'])
+            if kind == 'copy_entries':                    # the file that the entries come from
+                paths.add(entry['source'])
             if isinstance(entry.get('files'), list):      # add_value: the game paths themselves
                 paths.update(entry['files'])
             elif 'files' in entry:
