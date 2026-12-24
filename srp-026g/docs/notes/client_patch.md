@@ -7252,6 +7252,29 @@ PROVEN in the code at the addresses given; which of its effects were seen in a g
 - **What it leaves alone:** crouching (0x337750), the sprint (0x2DEFA0), jumps, every other way and the look up and down
   (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
 
+### 3.164 Where a calm man has his left hand (patch 608)
+
+PROVEN in the code at the addresses given and under Unicorn (`check_calm_hold_026g.py`).
+
+- **What the game does.** After a man's clips are mixed, `update_bones_matrices` 0x2FF600 puts each hand on a place of his
+  weapon (`process_hands_ik` 0x2959D0) and each finger as that place has it (`correct_fingers` 0x298630). A weapon has four
+  places a hand and view: idle, reload, reload pivot and the lobby's. Which one a hand has is its target, and a clip's
+  events set it (0x392D90, 0x390AC0), over 300 ms or 100. A game saves the targets with its own states (0x393C20,
+  0x390D20); a world that is sent has none of them (0x2988A0). The places are saved nowhere: `weapon::activate` fills
+  them from the model at every load.
+- **What the patch does.** A calm man (`mission_rule::calm`) who plays a calm clip, his weapon at rest and his sights down,
+  has his left hand and its fingers sent to the **lobby's** place, by the game's own change of a target (0x392CE0,
+  0x390B50); when any of that is over they are sent back to the idle one. No clip of a match asks for the lobby's place, so
+  it is free: it holds the calm hold of his gun (`calm_hold/holds.rs`), on the bone that the idle place hangs on.
+- **Nothing is kept.** After a rollback the hand is where it was; a game that has loaded a sent world tells it in the man's
+  next whole tick. The place is written again in every step of a man whose hand has to do with it.
+- **A clip that says "idle" again.** The clip by which a man holds an AK-74N, AK-74U, AKMN, RPK or Vityaz, and those of the
+  SR-2M, SR-3M and UMP-45, say so each time they begin anew. The hand would twitch. At a hand that is at the calm hold the
+  word is not heard (0x392DE3, 0x390B02); a reload's is.
+- **What it leaves alone:** the right hand, the idle and the reload places, a gun without a row, a gun with a grip fitted
+  for the left hand, and every match that is no mission. The bullets' bones (0x2DA5B0, 0x2DA71C) are made without the hands'
+  places, calm or not.
+
 ### 3.161 A bullet at a falling battery (patch 604)
 
 PROVEN in the code and in the game's own physics under Unicorn; not run in a game.

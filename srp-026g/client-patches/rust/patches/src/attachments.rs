@@ -45,7 +45,7 @@ pub use view::{on_foreground, on_hands_placed, on_view_begin, on_view_camera, on
 
 use weapon_modules::{Bare, DictId, EyeAnchor, Gun, Hand, Look, Part, Placement, Wanted, resolve_bare};
 
-use crate::vostok::attachments::{self, Cook, FingerCorrector, HandSet, Leaving, Named, PartModels, Records};
+use crate::vostok::attachments::{self, Cook, FingerCorrector, HandSet, Leaving, Named, PartModels, Records, WeaponId};
 use crate::vostok::{
     AttachmentsOnScopeDictExit, AttachmentsOnScopeResultExit, Context, Flow, Lock, NoExit, OrigFingersSetWeaponModel,
     Thread,
@@ -152,6 +152,15 @@ fn fingers(weapon: &mut Records<'_>, hand: &Hand) {
     for set in HAND_SETS {
         weapon.set_left_fingers(set, &hand.fingers());
     }
+}
+
+/// Whether the left hand on `weapon` has a grip fitted to it to hold.
+pub fn has_a_grip(thread: &Thread, weapon: WeaponId) -> bool {
+    let mut grip = false;
+    if let Some(kept) = attachments::kept(thread, weapon) {
+        bare(thread, kept.named, |_, bare| grip = bare.left_hand.is_some());
+    }
+    grip
 }
 
 /// items_dictionary_cook::translate_query before its query (0x2C8963).

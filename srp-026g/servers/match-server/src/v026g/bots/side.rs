@@ -1,6 +1,7 @@
 //! Whom a place of the match plays for ([`Side`]): one of two teams, a party, or itself alone. `game/driven.rs` reads the roster's
 //! team byte once ([`Side::of`]); nothing behind it sees that byte. And which bots share a tuning and a dial ([`Crew`]).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use survarium::v026g::maps::Sides;
@@ -149,12 +150,32 @@ impl Side {
 pub(crate) struct Relations {
     /// Each two sides that leave each other alone.
     at_peace: Vec<[Side; 2]>,
+    /// The men whom their enemies treat in a way of their own.
+    treated: BTreeMap<Place, Treated>,
+}
+
+/// How his enemies treat one man.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Treated {
+    /// A man of a group neither sees nor hears him while he is calm, wary or suspicious.
+    pub(crate) unnoticed: bool,
+    /// They aim at him only if there is nobody else to aim at.
+    pub(crate) chosen_last: bool,
 }
 
 impl Relations {
     /// Of a match in which these leave each other alone, two by two.
     pub(crate) fn with_peace_between(pairs: impl IntoIterator<Item = [Side; 2]>) -> Self {
-        Self { at_peace: pairs.into_iter().collect() }
+        Self { at_peace: pairs.into_iter().collect(), ..Self::default() }
+    }
+
+    /// How his enemies treat the man at `place` now. Whoever senses or chooses one asks here.
+    pub(crate) fn treated(&self, place: Place) -> Treated {
+        self.treated.get(&place).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
+        self.treated.insert(place, treated);
     }
 
     /// Whether `one`'s men fight `other`'s. The same both ways round.

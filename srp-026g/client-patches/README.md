@@ -11192,6 +11192,23 @@ In a match that is no mission nothing is touched, and `simulation_changes.tsv` h
 in the original and the build). See
 [the note](../docs/notes/client_patch.md#3163-how-a-calm-man-stands-and-walks-patch-606).
 
+## Where a calm man has his left hand (patch 608, unreleased)
+
+The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
+weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
+place of his own for his left hand and its fingers, one a kind of gun: `rust/patches/src/calm_hold/holds.rs`. A gun without
+one, or with a grip fitted for that hand, is held as ever.
+
+`rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own
+change over 0.3 s, and the two places where a clip says where a hand and its fingers go (0x392DE3, 0x390B02). The calm place
+stands in the weapon where the lobby's does, which no clip of a match asks for. The patch keeps no state: a game keeps
+where a hand goes with the states that it goes back to, and one that loads a sent world has the hand told in the next tick.
+
+In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
+`tools/check calm-hold` (Unicorn: the player's tick, a clip's words and the game's changes of a target, in the original and
+the build). See
+[the note](../docs/notes/client_patch.md#3164-where-a-calm-man-has-his-left-hand-patch-608).
+
 ## A bullet at a falling battery (patch 604, unreleased)
 
 A bullet's ray asks the physics world for a body's box first, and the body itself
@@ -11212,3 +11229,16 @@ Bullets at a falling battery can end otherwise than before, so
 `simulation_changes.tsv` has a row. Checked: `tools/check battery-box` (Unicorn: the
 start of the bullets' tick in the original and the build). See
 [the note](../docs/notes/client_patch.md#3161-a-bullet-at-a-falling-battery-patch-604).
+
+## The keys of a talk (patch 603, unreleased)
+
+While a mission's talk is open the mouse wheel moves the mark on its answers, the keys 1 to 6 pick one and
+the use key takes the marked one, and no key changes the weapon or uses an item; with no talk every key does
+what it always does, and the use key is told to the hud movie too. The movie says when a talk is open
+(`srp_mission_talk`, `hud.callback`). The keys are taken where they enter the player's input handler: a key
+(`hold_keys.key`, 0x23FE37, before patch 258's holds), a mouse button (0x23FF82) and a wheel notch
+(0x24104B), so no event of theirs is queued.
+
+Only what the player's game makes of its own keys changes. Checked: `tools/check mission-keys-native`
+(Unicorn: the game's keyboard, mouse button and wheel paths in the original and the build). See [the
+note](../docs/notes/mission_panel.md).

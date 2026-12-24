@@ -44,6 +44,7 @@ impl Hearing {
             sprint_m: hears.run_m.get(),
             reload_m: hears.handling_m.get(),
             use_m: hears.use_m.get(),
+            stock_blow_m: hears.stock_blow_m.get(),
             trap_m: hears.trap_snap_m.get(),
             step_m: hears.step_m.get(),
             crouch_step_m: hears.crouched_step_m.get(),
@@ -145,6 +146,7 @@ mod tests {
             (SoundKind::PinPull, 9.0),
             (SoundKind::Trap, 10.0),
             (SoundKind::Use, 5.0),
+            (SoundKind::StockBlow, 4.0),
         ] {
             assert_eq!(carries(kind, None), to_m, "{kind:?}");
         }
