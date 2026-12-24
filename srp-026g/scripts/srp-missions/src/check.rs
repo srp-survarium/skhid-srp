@@ -15,8 +15,6 @@ pub enum Refusal {
     Unusable(Unusable),
     NoLetter(NoLetter),
     Faults(Vec<FileFault>),
-    /// What is saved of it does not load as it was compiled.
-    LoadsOtherwise,
 }
 
 /// Compiles the mission in the folder `mission`, and writes it to the file `out`.
@@ -37,9 +35,10 @@ pub fn check(
     let mission = compile(&sources, &game)?;
 
     let saved = mission.save();
-    if Mission::load(&saved).as_ref() != Ok(&mission) {
-        return Err(Refusal::LoadsOtherwise);
-    }
+    assert!(
+        Mission::load(&saved).as_ref() == Ok(&mission),
+        "a mission was compiled that does not load as it is"
+    );
     if let Some(out) = out {
         fs::write(out, saved).map_err(Unusable::new(out))?;
     }
@@ -78,9 +77,6 @@ impl fmt::Display for Refusal {
                 let faults: Vec<String> = faults.iter().map(ToString::to_string).collect();
                 f.write_str(&faults.join("\n"))
             }
-            Refusal::LoadsOtherwise => f.write_str(
-                "the mission would not load as it was compiled: a number in it has more digits than are kept, so write fewer",
-            ),
         }
     }
 }
