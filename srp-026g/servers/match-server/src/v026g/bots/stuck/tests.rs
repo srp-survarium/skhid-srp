@@ -1227,6 +1227,7 @@ fn facts() -> Facts {
         match_ms: 200_000,
         carrying: false,
         tickets: None,
+        comes_back: true,
         since_last_ms: None,
         team_last_minute: 0,
     }
@@ -1305,6 +1306,7 @@ fn a_bot_kills_itself_only_when_every_rule_lets_it() {
         ("a life of 19.9 s", Facts { life_ms: 19_999, ..ok }),
         ("a match of 119.9 s", Facts { match_ms: 119_999, ..ok }),
         ("5 tickets", Facts { tickets: Some(5), ..ok }),
+        ("its side's dead stay down", Facts { comes_back: false, ..ok }),
         ("the last one 179.9 s ago", Facts { since_last_ms: Some(179_999), ..ok }),
         ("two a minute already", Facts { team_last_minute: 2, ..ok }),
     ];
@@ -1334,6 +1336,7 @@ fn a_bot_kills_itself_only_when_every_rule_lets_it() {
         SelfKillRefusal::LifeYoung,
         SelfKillRefusal::MatchYoung,
         SelfKillRefusal::Tickets,
+        SelfKillRefusal::NoReturn,
         SelfKillRefusal::BotGap,
         SelfKillRefusal::TeamCap,
     ];
