@@ -8,5 +8,6 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+mapdata = { path = "../../crates/mapdata" }
 mission.workspace = true
 mission-content.workspace = true

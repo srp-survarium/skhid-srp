@@ -179,7 +179,7 @@ pub(crate) fn think(bot: &mut Bot, due: &Due, memo: &Memo, state: &mut SideState
     }
     let bodies: Vec<(Vec3, [f32; 2])> = due
         .view
-        .bodies_of(me.side)
+        .spared_by(me.side)
         .filter(|p| p.place != me.place)
         .map(|p| (p.feet, p.velocity))
         .collect();

@@ -7126,10 +7126,12 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   that begins with `{14, 1, 1}` (`mission_rule::Tables`). They are read at the match's start and at a replay's
   (`OptionsRead::srp_block_from`), and are no part of the world. Each read begins a rule of its own; without the run,
   or with one that does not read, there is none, and every hook goes on as if it were not there.
-- **In the world.** After the respawn rule's own bytes and before the mode's, where a shooting range has its desk, a
-  free-for-all its spawns and Freeze Tag its round: no match has two of them. Patch 87 tells the world check which one
-  to ask for, and gives it the match's tables: a life whose rows they do not have is refused. A world without the state
-  is refused there too, so a load that finds none is a fault of ours and stops the game.
+- **In the world.** After the respawn rule's own bytes, where a shooting range has its desk, a free-for-all its spawns
+  and Freeze Tag its round: no match has two of them. It is the mode's rule: a mission's config names the rules 93, 91
+  and 94 alone, so the core has no object of a mode rule, and patch 87 tells the world check by the options' tables that
+  the match is a mission's (`world_context::from_client`, as it does for Freeze Tag): a life whose rows they do not have
+  is refused. A world without the state is refused there too, so a load that finds none is a fault of ours and stops the
+  game.
 - **What a command travels in.** Values of 08h to 7Fh as profile inputs (0xF3), one a tick and lane, stamped ahead by the
   server. A place's tick takes a kit from 0 to 2 alone (0x3217C8), so they change no kit.
 - **Where they are read.** A place's own tick (0x321790) will not do: it is in the list of ticks only while the place is
@@ -7140,6 +7142,10 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 - **How many lists.** One for each of the match's places and no more: `resize` 0x2D4050 makes the core's two vectors of
   lists (+2FCCh, +89D8h) as long as its places. The room for the others is there and never written, so the reader
   stops at the vector's end.
+- **The map's match time ends no mission in a game** (PROVEN, read in the exe). The time rule (93) goes on past it in state
+  3: `logic_tick` 0x318100 does nothing there, `rule_completed` 0x318360 is asked by the world's save alone, and nothing
+  reads what the save writes of it (`modes_maps.md` §11, the correction). Only the hud's clock is empty from then on
+  (0x267B45..0x267B5C). So a mission plays on until the server ends it, as Artifact Hunt does past its 900 s.
 - **Who walks calmly** is a mark of a body's life: the server sets it and takes it back, a death ends it. This patch
   keeps it and answers for it (`mission_rule::calm`); what a calm man plays is `calm_walk.md`'s.
 - **What the server never sends** (data with no command, a command broken off, calm for a place that is no body,

@@ -41,7 +41,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         .all_seen(time, view.clock)
         .into_iter()
         .filter_map(|track| view.place(track.who()))
-        .filter(|him| him.alive && him.present && him.side != me.side && !bot.reflex.unhurtable(him.place, time))
+        .filter(|him| him.alive && him.present && view.is_foe(me.side, him) && !bot.reflex.unhurtable(him.place, time))
         .map(|him| (him, him.feet + reflex::lead(him, time, tuning.aim.combat.lead_most_ms)))
         .filter(|(_, at)| at.distance_xz(me.feet) <= rush_m && (at.y - me.feet.y).abs() < STOREY_M)
         .map(|(him, at)| (him, at, tactics.clear_line_for(me.feet, at, time, bot.map_side, true)))

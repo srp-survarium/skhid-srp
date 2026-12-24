@@ -306,8 +306,6 @@ pub(super) struct CombatTempo {
     pub(super) pinning_target: Option<Place>,
     /// `MatchSignals::behind_late()` in `[0.0, 1.0]`.
     pub(super) behind_late: f32,
-    /// Remaining match time in seconds (from HUD).
-    pub(super) time_left_s: f32,
 }
 
 /// What the reflex reads at a think besides the bot and its memory.

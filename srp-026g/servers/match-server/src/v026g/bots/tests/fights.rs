@@ -58,12 +58,7 @@ pub(crate) fn back_to_back_at_arms_length_each_takes_the_other_as_target() {
                     bots.facts(facts);
                 }
             }
-            let (made, _) = bots.poll(Clock {
-                clock,
-                time_left_s: 600.0,
-                total_s: 900.0,
-                match_runs: true,
-            });
+            let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
             for made in made {
                 let r = made.input.rotation;
                 let turn = (

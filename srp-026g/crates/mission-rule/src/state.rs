@@ -159,6 +159,16 @@ impl State {
         Ok(command)
     }
 
+    /// Whether the games of this state have had `command`, or one that stands against it for good.
+    pub fn has(&self, command: Command) -> bool {
+        match command {
+            Command::Spawn { place, life } => self.life(place) == Some(life),
+            // a death since then has ended it
+            Command::Calm { place, calm } => self.body(place).is_some_and(|body| body.held || body.calm == calm),
+            Command::End(_) => self.verdict.is_some(),
+        }
+    }
+
     /// Whoever lived at `place` died. A body stays dead until the server lets it enter again, and its
     /// next life is a calm one only if the server says so anew; a player comes back by the game's own
     /// rule.

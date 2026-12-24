@@ -1,5 +1,8 @@
 //! What happens in a mission: its stages, their rules, and the steps that a rule or a talk takes.
 
+#[cfg(test)]
+mod tests;
+
 use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
@@ -84,8 +87,9 @@ impl Event {
     }
 }
 
-/// Something that happens in the match around the story.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// Something that happens in the match around the story. Of two at one moment the lesser one counts as the first: by their
+/// kind, then by the names in them.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Happening {
     /// A player comes into this area.
     Enter(Name),

@@ -372,7 +372,7 @@ pub(crate) mod placing {
 
     /// The nearest alive enemy body to `feet` in `view`, metres.
     pub(crate) fn truth(view: &super::super::super::view::MatchView, side: Side, feet: mapdata::Vec3) -> Option<f32> {
-        view.places.iter().filter(|p| p.alive && p.side != side).map(|p| p.feet.distance_xz(feet)).min_by(f32::total_cmp)
+        view.places.iter().filter(|p| p.alive && view.is_foe(side, p)).map(|p| p.feet.distance_xz(feet)).min_by(f32::total_cmp)
     }
 }
 

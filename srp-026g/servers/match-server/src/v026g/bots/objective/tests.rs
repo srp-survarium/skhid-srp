@@ -7,7 +7,7 @@ use super::rules::{ModeError, Respawn, Unsupported};
 use super::*;
 use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::plays::tests::Scenario;
-use crate::v026g::bots::side::TEAMS;
+use crate::v026g::bots::side::{MatchShape, TEAMS};
 use crate::v026g::bots::view::{HuntArtefact, HuntShown, NextRound, RestartShown, RestartStep, RoundClock, RoundShown};
 
 /// Fully behind at 5 tickets, and nothing said of rounds.
@@ -24,10 +24,13 @@ fn the_modes_the_bots_play_parse() {
         RuleMode::FreeForAll,
         RuleMode::CatchTheBattery,
         RuleMode::ArmsRace,
+        RuleMode::Mission,
     ] {
         assert_eq!(Mode::parse(rules.number()).map(Mode::id), Ok(rules.number()));
         assert_eq!(Mode::of_rules(rules).map(Mode::rules), Ok(rules));
-        assert_eq!(Mode::of_rules(rules).map(Mode::sides), Ok(rules.sides()), "{rules:?}");
+        // The game knows two teams at the most; a mission's sides are more.
+        let shape = if rules == RuleMode::Mission { MatchShape::Parties } else { rules.sides().into() };
+        assert_eq!(Mode::of_rules(rules).map(Mode::shape), Ok(shape), "{rules:?}");
     }
     assert_eq!(Mode::parse(0), Err(Unsupported(0)));
     assert_eq!(Mode::parse(6), Err(Unsupported(6)));
@@ -55,6 +58,7 @@ fn every_mode_gets_its_bot_mode_or_none() {
         (G::ArtefactHunt, Some(Mode::Teams(TeamMode::ArtefactHunt))),
         (G::CatchTheBattery, Some(Mode::Lone(LoneMode::CatchTheBattery))),
         (G::ArmsRace, Some(Mode::Lone(LoneMode::ArmsRace))),
+        (G::Mission, Some(Mode::Mission)),
     ];
     assert_eq!(table.map(|(game, _)| game), GameMode::ALL);
     for (game, mode) in table {
@@ -77,7 +81,7 @@ fn every_playable_map_gives_its_rules_or_a_named_refusal() {
         match ModeRules::of(map) {
             Ok(rules) => {
                 assert_eq!(rules.mode().rules(), map.mode.rules(), "{id:?}");
-                assert_eq!(rules.respawn_ms(), map.respawn_time * 1000, "{id:?}");
+                assert_eq!(rules.respawn_ms(), Some(map.respawn_time * 1000), "{id:?}");
                 match rules {
                     ModeRules::Teams { mode, score, items, .. } => {
                         assert_eq!(rules.shape(), Some(mode.shape()), "{id:?}");
@@ -97,6 +101,7 @@ fn every_playable_map_gives_its_rules_or_a_named_refusal() {
                             assert_eq!((every_ms, stations), (map.vi_spawn_time * 1000, map.spawn_points_count), "{id:?}");
                         }
                     }
+                    ModeRules::Mission => panic!("{id:?} is offered to nobody"),
                     ModeRules::Lone { mode, goal, .. } => assert_eq!(LoneGoal::of(mode, map), Some(goal), "{id:?}"),
                 }
                 if map.mode == GameMode::Blackout {
@@ -346,7 +351,7 @@ fn a_hunts_dead_come_back_but_in_sudden_death() {
     let objective = s.view.objective();
     assert_eq!((objective.score(), objective.has_items(), objective.refills_on_a_clock()), (Some(ScoreKind::Rounds), false, false));
     assert_eq!((objective.clock(&s.view), objective.prize_is_held()), (ObjectiveClock::Never, false));
-    assert_eq!(objective.dial_reads(), DialReads::Duels(Sides::Teams));
+    assert_eq!(objective.dial_reads(), Some(DialReads::Duels(Sides::Teams)));
     assert!(objective.home_spots(&s.tactics.world.map).is_empty());
     let played = |clock| RoundShown::Play { clock, of: HuntArtefact::Awaited };
     let restart = |step| RoundShown::Restart(RestartShown { step, until: 303_000 });
@@ -610,6 +615,46 @@ fn a_lone_mode_answers_every_question() {
         assert!(!objective.wins_by_strike(body), "{lone:?}");
         assert_eq!(objective.wins_by_strike(&with_battery), lone == LoneMode::ArmsRace, "{lone:?}");
     }
+}
+
+/// A mission's answer to every question of the objective: nothing is scored, brought home, held or on a clock; whoever falls is counted out
+/// on every side, and nobody can say when one is back; the dial goes by nothing. Its fights are weighed as Team Deathmatch's.
+#[test]
+fn a_mission_answers_every_question() {
+    let mut s = Scenario::field(Mode::Mission);
+    s.bot(0, 1, Vec3::new(20.0, 0.0, 30.0));
+    s.human(1, 0, Vec3::new(60.0, 0.0, 30.0));
+    s.view.battery_clock = Some(clock_at_12s());
+    let (objective, body) = (Mode::Mission.objective(), &s.view.places[0]);
+    let (side, players) = (Side::party(1), Side::party(0));
+    assert_eq!((body.side, s.view.places[1].side), (side, players));
+    assert!(!objective.has_items() && !objective.refills_on_a_clock() && !objective.prize_is_held());
+    assert_eq!((objective.score(), objective.home()), (None, None));
+    assert_eq!(objective.by_mode(ByMode { tdm: 1, batteries: 2, timed: 3, research: 4, hunt: 5 }), Some(1));
+    assert!(objective.home_spots(&s.tactics.world.map).is_empty());
+    let with_battery = PlaceView { carried: Carried::Battery(0), ..body.clone() };
+    for body in [body, &with_battery] {
+        assert!(!objective.carries(body) && !objective.keeps_way(body) && !objective.shaky_slot(body) && !objective.escorted(body));
+        assert!(!objective.walk_is_objective(body) && !objective.wins_by_strike(body));
+        assert_eq!(objective.busy_with_objective(&s.view, body, None::<&crate::v026g::bots::plays::Running>), None);
+    }
+    assert_eq!(objective.clock(&s.view), ObjectiveClock::Never);
+    assert_eq!((objective.tickets(&s.view, side), objective.score_gap_full_at(&s.view, side, TICKETS_5)), (None, None));
+    assert_eq!(objective.jobs(&s.view, Scope::whole(side), &JobsTable::default()), None);
+    assert!(!objective.may_respawn(&s.view, side) && objective.last_stand(&s.view, side));
+    assert_eq!(objective.enemy_back_at(&s.view, players, 5_000, 8_000), None);
+    assert_eq!((objective.progress(&s.view, 0), objective.quarry(&s.view, 0)), (None, None));
+    assert_eq!(objective.dial_reads(), None);
+    assert!(objective.may_wait_at(&s.view, side, body.feet));
+}
+
+/// A mission has no numbers of its map's, and its bots walk Team Deathmatch's routes of the level, as the table has none for it.
+#[test]
+fn a_mission_reads_no_number_of_its_map() {
+    let map = survarium::v026g::maps::missions().next().expect("the test data has a mission's map");
+    let rules = ModeRules::of(map).expect("the bots play it");
+    assert_eq!((rules.mode(), rules.items(), rules.respawn_ms(), rules.rounds_to_win()), (Mode::Mission, None, None, None));
+    assert_eq!(Mode::Mission.routes_of(), RuleMode::TeamDeathmatch);
 }
 
 /// The prize is held in Catch the Artifact alone: in every other mode it is brought somewhere or used, or there is none.

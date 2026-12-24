@@ -3,8 +3,8 @@ package survarium.mission
    import flash.display.Sprite;
    import flash.text.TextField;
 
-   // The top of the screen, in the middle: the goal's line for its first seconds and while Tab is held,
-   // and a hint, small under it or alone in its place.
+   // The top of the screen, in the middle: the goal's line for its first seconds, and a hint, small under
+   // it or alone in its place.
    public class MissionGoal extends Sprite
    {
       private static const SHOWN_MS:int = 8000;
@@ -34,7 +34,6 @@ package survarium.mission
       // How strongly each shows now: written again only when that changes.
       private var _goalStrength:Number = 0;
       private var _hintStrength:Number = 0;
-      private var _recalled:Boolean = false;
       private var _screen:Number = 0;
 
       public function MissionGoal(letters:MissionLetters)
@@ -62,12 +61,6 @@ package survarium.mission
          lay();
       }
 
-      // Tab held: the goal's line is there again.
-      public function set recalled(value:Boolean) : void
-      {
-         _recalled = value;
-      }
-
       public function place(screen:Number) : void
       {
          _screen = screen;
@@ -83,13 +76,13 @@ package survarium.mission
       // The frame at `now`; false once nothing of it runs out any more.
       public function draw(now:int) : Boolean
       {
-         var goal:Number = _goal.text.length == 0 ? 0 : _recalled ? 1 : _goalSpan.strength(now);
+         var goal:Number = _goal.text.length == 0 ? 0 : _goalSpan.strength(now);
          var hint:Number = _hintSpan.strength(now);
          if(goal != _goalStrength || hint != _hintStrength)
          {
             show(goal,hint);
          }
-         return _goalSpan.strength(now) > 0 || hint > 0;
+         return goal > 0 || hint > 0;
       }
 
       private function show(goal:Number, hint:Number) : void

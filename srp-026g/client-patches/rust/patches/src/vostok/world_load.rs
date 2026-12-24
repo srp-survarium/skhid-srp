@@ -85,8 +85,14 @@ impl<'t> WorldLoad<'t> {
 
     /// Match parameters read from the live core's owned rule list.
     pub fn match_context(&self) -> Option<crate::world_check::Match> {
-        super::world_context::from_client(self.client, crate::freeze_tag::active(self.thread),
-            crate::free_for_all::ladder(self.thread).is_some())
+        let by_options = if crate::freeze_tag::active(self.thread) {
+            Some(srp_validate::mode::FREEZE_TAG)
+        } else if crate::mission_rule::running(self.thread) {
+            Some(srp_validate::mode::MISSION)
+        } else {
+            None
+        };
+        super::world_context::from_client(self.client, by_options, crate::free_for_all::ladder(self.thread).is_some())
     }
 
     /// The clip pairs this game's match registry has numbered (`pvp_match`

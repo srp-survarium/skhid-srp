@@ -28,6 +28,7 @@ pub mod clock;
 pub mod grenades;
 pub mod late_join;
 pub mod motion;
+pub mod panel;
 pub mod players;
 pub mod rules;
 pub mod snapshot;
@@ -36,6 +37,7 @@ pub mod traps;
 pub mod upload;
 
 use client_model::COMPRESSED_SNAPSHOT_BUFFER;
+use panel::PanelLines;
 /// What an upload request asks for: the horizon's world or a tick's.
 pub use srp_validate::messages::UploadRequest as UploadWanted;
 use upload::{Chunk, ChunkError};
@@ -84,7 +86,8 @@ pub mod id {
     pub const MOVE_PROFILE_INPUT: u8 = 0xF4;
     pub const DISCARD_PROFILE_INPUT: u8 = 0xF5;
     /// The stock client's debug "hash mismatch", which it skips; the patched
-    /// client takes it as "upload your world" ([`super::upload`]).
+    /// client takes it as "upload your world" ([`super::upload`]) or, longer,
+    /// as lines to its mission panel ([`super::panel`]).
     pub const UPLOAD_REQUEST: u8 = 0xF6;
 
     pub const CLIENT_FIRST: u8 = CONNECT;
@@ -472,6 +475,9 @@ pub enum ServerMessage {
     /// (`srp_validate::messages::UploadRequest`). Only for patched clients
     /// ([`upload`]); a tick only for one that said it answers it.
     UploadRequest(UploadWanted),
+    /// 0xF6 too: lines to the mission panel. Only in a mission, whose games
+    /// are all patched.
+    PanelLines(PanelLines),
 }
 
 impl ServerMessage {
@@ -573,7 +579,7 @@ impl ServerMessage {
             Self::ProfileInputRelay { .. } => id::PROFILE_INPUT_RELAY,
             Self::MoveProfileInput { .. } => id::MOVE_PROFILE_INPUT,
             Self::DiscardProfileInput { .. } => id::DISCARD_PROFILE_INPUT,
-            Self::UploadRequest(_) => id::UPLOAD_REQUEST,
+            Self::UploadRequest(_) | Self::PanelLines(_) => id::UPLOAD_REQUEST,
         }
     }
 
@@ -688,6 +694,7 @@ impl ServerMessage {
                 let (bytes, len) = wanted.encode();
                 out.extend(&bytes[..len]);
             }
+            Self::PanelLines(lines) => out.extend_from_slice(lines.payload()),
         }
         out
     }
