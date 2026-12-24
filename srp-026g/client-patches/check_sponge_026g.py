@@ -18,6 +18,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 
 import gun_user_026g as gun_user
 import patch_026g as base
+import quiet_player_026g as quiet_player
 from a_hit_026g import Victim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -2319,18 +2320,12 @@ def main():
           "destructor with the same flags (0: the memory is the resource system's)",
           eip == 0xFBB58 and moved == 0 and left == 1 and r.read(gone + S_LINKED) == 0
           and ("rattle_dtor", gone, 0) in game.log, str([e for e in game.log if e[0] == "rattle_dtor"]))
-    # the inflictor's slot 1: base_player::hit_impl's one call of it (ecx the hit's +20h, esi loaded from its
-    # +40h, the damage source, after it), made for a source whose slot 25 (+64h) answers, which a Sponge's
-    # (0x300040) does not: 0.28's answer, not a grenade
+    # the inflictor's slot 1: base_player::hit_impl asked it of a source whose slot 25 (+64h) answers, which a
+    # Sponge's (0x300040) does not; the hit is Rust and asks nobody: 0.28's answer, not a grenade
     struck, _, _ = make_sponge(9)
-    hit = r.allocate(0x48)
-    r.word(hit + 0x20, struck + S_INFLICTOR)
-    r.word(hit + 0x40, struck)
-    eip, moved = r.span(0x2D9CD5, 0x2D9CE2, {UC_X86_REG_EDI: hit, UC_X86_REG_EAX: 1})
-    grenade, source = r.emu.reg_read(UC_X86_REG_EAX), r.emu.reg_read(UC_X86_REG_ESI)
-    check("driven: slot 1, the inflictor's is_grenade, through base_player::hit_impl's call 0x2D9CE0: not a "
-          "grenade (0)", eip == 0x2D9CE2 and moved == 0 and grenade == 0 and source == struck
-          and r.read(r.read(struck) + 4 * 25) == 0x300040, f"{eip:#x} {moved} {grenade} {source:#x}")
+    grenade, moved = r.thiscall(r.read(r.read(struck + S_INFLICTOR) + 4), struck + S_INFLICTOR)
+    check("slot 1, the inflictor's is_grenade: not a grenade (0)",
+          moved == 0 and grenade == 0 and r.read(r.read(struck) + 4 * 25) == 0x300040, f"{moved} {grenade}")
     # the inflictor's slot 2: the hit animation selector's hit 0x330890 asks its inflictor argument (esi)
     # where it is, for the hit's direction from its owner
     eip, moved = r.span(0x3308C6, 0x3308CF, {UC_X86_REG_ESI: struck + S_INFLICTOR})
@@ -2347,13 +2342,14 @@ def main():
     for iat in (0x870158, 0x870150):
         r.word(iat, r.stub(lambda r: (r.word(r.arg(0), 1), r.word(r.arg(0) + 4, 0), 1)[2], 4, name="clock"))
     use = 1 << 21
-    packet = r.allocate(8)
+    packet, empty = r.allocate(8), {}                     # of each player, what is in empty hands
     foe, other = game.make_player(12), r.allocate(0x200)
     r.word(r.read(foe + 0x6B8) + 0x45EC, 1)
     r.word(foe + 0x108, 0xA10B04)
     r.word(foe + 0x2E0, game.model)
     r.word(foe + 0x10C, other)
     r.word(other + 0x174, foe + 0x108)
+    r.word(CORE, r.vtable({19: (lambda r: None, 0x18)}))      # ray_query: whoever looks for something to use finds nothing
     for player, inv in ((foe, other), (game.player, game.inventory)):
         r.word(player + 0x120, CORE)
         r.word(player + 0x350, CORE)
@@ -2393,9 +2389,15 @@ def main():
         r.word(player + 0x324, now)
         r.word(CORE + 0x18FC0, now)
         r.word(packet + 4, actions)
-        r.span(0x2D86E0, 0x2D86E6, {UC_X86_REG_ECX: player}, [STOP, now, packet])
-        r.word(player + 0x330, actions)
-        r.span(0x2D876F, 0x2D8774, {UC_X86_REG_EDI: player, UC_X86_REG_EAX: player + 0x32C})
+        held = r.read(player + quiet_player.HANDS)
+        if player not in empty:
+            r.word(player + quiet_player.HANDS, 0)
+            quiet_player.quiet(r.emu, player, r.allocate(quiet_player.SIZE))
+            r.word(player + quiet_player.CLIPS, player)
+            empty[player] = r.read(player + quiet_player.HANDS)
+        r.word(player + quiet_player.HANDS, held or empty[player])
+        r.span(quiet_player.INPUT, STOP, {UC_X86_REG_ECX: player}, [STOP, now, packet])
+        r.word(player + quiet_player.HANDS, held)
         return r.read(player + 0x330)
 
     def pick(player, inv, now, x):
