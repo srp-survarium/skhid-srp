@@ -4,14 +4,17 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Mission;
+use crate::{Mission, TextHash};
 
 /// The form of the text. It is the next one whenever a type of this crate is written in another way.
-const FORM: u32 = 1;
+const FORM: u32 = 2;
 
 #[derive(Serialize)]
 struct Saved<'a> {
     form: u32,
+    /// Of the mission as it is written here. It is against damage and not against a cheater, who can write it
+    /// anew.
+    hash: TextHash,
     mission: &'a Mission,
 }
 
@@ -32,7 +35,7 @@ pub enum Unloadable {
     /// It was compiled for another build.
     OtherForm(u32),
     Unread(String),
-    /// It reads, and its mission is not saved as this text: a value is missing or strange.
+    /// It reads, and its mission is not saved as this text: it was damaged, or a value is missing or strange.
     Unlike,
 }
 
@@ -41,10 +44,10 @@ impl Mission {
     pub fn save(&self) -> String {
         let saved = Saved {
             form: FORM,
+            hash: TextHash::of(&to_text(self)),
             mission: self,
         };
-        let text = serde_json::to_string_pretty(&saved);
-        text.unwrap_or_else(|why| panic!("a mission is always a text: {why}")) + "\n"
+        to_text(&saved)
     }
 
     /// The mission that was saved as this text. Its names are not looked up again: whoever plays it looks them
@@ -55,13 +58,19 @@ impl Mission {
             return Err(Unloadable::OtherForm(form));
         }
         let Loaded { mission } = read(text)?;
-        // The reader takes a missing value for None and passes over one it does not know.
+        // This holds the text against its hash, too, for the mission that was read is saved with a hash of its
+        // own. And the reader takes a missing value for None and passes over one it does not know.
         if mission.save() == text {
             Ok(mission)
         } else {
             Err(Unloadable::Unlike)
         }
     }
+}
+
+fn to_text(value: &impl Serialize) -> String {
+    let text = serde_json::to_string_pretty(value);
+    text.unwrap_or_else(|why| panic!("a mission is always a text: {why}")) + "\n"
 }
 
 fn read<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, Unloadable> {
@@ -77,7 +86,7 @@ impl fmt::Display for Unloadable {
             ),
             Unloadable::Unread(why) => write!(f, "this is no compiled mission: {why}"),
             Unloadable::Unlike => f.write_str(
-                "this is not as this build saves a mission, a value is missing or strange: compile it again",
+                "this is not as this build saves a mission, it was damaged or changed, or another build saved it: compile it again",
             ),
         }
     }

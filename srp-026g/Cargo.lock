@@ -581,6 +581,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -894,6 +895,15 @@ dependencies = [
  "udp-transport",
  "vostok",
  "web-server",
+]
+
+[[package]]
+name = "srp-missions"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "mission",
+ "mission-content",
 ]
 
 [[package]]

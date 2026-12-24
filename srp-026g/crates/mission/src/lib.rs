@@ -6,6 +6,7 @@
 
 pub mod cast;
 pub mod condition;
+mod hash;
 mod head;
 pub mod map;
 pub mod motions;
@@ -20,6 +21,7 @@ mod units;
 pub mod words;
 
 pub use cast::Cast;
+pub use hash::TextHash;
 pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
 pub use map::Map;
 pub use motions::Motions;
@@ -35,6 +37,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Mission {
+    /// Of the files it was compiled from. It ties a match that was played to the very lines an author wrote.
+    pub sources: TextHash,
     pub head: Head,
     pub shared: Shared,
     pub map: Map,

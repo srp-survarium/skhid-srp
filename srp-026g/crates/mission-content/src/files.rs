@@ -10,7 +10,7 @@ pub(crate) use layer::{Layer, Part};
 
 use std::collections::BTreeMap;
 
-use mission::{Head, Name};
+use mission::{Head, Name, TextHash};
 
 use crate::check::check;
 use crate::definitions::Definitions;
@@ -37,11 +37,17 @@ pub struct Sources {
     files: Vec<File>,
     names: Names,
     head: Head,
+    hash: TextHash,
 }
 
 impl Sources {
     pub fn head(&self) -> &Head {
         &self.head
+    }
+
+    /// One hash of all its files.
+    pub fn hash(&self) -> &TextHash {
+        &self.hash
     }
 
     /// The files of the mission's map.
@@ -117,7 +123,24 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Sources, 
     if !faults.is_empty() {
         return Err(faults);
     }
-    Ok(Sources { files, names, head })
+    let hash = hash(texts, &files);
+    Ok(Sources {
+        files,
+        names,
+        head,
+        hash,
+    })
+}
+
+/// The hash of the list that `sha256sum` writes of these `files`, in the order of their paths.
+fn hash(texts: &Texts, files: &[File]) -> TextHash {
+    let read = texts
+        .iter()
+        .filter(|(path, _)| files.iter().any(|file| file.path == **path));
+    let list: String = read
+        .map(|(path, text)| format!("{}  {path}\n", TextHash::of(text)))
+        .collect();
+    TextHash::of(&list)
 }
 
 /// The files of the `map` that the `head` of a mission names.
