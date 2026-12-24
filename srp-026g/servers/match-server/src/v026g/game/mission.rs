@@ -8,7 +8,7 @@ use std::time::Instant;
 use ::mission::cast::Man;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
-use mapdata::Vec3;
+use mapdata::{Vec3, World};
 use mission_rule::{Command, Life, State, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
@@ -168,6 +168,16 @@ impl People {
         needed.find(|&man| self.presence(man) == Presence::NeverCame)
     }
 
+    /// The match's map. None: it is still being read, or [`People::has_no_map`].
+    pub(super) fn map(&mut self) -> Option<Arc<World>> {
+        self.sight.map()
+    }
+
+    /// The server cannot read the match's map.
+    pub(super) fn has_no_map(&self) -> bool {
+        !self.sight.has_map_data()
+    }
+
     /// Whether the games have the body of this place, or were told to let it in.
     fn has_body(&self, place: usize) -> bool {
         let man = self.places.iter().position(|&of| of == place);
@@ -193,9 +203,7 @@ impl People {
             for man in given_up {
                 self.commanded.forget(self.places[man]);
             }
-            if let Some(rule) = &news.rule {
-                again = self.commanded.missing(news.time, rule);
-            }
+            again = self.lost(&news);
             entries.extend(self.come_unseen(&news, present, enters));
         }
         (again, entries)
@@ -226,6 +234,12 @@ impl People {
             Duty::Round(_) => None,
         };
         duty
+    }
+
+    /// What this world lacks of what the games were commanded, and no game can add any more.
+    fn lost(&mut self, news: &Trusted) -> Vec<Command> {
+        let rule = news.rule.as_ref();
+        rule.map_or(Vec::new(), |rule| self.commanded.missing(news.time, rule))
     }
 
     /// Nobody comes while the world does not say where a player is, or the map is not there to say what he could see.
@@ -285,10 +299,7 @@ impl Game {
         let present: Vec<bool> = (0..self.players()).map(is_in).collect();
         let enters = self.own_values_from(0, now) + Command::SPAWN_TICKS * TICK_MS;
         let (again, entries) = people.round(&present, enters);
-        for command in again {
-            log::warn!("Match {:#x}: the games did not get {command:?}: it is sent again", self.id);
-            self.command(&mut people, command, now);
-        }
+        self.command_again(&mut people, again, now);
         for Entry { man, at } in entries {
             let place = people.places[man];
             let Some(life) = life_of(&self.formed, place, &at) else {
@@ -330,31 +341,43 @@ impl Game {
         self.people = Some(people);
     }
 
-    /// Tells the games how the mission has ended.
+    /// Tells the games how the mission has ended, and nothing else any more. The match is over when they have shown it for a
+    /// while: by this server's clock, whatever their worlds say, for one that is not believed would hold the end up.
     pub(super) fn end_mission(&mut self, verdict: Verdict, now: Instant) {
-        if let Some(mut people) = self.people.take() {
-            self.command(&mut people, Command::End(verdict), now);
-            self.people = Some(people);
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        people.commanded = Commanded::default();
+        let told = self.command(&mut people, Command::End(verdict), now);
+        self.people = Some(people);
+        let at = told + self.settings.timing.end_delay_ms;
+        log::info!("Match {:#x}: its mission has ended ({verdict:?}); the match is over at {at} ms", self.id);
+        self.mode_end_at = Some(at);
+    }
+
+    /// The games are told of the mission's end again if a world shows that it got lost.
+    pub(super) fn tell_end_again(&mut self, now: Instant) {
+        let Some(mut people) = self.people.take() else {
+            return;
+        };
+        if let Some(news) = people.news.take() {
+            let again = people.lost(&news);
+            self.command_again(&mut people, again, now);
         }
-    }
-
-    /// For the tests: what the story does with a `bring`.
-    #[cfg(test)]
-    pub(crate) fn story_brings(&mut self, men: &[usize], at: &Arrival, time: u32) {
-        self.people.as_mut().expect("a mission has people").bring(men, Some(at), time);
-    }
-
-    /// For the tests: what the story does with a `wave` that has no order.
-    #[cfg(test)]
-    pub(crate) fn story_sends(&mut self, wave: u16, from: &[Name], time: u32) {
-        let entry_wait = Seconds(20.0);
-        self.people.as_mut().expect("a mission has people").send(wave, from, None, entry_wait, None, time);
+        self.people = Some(people);
     }
 
     /// For the tests: where this man has his post.
     #[cfg(test)]
     pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
         self.people.as_ref()?.posts[man].map(position)
+    }
+
+    fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {
+        for command in lost {
+            log::warn!("Match {:#x}: the games did not get {command:?}: it is sent again", self.id);
+            self.command(people, command, now);
+        }
     }
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.

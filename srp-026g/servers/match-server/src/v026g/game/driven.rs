@@ -1077,7 +1077,8 @@ impl Game {
     }
 
     /// A human's input as relayed, which reached the server `late_ms` after
-    /// its tick: the bots hear it and track the body.
+    /// its tick: the bots hear it and track the body, and a mission's story
+    /// learns of the use key.
     pub(super) fn observe_input(
         &mut self,
         index: usize,
@@ -1087,6 +1088,9 @@ impl Game {
     ) {
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.input(index, time, late_ms, input);
+        }
+        if let Some(story) = self.story.as_mut() {
+            story.use_key(index, time, input.actions & drive::key::USE != 0);
         }
     }
 

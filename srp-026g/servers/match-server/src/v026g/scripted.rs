@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
-use mission_rule::{Command, Place, Value, Verdict};
+use mission_rule::{Place, Value};
 use srp_validate::panel::{Line, Said};
 use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
@@ -123,8 +123,6 @@ pub struct Sim {
     mission: mission_rule::State,
     /// The values taken since that a mission's rule plays: time, lane.
     mission_values: Vec<(u32, Place, Value)>,
-    /// From a tick on: how the mission ended, in a mission's match.
-    pub verdict_from: Option<(u32, Verdict)>,
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -216,7 +214,6 @@ impl Sim {
             kind: Kind::Plain,
             mission: mission_rule::State::EMPTY,
             mission_values: Vec::new(),
-            verdict_from: None,
         }
     }
 
@@ -274,12 +271,6 @@ impl Sim {
         let mut rule = self.mission;
         for &&(_, lane, value) in &values {
             rule.step(lane, value);
-        }
-        if let Some((_, verdict)) = self.verdict_from.filter(|(from, _)| since(*from)) {
-            let lane = Place::new(0).expect("the first place");
-            for value in Command::End(verdict).values() {
-                rule.step(lane, value);
-            }
         }
         rule
     }

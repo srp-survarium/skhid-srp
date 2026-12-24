@@ -26,7 +26,7 @@ pub struct Scene<'a> {
 }
 
 /// What the match does for the mission now.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Due {
     /// What the story has others do, in this order.
     pub deeds: Vec<Deed>,
@@ -70,10 +70,18 @@ impl InPlay {
     }
 
     /// The panel of the player at this place in the match says a line.
-    pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Vec<Told> {
+    pub fn panel_says(&mut self, from: usize, line: &str, scene: &Scene) -> Due {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        self.teller.hears(from, line, moment)
+        Due {
+            told: self.teller.hears(from, line, moment),
+            ..Due::default()
+        }
+    }
+
+    /// The panel of the player at this place is gone, or another has taken its place.
+    pub fn panel_leaves(&mut self, from: usize) {
+        self.teller.leaves(from);
     }
 
     fn due(&mut self, round: Round, scene: &Scene) -> Due {
