@@ -141,8 +141,6 @@ class Run:
         self.hidden = 0
         for stub in (SHOW_MOVIE, HIDE_MOVIE, INVOKE, SHOW_CURSOR):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
-        self.stops = ()
-        emu.hook_add(UC_HOOK_CODE, self.stop)
         # the binder: a binding {description, key, second key} per action id, the bound ones' keys made
         # up; the rows the exe's binder construction reads (0x20755B `mov eax,table`, 0x20756C `cmp
         # eax,end`: the game's 0xA74AF0, patch 149's moved `actions` in the build)
@@ -189,17 +187,31 @@ class Run:
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
     def stop(self, emu, address, size, _):
-        if address in self.stops and self.started:
+        if self.started:
             self.stopped = address
             emu.emu_stop()
         self.started = True
 
-    def run(self, start, stops, sp, regs):
+    def forget_code(self, places):
+        """Unicorn keeps what it made of code: it notices a hook there, and that one is gone, once it makes that anew."""
+        for at in places:
+            self.emu.ctl_remove_cache(at, at + 1)
+
+    def run(self, start, stops, sp, regs, count=500_000):
+        """From `start` until it comes to one of `stops` (again, if that is one)."""
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
-        self.emu.emu_start(start, 0, count=500000)
+        places = {at for at in stops if at is not None}
+        self.stopped, self.started, self.calls, self.invoked = None, start not in places, [], []
+        hooks = [self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at) for at in places]
+        self.forget_code(places)
+        try:
+            self.emu.emu_start(start, 0, count=count)
+        finally:
+            for hook in hooks:
+                self.emu.hook_del(hook)
+            self.forget_code(places)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 
     def movies(self, hud, movie, icons):

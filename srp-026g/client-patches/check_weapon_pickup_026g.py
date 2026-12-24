@@ -183,7 +183,6 @@ class Run(hide.Run):
             self.word(sp + 4 + 4 * n, value)
         self.emu.reg_write(UC_X86_REG_ECX, ecx)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.started = (hide.SENTINEL,), False
         self.emu.emu_start(va, hide.SENTINEL, count=2_000_000)
 
     # ---- the made-up match -----------------------------------------------------------------
@@ -613,7 +612,7 @@ class Pick(Run):
             emu.hook_add(UC_HOOK_CODE, self.configs, begin=at, end=at)
         self.bare_ret = self.blk(16)
         emu.mem_write(self.bare_ret, b"\xC3")
-        self.item_vtable = self.blk(0x40)
+        self.item_vtable = self.blk(0x80)
         self.of_an_item = self.blk(0x230)               # the dictionary's entry of what has no other: of no weight
         self.word(self.item_vtable + 0x28, SET_OWNER)
         self.word(self.item_vtable + 0x34, self.bare_ret)
@@ -3875,11 +3874,8 @@ class Alone(Death):
         self.now = now if now is not None else self.now + 16
         self.time(self.now)
         top = BIG_STACK + 0xF0000
-        for reg, value in {**hide.GAME, UC_X86_REG_EBX: WORLD, UC_X86_REG_ESP: top}.items():
-            self.emu.reg_write(reg, value)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = (STEP_AFTER,), None, False, [], []
-        self.emu.emu_start(STEP_SITE, 0, count=50_000_000)          # the ragdolls' physics: many instructions
-        assert self.stopped == STEP_AFTER and self.emu.reg_read(UC_X86_REG_ESP) == top, hex(self.stopped or 0)
+        _, sp = self.run(STEP_SITE, (STEP_AFTER,), top, {**hide.GAME, UC_X86_REG_EBX: WORLD}, count=50_000_000)     # the ragdolls' physics
+        assert self.stopped == STEP_AFTER and sp == top, hex(self.stopped or 0)
 
     def copy(self):
         """The render instance of the drop's copy's model."""

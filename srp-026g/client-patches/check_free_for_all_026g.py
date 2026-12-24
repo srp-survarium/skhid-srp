@@ -145,13 +145,8 @@ class Run(blackout.Run):
             self.word(CORE + 0x18464 + 48 * i, player(i))
 
     def run(self, start, stops, sp, regs, count=40_000_000):
-        for reg, value in regs.items():
-            self.emu.reg_write(reg, value)
-        self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
         self.native_messages = []
-        self.emu.emu_start(start, 0, count=count)
-        return {reg: self.emu.reg_read(reg) for reg in hide.REGS}, self.emu.reg_read(UC_X86_REG_ESP)
+        return super().run(start, stops, sp, regs, count)
 
     def leave(self, emu, pops):
         sp = emu.reg_read(UC_X86_REG_ESP)

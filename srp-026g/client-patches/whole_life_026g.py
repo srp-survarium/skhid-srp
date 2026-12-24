@@ -3,10 +3,10 @@ what a world has of a player. These are Rust from one end to the other (patches 
 start at: a check has the player born, taken out of the world, killed, saved and loaded, and finds here all that this goes through
 beside what it is about: a body, what makes it go, a stamina, and somebody who draws none of it."""
 import struct
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import NamedTuple
 
-from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE, UC_PROT_ALL
 from unicorn.x86_const import UC_X86_REG_ECX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import quiet_player_026g as quiet_player
@@ -20,7 +20,7 @@ KILLED, SAVE, LOAD = 0x2DA170, 0x2DAF60, 0x2DB490
 ROOM, ROOM_SIZE, EACH, CONTROLLER_SIZE, THINGS, SAVED = 0x6C000000, 0x1000000, 0x34000, 0x2C790, 0x2D000, 0x2000
 BACK = ROOM + ROOM_SIZE - 0x10
 #: a player's own (quiet_player_026g.py has the others)
-HIT_RECEIVER, CORE, ALIVE, HIT_MODEL, OWN_SHOWS = 0x118, 0x120, 0x33C, 0x498, 0x3A8
+HIT_RECEIVER, CORE, ALIVE, SPOTTED_TIME, HIT_MODEL, OWN_SHOWS = 0x118, 0x120, 0x33C, 0x348, 0x498, 0x3A8
 #: a controller's world and its two sizes; the match's statistics; the lists of a match's ticks
 IN_WORLD, SIZES, STATISTICS = 0x14, 0x60, 0x18FA8
 #: the class of a player's body as it is hit
@@ -82,10 +82,11 @@ class Life:
         self.stands_in = STANDS_IN if patched else STANDS_IN | ORIGINALS
         if not any(start == ROOM for start, *_ in emu.mem_regions()):
             emu.mem_map(ROOM, ROOM_SIZE, UC_PROT_ALL)
-            emu.whole_lives = 0
-        self.room, emu.whole_lives = ROOM + EACH * emu.whole_lives, emu.whole_lives + 1
+            emu.whole_lives, emu.nobody_draws = [], False
+        self.room = ROOM + EACH * len(emu.whole_lives)
         assert self.room + EACH <= BACK
-        self.next, self.places = self.room + THINGS, None
+        self.next = self.room + THINGS
+        emu.whole_lives.append(self)
         quiet_player.quiet(emu, player, self.put(bytes(quiet_player.SIZE)))
         self.has_parts()
         self.controller = self.room
@@ -97,8 +98,11 @@ class Life:
             self.poke(player + HIT_RECEIVER, self.methods({0x28: "8d81f4020000c3"}, 0x40))       # where they stand (+40Ch)
         self.has(self.read(player), {0x50: "8a442404888140030000c20400"})
         self.has(self.read(self.read(player + quiet_player.HANDS)), HELD)
-        self.tree, self.event = self.put(struct.pack("<I", 1000)), self.put(bytes(0x40))
-        self.imports = {at: self.put(bytes.fromhex(code)) for at, code in IMPORTS.items()}
+        first = emu.whole_lives[0]
+        if self is first:
+            self.tree, self.event = self.put(struct.pack("<I", 1000)), self.put(bytes(0x40))
+            self.imports = {at: self.put(bytes.fromhex(code)) for at, code in IMPORTS.items()}
+        self.tree, self.event, self.imports = first.tree, first.event, first.imports
         self.enters()
 
     # memory
@@ -152,17 +156,23 @@ class Life:
 
     @contextmanager
     def nobody_draws(self):
-        """The game's own that stand in are so for one call: a check may have others of its own there."""
+        """The game's own that stand in are so for one call: a check may have others of its own there. Or for all the calls that it
+        makes within this, which is faster."""
+        if self.emu.nobody_draws:
+            yield
+            return
         copied = b"\x8b\x44\x24\x04\xc7\x00" + struct.pack("<I", self.tree) + b"\xc2\x04\x00"
         made = {at: bytes.fromhex(code) for at, code in self.stands_in.items()}
         made |= {CLIPS_COPIED: copied, EVENT_NEW: b"\xb8" + struct.pack("<I", self.event) + b"\xc3", EVENT_FILE: b"\xc3"}
         made |= {at: struct.pack("<I", code) for at, code in self.imports.items()}
         before = {at: bytes(self.emu.mem_read(at, len(code))) for at, code in made.items()}
+        self.emu.nobody_draws = True
         try:
             self.write_code(made)
             yield
         finally:
             self.write_code(before)
+            self.emu.nobody_draws = False
 
     def write_code(self, made):
         for at, code in made.items():
@@ -217,8 +227,9 @@ class Life:
 
     # what a world has of them
 
-    def saved(self):
-        """A State of them. It has them dead, whatever they are: where the living walk is in no such physics world."""
+    def saved(self, living=False):
+        """A State of them. It has them dead, whatever they are: where the living walk is in no such physics world. `living`: as
+        they are, for a patched exe, whose bodies ask none."""
         saved = self.room + EACH - SAVED
         packet = self.put(struct.pack("<4I", 0, saved, SAVED, 0))
         writer, kept = self.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), self.put(bytes(4))
@@ -229,22 +240,28 @@ class Life:
                 ends.append(self.read(packet + 12) + 1)
 
         hook = self.emu.hook_add(UC_HOOK_CODE, written, begin=WRITES_BOOL, end=WRITES_BOOL)
-        with self.dead():
+        with nullcontext() if living else self.dead():
             self.of_player(SAVE, writer, 0, self.put(bytes(0x10)), kept, in_physics=False)
         self.emu.hook_del(hook)
         made, (end,) = bytes(self.emu.mem_read(saved, self.read(packet + 12))), ends
         things = self.read(self.read(self.player + quiet_player.PROFILE) + COUNTED, 1)
         return State(made[:self.taken_guns], made[self.taken_guns:end], made[end:], A_THING * things + HOW_THEY_ARE)
 
-    def loaded(self, state, now, of_another=False):
-        """They are as a State has them, but that they live if they did. `of_another`: another game's world has it."""
+    def loaded(self, state, now, of_another=False, living=False):
+        """They are as a State has them, but that they live if they did. `of_another`: another game's world has it. `living`: it is
+        such a State."""
         made = state.guns + state.own + state.behind
         at = self.room + EACH - SAVED
         self.emu.mem_write(at, made)
         reader = self.put(struct.pack("<3I", at, at, len(made)))
         kept = self.put(struct.pack("<I", self.tree))
-        with self.dead():
+        # What makes the living go is in no physics world while it is put where they stand, but is as the load goes on from there:
+        # nothing has to come into one.
+        hook = self.emu.hook_add(UC_HOOK_MEM_WRITE, lambda *_: self.poke(self.controller + IN_WORLD, int(living)),
+                                 begin=self.player + SPOTTED_TIME, end=self.player + SPOTTED_TIME)
+        with nullcontext() if living else self.dead():
             self.of_player(LOAD, reader, 0, kept, now, int(of_another), 0, 0, in_physics=False)
+        self.emu.hook_del(hook)
         assert self.read(reader + 4) == at + len(made), "a player's part of a world ends elsewhere"
 
     @contextmanager
