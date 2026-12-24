@@ -1,4 +1,4 @@
-//! A shooting range's end settles nothing: no result of it reaches the rewards.
+//! A shooting range's end and a mission's settle nothing: no result of them reaches the rewards.
 
 use std::sync::Arc;
 
@@ -33,14 +33,16 @@ fn ended(kind: MatchKind) -> MatchResult {
 }
 
 #[test]
-fn a_shooting_ranges_end_settles_nothing_and_other_kinds_are_paid_as_before() {
-    assert!(match_result(ended(MatchKind::ShootingRange)).is_none());
+fn a_shooting_ranges_and_a_missions_end_settle_nothing_and_other_kinds_are_paid() {
+    for kind in [MatchKind::ShootingRange, MatchKind::Mission] {
+        assert!(match_result(ended(kind)).is_none(), "{kind:?}");
+    }
     for kind in [MatchKind::Normal, MatchKind::PrivateRoom, MatchKind::WithBots(BotsFrom::Play)] {
         let paid = match_result(ended(kind)).map(|result| result.paid_as);
         assert_eq!(paid, kind.paid_as(), "{kind:?}");
         assert!(paid.is_some());
     }
-    // The settler takes a range's end without settling it (the lobby is told it is finished; its notices are the
+    // The settler takes such an end without settling it (the lobby is told it is finished; its notices are the
     // lobby crate's own, not readable here).
     let mut settler = Settler::new(
         Arc::new(SessionStore::new()),
@@ -49,4 +51,5 @@ fn a_shooting_ranges_end_settles_nothing_and_other_kinds_are_paid_as_before() {
         Inbox::new(),
     );
     settler.match_ended(ended(MatchKind::ShootingRange));
+    settler.match_ended(ended(MatchKind::Mission));
 }

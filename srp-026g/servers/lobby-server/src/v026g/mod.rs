@@ -93,7 +93,7 @@
 //!   `SRP_PVB_MASKS` (top): "Player vs Bots" (`pvb`, whose module says what
 //!   each does and which server reads it); its highest equipment level and
 //!   team sizes are game data (`rooms.tsv`, `RoomRules::pvb`).
-//! - `SRP_ROOMS_EXTRA_MAPS` (none): rooms, the players' "servers" (`rooms`,
+//! - `SRP_ROOMS_EXTRA_MAPS` (none), `SRP_MISSIONS` (off): rooms, the players' "servers" (`rooms`,
 //!   whose module says what each does). Their numbers are game data:
 //!   `gameplay/srp/rooms.options` (`RoomRules`).
 
