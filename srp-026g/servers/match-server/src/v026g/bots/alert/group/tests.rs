@@ -1,0 +1,169 @@
+use std::collections::VecDeque;
+
+use mission::words::{Alarm, Alert};
+
+use super::super::super::tuning::{AlertTuning, Difficulty};
+use super::super::super::view::Place;
+use super::super::tests::{Man, place, seconds, sign, trouble};
+use super::super::{Call, Event, Group, GroupAlarm, GroupEvent, Guard, Known, News, Numbers, Shot, SignKind, Sound, Until};
+
+fn numbers() -> Numbers {
+    Numbers::of(&AlertTuning::default(), Difficulty::Normal)
+}
+
+fn group() -> Group {
+    Group::new(0..5, Guard::Calm)
+}
+
+fn called(by: Place, news: News) -> GroupEvent {
+    GroupEvent::Called { by, call: trouble(news, place(0.0)) }
+}
+
+#[test]
+fn what_a_group_is_told_moves_its_alarm() {
+    let step = sign(SignKind::Heard(Sound::Step), 0.0);
+    for (event, is, a_day_later) in [
+        (GroupEvent::Quiet, Alarm::Calm, Alarm::Calm),
+        (GroupEvent::Called { by: 1, call: Call::Look(step) }, Alarm::Calm, Alarm::Calm),
+        (GroupEvent::Called { by: 1, call: Call::Nothing(step) }, Alarm::Wary, Alarm::Calm),
+        (called(1, News::Missed(2)), Alarm::Wary, Alarm::Wary),
+        (called(1, News::Body(2)), Alarm::Wary, Alarm::Wary),
+        (called(1, News::ShotAt), Alarm::Wary, Alarm::Wary),
+        (called(1, News::ManDown(2)), Alarm::Fighting, Alarm::Wary),
+        (called(1, News::Enemy), Alarm::Fighting, Alarm::Wary),
+        (GroupEvent::EnemyAbout, Alarm::Fighting, Alarm::Wary),
+        (GroupEvent::Fell { man: 2, to: Shot::Loud }, Alarm::Fighting, Alarm::Wary),
+        (GroupEvent::Fell { man: 2, to: Shot::Quiet }, Alarm::Calm, Alarm::Calm),
+        (GroupEvent::Radio, Alarm::Wary, Alarm::Wary),
+    ] {
+        let mut group = group();
+        group.step(seconds(0.0), event, &numbers());
+        assert_eq!(group.alarm.level(), is, "{event:?}");
+        group.step(seconds(86_400.0), GroupEvent::Quiet, &numbers());
+        assert_eq!((group.alarm.level(), group.was_alarmed()), (a_day_later, is), "{event:?}, later");
+        // Nothing but its clock takes a raised group down.
+        group.step(seconds(86_400.0), GroupEvent::EnemyAbout, &numbers());
+        group.step(seconds(86_400.0), event, &numbers());
+        assert_eq!(group.alarm.level(), Alarm::Fighting, "{event:?} to a raised group");
+    }
+}
+
+#[test]
+fn a_raised_group_fights_and_searches_from_its_last_contact_and_is_wary_for_good_then() {
+    let mut group = group();
+    group.step(seconds(0.0), GroupEvent::EnemyAbout, &numbers());
+    group.step(seconds(10.0), GroupEvent::EnemyAbout, &numbers());
+    group.step(seconds(47.9), GroupEvent::Quiet, &numbers());
+    assert_eq!(group.alarm.level(), Alarm::Fighting);
+    assert_eq!(group.guard(), Guard::WARY_FOR_GOOD, "a man out of the shout");
+    group.step(seconds(48.0), GroupEvent::Quiet, &numbers());
+    assert_eq!(group.alarm, GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD));
+}
+
+#[test]
+fn a_group_reckons_with_a_man_until_it_knows_that_he_is_gone() {
+    let quiet_fall = GroupEvent::Fell { man: 2, to: Shot::Quiet };
+    for (events, known) in [
+        (vec![quiet_fall], Known::Present),
+        (vec![quiet_fall, called(1, News::Missed(2))], Known::Missed),
+        (vec![quiet_fall, called(1, News::Body(2))], Known::Dead),
+        (vec![quiet_fall, called(1, News::ManDown(2))], Known::Dead),
+        (vec![GroupEvent::Fell { man: 2, to: Shot::Loud }], Known::Dead),
+        (vec![GroupEvent::EnemyAbout, quiet_fall], Known::Dead),
+        (vec![called(1, News::Body(2)), called(3, News::Missed(2))], Known::Dead),
+        (vec![called(1, News::Missed(2)), called(2, News::ShotAt)], Known::Present),
+    ] {
+        let mut group = group();
+        for &event in &events {
+            group.step(seconds(1.0), event, &numbers());
+        }
+        assert_eq!(group.known(2), Some(known), "{events:?}");
+        assert_eq!(group.known(7), None);
+    }
+}
+
+#[test]
+fn the_story_does_not_hear_of_a_man_inside_his_two_seconds() {
+    let (group, mut man) = (group(), Man::calm());
+    man.gets(0.0, Event::Enemy(place(7.0)));
+    assert_eq!(group.alert([&man.is]), Alert::Looking);
+    man.gets(2.0, Event::Quiet);
+    assert_eq!(group.alert([&man.is, &Man::calm().is]), Alert::Fighting);
+    assert_eq!(group.alert([&Man::calm().is]), Alert::Calm);
+}
+
+/// Five men within a shout of each other, and their group.
+struct Camp {
+    men: Vec<Man>,
+    group: Group,
+}
+
+impl Camp {
+    fn new() -> Self {
+        Self { men: vec![Man::calm(); 5], group: group() }
+    }
+
+    fn gets(&mut self, man: Place, s: f32, event: Event) {
+        let calls = self.men[man].gets(s, event);
+        let mut said: VecDeque<(Place, Call)> = calls.into_iter().map(|call| (man, call)).collect();
+        while let Some((by, call)) = said.pop_front() {
+            self.group.step(seconds(s), GroupEvent::Called { by, call }, &numbers());
+            for (hearer, man) in self.men.iter_mut().enumerate().filter(|(hearer, _)| *hearer != by) {
+                said.extend(man.gets(s, Event::Heard { by, call }).into_iter().map(|call| (hearer, call)));
+            }
+        }
+    }
+
+    /// Everybody hears a silenced shot at second `s`; whoever the group sends walks there for 5 s. How many went, and the group's
+    /// guard once they have looked.
+    fn is_lured(&mut self, s: f32) -> (usize, Guard) {
+        let shot = sign(SignKind::Heard(Sound::SilencedShot), s);
+        for man in 0..self.men.len() {
+            self.gets(man, s, Event::Sign(shot));
+        }
+        let goers = self.group.men_for_a_look();
+        for man in 0..goers {
+            self.gets(man, s + 0.5, Event::Sent(shot));
+        }
+        for man in goers..self.men.len() {
+            assert_eq!(self.men[man].is.level(), Alert::Suspicious, "he stays and watches");
+        }
+        for man in 0..goers {
+            self.gets(man, s + 5.5, Event::Arrived);
+        }
+        for man in 0..self.men.len() {
+            self.gets(man, s + 13.5, Event::Quiet);
+        }
+        (goers, self.group.guard())
+    }
+}
+
+#[test]
+fn noises_draw_one_man_then_two_and_the_third_leaves_the_group_wary_for_good() {
+    let wary_until = |s| Guard::Wary { until: Until::At(seconds(s)) };
+    let mut camp = Camp::new();
+    assert_eq!(camp.is_lured(0.0), (1, wary_until(103.5)));
+    assert_eq!(camp.is_lured(60.0), (2, wary_until(163.5)));
+    assert_eq!(camp.is_lured(120.0), (2, Guard::WARY_FOR_GOOD));
+
+    // Three minutes after the last look the count begins anew.
+    let mut camp = Camp::new();
+    camp.is_lured(0.0);
+    camp.group.step(seconds(193.4), GroupEvent::Quiet, &numbers());
+    assert_eq!(camp.group.men_for_a_look(), 2);
+    camp.group.step(seconds(193.5), GroupEvent::Quiet, &numbers());
+    assert_eq!(camp.group.men_for_a_look(), 1);
+}
+
+#[test]
+fn a_man_stopped_inside_his_two_seconds_leaves_the_camp_as_it_was() {
+    let mut camp = Camp::new();
+    camp.gets(0, 1.0, Event::Enemy(place(7.0)));
+    camp.gets(0, 2.9, Event::Quiet);
+    assert_eq!(camp.group, group());
+    assert!(camp.men[1..].iter().all(|man| man.is == Man::calm().is));
+
+    camp.gets(0, 3.0, Event::Quiet);
+    assert_eq!(camp.group.was_alarmed(), Alarm::Fighting);
+    assert!(camp.men[1..].iter().all(|man| man.is.level() == Alert::Searching));
+}

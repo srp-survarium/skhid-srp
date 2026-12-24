@@ -112,6 +112,10 @@ pub(crate) struct AlertTuning {
     /// A fight is a search once he has sensed no enemy for this long.
     pub(crate) contact_s: Positive,
     pub(crate) search_s: ByDifficulty,
+    /// A group remembers a look that found nothing for this long...
+    pub(crate) vain_look_s: Positive,
+    /// ...and so many of them leave it wary for the rest of the run.
+    pub(crate) vain_looks: u8,
 }
 
 impl Default for AlertTuning {
@@ -127,6 +131,8 @@ impl Default for AlertTuning {
             startle_s: ByDifficulty::of(3.0, 2.0, 1.2),
             contact_s: Positive::of(8.0),
             search_s: ByDifficulty::of(20.0, 30.0, 45.0),
+            vain_look_s: Positive::of(180.0),
+            vain_looks: 3,
         }
     }
 }

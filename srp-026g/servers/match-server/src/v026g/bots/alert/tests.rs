@@ -13,24 +13,24 @@ const OTHER_MATE: usize = 4;
 
 /// A man stepped by hand, from calm at his post at second 0. Times are seconds.
 #[derive(Clone)]
-struct Man {
-    is: Awareness,
+pub(super) struct Man {
+    pub(super) is: Awareness,
     numbers: Numbers,
 }
 
-fn seconds(s: f32) -> Time {
+pub(super) fn seconds(s: f32) -> Time {
     Time::of_clock((s * 1000.0) as u32)
 }
 
-fn place(x: f32) -> Where {
+pub(super) fn place(x: f32) -> Where {
     Where::At(Vec3::new(x, 0.0, 0.0))
 }
 
-fn sign(kind: SignKind, s: f32) -> Sign {
+pub(super) fn sign(kind: SignKind, s: f32) -> Sign {
     Sign { kind, at: place(s), time: seconds(s) }
 }
 
-fn trouble(news: News, at: Where) -> Call {
+pub(super) fn trouble(news: News, at: Where) -> Call {
     Call::Trouble(Trouble { news, at })
 }
 
@@ -39,7 +39,7 @@ impl Man {
         Self { is: Awareness::at_post(Guard::Calm), numbers: Numbers::of(&AlertTuning::default(), difficulty) }
     }
 
-    fn calm() -> Self {
+    pub(super) fn calm() -> Self {
         Self::on(Difficulty::Normal)
     }
 
@@ -62,7 +62,7 @@ impl Man {
     }
 
     /// What he calls out at `event`, which comes at second `s`.
-    fn gets(&mut self, s: f32, event: Event) -> Vec<Call> {
+    pub(super) fn gets(&mut self, s: f32, event: Event) -> Vec<Call> {
         let (is, calls) = self.is.step(seconds(s), event, &self.numbers);
         self.is = is;
         calls

@@ -98,6 +98,18 @@ impl Awareness {
         }
     }
 
+    /// His level as the story learns of it. A man inside his two seconds only looks: nobody knows more yet.
+    pub(crate) fn level_told(&self) -> Alert {
+        match self {
+            Self::Searching { tell: Tell::Startled { .. }, .. } | Self::Fighting { tell: Tell::Startled { .. }, .. } => Alert::Looking,
+            Self::AtPost { .. }
+            | Self::Suspicious { .. }
+            | Self::Looking { .. }
+            | Self::Searching { tell: Tell::Told, .. }
+            | Self::Fighting { tell: Tell::Told, .. } => self.level(),
+        }
+    }
+
     /// The man after `event` at `now`, and what he calls out. The time that has passed since his last step counts first.
     pub(crate) fn step(self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
         let mut step = Step { now, numbers, calls: Vec::new() };

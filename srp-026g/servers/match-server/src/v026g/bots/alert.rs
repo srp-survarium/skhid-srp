@@ -1,5 +1,5 @@
 //! What a man of a mission's group makes of what he senses while he is not fighting: his awareness, from calm to fighting
-//! ([`Awareness`]), and the signs that move it ([`Sign`]).
+//! ([`Awareness`]), and the signs that move it ([`Sign`]). And what his group has been told of it ([`Group`]).
 //!
 //! Pure: typed values in, typed values out. Nothing here reads a bot, the view or a clock, and no random number is drawn, so the
 //! same signs at the same times always make the same man, however often he thinks between them.
@@ -9,6 +9,7 @@
 
 mod awareness;
 mod calls;
+mod group;
 mod signs;
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,7 @@ use super::tuning::{AlertTuning, Difficulty, Positive};
 
 pub(crate) use awareness::{Awareness, Event, LookPhase, Order};
 pub(crate) use calls::{Call, Trouble};
+pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
 pub(crate) use signs::{News, Sign, SignKind, Sound, Strength};
 
 /// A moment of the match's information clock (`MatchView::clock`).
@@ -77,7 +79,7 @@ pub(crate) enum Until {
     EndOfRun,
 }
 
-/// The times that one man goes by.
+/// The times that one man and his group go by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Numbers {
     turn: Duration,
@@ -89,6 +91,8 @@ pub(crate) struct Numbers {
     startle: Duration,
     contact: Duration,
     search: Duration,
+    vain_look: Duration,
+    vain_looks: u8,
 }
 
 impl Numbers {
@@ -104,6 +108,8 @@ impl Numbers {
             startle: time(tuning.startle_s.at(difficulty)),
             contact: time(tuning.contact_s),
             search: time(tuning.search_s.at(difficulty)),
+            vain_look: time(tuning.vain_look_s),
+            vain_looks: tuning.vain_looks,
         }
     }
 
