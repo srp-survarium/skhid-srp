@@ -235,7 +235,10 @@ fn key(lights: &Lights) -> String {
                 normal: Vec3::new(0.0, 1.0, 0.0),
                 f0: 0.0,
             });
-            format!("{:?}{}{:?}{light:?}", probe.place, probe.radius, probe.volume)
+            format!(
+                "{:?}{}{:?}{light:?}",
+                probe.place, probe.radius, probe.volume
+            )
         })
         .collect()
 }
@@ -283,11 +286,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .filter_map(|index| Room::new(&bvh, &lights, index))
             .collect();
         let faces = parallel(arguments.threads, rooms.len() * 6, |job| {
-            rooms[job / 6].face(
-                job % 6 / 2,
-                [-1.0, 1.0][job % 2],
-                &mut Vec::new(),
-            )
+            rooms[job / 6].face(job % 6 / 2, [-1.0, 1.0][job % 2], &mut Vec::new())
         });
         for (job, met) in faces.iter().enumerate() {
             let room = &rooms[job / 6];

@@ -27,8 +27,29 @@ to 0.26g's own probe programs; a v0.11 weather is drawn by 0.11e's, which have n
 it is 1.25 times the room's or more, or the room's 1.25 times it. Over every project of the game (2026-12-24): 472 rooms
 on 21 versions of maps have 1 m² or more of it, 308 have over 10 m² that is too bright.
 
-`room-boxes` finds each surface's room by sight (the box whose inside sees it, and no other does) and moves a box's six
-sides and its edge to where the least is wrong. A change to any surface that is not the room's counts against the move.
+### Moving them
+
+`room-boxes` (the same folder) works on the surfaces about each box:
+
+- Whose a surface is: 48 looks from it, up to 10 m. The room is the box that gives those places half of their light or
+  more, or where none does, the box with the most. Two rooms that see it alike (a door) may both light it. A surface
+  that sees open sky, or a space that no box is for, should have the outdoor light or what it has now. What lies inside
+  of a wall counts for nothing.
+- What light it should have: that room's probe alone, as it is stored. No brightness is chosen here.
+- The six sides and the edge go where the least is wrong. A side ends in the middle of the wall's thickness; the edge is
+  the widest that is as good as the best, down to 0.2 m. In an open door it is a step on the floor, so it is kept wide.
+- The boxes are moved from the last drawn down, for a box counts only where those over it leave it a share.
+- A move is made when it mends 5 m2 or more and spoils at most a twentieth of what it mends, with every other move made.
+  All others stay as they were: there one box cannot follow the walls, and the walls do not say where it should end.
+
+A probe with `smart_attenuation` (nearly all of London's) has another edge and is not moved.
+
+`scripts/room-light/boxes.tsv` is its output for one project of each set of boxes; `make_edits.py` writes
+`content-edit/room-boxes-1.json` from it for every weather and mode that has the same box. A broken lamp's stand-in
+(`_lamp_off`) gets its probe's new box, 1 cm higher as before: the game shows the probe while the lamp is whole and the
+stand-in while it is broken, and the lamp table finds both by their places, so those move too.
+
+RESULTS
 
 ## The few steps of a dark room's cube
 
@@ -46,18 +67,28 @@ Which file the light is read from:
   is not read there. Each level is the mean of two by two texels of the one before, as stored: in all 148 cubes the ratio
   is 0.999 to 1.002 in the mean of each group.
 
-The alpha has 256 steps and is 1 in nearly every file. A colour a step or two higher over an alpha below 1 is the same
-light, said finely. So a cube is made again by its own rule into the same file, with the same size and the same
+The alpha has 256 steps, and a colour some steps higher over an alpha below 1 is the same light, said finely. That is
+how the game reads these files, in the compiled programs players have (`resources.db`), by their disassembly:
+
+- `environment_probe_box_v011w.ps`, instructions 94 to 98: `sample_l r8 ... t4`, `div r6.xyw, r8.xyxz, r8.wwww`, then the
+  power 2.2; 143 to 153 the same for reflections.
+- `environment_probe_lighting.ps`, all 32 permutations: each look into a cube is squared and divided by the alpha squared.
+- `forward_probe_lighting.ps`, 88 to 92 (light) and 100 to 110 (reflections), and `offscreen_particle_lighting.ps`, 167 to
+  169: `mul r, r, r`, `div ... wwww`, times 0.25.
+- `fill_environment_probe_face_diffuse.ps`, 45 to 47, which made the stored cubes.
+
+The game's own files rely on it: 552 of its 3,943 `_diffuse.dds` in use have an alpha below 1, down to 0.478. So a cube is made again by its own rule into the same file, with the same size and the same
 multiplier; nothing that shares it (a broken lamp's stand-in, another mode, the lobby) needs an edit.
 `scripts/room-light/make_pack.py` does it (pack `probe-cubes`):
 
-- the sharp cubes of the v0.11 weathers: the coarsest level, 96 bytes of a file. The light was off by 9 % in the median
-  and 44 % at worst over all directions; after it 3 % and 10 %.
-- a `_diffuse.dds` whose brightest value has fewer than 8 of 31 steps. The others are right within 4 to 6 %, which is
-  what the block compression costs.
+- 120 sharp cubes of the v0.11 weathers: the coarsest level, 96 bytes of a file. The light was off by 10 % in the median
+  and 27 % at worst over all directions; after it 3 % and 10 %.
+- 41 `_diffuse.dds` whose brightest value has fewer than 8 of 31 steps: 9 % and 24 %, after it 1 % and 8 %. The others
+  are right within 4 to 6 %, which is what the block compression costs.
 
 A `_diffuse.dds` that is not of its sharp cube (the 0.69 shooting range's, the bunker lobby's, those of the retired
-v0.11-skhid Radar Station) is left as it is.
+v0.11-skhid Radar Station) is left as it is. So are 28 sharp cubes with an alpha below 1 already: they hold a sky, light
+over 1, and their files do not tell whether a level is the mean of c / a or of c and a apart.
 
 ## What was not touched
 

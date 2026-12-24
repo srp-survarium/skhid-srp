@@ -104,9 +104,13 @@ def main():
                 x, y, z = row['to']['position']
                 to = dict(row['to'], position=[x, round(y + rise, 3), z])
                 changed = [key for key in KEYS if not content_edit.same(now[key], to[key])]
-                entries.append({'file': file, 'list': 'client_objects',
-                                'where': {'full_name': name, 'game_object_type': 'environment_probe'},
-                                'from': {key: plain(now[key]) for key in changed}, 'to': {key: to[key] for key in changed}})
+                entry = {'file': file, 'list': 'client_objects',
+                         'where': {'full_name': name, 'game_object_type': 'environment_probe'},
+                         'from': {key: plain(now[key]) for key in changed},
+                         'to': {key: to[key] for key in changed}}
+                if 'probe_side_width' in changed and isinstance(now['probe_side_width'], int):
+                    entry['as_float'] = True
+                entries.append(entry)
                 moved[name] = (now['position'], to['position'])
                 made[id(row)] += 1
         for at, name, place in bindings(project):
@@ -115,7 +119,7 @@ def main():
                 assert all(abs(a - b) < 5e-4 for a, b in zip(place, was)), f'{file}: {at} is not at {name}'
                 for axis, a, b in zip('xyz', place, to):
                     if abs(a - b) > 5e-4:
-                        places.append({'file': file, 'path': f'{at}/{axis}', 'from': short(a), 'to': b})
+                        places.append({'file': file, 'path': f'{at}/{axis}', 'from': round(a, 6), 'to': b})
     for row in boxes:
         assert made[id(row)], f"{row['project']}: no project has {row['probe']} as boxes.tsv has it"
     about = ("The boxes of the environment probes that end before their rooms' walls, or reach through them, moved to "

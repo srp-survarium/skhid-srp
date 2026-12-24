@@ -224,15 +224,15 @@ fn before(
     let (mut shut, mut sky) = (0, 0);
     let mut held: Vec<(Option<usize>, usize)> = Vec::new();
     for (i, way) in half_sphere(normal, WAYS).enumerate() {
-        bvh.crossings(point, way, 500.0, crossed);
+        bvh.crossings(point, way, FAR, crossed);
         let far = match crossed.first() {
             Some(first) if first.distance < NEAR || !first.drawn_to(point) => {
                 shut += 1;
                 continue;
             }
-            Some(first) => first.distance.min(FAR),
+            Some(first) => first.distance,
             None => {
-                sky += 1;
+                sky += usize::from(!bvh.any(point, way, 500.0));
                 FAR
             }
         };
@@ -265,7 +265,9 @@ fn pieces(bvh: &Bvh, lights: &Lights, rooms: &[Room], alone: &[Lights], at: usiz
     let mut without = lights.clone();
     without.probes.remove(room.index);
     let mut outdoors = lights.clone();
-    outdoors.probes.retain(|probe| !matches!(probe.volume, Volume::Box { .. }));
+    outdoors
+        .probes
+        .retain(|probe| !matches!(probe.volume, Volume::Box { .. }));
     let half = room.was.sides.map(|[half, _]| half);
     let shell = 8.0 * (half[0] * half[1] + half[1] * half[2] + half[2] * half[0]);
     let cell = (shell / 10_000.0).sqrt().clamp(CELL, 0.5);
@@ -367,11 +369,20 @@ fn between<'a>(
         .iter()
         .filter_map(|piece| {
             let mut light = luminance(without.ambient(&piece.surface).light);
-            let Should::Light { rooms: held, least, most } = &piece.should else {
+            let Should::Light {
+                rooms: held,
+                least,
+                most,
+            } = &piece.should
+            else {
                 return None;
             };
             // The boxes under this one are moved after it: their own surfaces are theirs.
-            if held.iter().flatten().any(|&other| rooms[other].index < index) {
+            if held
+                .iter()
+                .flatten()
+                .any(|&other| rooms[other].index < index)
+            {
                 light = light.clamp(*least, *most);
             }
             Some(Between {
@@ -438,9 +449,8 @@ fn fitted(was: Sided, pieces: &[Between]) -> Sided {
         // A side stays where nothing tells the places apart, by its outer or its inner plane; else it goes to the middle
         // of the places that are as good: the middle of the wall.
         for side in 0..6 {
-            let good = |to: f32| {
-                allowed(side, to) && cost(&with(&own, side, to), pieces) <= least + ALIKE
-            };
+            let good =
+                |to: f32| allowed(side, to) && cost(&with(&own, side, to), pieces) <= least + ALIKE;
             let stays = [old(side), old(side) - was.edge + edge]
                 .into_iter()
                 .find(|&to| good(to));
@@ -458,7 +468,10 @@ fn fitted(was: Sided, pieces: &[Between]) -> Sided {
         found.push((least, own));
     }
     // The widest edge of those that are as good as the best, and no move that is not worth it.
-    let least = found.iter().map(|&(cost, _)| cost).fold(f32::INFINITY, f32::min);
+    let least = found
+        .iter()
+        .map(|&(cost, _)| cost)
+        .fold(f32::INFINITY, f32::min);
     found.retain(|&(cost, _)| cost <= least + WORTH);
     if found[0].1 == was {
         return was;
@@ -549,7 +562,11 @@ fn dump(
             }
             text.push_str(&match &piece.should {
                 Should::Any => "any\t0\t0\n".to_owned(),
-                Should::Light { rooms: held, least, most } => {
+                Should::Light {
+                    rooms: held,
+                    least,
+                    most,
+                } => {
                     let name = |at: &Option<usize>| at.map_or("none", |at| names[rooms[at].index]);
                     let names: Vec<_> = held.iter().map(name).collect();
                     format!("{}\t{least:.4}\t{most:.4}\n", names.join(","))
@@ -606,7 +623,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             parallel(arguments.threads, rooms.len(), |at| {
                 let mut without = boxes.to_vec();
                 without[at] = rooms[at].was;
-                told(&lights, &lights_with(&was, &rooms, &without), at, &about[at])
+                told(
+                    &lights,
+                    &lights_with(&was, &rooms, &without),
+                    at,
+                    &about[at],
+                )
             })
         };
         let clear = loop {
@@ -640,9 +662,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             let before = told(&was, &was, at, &about[at]);
             let after = told(&now, &was, at, &about[at]);
             let tried_after = told(&all, &was, at, &about[at]);
-            let three = |values: [f32; 3]| {
-                format!("{:.3} {:.3} {:.3}", values[0], values[1], values[2])
-            };
+            let three =
+                |values: [f32; 3]| format!("{:.3} {:.3} {:.3}", values[0], values[1], values[2]);
             let of = |sided: &Sided| {
                 let mut probe = was.probes[room.index].clone();
                 if *sided != room.was {
