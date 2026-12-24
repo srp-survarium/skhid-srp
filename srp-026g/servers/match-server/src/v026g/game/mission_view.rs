@@ -1,18 +1,26 @@
-//! The places of a mission's match as the bots' tracker reckons them between the games' worlds, for the mission's observer.
+//! The places of a mission's match as the bots' tracker reckons them between the games' worlds, and by the mission's rule
+//! who of the players lies, for the mission's observer.
+
+use mission_rule::Stance;
 
 use crate::v026g::missions::unseen::position;
 use crate::v026g::bots::view::{MatchView, PlaceView};
 use crate::v026g::missions::observer::Reckoned;
 use crate::v026g::missions::watch::Eye;
 
-/// By the match's places.
-pub(super) fn reckoned(view: &MatchView) -> Vec<Reckoned> {
-    view.places.iter().map(of_place).collect()
+/// By the match's places. `stance`: how the player at a place is, by the rule; a place of the story's people stands.
+pub(super) fn reckoned(view: &MatchView, stance: impl Fn(usize) -> Stance) -> Vec<Reckoned> {
+    view.places.iter().enumerate().map(|(number, place)| of_place(place, stance(number))).collect()
 }
 
-fn of_place(place: &PlaceView) -> Reckoned {
+fn of_place(place: &PlaceView, stance: Stance) -> Reckoned {
     if !place.present {
         Reckoned::Empty
+    } else if matches!(stance, Stance::Down { .. }) {
+        Reckoned::Fallen { feet: position(place.feet) }
+    } else if stance == Stance::Dying {
+        // The rule has let the game kill him; no world shows it yet.
+        Reckoned::Dead
     } else if place.alive {
         let eye = Eye {
             at: position(place.eye()),
@@ -40,6 +48,10 @@ mod tests {
     use crate::v026g::bots::side::{Part, Side};
 
     fn place(change: impl FnOnce(&mut PlaceView)) -> Reckoned {
+        stood(Stance::Stands, change)
+    }
+
+    fn stood(stance: Stance, change: impl FnOnce(&mut PlaceView)) -> Reckoned {
         let mut view = PlaceView {
             place: 0,
             side: Side::of_byte(0),
@@ -67,7 +79,7 @@ mod tests {
             colliding_with_player: false,
         };
         change(&mut view);
-        of_place(&view)
+        of_place(&view, stance)
     }
 
     #[test]
@@ -90,5 +102,12 @@ mod tests {
             view.spawned = 0;
         });
         assert!(matches!(not_shown, Reckoned::Unseen));
+    }
+
+    #[test]
+    fn a_player_by_the_rule_lies_stands_or_is_as_good_as_dead() {
+        assert!(matches!(stood(Stance::Down { since: 5, help: None }, |_| {}), Reckoned::Fallen { .. }));
+        assert!(matches!(stood(Stance::Rising { since: 5 }, |_| {}), Reckoned::Alive { .. }));
+        assert!(matches!(stood(Stance::Dying, |_| {}), Reckoned::Dead));
     }
 }
