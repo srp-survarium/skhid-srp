@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::story::Happening;
-use mission::{Name, Played, Seconds, Spot};
+use mission::{Language, Name, Played, Seconds, Spot, Text};
 
 use super::super::meadow::{self, Bell, Play, name};
 use super::super::run::Use;
@@ -255,6 +255,58 @@ fn a_hint_that_was_given_before_a_panel_spoke_is_told_to_it() {
     show.wait_until(5);
     show.hears(3, "L en");
     assert!(!show.lines().contains("H "), "its time is over");
+}
+
+/// Of the hint nobody has a Ukrainian line yet. The player at place 4 reads English.
+#[test]
+fn each_player_reads_in_his_own_language_what_is_translated() {
+    let ring = "
+    goal find_baker
+    on enter=bank {
+        hint \"The bell hangs at the bridge.\"
+        say baker \"Mind the rope.\"
+    }
+    on enter=orchard {
+        win
+    }";
+    let bell = Bell {
+        tasks: "objective find_baker order=1 {
+    goal \"Find the baker.\"
+}",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    let translated = [
+        ("Find the baker.", "Знайдіть пекаря."),
+        ("Mind the rope.", "Обережно з мотузкою."),
+        ("Villager", "Селянин"),
+    ];
+    let lines = translated.map(|(english, own)| (english.to_owned(), Text::read(own).unwrap()));
+    mission
+        .translations
+        .insert(Language::Ukrainian, lines.into_iter().collect());
+    let mut show = Show::of(Play::begin(mission));
+    show.hears(3, "L uk");
+    show.hears(4, "L en");
+    let shown = show.lines();
+    assert!(shown.contains("|Знайдіть пекаря.\n"), "{shown}");
+    assert!(shown.contains("to 4: G 0 - -|Find the baker.\n"), "{shown}");
+
+    show.after(|play| play.enter(1, "bank"));
+    let shown = show.lines();
+    for line in [
+        "  1.0 H 3|The bell hangs at the bridge.\n",
+        "  1.0 to 4: H 3|The bell hangs at the bridge.\n",
+        "|Селянин|Обережно з мотузкою.\n",
+        "|Villager|Mind the rope.\n",
+    ] {
+        assert!(shown.contains(line), "{line} in {shown}");
+    }
+
+    show.hears(3, "L en");
+    let shown = show.lines();
+    assert!(shown.contains("|Find the baker.\n"), "{shown}");
 }
 
 #[test]
