@@ -12,17 +12,19 @@
 #![forbid(unsafe_code)]
 
 mod enemy;
+mod friend;
 mod line;
 #[cfg(test)]
 mod tests;
 mod words;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::cast::Person;
 use mission::map::Position;
 use mission::story::Deed;
+use mission::words::Bark;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, World};
@@ -71,6 +73,8 @@ pub struct Teller {
     hint: Option<Hint>,
     caption: Option<Caption>,
     pauses: Pauses,
+    /// Of each short line that a friend can say in several ways, the way that comes next.
+    ways: BTreeMap<Bark, usize>,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -88,9 +92,18 @@ struct Hint {
 
 /// What somebody is just saying.
 struct Caption {
-    speaker: Speaker,
+    by: SpokenBy,
     line: Text,
     since: Duration,
+    /// None: everybody hears it.
+    heard_by: Option<BTreeSet<usize>>,
+}
+
+enum SpokenBy {
+    /// It is a line of the story's.
+    Story(Speaker),
+    /// One of the mission's people, by his number in its list, who stood there.
+    Man(usize, Position),
 }
 
 impl Teller {
@@ -154,17 +167,18 @@ impl Teller {
         told
     }
 
-    /// What the panels are told of these enemies.
-    pub fn enemies(&mut self, done: &[Does], moment: Moment) -> Vec<Told> {
+    /// What the panels are told of what these people have done: what an enemy does is read as news, what a friend says as his words.
+    pub fn people(&mut self, done: &[Does], moment: Moment) -> Vec<Told> {
         let now = moment.run.state().time;
         let mut all = Vec::new();
         for does in done {
+            all.extend(self.friend_says(does, moment));
             let Some(news) = News::of(does, moment) else {
                 continue;
             };
-            let reads = |to| does.concerns(to, moment) && self.pauses.is_over(to, &news, now);
+            let reads = |to| does.concerns(to, moment) && self.pauses.is_over(to, &news.repeated, now);
             let told = self.to_each(|to, language| reads(to).then(|| news.line(language, moment)));
-            told.iter().for_each(|told| self.pauses.begin(told.to, &news, now));
+            told.iter().for_each(|told| self.pauses.begin(told.to, &news.repeated, now));
             all.extend(told);
         }
         all
@@ -203,9 +217,10 @@ impl Teller {
 
     fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
         self.caption = Some(Caption {
-            speaker: speaker.clone(),
+            by: SpokenBy::Story(speaker.clone()),
             line: line.clone(),
             since: moment.run.state().time,
+            heard_by: None,
         });
     }
 
@@ -224,12 +239,13 @@ impl Teller {
         language: Option<Language>,
         moment: Moment,
     ) -> Option<String> {
-        let caption = self.caption.as_ref()?;
+        let hears = |caption: &&Caption| caption.heard_by.as_ref().is_none_or(|heard_by| heard_by.contains(&to));
+        let caption = self.caption.as_ref().filter(hears)?;
         let words = filled_in(&caption.line, language, moment);
         let seconds = seconds_left(&words, caption.since, moment)?;
         let line = Line::Caption {
             seconds,
-            voice: voice(&caption.speaker, to, language, moment),
+            voice: voice(&caption.by, to, language, moment),
             words: &words,
         };
         Some(line.to_string())
@@ -308,15 +324,21 @@ fn time_line(moment: Moment) -> String {
     Line::Time(whole_seconds(left)).to_string()
 }
 
-fn voice(speaker: &Speaker, to: usize, language: Option<Language>, moment: Moment) -> Voice {
-    let Speaker::Character(name) = speaker else {
-        return Voice::NoBody;
-    };
+fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -> Voice {
     let mission = moment.run.mission();
-    let person = &mission.cast.character(name).person;
+    let (person, distance) = match by {
+        SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
+        SpokenBy::Story(Speaker::Character(name)) => {
+            let person = &mission.cast.character(name).person;
+            (person, moment.around.distance(to, name))
+        }
+        SpokenBy::Man(man, at) => (
+            mission.cast.men()[*man].person,
+            moment.around.away(to, *at),
+        ),
+    };
     let shown = &mission.shared.shown_names[&person.shown_name];
     let emblem = mission.shared.factions[&shown.faction].emblem.clone();
-    let distance = moment.around.distance(to, name);
     Voice::Of {
         name: shown_name(person, language, moment),
         emblem,

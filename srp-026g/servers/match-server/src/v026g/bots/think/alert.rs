@@ -214,9 +214,9 @@ impl BotState {
         }
     }
 
-    /// A man who goes with the players says this to them.
-    pub(crate) fn says(&mut self, by: Place, what: mission::words::Bark) {
-        self.record.does(by, what);
+    /// A man who goes with the players says this to them, or to those within so many metres of him alone.
+    pub(crate) fn says(&mut self, by: Place, what: mission::words::Bark, within_m: Option<f32>) {
+        self.record.says(by, what, within_m);
     }
 
     /// None for a bot that goes by no alarm.

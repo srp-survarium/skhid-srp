@@ -129,6 +129,7 @@ fn plays(play: &mut InPlay, (second, east, held_since, raises): Moment) -> Due {
         what: Bark::SawYou,
         at: Position { x: 5.0, y: 0.0, z: -1.25 },
         caused_by: Some(PLAYER),
+        within: None,
     });
     let at = Duration::from_secs(second);
     with_done(at, east, held.as_slice(), raises.as_slice(), |scene| play.round(scene))

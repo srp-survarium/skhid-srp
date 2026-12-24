@@ -114,6 +114,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
         by,
         what: Bark::Grenade,
         caused_by: Some(0),
+        within_m: None,
     };
     a_match.done = vec![by(2), by(4)];
     a_match.places[2] = Reckoned::Dead;
@@ -124,6 +125,7 @@ fn what_a_man_did_is_told_of_where_he_is_while_he_lives() {
             what: Bark::Grenade,
             at: at(30.0),
             caused_by: Some(0),
+            within: None,
         };
         assert_eq!(scene.done, [does]);
     });

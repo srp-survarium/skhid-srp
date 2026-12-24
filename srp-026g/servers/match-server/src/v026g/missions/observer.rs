@@ -137,6 +137,7 @@ impl Observer {
                 what: did.what,
                 at: men[man].feet?,
                 caused_by: did.caused_by,
+                within: did.within_m.map(f64::from),
             })
         };
         Look {

@@ -76,7 +76,7 @@ impl InPlay {
         let Seen { happened, told: words } = self.watch.look(&scene.sight, &self.run, scene.world);
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
-        due.told.extend(self.enemies(scene));
+        due.told.extend(self.people(scene));
         Due {
             words,
             end: due.end.filter(|_| !had_ended),
@@ -120,10 +120,10 @@ impl InPlay {
         self.teller.leaves(from);
     }
 
-    fn enemies(&mut self, scene: &Scene) -> Vec<Told> {
+    fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        self.teller.enemies(scene.done, moment)
+        self.teller.people(scene.done, moment)
     }
 
     fn due(&mut self, round: Round, scene: &Scene) -> Due {

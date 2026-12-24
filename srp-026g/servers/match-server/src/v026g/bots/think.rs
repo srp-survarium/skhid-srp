@@ -1348,7 +1348,9 @@ fn decide(
                 bot.note(notes, now, format!("resupplied at zone {zone}: +{rounds} rounds"));
             }
             if let Some(what) = intent.says.take() {
-                bot.features.alert.says(bot.place, what);
+                // It is reckoned for those whom he tells it alone (`foresight::passage`).
+                let within_m = (what == mission::words::Bark::GuideNow).then(|| tuning.number(plays::lead::n::TOLD_M));
+                bot.features.alert.says(bot.place, what, within_m);
             }
             if let Some(failed) = intent.failed_stand.take() {
                 bot.features.memory.failed_stands.retain(|f| f.until > now);

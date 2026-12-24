@@ -21,7 +21,7 @@ impl Bots {
     /// The bot at `place`, a man who goes with the players, says this to them.
     pub(crate) fn says(&mut self, place: Place, what: Bark) {
         if let Some(bot) = self.bots.get_mut(place).and_then(Option::as_mut) {
-            bot.features.alert.says(place, what);
+            bot.features.alert.says(place, what, None);
         }
     }
 
