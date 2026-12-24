@@ -95,7 +95,7 @@ impl<'a> News<'a> {
 
 /// When a reader may read the same of the same men again, by the story's time.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Pauses(BTreeMap<(usize, Bark, Speaker), Duration>);
+pub struct Pauses(BTreeMap<(usize, Bark, Speaker), Duration>);
 
 impl Pauses {
     pub(super) fn is_over(&self, reader: usize, news: &News, now: Duration) -> bool {

@@ -76,6 +76,13 @@ struct Hold {
 }
 
 impl Watch {
+    /// The same, but that nobody holds a key at anything.
+    pub fn with_free_hands(&self) -> Watch {
+        let mut watch = self.clone();
+        watch.players.values_mut().for_each(|seen| seen.hold = None);
+        watch
+    }
+
     /// What has happened since the last look. A player who comes into the match, or lives again, comes into the areas
     /// where he stands.
     pub fn look(&mut self, sight: &Sight, run: &Run, world: &dyn World) -> Vec<Happened> {

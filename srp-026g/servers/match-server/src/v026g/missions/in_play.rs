@@ -15,7 +15,7 @@ use mission::Drawn;
 use mission::story::Deed;
 
 use super::run::{End, NoStage, Note, Round, Run, State, Use, World};
-use super::tell::{Around, Does, Given, Moment, Teller, Told};
+use super::tell::{Around, Does, Moment, Pauses, Teller, Told};
 use super::watch::{Sight, Watch, offered};
 
 /// The match around the mission at one moment.
@@ -47,12 +47,13 @@ pub struct InPlay {
     teller: Teller,
 }
 
-/// All that a mission remembers, as of one moment. What the panels show is no memory of it.
+/// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
+/// here begins with free hands, where he stood.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Kept {
     story: State,
     watch: Watch,
-    given: Given,
+    pauses: Pauses,
 }
 
 impl InPlay {
@@ -81,10 +82,11 @@ impl InPlay {
     }
 
     pub fn keep(&self) -> Kept {
+        let InPlay { run, watch, teller } = self;
         Kept {
-            story: self.run.state().clone(),
-            watch: self.watch.clone(),
-            given: self.teller.given().clone(),
+            story: run.state().clone(),
+            watch: watch.with_free_hands(),
+            pauses: teller.pauses().clone(),
         }
     }
 
@@ -93,11 +95,11 @@ impl InPlay {
         let Kept {
             story,
             watch,
-            given,
+            pauses,
         } = kept;
         self.run.put_back(story);
         self.watch = watch;
-        self.teller.put_back(given);
+        self.teller.goes_on_from(pauses);
     }
 
     /// The panel of the player at this place in the match says a line.
