@@ -5,6 +5,7 @@
 //! - [`bodies`]: when and where its people come into the match;
 //! - [`bots`]: what the server's bots, who play them, are told of them;
 //! - [`entries`]: where one can come in while players are about;
+//! - [`unseen`]: what a player can see and where he can be soon;
 //! - [`cast`]: where each of a mission's people is when it begins, and where he comes in if the story brings him;
 //! - [`posts`]: who holds which post of a site;
 //! - [`crowd`]: who lives and who is where, as a condition asks of it;
@@ -26,9 +27,10 @@ mod posts;
 pub mod run;
 mod tables;
 pub mod tell;
+pub(super) mod unseen;
 pub mod watch;
 
-pub use bodies::{Bodies, Entry, Presence};
+pub use bodies::{Bodies, Entry, News, Presence, Stands};
 pub use cast::comes_to;
 pub use crowd::{Crowd, Somebody};
 pub use entries::Field;
