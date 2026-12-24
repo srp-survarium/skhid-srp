@@ -10,7 +10,6 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use srp_validate::Team;
 use mission::cast::Man;
 use mission::{Drawn, Humans, Mission};
 use mission_rule::Side;
@@ -262,16 +261,16 @@ impl Place {
     }
 }
 
-/// Whether places `a` and `b` of a roster are enemies in a match of `sides`: of different teams,
-/// or, where every player is alone, any two. A place the roster has not, or whose team byte is
-/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`.
+/// Whether places `a` and `b` of a roster are enemies in a match of `sides`: of different teams (two,
+/// or in a mission one for each of its sides), or, where every player is alone, any two. A place the
+/// roster has not, or whose team byte is no team's, is nobody's enemy. The bots ask their own `Side`.
 pub(crate) fn enemies(sides: Sides, places: &[Place], a: usize, b: usize) -> bool {
     let (Some(of_a), Some(of_b)) = (places.get(a), places.get(b)) else {
         return false;
     };
     match sides {
         Sides::Teams => {
-            matches!((Team::of(of_a.team), Team::of(of_b.team)), (Some(a), Some(b)) if a != b)
+            matches!((Side::of_team(of_a.team), Side::of_team(of_b.team)), (Some(a), Some(b)) if a != b)
         }
         Sides::Own => a != b,
     }
@@ -1753,8 +1752,8 @@ mod tests {
         }
     }
 
-    /// Two teams: the other team's places. Every player alone, 2 to 10 of them: every other place. Never
-    /// itself, a place the roster has not, or one of no team in a match of two.
+    /// Of teams, two or a mission's three: the other teams' places. Every player alone, 2 to 10 of them: every
+    /// other place. Never itself, a place the roster has not, or one of no team.
     #[test]
     fn a_places_enemies_are_the_other_teams_or_everyone_else() {
         let foes = |sides, teams: &[u8], a: usize| -> Vec<usize> {
@@ -1763,9 +1762,11 @@ mod tests {
             assert!(foes.iter().all(|&b| enemies(sides, &places, b, a)), "{sides:?} {teams:?}: both ways");
             foes
         };
-        let teams = [0, 0, 1, 1, 255, maps::free_for_all_team(5)];
+        let teams = [0, 0, 1, 1, 255, 2];
         assert_eq!([0, 1, 2, 3].map(|a| foes(Sides::Teams, &teams, a)), [[2, 3], [2, 3], [0, 1], [0, 1]]);
         assert!([4, 5, 6].iter().all(|&a| foes(Sides::Teams, &teams, a).is_empty()));
+        let of_a_mission = [0, 1, 1, 2].map(|side| Side::new(side).expect("a side").team());
+        assert_eq!([0, 1, 2, 3].map(|a| foes(Sides::Teams, &of_a_mission, a)), [vec![1, 2, 3], vec![0, 3], vec![0, 3], vec![0, 1, 2]]);
         for n in 2..=10 {
             let alone: Vec<u8> = (0..n).map(maps::free_for_all_team).collect();
             for a in 0..n {
