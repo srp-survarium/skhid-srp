@@ -225,6 +225,18 @@ fn of_one_mate_he_tells_the_gravest_alone() {
     }
 }
 
+/// He has told how he fell and comes upon him, or missed him and finds him.
+#[test]
+fn what_a_man_has_said_of_a_mate_is_no_news_to_him() {
+    for (told, finds_news) in [(SignKind::MateFell(MATE), false), (SignKind::MateMissed(MATE), true)] {
+        let mut man = Soldier::calm();
+        man.senses(0.0, told);
+        assert_eq!(man.gets(2.0, Event::Quiet).len(), 1, "{told:?}");
+        let found = man.senses(2.0, SignKind::Body(MATE));
+        assert_eq!(found, Vec::from_iter(finds_news.then_some(trouble(News::Body(MATE), place(2.0)))), "{told:?}");
+    }
+}
+
 #[test]
 fn a_man_who_is_hit_knows_the_way_it_came_from_until_he_sees_who_did_it() {
     let from = Where::Towards(Bearing(1.0));

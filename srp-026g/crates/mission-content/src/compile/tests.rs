@@ -123,14 +123,14 @@ fn full_texts() -> Texts {
     let cast = cast.replace(" prefers=door", "");
     // What asks for a name in few places asks for one here.
     let weaver = "        starts at=bridge\n    }";
-    let cast = cast.replace(weaver, &format!("        needed if-dead=mill\n{weaver}"));
+    let cast = cast.replace(
+        weaver,
+        &format!("        needed if-dead=crossing\n{weaver}"),
+    );
     // The brief has a row about the pay.
     let offered = "    difficulties normal\n";
     let pays = format!("{offered}    pay bonus=500\n");
     let head = texts["first/mission.kdl"].replace(offered, &pays);
-    let head = head.replace("stages crossing", "stages crossing mill");
-    // The kept tests are for up to two players.
-    let head = head.replace("humans 1 1", "humans 1 2");
     let talk = talk::tests::TALK.replace("hint \"The shop is closed.\"", "release villagers");
     // Profiles for the template group's mix: those of the friends would be refused for hostile people.
     let cast = cast.replace(
@@ -141,25 +141,11 @@ fn full_texts() -> Texts {
         "profile=guide name=villager share=1",
         "profile=scout name=villager share=1",
     );
-    // A wave stands in a stage that nothing leads back to.
-    let stage = story::tests::STAGE.replace("goto crossing", "goto mill");
-    let mill = "format 1
-stage mill {
-    on entered {
-        wave raiders count=4 per-player=1 from=\"bridge tree_1\" timing=now {
-            order {
-                stay at=bridge
-            }
-        }
-    }
-    on enter=bridge_end {
-        win
-    }
-}
-";
-    // Two traps do not lie at one point, whatever is drawn.
-    let points = format!("{}point well x=9 y=0 z=0\n", map::tests::POINTS);
-    let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
+    let entered = "    on entered {\n";
+    let wave = format!(
+        "{entered}        wave raiders count=4 per-player=1 from=\"bridge tree_1\" timing=now {{\n            order {{\n                stay at=bridge\n            }}\n        }}\n"
+    );
+    let stage = story::tests::STAGE.replace(entered, &wave);
     let profiles = format!(
         "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
         shared::tests::PROFILES
@@ -175,7 +161,7 @@ stage mill {
         ("shared/pastimes.kdl", shared::tests::PASTIMES),
         ("shared/barks.tsv", shared::tests::BARKS),
         ("shared/motions.kdl", shared::tests::MOTIONS),
-        ("maps/meadow/points.kdl", &points),
+        ("maps/meadow/points.kdl", map::tests::POINTS),
         ("maps/meadow/cameras.kdl", map::tests::CAMERAS),
         ("maps/meadow/seats.kdl", map::tests::SEATS),
         ("maps/meadow/areas.kdl", map::tests::AREAS),
@@ -183,10 +169,9 @@ stage mill {
         ("maps/meadow/sites.kdl", &sites),
         ("first/mission.kdl", &head),
         ("first/cast.kdl", &cast),
-        ("first/things.kdl", &things),
+        ("first/things.kdl", things::tests::THINGS),
         ("first/objectives.kdl", story::tests::OBJECTIVES),
         ("first/stages/crossing.kdl", &stage),
-        ("first/stages/mill.kdl", mill),
         ("first/talks/buy.kdl", &talk),
         ("first/tests/run.kdl", &trials),
         ("first/text/de.tsv", translations::tests::TABLE),

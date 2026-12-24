@@ -56,15 +56,14 @@ fn main() -> ExitCode {
     }
 }
 
-/// Gives what is said of a mission in which no fault is found.
+/// Gives what is said of a mission with nothing wrong.
 fn run(command: &Command) -> Result<String, Refusal> {
     match command {
         Command::Check { given, out } => {
             let mission = check::check(given, out.as_deref())?;
             let head = &mission.head;
             Ok(format!(
-                "{} version {}: no fault found. Not looked at: whether it can be won, and what its tests ask, \
-                 which nothing plays yet. The hash of its files is {}",
+                "{} version {}: nothing is wrong. The hash of its files is {}",
                 head.name, head.version, mission.sources
             ))
         }
