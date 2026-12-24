@@ -213,7 +213,7 @@ impl Game {
             // Poses, gestures and lines are not shown yet: the men stand at their posts.
             log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
         }
-        let reckoned = reckoned(&view);
+        let reckoned = reckoned(&view, |place| people.stance(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         let done = walkers.bots.take_done();
         let dues = story.look(time, people.men(), &reckoned, |man| people.presence(man), |man| people.friend(man, time), &done, &is_clear);

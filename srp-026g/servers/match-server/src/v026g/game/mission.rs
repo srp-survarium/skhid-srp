@@ -11,7 +11,7 @@ use ::mission::words::{Alert, Bark};
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Command, Life, State, TrapRow, Value, Verdict};
+use mission_rule::{Command, Life, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -44,6 +44,8 @@ pub(super) struct People {
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
+    /// The rule of the newest trusted world in which it read: by it who of the players lies.
+    rule: State,
     sight: Sight,
 }
 
@@ -185,12 +187,16 @@ impl People {
             mission,
             men,
             news: None,
+            rule: State::EMPTY,
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
+        if let Some(rule) = rules.mission {
+            self.rule = rule;
+        }
         self.news = Some(Trusted {
             time,
             shown,
@@ -221,6 +227,11 @@ impl People {
         };
         let is_sent_away = |man: usize| orders[man].order().is_some();
         calm.look(&CalmLook { at, posts: holders, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+    }
+
+    /// How the player at this place of the match is, by the rule: standing, down, getting up or dying.
+    pub(super) fn stance(&self, place: usize) -> Stance {
+        self.rule.stance(named(place))
     }
 
     /// The story wants these men in the match from this time on, at this place or where each of them belongs. Whoever cannot
