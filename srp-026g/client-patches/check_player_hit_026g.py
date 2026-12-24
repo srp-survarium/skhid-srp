@@ -15,6 +15,7 @@ Those have checks of their own."""
 import calls_026g as calls
 import check_body_026g as body
 from calls_026g import Check, Program
+from check_armour_026g import HOLDER, HOLDS
 from check_body_026g import BODY, LOG, MODEL, NONE, PLAYER, PROTECTOR, START, TICK, TICKED, Body, functor, words
 from check_player_numbers_026g import KIT, MAKE, SETTINGS, STAMINA, STAMINA_SIZE
 from check_player_numbers_026g import START as RESTS
@@ -174,17 +175,6 @@ killed:                                 ; esi: the player; (time, attacker, part
     log 16, esi, [ebx + 8], [ebx + 12], eax, [ebx + 20], [ebx + 24]
     pop ebx
     ret 20
-blast:                                  ; eax: a stack of grenades; (its blast's numbers, the grenade)
-    push esi
-    push edi
-    log 17, eax
-    lea esi, [eax + 0x278]
-    mov edi, [esp + 12]
-    mov ecx, 16
-    rep movsd
-    pop edi
-    pop esi
-    ret 8
 emits:                                  ; ecx: an emitter; (where to, two numbers): its effect
     push ebx
     push esi
@@ -236,7 +226,7 @@ sees: times 16 dd 0
 emitters: times 7 dd 0
     dd destroys, emits, 0, lasts
 """
-INSTEAD = body.INSTEAD | {0x2D1EA0: "rules", 0x2DA170: "killed", 0x30A350: "blast", 0x2DE090: "plays"}
+INSTEAD = body.INSTEAD | {0x2D1EA0: "rules", 0x2DA170: "killed", 0x2DE090: "plays"}
 #: where the asm above keeps its three tables: the setup writes their places down here
 TABLES = calls.ROOM + 0x5F010
 SETUP = body.setup(INSTEAD, LOG_SIZE) + "".join(
@@ -336,7 +326,9 @@ class Attacker:
         self.grenade = self.thing(GRENADE, rng.choice((5, NONE)), 0x10)
         self.gun = program.put(words(GUN).rjust(0x14, b"\0").ljust(0x524, b"\0") + words(rng.uniform(0, 1), rng.uniform(0, 3))) + 0x10
         blast = words(0, *(0,) * 13, rng.uniform(0, 30), rng.uniform(0, 1))
-        self.grenades = program.put(words(GRENADES).ljust(0x278, b"\0") + blast)
+        program.write(target.player + HOLDER, HOLDS)                        # they were the target's own
+        whose = program.put(words(target.player + HOLDER).rjust(0x178, b"\0"))
+        self.grenades = program.put((words(GRENADES).ljust(0x250, b"\0") + words(whose)).ljust(0x278, b"\0") + blast)
         self.traps = program.put(words(TRAPS).ljust(0x254, b"\0"))
 
     def thing(self, table, number, size, more={}):
