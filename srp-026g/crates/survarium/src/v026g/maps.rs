@@ -2088,6 +2088,7 @@ mod tests {
             (include_str!("../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv"), format!("MODES\t{number}\t")),
             (include_str!("../../../../scripts/mission-maps/make_rudnya.py"), format!("\nMISSION_MODE = {number}\n")),
             (include_str!("../../../../client-patches/check_world_check_026g.py"), format!("\nMISSION_MODE = {number} ")),
+            (include_str!("../../../../scripts/bot-routes/extract_routes.py"), format!("\nMISSION_MODE = {number} ")),
             (
                 include_str!("../../../../scripts/content-edit/mission-rudnya-1.json"),
                 format!(r#""path": "mode/mode", "from": 4, "to": {number}}}"#),

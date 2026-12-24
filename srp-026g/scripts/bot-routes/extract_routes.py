@@ -53,7 +53,7 @@ LEVEL_RE = re.compile(r"(level_\d+)")
 TELEPORT_M = 15.0
 GAP_MS = 12_000
 MIN_TRAVEL_M = 15.0
-MISSION_MODE = 22  # its bodies walk where the story sends them
+MISSION_MODE = 200  # its bodies walk where the story sends them
 
 
 def parse_header(head_path: pathlib.Path, map_levels: dict[int, str]) -> tuple[str, str, int] | None:
