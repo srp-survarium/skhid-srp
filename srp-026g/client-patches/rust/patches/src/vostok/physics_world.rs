@@ -7,7 +7,7 @@ use core::marker::PhantomData;
 
 use engine_math::Vec3;
 use physics::motion::Motion;
-use physics::thrown::{Body, Make, Slow, State};
+use physics::thrown::{Make, Slow, State, Thing};
 
 use super::closest_points::transform;
 use super::hook::{Handle, Thread};
@@ -212,7 +212,7 @@ impl<'t> Moving<'t> {
     }
 
     /// As the step takes it; none when others move it.
-    pub fn read(&self) -> Option<Body> {
+    pub fn read(&self) -> Option<Thing> {
         if self.flags() & (STATIC | KINEMATIC) != 0 {
             return None;
         }
@@ -229,7 +229,7 @@ impl<'t> Moving<'t> {
                 RESTLESS => (None, State::Awake { slow_for: 0.0 }),
                 other => panic!("physics_world: a body in state {other}"),
             };
-            Some(Body {
+            Some(Thing {
                 make: Make {
                     shape: shape.outline(),
                     inverse_mass: read(b.inverse_mass()),
@@ -248,7 +248,7 @@ impl<'t> Moving<'t> {
     }
 
     /// Puts it back as a step left it.
-    pub fn write(&self, body: &Body) {
+    pub fn write(&self, body: &Thing) {
         let b = self.native;
         // SAFETY: as in `read`; the step is this body's writer until it ends. The original leaves both places and both
         // pairs of velocities alike (setCenterOfMassTransform 0x8C890), and a battery's save holds both places.

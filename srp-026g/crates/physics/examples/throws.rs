@@ -9,7 +9,7 @@ use physics::motion::Motion;
 use physics::pair_detector::{Axis, Transform, Triangle, WorldShape};
 use physics::ray::{ConvexShape, inverse};
 use physics::overlap::Reach;
-use physics::thrown::{Body, Make, Scene, Slow, Standing, State, step, touch};
+use physics::thrown::{Make, Scene, Slow, Standing, State, Thing, step, touch};
 use physics::trees::Bounds;
 
 const MARGIN: f32 = 0.04;
@@ -77,7 +77,7 @@ const WAY_PIECES: u32 = 64;
 
 struct Yard {
     parts: Vec<Part>,
-    things: Vec<Body>,
+    things: Vec<Thing>,
 }
 
 impl Yard {
@@ -117,7 +117,7 @@ fn world(place: &Transform, p: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|r| (0..3).map(|k| place.basis[r][k] * p[k]).sum::<f32>() + place.origin[r])
 }
 
-fn thing(words: &mut Words<'_>) -> Body {
+fn thing(words: &mut Words<'_>) -> Thing {
     let implicit = words.three();
     let margin = words.float();
     let shape = match words.word() {
@@ -129,7 +129,7 @@ fn thing(words: &mut Words<'_>) -> Body {
     let (ball, far) = (words.float(), words.float());
     let tires = (words.word() == 0).then_some(slow);
     let (inverse_inertia, weight) = (Vec3::from_array(words.three()), Vec3::from_array(words.three()));
-    Body {
+    Thing {
         make: Make { shape, inverse_mass, inverse_inertia, friction, weight, ball, far, tires },
         place: words.place(),
         motion: Motion { linear: words.three(), angular: words.three() },
@@ -144,11 +144,11 @@ impl Scene for Yard {
         self.things.len()
     }
 
-    fn body(&self, which: usize) -> Option<Body> {
+    fn body(&self, which: usize) -> Option<Thing> {
         Some(self.things[which])
     }
 
-    fn put(&mut self, which: usize, body: &Body) {
+    fn put(&mut self, which: usize, body: &Thing) {
         self.things[which] = *body;
     }
 
