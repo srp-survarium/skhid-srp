@@ -19,6 +19,8 @@ EVENTS, EVENT_POOL, HAS_PLACES = 0x12740, 0x12750, 0x18458
 #: network client, which says who plays at a place
 HOLDER, INVENTORY, SHOOTS, PLACE, IS_HIT, IN_WORLD, BODY, LIFE, PROFILE = 0x108, 0x10C, 0x110, 0x114, 0x118, 0x120, 0x2E0, 0x328, 0x6B8
 KEPT, PRESENTERS, OF_PRESENTERS = 0xD0, 0xF478, 0x53AC
+#: an inventory's holder
+OF_HOLDER = 0x174
 FACES = {HOLDER: 0xA10B04, SHOOTS: 0xA10B18, IS_HIT: 0xA10B24}
 #: a body's parts; a part's name, the most it has and what it has
 PARTS, PART_NAME, PART_MOST, PART_HAS = 0x110, 0x80, 0x9C, 0xA0
@@ -90,6 +92,8 @@ class Match:
         for at, size in ((INVENTORY, 0x190), (PROFILE, 0x2000)):
             if not self.read(player + at):
                 self.poke(player + at, self.put(size))
+                if at == INVENTORY:
+                    self.poke(self.read(player + at) + OF_HOLDER, player + HOLDER)
         if not self.read(player + BODY):
             self.has(player)
         return player

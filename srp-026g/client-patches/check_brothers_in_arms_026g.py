@@ -43,6 +43,8 @@ class Match:
         g.word(KITS + 0x45EC, teams[0])
         self.players = {0: PLAYER, 1: g.player(1, teams[1], (1, 0, 0)), 3: g.player(3, teams[3], (2, 0, 0))}
         self.victim = Victim(g.emu, PLAYER, STACK - 0x100, g.pools[PLAYER])
+        for place, player in self.players.items():
+            self.victim.match.plays(place, player)
         # The hit model's bones (+120h, 6Ch each), bone 0's hit part named at +4Ch.
         hit_model, bones, name = g.block(0x200), g.block(0x6C), g.block(16)
         g.emu.mem_write(name, b'body\0')
@@ -63,8 +65,8 @@ class Match:
 
     def bullet(self, place, id):
         """try_pierce's hit (0x32DA00..0x32DA3A): the bullet is its initiator, its shooter the attacker."""
-        g = self.g
-        bullet = g.block(0x90)
+        g, match = self.g, self.victim.match
+        bullet = match.bullet(match.item())
         g.word(bullet, BULLET_VTABLE)
         g.word(bullet + 4, id)
         g.word(bullet + 8, self.owner(place))
@@ -78,6 +80,7 @@ class Match:
         g = self.g
         inflictor, grenades = g.block(0x20), g.block(0x300)
         g.word(grenades, GRENADE_SET_VTABLE)
+        g.word(grenades + 0x250, g.read(self.players[place] + 0x10C))
         g.word(inflictor, INFLICTOR_VTABLE)
         g.word(inflictor + 4, 0xFFFFFFFF)
         g.word(inflictor + 8, self.owner(place))

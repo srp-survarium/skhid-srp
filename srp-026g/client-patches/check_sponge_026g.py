@@ -2140,20 +2140,22 @@ def main():
     # 20. A Sponge's kill in the kill feed: icon 17 (ui_desc/combat_log_icon), the thrower the killer. The
     #     hit as the game makes it: the zone's hit (the receiver's vt+20h, 0x2D9AE0: the hook's instigator,
     #     inflictor and item) and the splash's (vt+24h, base_player::hit 0x2D9A60), both
-    #     whole (a_hit_026g.py), their victim dying of them; then the death each ends in
-    #     (generate_killed_event 0x2DA170), whose event node gets the killer (+1) and the weapon icon (+2: the
-    #     bullet's, else the damage source's +224h).
+    #     whole (a_hit_026g.py), their victim dying of them: the event the world has of each death then has the
+    #     killer (+1) and the weapon icon (+2: the bullet's, else the damage source's +224h).
     print("  20. a Sponge's kill in the kill feed: icon 17, the thrower credited")
     killer_sponge, _, _ = make_sponge(23)
     pull_pin(r, killer_sponge, 4000000)
     victim = game.make_player(7)
     r.word(victim + 0x120, CORE)
-    victim_inventory = r.allocate(0x200)
-    r.word(victim + 0x10C, victim_inventory)
-    on = [True]                                          # the stubs answer only in this case (False: the game's)
+    r.word(victim + 0x10C, r.allocate(0x200))
     keep_fa8 = r.read(CORE + 0x18FA8)
-    dying = Victim(r.emu, victim, STACK + 0x10000, ("body", "pain"))
+    dying = Victim(r.emu, victim, STACK + 0x10000, ("body", "pain", "head"))
     dying.dies = True
+    dying.match.plays(3, game.player)
+    for place in range(20):                              # the match asks how every player of it is
+        player = r.read(game.places + 0x30 * place)
+        if player and not r.read(player + 0x2E0):
+            dying.match.has(player)
     bone = r.allocate(8)
     r.emu.mem_write(bone, b"body\0")
     records = r.allocate(0x200)
@@ -2165,38 +2167,18 @@ def main():
     inflictor_at = killer_sponge + S_INFLICTOR
     part = r.allocate(0x80)
     r.word(part + 0x4C, bone)
-    f32w = lambda v: struct.unpack("<I", struct.pack("<f", v))[0]
     # the zone's: (time, instigator, &part, type, hit, power, inflictor, item)
     dying.deal(0x2D9AE0, "body", 4000100, thrower_go, part, FIRE, 0.008, 1.0, inflictor_at, killer_sponge)
     r.emu.mem_write(victim + 0x33D, b"\0")               # alive again
     # the splash's: (time, instigator, the hit target, type, damage, pierce, inflictor, &a vector, ?, item)
     dying.deal(0x2D9A60, "body", 4000050, thrower_go, 18, FIRE, 0.3, 0.1, inflictor_at, r.allocate(16), 0, killer_sponge)
-    dying.stands_in = False
-    events_made = []
-    node = r.allocate(0x40)
-    r.stub(lambda r: node if on[0] else False, 0, at=0x2D43B0)
-    r.stub(lambda r: (events_made.append(r.bytes(node, 8)), None)[1] if on[0] else False, 0, at=0x2D0A60)
-    r.word(CORE + 0x18FA8, 0)
-    killer_iface = r.read(game.player + 0x118)
-    position = r.allocate(0x40)
-    r.word(game.player + 0x118, r.vtable({10: (lambda r: position, 0)}))
-    bullet_of = r.read(r.read(inflictor_at))             # the inflictor's slot 0
-    kills = []
-    for time_, killer, part_name, source, bullet in dying.killed:
-        assert part_name == "body"
-        events_made.clear()
-        r.call(0x2DA170, (time_, killer, bone, source, bullet), {UC_X86_REG_ESI: victim})
-        kills.append((killer, source == killer_sponge, bullet, events_made[0][1], events_made[0][2]) if events_made
-                     else None)
-    r.word(game.player + 0x118, killer_iface)
     r.word(CORE + 0x18FA8, keep_fa8)
-    on[0] = False
-    check("a Sponge's kill, by its cloud (0x2D9AE0) and by its splash (0x2D9A60): the death names the "
-          "sponge its damage source and its thrower's place (3); the inflictor is not a bullet "
-          "(its slot 0 the game's 0x300040: 0); generate_killed_event's event: the killer 3 (the thrower "
-          "credited), the weapon icon 17 (the sponge's +224h, its config's ui_desc/combat_log_icon)",
-          r.read(killer_sponge + 0x224, 1) == 17 and bullet_of == 0x300040 and len(kills) == 2
-          and all(k == (3, True, 0, 3, 17) for k in kills), f"{r.read(killer_sponge + 0x224, 1)} {kills}")
+    kills = [(*r.bytes(event, 3), r.read(event + 0x24)) for event in dying.match.events() if r.read(event + 0x18) == 0]
+    check("a Sponge's kill, by its cloud (0x2D9AE0) and by its splash (0x2D9A60): the world's event of each death "
+          "has the killer 3 (the thrower credited) and the weapon icon 17 (the sponge's +224h, its config's "
+          "ui_desc/combat_log_icon); the inflictor is not a bullet (its slot 0 the game's 0x300040: 0)",
+          r.read(killer_sponge + 0x224, 1) == 17 and r.read(r.read(inflictor_at)) == 0x300040
+          and sorted(kills) == [(7, 3, 17, 4000050), (7, 3, 17, 4000100)], f"{r.read(killer_sponge + 0x224, 1)} {kills}")
 
     # 16. Each slot of ours reached through the game's own call site with what the game passes there
     #     (patch_026g.py's INSTALLED_VTABLES name these cases; the self-test fails a slot of ours with none).
@@ -2453,7 +2435,7 @@ def main():
     amounts = {}
     for tick in (e for e in events if e[0] == "zone_tick"):
         _, _, hits, _, ebx = site(r, tick[1], tick[5], tick[6], 0.008)
-        assert len(hits) == 1 and ebx == 0 and hits[0][5] == f32w(0.25)
+        assert len(hits) == 1 and ebx == 0 and hits[0][5] == f32word(0.25)
         assert hits[0][1] == tick[5][1] and hits[0][6:] == tick[5][2:]
         amounts[tick[1]] = round(struct.unpack("<f", struct.pack("<I", hits[0][4]))[0], 7)
     check("overlapping clouds hit at 100%, 70% and 49% after reload, without scaling piercing",

@@ -101,7 +101,7 @@ class MedicalGame(Game):
         emu.reg_write(UC_X86_REG_EIP,self.read(esp))
         emu.reg_write(UC_X86_REG_ESP,esp+24)
     def player(self,place,team,position,at=None,profile=None):
-        at=at or self.block(0xf500); profile=profile or self.block(0x4700)
+        at=at or self.block(0xf550); profile=profile or self.block(0x4700)
         self.word(at+0xd0,10);self.word(at+0x6b8,profile)
         self.word(at+0x120,self.core);self.word(profile+0x45ec,team)
         self.emu.mem_write(at+0x114,bytes([place,0]));self.emu.mem_write(at+0x33c,b'\1\0\0\1')
