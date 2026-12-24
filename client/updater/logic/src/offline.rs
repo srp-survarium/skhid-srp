@@ -6,7 +6,8 @@
 //! game ends the server's input is closed and it stops, saving.
 //!
 //! Never a download, never the install lock: a folder that cannot run the
-//! game is refused, nothing else.
+//! game is refused; a click for the bots' files is only noted
+//! (`crate::bot_data::Left`) and the launcher's own updater downloads them.
 use alloc::{format, string::String, vec::Vec};
 
 use crate::diagnosis::Via;

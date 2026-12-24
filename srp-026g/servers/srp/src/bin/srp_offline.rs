@@ -6,6 +6,7 @@
 //! srp_offline sync  [--real <host:port>] [--real-key <64 hex>] [--game <folder>]
 //! srp_offline range --setup <file> [--game <folder>]
 //! srp_offline prepare-range [--game <folder>]
+//! srp_offline check [--game <folder>]
 //! ```
 //!
 //! `--real`: the real login server; without it `serve` signs in locally
@@ -19,7 +20,10 @@
 //! the real server cannot be reached (or none is given), 2 on any other
 //! failure; `range` (`srp::range_host`, the shooting range's local host: the setup at `--setup` read and deleted, one
 //! match, `ready <port>` on its standard output and nothing else) 0 once its match is over, 2 if it could not start,
-//! 1 if its match server stopped before its match was over. Its log: `game\logs\srp_offline.<UTC start>.log`.
+//! 1 if its match server stopped before its match was over;
+//! `check` 0 when a map can be played against bots with the files in `game\offline\mapdata`, 1 when none can
+//! (`offline::plays_bots`; the updater asks it), 2 when that cannot be told. Its log:
+//! `game\logs\srp_offline.<UTC start>.log`.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -32,12 +36,14 @@ use srp::offline::{self, Folders};
 const USAGE: &str =
     "usage: srp_offline serve|sync [--real <host:port>] [--real-key <64 hex>] [--game <folder>]";
 const PREPARE_USAGE: &str = "usage: srp_offline prepare-range [--game <folder>]";
+const CHECK_USAGE: &str = "usage: srp_offline check [--game <folder>]";
 const RANGE_USAGE: &str = "usage: srp_offline range --setup <file> [--game <folder>]";
 
 enum Command {
     Serve,
     Sync,
     PrepareRange,
+    Check,
     /// The setup's file.
     Range(PathBuf),
 }
@@ -54,18 +60,9 @@ fn arguments() -> Result<Arguments, String> {
         Some("serve") => Command::Serve,
         Some("sync") => Command::Sync,
         Some("range") => return range_arguments(words),
-        Some("prepare-range") => {
-            let game = match words.next().as_deref() {
-                None => None,
-                Some("--game") => Some(PathBuf::from(words.next().ok_or("--game needs a folder")?)),
-                _ => return Err(PREPARE_USAGE.to_owned()),
-            };
-            if words.next().is_some() {
-                return Err(PREPARE_USAGE.to_owned());
-            }
-            return Ok(Arguments { command: Command::PrepareRange, real: None, game });
-        }
-        _ => return Err(format!("{USAGE}\n{RANGE_USAGE}\n{PREPARE_USAGE}")),
+        Some("prepare-range") => return game_arguments(Command::PrepareRange, words, PREPARE_USAGE),
+        Some("check") => return game_arguments(Command::Check, words, CHECK_USAGE),
+        _ => return Err(format!("{USAGE}\n{RANGE_USAGE}\n{PREPARE_USAGE}\n{CHECK_USAGE}")),
     };
     let (mut address, mut key, mut game) = (None, sealed::SKHID, None);
     while let Some(word) = words.next() {
@@ -89,6 +86,19 @@ fn arguments() -> Result<Arguments, String> {
         real: address.map(|address| Real { address, key }),
         game,
     })
+}
+
+/// Of a command that takes `--game` alone.
+fn game_arguments(command: Command, mut words: impl Iterator<Item = String>, usage: &str) -> Result<Arguments, String> {
+    let game = match words.next().as_deref() {
+        None => None,
+        Some("--game") => Some(PathBuf::from(words.next().ok_or("--game needs a folder")?)),
+        _ => return Err(usage.to_owned()),
+    };
+    if words.next().is_some() {
+        return Err(usage.to_owned());
+    }
+    Ok(Arguments { command, real: None, game })
 }
 
 /// `range`'s: `--setup` once, `--game` at most once, nothing else.
@@ -147,6 +157,15 @@ fn main() -> ExitCode {
             Err(error) => {
                 log::error!("srp_offline prepare-range: {error}");
                 eprintln!("srp_offline prepare-range: {error}");
+                ExitCode::from(2)
+            }
+        },
+        Command::Check => match offline::plays_bots(&folders) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::from(1),
+            Err(error) => {
+                log::error!("srp_offline check: {error}");
+                eprintln!("srp_offline check: {error}");
                 ExitCode::from(2)
             }
         },

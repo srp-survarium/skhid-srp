@@ -16,15 +16,21 @@ Checks:
 - a server that cannot start: no game, the box, exit 1;
 - a folder PLAY refuses (its patches not ready): PLAY's box, exit 1;
 - a relay file PLAY refuses: its box, exit 1;
+- the bots' files missing, changed or not to be played: the click saved and
+  nothing started, exit 0 with a server that lists them; without an answer the
+  game with files that still play, else the box and exit 1; a server that
+  offers none: the game;
 - no srp_offline.exe: the box, exit 1, nothing started.
 Keeps its temporary directory as evidence on failure.
 """
 import argparse
+import http.server
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 
 import run_logs
@@ -100,6 +106,12 @@ def main():
     prepared.unlink()
     print('ok: only repeat PLAY starts range preparation, without a setup or login')
 
+    # The bots' files in place.
+    ledger, left = game / 'offline/mapdata/bot-data.txt', x86 / 'updater_skhid.botdownload'
+    ledger.parent.mkdir()
+    (ledger.parent / 'a.mapdata').write_bytes(b'1')
+    ledger.write_text(f'a.mapdata {"0" * 64} 1\n')
+
     # Without the relay's file: PLAY's -server is the real one.
     offline('-server=skhid.example:47234', '-minimum_resources_memory_size=768')
     assert command(synced) == f'{quoted} sync --real skhid.example:47234', command(synced)
@@ -111,6 +123,7 @@ def main():
     assert lines[1].lower().rstrip('\\') == win(x86).lower(), lines
     assert stopped.exists(), 'the server was not stopped: ' + log()
     assert not prepared.exists(), 'offline started a second range preparation'
+    assert not left.exists() and (x86 / 'srp_offline.exe.check.txt').read_text().splitlines() == [f'{quoted} check']
     print('ok: sync, serve, the game, the server stopped')
 
     offline('-minimum_resources_memory_size=768')
@@ -120,7 +133,7 @@ def main():
 
     # The launcher's real framing. Make readiness slow enough for an elapsed
     # time update, and for a close while the server is still starting.
-    def from_launcher(cancel=False, expected=0):
+    def from_launcher(cancel=False, expected=0, nothing=False):
         out, stop = root / 'frames', root / 'stop'
         for file in (served, played, marker, stopped, out, stop):
             file.unlink(missing_ok=True)
@@ -143,6 +156,8 @@ def main():
             assert 0 < length <= len(data) - 2
             frames.append(data[2:2 + length])
             data = data[2 + length:]
+        if nothing:
+            return frames
         assert frames[0][:2] == b'\x0c\x01', frames
         assert any(frame[:2] == b'\x0c\x02' for frame in frames), frames
         assert all(len(frame) == 6 and frame[0] == 12 for frame in frames if frame != b'\x02\x0f'), frames
@@ -180,6 +195,56 @@ def main():
     assert b'\x02\x0f' not in from_launcher(expected=1) and not played.exists(), log()
     (x86 / 'srp_offline.exe.fail').unlink()
     print('ok: a server that cannot start: no game')
+
+    listed = [f'a.mapdata {"0" * 64} 1\n'.encode()]
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = listed[0] if self.path == '/bot-data' else None
+            self.send_response(404 if body is None else 200)
+            self.send_header('Content-Length', str(len(body or b'')))
+            self.end_headers()
+            self.wfile.write(body or b'')
+
+        def log_message(self, *_):
+            pass
+
+    site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    (x86 / 'updater_skhid.url').write_text(f'http://127.0.0.1:{site.server_port}')
+    # Known to be changed on the server (an earlier run saw its list): 2 bytes, those alone.
+    (ledger.parent / 'b.mapdata').write_bytes(b'2')
+    ledger.write_text(f'a.mapdata {"0" * 64} 1\nb.mapdata {"1" * 64} 1\n')
+    listed[0] = f'a.mapdata {"0" * 64} 1\nb.mapdata {"2" * 64} 2\n'.encode()
+    left.write_text('seen 2')
+    offline('-minimum_resources_memory_size=768')
+    assert not served.exists() and not played.exists() and left.read_text().strip() == 'clicked 2 2', log()
+    assert "2 bytes of the bots' files to download first" in log(), log()
+    assert b'\x02\x0f' not in from_launcher(nothing=True) and not played.exists(), log()
+    # None there.
+    ledger.unlink()
+    left.unlink()
+    offline('-minimum_resources_memory_size=768')
+    assert not played.exists() and left.read_text().strip() == 'clicked 3 3', log()
+    listed[0] = None
+    offline('-minimum_resources_memory_size=768')
+    assert played.exists(), log()
+    print("ok: the bots' files missing or changed: the click is noted; nothing starts unless the server has none")
+
+    site.shutdown()
+    site.server_close()
+    offline('-minimum_resources_memory_size=768', expected=1)
+    assert not played.exists() and left.read_text().strip() == 'clicked 3 3', log()
+    # A changed file, no server: played while the offline server can, else the box.
+    ledger.write_text(f'a.mapdata {"0" * 64} 1\n')
+    left.write_text('seen 2')
+    offline('-minimum_resources_memory_size=768')
+    assert played.exists() and left.read_text().strip() == 'seen 2', log()
+    (x86 / 'updater_skhid.botcheck').unlink()
+    (x86 / 'srp_offline.exe.unusable').touch()
+    offline('-minimum_resources_memory_size=768', expected=1)
+    assert not played.exists() and left.read_text().strip() == 'clicked 2 2', log()
+    print("ok: without the server the files that still play are played, else the click is kept")
 
     server.unlink()
     offline('-minimum_resources_memory_size=768', expected=1)

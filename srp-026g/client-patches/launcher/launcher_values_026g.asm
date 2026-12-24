@@ -337,12 +337,14 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
         align   8, db 0xCC
         jmp     near offline_play
         align   8, db 0xCC
-                                        ; the dispatch table's entries of messages 0A, 0B and 0C
+                                        ; the dispatch table's entries of messages 0A to 0D
         jmp     near route_message
         align   8, db 0xCC
         jmp     near count_message
         align   8, db 0xCC
         jmp     near offline_message
+        align   8, db 0xCC
+        jmp     near bots_message
         align   8, db 0xCC
 
 ; eax = index -> eax = its label (UTF-16). Called in place of
@@ -1929,15 +1931,14 @@ relay_apply:
 .done:  popad
         ret
 
-; edi = the button (shown), ebx = DELTA: its tooltip, made once for its window
-; (and the one of a box made before it destroyed), its text what the relay
+; edi = the button (shown), ebx = DELTA: its tooltip, its text what the relay
 ; is and what the row is now. eax, ecx, edx, esi, ebp changed.
 relay_tip:
         sub     esp, TIP_LOCALS
         lea     edx, [ebx + send_name]
         call    user32_proc
         test    eax, eax
-        jz      .out
+        jz      tip_show.out
         mov     [esp + TIP_SEND], eax
         ; The text: what the relay is, then what the row is now.
         call    relay_language
@@ -1953,6 +1954,12 @@ relay_tip:
         mov     edx, [ebx + relay_now + esi*4]
         add     edx, ebx
         call    append
+        lea     ebp, [ebx + RELAY_TIP]
+; ebp = where a tooltip's window and its button's are kept, edi = the button,
+; TIP_LOCALS on the stack with SendMessageW and the text: the tooltip made
+; once for the button's window (and the one of a button made before it
+; destroyed), with that text. Takes the locals off and returns.
+tip_show:
         ; TOOLINFOW: the button's window is the tool, its parent the window.
         lea     edx, [ebx + parent_name]
         call    user32_proc
@@ -1975,29 +1982,29 @@ relay_tip:
         lea     eax, [esp + TIP_TEXT]
         mov     [esp + TIP_INFO + 36], eax              ; lpszText
         mov     eax, [edi + 4]
-        cmp     eax, [ebx + RELAY_TIP_TOOL]
+        cmp     eax, [ebp + 4]
         jne     .make
-        cmp     dword [ebx + RELAY_TIP], 0
+        cmp     dword [ebp], 0
         je      .make
         lea     eax, [esp + TIP_INFO]
         push    eax
         push    0
         push    TTM_UPDATETIPTEXTW
-        push    dword [ebx + RELAY_TIP]
+        push    dword [ebp]
         call    [esp + 16 + TIP_SEND]
         jmp     .out
-.make:  mov     eax, [ebx + RELAY_TIP]  ; an earlier button's (the window made again)
+.make:  mov     eax, [ebp]  ; an earlier button's (the window made again)
         test    eax, eax
         jz      .new
         lea     edx, [ebx + destroy_window_name]
         call    user32_proc
         test    eax, eax
         jz      .new
-        push    dword [ebx + RELAY_TIP]
+        push    dword [ebp]
         call    eax                     ; DestroyWindow
 .new:   xor     eax, eax
-        mov     [ebx + RELAY_TIP], eax
-        mov     [ebx + RELAY_TIP_TOOL], eax
+        mov     [ebp], eax
+        mov     [ebp + 4], eax
         call    common_controls
         test    eax, eax
         jz      .out
@@ -2021,9 +2028,9 @@ relay_tip:
         call    eax                     ; CreateWindowExW
         test    eax, eax
         jz      .out
-        mov     [ebx + RELAY_TIP], eax
+        mov     [ebp], eax
         mov     ecx, [edi + 4]
-        mov     [ebx + RELAY_TIP_TOOL], ecx
+        mov     [ebp + 4], ecx
         push    360
         push    0
         push    TTM_SETMAXTIPWIDTH
@@ -2032,13 +2039,13 @@ relay_tip:
         push    30000                   ; shown 30 s
         push    TTDT_AUTOPOP
         push    TTM_SETDELAYTIME
-        push    dword [ebx + RELAY_TIP]
+        push    dword [ebp]
         call    [esp + 16 + TIP_SEND]
         lea     eax, [esp + TIP_INFO]
         push    eax
         push    0
         push    TTM_ADDTOOLW
-        push    dword [ebx + RELAY_TIP]
+        push    dword [ebp]
         call    [esp + 16 + TIP_SEND]
 .out:   add     esp, TIP_LOCALS
         ret
@@ -2202,7 +2209,9 @@ perf_click:
 ; where draw_button_texts painted that (`offline_caption`), centred in
 ; PLAY's colour as PLAY's, in the smaller font of its "UPDATING...". Nothing
 ; enables or disables it: it is there whatever the updater says, servers
-; down included.
+; down included. Until offline mode's files are there it says so in two lines
+; of the same font, "DOWNLOAD / OFFLINE", then "42 % / OFFLINE" (message 0D,
+; `bots_message`; the updater's `bot_data::Button`).
 
 FORM_OFFLINE            equ 0x670       ; Facebook's control
 OFFLINE_RECT            equ 0x458B4     ; its place in the bottom panel: left, top, right, bottom
@@ -2327,39 +2336,301 @@ offline_picture:
         ret
 
 ; In place of draw_button_texts' painting of CREATE ACCOUNT's caption
-; (0x1BA64): the text it loaded for it, the first of its seven cdecl
-; arguments (the caller takes them off), into OFFLINE's three pictures. The
-; text is the launcher's string 0C3h, OFFLINE's caption in each of its five
-; string tables (patch_launcher_026g.py CAPTIONS), loaded as PLAY's is: in
-; the language of the launcher's other texts. edi = the form. Every
-; register kept.
-OFFLINE_TEXT            equ 4 + 32 + 4  ; past the font, pushad's and the return address
+; (0x1BA64; the caller takes the arguments off): OFFLINE's into its three
+; pictures. The text is the launcher's string 0C3h in each of its five string
+; tables (patch_launcher_026g.py CAPTIONS), loaded as PLAY's is: in the
+; language of the launcher's other texts. edi = the form. Every register kept.
+OFFLINE_CAPTION         equ 0xC3
 offline_caption:
         pushad
         mov     ebp, edi                ; the form
         DELTA
-        push    0                       ; the font
-        mov     esi, esp
-        lea     eax, [ebx + CALIBRI]
-        push    eax
-        push    FONT_BOLD
-        push    CAPTION_HEIGHT
-        call    MAKE_FONT
-        mov     edi, [esp + OFFLINE_TEXT]
-        lea     esi, [ebp + FORM_OFFLINE]
-        mov     eax, esp                ; the font
-        push    0                       ; top
-        push    0                       ; right margin
-        push    0                       ; left
-        push    CENTRED
-        push    PLAY_COLOUR
-        push    eax
-        push    edi
-        call    DRAW_CONTROL_TEXT
-        add     esp, 28
-        call    [ebx + IAT_DeleteObject]        ; the font: its argument, on the stack
+        call    offline_paint
+        call    offline_tip
         popad
         ret
+
+; Message 0D: what the button is (byte), and its number (u64). Kept past the
+; startup's state; the pictures of the form (and of one being made) painted anew.
+BOTS_KIND               equ RELAY_STATE + 28
+BOTS_NUMBER             equ RELAY_STATE + 32    ; 64 bits
+OFFLINE_TIP             equ RELAY_STATE + 40    ; the tooltip's window, then its button's
+BOTS_PLAY               equ 0           ; OFFLINE
+BOTS_GET                equ 1           ; not there; its size not known
+BOTS_GET_SIZED          equ 2           ; not there; the number: its bytes
+BOTS_WAITING            equ 3           ; asked for, not downloading yet
+BOTS_GETTING            equ 4           ; the number: per cent there
+IAT_InvalidateRect      equ 0x3B2F0
+FORMAT_SIZE             equ 0x1DA4B     ; (u64, buffer): "5.7 GB", as "... left" says it; cdecl
+
+bots_message:
+        pushad
+        mov     esi, ebx                ; the launcher
+        DELTA
+        mov     edx, [esp + 32 + 0x18]
+        movzx   eax, byte [edx]
+        cmp     eax, BOTS_GETTING
+        ja      .done
+        mov     [ebx + BOTS_KIND], eax
+        mov     eax, [edx + 1]
+        mov     [ebx + BOTS_NUMBER], eax
+        mov     eax, [edx + 5]
+        mov     [ebx + BOTS_NUMBER + 4], eax
+        mov     ebp, [esi + LAUNCHER_FORM_NEW]
+        call    offline_repaint
+        mov     ebp, [esi + LAUNCHER_FORM]
+        call    offline_repaint
+.done:  popad
+        jmp     MESSAGE_DONE
+
+; ebp = a form or 0, ebx = DELTA: its OFFLINE as message 0D says. esi kept.
+offline_repaint:
+        test    ebp, ebp
+        jz      .done
+        push    esi
+        mov     esi, 2
+.clean: push    dword [ebp + FORM_OFFLINE + 8 + esi*4]
+        call    offline_clean
+        dec     esi
+        jns     .clean
+        call    offline_paint
+        call    offline_tip
+        push    0
+        push    0
+        push    dword [ebp + FORM_OFFLINE + 4]
+        call    [ebx + IAT_InvalidateRect]
+        pop     esi
+.done:  ret
+
+; (one of the button's pictures): its caption off. The picture is the same in
+; every column between its frames, which no caption reaches: the first of them
+; over the others. ebx = DELTA; eax, ecx, edx, edi changed.
+offline_clean:
+        push    esi
+        push    ebp
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     edi, eax
+        push    dword [esp + 12]
+        push    edi
+        call    [ebx + IAT_SelectObject]
+        mov     ebp, eax                ; the DC's own, put back after
+        mov     esi, [ebx + OFFLINE_RECT + 8]
+        sub     esi, [ebx + OFFLINE_RECT]
+        sub     esi, FRAME_COLUMNS + 1
+.column:
+        push    SRCCOPY
+        push    0
+        push    FRAME_COLUMNS
+        push    edi
+        mov     eax, [ebx + OFFLINE_RECT + 12]
+        sub     eax, [ebx + OFFLINE_RECT + 4]
+        push    eax
+        push    1
+        push    0
+        push    esi
+        push    edi
+        call    [ebx + IAT_BitBlt]
+        dec     esi
+        cmp     esi, FRAME_COLUMNS
+        ja      .column
+        push    ebp
+        push    edi
+        call    [ebx + IAT_SelectObject]
+        push    edi
+        call    [ebx + IAT_DeleteDC]
+        pop     ebp
+        pop     esi
+        ret     4
+
+; ebp = the form, ebx = DELTA: the caption into the button's three clean
+; pictures: "OFFLINE", or over it "DOWNLOAD", "..." or "42 %". String 0C3h
+; has the two words, a line each. The font is Calibri; where another stands
+; in for it (Wine) and "DOWNLOAD" is too wide, the same one narrower, of the
+; same height, whatever the button says now. eax, ecx, edx, esi, edi changed.
+LINE                    equ 0x21        ; DT_CENTER | DT_SINGLELINE
+UPPER                   equ 6           ; the two lines' tops
+LOWER                   equ 31
+CAPTION_FONT            equ 0           ; locals
+CAPTION_NUMBER          equ 4           ; "100 %"
+CAPTION_TEXT            equ 20
+CAPTION_CHARS           equ 64
+CAPTION_SIZE            equ CAPTION_TEXT + 2*CAPTION_CHARS
+CAPTION_DC              equ CAPTION_SIZE + 8
+CAPTION_LENGTH          equ CAPTION_DC + 4
+CAPTION_LOCALS          equ CAPTION_LENGTH + 4
+CAPTION_ROOM            equ 122         ; of the 124 pixels between the frames
+WIDEST                  equ 14          ; the first average character width tried
+IAT_CreateFontW         equ 0x3B080
+IAT_GetTextExtentPoint32W equ 0x3B040
+
+offline_paint:
+        sub     esp, CAPTION_LOCALS
+        lea     eax, [esp + CAPTION_TEXT]
+        mov     edi, eax
+        push    CAPTION_CHARS
+        push    eax
+        push    OFFLINE_CAPTION
+        call    LOAD_STRING
+        add     esp, 12
+.word:  add     edi, 2
+        cmp     word [edi], 10
+        jne     .word
+        mov     word [edi], 0
+        add     edi, 2                  ; the second word
+        or      eax, -1
+.char:  inc     eax
+        cmp     word [edi + eax*2], 0
+        jne     .char
+        mov     [esp + CAPTION_LENGTH], eax
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     [esp + CAPTION_DC], eax
+        xor     esi, esi                ; the font's own width
+.font:  lea     eax, [ebx + CALIBRI]
+        push    eax                     ; as MAKE_FONT, but for the width
+        xor     eax, eax
+        push    eax
+        push    6
+        push    eax
+        push    eax
+        push    1
+        push    eax
+        push    eax
+        push    eax
+        push    FONT_BOLD
+        push    eax
+        push    eax
+        push    esi
+        push    CAPTION_HEIGHT
+        call    [ebx + IAT_CreateFontW]
+        mov     [esp + CAPTION_FONT], eax
+        push    eax
+        push    dword [esp + 4 + CAPTION_DC]
+        call    [ebx + IAT_SelectObject]
+        push    eax                     ; the DC's own, put back after
+        and     dword [esp + 4 + CAPTION_SIZE], 0
+        lea     eax, [esp + 4 + CAPTION_SIZE]
+        push    eax
+        push    dword [esp + 8 + CAPTION_LENGTH]
+        push    edi
+        push    dword [esp + 16 + CAPTION_DC]
+        call    [ebx + IAT_GetTextExtentPoint32W]
+        push    dword [esp + 4 + CAPTION_DC]
+        call    [ebx + IAT_SelectObject]
+        cmp     dword [esp + CAPTION_SIZE], CAPTION_ROOM
+        jle     .fits
+        push    dword [esp + CAPTION_FONT]
+        call    [ebx + IAT_DeleteObject]
+        test    esi, esi
+        jnz     .less
+        mov     esi, WIDEST + 1
+.less:  dec     esi
+        jmp     .font
+.fits:  push    dword [esp + CAPTION_DC]
+        call    [ebx + IAT_DeleteDC]
+        lea     ecx, [esp + CAPTION_FONT]
+        lea     edx, [esp + CAPTION_TEXT]
+        mov     eax, [ebx + BOTS_KIND]
+        cmp     eax, BOTS_PLAY
+        je      .one
+        cmp     eax, BOTS_WAITING
+        jb      .two
+        lea     edi, [ebx + bots_waiting]
+        je      .two
+        lea     edi, [esp + CAPTION_NUMBER]
+        push    ecx
+        push    edx
+        mov     ecx, edi
+        mov     eax, [ebx + BOTS_NUMBER]
+        call    count_digits
+        mov     dword [ecx], ' ' | ('%' << 16)
+        mov     word [ecx + 4], 0
+        pop     edx
+        pop     ecx
+.two:   push    ecx
+        push    edx
+        push    UPPER
+        push    LINE
+        push    ecx
+        push    edi
+        call    offline_line
+        pop     edx
+        pop     ecx
+        push    LOWER
+        push    LINE
+        jmp     .last
+.one:   push    0
+        push    CENTRED
+.last:  push    ecx
+        push    edx
+        call    offline_line
+        push    dword [esp + CAPTION_FONT]
+        call    [ebx + IAT_DeleteObject]
+        add     esp, CAPTION_LOCALS
+        ret
+
+; (text, &font, format, top): into the button's three pictures; ebp = the form.
+; Takes its arguments off; ebx, esi, edi, ebp kept.
+offline_line:
+        push    esi
+        lea     esi, [ebp + FORM_OFFLINE]
+        push    dword [esp + 8 + 12]    ; top
+        push    0                       ; right margin
+        push    0                       ; left
+        push    dword [esp + 8 + 20]    ; format
+        push    PLAY_COLOUR
+        push    dword [esp + 8 + 24]    ; the font
+        push    dword [esp + 8 + 24]    ; the text
+        call    DRAW_CONTROL_TEXT
+        add     esp, 28
+        pop     esi
+        ret     16
+
+; ebp = the form, ebx = DELTA: the button's tooltip: while offline mode's
+; files are not there, what the button gets and its size; none otherwise (a
+; tooltip whose text is empty is not shown). eax, ecx, edx, esi, edi changed.
+offline_tip:
+        lea     edi, [ebp + FORM_OFFLINE]
+        mov     esi, [ebx + BOTS_KIND]
+        dec     esi
+        cmp     esi, BOTS_GET_SIZED - 1
+        jbe     .shown
+        mov     eax, [ebx + OFFLINE_TIP + 4]
+        test    eax, eax
+        jz      .none                   ; none made
+        cmp     eax, [edi + 4]
+        je      .shown
+.none:  ret
+.shown: push    ebp
+        call    .tip
+        pop     ebp
+        ret
+.tip:   sub     esp, TIP_LOCALS
+        lea     edx, [ebx + send_name]
+        call    user32_proc
+        mov     [esp + TIP_SEND], eax
+        lea     ecx, [esp + TIP_TEXT]
+        mov     word [ecx], 0
+        cmp     esi, BOTS_GET_SIZED - 1
+        ja      .text
+        push    ecx
+        call    relay_language
+        pop     ecx
+        mov     edx, [ebx + offline_tips + eax*4]
+        add     edx, ebx
+        call    append
+        test    esi, esi
+        jz      .text                   ; its size not known
+        mov     dword [ecx], ':' | (' ' << 16)
+        add     ecx, 4
+        push    ecx
+        push    dword [ebx + BOTS_NUMBER + 4]
+        push    dword [ebx + BOTS_NUMBER]
+        call    FORMAT_SIZE
+        add     esp, 12
+.text:  lea     ebp, [ebx + OFFLINE_TIP]
+        jmp     tip_show
 
 ; OFFLINE uses the same pipe and status line as a download (patch 23).
 ; One owner at a time: request the ordinary updater's stop, wait for
@@ -2380,6 +2651,8 @@ LAUNCHER_SETTINGS       equ 0x1A48
 offline_click:
         pushad
         DELTA
+        cmp     dword [ebx + BOTS_KIND], BOTS_GETTING
+        je      .out                    ; it is downloading
         cmp     dword [ebx + OFFLINE_PHASE], 0
         jne     .out
         mov     edi, [esp + 36]
@@ -2685,6 +2958,11 @@ status_texts:
         cmp     edi, SYNCING
         je      .label
         add     eax, RELAY_LANGUAGES
+        cmp     edi, STARTING
+        je      .label
+        cmp     dword [ebx + BOTS_KIND], BOTS_PLAY
+        je      .label
+        add     eax, RELAY_LANGUAGES    ; it asks for the files, and starts nothing
 .label: mov     eax, [ebx + offline_labels + eax*4]
         add     eax, ebx
         mov     [esp + 32 + 4], eax
@@ -2743,6 +3021,8 @@ offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316
 
 offline_labels: dd sync_en, sync_ru, sync_uk, sync_de, sync_pl
                 dd start_en, start_ru, start_uk, start_de, start_pl
+                dd get_en, get_ru, get_uk, get_de, get_pl
+offline_tips:   dd bots_en, bots_ru, bots_uk, bots_de, bots_pl
 sync_en:        dw __utf16__('Syncing offline rewards...'), 0
 sync_ru:        dw __utf16__('Синхронизация наград...'), 0
 sync_uk:        dw __utf16__('Синхронізація нагород...'), 0
@@ -2753,6 +3033,17 @@ start_ru:       dw __utf16__('Запуск офлайн-сервера...'), 0
 start_uk:       dw __utf16__('Запуск офлайн-сервера...'), 0
 start_de:       dw __utf16__('Offlineserver wird gestartet...'), 0
 start_pl:       dw __utf16__('Uruchamianie serwera offline...'), 0
+get_en:         dw __utf16__('Preparing the offline download...'), 0
+get_ru:         dw __utf16__('Подготовка к скачиванию...'), 0
+get_uk:         dw __utf16__('Підготовка до завантаження...'), 0
+get_de:         dw __utf16__('Offline-Download wird vorbereitet...'), 0
+get_pl:         dw __utf16__('Przygotowanie pobierania...'), 0
+bots_en:        dw __utf16__('Bot matches without a connection. Needs a download'), 0
+bots_ru:        dw __utf16__('Матчи с ботами без сети. Нужно скачать'), 0
+bots_uk:        dw __utf16__('Матчі з ботами без мережі. Треба завантажити'), 0
+bots_de:        dw __utf16__('Bot-Matches ohne Verbindung. Download nötig'), 0
+bots_pl:        dw __utf16__('Mecze z botami bez sieci. Trzeba pobrać'), 0
+bots_waiting:   dw __utf16__('...'), 0
 
         align   4, db 0
 perf_rows:      dd perf_en, perf_ru, perf_uk, perf_de, perf_pl

@@ -8,10 +8,13 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
+use updater_logic::bot_data::{self as bot_data_logic, Left, LeftEvent};
 use updater_logic::offline::{self as logic, Action, Ended, Event, Offline, Outcome, Phase};
 use updater_logic::pipe::{FromLauncher, ToLauncher, state};
 use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
+use crate::bot_data::Files;
+use crate::http::{self, HttpError};
 use crate::install::Layout;
 use crate::log::log;
 use crate::pipe::Pipe;
@@ -52,6 +55,9 @@ pub fn run(arguments: &[String]) -> u32 {
             return exit::FAILED;
         }
     };
+    if let Some(code) = to_download(&layout, language) {
+        return code;
+    }
     let game = format!("{}\\survarium_skhid.exe", layout.exe_dir);
     while !leftover::close(&game) {
         if !crate::retry_box(text::TITLE, updater_logic::leftover::cannot_close(Some(language))) {
@@ -96,6 +102,51 @@ pub fn run(arguments: &[String]) -> u32 {
         Outcome::Played | Outcome::Cancelled => exit::OK,
         Outcome::Failed => exit::FAILED,
     }
+}
+
+/// OFFLINE clicked with files of the bots' left to download, or none that
+/// work: the click is noted, and the launcher starts its updater again once
+/// this one ends, which downloads them. Says what stands in the way. `None`:
+/// offline mode starts, with the files there are.
+fn to_download(layout: &Layout, language: u32) -> Option<u32> {
+    let mut files = Files::read(layout);
+    let usable = files.usable(&mut || true);
+    if usable && files.left == Left::Nothing {
+        return None;
+    }
+    let answer = crate::server(layout).and_then(|server| {
+        http::get_briefly(&route::decide("offline"), &server, "/bot-data", bot_data_logic::MAX_LIST, &mut |_, _| true)
+            .map_or_else(
+                |error| if matches!(error, HttpError::Status(404)) { Ok(None) } else { Err(format!("{error:?}")) },
+                |bytes| bot_data_logic::parse_list(&bytes).map(Some).map_err(|error| format!("{error:?}")),
+            )
+    });
+    let list = match answer {
+        Ok(Some(list)) => list,
+        Ok(None) => return None,
+        Err(why) => {
+            log!("offline: the server's list of the bots' files cannot be had ({why}); the files in place work: {usable}");
+            if usable {
+                return None;
+            }
+            files.on(LeftEvent::Clicked { left: files.left.bytes() });
+            crate::message_box(bot_data_logic::needs_server(language));
+            return Some(exit::FAILED);
+        }
+    };
+    let left = list.missing(&files.ledger);
+    if left == 0 {
+        return None;
+    }
+    files.on(LeftEvent::Clicked { left });
+    let free = win::free_space(&layout.game_dir).unwrap_or(u64::MAX);
+    if let Some(message) = bot_data_logic::too_little_space(language, &layout.game_dir, left, free) {
+        log!("offline: {message}");
+        crate::message_box(&message);
+        return Some(exit::FAILED);
+    }
+    log!("offline: {left} bytes of the bots' files to download first, by the launcher's updater");
+    Some(exit::OK)
 }
 
 /// The real server's address: the route PLAY would take (a relay build),

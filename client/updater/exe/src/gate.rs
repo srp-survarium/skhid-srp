@@ -178,9 +178,9 @@ pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen,
     }
     let mut missed = 0;
     let mut down = false;
-    // The bots' data of offline mode is downloaded in the pauses, never
-    // while PLAY is off for a server that does not answer.
-    let mut bot_data = BotData::new(layout);
+    // The bots' data of offline mode, once clicked for, is downloaded in the
+    // pauses, never while PLAY is off for a server that does not answer.
+    let mut bot_data = BotData::new(session, layout);
     // Shares from the start, and again at each ask should it have stopped.
     share(session, layout);
     while session.pipe.is_some()
@@ -229,6 +229,7 @@ pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen,
         if matches!(seen, Seen::Site { .. }) && !down && missed >= MISSES {
             log!("the server does not answer: PLAY off until it does");
             session.state(state::MAINTENANCE);
+            bot_data.silent(session);
             down = true;
         }
     }
