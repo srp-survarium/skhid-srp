@@ -4483,6 +4483,9 @@ st_srp_hud_talk_move	Zeile
 st_srp_hud_talk_next	weiter
 st_srp_hud_talk_use	{USE}
 st_srp_hud_talk_wheel	Mausrad
+st_srp_hud_time_left	Verbleibende Zeit
+st_srp_hud_time_left_five_minutes	Noch 5 Minuten
+st_srp_hud_time_left_one_minute	Noch 1 Minute
 st_srp_hud_unmute	Chat freigeben
 st_srp_hud_unmuted	Chat freigegeben
 st_srp_hud_voice_mute	Stimme stummschalten

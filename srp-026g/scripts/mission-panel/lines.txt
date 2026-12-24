@@ -88,6 +88,39 @@ tab held
 = tab-goal
 tab let go
 
+[Tab has what is left of the mission's time, which runs or stands]
+< M|
+tab held
+= tab-time
+< N 800 r|
+= tab-time Time left 13:20
+shot tab-time
+< N 1 r|
+wait 2500
+= tab-time Time left 0:00
+< N 754 s|
+wait 1500
+= tab-time Time left 12:34
+
+[a warning comes once when the mission's time passes five minutes and one, none at the start]
+< M|
+< N 299 r|
+= hint
+< N 302 r|
+= hint
+wait 3000
+= hint 5 minutes left
+shot warning
+< N 298 r|
+wait 9000
+= hint
+< N 62 r|
+wait 3000
+= hint 1 minute left
+wait 9000
+< N 40 r|
+= hint
+
 [a pin stands on a person and goes with him]
 < M|
 players 3 10 -20
@@ -311,6 +344,8 @@ shot talk-brief
 < S 3 border x|Miller|No such way
 < S 3 border n|Miller|
 < H 5|
+< N 90|
+< N 90 x|No such state
 < Z 1|Something newer
 < T x border|No number
 = speaker
@@ -347,11 +382,13 @@ shot talk-brief
 [the next match starts with an empty panel]
 < M|
 < G 0 90 5340,0,-4940|Reach the old mill by the river.
+< N 800 s|
 < T 4 border|Miller
 < S - border 1 1|Miller|Good morning. The water is high today.
 [no mission after a mission]
 tab held
 = tab-goal
+= tab-time
 mode 4
 = goal
 = words

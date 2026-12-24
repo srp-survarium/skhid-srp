@@ -4483,6 +4483,9 @@ st_srp_hud_talk_move	радок
 st_srp_hud_talk_next	далей
 st_srp_hud_talk_use	{USE}
 st_srp_hud_talk_wheel	кола
+st_srp_hud_time_left	Засталося часу
+st_srp_hud_time_left_five_minutes	Засталося 5 хвілін
+st_srp_hud_time_left_one_minute	Засталася 1 хвіліна
 st_srp_hud_unmute	Уключыць чат
 st_srp_hud_unmuted	Чат уключаны
 st_srp_hud_voice_mute	Заглушыць голас

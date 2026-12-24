@@ -4483,6 +4483,9 @@ st_srp_hud_talk_move	linha
 st_srp_hud_talk_next	continuar
 st_srp_hud_talk_use	{USE}
 st_srp_hud_talk_wheel	roda
+st_srp_hud_time_left	Tempo restante
+st_srp_hud_time_left_five_minutes	Restam 5 minutos
+st_srp_hud_time_left_one_minute	Resta 1 minuto
 st_srp_hud_unmute	Reativar chat
 st_srp_hud_unmuted	Chat reativado
 st_srp_hud_voice_mute	Silenciar voz

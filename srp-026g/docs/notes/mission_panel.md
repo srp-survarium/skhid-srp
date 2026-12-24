@@ -21,6 +21,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
+| `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
 | `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones, which take the brief and the answers away; words of several pages say which this is |
@@ -49,7 +50,9 @@ shows nothing, so a newer server can send more than this movie knows.
 - **While Tab is held** the present goal stands on a page of its own (`MissionTab`): the goal on the left, the
   Tab list's map in the middle, the players' own side on the right. The other side's rows do not show: they
   would name the people of the mission's story. In a mission the page places the Tab list, in a match the
-  hud's layout does.
+  hud's layout does. Under the players stands what is left of the mission's time.
+- **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
+  and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
