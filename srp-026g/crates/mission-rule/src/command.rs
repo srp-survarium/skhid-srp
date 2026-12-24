@@ -130,6 +130,8 @@ pub enum Command {
     Calm { place: Place, calm: bool },
     /// The mission is over.
     End(Verdict),
+    /// The fighting is over, before the mission is: from now on no clock and no key kills a player.
+    FightEnded,
     /// The trap lies armed at its point, until it is taken away.
     LayTrap(TrapRow),
     /// The trap is gone, whatever has become of it.
@@ -152,7 +154,7 @@ impl Command {
     pub fn place(self) -> Option<Place> {
         match self {
             Command::Spawn { place, .. } | Command::Calm { place, .. } => Some(place),
-            Command::End(_) | Command::LayTrap(_) | Command::TakeTrap(_) => None,
+            Command::End(_) | Command::FightEnded | Command::LayTrap(_) | Command::TakeTrap(_) => None,
         }
     }
 
@@ -166,6 +168,7 @@ impl Command {
                 matches!(earlier, Command::Calm { place: of, .. } if of == place)
             }
             Command::End(_) => matches!(earlier, Command::End(_)),
+            Command::FightEnded => matches!(earlier, Command::FightEnded),
             Command::LayTrap(trap) | Command::TakeTrap(trap) => {
                 matches!(earlier, Command::LayTrap(of) | Command::TakeTrap(of) if of == trap)
             }
@@ -186,6 +189,7 @@ impl Command {
                 (Code::Calm, Payload(bits))
             }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
+            Command::FightEnded => (Code::FightEnded, Payload(0)),
             Command::LayTrap(trap) => (Code::LayTrap, Payload(u32::from(trap.0))),
             Command::TakeTrap(trap) => (Code::TakeTrap, Payload(u32::from(trap.0))),
         }
@@ -207,6 +211,7 @@ impl Command {
                 calm: bits >> PLACE_BITS != 0,
             }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
+            Code::FightEnded => (bits == 0).then_some(Command::FightEnded),
             Code::LayTrap => TrapRow::new(bits as u8).map(Command::LayTrap),
             Code::TakeTrap => TrapRow::new(bits as u8).map(Command::TakeTrap),
         }

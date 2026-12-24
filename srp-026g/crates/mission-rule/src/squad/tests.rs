@@ -1,0 +1,222 @@
+use super::*;
+use crate::tables::{Character, Point};
+use crate::value::Value;
+use crate::{Command, Verdict};
+
+const FALLEN: usize = 0;
+const MATE: usize = 1;
+const THIRD: usize = 2;
+/// A place of the story's.
+const BODY: usize = 3;
+
+fn place(at: usize) -> Place {
+    Place::new(at as u8).unwrap()
+}
+
+fn tables() -> Tables {
+    let bodies = [place(BODY)].into_iter().collect();
+    let point = Point::at([0.0, 0.0, 0.0], 0.0).unwrap();
+    Tables::of(bodies, &[point], &[Character::default()], &[]).unwrap()
+}
+
+/// A squad and the game about it. Each step is one of the game's ticks later.
+struct Game {
+    rule: State,
+    members: [Member; PLACES as usize],
+    now: u32,
+}
+
+impl Game {
+    /// Players at these places, a metre from one another, each with a medkit.
+    fn of(players: &[usize]) -> Self {
+        let mut members = [Member::Absent; PLACES as usize];
+        for &at in players {
+            let alive = Alive { hit_dead: false, feet: [at as f32, 0.0, 0.0], uses: None, medkit: true };
+            members[at] = Member::Alive(alive);
+        }
+        Self { rule: State::EMPTY, members, now: 1_000 }
+    }
+
+    fn player(&mut self, at: usize) -> &mut Alive {
+        match &mut self.members[at] {
+            Member::Alive(alive) => alive,
+            other => panic!("place {at}: {other:?}"),
+        }
+    }
+
+    /// What the step does with each of these places, `ms` later.
+    fn after<const N: usize>(&mut self, ms: u32, of: [usize; N]) -> [Option<Act>; N] {
+        self.now += ms;
+        let actions = self.rule.step_squad(&tables(), self.now, &self.members);
+        of.map(|at| actions.act(place(at)))
+    }
+
+    fn step(&mut self, at: usize) -> Option<Act> {
+        self.after(50, [at])[0]
+    }
+
+    fn stance(&self, at: usize) -> Stance {
+        self.rule.stance(place(at))
+    }
+
+    /// The player at `at` is hit dead. What the step does with him.
+    fn kill(&mut self, at: usize) -> Option<Act> {
+        self.player(at).hit_dead = true;
+        self.step(at)
+    }
+
+    fn command(&mut self, command: Command) {
+        for value in command.values() {
+            self.rule.step(place(0), value);
+        }
+    }
+
+    /// `by` holds the use key on the fallen player for so long, step by step: whether he got up in it, and whose medkit went.
+    fn helped(&mut self, by: usize, ms: u32) -> (bool, Vec<usize>) {
+        self.player(by).uses = Some(place(FALLEN));
+        let until = self.now + ms;
+        let mut spent = Vec::new();
+        let mut rose = false;
+        while self.now < until {
+            self.now += 50;
+            let actions = self.rule.step_squad(&tables(), self.now, &self.members);
+            rose |= actions.act(place(FALLEN)) == Some(Act::Rise);
+            spent.extend((0..PLACES as usize).filter(|&at| actions.spends(place(at))));
+        }
+        // He lets go, and a step has seen it.
+        self.player(by).uses = None;
+        self.step(FALLEN);
+        (rose, spent)
+    }
+}
+
+#[test]
+fn a_player_hit_dead_falls_only_beside_a_mate_who_stands_and_with_a_medkit_in_the_squad() {
+    let mut pair = Game::of(&[FALLEN, MATE]);
+    assert_eq!(pair.kill(FALLEN), Some(Act::Fall));
+    assert!(matches!(pair.stance(FALLEN), Stance::Down { help: None, .. }));
+    let mut alone = Game::of(&[FALLEN]);
+    assert_eq!(alone.kill(FALLEN), Some(Act::Die));
+    let mut without = Game::of(&[FALLEN, MATE]);
+    (without.player(FALLEN).medkit, without.player(MATE).medkit) = (false, false);
+    assert_eq!(without.kill(FALLEN), Some(Act::Die));
+}
+
+/// The order of the places changes nothing.
+#[test]
+fn two_hit_dead_at_once_with_nobody_else_standing_both_die() {
+    let mut pair = Game::of(&[FALLEN, MATE]);
+    (pair.player(FALLEN).hit_dead, pair.player(MATE).hit_dead) = (true, true);
+    assert_eq!(pair.after(50, [FALLEN, MATE]), [Some(Act::Die); 2]);
+    let mut three = Game::of(&[FALLEN, MATE, THIRD]);
+    (three.player(FALLEN).hit_dead, three.player(MATE).hit_dead) = (true, true);
+    assert_eq!(three.after(50, [FALLEN, MATE]), [Some(Act::Fall); 2]);
+}
+
+#[test]
+fn a_mate_who_holds_the_use_key_for_five_seconds_gets_him_up() {
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.kill(FALLEN);
+    assert_eq!(game.helped(MATE, HELP_MS - 100), (false, vec![]));
+    assert_eq!(game.helped(MATE, HELP_MS - 100), (false, vec![]), "a help that was let go starts anew");
+    assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]), "his own medkit first");
+    let Stance::Rising { since } = game.stance(FALLEN) else { panic!("{:?}", game.stance(FALLEN)) };
+    game.player(FALLEN).hit_dead = false;
+    assert_eq!(game.after(since + RISE_MS - game.now - 50, [FALLEN]), [None]);
+    assert_eq!(game.step(FALLEN), Some(Act::Stand));
+    assert_eq!(game.stance(FALLEN), Stance::Stands);
+}
+
+#[test]
+fn a_hit_on_the_helper_or_a_step_out_of_reach_breaks_the_help() {
+    let ways: [fn(&mut Game); 2] =
+        [|game| game.rule.hit(place(MATE)), |game| game.player(MATE).feet = [REACH_M + 0.1, 0.0, 0.0]];
+    for breaks in ways {
+        let mut game = Game::of(&[FALLEN, MATE]);
+        game.kill(FALLEN);
+        game.player(MATE).uses = Some(place(FALLEN));
+        game.step(FALLEN);
+        assert!(matches!(game.stance(FALLEN), Stance::Down { help: Some(_), .. }));
+        breaks(&mut game);
+        game.step(FALLEN);
+        assert!(matches!(game.stance(FALLEN), Stance::Down { help: None, .. }), "{:?}", game.stance(FALLEN));
+    }
+}
+
+#[test]
+fn the_medkit_is_asked_for_again_when_the_help_is_done() {
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.player(FALLEN).medkit = false;
+    game.kill(FALLEN);
+    assert_eq!(game.helped(MATE, HELP_MS + 100), (true, vec![MATE]), "the helper's, when he has none");
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.player(FALLEN).medkit = false;
+    game.kill(FALLEN);
+    game.helped(MATE, HELP_MS - 100);
+    game.player(MATE).uses = Some(place(FALLEN));
+    game.step(FALLEN);
+    game.player(MATE).medkit = false;
+    assert_eq!(game.helped(MATE, HELP_MS + 100), (false, vec![]));
+    assert!(matches!(game.stance(FALLEN), Stance::Down { .. }));
+}
+
+#[test]
+fn he_dies_when_his_time_is_over_unless_somebody_is_helping_him_then() {
+    let mut left = Game::of(&[FALLEN, MATE]);
+    left.kill(FALLEN);
+    assert_eq!(left.after(DOWN_MS - 50, [FALLEN]), [None]);
+    assert_eq!(left.after(50, [FALLEN]), [Some(Act::Die)]);
+    let mut late = Game::of(&[FALLEN, MATE]);
+    late.kill(FALLEN);
+    late.after(DOWN_MS - 1_000, [FALLEN]);
+    assert_eq!(late.helped(MATE, 3_000), (false, vec![]));
+    assert!(matches!(late.stance(FALLEN), Stance::Dying), "the help broke off after his time: {:?}", late.stance(FALLEN));
+    let mut held = Game::of(&[FALLEN, MATE]);
+    held.kill(FALLEN);
+    held.after(DOWN_MS - 1_000, [FALLEN]);
+    assert_eq!(held.helped(MATE, HELP_MS + 100), (true, vec![FALLEN]));
+}
+
+#[test]
+fn giving_up_kills_one_who_lies_and_one_whom_his_own_key_hit_dead() {
+    let mut lies = Game::of(&[FALLEN, MATE]);
+    lies.kill(FALLEN);
+    lies.rule.gives_up(place(FALLEN));
+    assert_eq!(lies.step(FALLEN), Some(Act::Die));
+    let mut stands = Game::of(&[FALLEN, MATE]);
+    stands.rule.gives_up(place(FALLEN));
+    assert_eq!(stands.kill(FALLEN), Some(Act::Die), "he does not fall by his own key");
+    let mut protected = Game::of(&[FALLEN, MATE]);
+    protected.rule.gives_up(place(FALLEN));
+    protected.step(FALLEN);
+    assert_eq!(protected.kill(FALLEN), Some(Act::Fall), "a key that hit nobody is forgotten with the step");
+}
+
+#[test]
+fn after_the_fight_no_clock_and_no_key_kills() {
+    for end in [Command::FightEnded, Command::End(Verdict::Won)] {
+        let mut game = Game::of(&[FALLEN, MATE]);
+        game.kill(FALLEN);
+        game.command(end);
+        game.rule.gives_up(place(FALLEN));
+        assert_eq!(game.after(2 * DOWN_MS, [FALLEN]), [None], "{end:?}");
+        assert!(matches!(game.stance(FALLEN), Stance::Down { .. }));
+    }
+    let mut game = Game::of(&[FALLEN, MATE, THIRD]);
+    game.command(Command::FightEnded);
+    assert_eq!(game.kill(FALLEN), Some(Act::Fall), "one hit dead then is judged as before");
+    assert_eq!(Value::parse(0x14).map(Value::byte), Some(0x14));
+}
+
+#[test]
+fn a_player_who_is_gone_is_forgotten_and_the_storys_bodies_never_fall() {
+    let mut game = Game::of(&[FALLEN, MATE, BODY]);
+    assert_eq!(game.kill(BODY), None);
+    assert!(!game.rule.holds(&tables(), place(BODY), true));
+    assert!(game.rule.holds(&tables(), place(FALLEN), true), "a player is held until the rule has decided");
+    game.kill(FALLEN);
+    game.members[FALLEN] = Member::Absent;
+    game.step(FALLEN);
+    assert_eq!(game.stance(FALLEN), Stance::Stands);
+    assert_eq!(game.kill(MATE), Some(Act::Die), "neither the one who left nor the story's body stands by him");
+}

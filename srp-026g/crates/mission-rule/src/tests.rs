@@ -1,3 +1,4 @@
+use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
 
@@ -475,15 +476,21 @@ fn the_worlds_bytes_are_these() {
     for value in spawn(2, 0x3FF, 0x3F).values().take(3) {
         state.step(place(19), value);
     }
+    let help = Some(Help { by: place(3), since: 0x0807_0605 });
+    state.squad.stances[2] = Stance::Down { since: 0x0403_0201, help };
+    state.hit(place(0));
+    state.gives_up(place(9));
     let mut bytes = [0; State::BYTES];
-    bytes[..2].copy_from_slice(&[2, 2]);
+    bytes[..2].copy_from_slice(&[3, 2]);
     bytes[5..8].copy_from_slice(&[3, 0x55, 0xA9]);
     bytes[14..17].copy_from_slice(&[13, 0x01, 0x02]);
     bytes[62..65].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[65..67].copy_from_slice(&[7, 0]);
-    bytes[160..].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
+    bytes[160..165].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0]);
+    bytes[185..195].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[365..].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 165);
+    assert_eq!(State::BYTES, 371);
 }
 
 /// No byte of a world can be another and still be taken, but as another state's own writing.
@@ -496,6 +503,9 @@ fn a_state_has_one_writing() {
     for value in spawn(2, 700, 40).values().take(2) {
         state.step(place(3), value);
     }
+    let help = Some(Help { by: place(6), since: 70_000 });
+    state.squad.stances[5] = Stance::Down { since: 66_000, help };
+    state.squad.stances[7] = Stance::Rising { since: 80_000 };
     let written = state.encode();
     let mut taken = 0;
     for at in 0..State::BYTES {
@@ -514,15 +524,16 @@ fn a_state_has_one_writing() {
 /// With its last value a command is done: a world that still has it coming is no game's.
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
-    let lane = State::BYTES - 5;
+    // the last lane's command
+    let lane = 160;
     for (whole, part) in [
         ([0x08, 0x40, 0x40, 0x40], [0x08, 0x40, 0x40, 0]),
         ([0x10, 0x41, 0, 0], [0x10, 0, 0, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
-        bytes[lane + 1..].copy_from_slice(&part);
+        bytes[lane + 1..lane + 5].copy_from_slice(&part);
         assert!(State::decode(&bytes).is_some());
-        bytes[lane + 1..].copy_from_slice(&whole);
+        bytes[lane + 1..lane + 5].copy_from_slice(&whole);
         assert_eq!(State::decode(&bytes), None);
     }
 }
@@ -541,14 +552,14 @@ fn any_stream_of_values_is_played_and_survives_the_world() {
         let lane = place(draw(3) as u8);
         // a code one time in four, so that some commands come whole
         let byte = if draw(4) == 0 {
-            0x08 + draw(12)
+            0x08 + draw(13)
         } else {
             0x40 + draw(64)
         } as u8;
         match state.step(lane, Value::parse(byte).unwrap()) {
             Stepped::Done(Command::Spawn { place, .. }) => state.died(place),
             Stepped::Done(Command::End(_)) => state.entered(place(draw(20) as u8)),
-            Stepped::Done(Command::Calm { .. } | Command::LayTrap(_) | Command::TakeTrap(_)) => {}
+            Stepped::Done(Command::Calm { .. } | Command::FightEnded | Command::LayTrap(_) | Command::TakeTrap(_)) => {}
             _ => continue,
         }
         done += 1;

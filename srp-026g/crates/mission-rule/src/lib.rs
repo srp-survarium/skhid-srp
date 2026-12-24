@@ -4,8 +4,9 @@
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
 //! body stays dead, who walks calmly, which of the mission's own traps are laid, how it ended, and the
-//! command each lane is in the middle of. All of it is in the world, so a game that is set right,
-//! rolls back or comes back misses nothing.
+//! command each lane is in the middle of; and, beside what the server commands, which player has fallen
+//! and who helps him up, which the games decide among themselves ([`State::step_squad`]). All of it is in
+//! the world, so a game that is set right, rolls back or comes back misses nothing.
 //!
 //! No body comes into the match without a whole life ([`State::entry`]): a value that got lost on the
 //! way to one game would else put another body into it than into the rest.
@@ -25,6 +26,7 @@ mod places;
 #[cfg(any(test, feature = "runs"))]
 pub mod runs;
 mod sides;
+mod squad;
 mod state;
 pub mod tables;
 mod value;
@@ -33,6 +35,7 @@ mod wire;
 pub use command::{CharacterRow, Command, Life, PointRow, TRAPS, TrapRow, Verdict};
 pub use places::Places;
 pub use sides::{Side, Sides};
+pub use squad::{Act, Actions, Alive, DOWN_MS, HELP_MS, Help, Member, REACH_M, RISE_MS, Stance};
 pub use state::{Entry, Fault, State, Stepped};
 pub use tables::{TAG, Tables};
 pub use value::{Bits, Code, Value};

@@ -4,6 +4,7 @@ use weapon_pickup::{PLACES, Place};
 
 use crate::command::{Command, Life, TRAPS, TrapRow, Verdict};
 use crate::sides::Side;
+use crate::squad::{Squad, Stance};
 use crate::tables::{Character, Point, Tables};
 use crate::value::{Bits, Code, DATA_BITS, Payload, Value};
 
@@ -16,7 +17,18 @@ pub struct State {
     pub(crate) laid: [bool; TRAPS as usize],
     /// The commands travel as the profile inputs of a place, any place's: its lane.
     pub(crate) lanes: [Lane; PLACES as usize],
-    pub(crate) verdict: Option<Verdict>,
+    pub(crate) outcome: Outcome,
+    /// The players: who has fallen and who helps him.
+    pub(crate) squad: Squad,
+}
+
+/// How far the mission has come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    Playing,
+    /// The fighting is over, the verdict not yet given.
+    FightOver,
+    Decided(Verdict),
 }
 
 /// A place whose lives the server gives out.
@@ -120,7 +132,8 @@ impl State {
             done: 0,
             coming: None,
         }; PLACES as usize],
-        verdict: None,
+        outcome: Outcome::Playing,
+        squad: Squad::EMPTY,
     };
 
     /// `lane`'s value at its tick played: the one transition, total over the values.
@@ -171,10 +184,15 @@ impl State {
                 let body = self.bodies[usize::from(place.get())].as_mut();
                 body.ok_or(Fault::NoLife)?.calm = calm;
             }
-            Command::End(verdict) => match self.verdict {
-                Some(stands) if stands != verdict => return Err(Fault::Decided(stands)),
-                _ => self.verdict = Some(verdict),
+            Command::End(verdict) => match self.outcome {
+                Outcome::Decided(stands) if stands != verdict => return Err(Fault::Decided(stands)),
+                _ => self.outcome = Outcome::Decided(verdict),
             },
+            Command::FightEnded => {
+                if self.outcome == Outcome::Playing {
+                    self.outcome = Outcome::FightOver;
+                }
+            }
             Command::LayTrap(trap) => self.laid[usize::from(trap.get())] = true,
             Command::TakeTrap(trap) => self.laid[usize::from(trap.get())] = false,
         }
@@ -190,7 +208,8 @@ impl State {
                 let body = self.body(place);
                 body.is_some_and(|body| body.calm == calm || body.held && body.begun)
             }
-            Command::End(_) => self.verdict.is_some(),
+            Command::End(_) => self.verdict().is_some(),
+            Command::FightEnded => self.fight_over(),
             Command::LayTrap(trap) => self.laid(trap),
             Command::TakeTrap(trap) => !self.laid(trap),
         }
@@ -224,6 +243,8 @@ impl State {
             body.begun = true;
             body.held = false;
         }
+        // Whatever a player was is over with the body he had.
+        self.squad.stances[usize::from(place.get())] = Stance::Stands;
     }
 
     /// Whether `place` is a body that died and must not come back by itself.
@@ -271,7 +292,15 @@ impl State {
 
     /// How the mission ended, once it has.
     pub fn verdict(&self) -> Option<Verdict> {
-        self.verdict
+        match self.outcome {
+            Outcome::Decided(verdict) => Some(verdict),
+            Outcome::Playing | Outcome::FightOver => None,
+        }
+    }
+
+    /// Whether the fighting is over: by the command that says so, or by the verdict.
+    pub fn fight_over(&self) -> bool {
+        self.outcome != Outcome::Playing
     }
 
     /// The commands done on `lane`, modulo 256.
