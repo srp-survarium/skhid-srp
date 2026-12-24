@@ -285,6 +285,7 @@ pub mod mission_rule;
 pub mod mission_traps;
 pub mod nobodys_trap;
 pub mod calm_clips;
+pub mod calm_hold;
 pub mod calm_walk;
 pub mod offscreen_sounds;
 pub mod technical_smoke;

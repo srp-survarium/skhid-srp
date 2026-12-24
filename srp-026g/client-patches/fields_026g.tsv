@@ -1865,11 +1865,13 @@ vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the w
 survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only one with a hand IK solver (+200h) and a finger corrector (+8D0h)
 survarium::image	finger_correction_vtable	0xA04C34	u32	portable_interactive_object_with_finger_correction's vtable (RTTI, vtables.tsv): a weapon's object at +1820h, its hand IK solver +200h and finger corrector +8D0h (deserialize 0x2988A0)
 survarium::weapon	hand_ik	0x1A20	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver's two hands (the object at +1820h, its solver +200h): 0 left, 1 right (set_target 0x392CE0 indexes them by 33Ch; deserialize 0x393C20 restores both)
+vostok::animation::hand_ik	weapon	-0x1A20	obj<survarium::weapon>	the weapon the solver is in, by its left hand, the solver's first field: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the solver at its +200h; only a weapon's object has one (vtable 0xA04C34)
 vostok::animation::hand_ik	blend_end	0x320	u32	ms the change to `target` ends (set_target 0x392D66; 0 after the constructor 0x392860)
 vostok::animation::hand_ik	target	0x330	u32	the hand's target: 0..3 the idle, reload, reload pivot and lobby locators, 4 the gun's hand bone, 5 the hand's own place; a clip's left_hand_ik / right_hand_ik knot gives it (on_ik_event 0x392D90: 0..1 5, 2..3 4, 4..5 0, 6..7 1, 8..9 2, 10..11 3); 4 after the constructor
 vostok::animation::hand_ik	previous	0x334	u32	the target before the last change (5 after the constructor)
 vostok::animation::hand_ik	size	0x33C	size	a hand's record: its eight locators (8 x 64h) and the fields above
 survarium::weapon	hand_fingers	0x20F0	obj<vostok::animation::finger_hand>	fingers_to_weapon_corrector's two hands (the object's corrector +8D0h): 0 left, 1 right (set_target 0x390B50 indexes them by 130Ch; deserialize 0x390D20 restores both)
+vostok::animation::finger_hand	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in, by its left hand, the corrector's first field (vostok::animation::fingers_corrector weapon)
 vostok::animation::finger_hand	blend_end	0x12FC	u32	ms the change to `target` ends (set_target 0x390C00; 0 after the constructor 0x390210)
 vostok::animation::finger_hand	target	0x1304	u32	the finger set: 0..3 idle, reload, reload pivot, lobby, 4 none; a clip's left_hand_corrector / right_hand_corrector knot gives it (on_event 0x390AC0: 0..1 4, 2..3 0, 4..5 1, 6..7 2, 8..9 3); 0 after the constructor
 vostok::animation::finger_hand	previous	0x1308	u32	the set before the last change (4 after the constructor)
@@ -2575,6 +2577,10 @@ survarium::clip_pair	first	0x0	ptr<vostok::resources::managed_resource>	the firs
 survarium::clip_pair	second	0x4	ptr<vostok::resources::managed_resource>	the body's clip of the pair (0x296F60, from the stack's handle), with a reference of its own
 survarium::movement_request	kind	0x4	u32	what the weapon does, of a movement request: 5 while it fires (0x335A65 and 0x335F27 take the slot after for it)
 survarium::movement_request	aimed	0xC	u8	the sights are up: the aimed clips are taken (0x335A5F, 0x335F35)
+survarium::hand_word_frame	hand_ik	0x8	ptr<vostok::animation::hand_ik>	on_ik_event (0x392D90) by ESP at 0x392DE3: its first argument, the solver (0x392DE3)
+survarium::hand_word_frame	hand	0xC	u32	its second, the hand: 0 left, 1 right (0x392DF2, one push later)
+survarium::fingers_word_frame	fingers	0x8	ptr<vostok::animation::finger_hand>	fingers_to_weapon_corrector::on_event (0x390AC0) by ESP at 0x390B02: its first argument, the corrector (0x390B02)
+survarium::fingers_word_frame	hand	0xC	u32	its second, the hand: 0 left, 1 right (0x390B11)
 survarium::stand_lexeme_frame	clips	0x10	obj<survarium::clip_pair>	movement_lexemes of the stand states (0x335A50) by ESP after its pick: the picked pair (0x335A7A, two arguments still pushed)
 survarium::stand_lexeme_frame	state	0x1AC	ptr<survarium::player_logic_state>	its first argument, the state (0x335A70, 0x335B62)
 survarium::run_lexeme_frame	clips	0x18	obj<survarium::clip_pair>	movement_lexeme of the stand run state (0x335F10) by ESP after its pick: the picked pair (0x335F41, two arguments still pushed)

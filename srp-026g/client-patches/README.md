@@ -11192,6 +11192,23 @@ In a match that is no mission nothing is touched, and `simulation_changes.tsv` h
 in the original and the build). See
 [the note](../docs/notes/client_patch.md#3163-how-a-calm-man-stands-and-walks-patch-606).
 
+## Where a calm man has his left hand (patch 608, unreleased)
+
+The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
+weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
+place of his own for his left hand and its fingers, one a kind of gun: `rust/patches/src/calm_hold/holds.rs`. A gun without
+one, or with a grip fitted for that hand, is held as ever.
+
+`rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own
+change over 0.3 s, and the two places where a clip says where a hand and its fingers go (0x392DE3, 0x390B02). The calm place
+stands in the weapon where the lobby's does, which no clip of a match asks for. The patch keeps no state: where a hand is
+going is part of every world.
+
+In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
+`tools/check calm-hold` (Unicorn: the player's tick, a clip's words and the game's changes of a target, in the original and
+the build). See
+[the note](../docs/notes/client_patch.md#3164-where-a-calm-man-has-his-left-hand-patch-608).
+
 ## A bullet at a falling battery (patch 604, unreleased)
 
 A bullet's ray asks the physics world for a body's box first, and the body itself
