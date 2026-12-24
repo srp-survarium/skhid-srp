@@ -26,8 +26,8 @@ use mission::story::Deed;
 use mission::{Language, Name, Speaker, Spot, Text, Whereabouts};
 
 use super::run::{Run, Use, World};
-pub use enemy::Does;
 use enemy::News;
+pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
 use words::{filled_in, reading_time};
 
@@ -69,7 +69,7 @@ pub struct Teller {
     panels: BTreeMap<usize, Panel>,
     hint: Option<Hint>,
     caption: Option<Caption>,
-    pauses: enemy::Pauses,
+    pauses: Pauses,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -115,6 +115,17 @@ impl Teller {
     /// The player at this place has left the match. Whoever comes into it has a panel that must say its language first.
     pub fn leaves(&mut self, from: usize) {
         self.panels.remove(&from);
+    }
+
+    /// What the players have read of their enemies lately, so that they do not read it again.
+    pub fn pauses(&self) -> &Pauses {
+        &self.pauses
+    }
+
+    /// Goes on from the moment of these pauses, when nobody speaks and no hint is up. The panels show what they show: the next round tells
+    /// each what of it is so no more.
+    pub fn goes_on_from(&mut self, pauses: Pauses) {
+        (self.hint, self.caption, self.pauses) = (None, None, pauses);
     }
 
     /// What the panels are told after a round of the story from which these deeds came.
