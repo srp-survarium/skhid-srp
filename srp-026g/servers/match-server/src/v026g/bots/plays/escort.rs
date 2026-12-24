@@ -106,7 +106,7 @@ impl Ctx<'_> {
     fn escort_carrier(&self, target: TargetRef) -> Option<&PlaceView> {
         match target {
             TargetRef::Place(place) => self.objective_actors().find(|p| p.place == place),
-            TargetRef::Battery(battery) => self.objective_actors().find(|p| p.carrying() == Some(battery)),
+            TargetRef::Battery(battery) => self.objective_actors().find(|p| p.carried.battery() == Some(battery)),
             _ => None,
         }
     }
@@ -184,7 +184,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A bot that stands in a pocket of zones on all match walks to no post outside it.
     let stuck_in_pocket = !cx.reaches(cx.me.feet);
     for carrier in cx.objective_actors() {
-        let Some(battery) = carrier.carrying() else {
+        let Some(battery) = carrier.carried.battery() else {
             continue;
         };
         if carrier.feet.distance_xz(home) < home_m {

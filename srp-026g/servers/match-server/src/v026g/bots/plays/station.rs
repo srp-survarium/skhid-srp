@@ -140,7 +140,7 @@ fn came_elsewhere(cx: &Ctx, station: Vec3, before: KnownLying) -> bool {
 fn mate_carrying(cx: &Ctx, battery: usize) -> Option<Vec3> {
     cx.view
         .team(cx.me.side)
-        .find(|p| p.place != cx.me.place && p.carrying() == Some(battery))
+        .find(|p| p.place != cx.me.place && p.carried.battery() == Some(battery))
         .map(|p| p.feet)
 }
 

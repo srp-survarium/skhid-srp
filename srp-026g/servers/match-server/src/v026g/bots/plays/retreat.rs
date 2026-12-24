@@ -372,17 +372,11 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
         );
         return Step::Done("safe again");
     }
-    let carrying = cx.me.carrying().is_some();
+    let carried = cx.me.carried;
     let going = |at: Vec3| {
-        let intent = Intent::to(at, Pace::Run).within(cx.num(n::ARRIVE_M) * 0.75);
-        if carrying {
-            Intent {
-                pace: Pace::Walk,
-                ..intent.hold_fire()
-            }
-        } else {
-            intent
-        }
+        let pace = if carried.sprints() { Pace::Run } else { Pace::Walk };
+        let intent = Intent::to(at, pace).within(cx.num(n::ARRIVE_M) * 0.75);
+        if carried.hands_full() { intent.hold_fire() } else { intent }
     };
     match state {
         State::Nowhere => Step::Failed("nowhere to fall back to"),
@@ -424,7 +418,7 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rn
                 return Step::Done("fell back and resupplied");
             }
             let mut intent = Intent::stay();
-            if carrying {
+            if carried.hands_full() {
                 intent = intent.hold_fire();
             }
             let Some(index) = *zone else {

@@ -1193,7 +1193,7 @@ impl Tracker {
         // [A331] A battery carrier does not sprint (the owner; `can_sprint` 0x2DBF40, LIKELY): the believed carrier's world keys
         // move its body at a run, and its level is read against the run.
         let carried = fix.carrying.unwrap_or_else(|| self.believed_carry(place).into());
-        if carried.battery().is_some() {
+        if !carried.sprints() {
             fix.keys &= !key::SPRINT;
         }
         let Some(state) = self.places.get_mut(place) else {

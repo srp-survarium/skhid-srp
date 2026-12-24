@@ -2,20 +2,21 @@
 //! a held line and a ring of enemies do to the sprint key ([`apply_calm_sprint_gate`], [`pace_gate`]).
 
 use super::super::{Bot, Go, Intent, Pace, PlaceView, Tuning, Vec3, key, motor, pace, path, threat};
+use super::super::body::Carried;
 #[cfg(test)]
 use super::super::plays;
 
-/// [A331] The keys a bot sends while it carries a battery: no SPRINT (a carrier cannot sprint). Others as they are.
-pub(super) fn carrier_keys(keys: u32, carrying: bool) -> u32 {
-    if carrying { keys & !key::SPRINT } else { keys }
+/// [A331] The keys a bot sends with what it carries: no SPRINT where the client gives it none. Others as they are.
+pub(super) fn carrier_keys(keys: u32, carried: Carried) -> u32 {
+    if carried.sprints() { keys } else { keys & !key::SPRINT }
 }
 
 /// Why the client takes no sprint jump now, as far as the bot knows (`base_player::can_sprint` and the stagger, the
 /// sprint-jump RE §1.4 and §1.8): the keys it sent in the tick before (aiming, firing or throwing), a reload on, a hit
-/// within [`motor::STAGGER_SPRINT_MS`], the reckoned bar in its low state, a battery carried.
+/// within [`motor::STAGGER_SPRINT_MS`], the reckoned bar in its low state, what it carries.
 pub(super) fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Option<motor::SprintBlock> {
     let sent = bot.keying.sent_keys;
-    if me.carrying().is_some() {
+    if !me.carried.sprints() {
         Some(motor::SprintBlock::Carrying)
     } else if sent & key::AIM != 0 {
         Some(motor::SprintBlock::Aiming)

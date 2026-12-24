@@ -513,6 +513,6 @@ pub(super) struct ReflexMoment {
     /// time).
     pub(super) last_tick: Option<u32>,
     pub(super) tick_ms: u32,
-    /// Whether the bot was carrying an objective on the latest tick (gates [`Reflex::empty_reload_sent`]).
-    pub(super) carrying: bool,
+    /// Whether what the bot carries filled its hands on the latest tick (gates [`Reflex::empty_reload_sent`]).
+    pub(super) hands_full: bool,
 }

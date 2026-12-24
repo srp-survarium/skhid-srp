@@ -116,7 +116,7 @@ impl Bots {
         // [A393, fix-move] The sights-up enemy: the memory's track lifetime, the bot's own weapon's shot reach, the last corner
         // (his place in sight of the eye or of a corner of the route within the window's lead: a sight ray each, from the budget).
         let pick = match self.tracker.shot_reach_of(bot.place) {
-            Some(reach_m) if me.carrying().is_none() => {
+            Some(reach_m) if !me.carried.hands_full() => {
                 let window = tuning.aim.combat.sights_up;
                 let corners: Vec<Vec3> = bot.routing.route.as_ref().map_or_else(Vec::new, |(route, _)| {
                     route.points().iter().skip(route.segment() + 1).take(reflex::SIGHTS_CORNERS).map(|point| point.at).collect()
@@ -544,7 +544,7 @@ fn share(
         // An enemy seen carrying one of the mode's batteries (it is in his hands).
         if percept.source == Source::Seen
             && view.objective().has_items()
-            && let Some(battery) = view.place(percept.who).and_then(|p| p.carrying())
+            && let Some(battery) = view.place(percept.who).and_then(|p| p.carried.battery())
         {
             state
                 .knowledge

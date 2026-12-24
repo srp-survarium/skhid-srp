@@ -1218,12 +1218,12 @@ impl React {
 }
 
 /// Whether to begin a shot at the nearest noticed trap in reach: a clear
-/// line, the weapon ready, the bot unhurt and carrying nothing, and no mate
+/// line, the weapon ready, the bot unhurt and its hands free, and no mate
 /// already at it.
 fn start_shot(bot: &mut Bot, due: &Due, others: &[(PlacedTrap, TrapKey, Vec3)]) {
     let t = &due.tuning.traps.react;
     let me = due.me;
-    if me.carrying().is_some() || own_health(bot, due) < SHOOT_HEALTH || !weapon_ready(bot, due.now) {
+    if me.carried.hands_full() || own_health(bot, due) < SHOOT_HEALTH || !weapon_ready(bot, due.now) {
         return;
     }
     let react = &bot.features.traps.react;

@@ -34,7 +34,7 @@ pub(super) const IN_FLIGHT_HOLD_MS: u32 = 1_500;
 /// plain 1.25 m jump 2 m aside, which needs the sprint as well, and the body stood at it 6-8 s before it walked round.
 pub(super) fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach {
     let refused = bot.stuck.shut_landings(time).any(|shut| shut.kind == super::super::stuck::ShutKind::Refused);
-    let sprint = if me.carrying().is_some() || refused {
+    let sprint = if !me.carried.sprints() || refused {
         mapdata::SprintReach::Cannot { max_rise: Some(f32::from(bot.motor.feel.carrier_jump_m)) }
     } else {
         mapdata::SprintReach::Can

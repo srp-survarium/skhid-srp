@@ -7,15 +7,15 @@ use super::{Arrival, Decision, Gates, Look, Vec3, is_look_urgent, plays, press_o
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, tactics, time, intent, over, eye, .. } = *ctx;
     let aim_at = |p: Vec3| aim_from(eye, p);
-    // A glance at a heard shot gives way to a play that uses something or
-    // carries (`Override::glance`), and with `glance_run_yields` to one
+    // A glance at a heard shot gives way to a play that uses something and
+    // to full hands, which could not answer it (`Override::glance`), and with `glance_run_yields` to one
     // that runs somewhere (a turned view slows the legs).
     // Cache `Arrival::of(intent.go, me.feet, grid)` keyed by `intent.go` so the two later reads
     // skip recomputation whenever `intent.go` did not change.
     let cached_go = intent.go;
     let cached_arrival = Arrival::of(intent.go, me.feet, &tactics.world.grid);
     let walks = cached_arrival.goal().is_some();
-    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carrying().is_some());
+    let glance_yields = over.glance && (matches!(intent.look, Look::Use(_)) || me.carried.hands_full());
     // [A227] The look along a hit marker's direction: taken with the legs going or standing, or given way.
     #[cfg(test)]
     if over.glance && bot.reflex.marker(time).is_some() {

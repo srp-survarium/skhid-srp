@@ -16,7 +16,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let mut comes = false;
         let carriers = bot.memory.all_seen(time, view.clock).into_iter().filter_map(|track| {
             let him = view.place(track.who())?;
-            (him.side != me.side && him.carrying().is_some()).then(|| {
+            (him.side != me.side && him.carried.battery().is_some()).then(|| {
                 comes |= keep_s > 0.0 && objective.wins_by_strike(him);
                 (track.who(), track.at())
             })

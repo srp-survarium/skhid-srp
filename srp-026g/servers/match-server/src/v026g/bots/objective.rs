@@ -587,7 +587,7 @@ impl ObjectiveMap {
     pub(super) fn wins_by_strike(self, body: &PlaceView) -> bool {
         match self.mode {
             Mode::Teams(_) | Mode::Lone(LoneMode::FreeForAll | LoneMode::CatchTheBattery) => false,
-            Mode::Lone(LoneMode::ArmsRace) => body.carrying().is_some(),
+            Mode::Lone(LoneMode::ArmsRace) => body.carried.battery().is_some(),
         }
     }
 

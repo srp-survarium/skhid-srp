@@ -787,7 +787,7 @@ impl Reflex {
         let TickView { me, view, memory, now } = look;
         let c = &aim.combat;
         self.new_life(me);
-        self.moment.carrying = me.carrying().is_some();
+        self.moment.hands_full = me.carried.hands_full();
         self.count_rounds(now);
         // Ticks skipped (getting unstuck has the keys) had the trigger up.
         if self
@@ -986,7 +986,7 @@ impl Reflex {
                     },
                     None => match self
                         .sights_up.sights_up_pick
-                        .filter(|pick| me.carrying().is_none() && now <= pick.until)
+                        .filter(|pick| !me.carried.hands_full() && now <= pick.until)
                     {
                         // [A393, fix-move] The enemy heard or told of, at the last corner: walked aimed at his bearing.
                         Some(SightsUp { at, sensed, from, .. }) => {
