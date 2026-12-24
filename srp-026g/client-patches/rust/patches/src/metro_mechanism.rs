@@ -44,11 +44,6 @@ pub fn on_pierce_clamp(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    mechanism::apply_movement_speed(ctx);
-    Flow::Continue
-}
-
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let (mut hold_r_ms, mut was_r_held, mut in_reload_ms, dt) = LOCAL_HOLD.with(thread, |local| {

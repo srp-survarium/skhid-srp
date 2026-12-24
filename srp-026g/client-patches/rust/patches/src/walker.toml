@@ -39,16 +39,6 @@ handler = "on_put"
 replaces = true
 
 [[hook]]
-site = "walker.on_ground"
-handler = "on_ground"
-replaces = true
-
-[[hook]]
-site = "walker.end_jump"
-handler = "on_end_jump"
-replaces = true
-
-[[hook]]
 site = "walker.save"
 handler = "on_save"
 replaces = true

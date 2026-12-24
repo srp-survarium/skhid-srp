@@ -302,7 +302,7 @@ pub trait Body {
 }
 
 /// Broken: none of their arms holds a gun that takes both, or throws.
-const BOTH: u8 = 2;
+pub(crate) const BOTH: u8 = 2;
 
 /// Whether somebody's arms hold a gun, so many of them broken.
 pub const fn is_held(double_handed: bool, broken_arms: u8) -> bool {
@@ -412,11 +412,7 @@ impl Gun {
     }
 
     fn is_to_aim(&self) -> bool {
-        let stands = match (self.user.stance, self.user.movement) {
-            (Stance::Standing, Movement::Sprint | Movement::Jump) | (Stance::Dead, _) => false,
-            (Stance::Standing | Stance::Crouching, _) => true,
-        };
-        stands && self.user.keys.aim && self.user.broken_arms != BOTH
+        self.user.stance.aims(self.user.movement) && self.user.keys.aim && self.user.broken_arms != BOTH
     }
 
     /// Whether its user may sprint with what it does,

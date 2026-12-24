@@ -747,17 +747,13 @@ fn carries(player: &Player<'_>) -> bool {
         .is_some_and(|carrier| carrier.get() == player.hunt_place())
 }
 
-/// base_player::can_sprint: never the carrier.
-pub fn on_can_sprint(ctx: &mut Context<'_>) -> Flow<ArtefactHuntOnCanSprintExit> {
-    match native::sprinter(ctx) {
-        Some(player) if carries(&player) => {
-            if let (Some(world), Some(place)) = (HuntWorld::of_player(&player), Place::new(player.hunt_place())) {
-                carrier_line(&world, place, "may not sprint");
-            }
-            Flow::Exit(ArtefactHuntOnCanSprintExit::Refused)
-        }
-        _ => Flow::Continue,
+/// Its carrier never sprints.
+pub fn may_not_sprint(player: &Player<'_>) -> bool {
+    let carries = carries(player);
+    if carries && let (Some(world), Some(place)) = (HuntWorld::of_player(player), Place::new(player.hunt_place())) {
+        carrier_line(&world, place, "may not sprint");
     }
+    carries
 }
 
 /// update_minimap_players' spotted test of an enemy: the carrier's dot always.

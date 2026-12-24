@@ -268,18 +268,13 @@ pub fn oxygen_rush_tick(ctx: &Context<'_>) {
     }
 }
 
-/// Oxygen Rush's speed at the movement speed's end (`medical.movement`, after the medical tree).
-pub fn oxygen_rush_movement(ctx: &mut Context<'_>) {
-    use raw::site::medical_movement as site;
-    // SAFETY: the movement epilogue's live player and its inventory's tank.
-    let factor = unsafe {
-        let Some(player) = site::player(ctx) else { return };
-        tank_of(player).map_or(1.0, |tank| OxygenRush::parse(read(tank.oxygen_rush_until())).speed())
-    };
-    if factor != 1.0 {
-        let speed = ctx.xmm_f32(0);
-        ctx.set_xmm_f32(0, speed * factor);
-    }
+/// Oxygen Rush's factor of how fast a player goes.
+///
+/// # Safety
+/// `player` is live, on the thread that ticks them.
+pub(super) unsafe fn speed(player: raw::Player) -> f32 {
+    // SAFETY: the caller's; the tank is the inventory's.
+    unsafe { tank_of(player).map_or(1.0, |tank| OxygenRush::parse(read(tank.oxygen_rush_until())).speed()) }
 }
 
 /// The tank's saved boost and use: none when made (the allocator leaves its tail as it was) and

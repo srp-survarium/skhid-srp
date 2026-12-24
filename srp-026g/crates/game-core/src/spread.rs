@@ -115,6 +115,17 @@ pub enum Movement {
     Jump,
 }
 
+impl Stance {
+    /// Whether one who stands and moves so can have a gun at the eye.
+    pub fn aims(self, movement: Movement) -> bool {
+        match self {
+            Stance::Standing => !matches!(movement, Movement::Sprint | Movement::Jump),
+            Stance::Crouching => true,
+            Stance::Dead => false,
+        }
+    }
+}
+
 /// Who holds the gun, and how.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shooter {

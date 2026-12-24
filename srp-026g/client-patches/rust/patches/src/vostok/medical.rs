@@ -785,67 +785,17 @@ pub fn regenerate(ctx: &mut Context<'_>) {
     };
     ctx.set_reg(Reg::Eax, delay);
 }
-pub fn movement(ctx: &mut Context<'_>) {
-    // SAFETY: the movement epilogue retains the player and final speed.
-    let speed = unsafe {
-        let Some(at) = raw::site::medical_movement::player(ctx) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), at);
-        player
-            .skills()
-            .movement_speed(ctx.xmm_f32(0), player.health())
-    };
-    ctx.set_xmm_f32(0, speed);
-}
-/// Fleet Foot in base_player::movement_speed where its walked and aimed
-/// branches join (0x2DBC84), before the floor of the minimal ratio: XMM0 the
-/// ratio times the kit's movement factor, the frame's `ratio` the state's.
-pub fn speed(ctx: &mut Context<'_>) {
-    use raw::site::medical_speed as site;
-    // SAFETY: movement_speed's live player (EBX) and its own frame (EBP),
-    // whose third argument's slot holds the desired ratio from 0x2DBB9A.
-    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else {
-        return;
-    };
-    let player = Player::new(ctx.thread(), at);
+/// What the skills make of how fast a player goes: what a drug in use adds, and the factor of what health they have.
+///
+/// # Safety
+/// `at` is a live player, on the thread that ticks them.
+pub(super) unsafe fn speed(at: raw::Player, thread: &Thread) -> (f32, f32) {
+    let player = Player::new(thread, at);
     let skills = player.skills();
-    if !skills.has_fleet_foot() {
-        return;
-    }
-    // SAFETY: as above.
-    let ratio = unsafe { *frame.ratio() };
-    ctx.set_xmm_f32(0, skills.movement_ratio(ctx.xmm_f32(0), ratio, player.antitoxin()));
+    let drug = if skills.has_fleet_foot() { skills.speed_bonus(player.antitoxin()) } else { 0.0 };
+    (drug, skills.hurt_speed(player.health()))
 }
-/// Modifier 4 `movement_speed`, which the step's cap takes.
-const MOVEMENT_SPEED: u32 = 4;
 
-/// Fleet Foot in base_player::max_speed (`movement.cap`, where its walk and
-/// sprint picks join): the desired speed so that the cap is desired x (1 + S4
-/// + the bonus), as the clips' speed.
-pub fn movement_cap(ctx: &mut Context<'_>) {
-    use raw::site::movement_cap as site;
-    // SAFETY: max_speed's live player (ESI) and its own frame (ESP), whose two
-    // locals hold the desired and minimal speeds until it returns.
-    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else {
-        return;
-    };
-    let player = Player::new(ctx.thread(), at);
-    let skills = player.skills();
-    if !skills.has_fleet_foot() {
-        return;
-    }
-    let Some(modifiers) = player.modifiers() else {
-        return;
-    };
-    // SAFETY: the native getter on the live player's current kit, as max_speed calls it next.
-    let factor = unsafe { raw::engine_apply_modifier(Some(modifiers), MOVEMENT_SPEED, 1.0, 1.0) };
-    let antitoxin = player.antitoxin();
-    // SAFETY: as above.
-    unsafe {
-        *frame.desired() = skills.cap_desired(*frame.desired(), factor, antitoxin);
-    }
-}
 fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
     // SAFETY: hit/heal's pool lives for the hook. Construction has no owner yet.
     unsafe {

@@ -753,13 +753,6 @@ impl<'t> RespawnTick<'t> {
     }
 }
 
-/// base_player::can_sprint's player (0x2DBF45).
-pub fn sprinter<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
-    // SAFETY: can_sprint's EBX, its live player.
-    let this = unsafe { raw::site::hunt_can_sprint::player(ctx) }?;
-    Some(Player { this, thread: ctx.thread() })
-}
-
 impl<'t> Player<'t> {
     /// Its place byte (+114h), the place it plays in its world.
     pub fn hunt_place(&self) -> u8 {

@@ -635,23 +635,11 @@ pub fn on_pierce_clamp(ctx: &mut Context<'_>) {
     }
 }
 
-pub fn apply_movement_speed(ctx: &mut Context<'_>) {
-    // SAFETY: `medical.speed` EBX is the live player; XMM0 is desired speed ratio.
-    let Some(player) = (unsafe { raw::site::medical_speed::player(ctx) }) else { return };
-    let Some(weapon_addr) = (unsafe {
-        player.held_item().and_then(|held| {
-            let vt = read(held.vtable());
-            (vt == raw::image::WEAPON_VTABLE || vt == raw::image::WEAPON_CORE_VTABLE)
-                .then(|| held.weapon().address())
-        })
-    }) else {
-        return;
-    };
-    let Some(snap) = snapshot(ctx.thread(), weapon_addr) else { return };
-    if snap.spec.kind == MechanismKind::Clockwork && snap.state.spin > 0 {
-        let factor = clockwork_speed_factor(snap.state.spin);
-        ctx.set_xmm_f32(0, ctx.xmm_f32(0) * factor);
-    }
+/// The factor of how fast who holds a gun goes: a clockwork's, while it spins.
+pub(super) fn speed(thread: &Thread, weapon: raw::Weapon) -> f32 {
+    snapshot(thread, weapon.address())
+        .filter(|snap| snap.spec.kind == MechanismKind::Clockwork && snap.state.spin > 0)
+        .map_or(1.0, |snap| clockwork_speed_factor(snap.state.spin))
 }
 
 /// Pure-math resolver distinguishing Tap R (< 280 ms -> magazine reload on release) from

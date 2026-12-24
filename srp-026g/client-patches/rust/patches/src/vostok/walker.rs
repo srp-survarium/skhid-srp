@@ -134,16 +134,12 @@ pub fn put(ctx: &mut Context<'_>) {
 }
 
 /// Whether it may jump.
-pub fn on_ground(ctx: &mut Context<'_>) {
-    // SAFETY: at on_ground's start EAX is the controller; the answer goes back in it.
-    let c = unsafe { Kept::of(site::walker_on_ground::controller(ctx).expect("walker: who stands")) };
-    ctx.set_reg(Reg::Eax, u32::from(c.body().on_ground(&SETTINGS)));
-}
-
-/// Its jump's clip is over.
-pub fn end_jump(ctx: &mut Context<'_>) {
-    // SAFETY: at end_jump's start EAX is the controller.
-    unsafe { land(site::walker_end_jump::controller(ctx).expect("walker: who jumped")) };
+///
+/// # Safety
+/// As [`land`].
+pub(super) unsafe fn is_on_ground(controller: raw::BulletCharacterController) -> bool {
+    // SAFETY: the caller's.
+    unsafe { Kept::of(controller) }.body().on_ground(&SETTINGS)
 }
 
 /// Who jumped has landed, or is dead.

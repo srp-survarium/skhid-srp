@@ -191,17 +191,22 @@ pub(super) unsafe fn empty(stamina: raw::PlayerStamina, thread: &Thread) {
 }
 
 /// A jump is paid for.
-pub fn jump(ctx: &mut Context<'_>) {
-    // SAFETY: at spend_jump's start EDI is a player's stamina.
-    unsafe { Kept::of(site::stamina_jump::stamina(ctx), ctx.thread()) }.change(|bar, settings, kit| bar.jump(settings, kit));
+///
+/// # Safety
+/// `stamina` is a live player's, on the thread that ticks it.
+pub(super) unsafe fn jump(stamina: raw::PlayerStamina, thread: &Thread) {
+    // SAFETY: the caller's.
+    unsafe { Kept::of(Some(stamina), thread) }.change(|bar, settings, kit| bar.jump(settings, kit));
 }
 
 /// Whether there is enough for a jump.
-pub fn can_jump(ctx: &mut Context<'_>) {
-    // SAFETY: at can_afford_jump's start EDI is a player's stamina; the answer goes back in EAX.
-    let kept = unsafe { Kept::of(site::stamina_can_jump::stamina(ctx), ctx.thread()) };
-    let answer = kept.state().can_jump(&kept.settings, &kept.kit);
-    ctx.set_reg(Reg::Eax, u32::from(answer));
+///
+/// # Safety
+/// As [`jump`].
+pub(super) unsafe fn can_jump(stamina: raw::PlayerStamina, thread: &Thread) -> bool {
+    // SAFETY: the caller's.
+    let kept = unsafe { Kept::of(Some(stamina), thread) };
+    kept.state().can_jump(&kept.settings, &kept.kit)
 }
 
 /// What the weight a player carries costs them now.
@@ -218,15 +223,14 @@ pub fn burden(ctx: &mut Context<'_>) {
     }
 }
 
-/// Whether they carry too much to sprint.
-pub fn overburdened(ctx: &mut Context<'_>) {
-    use site::stamina_overburdened as at;
-    // SAFETY: at is_overburdened's start EDI is a player's stamina and the weight on the stack; the answer goes back in EAX.
-    let answer = unsafe {
-        let kept = Kept::of(at::stamina(ctx), ctx.thread());
-        too_heavy(&kept.settings, &kept.kit, read(at::arguments(ctx).expect("stamina: the weight").weight()))
-    };
-    ctx.set_reg(Reg::Eax, u32::from(answer));
+/// Whether who carries this weight carries too much to sprint.
+///
+/// # Safety
+/// As [`jump`].
+pub(super) unsafe fn is_overburdened(stamina: raw::PlayerStamina, weight: f32, thread: &Thread) -> bool {
+    // SAFETY: the caller's.
+    let kept = unsafe { Kept::of(Some(stamina), thread) };
+    too_heavy(&kept.settings, &kept.kit, weight)
 }
 
 /// Saves it.

@@ -2514,13 +2514,6 @@ vostok::render::render_options	graphics_quality	0xF8	u32	r_graphics_quality (0x3
 vostok::render::render_options	resolution_x	0xFC	u32	r_resolution_x (0x3CEBBB)
 vostok::render::render_options	resolution_y	0x100	u32	r_resolution_y (0x3CEC44)
 vostok::render::render_options	motion_vectors_in_taa	0x133	u8	r_use_motion_vectors_in_taa, tested at 0x1B2353 before accumulate_motion_vectors
-survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by EBP: the minimal speed ratio (0x2F0980 on the player +190h, stored at 0x2DBB89 over the player argument)
-survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
-survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
-survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
-survarium::movement_speed_frame	ratio	0x10	f32	its third argument's slot from 0x2DBB9A on: the desired speed ratio (0x2F0980 on the player +15Ch), which the modifiers multiply
-survarium::max_speed_frame	desired	0x4	f32	base_player::max_speed by ESP after its push esi (0x2DC013): the desired speed, walk_fwd's (player +1E8h, stored at 0x2DC025) or sprint_fwd's (+1ECh, 0x2DC054)
-survarium::max_speed_frame	minimal	0x8	f32	its minimal speed, walk_fwd's (+1F0h, 0x2DC033) or sprint_fwd's (+1F4h, 0x2DC062); the cap is the larger of desired x max(0, 1 + S4) and this
 vostok::render::scene_view	ao_saturation	0x288	f32	the environment's ao_saturation (environment +170h, load_environment_properties_impl 0x34EDC1; an integer in the config is read as a float): ao_parameters.x of the SSAO pass (stage_ambient_occlusion::execute 0x17DA57); the exponent of 0.26g's programs (2x at quality 1, 3x at 2 and 3), 4x of patch 240's
 vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (environment +174h, 0x34EDF3): ao_parameters.y of the SSAO pass (0x17DA4F); 0.26g's programs scale their screen-space kernel by it, patch 240's draws its radius in metres; below 0 a map keeps 0.26g's programs (patch 240), which get its magnitude
 vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	stage_ambient_occlusion::execute uses [ebp+4] for the scene view at 0x17D8C4 and clear_surfaces uses [edi+4] at 0x17D7BB
@@ -3456,3 +3449,74 @@ survarium::gun_load_arguments	context	0xc	u32	and are given with it
 survarium::player	character_dispersion	0x1F8	obj<survarium::character_dispersion_params>	its config's spread by how it stands and moves (a gun keeps its address, set_user 0x2E29C5)
 survarium::player	dispersion_influence	0x234	obj<survarium::character_dispersion_skill_influence>	how much of its skill counts in each (set_user 0x2E29D1)
 survarium::user_animations	vtable	0x0	u32	a portable_interactive_object_core's methods (a gun's deactivate calls +0Ch, 0x2E2EF1)
+survarium::weapon_user_animations_selector	seed	0x0	u32	m_random's seed: which way one dies (0x2FBBC9, 0x338392)
+survarium::weapon_user_animations_selector	first_state	0x10	ptr<survarium::posture_state>	the first of its machine's seven states (fsm +8, 0x2FAB9A); a world has a state by its place in this list
+survarium::weapon_user_animations_selector	state	0x18	ptr<survarium::posture_state>	the state now (0x2FBA76, 0x38CAC9)
+survarium::weapon_user_animations_selector	clips	0x40	ptr<survarium::user_animations>	the clips of what one does (0x3384F4)
+survarium::weapon_user_animations_selector	player	0x44	ptr<survarium::player>	whose (0x2FBA56)
+survarium::weapon_user_animations_selector	upright	0x48	ptr<survarium::posture_state>	the state a life begins in, standing (0x2FBA6E)
+survarium::weapon_user_animations_selector	crouching	0x4C	ptr<survarium::posture_state>	and where there is no room to (0x2FBA73)
+survarium::weapon_user_animations_selector	right_leg	0x50	u8	m_right_leg_is_supporting: which foot is on the ground (0x2FC011)
+survarium::posture_state	next	0x4	ptr<survarium::posture_state>	the next of its machine's (0x38CD14)
+survarium::posture_state	sprint_begins	0x30	obj<boost::function0>	a sprint's alone: who hears that one begins (0x336A16)
+survarium::posture_state	sprint_ends	0x50	obj<boost::function0>	and that it is over (0x336A56)
+survarium::posture_state	death	0x30	u8	a dead one's alone: m_animation_index, which way they die (0x3383A5)
+survarium::posture_state	jump	0x0	obj<survarium::jump_state>	itself as a jump: only for the fourth of a machine's
+survarium::jump_state	moves	0x18	ptr<survarium::weapon_user_animations_selector>	whose machine it is of (0x3434AF)
+survarium::jump_state	first_part	0x120	ptr<survarium::jump_part>	the first of its own machine's five parts (fsm +118h); a world has a part by its place in this list
+survarium::jump_state	part	0x128	ptr<survarium::jump_part>	the part now (0x33728E)
+survarium::jump_state	long_begins	0x150	obj<boost::function0>	who hears that one out of a sprint begins (0x3371F9)
+survarium::jump_state	long_ends	0x170	obj<boost::function0>	and that it is over (0x337389)
+survarium::jump_state	leap	0x190	u32	m_jump_type, 1 to 12 (0x337280)
+survarium::jump_state	on_the_spot	0x194	f32	m_weight_for_on_site_animation: how much of the clip of a jump on the spot is in it (0x3372F6)
+survarium::jump_state	from_right_leg	0x198	u8	m_from_right_leg (0x3374CC)
+survarium::jump_part	next	0x4	ptr<survarium::jump_part>	the next of its jump's
+survarium::jump_part	jump	0x18	ptr<survarium::jump_state>	the jump it is of (0x3434AC)
+survarium::jump_part	clips	0x1C	obj<survarium::animations_pair>	its clips, first and third person's (0x34178D)
+survarium::jump_part	interval	0x24	u8	m_interval_id_to_wait_for (0x343485)
+survarium::jump_part	landed	0x25	u8	m_is_jump_finished (0x3422DB)
+survarium::jump_part	over	0x28	u8	the clip it waits for is over: a short start's m_jump_animation_ended (0x341794), a landing's m_landing_interval_ended (0x3441F4)
+survarium::jump_part	prepare_speed	0x28	f32	while one is prepared alone: m_time_scale, how fast its clip plays (0x3425CC)
+survarium::jump_part	prepared	0x2C	u8	the same's m_prepare_interval_ended (0x342A64)
+survarium::jump_part	sprint_clips	0x28	obj<survarium::animations_pair>	a long start's alone: the clips of the sprint it is out of (0x343315)
+survarium::jump_part	preface_over	0x30	u8	the same's m_preface_interval_ended (0x343344)
+survarium::jump_part	started	0x31	u8	and m_jump_interval_ended (0x34348C)
+survarium::animations_pair	first	0x0	u32	the first person's clip, which holds a reference of it; 0 none (0x341467)
+survarium::animations_pair	third	0x4	u32	the third person's (0x34149E)
+survarium::animations_pair	size	0x8	size	both (0x296F60)
+survarium::leg_dumper	methods	0x0	u32	its methods (0x2FBA93)
+survarium::leg_dumper	right_leg	0x8	u8	what it finds in who is drawn: which foot is on the ground; 1 when it finds nothing (0x2FBA9B)
+survarium::leg_dumper	size	0x10	size	with the byte and what follows it (0x2FBA8E)
+survarium::interval_dumper	clips	0x8	u32	the fifteen clips it looks for, a reference of each (0x344454)
+survarium::interval_dumper	left	0x48	f32	how much of the step is left, s (0x34446F)
+survarium::interval_dumper	speed	0x4C	f32	and how fast its clip plays (0x344484)
+survarium::interval_dumper	size	0x50	size	prepare_time_scale's local (0x3375BA, 0x33760A)
+survarium::image	leg_dumper_methods	0xA135BC	u32	weapon_user_animations_selector's own dumper of a tree of clips (0x2FBA93): its +0Ch 0x2FBA00 finds the foot on the ground
+survarium::selector_start_arguments	seed	0x4	u32	by ESP at set_first_state's start 0x2FBA50: the time a life begins, the seed (0x2FBA84)
+survarium::blow	when	0x0	u32	a hit that slows whom it hit: when (0x2DBD0B)
+survarium::blow	slows	0x4	f32	and how much (0x2DBD31)
+survarium::blow	size	0x8	size	a record (0x2DBCE9)
+survarium::player	blows	0x2E8	ptr<survarium::blow>	the hits that slow it, a vector, the oldest first (0x2DBCE2)
+survarium::player	blows_end	0x2EC	ptr<survarium::blow>	its end (0x2DBCDC)
+survarium::player	stagger	0x2F4	obj<survarium::modifier_node>	what they come to, a modifier of its speed in its kit (0x2DBE05)
+survarium::player	most_stagger	0x31C	f32	its config: they slow it no more than this (0x2DBD89)
+survarium::player	stagger_lasts	0x320	f32	for so long each, s (0x2DBD25)
+survarium::player	speeds	0x15C	f32	its config's thirteen speeds over those its clips are made for, walk_fwd to sprint_fwd (0x2DBB81)
+survarium::player	least_speeds	0x190	f32	and what nothing slows them under (0x2DBB69)
+survarium::player	forward_speeds	0x1E8	f32	forward, m/s: walking, sprinting, and the least of each (0x2DC01D, 0x2DC04C)
+survarium::player	jump_speeds	0x1B4	f32	at each m_jump_type x 4, from 5 on: what the clip of a jump that way is made for, m/s (0x3372A4)
+survarium::player	least_jump_speed	0x308	f32	a jump goes at least so fast, m/s (0x337291)
+survarium::player	speed	0x334	f32	m_linear_horizontal_speed: how fast it went in its last step, m/s (0x2D9541)
+survarium::player	sprints	0x748	u8	it sprints (0x336A3D)
+survarium::player	action_hearers	0x4C8	ptr<survarium::subscriber_slot>	who hears what it does, a vector (0x2D794B)
+survarium::player	action_hearers_end	0x4CC	ptr<survarium::subscriber_slot>	its end (0x2D7945)
+survarium::subscriber_slot	size	0x4	size	a vector's element (0x2D7971)
+survarium::medical_damage	broken_legs	0x388	u8	how many legs are broken (0x2DBF58)
+survarium::inventory	carried_weight	0x180	f32	what it weighs, kg (0x2DBF78)
+vostok::animation::animation_callback_params	interval	0x21	u8	the interval of the clip it is of (0x2FC00A, 0x343482)
+vostok::animation::animation_callback_params	of_user	0x22	u8	it is of the clips of who hears it, not of what they hold (0x2FC004)
+survarium::clips_speed_arguments	player	0x4	ptr<survarium::player>	by ESP at movement_speed's start 0x2DBB50
+survarium::clips_speed_arguments	posture	0x8	u32	0 standing, else crouched
+survarium::clips_speed_arguments	mode	0xC	u32	3 a sprint
+survarium::clips_speed_arguments	aims	0x10	u8	with a gun at the eye
+survarium::stagger_arguments	time	0x4	u32	by ESP at update_stagger's start 0x2DBCD0: now

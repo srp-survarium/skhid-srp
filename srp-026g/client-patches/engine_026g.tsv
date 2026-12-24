@@ -681,9 +681,6 @@ engine_can_throw	0x30a090	EAX:grenade	unsigned char engine_can_throw(struct gren
 engine_launch_grenade	0x30a250	AL:index ESP+4:set ESP+8:hand ESP+12:aim	void engine_launch_grenade(unsigned int index, struct grenade_set *grenades, const float *hand, const float *aim)	thunk	
 engine_set_scale	0x0727b0	ECX:matrix ESP+4:scale	void engine_set_scale(float *matrix, const float *scale)	thunk	
 engine_stop_sounds	0x297bc0	ESI:effect	void engine_stop_sounds(struct weapon_sound_effect *effect)	thunk	
-engine_user_moves	0x2fb980	EDI:selector	void engine_user_moves(struct weapon_user_animations_selector *selector)	thunk	
-engine_tries_to_sprint	0x2fc1f0	EAX:selector	unsigned char engine_tries_to_sprint(struct weapon_user_animations_selector *selector)	thunk	
-engine_tries_to_jump	0x2fc230	ESI:selector	unsigned char engine_tries_to_jump(struct weapon_user_animations_selector *selector)	thunk	
 engine_gun_put_at	survarium::weapon_core+0x94	ECX:weapon ESP+4:matrix	void engine_gun_put_at(struct weapon *weapon, const float *matrix)	virtual	
 engine_gun_lower	survarium::weapon_core+0x9c	ECX:weapon	void engine_gun_lower(struct weapon *weapon)	virtual	
 engine_gun_flash	survarium::weapon_core+0xa4	ECX:weapon ESP+4:event	void engine_gun_flash(struct weapon *weapon, struct animation_callback_params *event)	virtual	
@@ -696,3 +693,13 @@ engine_clips_load	survarium::portable_interactive_object_core+0x18	ECX:clips ESP
 engine_has_fired	survarium::hit_initiator+0x4	ECX:initiator ESP+4:pellets	void engine_has_fired(struct bullet_owner *initiator, unsigned int pellets)	virtual	
 engine_item_save	0x2ffdf0	ECX:item ESP+4:writer ESP+8:context	void engine_item_save(struct item *item, struct buffer_writer *writer, const void *context)	thunk	
 engine_item_load	0x2fff10	ECX:item ESP+4:reader ESP+8:second ESP+12:context	void engine_item_load(struct item *item, struct buffer_reader *reader, const void *second, const void *context)	thunk	
+engine_moves_hear	0x2fc000	ECX:moves ESP+4:parameters	unsigned int engine_moves_hear(struct weapon_user_animations_selector *moves, struct animation_callback_params *params)	thiscall	moves: HearingMoves, params: AnimationEvent -> u32
+engine_posture_hears	0x3384e0	ECX:state ESP+4:parameters	unsigned int engine_posture_hears(struct posture_state *state, struct animation_callback_params *params)	thiscall	state: HearingPosture, params: AnimationEvent -> u32
+engine_jump_hears	0x341780	ECX:part ESP+4:parameters	unsigned int engine_jump_hears(struct jump_part *part, struct animation_callback_params *params)	thiscall	part: HearingPart, params: AnimationEvent -> u32
+engine_jump_clips	0x336ac0	ECX:pair EAX:clip ESP+4:set	void engine_jump_clips(struct animations_pair *pair, unsigned int clip, struct user_animations *set)	thunk	
+engine_sprint_clips	0x2defa0	ECX:pair EAX:clip ESP+4:set	void engine_sprint_clips(struct animations_pair *pair, unsigned int clip, struct user_animations *set)	thunk	
+engine_assign_clips	0x341440	EDI:destination ESI:source	void engine_assign_clips(struct animations_pair *destination, struct animations_pair *source)	thunk	
+engine_dump_clips	0x2d78b0	EAX:player ESP+4:dumper	void engine_dump_clips(struct player *player, void *dumper)	thunk	
+engine_make_interval_dumper	0x344440	ESP+4:dumper ESP+8:set ESP+12:player	void engine_make_interval_dumper(struct interval_dumper *dumper, struct user_animations *set, struct player *player)	thunk	
+engine_action_heard	survarium::player_actions_subscriber+0x0	ECX:subscriber ESP+4:player ESP+8:action ESP+12:amount	void engine_action_heard(struct zone_subscriber *subscriber, struct hit_receiver *player, unsigned int action, float amount)	virtual	
+engine_gun_raise	survarium::weapon_core+0x98	ECX:weapon	void engine_gun_raise(struct weapon *weapon)	virtual	

@@ -33,14 +33,6 @@ pub fn on_put(ctx: &mut Context<'_>) {
     walker::put(ctx);
 }
 
-pub fn on_ground(ctx: &mut Context<'_>) {
-    walker::on_ground(ctx);
-}
-
-pub fn on_end_jump(ctx: &mut Context<'_>) {
-    walker::end_jump(ctx);
-}
-
 pub fn on_save(ctx: &mut Context<'_>) {
     walker::save(ctx);
 }

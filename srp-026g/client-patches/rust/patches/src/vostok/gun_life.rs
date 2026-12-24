@@ -29,35 +29,16 @@ const CLIP_OVER: &CStr = c"\x03";
 
 const IDENTITY: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
-/// Who hears of an event: a function, bound as its manager has it, and what it is found by among those who listen.
-pub(super) struct Hearer {
-    pub(super) manager: u32,
-    pub(super) method: [u32; 3],
-    pub(super) key: u32,
-}
-
 impl InHand<'_> {
     /// Its user's clips tell of an event, of one object's alone if `domain` says which.
     pub(super) fn listen(&self, channel: &'static CStr, hearer: &Hearer, domain: u32) {
-        let mut functor = raw::EventFunctorStorage::zeroed();
-        let mut resource = raw::EventResourceStorage::zeroed();
-        // SAFETY: `of`'s contract. The game copies the functor, whose manager is tagged 1: its buffer is plain bytes. The
-        // gun stops listening before it leaves its user.
-        unsafe {
-            let made = functor.handle();
-            made.manager().write(hearer.manager | 1);
-            for (to, word) in [made.buffer().function(), made.buffer().adjust(), made.buffer().object()].into_iter().zip(hearer.method) {
-                to.write(word);
-            }
-            let (channels, key) = (Some(self.user.event_channels()), hearer.key as usize as *const c_void);
-            raw::engine_subscribe_event_channel(channels, channel.as_ptr().cast(), Some(made), key, resource.handle().resource(), domain);
-        }
+        // SAFETY: `of`'s contract. A gun stops listening before it leaves its user.
+        unsafe { hearing::listen(self.user, channel, hearer, domain) };
     }
 
     pub(super) fn stop_listening(&self, channel: &'static CStr, key: u32) {
-        let (channel, key) = (channel.as_ptr().cast(), key as usize as *const c_void);
         // SAFETY: `of`'s contract.
-        unsafe { raw::engine_unsubscribe_event_channel(channel, Some(self.user.event_channels()), key) };
+        unsafe { hearing::stop_listening(self.user, channel, key) };
     }
 
     /// It waits for the clip its user's arms begin a sprint with to be over.

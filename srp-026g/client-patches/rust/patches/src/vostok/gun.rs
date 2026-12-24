@@ -11,6 +11,7 @@ use game_core::modifiers::{Modifier, Modifiers};
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::modifiers::KitModifiers;
+use super::posture::{Mover, Moves};
 use super::world::read;
 use super::{ActionMask, breath, deserialize, mechanism, medical, recoil, second_sight, spread};
 use crate::raw::{self, site};
@@ -26,13 +27,11 @@ pub(super) struct InHand<'t> {
 
 impl Body for InHand<'_> {
     fn tries_to_jump(&self) -> bool {
-        // SAFETY: `of`'s contract: the way its user moves.
-        unsafe { raw::engine_tries_to_jump(Some(self.moves())) != 0 }
+        game_core::posture::tries_to_jump(&self.mover())
     }
 
     fn tries_to_sprint(&self) -> bool {
-        // SAFETY: as above.
-        unsafe { raw::engine_tries_to_sprint(Some(self.moves())) != 0 }
+        game_core::posture::tries_to_sprint(&self.mover())
     }
 
     fn has_grenade(&self) -> bool {
@@ -60,9 +59,15 @@ impl<'t> InHand<'t> {
         [self.weapon.address(), self.user.address()].contains(&object)
     }
 
-    pub(super) fn moves(&self) -> raw::WeaponUserAnimationsSelector {
+    fn mover(&self) -> Mover<'t> {
+        // SAFETY: `of`'s contract.
+        unsafe { Mover::of(self.user, self.thread) }
+    }
+
+    /// Its user goes on standing and moving.
+    fn move_on(&self) {
         // SAFETY: `of`'s contract: a gun has the clips of who holds it.
-        unsafe { self.weapon.user_animations().expect("gun: its user's clips").selector() }
+        unsafe { Moves::of(self.weapon.user_animations().expect("gun: its user's clips").selector(), self.thread) }.go_on();
     }
 
     pub(super) fn state(&self) -> raw::WeaponState {
@@ -102,7 +107,7 @@ impl<'t> InHand<'t> {
         }
     }
 
-    fn gun(&self) -> Gun {
+    pub(super) fn gun(&self) -> Gun {
         let weapon = self.weapon;
         // SAFETY: `of`'s contract.
         unsafe {
@@ -399,7 +404,7 @@ pub fn update(ctx: &mut Context<'_>) {
     // SAFETY: at update_logic's start ECX is a gun in the hands of a player.
     unsafe {
         let hands = InHand::of(site::gun_update::weapon(ctx), ctx.thread());
-        raw::engine_user_moves(Some(hands.moves()));
+        hands.move_on();
         hands.switch();
         hands.look_for_ammunition();
         let before = hands.doing();
@@ -407,7 +412,7 @@ pub fn update(ctx: &mut Context<'_>) {
         hands.weapon.state_changed().write(0);
         hands.go_on();
         if hands.gun().lets_go(before, &hands) {
-            raw::engine_user_moves(Some(hands.moves()));
+            hands.move_on();
         }
     }
 }

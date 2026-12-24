@@ -21,14 +21,6 @@ pub fn on_start(ctx: &mut Context<'_>) {
     stamina::start(ctx);
 }
 
-pub fn on_jump(ctx: &mut Context<'_>) {
-    stamina::jump(ctx);
-}
-
-pub fn on_can_jump(ctx: &mut Context<'_>) {
-    stamina::can_jump(ctx);
-}
-
 pub fn on_tick(ctx: &mut Context<'_>) {
     stamina::tick(ctx);
 }
@@ -39,8 +31,4 @@ pub fn on_spend(ctx: &mut Context<'_>) {
 
 pub fn on_burden(ctx: &mut Context<'_>) {
     stamina::burden(ctx);
-}
-
-pub fn on_overburdened(ctx: &mut Context<'_>) {
-    stamina::overburdened(ctx);
 }

@@ -12,7 +12,7 @@ use super::artefact_hunt::RuleReader;
 use super::context::ActionMask;
 use super::deserialize::throwable;
 use super::gun::{InHand, load as load_gun, make, rounds, set_rounds, stack};
-use super::gun_life::Hearer;
+use super::hearing::{CLIP_OVER, Hearer};
 use super::hook::Thread;
 use super::reload::{self, AnimationEvent};
 use super::saving::Saving;
@@ -21,9 +21,7 @@ use super::world::{floats, read};
 use super::{duplet, mechanism, recoil};
 use crate::raw::{self, image};
 
-/// A clip is over,
-const CLIP_OVER: &CStr = c"\x01";
-/// and the second one of a strike.
+/// The second clip of a strike is over.
 const STRIKE_OVER: &CStr = c"\x03";
 const SHOOT: &CStr = c"shoot";
 const SOUNDS: &CStr = c"sound_events";
@@ -473,9 +471,7 @@ impl<'t> State<'t> {
     }
 
     fn hears(&self, channel: &'static CStr, entry: super::hook::CallbackEntry<super::OrigStateHears>) {
-        let of = self.at.address();
-        let method = [entry.entry() as usize as u32, 0, of];
-        self.hands.listen(channel, &Hearer { manager: image::EVENT_MEMBER_FUNCTOR, method, key: of }, 0);
+        self.hands.listen(channel, &Hearer::method(entry, self.at.address()), 0);
     }
 
     fn hears_no_more(&self, channel: &'static CStr) {

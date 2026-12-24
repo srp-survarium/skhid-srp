@@ -535,12 +535,9 @@ impl Skills {
         native.saturating_sub(u32::from(self.metabolism) * 500)
     }
 
-    pub fn movement_speed(self, native: f32, health: f32) -> f32 {
-        if health > 0.0 && health < 0.3 {
-            native * (1.0 + f32::from(self.adrenalin) * 0.05)
-        } else {
-            native
-        }
+    /// Adrenalin: how much faster who has little health left goes.
+    pub fn hurt_speed(self, health: f32) -> f32 {
+        if health > 0.0 && health < 0.3 { 1.0 + f32::from(self.adrenalin) * 0.05 } else { 1.0 }
     }
 
     pub fn limb_health(self, native: f32) -> f32 {
@@ -612,29 +609,11 @@ impl Skills {
 
     /// Fleet Foot's points of movement speed now: added to modifier 4's sum S
     /// (movement_speed), as the gear's are, while an antitoxin is active.
-    fn speed_bonus(self, antitoxin: Antitoxin) -> f32 {
+    pub fn speed_bonus(self, antitoxin: Antitoxin) -> f32 {
         match antitoxin {
             Antitoxin::Active => SPEED_BONUS[usize::from(self.fleet_foot)],
             Antitoxin::Inactive => 0.0,
         }
-    }
-
-    /// Fleet Foot in base_player::movement_speed (the clips' speed): the game
-    /// gave `modified` = `ratio` x max(0, 1 + S) (S4, and S20 aimed), before its
-    /// floor; the bonus adds to S: `ratio` x (1 + S + bonus). A speed the kit
-    /// stopped (0) stays.
-    pub fn movement_ratio(self, modified: f32, ratio: f32, antitoxin: Antitoxin) -> f32 {
-        let bonus = self.speed_bonus(antitoxin);
-        if bonus > 0.0 && modified > 0.0 && ratio > 0.0 { modified + ratio * bonus } else { modified }
-    }
-
-    /// Fleet Foot in base_player::max_speed (the step's cap, `desired` x
-    /// max(0, 1 + S4)): the desired speed scaled so that the game's multiply
-    /// gives `desired` x (`factor` + bonus), `factor` its max(0, 1 + S4). A
-    /// factor not above 0 stays.
-    pub fn cap_desired(self, desired: f32, factor: f32, antitoxin: Antitoxin) -> f32 {
-        let bonus = self.speed_bonus(antitoxin);
-        if bonus > 0.0 && factor > 0.0 { desired / factor * (factor + bonus) } else { desired }
     }
 
     /// Second Wind: the stamina once an antitoxin's active time begins,
@@ -721,20 +700,6 @@ pub fn on_regenerate(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_wound(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::wound(ctx);
-    Flow::Continue
-}
-pub fn on_movement(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::movement(ctx);
-    Flow::Continue
-}
-/// Fleet Foot in movement_speed, where its two branches join before the floor.
-pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::speed(ctx);
-    Flow::Continue
-}
-/// Fleet Foot in max_speed, the step's cap, before its modifier 4.
-pub fn on_movement_cap(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::movement_cap(ctx);
     Flow::Continue
 }
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -878,10 +843,8 @@ mod tests {
         assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
         assert_eq!(s.regeneration_delay_ms(1_000), 0);
         assert_eq!(Skills::default().regeneration_delay_ms(5_500), 5_500);
-        assert_eq!(s.movement_speed(4.0, 0.3), 4.0);
-        assert!((s.movement_speed(4.0, 0.299) - 4.6).abs() < 0.00001);
-        assert!((s.movement_speed(4.0, 0.199) - 4.6).abs() < 0.00001);
-        assert_eq!(s.movement_speed(4.0, 0.0), 4.0);
+        assert_eq!([0.3, 0.0].map(|health| s.hurt_speed(health)), [1.0, 1.0]);
+        assert!([0.299, 0.199].iter().all(|&health| (s.hurt_speed(health) - 1.15).abs() < 0.00001));
         assert_eq!(s.limb_health(0.5), 0.75);
         // Brothers in Arms' one rank: the half its two ranks of 25% gave.
         assert_eq!(s.allied_damage(0.6), 0.3);

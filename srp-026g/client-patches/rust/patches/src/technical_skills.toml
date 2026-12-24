@@ -32,11 +32,6 @@ handler = "on_tick"
 order = 6
 
 [[hook]]
-site = "medical.movement"
-handler = "on_movement"
-order = 2
-
-[[hook]]
 site = "technical.tank_construct"
 handler = "on_tank_construct"
 

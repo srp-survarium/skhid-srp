@@ -23,16 +23,6 @@ handler = "on_start"
 replaces = true
 
 [[hook]]
-site = "stamina.jump"
-handler = "on_jump"
-replaces = true
-
-[[hook]]
-site = "stamina.can_jump"
-handler = "on_can_jump"
-replaces = true
-
-[[hook]]
 site = "stamina.tick"
 handler = "on_tick"
 replaces = true
@@ -45,9 +35,4 @@ replaces = true
 [[hook]]
 site = "stamina.burden"
 handler = "on_burden"
-replaces = true
-
-[[hook]]
-site = "stamina.overburdened"
-handler = "on_overburdened"
 replaces = true

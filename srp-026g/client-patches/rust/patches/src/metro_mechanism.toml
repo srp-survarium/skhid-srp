@@ -21,11 +21,6 @@ site = "mech.pierce_clamp"
 handler = "on_pierce_clamp"
 
 [[hook]]
-site = "medical.speed"
-handler = "on_speed"
-order = 1
-
-[[hook]]
 site = "input_builder.end"
 handler = "on_input_end"
 order = 5
