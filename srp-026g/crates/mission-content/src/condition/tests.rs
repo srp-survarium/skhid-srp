@@ -80,7 +80,7 @@ fn a_slip_of_a_hand_is_told_for_what_it_is() {
     let comparison = "a comparison is wanted: a value, one of == != < <= > >=, and a value";
     let mixed =
         "'and' and 'or' stand side by side: put brackets round the part that belongs together";
-    let sacks = [
+    let cases = [
         ("", "a value is missing at the end".to_owned()),
         ("alive(herd) >=", "a value is missing at the end".to_owned()),
         (
@@ -141,7 +141,7 @@ fn a_slip_of_a_hand_is_told_for_what_it_is() {
             "'nearest-human' cannot be a name".to_owned(),
         ),
     ];
-    for (text, message) in sacks {
+    for (text, message) in cases {
         assert_eq!(read(text), Err(message), "{text}");
     }
 }
@@ -165,7 +165,7 @@ fn a_condition_goes_only_so_deep() {
 fn both_sides_are_of_one_kind() {
     let kinds = "these two cannot be compared: a number stands beside a number, anything else beside its own word";
     let order = "only numbers and levels of alertness have an order: use == or !=";
-    let sacks = [
+    let cases = [
         ("health(baker) < fifty", "'fifty' is no fact and no number"),
         ("killed(baker) == calm", "'calm' is no fact and no number"),
         ("jobtaken == one", "'jobtaken' is no fact and no reading"),
@@ -202,7 +202,7 @@ fn both_sides_are_of_one_kind() {
         ("health(tinker) < 50", "no character named 'tinker'"),
         ("alive(baker) == 1", "'baker' is no group, no side"),
     ];
-    for (text, message) in sacks {
+    for (text, message) in cases {
         assert_eq!(read(text), Err(message.to_owned()), "{text}");
     }
 }

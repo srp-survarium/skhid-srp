@@ -8,9 +8,9 @@ const CAST: &str = "first/cast.kdl";
 const STAGE: &str = "first/stages/crossing.kdl";
 const THINGS: &str = "first/things.kdl";
 
-/// Each sack: a file, what stands in it, what stands there instead, and what is said.
-fn tell(sacks: &[(&str, &str, &str, &str)]) {
-    for (path, old, new, message) in sacks {
+/// Each case: a file, what stands in it, what stands there instead, and what is said.
+fn tell(cases: &[(&str, &str, &str, &str)]) {
+    for (path, old, new, message) in cases {
         assert_eq!(said(&with(path, old, new)), [*message], "{new}");
     }
 }
