@@ -583,6 +583,25 @@ pub fn bundle_name(id: &Id) -> String {
     format!("{}.aobundle", hex(id))
 }
 
+/// A bundle's name for its bytes.
+pub fn bundle_id(bytes: &[u8]) -> Id {
+    let mut id = [0; 16];
+    id.copy_from_slice(&Sha256::digest(bytes)[..16]);
+    id
+}
+
+/// A bundle's blocks, one after another to its end: each one's id, where it starts and what records it has.
+pub fn blocks_of(bundle: &[u8]) -> Result<Vec<(Id, u32, surface::Counts)>, ao_grid::Error> {
+    let mut blocks = Vec::new();
+    let mut at = BUNDLE_HEADER_LEN;
+    while at < bundle.len() {
+        let block = surface::block_at(bundle, at as u32)?;
+        blocks.push((block.id, at as u32, block.sizes.counts()));
+        at += block.sizes.len().expect("a parsed block has a length");
+    }
+    Ok(blocks)
+}
+
 /// The bundles of a folder (`baked_ao/store`), and where each block they hold is.
 pub struct Store {
     folder: PathBuf,
@@ -621,18 +640,11 @@ impl Store {
         paths.sort();
         for path in paths {
             let bytes = std::fs::read(&path)?;
-            let mut id = [0; 16];
-            id.copy_from_slice(&Sha256::digest(&bytes)[..16]);
-            let mut at = BUNDLE_HEADER_LEN;
-            while at < bytes.len() {
-                let block = surface::block_at(&bytes, at as u32)
-                    .map_err(|error| Error::Store(path.clone(), error))?;
-                store
-                    .blocks
-                    .insert(block.id, (store.bundles.len(), at as u32));
-                at += block.sizes.len().expect("a parsed block has a length");
-            }
-            store.bundles.push((id, bytes.len() as u32));
+            let blocks = blocks_of(&bytes).map_err(|error| Error::Store(path, error))?;
+            let bundle = store.bundles.len();
+            let placed = blocks.into_iter().map(|(id, at, _)| (id, (bundle, at)));
+            store.blocks.extend(placed);
+            store.bundles.push((bundle_id(&bytes), bytes.len() as u32));
         }
         Ok(store)
     }
@@ -643,8 +655,7 @@ impl Store {
         }
         let mut bytes = surface::bundle_header(self.open_blocks.len() as u32).to_vec();
         bytes.append(&mut self.open);
-        let mut id = [0; 16];
-        id.copy_from_slice(&Sha256::digest(&bytes)[..16]);
+        let id = bundle_id(&bytes);
         std::fs::write(self.folder.join(bundle_name(&id)), &bytes)?;
         let bundle = self.bundles.len();
         self.bundles.push((id, bytes.len() as u32));

@@ -6,13 +6,14 @@
 //! ao-bake --game <game folder> --project level_07/day_4 --texels 0.05 --out <folder> --games <file>
 //!                                    <folder>/baked_ao/level_07/day_4.aogrid and .aosurf, and what it needs of the store
 //! ao-bake --db <resources.db> --patch <resources.db.patch_97> ... --project ... --project ... --out <folder> ...
-//! ao-bake --game <game folder> --check <folder>                   whether the bakes there are of this game's models
+//! ao-bake --game <game folder> --check <folder>                   whether the bakes there are whole and of this game's models
+//! ao-bake --game <game folder> --check-game                       whether every map a player can enter has one in it
 //! ```
 //!
 //! The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: what they share
 //! then bakes to the same bytes, and is in the store once. Those with the same geometry are baked once.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -21,6 +22,7 @@ use ao_bake::blocks::Store;
 use ao_bake::bvh::{Bvh, Face};
 use ao_bake::card::{self, Card};
 use ao_bake::charts::{Chart, Lattice};
+use ao_bake::check::{self, Checked, Settings, Shared};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
 use ao_bake::join::{Comes, Join, Means};
@@ -37,6 +39,8 @@ use ao_bake::volume::{Box3, Reach};
 use ao_grid::surface::{Block, BlockEntry, BundleEntry, Index, IndexHeader, occluder_bits};
 use ao_grid::{Layout, Map};
 use clap::Parser;
+use survarium::v026g::game_data::LaidFiles;
+use survarium::v026g::maps::played_projects;
 
 type Error = Box<dyn std::error::Error>;
 
@@ -60,10 +64,14 @@ struct Arguments {
     /// A file with the names of the games the bake goes slowly beside, one a line (`games.rs`).
     #[arg(long)]
     games: Option<PathBuf>,
-    /// Only say which of the bakes in this folder (an `--out`) are not of the game data given: a model of theirs was
-    /// changed since, and the game would draw it with no occlusion.
+    /// Only say what is wrong with the bakes in this folder (an `--out`): incomplete, damaged, of another format than this
+    /// build's, or made of other geometry than the game data given has, which the game would draw with no occlusion.
     #[arg(long)]
     check: Option<PathBuf>,
+    /// The same of the bakes the game data itself holds, and that every map version a player can enter has one: what a
+    /// release asks (`release/check-bakes`).
+    #[arg(long, conflicts_with = "check")]
+    check_game: bool,
     /// A cell's side, metres: the grids are what moving things read at their place, so half a metre.
     #[arg(long, default_value_t = 0.5)]
     cell: f32,
@@ -196,15 +204,9 @@ fn main() -> Result<(), Error> {
     if !arguments.writes_record.is_empty() {
         for path in &arguments.writes_record {
             let bytes = std::fs::read(path)?;
-            // The file starts with its include records' count, each record 264 bytes.
-            let program = bytes
-                .get(..4)
-                .map(|count| 4 + 264 * u32::from_le_bytes(count.try_into().unwrap()) as usize)
-                .and_then(|at| bytes.get(at..))
-                .unwrap_or(&[]);
             println!(
                 "{}\t{}",
-                if ao_grid::surface::writes_record(program) {
+                if ao_grid::surface::writes_record(check::program_of(&bytes)) {
                     "writes the record"
                 } else {
                     "no record"
@@ -214,17 +216,45 @@ fn main() -> Result<(), Error> {
         }
         return Ok(());
     }
-    let mut resources = match (&arguments.game, &arguments.db) {
-        (Some(game), _) => Resources::of_game(game)?,
+    let (layers, data) = match (&arguments.game, &arguments.db) {
+        (Some(game), _) => (
+            Resources::layers_of(game)?,
+            format!("--game {}", game.display()),
+        ),
         (None, Some(db)) => {
-            let mut layers = vec![db.clone()];
-            layers.extend(arguments.patch.iter().cloned());
-            Resources::open(&layers)?
+            let patches = arguments.patch.iter();
+            let named = patches
+                .clone()
+                .map(|patch| format!(" --patch {}", patch.display()));
+            let data = format!("--db {}{}", db.display(), named.collect::<String>());
+            ([db].into_iter().chain(patches).cloned().collect(), data)
         }
         (None, None) => return Err("give --game or --db".into()),
     };
+    let open = || Resources::open(&layers);
+    let mut resources = open()?;
     if let Some(folder) = &arguments.check {
-        return check(&mut resources, &folder.join("baked_ao"));
+        let has = |project: &String| {
+            let file = |kind| folder.join(format!("baked_ao/{project}.{kind}"));
+            file("aosurf").exists() || file("aogrid").exists()
+        };
+        let projects: Vec<_> = resources.projects().into_iter().filter(has).collect();
+        if projects.is_empty() {
+            return Err(format!("no bakes in {}", folder.display()).into());
+        }
+        let mut files = check::Folder(folder.clone());
+        let checked = check::bakes(&mut files, open, &projects, arguments.threads)?;
+        return report(&checked, &[], &data);
+    }
+    if arguments.check_game {
+        let played = played_projects(&LaidFiles::read(&layers, None)?)?;
+        if played.is_empty() {
+            return Err("the game data has no map a player can enter".into());
+        }
+        let projects: Vec<_> = played.into_iter().collect();
+        let shared = check::shared(&mut resources)?;
+        let checked = check::bakes(&mut resources, open, &projects, arguments.threads)?;
+        return report(&checked, &shared, &data);
     }
     if arguments.project.is_empty() {
         for project in resources.projects() {
@@ -437,46 +467,73 @@ fn save(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&writing, path)
 }
 
-/// Says which of the bakes in `folder` are not of the models the game data has.
-fn check(resources: &mut Resources, folder: &Path) -> Result<(), Error> {
-    let (mut right, mut wrong) = (0, 0);
-    for project in resources.projects() {
-        let path = folder.join(format!("{project}.aosurf"));
-        if !path.exists() {
-            continue;
-        }
-        let file = std::fs::read(&path)?;
-        let index = Index::parse(&file).map_err(|error| format!("{}: {error}", path.display()))?;
-        let scene = Scene::load(resources, &project)?;
-        if index.geometry == scene.digest {
-            right += 1;
-            continue;
-        }
-        wrong += 1;
-        let models = scene.models();
-        let others: BTreeSet<&str> = (index.blocks())
-            .filter_map(|block| {
-                let (name, digest) = models.get(&block.visual)?;
-                (*digest != block.model).then_some(*name)
-            })
-            .collect();
-        if others.is_empty() {
-            println!(
-                "{project}: its models are the baked ones, but not how they are cut, placed or seen"
-            );
-        }
-        for name in others {
-            println!("{project}: {name} is not the model that was baked");
-        }
+/// What a map never baked is to be baked with. A map too large for the card at 5 cm is refused by its bake: 0.06 then.
+const SHIPPED: Settings = Settings {
+    texels: 0.05,
+    full: 0.25,
+    reach: 1.0,
+};
+
+/// Names what is wrong with the bakes looked at, and for each level the run that mends it.
+fn report(checked: &[Checked], shared: &[Shared], data: &str) -> Result<(), Error> {
+    for fault in shared {
+        println!("every map: {fault}");
     }
-    if wrong > 0 {
-        return Err(format!("{wrong} of {} bakes are to be made again", right + wrong).into());
+    let wrong: Vec<_> = checked
+        .iter()
+        .filter(|one| !one.faults.is_empty())
+        .collect();
+    if wrong.is_empty() && shared.is_empty() {
+        println!("{} bakes, all whole and of this game data", checked.len());
+        return Ok(());
     }
-    if right == 0 {
-        return Err(format!("no bakes in {}", folder.display()).into());
+    let mut runs: BTreeMap<(&str, String), Vec<&str>> = BTreeMap::new();
+    for Checked {
+        project,
+        settings,
+        faults,
+    } in &wrong
+    {
+        const SAID: usize = 4;
+        for fault in faults.iter().take(SAID) {
+            println!("{project}: {fault}");
+        }
+        if faults.len() > SAID {
+            println!("{project}: and {} more", faults.len() - SAID);
+        }
+        let Settings {
+            texels,
+            full,
+            reach,
+        } = settings.unwrap_or(SHIPPED);
+        let level = project.split('/').next().unwrap_or(project);
+        let settings = format!("--texels {texels} --full {full} --reach {reach}");
+        runs.entry((level, settings)).or_default().push(project);
     }
-    println!("{right} bakes, all of these models");
-    Ok(())
+    if !runs.is_empty() {
+        println!(
+            "to mend: these runs, then the pack baked-ao-maps of what they write (srp-026g/crates/ao-bake/pack.py) and its row of release/content.tsv"
+        );
+        println!(
+            "  data='{data}' games=<file: docs/notes/baked-ao.md, 6.4> out=<the pack's files>"
+        );
+    }
+    for ((_, settings), projects) in runs {
+        println!(
+            "  ao-bake $data {settings} --games $games --out $out --project {}",
+            projects.join(" --project ")
+        );
+    }
+    let of_all = match shared.len() {
+        0 => String::new(),
+        count => format!(", and {count} faults are every map's"),
+    };
+    Err(format!(
+        "{} of {} map versions have no whole bake of this game data{of_all}",
+        wrong.len(),
+        checked.len()
+    )
+    .into())
 }
 
 /// The grids' settings, and the far grid's layout.

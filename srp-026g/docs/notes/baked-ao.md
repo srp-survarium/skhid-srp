@@ -359,9 +359,20 @@ is refused; nothing else stands in for it. The rule itself is said once more, pl
 the same in all a bake is made of (`Scene::digested`: faces, normals, what they give back, cutting maps, placed models, spawn points) are baked once and their files copied. Nothing is taken over from one
 project to a different one.
 
-**A bake and its game data.** That digest is in both files. `ao-bake --game <folder> --check <files>` names the bakes that
-were made of other data than the game folder's, and of those each model that is another now (its digest is in the index
-beside its block): it would be drawn with no occlusion. `pack.py` refuses such a pack.
+**A bake and its game data.** That digest is in both files. `ao-bake --game <folder> --check <files>` (`check.rs`) names the
+bakes that are not whole (a file or a bundle missing, damaged, or of another format than this build's) and those made of other
+data than the game folder's, and of these each model that is another now (its digest is in the index beside its block): it
+would be drawn with no occlusion. `pack.py` refuses such a pack.
+
+**Every map, at a release.** `ao-bake --game <folder> --check-game` asks the same of the bakes the game data itself holds, and
+that each map version a player can enter has one: the projects of the server's own table of the maps (`maps::played_projects`,
+the shooting range's too). The lobby's scenes are none of them: the game draws those without the bake. It also wants
+`movers.shapes`, the two resolve programs and the triangle's record in every G-buffer program. Each fault names the map
+version, and the runs that mend them are printed, one a level. `release/check-bakes` runs it on the data players will have;
+`release.sh` does so in its preflight, and `release/precheck` (`tools/check baked-maps`) on the content of the tree. Projects
+with the same placed models, fixtures and spawn points have one scene, loaded once.
+*What it does not see:* the resolve program carries no format number, so that it reads this build's format is on the pack
+baked-ao; and a bake with the map's own light (`--light`) does not name the lamps it was made with.
 
 **Eyes** (`eyes.rs`, `look.rs`). The nearest face along a direction closes it. The game draws a one-sided face to the eyes
 on its front only, so what is nearest need not be what is seen: a pillar's top a centimetre under a ceiling is drawn to no

@@ -840,6 +840,16 @@ fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
     ))
 }
 
+/// The families of pixel programs the G-buffer stage draws models, grass, particles and terrain with: each must write the
+/// triangle's record into the fourth target (the pack surface-id, shaders/surface_id_pack.py).
+pub const RECORDING: [&str; 5] = [
+    "gbuffer_pass",
+    "gbuffer_spec_aa",
+    "gbuffer_nomaterial_pass",
+    "terrain_gbuffer_pass",
+    "terrain_gbuffer_spec_aa",
+];
+
 /// Whether a pixel program (DXBC) writes the triangle's record with the side it is seen from: its output signature has an
 /// element `SV_Target` of index 3 at register 3, and its last instruction before the `ret` is the `xor` into it (the pack
 /// surface-id's edit; its first version wrote the record alone). A container that does not read does not. The game
