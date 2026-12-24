@@ -8,7 +8,7 @@ use mission::words::TaskVerb;
 use mission::{Drawn, Name, Seconds};
 
 use super::conditions::{Asked, World};
-use super::{Cause, End, Entry, Loss, Noted, State, Task};
+use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
 const MOST_CHANGES: usize = 8;
@@ -26,7 +26,7 @@ pub struct Round {
     /// For others to do, in this order.
     pub deeds: Vec<Deed>,
     /// For the timeline of the match.
-    pub noted: Vec<Entry>,
+    pub noted: Vec<Note>,
 }
 
 /// A round in work.
@@ -103,6 +103,7 @@ impl<'a> Playing<'a> {
         }
     }
 
+    /// The clocks that ran out and what happened. A clock that is started and runs out within one round comes in the next one.
     fn in_order(&self, now: Duration, happened: Vec<Happened>) -> Vec<(Duration, Came)> {
         let ran_out = self.state.clocks.iter().filter(|(_, end)| **end <= now);
         let ran_out = ran_out.map(|(clock, end)| (*end, Came::RanOut(clock.clone())));
@@ -320,7 +321,7 @@ impl<'a> Playing<'a> {
     }
 
     fn note(&mut self, at: Duration, what: Noted) {
-        self.round.noted.push(Entry { at, what });
+        self.round.noted.push(Note { at, what });
     }
 
     fn stage(&self) -> &'a Stage {

@@ -29,7 +29,7 @@ mod unplayable;
 pub use conditions::World;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
-pub use timeline::{Cause, Entry, Noted};
+pub use timeline::{Cause, Note, Noted};
 pub use unplayable::Unplayable;
 
 use std::collections::{BTreeMap, BTreeSet};

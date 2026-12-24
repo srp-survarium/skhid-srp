@@ -28,7 +28,7 @@ use words::{filled, reading_time};
 const HEARD_WITHIN: f64 = 20.0;
 
 /// Where the story's people are in the match.
-pub trait Bodies {
+pub trait Around {
     /// The character's place in the match; None while he has no body.
     fn place_of(&self, character: &Name) -> Option<usize>;
 
@@ -41,7 +41,7 @@ pub trait Bodies {
 pub struct Moment<'a> {
     pub run: &'a Run,
     pub world: &'a dyn World,
-    pub bodies: &'a dyn Bodies,
+    pub around: &'a dyn Around,
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -172,7 +172,7 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
         Some(Whereabouts::At(Spot::Point(name))) => point(name),
         Some(Whereabouts::At(Spot::Crate(name))) => point(&map.crates[name]),
         Some(Whereabouts::At(Spot::Character(name))) => {
-            let place = moment.bodies.place_of(name);
+            let place = moment.around.place_of(name);
             place.map_or(Pin::Nowhere, Pin::On)
         }
         // No compiled mission has a thing yet.
@@ -195,7 +195,7 @@ fn voice(speaker: &Speaker, to: usize, moment: Moment) -> Voice {
     let shown = &mission.cast.character(name).person.shown_name;
     let shown = &mission.shared.shown_names[shown];
     let emblem = mission.shared.factions[&shown.faction].emblem.clone();
-    let distance = moment.bodies.distance(to, name);
+    let distance = moment.around.distance(to, name);
     Voice::Of {
         name: filled(&shown.shown, moment),
         emblem,

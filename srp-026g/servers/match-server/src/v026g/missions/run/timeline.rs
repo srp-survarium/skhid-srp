@@ -9,7 +9,7 @@ use super::{End, Loss, Task};
 
 /// A line of the timeline.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
+pub struct Note {
     pub at: Duration,
     pub what: Noted,
 }
@@ -45,7 +45,7 @@ pub enum Cause {
     AlreadySo,
 }
 
-impl fmt::Display for Entry {
+impl fmt::Display for Note {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:7.1} {}", self.at.as_secs_f64(), self.what)
     }

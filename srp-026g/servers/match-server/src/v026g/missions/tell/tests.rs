@@ -4,11 +4,11 @@ use mission::story::Happening;
 use mission::{Name, Played, Seconds, Spot};
 
 use super::super::meadow::{self, Bell, Play, name};
-use super::{Bodies, Moment, Teller};
+use super::{Around, Moment, Teller};
 
 pub struct Nobody;
 
-impl Bodies for Nobody {
+impl Around for Nobody {
     fn place_of(&self, _: &Name) -> Option<usize> {
         None
     }
@@ -23,7 +23,7 @@ struct Baker {
     metres: f64,
 }
 
-impl Bodies for Baker {
+impl Around for Baker {
     fn place_of(&self, _: &Name) -> Option<usize> {
         Some(7)
     }
@@ -43,7 +43,7 @@ struct Show {
     teller: Teller,
     /// How many of the story's deeds the teller knows.
     deeds: usize,
-    bodies: Box<dyn Bodies>,
+    around: Box<dyn Around>,
     /// Every line, behind the second at which it was told, and for whom if he is not the player at place 3.
     lines: String,
 }
@@ -54,7 +54,7 @@ impl Show {
             play,
             teller: Teller::default(),
             deeds: 0,
-            bodies: Box::new(Nobody),
+            around: Box::new(Nobody),
             lines: String::new(),
         }
     }
@@ -62,7 +62,7 @@ impl Show {
     fn after(&mut self, does: impl FnOnce(&mut Play)) {
         does(&mut self.play);
         let deeds = &self.play.round.deeds;
-        let moment = moment(&self.play, &*self.bodies);
+        let moment = moment(&self.play, &*self.around);
         let told = self.teller.round(&deeds[self.deeds..], moment);
         self.deeds = deeds.len();
         self.keep(told);
@@ -76,7 +76,7 @@ impl Show {
     }
 
     fn hears(&mut self, from: usize, line: &str) {
-        let moment = moment(&self.play, &*self.bodies);
+        let moment = moment(&self.play, &*self.around);
         let told = self.teller.hears(from, line, moment);
         self.keep(told);
     }
@@ -99,11 +99,11 @@ impl Show {
     }
 }
 
-fn moment<'a>(play: &'a Play, bodies: &'a dyn Bodies) -> Moment<'a> {
+fn moment<'a>(play: &'a Play, around: &'a dyn Around) -> Moment<'a> {
     Moment {
         run: &play.run,
         world: &play.world,
-        bodies,
+        around,
     }
 }
 
@@ -128,14 +128,16 @@ fn says(steps: &str) -> Show {
     show
 }
 
+/// The kept lines have one of each kind that the server writes. The movie's own check reads them, too.
 #[test]
 fn a_whole_mission_is_shown() {
     let mut show = Show::of(meadow::whole());
-    show.bodies = Box::new(Baker { metres: 2.0 });
+    show.around = Box::new(Baker { metres: 30.0 });
     show.wait_until(1);
     show.hears(3, "L en");
     show.wait_until(26);
     show.after(|play| play.enter(30, "bank"));
+    show.around = Box::new(Baker { metres: 2.0 });
     let chat = Played::Talk(name("chat"));
     show.play.world.ended.push(chat.clone());
     show.after(|play| play.happens(Duration::from_secs(41), Happening::Done(chat)));
@@ -184,7 +186,7 @@ fn a_game_that_comes_back_gets_the_goal_and_the_rest_of_what_is_being_said() {
 #[test]
 fn each_player_hears_a_man_himself_or_by_radio() {
     let mut show = says("say baker \"Mind the rope.\"");
-    show.bodies = Box::new(Baker { metres: 20.0 });
+    show.around = Box::new(Baker { metres: 20.0 });
     show.hears(4, "L uk");
     show.lines();
     show.after(|play| play.enter(2, "bank"));
@@ -222,7 +224,7 @@ fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
     show.lines();
     show.wait_until(2);
     assert_eq!(show.lines(), "");
-    show.bodies = Box::new(Baker { metres: 2.0 });
+    show.around = Box::new(Baker { metres: 2.0 });
     show.wait_until(3);
     show.after(|play| play.enter(4, "bank"));
     let told = "  3.0 G 0 - @7|Find him: 0 traces.

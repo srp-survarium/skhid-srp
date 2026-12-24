@@ -32,7 +32,7 @@ fn a_line_says_its_number_as_it_is_now_in_the_form_for_one_or_for_more() {
         let moment = Moment {
             run: &play.run,
             world: &play.world,
-            bodies: &Nobody,
+            around: &Nobody,
         };
         filled(&Text::read(line).unwrap(), moment)
     };

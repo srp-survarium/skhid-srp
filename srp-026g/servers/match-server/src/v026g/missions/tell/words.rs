@@ -5,7 +5,7 @@ mod tests;
 
 use mission::condition::Reading;
 use mission::text::Number;
-use mission::{Company, Name, Text, Who};
+use mission::{Company, Counted, Name, Text, Who};
 
 use super::Moment;
 
@@ -41,16 +41,11 @@ fn people_in(group: &Name, moment: Moment) -> i64 {
 
 /// The value of a fact, or how many of a group or a side live.
 fn now(counted: &Name, moment: Moment) -> i64 {
-    if let Some(value) = moment.run.state().facts.get(counted) {
-        return *value;
+    match moment.run.mission().counted(counted) {
+        Some(Counted::Fact) => moment.run.state().facts[counted],
+        Some(Counted::Living(company)) => moment.world.number(&Reading::Alive(company)) as i64,
+        None => panic!("the mission counts nothing under the name '{counted}'"),
     }
-    let company = if moment.run.mission().cast.groups.contains_key(counted) {
-        Company::Group
-    } else {
-        Company::Side
-    };
-    let living = Reading::Alive(company(counted.clone()));
-    moment.world.number(&living) as i64
 }
 
 /// How many seconds these words stay.

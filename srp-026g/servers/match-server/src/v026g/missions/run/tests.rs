@@ -639,7 +639,7 @@ fn a_whole_mission_is_played_to_its_end() {
     0.0     find_baker open
     0.0   rule walk:4
    25.0   rule walk:7
-   30.0   rule walk:10
+   30.0   rule walk:11
    30.0 stage ask
    30.0   rule ask:3
    30.0     find_baker done
@@ -652,10 +652,17 @@ fn a_whole_mission_is_played_to_its_end() {
    50.0 won
 ";
     assert_eq!(play.timeline(), told);
-    let say = Deed::Say {
-        speaker: Speaker::Character(name("baker")),
-        line: text("Mind the rope."),
+    let baker = || Speaker::Character(name("baker"));
+    let say = |speaker, line| Deed::Say {
+        speaker,
+        line: text(line),
     };
-    let hint = Deed::Hint(text("He waits at the bridge."));
-    assert_eq!(play.round.deeds, [hint, Deed::Talk(name("chat")), say]);
+    let deeds = [
+        Deed::Hint(text("He waits at the bridge.")),
+        say(baker(), "Over here!"),
+        Deed::Talk(name("chat")),
+        say(baker(), "Mind the rope."),
+        say(Speaker::Radio, "Well rung."),
+    ];
+    assert_eq!(play.round.deeds, deeds);
 }

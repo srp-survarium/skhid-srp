@@ -242,6 +242,7 @@ pub fn whole() -> Play {
     }
     on timer=waits {
         hint \"He waits at the bridge.\"
+        say baker \"Over here!\"
     }
     on enter=bank {
         goto ask
@@ -258,11 +259,12 @@ pub fn whole() -> Play {
         goto ring
     }";
     let ring = "
-    goal ring_it
+    goal ring_it marker=baker
     on done=chat {
         say baker \"Mind the rope.\"
     }
     on use=bridge hold=2 prompt=\"Ring\" {
+        say radio \"Well rung.\"
         win
     }";
     Play::of(&Bell {
