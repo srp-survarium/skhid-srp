@@ -26,7 +26,29 @@ package
             function():void { icons.mission_pin(100,200,9,0); see("the player has come nearer","100 200 9 m"); },
             function():void { icons.mission_pin(100,200,9,1); pause(600); },
             function():void { see("gone while he aims",""); icons.mission_pin(100,200,9,0); pause(700); },
-            function():void { see("there again","100 200 9 m"); icons.mission_pin(); see("the pin is off the screen",""); }];
+            function():void { see("there again","100 200 9 m"); icons.mission_pin(); see("the pin is off the screen",""); },
+            // A fallen mate (mission_mate): told before his icon is made, then over his head.
+            function():void
+            {
+               icons.mission_seconds_unit("s");
+               icons.mission_mate(3,17000);
+               icons.create_player_icon(3,0,1);
+               icons.set_player_icon_name(3,"Rook");
+               icons.set_player_icon_pos(3,500,300,1);
+               icons.set_player_icon_visible(3,true);
+               fallen("a fallen mate's name and seconds","Rook 17 s");
+               trace("PIN SHOT fallen");
+               pause(3000);
+            },
+            function():void { icons.mission_mate(3,0); fallen("his seconds over, his name alone","Rook"); },
+            function():void
+            {
+               icons.mission_mate(3,9000);
+               icons.set_player_icon_name(3,"Wolfgang.Winterberg.WWW.Nord.Company");
+               var name:String = over();
+               if(name.length < 10 || name.substr(-4) != " 9 s" || name.indexOf("\u2026") < 0) _failures.push("a long name not cut: " + name);
+            },
+            function():void { icons.mission_mate(3,-1); fallen("up again",""); }];
          _icons.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
             function(e:UncaughtErrorEvent):void { e.preventDefault(); _failures.push(String(e.error)); });
          _icons.load(new URLRequest("player_icons.swf"),new LoaderContext(false,new ApplicationDomain()));
@@ -61,6 +83,25 @@ package
          {
             _failures.push(error.getStackTrace());
          }
+      }
+
+      // The text over a fallen mate's head, "" for none.
+      private function over() : String
+      {
+         var marker:* = this.icons.iconControl.markersById[3];
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) return text.text;
+         }
+         return "";
+      }
+
+      private function fallen(what:String, wanted:String) : void
+      {
+         var got:String = over();
+         trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
+         if(got != wanted) _failures.push(what);
       }
 
       private function see(what:String, wanted:String) : void

@@ -31,7 +31,7 @@ package survarium.controls
          pin.scaleX = pin.scaleY = 1 / PICTURE_SCALE;
          pin.x = -pin.width / 2;
          pin.y = FOOT / PICTURE_SCALE - pin.height;
-         _far = letters();
+         _far = letters(TEXT_SIZE,0xFFFFFF);
          _far.y = TEXT_TOP;
          visible = false;
          addChild(pin);
@@ -63,14 +63,14 @@ package survarium.controls
          visible = false;
       }
 
-      // A text in the letters of the markers' labels.
-      private static function letters() : TextField
+      // A text in the letters of the markers' labels, with the panel's dark edge.
+      internal static function letters(size:Number, colour:uint) : TextField
       {
          var source:TextField = new MarkerLabel().textField;
          var format:TextFormat = source.getTextFormat();
          var made:TextField = new TextField();
-         format.size = TEXT_SIZE;
-         format.color = 0xFFFFFF;
+         format.size = size;
+         format.color = colour;
          format.align = "center";
          made.defaultTextFormat = format;
          made.embedFonts = source.embedFonts;
