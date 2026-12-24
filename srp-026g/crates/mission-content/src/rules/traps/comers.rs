@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::Name;
 use mission::map::Position;
-use mission::things::{TRAP_FLOOR_M, TRAP_REACH_M};
+use mission::things::is_in_reach;
 
 use super::TrapSlip;
 use crate::files::{FileFault, Sources};
@@ -66,11 +66,6 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         }));
     }
     faults
-}
-
-fn is_in_reach(trap: Position, man: Position) -> bool {
-    let over_the_ground = (trap.x - man.x).hypot(trap.z - man.z);
-    over_the_ground <= TRAP_REACH_M && (trap.y - man.y).abs() < TRAP_FLOOR_M
 }
 
 /// Every line that says where somebody can appear: a person's own start, the posts and the patrol of a group's life,

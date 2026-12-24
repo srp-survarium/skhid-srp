@@ -23,12 +23,6 @@ pub fn is_in_reach(trap: Position, feet: Position) -> bool {
 /// So many the game's own set of traps holds, and a mission has one set.
 pub const TRAP_PLACES: usize = 24;
 
-/// A body whose feet are this near a trap's point, over the ground, sets it off.
-pub const TRAP_REACH_M: f64 = 0.6;
-
-/// Further apart in height than this, two points are on floors of their own.
-pub const TRAP_FLOOR_M: f64 = 1.0;
-
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trap {
