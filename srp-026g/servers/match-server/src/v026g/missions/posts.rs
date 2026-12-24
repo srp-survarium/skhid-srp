@@ -56,6 +56,8 @@ pub(super) mod tests {
             name: name(post),
             kind: PostKind::Guard,
             priority,
+            always: false,
+            weight: 1,
             place: PostPlace::Point(name(post)),
             look: Vec::new(),
             face: None,
