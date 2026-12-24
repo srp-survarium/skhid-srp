@@ -34,14 +34,15 @@ pub enum TranslationSlip {
     Garbled(Garbled),
     /// It says a number, and the English line has none.
     OwnNumber,
-    /// More letters than the narrowest place of the line has.
+    /// More letters than the lists give to the narrowest place of the line.
     TooLong {
         letters: usize,
         most: usize,
     },
 }
 
-/// The English lines, each with the letters that its narrowest place has; None: every place takes any line.
+/// The English lines, each with the letters that the lists give to its narrowest place; None: every place takes any
+/// line.
 type Lines<'a> = BTreeMap<&'a str, Option<usize>>;
 
 pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
