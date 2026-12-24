@@ -189,6 +189,7 @@ class Run:
 
 HANDLER, LOAD, EPILOGUE, CLOSE = 0x27BFF0, 0x2D0B70, 0x27C1E0, 0x27A790
 NETWORK_CLIENT_VTABLE = 0x9FFB14
+LINK, LINK_SIZE = 0x46000000, 0x60000    # the match link, which the patches at the handler read
 CODEC_VTABLE = 0x9FAFF4                  # the LZMA2 codec (network_client+4Ch)
 IMPORTS = (0x870048, 0x870108, 0x870040)  # CreateFileA, WriteFile, CloseHandle (patch 87's log)
 CLIENT, GAME, FAKE = 0x45000000, 0x45400000, 0x45500000
@@ -199,7 +200,7 @@ def unpack(run, packet):
     the load got, or what stopped it."""
     emu = run.emu
     if not getattr(run, "handler_ready", False):
-        for at, size in ((CLIENT, 0x200000), (GAME, 0x100000), (FAKE, 0x10000)):
+        for at, size in ((CLIENT, 0x200000), (GAME, 0x100000), (FAKE, 0x10000), (LINK, LINK_SIZE)):
             emu.mem_map(at, size, UC_PROT_ALL)
         vtable, stubs = FAKE + 0x100, FAKE + 0x200
         run.word(FAKE, vtable)
@@ -242,6 +243,7 @@ def unpack(run, packet):
     emu.mem_write(CLIENT, bytes(0x200000))
     run.word(CLIENT, NETWORK_CLIENT_VTABLE)
     run.word(CLIENT + 0x1F1C40, GAME)
+    run.word(CLIENT + 0x1F1C48, LINK)
     run.word(CLIENT + 0x4C, CODEC_VTABLE)
     run.word(CLIENT + 0x4C + 4, FAKE)
     emu.mem_write(CLIENT + 0x4C + 0x18, bytes([6]))      # the property byte of 0x8000 (0x357DD0)

@@ -30,9 +30,8 @@ propagator and sound: with a source voice free it makes the voice (the
 pool's count up by one, the voice in the scene's active list); with every
 source voice owned it answers 0, the pool's count and free list as before,
 the sound's reference count as before and its two calls (+24h, +28h) made
-once each. Also: test_sound_pools
-of the self-test (the two pool sizes of game_world::load), and the patch's
-Rust tests (`cargo test` is the developer's; here only the build).
+once each. The two pool sizes of game_world::load (SOUND_POOLS) are bytes of
+the build's own tables, which the self-test holds.
 """
 import os
 import struct
@@ -323,9 +322,6 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     late = open(base.late_join_bin(), "rb").read()
     built, _ = base.build(original, "section", code, None, late)
-    before, _ = base.build(original, "section", code, None, None)
-    import selftest_026g as st
-    st.test_sound_pools(original, st.Image(bytes(built)), st.Image(bytes(before)))
     hooks = [h for h in base.RUST_HOOKS if h[2].startswith("sound_voices_")]
     if sorted(h[0] for h in hooks) != sorted([SITE, 0x5E5E7, 0x631D9, 0x59F8E]):
         sys.exit(f"the build hooks {[hex(h[0]) for h in hooks]}, not the four sites")
