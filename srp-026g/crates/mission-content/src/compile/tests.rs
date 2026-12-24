@@ -27,7 +27,7 @@ stage crossing {
 fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
     let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     let told = |faults: Vec<FileFault>| faults.iter().map(ToString::to_string).collect();
-    compile(&sources).map_err(told)
+    compile(&sources, &Game).map_err(told)
 }
 
 #[test]

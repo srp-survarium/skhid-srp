@@ -1,0 +1,296 @@
+//! Tab: its page stays on the dark ground behind it, and every name in it has its row.
+//!
+//! Letters are not counted here but measured, as the game does it: a name that needs two rows pushes down all
+//! that stands below it. A length is in pixels of a screen 1080 high. The page grows with the screen, so what
+//! fits on one fits on all.
+
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+
+use mission::Name;
+use mission::words::ThingKind;
+
+use super::Breach;
+use super::stages::StageFile;
+use crate::files::{File, FileFault, Sources};
+use crate::game::GameData;
+use crate::read::Given;
+use crate::shown_text::ShownText;
+
+/// The column that all of a page stands in.
+const WIDE: f64 = 392.0;
+/// The dark ground behind it.
+const HIGH: f64 = 488.0;
+/// The row of a note in the list of notes.
+const NOTE_WIDE: f64 = 366.0;
+/// The notes on the two pages of that list.
+const NOTES: usize = 11;
+/// The letters of a key's name, beside "You have".
+const KEY: usize = 24;
+/// The box before a task that is no present one.
+const BOX_WIDE: f64 = 31.0;
+/// What a field has beyond the letters in it, in width and in height.
+const FIELD: f64 = 4.0;
+
+const NAME: Letters = Letters {
+    size: 28.0,
+    line: 38.1,
+};
+const TEXT: Letters = Letters {
+    size: 21.0,
+    line: 28.6,
+};
+const ROW: Letters = Letters {
+    size: 20.0,
+    line: 27.2,
+};
+
+/// The panel's own words.
+const OPTIONAL: &str = "optional";
+const FIND_STASHES: &str = "Find the stashes";
+const MORE_DONE: &str = "00 more done";
+
+/// Something in Tab that has no room there.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TabSlip {
+    /// A key's name has so many letters.
+    KeyName(usize),
+    /// A note's name is so wide.
+    NoteName(f64),
+    /// The mission has so many notes.
+    Notes(usize),
+    /// A word that is wider than its column is not broken.
+    WideWord(String),
+    /// The page of the present task can become so high, with so many rows below its text.
+    HighPage { high: f64, rows: usize },
+}
+
+/// Letters of one size.
+struct Letters {
+    size: f64,
+    /// The height of one line of them.
+    line: f64,
+}
+
+/// One of the tasks below the text of the present one.
+struct Row {
+    name: String,
+    /// The word at the right.
+    side: Option<String>,
+    done: bool,
+}
+
+/// A task that Tab lists: one with a short name.
+struct Task {
+    id: Name,
+    order: i64,
+    optional: bool,
+    name: String,
+    texts: Vec<String>,
+}
+
+pub(super) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
+    let mut faults = of_things(sources, game);
+    let tasks = tasks(sources);
+    let stashes = things(sources, ThingKind::Stash).len();
+    for stage in StageFile::all(sources) {
+        let Some(goal) = stage.line.block().at_most_once("goal") else {
+            continue;
+        };
+        let id: Name = goal.one("id");
+        // A goal without a short name has no page.
+        let Some(present) = tasks.iter().find(|task| task.id == id) else {
+            continue;
+        };
+        let rows = rows(&tasks, present, stashes);
+        let pages = present.texts.iter();
+        let highest = pages
+            .map(|text| page(&present.name, text, &rows, game))
+            .reduce(|one, other| Ok(one?.max(other?)));
+        let slip = match highest {
+            Some(Ok(high)) if high > HIGH => TabSlip::HighPage {
+                high,
+                rows: rows.len(),
+            },
+            Some(Err(word)) => TabSlip::WideWord(word),
+            Some(Ok(_)) | None => continue,
+        };
+        faults.push(stage.file.fault(goal.node.line, Breach::Tab(slip)));
+    }
+    faults
+}
+
+/// The things of this kind in the mission.
+fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
+    let files = sources
+        .own_files()
+        .filter(|file| file.checked.block() == "things");
+    let things = files.flat_map(|file| {
+        let things = file.checked.lines().all("thing");
+        things.map(move |thing| (file, thing))
+    });
+    let own = things.filter(|(_, thing)| thing.one::<ThingKind>("kind") == kind);
+    own.collect()
+}
+
+/// The keys and the notes, each in a row of its own.
+fn of_things(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
+    let title = |thing: Given| thing.at_most_one::<ShownText>("title");
+    let mut slips = Vec::new();
+    for (file, key) in things(sources, ThingKind::Key) {
+        let letters = title(key).map_or(0, |title| title.letters());
+        if letters > KEY {
+            slips.push((file, key, TabSlip::KeyName(letters)));
+        }
+    }
+    let notes = things(sources, ThingKind::Document);
+    for (file, note) in &notes {
+        let wide = title(*note).map_or(0.0, |title| ROW.width(title.longest(), game) + FIELD);
+        if wide > NOTE_WIDE {
+            slips.push((*file, *note, TabSlip::NoteName(wide)));
+        }
+    }
+    if let Some((file, first_too_many)) = notes.get(NOTES) {
+        slips.push((*file, *first_too_many, TabSlip::Notes(notes.len())));
+    }
+    let faults = slips
+        .into_iter()
+        .map(|(file, thing, slip)| file.fault(thing.node.line, Breach::Tab(slip)));
+    faults.collect()
+}
+
+/// The tasks with a short name.
+fn tasks(sources: &Sources) -> Vec<Task> {
+    let files = sources
+        .own_files()
+        .filter(|file| file.checked.block() == "objectives");
+    let lines = files.flat_map(|file| file.checked.lines().all("objective"));
+    let tasks = lines.filter_map(|line| {
+        let shown = |line: Given| line.one::<ShownText>("t").longest().to_owned();
+        Some(Task {
+            id: line.one("id"),
+            order: line.one("order"),
+            optional: line.flag("optional"),
+            name: shown(line.block().at_most_once("short")?),
+            texts: line.block().all("text").map(shown).collect(),
+        })
+    });
+    tasks.collect()
+}
+
+/// The most rows that can stand below the `present` task, in the order that Tab has: those before it are done,
+/// and every optional one and the stashes are open.
+fn rows(tasks: &[Task], present: &Task, stashes: usize) -> Vec<Row> {
+    let others = tasks
+        .iter()
+        .filter(|task| task.id != present.id && (task.optional || task.order < present.order));
+    let mut others: Vec<&Task> = others.collect();
+    others.sort_by_key(|task| task.order);
+    let others = others.into_iter().map(|task| Row {
+        name: task.name.clone(),
+        side: task.optional.then(|| OPTIONAL.to_owned()),
+        done: !task.optional,
+    });
+    let find_stashes = (stashes > 0).then(|| Row {
+        name: FIND_STASHES.to_owned(),
+        side: Some(format!("0 / {stashes}")),
+        done: false,
+    });
+    others.chain(find_stashes).collect()
+}
+
+/// The height of a page. An error is a word that is wider than its column.
+fn page(name: &str, text: &str, rows: &[Row], game: &dyn GameData) -> Result<f64, String> {
+    // Between the parts, and around the line above the rows.
+    let mut high = NAME.high(name, WIDE, game)? + 1.0 + TEXT.high(text, WIDE, game)? + 10.0 + 9.0;
+    for row in rows.iter().filter(|row| !row.done) {
+        high += row.high(game)?;
+    }
+    // The finished ones come last, the latest first; those without room are told in one row.
+    let done: Vec<&Row> = rows.iter().rev().filter(|row| row.done).collect();
+    for (place, row) in done.iter().enumerate() {
+        let own = row.high(game)?;
+        let is_last = place + 1 == done.len();
+        if !is_last && high + 2.0 * own > HIGH {
+            let all_left = Row {
+                name: MORE_DONE.to_owned(),
+                side: None,
+                done: true,
+            };
+            return Ok(high + all_left.high(game)?);
+        }
+        high += own;
+    }
+    Ok(high)
+}
+
+impl Row {
+    fn high(&self, game: &dyn GameData) -> Result<f64, String> {
+        let side = self.side.as_deref();
+        let side = side.map_or(0.0, |side| ROW.width(side, game) + FIELD + 10.0);
+        Ok(ROW.high(&self.name, WIDE - BOX_WIDE - side, game)? + 4.0)
+    }
+}
+
+impl Letters {
+    /// The width of a text in one line. A letter that the font lacks is told by itself.
+    fn width(&self, text: &str, game: &dyn GameData) -> f64 {
+        let widths = text.chars().filter_map(|letter| game.width(letter));
+        f64::from(widths.sum::<u32>()) * self.size / 2048.0
+    }
+
+    /// The height of a text in a column so `wide`, broken at its spaces.
+    fn high(&self, text: &str, wide: f64, game: &dyn GameData) -> Result<f64, String> {
+        let room = wide - FIELD;
+        let space = self.width(" ", game);
+        let mut lines = 1.0;
+        let mut filled = 0.0;
+        for word in text.split(' ') {
+            let own = self.width(word, game);
+            if own > room {
+                return Err(word.to_owned());
+            }
+            let with_it = if filled > 0.0 {
+                filled + space + own
+            } else {
+                own
+            };
+            if with_it > room {
+                lines += 1.0;
+                filled = own;
+            } else {
+                filled = with_it;
+            }
+        }
+        // Each line after the first stands closer by one.
+        Ok(lines * self.line - f64::max(1.0, lines - 1.0) + FIELD)
+    }
+}
+
+impl fmt::Display for TabSlip {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            TabSlip::KeyName(letters) => write!(
+                f,
+                "{letters} letters, and the screen holds {KEY} in the name of a key"
+            ),
+            TabSlip::NoteName(wide) => write!(
+                f,
+                "the name of this note is {wide:.0} wide, and its row in Tab holds {NOTE_WIDE}"
+            ),
+            TabSlip::Notes(notes) => write!(
+                f,
+                "the mission has {notes} notes, and Tab holds {NOTES} on its two pages"
+            ),
+            TabSlip::WideWord(word) => {
+                write!(f, "the word '{word}' is wider than its column in Tab")
+            }
+            TabSlip::HighPage { high, rows } => write!(
+                f,
+                "Tab's page of this task becomes {high:.0} high, and its dark ground {HIGH}: shorten a name or a text of the task or of the {rows} below it"
+            ),
+        }
+    }
+}

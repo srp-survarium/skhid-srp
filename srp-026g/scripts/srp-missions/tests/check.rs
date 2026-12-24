@@ -6,9 +6,25 @@ use std::process::Command;
 
 use mission::Mission;
 
+/// Every letter in the lines of the mission.
+const LETTERS: &str = "# number\twidth\tletter
+0020\t500\t
+002e\t500\t.
+0041\t1000\tA
+0046\t1000\tF
+0066\t500\tf
+0069\t500\ti
+0072\t900\tr
+0073\t900\ts
+0074\t900\tt
+0065\t900\te
+0070\t900\tp
+";
+
 /// The smallest mission that is played. It is about people and places that no real mission has.
 const FILES: &[(&str, &str)] = &[
     ("names.tsv", "emblem\tloner\ndress\tloner\n"),
+    ("letters.tsv", LETTERS),
     (
         "missions/shared/factions.kdl",
         "format 1\nfaction loners emblem=\"loner\" dress=\"loner\"\n",
@@ -74,6 +90,8 @@ fn check(root: &Path, name: &str) -> Result<String, String> {
         .arg(root.join("missions").join(name))
         .arg("--game-names")
         .arg(root.join("names.tsv"))
+        .arg("--letters")
+        .arg(root.join("letters.tsv"))
         .arg("--out")
         .arg(root.join("first.json"))
         .output()
@@ -125,6 +143,53 @@ fn a_name_that_the_games_data_lacks_is_told() {
     );
     let told = check(&root, "first").unwrap_err();
     assert!(told.starts_with("shared/factions.kdl:2: "), "{told}");
+}
+
+#[test]
+fn a_letter_that_the_font_lacks_is_told() {
+    let root = missions("letters", Some(["letters.tsv", "0070\t", "0071\t"]));
+    let told = "first/mission.kdl:4: the match screen's font has no 'p'\n";
+    assert_eq!(check(&root, "first"), Err(told.to_owned()));
+}
+
+#[test]
+fn a_line_that_gives_no_letter_is_told() {
+    for (test, line) in [
+        ("no_number", "p\t900\tp"),
+        ("no_width", "0070\twide\tp"),
+        ("no_tab", "0070"),
+    ] {
+        let root = missions(test, Some(["letters.tsv", "0070\t900\tp", line]));
+        let told = check(&root, "first").unwrap_err();
+        let place = format!(
+            "{}:12: this is no letter",
+            root.join("letters.tsv").display()
+        );
+        assert!(told.starts_with(&place), "{told}");
+    }
+}
+
+#[test]
+fn a_file_without_a_place_is_told_by_its_path_whatever_is_in_it() {
+    let no_text = [0xff, 0xfe, 0x00];
+    let root = missions("left", None);
+    fs::write(root.join("missions/first/cast.kdl~"), "format 1\n").unwrap();
+    fs::write(root.join("missions/first/.mission.kdl.swp"), no_text).unwrap();
+    fs::write(root.join("missions/first/Thumbs.db"), no_text).unwrap();
+    fs::write(root.join("missions/first/old.kdl"), no_text).unwrap();
+    let told = check(&root, "first").unwrap_err();
+    let of = |path: &str| format!("first/{path}:1: no kind of file has this path");
+    let places = [".mission.kdl.swp", "Thumbs.db", "cast.kdl~", "old.kdl"];
+    assert_eq!(told.lines().collect::<Vec<_>>(), places.map(of));
+}
+
+#[test]
+fn a_file_with_a_place_that_is_no_text_is_told_with_its_path() {
+    let root = missions("no_text", None);
+    let cast = root.join("missions").join("first").join("cast.kdl");
+    fs::write(&cast, [0xff, 0xfe, 0x00]).unwrap();
+    let told = check(&root, "first").unwrap_err();
+    assert!(told.starts_with(&format!("{}: ", cast.display())), "{told}");
 }
 
 #[test]

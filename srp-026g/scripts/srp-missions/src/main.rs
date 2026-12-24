@@ -2,6 +2,7 @@
 
 mod check;
 mod folder;
+mod game;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -24,6 +25,10 @@ enum Command {
         /// The names of the game's own data that a mission may use: one a line, its kind, a tab and the name.
         #[arg(long, value_name = "FILE")]
         game_names: PathBuf,
+        /// The letters of the match screen: one a line, its number (hexadecimal, as in 0041), a tab and its
+        /// width in 1/2048 of the letters' size.
+        #[arg(long, value_name = "FILE")]
+        letters: PathBuf,
         /// Where the compiled mission is written.
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
@@ -34,9 +39,10 @@ fn main() -> ExitCode {
     let Command::Check {
         mission,
         game_names,
+        letters,
         out,
     } = Arguments::parse().command;
-    match check::check(&mission, &game_names, out.as_deref()) {
+    match check::check(&mission, &game_names, &letters, out.as_deref()) {
         Ok(mission) => {
             let head = &mission.head;
             println!(

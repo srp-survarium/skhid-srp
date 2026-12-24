@@ -72,10 +72,20 @@ impl ShownText {
         text.unwrap_or_else(|why| panic!("a checked text '{written}': {why}"))
     }
 
-    /// The letters of its longest form.
+    /// Its forms as they are shown, with two digits for every number.
+    pub fn forms(&self) -> impl Iterator<Item = &str> {
+        self.forms.iter().map(|form| form.shown.as_str())
+    }
+
+    /// The form with the most letters.
+    pub fn longest(&self) -> &str {
+        let longest = self.forms().max_by_key(|form| form.chars().count());
+        longest.unwrap_or_default()
+    }
+
+    /// How many letters its longest form has.
     pub fn letters(&self) -> usize {
-        let letters = self.forms.iter().map(|form| form.shown.chars().count());
-        letters.max().unwrap_or(0)
+        self.longest().chars().count()
     }
 
     pub fn numbers(&self) -> impl Iterator<Item = &Number> {

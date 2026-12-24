@@ -16,9 +16,10 @@ use crate::check::check;
 use crate::definitions::Definitions;
 use crate::fault::What;
 use crate::forms::Format;
+use crate::game::GameData;
 use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
-use crate::names::{GameNames, Names, Seen};
+use crate::names::{Names, Seen};
 use crate::read::Checked;
 use crate::{Fault, format, head};
 
@@ -48,6 +49,11 @@ impl Sources {
     /// One hash of all its files.
     pub fn hash(&self) -> &TextHash {
         &self.hash
+    }
+
+    /// All of them: the shared ones, the map's and the mission's own.
+    pub(crate) fn files(&self) -> &[File] {
+        &self.files
     }
 
     /// The files of the mission's map.
@@ -88,9 +94,15 @@ struct Lines {
     nodes: Vec<Node>,
 }
 
+/// Whether the lists have a kind of file at this path. [`read`] tells a file without a place by its path alone,
+/// whatever is in it.
+pub fn has_place(path: &str) -> bool {
+    lists().file(path).is_some()
+}
+
 /// Reads the mission in the folder `name`. All files go through a stop before any goes through the next one;
 /// the map's files come after the head of the mission, which names the map.
-pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Sources, Vec<FileFault>> {
+pub fn read(texts: &Texts, name: &str, game: &dyn GameData) -> Result<Sources, Vec<FileFault>> {
     let path = format!("{name}/mission.kdl");
     let mut lines = read_lines(texts, "shared")?;
     lines.extend(read_lines(texts, name)?);

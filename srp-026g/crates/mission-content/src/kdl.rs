@@ -80,11 +80,17 @@ pub(crate) fn plain_number(word: &str) -> Option<Number> {
 pub fn read(text: &str) -> Result<Vec<Node>, Vec<Fault>> {
     let mut lines = Vec::new();
     let mut faults = Vec::new();
-    for (number, line) in (1..).zip(text.trim_start_matches('\u{FEFF}').lines()) {
-        match line::read(number, line) {
+    let text = text.trim_start_matches('\u{FEFF}');
+    for (number, line) in (1..).zip(text.split_terminator('\n')) {
+        let line = if line.contains('\r') {
+            Err(Slip::CarriageReturn)
+        } else {
+            line::read(number, line)
+        };
+        match line {
             Ok(line) => lines.push((number, line)),
             Err(slip) => {
-                let runs_on = slip.may_run_on();
+                let runs_on = slip.runs_on();
                 faults.push(Fault::new(number, slip));
                 if runs_on {
                     break;

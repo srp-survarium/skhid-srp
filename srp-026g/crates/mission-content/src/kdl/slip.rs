@@ -7,6 +7,8 @@ use super::DEEPEST;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Slip {
     // The line.
+    /// A line that ends as Windows ends it.
+    CarriageReturn,
     /// `on enter=yard { goto camp }`
     OpenNotLast,
     /// `{` on the line after its node.
@@ -88,11 +90,16 @@ pub enum Slip {
 }
 
 impl Slip {
-    /// Whether what began on this line may go on over the next ones, which then read as nonsense.
-    pub(super) fn may_run_on(&self) -> bool {
+    /// Whether the next lines say nothing new: they most likely have it, too, or what began on this line may go
+    /// on over them, and they read as nonsense.
+    pub(super) fn runs_on(&self) -> bool {
         matches!(
             self,
-            Slip::TextNotClosed | Slip::LongText | Slip::RawText | Slip::BlockComment
+            Slip::CarriageReturn
+                | Slip::TextNotClosed
+                | Slip::LongText
+                | Slip::RawText
+                | Slip::BlockComment
         )
     }
 }
@@ -100,6 +107,9 @@ impl Slip {
 impl fmt::Display for Slip {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Slip::CarriageReturn => f.write_str(
+                "the lines end as Windows ends them, with CR LF: a mission's files have LF alone, for with the other the same lines have another hash. Set the editor, or git, to LF",
+            ),
             Slip::OpenNotLast => {
                 f.write_str("one node a line: a block's '{' ends its node's line, and what it holds begins on the next")
             }

@@ -21,6 +21,7 @@ use mission::Name;
 use crate::condition::{Asked, Written, condition, counted};
 use crate::fault::What;
 use crate::files::{File, FileFault, Layer, Part};
+use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing, lists};
 use crate::read::Held;
@@ -46,11 +47,6 @@ pub(crate) struct Names {
 struct Alias {
     thing: Thing,
     name: Name,
-}
-
-/// The names of the game's own data, by their kind: sounds, models, clips.
-pub trait GameNames {
-    fn has(&self, kind: &str, name: &str) -> bool;
 }
 
 const ALIAS: Thing = Thing("alias");
@@ -212,7 +208,7 @@ impl Names {
     }
 
     /// What is wrong where the lines of `files` ask for a name.
-    pub fn faults(&self, files: &[File], game: &dyn GameNames) -> Vec<FileFault> {
+    pub fn faults(&self, files: &[File], game: &dyn GameData) -> Vec<FileFault> {
         let mut faults = Vec::new();
         for file in files {
             let names = Seen::new(self, &file.layer);
@@ -230,7 +226,7 @@ impl Names {
     }
 }
 
-fn ask(kind: &'static Kind, value: &Value, names: Seen, game: &dyn GameNames) -> Result<(), What> {
+fn ask(kind: &'static Kind, value: &Value, names: Seen, game: &dyn GameData) -> Result<(), What> {
     match (kind, value) {
         (Kind::Condition, Value::Text(text)) => condition(&Written::checked(text), names).map(drop),
         (Kind::Counted, Value::Text(text)) => Ok(counted(&Asked::checked(text), names).map(drop)?),
@@ -265,7 +261,7 @@ pub(crate) fn words(kind: &'static Kind, value: &Value) -> Vec<(&'static Kind, S
     }
 }
 
-fn ask_word(kind: &Kind, word: &str, names: Seen, game: &dyn GameNames) -> Result<(), Naming> {
+fn ask_word(kind: &Kind, word: &str, names: Seen, game: &dyn GameData) -> Result<(), Naming> {
     match kind {
         Kind::Game(data) if !game.has(data, word) => Err(Naming::NotInTheGame {
             data,
