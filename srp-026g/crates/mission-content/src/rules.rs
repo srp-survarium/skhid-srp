@@ -3,6 +3,9 @@
 mod answers;
 mod blasts;
 mod calm;
+mod cast;
+mod clocks;
+mod draws;
 mod facts;
 mod rule;
 mod stages;
@@ -11,27 +14,37 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod together;
+mod traps;
+mod treats;
 mod unused;
+mod uses;
 
 pub use answers::AnswerSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
+pub use cast::CastSlip;
+pub use clocks::AlwaysRuns;
 pub use facts::FactMisuse;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
+pub use traps::TrapSlip;
+pub use treats::TreatSlip;
+pub use uses::UseSlip;
 
 use std::collections::BTreeSet;
 use std::fmt;
+
+use mission::Text;
 
 use crate::condition::{Settled, Written};
 use crate::files::{File, FileFault, Sources};
 use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
-use crate::shown_text::ShownText;
+use crate::shown_text::{checked, forms};
 
 /// What breaks a rule.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,8 +57,13 @@ pub enum Breach {
     Clash(Clash),
     Blast(UnclearBlast),
     Calm(CalmSlip),
+    Cast(CastSlip),
+    Clock(AlwaysRuns),
     Answer(AnswerSlip),
     Tab(TabSlip),
+    Use(UseSlip),
+    Treat(TreatSlip),
+    Trap(TrapSlip),
     /// Letters in a line for players that the match screen's font does not have.
     NoLetters(Vec<char>),
     /// Something that is only there to be named, and that nothing names.
@@ -64,8 +82,13 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(together::faults(sources));
     faults.extend(blasts::faults(sources));
     faults.extend(calm::faults(sources));
+    faults.extend(cast::faults(sources));
+    faults.extend(clocks::faults(sources));
     faults.extend(answers::faults(sources));
     faults.extend(tab::faults(sources, game));
+    faults.extend(uses::faults(sources));
+    faults.extend(treats::faults(sources));
+    faults.extend(traps::faults(sources));
     faults.extend(no_letters(sources, game));
     faults.extend(unused::faults(sources));
     for file in sources.own_files() {
@@ -83,7 +106,8 @@ fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.files() {
         for (line, text) in shown_texts(file) {
-            let letters = text.forms().flat_map(str::chars);
+            let forms = forms(&text).concat();
+            let letters = forms.chars();
             let lacking: BTreeSet<char> = letters
                 .filter(|letter| game.width(*letter).is_none())
                 .collect();
@@ -97,10 +121,10 @@ fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
 }
 
 /// The lines in a file that players read, each with its place in it.
-fn shown_texts(file: &File) -> impl Iterator<Item = (u32, ShownText)> {
+fn shown_texts(file: &File) -> impl Iterator<Item = (u32, Text)> {
     let values = file.checked.values.iter();
     values.filter_map(|held| match (held.kind, &held.value) {
-        (Kind::Text { .. }, Value::Text(text)) => Some((held.line, ShownText::checked(text))),
+        (Kind::Text { .. }, Value::Text(text)) => Some((held.line, checked(text))),
         _ => None,
     })
 }
@@ -127,8 +151,13 @@ impl fmt::Display for Breach {
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
+            Breach::Cast(slip) => slip.fmt(f),
+            Breach::Clock(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Tab(slip) => slip.fmt(f),
+            Breach::Use(slip) => slip.fmt(f),
+            Breach::Treat(slip) => slip.fmt(f),
+            Breach::Trap(slip) => slip.fmt(f),
             Breach::NoLetters(letters) => {
                 let letters: Vec<String> =
                     letters.iter().map(|letter| format!("{letter:?}")).collect();
