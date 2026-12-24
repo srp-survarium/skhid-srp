@@ -5,7 +5,8 @@ mod layer;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use filing::{FileFault, Filing};
+pub use filing::FileFault;
+pub(crate) use filing::Filing;
 pub(crate) use layer::{Layer, Part};
 
 use std::collections::BTreeMap;
@@ -50,12 +51,12 @@ pub struct Sources {
 }
 
 impl Sources {
-    pub fn head(&self) -> &Head {
+    pub(crate) fn head(&self) -> &Head {
         &self.head
     }
 
     /// One hash of all its files.
-    pub fn hash(&self) -> &TextHash {
+    pub(crate) fn hash(&self) -> &TextHash {
         &self.hash
     }
 
