@@ -4,15 +4,19 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ::mission::cast::People;
 use ::mission::{Humans, Mission, Name};
 use mission_rule::{Command, Life, Place, State, Value, Verdict};
 use session::v026g::match_kind::MatchKind;
 use srp_validate::MAX_PLAYERS;
 use survarium::v026g::match_msgs::ServerMessage;
+use survarium::v026g::match_msgs::motion::Tail;
+use survarium::v026g::match_msgs::players::PlayerState;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::static_info::{Kind, Start};
 
+use super::driven::walking_map;
 use super::{Bench, Client, MAP_BATTERIES, MAP_TDM, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::missions::Missions;
@@ -35,20 +39,22 @@ fn mission_setup(humans: usize) -> MatchSetup {
 
 /// The places that enter a match on the test's map before its play begins, of its twenty.
 const ENOUGH: usize = 16;
-/// A mission for so many players: first a man whom its story brings later, then so many who stand on its bridge.
-fn mission(humans: Humans, standing: usize) -> Mission {
+/// A mission for so many players. Its people are first a man whom its story brings later, then a patrol of so many that
+/// begins on its bridge, then so many who stand there.
+fn mission(humans: Humans, patrol: i64, standing: usize) -> Mission {
     let mut mission = mission_content::kept_mission();
     mission.head.humans = humans;
     let villagers = mission.cast.groups.get_mut(&Name::new("villagers").expect("a name"));
     let people = &mut villagers.expect("villagers").people;
-    let [baker, .., weaver] = &people[..] else { panic!("the baker and the weaver are not the first and the last") };
-    *people = [vec![baker.clone()], vec![weaver.clone(); standing]].concat();
+    let [baker, People::Unnamed { person, .. }, weaver] = &people[..] else { panic!("{people:?}") };
+    let patrol = People::Unnamed { count: patrol, person: person.clone() };
+    *people = [vec![baker.clone(), patrol], vec![weaver.clone(); standing]].concat();
     mission
 }
 
 /// A registry of a server that has a mission for so many players on the test's map of Team Deathmatch.
 fn registry(least: i64, most: i64) -> MatchRegistry {
-    with_mission(mission(Humans { least, most }, ENOUGH))
+    with_mission(mission(Humans { least, most }, 0, ENOUGH))
 }
 
 fn with_mission(mission: Mission) -> MatchRegistry {
@@ -58,7 +64,7 @@ fn with_mission(mission: Mission) -> MatchRegistry {
 /// A match of so many players with [`ENOUGH`] places that enter.
 fn mission_bench(humans: usize, settings: Settings) -> Bench {
     let bodies: Vec<usize> = (humans..MAX_PLAYERS).collect();
-    let mission = mission(Humans { least: 1, most: 3 }, ENOUGH - humans);
+    let mission = mission(Humans { least: 1, most: 3 }, 0, ENOUGH - humans);
     Bench::with_registry(with_mission(mission), mission_setup(humans), settings, &[], &bodies, true)
 }
 
@@ -137,6 +143,65 @@ fn a_missions_people_begin_at_their_points_and_the_other_bodies_stay_out() {
         assert!(away.fold(0.0, f64::max) < 0.02, "body {body} begins at {:?}", point.position());
         assert_eq!(character.kit.get(), 0);
     }
+    bench.assert_no_faults();
+}
+
+/// From now on the game of place 0 shows this place's body standing here, or dead.
+fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
+    let items = bench.untouched_items(place);
+    let sim = &mut bench.clients[0].sim;
+    sim.player_states[place] = Some(PlayerState {
+        current_index: 0,
+        target_index: 0,
+        pickup: weapon_pickup::Record::EMPTY,
+        items,
+        alive: stands.is_some(),
+        has_to_die: false,
+        look_pitch: 0.0,
+        rotation_y: 0.0,
+        actions_mask: 0,
+        effects: 0,
+    });
+    sim.player_tails[place] = stands.map(|[x, y, z]| Tail {
+        time_ms: 0,
+        speed: 0.0,
+        health: 1.0,
+        inserted_time_ms: 100,
+        // The capsule's centre, in the physics' frame (z mirrored).
+        physics_position: Some([x, y + 0.9, -z]),
+        crouching: false,
+        sprinting: false,
+        recent_hits: Vec::new(),
+        leg_damage_ends: [None, None],
+        leg_last_hits: [0; 2],
+    });
+}
+
+/// The first man of a patrol has gone on from the bridge by its gap. The second does not come while the player sees the
+/// open ground there; he comes when the player is dead, and beside the bridge, on which others stand.
+#[test]
+fn a_man_who_comes_after_the_start_is_not_seen_to_come() {
+    let bodies: Vec<usize> = (1..MAX_PLAYERS).collect();
+    let mission = mission(Humans { least: 1, most: 3 }, 2, ENOUGH - 2);
+    let room = mission.map.points[&Name::new("room").expect("a name")].position;
+    let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
+    let mut bench = Bench::with_registry(with_mission(mission), mission_setup(1), settings, &[], &bodies, true);
+    bench.join(0);
+    assert!(bench.until(3_000, playing), "{:?}", bench.clients[0].entered());
+    let (first, second) = (2, 3);
+    show(&mut bench, first, Some([0.5, 0.0, 0.0]));
+    show(&mut bench, 0, Some([-25.0, 0.0, 0.0]));
+    bench.run(10_000);
+    assert!(!bench.clients[0].entered().contains(&second));
+
+    show(&mut bench, 0, None);
+    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&second)));
+    let client = &bench.clients[0];
+    let options = client.model.options.as_ref().expect("the static info");
+    let Kind::Mission(tables) = &options.kind else { panic!("{:?}", options.kind) };
+    let life = life_before_entry(client, Place::new(second).expect("a place")).expect("a life");
+    let (point, _) = tables.rows(life).expect("rows of the match's tables");
+    assert!((f64::from(point.position()[0]) - room.x).abs() < 0.02, "{:?}", point.position());
     bench.assert_no_faults();
 }
 

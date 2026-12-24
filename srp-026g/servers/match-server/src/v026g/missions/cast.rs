@@ -2,61 +2,99 @@
 
 use mission::cast::{Life, Man, Patrol, Start};
 use mission::map::{Leg, Map, PostPlace, Site};
+use mission::words::Formation;
 use mission::{Mission, Name};
 
+use super::entries::APART;
 use super::posts;
 
-/// The point at which each of the mission's people stands when it begins, in the order of its match's bodies
-/// ([`mission::cast::Cast::men`]). None: he has no body yet. The story brings him, he is inside, or he walks in a patrol
-/// behind others, who have to go on first.
-pub fn first_points(mission: &Mission) -> Vec<Option<&Name>> {
-    let men = mission.cast.men();
-    let groups = men.chunk_by(|man, next| man.group == next.group);
-    groups.flat_map(|men| of_group(mission, men)).collect()
+/// Where a man is when the mission begins.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Begins<'a> {
+    At(&'a Name),
+    /// At his patrol's first stop, when the man before him has gone on from it by `gap` metres.
+    Behind {
+        man: usize,
+        stop: &'a Name,
+        gap: f64,
+    },
+    /// Without a body: the story brings him, or he is inside.
+    Out,
 }
 
-/// For these men, who are a whole group.
-fn of_group<'a>(mission: &'a Mission, men: &[Man<'a>]) -> Vec<Option<&'a Name>> {
+/// For each of the mission's people, in the order of its match's bodies ([`mission::cast::Cast::men`]).
+pub fn begins(mission: &Mission) -> Vec<Begins<'_>> {
+    let men = mission.cast.men();
+    let mut begins = Vec::new();
+    for group in men.chunk_by(|man, next| man.group == next.group) {
+        begins.extend(of_group(mission, group, begins.len()));
+    }
+    begins
+}
+
+/// For these men, who are a whole group, the first of them the mission's man at the place `first`.
+fn of_group<'a>(mission: &'a Mission, men: &[Man<'a>], first: usize) -> Vec<Begins<'a>> {
     let own_starts = men.iter().map(|man| man.character?.starts.as_ref());
     let own_starts: Vec<Option<&Start>> = own_starts.collect();
     let by_life = match mission.cast.groups[men[0].group].life.as_ref() {
         Some(Life::Site(site)) => at_posts(&mission.map, &mission.map.sites[site], men),
-        Some(Life::Patrol(patrol)) => at_the_first_stop(&mission.map, patrol, &own_starts),
-        None => vec![None; men.len()],
+        Some(Life::Patrol(patrol)) => in_line(&mission.map, patrol, &own_starts, first),
+        None => vec![Begins::Out; men.len()],
     };
-    let points = own_starts.into_iter().zip(by_life);
-    points
+    let begins = own_starts.into_iter().zip(by_life);
+    begins
         .map(|(own, by_life)| match own {
-            Some(start) => start.has_body.then_some(&start.at),
+            Some(start) if start.has_body => Begins::At(&start.at),
+            Some(_) => Begins::Out,
             None => by_life,
         })
         .collect()
 }
 
 /// Each at the post that he holds while the site is calm.
-fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[Man]) -> Vec<Option<&'a Name>> {
+fn at_posts<'a>(map: &'a Map, site: &'a Site, men: &[Man]) -> Vec<Begins<'a>> {
     let prefers = men.iter().map(|man| man.character?.prefers.as_ref());
     let prefers: Vec<Option<&Name>> = prefers.collect();
     let held = posts::held(site, &prefers).into_iter();
-    held.map(|post| match &post?.place {
-        PostPlace::Point(point) => Some(point),
-        PostPlace::Route(route) => first_stop(map, route),
-        PostPlace::Inside => None,
+    held.map(|post| match post.map(|post| &post.place) {
+        Some(PostPlace::Point(point)) => Begins::At(point),
+        Some(PostPlace::Route(route)) => first_stop(map, route).map_or(Begins::Out, Begins::At),
+        Some(PostPlace::Inside) | None => Begins::Out,
     })
     .collect()
 }
 
-/// The first of the men who have no start of their own: the others come when he has gone on.
-fn at_the_first_stop<'a>(
+/// One behind the other, those who have no start of their own.
+fn in_line<'a>(
     map: &'a Map,
     patrol: &Patrol,
     own_starts: &[Option<&Start>],
-) -> Vec<Option<&'a Name>> {
-    let mut points = vec![None; own_starts.len()];
-    if let Some(leader) = own_starts.iter().position(Option::is_none) {
-        points[leader] = first_stop(map, &patrol.route);
+    first: usize,
+) -> Vec<Begins<'a>> {
+    let Some(stop) = first_stop(map, &patrol.route) else {
+        return vec![Begins::Out; own_starts.len()];
+    };
+    let gap = gap(patrol);
+    let mut before = None;
+    let men = own_starts.iter().zip(first..);
+    men.map(|(own, man)| match own {
+        Some(_) => Begins::Out,
+        None => match before.replace(man) {
+            None => Begins::At(stop),
+            Some(man) => Begins::Behind { man, stop, gap },
+        },
+    })
+    .collect()
+}
+
+/// How far the men of a patrol walk behind each other, in metres; for two side by side: how far apart. One whose file
+/// does not say it walks as close as two bodies can stand.
+fn gap(patrol: &Patrol) -> f64 {
+    match (patrol.gap, patrol.formation) {
+        (Some(gap), Some(Formation::PairSide)) => gap.low,
+        (Some(gap), _) => (gap.low + gap.high) / 2.0,
+        (None, _) => APART,
     }
-    points
 }
 
 fn first_stop<'a>(map: &'a Map, route: &Name) -> Option<&'a Name> {
@@ -93,11 +131,15 @@ mod tests {
         mission
     }
 
-    /// The point at which each man of the group begins, or `out`.
+    /// Where each man of the group begins: a point, how far behind whom at which point, or `out`.
     fn begin(mission: &Mission, group: &str) -> Vec<String> {
-        let men = mission.cast.men().into_iter().zip(first_points(mission));
+        let men = mission.cast.men().into_iter().zip(begins(mission));
         men.filter(|(man, _)| man.group.as_str() == group)
-            .map(|(_, point)| point.map_or("out".to_owned(), Name::to_string))
+            .map(|(_, begins)| match begins {
+                Begins::At(point) => point.to_string(),
+                Begins::Behind { man, stop, gap } => format!("{stop}, {gap} m behind {man}"),
+                Begins::Out => "out".to_owned(),
+            })
             .collect()
     }
 
@@ -117,7 +159,7 @@ mod tests {
         });
         assert_eq!(
             begin(&mission, "villagers"),
-            ["out", "bridge", "out", "log"]
+            ["out", "bridge", "bridge, 4.5 m behind 1", "log"]
         );
     }
 

@@ -46,7 +46,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
-use mission_rule::Life;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -73,7 +72,6 @@ use crate::v026g::bots::trace::Trace;
 use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, RoundShown, WorldFacts};
 use crate::v026g::bots::{Bots, Note};
 use crate::v026g::drive::{self, Drive};
-use crate::v026g::missions;
 use crate::v026g::range_targets::{self, RangeTargets, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
@@ -968,15 +966,34 @@ fn world_facts(
     }
 }
 
+/// Each place of a trusted world: alive or not, its feet, yaw, speed and life.
+fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
+    let places = checked.places.iter();
+    places
+        .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
+            None => Shown::Unseen,
+            Some(motion) if !motion.alive => Shown::Dead,
+            Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
+                Shown::Alive(range_targets::Body {
+                    feet: body.feet(),
+                    yaw: motion.rotation_y,
+                    speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
+                    life: motion.inserted_time_ms,
+                })
+            }),
+        })
+        .collect()
+}
+
 /// What drives one of the server's places.
 pub(super) enum PlaceDriver {
     /// The stage 0 script (`super::super::drive`), unless the fighting bots ([`Walkers`]) play it.
     Script(Drive),
     /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
     Target,
-    /// A body of a mission, which stands where this life of it begins: no script plays it (the stage 0 script fires).
-    /// None: it stays out, for the mission has nobody for it when it begins.
-    Body(Option<Life>),
+    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]) and stands: no script
+    /// plays it (the stage 0 script fires).
+    Body,
 }
 
 impl Game {
@@ -984,15 +1001,13 @@ impl Game {
     /// ([`ServerPlaces`]), only bots run the stage 0 script, which fires.
     pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
         let driven = formed.places.iter().map(|place| place.driven);
-        let mission = formed.mission.iter();
-        let mut lives = mission.flat_map(|mission| missions::first_lives(mission));
-        let mut driver = || match formed.kind.server_places() {
+        let driver = || match formed.kind.server_places() {
             ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
             ServerPlaces::Targets => PlaceDriver::Target,
-            ServerPlaces::Bodies => PlaceDriver::Body(lives.next().flatten()),
+            ServerPlaces::Bodies => PlaceDriver::Body,
         };
         let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
-        (driven.map(|driven| driven.then(&mut driver)).collect(), targets)
+        (driven.map(|driven| driven.then(driver)).collect(), targets)
     }
 
     /// A place a late joiner takes: never one of the server's bots.
@@ -1054,6 +1069,9 @@ impl Game {
         if let Some(range) = self.range.as_ref() {
             return range.world_period(every, self.settings.timing.pvb_world);
         }
+        if self.people.as_ref().is_some_and(super::mission::People::need_world) {
+            return every.min(WAITING_REFRESH);
+        }
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };
@@ -1092,25 +1110,11 @@ impl Game {
     /// (`checked`: the world format's one definition, read once).
     pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, decoded: &Decoded) {
         let id = self.id;
-        // A shooting range's targets: each place alive or not, its feet, yaw, speed and life.
         if let Some(range) = self.range.as_mut() {
-            let shown: Vec<Shown> = checked
-                .places
-                .iter()
-                .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
-                    None => Shown::Unseen,
-                    Some(motion) if !motion.alive => Shown::Dead,
-                    Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
-                        Shown::Alive(range_targets::Body {
-                            feet: body.feet(),
-                            yaw: motion.rotation_y,
-                            speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
-                            life: motion.inserted_time_ms,
-                        })
-                    }),
-                })
-                .collect();
-            range.world(snapshot.time, &shown);
+            range.world(snapshot.time, &shown(checked));
+        }
+        if let Some(people) = self.people.as_mut() {
+            people.world(snapshot.time, shown(checked));
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;
@@ -1626,6 +1630,9 @@ impl Game {
         let started = Instant::now();
         let may_enter = self.live() > 0 && self.bots_may_enter(now, clock);
         let entry_now = now + started.elapsed();
+        if may_enter {
+            self.let_people_in(entry_now);
+        }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {
             if self.drives[index].is_none() {
@@ -1636,14 +1643,10 @@ impl Game {
                 .iter()
                 .any(|(_, who, entered)| *who == index && *entered);
             if !entered {
-                if !may_enter {
+                if !may_enter || matches!(self.drives[index], Some(PlaceDriver::Body)) {
                     continue;
                 }
-                let at = match self.drives[index] {
-                    Some(PlaceDriver::Body(None)) => continue,
-                    Some(PlaceDriver::Body(Some(life))) => self.command_life(index, life, entry_now),
-                    _ => grid_up(self.clock(entry_now) + ROSTER_LEAD_MS),
-                };
+                let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);
                 let at = self.roster_change(None, index, true, at, entry_now);
                 match self.drives[index].as_mut() {
                     Some(PlaceDriver::Script(drive)) => drive.entered(at),
@@ -1652,7 +1655,7 @@ impl Game {
                             range.entered(index);
                         }
                     }
-                    Some(PlaceDriver::Body(_)) | None => {}
+                    Some(PlaceDriver::Body) | None => {}
                 }
                 log::info!(
                     "Match {:#x}: player {index} (the server's bot) entered at {at} ms",

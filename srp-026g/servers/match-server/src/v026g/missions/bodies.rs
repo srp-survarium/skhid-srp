@@ -1,0 +1,255 @@
+//! When and where a mission's people come into the match.
+//!
+//! Each man has a body of his own from his entry to his death, and nobody else ever gets it. The men are told by their
+//! places in the mission's list ([`mission::cast::Cast::men`]).
+
+use mission::{Mission, Name};
+
+use super::cast::{Begins, begins};
+use super::entries::{APART, Field, distance};
+
+/// A man comes into the match at this point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub man: usize,
+    pub at: Name,
+}
+
+/// The bodies of a mission that is being played, by the men they are for.
+pub struct Bodies(Vec<Body>);
+
+enum Body {
+    /// Nobody has asked for him yet.
+    Out,
+    /// He comes at this point when the man before him has gone on from it by `gap` metres.
+    Behind {
+        man: usize,
+        stop: Name,
+        gap: f64,
+    },
+    /// He came in at this point.
+    In {
+        at: Name,
+    },
+    Dead,
+}
+
+impl Bodies {
+    /// The bodies as the mission begins, and who comes in at once: no player is about yet.
+    pub fn begin(mission: &Mission) -> (Bodies, Vec<Entry>) {
+        let mut entries = Vec::new();
+        let mut bodies = Vec::new();
+        for (man, begins) in begins(mission).into_iter().enumerate() {
+            bodies.push(match begins {
+                Begins::At(point) => {
+                    let at = point.clone();
+                    entries.push(Entry {
+                        man,
+                        at: at.clone(),
+                    });
+                    Body::In { at }
+                }
+                Begins::Behind { man, stop, gap } => Body::Behind {
+                    man,
+                    stop: stop.clone(),
+                    gap,
+                },
+                Begins::Out => Body::Out,
+            });
+        }
+        (Bodies(bodies), entries)
+    }
+
+    /// The games have shown his death.
+    pub fn died(&mut self, man: usize) {
+        self.0[man] = Body::Dead;
+    }
+
+    /// Who comes in now: only where no player could see it.
+    pub fn round(&mut self, field: &Field) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        for man in 0..self.0.len() {
+            if let Some(at) = self.comes_in(man, field) {
+                self.0[man] = Body::In { at: at.clone() };
+                entries.push(Entry { man, at });
+            }
+        }
+        entries
+    }
+
+    /// Whether somebody waits to come in.
+    pub fn is_anybody_waiting(&self) -> bool {
+        let mut bodies = self.0.iter();
+        bodies.any(|body| matches!(body, Body::Behind { .. }))
+    }
+
+    fn comes_in(&self, man: usize, field: &Field) -> Option<Name> {
+        let Body::Behind { man, stop, gap } = &self.0[man] else {
+            return None;
+        };
+        if !self.has_gone_on(*man, stop, *gap, field) {
+            return None;
+        }
+        let entry = field.entry_for(stop, &|point| self.is_taken(point, field));
+        entry.cloned()
+    }
+
+    fn has_gone_on(&self, man: usize, point: &Name, gap: f64, field: &Field) -> bool {
+        match self.0[man] {
+            Body::Out | Body::Behind { .. } => false,
+            Body::In { .. } => away(field, man, point).is_some_and(|gone| gone >= gap),
+            Body::Dead => true,
+        }
+    }
+
+    /// Whether somebody stands at the point. One whom no game has shown yet is where he came in.
+    fn is_taken(&self, point: &Name, field: &Field) -> bool {
+        self.0.iter().enumerate().any(|(man, body)| match body {
+            Body::In { at } => away(field, man, point).map_or(at == point, |away| away < APART),
+            Body::Out | Body::Behind { .. } | Body::Dead => false,
+        })
+    }
+}
+
+/// How far from this point the man stands, in metres. None: no game has shown him yet.
+fn away(field: &Field, man: usize, point: &Name) -> Option<f64> {
+    field.men[man].map(|stands| distance(stands, field.map.points[point].position))
+}
+
+#[cfg(test)]
+mod tests {
+    use mission::cast::People;
+    use mission::map::{Entry as MayEnter, Position};
+    use mission_content::kept_mission;
+
+    use super::*;
+
+    const NOBODY: [(usize, String); 0] = [];
+
+    fn name(word: &str) -> Name {
+        Name::new(word).expect("a name")
+    }
+
+    fn at(man: usize, point: &str) -> (usize, String) {
+        (man, point.to_owned())
+    }
+
+    fn told(entries: Vec<Entry>) -> Vec<(usize, String)> {
+        let entries = entries.into_iter();
+        entries
+            .map(|entry| (entry.man, entry.at.to_string()))
+            .collect()
+    }
+
+    /// The kept mission in play, whose one entry is the log, now 35 m from the bridge. Its people are the baker (0), whom the story brings, three
+    /// villagers of a patrol that begins at the bridge and whose gap is 3 to 6 m (1 to 3), and the weaver (4), who stands
+    /// on the bridge and whom the games show far from it.
+    struct Play {
+        mission: Mission,
+        bodies: Bodies,
+        men: Vec<Option<Position>>,
+        /// The points that a player sees.
+        seen: Vec<&'static str>,
+    }
+
+    impl Play {
+        fn begin() -> Play {
+            let mut mission = kept_mission();
+            for (name, point) in &mut mission.map.points {
+                let is_log = name.as_str() == "log";
+                point.entry = is_log.then_some(MayEnter { min_distance: None });
+                if is_log {
+                    point.position.x = 40.0;
+                }
+            }
+            let villagers = mission.cast.groups.get_mut(&name("villagers"));
+            for people in &mut villagers.expect("villagers").people {
+                if let People::Unnamed { count, .. } = people {
+                    *count = 3;
+                }
+            }
+            let (bodies, at_once) = Bodies::begin(&mission);
+            assert_eq!(told(at_once), [at(1, "bridge"), at(4, "bridge")]);
+            let mut play = Play {
+                men: vec![None; mission.cast.men().len()],
+                seen: Vec::new(),
+                bodies,
+                mission,
+            };
+            play.show(4, 400.0, "bridge");
+            play
+        }
+
+        fn point(&self, point: &str) -> Position {
+            self.mission.map.points[&name(point)].position
+        }
+
+        /// The games show the man so many metres from this point.
+        fn show(&mut self, man: usize, metres: f64, point: &str) {
+            let from = self.point(point);
+            let x = from.x - metres;
+            self.men[man] = Some(Position { x, ..from });
+        }
+
+        /// The men who come in this round, each with his point.
+        fn round(&mut self) -> Vec<(usize, String)> {
+            let seen: Vec<Position> = self.seen.iter().map(|point| self.point(point)).collect();
+            let far_away = Position {
+                x: 5000.0,
+                y: 0.0,
+                z: 0.0,
+            };
+            told(self.bodies.round(&Field {
+                map: &self.mission.map,
+                players: vec![far_away],
+                sees: &|_, man| seen.contains(&man),
+                men: self.men.clone(),
+            }))
+        }
+    }
+
+    #[test]
+    fn a_patrols_men_come_in_one_behind_the_other() {
+        let mut play = Play::begin();
+        assert_eq!(play.round(), NOBODY, "no game has shown the first");
+        play.show(1, 4.4, "bridge");
+        assert_eq!(play.round(), NOBODY);
+        play.show(1, 4.5, "bridge");
+        assert_eq!(play.round(), [at(2, "bridge")]);
+        assert_eq!(play.round(), NOBODY);
+        play.show(2, 4.5, "bridge");
+        assert_eq!(play.round(), [at(3, "bridge")]);
+        assert!(!play.bodies.is_anybody_waiting());
+    }
+
+    #[test]
+    fn a_dead_man_holds_nobody_back() {
+        let mut play = Play::begin();
+        play.bodies.died(1);
+        assert_eq!(play.round(), [at(2, "bridge")]);
+    }
+
+    #[test]
+    fn a_man_waits_for_as_long_as_a_player_could_see_him_come() {
+        let mut play = Play::begin();
+        play.bodies.died(1);
+        play.seen = vec!["bridge", "log"];
+        for _ in 0..1000 {
+            assert_eq!(play.round(), NOBODY);
+        }
+        assert!(play.bodies.is_anybody_waiting());
+        play.seen = vec!["bridge"];
+        assert_eq!(play.round(), [at(2, "log")]);
+    }
+
+    #[test]
+    fn nobody_comes_in_where_somebody_stands() {
+        let mut play = Play::begin();
+        play.bodies.died(1);
+        play.show(4, 1.4, "bridge");
+        assert_eq!(play.round(), [at(2, "log")]);
+        play.bodies.died(2);
+        play.show(4, 1.5, "bridge");
+        assert_eq!(play.round(), [at(3, "bridge")]);
+    }
+}

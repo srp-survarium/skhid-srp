@@ -1367,6 +1367,8 @@ pub(crate) struct Game {
     drives: Vec<Option<driven::PlaceDriver>>,
     /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
     range: Option<super::range_targets::RangeTargets>,
+    /// A mission's people (`MatchKind::Mission`). None in any other match.
+    people: Option<mission::People>,
     /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
     /// other match.
     desk: Option<desk::Desk>,
@@ -1403,6 +1405,7 @@ impl Game {
         let players = formed.places.len();
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
+        let people = mission::People::of(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
         // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
         // `pvb_zero_activity`.
@@ -1470,6 +1473,7 @@ impl Game {
             afk,
             drives,
             range,
+            people,
             desk: desk::Desk::of(formed.played.match_map().map()),
             walkers,
             formed,
