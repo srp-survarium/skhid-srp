@@ -1,7 +1,5 @@
 //! Where each of a mission's people is when it begins.
 
-use std::collections::BTreeMap;
-
 use mission::cast::{Life, Man};
 use mission::map::{Leg, Map, PostPlace, Site};
 use mission::{Mission, Name};
@@ -21,25 +19,22 @@ pub enum Begins<'a> {
 /// For everybody of the mission, in the order of the match's bodies ([`mission::cast::Cast::men`]).
 pub fn begins(mission: &Mission) -> Vec<Begins<'_>> {
     let men = mission.cast.men();
-    let mut groups: BTreeMap<&Name, Vec<Option<&Name>>> = BTreeMap::new();
-    for man in &men {
-        let prefers = man
-            .character
-            .and_then(|character| character.prefers.as_ref());
-        groups.entry(man.group).or_default().push(prefers);
-    }
-    let mut lives: BTreeMap<&Name, _> = groups
-        .into_iter()
-        .map(|(group, prefers)| {
-            let life = mission.cast.groups[group].life.as_ref();
-            (group, by_life(&mission.map, life, &prefers).into_iter())
-        })
-        .collect();
-    men.iter()
-        .map(|man| {
-            let by_life = lives.get_mut(man.group).and_then(Iterator::next);
-            own_start(man).or(by_life).unwrap_or(Begins::Out)
-        })
+    let groups = men.chunk_by(|man, next| man.group == next.group);
+    groups.flat_map(|men| of_group(mission, men)).collect()
+}
+
+/// For these men, who are a whole group.
+fn of_group<'a>(mission: &'a Mission, men: &[Man<'a>]) -> Vec<Begins<'a>> {
+    let life = mission.cast.groups[men[0].group].life.as_ref();
+    let prefers = men.iter().map(|man| {
+        man.character
+            .and_then(|character| character.prefers.as_ref())
+    });
+    let prefers: Vec<Option<&Name>> = prefers.collect();
+    let by_life = by_life(&mission.map, life, &prefers).into_iter();
+    by_life
+        .zip(men)
+        .map(|(by_life, man)| own_start(man).unwrap_or(by_life))
         .collect()
 }
 
