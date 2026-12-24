@@ -1,5 +1,5 @@
 //! What a man of a mission's group makes of what he senses while he is not fighting: his awareness, from calm to fighting
-//! ([`Awareness`]), and the signs that move it ([`Sign`]).
+//! ([`Awareness`]), and the signs that move it ([`Sign`]). And what his group has been told of it ([`Group`]).
 //!
 //! Pure: typed values in, typed values out. Nothing here reads a bot, the view or a clock, and no random number is drawn, so the
 //! same signs at the same times always make the same man, however often he thinks between them.
@@ -9,6 +9,7 @@
 
 mod awareness;
 mod calls;
+mod group;
 mod man;
 mod signs;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use mapdata::Vec3;
 use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, LookPhase, Order, Tell};
 pub(crate) use calls::{Call, Trouble};
+pub(crate) use group::{Group, GroupAlarm, GroupEvent, Known, Shot};
 pub(crate) use man::Man;
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use times::{Guard, Numbers, Time, Until};

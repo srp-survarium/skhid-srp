@@ -40,6 +40,11 @@ impl Man {
         self.awareness.level().max(self.stops_for())
     }
 
+    /// His level as the story learns of it.
+    pub(crate) fn level_told(&self) -> Alert {
+        self.awareness.level_told().max(self.stops_for())
+    }
+
     /// Whoever watches a mate go to look has stopped for it.
     fn stops_for(&self) -> Alert {
         if self.waits_for.is_empty() { Alert::Calm } else { Alert::Suspicious }

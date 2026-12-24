@@ -36,7 +36,7 @@ pub(crate) enum Until {
     EndOfRun,
 }
 
-/// The numbers that one man goes by.
+/// The numbers that one man and his group go by.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Numbers {
     pub(super) turn: Duration,
@@ -50,6 +50,8 @@ pub(crate) struct Numbers {
     pub(super) startle: Duration,
     pub(super) contact: Duration,
     pub(super) search: Duration,
+    pub(super) vain_look: Duration,
+    pub(super) vain_looks: u8,
 }
 
 impl Numbers {
@@ -69,6 +71,8 @@ impl Numbers {
             startle: time(level.startle_s),
             contact: time(tuning.contact_s),
             search: time(level.search_s),
+            vain_look: time(tuning.vain_look_s),
+            vain_looks: tuning.vain_looks,
         })
     }
 

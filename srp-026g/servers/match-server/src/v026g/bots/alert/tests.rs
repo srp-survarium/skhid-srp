@@ -13,33 +13,33 @@ const OTHER_MATE: usize = 4;
 
 /// The times of three levels.
 const EASY: LevelTimes = level_times(3.0, 20.0);
-const NORMAL: LevelTimes = level_times(2.0, 30.0);
+pub(super) const NORMAL: LevelTimes = level_times(2.0, 30.0);
 const HARD: LevelTimes = level_times(1.2, 45.0);
 
 const fn level_times(startle_s: f32, search_s: f32) -> LevelTimes {
     LevelTimes { startle_s: Positive::of(startle_s), search_s: Positive::of(search_s) }
 }
 
-fn numbers(level: LevelTimes) -> Numbers {
+pub(super) fn numbers(level: LevelTimes) -> Numbers {
     Numbers::of(&AlertTuning::default(), &level).unwrap()
 }
 
 /// A man stepped by hand, from calm at his post at second 0. Times are seconds.
 #[derive(Clone)]
-struct Soldier {
-    is: Man,
+pub(super) struct Soldier {
+    pub(super) is: Man,
     numbers: Numbers,
 }
 
-fn seconds(s: f32) -> Time {
+pub(super) fn seconds(s: f32) -> Time {
     Time::of_clock((s * 1000.0) as u32)
 }
 
-fn place(x: f32) -> Where {
+pub(super) fn place(x: f32) -> Where {
     Where::At(Vec3::new(x, 0.0, 0.0))
 }
 
-fn sign(kind: SignKind, s: f32) -> Sign {
+pub(super) fn sign(kind: SignKind, s: f32) -> Sign {
     Sign { kind, at: place(s), time: seconds(s) }
 }
 
@@ -48,7 +48,7 @@ fn step_at(x: f32, s: f32) -> Event {
     Event::Sign(Sign { at: place(x), ..sign(SignKind::Heard(Noise::Step), s) })
 }
 
-fn trouble(news: News, at: Where) -> Call {
+pub(super) fn trouble(news: News, at: Where) -> Call {
     Call::Trouble(Trouble { news, at })
 }
 
@@ -57,7 +57,7 @@ impl Soldier {
         Self { is: Man::at_post(Guard::Calm), numbers: numbers(level) }
     }
 
-    fn calm() -> Self {
+    pub(super) fn calm() -> Self {
         Self::on(NORMAL)
     }
 
@@ -84,7 +84,7 @@ impl Soldier {
     }
 
     /// What he calls out at `event`, which comes at second `s`.
-    fn gets(&mut self, s: f32, event: Event) -> Vec<Call> {
+    pub(super) fn gets(&mut self, s: f32, event: Event) -> Vec<Call> {
         let (is, calls) = self.is.clone().step(seconds(s), event, &self.numbers);
         self.is = is;
         calls
