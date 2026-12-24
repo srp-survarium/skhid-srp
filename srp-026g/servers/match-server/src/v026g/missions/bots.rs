@@ -317,7 +317,7 @@ mod tests {
         let is_free = |man| man != first + 1;
         let Some(bots::Duty::Round(alone)) = duty(&mission, &places, is_free, first + 2) else { panic!("he walks no more") };
         assert_eq!(alone, bots::Round { behind: None, ..after.clone() }, "the first is ordered elsewhere");
-        assert_eq!([1, 2].map(|man| beside(&mission, &places, is_free, first + man)), [vec![], vec![]]);
+        assert!([1, 2].iter().all(|man| beside(&mission, &places, is_free, first + man).is_empty()));
         assert_eq!((&before.way, before.order), (&after.way, Round::ThereAndBack));
         let stop = |point: &str, looks: &[&str]| {
             let at = |point: &str| at(&mission.map, &name(point));
