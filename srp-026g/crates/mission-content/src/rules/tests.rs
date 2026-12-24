@@ -810,6 +810,21 @@ fn one_side_of_the_cast_is_the_players_own() {
 }
 
 #[test]
+fn a_cast_has_no_more_sides_than_a_trap_can_spare() {
+    let told = |others: usize| {
+        let others = (1..=others).map(|side| format!("side guards_{side}\n"));
+        let sides = format!(
+            "side hamlet with-players=#true\n{}",
+            others.collect::<String>()
+        );
+        broken_with("", "", &[("first/cast.kdl", &format!("format 1\n{sides}"))])
+    };
+    assert_eq!(told(7), [""; 0]);
+    let slip = "first/cast.kdl:10: no room for the side 'guards_8': the cast has 10, and a mission has 8 at the most, the players' own among them";
+    assert_eq!(told(9), [slip]);
+}
+
+#[test]
 fn a_clock_of_another_stage_is_another_clock() {
     let head = head("").replace("stages crossing", "stages crossing barn");
     let own = "on entered {\ntimer brew 5\n}\non timer=brew {\nwin\n}";
