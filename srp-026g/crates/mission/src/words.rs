@@ -1,0 +1,268 @@
+//! The words of the mission language that a mission's values are made of, an enum for each list.
+//!
+//! The lists themselves are the reader's; its tests hold the two against each other.
+
+/// A word of one list.
+pub trait Word: Copy + 'static {
+    /// What the language calls the list.
+    const LIST: &'static str;
+    /// Every word of it, as the language writes it.
+    const ALL: &'static [(&'static str, Self)];
+
+    fn of(written: &str) -> Option<Self> {
+        let mut all = Self::ALL.iter();
+        all.find(|(word, _)| *word == written)
+            .map(|(_, word)| *word)
+    }
+}
+
+macro_rules! words {
+    ($($(#[$doc:meta])* $name:ident in $list:literal { $($variant:ident = $word:literal),* $(,)? })*) => {
+        $(
+            $(#[$doc])*
+            #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+            pub enum $name { $($variant),* }
+
+            impl Word for $name {
+                const LIST: &'static str = $list;
+                const ALL: &'static [(&'static str, $name)] = &[$(($word, $name::$variant)),*];
+            }
+        )*
+
+        /// Every list with its words, for who holds them against the language.
+        pub const LISTS: &[(&str, &[&str])] = &[$(($list, &[$($word),*])),*];
+    };
+}
+
+words! {
+    /// What a man fights as.
+    Role in "role" {
+        Rusher = "rusher", Support = "support", Camper = "camper", Flanker = "flanker",
+    }
+
+    /// How much armour a look has.
+    Armour in "armour" {
+        Light = "light", Medium = "medium", Heavy = "heavy",
+    }
+
+    /// How well a man fights, roughly.
+    Bracket in "bracket" {
+        Low = "low", Mid = "mid", High = "high",
+    }
+
+    /// Who sets the skill inside its bracket.
+    SkillFrom in "skill-from" {
+        Dial = "dial", Profile = "profile",
+    }
+
+    /// How sure a group is of somebody, its most aware man counted. The lowest first.
+    Alert in "alert" {
+        Calm = "calm", Wary = "wary", Suspicious = "suspicious", Looking = "looking",
+        Searching = "searching", Fighting = "fighting",
+    }
+
+    /// What a group has been told. The lowest first.
+    Alarm in "alarm" {
+        Calm = "calm", Wary = "wary", Fighting = "fighting",
+    }
+
+    /// When a man opens fire.
+    OpensFire in "fire" {
+        Free = "free", WithHumans = "with-humans",
+    }
+
+    /// How a man who knows the way walks it with the players.
+    WalksHow in "how" {
+        Cover = "cover", Quiet = "quiet",
+    }
+
+    /// What a man who goes with the players does once enemies are alarmed.
+    AtEnemies in "enemies" {
+        Avoid = "avoid",
+    }
+
+    /// What a player tells a friend.
+    PlayersWord in "word" {
+        Wait = "wait", Follow = "follow",
+    }
+
+    /// Where a man has his gun.
+    Gun in "gun" {
+        Down = "down", Ready = "ready", Up = "up", Hidden = "hidden",
+    }
+
+    /// The stance under a pose.
+    Base in "base" {
+        Stand = "stand", Crouch = "crouch",
+    }
+
+    /// Where a pose is held.
+    Rest in "rest" {
+        Ground = "ground", Seat = "seat", Table = "table", Counter = "counter",
+    }
+
+    /// What a gesture moves.
+    BodyPart in "body-part" {
+        Arms = "arms", Whole = "whole",
+    }
+
+    /// A kind of short line.
+    Bark in "bark" {
+        Chat = "chat", Suspicious = "suspicious", SawYou = "saw-you", LostSight = "lost-sight",
+        CalmAgain = "calm-again", Reloading = "reloading", Grenade = "grenade", ManDown = "man-down",
+        Shout = "shout", WaitUp = "wait-up", Hazard = "hazard", RollCall = "roll-call",
+        RollAnswer = "roll-answer", Missing = "missing", FoundBody = "found-body", Relief = "relief",
+        Stranger = "stranger", GuideWait = "guide-wait", GuideNow = "guide-now", GuideEarly = "guide-early",
+        GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
+        StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
+        StillHere = "still-here",
+    }
+
+    /// The caption that says what an enemy does.
+    CaptionKind in "caption-kind" {
+        Alarm = "alarm", Grenade = "grenade", Noticed = "noticed", Searching = "searching",
+        Calmed = "calmed", Reloading = "reloading", None = "none",
+    }
+
+    /// What an area looks like from above.
+    Shape in "shape" {
+        Circle = "circle", Polygon = "polygon",
+    }
+
+    /// What a man does at his post.
+    PostKind in "post-kind" {
+        Guard = "guard", Lookout = "lookout", Sit = "sit", Stand = "stand", Squat = "squat", Walk = "walk",
+        Inside = "inside", Work = "work",
+    }
+
+    /// How two sides stand to each other.
+    Relation in "relation" {
+        Hostile = "hostile", Neutral = "neutral", Allied = "allied",
+    }
+
+    /// How a patrol walks.
+    Formation in "formation" {
+        Single = "single", PairSide = "pair-side", PairLead = "pair-lead",
+    }
+
+    /// What can be done with a thing at a place.
+    ThingKind in "thing-kind" {
+        Carried = "carried", Document = "document", Key = "key", Stash = "stash", Levers = "levers",
+    }
+
+    /// How a thing is carried.
+    Hands in "hands" {
+        Full = "full",
+    }
+
+    /// How a door stands.
+    DoorState in "door-state" {
+        Open = "open", Shut = "shut",
+    }
+
+    /// Where the camera keeps by the man it goes with.
+    CameraSide in "cam-side" {
+        Behind = "behind", Before = "before", Beside = "beside",
+    }
+
+    /// What a shot is reached through.
+    Cut in "cut" {
+        Black = "black",
+    }
+
+    /// How a thing is shown to the players.
+    ShownHow in "shown-how" {
+        Exact = "exact", Area = "area", Hidden = "hidden",
+    }
+
+    /// What a hidden thing becomes when it is revealed.
+    RevealHow in "reveal-how" {
+        Area = "area", Exact = "exact",
+    }
+
+    /// What a step can switch on and off.
+    EffectKind in "effect-kind" {
+        Lamp = "lamp", Fire = "fire", Smoke = "smoke",
+    }
+
+    /// What a model is for.
+    PropKind in "prop-kind" {
+        Carried = "carried", Hand = "hand", Find = "find",
+    }
+
+    /// What a scene does when nobody can play a part.
+    IfNobody in "if-nobody" {
+        Skip = "skip",
+    }
+
+    /// A switch.
+    OnOff in "on-off" {
+        On = "on", Off = "off",
+    }
+
+    /// What happens to a task.
+    TaskVerb in "objective-verb" {
+        Show = "show", Done = "done", Failed = "failed",
+    }
+
+    /// Who picks the moment of a wave.
+    WaveTiming in "wave-timing" {
+        Paced = "paced", Now = "now",
+    }
+
+    /// How a man walks to a place.
+    Pace in "pace" {
+        Calm = "calm", Run = "run",
+    }
+
+    /// Who reads a line.
+    Audience in "audience" {
+        Near = "near", All = "all",
+    }
+
+    /// What a fight does to a talk or a scene.
+    OnFight in "on-fight" {
+        Pause = "pause", Stop = "stop", Ignore = "ignore",
+    }
+
+    /// What the death of an actor does.
+    OnDead in "on-dead" {
+        Stop = "stop",
+    }
+
+    /// What happens to a player.
+    HumanEvent in "human-event" {
+        Died = "died", Down = "down", Helped = "helped",
+    }
+
+    /// How a test must end.
+    TestResult in "result" {
+        Won = "won", Lost = "lost",
+    }
+
+    /// What must not happen in a test.
+    Never in "never" {
+        ShortageOfBodies = "shortage-of-bodies", Stuck = "stuck", CommandLost = "command-lost",
+        OverBudget = "over-budget",
+    }
+
+    /// What a translation is worth.
+    TextState in "text-state" {
+        New = "new", Machine = "machine", Reviewed = "reviewed", Changed = "changed",
+    }
+
+    /// What a win does to an optional task that is still open.
+    AtWin in "at-win" {
+        Done = "done",
+    }
+
+    /// What takes a target's lives.
+    HurtBy in "hurt-by" {
+        Work = "work",
+    }
+
+    /// What a clock does while its condition does not hold.
+    Paused in "paused" {
+        Stands = "stands", Back = "back", Zero = "zero",
+    }
+}

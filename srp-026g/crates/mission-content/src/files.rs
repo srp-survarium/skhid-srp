@@ -10,15 +10,16 @@ pub(crate) use layer::{Layer, Part};
 
 use std::collections::BTreeMap;
 
+use mission::{Head, Name};
+
 use crate::check::check;
 use crate::fault::What;
 use crate::forms::Format;
 use crate::kdl::{self, Node};
 use crate::lists::{Holds, lists};
-use crate::mission::{self, Mission};
 use crate::names::{GameNames, Names};
 use crate::read::Checked;
-use crate::{Fault, Name, format};
+use crate::{Fault, format, head};
 
 /// The texts of files by their paths from the missions' folder: `first/mission.kdl`.
 pub type Texts = BTreeMap<String, String>;
@@ -42,7 +43,7 @@ struct Lines {
 
 /// Reads the mission in the folder `name`. All files go through a stop before any goes through the next one;
 /// the map's files come after the head of the mission, which names the map.
-pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, Vec<FileFault>> {
+pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Head, Vec<FileFault>> {
     let path = format!("{name}/mission.kdl");
     let mut lines = read_lines(texts, "shared")?;
     lines.extend(read_lines(texts, name)?);
@@ -61,7 +62,7 @@ pub fn read(texts: &Texts, name: &str, game: &dyn GameNames) -> Result<Mission, 
 
     let head = files.iter().find(|file| file.path == path);
     let head = head.unwrap_or_else(|| panic!("the head '{path}' was read and is gone"));
-    let mission = mission::read(head.checked.lines(), format).map_err(|faults| {
+    let mission = head::read(head.checked.lines()).map_err(|faults| {
         let faults = faults.into_iter().map(|fault| head.with(fault));
         faults.collect::<Vec<_>>()
     })?;

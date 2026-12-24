@@ -3,9 +3,10 @@
 //! A file can do nothing wrong here any more. To ask for a line or a value that the lists do not have is a
 //! fault of this crate, and panics.
 
+use mission::{Metres, Name, Seconds};
+
 use crate::kdl::{Node, Number, Value};
 use crate::lists::{Block, Kind, Line, Need, Slot, Times, Unit, lists};
-use crate::{Metres, Name, Seconds};
 
 /// The lines of a file, all of them as the lists say.
 #[derive(Debug)]

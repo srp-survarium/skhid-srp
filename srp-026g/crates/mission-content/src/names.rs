@@ -10,14 +10,14 @@ mod tests;
 
 pub use naming::Naming;
 use seen::Found;
-pub use seen::{Company, Place, Who};
 pub(crate) use seen::{Seen, Stands};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-use crate::Name;
-use crate::condition::{Asked, Condition, Quantity, Written};
+use mission::Name;
+
+use crate::condition::{Asked, Written, condition, counted};
 use crate::fault::What;
 use crate::files::{File, FileFault, Layer, Part};
 use crate::kdl::Value;
@@ -236,12 +236,12 @@ fn ask(kind: &Kind, value: &Value, names: Seen, game: &dyn GameNames) -> Result<
         (Kind::Condition, Value::Text(text)) => {
             let written = Written::read(text);
             let written = written.unwrap_or_else(|why| panic!("a checked condition: {why}"));
-            Condition::of(&written, names).map(drop)
+            condition(&written, names).map(drop)
         }
         (Kind::Counted, Value::Text(text)) => {
             let asked = Asked::counted(text);
             let asked = asked.unwrap_or_else(|why| panic!("a checked reading: {why}"));
-            Ok(Quantity::of(&asked, names).map(drop)?)
+            Ok(counted(&asked, names).map(drop)?)
         }
         (_, Value::Word(word) | Value::Text(word)) => Ok(ask_word(kind, word, names, game)?),
         _ => Ok(()),

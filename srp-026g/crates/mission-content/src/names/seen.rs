@@ -1,7 +1,8 @@
 //! What a word stands for where a name is asked for.
 
+use mission::{Company, Name, Place, Who};
+
 use super::{Alias, Names, Naming, Origin, TIMER};
-use crate::Name;
 use crate::files::{Layer, Part};
 use crate::lists::{Kind, THING, Thing};
 
@@ -27,30 +28,6 @@ pub(crate) trait Stands: Sized {
     fn reads(kind: &Kind) -> bool;
     /// None for something that this type is not.
     fn of(found: Found) -> Option<Self>;
-}
-
-/// A character, a group, a side or all players.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Who {
-    Humans,
-    Character(Name),
-    Company(Company),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Company {
-    Group(Name),
-    Side(Name),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Place {
-    /// Where the player is who is nearest to whatever the place is for.
-    NearestHuman,
-    Point(Name),
-    Character(Name),
-    Crate(Name),
-    Thing(Name),
 }
 
 impl<'a> Seen<'a> {

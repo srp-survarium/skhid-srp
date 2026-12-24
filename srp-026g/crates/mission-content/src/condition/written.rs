@@ -5,7 +5,8 @@ use std::fmt;
 use std::iter::Peekable;
 use std::vec::IntoIter;
 
-use super::Comparison;
+use mission::condition::Comparison;
+
 use crate::check::fits_name;
 use crate::forms::ReadingKind;
 use crate::kdl::{Number, plain_number};
@@ -89,6 +90,18 @@ impl Asked {
             _ => Err(Unread::NotCounted),
         }
     }
+}
+
+fn comparison(sign: &str) -> Option<Comparison> {
+    Some(match sign {
+        "==" => Comparison::Equal,
+        "!=" => Comparison::Unequal,
+        "<" => Comparison::Less,
+        "<=" => Comparison::AtMost,
+        ">" => Comparison::More,
+        ">=" => Comparison::AtLeast,
+        _ => return None,
+    })
 }
 
 /// Whether a task can show the number as `3 / 6`.
@@ -185,10 +198,10 @@ impl<'a> Words<'a> {
         let left = self.side()?;
         let is = match self.left.next() {
             Some("=") => return Err(Unread::SingleEquals),
-            sign => sign.and_then(Comparison::of).ok_or(Unread::NoComparison)?,
+            sign => sign.and_then(comparison).ok_or(Unread::NoComparison)?,
         };
         let right = self.side()?;
-        let more = self.left.peek().copied().and_then(Comparison::of);
+        let more = self.left.peek().copied().and_then(comparison);
         if more.is_some() {
             return Err(Unread::Chained);
         }
