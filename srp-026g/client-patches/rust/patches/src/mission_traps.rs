@@ -20,7 +20,7 @@ static SET: Lock<Option<Gun>> = Lock::new(None);
 /// How long a world's start waits for the set before it gives the match up; the loading screen is up
 /// meanwhile. The game's own loading sets no limit. This one ends a cook that never answers, after
 /// as long as the lobby keeps a silent player in a match.
-const LONGEST_WAIT_MS: u32 = 120_000;
+const LONGEST_WAIT_MS: u32 = 120 * 1000;
 
 fn set(thread: &Thread) -> Option<Set<'_>> {
     let id = SET.with(thread, |set| set.as_ref().map(Gun::id))?;
