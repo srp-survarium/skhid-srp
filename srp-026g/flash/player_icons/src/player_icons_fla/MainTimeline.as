@@ -163,6 +163,16 @@ package player_icons_fla
          trace("propsSetted");
       }
       
+      public function mission_pin(... values) : void
+      {
+         this.iconControl.mission_pin(values);
+      }
+
+      public function mission_pin_unit(unit:String) : void
+      {
+         this.iconControl.missionUnit = unit;
+      }
+
       public function research_markers(... values) : void
       {
          this.iconControl.research_markers(values);

@@ -26,6 +26,7 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      private var _pin:MissionPin = MissionPin.NONE;
       private var _prompt:MissionPrompt = MissionPrompt.NONE;
       // The prompt's text as the hud has it, and what tells the hud of another.
       private var _prompted:String = "";
@@ -177,7 +178,7 @@ package survarium.mission
 
       public function setGoal(task:int, line:String, pin:MissionPin) : void
       {
-         pinOnMaps(pin);
+         placePin(pin);
          if(task == _task && line == _line)
          {
             return;
@@ -251,12 +252,19 @@ package survarium.mission
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
          endTalk();
-         pinOnMaps(MissionPin.NONE);
+         placePin(MissionPin.NONE);
          follow();
       }
 
-      private function pinOnMaps(pin:MissionPin) : void
+      // On the hud's maps, and in the world, where the game draws it.
+      private function placePin(pin:MissionPin) : void
       {
+         if(pin == _pin)
+         {
+            return;
+         }
+         _pin = pin;
+         call.apply(null,["srp_mission_pin"].concat(pin.inWorld));
          for each(var map:Object in _maps)
          {
             map.missionPin = pin;
