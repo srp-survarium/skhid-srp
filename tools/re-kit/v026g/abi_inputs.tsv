@@ -9604,7 +9604,7 @@ va	name	location	role	basis
 0x0031c360	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back	ESI	the vector (begin, end, end of its room): a game_world_core's +18940h	observed
 0x0031c360	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::artefact_base>>::push_back	entry ESP+4	&the resource_ptr, which is counted once more	observed
 0x002f81a0	survarium::resupply_zone_core::finish_use	ECX	the crate, unused	observed
-0x002954d0	survarium::resupply_zone::finish_use	ECX	the crate	observed
+0x002954d0	survarium::resupply_zone::finish_use	ECX	the crate, a resupply zone	observed
 0x002954d0	survarium::resupply_zone::finish_use	entry ESP+4	player holder interface (base_player+108h)	observed
 0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	ECX	the body	observed
 0x00357480	vostok::physics::bt_dynamic_rigid_body::apply_central_impulse	entry ESP+4	the impulse, three floats of the game's space	observed

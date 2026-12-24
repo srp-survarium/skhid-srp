@@ -797,7 +797,7 @@ engine_hearers_grow	0x22f590	EAX:count ESP+4:vector ESP+8:end ESP+12:value ESP+1
 engine_effect_stop	0x2de350	EAX:player ECX:effect	void engine_effect_stop(struct game_effect_player *player, struct game_effect *effect)	thunk	
 engine_inventory_lacks	0x2fdf50	AL:kit ESP+4:inventory ESP+8:player_profile	unsigned int engine_inventory_lacks(unsigned int kit, struct inventory *inventory, struct player_profile *profile)	thunk	
 engine_inventory_fill	0x2fdc10	ESP+4:inventory ESP+8:player_profile ESP+12:kit	void engine_inventory_fill(struct inventory *inventory, struct player_profile *profile, unsigned int kit)	stdcall	
-engine_ammo_crate_fills	survarium::resupply_zone_core+0x48	ECX:crate ESP+4:holder	void engine_ammo_crate_fills(struct resupply_zone *crate, struct inventory_holder *holder)	virtual	
+engine_ammo_crate_fills	survarium::resupply_zone_core+0x48	ECX:zone ESP+4:holder	void engine_ammo_crate_fills(struct resupply_zone *zone, struct inventory_holder *holder)	virtual	
 engine_world_keeps_artefact	0x31c360	ESI:vector ESP+4:resource_ptr	void engine_world_keeps_artefact(struct artefact_list *list, struct artefact *const *artefact)	thunk	
 engine_artefact_saves	survarium::artefact_base+0x68	ECX:artefact ESP+4:writer ESP+8:context	void engine_artefact_saves(struct artefact *artefact, struct buffer_writer *writer, struct buffer_writer *effects)	virtual	
 engine_artefact_loads	survarium::artefact_base+0x6c	ECX:artefact ESP+4:reader ESP+8:context ESP+12:third	void engine_artefact_loads(struct artefact *artefact, struct buffer_reader *reader, struct buffer_reader *effects, unsigned int third)	virtual	
