@@ -57,6 +57,11 @@ impl HuntMap {
     pub(crate) fn carrier_term(&self) -> f32 {
         self.carrier_term
     }
+
+    /// The share of everyone's walk that the carrier has.
+    pub(crate) fn carrier_pace(&self) -> f32 {
+        1.0 + self.carrier_term
+    }
 }
 
 impl HuntShown {

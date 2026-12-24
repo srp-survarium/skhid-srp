@@ -3,11 +3,8 @@
 use super::*;
 use crate::v026g::bots::body::tests::wall_x;
 use crate::v026g::bots::maps::AtLoad;
-use crate::v026g::bots::tactics::tests::field_with_level;
-use crate::v026g::bots::tuning::Tuning;
+use crate::v026g::bots::tactics::tests::{box_zone, field_with_level};
 use mapdata::{RayTree, World};
-use std::sync::Arc;
-use survarium::v026g::maps::MapMode;
 
 /// Where the bases stand on the test field (80 by 40 m, side 0 spawning at x 5, side 1 at x 75, a wall across x 40 from z 0 to 25): each in its
 /// own side's spawn area.
@@ -27,6 +24,11 @@ fn walls_round(at: Vec3, half_m: f32) -> Vec<mapdata::Triangle> {
     let across = x.into_iter().flat_map(|wall| wall_x(wall, z[0], z[1]));
     let along = z.into_iter().flat_map(|wall| wall_x(wall, x[0], x[1])).map(turned);
     across.chain(along).collect()
+}
+
+/// The check of a map whose artefact slows its carrier as the eight maps' does.
+fn check(tactics: &Tactics, rule: TakeRule) -> Result<Vec<String>, String> {
+    super::check(tactics, rule, 0.8)
 }
 
 fn hunt(places: &[Vec3], bases: [Vec3; 2]) -> TakeRule {
@@ -91,6 +93,51 @@ fn a_place_one_side_cannot_reach_fails_the_check() {
     let why = check(&field(&wall_x(40.0, 25.0, 40.0)), hunt(&[Vec3::new(30.0, 0.13, 30.0)], BASES)).unwrap_err();
     assert!(why.starts_with("side 1 reaches none of the ") && why.contains("; no way home from place 0 for side 1. The report: "), "{why}");
     assert!(!why.contains("side 0 reaches none") && !why.contains("no way home from place 0 for side 0"), "{why}");
+}
+
+/// A place in gas that is on all match is one for the bots where a man in full health comes home from it. Where none does nobody goes for it: the
+/// report says so, and only more than one such place in three fails the check.
+#[test]
+fn a_place_in_gas_is_judged_by_who_comes_home_from_it() {
+    let far = Vec3::new(30.0, 0.13, 36.0);
+    let checked = |places: &[Vec3], per_s: f32| {
+        let gas = |map: &mut mapdata::MapData| map.zones.push(box_zone("gas", PLACES[0], Vec3::new(5.0, 3.0, 5.0), per_s));
+        check(&Tactics::new(field_with_level(&[], gas), 1.0), hunt(places, BASES))
+    };
+    let three = [PLACES[0], PLACES[1], far];
+    let kits = bots_armours().len();
+    let said = |report: &[String], fetched: usize| {
+        let line = format!("place 0 fetched by a man in full health: side 0 in {fetched} of {kits} kits, side 1 in {fetched}");
+        assert!(report.contains(&line), "{line}: {report:#?}");
+        assert!(!report.iter().any(|line| line.starts_with("place 1 fetched")), "on open ground: {report:#?}");
+    };
+    said(&checked(&three, 0.01).expect("a map for the bots"), kits);
+    said(&checked(&three, 5.0).expect("one of three left"), 0);
+    let why = checked(&three[..2], 5.0).unwrap_err();
+    assert!(why.starts_with("no bot goes for 1 of the 2 places. The report: "), "{why}");
+}
+
+/// The slower the artefact makes its carrier, the longer the gas takes from him on the way out: there is gas from which a man comes home at
+/// everyone's walk and not at half of it, and never the other way round.
+#[test]
+fn a_slower_carrier_comes_home_from_less_gas() {
+    let (tuning, armour) = (Tuning::default(), Arc::new(ZoneArmour::default()));
+    let put = hunt(&PLACES, BASES).put_by(Team::First).expect("a base");
+    let side = Some(PutRule::side_of(Team::First));
+    let comes_home = |k: i32| {
+        let gas = |map: &mut mapdata::MapData| map.zones.push(box_zone("gas", PLACES[0], Vec3::new(5.0, 3.0, 5.0), k as f32 * 0.02));
+        let tactics = Tactics::new(field_with_level(&[], gas), 1.0);
+        let home = base_ground(&tactics, put, &stands_for(&tactics, PressFor::Put(put))).expect("ground at the base");
+        let stands = stands_for(&tactics, PressFor::Take { at: PLACES[0], rule: hunt(&PLACES, BASES) });
+        assert!(stands.iter().all(|stand| stand.through_zones));
+        [1.0, 0.5].map(|pace| {
+            let man = HealthyMan { armour: &armour, tuning: &tuning, pace };
+            stands.iter().any(|stand| man.fetches(&Memo::default(), &tactics, stand.feet, home, side))
+        })
+    };
+    let asked: Vec<[bool; 2]> = (1..15).map(comes_home).collect();
+    assert!(asked[0] == [true, true] && asked.contains(&[true, false]) && asked.ends_with(&[[false, false]]), "{asked:?}");
+    assert!(!asked.contains(&[false, true]), "{asked:?}");
 }
 
 /// The game's ray for USE meets the walkers' level: walls close round a base leave it no stand outside them, and what only bullets meet, as a
@@ -167,7 +214,8 @@ fn real_hunt_maps() {
     let mut wrong = Vec::new();
     each_built_map(|map, rule, tactics| {
         let began = std::time::Instant::now();
-        let answer = tactics.and_then(|tactics| check(&tactics, rule));
+        let pace = HuntMap::of_map(map).expect("the mode's numbers").carrier_pace();
+        let answer = tactics.and_then(|tactics| super::check(&tactics, rule, pace));
         println!("{} (map {}), in {:.1} s:", map.project, map.id, began.elapsed().as_secs_f32());
         match answer {
             Ok(report) => report.iter().for_each(|line| println!("  {line}")),

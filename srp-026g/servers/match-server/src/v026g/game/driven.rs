@@ -707,14 +707,7 @@ pub(crate) fn zone_armour_of(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     kit: usize,
 ) -> crate::v026g::bots::zone_cost::ZoneArmour {
-    let ids = profile
-        .kits
-        .get(kit)
-        .into_iter()
-        .flat_map(|kit| kit.slots.iter().flatten())
-        .filter_map(|&(index, _)| profile.items.get(usize::from(index)).map(|item| item.dict_id));
-    let modifiers = profile.kits.get(kit).map_or(&[][..], |kit| &kit.modifiers[..]);
-    crate::v026g::bots::zone_cost::ZoneArmour::of_kit(ids, modifiers)
+    crate::v026g::bots::zone_cost::ZoneArmour::of_profile(profile, kit)
 }
 
 /// Per-place rev 76-78 movement bonuses (`aim_sum`, `crouch_speed`, `backpedal_speed`) of `profile`'s `kit`.

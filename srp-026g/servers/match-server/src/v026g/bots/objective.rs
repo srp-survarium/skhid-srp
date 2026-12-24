@@ -626,8 +626,9 @@ impl ObjectiveMap {
     }
 
     /// Whether a bot of `side` may take a post at `at`: in Artifact Hunt none within [`BASE_KEEP_M`] of the enemies' base. Bots that wait there
-    /// while the carrier is far off would shut every round, and people do not: an enemy is at the carrier's base in 9 % of moments. Intercept
-    /// goes there by a rule of its own, to be ahead of a carrier who is near it.
+    /// while the carrier is far off would shut every round, and people do not: an enemy is at the carrier's base in 9 % of moments. The base
+    /// itself mostly lies in ground closed to them already (`Tactics::spawn_ok`); this is for the open ground round it. Intercept goes there by
+    /// a rule of its own, to be ahead of a carrier who is near it.
     pub(super) fn may_wait_at(self, view: &MatchView, side: Side, at: Vec3) -> bool {
         match self.home() {
             Some(Home::Base) => {

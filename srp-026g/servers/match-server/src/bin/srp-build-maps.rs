@@ -462,10 +462,10 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     // Artifact Hunt's maps: the artefact can be taken at every place by both sides and brought home from there.
     for project in &projects {
         for map in survarium::v026g::maps::all().iter().filter(|map| map.project == project.as_str()) {
-            let Some(params) = map.artefact_hunt else {
+            if map.artefact_hunt.is_none() {
                 continue;
-            };
-            let report = match_server::v026g::bots::hunt_spots::check_built(&checks, project, params)
+            }
+            let report = match_server::v026g::bots::hunt_spots::check_built(&checks, map)
                 .map_err(|why| format!("{project} (map {}): its Artifact Hunt: {why}", map.id))?;
             for line in report {
                 println!("{project}\thunt spots (map {}): {line}", map.id);

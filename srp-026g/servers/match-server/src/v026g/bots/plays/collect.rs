@@ -39,6 +39,7 @@ use crate::v026g::drive::key;
 use mapdata::{UsePose, UseStand};
 
 pub(super) use carry::WalkIn;
+pub(in super::super) use carry::HealthyMan;
 use carry::{NO_WAY_HOME_FROM_IT, Strand};
 #[cfg(test)]
 pub(crate) use crossing::routed_asks;
