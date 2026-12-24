@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use ::mission::cast::{Character, People, Start};
 use ::mission::map::Position;
-use ::mission::{Humans, Mission, Name};
+use ::mission::{Humans, Mission, Name, Seconds};
 use mapdata::motion::keys;
 use mission_rule::{Command, Life, Place, Verdict};
 use session::v026g::match_kind::MatchKind;
@@ -525,7 +525,7 @@ fn a_mission_ends_by_its_verdict_alone() {
     assert!(bench.until(3_000, plays));
     let soon = |bench: &Bench| bench.clock() / 50 * 50 + 100;
     bench.clients[0].sim.points_from = Some((soon(&bench), [900, 0]));
-    let ended = |bench: &mut Bench| bench.until(60_000, |bench| bench.registry.match_count() == 0);
+    let ended = |bench: &mut Bench| bench.until(30_000, |bench| bench.registry.match_count() == 0);
     assert!(!ended(&mut bench));
     bench.clients[0].sim.verdict_from = Some((soon(&bench), Verdict::Won));
     assert!(ended(&mut bench));
@@ -533,34 +533,45 @@ fn a_mission_ends_by_its_verdict_alone() {
     assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, None));
 }
 
-/// The match's own time ends no mission: past it the verdict still does. One that never has a verdict is stopped when its
-/// map's time is over once more. Its bots know of no end.
+/// The match of one player who plays a mission with this time limit and so many restarts.
+fn timed(time_limit: u32, restarts: i64) -> Bench {
+    let mut mission = the_mission();
+    (mission.head.time_limit, mission.head.restarts) = (Seconds(f64::from(time_limit)), restarts);
+    let setup = roster(&mission, 1);
+    let mut bench = bench_of(mission, setup, Settings::default());
+    bench.join(0);
+    assert!(bench.until(3_000, plays));
+    bench
+}
+
+fn is_over(bench: &Bench) -> bool {
+    bench.registry.match_count() == 0
+}
+
+/// The time of the map's match ends no mission: past it the verdict still does. Its bots know of no end.
 #[test]
 fn a_mission_plays_past_the_matchs_time() {
-    let match_ms = u64::from(setup(1, missions_map()).played.map().match_time) * 1_000;
-    let past_the_time = || {
-        let mut bench = mission_bench(1);
-        bench.join(0);
-        assert!(bench.until(3_000, plays));
-        bench.run_long(match_ms + 10_000);
-        assert_eq!(bench.registry.match_count(), 1, "the match's time ended it");
-        let time = bench.game().bots_clock(bench.clock()).time;
-        assert!(time.end.is_none() && time.played_s > match_ms as f32 / 1_000.0, "{time:?}");
-        bench
-    };
-    let ended = |bench: &mut Bench| bench.until(30_000, |bench| bench.registry.match_count() == 0);
-    let end = |bench: &Bench| bench.results.try_recv().expect("over").end;
+    let match_time = setup(1, missions_map()).played.map().match_time;
+    let mut bench = timed(match_time + 60, 0);
+    bench.run_long(u64::from(match_time + 10) * 1_000);
+    assert!(!is_over(&bench), "the match's time ended it");
+    let time = bench.game().bots_clock(bench.clock()).time;
+    assert!(time.end.is_none() && time.played_s > match_time as f32, "{time:?}");
 
-    let mut won = past_the_time();
-    won.clients[0].sim.verdict_from = Some((won.clock() / 50 * 50 + 100, Verdict::Won));
-    assert!(ended(&mut won));
-    assert_eq!(end(&won), MatchEnd::ModeRule);
+    bench.clients[0].sim.verdict_from = Some((bench.clock() / 50 * 50 + 100, Verdict::Won));
+    assert!(bench.until(30_000, is_over));
+    assert_eq!(bench.results.try_recv().expect("over").end, MatchEnd::ModeRule);
+}
 
-    let mut without_a_verdict = past_the_time();
-    without_a_verdict.run_long(match_ms - 20_000);
-    assert_eq!(without_a_verdict.registry.match_count(), 1);
-    assert!(ended(&mut without_a_verdict));
-    assert_eq!(end(&without_a_verdict), MatchEnd::TimeLimit);
+/// A mission without a verdict is stopped when it can last no longer, and nobody has won it.
+#[test]
+fn a_mission_without_a_verdict_is_stopped_after_its_last_restarts_time() {
+    let mut bench = timed(60, 1);
+    bench.run_long(2 * 60_000);
+    assert!(!is_over(&bench));
+    assert!(bench.until(20_000, is_over));
+    let result = bench.results.try_recv().expect("over");
+    assert_eq!((result.end, result.winner), (MatchEnd::TimeLimit, None));
 }
 
 /// A match of a mission with the lines its panels are told.

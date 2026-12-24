@@ -341,9 +341,6 @@ const ASKED_FOR: Duration = Duration::from_secs(6);
 const HASH_KEEP_MS: u32 = 30_000;
 /// The match ends this long after the clients' time limit.
 const END_GRACE_MS: u32 = 2_000;
-/// A mission without a verdict is stopped after so many times its map's match time. The mission's own clock, which ends it
-/// before, goes back with a restart and stands in a short scene, so the mission may outlast that time.
-const MISSION_MATCH_TIMES: u32 = 2;
 /// A match without a client for this long is over.
 const ABANDONED: Duration = Duration::from_secs(60);
 /// A match everyone left is over at once, once every seat came in or the
@@ -6850,16 +6847,16 @@ impl Game {
 
     /// How long after the start of play the end of a match can come that
     /// plays past the time rule's end, for its end is its own rule's:
-    /// Artifact Hunt's (rounds, sudden death) and a mission's. Only one whose
-    /// worlds never showed that end by then is stopped by the time. `None`:
-    /// the time rule ends the match.
+    /// Artifact Hunt's (rounds, sudden death) and a mission's (its time limit
+    /// with every restart, and the moment in which its verdict is shown).
+    /// Only one whose worlds never showed that end by then is stopped by the
+    /// time. `None`: the time rule ends the match.
     fn latest_own_end(&self) -> Option<u32> {
-        match self.formed.kind {
-            MatchKind::Mission => Some(self.rule.params.match_ms.saturating_mul(MISSION_MATCH_TIMES)),
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::ShootingRange => {
-                self.formed.played.map().artefact_hunt.map(|params| params.horizon())
-            }
+        if let Some(mission) = &self.formed.mission {
+            let longest = mission.head.longest().duration().as_millis();
+            return Some(u32::try_from(longest).unwrap_or(u32::MAX).saturating_add(rules::END_DELAY_MS));
         }
+        self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }
 
     /// The end of the match: the mode's rule, as a trusted snapshot showed
