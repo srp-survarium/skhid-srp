@@ -269,6 +269,7 @@ pub(super) mod tests {
         };
         let guards = |count| People::Unnamed {
             count,
+            per_player: None,
             person: person("guard"),
         };
         mission.cast.sides = ["locals", "millers", "herders", "weavers"].map(name).into();
