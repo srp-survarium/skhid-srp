@@ -120,7 +120,7 @@ fn a_row_reads_into_its_form() {
         .map(|word| (word.word, word.state))
         .collect();
     assert_eq!(words, [("calm", State::Built), ("run", later)]);
-    assert_eq!(lists.table("text")[0].kind, Kind::Text { most: None });
+    assert_eq!(lists.tables["text"][0].kind, Kind::Text { most: None });
 }
 
 #[test]

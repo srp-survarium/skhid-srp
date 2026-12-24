@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 
 use mission_content::GameData;
 
-use crate::check::Refusal;
-use crate::folder::read;
+use crate::folder::{Unusable, read};
 
 pub struct Listed {
     /// Each a kind, a tab and the name.
@@ -16,21 +15,25 @@ pub struct Listed {
     letters: BTreeMap<char, u32>,
 }
 
-/// A line in the file of letters that gives none.
+/// Why the two lists do not read.
 #[derive(Debug)]
-pub struct NoLetter {
-    file: PathBuf,
-    line: usize,
+pub enum NoLists {
+    Unusable(Unusable),
+    /// A line in the file of letters that gives none.
+    NoLetter {
+        file: PathBuf,
+        line: usize,
+    },
 }
 
 impl Listed {
-    pub fn read(names: &Path, letters: &Path) -> Result<Listed, Refusal> {
+    pub fn read(names: &Path, letters: &Path) -> Result<Listed, NoLists> {
         let names = read(names)?.lines().map(str::to_owned).collect();
         let text = read(letters)?;
         let lines = (1..).zip(text.lines());
         let lines = lines.filter(|(_, line)| !line.starts_with('#'));
         let letters = lines.map(|(line, written)| {
-            letter(written).ok_or_else(|| NoLetter {
+            letter(written).ok_or_else(|| NoLists::NoLetter {
                 file: letters.to_owned(),
                 line,
             })
@@ -59,13 +62,21 @@ impl GameData for Listed {
     }
 }
 
-impl fmt::Display for NoLetter {
+impl From<Unusable> for NoLists {
+    fn from(unusable: Unusable) -> NoLists {
+        NoLists::Unusable(unusable)
+    }
+}
+
+impl fmt::Display for NoLists {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}:{}: this is no letter: its number, a tab and its width",
-            self.file.display(),
-            self.line
-        )
+        match self {
+            NoLists::Unusable(unusable) => unusable.fmt(f),
+            NoLists::NoLetter { file, line } => write!(
+                f,
+                "{}:{line}: this is no letter: its number, a tab and its width",
+                file.display()
+            ),
+        }
     }
 }
