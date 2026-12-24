@@ -3,13 +3,22 @@
 
 use mapdata::{UsePose, UseStand};
 
+use std::sync::Arc;
+
+use mapdata::NodeId;
+
+use super::super::memo::{Memo, RoutedRule};
 use super::super::{Ctx, Intent, Look, Step, TargetRef, Vec3};
-use super::crossing::CROSS_TAKE_S;
+use super::crossing::{CROSS_TAKE_S, zone_spend_rows};
 use super::stand::clear_line;
 use super::take::ZONE_HURTS_TOO_MUCH;
 use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
-use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry};
+use crate::v026g::bots::hazards::{Hazard, HurtTest};
+use crate::v026g::bots::pools::BODY_MAX;
+use crate::v026g::bots::tactics::{CROSS_MPS, HomeCarry, Tactics};
+use crate::v026g::bots::tuning::{Tuning, ZoneErrand};
 use crate::v026g::bots::view;
+use crate::v026g::bots::zone_cost::{Budget, Cost, WalkPrice, ZoneArmour};
 
 /// [`forecast_of_carry`] of a battery.
 pub(super) fn carry_forecast(
@@ -31,6 +40,110 @@ impl Ctx<'_> {
     }
 }
 
+/// The zones that never switch off, as they hurt one body: under its armour, by the client's hit rule. Those that switch shut the way's
+/// floors by the schedule instead (the forecast says they are off as the carrier gets there).
+struct FixedZones<'a> {
+    tactics: &'a Tactics,
+    armour: Option<&'a ZoneArmour>,
+    hurt: HurtTest,
+}
+
+impl FixedZones<'_> {
+    /// `seconds` on the floor `node`: each zone at its hit there, as the motor's crossing price (`line_hurt`).
+    fn step(&self, walk: &mut WalkPrice, node: NodeId, seconds: f32) {
+        let share = |zone: &Hazard| match (zone.switches(), self.hurt.by_intensity) {
+            (true, _) => 0.0,
+            (false, true) => zone.intensity_at(self.tactics.world.grid.position(node)),
+            (false, false) => 1.0,
+        };
+        self.tactics.hazards.walk_step(walk, node, self.armour, seconds, share);
+    }
+
+    /// The whole of `way` at the crossing's walk ([`CROSS_MPS`], in [`CROSS_STEP_M`] steps): one that leaves those zones and enters them again
+    /// (a dry gap between two of their floors) pays both.
+    fn along(&self, way: &[Vec3]) -> Cost {
+        let mut walk = WalkPrice::default();
+        for leg in way.windows(2) {
+            let (a, b) = (leg[0], leg[1]);
+            let steps = ((b - a).length() / CROSS_STEP_M).ceil().max(1.0) as usize;
+            let seconds = (b - a).length() / steps as f32 / CROSS_MPS;
+            for i in 0..steps {
+                let p = a + (b - a) * ((i as f32 + 0.5) / steps as f32);
+                if let Some(node) = self.tactics.world.grid.locate(p, 1.5) {
+                    self.step(&mut walk, node, seconds);
+                }
+            }
+        }
+        walk.total()
+    }
+}
+
+/// What a carry home costs one body in the zones on all match, in the pools that kill.
+struct ZoneCarry {
+    at_stand: Cost,
+    /// The way home at everyone's walk ...
+    along: Cost,
+    /// ... of which its carrier has this share ([`Ctx::carrier_pace`]).
+    pace: f32,
+}
+
+impl ZoneCarry {
+    /// From the floor `stand`, after `stay_s` on it, along `way`.
+    fn of(zones: &FixedZones, stand: NodeId, way: &[Vec3], stay_s: f32, pace: f32) -> Self {
+        let mut at_stand = WalkPrice::default();
+        zones.step(&mut at_stand, stand, stay_s);
+        Self { at_stand: at_stand.total(), along: zones.along(way), pace }
+    }
+
+    /// The stay and the way home.
+    fn take_out(&self) -> Cost {
+        self.at_stand + self.along * (1.0 / self.pace)
+    }
+
+    /// Why a body with `budget` does not begin the walk in to it, as the log writes it; none: it does. The walk in goes over the same floors at
+    /// `in_mps` (the zone take's sprint, as a crossing's leg in). Each pool the whole takes from must be at [`START_HEALTH`] or more (the
+    /// crossings' start gate) and keep `give_up`.
+    fn not_begun(&self, budget: &Budget, in_mps: f32, give_up: f32) -> Option<String> {
+        let cost = self.along * (CROSS_MPS / in_mps) + self.take_out();
+        budget
+            .reserve
+            .start_refusal(cost, START_HEALTH)
+            .map(|gate| format!("its carrier's walk in and out of the zones on all match round its stand: {gate}"))
+            .or_else(|| {
+                (!budget.reserve.leaves(cost, give_up)).then(|| {
+                    format!(
+                        "its carrier's walk in and out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
+                        budget.reserve.taken(cost)
+                    )
+                })
+            })
+    }
+}
+
+/// A man in full health in `armour`, by the bots' own rules (`tuning`), whom the artefact leaves `pace` of his walk ([`Ctx::carrier_pace`]).
+pub(in super::super::super) struct HealthyMan<'a> {
+    pub(in super::super::super) armour: &'a Arc<ZoneArmour>,
+    pub(in super::super::super) tuning: &'a Tuning,
+    pub(in super::super::super) pace: f32,
+}
+
+impl HealthyMan<'_> {
+    /// Whether he fetches the artefact from `stand` in zones that are on all match and comes `home` with it: what a bot asks before it goes in
+    /// ([`Ctx::bears_walk_through`], [`Ctx::bears_carry_home`]).
+    pub(in super::super::super) fn fetches(&self, memo: &Memo, tactics: &Tactics, stand: Vec3, home: Vec3, side: Option<i32>) -> bool {
+        let budget = Budget::of_bot(BODY_MAX, None, self.armour);
+        let (rules, rows) = (RoutedRule::of(&self.tuning.hazard, tactics.world.grid.body().radius), zone_spend_rows(self.tuning));
+        let through = memo.crossing_ask(tactics, stand, side, 0.0, Some(self.armour), rules).answer();
+        let Some(key) = tactics.carrier_key(stand, home, side) else { return false };
+        through.is_some_and(|crossing| crossing.bears_stay(&budget, 0.0, rows.spend(ZoneErrand::Take { outside: 0 })))
+            && tactics.carrier_static_way(stand, home, side, true).flatten().is_some_and(|way| {
+                let zones = FixedZones { tactics, armour: Some(self.armour), hurt: rules.hurt };
+                let carry = ZoneCarry::of(&zones, key.stand, &way, 0.0, self.pace);
+                !tactics.pit_stand(key.stand, side) || carry.not_begun(&budget, self.tuning.take.zone_take.in_mps, rows.give_up_left).is_none()
+            })
+    }
+}
+
 /// [bot traps] The forecast of a carry from `stand` home (`Tactics::carrier_forecast`), the battery taken at the soonest the bot
 /// gets there (`hazards::arrival`), at the body's forward walk (a carrier walks, `Kinematics::walk`), its waits within the
 /// carrier's gate wait (`home_gate_max_ms`; none, no wait); the way searched when `search`. None with no home of ours, or
@@ -40,10 +153,8 @@ impl Ctx<'_> {
 /// is priced for this bot as a crossing is, under its armour by the client's hit rule
 /// ([`crate::v026g::bots::zone_cost::WalkPrice`], the zones' hits from the game data), the zones that never switch off only:
 /// `stay_s` at the stand (a battery's take: [`CROSS_TAKE_S`]) and every floor of those zones along the whole way the forecast went over
-/// (at the crossing's walk, [`CROSS_MPS`], in [`CROSS_STEP_M`] steps), wherever the way crosses them. At the fetch
-/// (`search`) before the walk in, the walk in is priced too (the same floors at the zone take's sprint, `ZoneTake::in_mps`, as
-/// a crossing's leg in) and the walk is begun only with each pool it takes from at [`START_HEALTH`] or more (the crossings'
-/// start gate). Once begun (the feet on this stand's own pit; or `walk_in`: this play's fetch stood on that pit with its price
+/// ([`ZoneCarry`]), wherever the way crosses them. At the fetch
+/// (`search`) before the walk in, the walk in is priced too and the walk is begun only by [`ZoneCarry::not_begun`]. Once begun (the feet on this stand's own pit; or `walk_in`: this play's fetch stood on that pit with its price
 /// passed, kept in `State::Fetch`), the fetch (asked every think on the walk in) prices only what is left: its line from its feet to the
 /// stand, the take and the walk out, with no start gate, so a bot that began the walk in is not turned back by what the walk
 /// in has cost it, on the pit's floors or on a dry gap between them. At the take, the take and the walk out. Each must leave
@@ -72,7 +183,6 @@ fn forecast_of_carry(
         return Some((forecast, false));
     }
     let tactics = cx.tactics;
-    let (grid, hazards) = (&tactics.world.grid, &tactics.hazards);
     let pit = tactics
         .carrier_key(stand, home, cx.bot.map_side)
         .filter(|key| tactics.pit_stand(key.stand, key.side))
@@ -80,48 +190,19 @@ fn forecast_of_carry(
     let Some((key, way)) = pit else {
         return Some((forecast, false));
     };
-    let (armour, hurt) = (cx.zone_armour(), cx.rules().hurt);
-    // Only the zones that never switch off: those that switch shut the way's floors by the schedule (the forecast above said
-    // they are off as the carrier gets there). Each at its hit at the floor, as the motor's crossing price (`line_hurt`).
-    let fixed = |node: mapdata::NodeId| {
-        move |zone: &crate::v026g::bots::hazards::Hazard| match (zone.switches(), hurt.by_intensity)
-        {
-            (true, _) => 0.0,
-            (false, true) => zone.intensity_at(grid.position(node)),
-            (false, false) => 1.0,
-        }
-    };
-    let mut at_stand = crate::v026g::bots::zone_cost::WalkPrice::default();
-    hazards.walk_step(&mut at_stand, key.stand, armour, stay_s, fixed(key.stand));
-    // The whole way: a way that leaves those zones and enters them again (a dry gap between two of their floors) pays both.
-    // Each leg's floors at the crossing's walk, in its steps.
-    let price = |walk: &mut crate::v026g::bots::zone_cost::WalkPrice, a: Vec3, b: Vec3| {
-        let steps = ((b - a).length() / CROSS_STEP_M).ceil().max(1.0) as usize;
-        let seconds = (b - a).length() / steps as f32 / CROSS_MPS;
-        for i in 0..steps {
-            let p = a + (b - a) * ((i as f32 + 0.5) / steps as f32);
-            if let Some(node) = grid.locate(p, 1.5) {
-                hazards.walk_step(walk, node, armour, seconds, fixed(node));
-            }
-        }
-    };
-    let mut along = crate::v026g::bots::zone_cost::WalkPrice::default();
-    for leg in way.windows(2) {
-        price(&mut along, leg[0], leg[1]);
-    }
-    let (take_out, walk) = (at_stand.total() + along.total(), along.total());
+    let zones = FixedZones { tactics, armour: cx.zone_armour(), hurt: cx.rules().hurt };
+    let carry = ZoneCarry::of(&zones, key.stand, &way, stay_s, cx.carrier_pace());
+    let (take_out, in_mps) = (carry.take_out(), cx.tuning.take.zone_take.in_mps);
     let budget = cx.budget();
     let give_up = cx.zone_give_up_left();
     // The walk in under way: the feet on this stand's own pit, or this play's fetch stood on it (its price passed there). A dry
     // gap on the walk in after the pit, or another zone's floor, does not start it over; dry floor before the pit is not begun,
     // so the start gate is asked again on every think until the feet reach the pit.
-    let on_pit = grid.locate(cx.me.feet, 1.5).is_some_and(|node| tactics.carrier_pit_has(key, node));
+    let on_pit = tactics.world.grid.locate(cx.me.feet, 1.5).is_some_and(|node| tactics.carrier_pit_has(key, node));
     let begun = *walk_in == Some(key.stand) || on_pit;
     let rest = search && begun;
     let refusal = if rest {
-        let mut rest = crate::v026g::bots::zone_cost::WalkPrice::default();
-        price(&mut rest, cx.me.feet, stand);
-        let cost = rest.total() * (CROSS_MPS / cx.tuning.take.zone_take.in_mps) + take_out;
+        let cost = zones.along(&[cx.me.feet, stand]) * (CROSS_MPS / in_mps) + take_out;
         (!budget.reserve.leaves(cost, give_up)).then(|| {
             format!(
                 "its carrier's rest of the walk in and out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
@@ -129,19 +210,7 @@ fn forecast_of_carry(
             )
         })
     } else if search {
-        let cost = walk * (CROSS_MPS / cx.tuning.take.zone_take.in_mps) + take_out;
-        budget
-            .reserve
-            .start_refusal(cost, START_HEALTH)
-            .map(|gate| format!("its carrier's walk in and out of the zones on all match round its stand: {gate}"))
-            .or_else(|| {
-                (!budget.reserve.leaves(cost, give_up)).then(|| {
-                    format!(
-                        "its carrier's walk in and out of the zones on all match round its stand costs {}, leaving under {give_up:.2}",
-                        budget.reserve.taken(cost)
-                    )
-                })
-            })
+        carry.not_begun(&budget, in_mps, give_up)
     } else {
         (!budget.reserve.leaves(take_out, give_up)).then(|| {
             format!(

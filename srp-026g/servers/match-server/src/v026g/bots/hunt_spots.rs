@@ -8,9 +8,15 @@
 //!   looks is found here and not in a match;
 //! - a side has no way home from a place it can take the artefact at, for a body that cannot sprint, as its carrier cannot
 //!   ([`Tactics::carrier_static_way`]), or no lane, by which its escorts go ahead of him and its enemies come before him
-//!   ([`lane_draw::carrier_lanes`]). Home is where the plays bring it ([`base_ground`]).
+//!   ([`lane_draw::carrier_lanes`]). Home is where the plays bring it ([`base_ground`]);
+//! - no bot goes for more than one place in three ([`MOST_LEFT`]).
+//!
+//! No bot goes for a place in zones that are on all match, from which no man in full health in any of the bots' kits would come home
+//! ([`HealthyMan::fetches`]: the plays ask each bot the same). It is no fault of the map by itself: the artefact lies there for its time and is
+//! gone, and the bots fight on.
 //!
 //! **The report** says, and does not judge,
+//! - of each place in such zones, in how many of the bots' kits a man in full health fetches the artefact from there, for each side;
 //! - of each place and each base, how many of its stands lie in ground closed to a side (the other side's spawn area);
 //! - of each place and side, how long the walk home is, how much of it goes through zones that are on all match, and whether another passage
 //!   leads there too: where there is none, nobody can be sent to a carrier's next-best way;
@@ -18,17 +24,24 @@
 //!   artefact with no bot to see him.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use mapdata::{NodeId, Vec3};
+use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
+use survarium::v026g::maps::MapMode;
 
 use super::lane_draw::{self, TwoLanes};
 use super::maps::Maps;
 use super::nav_log::at as said;
+use super::plays::collect::HealthyMan;
+use super::plays::memo::Memo;
 use super::plays::press::{PressFor, Stand, base_ground, spawn_floors, stands_for};
 use super::side::{TEAMS, Team};
 use super::tactics::{Tactics, WayTo};
+use super::tuning::Tuning;
 use super::unit_spots::built_tactics;
-use super::view::{CHEST, PutRule, TakeRule, still_eye};
+use super::view::{CHEST, HuntMap, PutRule, TakeRule, still_eye};
+use super::zone_cost::ZoneArmour;
 
 /// Ground closed to a side is looked at a man a cell of this size, metres: what is over a man's head is another cell ([`STOREY_M`]).
 const CELL_M: f32 = 1.0;
@@ -40,10 +53,26 @@ const SEEN_FROM_M: f32 = 60.0;
 /// Where most unseen men stand together is said by those within this, metres.
 const TOGETHER_M: f32 = 5.0;
 
-/// The check of `project`'s built map in `maps` for a match by `params`, one of the project's configs. The report's lines, or why the map is
+/// Of the places the bots may leave alone at most this share (GUESS): the artefact comes to each as often.
+const MOST_LEFT: f32 = 1.0 / 3.0;
+
+/// The check of the built map in `maps` for a match of `map`, one of its project's configs of the mode. The report's lines, or why the map is
 /// no map for the bots.
-pub fn check_built(maps: &Maps, project: &str, params: &'static artefact_hunt_rule::Params) -> Result<Vec<String>, String> {
-    check(&built_tactics(maps, project)?, TakeRule::Hunt(params))
+pub fn check_built(maps: &Maps, map: &MapMode) -> Result<Vec<String>, String> {
+    let hunt = HuntMap::of_map(map).ok_or("no config of Artifact Hunt")?;
+    check(&built_tactics(maps, map.project)?, hunt.take_rule(), hunt.carrier_pace())
+}
+
+/// What the bots wear: every kit of every role, by the levels of the rooms.
+pub(super) fn bots_armours() -> Vec<Arc<ZoneArmour>> {
+    let mut armours = Vec::new();
+    for tier in [BotTier::Low, BotTier::Six, BotTier::Mid, BotTier::High] {
+        for role in BotRole::ALL {
+            let profile = bot_profile(0, 0, role, BotEquipment::of(tier, RusherKits::owners()));
+            armours.extend((0..profile.kits.len()).map(|kit| Arc::new(ZoneArmour::of_profile(&profile, kit))));
+        }
+    }
+    armours
 }
 
 /// What USE is pressed for at one place, and the stands there.
@@ -57,6 +86,11 @@ impl Spot {
         let grid = &tactics.world.grid;
         let on_floor = |stand: Stand| (grid.locate(stand.feet, 0.1).expect("a floor's own place"), stand);
         Self { press, stands: stands_for(tactics, press).into_iter().map(on_floor).collect() }
+    }
+
+    /// Whether only a walk through zones that are on all match leads to it.
+    fn in_zones(&self) -> bool {
+        self.stands.iter().any(|(_, stand)| stand.through_zones)
     }
 
     /// Its stands on ground that `team` may enter.
@@ -88,8 +122,8 @@ fn reached(tactics: &Tactics, team: Team, spot: &Spot) -> usize {
     spot.stands.iter().filter(|&&(node, _)| spawns.iter().any(|&from| leads(from, node))).count()
 }
 
-/// [`check_built`] on a map at hand.
-fn check(tactics: &Tactics, rule: TakeRule) -> Result<Vec<String>, String> {
+/// [`check_built`] on a map at hand, whose artefact leaves its carrier `pace` of his walk.
+fn check(tactics: &Tactics, rule: TakeRule, pace: f32) -> Result<Vec<String>, String> {
     let (mut report, mut wrong) = (Vec::new(), Vec::new());
     let spots = PressFor::of_map(rule).into_iter().map(|press| Spot::of(tactics, press));
     let (places, bases): (Vec<Spot>, Vec<Spot>) = spots.partition(|spot| matches!(spot.press, PressFor::Take { .. }));
@@ -100,7 +134,7 @@ fn check(tactics: &Tactics, rule: TakeRule) -> Result<Vec<String>, String> {
         let counts: Vec<(usize, usize)> = teams.iter().map(|&team| (team.index(), reached(tactics, team, spot))).collect();
         let reach: Vec<String> = counts.iter().map(|(side, count)| format!("side {side} reaches {count}")).collect();
         let (all, sure) = (spot.stands.len(), spot.stands.iter().filter(|(_, stand)| stand.sure).count());
-        let zones = if spot.stands.iter().any(|(_, stand)| stand.through_zones) { ", all of them through zones" } else { "" };
+        let zones = if spot.in_zones() { ", all of them through zones" } else { "" };
         report.push(format!("{name} at {where_}: {all} stands ({sure} sure){zones}, {}{}", reach.join(", "), spot.closed_line(tactics)));
         if all == 0 {
             wrong.push(format!("{name} at {where_} has no stand"));
@@ -131,6 +165,25 @@ fn check(tactics: &Tactics, rule: TakeRule) -> Result<Vec<String>, String> {
                 None => wrong.push(format!("no way {name}")),
             }
         }
+    }
+    let (memo, tuning, armours) = (Memo::default(), Tuning::default(), bots_armours());
+    let mut left = 0;
+    for (k, place) in places.iter().enumerate().filter(|(_, place)| place.in_zones()) {
+        let fetched = TEAMS.map(|team| {
+            let Some(ground) = bases[team.index()].ground(tactics) else { return 0 };
+            let fetches = |armour: &&Arc<ZoneArmour>| {
+                let man = HealthyMan { armour, tuning: &tuning, pace };
+                let mut stands = place.open_to(tactics, team);
+                stands.any(|(_, stand)| man.fetches(&memo, tactics, stand.feet, ground, Some(PutRule::side_of(team))))
+            };
+            armours.iter().filter(fetches).count()
+        });
+        let of = armours.len();
+        report.push(format!("place {k} fetched by a man in full health: side 0 in {} of {of} kits, side 1 in {}", fetched[0], fetched[1]));
+        left += usize::from(fetched == [0, 0]);
+    }
+    if left as f32 > places.len() as f32 * MOST_LEFT {
+        wrong.push(format!("no bot goes for {left} of the {} places", places.len()));
     }
     for team in TEAMS {
         report.push(closed_ground(tactics, team).line(team));

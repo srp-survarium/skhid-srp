@@ -271,58 +271,60 @@ fn a_team_sends_for_it_who_bears_the_way_home_through_the_zone() {
     assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Failed(_)));
 }
 
-/// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables), for
-/// each side by the bots' kits: how many of them send a man in full health there, and one of half his health. Prints them. A hurt man goes
-/// nowhere a man in full health in the same kit does not; and where one goes, a hurt mate in the same kit beside him leaves it to him.
+/// The places of the built maps that lie in zones on all match (`hunt_spots::tests::each_built_map` says which maps, and by what variables),
+/// for each side from its spawn, in each of the bots' kits: a man who has four tenths of every pool goes nowhere, and after his medkit and his
+/// antitoxin he goes where a man in full health does. That one goes in as many kits as the map build's check says. Prints how many.
 #[test]
-#[ignore = "a measurement; needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
+#[ignore = "needs SRP_GAME_DATA, SRP_MAPDATA_DIR and SRP_MAPDATA_BUILT (the built maps); run alone"]
 fn real_places_in_zones() {
-    use crate::v026g::bots::hunt_spots::tests::each_built_map;
+    use crate::v026g::bots::hunt_spots::{bots_armours, tests::each_built_map};
+    use crate::v026g::bots::plays::collect::HealthyMan;
+    use crate::v026g::bots::plays::heal::ITEMS;
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::side::TEAMS;
+    use crate::v026g::bots::stock::Drug;
     use crate::v026g::bots::view::{HuntMap, PutRule};
-    use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
-    let profiles = [BotTier::Low, BotTier::Mid, BotTier::High].into_iter().flat_map(|tier| {
-        BotRole::ALL.map(|role| bot_profile(0, 0, role, BotEquipment::of(tier, RusherKits::owners())))
-    });
-    let kits: Vec<_> = profiles
-        .flat_map(|profile| {
-            let armours = (0..profile.kits.len()).map(|kit| std::sync::Arc::new(crate::v026g::game::zone_armour_of(&profile, kit)));
-            armours.collect::<Vec<_>>()
-        })
-        .collect();
+    const LEFT: f32 = 0.4;
+    let full = Pools::FULL;
+    let hurt = Pools { body: full.body * LEFT, head: full.head * LEFT, pain: full.pain * LEFT, infection: full.infection * LEFT, ..full };
+    let mut mended = hurt;
+    for item in ITEMS.iter().filter(|item| matches!(item.drug, Drug::Medkit | Drug::Antitoxin)) {
+        item.treats.iter().chain(item.also).for_each(|&(pool, amount)| mended.add(pool, amount));
+    }
+    let kits = bots_armours();
     each_built_map(|map, rule, tactics| {
-        let mut s = hunt(2);
-        s.pools = Some(Pools::FULL);
+        let mut s = hunt(1);
+        s.tuning = Default::default();
         s.tactics = tactics.unwrap_or_else(|why| panic!("{}: {why}", map.project));
         s.memo = Default::default();
         s.view.hunt.as_mut().expect("the hunt's field has its picture").map = HuntMap::of_map(map).expect("the mode's numbers");
-        let in_zones = |at: &Vec3| stands_for(&s.tactics, PressFor::Take { at: *at, rule }).iter().any(|stand| stand.through_zones);
-        let places: Vec<(usize, Vec3)> = rule.places().into_iter().enumerate().filter(|(_, at)| in_zones(at)).collect();
-        for (k, at) in places {
+        for (k, at) in rule.places().into_iter().enumerate() {
+            let stands = stands_for(&s.tactics, PressFor::Take { at, rule });
+            if !stands.iter().any(|stand| stand.through_zones) {
+                continue;
+            }
             shows(&mut s, ArtefactOnMap::Lying { at, until: 900_000, take: rule });
             for team in TEAMS {
                 s.side = Some(PutRule::side_of(team));
                 let spawn = s.tactics.spawns.of_side(s.side).next().expect("a spawn point").position;
-                let sent = kits.iter().map(|kit| {
+                let mut goes = [0; 3];
+                let mut checked = 0;
+                for kit in &kits {
                     s.zone_armour = kit.clone();
-                    s.bot(0, team.index() as u8, spawn).health = 1.0;
-                    s.bot(1, team.index() as u8, spawn).health = 0.5;
-                    let goes = |s: &Scenario, place| s.candidates(place).iter().any(|c| c.kind == PlayKind::Grab);
-                    // The crossings are worked out a few a poll.
-                    (0..20).any(|_| {
-                        s.memo.new_poll(Some(&s.tactics), 100_000);
-                        goes(&s, 0)
-                    });
-                    [goes(&s, 0), goes(&s, 1)]
-                });
-                let sent: Vec<[bool; 2]> = sent.collect();
-                let count = |who: usize| sent.iter().filter(|sent| sent[who]).count();
+                    for (goes, pools) in goes.iter_mut().zip([full, hurt, mended]) {
+                        s.pools = Some(pools);
+                        s.bot(0, team.index() as u8, spawn).health = pools.body;
+                        *goes += usize::from(s.candidates(0).iter().any(|c| c.kind == PlayKind::Grab));
+                    }
+                    let home = s.cx(0).home_of(s.view.places[0].side).expect("a home");
+                    let man = HealthyMan { armour: kit, tuning: &s.tuning, pace: s.cx(0).carrier_pace() };
+                    checked += usize::from(stands.iter().any(|stand| man.fetches(&s.memo, &s.tactics, stand.feet, home, s.side)));
+                }
                 println!(
-                    "{} place {k} at ({:.1}, {:.1}, {:.1}), side {}: in {} of {} kits a man in full health goes, in {} one of half",
-                    map.project, at.x, at.y, at.z, team.index(), count(0), kits.len(), count(1)
+                    "{} place {k} at ({:.1}, {:.1}, {:.1}), side {}: goes in full health in {} of {} kits, hurt in {}, mended in {}",
+                    map.project, at.x, at.y, at.z, team.index(), goes[0], kits.len(), goes[1], goes[2]
                 );
-                assert!(sent.iter().all(|[full, half]| *full || !half), "{sent:?}");
+                assert_eq!(goes, [checked, 0, checked], "{} place {k}, side {}", map.project, team.index());
             }
         }
     });

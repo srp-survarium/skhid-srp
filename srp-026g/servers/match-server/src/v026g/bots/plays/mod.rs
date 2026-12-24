@@ -937,10 +937,14 @@ impl Ctx<'_> {
         self.memo.home_of(self.tactics, self.view, side)
     }
 
-    /// How fast one who brings the mode's item home walks, m/s: as everyone, less what Artifact Hunt's artefact slows him by.
+    /// The share of everyone's walk that one who brings the mode's item home has: Artifact Hunt's artefact slows him.
+    pub(super) fn carrier_pace(&self) -> f32 {
+        self.view.hunt.map_or(1.0, |hunt| hunt.map.carrier_pace())
+    }
+
+    /// How fast he walks, m/s.
     pub(super) fn carrier_mps(&self) -> f32 {
-        let term = self.view.hunt.map_or(0.0, |hunt| hunt.map.carrier_term());
-        self.tuning.kin.walk[0] * (1.0 + term)
+        self.tuning.kin.walk[0] * self.carrier_pace()
     }
 
     /// The other map side.
