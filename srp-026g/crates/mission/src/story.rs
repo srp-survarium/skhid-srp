@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
 use crate::names::{Asks, NameKind, all};
-use crate::words::TaskVerb;
-use crate::{Arrival, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
+use crate::words::{How, TaskVerb};
+use crate::{Arrival, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,7 +77,9 @@ impl Event {
     /// counts that too, as its stage begins. (Of a condition a rule asks at that moment anyway.)
     pub fn lasts(&self) -> bool {
         match self {
-            Event::Happening(Happening::Enter(_) | Happening::Done(_)) => true,
+            Event::Happening(
+                Happening::Enter(_) | Happening::Done(_) | Happening::Arrived { .. },
+            ) => true,
             Event::Entered
             | Event::Timer(_)
             | Event::When(_)
@@ -99,6 +101,8 @@ pub enum Happening {
     Seen(Name),
     /// It has ended.
     Done(Played),
+    /// The character has come to the point.
+    Arrived { who: Name, at: Name },
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -170,11 +174,25 @@ pub enum Deed {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Order {
     /// Go to this point and stay.
     Stay(Name),
-    Follow(Who),
+    /// Keep to them, behind. `listens`: a player's word holds him.
+    Follow { who: Who, listens: bool },
+    /// Go this way; with `led`, before them and at their pace.
+    Walk { route: Name, led: Option<Led> },
+}
+
+/// Whom a man who walks a route takes with him.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Led {
+    pub who: Who,
+    /// He waits when they are further back.
+    pub wait_beyond: Option<Metres>,
+    pub how: Option<How>,
+    /// A player's word holds him.
+    pub listens: bool,
 }
 
 impl Asks for Objective {
@@ -234,6 +252,10 @@ impl Asks for Happening {
             Happening::Use { spot, hold: _ } => spot.asks(each),
             Happening::Seen(group) => each(NameKind::Group, group),
             Happening::Done(played) => played.asks(each),
+            Happening::Arrived { who, at } => {
+                each(NameKind::Character, who);
+                each(NameKind::Point, at);
+            }
         }
     }
 }
@@ -291,7 +313,19 @@ impl Asks for Order {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Order::Stay(point) => each(NameKind::Point, point),
-            Order::Follow(who) => who.asks(each),
+            Order::Follow { who, listens: _ } => who.asks(each),
+            Order::Walk { route, led } => {
+                each(NameKind::Route, route);
+                if let Some(Led {
+                    who,
+                    wait_beyond: _,
+                    how: _,
+                    listens: _,
+                }) = led
+                {
+                    who.asks(each);
+                }
+            }
         }
     }
 }

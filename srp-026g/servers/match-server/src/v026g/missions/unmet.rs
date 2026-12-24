@@ -13,6 +13,8 @@ use mission::cast::Routine;
 use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Happening, Order, Rule, Step};
+use mission::talk::Question;
+use mission::words::OnFight;
 use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::posts_held;
@@ -31,6 +33,7 @@ pub struct Unmet {
 enum Asks {
     Head,
     Character(Name),
+    Talk(Name),
     /// In some match that the mission offers a man of this group would hold it.
     Post { group: Name, post: Name },
     Rule {
@@ -45,6 +48,30 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
         .or_else(|| in_stages(mission))
+        .or_else(|| in_talks(mission))
+}
+
+/// The steps of a talk are taken as those of a rule are, and ask for the same.
+fn in_talks(mission: &Mission) -> Option<Unmet> {
+    mission.talks.iter().find_map(|(name, talk)| {
+        let questions = talk.questions.iter().map(|question| match question {
+            Question::Topic(topic) => &topic.ask.steps,
+            Question::Job(job) => &job.start.steps,
+        });
+        let mut steps = [&talk.greet, &talk.leave.steps, &talk.cleanup]
+            .into_iter()
+            .chain(questions)
+            .flatten();
+        let conditions = talk.questions.iter().filter_map(|question| match question {
+            Question::Topic(topic) => topic.only_if.as_ref(),
+            Question::Job(_) => None,
+        });
+        let word = steps
+            .find_map(in_step)
+            .or_else(|| conditions.into_iter().find_map(in_condition))?;
+        let asks = Asks::Talk(name.clone());
+        Some(Unmet { asks, word })
+    })
 }
 
 fn in_head(mission: &Mission) -> Option<Unmet> {
@@ -134,9 +161,9 @@ fn in_rule(rule: &Rule) -> Option<&'static str> {
 
 fn in_happening(happening: &Happening) -> Option<&'static str> {
     match happening {
-        Happening::Enter(_) | Happening::Use { .. } => None,
+        Happening::Enter(_) | Happening::Use { .. } | Happening::Done(_) => None,
         Happening::Seen(_) => Some("seen"),
-        Happening::Done(_) => Some("done"),
+        Happening::Arrived { .. } => Some("arrived"),
     }
 }
 
@@ -174,7 +201,8 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::HumansIn(_)
         | Reading::FoesIn(_)
         | Reading::Health(_)
-        | Reading::Near(..) => None,
+        | Reading::Near(..)
+        | Reading::Asked(_) => None,
         Reading::HumansStanding => Some("humans-standing"),
         Reading::HumansDown => Some("humans-down"),
         Reading::Carried(_) => Some("carried"),
@@ -184,7 +212,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         Reading::Found(_) => Some("found"),
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
-        Reading::Asked(_) => Some("asked"),
         Reading::Radio(_) => Some("radio"),
         Reading::Lives(_) => Some("lives"),
         Reading::Thrown(_) => Some("thrown"),
@@ -196,19 +223,19 @@ fn in_step(step: &Step) -> Option<&'static str> {
         return None;
     };
     match deed {
-        Deed::Hint(_) | Deed::Say { .. } | Deed::Bring { .. } => None,
+        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
         Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
         Deed::Order { who: _, order } => in_order(order),
         Deed::Release(_) => None,
-        Deed::Talk(_) => Some("talk"),
     }
 }
 
 /// A man goes with the players, and with nobody else yet.
 fn in_order(order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Follow(Who::Humans) => None,
-        Order::Follow(Who::Character(_) | Who::Company(_)) => Some("follow <who is no player>"),
+        Order::Stay(_) | Order::Follow { who: Who::Humans, listens: _ } => None,
+        Order::Follow { who: Who::Character(_) | Who::Company(_), listens: _ } => Some("follow <who is no player>"),
+        Order::Walk { .. } => Some("walk"),
     }
 }
 
@@ -242,9 +269,23 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
+        (talks_of_a_fight(mission), "the talks' `on-fight`"),
+        (is_voted_on(mission), "the vote on a talk's `start`: the first pick starts it"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
+}
+
+/// Whether a talk says that a fight stops it or holds it: nobody here sees a fight begin, and the talk goes on.
+fn talks_of_a_fight(mission: &Mission) -> bool {
+    let mut fights = mission.talks.values().filter_map(|talk| talk.on_fight.as_ref());
+    fights.any(|fight| fight.does != OnFight::Ignore)
+}
+
+/// A job's `start` is voted on when more than one plays: nobody counts votes yet.
+fn is_voted_on(mission: &Mission) -> bool {
+    let mut questions = mission.talks.values().flat_map(|talk| &talk.questions);
+    mission.head.humans.most > 1 && questions.any(|question| matches!(question, Question::Job(_)))
 }
 
 impl fmt::Display for Unmet {
@@ -253,6 +294,7 @@ impl fmt::Display for Unmet {
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
+            Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Post { group, post } => {
                 write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
             }
@@ -332,11 +374,28 @@ mod tests {
     }
 
     #[test]
-    fn a_talk_that_nobody_leads_is_told() {
-        let play = meadow::whole();
-        let unmet = first_unmet(play.run.mission()).expect("it has a talk");
-        assert_eq!(unmet.word, "talk");
-        assert!(matches!(unmet.asks, Asks::Rule { stage, .. } if stage.as_str() == "ask"));
+    fn a_talk_is_led_and_a_step_in_it_that_nobody_does_is_told() {
+        assert_eq!(first_unmet(meadow::whole().run.mission()), None);
+        let talk = "
+    topic who \"Who?\" if=\"alert(villagers) == calm\" closed=\"Not now.\" {
+        say baker \"Me.\"
+    }
+    leave \"Yes.\"";
+        let stage = "
+    on entered {
+        talk chat
+    }
+    on enter=bank {
+        win
+    }";
+        let bell = Bell {
+            stages: &[("walk", stage)],
+            talk: Some(("chat", talk)),
+            ..Bell::default()
+        };
+        let unmet = first_unmet(&bell.compiled()).expect("nobody knows how alert they are");
+        assert_eq!(unmet.word, "alert");
+        assert!(matches!(unmet.asks, Asks::Talk(name) if name.as_str() == "chat"));
     }
 
     #[test]
@@ -357,9 +416,9 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
-        assert_eq!(wave(Some(Order::Follow(Who::Humans))), None);
+        assert_eq!(wave(Some(Order::Follow { who: Who::Humans, listens: true })), None);
         let baker = Who::Character(name("baker"));
-        assert_eq!(wave(Some(Order::Follow(baker))), Some("follow <who is no player>"));
+        assert_eq!(wave(Some(Order::Follow { who: baker, listens: true })), Some("follow <who is no player>"));
     }
 
     #[test]

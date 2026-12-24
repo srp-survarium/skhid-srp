@@ -1,8 +1,8 @@
 {
   "form": 17,
-  "hash": "0a6683a7e060d60350523c5f8e7dff85c946841a3bbd9332153c7e31d0d2ae97",
+  "hash": "31c371e22b239a57344a3e32f084d46e9963abd0e8f5fd94a752ad8e25ee6ee0",
   "mission": {
-    "sources": "51befd177f822c213543bb70ee98449ea4951cae6e782c33af34c6d26b6615f6",
+    "sources": "bbdde8749359d38135e7f29966068993ec15682ba8fbcde08254e1bd8b3f3297",
     "head": {
       "name": "first",
       "version": 1,
@@ -141,6 +141,7 @@
             "ahead": null
           },
           "calm": {
+            "metres_per_second": 1.5,
             "stop": {
               "low": 4.0,
               "high": 15.0
@@ -173,6 +174,7 @@
             "ahead": null
           },
           "calm": {
+            "metres_per_second": 1.5,
             "stop": {
               "low": 4.0,
               "high": 15.0
@@ -205,6 +207,7 @@
             "ahead": 15.0
           },
           "calm": {
+            "metres_per_second": 1.5,
             "stop": {
               "low": 4.0,
               "high": 15.0
@@ -234,6 +237,7 @@
             "ahead": null
           },
           "calm": {
+            "metres_per_second": null,
             "stop": null,
             "turn": null
           }
@@ -260,6 +264,7 @@
             "ahead": null
           },
           "calm": {
+            "metres_per_second": null,
             "stop": null,
             "turn": null
           }
@@ -286,6 +291,7 @@
             "ahead": null
           },
           "calm": {
+            "metres_per_second": null,
             "stop": null,
             "turn": null
           }
@@ -1178,7 +1184,10 @@
                       }
                     },
                     "order": {
-                      "Follow": "Humans"
+                      "Follow": {
+                        "who": "Humans",
+                        "listens": true
+                      }
                     }
                   }
                 }

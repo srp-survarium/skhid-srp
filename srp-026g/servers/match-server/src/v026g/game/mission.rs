@@ -233,11 +233,12 @@ impl People {
         let world = self.sight.map();
         let map = &self.mission.map;
         let sent_to = match &self.orders[man] {
-            Some(Order::Follow(_)) => {
+            Some(Order::Follow { .. }) => {
                 self.posts[man] = None;
                 return Duty::Follow(bots::follow(&self.mission, man));
             }
             Some(Order::Stay(point)) => Some(point),
+            Some(Order::Walk { .. }) => unreachable!("a mission with a walk is refused as the server starts"),
             None => self.bodies.goes_to(man),
         };
         let by_life = || bots::duty(&self.mission, &self.places, |mate| self.is_free(mate), man);

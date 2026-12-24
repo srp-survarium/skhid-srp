@@ -64,6 +64,8 @@ fn state() -> State {
         moved: Duration::ZERO,
         fired: BTreeMap::new(),
         held: BTreeSet::new(),
+        asked: BTreeMap::new(),
+        talked: BTreeSet::new(),
     }
 }
 
