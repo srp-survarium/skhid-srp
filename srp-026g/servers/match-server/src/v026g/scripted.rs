@@ -16,7 +16,7 @@ use srp_validate::panel::{Line, Said};
 use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
-use survarium::v026g::match_msgs::static_info::{Kind, MatchProfile, Start};
+use survarium::v026g::match_msgs::static_info::{OptionsBeyond, MatchProfile, Start};
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
 use survarium::v026g::match_msgs::late_join::{CONNECT_CAPABILITY, Prepare, Prepared, Status};
@@ -118,7 +118,7 @@ pub struct Sim {
     /// (match.md section 21; `Decoded::first_load_loses_the_standing`).
     stale_tickets_from: Option<u32>,
     /// What the match is beyond its mode.
-    kind: Kind,
+    kind: OptionsBeyond,
     /// The mission's rule as the last snapshot gave it, or as the match was made ready.
     mission: mission_rule::State,
     /// The values taken since that a mission's rule plays: time, lane.
@@ -211,7 +211,7 @@ impl Sim {
             player_tails: vec![None; players],
             first_world: true,
             stale_tickets_from: None,
-            kind: Kind::Plain,
+            kind: OptionsBeyond::Plain,
             mission: mission_rule::State::EMPTY,
             mission_values: Vec::new(),
         }
@@ -290,7 +290,7 @@ impl Sim {
     /// Whether the place comes into the match when it is let in. In a mission's a body comes for a whole life that waits for
     /// it and for no other (exe patch 600), and the life is begun then.
     fn lets_in(&self, rule: &TimelimitRule, mission: &mut mission_rule::State, player: u8) -> bool {
-        let (Kind::Mission(tables), Some(place)) = (&self.kind, Place::new(player)) else {
+        let (OptionsBeyond::Mission(tables), Some(place)) = (&self.kind, Place::new(player)) else {
             return true;
         };
         let is_in = rule.mask >> player & 1 == 1;
@@ -534,7 +534,7 @@ impl Sim {
             }),
             gather,
             tdm,
-            mission: matches!(self.kind, Kind::Mission(_)).then(|| self.mission_at(time)),
+            mission: matches!(self.kind, OptionsBeyond::Mission(_)).then(|| self.mission_at(time)),
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
@@ -714,7 +714,7 @@ impl Sim {
             self.base.start = read.timelimit.start;
             self.base.mask = read.timelimit.players_mask;
             self.base_time = time;
-            self.mission = read.mission.unwrap_or(mission_rule::State::EMPTY);
+            self.mission = read.own.mission().unwrap_or(mission_rule::State::EMPTY);
         }
     }
 }

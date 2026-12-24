@@ -14,6 +14,7 @@ use mission::cast::Man;
 use mission::{Drawn, ForMatch, Humans, Mission};
 use mission_rule::Side;
 use srp_validate::Team;
+use srp_validate::world::WorldBeyond;
 use udp_transport::relay::{Peer, Route};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -37,9 +38,10 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    self, MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, OptionsBeyond, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
+use super::beyond::Beyond;
 use super::missions::{Missions, Unfit, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
@@ -333,14 +335,8 @@ pub(crate) struct Formed {
     pub keeper: keeper::Kind,
     /// A match's equipment draw, kept for all later admissions.
     pub equipment: Equipment,
-    /// The stations its targets play: Some exactly for a [`MatchKind::ShootingRange`] match (the map's, checked when it
-    /// is made: [`range_stations`]).
-    pub range: Option<&'static Stations>,
-    /// What its options say it is beyond its mode: a mission, with the tables its games were given; a shooting range by
-    /// its map.
-    pub beyond: static_info::Kind,
-    /// The mission it plays, with what was drawn for this match: Some exactly for a [`MatchKind::Mission`] match.
-    pub mission: Option<Arc<Drawn>>,
+    /// What it is beyond its mode, with what it needs to be that: of its [`Self::kind`].
+    pub beyond: Beyond,
 }
 
 /// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
@@ -411,6 +407,20 @@ impl Formed {
     /// When its play begins: decided by its kind and the places it was made with, whoever joined later.
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
+    }
+
+    /// What its options say it is beyond its mode.
+    pub fn options_beyond(&self) -> OptionsBeyond {
+        self.beyond.options(self.played.map())
+    }
+
+    /// What its worlds are read and checked with.
+    pub fn world_beyond(&self) -> WorldBeyond<'_> {
+        match &self.beyond {
+            Beyond::Mission { tables, .. } => WorldBeyond::Mission(tables),
+            Beyond::Plain | Beyond::Range(_) if self.played.map().is_range() => WorldBeyond::Range,
+            Beyond::Plain | Beyond::Range(_) => WorldBeyond::Plain,
+        }
     }
 }
 
@@ -901,22 +911,27 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
-        // A mission: one the server has for the map.
-        let (range, mission) = match setup.kind {
+        // What it asks for beyond its mode. A shooting range: one player and the server's targets, on a map with
+        // stations; no fighting bot plays it. A mission: one the server has for the map, drawn once the match has its id.
+        enum Asked {
+            Plain,
+            Range(&'static Stations),
+            Mission(ForMatch),
+        }
+        let asked = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                (Some(self.range_stations_of(map).map_err(CreateError::Range)?), None)
+                Asked::Range(self.range_stations_of(map).map_err(CreateError::Range)?)
             }
             MatchKind::Mission => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
                 let mission = for_match(mission, &setup.players)?;
                 mission_roster(&setup.players, &mission)?;
-                (None, Some(mission))
+                Asked::Mission(mission)
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => (None, None),
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Asked::Plain,
         };
         let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
@@ -990,13 +1005,15 @@ impl MatchRegistry {
                 match_id
             }
         };
-        let mission = mission.map(|mission| Arc::new(drawn_for(match_id, mission)));
-        let beyond = match &mission {
-            Some(mission) => {
-                let tables = tables_of(mission).map_err(CreateError::Unfit)?;
-                static_info::Kind::Mission(Arc::new(tables.of_bodies(driven_places(&setup.players))))
+        let beyond = match asked {
+            Asked::Plain => Beyond::Plain,
+            Asked::Range(stations) => Beyond::Range(stations),
+            Asked::Mission(mission) => {
+                let drawn = drawn_for(match_id, mission);
+                let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
+                let tables = tables.of_bodies(driven_places(&setup.players));
+                Beyond::Mission { drawn: Arc::new(drawn), tables: Arc::new(tables) }
             }
-            None => map.beyond_mode(),
         };
         let score_weights = setup
             .score_weights
@@ -1029,7 +1046,7 @@ impl MatchRegistry {
             ladder,
             factions: equipment.factions(),
             start: start_of(setup.kind, places.len()),
-            kind: beyond.clone(),
+            kind: beyond.options(map),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -1065,9 +1082,7 @@ impl MatchRegistry {
                 room_minimum: setup.room_minimum,
                 keeper,
                 equipment,
-                range,
                 beyond,
-                mission,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -1208,7 +1223,7 @@ impl MatchRegistry {
                 ladder: next.equipment.ladder(),
                 factions: next.equipment.factions(),
                 start: next.start(),
-                kind: next.beyond.clone(),
+                kind: next.options_beyond(),
             },
             Dictionary::shared(),
         )

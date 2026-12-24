@@ -733,12 +733,12 @@ pub struct MatchOptions {
     /// What the match is beyond its mode, which its worlds are read and checked with too. A shooting
     /// range exactly on a range's map ([`maps::MapMode::beyond_mode`], the entry [`SRPX_RANGE`]); a
     /// mission exactly on a map of [`maps::GameMode::Mission`] (the entries of its tables).
-    pub kind: Kind,
+    pub kind: OptionsBeyond,
 }
 
 /// What a match is beyond its mode, with what it needs to be that.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub enum OptionsBeyond {
     /// A match of its mode and nothing else.
     Plain,
     /// A shooting range.
@@ -747,13 +747,13 @@ pub enum Kind {
     Mission(Arc<Tables>),
 }
 
-impl Kind {
+impl OptionsBeyond {
     /// What its worlds are read and checked with.
-    pub fn world(&self) -> world::Kind<'_> {
+    pub fn world(&self) -> world::WorldBeyond<'_> {
         match self {
-            Kind::Plain => world::Kind::Plain,
-            Kind::Range => world::Kind::Range,
-            Kind::Mission(tables) => world::Kind::Mission(tables),
+            OptionsBeyond::Plain => world::WorldBeyond::Plain,
+            OptionsBeyond::Range => world::WorldBeyond::Range,
+            OptionsBeyond::Mission(tables) => world::WorldBeyond::Mission(tables),
         }
     }
 }
@@ -1701,7 +1701,7 @@ impl SrpBlock {
     /// map's (a ladder exactly on an Arms Race map; factions only on a Faction Wars map,
     /// [`war_factions`]; the kinds as [`MatchOptions::kind`] has them).
     fn of(
-        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>, kind: &Kind,
+        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>, kind: &OptionsBeyond,
     ) -> Option<Self> {
         if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
             return None;
@@ -1709,7 +1709,7 @@ impl SrpBlock {
         if factions.is_some_and(|factions| map.mode() != maps::GameMode::FactionWars || !war_factions(factions)) {
             return None;
         }
-        if let Kind::Mission(tables) = kind {
+        if let OptionsBeyond::Mission(tables) = kind {
             return (map.mode() == maps::GameMode::Mission).then(|| Self::Mission(tables.clone()));
         }
         if *kind != map.map().beyond_mode() {
@@ -1726,7 +1726,7 @@ impl SrpBlock {
             maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
             // Played by a mission alone.
             maps::GameMode::Mission => return None,
-            maps::GameMode::TeamDeathmatch if *kind == Kind::Range => Self::Range,
+            maps::GameMode::TeamDeathmatch if *kind == OptionsBeyond::Range => Self::Range,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch
@@ -1736,17 +1736,17 @@ impl SrpBlock {
     }
 
     /// What its match is beyond its mode ([`MatchOptions::kind`]).
-    fn kind(&self) -> Kind {
+    fn kind(&self) -> OptionsBeyond {
         match self {
-            Self::Range => Kind::Range,
-            Self::Mission(tables) => Kind::Mission(tables.clone()),
+            Self::Range => OptionsBeyond::Range,
+            Self::Mission(tables) => OptionsBeyond::Mission(tables.clone()),
             Self::Plain
             | Self::FreezeTag
             | Self::Blackout
             | Self::FactionWars { .. }
             | Self::FreeForAll { .. }
             | Self::CatchTheBattery
-            | Self::ArmsRace(_) => Kind::Plain,
+            | Self::ArmsRace(_) => OptionsBeyond::Plain,
         }
     }
 }
@@ -1758,13 +1758,13 @@ impl SrpBlock {
 fn check_team(
     player: usize,
     team: u8,
-    of_match: Option<(maps::GameMode, &Kind)>,
+    of_match: Option<(maps::GameMode, &OptionsBeyond)>,
 ) -> Result<(), StaticInfoError> {
     let own = team == maps::free_for_all_team(player);
     let of_a_side = mission_rule::Side::of_team(team).is_some();
     let fits = match of_match.map(|(mode, kind)| (mode.sides(), kind)) {
         Some((maps::Sides::Own, _)) => own,
-        Some((maps::Sides::Teams, Kind::Mission(_))) => of_a_side,
+        Some((maps::Sides::Teams, OptionsBeyond::Mission(_))) => of_a_side,
         Some((maps::Sides::Teams, _)) => team <= 1,
         None => of_a_side || own,
     };
@@ -1860,7 +1860,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: Start::Countdown,
-            kind: Kind::Plain,
+            kind: OptionsBeyond::Plain,
         }
     }
 
@@ -1872,7 +1872,7 @@ mod tests {
         let tables = Tables::of(Default::default(), &[Default::default(); 40], &[Default::default()], &[Default::default(); 2]).unwrap();
         let mut run = Vec::new();
         tables.write(|bytes| run.extend(bytes));
-        let mission = MatchOptions { map, kind: Kind::Mission(Arc::new(tables)), ..options(vec![alice()]) };
+        let mission = MatchOptions { map, kind: OptionsBeyond::Mission(Arc::new(tables)), ..options(vec![alice()]) };
         let private = MatchOptions { privacy: Privacy::PrivateRoom, ..mission.clone() };
         let bytes = [&private, &mission].map(|options| {
             let bytes = options_bytes(options, dictionary()).unwrap();
@@ -1888,7 +1888,7 @@ mod tests {
             assert_eq!(options_bytes(&elsewhere, dictionary()), Err(StaticInfoError::SrpBlock));
         }
         // A shooting range is its map's, and this one has none.
-        for kind in [Kind::Plain, Kind::Range] {
+        for kind in [OptionsBeyond::Plain, OptionsBeyond::Range] {
             let other = MatchOptions { kind: kind.clone(), ..mission.clone() };
             assert_eq!(options_bytes(&other, dictionary()), Err(StaticInfoError::SrpBlock), "{kind:?}");
         }

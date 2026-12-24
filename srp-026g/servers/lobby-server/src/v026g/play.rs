@@ -1740,7 +1740,7 @@ mod tests {
                 ladder: None,
                 factions: None,
                 start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-                kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+                kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
             let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
@@ -1834,7 +1834,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-            kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+            kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
@@ -1943,7 +1943,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-            kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+            kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();

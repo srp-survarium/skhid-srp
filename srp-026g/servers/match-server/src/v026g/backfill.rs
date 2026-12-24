@@ -402,7 +402,7 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
                     recording.places(),
                     mode,
                     batteries,
-                    options.map_or(world::Kind::Plain, |options| options.kind.world()),
+                    options.map_or(world::WorldBeyond::Plain, |options| options.kind.world()),
                     records,
                 );
                 let Some(read) = decoded.and_then(|decoded| decoded.statistics) else {

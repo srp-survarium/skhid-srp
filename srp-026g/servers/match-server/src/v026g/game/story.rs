@@ -159,7 +159,7 @@ impl Game {
         if self.clock_start.is_none() || self.finished_at.is_some() || self.ending.is_some() {
             return;
         }
-        let Some(mut story) = self.story.take() else {
+        let Some(mut story) = self.own.take_story() else {
             return;
         };
         match story.course {
@@ -167,14 +167,14 @@ impl Game {
             Course::Waits | Course::Runs { .. } => match self.look_for(&mut story, now) {
                 Ok(dues) => dues.into_iter().for_each(|due| self.do_due(&mut story, due, now)),
                 Err(why) => {
-                    self.story = Some(story);
+                    self.own.put_story(story);
                     log::error!("Match {:#x}: its mission cannot be played, and nobody has won it: {why}", self.id);
                     self.finish(MatchEnd::Deserted, now);
                     return;
                 }
             },
         }
-        self.story = Some(story);
+        self.own.put_story(story);
     }
 
     /// What comes of the story now. Nothing while play has not begun, the map is being read, or the next look is not due.
@@ -184,7 +184,7 @@ impl Game {
         if !clock.match_runs || !story.is_due(time) {
             return Ok(Vec::new());
         }
-        let (Some(people), Some(walkers)) = (self.people.as_mut(), self.walkers.as_ref()) else {
+        let (Some(people), Some(walkers)) = (self.own.people_mut(), self.walkers.as_ref()) else {
             return Err(Unplayable::NoBots);
         };
         let Some(map) = people.map() else {
@@ -212,7 +212,7 @@ impl Game {
             }
         }
         let time = self.clock(now);
-        if let Some(people) = self.people.as_mut() {
+        if let Some(people) = self.own.people_mut() {
             deeds.iter().for_each(|deed| does(people, &story.mission, deed, time));
         }
         if let Some(end) = end {

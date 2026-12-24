@@ -1671,7 +1671,7 @@ fn guessed(state: &[u8], context: &Context) -> Result<(), Fault> {
 mod tests {
     use super::*;
     use crate::world::inventory::{Chamber, GunState};
-    use crate::world::{Inventory, Kind, Profile};
+    use crate::world::{Inventory, WorldBeyond, Profile};
     use std::vec::Vec;
 
     const ARTEFACTS: usize = 4;
@@ -1699,7 +1699,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
             clips: None,
         }
     }
@@ -2165,7 +2165,7 @@ mod tests {
             inventory: Some(&inventory),
             dict_ids: None,
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2213,7 +2213,7 @@ mod tests {
                 inventory: Some(&inventory),
                 dict_ids: None,
                 catch_the_battery: None,
-                kind: crate::world::Kind::Plain,
+                kind: crate::world::WorldBeyond::Plain,
                 artefact_hunt: None,
                 ..context(Some(&profiles))
             };
@@ -2238,9 +2238,9 @@ mod tests {
         let check = |kind| {
             player_head(&block(&state), &Context { kind, ..context(None) }).map_err(|refusal| refusal.reason)
         };
-        assert_eq!(check(Kind::Range), Ok(()));
+        assert_eq!(check(WorldBeyond::Range), Ok(()));
         let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
-        for other in [Kind::Plain, Kind::Mission(&tables)] {
+        for other in [WorldBeyond::Plain, WorldBeyond::Mission(&tables)] {
             assert_eq!(check(other), Err(Reason::PickupRecord), "{other:?}");
         }
     }
@@ -2315,7 +2315,7 @@ mod tests {
         let context = Context {
             inventory: Some(&inventory),
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2671,7 +2671,7 @@ mod tests {
             let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: BODY_PARTS };
             let context = Context {
             catch_the_battery: None,
-            kind: crate::world::Kind::Plain,
+            kind: crate::world::WorldBeyond::Plain,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,
