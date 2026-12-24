@@ -46,7 +46,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
 use survarium::v026g::match_msgs::static_info::MatchProfile;
@@ -254,11 +254,9 @@ impl Walkers {
     /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
     /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
-        // A shooting range's places are its targets and a mission's its people's bodies: no fighting bot, no map load,
-        // no map hold.
-        match formed.kind {
-            MatchKind::ShootingRange | MatchKind::Mission => return None,
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => {}
+        // No fighting bot: no map load, no map hold.
+        if formed.kind.server_places() != ServerPlaces::Bots {
+            return None;
         }
         let maps = settings.maps.clone()?;
         let driven: Vec<bool> = formed.places.iter().map(|place| place.driven).collect();
@@ -979,17 +977,14 @@ pub(super) enum PlaceDriver {
 }
 
 impl Game {
-    /// What drives each of the server's places, by place, and a shooting range's targets: by the match's kind, a
-    /// range's places are targets and a mission's its bodies (never a script, which fires), any other match's run the
-    /// stage 0 script.
+    /// What drives each of the server's places, by place, and a shooting range's targets: by what the places are
+    /// ([`ServerPlaces`]), only bots run the stage 0 script, which fires.
     pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
         let driven = formed.places.iter().map(|place| place.driven);
-        let driver = || match formed.kind {
-            MatchKind::ShootingRange => PlaceDriver::Target,
-            MatchKind::Mission => PlaceDriver::Body,
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => {
-                PlaceDriver::Script(Drive::new(drive::stage_0()))
-            }
+        let driver = || match formed.kind.server_places() {
+            ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
+            ServerPlaces::Targets => PlaceDriver::Target,
+            ServerPlaces::Bodies => PlaceDriver::Body,
         };
         let targets = formed.range.map(|stations| RangeTargets::new(formed.match_id, stations, driven.clone()));
         (driven.map(|driven| driven.then(driver)).collect(), targets)

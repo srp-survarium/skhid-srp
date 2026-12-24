@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::matchmaking_policy::BotFill;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{MatchKind, ServerPlaces};
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
@@ -867,12 +867,7 @@ impl MatchRegistry {
             MatchKind::Mission if !mission_roster(&setup.players) => return Err(CreateError::MissionRoster),
             MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) | MatchKind::Mission => None,
         };
-        // Whether the server's places are its fighting bots: not a range's targets nor a mission's bodies, which keep the
-        // kits they were given and have no bot's equipment and role to read.
-        let fighting_bots = match setup.kind {
-            MatchKind::ShootingRange | MatchKind::Mission => false,
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => true,
-        };
+        let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
         // (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots play its source's
         // project.

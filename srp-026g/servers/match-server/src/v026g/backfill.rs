@@ -343,7 +343,7 @@ fn notes(path: &Path) -> Result<Notes, Dropped> {
             error: "no header".to_owned(),
         });
     }
-    if header["mission"].as_bool() == Some(true) {
+    if record::is_mission(&header) {
         return Err(Dropped::Mission);
     }
     let result: ResultNote = result.ok_or(Dropped::NoResult).and_then(|note| {

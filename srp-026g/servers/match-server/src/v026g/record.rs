@@ -789,6 +789,12 @@ pub fn read_header(path: &Path) -> io::Result<Option<Record>> {
     Ok(header)
 }
 
+/// Whether the match of a recording's `header` note is a mission: no match of the mode the header names. A header from
+/// before missions does not say it.
+pub fn is_mission(header: &serde_json::Value) -> bool {
+    header["mission"].as_bool() == Some(true)
+}
+
 fn unix_ms(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64)

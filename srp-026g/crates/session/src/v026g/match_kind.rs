@@ -59,7 +59,30 @@ pub enum PaidAs {
     WithBots,
 }
 
+/// What the server's places of a match are, if it has any
+/// ([`MatchKind::server_places`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerPlaces {
+    /// Its fighting bots.
+    Bots,
+    /// A shooting range's targets, which stand, crouch and walk their stations.
+    Targets,
+    /// Bodies a mission lends to its people.
+    Bodies,
+}
+
 impl MatchKind {
+    /// What the server's places are. Only fighting bots have a map to know,
+    /// pockets to fill and an equipment and a role to read; a target and a
+    /// body keep the kits they were given.
+    pub fn server_places(self) -> ServerPlaces {
+        match self {
+            Self::Normal | Self::PrivateRoom | Self::WithBots(_) => ServerPlaces::Bots,
+            Self::ShootingRange => ServerPlaces::Targets,
+            Self::Mission => ServerPlaces::Bodies,
+        }
+    }
+
     /// How its result is paid; `None` for a kind whose end settles nothing
     /// (the shooting range, a mission): no result of it reaches the rewards.
     pub fn paid_as(self) -> Option<PaidAs> {
