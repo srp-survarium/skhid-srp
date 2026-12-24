@@ -535,8 +535,11 @@ stays the game's. It lies over the finished bake of the same models and distance
   - *Tried on paper and worse: the traced light at the picture's own place* in place of a sum over places (P there, A the probe's light there, A - P from
     nowhere everywhere). The place is known (baked-light.md), but it says little of the probe's others. Places without sky under 0.8 of b1,
     though the places of the probe that they see do not explain it: Radar 34 %, Vector 22 %; with one sum 30 % and 23 %; with two 7 % and 6 %.
-  - *What is left:* between two rooms of one probe a lamp in one still takes from the other, up to the probe's T / M inside. The Radar's consoles (-23 8 -27) lose
-    9 % so, Vector's lockers (-12 18 -31) 6 %. Sums for each room by itself would end it.
+  - **Known limit, decided 2026-12-24 to stay for now:** between two rooms of one probe a lamp in one still takes from the other, up to the probe's
+    T / M inside. Of the places without sky 7 % on the Radar and 6 % on Vector are under 0.8 of b1 with nothing in their own room to explain it. Vector's
+    lockers (-12 18 -31) keep 0.88 in all, by their own room alone 0.94; the Radar's consoles (-23 8 -27) lose 9 % to the rooms with lamps beside them.
+    The mend would be M and T for each place over the places of the probe that it sees (on paper up to the 500 nearest, all together 0.98 and 0.96 of the light
+    of places without sky): some rays between the counted points, and each texel would need the sums of its room.
   - *One factor for all colours* in the smaller of the two keeps the hue of a coloured lamp; the smaller colour by colour would pull it
     to the probe's (`a_coloured_lamp_keeps_its_hue_and_the_probe_its_own`). It also keeps the sum of the smaller ones under M in every colour, so step 3 closes to M
     exactly.
