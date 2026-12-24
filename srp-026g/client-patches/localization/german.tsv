@@ -4488,6 +4488,20 @@ st_srp_hud_time_left_five_minutes	Noch 5 Minuten
 st_srp_hud_time_left_one_minute	Noch 1 Minute
 st_srp_hud_unmute	Chat freigeben
 st_srp_hud_unmuted	Chat freigegeben
+st_srp_hud_use_close	Schließen ({USE})
+st_srp_hud_use_follow	Folge mir ({USE})
+st_srp_hud_use_give	Geben ({USE})
+st_srp_hud_use_lead	Geh voran ({USE})
+st_srp_hud_use_locked	Verschlossen
+st_srp_hud_use_needs	Benötigt: %1$s
+st_srp_hud_use_open	Öffnen ({USE})
+st_srp_hud_use_own	%1$s ({USE})
+st_srp_hud_use_progress	Fortschritt: %1$s%
+st_srp_hud_use_repair	Reparieren ({USE})
+st_srp_hud_use_take	Nehmen ({USE})
+st_srp_hud_use_talk	Reden ({USE})
+st_srp_hud_use_untie	Losbinden ({USE})
+st_srp_hud_use_wait	Warte hier ({USE})
 st_srp_hud_voice_mute	Stimme stummschalten
 st_srp_hud_voice_muted	Stimme stummgeschaltet
 st_srp_hud_voice_not_muted	Sprachchat nicht verfügbar

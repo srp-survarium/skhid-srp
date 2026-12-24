@@ -4488,6 +4488,20 @@ st_srp_hud_time_left_five_minutes	Лишилося 5 хвилин
 st_srp_hud_time_left_one_minute	Лишилася 1 хвилина
 st_srp_hud_unmute	Увімкнути чат
 st_srp_hud_unmuted	Чат увімкнено
+st_srp_hud_use_close	Зачинити ({USE})
+st_srp_hud_use_follow	Іди за мною ({USE})
+st_srp_hud_use_give	Віддати ({USE})
+st_srp_hud_use_lead	Веди далі ({USE})
+st_srp_hud_use_locked	Замкнено
+st_srp_hud_use_needs	Потрібно: %1$s
+st_srp_hud_use_open	Відчинити ({USE})
+st_srp_hud_use_own	%1$s ({USE})
+st_srp_hud_use_progress	Прогрес: %1$s%
+st_srp_hud_use_repair	Полагодити ({USE})
+st_srp_hud_use_take	Взяти ({USE})
+st_srp_hud_use_talk	Поговорити ({USE})
+st_srp_hud_use_untie	Розв'язати ({USE})
+st_srp_hud_use_wait	Чекай тут ({USE})
 st_srp_hud_voice_mute	Заглушити голос
 st_srp_hud_voice_muted	Голос заглушено
 st_srp_hud_voice_not_muted	Голосовий чат недоступний

@@ -5,7 +5,9 @@
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
 ;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
-;   turn <rows>, pick <n>, take  the wheel, a number key, the use key in a talk
+;   turn <rows>, pick <n>        the wheel and a number key in a talk
+;   use held | let go, take      the use key; both at once
+;   game <text>                  the game's own prompt at the crosshair
 ;   chat open | closed           the player types in the chat
 ;   wait <ms>                    time that goes by
 ;   shot <name>                  a picture for check.sh
@@ -316,6 +318,53 @@ pick 1
 = talk
 = gun there
 
+[a prompt stands beside the crosshair over the game's own, until it is taken away]
+< M|
+game Pick up (E)
+= prompt Pick up (E)
+< U talk -|
+= prompt Talk (E)
+shot prompt
+chat open
+= prompt
+chat closed
+= prompt Talk (E)
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning.
+= prompt
+< T -|
+< U locked -|
+use held
+= prompt Locked
+use let go
+< U needs -|the cellar's key
+= prompt Needs: the cellar's key
+< U - -|
+= prompt Pick up (E)
+
+[a use that takes time shows its bar while the key is held, and begins anew]
+< M|
+< U own 2|Open the sluice
+= prompt Open the sluice (E)
+= prompt-bar gone
+use held
+wait 1000
+= prompt-bar there
+shot prompt-bar
+< U own 2|Open the sluice
+wait 1500
+= prompt Progress: 100%
+use let go
+= prompt Open the sluice (E)
+= prompt-bar gone
+use held
+wait 200
+< U own 2|Close the sluice
+wait 1000
+= prompt Close the sluice (E)
+= prompt-bar gone
+use let go
+
 [a brief stands between his words and the answers, until new words come]
 < M|
 < T 4 -|Stranger
@@ -345,6 +394,8 @@ shot talk-brief
 < S 3 border n|Miller|
 < H 5|
 < N 90|
+< U run -|No such kind
+< U talk x|No such time
 < N 90 x|No such state
 < Z 1|Something newer
 < T x border|No number
@@ -352,6 +403,7 @@ shot talk-brief
 = words
 < S 3 border n|Miller|A caption, as no talk is open.
 = talk
+= prompt
 = words A caption, as no talk is open.
 < T 4 border|Miller
 < S - border 3 2|Miller|No such page
@@ -382,6 +434,7 @@ shot talk-brief
 [the next match starts with an empty panel]
 < M|
 < G 0 90 5340,0,-4940|Reach the old mill by the river.
+< U talk -|
 < N 800 s|
 < T 4 border|Miller
 < S - border 1 1|Miller|Good morning. The water is high today.
@@ -394,5 +447,6 @@ mode 4
 = words
 = talk
 = gun there
+= prompt
 = clock
 = pins

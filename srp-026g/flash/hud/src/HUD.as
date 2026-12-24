@@ -51,6 +51,7 @@ package
    import survarium.controls.HoldCharge;
    import survarium.controls.PerfReadout;
    import survarium.mission.MissionPanel;
+   import survarium.mission.MissionPrompt;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -164,12 +165,15 @@ package
       {
          if(!this.contextInfo) return;
          var freeze:Boolean = this._gameType == 12 && this._freezeContext != null;
-         var context:Object = freeze ? this._freezeContext : this._nativeContext;
+         var prompt:MissionPrompt = this.mission.prompt;
+         var prompted:Boolean = prompt != MissionPrompt.NONE;
+         var context:Object = freeze ? this._freezeContext
+            : prompted ? {text:prompt.text(getTimer()),value:prompt.done(getTimer())} : this._nativeContext;
          var offer:Boolean = !freeze && this._artefactOfferKey.length != 0;
          // An artefact offer waits under the kits; Freeze Tag's line does not: the pause shows its
          // kits and its countdown at once (the owner, 2026-11-22: "timer in freeze tag disappeared
          // when round is finished").
-         this.contextInfo.visible = offer ? !this._chatTyping && !this._profilePanel.visible
+         this.contextInfo.visible = offer || prompted ? !this._chatTyping && !this._profilePanel.visible
             : freeze ? !this._chatTyping : context.visible;
          if(!this.contextInfo.visible) return;
          var value:int = offer ? 0 : context.value;
@@ -523,7 +527,7 @@ package
          player_list = new SrvPlayerList();
          addChild(this.player_list);
          mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
-            this.minimap,this.player_list,this.stepAsideForTalk);
+            this.minimap,this.player_list,this.stepAsideForTalk,this.refresh_context);
          addChild(this.mission);
          addChildAt(this.mission.tab,getChildIndex(this.player_list));
          _rowMenu = new PlayerRowMenu(this.player_list.players);
@@ -1818,11 +1822,11 @@ package
       // hides these parts by `visible` meanwhile.)
       private function stepAsideForTalk(talking:Boolean) : void
       {
-         this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = talking ? 0 : 1;
+         this.crosshair.alpha = this.contextInfo.alpha = this.playerInfo.alpha = this.quick_slots.alpha = talking ? 0 : 1;
       }
 
       // The player's keys while a talk is open: the mark up or down the answers, one answer by its
-      // number, the marked answer.
+      // number.
       public function mission_talk_turn(steps:int) : void
       {
          this.mission.turnMark(steps);
@@ -1833,9 +1837,18 @@ package
          this.mission.pickAnswer(number);
       }
 
-      public function mission_talk_take() : void
+      // The use key in a mission, pressed or let go: it takes a talk's marked answer, or works at what the
+      // mission's prompt names.
+      public function mission_use(held:Boolean) : void
       {
-         this.mission.takeAnswer();
+         if(held)
+         {
+            this.mission.pressUse();
+         }
+         else
+         {
+            this.mission.releaseUse();
+         }
       }
 
       public function show_crosshair(bool:Boolean) : void
