@@ -173,7 +173,6 @@ mod tests {
 
     use super::*;
     use crate::v026g::bots::side::MatchShape;
-    use crate::v026g::bots::tuning::{self, Positive};
     use crate::v026g::missions::cast::tests::with_a_herd;
 
     fn name(word: &str) -> Name {
@@ -194,11 +193,14 @@ mod tests {
         let man = men.iter().position(|man| man.group.as_str() == "herd").expect("a herd");
         let profile = men[man].person.profile.clone();
         let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
-        (his.sight, his.notice, his.starts_wary) = (Some(Metres(90.0)), Some(0.7), true);
+        (his.sight, his.notice, his.starts_wary, his.calm.turn) = (Some(Metres(90.0)), Some(0.7), true, Some(1.5));
         (his.fight.leave_post, his.fight.run_to_alarm) = (Some(Metres(6.0)), false);
-        let kind = kind(&mission, man);
-        assert_eq!((kind.ahead_m, kind.notice, kind.starts_wary), (Some(tuning::Metres::of(90.0)), Positive::of(0.7), true));
-        assert_eq!((kind.leaves_post, kind.runs_to_alarm), (Some(tuning::Metres::of(6.0)), false));
+        let level = mission.head.difficulties.first().expect("a level").clone();
+        let drawn = mission.for_match(&level, 1).expect("a level that it offers").draw(&mut |_| 0);
+        let his = kind(&drawn, man);
+        assert_eq!((his.ahead_m.map(|ahead| ahead.get()), his.notice.get(), his.starts_wary), (Some(90.0), 0.7, true));
+        assert_eq!((his.leaves_post.map(|limit| limit.get()), his.runs_to_alarm), (Some(6.0), false));
+        assert_eq!(his.calm_turn_s.map(|turn| turn.get()), Some(1.5));
     }
 
     /// The herd and the idle are of one side and still two groups.
