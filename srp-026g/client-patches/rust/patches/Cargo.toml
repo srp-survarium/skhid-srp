@@ -34,6 +34,8 @@ weapon-modules = { path = "../../../crates/weapon-modules" }
 voice-abi = { path = "../../../crates/voice-abi" }
 # patch 59: the Sponge's rules (its state machine, its record), shared with the world check
 sponge = { path = "../../../crates/sponge" }
+# patch 600: a mission's rule, the state the world carries (srp-validate reads the same)
+mission-rule = { path = "../../../crates/mission-rule" }
 srp-validate = { path = "../../../crates/srp-validate" }
 # patch 180: the technical tree's packed skills, which srp parses too
 technical-skills = { path = "../../../crates/technical-skills" }

@@ -24,5 +24,8 @@ pub use state::{Fault, State, Stepped};
 pub use value::{Bits, Code, Value};
 pub use weapon_pickup::{PLACES, Place};
 
+/// The tag of a mission's entry in srp's block of the match options, whose one byte is 1.
+pub const TAG: u8 = 14;
+
 #[cfg(test)]
 mod tests;
