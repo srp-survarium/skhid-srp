@@ -901,6 +901,7 @@ dependencies = [
 name = "srp-missions"
 version = "0.1.0"
 dependencies = [
+ "binary-config-parser",
  "clap",
  "mapdata",
  "mission",

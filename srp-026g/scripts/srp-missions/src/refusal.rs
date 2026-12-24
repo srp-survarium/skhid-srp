@@ -5,6 +5,7 @@ use mission_content::FileFault;
 
 use crate::folder::Unusable;
 use crate::game::NoLists;
+use crate::mode::NoMode;
 use crate::walked::NoGrid;
 
 /// Why a command does not do what it was told.
@@ -16,6 +17,7 @@ pub enum Refusal {
     NoLists(NoLists),
     Faults(Vec<FileFault>),
     NoGrid(NoGrid),
+    NoMode(NoMode),
     /// What is saved of it does not load as it was compiled.
     LoadsOtherwise,
 }
@@ -44,6 +46,12 @@ impl From<NoGrid> for Refusal {
     }
 }
 
+impl From<NoMode> for Refusal {
+    fn from(no_mode: NoMode) -> Refusal {
+        Refusal::NoMode(no_mode)
+    }
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -59,6 +67,7 @@ impl fmt::Display for Refusal {
                 f.write_str(&faults.join("\n"))
             }
             Refusal::NoGrid(no_grid) => no_grid.fmt(f),
+            Refusal::NoMode(no_mode) => no_mode.fmt(f),
             Refusal::LoadsOtherwise => f.write_str(
                 "the mission would not load as it was compiled: a number in it has more digits than are kept, so write fewer",
             ),

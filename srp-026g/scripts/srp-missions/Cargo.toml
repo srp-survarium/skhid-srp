@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+binary-config-parser.workspace = true
 clap.workspace = true
 mapdata = { path = "../../crates/mapdata" }
 mission.workspace = true
