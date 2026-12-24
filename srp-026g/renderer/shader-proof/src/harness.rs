@@ -16,8 +16,9 @@ pub struct Proof {
     pub bindings: &'static str,
     /// Those variables.
     pub variables: &'static str,
-    /// The textures by their numbers.
+    /// The textures by their numbers, and how many answers each has: one for each mip that is asked for by its number.
     pub slots: Vec<&'static str>,
+    pub mips: usize,
     /// What a program is given for each time that it runs.
     pub given: Struct,
     /// What asks our functions: a program `prove`.
@@ -29,9 +30,14 @@ var<private> texels: array<vec4f, SLOTS>;
 // Coordinates, the filter's number, how many times.
 var<private> asked: array<vec4f, SLOTS>;
 
+// `slot` is the number of the texture's first answer.
 fn answer(slot: u32, filter_number: u32, uv: vec2f) -> vec4f {
     asked[slot] = vec4f(uv, f32(filter_number), asked[slot].w + 1.0);
     return texels[slot];
+}
+
+fn answer_of_mip(slot: u32, filter_number: u32, uv: vec2f, mip: f32) -> vec4f {
+    return answer(slot + u32(mip), filter_number, uv);
 }
 
 // The filters of these repeat the texture's edge past it.
@@ -55,18 +61,21 @@ impl Proof {
             .collect();
         source = source.replace("textureSample(", "answer(");
         source = source.replace("textureSampleGrad(", "answer_in_the_picture(");
+        source = source.replace("textureSampleLevel(", "answer_of_mip(");
         for (number, slot) in self.slots.iter().enumerate() {
-            source += &format!("const {slot}: u32 = {number}u;\n");
+            source += &format!("const {slot}: u32 = {}u;\n", number * self.mips);
         }
         for filter in [
             Filter::Anisotropic,
             Filter::Linear,
             Filter::AnisotropicToEdge,
             Filter::LinearToEdge,
+            Filter::AnisotropicAround,
+            Filter::LinearAround,
         ] {
             source += &format!("const {}: u32 = {}u;\n", filter.name(), filter as u32);
         }
-        source += &format!("const SLOTS: u32 = {}u;\n", self.slots.len());
+        source += &format!("const SLOTS: u32 = {}u;\n", self.slots.len() * self.mips);
         source += ANSWERS;
         source += self.variables;
         self.given.declare(&mut source);
@@ -87,6 +96,7 @@ var<private> row: SurfaceRow;
 var<private> stills: array<mat3x4f, 1>;
 ",
         slots: slots.map(|slot| slot.name()).to_vec(),
+        mips: 1,
         given,
         main,
     };

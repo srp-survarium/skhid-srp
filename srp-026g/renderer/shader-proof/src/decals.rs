@@ -94,6 +94,7 @@ pub fn source(changes: &[Change]) -> Result<String> {
         bindings: "@group(2)",
         variables: "\nvar<private> look: LookRow;\n",
         slots: Slot::ALL.map(|slot| slot.name()).to_vec(),
+        mips: 1,
         given: GivenPixel::STRUCT,
         main: include_str!("../wgsl/decals.wgsl"),
     };

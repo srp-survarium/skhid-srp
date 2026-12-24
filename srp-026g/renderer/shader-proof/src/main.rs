@@ -2,17 +2,19 @@
 //! Holds the renderer's WGSL to the programs that the game shipped (shaders.md, 6).
 //!
 //! `VK_DRIVER_FILES=<lavapipe's lvp_icd.*.json> cargo run --release -p shader-proof -- <folder of the shipped programs>
-//! <game folder>`
+//! <those of the released packs> <game folder>`
 //!
 //! Ours runs as a compute program on the processor, the shipped one in the interpreter `programs`, both with the same
 //! numbers and the same answers from their textures. The materials are the game folder's; vertices and texels are made
-//! up. Ends with 1 where a number is beyond its limit by no listed cause or by more than that
+//! up. The sky, the fog and the last picture are held to the programs that players have, with the changes that our packs
+//! made to them, by the weathers of all projects of the game folder. Ends with 1 where a number is beyond its limit by no listed cause or by more than that
 //! allows, and where a fault that was planted is not found.
 
 #![forbid(unsafe_code)]
 
 mod card;
 mod decals;
+mod finish;
 mod game;
 mod harness;
 mod limits;
@@ -21,7 +23,9 @@ mod neutral;
 mod pixels;
 mod random;
 mod shipped;
+mod sky;
 mod vertices;
+mod weathers;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
@@ -37,6 +41,7 @@ use limits::{PLACE, Tallies};
 use pixels::{AwayNormals, Found, FromExact, Inputs, Ours, Set};
 use shipped::{DECALS, DEPTH, EMISSION, Library, MATERIALS, VERTICES, Vertices, switches};
 use vertices::{NORMALS_AS_SHIPPED, Scales};
+use weathers::Weather;
 
 /// Faults that the proof has to find: what each is, and where it is put into the source.
 const PLANTED: [(&str, Change); 5] = [
@@ -88,8 +93,9 @@ const ALL: [Inputs; 5] = [
 fn main() -> Result<ExitCode> {
     let mut folders = std::env::args_os().skip(1);
     let mut folder = |what| folders.next().with_context(|| format!("which {what}?"));
-    let (programs, game) = (
+    let (programs, released, game) = (
         folder("folder of the shipped programs")?,
+        folder("folder of the released packs' programs")?,
         folder("game folder")?,
     );
     let card = Card::open()?;
@@ -97,13 +103,26 @@ fn main() -> Result<ExitCode> {
     let library = Library::open(programs.as_ref(), &families)?;
     let (solids, paints) = game::materials(game.as_ref())?;
     let sets = sets(&library, &solids)?;
+    let released = Library::open(
+        released.as_ref(),
+        &[&sky::PROGRAMS[..], &finish::PROGRAMS].concat(),
+    )?;
+    let (weathers, unread) = weathers::weathers(game.as_ref())?;
+    println!(
+        "weathers: {} different ones, {unread} projects without one that is read",
+        weathers.len()
+    );
+    sky::has_all_kinds(&weathers)?;
 
     let mut fine = true;
     fine &= prove_vertices(&card, &library)?;
     fine &= prove_pixels(&card, &library, &sets)?;
     fine &= prove_neutral(&library, &sets)?;
     fine &= prove_decals(&card, &library, &paints)?;
+    fine &= prove_sky(&card, &released, &weathers)?;
+    fine &= prove_last(&card, &released, &weathers)?;
     fine &= find_planted(&card, &library, &sets, &paints)?;
+    fine &= find_planted_in_weather(&card, &released, &weathers)?;
     println!(
         "\n{}",
         if fine {
@@ -276,6 +295,67 @@ fn prove_decals(card: &Card, library: &Library, paints: &[Paint]) -> Result<bool
     Ok(found.tallies.beyond() == 0)
 }
 
+fn prove_sky(card: &Card, library: &Library, weathers: &[Weather]) -> Result<bool> {
+    let mut found = sky::Found::default();
+    sky::prove_air(library, weathers, &mut found)?;
+    sky::prove(card, library, weathers, &[], &mut found)?;
+    println!("\nsky and fog: {} rays\n{}", found.rays, found.tallies);
+    let [v026g, v011] = &mut found.around;
+    println!(
+        "  the table that goes with the angle from the sun is another by these shares: 0.26g {}; 0.11e {}",
+        spread(v026g),
+        spread(v011)
+    );
+    Ok(found.tallies.beyond() == 0)
+}
+
+fn prove_last(card: &Card, library: &Library, weathers: &[Weather]) -> Result<bool> {
+    let mut tallies = Tallies::default();
+    finish::prove_curve(card, library, weathers, &[], &mut tallies)?;
+    finish::prove_way(
+        card,
+        library,
+        &finish::sharpens(weathers),
+        &[],
+        &mut tallies,
+    )?;
+    println!("\nlast picture\n{tallies}");
+    Ok(tallies.beyond() == 0)
+}
+
+/// As [`find_planted`], in the sky, the fog and the last picture.
+fn find_planted_in_weather(card: &Card, library: &Library, weathers: &[Weather]) -> Result<bool> {
+    let counted = |tallies: Tallies| -> BTreeMap<&'static str, u64> {
+        let tallies = tallies.0.into_iter();
+        tallies.map(|(kind, tally)| (kind, tally.beyond)).collect()
+    };
+    let of_sky = |changes: &[Change]| {
+        let mut found = sky::Found::default();
+        sky::prove(card, library, weathers, changes, &mut found)?;
+        Ok(counted(found.tallies))
+    };
+    let of_curve = |changes: &[Change]| {
+        let mut tallies = Tallies::default();
+        finish::prove_curve(card, library, weathers, changes, &mut tallies)?;
+        Ok(counted(tallies))
+    };
+    let of_way = |changes: &[Change]| {
+        let mut tallies = Tallies::default();
+        finish::prove_way(
+            card,
+            library,
+            &finish::sharpens(weathers),
+            changes,
+            &mut tallies,
+        )?;
+        Ok(counted(tallies))
+    };
+    let mut fine = plant(&sky::PLANTED, &of_sky)?;
+    fine &= plant(&finish::PLANTED_CURVE, &of_curve)?;
+    fine &= plant(&finish::PLANTED_WAY, &of_way)?;
+    Ok(fine)
+}
+
 /// A fault is found where some kind of number lies beyond its limit more often than without the fault.
 fn find_planted(
     card: &Card,
@@ -345,14 +425,21 @@ mod tests {
 
     use crate::harness::Change;
 
-    use super::{PLANTED, decals, pixels, vertices};
+    use super::{PLANTED, decals, finish, pixels, sky, vertices};
 
     /// The proof itself needs the shipped programs. What it does to our sources has to fit them all the same.
     #[test]
     fn naga_reads_our_programs_as_the_proof_runs_them() {
-        let of_surfaces = [pixels::source, vertices::source].map(|source| (source, &PLANTED[..]));
-        let of_decals: (fn(&[Change]) -> _, _) = (decals::source, &decals::PLANTED[..]);
-        for (source, planted) in of_surfaces.into_iter().chain([of_decals]) {
+        type Source = fn(&[Change]) -> anyhow::Result<String>;
+        let all: [(Source, &[(&str, Change)]); 6] = [
+            (pixels::source, &PLANTED),
+            (vertices::source, &PLANTED),
+            (decals::source, &decals::PLANTED),
+            (sky::source, &sky::PLANTED),
+            (finish::curve_source, &finish::PLANTED_CURVE),
+            (finish::way_source, &finish::PLANTED_WAY),
+        ];
+        for (source, planted) in all {
             for &(_, change) in planted {
                 for changes in [&[][..], &[change]] {
                     let source = source(changes).expect("the sources have what is changed");
