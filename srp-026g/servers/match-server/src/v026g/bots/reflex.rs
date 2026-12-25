@@ -88,6 +88,7 @@
 //!   `trade_ms`: look at that spot, aiming down the sights.
 
 mod aim;
+mod at_mark;
 mod cover;
 mod fire;
 mod gates;
@@ -940,6 +941,9 @@ impl Reflex {
             if let Some(over) = self.suppress_edge((me, view), now, fire_allowed, (aim, aim_since, legs, reload), rng) {
                 return over;
             }
+            if let Some(over) = self.fire_at_mark((me, view), now, fire_allowed, (aim, skill), (aim_since, legs, reload), rng) {
+                return over;
+            }
             self.shots.held_ms = 0;
             // [fix-move, owner-16 rows 1-3] A riser, a sprint climb or a route jump close ahead: no look of its own and no aim key,
             // so the walk faces its way and may sprint (an aimed walk never sprints, `Motor::walk_aiming`, and the client refuses
@@ -1140,8 +1144,9 @@ impl Reflex {
             &aim.friends,
             |from, to| self.aim.sight.line_clear(from, to),
         );
-        self.shots.held_for = friend.map(|f| super::friends::Held {
-            who: f.who,
+        // Held for a teammate: a thing of its side stops the shot too, but is nobody to wait for.
+        self.shots.held_for = friend.and_then(|f| f.who).map(|who| super::friends::Held {
+            who,
             ready: fire_allowed
                 && within
                 && self.hands().held().rounds > 0

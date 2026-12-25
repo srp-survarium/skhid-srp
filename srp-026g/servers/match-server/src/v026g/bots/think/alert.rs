@@ -19,8 +19,8 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Around, Ease, Gestures};
 use super::super::alert::{
-    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LookPhase, Man,
-    Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where, LastKnown,
+    Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LastKnown, LookPhase, Man,
+    Mark, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
 };
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
@@ -50,6 +50,8 @@ pub(crate) struct BotState {
     knows: Option<CaughtUp>,
     /// How many of the match's silenced shots he has made something of.
     bullets: Heard,
+    /// And how many of the hits on the mission's things.
+    thing_strikes: Heard,
     /// What he does that the players are told of.
     record: did::Record,
     /// The player with whom he talks.
@@ -374,6 +376,7 @@ impl Feature for BotState {
             goes_by,
             knows,
             bullets: _,
+            thing_strikes: _,
             record: _,
             talks_with,
             gestures,
@@ -675,6 +678,11 @@ impl BotState {
             self.wrecks = None;
         }
         self.job = job;
+    }
+
+    /// The thing that he is to destroy by fire, if that is his order.
+    pub(crate) fn mark(&self) -> Option<Mark> {
+        self.job.as_ref().and_then(Job::mark)
     }
 
     /// It is his turn at the thing there, or not any more.
@@ -1206,6 +1214,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let bullets = bullets::signs(due, &mut bot.features.alert.bullets, percepts, &overlooked);
     let fired = bullets.last().map(|(by, _)| *by);
     events.extend(bullets.into_iter().map(|(_, sign)| Event::Sign(sign)));
+    events.extend(bullets::thing_signs(due, &mut bot.features.alert.thing_strikes).into_iter().map(Event::Sign));
     let half_seen: Vec<&PlaceView> = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock)).collect();
     let senses = |source| percepts.iter().rfind(|percept| percept.source == source).map(|percept| percept.who);
     let glimpsed = half_seen.last().map(|enemy| enemy.place);

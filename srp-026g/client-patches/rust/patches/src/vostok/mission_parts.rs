@@ -1,11 +1,16 @@
-//! The loaded project config composed with a part (`map-part`): new records of ours that share every
-//! node the part leaves as it is. Only the config's root pointer is moved, and moved back.
+//! The loaded project config composed with a part (`map-part`): new records of ours, in one block of
+//! the game's allocator, that share every node the part leaves as it is. Only the config's root
+//! pointer is moved, and moved back.
+
+use core::ptr::NonNull;
 
 use ::map_part::{Kind, Tree, Unfit};
 
 use crate::raw;
 
 use super::Context;
+use super::gun_cook;
+use super::ui::{TEXT_LIMIT, c_string};
 
 /// A record's node_type (fields_026g.tsv).
 const TABLE: u16 = 3;
@@ -14,17 +19,28 @@ const TEXT: u16 = 5;
 /// The types whose value is in the record itself: boolean, integer, float.
 const PLAIN: core::ops::RangeInclusive<u16> = 0..=2;
 
-/// The records of one composed config, alive while it is in its project.
-struct Records {
-    made: Vec<Box<[raw::EngineCfgStorage]>>,
+/// The name the allocator books a composition's block under.
+const LABEL: &core::ffi::CStr = c"srp mission part";
+
+/// The room of one composed config: `map-part`'s slots are records.
+struct Records<'a> {
+    first: Option<raw::EngineCfg>,
+    count: usize,
+    room: core::marker::PhantomData<&'a mut [raw::EngineCfgStorage]>,
 }
 
-impl Records {
-    /// Room for `count` records of ours, which stay where they are.
-    fn room(&mut self, count: usize) -> Option<raw::EngineCfg> {
-        let room: Vec<_> = (0..count.max(1)).map(|_| raw::EngineCfgStorage::zeroed()).collect();
-        self.made.push(room.into_boxed_slice());
-        raw::EngineCfgStorage::first(self.made.last_mut()?)
+impl<'a> Records<'a> {
+    fn of(slots: &'a mut [raw::EngineCfgStorage]) -> Self {
+        let count = slots.len();
+        Records { first: raw::EngineCfgStorage::first(slots), count, room: core::marker::PhantomData }
+    }
+
+    fn slot(&self, at: usize) -> raw::EngineCfg {
+        self.first.map_or_else(|| panic!("a slot of no room"), |first| {
+            assert!(at < self.count);
+            // SAFETY: below the room's length, as just checked.
+            unsafe { first.at(at) }
+        })
     }
 }
 
@@ -35,17 +51,16 @@ impl Records {
 unsafe fn copy_record(from: raw::EngineCfg, to: raw::EngineCfg) {
     // SAFETY: the caller's two records, of the stride the format has.
     unsafe {
-        core::ptr::copy_nonoverlapping(from.address() as usize as *const u8, to.address() as usize as *mut u8,
-                                       raw::EngineCfg::SIZE);
+        core::ptr::copy(from.address() as usize as *const u8, to.address() as usize as *mut u8, raw::EngineCfg::SIZE);
     }
 }
 
 // SAFETY, for every read below: a node is a record of a loaded config, whose loader relocated its
-// name, text and children, or a copy of one in `made`; both live as long as the composed config.
-impl Tree for Records {
+// name, text and children, or a copy of one in the room; both live as long as the composed config.
+impl Tree for Records<'_> {
     type Node = raw::EngineCfg;
 
-    fn kind(&self, node: &raw::EngineCfg) -> Kind {
+    fn kind(&self, node: raw::EngineCfg) -> Kind {
         // SAFETY: above.
         match unsafe { node.node_type().read() } {
             TABLE => Kind::Table,
@@ -54,28 +69,31 @@ impl Tree for Records {
         }
     }
 
-    fn children(&self, node: &raw::EngineCfg) -> Vec<raw::EngineCfg> {
+    fn len(&self, node: raw::EngineCfg) -> usize {
+        if self.kind(node) == Kind::Value {
+            return 0;
+        }
         // SAFETY: above; a table's or list's count is its children's.
-        unsafe {
-            let Some(first) = node.children().filter(|_| self.kind(node) != Kind::Value) else { return Vec::new() };
-            (0..usize::from(node.count().read())).map(|at| first.at(at)).collect()
-        }
+        unsafe { node.children().map_or(0, |_| usize::from(node.count().read())) }
     }
 
-    fn name<'a>(&'a self, node: &'a raw::EngineCfg) -> &'a [u8] {
+    fn child(&self, node: raw::EngineCfg, at: usize) -> raw::EngineCfg {
+        assert!(at < self.len(node));
+        // SAFETY: above; below the count, so there are children.
+        unsafe { node.children().map_or(node, |first| first.at(at)) }
+    }
+
+    fn name(&self, node: raw::EngineCfg) -> &[u8] {
         // SAFETY: above; asked of a table's entries alone, which have their names.
-        unsafe {
-            let name = node.key();
-            if name.is_null() { &[] } else { core::ffi::CStr::from_ptr(name.cast_const().cast()).to_bytes() }
-        }
+        unsafe { c_string(node.key().cast_const().cast(), TEXT_LIMIT) }.map_or(&[], core::ffi::CStr::to_bytes)
     }
 
-    fn rank(&self, node: &raw::EngineCfg) -> u32 {
+    fn rank(&self, node: raw::EngineCfg) -> u32 {
         // SAFETY: above.
         unsafe { node.name_crc().read() }
     }
 
-    fn same(&self, a: &raw::EngineCfg, b: &raw::EngineCfg) -> bool {
+    fn same(&self, a: raw::EngineCfg, b: raw::EngineCfg) -> bool {
         // SAFETY: above; a text's count is its bytes.
         unsafe {
             let kind = a.node_type().read();
@@ -83,7 +101,7 @@ impl Tree for Records {
                 return false;
             }
             if kind == TEXT {
-                let bytes = |node: &raw::EngineCfg| {
+                let bytes = |node: raw::EngineCfg| {
                     core::slice::from_raw_parts(node.text().cast_const(), usize::from(node.count().read()))
                 };
                 return bytes(a) == bytes(b);
@@ -92,32 +110,86 @@ impl Tree for Records {
         }
     }
 
-    fn with_children(&mut self, node: &raw::EngineCfg, children: Vec<raw::EngineCfg>) -> Option<raw::EngineCfg> {
-        let count = u16::try_from(children.len()).ok()?;
-        let items = self.room(children.len())?;
-        let made = self.room(1)?;
-        // SAFETY: `items` has room for every child, `made` for one record; all are copied from records.
+    fn put(&mut self, at: usize, node: raw::EngineCfg) {
+        // SAFETY: a record, and a slot of ours.
+        unsafe { copy_record(node, self.slot(at)) };
+    }
+
+    fn make(&mut self, at: usize, node: raw::EngineCfg, first: usize, count: usize) -> bool {
+        let Ok(short) = u16::try_from(count) else { return false };
+        let made = self.slot(at);
+        // an empty table's or list's children are never read, but the pointer to them is not null
+        let children = if count == 0 { made } else { self.slot(first) };
+        // SAFETY: a record and a slot of ours; `count` slots from `first` are filled.
         unsafe {
-            for (at, child) in children.into_iter().enumerate() {
-                copy_record(child, items.at(at));
-            }
-            copy_record(*node, made);
-            made.set_children(Some(items));
-            made.count().write(count);
+            copy_record(node, made);
+            made.set_children(Some(children));
+            made.count().write(short);
         }
-        Some(made)
+        true
+    }
+
+    fn rank_at(&self, at: usize) -> u32 {
+        self.rank(self.slot(at))
+    }
+
+    fn move_back(&mut self, at: usize, last: usize) {
+        assert!(at <= last);
+        let (start, end) = (self.slot(at).address(), self.slot(last).address());
+        let length = (end - start) as usize + raw::EngineCfg::SIZE;
+        // SAFETY: the run's bytes, records of ours side by side with no padding between them.
+        let bytes = unsafe { core::slice::from_raw_parts_mut(start as usize as *mut u8, length) };
+        bytes.rotate_right(raw::EngineCfg::SIZE);
+    }
+}
+
+/// A block of the game's allocator that holds a composed config's records; given back on drop.
+struct Block {
+    first: NonNull<raw::EngineCfgStorage>,
+    slots: usize,
+}
+
+impl Block {
+    /// A zeroed block of `slots` records, or `None` if the allocator has no room.
+    fn take(slots: usize) -> Option<Block> {
+        let allocator = gun_cook::allocator()?;
+        let bytes = u32::try_from(slots.checked_mul(raw::EngineCfg::SIZE)?).ok()?;
+        // SAFETY: the game's allocator, a size, a C string for its log.
+        let memory = unsafe { raw::engine_malloc(allocator, bytes, LABEL.as_ptr().cast()) };
+        let first = NonNull::new(memory.cast::<raw::EngineCfgStorage>())?;
+        // SAFETY: `slots` records were just given.
+        unsafe { first.as_ptr().write_bytes(0, slots) };
+        Some(Block { first, slots })
+    }
+
+    fn records(&mut self) -> &mut [raw::EngineCfgStorage] {
+        // SAFETY: the block's `slots` records, zeroed by `take`, this value's alone.
+        unsafe { core::slice::from_raw_parts_mut(self.first.as_ptr(), self.slots) }
+    }
+}
+
+impl Drop for Block {
+    fn drop(&mut self) {
+        gun_cook::free(self.first.as_ptr() as usize as u32);
     }
 }
 
 /// A composed root, and the loaded one it stands for.
 pub struct Root {
     loaded: raw::EngineCfg,
-    _records: Records,
+    _block: Block,
 }
 
 // SAFETY: the records are plain memory of ours; the two handles are read and written only by the
 // hooks of the project that holds their config, which the game runs for one project at a time.
 unsafe impl Send for Root {}
+
+/// Why a project is built without the part it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Unfit(Unfit),
+    NoRoom,
+}
 
 /// The config of the project that project.create is about to build.
 pub struct Creating {
@@ -142,15 +214,18 @@ impl Creating {
     }
 
     /// Composes `part` into the config's project; `None` if the project has no such part.
-    pub fn compose(&self, part: &str) -> Result<Option<Root>, Unfit> {
+    pub fn compose(&self, part: &str) -> Result<Option<Root>, Refusal> {
         // SAFETY: the config is loaded, its root relocated, and nothing reads it yet.
-        unsafe {
-            let Some(loaded) = self.config.root() else { return Ok(None) };
-            let mut records = Records { made: Vec::new() };
-            let Some(composed) = ::map_part::compose(&mut records, &loaded, part)? else { return Ok(None) };
-            self.config.set_root(Some(composed));
-            Ok(Some(Root { loaded, _records: records }))
-        }
+        let Some(loaded) = (unsafe { self.config.root() }) else { return Ok(None) };
+        let none = Records::of(&mut []);
+        let Some(plan) = ::map_part::plan(&none, loaded, part).map_err(Refusal::Unfit)? else { return Ok(None) };
+        let mut block = Block::take(plan.slots()).ok_or(Refusal::NoRoom)?;
+        let mut records = Records::of(block.records());
+        plan.fill(&mut records).map_err(Refusal::Unfit)?;
+        let composed = records.slot(0);
+        // SAFETY: as above; the composed root lives in the block that the caller holds.
+        unsafe { self.config.set_root(Some(composed)) };
+        Ok(Some(Root { loaded, _block: block }))
     }
 }
 
@@ -180,9 +255,9 @@ impl Destroying {
 mod tests {
     use super::*;
 
-    /// A record of ours named `name`, of `node_type`, with `value` in it.
-    fn record(records: &mut Records, name: &'static core::ffi::CStr, node_type: u16, value: u32) -> raw::EngineCfg {
-        let node = records.room(1).unwrap();
+    /// Writes into the slot `at` a record named `name`, of `node_type`, with `value` in it.
+    fn record(records: &Records<'_>, at: usize, name: &'static core::ffi::CStr, node_type: u16, value: u32) {
+        let node = records.slot(at);
         // SAFETY: a record of ours; the name lives for ever.
         unsafe {
             node.node_type().write(node_type);
@@ -190,36 +265,51 @@ mod tests {
             node.name_crc().write(u32::from(name.to_bytes().first().copied().unwrap_or(0)));
             node.set_key(name.as_ptr().cast_mut().cast());
         }
-        node
     }
 
     #[test]
     fn a_part_is_composed_into_records_and_the_loaded_ones_stay_as_they_were() {
-        let mut records = Records { made: Vec::new() };
-        let r = &mut records;
-        let table = |r: &mut Records, name, entries: Vec<raw::EngineCfg>| {
-            let node = record(r, name, TABLE, 0);
-            r.with_children(&node, entries).unwrap()
+        let mut room: [raw::EngineCfgStorage; 12] = core::array::from_fn(|_| raw::EngineCfgStorage::zeroed());
+        let mut r = Records::of(&mut room);
+        // {boxes: [1, 2], srp_parts: {mission: {add: {boxes: [3], apples: 4}}}}, children before parents
+        record(&r, 0, c"", 1, 1);
+        record(&r, 1, c"", 1, 2);
+        record(&r, 2, c"", 1, 3);
+        let list = |r: &mut Records<'_>, at, first, count| {
+            record(r, at, c"boxes", LIST, 0);
+            let node = r.slot(at);
+            assert!(r.make(at, node, first, count));
         };
-        let list = |r: &mut Records, name, values: &[u32]| {
-            let items = values.iter().map(|&value| record(r, c"", 1, value)).collect();
-            let node = record(r, name, LIST, 0);
-            r.with_children(&node, items).unwrap()
+        let table = |r: &mut Records<'_>, at, name, first, count| {
+            record(r, at, name, TABLE, 0);
+            let node = r.slot(at);
+            assert!(r.make(at, node, first, count));
         };
-        let old = list(r, c"boxes", &[1, 2]);
-        let new = list(r, c"boxes", &[3]);
-        let add = table(r, c"add", vec![new]);
-        let mission = table(r, c"mission", vec![add]);
-        let parts = table(r, c"srp_parts", vec![mission]);
-        let root = table(r, c"", vec![old, parts]);
+        list(&mut r, 3, 2, 1);
+        record(&r, 4, c"apples", 1, 4);
+        table(&mut r, 5, c"add", 3, 2);
+        table(&mut r, 6, c"mission", 5, 1);
+        list(&mut r, 7, 0, 2);
+        table(&mut r, 8, c"srp_parts", 6, 1);
+        table(&mut r, 9, c"", 7, 2);
+        let loaded = r.slot(9);
 
-        let composed = ::map_part::compose(r, &root, "mission").unwrap().unwrap();
-        let values = |r: &Records, table: &raw::EngineCfg| {
-            let boxes = r.children(table)[0];
+        let plan = ::map_part::plan(&r, loaded, "mission").unwrap().unwrap();
+        // the root, its three entries, the list's three items
+        assert_eq!(plan.slots(), 7);
+        let mut made: [raw::EngineCfgStorage; 7] = core::array::from_fn(|_| raw::EngineCfgStorage::zeroed());
+        let mut made = Records::of(&mut made);
+        plan.fill(&mut made).unwrap();
+
+        let composed = made.slot(0);
+        let names: Vec<_> = (0..made.len(composed)).map(|at| made.name(made.child(composed, at))).collect();
+        assert_eq!(names, [&b"apples"[..], b"boxes", b"srp_parts"]);
+        let values = |r: &Records<'_>, table: raw::EngineCfg, at| {
+            let boxes = r.child(table, at);
             // SAFETY: records of ours.
-            r.children(&boxes).iter().map(|item| unsafe { item.data().read() }).collect::<Vec<_>>()
+            (0..r.len(boxes)).map(|item| unsafe { r.child(boxes, item).data().read() }).collect::<Vec<_>>()
         };
-        assert_eq!(values(&*r, &composed), [1, 2, 3]);
-        assert_eq!(values(&*r, &root), [1, 2]);
+        assert_eq!(values(&made, composed, 1), [1, 2, 3]);
+        assert_eq!(values(&r, loaded, 0), [1, 2]);
     }
 }

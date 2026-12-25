@@ -340,6 +340,41 @@ impl Hit {
     }
 }
 
+/// A hit of one player on a man of his own side that took health, at `weapon_stats.hit`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnHit {
+    pub victim: u8,
+    pub by: u8,
+    /// The pain it took off him, in pools.
+    pub pain: f32,
+    /// No bullet or blow struck him: a grenade or a trap.
+    pub burst: bool,
+}
+
+impl OwnHit {
+    /// None for a hit no place made on a place of its own team, for one on oneself, and where the match has no
+    /// statistics.
+    pub fn at(ctx: &Context<'_>) -> Option<OwnHit> {
+        use raw::site::weapon_stats_hit as site;
+        // SAFETY: the context is this site's, as for [`Hit::at`].
+        unsafe {
+            let frame = site::frame(ctx)?;
+            let shared = site::victim(ctx)?.world_core()?.statistics()?.shared();
+            let by = place(read(frame.attacker()))?;
+            let victim = place(site::victim_place(ctx) as u8)?;
+            if by == victim || team(shared, by)? != team(shared, victim)? {
+                return None;
+            }
+            Some(OwnHit {
+                victim: victim as u8,
+                by: by as u8,
+                pain: read(frame.pain()),
+                burst: site::bullet(ctx).is_none(),
+            })
+        }
+    }
+}
+
 /// A weapon fired, at `weapon_stats.fired`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fired {

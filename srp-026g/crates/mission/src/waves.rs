@@ -49,7 +49,8 @@ impl Mission {
         waves
     }
 
-    fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
+    /// Every step of the mission, wherever it stands.
+    pub fn each_step(&mut self, each: &mut dyn FnMut(&mut Step)) {
         let mut all = |steps: &mut Vec<Step>| Step::walk_mut(steps, each);
         let chapters = self.chapters.values_mut().map(|chapter| &mut chapter.rules);
         let stages = self.stages.values_mut().map(|stage| &mut stage.rules);
