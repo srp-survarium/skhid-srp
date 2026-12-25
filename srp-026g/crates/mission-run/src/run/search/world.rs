@@ -4,7 +4,6 @@ use std::cell::RefCell;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::story::{Event, Happening};
-use mission::talk::Question;
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
