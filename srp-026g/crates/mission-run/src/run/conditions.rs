@@ -27,6 +27,9 @@ pub trait World {
 
     fn relation(&self, sides: &[Name; 2]) -> Relation;
 
+    /// Who holds this post now, by his place among the mission's people; None: nobody.
+    fn holder(&self, post: &Name) -> Option<usize>;
+
     /// What was answered to the question; None while nothing was.
     fn answer(&self, question: &Name) -> Option<Name>;
 

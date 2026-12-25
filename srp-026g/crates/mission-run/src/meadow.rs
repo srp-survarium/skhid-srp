@@ -199,6 +199,8 @@ pub struct Meadow {
     /// The areas where a player is.
     pub inside: Vec<Name>,
     pub ended: Vec<Played>,
+    /// The man who holds each post.
+    pub holders: BTreeMap<Name, usize>,
     /// The characters who are dead.
     pub dead: Vec<Name>,
     /// How many players are in the match, and how many of them stand.
@@ -239,6 +241,10 @@ impl World for Meadow {
 
     fn relation(&self, _: &[Name; 2]) -> Relation {
         Relation::Neutral
+    }
+
+    fn holder(&self, post: &Name) -> Option<usize> {
+        self.holders.get(post).copied()
     }
 
     fn answer(&self, _: &Name) -> Option<Name> {

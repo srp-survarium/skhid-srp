@@ -8,8 +8,8 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mission::Text;
 use mission::story::{Deed, Step};
+use mission::{Played, Speaker, Text};
 
 use super::live::Layer;
 use super::round::{Playing, Round};
@@ -20,6 +20,12 @@ pub(super) struct Sequence {
     ahead: VecDeque<Step>,
     pub(super) of: Layer,
     next: Next,
+    /// What it is a part of, if that plays under its own name.
+    play: Option<Played>,
+    /// It takes no step while this holds.
+    is_held: bool,
+    /// Who said the last line of it, and the line.
+    last_said: Option<(Speaker, Text)>,
 }
 
 /// When the next step comes.
@@ -36,11 +42,43 @@ impl Sequence {
             ahead: steps.iter().cloned().collect(),
             of,
             next: Next::At(at),
+            play: None,
+            is_held: false,
+            last_said: None,
         }
     }
 
+    pub(super) fn of_play(self, play: Option<Played>) -> Sequence {
+        Sequence { play, ..self }
+    }
+
+    pub(super) fn play(&self) -> Option<&Played> {
+        self.play.as_ref()
+    }
+
+    pub(super) fn hold(&mut self) {
+        self.is_held = true;
+    }
+
+    /// Goes on from now. Whoever was held says `resume`, or without one his last line again, and then what was to come.
+    pub(super) fn take_up(&mut self, resume: Option<Text>, now: Duration) {
+        if !std::mem::replace(&mut self.is_held, false) {
+            return;
+        }
+        if let Some((speaker, last)) = self.last_said.clone() {
+            let line = resume.unwrap_or(last);
+            let again = Deed::Say {
+                speaker,
+                line,
+                gesture: None,
+            };
+            self.ahead.push_front(Step::Deed(again));
+        }
+        self.next = Next::At(now);
+    }
+
     fn is_due(&self, now: Duration) -> bool {
-        matches!(self.next, Next::At(at) if at <= now)
+        !self.is_held && matches!(self.next, Next::At(at) if at <= now)
     }
 }
 
@@ -57,15 +95,29 @@ impl<'a> Playing<'a> {
     pub(super) fn run_sequences(&mut self, now: Duration, pace: Pace) {
         while self.state.end.is_none() {
             let mut sequences = self.state.sequences.iter_mut();
-            let due = sequences.position(|one| pace == Pace::AtOnce || one.is_due(now));
+            let due = sequences.position(|one| match pace {
+                Pace::Waits => one.is_due(now),
+                Pace::AtOnce => !one.is_held,
+            });
             let Some(at) = due else {
                 return;
             };
             let Some(step) = self.state.sequences[at].ahead.pop_front() else {
-                self.state.sequences.remove(at);
+                self.run_out(at, now);
                 continue;
             };
             self.take_in_sequence(at, step, now);
+        }
+    }
+
+    /// The sequence at this place has no step left.
+    fn run_out(&mut self, at: usize, now: Duration) {
+        let Some(play) = self.state.sequences.remove(at).play else {
+            return;
+        };
+        let goes_on = self.state.sequences.iter();
+        if !goes_on.map(Sequence::play).any(|other| other == Some(&play)) {
+            self.played_to_end(play, now);
         }
     }
 
@@ -87,11 +139,15 @@ impl<'a> Playing<'a> {
                 }
             }
             step => {
-                if let Step::Deed(Deed::Say { line, .. }) = &step {
+                if let Step::Deed(Deed::Say { speaker, line, .. }) = &step {
                     sequence.next = Next::AfterLine(line.clone());
+                    sequence.last_said = Some((speaker.clone(), line.clone()));
                 }
                 let of = sequence.of;
+                // A `do` among its steps is a part of the same.
+                self.within = sequence.play.clone();
                 let turn = self.take(&step, of, now);
+                self.within = None;
                 self.settle(turn, now);
             }
         }

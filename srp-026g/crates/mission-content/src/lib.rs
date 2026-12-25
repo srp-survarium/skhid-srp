@@ -48,6 +48,7 @@ mod read;
 mod reader;
 mod remarks;
 mod rules;
+mod scene;
 #[cfg(test)]
 mod sample;
 mod shared;

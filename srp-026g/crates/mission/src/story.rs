@@ -257,6 +257,8 @@ pub enum Step {
     Deed(Deed),
     /// Steps that run one after another beside the rule, some of them waiting: a `do`.
     Sequence(Vec<Step>),
+    /// A scene in the world begins, unless it was played before.
+    Play(Name),
     /// So long before the next step of its sequence.
     Wait(Seconds),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
@@ -543,6 +545,7 @@ impl Asks for Step {
                 otherwise.asks(each);
             }
             Step::Sequence(steps) => steps.asks(each),
+            Step::Play(scene) => each(NameKind::Scene, scene),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }

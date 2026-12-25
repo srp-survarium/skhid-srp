@@ -94,6 +94,11 @@ impl<'a> Lines<'a> {
         self.standing(word, &[Times::Any, Times::AtLeastOnce])
     }
 
+    /// All lines but those of these `words`, as the file orders them.
+    pub fn without(self, words: &[&str]) -> impl Iterator<Item = Given<'a>> {
+        self.every().filter(move |line| !words.contains(&line.word()))
+    }
+
     /// All lines, as the file orders them.
     pub fn every(self) -> impl Iterator<Item = Given<'a>> {
         let forms = lists().block(self.block);

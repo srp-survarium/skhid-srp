@@ -23,6 +23,7 @@ mod names;
 mod saved;
 pub mod shared;
 pub mod remark;
+pub mod scene;
 pub mod story;
 mod subject;
 pub mod talk;
@@ -73,6 +74,7 @@ pub struct Mission {
     pub chapters: BTreeMap<Name, story::Chapter>,
     pub tracks: BTreeMap<Name, story::Track>,
     pub talks: BTreeMap<Name, talk::Talk>,
+    pub scenes: BTreeMap<Name, scene::Scene>,
     pub remarks: BTreeMap<Name, remark::Remark>,
     pub encounters: BTreeMap<Name, encounter::Encounter>,
     pub trials: BTreeMap<Name, trial::Trial>,

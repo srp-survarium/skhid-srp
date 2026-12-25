@@ -31,6 +31,7 @@ mod chapter_tests;
 mod track_tests;
 mod conditions;
 mod live;
+mod played;
 mod plans;
 mod remarks;
 mod round;
@@ -105,6 +106,9 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
+            begun: BTreeSet::new(),
+            over: BTreeSet::new(),
+            parts: BTreeMap::new(),
             restarts_used: 0,
             fight_over: false,
             waiting: Vec::new(),

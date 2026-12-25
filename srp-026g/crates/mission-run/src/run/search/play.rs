@@ -41,6 +41,8 @@ pub(super) struct Going {
     fight_over: bool,
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
+    /// The scenes that were played: a move takes each to its end.
+    over: BTreeSet<Played>,
     /// The stashes that the squad has found.
     stashes: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
@@ -169,8 +171,8 @@ impl Search {
                 continue;
             }
             let one = match &rule.on {
-                // A talk's end comes with its last pick.
-                Event::Happening(Happening::Done(Played::Talk(_))) => continue,
+                // A talk's end comes with its last pick, and a scene is played to its end as it begins.
+                Event::Happening(Happening::Done(Played::Talk(_) | Played::Scene(_))) => continue,
                 // A target is damaged and mended whether or not a rule waits for it, and the story destroys it itself.
                 Event::Happening(Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_)) => continue,
                 // A stash is found by searching it, above.
@@ -237,6 +239,9 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         held: BTreeSet::new(),
         asked: going.asked.iter().map(|question| (question.clone(), 1)).collect(),
         talked: going.talked.clone(),
+        begun: going.over.clone(),
+        over: going.over.clone(),
+        parts: BTreeMap::new(),
         // A round that goes back to a checkpoint ends the way ([`Playing::sent_back`]).
         restarts_used: 0,
         fight_over: going.fight_over,
@@ -440,6 +445,7 @@ impl<'a> Playing<'a> {
             fired,
             asked: state.asked.keys().cloned().collect(),
             talked: state.talked.clone(),
+            over: state.over.clone(),
             open: self.open.clone(),
             dead: self.world.gone.dead.clone(),
             unbrought: self.unbrought.clone(),

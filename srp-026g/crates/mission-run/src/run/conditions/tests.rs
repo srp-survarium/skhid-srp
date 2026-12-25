@@ -42,6 +42,10 @@ impl World for Match {
         Relation::Neutral
     }
 
+    fn holder(&self, _: &Name) -> Option<usize> {
+        None
+    }
+
     fn answer(&self, question: &Name) -> Option<Name> {
         (*question == name("which_way")).then(|| name("left"))
     }

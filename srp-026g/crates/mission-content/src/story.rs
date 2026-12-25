@@ -226,7 +226,15 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
 
 /// The steps in a block, without those that are not compiled yet.
 pub(crate) fn steps(reader: &mut Reader, lines: Lines) -> Vec<Step> {
-    let mut lines = lines.every().peekable();
+    steps_among(reader, lines.every())
+}
+
+/// The same for these lines of a block, which may hold other things beside its steps.
+pub(crate) fn steps_among<'a>(
+    reader: &mut Reader,
+    lines: impl Iterator<Item = Given<'a>>,
+) -> Vec<Step> {
+    let mut lines = lines.peekable();
     let mut steps = Vec::new();
     while let Some(line) = lines.next() {
         if StepKind::of(line.word()) == Some(StepKind::If) {
@@ -316,6 +324,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::If | StepKind::Else => return None,
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Play => Step::Play(line.one("s")),
         StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
@@ -327,7 +336,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Pastime
         | StepKind::PastimeFree
         | StepKind::Relation
-        | StepKind::Play
         | StepKind::Show
         | StepKind::Pose
         | StepKind::Gesture

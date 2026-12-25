@@ -186,6 +186,11 @@ words! {
         Pause = "pause", Stop = "stop", Ignore = "ignore",
     }
 
+    /// Who reads the lines of a scene: the players near their speaker, or every player.
+    Audience in "audience" {
+        Near = "near", All = "all",
+    }
+
     /// How a man who knows the way walks it with the players; none of these: plainly, at their pace.
     How in "how" {
         Cover = "cover", Quiet = "quiet",
